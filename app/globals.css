@@ -937,6 +937,10 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
  * at increased system text. The hit area and the shared CTA track stay fixed. */
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-completed] {
   padding-inline: 0; gap: 1px; white-space: nowrap;
+  flex-wrap: wrap; align-content: center;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-completed] > span {
+  flex: 0 0 auto; max-width: 100%; line-height: inherit;
 }
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-short] { display: none; }
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-ordinary] > span {
