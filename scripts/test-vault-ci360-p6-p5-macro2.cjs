@@ -128,10 +128,11 @@ for(const [declaredType,color] of [['comum','#94a3b8'],['branca','#cbd5e1'],['az
   assert.equal(official.listRailColor,null);assert.equal(official.listRail,'Azul B');assert(official.official);
  }
 }
-const classEvidence={label:'Notificação A',modelCode:'notificacao_a',sourceLabel:'ANVISA — fixture',scope:'substance',railColor:'#eab308'};
+const classEvidence={label:'Notificação A',modelCode:'notificacao_a',sourceLabel:'ANVISA — fixture',scope:'substance',railColor:'#eab308',declaredType:'amarela'};
 const compatible={verified:true,label:'Notificação A',sourceLabel:'ANVISA — fixture',classEvidence,referenceIdentity:'compatible',reviewReasons:['substance-scope','presentation-review']};
 const declaredCompatible=sandboxR4.regulatoryCopyUX360(compatible,false,{declaredType:'amarela',hasDocumentEvidence:true});
-assert.equal(declaredCompatible.listRail,'Amarela · cad.');assert.equal(declaredCompatible.official,false);assert.equal(declaredCompatible.catalogClass.modelCode,'notificacao_a');
+assert.equal(declaredCompatible.listRail,'Amarela · cat.');assert.equal(declaredCompatible.official,false);assert.equal(declaredCompatible.catalogClass.modelCode,'notificacao_a');assert.equal(declaredCompatible.declared,'Notificação amarela');assert.equal(declaredCompatible.declarationConflict,false);
+const conflictingCompatible=sandboxR4.regulatoryCopyUX360(compatible,false,{declaredType:'azul',hasDocumentEvidence:true});assert.equal(conflictingCompatible.listRail,'Amarela · cat.');assert.equal(conflictingCompatible.official,false);assert.equal(conflictingCompatible.declarationConflict,true);assert.equal(conflictingCompatible.declared,'Notificação azul');
 const classCompatible=sandboxR4.regulatoryCopyUX360(compatible,false,{hasDocumentEvidence:false});
 assert.equal(classCompatible.listRail,'Amarela · cat.');assert.equal(classCompatible.official,false);assert.equal(classCompatible.rail,'REG. REVISÃO');
 const divergent=sandboxR4.regulatoryCopyUX360({...compatible,referenceIdentity:'possible_divergence'},false,{});

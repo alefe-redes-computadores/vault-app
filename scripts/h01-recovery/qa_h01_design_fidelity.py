@@ -61,7 +61,7 @@ def observe(c):
       const title=q('[data-vault-med360-entry=name]>span:first-child'), meta=q('[data-vault-h01-identity-meta]');
       const ingredient=q('[data-vault-r5-active-ingredient]'),badge=q('[data-vault-h01-manufacturer]');
       const boxes={card:rect(e),rail:rect(e.firstElementChild),title:rect(title),meta:rect(meta),ingredient:rect(ingredient),badge:rect(badge),icon:rect(q('[data-vault-med-flow-icon]')),dose:rect(q('[data-vault-h01-dose]')),stock:rect(q('[data-vault-h01-stock]')),doseIcon:rect(q('[data-vault-h01-dose] svg')),stockIcon:rect(q('[data-vault-h01-stock] svg')),action:rect(action),panel:rect(q('[data-vault-r5-operational]')),recipe:rect(q('[data-vault-v34x-receita-cadastro]')),docs:rect(q('[data-vault-r5-comfort-context]')),chips:rect(q('[data-vault-h01-chips]')),doseValue:rect(q('[data-vault-h01-dose] [data-vault-h01-fact-value]')),stockValue:rect(q('[data-vault-h01-stock] [data-vault-h01-fact-value]'))};
-      return {...boxes,face:style&&{content:style.content,height:parseFloat(style.height),background:style.backgroundColor,radius:style.borderRadius},actionText:action?.innerText,railText:e.firstElementChild?.innerText,badgeText:badge?.innerText,badgeColor:badge&&getComputedStyle(badge).color,badgeFactory:!!badge?.querySelector('[data-vault-guardian-factory]'),facts:q('[data-vault-h01-aligned-strip]')?.innerText,aria:q('[data-vault-h01-aligned-strip]')?.getAttribute('aria-label'),labelOverflow:!!action&&action.scrollWidth>action.clientWidth+1,bodyOverflow:e.scrollWidth>e.clientWidth+1};
+      return {...boxes,face:style&&{content:style.content,height:parseFloat(style.height),background:style.backgroundColor,radius:style.borderRadius},actionText:action?.innerText,railText:e.firstElementChild?.innerText,badgeText:badge?.innerText,badgeColor:badge&&getComputedStyle(badge).color,badgeFactory:!!badge?.querySelector('[data-vault-guardian-factory]'),facts:q('[data-vault-h01-aligned-strip]')?.innerText,aria:q('[data-vault-h01-aligned-strip]')?.getAttribute('aria-label'),stockValueLineHeight:parseFloat(getComputedStyle(q('[data-vault-h01-stock] [data-vault-h01-fact-value]')||action).lineHeight),labelOverflow:!!action&&action.scrollWidth>action.clientWidth+1,bodyOverflow:e.scrollWidth>e.clientWidth+1};
     }""")
 
 def validate(row,mode,width,scale,kind):
@@ -79,6 +79,8 @@ def validate(row,mode,width,scale,kind):
     if row['face'] and row['action']:
         req(row['face']['content']!='none' and 0<row['face']['height']<row['action']['h'],'painted face independent of accessible area')
     else:req(False,'missing painted face')
+    if mode=='comfort' and row['stockValue']:
+        req(row['stockValue']['h']<=row['stockValueLineHeight']+2,'quantity and unit on one line')
     if kind=='ignored':req('Ignorada' in row['facts'] and 'Dose ignorada' not in row['facts'] and 'Dose ignorada' in row['aria'],'short visual ignored with original factual aria')
     if kind=='taken':req('cat.' in row['railText'].lower() and 'cad.' not in row['railText'].lower(),'applicable catalogue class outranks matching personal declaration')
     # Proportions at standard readable widths; other cells remain real structural checks.
@@ -131,6 +133,7 @@ def main():
                     if errors:report['failures'][cell+'-'+kind]=errors
                     c.screenshot(path=str(args.evidence/f'{cell}-{kind}.png'),animations='disabled')
                   print('DESIGN',cell,'FAIL' if any(k.startswith(cell+'-') for k in report['failures']) else 'PASS',flush=True)
+                  (args.evidence/'design-partial.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
             except Exception as exc:report['failures'][key]=[str(exc),traceback.format_exc()];print('DESIGN ERROR',key,str(exc),flush=True)
             finally:ctx.close()
         browser.close()

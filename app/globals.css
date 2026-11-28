@@ -746,7 +746,7 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-r5-comfort-context] { border-block-start: 0; padding-block-start: 0; }
 .vault-h01-medications-route [data-vault-executive-density="comfort"] [data-vault-r5-operational],
 .vault-h01-medications-route [data-vault-executive-density="comfort"] [data-vault-r5-operational]:has(:is([data-vault-r4-main-action],[data-vault-h01-status-slot])) {
-  grid-template-columns: minmax(0,1fr) clamp(64px,18vw,80px); column-gap: 5px; align-items: center;
+  grid-template-columns: minmax(0,1fr) clamp(66px,18vw,80px); column-gap: 5px; align-items: center;
 }
 .vault-h01-medications-route [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip] {
   grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 4px; align-items: start;
@@ -931,4 +931,30 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   }
   /* Restore the no-clipping emergency wrap for exceptionally long text. */
   .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > span > span { overflow-wrap: anywhere; }
+}
+
+/* Approved checkmark appearance with a single-line factual status, even
+ * at increased system text. The hit area and the shared CTA track stay fixed. */
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-completed] {
+  padding-inline: 0; gap: 1px; white-space: nowrap;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-short] { display: none; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-ordinary] > span {
+  overflow-wrap: normal; word-break: normal;
+}
+@media (max-width: 375px) {
+  .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] {
+    grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); column-gap: 2px;
+  }
+  .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > span { gap: 2px; }
+}
+@media (max-width: 350px) {
+  .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-r5-operational]:has(:is([data-vault-r4-main-action],[data-vault-h01-status-slot])) {
+    grid-template-columns: minmax(0,1fr) 66px; padding-inline: 1px; column-gap: 2px;
+  }
+  .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip] {
+    grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); column-gap: 2px;
+  }
+  .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-full] { display: none; }
+  .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-short] { display: inline; }
 }

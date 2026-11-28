@@ -51,6 +51,7 @@ import {
   Calendar,
   Clock3,
   CheckCircle2,
+  Check,
   ChevronDown,
   ChevronRight,
   Ellipsis,
@@ -1610,7 +1611,7 @@ export default function MedicamentosListPage() {
                   {actionLayoutM150P3.primary === "stock" ? stockActionButtonM150P3 : null}
                 </div>}
                 {completedBadgeH01 && <div data-vault-h01-status-slot className="relative flex min-h-11 min-w-0 items-center justify-end">
-                  <span data-vault-h01-completed role="status" className="flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold text-emerald-300"><CheckCircle2 size={13} className="shrink-0" aria-hidden="true"/>Tomada</span>
+                  <span data-vault-h01-completed role="status" className="flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold text-emerald-300"><Check size={11} className="shrink-0" aria-hidden="true"/>Tomada</span>
                 </div>}
               </div>
               </div>

@@ -140,7 +140,7 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/guardian/h01-physical-fidelity-20261128 ]; then
             BASE=cb37d9926d982914c48f96a674e34bfe978c17b5
             test "$(git rev-parse "$BASE^{tree}")" = 2e62c9eb8b4dd19bb453b1c6cea605c9d6862091
-            expected="$(printf '%s\n' '.github/workflows/h01-recovery.yml' 'app/globals.css' 'app/saude/medicamentos/detalhes/page.tsx' 'app/saude/medicamentos/page.tsx' 'components/saude/MedicationOperationalStrip.tsx' 'hooks/useMedicationRegulatoryProfiles.ts' 'lib/health-intelligence/pharmalens-reconciliation-p6.ts' 'lib/medication-regulatory-visual.ts' 'lib/medications/regulatory-copy-ux360.ts' 'scripts/h01-recovery/qa_h01_design_fidelity.py' 'scripts/test-vault-m64-premium-performance.cjs' | sort)"
+            expected="$(printf '%s\n' '.github/workflows/h01-recovery.yml' 'app/globals.css' 'app/saude/medicamentos/detalhes/page.tsx' 'app/saude/medicamentos/page.tsx' 'components/saude/MedicationOperationalStrip.tsx' 'hooks/useMedicationRegulatoryProfiles.ts' 'lib/health-intelligence/pharmalens-reconciliation-p6.ts' 'lib/medication-regulatory-visual.ts' 'lib/medications/regulatory-copy-ux360.ts' 'scripts/h01-recovery/qa_h01_design_fidelity.py' 'scripts/test-vault-m64-premium-performance.cjs' 'scripts/test-vault-ci360-p6-p5-macro2.cjs' 'scripts/test-vault-residual-consumers.cjs' | sort)"
           else
             BASE=2b0103b71420c96b2d067dda2a56a4564d0abc8a
             test "$(git rev-parse "$BASE^{tree}")" = dac7806abe8cc2e98a0290ba74f6b7cf7ed37e96

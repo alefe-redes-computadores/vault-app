@@ -29,15 +29,16 @@ export function MedicationOperationalStrip({today,stockLabel,stockDetail,stockTo
     const isFuture = clock?.[1] === "Próxima dose";
     const shortDose = clock ? (completedBadgeH01 && !isFuture ? clock[2] : `${isFuture ? "Próx." : "Tomada"} ${clock[2]}`) : doseOutcome==="ignored" && /^Dose ignorada$/i.test(today.label) ? "Ignorada" : today.label;
     const doseHeading = clock ? (isFuture ? "Próxima dose" : "Dose tomada") : "Dose de hoje";
+    const narrowDoseHeading = clock ? (isFuture ? "Próxima" : "Tomada") : "Hoje";
     const visibleStock = compact && stockDivergenceAlertH01 ? stockLabel.replace(/^Saldo divergente:\s*(?=-\d)/i,"") : stockLabel;
     const shortStock = visibleStock.replace(/\bcomprimidos?\b/gi,"comp.").replace(/\bcápsulas?\b/gi,"cáps.");
     const StatusIcon = doseOutcome === "ignored" ? MinusCircle : doseOutcome === "completed" ? CheckCircle2 : isFuture ? Clock3 : Circle;
     return <div data-vault-h01-operational-strip="true" data-vault-h01-aligned-strip="true"
       aria-label={`Hoje: ${today.label}. Estoque: ${stockLabel}. ${stockDetail}`} title={`${today.detail} · ${stockDetail}`}>
-      <span data-vault-h01-dose="true" className={`min-w-0 font-semibold ${today.tone}`} title={today.label}>
-        {compact ? <><StatusIcon size={12} aria-hidden="true" className="shrink-0"/><span>{shortDose}</span></> : <><span data-vault-h01-fact-label>{doseHeading}</span><span data-vault-h01-fact-value>{clock ? clock[2] : shortDose}</span></>}
+      <span data-vault-h01-dose="true" data-vault-h01-ordinary={clock || doseOutcome==="ignored" ? "true" : undefined} className={`min-w-0 font-semibold ${today.tone}`} title={today.label}>
+        {compact ? <><StatusIcon size={12} aria-hidden="true" className="shrink-0"/><span>{shortDose}</span></> : <><span data-vault-h01-fact-label title={doseHeading}><span data-vault-h01-heading-full>{doseHeading}</span><span data-vault-h01-heading-short aria-hidden="true">{narrowDoseHeading}</span></span><span data-vault-h01-fact-value>{clock ? clock[2] : shortDose}</span></>}
       </span>
-      <span data-vault-h01-stock="true" className={`min-w-0 font-semibold ${tone}`} title={stockLabel}>
+      <span data-vault-h01-stock="true" data-vault-h01-ordinary={/^\d+\s+\S+$/u.test(shortStock) ? "true" : undefined} className={`min-w-0 font-semibold ${tone}`} title={stockLabel}>
         {compact ? <><Package size={12} aria-hidden="true" className="shrink-0"/><span>{shortStock}</span></> : <><span data-vault-h01-fact-label>Estoque</span><span data-vault-h01-fact-value title={stockLabel}>{shortStock}</span></>}
       </span>
       {!compact && showStockDetail && <span data-vault-h01-stock-note role="note" className="text-ink-muted text-[10px] leading-snug">{stockDetail}</span>}

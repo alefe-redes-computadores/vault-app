@@ -98,7 +98,7 @@ function walkPage(n){
   if(attr(n,'data-vault-r5-comfort-context'))setUnique(nodes,'comfort',enclosingExpression(n));
   if(attrIs(n,'data-vault-med360-entry','name'))setUnique(nodes,'header',n.getText(ast));
  }
- if(ts.isVariableDeclaration(n)&&['manufacturerH01','manufacturerEvidenceH01'].includes(n.name.getText(ast))){assert(n.initializer);setUnique(definitions,n.name.getText(ast),n.initializer.getText(ast));}
+ if(ts.isVariableDeclaration(n)&&['manufacturerH01','manufacturerEvidenceH01','laboratoryKeyH01','laboratoryHueH01'].includes(n.name.getText(ast))){assert(n.initializer);setUnique(definitions,n.name.getText(ast),n.initializer.getText(ast));}
  if(ts.isCallExpression(n)&&n.expression.getText(ast)==='setMedicationSheet360'&&n.arguments.length===1&&ts.isObjectLiteralExpression(n.arguments[0])){
   for(const p of n.arguments[0].properties)if(ts.isPropertyAssignment(p)&&['prescriptionDate','prescriptionDocumentLinked','manufacturer','declaredManufacturer'].includes(p.name.getText(ast)))setUnique(projections,p.name.getText(ast),p.initializer.getText(ast));
  }
@@ -113,9 +113,9 @@ function walkSheet(n){
 walkPage(ast);walkSheet(sheet);
 assert.deepEqual(Object.keys(nodes).sort(),['comfort','date','drawerDate','drawerDoc','header']);
 assert.deepEqual(Object.keys(projections).sort(),['declaredManufacturer','manufacturer','prescriptionDate','prescriptionDocumentLinked']);
-assert.deepEqual(Object.keys(definitions).sort(),['dateFormatter','manufacturerEvidenceH01','manufacturerH01']);
+assert.deepEqual(Object.keys(definitions).sort(),['dateFormatter','laboratoryHueH01','laboratoryKeyH01','manufacturerEvidenceH01','manufacturerH01']);
 assert(sheetSrc.includes('onClick={()=>navigate(value.detailHref)}')&&sheetSrc.includes('Abrir detalhes completos'),'document details remain reachable');
-const code=definitions.dateFormatter+'\nconst manufacturerH01='+definitions.manufacturerH01+';\nconst manufacturerEvidenceH01='+definitions.manufacturerEvidenceH01+';\nconst value={'+Object.entries(projections).map(([k,v])=>k+':('+v+')').join(',')+'};\nconst result=['+['date','comfort','header','drawerDate','drawerDoc'].map(k=>'('+nodes[k]+')').join(',\n')+'];';
+const code=definitions.dateFormatter+'\nconst manufacturerH01='+definitions.manufacturerH01+';\nconst manufacturerEvidenceH01='+definitions.manufacturerEvidenceH01+';\nconst laboratoryKeyH01='+definitions.laboratoryKeyH01+';\nconst laboratoryHueH01='+definitions.laboratoryHueH01+';\nconst value={'+Object.entries(projections).map(([k,v])=>k+':('+v+')').join(',')+'};\nconst result=['+['date','comfort','header','drawerDate','drawerDoc'].map(k=>'('+nodes[k]+')').join(',\n')+'];';
 const transpiled=ts.transpileModule(code,{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}});assert.equal((transpiled.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);
 const jsx=(type,props)=>({type,props:props||{}}),find=(tree,marker,val,out=[])=>{if(Array.isArray(tree))tree.forEach(x=>find(x,marker,val,out));else if(tree&&typeof tree==='object'){if(Object.hasOwn(tree.props||{},marker)&&(val===undefined||tree.props[marker]===val))out.push(tree);find(tree.props?.children,marker,val,out)}return out};
 const visible=x=>Array.isArray(x)?x.map(visible).join(' '):typeof x==='string'?x:x&&typeof x==='object'&&!String(x.props?.className||'').split(/\s+/).includes('sr-only')?visible(x.props?.children):'';
@@ -123,7 +123,8 @@ function render(compact,declared,linked,last='Fabricante recente',label='Etiquet
  const calls=[];const ctx={exports:{},compactCards:compact,med:{nome:'Sintético',dosagem:'1 mg',data_receita:declared?'2026-11-25':'',laboratorio_etiqueta:label,tipo_aquisicao:'sus'},reconciliationP6:{hasDocumentEvidence:linked},latestManufacturer:last,supplyRoute:{mode:'sus'},showActiveIngredient:true,activeIngredient:'Componente QA',catalogIdentity:undefined,medicationListDisplayNameM150P3:name=>name,FileCheck2:'FileCheck2',CalendarClock:'CalendarClock',Factory:'Factory',ShoppingBag:'ShoppingBag',ChevronRight:'ChevronRight',Field:'Field',openMedicationSheet360:x=>calls.push(x),require:id=>{assert.equal(id,'react/jsx-runtime');return {jsx,jsxs:jsx}}};
  const {result,value}=new Function(...Object.keys(ctx),transpiled.outputText+'\nreturn {result,value};')(...Object.values(ctx));return {tree:result,value,calls};
 }
-const test=(name,fn)=>check('MED02 '+name,fn);const event=()=>({preventDefault(){},stopPropagation(){}});
+const test=(name,fn)=>check('MED02 '+name,fn);
+test('manufacturer palette derives from the actual badge initializer',()=>{const ems=find(render(true,true,true,'EMS').tree,'data-vault-h01-manufacturer')[0];const other=find(render(true,true,true,'Laboratório QA').tree,'data-vault-h01-manufacturer')[0];assert.equal(ems.props.style.color,'hsl(43 45% 77%)');assert.notEqual(ems.props.style.color,other.props.style.color);assert.equal(find(ems,'data-vault-guardian-factory','true').length,1);});const event=()=>({preventDefault(){},stopPropagation(){}});
 for(const compact of [true,false])for(const declared of [true,false])for(const linked of [true,false])test(JSON.stringify({compact,declared,linked}),()=>{
  const {tree,value,calls}=render(compact,declared,linked);
  const dates=find(tree,'data-vault-v34x-receita-cadastro'),docs=find(tree,'data-vault-v34x-receita-documento'),button=find(tree,'data-vault-r5-context','receita'),mf=find(tree,'data-vault-h01-manufacturer'),header=find(tree,'data-vault-med360-entry','name');
@@ -139,5 +140,5 @@ test('declared manufacturer retained if completed acquisition absent',()=>{for(c
 test('no manufacturer invented',()=>{for(const compact of [true,false]){const {tree,value}=render(compact,false,false,'','');assert.equal(find(tree,'data-vault-h01-manufacturer').length,0);assert.equal(value.manufacturer,null);assert.equal(value.declaredManufacturer,null);}});
 }
 
-assert.equal(n,82,'All 42 R3 + 40 new R4 checks must execute');
+assert.equal(n,83,'All 42 R3 + 40 R4 + 1 manufacturer palette checks must execute');
 console.log('RESIDUAL_CONSUMERS_PASS='+n+' (real source/AST and JSX mocks; no DOM/Android)');
