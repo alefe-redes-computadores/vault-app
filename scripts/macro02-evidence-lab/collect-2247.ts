@@ -87,9 +87,11 @@ const monitored={doseLogs:['synced'],medicamentos:['catalog_snapshot','data_rece
 function reportShapes(rows:CutoverRows){return Object.fromEntries(Object.entries(monitored).map(([t,fields])=>[t,Object.fromEntries(fields.map(k=>[k,countShapes(rows[t as CutoverTable],k)]))]))}
 function unmapped(rows:Row[]){
  const known=new Set([...MACRO02_R3_REMOTE_COLUMNS.medicamentos.split(','),'synced']);
- // These two historical names are proven in the real Medicamento interface.
+ // Four historical names are proven in the real Medicamento interface history;
+ // Dexie migrations copied estabelecimento_id to local_id and tratamento_id
+ // to tratamento_ids without deleting the historical keys.
  // Never emit arbitrary runtime property names (they could be private data).
- const historical=['cid_id','laboratorio_etiqueta'];
+ const historical=['cid_id','laboratorio_etiqueta','estabelecimento_id','tratamento_id'];
  const byField=Object.fromEntries(historical.map(k=>[k,rows.filter(r=>Object.hasOwn(r,k)).length]));
  return {byField,rowsWithOther:rows.filter(r=>Object.keys(r).some(k=>!known.has(k)&&!historical.includes(k))).length,rowsWithHistorical:rows.filter(r=>historical.some(k=>Object.hasOwn(r,k))).length,rowsWithAny:rows.filter(r=>Object.keys(r).some(k=>!known.has(k))).length};
 }
@@ -109,11 +111,23 @@ function versionRelation(a:unknown,b:unknown):string{
  return micros(a)>micros(b)?'LOCAL_NEWER':'REMOTE_NEWER';
 }
 function materialEvidence(local:CutoverLocal,remote:CutoverRows){
+ const historicalRelations:Record<string,number>={};
  const catalog:Record<string,number>={},catalogVersions:Record<string,number>={},document:Record<string,number>={},documentVersions:Record<string,number>={},dose:Record<string,number>={},doseVersions:Record<string,number>={};
  const maps=Object.fromEntries(['medicamentos','renovacoes','doseLogs','documents'].map(t=>[t,new Map(remote[t as CutoverTable].map(r=>[r.id,r]))]));
  const localDocs=new Map(local.rows.documents.map(r=>[r.id,r]));
  for(const r of local.rows.medicamentos){
   const peer=maps.medicamentos.get(r.id),v=r.catalog_snapshot;
+  for(const [oldKey,newKey] of [['estabelecimento_id','local_id'],['tratamento_id','tratamento_ids'],['cid_id','cid_ids']] as const){
+   if(!Object.hasOwn(r,oldKey))continue;const value=r[oldKey],modern=r[newKey];
+   if(value==null){bump(historicalRelations,oldKey+'_ABSENT');continue;}
+   const redundant=typeof value==='string'&&UUID.test(value)&&(Array.isArray(modern)?modern.includes(value):modern===value);
+   if(!redundant){bump(historicalRelations,oldKey+'_NOT_REDUNDANT');continue;}
+   const target=oldKey==='estabelecimento_id'?local.rows.locais:oldKey==='tratamento_id'?local.rows.tratamentos:local.rows.cids;
+   const row=target.find(x=>x.id===value);
+   const personOk=oldKey==='estabelecimento_id'||row?.person_id===r.person_id;
+   const joinOk=oldKey!=='tratamento_id'||local.rows.medicamento_tratamentos.some(x=>x.medicamento_id===r.id&&x.tratamento_id===value);
+   bump(historicalRelations,oldKey+(row&&personOk&&joinOk?'_REDUNDANT_SCOPED_TARGET':'_TARGET_OR_JOIN_UNCONFIRMED'));
+  }
   if(!peer){bump(catalog,'REMOTE_ROW_ABSENT');continue}
   if(v==null&&peer.catalog_snapshot==null){bump(catalog,'BOTH_ABSENT');continue}
   if(v==null){bump(catalog,'LOCAL_ABSENT_REMOTE_PRESENT');bump(catalogVersions,versionRelation(r.updated_at,peer.updated_at));continue}
@@ -151,7 +165,7 @@ function materialEvidence(local:CutoverLocal,remote:CutoverRows){
   bump(doseVersions,versionRelation(r.updated_at,peer.updated_at));
   bump(dose,peer.estoque_movimento==null?'REMOTE_STOCK_EVIDENCE_ABSENT':'REMOTE_STOCK_EVIDENCE_PRESENT');
  }
- return {catalog,catalogVersions,document,documentVersions,dose,doseVersions};
+ return {catalog,catalogVersions,document,documentVersions,dose,doseVersions,historicalRelations};
 }
 async function main(){
  // Capacitor Android packaged origin only, not PWA or external web.
