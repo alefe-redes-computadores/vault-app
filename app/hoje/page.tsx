@@ -904,6 +904,14 @@ function PremiumHojePage() {
   // schedule/stock authorities. A pending Dexie scope switch cannot appear as empty.
   const premiumKey = (item: DoseItemExt) => item.logId ? `log:${item.logId}` : JSON.stringify([item.medicamentoId,dataSelecionada,item.horario]);
   const premiumScope = {user_id:user?.id||"",person_id:activePersonId||""};
+  const premiumStockState = (medicationId: string): 'unknown' | 'unavailable' | 'available' => {
+    const medication = medicamentosById.get(medicationId);
+    if (!medicationId || !premiumScope.user_id || !premiumScope.person_id || !medication || medication.id !== medicationId || medication.user_id !== premiumScope.user_id || medication.person_id !== premiumScope.person_id) return 'unknown';
+    const stock = observedStockContext(medication, {...premiumScope, medicationId});
+    if (stock.balance === null) return 'unknown';
+    if (stock.balance <= 0) return 'unavailable';
+    return stock.basis && stock.unit ? 'available' : 'unknown';
+  };
   const premiumSlots = buildDoseSlotIndex(doseLogs||[],{userId:user?.id,personId:activePersonId||undefined});
   const premiumEligible = new Set(eligibleGroupDoseKeys(metricItems));
   const premiumSelection=premiumNavigation?.context===doseIdentityContext?premiumNavigation.selection:defaultCenterSelection();
@@ -913,7 +921,7 @@ function PremiumHojePage() {
     load:doseSnapshotLoading||medicationsLoading||!todayOwnerReady?"loading":"ready",items:doses,logs:doseLogs||[],
     keyOf:premiumKey,isRoutine:item=>item.scheduleOrigin==="continuous"||item.scheduleOrigin==="temporary_course"||item.scheduleOrigin==="ad_hoc"||isScheduledRoutineEvidence(item)||Boolean(item.isExpectedUnconfirmed&&!item.isAvulsa&&!item.isSintoma),
     isEligible:item=>isHoje&&item.horario<=operationalMinute&&premiumEligible.has(`${item.medicamentoId}-${item.horario}`),
-    stockState:item=>{const med=item.medicamentoId?medicamentosById.get(item.medicamentoId):undefined;const q=med?.estoque_quantidade;return typeof q!=="number"||!Number.isFinite(q)?"unknown":q<=0?"unavailable":"available";},
+    stockState:item=>premiumStockState(item.medicamentoId ?? ""),
     resolveSlot:item=>resolveDoseSlot(premiumSlots,item.medicamentoId||"",dataSelecionada,item.horario),
     plannedQuantityLabel:item=>typeof item.unidadePorDose==="number"&&Number.isFinite(item.unidadePorDose)&&item.unidadePorDose>0?`${item.unidadePorDose.toLocaleString("pt-BR")} ${item.unidadeDose||"· unidade prevista não informada"}`:undefined,
   });
@@ -1167,7 +1175,9 @@ function PremiumHojePage() {
       let excluded=review.blocked;
       if(item.tomada||item.ignorada||item.isDataConflict||item.horario>operationalMinute)excluded='Não é uma pendência vencida elegível.';
       const knownEmpty=!excluded&&Boolean(med&&med.user_id===premiumScope.user_id&&med.person_id===premiumScope.person_id&&hasKnownEmptyMedicationStock(med));
-      if(!excluded){try{if(!med)throw Error('Medicamento indisponível.');const stock=observedStockContext(med,{...premiumScope,medicationId:item.medicamentoId});if(!stock.basis||!stock.unit||stock.balance===null||stock.balance<=0)throw Error('Estoque não comprovado ou indisponível; revise individualmente.');}catch(error){excluded=error instanceof Error?error.message:'Estoque requer revisão.';}}
+      if(!excluded && premiumStockState(item.medicamentoId)!=='available') {
+        excluded='Estoque não comprovado ou indisponível; revise individualmente.';
+      }
       return [{item,review,key,excluded,knownEmpty}];
     });
     if(entries.length<2)return;
