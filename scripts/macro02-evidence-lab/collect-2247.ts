@@ -17,6 +17,7 @@ import {normalizeMedicationText} from '../../lib/medication-intelligence/normali
 import type {Medicamento} from '../../lib/types';
 import type {MedicationReference} from '../../lib/medication-intelligence/types';
 import {Macro02PreflightError} from '../../lib/dose-premium/cutover-preflight-diagnostic';
+import {macro02RecoveryDiagnostic} from '../../lib/dose-premium/recovery-export-diagnostic';
 declare const VAULT_PUBLIC_KEY:string;
 const PROJECT='gqxqbfkcgfhsqtwjlhvz', API='https://'+PROJECT+'.supabase.co';
 const SESSION_KEY='sb-'+PROJECT+'-auth-token', PRIVATE='vault-macro02-private-preparation-v1';
@@ -183,12 +184,16 @@ async function main(){
   const backup=await privateStatus(start.uid,first,guard),last=await capture(db,start.uid,guard);
   if(exactMacro02LocalIdentity(first)!==exactMacro02LocalIdentity(last))return stop('LOCAL_CHANGED');
   await verifyAccount();guard();
-  const local=normalizeMacro02LocalForComparison(first),r=normalizeMacro02RemoteForComparison({rows:remoteFirst}).rows as CutoverRows;
-  const fields=Object.fromEntries(CUTOVER_TABLES.map(t=>[t,[...MACRO02_R3_REMOTE_COLUMNS[t].split(','),'synced','isDefault','visual_icon_expanded',...(t==='medicamentos'?['cid_id','laboratorio_etiqueta']:[])]]));
-  const compare=previewMacro02UnfencedComparison(r,local,fields);
-  const diagnostic=new Macro02PreflightError([...compare.differences,...compare.dependencies.local.map(x=>({...x,side:'LOCAL' as const})),...compare.dependencies.remote.map(x=>({...x,side:'REMOTE' as const})),...auditLegacyCutoverEvidence(first,remoteFirst,local,r)]).report;
+  let comparison:Record<string,unknown>;
+  try{
+   const local=normalizeMacro02LocalForComparison(first),r=normalizeMacro02RemoteForComparison({rows:remoteFirst}).rows as CutoverRows;
+   const fields=Object.fromEntries(CUTOVER_TABLES.map(t=>[t,[...MACRO02_R3_REMOTE_COLUMNS[t].split(','),'synced','isDefault','visual_icon_expanded',...(t==='medicamentos'?['cid_id','laboratorio_etiqueta']:[])]]));
+   const compare=previewMacro02UnfencedComparison(r,local,fields);
+   const diagnostic=new Macro02PreflightError([...compare.differences,...compare.dependencies.local.map(x=>({...x,side:'LOCAL' as const})),...compare.dependencies.remote.map(x=>({...x,side:'REMOTE' as const})),...auditLegacyCutoverEvidence(first,remoteFirst,local,r)]).report;
+   comparison={status:compare.blockers.length?'BLOCKED':'PARITY_ONLY',divergent:compare.counts.divergent,missingDependencies:compare.counts.missingDependencies,blockers:compare.blockers,diagnostic};
+  }catch(e){comparison={status:'BLOCKED',projectionUnavailable:true,diagnostic:macro02RecoveryDiagnostic(e)};}
   const dose=first.rows.doseLogs.filter(x=>x.synced===false);
-  return {format:'VAULT-M02-2247-EVIDENCE-R1',coverage:'stable_owner_scoped_local_and_authenticated_remote_read',activationAuthorized:false,backup,localShapes:reportShapes(first.rows),remoteShapes:reportShapes(remoteFirst),unmapped:unmapped(first.rows.medicamentos),localLinks:links(first.rows),remoteLinks:links(remoteFirst),material:materialEvidence(first,remoteFirst),queue:{clinical:first.queue.length,unowned:first.omitted_unowned_count,external:first.external_dependency_queue_count,unsyncedDose:dose.length,unsyncedDoseWithQueue:dose.filter(x=>first.queue.some(q=>q.table==='doseLogs'&&(q.payload as Row)?.id===x.id)).length},comparison:{divergent:compare.counts.divergent,missingDependencies:compare.counts.missingDependencies,blockers:compare.blockers,diagnostic}};
+  return {format:'VAULT-M02-2247-EVIDENCE-R1',coverage:'stable_owner_scoped_local_and_authenticated_remote_read',activationAuthorized:false,backup,localShapes:reportShapes(first.rows),remoteShapes:reportShapes(remoteFirst),unmapped:unmapped(first.rows.medicamentos),localLinks:links(first.rows),remoteLinks:links(remoteFirst),material:materialEvidence(first,remoteFirst),queue:{clinical:first.queue.length,unowned:first.omitted_unowned_count,external:first.external_dependency_queue_count,unsyncedDose:dose.length,unsyncedDoseWithQueue:dose.filter(x=>first.queue.some(q=>q.table==='doseLogs'&&(q.payload as Row)?.id===x.id)).length},comparison};
  }finally{db?.close();window.removeEventListener('pagehide',invalidate);document.removeEventListener('visibilitychange',invalidate)}
 }
 // No arbitrary errors, IDs, credentials, URLs, values or hashes are printed.
