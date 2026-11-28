@@ -1,0 +1,5 @@
+Árvore reconciliada cdf545f0a7f9ec53bf8e89e947349a92380b5464
+V63 591/591, M64 625/625, V70 Final. Código de saída: 0.
+6dcbee797f67d9a7ca64c26ef7290e139b25ae1792891016d48af1a38480ba38  reconciled-v63-final.log
+
+A execução avulsa do P10 histórico falhou na primeira asserção do layout Home. Os três arquivos envolvidos nessa asserção são idênticos aos da base. O contrato P10 avulso está fora do inventário V63.
