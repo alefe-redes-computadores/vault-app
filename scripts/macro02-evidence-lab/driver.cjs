@@ -52,7 +52,7 @@ const writerBundle=()=>bundle([
  "let beforeAck=null;const requireSupabase=()=>({from:t=>{if(t!=='dose_logs')throw Error('table');return {upsert:(payload,opts)=>({select:async selection=>{if(opts.onConflict!=='id')throw Error('conflict');const response=await fetch('/ack',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({payload,selection})});const result=await response.json();if(beforeAck){const fn=beforeAck;beforeAck=null;await fn();}return result;}})}}});",
  "const "+writer+";",
  "const read=async id=>({dose:await db.doseLogs.get(id),queue:await db.syncQueue.where('chave').equals('doseLogs:'+id).toArray()});",
- "async function stage(id,quantity=1,updated="+JSON.stringify(date)+"){const row={id,user_id:UID,person_id:PID,medicamento_id:MID,data:'2026-11-26',horario:'08:00',quantidade:quantity,tomado_em:"+JSON.stringify(date)+",dose_kind:'scheduled',created_at:"+JSON.stringify(date)+",updated_at:updated,synced:false};await db.transaction('rw',[db.doseLogs,db.syncQueue],async()=>{await db.doseLogs.put(row);await enfileirarOperacao('doseLogs','update',row,{dispatchSync:false});});}",
+ "async function stage(id,quantity=1,updated="+JSON.stringify(date)+"){const row={id,user_id:UID,person_id:PID,medicamento_id:MID,data:'2026-11-26',horario:'08:0'+id.slice(-1),quantidade:quantity,tomado_em:"+JSON.stringify(date)+",dose_kind:'scheduled',created_at:"+JSON.stringify(date)+",updated_at:updated,synced:false};await db.transaction('rw',[db.doseLogs,db.syncQueue],async()=>{await db.doseLogs.put(row);await enfileirarOperacao('doseLogs','update',row,{dispatchSync:false});});}",
  "globalThis.labWriter={stage,read,send:async(id,fault)=>{const q=(await read(id)).queue[0];if(!q)throw Error('no queue');if(fault==='concurrent')beforeAck=()=>stage(id,2,'2026-11-26T11:01:00Z');if(fault==='rollback'){const table=db.syncQueue,del=table.delete;table.delete=async()=>{throw Error('fault after marker');};try{return await syncDoseLog(q);}finally{table.delete=del;}}return syncDoseLog(q);}};"
 ].join('\n'));
 const seedBundle=()=>bundle([
@@ -80,19 +80,19 @@ async function run(){
   await test('LEGACY_ACK_CONCURRENT_LOCAL_VERSION',async()=>{const id=did(4);await stage(id);assert.equal(await send(id,'concurrent'),false);const x=await read(id);assert.equal(x.dose.quantidade,2);assert.equal(x.dose.synced,false);assert.equal(x.queue.length,1);assert.equal(await send(id),true);assert.equal(pg('SELECT quantidade FROM public.dose_logs WHERE id='+lit(id)+'::uuid;'),'2');assert.equal(doseCount(id),'1');assert.equal(stock(),baselineStock)});
   await test('LEGACY_ACK_WRONG_READBACK_BLOCKS',async()=>{const id=did(5);await stage(id);mode='wrong';await assert.rejects(send(id));const x=await read(id);assert.equal(x.dose.synced,false);assert.equal(x.queue.length,1);assert.equal(await send(id),true);assert.equal(doseCount(id),'1');assert.equal(stock(),baselineStock)});
   await writerContext.close();
-  const ctx=await browser.newContext({ignoreHTTPSErrors:true});let getCount=0,remoteFailure=false,remoteChange=false,authFailure=false;
+  const ctx=await browser.newContext({ignoreHTTPSErrors:true});let getCount=0,remoteFailure=false,remoteChange=false,authFailure=false,medReads=0,remoteCountInvalid=false,localChangeDuringRead=false,sessionChangeDuringRead=false;
   const API='https://gqxqbfkcgfhsqtwjlhvz.supabase.co';
   await ctx.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());
    if(url.origin==='https://localhost'&&url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><title>synthetic native origin</title>'});
-   assert.equal(url.origin,API);assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,'Bearer synthetic-session-token-never-export');assert(req.headers().apikey.startsWith('sb_publishable_'));getCount++;
+   assert.equal(url.origin,API);if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'https://localhost','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,prefer,range,range-unit','Access-Control-Max-Age':'0'}});assert.equal(req.method(),'GET');assert.equal(req.headers().authorization,'Bearer synthetic-session-token-never-export');assert(req.headers().apikey.startsWith('sb_publishable_'));getCount++;
    const headers={'Access-Control-Allow-Origin':'https://localhost','Access-Control-Expose-Headers':'Content-Range','Content-Type':'application/json'};
    if(url.pathname==='/auth/v1/user')return route.fulfill({headers,body:JSON.stringify({id:authFailure?did(99):uid})});
    if(remoteFailure)return route.fulfill({status:503,headers,body:'{}'});
    const t=url.pathname.split('/').pop();assert(tableNames.has(t));assert.equal(url.searchParams.get('select'),'*');assert.equal(url.searchParams.get('order'),'id.asc');assert.equal(url.searchParams.get('user_id'),t==='medicamento_tratamentos'?null:'eq.'+uid);
    const offset=Number(req.headers().range.split('-')[0]),result=readRows(t,offset);
-   if(remoteChange&&t==='medicamentos'&&getCount%2===0&&result.data[0])result.data[0].observacoes='synthetic remote change';
-   return route.fulfill({headers:{...headers,'Content-Range':result.count?'0-'+(result.count-1)+'/'+result.count:'*/0'},body:JSON.stringify(result.data)});
+   if(t==='medicamentos'){medReads++;if(remoteChange&&medReads%2===0&&result.data[0])result.data[0].observacoes='synthetic remote change';if(localChangeDuringRead){localChangeDuringRead=false;await p.evaluate(()=>labSeed.mutate());}if(sessionChangeDuringRead){sessionChangeDuringRead=false;await p.evaluate(()=>{const k='sb-gqxqbfkcgfhsqtwjlhvz-auth-token',s=JSON.parse(localStorage.getItem(k));s.access_token='changed-synthetic';localStorage.setItem(k,JSON.stringify(s))});}}
+   return route.fulfill({headers:{...headers,'Content-Range':remoteCountInvalid?'*/unknown':result.count?'0-'+(result.count-1)+'/'+result.count:'*/0'},body:JSON.stringify(result.data)});
   });
   const p=await ctx.newPage();await p.goto('https://localhost/');await p.evaluate(({uid})=>{globalThis.Capacitor={getPlatform:()=> 'android'};localStorage.setItem('sb-gqxqbfkcgfhsqtwjlhvz-auth-token',JSON.stringify({user:{id:uid},access_token:'synthetic-session-token-never-export',expires_at:Date.now()/1000+3600}));},{uid});
   await p.addScriptTag({content:await seedBundle()});
@@ -105,6 +105,9 @@ async function run(){
   await test('COLLECTOR_CORRUPT_PRIVATE_COPY_REJECTED',async()=>{await p.evaluate(()=>labSeed.tamper());const before=await p.evaluate(()=>labSeed.identity());const r=await collect();assert.equal(r.backup.state,'COPY_UNCONFIRMED');assert.equal(await p.evaluate(()=>labSeed.identity()),before)});
   await test('COLLECTOR_REMOTE_FAILURE_NO_FALSE_GREEN',async()=>{remoteFailure=true;try{const r=await collect();assert.equal(r.coverage,'INCOMPLETE');assert.equal(r.reason,'REMOTE_READ');assert.equal(r.activationAuthorized,false)}finally{remoteFailure=false}});
   await test('COLLECTOR_CROSS_ACCOUNT_REJECTED',async()=>{authFailure=true;try{const r=await collect();assert.equal(r.coverage,'INCOMPLETE');assert.equal(r.reason,'ACCOUNT_SCOPE')}finally{authFailure=false}});
+  await test('COLLECTOR_REMOTE_CHANGE_REJECTED',async()=>{remoteChange=true;medReads=0;try{const r=await collect();assert.equal(r.coverage,'INCOMPLETE');assert.equal(r.reason,'REMOTE_CHANGED')}finally{remoteChange=false}});
+  await test('COLLECTOR_REMOTE_COUNT_UNAVAILABLE_REJECTED',async()=>{remoteCountInvalid=true;try{const r=await collect();assert.equal(r.reason,'REMOTE_READ')}finally{remoteCountInvalid=false}});
+  await test('COLLECTOR_SESSION_CHANGE_REJECTED',async()=>{sessionChangeDuringRead=true;try{const r=await collect();assert.equal(r.reason,'SESSION_CHANGED')}finally{await p.evaluate(()=>{const k='sb-gqxqbfkcgfhsqtwjlhvz-auth-token',s=JSON.parse(localStorage.getItem(k));s.access_token='synthetic-session-token-never-export';localStorage.setItem(k,JSON.stringify(s))})}});
   await test('COLLECTOR_WRONG_ENVIRONMENT_NO_REMOTE_REQUEST',async()=>{const n=getCount;await p.evaluate(()=>{globalThis.Capacitor={getPlatform:()=> 'web'}});const r=await collect();assert.equal(r.reason,'ENVIRONMENT');assert.equal(getCount,n)});
   await ctx.close();
   console.log('FULL_FAILURE_COLLECTION='+failed);console.log('REAL_HTTP_WRITER_REQUESTS='+requests);console.log('PRODUCTION_REQUESTS=0');if(failed)process.exitCode=1;
