@@ -200,7 +200,7 @@ async function main(){
   await verifyAccount();guard();
   let comparison:Record<string,unknown>;
   try{
-   const local=normalizeMacro02LocalForComparison(first),r=normalizeMacro02RemoteForComparison({rows:remoteFirst}).rows as CutoverRows;
+   const local=normalizeMacro02LocalForComparison(first),r=normalizeMacro02RemoteForComparison({rows:remoteFirst}).rows as unknown as CutoverRows;
    const fields=Object.fromEntries(CUTOVER_TABLES.map(t=>[t,[...MACRO02_R3_REMOTE_COLUMNS[t].split(','),'synced','isDefault','visual_icon_expanded',...(t==='medicamentos'?['cid_id','laboratorio_etiqueta']:[])]]));
    const compare=previewMacro02UnfencedComparison(r,local,fields);
    const diagnostic=new Macro02PreflightError([...compare.differences,...compare.dependencies.local.map(x=>({...x,side:'LOCAL' as const})),...compare.dependencies.remote.map(x=>({...x,side:'REMOTE' as const})),...auditLegacyCutoverEvidence(first,remoteFirst,local,r)]).report;
