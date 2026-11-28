@@ -20,3 +20,14 @@ Somente após release verificado: atualizar APK sobre instalação existente, se
 - Deployment dpl_Ar97y5EVMh6aB4ujbZ9NZniAadpK: READY, target production, SHA 2b0103b71420c96b2d067dda2a56a4564d0abc8a. Alias canônico https://vault-app-ebon.vercel.app.
 - Verificação HTTP pública: /, /recuperacao, /hoje, /manifest.json e /sw.js responderam 200 com tipos esperados. Sem autenticação, sem dados clínicos e sem mutação.
 - Build Android 2246 passou o step V63 estrito e TypeScript, segue exportação Capacitor. O checkpoint não constitui prova de APK final.
+
+## Compilação Android concluída — 19:22 UTC
+- Build oficial 2246: SUCCESS, run 46180002893, job 141087175983, SHA exato 2b0103b71420c96b2d067dda2a56a4564d0abc8a.
+- V63 estrito 591/591, zero falhas; TypeScript, exportação, bridge/plugins nativos, Gradle e verificação apksigner/aapt aprovados.
+- Identidade binária: com.alefejohsefe.vault, versionName 1.4.0, versionCode 2246; signer SHA256 0ab0832dc5848fed53aef27a9a58259225d549b9488c20c998ba51ade2d5bed1 (igual à release anterior).
+- Artefato ZIP 15277258043, SHA256 d6994a38ecc8c20ae73be0d35d41eb5e63d44e67167aac44deabda81a70be0f3. Baixado via conector e conferido independentemente por sha256sum; conteúdo único app-debug.apk. APK SHA256 7b7b4452d36d1fdb2652143967246c4429319a09b4636e01462d7ef13436dec0. Não distribuir diretamente o artefato antes da promoção.
+- Auditoria V63 artifact 15277258045, SHA256 2c75f2540ddd18b3f8a0870987c6a0cfdfa3477007606dd59c055ef293c85ff2.
+- Promoção oficial 46180765800, SHA 2b0103b71420, status pending; promoção anterior 46178248845, SHA 4d7010cf88e7, status waiting. Ambas no grupo de concorrência vault-android-release-gate. Última release continua vault-android-b2244. Main permanece no SHA autorizado.
+- Impedimento externo: aprovação protegida do GitHub não disponível no conector e GH CLI sem autenticação. Não alterar policy, ambiente, secrets ou workflows; não contornar publicador.
+- Ação do revisor autorizado: cancelar/rejeitar promoção obsoleta 2245 (https://github.com/alefe-redes-computadores/vault-app/actions/runs/46178248845); conferir promoção 2246 (https://github.com/alefe-redes-computadores/vault-app/actions/runs/46180765800) e aprovar environment vault-android-release quando disponível. Confirmar sucesso do publicador, latest release e metadados/asset contra hashes acima, antes da instalação.
+- Nenhum congelamento/ativação produtiva executado. Homologação física somente após distribuição oficial, preparação privada efetivamente comprovada e transição autorizada.
