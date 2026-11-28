@@ -586,6 +586,7 @@ const contracts = [
   "scripts/test-vault-macro02-host-integration.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
   "scripts/test-vault-macro02-host-review-p4.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
   "scripts/test-vault-macro02-ingress.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
+  "scripts/test-vault-macro02-legacy-2247.cjs", // Legacy 2247 representative fixture, typed backup and ACK guards
   "scripts/test-vault-macro02-metadata-intent.cjs", // Macro02 R3: certified recovery / authority / clinical metadata contracts
   "scripts/test-vault-macro02-operational-recovery.cjs", // Macro02 R3: certified recovery / authority / clinical metadata contracts
   "scripts/test-vault-macro02-premium-closure.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
