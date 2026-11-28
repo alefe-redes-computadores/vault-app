@@ -75,7 +75,7 @@ async function privateStatus(uid:string,live:CutoverLocal,guard:()=>void){
   return {state:'COPY_VERIFIED',bound:v.epoch!==null,completed:v.completed,equalsCurrent:exportMacro02ExactRecoveryImage(live)===bytes};
  }catch{return {state:'COPY_UNCONFIRMED'}}finally{db?.close()}
 }
-const countShapes=(rows:Row[],field:string)=>{
+const countShapes=(rows:readonly Row[],field:string)=>{
  const counts:Record<string,number>={};
  for(const r of rows){
   const v=r[field];const k=!Object.hasOwn(r,field)?'ABSENT':v===undefined?'UNDEFINED':v===null?'NULL':v===true?'TRUE':v===false?'FALSE':typeof v==='string'?v===''?'EMPTY_TEXT':field==='horario'&&/^\d{2}:\d{2}$/.test(v)?'MINUTE':field==='horario'&&/^\d{2}:\d{2}:00(?:\.0{1,6})?$/.test(v)?'ZERO_SECONDS':field==='lembrete_receita_modo'&&v==='automatico'?'DEFAULT':'TEXT':typeof v==='number'?v===0?'ZERO':'NUMBER':Array.isArray(v)?v.length?'ARRAY':'EMPTY_ARRAY':isRow(v)?Object.keys(v).length?'OBJECT':'EMPTY_OBJECT':'OTHER';
@@ -85,7 +85,7 @@ const countShapes=(rows:Row[],field:string)=>{
 };
 const monitored={doseLogs:['synced'],medicamentos:['catalog_snapshot','data_receita','estoque_horarios','proxima_renovacao','historico_dosagens','lembrete_receita_modo','tratamento_ids','cid_id','laboratorio_etiqueta'],renovacoes:['exige_nova_receita','a3_location_changes','document_id'],retiradas:['a3_location_changes','horario'],medicos:['a1_identity_revision'],farmacias:['is_sus'],tratamentos:['observacoes']} as const;
 function reportShapes(rows:CutoverRows){return Object.fromEntries(Object.entries(monitored).map(([t,fields])=>[t,Object.fromEntries(fields.map(k=>[k,countShapes(rows[t as CutoverTable],k)]))]))}
-function unmapped(rows:Row[]){
+function unmapped(rows:readonly Row[]){
  const known=new Set([...MACRO02_R3_REMOTE_COLUMNS.medicamentos.split(','),'synced']);
  // Four historical names are proven in the real Medicamento interface history;
  // Dexie migrations copied estabelecimento_id to local_id and tratamento_id
@@ -190,7 +190,7 @@ async function main(){
    total=n;rows.push(...part);if(rows.length===total)return rows;if(!part.length||rows.length>total)return stop('REMOTE_READ');
   }
  };
- const remote=async()=>{await verifyAccount();const pairs=[];for(const t of CUTOVER_TABLES)pairs.push([t,await readRemote(t)]);await verifyAccount();return Object.fromEntries(pairs) as CutoverRows};
+ const remote=async()=>{await verifyAccount();const pairs=[];for(const t of CUTOVER_TABLES)pairs.push([t,await readRemote(t)]);await verifyAccount();return Object.fromEntries(pairs) as unknown as CutoverRows};
  try{
   await verifyAccount();db=await openExisting('vault-db',600);if(!db)return stop('DB_UNAVAILABLE');
   const first=await capture(db,start.uid,guard),remoteFirst=await remote(),remoteSecond=await remote();
