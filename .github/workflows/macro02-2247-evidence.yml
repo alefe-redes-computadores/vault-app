@@ -10,8 +10,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      LAB_TOOLS: ${{ runner.temp }}/m02-evidence
-      LAB_COLLECTOR: ${{ runner.temp }}/m02-evidence/collector-review.js
       NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
       NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-only
     steps:
@@ -23,6 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Set isolated paths
+        run: |
+          echo "LAB_TOOLS=$RUNNER_TEMP/m02-evidence" >> "$GITHUB_ENV"
+          echo "LAB_COLLECTOR=$RUNNER_TEMP/m02-evidence/collector-review.js" >> "$GITHUB_ENV"
       - name: Verify product and recover reviewed lab sources
         run: |
           set -euo pipefail
