@@ -16,14 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c67bddc8dfaf2b5f44ba1d4f914806f22b948614
+          ref: 6140ec32487fc97583cbe48d8fa3c09c7890920c
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: |
-          test "$(git rev-parse HEAD^{tree})" = b004fc8098754ad17fb8dfe2f34f682c0d765e8f
+          test "$(git rev-parse HEAD^{tree})" = 1e49098a42880e23ecbbbb68252913b5962c7827
           git diff --check cb37d9926d982914c48f96a674e34bfe978c17b5 HEAD
           npm ci
       - name: Collect all gates independently
