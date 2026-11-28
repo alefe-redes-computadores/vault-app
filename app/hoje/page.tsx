@@ -54,7 +54,7 @@ import { eligibleGroupDoseKeys } from "@/lib/dose-schedule-groups";
 import { WithdrawalPreparationView } from "@/components/saude/WithdrawalPreparationSummary";
 import { useSupplyOverview } from "@/hooks/useSupplyOverview";
 
-import { useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import {
@@ -875,20 +875,38 @@ function PremiumHojePage() {
     if (!isBatchTimeModalOpen) setBatchTargetKeys(null);
   }, [isBatchTimeModalOpen]);
 
+  const premiumUserId = user?.id || "";
+  const premiumPersonId = activePersonId || "";
+  const premiumScope = {user_id:premiumUserId,person_id:premiumPersonId};
+  const premiumStockState = useCallback((medicationId: string): 'unknown' | 'unavailable' | 'available' => {
+    const medication = medicamentosById.get(medicationId);
+    if (!medicationId || !premiumUserId || !premiumPersonId || !medication ||
+        medication.id !== medicationId || medication.user_id !== premiumUserId ||
+        medication.person_id !== premiumPersonId) return 'unknown';
+    const stock = observedStockContext(medication, {
+      user_id: premiumUserId, person_id: premiumPersonId, medicationId,
+    });
+    if (stock.balance === null) return 'unknown';
+    if (stock.balance <= 0) return 'unavailable';
+    return stock.basis && stock.unit ? 'available' : 'unknown';
+  }, [medicamentosById, premiumUserId, premiumPersonId]);
+  const premiumEligible = useMemo(() => new Set(eligibleGroupDoseKeys(metricItems)), [metricItems]);
+  const premiumSnapshotReady = !doseSnapshotLoading && !medicationsLoading && todayOwnerReady;
+
   // P10: confirmações só consultam slots elegíveis já resolvidos pelo Hoje.
   // O lote nunca inclui SOS avulso, dose futura, tomada, ignorada ou conflito.
   const dosesElegiveisLote = useMemo(() => {
     const selectedKeys = batchTargetKeys ? new Set(batchTargetKeys) : null;
-    return isHoje
+    return isHoje && premiumSnapshotReady
       ? Array.from(
           metricItems
             .filter(
               (dose) =>
                 Boolean(dose.medicamentoId) &&
-                !dose.tomada &&
-                !dose.ignorada &&
-                !dose.isDataConflict &&
-                dose.horario <= operationalMinute && (!selectedKeys || selectedKeys.has(`${dose.medicamentoId}-${dose.horario}`))
+                dose.horario <= operationalMinute &&
+                premiumEligible.has(`${dose.medicamentoId}-${dose.horario}`) &&
+                premiumStockState(dose.medicamentoId ?? "") === "available" &&
+                (!selectedKeys || selectedKeys.has(`${dose.medicamentoId}-${dose.horario}`))
             )
             .reduce((map, dose) => {
               const key = `${dose.medicamentoId}-${dose.horario}`;
@@ -898,27 +916,17 @@ function PremiumHojePage() {
             .values()
         )
       : [];
-  }, [isHoje, metricItems, batchTargetKeys, operationalMinute]);
+  }, [isHoje, metricItems, batchTargetKeys, operationalMinute, premiumEligible, premiumStockState, premiumSnapshotReady]);
 
   // Macro02: the premium center consumes the same owner/day timeline and the same
   // schedule/stock authorities. A pending Dexie scope switch cannot appear as empty.
   const premiumKey = (item: DoseItemExt) => item.logId ? `log:${item.logId}` : JSON.stringify([item.medicamentoId,dataSelecionada,item.horario]);
-  const premiumScope = {user_id:user?.id||"",person_id:activePersonId||""};
-  const premiumStockState = (medicationId: string): 'unknown' | 'unavailable' | 'available' => {
-    const medication = medicamentosById.get(medicationId);
-    if (!medicationId || !premiumScope.user_id || !premiumScope.person_id || !medication || medication.id !== medicationId || medication.user_id !== premiumScope.user_id || medication.person_id !== premiumScope.person_id) return 'unknown';
-    const stock = observedStockContext(medication, {...premiumScope, medicationId});
-    if (stock.balance === null) return 'unknown';
-    if (stock.balance <= 0) return 'unavailable';
-    return stock.basis && stock.unit ? 'available' : 'unknown';
-  };
   const premiumSlots = buildDoseSlotIndex(doseLogs||[],{userId:user?.id,personId:activePersonId||undefined});
-  const premiumEligible = new Set(eligibleGroupDoseKeys(metricItems));
   const premiumSelection=premiumNavigation?.context===doseIdentityContext?premiumNavigation.selection:defaultCenterSelection();
   const premiumHistoryMedications=useMemo(()=>medicationsForOwner<Medicamento>(allMedications,activePersonId,user?.id).flatMap(m=>m.id&&m.person_id&&m.user_id?[{id:m.id,user_id:m.user_id,person_id:m.person_id,name:m.nome,format:m.formato,colors:m.cores,concentration:m.dosagem,relationColor:m.cor_principal}]:[]),[allMedications,activePersonId,user?.id]);
   const premiumView = adaptTodayDoseCenter({
     scope:premiumScope,snapshotScope:premiumScope,snapshotDay:dataSelecionada,day:dataSelecionada,today:hoje,now:horaAtual,asOf:presentationNow.toISOString(),
-    load:doseSnapshotLoading||medicationsLoading||!todayOwnerReady?"loading":"ready",items:doses,logs:doseLogs||[],
+    load:premiumSnapshotReady?"ready":"loading",items:doses,logs:doseLogs||[],
     keyOf:premiumKey,isRoutine:item=>item.scheduleOrigin==="continuous"||item.scheduleOrigin==="temporary_course"||item.scheduleOrigin==="ad_hoc"||isScheduledRoutineEvidence(item)||Boolean(item.isExpectedUnconfirmed&&!item.isAvulsa&&!item.isSintoma),
     isEligible:item=>isHoje&&item.horario<=operationalMinute&&premiumEligible.has(`${item.medicamentoId}-${item.horario}`),
     stockState:item=>premiumStockState(item.medicamentoId ?? ""),
