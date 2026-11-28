@@ -1022,7 +1022,19 @@ export default function MedicamentosListPage() {
       // MED-04: a verified catalogue class wins over a documentary fallback.
       // The Detalhes page already consumes regulatoryProfiles from this same hook.
       const regulatoryCopy=regulatoryCopyUX360(regulatoryProfile,catalogIdentity?.regulatoryNeedsReview===true,reconciliationP6,catalogIdentity?.authorityState);
-      const prescriptionIdentityP6 = regulatoryCopy.review ? regulatoryCopy.listRail : regulatoryListLabelMED04(regulatoryProfile, reconciliationP6, catalogIdentity?.regulatoryNeedsReview === true);
+      const previousRailIdentityH01 = regulatoryCopy.review ? regulatoryCopy.listRail : regulatoryListLabelMED04(regulatoryProfile, reconciliationP6, catalogIdentity?.regulatoryNeedsReview === true);
+      // H01 final polish: human-readable presentation of the already selected authority.
+      const prescriptionIdentityP6 = regulatoryCopy.listRailOrigin === "official"
+        ? regulatoryProfile?.classEvidence?.label || regulatoryProfile?.label || previousRailIdentityH01
+        : regulatoryCopy.listRailOrigin === "catalog-review"
+          ? regulatoryCopy.catalogClass?.label || previousRailIdentityH01
+          : regulatoryCopy.listRailOrigin === "declared"
+            ? ({comum:"Receita comum", branca:"Controle especial", azul:"Notificação B", amarela:"Notificação A"} as Record<string,string>)[reconciliationP6.declaredType || ""] || previousRailIdentityH01
+            : regulatoryCopy.listRailOrigin === "catalog-identity" ? "Classe não confirmada" : "Em revisão";
+      const railProvenanceH01 = regulatoryCopy.listRailOrigin === "declared" ? "Classificação informada no cadastro; não confirmada oficialmente."
+        : regulatoryCopy.listRailOrigin === "catalog-review" ? "Classe conhecida no catálogo; apresentação e receita pessoal não confirmadas."
+        : regulatoryCopy.listRailOrigin === "official" ? "Referência regulatória oficial; não confirma validade pessoal."
+        : "Classificação regulatória não comprovada.";
       const prescriptionReview360 = medicationKnowledge360.conflicts.some(f => f.kind === "prescription_type") && regulatoryProfile?.verified === true && catalogIdentity?.authorityState === "confirmed";
 
       const activeIngredients = medicationIngredientDisplayResidual(catalogIdentity, medicationKnowledge360.facts);
@@ -1471,8 +1483,9 @@ export default function MedicamentosListPage() {
           rail={(regulatoryProfile || receita) || regulatoryCopy.listRailOrigin === "unknown" || regulatoryCopy.listRailOrigin === "declared" ? (
             <button
               type="button"
-              title={regulatoryMeaning}
-              aria-label={`Ver classificação da receita: ${prescriptionIdentityP6}`} aria-description={regulatoryMeaning}
+              data-vault-h01-rail data-vault-h01-rail-origin={regulatoryCopy.listRailOrigin}
+              title={`${prescriptionIdentityP6} · ${railProvenanceH01} ${regulatoryMeaning}`}
+              aria-label={`Ver classificação da receita: ${prescriptionIdentityP6}`} aria-description={`${railProvenanceH01} ${regulatoryMeaning}`}
               aria-haspopup={regulatoryProfile ? "dialog" : undefined}
               onClick={(event) => {
                 event.preventDefault();
@@ -1486,9 +1499,8 @@ export default function MedicamentosListPage() {
               }}
               className="relative z-20 flex h-full w-full cursor-pointer items-center justify-center overflow-hidden py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
             >
-              <span aria-hidden="true" className="flex max-h-[calc(100%-1rem)] flex-col items-center justify-center gap-1.5"><span className="whitespace-nowrap font-sans text-[10px] font-semibold uppercase tracking-[.14em] text-void [writing-mode:vertical-rl] rotate-180">
-                {prescriptionIdentityP6}
-              </span></span>
+              <span data-vault-h01-rail-label aria-hidden="true" className="whitespace-nowrap font-sans uppercase text-void [writing-mode:vertical-rl] rotate-180">{prescriptionIdentityP6}</span>
+              <Info data-vault-h01-rail-info size={12} aria-hidden="true" className="text-void"/>
               <span className="sr-only">Abrir classificação: {prescriptionIdentityP6}. {reconciliationP6.hasDocumentEvidence?"Receita existente vinculada, sem confirmar classificação regulatória.":""}</span>
             </button>
           ) : null}
@@ -1552,8 +1564,8 @@ export default function MedicamentosListPage() {
               <div data-vault-h01-final-base className="min-w-0">
               <div data-vault-h01-context-stack className="flex min-w-0 flex-col gap-0.5">
               <div data-vault-h01-chips className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] leading-tight">
-                <button type="button" onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("rotina");}} data-vault-r5-context="regime" className={`pointer-events-auto relative z-20 inline-flex min-h-6 shrink-0 items-center gap-1 text-[10px] font-semibold ${compactCards ? (isSOS ? "text-amber-300" : isTemporary ? "text-sky-200" : "text-ink-secondary") : isSOS ? "min-h-7 rounded-md border border-amber-400/20 bg-amber-400/10 px-1.5 py-0.5 text-amber-300" : isTemporary ? "min-h-7 rounded-md border border-sky-300/20 bg-sky-300/[.05] px-1.5 py-0.5 text-sky-200" : "min-h-7 rounded-md border border-surface-border/50 bg-surface/40 px-1.5 py-0.5 text-ink-secondary"}`} aria-label={`Abrir rotina e regime de ${med.nome}`}>
-                  <Repeat2 size={12} aria-hidden="true"/>
+                <button type="button" onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("rotina");}} data-vault-r5-context="regime" data-vault-h01-regime={isSOS ? "sos" : isTemporary ? "period" : med.tipo_uso === "continuo" ? "continuous" : "review"} className={`pointer-events-auto relative z-20 inline-flex min-h-6 shrink-0 items-center gap-1 text-[10px] font-semibold ${compactCards ? (isSOS ? "text-amber-300" : isTemporary ? "text-sky-200" : "text-ink-secondary") : isSOS ? "min-h-7 rounded-md border border-amber-400/20 bg-amber-400/10 px-1.5 py-0.5 text-amber-300" : isTemporary ? "min-h-7 rounded-md border border-sky-300/20 bg-sky-300/[.05] px-1.5 py-0.5 text-sky-200" : "min-h-7 rounded-md border border-surface-border/50 bg-surface/40 px-1.5 py-0.5 text-ink-secondary"}`} aria-label={`Abrir rotina e regime de ${med.nome}`}>
+                  {isSOS ? <Zap size={12} aria-hidden="true"/> : isTemporary ? <Calendar size={12} aria-hidden="true"/> : <Repeat2 size={12} aria-hidden="true"/>}
                   {isSOS ? "SOS" : isTemporary ? "Por período" : med.tipo_uso === "continuo" ? "Contínuo" : "Conferir regime"}
                 </button>
                 {isSOS && med.status === "descontinuado" && <button type="button" aria-label={`Conferir regime suspenso SOS de ${med.nome}`} title="Cadastro descontinuado; registro factual de uso passado não significa retomada." onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("rotina");}} className="pointer-events-auto relative z-20 inline-flex min-h-6 items-center rounded-md border border-amber-300/20 bg-amber-300/[0.045] px-1.5 text-[10px] font-semibold text-amber-200">Suspenso · SOS</button>}

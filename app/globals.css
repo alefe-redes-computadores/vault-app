@@ -962,3 +962,41 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-full] { display: none; }
   .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-short] { display: inline; }
 }
+
+/* H01 FINAL PREMIUM POLISH — only the certified medication-list surface.
+ * Shared internal baselines, factual stock projection, and semantic chips. */
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-manufacturer] {
+  margin-inline-start: 0;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-chips] :is([data-vault-r5-context="regime"], [data-vault-r5-context="tratamento"]) {
+  box-sizing: border-box; min-height: 26px; padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-radius: 6px; background: color-mix(in srgb, currentColor 11%, transparent);
+  gap: 4px; font-size: 10px; line-height: 1.2; font-weight: 600;
+  align-items: center; vertical-align: middle;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-chips] :is([data-vault-r5-context="regime"], [data-vault-r5-context="tratamento"]) > svg {
+  width: 12px; height: 12px; flex-shrink: 0;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-regime="continuous"] { color: #a7bbd7; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-regime="period"] { color: #91d4df; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-regime="sos"] { color: #f1c879; }
+.vault-h01-medications-route [data-vault-h01-rail] { padding-block: 0; }
+.vault-h01-medications-route [data-vault-h01-rail-label] {
+  font-size: 10px; line-height: 1.2; letter-spacing: .06em; font-weight: 700;
+}
+.vault-h01-medications-route [data-vault-h01-rail-info] {
+  position: absolute; inset-block-end: 5px; inset-inline-start: 50%; transform: translateX(-50%);
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip] {
+  grid-template-rows: auto auto auto; row-gap: 2px; align-items: stretch;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip] > :is([data-vault-h01-dose],[data-vault-h01-stock]) {
+  display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; align-items: start; justify-items: center;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-stock-note] {
+  grid-column: 1; grid-row: 3; text-align: center; max-width: 100%; align-self: start;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > :is([data-vault-h01-dose],[data-vault-h01-stock]) {
+  align-self: start; align-items: baseline;
+}

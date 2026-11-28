@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""H01 polish: real export, synthetic owner-scoped fixtures, full failure collection.
+No production writes; baseline mode captures the same fixtures without candidate assertions.
+Text baselines derive from the first rendered glyph Range + Canvas font-box ascent;
+glyph ink bounds are reported separately. Historical gates remain untouched.
+"""
+import argparse, copy, json, threading, traceback
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from playwright.sync_api import sync_playwright, expect
+import qa_h01_recovery as x
+
+DAY='2026-11-28'
+def fixtures():
+    rows=x.fixtures(DAY)
+    def extra(kind, **values):
+        n=len(rows)+101
+        m=copy.deepcopy(rows['normal'])
+        name='QA POLISH '+kind.upper().replace('_',' ')
+        m.update(id=x.h.uid(3,700+n),nome=name,document_id=None,data_receita='',tratamento_ids=[],**values)
+        ref=m['catalog_snapshot']['reference']
+        ref.update(id=x.h.uid(5,700+n),canonicalName=name,regulatoryIdentity={'referenceType':'product','productId':x.h.uid(5,700+n)})
+        m['catalog_snapshot']['lookup_key']=name.lower()
+        rows[kind]=m; x.h.NAMES[kind]=name
+        x.q.TABLES['medicamentos'].append(m)
+        return m
+    extra('unknown',estoque_quantidade=None)
+    extra('low',estoque_quantidade=7,tipo_uso='sos',estoque_horarios=[])
+    extra('period',tipo_uso='temporario',estoque_horarios=[])
+    extra('factory_only',laboratorio_etiqueta='Laboratório QA sem princípio ativo').pop('catalog_snapshot')
+    extra('no_factory',laboratorio_etiqueta='')
+    extra('factory_wrap',laboratorio_etiqueta='Laboratório de Produção Farmacêutica Sintética de QA e Referência Extensa')
+    m=extra('declared',tipo_receita='comum',laboratorio_etiqueta='');m.pop('catalog_snapshot')
+    m=extra('b2');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B2',prescriptionModelCode='notificacao_b2',vaultPrescriptionType='azul')
+    return rows
+
+JS=r"""e=>{
+const q=s=>e.querySelector(s), qa=s=>[...e.querySelectorAll(s)];
+const rect=n=>{if(!n)return null;const r=n.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
+const visible=n=>!!n&&n.getClientRects().length&&getComputedStyle(n).display!=='none'&&getComputedStyle(n).visibility!=='hidden';
+const firstText=n=>{
+ if(!visible(n))return null;
+ const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT);
+ while(w.nextNode()){let t=w.currentNode,i=t.data.search(/\S/);if(i<0||!visible(t.parentElement)||t.parentElement.closest('.sr-only,[aria-hidden=true]')&&t.parentElement.closest('.sr-only'))continue;
+ let r=document.createRange();r.setStart(t,i);r.setEnd(t,i+1);let a=r.getBoundingClientRect();if(!a.width||!a.height)continue;
+ const cs=getComputedStyle(t.parentElement),c=document.createElement('canvas').getContext('2d');
+ c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+ const mt=c.measureText(t.data[i]),baseline=a.top+mt.fontBoundingBoxAscent;
+ return {text:t.data.trim(),x:a.x,y:a.y,w:a.width,h:a.height,baseline,inkTop:baseline-mt.actualBoundingBoxAscent,inkBottom:baseline+mt.actualBoundingBoxDescent,font:cs.fontSize,lineHeight:cs.lineHeight};
+ }return null
+};
+const metric=s=>{const n=q(s);return n?{rect:rect(n),first:firstText(n),text:n.innerText,aria:n.getAttribute('aria-label')}:null};
+const title=q('[data-vault-med360-entry=name] span[title]');
+const chips=qa('[data-vault-h01-chips] :is([data-vault-r5-context=regime],[data-vault-r5-context=tratamento])').map(n=>{const c=getComputedStyle(n);return {rect:rect(n),icon:rect(n.querySelector('svg')),first:firstText(n),text:n.innerText,padding:[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft],border:c.borderTopWidth,radius:c.borderTopLeftRadius,weight:c.fontWeight,gap:c.gap,background:c.backgroundColor,color:c.color}});
+const rail=q('[data-vault-h01-rail]')||q('button[aria-label^="Ver classificação da receita"]');
+const note=q('[data-vault-h01-stock-note]'),stock=q('[data-vault-h01-stock]');
+const manufacturer=q('[data-vault-h01-manufacturer]'),ingredient=q('[data-vault-r5-active-ingredient]');
+const out={card:rect(e),title:rect(title),titleFirst:firstText(title),meta:metric('[data-vault-h01-identity-meta]'),ingredient:rect(ingredient),factory:rect(manufacturer),factoryText:manufacturer?.innerText||'',chips,
+regime:q('[data-vault-h01-regime]')?.getAttribute('data-vault-h01-regime')||null,
+rail:rect(rail),railLabel:metric('[data-vault-h01-rail-label]'),railInfo:rect(q('[data-vault-h01-rail-info]')),railAria:rail?.getAttribute('aria-description'),railOrigin:rail?.getAttribute('data-vault-h01-rail-origin'),
+dose:metric('[data-vault-h01-dose]'),stock:metric('[data-vault-h01-stock]'),doseLabel:metric('[data-vault-h01-dose] [data-vault-h01-fact-label]'),stockLabel:metric('[data-vault-h01-stock] [data-vault-h01-fact-label]'),doseValue:metric('[data-vault-h01-dose] [data-vault-h01-fact-value]'),stockValue:metric('[data-vault-h01-stock] [data-vault-h01-fact-value]'),
+strip:metric('[data-vault-h01-aligned-strip]'),note:metric('[data-vault-h01-stock-note]'),noteInStock:!!note&&!!stock?.contains(note),
+action:metric('[data-vault-r4-main-action] > button,[data-vault-h01-completed]'),panel:metric('[data-vault-r5-operational]'),
+overflow:e.scrollWidth>e.clientWidth+1,outside:[],text:e.innerText};
+for(const n of qa('[data-vault-h01-identity-meta],[data-vault-h01-manufacturer],[data-vault-h01-chips] button,[data-vault-h01-fact-label],[data-vault-h01-fact-value],[data-vault-h01-stock-note]')){
+ if(!visible(n))continue;let r=rect(n),a=out.card;
+ if(r.x<a.x-1||r.right>a.right+1||r.y<a.y-1||r.bottom>a.bottom+1||n.scrollWidth>n.clientWidth+2&&getComputedStyle(n).display!=='inline')out.outside.push(n.innerText);
+}
+return out
+}"""
+
+def check(g,kind,mode):
+    errors=[]
+    def ok(v,msg):
+        if not v: errors.append(msg)
+    def baseline(a,b):
+        return a and b and a.get('first') and b.get('first') and abs(a['first']['baseline']-b['first']['baseline'])<=2
+    ok(not g['overflow'] and not g['outside'],'content overflow '+str(g['outside']))
+    ok(g['title'] and g['chips'] and abs(g['title']['x']-g['chips'][0]['rect']['x'])<=2,'title/chip X')
+    if g['meta'] and g['title']:
+        ok(abs(g['meta']['rect']['x']-g['title']['x'])<=2,'title/meta X')
+    if g['factory'] and g['title']:
+        if not g['ingredient'] or g['factory']['y']>g['ingredient']['bottom']-1:
+            ok(abs(g['factory']['x']-g['title']['x'])<=2,'factory wrapped X')
+    if kind=='factory_only':ok(not g['ingredient'] and g['factory'],'factory without ingredient')
+    if kind=='no_factory':ok(not g['factory'],'unexpected factory')
+    if kind=='unknown':
+        ok((g['stockValue'] or g['stock']) and '—' in (g['stockValue'] or g['stock'])['text'],'unknown must be dash')
+        ok('Estoque não registrado' in (g['strip']['aria'] or ''),'unknown accessible meaning')
+    if kind=='low':ok(g['note'] and g['noteInStock'] if mode=='comfort' else not g['note'],'low stock estimate location')
+    if g['note']:ok(g['noteInStock'],'stock note outside stock')
+    if g['chips']:
+        a=g['chips'][0]
+        for b in g['chips'][1:]:
+            for k in ('padding','border','radius','weight','gap'):
+                ok(a[k]==b[k],'chip style mismatch '+k)
+            if abs(a['rect']['y']-b['rect']['y'])<=2:
+                ok(a['first'] and b['first'] and abs(a['first']['baseline']-b['first']['baseline'])<=2,'chip baseline')
+        ok(a['background'] not in ('rgba(0, 0, 0, 0)','transparent'),'transparent regime')
+    if mode=='comfort':
+        ok(baseline(g['doseLabel'],g['stockLabel']),'dose/stock label baseline')
+        ok(baseline(g['doseValue'],g['stockValue']),'dose/stock first glyph baseline')
+    else:
+        ok(baseline(g['dose'],g['stock']),'compact first glyph baseline')
+    if g['action']:
+        ok(g['action']['rect']['h']>=43,'CTA under 44px')
+        if g['panel']:
+            a,b=g['action']['rect'],g['panel']['rect']
+            ok(abs(a['y']+a['h']/2-b['y']-b['h']/2)<=3,'CTA panel center')
+    if g['rail']:
+        a,b,c=g['rail'],g['railLabel'],g['railInfo']
+        ok(b and c,'rail label/info missing')
+        if b and c:
+            r=b['rect'];ok(r['y']>=a['y']-1 and r['bottom']<=a['bottom']+1,'rail label clipped')
+            ok(r['bottom']<=c['y']+1,'rail label overlaps info')
+            ok(abs(r['y']+r['h']/2-a['y']-a['h']/2)<=2,'rail text not centered')
+            ok(not any(k in b['text'].upper() for k in ('CAT.','CAD.')),'technical suffix')
+        if g['railOrigin']=='declared':ok('não confirmada oficialmente' in (g['railAria'] or ''),'declared promoted')
+    return errors
+
+def main():
+    a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--evidence',type=Path,required=True);a.add_argument('--sha',required=True);a.add_argument('--baseline',action='store_true');a.add_argument('--probe',action='store_true');args=a.parse_args()
+    x.q.ROOT=args.out.resolve();x.require((x.q.ROOT/'index.html').is_file(),'real export missing');args.evidence.mkdir(parents=True,exist_ok=True)
+    rows=fixtures();server=x.q.ThreadingHTTPServer(('127.0.0.1',8765),x.Server);threading.Thread(target=server.serve_forever,daemon=True).start()
+    report={'sha':args.sha,'baseline':args.baseline,'cases':{},'failures':{},'fixtures':list(rows),'baselineMethod':'Range first rendered glyph + Canvas fontBoundingBoxAscent; ink extents recorded separately'}
+    try:
+      with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True)
+        for width in ([390] if args.probe else x.WIDTHS):
+          for auth in (['legacy'] if args.probe else ('legacy','premium')):
+            x.AUTH_MODE=auth;ctx=x.q.new_context(browser,width);p=ctx.new_page();key=f'{width}-{auth}'
+            try:
+              n=len(x.ENROLL_READS);p.clock.install(time=datetime.fromisoformat(DAY+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
+              x.q.login(p);x.h.seed_fixture(p);x.seed_device(p);p.goto(x.q.ORIGIN+'/saude/medicamentos');x.q.wait_nav(p);expect(x.h.card(p,x.h.NAMES['normal'])).to_be_visible(timeout=45000)
+              p.get_by_role('button',name='Lista',exact=True).click();x.check_modal(p,auth);x.require(auth in x.ENROLL_READS[n:],'authority RPC not observed')
+              for scale in ([1] if args.probe else (1,1.25)):
+                for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
+                  x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale)
+                  cell=f'{key}-{scale}-{mode}';report['cases'][cell]={}
+                  for kind in rows:
+                    try:
+                      c=x.h.card(p,x.h.NAMES[kind]);expect(c).to_be_visible(timeout=10000);g=c.evaluate(JS);report['cases'][cell][kind]=g
+                      if not args.baseline:
+                        errors=check(g,kind,mode)
+                        if errors:report['failures'][cell+'-'+kind]=errors
+                      if kind=='normal' or (width==390 and scale==1 and auth=='legacy'):
+                        c.scroll_into_view_if_needed(timeout=10000);c.screenshot(path=str(args.evidence/(cell+'-'+kind+'.png')),animations='disabled',timeout=15000)
+                    except Exception as exc:report['failures'][cell+'-'+kind]=[str(exc),traceback.format_exc()]
+                  print('POLISH',cell,'FAIL' if any(k.startswith(cell+'-') for k in report['failures']) else 'PASS',flush=True)
+                  (args.evidence/'partial.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
+            except Exception as exc:report['failures'][key]=[str(exc),traceback.format_exc()]
+            finally:ctx.close()
+        browser.close()
+    finally:server.shutdown()
+    count=2 if args.probe else 32
+    if len(report['cases'])!=count or any(len(c)!=len(rows) for c in report['cases'].values()):report['failures']['coverage']=['incomplete matrix']
+    report['status']='FAIL' if report['failures'] else 'PASS'
+    (args.evidence/'measurements.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
+    print('POLISH RESULT',report['status'],len(report['cases']),len(report['failures']),flush=True)
+    raise SystemExit(report['status']!='PASS')
+if __name__=='__main__':main()
+
