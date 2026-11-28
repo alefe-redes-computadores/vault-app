@@ -33,6 +33,6 @@ Se USB não estiver disponível ou não for aceitável pelo proprietário: coord
 ## Gates reconciliados
 - Browser e pull multidispositivo SUCCESS: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46198849685 (job 141146181992, INTEGRATED_RC=0 MULTIDEVICE_RC=0).
 - Recuperação/recibo NON_JSON e PG17 SUCCESS: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46198849681 (job 141146181961).
-- Cumulativo 592 + export Android: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46198849699 (job 141146182176, aguardando confirmação).
-- Coletor idêntico e finalizador Legacy na árvore reconciliada: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46199160327 (job 141147225937, aguardando confirmação).
+- Cumulativo 592 + export Android: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46198849699 (job 141146182176, SUCCESS: legacy2247=0 operational=0 root=0 typescript=0 v63=0 v70super=0 v70final=0 h01=0 m64=0 androidexport=0).
+- Coletor idêntico e finalizador Legacy na árvore reconciliada: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46199160327 (job 141147225937, SUCCESS: COLLECTOR_TYPESCRIPT_PASS; hash SHA256 idêntico ao aprovado; 5/5 writer, 11/11 collector; FULL_FAILURE_COLLECTION=0 REAL_HTTP_WRITER_REQUESTS=9 PRODUCTION_REQUESTS=0).
 Nenhuma produção mutada; nenhuma nova APK gerada para distribuição; sem merge final. A conclusão clínica depende de uma única evidência física, classificação da materialidade e revisão Guardian. 
