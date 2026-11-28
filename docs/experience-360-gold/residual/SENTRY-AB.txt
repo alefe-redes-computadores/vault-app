@@ -1,0 +1,8 @@
+Cenários e medidas idênticos: True; aprovados: 16/16 sem wrapper e 16/16 com wrapper
+CENTRAL-PENDENTES-390.png: pixels idênticos
+VAULT-GOLD-CENTRAL-320-125.png: divergência ((232, 569), (232, 569))
+VAULT-GOLD-CENTRAL-390-100.png: pixels idênticos
+VAULT-GOLD-CENTRAL-APLICATIVO.png: divergência ((390, 844), (390, 844))
+VAULT-GOLD-MAIS-ABERTO.png: pixels idênticos
+VAULT-GOLD-MAIS-BACKUP.png: pixels idênticos
+VAULT-GOLD-MAIS-NATURAL.png: divergência ((390, 1368), (390, 1368))

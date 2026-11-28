@@ -1,0 +1,22 @@
+diff --git a/next.config.js b/next.config.js
+index 5f92046..2d50dbc 100644
+--- a/next.config.js
++++ b/next.config.js
+@@ -39,6 +39,9 @@ module.exports = withSentryConfig(nextConfig, {
+     "vault-app",
+ 
+   silent: true,
++  telemetry: false,
++  sentryUrl: "http://127.0.0.1:9",
++  release: { create: false, finalize: false },
+ 
+   /*
+    * O upload ampliado inclui artefatos internos do App Router que podem não
+@@ -50,6 +53,6 @@ module.exports = withSentryConfig(nextConfig, {
+   disableLogger: true,
+ 
+   sourcemaps: {
+-    disable: isCapacitorExport,
++    disable: true,
+   },
+ });

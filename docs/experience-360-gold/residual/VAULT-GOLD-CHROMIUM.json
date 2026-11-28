@@ -1,0 +1,151 @@
+[
+  {
+    "check": "Central Próximas 320px 100%",
+    "result": "PASS",
+    "measurements": {
+      "target": 116,
+      "nameWidth": 153,
+      "nameScroll": 153,
+      "viewport": 320,
+      "document": 320
+    }
+  },
+  {
+    "check": "Central Próximas 320px 125%",
+    "result": "PASS",
+    "measurements": {
+      "target": 241,
+      "nameWidth": 117,
+      "nameScroll": 117,
+      "viewport": 320,
+      "document": 320
+    }
+  },
+  {
+    "check": "Central Próximas 360px 100%",
+    "result": "PASS",
+    "measurements": {
+      "target": 96,
+      "nameWidth": 193,
+      "nameScroll": 193,
+      "viewport": 360,
+      "document": 360
+    }
+  },
+  {
+    "check": "Central Próximas 360px 125%",
+    "result": "PASS",
+    "measurements": {
+      "target": 168,
+      "nameWidth": 157,
+      "nameScroll": 157,
+      "viewport": 360,
+      "document": 360
+    }
+  },
+  {
+    "check": "Central Próximas 390px 100%",
+    "result": "PASS",
+    "measurements": {
+      "target": 77,
+      "nameWidth": 223,
+      "nameScroll": 223,
+      "viewport": 390,
+      "document": 390
+    }
+  },
+  {
+    "check": "Central Próximas 390px 125%",
+    "result": "PASS",
+    "measurements": {
+      "target": 144,
+      "nameWidth": 187,
+      "nameScroll": 187,
+      "viewport": 390,
+      "document": 390
+    }
+  },
+  {
+    "check": "Central Próximas 430px 100%",
+    "result": "PASS",
+    "measurements": {
+      "target": 77,
+      "nameWidth": 263,
+      "nameScroll": 263,
+      "viewport": 430,
+      "document": 430
+    }
+  },
+  {
+    "check": "Central Próximas 430px 125%",
+    "result": "PASS",
+    "measurements": {
+      "target": 120,
+      "nameWidth": 227,
+      "nameScroll": 227,
+      "viewport": 430,
+      "document": 430
+    }
+  },
+  {
+    "check": "Central Pendentes equivalente ao desenho 390px",
+    "result": "PASS",
+    "measurements": {
+      "hour": 260.5,
+      "origin": 260.5,
+      "review": 260.5,
+      "target": 44,
+      "height": 195
+    }
+  },
+  {
+    "check": "Central Histórico filtro e carregamento",
+    "result": "PASS",
+    "measurements": {
+      "cards": 2
+    }
+  },
+  {
+    "check": "Mais busca digital",
+    "result": "PASS",
+    "measurements": {
+      "target": "biometria"
+    }
+  },
+  {
+    "check": "Mais busca backup",
+    "result": "PASS",
+    "measurements": {
+      "target": "backup"
+    }
+  },
+  {
+    "check": "Mais busca aparencia",
+    "result": "PASS",
+    "measurements": {
+      "target": "tema"
+    }
+  },
+  {
+    "check": "Mais busca planilha",
+    "result": "PASS",
+    "measurements": {
+      "target": "exportar"
+    }
+  },
+  {
+    "check": "Mais exportação JSON sintético",
+    "result": "PASS",
+    "measurements": {
+      "validJson": true,
+      "syntheticMedicationPresent": true
+    }
+  },
+  {
+    "check": "Mais tema persiste após reapertura",
+    "result": "PASS",
+    "measurements": {
+      "lightPersisted": true
+    }
+  }
+]
