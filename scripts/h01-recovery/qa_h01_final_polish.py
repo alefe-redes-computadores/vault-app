@@ -58,7 +58,7 @@ const note=q('[data-vault-h01-stock-note]'),stock=q('[data-vault-h01-stock]');
 const manufacturer=q('[data-vault-h01-manufacturer]'),ingredient=q('[data-vault-r5-active-ingredient]');
 const out={card:rect(e),title:rect(title),titleFirst:firstText(title),meta:metric('[data-vault-h01-identity-meta]'),ingredient:rect(ingredient),factory:rect(manufacturer),factoryText:manufacturer?.innerText||'',chips,
 regime:q('[data-vault-h01-regime]')?.getAttribute('data-vault-h01-regime')||null,
-rail:rect(rail),railLabel:metric('[data-vault-h01-rail-label]'),railInfo:rect(q('[data-vault-h01-rail-info]')),railAria:rail?.getAttribute('aria-description'),railOrigin:rail?.getAttribute('data-vault-h01-rail-origin'),
+rail:rect(rail),railLabel:metric('[data-vault-h01-rail-label]'),railInfo:rect(q('[data-vault-h01-rail-info]')),railAria:rail?.getAttribute('aria-description'),railName:rail?.getAttribute('aria-label'),railOrigin:rail?.getAttribute('data-vault-h01-rail-origin'),railGlyphs:(()=>{const n=q('[data-vault-h01-rail-label]');if(!n)return [];const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),out=[];while(w.nextNode()){const t=w.currentNode;if(!t.textContent.trim())continue;const rr=document.createRange();rr.selectNodeContents(t);for(const a of rr.getClientRects())if(a.width&&a.height)out.push({x:a.x,y:a.y,right:a.right,bottom:a.bottom,font:getComputedStyle(t.parentElement).fontSize});}return out;})(),
 dose:metric('[data-vault-h01-dose]'),stock:metric('[data-vault-h01-stock]'),doseLabel:metric('[data-vault-h01-dose] [data-vault-h01-fact-label]'),stockLabel:metric('[data-vault-h01-stock] [data-vault-h01-fact-label]'),doseValue:metric('[data-vault-h01-dose] [data-vault-h01-fact-value]'),stockValue:metric('[data-vault-h01-stock] [data-vault-h01-fact-value]'),
 strip:metric('[data-vault-h01-aligned-strip]'),note:metric('[data-vault-h01-stock-note]'),noteInStock:!!note&&!!stock?.contains(note),
 action:metric('[data-vault-r4-main-action] > button,[data-vault-h01-completed]'),panel:metric('[data-vault-r5-operational]'),
@@ -116,11 +116,14 @@ def check(g,kind,mode):
         a,b,c=g['rail'],g['railLabel'],g['railInfo']
         ok(b and c,'rail label/info missing')
         if b and c:
-            r=b['rect'];ok(r['y']>=a['y']-1 and r['bottom']<=a['bottom']+1,'rail label clipped')
+            r=b['rect'];ok(r['y']>=a['y']-1 and r['bottom']<=a['bottom']+1 and r['x']>=a['x']-1 and r['right']<=a['right']+1,'rail label clipped')
+            ok(bool(g['railGlyphs']) and all(x['x']>=a['x']-1 and x['right']<=a['right']+1 and x['y']>=a['y']-1 and x['bottom']<=c['y']+1 and float(x['font'].rstrip('px'))>=10 for x in g['railGlyphs']),'rail glyph clipping/size')
+            ok(' '.join(b['text'].split()).casefold()==(g['railName'] or '').removeprefix('Ver classificação da receita: ').casefold(),'full visible regulatory label differs from accessible name')
             ok(r['bottom']<=c['y']+1,'rail label overlaps info')
             ok(abs(r['y']+r['h']/2-a['y']-a['h']/2)<=2,'rail text not centered')
             ok(not any(k in b['text'].upper() for k in ('CAT.','CAD.')),'technical suffix')
         if g['railOrigin']=='declared':ok('não confirmada oficialmente' in (g['railAria'] or ''),'declared promoted')
+        if kind=='b2':ok(' '.join((b or {}).get('text','').split()).casefold()=='notificação b2' and g['railOrigin'] in ('official','catalog-review'),'catalogue B2 distinction lost')
     return errors
 
 def main():
@@ -164,4 +167,3 @@ def main():
     print('POLISH RESULT',report['status'],len(report['cases']),len(report['failures']),flush=True)
     raise SystemExit(report['status']!='PASS')
 if __name__=='__main__':main()
-
