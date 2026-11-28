@@ -130,12 +130,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor 49c3aabde83bf0b2480a84bb5e967922e41975f2 HEAD
-          git diff --check 49c3aabde83bf0b2480a84bb5e967922e41975f2 HEAD
-          actual="$(git diff --name-only 49c3aabde83bf0b2480a84bb5e967922e41975f2 HEAD | sort)"
-          expected="$(printf '%s\n' '.github/workflows/h01-recovery.yml' 'app/globals.css' 'app/saude/careflow/modo-medico/page.tsx' 'app/saude/medicamentos/page.tsx' 'components/saude/BrainV7UniversalConsole.tsx' 'components/saude/MedicationOperationalStrip.tsx' 'hooks/useMedicationRegulatoryProfiles.ts' 'lib/health-intelligence/brain-v7-dossier.ts' 'lib/health-intelligence/pharmalens-reconciliation-p6.ts' 'lib/m3/medical-dossier-p3.ts' 'lib/medication-regulatory-visual.ts' 'lib/medications/regulatory-copy-ux360.ts' 'scripts/h01-recovery/qa_h01_recovery.py' 'scripts/test-vault-brain-v7-universal.cjs' 'scripts/test-vault-ci360-m3-p3.cjs' 'scripts/test-vault-ci360-p6-p5-macro2.cjs' 'scripts/test-vault-m64-premium-performance.cjs' | sort)"
-          test "$(git rev-parse 49c3aabde83bf0b2480a84bb5e967922e41975f2^{tree})" = 22e224eae88d5dba466c96b7df4abd2d956aa6cb
+          mkdir -p guardian-gate-evidence
+          exec > >(tee guardian-gate-evidence/scope.log) 2>&1
+          BASE=2b0103b71420c96b2d067dda2a56a4564d0abc8a
+          test "$(git rev-parse "$BASE^{tree}")" = dac7806abe8cc2e98a0290ba74f6b7cf7ed37e96
+          git merge-base --is-ancestor "$BASE" HEAD
+          git diff --check "$BASE" HEAD
+          actual="$(git diff --name-only "$BASE" HEAD | sort)"
+          expected="$(printf '%s\n' '.github/workflows/h01-recovery.yml' 'app/globals.css' 'app/saude/medicamentos/page.tsx' 'components/saude/MedicationRestockAction.tsx' | sort)"
+          printf 'Actual scope:\n%s\nExpected scope:\n%s\n' "$actual" "$expected"
           test "$actual" = "$expected"
+          git diff --exit-code "$BASE" HEAD -- lib/dose-premium lib/sync components/saude/Macro02PreparationR6.tsx scripts/macro02-cause-root-contracts.cjs scripts/test-vault-macro02-operational-recovery.cjs
           git rev-parse HEAD HEAD^{tree}
       - run: npm ci --no-audit --no-fund
       - name: Directed M64, V63 integral and V70
