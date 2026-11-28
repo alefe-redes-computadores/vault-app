@@ -21,14 +21,14 @@ const DoseCard=memo(function DoseCard({row,busy,history,onReview,onOpenMedicatio
   const reviewLabel = history ? "Revisar registro" : "Conferir dose";
   const color=typeof row.relationColor==='string'&&/^#[0-9a-f]{6}$/i.test(row.relationColor)?row.relationColor:undefined;
   return <li className="vault-dose-card min-w-0 overflow-hidden rounded-2xl border border-surface-border bg-void/35 p-3" style={color?{borderLeftColor:color,borderLeftWidth:3}:undefined}>
-    <div className={`mb-3 flex items-center gap-1.5 rounded-lg border border-surface-border/70 bg-surface px-2.5 py-1.5 text-xs font-semibold ${tone(row.status)}`}>
+    <div className={`mb-3 flex items-center gap-1.5 rounded-lg border border-surface-border/70 bg-surface px-2.5 py-1.5 text-xs font-semibold leading-snug ${tone(row.status)}`}>
       <Status size={14} className="shrink-0" aria-hidden="true"/>{statusLabel[row.status]}
     </div>
     <div className="flex min-w-0 items-start gap-3">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/50 bg-surface-raised"><MedicationFormatIcon formato={row.format} cores={row.colors} size={29}/></span>
       <div className="min-w-0 flex-1">
-        {available?<button type="button" onClick={()=>onOpenMedication(row)} className="flex w-full min-w-0 items-center justify-between gap-2 rounded-lg text-left text-sm font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="break-words">{row.name}</span><ArrowUpRight size={15} className="shrink-0 text-ink-muted" aria-hidden="true"/></button>:<strong className="block break-words text-sm">{row.name}</strong>}
-        {row.concentration&&<p className="mt-0.5 break-words text-xs text-ink-muted">{row.concentration}{row.pharmaceuticalSource==='cadastro_no_registro'?' · cadastro no registro':row.pharmaceuticalSource==='cadastro_atual'||history?' · cadastro atual':''}</p>}
+        {available?<button type="button" onClick={()=>onOpenMedication(row)} className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg text-left text-sm font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span><ArrowUpRight size={15} className="shrink-0 text-ink-muted" aria-hidden="true"/></button>:<strong className="block [overflow-wrap:anywhere] text-sm">{row.name}</strong>}
+        {row.concentration&&<p className="mt-0.5 [overflow-wrap:anywhere] text-xs text-ink-muted">{row.concentration}{row.pharmaceuticalSource==='cadastro_no_registro'?' · cadastro no registro':row.pharmaceuticalSource==='cadastro_atual'||history?' · cadastro atual':''}</p>}
         {row.pharmaceuticalSource==='cadastro_no_registro'&&!row.concentration&&<p className="text-xs text-ink-muted">Cadastro preservado no registro</p>}
         <p className="mt-1 break-words text-sm font-medium text-ink-secondary">{row.quantityLabel}</p>
         {history&&<p className="mt-2 text-xs text-ink-muted">Dia de referência: {labelDate(row.day)}</p>}
@@ -36,7 +36,7 @@ const DoseCard=memo(function DoseCard({row,busy,history,onReview,onOpenMedicatio
         {row.retroactive&&<span className="mt-1 inline-block rounded-md border border-violet-400/25 bg-violet-400/5 px-2 py-1 text-xs text-violet-200">Registro em outro dia</span>}
         {row.ignoredReason&&<p className="mt-1 break-words text-xs text-ink-muted">Motivo: {row.ignoredReason}</p>}
         {row.localSync==='pending'&&<p className="mt-2 flex items-center gap-1.5 text-xs text-amber-200"><CloudOff size={13} aria-hidden="true"/>Registro local · sincronização pendente</p>}
-        {row.createdAt&&history&&<details className="mt-2 text-xs text-ink-muted"><summary className="min-h-9 cursor-pointer py-2 font-medium">Datas do registro</summary><p>Criação: {actualLabel(row.createdAt)}</p>{row.updatedAt&&<p className="mt-1">Atualização: {actualLabel(row.updatedAt)}</p>}</details>}
+        {row.createdAt&&history&&<details className="mt-2 text-xs text-ink-muted"><summary className="min-h-11 cursor-pointer py-2 font-medium">Datas do registro</summary><p>Criação: {actualLabel(row.createdAt)}</p>{row.updatedAt&&<p className="mt-1">Atualização: {actualLabel(row.updatedAt)}</p>}</details>}
         {(row.status==='overdue'||row.status==='due_now')&&(!row.eligible||row.stock!=='available')&&<p className="mt-2 break-words text-xs text-amber-200">{row.stock==='unavailable'?'Estoque registrado indisponível':row.stock==='unknown'?'Estoque não comprovado':'Não elegível para confirmação coletiva'} · revisar individualmente</p>}
       </div>
     </div>
