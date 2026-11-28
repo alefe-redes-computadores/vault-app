@@ -1,0 +1,71 @@
+name: VAULT Macro02 2247 physical evidence and real Legacy ACK - LAB ONLY
+on:
+  push:
+    branches: ['vault-lab/macro02-legacy-2247-root-20261128']
+    paths: ['.github/workflows/macro02-2247-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LAB_TOOLS: ${{ runner.temp }}/m02-evidence
+      LAB_COLLECTOR: ${{ runner.temp }}/m02-evidence/collector-review.js
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6140ec32487fc97583cbe48d8fa3c09c7890920c
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify product and recover reviewed lab sources
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = 1e49098a42880e23ecbbbb68252913b5962c7827
+          mkdir -p scripts/macro02-evidence-lab "$LAB_TOOLS"
+          git show 45ec0c36da6f86b3cec8abc02b4cfb39695eca76:scripts/macro02-evidence-lab/collect-2247.ts > scripts/macro02-evidence-lab/collect-2247.ts
+          git show 45ec0c36da6f86b3cec8abc02b4cfb39695eca76:scripts/macro02-evidence-lab/driver.cjs > scripts/macro02-evidence-lab/driver.cjs
+          test "$(git hash-object scripts/macro02-evidence-lab/collect-2247.ts)" = 03b0033d654002867eee5718ce40702f10c6490a
+          test "$(git hash-object scripts/macro02-evidence-lab/driver.cjs)" = ff90a8657bbdd82eff5cdee6abd05cc10ceaa65b
+          npm ci
+          npm install --prefix "$LAB_TOOLS" --no-audit --no-fund --save-exact esbuild@0.25.12 playwright@1.56.1
+          "$LAB_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Compile one-shot read-only collector; no production credentials
+        run: |
+          set -euo pipefail
+          "$LAB_TOOLS/node_modules/.bin/esbuild" scripts/macro02-evidence-lab/collect-2247.ts --bundle --platform=browser --target=chrome130 --format=iife --minify --define:VAULT_PUBLIC_KEY='"sb_publishable_03ojJTWNjIWmGuYscq8c4Q_ZrLgKRtd"' --outfile="$LAB_COLLECTOR"
+          sha256sum "$LAB_COLLECTOR" | tee "$LAB_TOOLS/collector.sha256"
+      - name: Real PG17 and Chromium with synthetic sessions; network intercepted
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$LAB_TOOLS/run.sh" <<'PY'
+          from pathlib import Path
+          import sys
+          s=Path('scripts/macro02-activation-lab/run-active-r7-pg.sh').read_text()
+          a='psql_admin < "$p/active-fixture-r7.sql"'
+          b='psql_lab < "$out/seed.sql"'
+          c='psql_lab < "$p/active-enrollment-r7-tests.sql"'
+          assert all(s.count(x)==1 for x in [a,b,c])
+          s=s.replace(a,a+'\npsql_lab < "$p/cas-r04-m03-fixture.sql"\npsql_lab < supabase/migrations/20261126161012_vault_stb11_visual_cas_r03.sql')
+          s=s.replace(b,'psql_lab < supabase/migrations/20261127152804_vault_stb11_visual_cas_r04.sql\n'+b)
+          s=s[:s.index(c)]+'LAB_PG_CID="$cid" node scripts/macro02-evidence-lab/driver.cjs\n'
+          Path(sys.argv[1]).write_text(s)
+          PY
+          bash "$LAB_TOOLS/run.sh" 2>&1 | tee "$LAB_TOOLS/results.log"
+          grep -Fxq FULL_FAILURE_COLLECTION=0 "$LAB_TOOLS/results.log"
+          grep -Fxq PRODUCTION_REQUESTS=0 "$LAB_TOOLS/results.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro02-2247-evidence-review-only
+          path: |
+            ${{ runner.temp }}/m02-evidence/collector-review.js
+            ${{ runner.temp }}/m02-evidence/collector.sha256
+            ${{ runner.temp }}/m02-evidence/results.log
+          if-no-files-found: warn
