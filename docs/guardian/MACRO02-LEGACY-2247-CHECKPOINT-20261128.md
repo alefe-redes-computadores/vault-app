@@ -53,7 +53,9 @@ A fixture sintética reproduz os 81 registros, todas as contagens por campo, 7 d
   - integrated browser, offline, two-device, PG17: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46189574707
   - primeira recuperação real: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46189579394 (falha do matcher: o erro correto foi MACRO02_PREFLIGHT_BLOCKED; teste esperava padrão inadequado)
   - recuperação real corrigida com asserção de mensagem exata e categoria material específica, preservação do hash original: https://github.com/alefe-redes-computadores/vault-app/actions/runs/46189780644
-- Até este checkpoint, execuções de CI não encerradas; não registrar verde presumido.
+- CI recuperação real corrigida **SUCCESS** (job 141117703322): REAL_PG17_LEGACY_REPRESENTATION_AND_MATERIAL_BLOCKERS_PASS, LEGACY_PRIVATE_BACKUP_SEVEN_DETACHED_PERSISTENCE_PASS, NON_JSON_EXACT_ADD_ONLY_RECOVERY_PASS, REAL_CLIENT_HASH_RECEIPT_LOST_RESPONSE_IDEMPOTENCE_PASS, ACTUAL_RECEIPT_ACTIVATION_SEVEN_HISTORY_ROWS_PASS, todos 4 envelopes PG17, rollback/idempotência/concorrência e MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS. Fixture positiva real PG17 inclui representações específicas e três controles negativos materiais; não é reprodução de todos os escritores históricos físicos.
+- CI browser **SUCCESS** (job 141117057371): UI_DEVICE_REAL_VERIFICATION_PASS, UI_OFFLINE_DOSE_NATIVE_INDEXEDDB_PASS, UI_OFFLINE_RELOAD_AND_HISTORY_PASS, UI_COLD_OFFLINE_PROFILE_AND_OUTBOX_PASS, UI_BACKUP_ACTIVE_RECEIPT_READ_PASS, UI_RECONNECT_EXACT_RETRY_NO_DUPLICATE_PASS, MACRO02_ACTIVE_PREMIUM_BROWSER_PG17_GATE_PASS, TWO_INDEPENDENT_PROFILES_VERIFIED_PASS, DEVICE_A_TO_B_REAL_PULL_PASS, DEVICE_B_TO_A_REAL_PULL_PASS, TWO_DEVICES_NO_DUPLICATE_STOCK_OR_HISTORY_PASS, INTEGRATED_RC=0 MULTIDEVICE_RC=0.
+- Coleta cumulativa 592 e export Android ainda em progresso na última verificação; não registrar verde presumido.
 
 ## Decisão Guardian
 
