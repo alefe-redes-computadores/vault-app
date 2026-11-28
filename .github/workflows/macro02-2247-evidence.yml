@@ -30,9 +30,9 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD^{tree})" = 1e49098a42880e23ecbbbb68252913b5962c7827
           mkdir -p scripts/macro02-evidence-lab "$LAB_TOOLS"
-          git show 81c90aa34e53c4838a91eeb4423c6075fe91fe12:scripts/macro02-evidence-lab/collect-2247.ts > scripts/macro02-evidence-lab/collect-2247.ts
-          git show 81c90aa34e53c4838a91eeb4423c6075fe91fe12:scripts/macro02-evidence-lab/driver.cjs > scripts/macro02-evidence-lab/driver.cjs
-          test "$(git hash-object scripts/macro02-evidence-lab/collect-2247.ts)" = ac3a5ea59c4de7e95a12692465c651382d913404
+          git show 20be63a666da9fb178215186d23ca42d30a32a4a:scripts/macro02-evidence-lab/collect-2247.ts > scripts/macro02-evidence-lab/collect-2247.ts
+          git show 20be63a666da9fb178215186d23ca42d30a32a4a:scripts/macro02-evidence-lab/driver.cjs > scripts/macro02-evidence-lab/driver.cjs
+          test "$(git hash-object scripts/macro02-evidence-lab/collect-2247.ts)" = 96497a9c4a436bf22b24fa9914840978ac7d5b91
           test "$(git hash-object scripts/macro02-evidence-lab/driver.cjs)" = ff6d689a3e031a801276078d719c97ca1f792c68
           npm ci
           npm install --prefix "$LAB_TOOLS" --no-audit --no-fund --save-exact esbuild@0.25.12 playwright@1.56.1
