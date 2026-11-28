@@ -798,3 +798,9 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   .vault-h01-medications-route [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip] { grid-template-columns: minmax(0,1.04fr) minmax(0,1fr); column-gap: 3px; }
   .vault-h01-medications-route [data-vault-executive-density="comfort"] [data-vault-h01-stock] { padding-inline-start: 1px; }
 }
+
+/* H01: ordinary restock geometry follows the action's semantic role, not localized aria copy. */
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-r4-main-action] > button[data-vault-h01-standard-restock="true"] {
+  height: 44px; min-height: 44px; box-sizing: border-box; padding-inline: 4px; white-space: nowrap;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-r4-main-action] > button[data-vault-h01-standard-restock="true"] > svg { display: none; }

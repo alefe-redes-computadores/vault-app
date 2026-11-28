@@ -1315,7 +1315,7 @@ export default function MedicamentosListPage() {
                     type="button"
                     className={`inline-flex min-h-10 max-w-full items-center justify-center gap-1 rounded-xl border px-3 py-1 text-xs font-bold transition-all active:scale-[0.97] ${/\/retiradas\/(?:detalhes|nova)/.test(careAction.href) ? "border-sky-400/35 bg-sky-400/[.10] text-sky-300" : isRestockDestination(careAction.href, med.id!) ? "border-amber-400/35 bg-amber-400/[.10] text-amber-300" : careActionClass}`}
                     title={withdrawalNeedsLinkReviewP5P4 && /\/retiradas\/detalhes(?:\?|$)/i.test(careAction.href) ? "Existe aquisição SUS registrada após a data prevista. Confira se corresponde a esta retirada antes de criar outra." : careAction.description}
-                    data-vault-h01-restock={isRestockDestination(careAction.href, med.id!) ? "true" : undefined} aria-label={`${careAction.description} para ${med.nome}`}
+                    data-vault-h01-restock={isRestockDestination(careAction.href, med.id!) ? "true" : undefined} data-vault-h01-standard-restock={isRestockDestination(careAction.href, med.id!) && compactCareActionLabelR4 === "Repor" && withdrawalLinkP71B.state !== "review" && navigationP6.kind !== "review" ? "true" : undefined} aria-label={`${careAction.description} para ${med.nome}`}
                     aria-description={withdrawalNeedsLinkReviewP5P4 && /\/retiradas\/detalhes(?:\?|$)/i.test(careAction.href) ? "Há aquisição SUS registrada após a data agendada. Confira se corresponde a esta retirada; nenhuma conclusão foi feita automaticamente." : undefined}
                     onClick={(event) => {
                       event.preventDefault();
