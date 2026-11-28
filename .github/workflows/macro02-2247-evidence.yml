@@ -30,10 +30,10 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD^{tree})" = 1e49098a42880e23ecbbbb68252913b5962c7827
           mkdir -p scripts/macro02-evidence-lab "$LAB_TOOLS"
-          git show ace422c9925a750b05600bbf5125b3bc9517e26a:scripts/macro02-evidence-lab/collect-2247.ts > scripts/macro02-evidence-lab/collect-2247.ts
-          git show ace422c9925a750b05600bbf5125b3bc9517e26a:scripts/macro02-evidence-lab/driver.cjs > scripts/macro02-evidence-lab/driver.cjs
-          test "$(git hash-object scripts/macro02-evidence-lab/collect-2247.ts)" = ae90de7c4aa47eb5630139d05c717da3293feadd
-          test "$(git hash-object scripts/macro02-evidence-lab/driver.cjs)" = 1dac5e56b0d9ae8f69c6a1e4695f7d042bec545a
+          git show 81c90aa34e53c4838a91eeb4423c6075fe91fe12:scripts/macro02-evidence-lab/collect-2247.ts > scripts/macro02-evidence-lab/collect-2247.ts
+          git show 81c90aa34e53c4838a91eeb4423c6075fe91fe12:scripts/macro02-evidence-lab/driver.cjs > scripts/macro02-evidence-lab/driver.cjs
+          test "$(git hash-object scripts/macro02-evidence-lab/collect-2247.ts)" = ac3a5ea59c4de7e95a12692465c651382d913404
+          test "$(git hash-object scripts/macro02-evidence-lab/driver.cjs)" = ff6d689a3e031a801276078d719c97ca1f792c68
           npm ci
           npm install --prefix "$LAB_TOOLS" --no-audit --no-fund --save-exact esbuild@0.25.12 playwright@1.56.1
           "$LAB_TOOLS/node_modules/.bin/playwright" install --with-deps chromium
@@ -41,6 +41,8 @@ jobs:
         run: |
           set -euo pipefail
           "$LAB_TOOLS/node_modules/.bin/esbuild" scripts/macro02-evidence-lab/collect-2247.ts --bundle --platform=browser --target=chrome130 --format=iife --minify --define:VAULT_PUBLIC_KEY='"sb_publishable_03ojJTWNjIWmGuYscq8c4Q_ZrLgKRtd"' --outfile="$LAB_COLLECTOR"
+          node node_modules/typescript/bin/tsc --noEmit
+          echo COLLECTOR_TYPESCRIPT_PASS
           sha256sum "$LAB_COLLECTOR" | tee "$LAB_TOOLS/collector.sha256"
       - name: Real PG17 and Chromium with synthetic sessions; network intercepted
         shell: bash
