@@ -1,0 +1,5 @@
+PASS collective cutoff counted=False
+PASS five areas open and receive focus
+PASS previous/next day restores active date
+PASS final Premium CTA can receive pointer input
+PASS context can be read after loss of network, without a cold reload
