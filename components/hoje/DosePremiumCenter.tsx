@@ -1,6 +1,6 @@
 "use client";
 import {memo,useId,useMemo,useState} from 'react';
-import {AlertCircle,ArrowUpRight,Brain,CalendarClock,CalendarDays,Check,CheckCircle2,ChevronDown,ChevronRight,Clock3,CloudOff,Filter,History,Layers3,Pill,Plus,RefreshCw,XCircle} from 'lucide-react';
+import {AlertCircle,ArrowUpRight,Brain,CalendarClock,CalendarDays,Check,CheckCircle2,ChevronDown,Clock3,CloudOff,Filter,History,Layers3,Pill,Plus,RefreshCw,XCircle} from 'lucide-react';
 import {MedicationFormatIcon} from '@/components/saude/MedicationFormatIcon';
 import {BottomSheet} from '@/components/ui/BottomSheet';
 import {centerDefaultTab,filterDoseHistory,resolveReviewGroup,type CenterRow,type DoseCenterView,type DoseHistoryView,type DoseCenterSelection,type DoseCenterTab,type DoseHistoryNature,type DoseHistoryRange} from '@/lib/dose-premium/center-view';
@@ -20,14 +20,14 @@ const DoseCard=memo(function DoseCard({row,busy,history,onReview,onOpenMedicatio
   const Status=statusIcon(row.status),available=row.medicationAvailable!==false;
   const reviewLabel = history ? "Revisar registro" : "Conferir dose";
   const color=typeof row.relationColor==='string'&&/^#[0-9a-f]{6}$/i.test(row.relationColor)?row.relationColor:undefined;
-  return <li className="vault-dose-card min-w-0 overflow-hidden rounded-2xl border border-surface-border bg-void/35 p-3" style={color?{borderLeftColor:color,borderLeftWidth:3}:undefined}>
-    <div className={`mb-3 flex items-center gap-1.5 rounded-lg border border-surface-border/70 bg-surface px-2.5 py-1.5 text-xs font-semibold leading-snug ${tone(row.status)}`}>
+  return <li className="vault-dose-card min-w-0 rounded-2xl border border-surface-border/70 bg-surface px-3 py-2.5" style={color?{borderLeftColor:color,borderLeftWidth:3}:undefined}>
+    <div className={`mb-1.5 flex items-center gap-1.5 text-xs font-semibold leading-snug ${tone(row.status)}`}>
       <Status size={14} className="shrink-0" aria-hidden="true"/>{statusLabel[row.status]}
     </div>
-    <div className="flex min-w-0 items-start gap-3">
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/50 bg-surface-raised"><MedicationFormatIcon formato={row.format} cores={row.colors} size={29}/></span>
+    <div className="flex min-w-0 items-start gap-2.5">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-raised"><MedicationFormatIcon formato={row.format} cores={row.colors} size={24}/></span>
       <div className="min-w-0 flex-1">
-        {available?<button type="button" onClick={()=>onOpenMedication(row)} className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg text-left text-sm font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span><ArrowUpRight size={15} className="shrink-0 text-ink-muted" aria-hidden="true"/></button>:<strong className="block [overflow-wrap:anywhere] text-sm">{row.name}</strong>}
+        {available?<button type="button" onClick={()=>onOpenMedication(row)} className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg text-left text-sm font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0 [overflow-wrap:anywhere] leading-snug">{row.name}</span><ArrowUpRight size={15} className="shrink-0 text-ink-muted" aria-hidden="true"/></button>:<strong className="block [overflow-wrap:anywhere] text-sm">{row.name}</strong>}
         {row.concentration&&<p className="mt-0.5 [overflow-wrap:anywhere] text-xs text-ink-muted">{row.concentration}{row.pharmaceuticalSource==='cadastro_no_registro'?' · cadastro no registro':row.pharmaceuticalSource==='cadastro_atual'||history?' · cadastro atual':''}</p>}
         {row.pharmaceuticalSource==='cadastro_no_registro'&&!row.concentration&&<p className="text-xs text-ink-muted">Cadastro preservado no registro</p>}
         <p className="mt-1 break-words text-sm font-medium text-ink-secondary">{row.quantityLabel}</p>
@@ -40,16 +40,16 @@ const DoseCard=memo(function DoseCard({row,busy,history,onReview,onOpenMedicatio
         {(row.status==='overdue'||row.status==='due_now')&&(!row.eligible||row.stock!=='available')&&<p className="mt-2 break-words text-xs text-amber-200">{row.stock==='unavailable'?'Estoque registrado indisponível':row.stock==='unknown'?'Estoque não comprovado':'Não elegível para confirmação coletiva'} · revisar individualmente</p>}
       </div>
     </div>
-    <div className="vault-dose-facts mt-3 grid grid-cols-2 items-stretch gap-2 border-t border-surface-border/60 pt-2.5">
-      <dl className="min-w-0 rounded-lg bg-surface-raised px-2 py-1.5 text-xs">
+    <div className="vault-dose-facts mt-2 grid grid-cols-2 items-center gap-1.5 rounded-xl bg-void/55 p-1.5">
+      <dl className="min-w-0 px-1.5 py-1 text-xs">
         <dt className="text-ink-muted">{row.scheduledHour ? "Prevista" : "Horário"}</dt>
         <dd className="mt-0.5 break-words font-semibold tabular-nums text-ink-primary">{row.scheduledHour || row.hour || "Não informado"}</dd>
       </dl>
-      <dl className="min-w-0 rounded-lg bg-surface-raised px-2 py-1.5 text-xs">
+      <dl className="min-w-0 px-1.5 py-1 text-xs">
         <dt className="text-ink-muted">Origem</dt>
         <dd className="mt-0.5 break-words font-semibold text-ink-primary">{originLabel[row.origin]}</dd>
       </dl>
-      {available&&<button disabled={busy} type="button" className={`${button} vault-dose-review col-span-2 flex items-center justify-between gap-2 text-left`} onClick={()=>onReview(row)} aria-label={`${history?'Revisar registro de':'Conferir dose de'} ${row.name}, ${row.hour}`}><span>{reviewLabel}</span><ChevronRight size={17} className="shrink-0" aria-hidden="true"/></button>}
+      {available&&<button disabled={busy} type="button" className={`vault-dose-review col-span-2 flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg bg-teal-300/15 px-2 text-center text-xs font-semibold text-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice disabled:opacity-50`} onClick={()=>onReview(row)} aria-label={`${history?'Revisar registro de':'Conferir dose de'} ${row.name}, ${row.hour}`}><span>{reviewLabel}</span></button>}
     </div>
   </li>;
 });
@@ -79,7 +79,7 @@ export function DosePremiumCenter({view,history,selection,onSelectionChange,brai
   const display=tab==='pending'?view.pending:tab==='upcoming'?view.upcoming:[];
   const choose=(patch:Partial<DoseCenterSelection>)=>{setVisibleCount(40);onSelectionChange({...selection,...patch});};
   const rowCard=(row:CenterRow,historical=false)=><DoseCard key={`${row.day}:${row.key}`} row={row} busy={busy} history={historical} onReview={onReview} onOpenMedication={onOpenMedication}/>;
-  function groupCard(group:Group){const eligible=view.eligibleGroups.find(x=>x.hour===group.hour);return <section key={group.hour} className="min-w-0 space-y-3 rounded-2xl border border-surface-border bg-surface p-3"><h3 className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2 text-xl font-semibold tabular-nums text-sky-300"><Clock3 size={17} aria-hidden="true"/>{group.hour}</span><span className="text-xs font-normal text-ink-muted">{group.items.length} {group.items.length===1?'dose':'doses'}</span></h3><ul className="space-y-2">{group.items.map(row=>rowCard(row))}</ul>{tab==='pending'&&eligible&&eligible.items.length>1&&<button type="button" disabled={busy} onClick={()=>{const rows=resolveReviewGroup(view,{scope:view.scope,day:view.day,hour:group.hour,keys:eligible.items.map(x=>x.key)});if(rows)onReviewGroup(rows);}} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-300/10 px-3 text-sm font-semibold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><Layers3 size={17} aria-hidden="true"/>Revisar {eligible.items.length} de {group.items.length} doses</button>}</section>}
+  function groupCard(group:Group){const eligible=view.eligibleGroups.find(x=>x.hour===group.hour);return <section key={group.hour} className="min-w-0 space-y-2 py-1"><h3 className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2 text-xl font-semibold tabular-nums text-sky-300"><Clock3 size={17} aria-hidden="true"/>{group.hour}</span><span className="text-xs font-normal text-ink-muted">{group.items.length} {group.items.length===1?'dose':'doses'}</span></h3><ul className="space-y-2">{group.items.map(row=>rowCard(row))}</ul>{tab==='pending'&&eligible&&eligible.items.length>1&&<button type="button" disabled={busy} onClick={()=>{const rows=resolveReviewGroup(view,{scope:view.scope,day:view.day,hour:group.hour,keys:eligible.items.map(x=>x.key)});if(rows)onReviewGroup(rows);}} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-300/10 px-3 text-sm font-semibold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><Layers3 size={17} aria-hidden="true"/>Revisar {eligible.items.length} de {group.items.length} doses</button>}</section>}
   return <section aria-labelledby={titleId} aria-busy={view.load==='loading'||busy} className="min-w-0 space-y-3 rounded-[24px] border border-surface-border/70 bg-surface/45 p-3 sm:p-4"><header className="flex min-w-0 items-center gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-teal-300/10 text-teal-300"><Pill size={24} aria-hidden="true"/></span><div className="min-w-0 flex-1"><h2 id={titleId} className="break-words text-xl font-bold text-ink-primary">Central de Doses</h2><p className="text-xs text-ink-muted">{view.day===view.today?'Hoje · ':''}{labelDate(view.day)}</p></div><CalendarDays size={20} className="shrink-0 text-ink-muted" aria-hidden="true"/></header>
     {view.load==='loading'?<div role="status" className="space-y-3 rounded-2xl border border-surface-border p-4"><span className="sr-only">Carregando registros…</span><div className="h-4 w-2/3 rounded bg-surface-raised motion-safe:animate-pulse"/><div className="grid grid-cols-3 gap-2">{[1,2,3].map(i=><span key={i} className="h-20 rounded-xl bg-surface-raised motion-safe:animate-pulse"/>)}</div></div>:view.load==='error'?<div role="alert" className="space-y-2 rounded-2xl border border-amber-300/30 p-4"><p>Não foi possível conferir as doses.</p><button onClick={onRetry} className={button} type="button"><RefreshCw size={15} className="mr-2 inline" aria-hidden="true"/>Tentar novamente</button></div>:<>
       <div className="grid grid-cols-3 gap-2">{[{n:view.groups.confirmed.length,t:'Confirmadas',Icon:CheckCircle2,c:'text-emerald-300',bg:'bg-emerald-300/10 border-emerald-300/20'},{n:pending,t:'Pendentes',Icon:Clock3,c:'text-amber-300',bg:'bg-amber-300/10 border-amber-300/20'},{n:view.groups.upcoming.length,t:'Próximas',Icon:CalendarClock,c:'text-sky-300',bg:'bg-sky-300/10 border-sky-300/20'}].map(({n,t,Icon,c,bg})=><div key={t} className={`min-w-0 rounded-2xl border p-2.5 sm:p-3 ${bg}`}><Icon size={18} className={c} aria-hidden="true"/><strong className={`mt-2 block text-2xl font-semibold tabular-nums ${c}`}>{n}</strong><span className="block break-words text-xs text-ink-muted">{t}</span></div>)}</div>

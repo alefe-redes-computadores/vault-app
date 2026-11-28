@@ -722,7 +722,7 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 
 /* Dose cards choose the action row by usable card width, including nested mobile panels. */
 .vault-dose-card { container-type: inline-size; }
-@container (min-width: 23rem) {
-  .vault-dose-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+@container (min-width: 16rem) {
+  .vault-dose-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.45fr); }
   .vault-dose-facts .vault-dose-review { grid-column: span 1; }
 }
