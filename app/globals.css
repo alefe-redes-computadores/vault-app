@@ -981,12 +981,27 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-regime="continuous"] { color: #a7bbd7; }
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-regime="period"] { color: #91d4df; }
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-regime="sos"] { color: #f1c879; }
-.vault-h01-medications-route [data-vault-h01-rail] { padding-block: 0; }
+/* Let the rail contribute its intrinsic text height without changing the content X.
+ * The shared grid track grows only when label + two equal affordance end slots
+ * cannot fit the normal card. No name-specific sizing or font shrinking. */
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-h01-rail]) {
+  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto;
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-h01-rail]) > div:first-child {
+  position: relative; inset: auto; grid-area: 1 / 1; align-self: stretch; justify-self: start;
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-h01-rail]) > div:nth-child(2) {
+  grid-area: 1 / 1; min-width: 0;
+}
+.vault-h01-medications-route [data-vault-h01-rail] {
+  display: grid; grid-template-rows: 14px minmax(min-content,1fr) 14px;
+  justify-items: center; align-items: center; padding-block: 0; min-block-size: min-content;
+}
 .vault-h01-medications-route [data-vault-h01-rail-label] {
-  font-size: 10px; line-height: 1.2; letter-spacing: .06em; font-weight: 700;
+  grid-row: 2; font-size: 10px; line-height: 1.2; letter-spacing: .06em; font-weight: 700;
 }
 .vault-h01-medications-route [data-vault-h01-rail-info] {
-  position: absolute; inset-block-end: 5px; inset-inline-start: 50%; transform: translateX(-50%);
+  grid-row: 3; align-self: start; position: static;
 }
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip] {
   grid-template-rows: auto auto auto; row-gap: 2px; align-items: stretch;
@@ -999,4 +1014,11 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 }
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > :is([data-vault-h01-dose],[data-vault-h01-stock]) {
   align-self: start; align-items: baseline;
+}
+
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip]:not(:has([data-vault-h01-stock-note])) {
+  grid-template-rows: auto auto;
+}
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip]:not(:has([data-vault-h01-stock-note])) > :is([data-vault-h01-dose],[data-vault-h01-stock]) {
+  grid-row: span 2;
 }

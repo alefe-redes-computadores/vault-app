@@ -105,9 +105,13 @@ def check(g,kind,mode):
         ok(baseline(g['dose'],g['stock']),'compact first glyph baseline')
     if g['action']:
         ok(g['action']['rect']['h']>=43,'CTA under 44px')
-        if g['panel']:
+        if mode=='comfort' and g['panel']:
             a,b=g['action']['rect'],g['panel']['rect']
             ok(abs(a['y']+a['h']/2-b['y']-b['h']/2)<=3,'CTA panel center')
+        if mode=='compact' and g['stock']:
+            # Compact intentionally uses display:contents for its operational group.
+            # Its action occupies a separate track, not a painted panel.
+            ok(g['action']['rect']['x']>=g['stock']['rect']['right']-1,'compact CTA track overlap')
     if g['rail']:
         a,b,c=g['rail'],g['railLabel'],g['railInfo']
         ok(b and c,'rail label/info missing')
