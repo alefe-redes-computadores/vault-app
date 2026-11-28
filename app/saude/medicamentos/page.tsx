@@ -1031,6 +1031,14 @@ export default function MedicamentosListPage() {
           : regulatoryCopy.listRailOrigin === "declared"
             ? ({comum:"Receita comum", branca:"Controle especial", azul:"Notificação B", amarela:"Notificação A"} as Record<string,string>)[reconciliationP6.declaredType || ""] || previousRailIdentityH01
             : regulatoryCopy.listRailOrigin === "catalog-identity" ? "Classe não confirmada" : "Em revisão";
+      // A compact rail may wrap the complete canonical label across two vertical
+      // lines. Split only at a word boundary, never infer a class from a medicine.
+      const railWordsH01 = prescriptionIdentityP6.trim().split(/\s+/u);
+      const railBreakH01 = railWordsH01.length < 2 ? 0 : railWordsH01.slice(0, -1).reduce((best, _word, index) => {
+        const cut = index + 1;
+        const span = (at: number) => Math.max(railWordsH01.slice(0, at).join(" ").length, railWordsH01.slice(at).join(" ").length);
+        return span(cut) < span(best) ? cut : best;
+      }, 1);
       const railProvenanceH01 = regulatoryCopy.listRailOrigin === "declared" ? "Classificação informada no cadastro; não confirmada oficialmente."
         : regulatoryCopy.listRailOrigin === "catalog-review" ? "Classe conhecida no catálogo; apresentação e receita pessoal não confirmadas."
         : regulatoryCopy.listRailOrigin === "official" ? "Referência regulatória oficial; não confirma validade pessoal."
@@ -1499,7 +1507,7 @@ export default function MedicamentosListPage() {
               }}
               className="relative z-20 flex h-full w-full cursor-pointer items-center justify-center overflow-hidden py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
             >
-              <span data-vault-h01-rail-label aria-hidden="true" className="whitespace-nowrap font-sans uppercase text-void [writing-mode:vertical-rl] rotate-180">{prescriptionIdentityP6}</span>
+              <span data-vault-h01-rail-label aria-hidden="true" className="whitespace-nowrap font-sans uppercase text-void [writing-mode:vertical-rl] rotate-180">{compactCards && railBreakH01 > 0 ? <>{railWordsH01.slice(0, railBreakH01).join(" ")}<br/>{railWordsH01.slice(railBreakH01).join(" ")}</> : prescriptionIdentityP6}</span>
               <Info data-vault-h01-rail-info size={12} aria-hidden="true" className="text-void"/>
               <span className="sr-only">Abrir classificação: {prescriptionIdentityP6}. {reconciliationP6.hasDocumentEvidence?"Receita existente vinculada, sem confirmar classificação regulatória.":""}</span>
             </button>

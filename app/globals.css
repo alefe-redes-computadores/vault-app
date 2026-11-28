@@ -969,8 +969,8 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   margin-inline-start: 0;
 }
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-chips] :is([data-vault-r5-context="regime"], [data-vault-r5-context="tratamento"]) {
-  box-sizing: border-box; min-height: 26px;
-  padding-inline: 6px; padding-block: max(3px, calc((26px - 1.2em - 2px) / 2));
+  box-sizing: border-box; min-height: 24px;
+  padding-inline: 6px; padding-block: max(2px, calc((24px - 1.2em - 2px) / 2));
   border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
   border-radius: 6px; background: color-mix(in srgb, currentColor 11%, transparent);
   gap: 4px; font-size: 10px; line-height: 1.2; font-weight: 600;
@@ -1025,3 +1025,37 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-aligned-strip]:not(:has([data-vault-h01-stock-note])) > :is([data-vault-h01-dose],[data-vault-h01-stock]) {
   grid-row: span 2;
 }
+
+/* H01 final density continuation: the full rail uses at most two vertical lines
+ * in Compactos, not a taller single line. A real grid column grows with enlarged
+ * rail type; the content axis follows the shared track instead of guessed padding.
+ * Conforto keeps a single vertical label. No font reduction or information loss. */
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has(> div:first-child > button[data-vault-h01-rail]) [data-vault-h01-rail] {
+  grid-template-rows: 13px minmax(min-content,1fr) 13px;
+  padding-block: 0;
+  font-size: .625rem;
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-executive-density="compact"]):has(> div:first-child > button[data-vault-h01-rail]) {
+  grid-template-columns: max-content minmax(0,1fr);
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-executive-density="compact"]):has(> div:first-child > button[data-vault-h01-rail]) > div:first-child {
+  width: auto; justify-self: stretch;
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-executive-density="compact"]):has(> div:first-child > button[data-vault-h01-rail]) > div:nth-child(2) {
+  grid-area: 1 / 2; padding-inline-start: 10px;
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has([data-vault-executive-density="compact"]) [data-vault-h01-rail] {
+  width: max(var(--h01-rail-w),2.2em);
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"] [data-vault-h01-rail-label] {
+  font-size: inherit; inline-size: max-content; min-inline-size: 0;
+  text-align: center;
+}
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has([data-vault-executive-density="compact"]) [data-vault-h01-rail-label] {
+  line-height: 1.1;
+}
+/* Restore the certified 24px chip envelope; keep the R3 glyph baseline.
+ * Only remove redundant inter-group air; documented recipe/link/panel gaps
+ * remain within the existing 5–11px design contract. */
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-context-stack] { gap: 3px; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="comfort"] [data-vault-h01-final-base] { gap: 7px; }
