@@ -1,0 +1,133 @@
+/**
+ * Guardian review-only diagnostic for installed 2247, never part of APK.
+ * Bundle as one IIFE; paste only into existing Owner console after review.
+ * No clinical writes, no tokens/IDs/values in output, no external destination.
+ * All fetches: GET to the fixed official project; no session refresh.
+ */
+import {CUTOVER_TABLES,cutoverCanonical,type CutoverLocal,type CutoverRows,type CutoverTable} from '../../lib/dose-premium/cutover-recovery';
+import {captureMacro02LocalCutover} from '../../lib/dose-premium/cutover-local-snapshot';
+import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02LocalIdentity,exportMacro02ExactRecoveryImage,readMacro02ExactRecoveryImage,normalizeMacro02LocalForComparison,normalizeMacro02RemoteForComparison} from '../../lib/dose-premium/cutover-storage-codec';
+import {previewMacro02UnfencedComparison} from '../../lib/dose-premium/cutover-projection-lab';
+import {auditLegacyCutoverEvidence} from '../../lib/dose-premium/cutover-legacy-diagnostic';
+import {Macro02PreflightError} from '../../lib/dose-premium/cutover-preflight-diagnostic';
+declare const VAULT_PUBLIC_KEY:string;
+const PROJECT='gqxqbfkcgfhsqtwjlhvz', API='https://'+PROJECT+'.supabase.co';
+const SESSION_KEY='sb-'+PROJECT+'-auth-token', PRIVATE='vault-macro02-private-preparation-v1';
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type Row=Record<string,unknown>;
+const stop=(code:string):never=>{throw new Error(code)};
+const knownFailures=new Set(['ENVIRONMENT','SESSION','SESSION_CHANGED','DB_UNAVAILABLE','DB_CHANGED','SCHEMA','LOCAL_READ','REMOTE_READ','REMOTE_CHANGED','LOCAL_CHANGED','ACCOUNT_SCOPE','INVALID_PUBLIC_KEY','INCOMPLETE']);
+const safeError=(e:unknown)=>e instanceof Error&&knownFailures.has(e.message)?e.message:'INCOMPLETE';
+const isRow=(x:unknown):x is Row=>!!x&&typeof x==='object'&&!Array.isArray(x);
+function session(){
+ const raw=localStorage.getItem(SESSION_KEY);if(!raw)return stop('SESSION');
+ const s=JSON.parse(raw);
+ if(!s||!UUID.test(s.user?.id??'')||typeof s.access_token!=='string'||!s.access_token||typeof s.expires_at!=='number'||s.expires_at<=Date.now()/1000+30)return stop('SESSION');
+ return {uid:s.user.id as string,token:s.access_token as string};
+}
+function request<T>(r:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(new Error('LOCAL_READ'))})}
+async function openExisting(name:string,expectedVersion:number):Promise<IDBDatabase|null>{
+ if(!indexedDB.databases)return stop('DB_UNAVAILABLE');
+ const info=(await indexedDB.databases()).find(x=>x.name===name);
+ if(!info)return null;if(info.version!==expectedVersion)return stop('SCHEMA');
+ return new Promise((resolve,reject)=>{
+  const r=indexedDB.open(name,expectedVersion);
+  r.onupgradeneeded=()=>{r.transaction?.abort();reject(new Error('DB_CHANGED'))};
+  r.onerror=()=>reject(new Error('DB_UNAVAILABLE'));r.onblocked=()=>reject(new Error('DB_CHANGED'));
+  r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>db.close();resolve(db)};
+ });
+}
+async function capture(db:IDBDatabase,uid:string,guard:()=>void){
+ const tables=[...CUTOVER_TABLES,'syncQueue'] as const;
+ if(tables.some(t=>!db.objectStoreNames.contains(t)))return stop('SCHEMA');
+ let tx:IDBTransaction;
+ return captureMacro02LocalCutover({
+  transaction:async run=>{
+   tx=db.transaction([...tables],'readonly');
+   const complete=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error('LOCAL_READ'))});
+   try{const value=await run();await complete;return value}catch(e){await complete.catch(()=>{});throw e}
+  },
+  readTable:t=>request(tx.objectStore(t).getAll()),assertSession:guard,
+  validateLocal:exactMacro02LocalIdentity,requireAllQueueDependenciesClear:true
+ },uid);
+}
+async function privateStatus(uid:string,live:CutoverLocal,guard:()=>void){
+ let db:IDBDatabase|null=null;
+ try{
+  db=await openExisting(PRIVATE,10);guard();if(!db)return {state:'STORE_ABSENT'};
+  if(!db.objectStoreNames.contains('copies'))return {state:'STORE_SCHEMA_UNRECOGNIZED'};
+  const v=await request(db.transaction('copies','readonly').objectStore('copies').get(uid));guard();
+  if(!v)return {state:'COPY_ABSENT'};
+  if(v.format!=='macro02-auto-private-v1'||v.account_id!==uid||!UUID.test(v.operation_id)||!(/^[0-9a-f]{64}$/).test(v.sha256)||typeof v.completed!=='boolean'||v.epoch!==null&&!UUID.test(v.epoch)||v.completed&&v.epoch===null||v.key?.extractable!==false)return {state:'COPY_SCOPE_INVALID'};
+  const bytes=new TextDecoder('utf-8',{fatal:true}).decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:v.iv,additionalData:new TextEncoder().encode(JSON.stringify([v.account_id,v.operation_id,v.sha256,v.format]))},v.key,v.cipher));
+  guard();const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(bytes))),b=>b.toString(16).padStart(2,'0')).join('');
+  if(digest!==v.sha256)return {state:'COPY_HASH_INVALID'};
+  const decoded=readMacro02ExactRecoveryImage(JSON.parse(bytes),uid);
+  if(exportMacro02ExactRecoveryImage(decoded)!==bytes)return {state:'COPY_FORMAT_INVALID'};
+  return {state:'COPY_VERIFIED',bound:v.epoch!==null,completed:v.completed,equalsCurrent:exportMacro02ExactRecoveryImage(live)===bytes};
+ }catch{return {state:'COPY_UNCONFIRMED'}}finally{db?.close()}
+}
+const countShapes=(rows:Row[],field:string)=>{
+ const counts:Record<string,number>={};
+ for(const r of rows){
+  const v=r[field];const k=!Object.hasOwn(r,field)?'ABSENT':v===undefined?'UNDEFINED':v===null?'NULL':v===true?'TRUE':v===false?'FALSE':typeof v==='string'?v===''?'EMPTY_TEXT':field==='horario'&&/^\d{2}:\d{2}$/.test(v)?'MINUTE':field==='horario'&&/^\d{2}:\d{2}:00(?:\.0{1,6})?$/.test(v)?'ZERO_SECONDS':field==='lembrete_receita_modo'&&v==='automatico'?'DEFAULT':'TEXT':typeof v==='number'?v===0?'ZERO':'NUMBER':Array.isArray(v)?v.length?'ARRAY':'EMPTY_ARRAY':isRow(v)?Object.keys(v).length?'OBJECT':'EMPTY_OBJECT':'OTHER';
+  counts[k]=(counts[k]??0)+1;
+ }
+ return counts;
+};
+const monitored={doseLogs:['synced'],medicamentos:['catalog_snapshot','data_receita','estoque_horarios','proxima_renovacao','historico_dosagens','lembrete_receita_modo','tratamento_ids','cid_id','laboratorio_etiqueta'],renovacoes:['exige_nova_receita','a3_location_changes','document_id'],retiradas:['a3_location_changes','horario'],medicos:['a1_identity_revision'],farmacias:['is_sus'],tratamentos:['observacoes']} as const;
+function reportShapes(rows:CutoverRows){return Object.fromEntries(Object.entries(monitored).map(([t,fields])=>[t,Object.fromEntries(fields.map(k=>[k,countShapes(rows[t as CutoverTable],k)]))]))}
+function unmapped(rows:Row[]){
+ const known=new Set([...MACRO02_R3_REMOTE_COLUMNS.medicamentos.split(','),'synced']);
+ // These two historical names are proven in the real Medicamento interface.
+ // Never emit arbitrary runtime property names (they could be private data).
+ const historical=['cid_id','laboratorio_etiqueta'];
+ const byField=Object.fromEntries(historical.map(k=>[k,rows.filter(r=>Object.hasOwn(r,k)).length]));
+ return {byField,rowsWithOther:rows.filter(r=>Object.keys(r).some(k=>!known.has(k)&&!historical.includes(k))).length,rowsWithHistorical:rows.filter(r=>historical.some(k=>Object.hasOwn(r,k))).length,rowsWithAny:rows.filter(r=>Object.keys(r).some(k=>!known.has(k))).length};
+}
+function links(rows:CutoverRows){
+ const docs=new Map(rows.documents.map(r=>[r.id,r])),meds=new Set(rows.medicamentos.map(r=>r.id));
+ return {documentReferences:rows.renovacoes.filter(r=>r.document_id!=null&&r.document_id!=='').length,missingInOwnCapture:rows.renovacoes.filter(r=>r.document_id!=null&&r.document_id!==''&&!docs.has(r.document_id)).length,personMismatch:rows.renovacoes.filter(r=>docs.has(r.document_id)&&docs.get(r.document_id)?.person_id!==r.person_id).length,detachedMedication:rows.renovacoes.filter(r=>r.medicamento_id!=null&&!meds.has(r.medicamento_id)).length};
+}
+async function main(){
+ // Capacitor Android packaged origin only, not PWA or external web.
+ if(location.origin!=='https://localhost'||(globalThis as any).Capacitor?.getPlatform?.()!=='android'||document.visibilityState!=='visible')return stop('ENVIRONMENT');
+ if(typeof VAULT_PUBLIC_KEY!=='string'||!VAULT_PUBLIC_KEY.startsWith('sb_publishable_'))return stop('INVALID_PUBLIC_KEY');
+ const start=session();let invalid=false,db:IDBDatabase|null=null;
+ const invalidate=()=>{invalid=true};window.addEventListener('pagehide',invalidate);document.addEventListener('visibilitychange',invalidate);
+ const guard=()=>{const now=session();if(invalid||document.visibilityState!=='visible'||now.uid!==start.uid||now.token!==start.token)return stop('SESSION_CHANGED')};
+ const get=async(path:string,headers:Record<string,string>={})=>{
+  guard();const response=await fetch(API+path,{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{apikey:VAULT_PUBLIC_KEY,Authorization:'Bearer '+start.token,...headers}});guard();
+  if(!response.ok)return stop('REMOTE_READ');return response;
+ };
+ const verifyAccount=async()=>{const r=await get('/auth/v1/user'),u=await r.json();guard();if(u.id!==start.uid)return stop('ACCOUNT_SCOPE')};
+ const readRemote=async(t:CutoverTable)=>{
+  const table=t==='doseLogs'?'dose_logs':t,rows:Row[]=[];let total:number|null=null;
+  const q=new URLSearchParams({select:'*',order:'id.asc'});if(t!=='medicamento_tratamentos')q.set('user_id','eq.'+start.uid);
+  for(;;){
+   const r=await get('/rest/v1/'+table+'?'+q.toString(),{Prefer:'count=exact','Range-Unit':'items',Range:rows.length+'-'+(rows.length+199)});
+   const count=/\/(\d+)$/.exec(r.headers.get('content-range')??'');const n=count?Number(count[1]):NaN;
+   const part=await r.json();guard();
+   if(!Number.isSafeInteger(n)||n<0||n>100000||total!==null&&total!==n||!Array.isArray(part)||part.some(x=>!isRow(x)||t!=='medicamento_tratamentos'&&x.user_id!==start.uid))return stop('REMOTE_READ');
+   total=n;rows.push(...part);if(rows.length===total)return rows;if(!part.length||rows.length>total)return stop('REMOTE_READ');
+  }
+ };
+ const remote=async()=>{await verifyAccount();const pairs=[];for(const t of CUTOVER_TABLES)pairs.push([t,await readRemote(t)]);await verifyAccount();return Object.fromEntries(pairs) as CutoverRows};
+ try{
+  await verifyAccount();db=await openExisting('vault-db',600);if(!db)return stop('DB_UNAVAILABLE');
+  const first=await capture(db,start.uid,guard),remoteFirst=await remote(),remoteSecond=await remote();
+  if(cutoverCanonical(remoteFirst)!==cutoverCanonical(remoteSecond))return stop('REMOTE_CHANGED');
+  const backup=await privateStatus(start.uid,first,guard),last=await capture(db,start.uid,guard);
+  if(exactMacro02LocalIdentity(first)!==exactMacro02LocalIdentity(last))return stop('LOCAL_CHANGED');
+  await verifyAccount();guard();
+  const local=normalizeMacro02LocalForComparison(first),r=normalizeMacro02RemoteForComparison({rows:remoteFirst}).rows as CutoverRows;
+  const fields=Object.fromEntries(CUTOVER_TABLES.map(t=>[t,[...MACRO02_R3_REMOTE_COLUMNS[t].split(','),'synced','isDefault','visual_icon_expanded',...(t==='medicamentos'?['cid_id','laboratorio_etiqueta']:[])]]));
+  const compare=previewMacro02UnfencedComparison(r,local,fields);
+  const diagnostic=new Macro02PreflightError([...compare.differences,...compare.dependencies.local.map(x=>({...x,side:'LOCAL' as const})),...compare.dependencies.remote.map(x=>({...x,side:'REMOTE' as const})),...auditLegacyCutoverEvidence(first,remoteFirst,local,r)]).report;
+  const dose=first.rows.doseLogs.filter(x=>x.synced===false);
+  return {format:'VAULT-M02-2247-EVIDENCE-R1',coverage:'stable_owner_scoped_local_and_authenticated_remote_read',activationAuthorized:false,backup,localShapes:reportShapes(first.rows),remoteShapes:reportShapes(remoteFirst),unmapped:unmapped(first.rows.medicamentos),localLinks:links(first.rows),remoteLinks:links(remoteFirst),queue:{clinical:first.queue.length,unowned:first.omitted_unowned_count,external:first.external_dependency_queue_count,unsyncedDose:dose.length,unsyncedDoseWithQueue:dose.filter(x=>first.queue.some(q=>q.table==='doseLogs'&&(q.payload as Row)?.id===x.id)).length},comparison:{divergent:compare.counts.divergent,missingDependencies:compare.counts.missingDependencies,blockers:compare.blockers,diagnostic}};
+ }finally{db?.close();window.removeEventListener('pagehide',invalidate);document.removeEventListener('visibilitychange',invalidate)}
+}
+// No arbitrary errors, IDs, credentials, URLs, values or hashes are printed.
+// No automatic clipboard, file export, network submission or persistent state.
+void main().then(report=>console.log('VAULT_M02_EVIDENCE '+JSON.stringify(report))).catch(e=>console.log('VAULT_M02_EVIDENCE '+JSON.stringify({format:'VAULT-M02-2247-EVIDENCE-R1',coverage:'INCOMPLETE',reason:safeError(e),activationAuthorized:false})));
