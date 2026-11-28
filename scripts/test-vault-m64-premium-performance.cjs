@@ -123,10 +123,10 @@ for(const [declaredType,color,label] of declaredMatrix) for(const linked of [fal
  else check(!registered.meaning.includes('Cor da tarja: cadastro'),'não inventa classificação ausente');
  for(const state of [{review:true},{identity:'possible_divergence'},{code:'notificacao_b',review:true},{code:'notificacao_b',malformed:true,review:true}]) {
   const disputed=runRegulatoryCase({declaredType,linked,...state});
-  const catalogOnly=!declaredType&&state.code==='notificacao_b'&&!state.malformed;
+  const catalogOnly=state.code==='notificacao_b'&&!state.malformed;
   const knownWithoutClass=!declaredType&&state.code==='notificacao_b'&&state.malformed;
   check(disputed.color===(catalogOnly?'#3b82f6':color) && disputed.copy.review && !disputed.copy.official && disputed.copy.rail==='REG. REVISÃO' && disputed.copy.listRail===(catalogOnly?'Azul B · cat.':knownWithoutClass?'Cat. · s/ classe':label),'revisão mantém conhecimento independente sem promover autoridade');
-  check(disputed.copy.listRailOrigin===(declaredType?'declared':catalogOnly?'catalog-review':knownWithoutClass?'catalog-identity':'unknown'),'origem real da identidade visual em revisão');
+  check(disputed.copy.listRailOrigin===(catalogOnly?'catalog-review':declaredType?'declared':knownWithoutClass?'catalog-identity':'unknown'),'origem real da identidade visual em revisão');
   if(catalogOnly)check(disputed.meaning.includes('referência do catálogo em conferência')&&disputed.meaning.includes('não representa confirmação oficial'),'catálogo em conferência não vira confirmação');
  }
 }
@@ -152,7 +152,24 @@ for(const [code,matching,color,label] of officialMatrix) {
  const divergent=runRegulatoryCase({code,review:true,identity:'possible_divergence'});
  check(!divergent.copy.official && divergent.copy.listRailOrigin==='unknown' && divergent.copy.listRail==='REG. REVISÃO','divergent match cannot assert another product class: '+code);
  const recorded=runRegulatoryCase({code,declaredType:matching,review:true,identity:'compatible'});
- check(!recorded.copy.official && recorded.copy.listRailOrigin==='declared' && recorded.copy.catalogClass?.modelCode===code,'declared and catalog facts coexist: '+code);
+ check(!recorded.copy.official && recorded.copy.listRailOrigin==='catalog-review' && recorded.copy.catalogClass?.modelCode===code && recorded.copy.declared && !recorded.copy.declarationConflict,'declared and catalog facts coexist: '+code);
+}
+for(const [code,matching,color,label] of officialMatrix) {
+ const other=matching==='azul'?'amarela':'azul';
+ const mixed=runRegulatoryCase({code,declaredType:other,review:true,identity:'compatible',linked:true});
+ check(mixed.copy.listRailOrigin==='catalog-review' && mixed.copy.listRail===label+' · cat.' && mixed.copy.declarationConflict && !mixed.copy.official && mixed.copy.declared && !mixed.meaning.includes('Cor da tarja: cadastro'),'catalog evidence wins conflicting declaration without authority promotion: '+code);
+ const bad=runRegulatoryCase({code,declaredType:matching,review:true,identity:'compatible',malformed:true});
+ check(bad.copy.listRailOrigin==='declared' && !bad.copy.catalogClass && !bad.copy.official,'conditional/malformed rule cannot claim descriptive catalogue class: '+code);
+ const divergent=runRegulatoryCase({code,declaredType:matching,review:true,identity:'possible_divergence'});
+ check(divergent.copy.listRailOrigin==='declared' && !divergent.copy.catalogClass && !divergent.copy.official,'inapplicable reference cannot replace declaration: '+code);
+}
+// A remaining safe rule must never mask an active unresolved conditional rule.
+for (const variant of [{hasMalformedExceptions:true},{exceptions:[{}]},{sources:[{label:'Unverified',authority:'unknown'}]},{prescriptionModelCode:'other'}]) {
+ const source={label:'ANVISA — QA',authority:'anvisa'};
+ const good={prescriptionModelCode:'notificacao_a',vaultPrescriptionType:'amarela',sources:[source]};
+ const bad={...good,...variant};
+ const v=regulatoryVisual.resolveMedicationRegulatoryVisual({tipo_receita:'branca'},{regulatoryRules:[good,bad]},new Date('2026-11-28T12:00:00Z'));
+ check(!v.verified&&!v.classEvidence,'mixed active rules cannot discard unresolved evidence: '+JSON.stringify(variant));
 }
 const identityOnly=regulatoryPresentation.regulatoryCopyUX360({verified:false,label:'Classificação não confirmada',referenceIdentity:'compatible',identifiedIngredients:['Substância sintética QA']},false,{});
 check(identityOnly.listRail==='Cat. · s/ classe' && !identityOnly.official,'known substance without class does not claim official prescription');

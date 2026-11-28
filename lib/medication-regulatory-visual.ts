@@ -21,6 +21,9 @@ export type MedicationRegulatoryClassEvidence = {
   sourceLabel: string;
   scope: "product" | "substance" | "reference";
   railColor: string;
+  declaredType?: TipoReceita;
+  regulatoryClass?: string;
+  verifiedAt?: string;
 };
 export type MedicationRegulatoryVisual = {
   tone: MedicationRegulatoryTone;
@@ -266,7 +269,13 @@ export function resolveMedicationRegulatoryVisual(
       ])
     );
 
-    if (unique.size === 1) {
+    // A single remaining visual is not proof if another active rule is
+    // conditional, malformed, unsupported or lacks an official source.
+    // The descriptive lane must not silently ignore such a rule.
+    if (unique.size === 1 && safeRules.length === rules.length &&
+      visuals.length === rules.length &&
+      rules.every(rule=>rule.sources?.some(source=>source.authority==="anvisa"||source.authority==="ministerio_saude")) &&
+      rules.every(rule=>rule.prescriptionModelCode===safeRules[0]?.prescriptionModelCode)) {
       const visual =
         [...unique.values()][0];
 
@@ -283,7 +292,10 @@ export function resolveMedicationRegulatoryVisual(
         ? {
             label: visual.label,
             modelCode: rule.prescriptionModelCode,
-            sourceLabel: sourceLabel || visual.sourceLabel || "Catálogo regulatório",
+            sourceLabel: rules.flatMap(r=>r.sources||[]).find(s=>s.authority==="anvisa"||s.authority==="ministerio_saude")?.label || visual.sourceLabel || "Catálogo regulatório",
+            declaredType: rule.vaultPrescriptionType && rules.every(r=>r.vaultPrescriptionType===rule.vaultPrescriptionType) ? rule.vaultPrescriptionType : undefined,
+            regulatoryClass: rule.regulatoryClass && rules.every(r=>r.regulatoryClass===rule.regulatoryClass) ? rule.regulatoryClass : undefined,
+            verifiedAt: rules.every(r=>r.verifiedAt) ? rules.map(r=>r.verifiedAt!).sort()[0] : undefined,
             scope: reference?.regulatoryIdentity?.referenceType || "reference",
             railColor: visual.label === "Receita comum" ? "#94a3b8" : getMedicationRegulatorySurface(visual).rail,
           } satisfies MedicationRegulatoryClassEvidence

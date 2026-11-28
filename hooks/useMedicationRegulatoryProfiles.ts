@@ -174,6 +174,11 @@ function knownReference(medication: Medicamento): PersistedReference | null {
     medication, local.reference
   ).verified;
   if (savedOfficial !== localOfficial) return savedOfficial ? persisted : local;
+  if (persisted.catalogSignature === local.catalogSignature && persisted.reference.id === local.reference.id) {
+    const savedClass = resolveMedicationRegulatoryVisual(medication,persisted.reference).classEvidence;
+    const localClass = resolveMedicationRegulatoryVisual(medication,local.reference).classEvidence;
+    if (Boolean(savedClass)!==Boolean(localClass)) return savedClass ? persisted : local;
+  }
   if (catalogPreserveIngredientEvidenceSTB(persisted.reference,local.reference)) return persisted;
   if (catalogPreserveIngredientEvidenceSTB(local.reference,persisted.reference)) return local;
   return local.quality >= persisted.quality ? local : persisted;
@@ -341,7 +346,9 @@ async function resolveBestReference(
 function referenceIsFresh(entry: PersistedReference, signature: string | null): boolean {
   // Quando o manifesto está disponível, snapshots sem assinatura também precisam revalidar.
   const sameCatalog = !signature || entry.catalogSignature === signature;
-  return sameCatalog && Date.now() - entry.resolvedAt < REFERENCE_TTL_MS;
+  // Missing class evidence is a data/retrieval gap, not a thirty-day negative cache.
+  const ttl = entry.reference.regulatoryRules?.length ? REFERENCE_TTL_MS : MANIFEST_TTL_MS;
+  return sameCatalog && Date.now() - entry.resolvedAt < ttl;
 }
 
 function persistKnownReference(

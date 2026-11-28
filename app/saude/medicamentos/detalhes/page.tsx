@@ -1844,7 +1844,7 @@ function MedicamentoDetalhesContent() {
   const stableMedicationKnowledge = resolveMedicationKnowledgeM153P4(med, med.data_receita || undefined);
   const stableIngredientKnowledge = medicationIngredientDisplayResidual(catalogIdentity, stableMedicationKnowledge.facts).join(" + ");
   const regulatoryHeaderCopy = regulatoryCopyUX360(regulatoryProfile,catalogIdentity?.regulatoryNeedsReview===true,{declaredType:med.tipo_receita},catalogIdentity?.authorityState);
-  const regulatoryHeaderLabel = regulatoryHeaderCopy.label;
+  const regulatoryHeaderLabel = regulatoryHeaderCopy.knowledgeLabel;
 
   // ==========================================================
   // IDENTIDADE
@@ -2814,7 +2814,7 @@ function MedicamentoDetalhesContent() {
                     {regulatoryHeaderLabel && (
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${regulatorySurface.badgeClass}`}
-                        title={regulatoryHeaderCopy.review ? regulatoryHeaderCopy.label : regulatoryProfile?.detail || "Nenhuma classificação regulatória confirmada"}
+                        title={regulatoryHeaderCopy.review ? regulatoryHeaderCopy.knowledgeDetail || regulatoryHeaderCopy.label : regulatoryProfile?.detail || "Nenhuma classificação regulatória confirmada"}
                       >
                         {regulatoryHeaderLabel}
 

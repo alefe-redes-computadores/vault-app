@@ -1,7 +1,7 @@
 name: VAULT H01 — geometria real de Medicamentos
 on:
   push:
-    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128]
+    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128, guardian/h01-physical-fidelity-20261128]
     paths:
       - 'app/saude/medicamentos/page.tsx'
       - 'app/globals.css'
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   geometry:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -87,10 +87,15 @@ jobs:
           }
           if run_gate npm npm ci --no-audit --no-fund; then
             run_gate m136 node scripts/test-vault-m136-visual-navigation.cjs || :
-            run_gate directed node scripts/test-vault-stability-h01-h04.cjs || :
+            run_gate directed node scripts/test-vault-stability-h01-h04.cjs
+          run_gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs
+          run_gate stability node scripts/test-vault-stability-360.cjs || :
             if run_gate build npm run build; then
               run_gate static node scripts/verify-static-release-stability.cjs web || :
               run_gate chromium "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E" --sha "$GITHUB_SHA" --baseline "$RUNNER_TEMP/h01-evidence/before/measurements.json" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" || :
+              if [ -f scripts/h01-recovery/qa_h01_design_fidelity.py ]; then
+                run_gate design "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "$GITHUB_SHA" || :
+              fi
             else
               printf 'static\tNOT_RUN_BUILD_FAILED\nchromium\tNOT_RUN_BUILD_FAILED\n' >> "$E/status.tsv"
             fi
@@ -109,7 +114,7 @@ jobs:
           retention-days: 30
   guardian-full-gate:
     # This additional gate is isolated to the candidate branch, never a release/promotion.
-    if: github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128'
+    if: github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -132,12 +137,18 @@ jobs:
           set -euo pipefail
           mkdir -p guardian-gate-evidence
           exec > >(tee guardian-gate-evidence/scope.log) 2>&1
-          BASE=2b0103b71420c96b2d067dda2a56a4564d0abc8a
-          test "$(git rev-parse "$BASE^{tree}")" = dac7806abe8cc2e98a0290ba74f6b7cf7ed37e96
+          if [ "$GITHUB_REF" = refs/heads/guardian/h01-physical-fidelity-20261128 ]; then
+            BASE=cb37d9926d982914c48f96a674e34bfe978c17b5
+            test "$(git rev-parse "$BASE^{tree}")" = 2e62c9eb8b4dd19bb453b1c6cea605c9d6862091
+            expected="$(printf '%s\n' '.github/workflows/h01-recovery.yml' 'app/globals.css' 'app/saude/medicamentos/detalhes/page.tsx' 'app/saude/medicamentos/page.tsx' 'components/saude/MedicationOperationalStrip.tsx' 'hooks/useMedicationRegulatoryProfiles.ts' 'lib/health-intelligence/pharmalens-reconciliation-p6.ts' 'lib/medication-regulatory-visual.ts' 'lib/medications/regulatory-copy-ux360.ts' 'scripts/h01-recovery/qa_h01_design_fidelity.py' 'scripts/test-vault-m64-premium-performance.cjs' | sort)"
+          else
+            BASE=2b0103b71420c96b2d067dda2a56a4564d0abc8a
+            test "$(git rev-parse "$BASE^{tree}")" = dac7806abe8cc2e98a0290ba74f6b7cf7ed37e96
+            expected="$(printf '%s\n' '.github/workflows/h01-recovery.yml' 'app/globals.css' 'app/saude/medicamentos/page.tsx' 'components/saude/MedicationRestockAction.tsx' | sort)"
+          fi
           git merge-base --is-ancestor "$BASE" HEAD
           git diff --check "$BASE" HEAD
           actual="$(git diff --name-only "$BASE" HEAD | sort)"
-          expected="$(printf '%s\n' '.github/workflows/h01-recovery.yml' 'app/globals.css' 'app/saude/medicamentos/page.tsx' 'components/saude/MedicationRestockAction.tsx' | sort)"
           printf 'Actual scope:\n%s\nExpected scope:\n%s\n' "$actual" "$expected"
           test "$actual" = "$expected"
           git diff --exit-code "$BASE" HEAD -- lib/dose-premium lib/sync components/saude/Macro02PreparationR6.tsx scripts/macro02-cause-root-contracts.cjs scripts/test-vault-macro02-operational-recovery.cjs
@@ -164,6 +175,8 @@ jobs:
           run_gate v70-final node scripts/test-v70-final-completeness-contract.mjs
           run_gate typescript node node_modules/typescript/bin/tsc --noEmit
           run_gate directed node scripts/test-vault-stability-h01-h04.cjs
+          run_gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs
+          run_gate stability node scripts/test-vault-stability-360.cjs
           cat guardian-gate-evidence/status.tsv
           exit "$status"
       - name: Preserve gate evidence, including failures

@@ -6,8 +6,8 @@ const DECLARED:Readonly<Record<string,string>>=Object.freeze({comum:'Receita com
 export function regulatoryCopyUX360(profile:RegulatoryUX360Profile,needsReview=false,summary?:RegulatoryUX360Summary,identityState?:string|null){
  const identity=identityState??profile?.referenceIdentity;
  const review=needsReview||Boolean(profile?.reviewReasons?.length)||identity==='possible_divergence'||profile?.label==='Classificação em revisão';
- const official=profile?.verified===true&&!review;
- const declarationConflict=summary?.hasRegulatoryConflict===true;
+ const official=profile?.verified===true&&!review&&identity!=='possible_divergence'&&identity!=='unvalidated';
+ const recordedConflict=summary?.hasRegulatoryConflict===true;
  const label=review?'Classificação regulatória em revisão':official?(profile?.label||'Classificação regulatória confirmada'):'Classificação regulatória não confirmada';
  const officialShort=official&&profile?.label?medicationRegulatoryShortLabel({verified:true,label:profile.label}):null;
  const rail=review?'REG. REVISÃO':official?(officialShort&&officialShort!=='Receita'?officialShort:'REG. OFICIAL'):'REG. PENDENTE';
@@ -17,9 +17,15 @@ export function regulatoryCopyUX360(profile:RegulatoryUX360Profile,needsReview=f
  const classIdentity=medicationRegulatoryListIdentity(profile?.label ? {...profile,label:profile.label,verified:profile.verified===true}:null);
  // A reviewed profile may only carry catalog knowledge if the canonical resolver
  // established independent class evidence and the identity is not divergent.
- const independentlyKnown=Boolean(profile?.classEvidence)&&identity!=='possible_divergence'&&identity!=='unvalidated';
+ const independentlyKnown=Boolean(profile?.classEvidence)&&identity!=='possible_divergence'&&identity!=='unvalidated'&&!profile?.reviewReasons?.includes('identity-divergence')&&!profile?.reviewReasons?.includes('strength-review');
  const knownIdentity=identity!=='possible_divergence'&&(identity==='confirmed'||identity==='compatible'||Boolean(profile?.identifiedIngredients?.length));
- const listRailOrigin=official&&classIdentity?'official':declared?'declared':independentlyKnown&&classIdentity?'catalog-review':knownIdentity?'catalog-identity':'unknown';
+ const listRailOrigin=official&&classIdentity?'official':independentlyKnown&&classIdentity?'catalog-review':declared?'declared':knownIdentity?'catalog-identity':'unknown';
+ // Catalogue class is independent of the personal declaration. A discrepancy
+ // is descriptive only; it never changes the recorded prescription or validity.
+ const catalogueType=independentlyKnown?profile?.classEvidence?.declaredType:undefined;
+ const declarationConflict=recordedConflict||Boolean(declared&&catalogueType&&catalogueType!==summary?.declaredType);
+ const knowledgeLabel=listRailOrigin==='catalog-review'?profile!.classEvidence!.label+' · catálogo':label;
+ const knowledgeDetail=listRailOrigin==='catalog-review'?profile!.classEvidence!.sourceLabel+' · Classe conhecida; apresentação/receita pessoal não confirmadas.':null;
  const listRail=listRailOrigin==='official'?classIdentity!.label:listRailOrigin==='declared'?declaredRail[summary?.declaredType||'']:listRailOrigin==='catalog-review'?`${classIdentity!.label} · cat.`:listRailOrigin==='catalog-identity'?'Cat. · s/ classe':'REG. REVISÃO';
  // GUARDIAN R2: declared pigment is visual identity, never authority. Keep
  // the review wording when applicable, even when the recorded color is shown.
@@ -28,14 +34,14 @@ export function regulatoryCopyUX360(profile:RegulatoryUX360Profile,needsReview=f
  const document=summary?.hasDocumentEvidence===true?'Documento de receita vinculado':'Documento de receita não localizado nos vínculos';
  const identityLabel=identity==='confirmed'?'Identidade confirmada no catálogo':identity==='compatible'?'Referência farmacêutica compatível':identity==='possible_divergence'?'Identidade em conferência':'Identidade ainda não confirmada';
  // Card-only projection; never infer equivalence from labels or mutate declaration/authority.
- const sameDisplayedType=official&&Boolean(declared)&&(
+ const sameDisplayedType=(listRailOrigin==='catalog-review'&&Boolean(declared)&&catalogueType===summary?.declaredType)||(official&&Boolean(declared)&&(
    (summary?.declaredType==='branca'&&profile?.label==='Controle especial')||
    (summary?.declaredType==='comum'&&profile?.label==='Receita comum')||
    (summary?.declaredType==='azul'&&(profile?.label==='Notificação B'||profile?.label==='Notificação B2'))||
    (summary?.declaredType==='amarela'&&profile?.label==='Notificação A')
- );
+ ));
  const cardDeclaration=declarationConflict?'Cadastro em conferência':!declared||sameDisplayedType?null:official?`Cadastro: ${declared} · conferir`:`Cadastro: ${declared} · sem confirmação oficial`;
- return {label,rail,listRail,listRailColor,listRailOrigin,catalogClass:identity!=='possible_divergence'?profile?.classEvidence:undefined,official,review,declarationConflict,declared,cardDeclaration,document,identity:identityLabel,source:profile?.sourceLabel||(official?'Catálogo regulatório':null),validity:'Vínculo documental não comprova validade atual.'};
+ return {label,knowledgeLabel,knowledgeDetail,rail,listRail,listRailColor,listRailOrigin,catalogClass:independentlyKnown?profile?.classEvidence:undefined,official,review,declarationConflict,declared,cardDeclaration,document,identity:identityLabel,source:independentlyKnown?(profile?.classEvidence?.sourceLabel||null):profile?.sourceLabel||(official?'Catálogo regulatório':null),validity:'Vínculo documental não comprova validade atual.'};
 }
 
 export function medicationRegulatoryKnowledgeText(profile:RegulatoryUX360Profile,declaredType?:string|null):string {
@@ -44,7 +50,6 @@ export function medicationRegulatoryKnowledgeText(profile:RegulatoryUX360Profile
  const ingredient=profile?.identifiedIngredients?.length?'Princípio ativo: '+profile.identifiedIngredients.join(' + ')+' · ':'';
  if(copy.listRailOrigin==='catalog-identity')return ingredient+'Identidade farmacêutica conhecida; classificação regulatória não comprovada. Não comprova validade da receita pessoal.';
  const source=copy.listRailOrigin==='declared'?'Cadastro pessoal':profile?.classEvidence?.sourceLabel||copy.source||'Catálogo regulatório';
- const independent=profile?.classEvidence&&profile.referenceIdentity!=='possible_divergence'&&copy.listRailOrigin==='declared'
-   ? ' · Referência do catálogo: '+profile.classEvidence.label+' ('+profile.classEvidence.sourceLabel+'); conferir aplicabilidade' : '';
+ const independent=copy.declared&&copy.listRailOrigin!=='declared'?' · Tipo informado no cadastro: '+copy.declared+(copy.declarationConflict?' · divergência a conferir':''):'';
  return ingredient+'Classificação: '+copy.listRail+' · Origem: '+source+independent+(copy.review?' · Conferência técnica pendente':'')+' · Não comprova validade da receita pessoal.';
 }

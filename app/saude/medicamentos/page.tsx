@@ -1043,7 +1043,7 @@ export default function MedicamentosListPage() {
         regulatoryCopy.listRailColor ?? regulatorySurface.rail;
       const personalAccent = medicationPersonalAccent(med);
 
-      const regulatoryMeaning = `${regulatoryCopy.label}${regulatoryCopy.official && regulatoryProfile?.detail ? `: ${regulatoryProfile.detail}` : ""}${regulatoryCopy.source ? ` · Fonte: ${regulatoryCopy.source}.` : ""}${regulatoryCopy.cardDeclaration ? ` · ${regulatoryCopy.cardDeclaration}.` : ""}${regulatoryCopy.declarationConflict ? " · Cadastro diverge da referência." : ""}${!regulatoryCopy.official && regulatoryCopy.declared ? ` · Cor da tarja: cadastro (${regulatoryCopy.declared}); não representa confirmação oficial.` : ""}${regulatoryCopy.listRailOrigin === "catalog-review" ? " · Cor da tarja: referência do catálogo em conferência; não representa confirmação oficial." : ""}${regulatoryCopy.listRailOrigin === "catalog-identity" ? " · Identidade farmacêutica conhecida; classe não comprovada." : ""}${regulatoryCopy.catalogClass && !regulatoryCopy.official ? " · Referência do catálogo: "+regulatoryCopy.catalogClass.label+" · "+regulatoryCopy.catalogClass.sourceLabel+"; conferir aplicabilidade." : ""} · ${regulatoryCopy.document}.`;
+      const regulatoryMeaning = `${regulatoryCopy.label}${regulatoryCopy.official && regulatoryProfile?.detail ? `: ${regulatoryProfile.detail}` : ""}${regulatoryCopy.source ? ` · Fonte: ${regulatoryCopy.source}.` : ""}${regulatoryCopy.cardDeclaration ? ` · ${regulatoryCopy.cardDeclaration}.` : ""}${regulatoryCopy.declarationConflict ? " · Cadastro diverge da referência." : ""}${regulatoryCopy.listRailOrigin === "declared" && regulatoryCopy.declared ? ` · Cor da tarja: cadastro (${regulatoryCopy.declared}); não representa confirmação oficial.` : ""}${regulatoryCopy.listRailOrigin === "catalog-review" ? " · Cor da tarja: referência do catálogo em conferência; não representa confirmação oficial." : ""}${regulatoryCopy.listRailOrigin === "catalog-identity" ? " · Identidade farmacêutica conhecida; classe não comprovada." : ""}${regulatoryCopy.catalogClass && !regulatoryCopy.official ? " · Referência do catálogo: "+regulatoryCopy.catalogClass.label+" · "+regulatoryCopy.catalogClass.sourceLabel+"; conferir aplicabilidade." : ""} · ${regulatoryCopy.document}.`;
 
       const rotinaParcial =
         !isSOS &&
@@ -1209,6 +1209,9 @@ export default function MedicamentosListPage() {
         .sort((a, b) => renewalEventDate(b).localeCompare(renewalEventDate(a)))[0];
       const latestManufacturer = readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer;
       const manufacturerH01 = latestManufacturer || med.laboratorio_etiqueta;
+      // Presentation-only palette; no association with regulatory class or source.
+      const laboratoryKeyH01 = String(manufacturerH01 || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+      const laboratoryHueH01 = /^ems(?:\s|$)/.test(laboratoryKeyH01) ? 43 : [205,166,265,190,215,315][Array.from(laboratoryKeyH01).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%6];
       const manufacturerEvidenceH01 = `Etiqueta declarada: ${med.laboratorio_etiqueta || "Não informada"} · Último fabricante registrado em aquisição: ${latestManufacturer || "Não informado"}`;
       // A33: aquisição SUS posterior à data prevista pede conferência do vínculo,
       // não inferência de conclusão nem nova entrada fictícia de estoque.
@@ -1369,6 +1372,7 @@ export default function MedicamentosListPage() {
         const knowledge = medicationKnowledge360;
         const officialPresentations = knowledge.facts.find(f => f.kind === "presentation")?.value || null;
         const knownClass = (() => {
+          if (regulatoryCopy.catalogClass?.regulatoryClass) return regulatoryCopy.catalogClass.regulatoryClass;
           if (!regulatoryCopy.official) return null;
           const ref = med.catalog_snapshot?.reference;
           if (!ref || typeof ref !== "object" || !("regulatoryRules" in ref)) return null;
@@ -1413,7 +1417,7 @@ export default function MedicamentosListPage() {
           stockLabel: stockUnknown ? "Saldo desconhecido" : medicationStockLabelM149(stockSnapshot, med.estoque_unidade_medida, humanizeStockText(textoEstoquePrincipal)),
           stockDetail: stockUnknown ? "Estoque não informado no cadastro" : textoEstoqueSecundario || estoqueStatus,
           stockReview: stockReview || null,
-          regulatory: { label: regulatoryCopy.label, detail: regulatoryProfile?.detail || "Sem regra confirmada na referência", source: regulatoryCopy.source, verified: regulatoryCopy.official, authority: catalogIdentity?.authorityState === "confirmed" ? "Referência confirmada" : catalogIdentity?.authorityState === "compatible" ? "Referência compatível" : catalogIdentity?.authorityState === "possible_divergence" ? "Divergência a conferir" : "Não validada", declared: med.tipo_receita || null },
+          regulatory: { label: regulatoryCopy.knowledgeLabel, detail: regulatoryCopy.knowledgeDetail || regulatoryProfile?.detail || "Sem regra confirmada na referência", source: regulatoryCopy.source, verified: regulatoryCopy.official, authority: catalogIdentity?.authorityState === "confirmed" ? "Referência confirmada" : catalogIdentity?.authorityState === "compatible" ? "Referência compatível" : catalogIdentity?.authorityState === "possible_divergence" ? "Divergência a conferir" : "Não validada", declared: med.tipo_receita || null },
           prescriptionDate: med.data_receita || null,
           prescriptionDocumentLinked: reconciliationP6.hasDocumentEvidence,
           renewalDate: med.proxima_renovacao || null,
@@ -1522,7 +1526,7 @@ export default function MedicamentosListPage() {
                     {(showActiveIngredient || manufacturerH01) && <span data-vault-h01-identity-meta className={`block min-w-0 max-w-full break-words text-left font-normal text-ink-muted ${compactCards ? "text-[11px] leading-tight" : "text-xs leading-snug"}`}>
                       {showActiveIngredient && <span data-vault-r5-active-ingredient className={compactCards ? "text-[10px] leading-tight" : "text-xs leading-snug"} title={`Princípio ativo: ${activeIngredient}`} aria-hidden="true">{activeIngredient}</span>}
                       {showActiveIngredient && manufacturerH01 && ' '}
-                      {manufacturerH01 && <span data-vault-h01-manufacturer data-vault-guardian-laboratory-badge="true" data-vault-r5-context="fabricante" title={manufacturerEvidenceH01} className="font-medium text-ink-secondary" style={compactCards ? { paddingInline: 0 } : undefined}><Factory size={12} aria-hidden="true" data-vault-guardian-factory="true"/>{latestManufacturer || med.laboratorio_etiqueta}<span className="sr-only"> · {manufacturerEvidenceH01}</span></span>}
+                      {manufacturerH01 && <span data-vault-h01-manufacturer data-vault-guardian-laboratory-badge="true" data-vault-r5-context="fabricante" title={manufacturerEvidenceH01} className="font-medium text-ink-secondary" style={{color:`hsl(${laboratoryHueH01} 45% 77%)`}}><Factory size={12} aria-hidden="true" data-vault-guardian-factory="true"/>{latestManufacturer || med.laboratorio_etiqueta}<span className="sr-only"> · {manufacturerEvidenceH01}</span></span>}
                     </span>}
                   </button>
                   </div>
@@ -2036,13 +2040,13 @@ export default function MedicamentosListPage() {
                     className="mt-1 font-display text-base font-semibold text-ink-primary"
                   >
                     {
-                      regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,undefined,selectedRegulatoryAuthority).label
+                      regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,undefined,selectedRegulatoryAuthority).knowledgeLabel
                     }
                   </h2>
 
                   <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                     {
-                      selectedRegulatoryNeedsReview ? "Referência em conferência; classificação não confirmada." : selectedRegulatory.detail
+                      selectedRegulatoryNeedsReview ? regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,undefined,selectedRegulatoryAuthority).knowledgeDetail || "Referência em conferência; classificação não confirmada." : selectedRegulatory.detail
                     }
                   </p>
                 </div>
@@ -2075,7 +2079,7 @@ export default function MedicamentosListPage() {
                 </span>
               </div>
 
-              {(() => {const evidence=reconcileMedicationP6({medication:selectedRegulatoryMedication,documents:prescriptionDocumentsP6||[],renewals:renewalsByMedication.get(selectedRegulatoryMedication.id||'')||[],userId:treatmentOwner?.id||'',personId:activePersonId||'',regulatory:selectedRegulatory});const copy=regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,evidence,selectedRegulatoryAuthority);return <div data-vault-ux360-prescription-sources className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-secondary"><p><strong className="text-ink-primary">Identidade:</strong> {copy.identity}</p><p><strong className="text-ink-primary">Tipo informado:</strong> {copy.declared||"Não informado"}{copy.declarationConflict?" · diverge da referência":""}</p><p><strong className="text-ink-primary">Receita pessoal:</strong> {copy.document}</p><p>{copy.validity}</p></div>;})()}
+              {(() => {const evidence=reconcileMedicationP6({medication:selectedRegulatoryMedication,documents:prescriptionDocumentsP6||[],renewals:renewalsByMedication.get(selectedRegulatoryMedication.id||'')||[],userId:treatmentOwner?.id||'',personId:activePersonId||'',regulatory:selectedRegulatory});const copy=regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,evidence,selectedRegulatoryAuthority);return <div data-vault-ux360-prescription-sources className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-secondary"><p><strong className="text-ink-primary">Identidade:</strong> {copy.identity}</p>{copy.catalogClass && <p><strong className="text-ink-primary">Classe do catálogo:</strong> {copy.catalogClass.label} · {copy.catalogClass.sourceLabel}{copy.catalogClass.verifiedAt ? ` · Conferida em ${copy.catalogClass.verifiedAt.slice(0,10).split("-").reverse().join("/")}` : ""}</p>}<p><strong className="text-ink-primary">Tipo informado:</strong> {copy.declared||"Não informado"}{copy.declarationConflict?" · diverge da referência":""}</p><p><strong className="text-ink-primary">Receita pessoal:</strong> {copy.document}</p><p>{copy.validity}</p></div>;})()}
               {selectedRegulatoryNeedsReview && <p className="mt-2.5 text-xs leading-relaxed text-amber-200">Referência regulatória em conferência: fonte, identidade ou apresentação requer revisão. A receita pessoal não confirma a classificação.</p>}
               {!selectedRegulatory.verified && (
                 <p className="mt-2.5 text-xs leading-relaxed text-amber-200">

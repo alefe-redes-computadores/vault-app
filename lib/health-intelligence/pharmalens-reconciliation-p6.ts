@@ -62,10 +62,10 @@ export function reconcileMedicationP6(input:{
  const ref=med.catalog_snapshot?.reference as Partial<MedicationReference>|undefined;
  const exact=med.catalog_snapshot?.match_kind==='exact' && ref?.regulatoryIdentity?.referenceType==='product';
  const official=regulatory?.verified===true&&regulatory.referenceIdentity!=='possible_divergence';
- const catalogClass=regulatory?.referenceIdentity!=='possible_divergence' ? regulatory?.classEvidence : undefined;
+ const catalogClass=regulatory?.referenceIdentity!=='possible_divergence'&&regulatory?.referenceIdentity!=='unvalidated'&&!regulatory?.reviewReasons?.includes('identity-divergence')&&!regulatory?.reviewReasons?.includes('strength-review') ? regulatory?.classEvidence : undefined;
  const technicalReview=Boolean(regulatory?.reviewReasons?.length);
  let regulatoryStatus:MedicationReconciliationP6['regulatoryStatus']= official?(exact&&!technicalReview?'official_exact':'official_partial'):med.tipo_receita?'declared_only':'not_confirmed';
- const regulatoryLabel=official?(regulatory?.label||'Classificação regulatória encontrada'):med.tipo_receita?`${prescriptionName[med.tipo_receita]} · informada`:'Classificação não confirmada';
+ const regulatoryLabel=catalogClass&&technicalReview?catalogClass.label+' · catálogo ('+catalogClass.sourceLabel+')':official?(regulatory?.label||'Classificação regulatória encontrada'):med.tipo_receita?`${prescriptionName[med.tipo_receita]} · informada`:'Classificação não confirmada';
  if(official)records.push({kind:'official',id:`official:${med.id}`,label:exact&&!technicalReview?'Referência regulatória exata':'Referência regulatória parcial',note:`${regulatoryLabel}. Não substitui a receita individual.`});
  if(catalogClass&&technicalReview)records.push({kind:'review',id:'catalog-review:'+med.id,label:'Classe conhecida no catálogo',note:catalogClass.label+' · '+catalogClass.sourceLabel+' · Conferir aplicabilidade; não confirma receita pessoal.'});
  const missing=[...ids].filter(id=>!byId.has(id));
