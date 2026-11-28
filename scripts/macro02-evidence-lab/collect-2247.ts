@@ -9,6 +9,13 @@ import {captureMacro02LocalCutover} from '../../lib/dose-premium/cutover-local-s
 import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02LocalIdentity,exportMacro02ExactRecoveryImage,readMacro02ExactRecoveryImage,normalizeMacro02LocalForComparison,normalizeMacro02RemoteForComparison} from '../../lib/dose-premium/cutover-storage-codec';
 import {previewMacro02UnfencedComparison} from '../../lib/dose-premium/cutover-projection-lab';
 import {auditLegacyCutoverEvidence} from '../../lib/dose-premium/cutover-legacy-diagnostic';
+import {sameMacro02JsonbWire} from '../../lib/dose-premium/cutover-storage-codec';
+import {sameClinicalInstant,verifyDoseSnapshotAck,type DoseSnapshot} from '../../lib/dose-premium/compatibility';
+import {validInstant} from '../../lib/dose-premium/center-view';
+import {catalogReferenceUsableSTB,catalogExactPresentationSTB} from '../../lib/health/medication-reference-fit-stb';
+import {normalizeMedicationText} from '../../lib/medication-intelligence/normalize';
+import type {Medicamento} from '../../lib/types';
+import type {MedicationReference} from '../../lib/medication-intelligence/types';
 import {Macro02PreflightError} from '../../lib/dose-premium/cutover-preflight-diagnostic';
 declare const VAULT_PUBLIC_KEY:string;
 const PROJECT='gqxqbfkcgfhsqtwjlhvz', API='https://'+PROJECT+'.supabase.co';
@@ -89,6 +96,62 @@ function links(rows:CutoverRows){
  const docs=new Map(rows.documents.map(r=>[r.id,r])),meds=new Set(rows.medicamentos.map(r=>r.id));
  return {documentReferences:rows.renovacoes.filter(r=>r.document_id!=null&&r.document_id!=='').length,missingInOwnCapture:rows.renovacoes.filter(r=>r.document_id!=null&&r.document_id!==''&&!docs.has(r.document_id)).length,personMismatch:rows.renovacoes.filter(r=>docs.has(r.document_id)&&docs.get(r.document_id)?.person_id!==r.person_id).length,detachedMedication:rows.renovacoes.filter(r=>r.medicamento_id!=null&&!meds.has(r.medicamento_id)).length};
 }
+// These classifications report evidence, never approve a writer or repair.
+const bump=(out:Record<string,number>,k:string)=>{out[k]=(out[k]??0)+1};
+function versionRelation(a:unknown,b:unknown):string{
+ if(a==null||b==null)return 'ABSENT';
+ if(!validInstant(a)||!validInstant(b))return 'INVALID';
+ if(sameClinicalInstant(a,b))return 'SAME_INSTANT';
+ const delta=Date.parse(a)-Date.parse(b);
+ if(delta!==0)return delta>0?'LOCAL_NEWER':'REMOTE_NEWER';
+ const micros=(x:string)=>(/\.(\d{1,6})(?:Z|[+-]\d{2}:\d{2})$/.exec(x)?.[1]??'').padEnd(6,'0');
+ return micros(a)>micros(b)?'LOCAL_NEWER':'REMOTE_NEWER';
+}
+function materialEvidence(local:CutoverLocal,remote:CutoverRows){
+ const catalog:Record<string,number>={},catalogVersions:Record<string,number>={},document:Record<string,number>={},documentVersions:Record<string,number>={},dose:Record<string,number>={},doseVersions:Record<string,number>={};
+ const maps=Object.fromEntries(['medicamentos','renovacoes','doseLogs','documents'].map(t=>[t,new Map(remote[t as CutoverTable].map(r=>[r.id,r]))]));
+ const localDocs=new Map(local.rows.documents.map(r=>[r.id,r]));
+ for(const r of local.rows.medicamentos){
+  const peer=maps.medicamentos.get(r.id),v=r.catalog_snapshot;
+  if(!peer){bump(catalog,'REMOTE_ROW_ABSENT');continue}
+  if(v==null&&peer.catalog_snapshot==null){bump(catalog,'BOTH_ABSENT');continue}
+  if(v==null){bump(catalog,'LOCAL_ABSENT_REMOTE_PRESENT');bump(catalogVersions,versionRelation(r.updated_at,peer.updated_at));continue}
+  if(peer.catalog_snapshot==null)bump(catalog,'LOCAL_PRESENT_REMOTE_ABSENT');
+  else if(sameMacro02JsonbWire(v,peer.catalog_snapshot))bump(catalog,'WIRE_EQUAL');
+  else bump(catalog,'BOTH_PRESENT_DIFFERENT');
+  if(!sameMacro02JsonbWire(v,peer.catalog_snapshot))bump(catalogVersions,versionRelation(r.updated_at,peer.updated_at));
+  const valid=isRow(v)&&v.schema===1&&typeof v.lookup_key==='string'&&v.lookup_key.length>0&&validInstant(v.resolved_at)&&typeof v.quality==='number'&&Number.isFinite(v.quality)&&(v.catalog_signature===null||typeof v.catalog_signature==='string')&&(v.match_kind==='exact'||v.match_kind==='pharmaceutical_equivalence')&&isRow(v.reference);
+  bump(catalog,valid?'LOCAL_ENVELOPE_VALID':'LOCAL_ENVELOPE_INVALID');
+  if(valid&&isRow(v)){
+   const m=r as unknown as Medicamento,ref=v.reference as MedicationReference;
+   bump(catalog,v.lookup_key===normalizeMedicationText(m.nome)?'LOOKUP_MATCH':'LOOKUP_DIFFERENT');
+   try{bump(catalog,catalogReferenceUsableSTB(m,ref)?'REFERENCE_USABLE_CURRENT_CONTRACT':'REFERENCE_REVIEW_CURRENT_CONTRACT');if(catalogExactPresentationSTB(m,ref))bump(catalog,'EXACT_PRESENTATION_CURRENT_CONTRACT')}catch{bump(catalog,'REFERENCE_REVIEW_CURRENT_CONTRACT')}
+  }
+ }
+ for(const r of local.rows.renovacoes){
+  const peer=maps.renovacoes.get(r.id),l=r.document_id??null;
+  if(!peer){bump(document,'REMOTE_RENEWAL_ABSENT');continue}
+  const d=peer.document_id??null;if(l===null&&d===null)continue;
+  if(l===d){
+   bump(document,'SAME_REFERENCE');
+   if(l!==null&&!localDocs.has(l)&&maps.documents.has(l))bump(document,'SAME_REFERENCE_REMOTE_TARGET_LOCAL_MISSING');
+  }else{
+   bump(document,'DIFFERENT_REFERENCE');bump(documentVersions,versionRelation(r.updated_at,peer.updated_at));
+   if(l===null)bump(document,'LOCAL_REFERENCE_ABSENT');else if(!localDocs.has(l)&&!maps.documents.has(l))bump(document,'LOCAL_REFERENCE_TARGET_ABSENT_BOTH');
+   if(d!==null&&maps.documents.has(d)&&!localDocs.has(d))bump(document,'REMOTE_REFERENCE_TARGET_MISSING_LOCAL');
+  }
+  if(d!==null&&maps.documents.has(d)&&maps.documents.get(d)?.person_id!==peer.person_id)bump(document,'REMOTE_TARGET_PERSON_MISMATCH');
+ }
+ for(const r of local.rows.doseLogs.filter(x=>x.synced===false)){
+  const peer=maps.doseLogs.get(r.id);
+  bump(dose,local.queue.some(q=>q.table==='doseLogs'&&(q.payload as Row)?.id===r.id)?'ORIGINAL_QUEUE_PRESENT':'NO_ORIGINAL_QUEUE');
+  if(!peer){bump(dose,'REMOTE_ROW_ABSENT');continue}
+  bump(dose,verifyDoseSnapshotAck(r as unknown as DoseSnapshot,peer as unknown as DoseSnapshot)?'REMOTE_FACTS_EQUAL_NOT_ACK':'REMOTE_FACTS_DIFFERENT_OR_INVALID');
+  bump(doseVersions,versionRelation(r.updated_at,peer.updated_at));
+  bump(dose,peer.estoque_movimento==null?'REMOTE_STOCK_EVIDENCE_ABSENT':'REMOTE_STOCK_EVIDENCE_PRESENT');
+ }
+ return {catalog,catalogVersions,document,documentVersions,dose,doseVersions};
+}
 async function main(){
  // Capacitor Android packaged origin only, not PWA or external web.
  if(location.origin!=='https://localhost'||(globalThis as any).Capacitor?.getPlatform?.()!=='android'||document.visibilityState!=='visible')return stop('ENVIRONMENT');
@@ -125,7 +188,7 @@ async function main(){
   const compare=previewMacro02UnfencedComparison(r,local,fields);
   const diagnostic=new Macro02PreflightError([...compare.differences,...compare.dependencies.local.map(x=>({...x,side:'LOCAL' as const})),...compare.dependencies.remote.map(x=>({...x,side:'REMOTE' as const})),...auditLegacyCutoverEvidence(first,remoteFirst,local,r)]).report;
   const dose=first.rows.doseLogs.filter(x=>x.synced===false);
-  return {format:'VAULT-M02-2247-EVIDENCE-R1',coverage:'stable_owner_scoped_local_and_authenticated_remote_read',activationAuthorized:false,backup,localShapes:reportShapes(first.rows),remoteShapes:reportShapes(remoteFirst),unmapped:unmapped(first.rows.medicamentos),localLinks:links(first.rows),remoteLinks:links(remoteFirst),queue:{clinical:first.queue.length,unowned:first.omitted_unowned_count,external:first.external_dependency_queue_count,unsyncedDose:dose.length,unsyncedDoseWithQueue:dose.filter(x=>first.queue.some(q=>q.table==='doseLogs'&&(q.payload as Row)?.id===x.id)).length},comparison:{divergent:compare.counts.divergent,missingDependencies:compare.counts.missingDependencies,blockers:compare.blockers,diagnostic}};
+  return {format:'VAULT-M02-2247-EVIDENCE-R1',coverage:'stable_owner_scoped_local_and_authenticated_remote_read',activationAuthorized:false,backup,localShapes:reportShapes(first.rows),remoteShapes:reportShapes(remoteFirst),unmapped:unmapped(first.rows.medicamentos),localLinks:links(first.rows),remoteLinks:links(remoteFirst),material:materialEvidence(first,remoteFirst),queue:{clinical:first.queue.length,unowned:first.omitted_unowned_count,external:first.external_dependency_queue_count,unsyncedDose:dose.length,unsyncedDoseWithQueue:dose.filter(x=>first.queue.some(q=>q.table==='doseLogs'&&(q.payload as Row)?.id===x.id)).length},comparison:{divergent:compare.counts.divergent,missingDependencies:compare.counts.missingDependencies,blockers:compare.blockers,diagnostic}};
  }finally{db?.close();window.removeEventListener('pagehide',invalidate);document.removeEventListener('visibilitychange',invalidate)}
 }
 // No arbitrary errors, IDs, credentials, URLs, values or hashes are printed.
