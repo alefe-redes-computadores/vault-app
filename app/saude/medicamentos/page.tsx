@@ -1031,14 +1031,6 @@ export default function MedicamentosListPage() {
           : regulatoryCopy.listRailOrigin === "declared"
             ? ({comum:"Receita comum", branca:"Controle especial", azul:"Notificação B", amarela:"Notificação A"} as Record<string,string>)[reconciliationP6.declaredType || ""] || previousRailIdentityH01
             : regulatoryCopy.listRailOrigin === "catalog-identity" ? "Classe não confirmada" : "Em revisão";
-      // A compact rail may wrap the complete canonical label across two vertical
-      // lines. Split only at a word boundary, never infer a class from a medicine.
-      const railWordsH01 = prescriptionIdentityP6.trim().split(/\s+/u);
-      const railBreakH01 = railWordsH01.length < 2 ? 0 : railWordsH01.slice(0, -1).reduce((best, _word, index) => {
-        const cut = index + 1;
-        const span = (at: number) => Math.max(railWordsH01.slice(0, at).join(" ").length, railWordsH01.slice(at).join(" ").length);
-        return span(cut) < span(best) ? cut : best;
-      }, 1);
       const railProvenanceH01 = regulatoryCopy.listRailOrigin === "declared" ? "Classificação informada no cadastro; não confirmada oficialmente."
         : regulatoryCopy.listRailOrigin === "catalog-review" ? "Classe conhecida no catálogo; apresentação e receita pessoal não confirmadas."
         : regulatoryCopy.listRailOrigin === "official" ? "Referência regulatória oficial; não confirma validade pessoal."
@@ -1507,7 +1499,7 @@ export default function MedicamentosListPage() {
               }}
               className="relative z-20 flex h-full w-full cursor-pointer items-center justify-center overflow-hidden py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
             >
-              <span data-vault-h01-rail-label aria-hidden="true" className="whitespace-nowrap font-sans uppercase text-void [writing-mode:vertical-rl] rotate-180">{compactCards && railBreakH01 > 0 ? <>{railWordsH01.slice(0, railBreakH01).join(" ")}<br/>{railWordsH01.slice(railBreakH01).join(" ")}</> : prescriptionIdentityP6}</span>
+              <span data-vault-h01-rail-label aria-hidden="true" className="whitespace-nowrap font-sans uppercase text-void [writing-mode:vertical-rl] rotate-180">{prescriptionIdentityP6}</span>
               <Info data-vault-h01-rail-info size={12} aria-hidden="true" className="text-void"/>
               <span className="sr-only">Abrir classificação: {prescriptionIdentityP6}. {reconciliationP6.hasDocumentEvidence?"Receita existente vinculada, sem confirmar classificação regulatória.":""}</span>
             </button>
@@ -1537,11 +1529,11 @@ export default function MedicamentosListPage() {
                   <div data-vault-v34x-title-hitbox className="flex min-w-0 flex-1 flex-col items-start gap-0">
                   <button type="button" aria-haspopup="dialog" data-vault-med360-entry="name" aria-label={`Abrir Gaveta de medicamentos de ${med.nome}`} aria-description={manufacturerH01 ? manufacturerEvidenceH01 : undefined} onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("ficha");}}
                     className="pointer-events-auto relative z-20 inline-flex min-h-11 w-fit max-w-full flex-none flex-col items-start justify-center gap-[2px] rounded-lg px-1 text-left transition-transform active:scale-[.99] active:bg-surface-raised/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-                    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <span title={medicationListDisplayNameM150P3(med.nome, catalogIdentity?.authorityState === "confirmed" ? catalogIdentity.canonicalName : null)} className="min-w-0 max-w-full break-words font-display text-[15px] font-bold uppercase tracking-[.015em] leading-[1.22rem] text-ink-primary">
+                    <span data-vault-h01-title-line className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span data-vault-h01-title-name title={medicationListDisplayNameM150P3(med.nome, catalogIdentity?.authorityState === "confirmed" ? catalogIdentity.canonicalName : null)} className="min-w-0 max-w-full break-words font-display text-[15px] font-bold uppercase tracking-[.015em] leading-[1.22rem] text-ink-primary">
                       {medicationListDisplayNameM150P3(med.nome, catalogIdentity?.authorityState === "confirmed" ? catalogIdentity.canonicalName : null)}
                     </span>
-                    {med.dosagem && <span title={med.dosagem} className="min-w-0 max-w-full break-words text-[11px] font-medium leading-snug text-ink-secondary">{med.dosagem}</span>}
+                    {med.dosagem && <span data-vault-h01-strength title={med.dosagem} className="min-w-0 max-w-full break-words text-[11px] font-medium leading-snug text-ink-secondary">{med.dosagem}</span>}
                     <ChevronRight size={14} className="shrink-0 text-ink-faint" data-vault-h01-identity-chevron aria-hidden="true"/>
                     </span>
                     {(showActiveIngredient || manufacturerH01) && <span data-vault-h01-identity-meta className={`block min-w-0 max-w-full break-words text-left font-normal text-ink-muted ${compactCards ? "text-[11px] leading-tight" : "text-xs leading-snug"}`}>
