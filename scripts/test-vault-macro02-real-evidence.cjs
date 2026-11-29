@@ -38,10 +38,10 @@ function fixture(){
  return {local,remote};
 }
 const compare=(local,remote,history=[])=>P.previewMacro02UnfencedComparison(C.normalizeMacro02RemoteForComparison({rows:remote}).rows,C.normalizeMacro02LocalForComparison(local),undefined,history);
-const plan=f=>H.planLegacyEvidenceReconciliation(f.local,f.remote,[]);
+const plan=f=>H.planLegacyEvidenceReconciliation(f.local,f.remote,[],S.validLegacyCatalogEnvelope);
 function archive(items){return items.filter(i=>i.kind!=='catalog').map(i=>({user_id:uid,person_id:i.expected.person_id,medication_id:i.expected.medicamento_id,record_id:i.expected.id,kind:i.kind,reference_id:i.reference_id??null,classification:i.kind==='document'?'legacy_document_reference_unavailable':'legacy_fact_observed_no_ack_stock_unknown',remote_preimage:i.expected,recorded_at:at}));}
 const proofs=items=>{const a=archive(items);return H.parseLegacyHistoryProofs(a,uid,a.map(x=>x.record_id));};
-module.exports={fixture,snapshot,medName,id,uid,pid,epoch,at};
+module.exports={fixture,snapshot,medName,id,uid,pid,epoch,at,equalVersionCatalogAdoption:S.equalVersionCatalogAdoption,preserveMedicationTreatmentLinks:load('lib/sync/medication-pull-links.ts').preserveMedicationTreatmentLinks};
 if(require.main===module){
 let failed=0,passed=0;
 function test(name,fn){try{fn();passed++;console.log('PASS '+name);}catch(e){failed++;console.log('FAIL '+name+' '+e.stack);}}
