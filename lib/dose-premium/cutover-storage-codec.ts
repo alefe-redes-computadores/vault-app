@@ -177,7 +177,7 @@ export function normalizeMacro02LocalForComparison(raw:CutoverLocal):CutoverLoca
  * same strict remote schema/instant/JSONB validation as every cutover read. */
 export function normalizeMacro02HistoricalRemoteRow(table:'renovacoes'|'doseLogs',row:unknown):Row{
  if(!plain(row))return fail('ROW');
- return {...normalizeRow(table,row,'remote'),synced:true};
+ return normalizeRow(table,row,'remote');
 }
 export function normalizeMacro02RemoteForComparison(raw:unknown){
  if(!plain(raw)||!plain(raw.rows)||Object.keys(raw.rows).length!==CUTOVER_TABLES.length)return fail('REMOTE_SHAPE');
