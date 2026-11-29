@@ -1,5 +1,10 @@
 "use client";
 
+import { MedicationCatalogPresentations360 } from "@/components/saude/MedicationCatalogPresentations360";
+import type { MedicationReference } from "@/lib/medication-intelligence/types";
+import type { MedicationRegulatoryClassEvidence } from "@/lib/medication-regulatory-visual";
+import type { MedicationLifecycle360 } from "@/lib/medications/medication-experience-360";
+import { displayStrength360 } from "@/lib/medications/medication-experience-360";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "@/components/saude/TreatmentIdentityR03";
 import { catalogPackagesForMedicationUXR4 } from "@/lib/medications/catalog-packaging-ux-r4";
@@ -21,6 +26,9 @@ export type Medication360Value = {
   form: string | null;
   route: string;
   officialPresentations: string | null;
+  catalogReference?: MedicationReference|null;
+  lifecycle?: MedicationLifecycle360;
+  documentedClass?: MedicationRegulatoryClassEvidence;
   catalogCoverage: "verified" | "partial" | "declared_only" | "unavailable";
   regulatoryClass: string | null;
   origin: string | null;
@@ -105,7 +113,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
       <header className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface text-ink-secondary">{value.icon}</span>
         <div className="min-w-0 flex-1">
-          <h2 id="vault-med360-title" className="break-words font-display text-base font-bold uppercase tracking-[.018em] text-ink-primary">{value.name} <span className="font-medium text-ink-muted">{value.dosage}</span></h2>
+          <h2 id="vault-med360-title" className="break-words font-display text-base font-bold uppercase tracking-[.018em] text-ink-primary">{value.name} <span className="font-medium text-ink-muted">{displayStrength360(value.dosage)}</span></h2>
           <p className="mt-1 line-clamp-2 break-words text-[11px] text-ink-muted">{value.activeIngredient || "Princípio ativo não confirmado no catálogo"}</p>
           <span className={`mt-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${value.regulatory.verified && /notifica[cç][aã]o\s+a/i.test(value.regulatory.label) ? "border-amber-400/30 bg-amber-400/[.06] text-amber-200" : value.regulatory.verified && /notifica[cç][aã]o\s+b/i.test(value.regulatory.label) ? "border-sky-400/30 bg-sky-400/[.06] text-sky-200" : "border-surface-border/50 bg-surface/60 text-ink-secondary"}`}><ShieldCheck size={12}/>{value.regulatory.label}</span>
         </div>
@@ -113,9 +121,9 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
       </header>
       <div role="tablist" aria-label="Assuntos do medicamento" className="grid shrink-0 grid-cols-5 gap-1 border-y border-surface-border/45 px-2 py-2">
         {sections.map(({id,title,Icon})=><button key={id} role="tab" type="button" aria-selected={tab===id} aria-controls="med360-tabpanel" onClick={()=>setTab(id)}
-          className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border px-1 text-[10px] font-semibold transition-colors active:scale-[.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${tab===id?"border-white bg-white text-slate-950 shadow-sm":"border-surface-border/50 bg-surface/45 text-ink-secondary"}`}><Icon size={13} className="hidden min-[410px]:block"/>{title}</button>)}
+          className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border px-1 text-[10px] font-semibold transition-colors active:scale-[.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${tab===id?"border-emerald-300/30 bg-emerald-300/[.12] text-emerald-200 shadow-sm":"border-surface-border/50 bg-surface/45 text-ink-secondary"}`}><Icon size={13} className="hidden min-[410px]:block"/>{title}</button>)}
       </div>
-      <div role="tabpanel" id="med360-tabpanel" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div role="tabpanel" id="med360-tabpanel" className="min-h-0 min-w-0 [overflow-wrap:anywhere] flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {tab==="ficha" && <>
           <h3 className="text-sm font-semibold text-ink-primary">Ficha técnica e procedência</h3>
           <div className="grid grid-cols-2 gap-2">
@@ -130,6 +138,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
             {presentationChipsP0(value.officialPresentations,value.dosage,value.form)}
             <p className="mt-1 text-[10px] text-ink-muted">{value.catalogCoverage === "verified" && catalogPackagesForMedicationUXR4(value.officialPresentations,value.dosage,value.form).options.length ? "Embalagens compatíveis com a referência" : value.catalogCoverage === "partial" ? "Referência parcial: confira concentração e forma" : "Dados declarados ou referência não disponível"}. A apresentação encontrada não determina a posologia.</p>
           </div>
+          <MedicationCatalogPresentations360 reference={value.catalogReference||null}/>
           {value.declaredManufacturer && value.manufacturer && value.declaredManufacturer!==value.manufacturer && <p className="rounded-lg border border-surface-border/45 p-2 text-[11px] text-ink-secondary">Fabricante da etiqueta: {value.declaredManufacturer}. A última aquisição pode ter outro fabricante.</p>}
           <div className="rounded-xl border border-surface-border/40 bg-surface/30 p-2.5">{value.provenance}</div>
 
@@ -146,6 +155,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
         </>}
         {tab==="rotina" && <>
           <h3 className="text-sm font-semibold text-ink-primary">Rotina registrada</h3>
+          {value.lifecycle && (value.lifecycle.state.startsWith("period_")||value.lifecycle.historical) && <Field icon={<CalendarClock size={14}/>} label={value.lifecycle.label} value={value.lifecycle.detail}/>}
           <div className="grid grid-cols-2 gap-2">
             <Field icon={<Repeat2 size={14}/>} label="Regime" value={value.regime}/>
             <Field icon={<Pill size={14}/>} label="Quantidade por dose" value={value.dose||"Não informada"}/>
@@ -163,11 +173,12 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
         </>}
         {tab==="receita" && <>
           <h3 className="text-sm font-semibold text-ink-primary">Receita e classificação regulatória</h3>
+          {value.documentedClass && <div className="min-w-0 rounded-xl border border-sky-300/20 bg-sky-300/[.045] p-3"><p className="text-[10px] font-semibold text-sky-200">Classe documentada da referência</p><p className="mt-1 text-sm font-semibold text-ink-primary">{value.documentedClass.label}</p><p className="mt-1 text-[11px] text-ink-muted">{value.documentedClass.sourceLabel} · {value.documentedClass.scope==="substance"?"Substância":value.documentedClass.scope==="product"?"Produto da referência":"Referência"}{value.documentedClass.verifiedAt?" · "+toBrazilianDate(value.documentedClass.verifiedAt):""}. {value.regulatory.verified?"Classificação confirmada na referência.":"Aplicabilidade ao cadastro ainda requer conferência."}</p></div>
           <div className="grid grid-cols-2 gap-2">
-            <Field icon={<ShieldCheck size={14}/>} label="Modelo de receituário" value={value.regulatory.label}/>
+            <Field icon={<ShieldCheck size={14}/>} label="Aplicabilidade ao cadastro" value={value.regulatory.label}/>
             <Field icon={<FileCheck2 size={14}/>} label="Origem da evidência" value={value.regulatory.source||"Cadastro local"}/>
             {value.regulatoryClass && <Field icon={<ShieldCheck size={14}/>} label="Lista regulatória" value={value.regulatoryClass}/>}
-            <Field icon={<FilePenLine size={14}/>} label="Tipo declarado" value={value.regulatory.declared||"Não informado"}/>
+            <Field icon={<FilePenLine size={14}/>} label="Tipo informado no cadastro" value={value.regulatory.declared||"Não informado"}/>
             <Field icon={<CalendarClock size={14}/>} label="Data da receita" value={toBrazilianDate(value.prescriptionDate)}/>
             {typeof value.prescriptionDocumentLinked === "boolean" && <div data-vault-h01-document-evidence className="col-span-2 min-w-0">
               <Field icon={<FileCheck2 size={14}/>} label="Vínculo documental" value={value.prescriptionDocumentLinked ? "Documento vinculado" : "Não localizado nos vínculos"}/>

@@ -8,7 +8,7 @@ export type MedicationListPresentation={
 };
 const categories:Record<string,string>={
   todos:"Todos",atencao:"Atenção",continuos:"Contínuos",temporarios:"Por período",
-  sos:"SOS",controlados:"Controlados",encerrados:"Encerrados",
+  sos:"SOS",controlados:"Controlados",encerrados:"Encerrados",periodos_finalizados:"Períodos finalizados",
 };
 export function medicationListPresentation(filter:string,query:string,count:number):MedicationListPresentation {
   const searching=Boolean(query.trim());
@@ -19,7 +19,7 @@ export function medicationListPresentation(filter:string,query:string,count:numb
     active:searching||selected,
     title:searching&&selected?`Busca · ${category}`:searching?"Busca de medicamentos":category,
     countLabel:`${safeCount} medicamento${safeCount===1?"":"s"} encontrado${safeCount===1?"":"s"}`,
-    emptyDescription:searching?"Nenhum medicamento corresponde à busca e aos filtros selecionados.":selected?"Não há medicamentos nesta categoria. Os demais continuam disponíveis em Todos.":"Nenhum medicamento cadastrado para esta pessoa.",
+    emptyDescription:searching?"Nenhum medicamento corresponde à busca e aos filtros selecionados.":selected?"Não há medicamentos nesta categoria. Use os demais filtros para consultar os registros ativos e históricos.":"Nenhum medicamento cadastrado para esta pessoa.",
     clearLabel:searching||selected?"Ver todos os medicamentos":"",
   };
 }

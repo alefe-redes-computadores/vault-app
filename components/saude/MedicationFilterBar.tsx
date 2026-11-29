@@ -10,7 +10,8 @@ export type MedicationFilterValue =
   | "temporarios"
   | "sos"
   | "controlados"
-  | "encerrados";
+  | "encerrados"
+  | "periodos_finalizados";
 
 const PRIMARY: ReadonlyArray<readonly [MedicationFilterValue, string]> = [
   ["todos", "Todos"],
@@ -22,6 +23,7 @@ const ADDITIONAL: ReadonlyArray<readonly [MedicationFilterValue, string]> = [
   ["temporarios", "Por período"],
   ["controlados", "Controlados"],
   ["encerrados", "Encerrados"],
+  ["periodos_finalizados", "Períodos finalizados"],
 ];
 
 /**
@@ -34,7 +36,7 @@ export function MedicationFilterBar({ value, onChange }: {
   onChange: (next: MedicationFilterValue) => void;
 }) {
   const FLAT_OPTIONS = [...PRIMARY, ...ADDITIONAL] as const;
-  const FLAT_ICONS = {todos:LayoutGrid,atencao:AlertTriangle,sos:Zap,continuos:Pill,temporarios:CalendarDays,controlados:ShieldCheck,encerrados:CircleOff};
+  const FLAT_ICONS = {todos:LayoutGrid,atencao:AlertTriangle,sos:Zap,continuos:Pill,temporarios:CalendarDays,controlados:ShieldCheck,encerrados:CircleOff,periodos_finalizados:CalendarDays};
   const [expanded, setExpanded] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
