@@ -127,6 +127,7 @@ const contracts = [
   "scripts/test-p15-r8-r2-v94-legacy-safety.cjs",
   "scripts/test-p15-r8-home-rail-quality-a11y.cjs",
   "scripts/test-vault-experience-day-summary.cjs",
+  "scripts/test-vault-experience-residual-organization.cjs",
   "scripts/test-p15-r7-medication-insights-modules.cjs",
   "scripts/test-p15-r6-medication-routine-modules.cjs",
   "scripts/test-v94-sos-after-discontinuation-contract.mjs",

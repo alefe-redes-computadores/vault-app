@@ -7,6 +7,11 @@ export function HomeSectionNav({hasAttention,hasBrain}:{hasAttention:boolean;has
   const navigateToSection = (id: string) => {
     const target = document.getElementById(id);
     if (!target) return;
+    if (id==="home-organizacao"&&document.documentElement.dataset.vaultHomeEssentialP6==="1"){
+      try{window.localStorage.setItem("vault:home:essential:v1","0");}catch{/* visual preference */}
+      document.documentElement.dataset.vaultHomeEssentialP6="0";
+      window.dispatchEvent(new Event("vault:home:essential-changed"));
+    }
     if (detailsRef.current) detailsRef.current.open = false;
     window.requestAnimationFrame(() => target.scrollIntoView({
       behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth",
