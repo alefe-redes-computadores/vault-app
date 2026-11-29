@@ -1,0 +1,107 @@
+name: Experience GOLD Guardian V09 R3 — LAB ONLY
+on:
+  push:
+    branches: ['vault-lab/experience-gold-guardian-v09-r3']
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin candidate
+        run: |
+          git checkout --detach cb7575d1c7ec7276c357cc8f845dd31f2353dffc
+          test "$(git rev-parse HEAD^{tree})" = "c1ab3d38b0a86110ddcbd9867045a5c32d1c93b9"
+          git diff --check af673351fe57b0a7413182da3ad0e794a14f5949 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Independent targeted suites (collect all)
+        run: |
+          fail=0
+          for suite in scripts/test-vault-experience-authority-ui.cjs scripts/test-vault-experience-day-summary.cjs scripts/test-vault-experience-residual-organization.cjs scripts/test-p15-r8-home-rail-quality-a11y.cjs scripts/test-p15-r1-stable-modules.cjs scripts/test-p14-r6-clinical-modules-brain-avatar.cjs scripts/test-p14-r3-home-today-brain-avatar.cjs scripts/test-vault-m150-p5-p4.cjs scripts/test-vault-ia20-p5-qg3.cjs scripts/test-vault-m96-care-episodes.cjs scripts/test-vault-ci360-p6-p4a-episode.cjs scripts/test-vault-ci360-p6-p3-d3.cjs scripts/test-ux-p6-clinical-experience.cjs scripts/test-p9-supercirurgia.cjs scripts/test-v197-medication-treatment-details.cjs scripts/test-v334-visible-filters-hierarchy.cjs scripts/test-v297-clinical-hierarchy.cjs scripts/test-vault-m18-medication-navigation-fenix.cjs scripts/test-vault-m147-p0.cjs scripts/test-v94-sos-after-discontinuation-contract.mjs; do
+            echo "=== $suite ==="
+            node --require ./scripts/vault-m2-test-alias-preload.cjs "$suite" || { echo "TARGET_FAIL $suite"; fail=1; }
+          done
+          exit "$fail"
+      - name: TypeScript
+        if: always()
+        run: npx --no-install tsc --noEmit
+  cumulative:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin candidate
+        run: |
+          git checkout --detach cb7575d1c7ec7276c357cc8f845dd31f2353dffc
+          test "$(git rev-parse HEAD^{tree})" = "c1ab3d38b0a86110ddcbd9867045a5c32d1c93b9"
+          git diff --check af673351fe57b0a7413182da3ad0e794a14f5949 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: V63 V70 TypeScript full collection
+        run: |
+          export GITHUB_SHA=cb7575d1c7ec7276c357cc8f845dd31f2353dffc
+          VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
+      - name: TypeScript
+        if: always()
+        run: npx --no-install tsc --noEmit
+
+  static:
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [web, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git checkout --detach cb7575d1c7ec7276c357cc8f845dd31f2353dffc
+          test "$(git rev-parse HEAD^{tree})" = "c1ab3d38b0a86110ddcbd9867045a5c32d1c93b9"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build exact static runtime
+        run: |
+          if [ "${{ matrix.runtime }}" = web ]; then
+            export CAPACITOR_BUILD=0 VAULT_WEB_STATIC_BUILD=1 NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=web
+            npm run build
+          else
+            export CAPACITOR_BUILD=1 VAULT_WEB_STATIC_BUILD=0 NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=android
+            npm run build:export
+          fi
+          node scripts/verify-static-release-stability.cjs "${{ matrix.runtime }}"
+      - name: Capacitor sync without distribution
+        if: matrix.runtime == 'android'
+        run: |
+          if test -d android; then npx --no-install cap sync android; else npx --no-install cap add android; fi
+          npx --no-install cap sync android
+          node scripts/validate-android-bridge-v29.mjs
+          node scripts/patch-android-edge-to-edge-v28.mjs
+          node scripts/patch-android-health-connect-v113.mjs
+          node scripts/patch-android-exact-alarms-m99.mjs
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
