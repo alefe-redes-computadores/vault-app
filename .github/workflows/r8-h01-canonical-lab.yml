@@ -1,0 +1,61 @@
+name: VAULT R8 H01 canonical exact-tree release gate - LAB ONLY
+on:
+  push:
+    branches: [vault-lab/r8-h01-canonical-20261129]
+permissions:
+  contents: read
+jobs:
+  canonical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      VAULT_V63_COLLECT_ALL: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: '--max-old-space-size=6144'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 009066eff9b7ad2d4fa4f5d835bcb82f17ce12c9
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Authenticate exact tree and historical fixture
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/canonical-evidence"
+          mkdir -p "$E"
+          test "$(git rev-parse HEAD)" = 009066eff9b7ad2d4fa4f5d835bcb82f17ce12c9
+          test "$(git rev-parse HEAD^{tree})" = e4bcf0aa824b7a62fbe276c4c1f4607de45d62c2
+          git diff --check c515dfc18a40a28770181b658d0579bfe308bc92 HEAD
+          git cat-file -e cb37d9926d982914c48f96a674e34bfe978c17b5:lib/dose-premium/cutover-storage-codec.ts
+          git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
+          git diff --name-only c515dfc18a40a28770181b658d0579bfe308bc92 HEAD > "$E/changed-files.txt"
+          test "$(wc -l < "$E/changed-files.txt")" = 40
+      - name: Install reproducibly
+        run: npm ci --no-audit --no-fund
+      - name: Canonical release gate including aliases and mandatory extensions
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/canonical-evidence"
+          npm run test:release 2>&1 | tee "$E/V63-STRICT.log"
+          grep -Fq 'V63_COLETA_INTEGRAL_APROVADA | executadas=593 | falhas=0' "$E/V63-STRICT.log"
+          grep -Fq 'V63_R06_STATIC_OFFLINE_EXTENSION=PASS' "$E/V63-STRICT.log"
+          grep -Fq 'VAULT RELEASE GATE V63: 593 CONTRATOS OK' "$E/V63-STRICT.log"
+          node scripts/test-vault-update360-v34.cjs 2>&1 | tee "$E/update360.log"
+      - name: Hash evidence
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/canonical-evidence"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: R8-H01-canonical-exact-tree
+          path: ${{ runner.temp }}/canonical-evidence/
+          retention-days: 30
+          if-no-files-found: error
