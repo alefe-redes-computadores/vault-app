@@ -38,9 +38,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
           test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
           mkdir -p "$RUNNER_TEMP/gold-fab"
+          git symbolic-ref -q HEAD && exit 1 || test $? -eq 1
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/gold-fab/candidate.txt"
           git fetch --no-tags origin "refs/heads/vault-lab/integration-gold-r1-fab-control-20261129"
-          git show FETCH_HEAD:lab/gold-fab-control.py > "$RUNNER_TEMP/gold-fab-control.py"
+          git show 41ea414d57107f5d8b6f34a01846304eedd23685:lab/gold-fab-control.py > "$RUNNER_TEMP/gold-fab-control.py"
           cp "$RUNNER_TEMP/gold-fab-control.py" "$RUNNER_TEMP/gold-fab/"
       - run: npm ci --no-audit --no-fund
       - run: python -m pip install playwright
@@ -50,7 +51,7 @@ jobs:
           set -o pipefail
           npm run build 2>&1 | tee "$RUNNER_TEMP/gold-fab/web-build.log"
           node scripts/verify-static-release-stability.cjs web
-      - name: Four legacy widths: actual grouped controls, 22 unique destinations, semantic colors and focus
+      - name: "Four legacy widths: actual grouped controls, 22 unique destinations, semantic colors and focus"
         run: |
           set -o pipefail
           PYTHONPATH="$PWD/scripts/h01-recovery" python "$RUNNER_TEMP/gold-fab-control.py" --out out --evidence "$RUNNER_TEMP/gold-fab" --sha "$CANDIDATE" 2>&1 | tee "$RUNNER_TEMP/gold-fab/fab.log"
