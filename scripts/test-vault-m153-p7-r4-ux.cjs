@@ -41,7 +41,12 @@ assert(med.includes('secondaryActionSheetR4')&&med.includes('aria-label="Ações
 assert(med.includes('actionLayoutM150P3.primary')&&med.includes('MedicationRestockAction')&&med.includes('setQuickDoseMedId'),'original clinical action handlers unchanged');
 assert(med.includes('compactCareActionLabelR4')&&med.includes('Abrir retirada')&&med.includes('Registrar aquisição')&&med.includes('aria-label={`${careAction.description} para ${med.nome}`}'),'short visible CTA never discards full clinical meaning');
 assert(read('components/hoje/TodayRemindersPanel.tsx').includes('<a href="/saude/lembretes"')&&read('components/hoje/TodayRemindersPanel.tsx').includes('lembrete(s) programado(s)'),'reminder link preserves independent row buttons and full count');
-assert(page.indexOf('<TodayActionCenter')<page.indexOf('<TodayAgendaOverview'),'Brain stays in priorities before daily agenda');
+for (const today of [page,read('components/hoje/DormantHojePage.tsx')]) {
+  const areas=['doses','agenda','cuidado','diario','brain'].map(id=>today.indexOf(`id="hoje-${id}"`));
+  assert(areas.every((position,index)=>position>=0&&(index===0||position>areas[index-1])),
+    'Today follows the approved area order in Premium and Legacy');
+  assert(today.indexOf('<TodayActionCenter')>areas[4], 'Brain remains reachable through its dedicated area');
+}
 const gate=read('scripts/test-v63-release-gate.mjs');
 assert.equal(gate.split('"scripts/test-vault-m153-p7-r4-ux.cjs"').length-1,1,'registered once in V63');
 console.log('VAULT M153 P7 R4: semântica, navegação e 12 ASTs OK');
