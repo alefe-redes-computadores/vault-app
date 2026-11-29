@@ -1,0 +1,71 @@
+name: MED360 R14 real-clock directed residual functional laboratory
+on:
+  pull_request:
+    branches: [stability/medication-experience-360-20261129]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  functional:
+    if: github.event.pull_request.head.ref == 'guardian/med360-r14-functional-realclock-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE: '261fff9122abee63f005455d66086bf609ae4b81'
+      CANDIDATE_TREE: '740a2c3132dc724a95c12c112b98e7dffe1f887e'
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      NODE_OPTIONS: '--max-old-space-size=6144'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin exact product and isolate the envelope test
+        env:
+          LAB_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          git diff --check af673351fe57b0a7413182da3ad0e794a14f5949 HEAD
+          mkdir -p "$RUNNER_TEMP/med360-functional"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/med360-functional/candidate.txt"
+          git show "$LAB_HEAD:scripts/h01-recovery/qa_med360_r14_realclock.py" > "$RUNNER_TEMP/qa_med360_r14_realclock.py"
+          cp "$RUNNER_TEMP/qa_med360_r14_realclock.py" "$RUNNER_TEMP/med360-functional/test-source.py"
+          python3 -m py_compile "$RUNNER_TEMP/qa_med360_r14_realclock.py"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: node scripts/verify-static-release-stability.cjs web
+      - name: Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/med360-python"
+          "$RUNNER_TEMP/med360-python/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/med360-python/bin/python" -m playwright install --with-deps chromium
+      - name: Exact-tree functional read-only journey
+        run: |
+          set -o pipefail
+          PYTHONPATH="$GITHUB_WORKSPACE/scripts/h01-recovery" "$RUNNER_TEMP/med360-python/bin/python" "$RUNNER_TEMP/qa_med360_r14_realclock.py" --out out --evidence "$RUNNER_TEMP/med360-functional" --sha "$CANDIDATE" 2>&1 | tee "$RUNNER_TEMP/med360-functional/run.log"
+      - name: Hash evidence
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/med360-functional"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: MED360-R14-realclock-functional
+          path: ${{ runner.temp }}/med360-functional/
+          retention-days: 30
+          if-no-files-found: error
