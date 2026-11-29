@@ -69,16 +69,20 @@ function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Par
   cached.push(clone(row));
  }
  rows.medicamento_tratamentos=cached;
- const inspected=compareMacro02ScopedRows(local,rows,diagnosticFields,history);
+ // A proof is bound to the original normalized remote preimage BEFORE the
+ // ordinary imported-row synced marker is projected. A changed remote marker
+ // cannot qualify merely because both display projections use synced=true.
+ const historyForComparison=history.filter(p=>{const table=p.kind==='document'?'renovacoes':'doseLogs';const original=source[table].find(r=>r.id===p.record_id);return original&&cutoverCanonical(original)===cutoverCanonical(p.remote_preimage);}).map(p=>({...p,remote_preimage:{...p.remote_preimage,synced:true}}));
+ const inspected=compareMacro02ScopedRows(local,rows,diagnosticFields,historyForComparison);
  const inspection={...inspected,blockers:[...inspected.blockers,...issues].sort(),localMatchesFence:inspected.localMatchesFence&&issues.size===0};
  if(cutoverLocalIdentity(local)!==originalLocalIdentity)return fail('LOCAL_CHANGED');
- return {rows:rows as unknown as CutoverRows,inspection,issues:[...issues].sort(),remoteLinkCount:remotePairs.size,localLinkCacheCount:cached.length,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const,allowsLiveRestore:false as const};
+ return {rows:rows as unknown as CutoverRows,historyForComparison,inspection,issues:[...issues].sort(),remoteLinkCount:remotePairs.size,localLinkCacheCount:cached.length,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const,allowsLiveRestore:false as const};
 }
 
 /** Public read-only projection: raw evidence is retained but the internal
  * recovery wire is deliberately not exposed as an operational snapshot. */
 export function projectMacro02CutoverLab(raw:unknown,local:CutoverLocal,epoch:string,history:readonly LegacyHistoryProof[]=[]){
- const {wire:_wire,expected:_expected,...result}=project(raw,local,epoch,history);
+ const {wire:_wire,expected:_expected,historyForComparison:_history,...result}=project(raw,local,epoch,history);
  return result;
 }
 
@@ -88,7 +92,7 @@ export function projectMacro02CutoverLab(raw:unknown,local:CutoverLocal,epoch:st
 export function planMacro02ProjectedRecoveryLab(raw:unknown,local:CutoverLocal,backup:CutoverLocal,epoch:string,history:readonly LegacyHistoryProof[]=[]){
  const projection=project(raw,local,epoch,history);
  if(projection.issues.length)return fail('EVIDENCE_CONFLICT');
- const plan=planMacro02FencedRecovery(local,backup,projection.wire,projection.expected,history);
+ const plan=planMacro02FencedRecovery(local,backup,projection.wire,projection.expected,projection.historyForComparison);
  return {plan,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const,allowsLiveRestore:false as const};
 }
 
