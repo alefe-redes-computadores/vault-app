@@ -35,16 +35,18 @@ def fixtures():
     m=extra('b2');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B2',prescriptionModelCode='notificacao_b2',vaultPrescriptionType='azul')
     # Add the physical residual shapes, without changing the original 18 fixtures.
     def liquid(kind, qty, regime, strength='0,4 mg/mL'):
-        m=extra(kind,dosagem=strength,formato='gotas',estoque_quantidade=qty,
+        m=extra(kind,dosagem=strength,formato='gota',estoque_quantidade=qty,
                 estoque_unidade_medida='gota',estoque_unidade_por_dose=5,tipo_uso=regime,
                 estoque_horarios=[] if regime!='continuo' else ['20:00'])
         ref=m['catalog_snapshot']['reference']
-        ref['presentations']=[{'label':strength+' SOL OR', 'value':0.4,'unit':'mg/ml'}]
+        ref['presentations']=[{'label':strength+' SOL OR', 'value':float(strength.split()[0].replace(',','.')),'unit':'mg/ml'}]
         return m
     liquid('drops_period',115,'temporario')
     m=liquid('drops_sos',73,'sos','2,5 mg/mL')
     m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B1',prescriptionModelCode='notificacao_b1',vaultPrescriptionType='azul')
-    m['tratamento_ids']=[x.q.TREAT_A,x.q.TREAT_B]
+    m['tratamento_ids']=[x.q.TREAT_A,x.h.uid(8,900)]
+    for t in x.q.TABLES['tratamentos']:
+        if t['id'] in m['tratamento_ids']:t.setdefault('medicamento_ids',[]).append(m['id'])
     liquid('drops_unknown',None,'temporario')
     liquid('drops_negative',-3,'continuo')
     extra('capsules_positive',formato='capsula',estoque_unidade_medida='capsula',estoque_quantidade=17)
