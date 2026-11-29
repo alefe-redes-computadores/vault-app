@@ -77,7 +77,7 @@ const manufacturer=q('[data-vault-h01-manufacturer]'),ingredient=q('[data-vault-
 const rn=q('[data-vault-h01-rail-label]');
 const railUnwrapped=(()=>{if(!rn)return null;const clone=rn.cloneNode(true);clone.style.cssText='position:absolute!important;visibility:hidden!important;white-space:nowrap!important;inline-size:max-content!important;max-inline-size:none!important;min-inline-size:0!important;';clone.textContent=rn.textContent;rail.appendChild(clone);const r=rect(clone);clone.remove();return r.h})();
 const rangeRects=n=>{if(!n)return [];const r=document.createRange();r.selectNodeContents(n);return [...r.getClientRects()].filter(a=>a.width>0&&a.height>0).map(a=>({x:a.x,y:a.y,right:a.right,bottom:a.bottom}))};
-const name=q('[data-vault-h01-title-name]'),strength=q('[data-vault-h01-strength]'),chevron=q('[data-vault-h01-identity-chevron]');
+const name=q('[data-vault-h01-title-line] > span[title]:first-child'),strength=q('[data-vault-h01-strength]'),chevron=q('[data-vault-h01-identity-chevron]');
 const out={card:rect(e),title:rect(title),titleFirst:firstText(title),meta:metric('[data-vault-h01-identity-meta]'),ingredient:rect(ingredient),factory:rect(manufacturer),factoryText:manufacturer?.innerText||'',chips,
 regime:q('[data-vault-h01-regime]')?.getAttribute('data-vault-h01-regime')||null,
 railUnwrapped,railCapacity:rail?rail.clientHeight-parseFloat(getComputedStyle(rail).paddingTop)-parseFloat(getComputedStyle(rail).paddingBottom)-parseFloat(getComputedStyle(rail).gap)-q('[data-vault-h01-rail-info]').getBoundingClientRect().height:null,
