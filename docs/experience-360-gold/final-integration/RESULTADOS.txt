@@ -1,0 +1,36 @@
+VAULT M64: 697 verificações de performance, identidade, Owner, UX, navegação, Fênix e release OK
+P0_DEFINITIVE_PASS physical distribution 847: original rejects three, all seven preserved atomically
+VAULT RELEASE GATE V63: 593 CONTRATOS OK
+VAULT V70 FINAL — COMPLETUDE CONTRACT OK
+concept-web.log:STATIC_EXPORT=WEB_PASS {"mode":"web","pages":157,"html":159,"assets":6532,"files":717,"artifact_sha256":"a0c0cfd4fdd2e4cf531b02c74251f9822e8970c9cfd96d2c5dd7bec417090f25","server_artifacts_in_out":0,"source_maps":0,"server_actions_manifest":"EMPTY","build_output":"out","browser_qa":"PENDING"}
+concept-android.log:STATIC_EXPORT=ANDROID_PASS {"mode":"android","pages":157,"html":160,"assets":6567,"files":718,"artifact_sha256":"c38f95b5ec2828acc47cbe880a0f6e4f315c7ccc7b87c061b9e269746050321c","server_artifacts_in_out":0,"source_maps":0,"server_actions_manifest":"EMPTY","build_output":"out","browser_qa":"PENDING"}
+PASS legacy 320: approved order, focus, reveal, no overflow
+PASS legacy 390: approved order, focus, reveal, no overflow
+PASS legacy 430: approved order, focus, reveal, no overflow
+PASS premium 320: approved order, focus, reveal, no overflow
+PASS premium 390: approved order, focus, reveal, no overflow
+PASS premium 430: approved order, focus, reveal, no overflow
+
+Candidata: 32 combinações, 16 ocorrências de falha.
+Main: 8 combinações dirigidas, 16 ocorrências de falha.
+Anotações idênticas por combinação, tipo de card e asserção.
+A fonte/renderer e o build isolados foram iguais em ambas as árvores.
+390-legacy-1-compact-unknown compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-legacy-1-compact-period compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-legacy-1-compact-no_factory ordinary standard-scale rail not single-line
+390-premium-1-compact-unknown compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-premium-1-compact-period compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-premium-1-compact-no_factory ordinary standard-scale rail not single-line
+430-legacy-1-compact-normal ordinary standard-scale rail not single-line
+430-legacy-1-compact-unknown ordinary standard-scale rail not single-line
+430-legacy-1-compact-period ordinary standard-scale rail not single-line
+430-legacy-1-compact-factory_only ordinary standard-scale rail not single-line
+430-legacy-1-compact-no_factory ordinary standard-scale rail not single-line
+430-premium-1-compact-normal ordinary standard-scale rail not single-line
+430-premium-1-compact-unknown ordinary standard-scale rail not single-line
+430-premium-1-compact-period ordinary standard-scale rail not single-line
+430-premium-1-compact-factory_only ordinary standard-scale rail not single-line
+430-premium-1-compact-no_factory ordinary standard-scale rail not single-line
+
+PASS scope and selected-day context for QA Pessoa Alfa
+PASS scope and selected-day context for QA Pessoa Beta

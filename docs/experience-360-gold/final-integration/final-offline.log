@@ -1,0 +1,6 @@
+PASS sheet reflows with simulated keyboard height
+PASS collective cutoff counted=True
+PASS five areas open and receive focus
+PASS previous/next day restores active date
+PASS final Premium CTA can receive pointer input
+PASS authenticated Hoje reopened offline with cached shell and owner context

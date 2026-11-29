@@ -1,0 +1,20 @@
+Candidata: 32 combinações, 16 ocorrências de falha.
+Main: 8 combinações dirigidas, 16 ocorrências de falha.
+Anotações idênticas por combinação, tipo de card e asserção.
+A fonte/renderer e o build isolados foram iguais em ambas as árvores.
+390-legacy-1-compact-unknown compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-legacy-1-compact-period compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-legacy-1-compact-no_factory ordinary standard-scale rail not single-line
+390-premium-1-compact-unknown compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-premium-1-compact-period compact rail wrapped despite available space | ordinary standard-scale rail not single-line
+390-premium-1-compact-no_factory ordinary standard-scale rail not single-line
+430-legacy-1-compact-normal ordinary standard-scale rail not single-line
+430-legacy-1-compact-unknown ordinary standard-scale rail not single-line
+430-legacy-1-compact-period ordinary standard-scale rail not single-line
+430-legacy-1-compact-factory_only ordinary standard-scale rail not single-line
+430-legacy-1-compact-no_factory ordinary standard-scale rail not single-line
+430-premium-1-compact-normal ordinary standard-scale rail not single-line
+430-premium-1-compact-unknown ordinary standard-scale rail not single-line
+430-premium-1-compact-period ordinary standard-scale rail not single-line
+430-premium-1-compact-factory_only ordinary standard-scale rail not single-line
+430-premium-1-compact-no_factory ordinary standard-scale rail not single-line

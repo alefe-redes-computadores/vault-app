@@ -1,0 +1,80 @@
+[
+  {
+    "mode": "legacy",
+    "width": 320,
+    "order": [
+      "doses",
+      "agenda",
+      "cuidado",
+      "diario",
+      "brain"
+    ],
+    "tapTargetMin": 44,
+    "overflow": false
+  },
+  {
+    "mode": "legacy",
+    "width": 390,
+    "order": [
+      "doses",
+      "agenda",
+      "cuidado",
+      "diario",
+      "brain"
+    ],
+    "tapTargetMin": 44,
+    "overflow": false
+  },
+  {
+    "mode": "legacy",
+    "width": 430,
+    "order": [
+      "doses",
+      "agenda",
+      "cuidado",
+      "diario",
+      "brain"
+    ],
+    "tapTargetMin": 44,
+    "overflow": false
+  },
+  {
+    "mode": "premium",
+    "width": 320,
+    "order": [
+      "doses",
+      "agenda",
+      "cuidado",
+      "diario",
+      "brain"
+    ],
+    "tapTargetMin": 44,
+    "overflow": false
+  },
+  {
+    "mode": "premium",
+    "width": 390,
+    "order": [
+      "doses",
+      "agenda",
+      "cuidado",
+      "diario",
+      "brain"
+    ],
+    "tapTargetMin": 44,
+    "overflow": false
+  },
+  {
+    "mode": "premium",
+    "width": 430,
+    "order": [
+      "doses",
+      "agenda",
+      "cuidado",
+      "diario",
+      "brain"
+    ],
+    "tapTargetMin": 44,
+    "overflow": false
+  }
+]
