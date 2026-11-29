@@ -91,7 +91,7 @@ export function MedicationKnowledgePanelM153P4({
                 </p>
               ) : null}
               {fact.catalogVersion ? (
-                <details><summary className="min-h-11 cursor-pointer py-2">Versão e proveniência</summary><p className="select-all [overflow-wrap:anywhere]">{fact.catalogVersion}</p></details>
+                <details><summary className="min-h-11 cursor-pointer py-2">Versão e proveniência</summary><p className="select-all [overflow-wrap:anywhere]">Versão: {fact.catalogVersion}</p></details>
               ) : null}
               {fact.verifiedAt ? (
                 <p>
