@@ -1074,9 +1074,9 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 .vault-h01-medications-route article[data-vault-medication-flow="true"] [data-vault-h01-rail-info] {
   flex: 0 0 auto; align-self: center; width: 12px; height: 12px;
 }
-.vault-h01-medications-route article[data-vault-medication-flow="true"]:has([data-vault-executive-density="compact"]) [data-vault-h01-rail] {
+.vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-executive-density="compact"]):has(> div:first-child > button[data-vault-h01-rail]) [data-vault-h01-rail] {
   font-size: .5625rem; gap: 3px; padding-block: 2px;
-  container-type: size; min-block-size: 0; width: max(var(--h01-rail-w),2.2em);
+  container-type: size; min-block-size: 0; width: max(var(--h01-rail-w),2.44445em);
 }
 .vault-h01-medications-route article[data-vault-medication-flow="true"]:has([data-vault-executive-density="compact"]) [data-vault-h01-rail-label] {
   font-size: inherit; letter-spacing: .035em; line-height: 1.1;

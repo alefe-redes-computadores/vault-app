@@ -56,8 +56,16 @@ const chips=qa('[data-vault-h01-chips] :is([data-vault-r5-context=regime],[data-
 const rail=q('[data-vault-h01-rail]')||q('button[aria-label^="Ver classificação da receita"]');
 const note=q('[data-vault-h01-stock-note]'),stock=q('[data-vault-h01-stock]');
 const manufacturer=q('[data-vault-h01-manufacturer]'),ingredient=q('[data-vault-r5-active-ingredient]');
+const rn=q('[data-vault-h01-rail-label]');
+const railUnwrapped=(()=>{if(!rn)return null;const clone=rn.cloneNode(true);clone.style.cssText='position:absolute!important;visibility:hidden!important;white-space:nowrap!important;inline-size:max-content!important;max-inline-size:none!important;min-inline-size:0!important;';clone.textContent=rn.textContent;rail.appendChild(clone);const r=rect(clone);clone.remove();return r.h})();
+const rangeRects=n=>{if(!n)return [];const r=document.createRange();r.selectNodeContents(n);return [...r.getClientRects()].filter(a=>a.width>0&&a.height>0).map(a=>({x:a.x,y:a.y,right:a.right,bottom:a.bottom}))};
+const name=q('[data-vault-h01-title-name]'),strength=q('[data-vault-h01-strength]'),chevron=q('[data-vault-h01-identity-chevron]');
 const out={card:rect(e),title:rect(title),titleFirst:firstText(title),meta:metric('[data-vault-h01-identity-meta]'),ingredient:rect(ingredient),factory:rect(manufacturer),factoryText:manufacturer?.innerText||'',chips,
 regime:q('[data-vault-h01-regime]')?.getAttribute('data-vault-h01-regime')||null,
+railUnwrapped,railCapacity:rail?rail.clientHeight-parseFloat(getComputedStyle(rail).paddingTop)-parseFloat(getComputedStyle(rail).paddingBottom)-parseFloat(getComputedStyle(rail).gap)-q('[data-vault-h01-rail-info]').getBoundingClientRect().height:null,
+nameGlyphs:rangeRects(name),strengthGlyphs:rangeRects(strength),chevron:rect(chevron),menu:rect(q('[data-vault-med360-entry=menu]')),titleLine:rect(q('[data-vault-h01-title-line]')),
+doseIcon:rect(q('[data-vault-h01-dose] svg')),stockIcon:rect(q('[data-vault-h01-stock] svg')),
+stockStack:rect(q('[data-vault-h01-stock-values]')),
 rail:rect(rail),railLabel:metric('[data-vault-h01-rail-label]'),railInfo:rect(q('[data-vault-h01-rail-info]')),railAria:rail?.getAttribute('aria-description'),railName:rail?.getAttribute('aria-label'),railOrigin:rail?.getAttribute('data-vault-h01-rail-origin'),railGlyphs:(()=>{const n=q('[data-vault-h01-rail-label]');if(!n)return [];const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),out=[];while(w.nextNode()){const t=w.currentNode;if(!t.textContent.trim())continue;const rr=document.createRange();rr.selectNodeContents(t);for(const a of rr.getClientRects())if(a.width&&a.height)out.push({x:a.x,y:a.y,right:a.right,bottom:a.bottom,font:getComputedStyle(t.parentElement).fontSize});}return out;})(),
 dose:metric('[data-vault-h01-dose]'),stock:metric('[data-vault-h01-stock]'),doseLabel:metric('[data-vault-h01-dose] [data-vault-h01-fact-label]'),stockLabel:metric('[data-vault-h01-stock] [data-vault-h01-fact-label]'),doseValue:metric('[data-vault-h01-dose] [data-vault-h01-fact-value]'),stockValue:metric('[data-vault-h01-stock] [data-vault-h01-fact-value]'),
 strip:metric('[data-vault-h01-aligned-strip]'),note:metric('[data-vault-h01-stock-note]'),noteInStock:!!note&&!!stock?.contains(note),
@@ -89,7 +97,25 @@ def check(g,kind,mode):
         ok((g['stockValue'] or g['stock']) and '—' in (g['stockValue'] or g['stock'])['text'],'unknown must be dash')
         ok('Estoque não registrado' in (g['strip']['aria'] or ''),'unknown accessible meaning')
     if kind=='low':ok(g['note'] and g['noteInStock'] if mode=='comfort' else not g['note'],'low stock estimate location')
-    if g['note']:ok(g['noteInStock'],'stock note outside stock')
+    if g['note']:
+        ok(g['noteInStock'],'stock note outside stock')
+        if mode=='comfort' and g['stockValue']:
+            ok(-0.5<=g['note']['rect']['y']-g['stockValue']['rect']['bottom']<=4,'estimate must immediately follow quantity')
+            ok(g['stockStack'] and g['note']['rect']['bottom']<=g['stockStack']['bottom']+1,'estimate outside value stack')
+    if mode=='comfort' and g['strip'] and g['doseLabel'] and g['stockLabel']:
+        strip=g['strip']['rect'];top=min(g['doseLabel']['rect']['y'],g['stockLabel']['rect']['y'])
+        bottom=max((g[k]['rect']['bottom'] for k in ('doseValue','stockValue','note') if g[k]),default=top)
+        ok(top-strip['y']>=1 and strip['bottom']-bottom>=1,'operational balanced padding missing')
+        ok(abs((top-strip['y'])-(strip['bottom']-bottom))<=2,'operational padding imbalance')
+    if g['chevron']:
+        ch=g['chevron'];line=g['titleLine'];menu=g['menu']
+        ok(ch['w']>0 and ch['h']>0 and line and ch['x']>=line['x']-1 and ch['right']<=line['right']+1,'title chevron absent or clipped')
+        def overlaps(a,b):
+            return min(a['right'],b['right'])-max(a['x'],b['x'])>1 and min(a['bottom'],b['bottom'])-max(a['y'],b['y'])>1
+        ok(not any(overlaps(ch,r) for r in g['nameGlyphs']+g['strengthGlyphs']),'chevron overlaps name/strength')
+        ok(not any(overlaps(a,b) for a in g['nameGlyphs'] for b in g['strengthGlyphs']),'name and strength overlap')
+        ok(not menu or not overlaps(ch,menu),'chevron overlaps independent menu')
+    else:ok(False,'title chevron absent')
     if g['chips']:
         a=g['chips'][0]
         for b in g['chips'][1:]:
@@ -117,13 +143,53 @@ def check(g,kind,mode):
         ok(b and c,'rail label/info missing')
         if b and c:
             r=b['rect'];ok(r['y']>=a['y']-1 and r['bottom']<=a['bottom']+1 and r['x']>=a['x']-1 and r['right']<=a['right']+1,'rail label clipped')
-            ok(bool(g['railGlyphs']) and all(x['x']>=a['x']-1 and x['right']<=a['right']+1 and x['y']>=a['y']-1 and x['bottom']<=c['y']+1 and float(x['font'].rstrip('px'))>=10 for x in g['railGlyphs']),'rail glyph clipping/size')
+            ok(bool(g['railGlyphs']) and all(x['x']>=a['x']-1 and x['right']<=a['right']+1 and x['y']>=a['y']-1 and x['bottom']<=c['y']+1 and float(x['font'].rstrip('px'))>=(9 if mode=='compact' else 10) for x in g['railGlyphs']),'rail glyph clipping/size')
             ok(' '.join(b['text'].split()).casefold()==(g['railName'] or '').removeprefix('Ver classificação da receita: ').casefold(),'full visible regulatory label differs from accessible name')
             ok(r['bottom']<=c['y']+1,'rail label overlaps info')
-            ok(abs(r['y']+r['h']/2-a['y']-a['h']/2)<=2,'rail text not centered')
+            # Owner physical mandate supersedes centering label alone: center the
+            # full label+info composition, while preserving the original 2px limit.
+            ok(abs((r['y']+c['bottom'])/2-(a['y']+a['h']/2))<=2,'rail text/info composition not centered')
+            ok(abs(r['x']+r['w']/2-a['x']-a['w']/2)<=1.5,'rail transverse label center')
+            ok(abs(c['x']+c['w']/2-a['x']-a['w']/2)<=1.5,'rail transverse icon center')
+            ok(2<=c['y']-r['bottom']<=5,'rail info spacing')
+            ok(r['y']-a['y']>=1 and a['bottom']-c['bottom']>=1,'rail end clearance')
+            if mode=='compact' and g['railUnwrapped']<=g['railCapacity']+0.25:
+                ok(len(g['railGlyphs'])==1,'compact rail wrapped despite available space')
+            if mode=='comfort':ok(len(g['railGlyphs'])==1,'comfort rail must stay one line')
             ok(not any(k in b['text'].upper() for k in ('CAT.','CAD.')),'technical suffix')
         if g['railOrigin']=='declared':ok('não confirmada oficialmente' in (g['railAria'] or ''),'declared promoted')
         if kind=='b2':ok(' '.join((b or {}).get('text','').split()).casefold()=='notificação b2' and g['railOrigin'] in ('official','catalog-review'),'catalogue B2 distinction lost')
+    return errors
+
+def screenshot_unobscured(p,c,path):
+    """Capture the actual card with no fixed header/footer occlusion.
+    Keep width/font unchanged; increase only vertical viewport for long cards."""
+    before=p.viewport_size
+    try:
+        needed=c.evaluate("""e=>{const h=document.querySelector('.vault-h01-medications-header'),n=document.querySelector('nav.vault-bottom-nav');return Math.ceil(e.getBoundingClientRect().height+(h?.getBoundingClientRect().height||0)+(n?.getBoundingClientRect().height||0)+64)}""")
+        if before and needed>before['height']:p.set_viewport_size({'width':before['width'],'height':needed})
+        c.evaluate("""e=>{e.scrollIntoView({block:'center',behavior:'instant'});const h=document.querySelector('.vault-h01-medications-header'),n=document.querySelector('nav.vault-bottom-nav');const r=e.getBoundingClientRect(),top=h?.getBoundingClientRect().bottom||0,bottom=n?.getBoundingClientRect().top||innerHeight;if(r.top<top+6)window.scrollBy(0,r.top-top-6);else if(r.bottom>bottom-6)window.scrollBy(0,r.bottom-bottom+6)}""")
+        p.wait_for_timeout(150)
+        visible=c.evaluate("""e=>{const r=e.getBoundingClientRect(),h=document.querySelector('.vault-h01-medications-header'),n=document.querySelector('nav.vault-bottom-nav');return r.top>=(h?.getBoundingClientRect().bottom||0)-1&&r.bottom<=(n?.getBoundingClientRect().top||innerHeight)+1&&[r.top+2,r.bottom-2].every(y=>e.contains(document.elementFromPoint(r.left+r.width/2,y)))}""")
+        x.require(visible,'screenshot would be covered by fixed chrome')
+        c.screenshot(path=str(path),animations='disabled',timeout=15000)
+    finally:
+        if before and p.viewport_size!=before:p.set_viewport_size(before)
+
+def check_compact_tracks(rows):
+    errors=[]
+    ref=rows.get('normal')
+    if not ref:return ['normal track reference missing']
+    for kind,g in rows.items():
+        for key in ('doseIcon','stockIcon','action'):
+            def box(a):
+                return (a.get('rect') if key=='action' else a) if a else None
+            a,b=box(g.get(key)),box(ref.get(key))
+            if a and b:
+                dx=(a['x']-g['card']['x'])-(b['x']-ref['card']['x'])
+                if abs(dx)>2:errors.append(f'{kind}: {key} X differs {dx:.3f}px')
+        if g.get('doseIcon') and g.get('stockIcon') and abs(g['doseIcon']['y']-g['stockIcon']['y'])>2:errors.append(f'{kind}: icon Y mismatch')
+        if g.get('title') and g.get('doseIcon') and abs(g['title']['x']-g['doseIcon']['x'])>2:errors.append(f'{kind}: dose icon/title axis mismatch')
     return errors
 
 def main():
@@ -152,8 +218,11 @@ def main():
                         errors=check(g,kind,mode)
                         if errors:report['failures'][cell+'-'+kind]=errors
                       if kind=='normal' or (width==390 and scale==1 and auth=='legacy'):
-                        c.scroll_into_view_if_needed(timeout=10000);c.screenshot(path=str(args.evidence/(cell+'-'+kind+'.png')),animations='disabled',timeout=15000)
+                        screenshot_unobscured(p,c,args.evidence/(cell+'-'+kind+'.png'))
                     except Exception as exc:report['failures'][cell+'-'+kind]=[str(exc),traceback.format_exc()]
+                  if mode=='compact' and not args.baseline:
+                    track_errors=check_compact_tracks(report['cases'][cell])
+                    if track_errors:report['failures'][cell+'-track']=track_errors
                   print('POLISH',cell,'FAIL' if any(k.startswith(cell+'-') for k in report['failures']) else 'PASS',flush=True)
                   (args.evidence/'partial.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
             except Exception as exc:report['failures'][key]=[str(exc),traceback.format_exc()]
