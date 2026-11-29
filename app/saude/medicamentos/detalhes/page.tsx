@@ -2398,6 +2398,7 @@ function MedicamentoDetalhesContent() {
 
   const abrirQuickDose =
     () => {
+      if (lifecycle360.ordinaryDoseBlocked && !(med.status === "descontinuado" && isSOS)) return;
       trigger(
         "vibrate"
       );
@@ -2824,6 +2825,7 @@ function MedicamentoDetalhesContent() {
                     )}
                   </div>
 
+                  {regulatoryProfile?.classEvidence && !regulatoryHeaderCopy.catalogClass && <details className="mt-1 min-w-0 [overflow-wrap:anywhere] text-xs text-ink-secondary"><summary className="min-h-11 cursor-pointer font-semibold">Classe documentada: {regulatoryProfile.classEvidence.label}</summary><p>{regulatoryProfile.classEvidence.sourceLabel} · {regulatoryProfile.classEvidence.scope==="substance"?"Substância":"Referência catalogada"}. A aplicabilidade ao cadastro precisa de conferência.</p></details>}
                   {regulatoryHeaderCopy.declared&&<p className="mt-1 text-xs text-ink-secondary">Tipo informado: {regulatoryHeaderCopy.declared}</p>}
                   {med.laboratorio_etiqueta && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-sky-200" title={`Laboratório da etiqueta visual: ${med.laboratorio_etiqueta}`}><Factory size={12} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{med.laboratorio_etiqueta}</span></p>}
                   <p className="mt-1 text-sm font-medium leading-relaxed text-ink-secondary">

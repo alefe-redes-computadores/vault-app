@@ -1500,6 +1500,8 @@ export default function MedicamentosListPage() {
           catalogReference: medicationReference360(med),
           lifecycle: lifecycle360,
           documentedClass: regulatoryProfile?.classEvidence,
+          reviewReasons: regulatoryProfile?.reviewReasons,
+          stockControls: stockActionButtonM150P3 ? [stockActionButtonM150P3] : [],
           catalogCoverage: knowledge.coverage,
           regulatoryClass: knownClass,
           origin: med.tipo_aquisicao === "sus" ? "SUS / Governo (cadastrado)" : med.tipo_aquisicao === "comprado" ? "Comprado (cadastrado)" : med.tipo_aquisicao === "gratuito" ? "Gratuito (cadastrado)" : null,

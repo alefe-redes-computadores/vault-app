@@ -1400,7 +1400,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                     {snapshotM140 && <SupplyOperationalCommandM140 snapshot={snapshotM140}
                       onReviewWithdrawal={id => { if (cycle?.id) { setSeed(null); setWithdrawalId(id); setCycleId(cycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } else router.push(`/saude/retiradas/detalhes?id=${encodeURIComponent(id)}`); }}
                       onOpenDocuments={() => { if (cycle?.id) { document.getElementById(`tab-${cycle.id}-documents`)?.click(); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } }}
-                      onOpenCycle={() => { const el=document.getElementById("supply-next-cycle-m136") as HTMLDetailsElement|null; if (el) { el.open=true; el.scrollIntoView({behavior:"smooth",block:"center"}); } }} />}
+                      onOpenCycle={() => { if (snapshotM140.pendingCycle?.id) { setCycleId(snapshotM140.pendingCycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); return; } const el=document.getElementById("supply-next-cycle-m136") as HTMLDetailsElement|null; if (el) { el.open=true; el.scrollIntoView({behavior:"smooth",block:"center"}); } }} />}
                     <details className="rounded-xl border border-surface-border/50 bg-surface/40 px-3 py-1"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Ver etapas e jornada completa</summary>
                     <SupplyProcessJourney hasProcess hasCycle={processCycles.length>0} documents={processDocs.length} events={process.origem==="comprado"?purchases.count:processWithdrawals.length} privateRoute={process.origem==="comprado"} withdrawalProgress={process.origem==="comprado"?undefined:summarizeWithdrawalProgress(processWithdrawals,getLocalTodayISO())}/></details>
                     <details className="rounded-xl border border-surface-border/50 bg-surface/40 px-3 py-1"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Indicadores detalhados do processo</summary>
@@ -1436,21 +1436,21 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                     <div className="vault-deferred space-y-3 border-t border-surface-border/50 py-3">
                     {processWithdrawals.length > 0 && <div className="space-y-2">
                       <p className="text-xs font-bold uppercase tracking-widest text-ink-muted">Retiradas vinculadas a este processo</p>
-                      {processWithdrawals.slice(0, 5).map(r => <Link key={r.id} href={`/saude/retiradas/detalhes?id=${encodeURIComponent(r.id || "")}`} className="flex items-center justify-between gap-2 rounded-xl border border-surface-border/60 bg-surface-raised p-3 text-xs text-ink-primary">
+                      {processWithdrawals.map(r => <Link key={r.id} href={`/saude/retiradas/detalhes?id=${encodeURIComponent(r.id || "")}`} className="flex items-center justify-between gap-2 rounded-xl border border-surface-border/60 bg-surface-raised p-3 text-xs text-ink-primary">
                         <span className="min-w-0 break-words leading-snug">{r.medicamento_nome || "Retirada"} · {fmt(r.data)} · {r.status}</span><span className="shrink-0 text-emerald-300">Ver ›</span>
                       </Link>)}
-                      {processWithdrawals.length > 5 && <p className="text-xs text-ink-muted">Mais {processWithdrawals.length - 5} retirada(s) no histórico.</p>}
+                      
                     </div>}
                     {/* V134: canonical documents; missing links remain visible, never fabricated. */}
                     {processDocs.length > 0 && <div className="space-y-2">
                       <p className="text-xs font-bold uppercase tracking-widest text-ink-muted">Documentos vinculados · LME e receitas</p>
-                      {processDocs.slice(0, 8).map(link => {
+                      {processDocs.map(link => {
                         const doc = relationalIndex.documentById.get(link.document_id);
                         return doc ? <Link key={link.id} href={`/saude/documentos/detalhes?id=${encodeURIComponent(doc.id || "")}`} className="flex items-center justify-between gap-2 rounded-xl border border-violet-400/15 bg-violet-400/5 p-3 text-xs">
                           <span className="min-w-0"><span className="block break-words font-semibold leading-snug text-ink-primary">{doc.title}</span><span className="block text-[10px] text-ink-muted">{link.tipo.toUpperCase()} · {link.estado}</span></span><span className="shrink-0 text-violet-300">Ver ›</span>
                         </Link> : <p key={link.id} className="rounded-xl border border-amber-400/20 p-3 text-xs text-amber-200">{link.tipo.toUpperCase()} · documento vinculado indisponível</p>;
                       })}
-                      {processDocs.length > 8 && <p className="text-xs text-ink-muted">Mais {processDocs.length - 8} documento(s) nos ciclos.</p>}
+                      
                     </div>}
                     {purchases.count > 0 && <div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3">
                       <p className="text-xs font-bold text-amber-200">Compras particulares registradas</p>

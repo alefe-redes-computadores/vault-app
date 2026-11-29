@@ -49,6 +49,8 @@ export type Medication360Value = {
   conflicts: Medication360Conflict[];
   provenance: ReactNode;
   controls: ReactNode[];
+  stockControls?: ReactNode[];
+  reviewReasons?: readonly string[];
   detailHref: string;
   editHref: string;
 };
@@ -93,13 +95,22 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
   const [tab,setTab]=useState<Medication360Tab>("ficha");
   const [keptConflictKeys,setKeptConflictKeys]=useState<string[]>([]);
   const closeRef=useRef<HTMLButtonElement>(null);
+  const dialogRef=useRef<HTMLElement>(null);
   useEffect(()=>{
     if(!value)return;
     setTab(value.initialTab);
     setKeptConflictKeys([]);
     const original=document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame=requestAnimationFrame(()=>closeRef.current?.focus());
-    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();onClose();}};
+    const escape=(e:KeyboardEvent)=>{
+      if(e.key==="Escape"){e.preventDefault();onClose();return;}
+      if(e.key!=="Tab")return;
+      const items=Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],summary,input:not([disabled]),[tabindex="0"]')||[]).filter(x=>x.getClientRects().length>0);
+      if(!items.length)return;
+      const first=items[0],last=items[items.length-1];
+      if(e.shiftKey&&(document.activeElement===first||!dialogRef.current?.contains(document.activeElement))){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&(document.activeElement===last||!dialogRef.current?.contains(document.activeElement))){e.preventDefault();first.focus();}
+    };
     document.addEventListener("keydown",escape);
     return ()=>{cancelAnimationFrame(frame);document.removeEventListener("keydown",escape);original?.focus();};
   },[value,onClose]);
@@ -107,7 +118,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
   const navigate=(href:string)=>{onClose();onNavigate(href);};
   return <div className="fixed inset-0 z-[105] flex items-end justify-center bg-black/75 px-2 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(.5rem,env(safe-area-inset-bottom))] backdrop-blur-sm min-[520px]:items-center"
       role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <section role="dialog" aria-modal="true" aria-labelledby="vault-med360-title" data-vault-med360-sheet
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="vault-med360-title" data-vault-med360-sheet
       className="flex max-h-[min(89dvh,790px)] w-full max-w-[470px] min-w-0 flex-col overflow-hidden rounded-[24px] border border-surface-border/70 bg-surface-raised shadow-2xl">
       <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-surface-border"/>
       <header className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-3">
@@ -120,10 +131,10 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
         <button ref={closeRef} type="button" onClick={onClose} aria-label="Fechar Gaveta de medicamentos" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border text-ink-secondary active:scale-95"><X size={17}/></button>
       </header>
       <div role="tablist" aria-label="Assuntos do medicamento" className="grid shrink-0 grid-cols-5 gap-1 border-y border-surface-border/45 px-2 py-2">
-        {sections.map(({id,title,Icon})=><button key={id} role="tab" type="button" aria-selected={tab===id} aria-controls="med360-tabpanel" onClick={()=>setTab(id)}
+        {sections.map(({id,title,Icon})=><button key={id} role="tab" id={`med360-tab-${id}`} type="button" aria-selected={tab===id} aria-controls="med360-tabpanel" onClick={()=>setTab(id)}
           className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border px-1 text-[10px] font-semibold transition-colors active:scale-[.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${tab===id?"border-emerald-300/30 bg-emerald-300/[.12] text-emerald-200 shadow-sm":"border-surface-border/50 bg-surface/45 text-ink-secondary"}`}><Icon size={13} className="hidden min-[410px]:block"/>{title}</button>)}
       </div>
-      <div role="tabpanel" id="med360-tabpanel" className="min-h-0 min-w-0 [overflow-wrap:anywhere] flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div role="tabpanel" aria-labelledby={`med360-tab-${tab}`} id="med360-tabpanel" className="min-h-0 min-w-0 [overflow-wrap:anywhere] flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {tab==="ficha" && <>
           <h3 className="text-sm font-semibold text-ink-primary">Ficha técnica e procedência</h3>
           <div className="grid grid-cols-2 gap-2">
@@ -169,6 +180,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
           <Field icon={<Package size={15}/>} label="Saldo clínico registrado" value={value.stockLabel}/>
           <p className="rounded-xl border border-surface-border/50 bg-surface/40 p-3 text-xs text-ink-secondary">{value.stockDetail}</p>
           {value.stockReview && <p className="rounded-xl border border-amber-400/25 bg-amber-400/[.065] p-3 text-xs text-amber-200">Unidade a conferir: {value.stockReview}</p>}
+          {Boolean(value.stockControls?.length) && <div onClickCapture={()=>{window.setTimeout(onClose,0);}} className="grid gap-2 [&_button]:min-h-11 [&_button]:w-full">{value.stockControls?.map((control,i)=><div key={i}>{control}</div>)}</div>}
           <p className="text-[11px] text-ink-muted">Aquisição, receita, retirada programada e recebimento confirmado são eventos diferentes. Esta gaveta não movimenta estoque.</p>
         </>}
         {tab==="receita" && <>
@@ -185,7 +197,8 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
               <p className="mt-1 text-[10px] text-ink-muted">Vínculo documental não comprova validade atual.</p>
             </div>}
           </div>
-          <p className="rounded-xl border border-surface-border/50 bg-surface/40 p-3 text-[11px] text-ink-secondary">{value.regulatory.detail} · {value.regulatory.verified?"Classificação regulatória confirmada na referência do catálogo.":"Classificação não confirmada pelo catálogo; pode refletir o cadastro declarado."}</p>
+          <p className="rounded-xl border border-surface-border/50 bg-surface/40 p-3 text-[11px] text-ink-secondary">{value.regulatory.detail} · {value.regulatory.verified?"Classificação regulatória confirmada na referência do catálogo.":value.documentedClass?"A classe documentada acima não confirma sua aplicabilidade a este cadastro.":"Não há classificação aplicável confirmada; o tipo pessoal informado permanece separado."}</p>
+          {Boolean(value.reviewReasons?.length) && <details className="rounded-xl border border-amber-400/20 p-3 text-xs"><summary className="min-h-11 cursor-pointer font-semibold text-amber-200">O que precisa de conferência</summary><ul className="space-y-1 text-ink-secondary">{value.reviewReasons?.map(reason=><li key={reason}>{({"identity-divergence":"Identidade do produto divergente","source-review":"Fonte requer revisão","substance-scope":"Evidência referente à substância, não ao produto exato","applicability-review":"Aplicabilidade da regra ao cadastro","strength-review":"Concentração a conferir","presentation-review":"Apresentação farmacêutica a conferir"} as Record<string,string>)[reason] || reason}</li>)}</ul></details>}
           <p className="text-xs text-ink-muted">Renovação registrada: {toBrazilianDate(value.renewalDate)}</p>
           {value.conflicts.filter(c=>!keptConflictKeys.includes(`${c.declared}:${c.reference}`)).map((c,i)=><div key={i} className="rounded-xl border border-amber-400/30 bg-amber-400/[.065] p-3">
             <p className="flex items-center gap-1 text-xs font-bold text-amber-200"><FilePenLine size={15}/>Sugestão de revisão</p>
