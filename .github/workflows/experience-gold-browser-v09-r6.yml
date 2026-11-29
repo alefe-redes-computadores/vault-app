@@ -1,0 +1,49 @@
+name: GOLD V09 R6 real Chromium synthetic — LAB ONLY
+on:
+  push:
+    branches: ['vault-lab/experience-gold-browser-v09-r6']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_TELEMETRY_DISABLED: '1'
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      CANDIDATE_SHA: f0f3de8fc803115d60a76aba80f6a9320c3ac982
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          cp scripts/qa-experience-gold-v09-r6.py "$RUNNER_TEMP/qa-experience-gold.py"
+          git checkout --detach f0f3de8fc803115d60a76aba80f6a9320c3ac982
+          test "$(git rev-parse HEAD^{tree})" = "b6c7b35190ac14456d39f58a9de845ed2fe91a45"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: node scripts/verify-static-release-stability.cjs web
+      - run: |
+          python -m venv "$RUNNER_TEMP/qa-venv"
+          "$RUNNER_TEMP/qa-venv/bin/pip" install playwright==1.57.0
+          "$RUNNER_TEMP/qa-venv/bin/python" -m playwright install --with-deps chromium
+      - name: Real browser with isolated synthetic account and loopback
+        run: |
+          export QA_EVIDENCE="$RUNNER_TEMP/gold-evidence"
+          export PYTHONPATH="$GITHUB_WORKSPACE/scripts/h01-recovery"
+          "$RUNNER_TEMP/qa-venv/bin/python" "$RUNNER_TEMP/qa-experience-gold.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experience-gold-v09-r6-browser
+          path: ${{ runner.temp }}/gold-evidence
+          if-no-files-found: warn
