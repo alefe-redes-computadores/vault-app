@@ -13,10 +13,11 @@ const stage: Record<string, string> = {
 
 /** M140: contexto e ações explícitas. Nenhum botão cria retirada, documento ou autorização. */
 export function SupplyOperationalCommandM140({
-  snapshot, onReviewWithdrawal, onOpenDocuments, onOpenCycle,
+  snapshot, onReviewWithdrawal, onOpenDocuments, onOpenCycle, onOpenWithdrawal,
 }: {
   snapshot: SupplyOperationalSnapshotM140;
   onReviewWithdrawal: (id: string) => void;
+  onOpenWithdrawal?: (id:string)=>void;
   onOpenDocuments: () => void;
   onOpenCycle: () => void;
 }) {
@@ -41,7 +42,7 @@ export function SupplyOperationalCommandM140({
         <p className="mt-1 text-[11px] leading-snug text-ink-muted">{cycle?.inicio && cycle?.fim ? `${fmt(cycle.inicio)} a ${fmt(cycle.fim)} · período cadastrado` : "Período não confirmado no cadastro"}</p>
       </div>
     </div>
-    {snapshot.nextScheduled && <p className="flex items-center gap-2 text-[11px] leading-snug text-ink-muted"><CalendarCheck2 size={14} className="shrink-0"/>Próxima retirada agendada e vinculada: <strong className="text-ink-primary">{fmt(snapshot.nextScheduled.data)}</strong> · não é realização</p>}
+    {snapshot.nextScheduled && <div className="min-w-0 rounded-xl border border-sky-300/20 bg-sky-300/[.035] p-2.5"><p className="flex items-start gap-2 text-[11px] leading-snug text-ink-muted"><CalendarCheck2 size={14} className="shrink-0"/> <span>Próxima retirada agendada e vinculada: <strong className="text-ink-primary">{fmt(snapshot.nextScheduled.data)}</strong> · não é realização</span></p>{onOpenWithdrawal&&snapshot.nextScheduled.id&&<button type="button" onClick={()=>onOpenWithdrawal(snapshot.nextScheduled!.id!)} className="mt-2 flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-sky-300/25 px-3 text-left text-xs font-semibold text-sky-200">Abrir retirada agendada <ChevronRight size={15}/></button>}</div>}
     {unlinked.length > 0 && <div role="status" className="min-w-0 rounded-xl border border-amber-300/30 bg-amber-300/[.065] p-2.5">
       <div className="flex items-center gap-2 text-xs font-bold text-amber-200"><Link2Off size={16} aria-hidden="true"/>{unlinked.length} retirada(s) SUS já cadastrada(s), sem vínculo com processo/ciclo</div>
       <p className="mt-1 text-xs font-semibold text-ink-primary">Registro existente: {unlinked[0].status === "realizada" ? "retirada realizada" : "retirada agendada"} em {fmt(unlinked[0].data)} · vínculo pendente de conferência.</p>
@@ -52,7 +53,7 @@ export function SupplyOperationalCommandM140({
     {snapshot.processStatus === "ativo" && snapshot.origin !== "comprado" && <div className="min-w-0 rounded-xl border border-surface-border/50 bg-surface/50 p-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-bold text-ink-primary"><ClipboardCheck size={16} className="text-emerald-300" aria-hidden="true"/>Próxima providência</div>
       {snapshot.pendingCycle ? <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">Já existe ciclo em {snapshot.pendingCycle.status === "preparando" ? "preparação" : "análise"}. Continue esse ciclo; não crie outro.</p> : <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">Você pode preparar outro ciclo quando for necessário. A decisão não é inferida pela data de uma retirada.</p>}
-      <button type="button" onClick={onOpenCycle} className="mt-2 flex min-h-11 w-full min-w-0 max-w-full items-center justify-between gap-2 break-words rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-left text-xs font-bold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">{snapshot.pendingCycle ? "Revisar planejamento de ciclos" : "Preparar outro ciclo / renovação"}<ChevronRight size={16}/></button>
+      <button type="button" onClick={onOpenCycle} className="mt-2 flex min-h-11 w-full min-w-0 max-w-full items-center justify-between gap-2 break-words rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-left text-xs font-bold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">{snapshot.pendingCycle ? "Continuar ciclo existente" : "Preparar outro ciclo / renovação"}<ChevronRight size={16}/></button>
       <p className="mt-1 text-[10px] leading-snug text-ink-muted">Abrir o planejamento não agenda retirada, concede autorização nem altera tratamento.</p>
     </div>}
     <div className="min-w-0 rounded-xl border border-violet-300/20 bg-violet-300/[.035] p-2.5">

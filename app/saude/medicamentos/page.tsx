@@ -504,7 +504,7 @@ export default function MedicamentosListPage() {
   useEffect(()=>{
     if(!viewKey360)return;
     let y=window.scrollY;
-    const track=()=>{y=window.scrollY;};
+    const track=()=>{if(window.location.pathname.replace(/\/$/,"")==="/saude/medicamentos")y=window.scrollY;};
     window.addEventListener("scroll",track,{passive:true});
     return()=>{window.removeEventListener("scroll",track);const v=latestView360.current;if(v?.key===viewKey360)medicationListSession360={...v,scrollY:y,groups:{...groupViews360.current},capturedAt:Date.now()};};
   },[viewKey360]);

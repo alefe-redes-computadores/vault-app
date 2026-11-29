@@ -1163,7 +1163,9 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
   );
   // V329 DOCUMENT WORKSPACE: only explicit missing SUS requirements are shown.
   // Unknown, optional receipts and private purchases must never be fabricated as debts.
+  const scopedSupplyMedicationIds=new Set(medicamentos.filter(m=>m.user_id===user?.id&&m.person_id===personId&&(!medId||m.id===medId)).map(m=>m.id));
   const missingDocumentItems = healthIntelligence.careCommand?.documents.items
+    .filter(item=>scopedSupplyMedicationIds.has(item.medicationId))
     .flatMap(item => item.requirements
       .filter(requirement => requirement.status === "missing")
       .map(requirement => ({ ...item, requirement }))) ?? [];
@@ -1258,7 +1260,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
         <div className="min-w-0 pb-2"><AccessCommandOverview command={healthIntelligence.careCommand} onNavigate={navigateSupplyAction}/></div>
       </details>
       </div>
-      <ClinicalSectionNav label="Áreas do fornecimento" density="compact" items={[{id:"fornecimento-agora",label:"Agora",icon:<PackageCheck size={14}/>,badge:processView.cyclesInProgress},{id:"processos",label:"Processos",icon:<FolderHeart size={14}/>,badge:processView.activeProcesses.length},{id:"documentos-pendentes",label:"Pendências",icon:<FileText size={14}/>,badge:missingDocumentItems.length},{id:"processo-atual",label:"Processo atual",icon:<CheckCircle2 size={14}/>},{id:"ciclo-atual",label:"Ciclo",icon:<FileText size={14}/>,badge:cycles.length}]}/>
+      <ClinicalSectionNav label="Áreas do fornecimento" density="compact" items={[{id:"fornecimento-agora",label:"Agora",icon:<PackageCheck size={14}/>,badge:processView.cyclesInProgress},{id:"processos",label:"Processos",icon:<FolderHeart size={14}/>,badge:processView.activeProcesses.length},{id:"documentos-pendentes",label:"Pendências",icon:<FileText size={14}/>,badge:missingDocumentItems.length},...(process&&!creating?[{id:"processo-atual",label:"Processo atual",icon:<CheckCircle2 size={14}/>}]:[]),...(cycle&&!creating?[{id:"ciclo-atual",label:"Ciclo",icon:<FileText size={14}/>,badge:cycles.length}]:[])]}/>
       <section id="processos" className="w-full min-w-0 scroll-mt-28 space-y-2" aria-label="Selecionar fornecimento">
         {!contextLoading && processView.activeProcesses.length > 0 && !creating && <>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1"><h2 className="text-sm font-bold text-ink-primary">Processos ativos · {processView.activeProcesses.length}</h2><span className="text-[11px] text-ink-muted">Selecione para acompanhar</span></div>
@@ -1283,7 +1285,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-300/10 text-amber-300"><FileText size={17}/></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-bold text-ink-primary">Documentos que exigem conferência</h2>
-            <p className="mt-1 text-xs leading-relaxed text-ink-muted">{missingDocumentItems.length ? `${missingDocumentItems.length} vínculo(s) documental(is) explicitamente ausente(s). Toque para localizar o processo e verificar o documento.` : "Nenhuma exigência documental explicitamente ausente nos processos conhecidos."}</p>
+            <p className="mt-1 text-xs leading-relaxed text-ink-muted">{contextLoading?"Conferindo os vínculos da pessoa selecionada…":missingDocumentItems.length ? `${missingDocumentItems.length} vínculo(s) documental(is) explicitamente ausente(s). Toque para localizar o processo e verificar o documento.` : "Nenhuma exigência documental explicitamente ausente nos processos conhecidos."}</p>
           </div>
           <span className="rounded-full border border-amber-300/15 px-2 py-1 text-[10px] font-bold text-amber-200">{missingDocumentItems.length}</span>
         </div>
@@ -1398,7 +1400,8 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                     </div>
                     <h2 className="text-lg font-bold text-ink-primary">{process.titulo}</h2>
                     {snapshotM140 && <SupplyOperationalCommandM140 snapshot={snapshotM140}
-                      onReviewWithdrawal={id => { if (cycle?.id) { setSeed(null); setWithdrawalId(id); setCycleId(cycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } else router.push(`/saude/retiradas/detalhes?id=${encodeURIComponent(id)}`); }}
+                      onOpenWithdrawal={id=>router.push(`/saude/retiradas/detalhes?id=${encodeURIComponent(id)}&return_to=${encodeURIComponent(`/saude/fornecimento?id=${process.id}#processo-atual`)}`)}
+                      onReviewWithdrawal={id => { if (cycle?.id && !snapshotM140.hasAmbiguousMedicationProcess) { setSeed(null); setWithdrawalId(id); setCycleId(cycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } else router.push(`/saude/retiradas/detalhes?id=${encodeURIComponent(id)}`); }}
                       onOpenDocuments={() => { if (cycle?.id) { document.getElementById(`tab-${cycle.id}-documents`)?.click(); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } }}
                       onOpenCycle={() => { if (snapshotM140.pendingCycle?.id) { setCycleId(snapshotM140.pendingCycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); return; } const el=document.getElementById("supply-next-cycle-m136") as HTMLDetailsElement|null; if (el) { el.open=true; el.scrollIntoView({behavior:"smooth",block:"center"}); } }} />}
                     <details className="rounded-xl border border-surface-border/50 bg-surface/40 px-3 py-1"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Ver etapas e jornada completa</summary>
@@ -1457,7 +1460,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                       <p className="mt-1 text-sm font-bold text-ink-primary">{purchases.total.toLocaleString("pt-BR", {style:"currency",currency:"BRL"})} <span className="text-xs font-normal text-ink-muted">em {purchases.count} registro(s) com valor</span></p>
                       <p className="mt-1 text-xs text-ink-muted">Compare somente apresentações equivalentes. Preço total não é preço unitário.</p>
                       <p className="mt-2 text-xs text-ink-muted">Confirme se embalagens e unidades são equivalentes. Os registros atuais não guardam unidade e apresentação suficientes para um ranking confiável.</p>
-                      {purchaseHistory(renovacoes, personId, process.user_id, ids).slice(0, 5).map(r => <Link key={r.id} href={`/saude/renovacao/detalhes?id=${encodeURIComponent(r.id || "")}`} className="mt-2 block rounded-xl bg-surface-raised p-3 text-xs text-ink-primary">
+                      {purchaseHistory(renovacoes, personId, process.user_id, ids).map(r => <Link key={r.id} href={`/saude/renovacao/detalhes?id=${encodeURIComponent(r.id || "")}`} className="mt-2 block rounded-xl bg-surface-raised p-3 text-xs text-ink-primary">
                         <span className="block font-semibold">{r.medicamento_nome || linkedMeds.find(m => m.id === r.medicamento_id)?.nome || "Medicamento"} · {r.medicamento_dosagem || "Dosagem não registrada"}</span>
                         <span className="mt-1 block text-ink-muted">{fmt(r.data_aquisicao || r.data)} · {r.preco!.toLocaleString("pt-BR", {style:"currency",currency:"BRL"})} no total · {r.quantidade || "Quantidade não informada"}</span>
                         <span className="mt-1 block text-amber-200">{relationalIndex.pharmacyById.get(r.farmacia_id || "")?.nome || "Farmácia não informada"} · Ver aquisição ›</span>

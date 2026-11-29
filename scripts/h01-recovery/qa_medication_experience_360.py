@@ -100,6 +100,21 @@ def run(p,rows,width,auth,out):
         p.keyboard.press('Escape');expect(dialog).to_have_count(0)
         x.require(c.locator('[data-vault-med360-entry=name]').evaluate('e=>document.activeElement===e'),'focus not restored')
         results.append({'mode':mode,'contrast':contrast,'periods':True,'closed':True,'all_presentations':9})
+    # Route round trip: exercise the actual drawer and back control, not a synthetic remount.
+    choose(p,"Períodos finalizados")
+    p.get_by_role("button",name="Grupos",exact=True).click()
+    c=card(p,rows["period_elapsed"]);expect(c).to_be_visible()
+    c.locator("[data-vault-med360-entry=name]").click()
+    dialog=p.locator("[data-vault-med360-sheet]");expect(dialog).to_be_visible()
+    dialog.get_by_role("button",name="Abrir detalhes completos",exact=True).click()
+    x.q.path_is(p,"/saude/medicamentos/detalhes")
+    expect(p.get_by_text("Período finalizado",exact=True).first).to_be_visible(timeout=45000)
+    p.get_by_role("button",name="Voltar",exact=True).first.click()
+    x.q.path_is(p,"/saude/medicamentos")
+    expect(p.get_by_role("button",name="Grupos",exact=True)).to_have_attribute("aria-pressed","true")
+    expect(card(p,rows["period_elapsed"])).to_be_visible(timeout=45000)
+    expect(card(p,rows["normal"])).to_have_count(0)
+    results.append({"route_round_trip":True,"group_mode_restored":True,"filter_restored":True})
     return results
 
 def main():
