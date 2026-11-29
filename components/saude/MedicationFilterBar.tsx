@@ -13,7 +13,7 @@ export type MedicationFilterValue =
   | "encerrados";
 
 const PRIMARY: ReadonlyArray<readonly [MedicationFilterValue, string]> = [
-  ["todos", "Todos"],
+  ["todos", "Ativos"],
   ["atencao", "Atenção"],
   ["sos", "SOS"],
 ];
@@ -21,7 +21,7 @@ const ADDITIONAL: ReadonlyArray<readonly [MedicationFilterValue, string]> = [
   ["continuos", "Contínuos"],
   ["temporarios", "Por período"],
   ["controlados", "Controlados"],
-  ["encerrados", "Encerrados"],
+  ["encerrados", "Histórico"],
 ];
 
 /**

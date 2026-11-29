@@ -27,7 +27,7 @@ const medFilter = read('components/saude/MedicationFilterBar.tsx');
 assert(med.includes('<MedicationFilterBar value={medicationFilter} onChange={selectMedicationFilter}/>')
   && medFilter.includes('PRIMARY.map') && medFilter.includes('ADDITIONAL.map')
   && medFilter.includes('aria-label="Filtros de medicamentos"')
-  && ['Todos','Atenção','Contínuos','Por período','SOS','Controlados','Encerrados'].every(label=>medFilter.includes('"'+label+'"')),
+  && ['Ativos','Atenção','Contínuos','Por período','SOS','Controlados','Histórico'].every(label=>medFilter.includes('"'+label+'"')),
   'seven medication filters retained in extracted component');
 assert(medFilter.includes('aria-pressed={value === key}')
   && medFilter.includes('aria-expanded={expanded}')

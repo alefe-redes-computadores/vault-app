@@ -19,7 +19,7 @@ assert(medications.includes('<MedicationFilterBar value={medicationFilter} onCha
   && medFilter.includes('onClick={() => choose(key)}')
   && medFilter.includes('event.key === "Escape"')
   && medFilter.includes('ADDITIONAL.map')
-  && ["Todos", "Atenção", "Contínuos", "Por período", "SOS", "Controlados", "Encerrados"].every(label => medFilter.includes('"'+label+'"')),
+  && ["Ativos", "Atenção", "Contínuos", "Por período", "SOS", "Controlados", "Histórico"].every(label => medFilter.includes('"'+label+'"')),
   "V197: sete filtros acessíveis no componente extraído, seleção e navegação preservadas");
 
 assert(treatments.includes("V197: o comando clínico é calculado em uma única passagem"));

@@ -7,8 +7,8 @@ export type MedicationListPresentation={
   clearLabel:string;
 };
 const categories:Record<string,string>={
-  todos:"Todos",atencao:"Atenção",continuos:"Contínuos",temporarios:"Por período",
-  sos:"SOS",controlados:"Controlados",encerrados:"Encerrados",
+  todos:"Ativos",atencao:"Atenção",continuos:"Contínuos",temporarios:"Por período",
+  sos:"SOS",controlados:"Controlados",encerrados:"Histórico",
 };
 export function medicationListPresentation(filter:string,query:string,count:number):MedicationListPresentation {
   const searching=Boolean(query.trim());
@@ -19,7 +19,10 @@ export function medicationListPresentation(filter:string,query:string,count:numb
     active:searching||selected,
     title:searching&&selected?`Busca · ${category}`:searching?"Busca de medicamentos":category,
     countLabel:`${safeCount} medicamento${safeCount===1?"":"s"} encontrado${safeCount===1?"":"s"}`,
-    emptyDescription:searching?"Nenhum medicamento corresponde à busca e aos filtros selecionados.":selected?"Não há medicamentos nesta categoria. Os demais continuam disponíveis em Todos.":"Nenhum medicamento cadastrado para esta pessoa.",
-    clearLabel:searching||selected?"Ver todos os medicamentos":"",
+    emptyDescription:searching?"Nenhum medicamento corresponde à busca e aos filtros selecionados.":selected?"Não há medicamentos nesta categoria. Consulte Ativos ou Histórico conforme o estado registrado.":"Nenhum medicamento ativo nesta visão. Consulte Histórico para registros descontinuados.",
+    clearLabel:searching||selected?"Voltar aos ativos":"",
   };
 }
+
+/** Only explicit persisted discontinuation selects History. Elapsed dates are not closure. */
+export function medicationHistoryView(medication:{status?:string|null}){return medication.status==="descontinuado";}

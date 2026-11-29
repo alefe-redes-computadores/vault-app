@@ -26,6 +26,7 @@ import {WithdrawalPreparationView} from "@/components/saude/WithdrawalPreparatio
 import {useSupplyOverview} from "@/hooks/useSupplyOverview";
 import {brainV5PriorityReason} from "@/lib/health-intelligence/brain-v5";
 import {activeHomeBrainPriority,continuityAlreadyPresented} from "@/lib/home/experience-brain-priority";
+import {brainContextTitle} from "@/lib/health-intelligence/brain-context-title";
 
 import {
   useEffect,
@@ -1344,7 +1345,7 @@ export default function HomePage() {
             <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-primary"><AlertCircle size={17} className="text-coral" aria-hidden="true"/>Brain · atenção prioritária</h2>
             {activePriorityBrain.map(alert=><button key={alert.key} type="button" onClick={()=>{trigger("vibrate");router.push(`/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`);}} className="flex min-h-12 w-full items-start gap-2.5 rounded-2xl border border-coral/30 bg-surface p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-coral">
               <AlertCircle size={17} className={alert.snapshot.gravidade_seguranca==='critica'?"mt-1 shrink-0 text-red-300":"mt-1 shrink-0 text-coral"} aria-hidden="true"/>
-              <span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold text-coral">{alert.snapshot.gravidade_seguranca==='critica'?"Crítico":"Importante"} · ativo</span><strong className="block break-words text-xs text-ink-primary">{alert.snapshot.titulo}</strong><span className="mt-1 block break-words text-[11px] leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span></span>
+              <span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold text-coral">{alert.snapshot.gravidade_seguranca==='critica'?"Crítico":"Importante"} · ativo</span><strong className="block break-words text-xs text-ink-primary">{brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)}</strong><span className="mt-1 block break-words text-[11px] leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span><span className="mt-1 block text-[10px] text-ink-muted">Confiança {alert.snapshot.confianca}{alert.snapshot.periodo_dias ? ` · janela de ${alert.snapshot.periodo_dias} dia(s)` : ""} · triagem, não diagnóstico</span><span className="mt-1 block text-[10px] font-semibold text-ice">Ver evidências e dossiê</span></span>
               <ChevronRight size={15} className="mt-1 shrink-0 text-ink-muted" aria-hidden="true"/>
             </button>)}
           </section>}

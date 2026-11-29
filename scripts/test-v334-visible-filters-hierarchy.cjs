@@ -39,7 +39,7 @@ assert(medBar.includes('aria-pressed={value === key}')
   && medBar.includes('event.key === "Escape"')
   && med.includes('setMedicationFilter(next)') && med.includes('localStorage.setItem("@vault:meds_filter_v97", next)'),
   'filtro selecionado usa handler canônico, persiste e fecha via Escape');
-for(const item of ['Por período','Controlados','Encerrados','Atenção','SOS'])assert(medBar.includes(item),'categoria preservada '+item);
+for(const item of ['Por período','Controlados','Histórico','Atenção','SOS'])assert(medBar.includes(item),'categoria preservada '+item);
 assert(docs.includes('aria-label="Filtrar documentos"')&&docs.includes('<span>Filtros</span>'),'documentos mostra filtro textual');
 assert(docs.includes('setShowFilters(')&&docs.includes('hasActiveFilters'),'documentos mantém filtros originais');
 assert(brain.includes('<span className="inline">Filtros</span>')&&brain.includes('Filtrar por momento da decisão'),'central mostra os filtros sem rolagem oculta');
