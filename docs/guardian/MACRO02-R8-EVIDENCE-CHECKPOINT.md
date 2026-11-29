@@ -1,0 +1,16 @@
+# Macro02 R8 — Guardian checkpoint (2026-11-28 BRT)
+
+CANDIDATE ONLY — no merge, deployment, production migration, freeze or activation.
+Clean product commit: 21513940b22b082c85ccc717e611cffb5474eb37
+Clean tree: ec97f163500d10de75a3d34840d4169bc84ed902
+Production base: c515dfc18a40a28770181b658d0579bfe308bc92
+Lab PR #13 / vault-lab/macro02-real-evidence-closure-20261128. Never merge the lab envelope.
+36 product paths; no lab workflow or deploy suppression in the clean tree.
+
+Physical evidence categories (no raw personal identifiers): 4 valid same-version missing catalog envelopes, 2 unavailable historical document targets, 1 terminal dose fact with no ACK/stock evidence and zero queue. Preserve exact original local references/false marker/unknown stock, retain 11 local labels and 7 detached renewals. No manufactured record, stock movement, ACK, replay, or deletion. Repair requires authenticated owner consent, exact preimages, version, scope, dependency checks, entire postimage parity, immutable history readback and unchanged local capture; all-or-none. R8 SQL candidate adds a separate historical archive and narrow catalog CAS; not installed in production. Prior migrations unchanged.
+
+Actual synthetic PG17+Chromium R8 PASS: run 46217372509, job 141204416583, artifact 15292108383 SHA256 ef6c4039190b51ad6f3911fa7cfce4d3b76483e4e7dcae14fed3fb00b1c2cfb0. 7 SQL negatives, exact no-ACK postimage, real AES-GCM copy, restart/restore, lost-response retry, lab activation, 2 independent browser profiles. Earlier run 46216694799 also PASS. Laboratory HTTP bridge uses simulated auth, not real production authentication. First full V63 had 10 failures after cross-layer catalog import; candidate injects same certified fit validator from sync host and uses real helpers in historical ingress test. Full V63 and other gates re-running: 46217372509. Earlier integrated browser (46216785477) reached Premium, device verification and physical-count gate, then timed out looking for today's synthetic 00:00 dose. UTC date 29 vs BRT date 28; lab seed now explicitly predates civil day. Initial patch failed due escaped newline, fixed 513eadc5d0598bb9162a347362b0104039ef87e9; integrated rerun 46217544365 pinned clean tree. No clinical rule or assertion removed. Do not claim integrated PASS before terminal logs.
+
+Production read-only inspection showed R8 absent, active accounts 0, recovery claims 0; no production changes. Pending independent Guardian review of exact clean candidate and all relevant successful gates. Then controlled authorized migration/merge/deployment/signed APK with no owner QA, consented preparation through canonical flow, authenticated readback READY, exact verified encrypted backup, claim and genuine held recovery receipt; activate only under approved gates, reverify active device. No further manual diagnostic collection if canonical evidence suffices.
+
+Owner addendum: only after real verified recovery, READY, private backup and secure activation, retire temporary diagnostic panel from routine interface. Keep protected explicitly invoked technical contingency collector; never auto-execute. This is not yet authorized by real readiness. Existing panel remains unchanged until then.
