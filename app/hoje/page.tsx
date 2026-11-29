@@ -1452,7 +1452,7 @@ function PremiumHojePage() {
         {/* =========================================================
             CONTEÚDO
         ========================================================= */}
-        <section aria-label="Áreas de Hoje" data-today-areas className="mx-auto max-w-3xl space-y-2.5 px-4 pt-2.5">
+        <section aria-label="Áreas de Hoje" data-today-areas className="mx-auto max-w-3xl space-y-1.5 px-4 pt-2">
           <TodayArea id="hoje-doses" area="doses" defaultOpen={focusDoseQueue || retroReviewMode} preview={isFuturo ? "Planejamento do dia selecionado" : isHoje && totalPendentes > totalProximas ? `${totalPendentes - totalProximas} ${totalPendentes - totalProximas === 1 ? "dose pendente" : "doses pendentes"}` : "Rotina e histórico do dia"}>
           {/* M40 — O conteúdo clínico vem antes dos atalhos e painéis complementares. */}
           <span
