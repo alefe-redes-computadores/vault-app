@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const {build}=require(path.join(process.env.P0_TOOLS,'node_modules/esbuild')),{chromium}=require(path.join(process.env.P0_TOOLS,'node_modules/playwright'));
-const {fixture,id}=require('../test-vault-macro02-real-evidence.cjs');
+const {fixture,id}=require('./test-vault-macro02-real-evidence.cjs');
 const f=fixture(),source={id:'synthetic-source',authority:'anvisa',label:'Synthetic official',url:'https://www.gov.br/anvisa/pt-br',version:'fixture-v1',verifiedAt:'2026-11-20'};
 function med(i,kind){const m=structuredClone(f.local.rows.medicamentos[i]);m.tipo_receita='comum';const r=m.catalog_snapshot.reference;r.sources=[source];r.regulatoryIdentity={referenceType:'product',productId:id(980000+i)};r.activeIngredients=['Synthetic Compound'];r.regulatoryRules=[{vaultPrescriptionType:'amarela',prescriptionModelCode:'notificacao_a',prescriptionModel:'A',sources:[source]}];if(kind==='unknown')r.presentations=[];if(kind==='conflict')r.presentations=[{label:'2 mg comprimido',pharmaceuticalForm:'comprimido'}];if(kind==='foreign')r.canonicalName='Unrelated';return m;}
 const rows=[med(0,'exact'),med(1,'unknown'),med(2,'conflict'),med(3,'foreign')];
