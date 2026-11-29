@@ -229,14 +229,13 @@ export async function validarIntegridadeReferencial(): Promise<void> {
 
   // ---------------------- RENOVAÇÕES ----------------------
   for (const ren of renovacoes) {
+    // Histórico não é cadastro descartável. Uma captura local incompleta
+    // jamais autoriza apagar o ID original ou enfileirar a falsa correção.
+    if ((ren.medicamento_id && !medicamentoIds.has(ren.medicamento_id)) || (ren.document_id && !documentIds.has(ren.document_id))) continue;
     let changed = false;
 
     if (ren.person_id && !personIds.has(ren.person_id)) {
       ren.person_id = undefined;
-      changed = true;
-    }
-    if (ren.medicamento_id && !medicamentoIds.has(ren.medicamento_id)) {
-      ren.medicamento_id = '';
       changed = true;
     }
     if (ren.medico_id && !medicoIds.has(ren.medico_id)) {
@@ -253,10 +252,6 @@ export async function validarIntegridadeReferencial(): Promise<void> {
     }
     if (ren.local_id && !localIds.has(ren.local_id)) {
       ren.local_id = undefined;
-      changed = true;
-    }
-    if (ren.document_id && !documentIds.has(ren.document_id)) {
-      ren.document_id = undefined;
       changed = true;
     }
 

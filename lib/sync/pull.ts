@@ -13,6 +13,7 @@ import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import type {MetadataTable} from "@/lib/dose-premium/cutover-metadata-intent";
 import {readMacro02DoseReceipts} from "@/lib/sync/macro02-dose-receipts";
 import { checkDoseIngress, acceptDosePage, verifyRemoteDoseReceipt } from "@/lib/dose-premium/ingress-guard";
+import { equalVersionCatalogAdoption } from "@/lib/medication-catalog/legacy-recovery";
 import { preserveMedicationTreatmentLinks } from "@/lib/sync/medication-pull-links";
 import {mergeTreatmentRemoteR03} from "@/lib/sync/treatment-visual-transport-r03";
 import { preserveA0Cirurgia, preserveA0Tratamento, preserveA0Hospital } from "@/lib/sync/a0-preserve-local-parity";
@@ -419,6 +420,10 @@ async function performPullAllData(userId: string): Promise<void> {
                 Number.isFinite(remoteUpdatedAt) &&
                 localUpdatedAt === remoteUpdatedAt
               ) {
+                if(remoteTable==='medicamentos'){
+                  const recovered=equalVersionCatalogAdoption(localRecord,remoteItem);
+                  if(recovered){pendingWrites.push({...localRecord,catalog_snapshot:recovered} as unknown as T);imported++;continue;}
+                }
                 ignoredUnchanged += 1;
                 continue;
               }

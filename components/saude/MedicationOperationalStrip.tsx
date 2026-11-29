@@ -40,7 +40,7 @@ export function MedicationOperationalStrip({today,stockLabel,stockDetail,stockTo
         {compact ? <><StatusIcon size={12} aria-hidden="true" className="shrink-0"/><span>{compactDose}</span></> : <><span data-vault-h01-fact-label title={doseHeading}><span data-vault-h01-heading-full>{doseHeading}</span><span data-vault-h01-heading-short aria-hidden="true">{narrowDoseHeading}</span></span><span data-vault-h01-fact-value>{clock ? clock[2] : shortDose}</span></>}
       </span>
       <span data-vault-h01-stock="true" data-vault-h01-ordinary={/^\d+\s+\S+$/u.test(shortStock) ? "true" : undefined} className={`min-w-0 font-semibold ${tone}`} title={stockLabel}>
-        {compact ? <><Package size={12} aria-hidden="true" className="shrink-0"/><span>{shortStock}</span></> : <><span data-vault-h01-fact-label>Estoque</span><span data-vault-h01-fact-value title={stockLabel}>{shortStock}</span>{(showStockDetail && stockTone !== "unknown" || /^≈\s*\d/.test(stockDetail.trim())) && <span data-vault-h01-stock-note role="note" className="text-ink-muted text-[10px] leading-snug">{stockDetail}</span>}</>}
+        {compact ? <><Package size={12} aria-hidden="true" className="shrink-0"/><span>{shortStock}</span></> : <><span data-vault-h01-fact-label>Estoque</span><span data-vault-h01-stock-values><span data-vault-h01-fact-value title={stockLabel}>{shortStock}</span>{(showStockDetail && stockTone !== "unknown" || /^≈\s*\d/.test(stockDetail.trim())) && <span data-vault-h01-stock-note role="note" className="text-ink-muted text-[10px] leading-snug">{stockDetail}</span>}</span></>}
       </span>
     </div>;
   }
