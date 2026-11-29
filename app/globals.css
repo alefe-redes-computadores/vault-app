@@ -1082,9 +1082,9 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   /* Reuse the shipped display face: narrower natural glyph metrics, not a
    * transformed/shrunken font. The physical max-height overrides the old
    * historical max-height:none rule as well as the logical dimension. */
-  font-family: var(--font-display), sans-serif; font-size: inherit; letter-spacing: .02em; line-height: 1.1;
+  font-family: var(--font-display), sans-serif; font-size: inherit; letter-spacing: normal; line-height: 1.1;
   white-space: normal; overflow-wrap: anywhere;
-  inline-size: max-content; max-inline-size: calc(100cqh - 12px); max-height: calc(100cqh - 12px); min-inline-size: 0;
+  inline-size: var(--h01-rail-fit, max-content); max-inline-size: calc(100cqh - 12px); max-height: calc(100cqh - 12px); min-inline-size: 0;
 }
 .vault-h01-medications-route article[data-vault-medication-flow="true"]:has([data-vault-executive-density="compact"]) [data-vault-h01-rail-info] {
   width: 10px; height: 10px;

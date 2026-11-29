@@ -170,6 +170,12 @@ def check(g,kind,mode):
             ok(bool(g['railGlyphs']) and all(x['x']>=a['x']-1 and x['right']<=a['right']+1 and x['y']>=a['y']-1 and x['bottom']<=c['y']+1 and float(x['font'].rstrip('px'))>=(9 if mode=='compact' else 10) for x in g['railGlyphs']),'rail glyph clipping/size')
             ok(' '.join(b['text'].split()).casefold()==(g['railName'] or '').removeprefix('Ver classificação da receita: ').casefold(),'full visible regulatory label differs from accessible name')
             ok(r['bottom']<=c['y']+1,'rail label overlaps info')
+            if g['railGlyphs']:
+                gl=min(t['x'] for t in g['railGlyphs']);gr=max(t['right'] for t in g['railGlyphs'])
+                gt=min(t['y'] for t in g['railGlyphs']);gb=max(t['bottom'] for t in g['railGlyphs'])
+                ok(abs((gl+gr)/2-(a['x']+a['right'])/2)<=1.5,'rail actual glyph transverse center')
+                ok(abs((gt+c['bottom'])/2-(a['y']+a['bottom'])/2)<=2,'rail actual glyph/info composition center')
+                ok(1<=c['y']-gb<=5,'rail actual glyph/info spacing')
             # Owner physical mandate supersedes centering label alone: center the
             # full label+info composition, while preserving the original 2px limit.
             ok(abs((r['y']+c['bottom'])/2-(a['y']+a['h']/2))<=2,'rail text/info composition not centered')
@@ -235,7 +241,7 @@ def main():
               p.get_by_role('button',name='Lista',exact=True).click();x.check_modal(p,auth);x.require(auth in x.ENROLL_READS[n:],'authority RPC not observed')
               for scale in ([1] if args.probe else (1,1.25)):
                 for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
-                  x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale)
+                  x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale);p.wait_for_timeout(180)
                   cell=f'{key}-{scale}-{mode}';report['cases'][cell]={}
                   for kind in rows:
                     try:
@@ -252,7 +258,7 @@ def main():
                     # Ordinary standard-size rails must be single-line. Only the
                     # exceptional long label and enlarged text may require wrapping.
                     if scale==1:
-                        for kind in ('normal','ignored','taken','period','declared','b2','b1','drops_period','drops_sos','capsules_positive'):
+                        for kind in rows:
                             g=report['cases'][cell].get(kind)
                             if g and len(g['railGlyphs'])!=1:
                                 report['failures'].setdefault(cell+'-'+kind,[]).append('ordinary standard-scale rail not single-line')

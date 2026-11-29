@@ -239,6 +239,60 @@ function regulatoryListLabelMED04(
   return regulatoryCopyUX360(profile, needsReview, summary).listRail;
 }
 
+// H01 physical polish: keep the real glyph group adjacent to its information
+// icon when the compact rail must wrap. No state, no text/authority mutation,
+// no card sizing; only trim unused space in the already size-contained rail.
+function MedicationRegulatoryRailLabelH01({ label, compact }: { label: string; compact: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    const rail = node?.parentElement;
+    if (!node || !rail || !compact) return;
+    let frame = 0;
+    let lastKey = "";
+    const glyphLines = () => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects()).filter(r => r.width > 0 && r.height > 0);
+    };
+    const fit = () => {
+      frame = 0;
+      const style = getComputedStyle(node);
+      const key = [rail.clientWidth, rail.clientHeight, style.fontSize, style.lineHeight, style.fontFamily, style.letterSpacing].join("|");
+      if (key === lastKey) return;
+      lastKey = key;
+      node.style.removeProperty("--h01-rail-fit");
+      const lines = glyphLines();
+      if (lines.length < 2) return;
+      const extent = Math.ceil(Math.max(...lines.map(r => r.height)) + 0.25);
+      node.style.setProperty("--h01-rail-fit", `${extent}px`);
+      // Never introduce an additional line or leave a clipped glyph to save air.
+      const fitted = glyphLines();
+      const bounds = rail.getBoundingClientRect();
+      const info = rail.querySelector("[data-vault-h01-rail-info]")?.getBoundingClientRect();
+      if (fitted.length !== lines.length || fitted.some(r => r.left < bounds.left - 1 || r.right > bounds.right + 1 || r.top < bounds.top - 1 || r.bottom > (info?.top ?? bounds.bottom) + 1)) {
+        node.style.removeProperty("--h01-rail-fit");
+      }
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(fit); };
+    const fontsChanged = () => { lastKey = ""; schedule(); };
+    fit();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    observer?.observe(rail);
+    observer?.observe(node);
+    if (!observer) window.addEventListener("resize", schedule);
+    document.fonts?.addEventListener("loadingdone", fontsChanged);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", schedule);
+      document.fonts?.removeEventListener("loadingdone", fontsChanged);
+      if (frame) window.cancelAnimationFrame(frame);
+      node.style.removeProperty("--h01-rail-fit");
+    };
+  }, [label, compact]);
+  return <span ref={ref} data-vault-h01-rail-label aria-hidden="true" className="whitespace-nowrap font-sans uppercase text-void [writing-mode:vertical-rl] rotate-180">{label}</span>;
+}
+
 export default function MedicamentosListPage() {
   const resolveTreatmentColor = useTreatmentIdentityColorResolverR03();
   const healthIntelligence = useSharedHealthIntelligence();
@@ -1499,7 +1553,7 @@ export default function MedicamentosListPage() {
               }}
               className="relative z-20 flex h-full w-full cursor-pointer items-center justify-center overflow-hidden py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
             >
-              <span data-vault-h01-rail-label aria-hidden="true" className="whitespace-nowrap font-sans uppercase text-void [writing-mode:vertical-rl] rotate-180">{prescriptionIdentityP6}</span>
+              <MedicationRegulatoryRailLabelH01 label={prescriptionIdentityP6} compact={compactCards}/>
               <Info data-vault-h01-rail-info size={12} aria-hidden="true" className="text-void"/>
               <span className="sr-only">Abrir classificação: {prescriptionIdentityP6}. {reconciliationP6.hasDocumentEvidence?"Receita existente vinculada, sem confirmar classificação regulatória.":""}</span>
             </button>
