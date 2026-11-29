@@ -1,3 +1,4 @@
+import {catalogExactPresentationSTB} from '@/lib/health/medication-reference-fit-stb';
 /** VAULT CI360 P6/P5 MACRO2 — evidências existentes, sem atualizar qualquer entidade.
  * Documento explícito não comprova classificação regulatória, validade nem ingestão.
  */
@@ -60,8 +61,8 @@ export function reconcileMedicationP6(input:{
  for(const r of rxEvents)records.push({kind:'prescription_event',id:`rx:${r.id}`,label:'Emissão registrada',note:'Evento de receita existente; não comprova aquisição ou validade atual.',date:validDay(r.data)});
  if(med.tipo_receita)records.push({kind:'declared',id:`declared:${med.id}`,label:'Tipo informado',note:prescriptionName[med.tipo_receita]});
  const ref=med.catalog_snapshot?.reference as Partial<MedicationReference>|undefined;
- const exact=med.catalog_snapshot?.match_kind==='exact' && ref?.regulatoryIdentity?.referenceType==='product';
- const official=regulatory?.verified===true&&regulatory.referenceIdentity!=='possible_divergence';
+ const exact=med.catalog_snapshot?.match_kind==='exact' && ref?.regulatoryIdentity?.referenceType==='product' && catalogExactPresentationSTB(med,ref as MedicationReference);
+ const official=regulatory?.verified===true&&regulatory.referenceIdentity!=='possible_divergence'&&regulatory.referenceIdentity!=='unvalidated'&&!regulatory.reviewReasons?.length;
  const catalogClass=regulatory?.referenceIdentity!=='possible_divergence'&&regulatory?.referenceIdentity!=='unvalidated'&&!regulatory?.reviewReasons?.includes('identity-divergence')&&!regulatory?.reviewReasons?.includes('strength-review') ? regulatory?.classEvidence : undefined;
  const technicalReview=Boolean(regulatory?.reviewReasons?.length);
  let regulatoryStatus:MedicationReconciliationP6['regulatoryStatus']= official?(exact&&!technicalReview?'official_exact':'official_partial'):med.tipo_receita?'declared_only':'not_confirmed';

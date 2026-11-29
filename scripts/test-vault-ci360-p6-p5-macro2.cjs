@@ -7,20 +7,21 @@ const vm=require('node:vm');
 const child=require('node:child_process');
 const ROOT=process.cwd();
 const ts=(()=>{try{return require(path.join(ROOT,'node_modules','typescript'))}catch{return require(path.join(child.execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim(),'typescript'))}})();
-function loadTS(p){
+const cache=new Map();
+function loadTS(p){if(cache.has(p))return cache.get(p);
  const source=fs.readFileSync(path.join(ROOT,p),'utf8');
  const transpiled=ts.transpileModule(source,{fileName:p,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020},reportDiagnostics:true});
  assert.equal(transpiled.diagnostics?.filter(d=>d.category===ts.DiagnosticCategory.Error).length||0,0,p+' sintaxe TypeScript');
- const sandbox={exports:{},module:{exports:{}},require,console,Date,Set,Map};sandbox.exports=sandbox.module.exports;
+ const sandbox={exports:{},module:{exports:{}},require:id=>id.startsWith('@/')?loadTS(id.slice(2)+'.ts'):id.startsWith('.')?loadTS(path.relative(ROOT,path.resolve(ROOT,path.dirname(p),id))+'.ts'):require(id),console,Date,Set,Map};sandbox.exports=sandbox.module.exports;
  vm.runInNewContext(transpiled.outputText,sandbox,{filename:p,timeout:3000});
- return sandbox.module.exports;
+ cache.set(p,sandbox.module.exports);return sandbox.module.exports;
 }
 const rec=loadTS('lib/health-intelligence/pharmalens-reconciliation-p6.ts');
 const dup=loadTS('lib/health-intelligence/pharmalens-therapy-overlap-p6.ts');
 const inter=loadTS('lib/health-intelligence/pharmalens-interaction-evidence-p6.ts');
 const temporal=loadTS('lib/health-intelligence/pharmalens-temporal-symptoms-p6.ts');
-const ref=(id,ingredient,verified=true)=>({schema:1,lookup_key:id,match_kind:verified?'exact':'pharmaceutical_equivalence',reference:{id,canonicalName:id,activeIngredients:[ingredient],regulatoryIdentity:{referenceType:'product',productId:id},sources:[{authority:verified?'anvisa':'catalogo_local',label:'Fonte de teste'}]}});
-const m={id:'m1',user_id:'u1',person_id:'p1',nome:'Med A',tipo_receita:'azul',catalog_snapshot:ref('one','Substância A'),data_receita:'2026-11-10'};
+const ref=(id,ingredient,verified=true)=>({schema:1,lookup_key:id,match_kind:verified?'exact':'pharmaceutical_equivalence',reference:{id,canonicalName:id,activeIngredients:[ingredient],presentations:[{label:'10 mg comprimido',pharmaceuticalForm:'comprimido'}],regulatoryIdentity:{referenceType:'product',productId:id},sources:[{authority:verified?'anvisa':'catalogo_local',label:'Fonte de teste'}]}});
+const m={id:'m1',user_id:'u1',person_id:'p1',nome:'one',dosagem:'10 mg',formato:'comprimido',tipo_receita:'azul',catalog_snapshot:ref('one','Substância A'),data_receita:'2026-11-10'};
 const doc={id:'doc1',user_id:'u1',person_id:'p1',type:'receita',title:'Receita A',created_at:'2026-11-10',attachments:[],metadata:{},is_favorite:false,category_id:'saude'};
 const wrong={...doc,id:'doc2',title:'Receita Med A'};
 const otherPerson={...doc,id:'doc3',person_id:'p2'};
@@ -52,8 +53,8 @@ assert.equal(rec.medicationListEvidenceLabelP6(official,{verified:true}),null,'T
 const malformed={...m,catalog_snapshot:ref('one','Substância A',false)};
 const officialPartial=rec.reconcileMedicationP6({medication:malformed,documents:[],renewals:[],userId:'u1',personId:'p1',regulatory:{verified:true,label:'Notificação B'}});
 assert.equal(officialPartial.regulatoryStatus,'official_partial','Equivalência não é exatidão de produto');
-const m2={...m,id:'m2',nome:'Genérico A',tipo_uso:'temporario',catalog_snapshot:ref('two','SUBSTÂNCIA Á')};
-const m3={...m,id:'m3',nome:'Outro B',catalog_snapshot:ref('three','Outra substância')};
+const m2={...m,id:'m2',nome:'two',tipo_uso:'temporario',catalog_snapshot:ref('two','SUBSTÂNCIA Á')};
+const m3={...m,id:'m3',nome:'three',catalog_snapshot:ref('three','Outra substância')};
 const overlap=dup.findDocumentedTherapyOverlapsP6([m,m2,m3,{...m2,id:'stranger',person_id:'p2'}],'u1','p1');
 assert.equal(overlap.length,1,'Sobreposição por substância oficial, pessoa e ID');
 assert.equal(overlap[0].ingredient,'substancia a');

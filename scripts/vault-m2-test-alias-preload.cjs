@@ -11,6 +11,10 @@ const path = require('node:path');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const allowed = new Map([
+  ['@/lib/health/medication-reference-fit-stb', 'lib/health/medication-reference-fit-stb.ts'],
+  ['@/lib/medication-intelligence/normalize', 'lib/medication-intelligence/normalize.ts'],
+  ['@/lib/medications/catalog-presentation', 'lib/medications/catalog-presentation.ts'],
+  ['@/lib/medication-catalog/authority', 'lib/medication-catalog/authority.ts'],
   ['@/lib/careflow-m2/reminder-window', 'lib/careflow-m2/reminder-window.ts'],
   ['@/lib/careflow-m2/withdrawal-coherence', 'lib/careflow-m2/withdrawal-coherence.ts'],
   ['@/lib/m3/notification-overrides', 'lib/m3/notification-overrides.ts'],
@@ -43,5 +47,6 @@ Module.prototype.require = function vaultM2TestRequire(id) {
   if (allowed.has(id)) return loadPure(allowed.get(id));
   if (id === './domain' && this.filename === path.join(root,'lib/careflow-m2/reminder-window.ts'))
     return loadPure('lib/careflow-m2/domain.ts');
+  if (id === './pharmaceutical-equivalence' && this.filename === path.join(root,'lib/medication-catalog/authority.ts')) return loadPure('lib/medication-catalog/pharmaceutical-equivalence.ts');
   return original.apply(this, arguments);
 };

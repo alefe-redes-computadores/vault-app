@@ -1,3 +1,4 @@
+import {catalogReferenceUsableSTB} from '@/lib/health/medication-reference-fit-stb';
 /** MACRO 2 — triagem de sobreposição por princípio ativo COM fonte.
  * Nome parecido e marca comercial jamais comprovam interação clínica.
  */
@@ -17,6 +18,7 @@ function verifiedIngredients(m:Medicamento):string[]{
   const ref=snapshot.reference as Partial<MedicationReference>|undefined;
   if(!ref||ref.regulatoryIdentity?.referenceType!=='product'||
     !Array.isArray(ref.sources)||!ref.sources.some(x=>x.authority==='anvisa'||x.authority==='ministerio_saude'))return [];
+  if(!catalogReferenceUsableSTB(m,ref as MedicationReference))return [];
   const names=ref.activeIngredients?.length?ref.activeIngredients:ref.activeIngredient?[ref.activeIngredient]:[];
   return [...new Set(names.map(norm).filter(x=>x.length>2))];
 }

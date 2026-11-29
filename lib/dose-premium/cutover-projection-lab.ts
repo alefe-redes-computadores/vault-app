@@ -28,7 +28,7 @@ function project(raw:unknown,local:CutoverLocal,epoch:string,history:readonly Le
  const wire:FencedSnapshotWire={version:1,...expected,complete:true,rows};
  return {...result,evidence,expected,wire};
 }
-function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[]){
+function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[],note?:(code:string)=>void){
  const originalLocalIdentity=cutoverLocalIdentity(local);
  const rows=Object.fromEntries(CUTOVER_TABLES.map(table=>[table,source[table].map(row=>clone(row))]));
  const byMedication=new Map<string,string[]>(),remotePairs=new Set<string>();
@@ -73,7 +73,7 @@ function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Par
  // ordinary imported-row synced marker is projected. A changed remote marker
  // cannot qualify merely because both display projections use synced=true.
  const historyForComparison=history.filter(p=>{const table=p.kind==='document'?'renovacoes':'doseLogs';const original=source[table].find(r=>r.id===p.record_id);return original&&cutoverCanonical(original)===cutoverCanonical(p.remote_preimage);}).map(p=>({...p,remote_preimage:{...p.remote_preimage,synced:true}}));
- const inspected=compareMacro02ScopedRows(local,rows,diagnosticFields,historyForComparison);
+ const inspected=compareMacro02ScopedRows(local,rows,diagnosticFields,historyForComparison,note);
  const inspection={...inspected,blockers:[...inspected.blockers,...issues].sort(),localMatchesFence:inspected.localMatchesFence&&issues.size===0};
  if(cutoverLocalIdentity(local)!==originalLocalIdentity)return fail('LOCAL_CHANGED');
  return {rows:rows as unknown as CutoverRows,historyForComparison,inspection,issues:[...issues].sort(),remoteLinkCount:remotePairs.size,localLinkCacheCount:cached.length,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const,allowsLiveRestore:false as const};
@@ -119,9 +119,9 @@ export async function inspectMacro02ProjectedCutoverLab(host:{
 
 /** Read-only preview from ordinary authenticated reads, NOT frozen evidence.
  * Never use this result to activate, restore, issue a receipt or ACK. */
-export function previewMacro02UnfencedComparison(raw:unknown,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[]){
+export function previewMacro02UnfencedComparison(raw:unknown,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[],note?:(code:string)=>void){
  const source=validateMacro02ScopedRows(raw,local.account_id);
- const p=projectRows(source,local,diagnosticFields,history);
+ const p=projectRows(source,local,diagnosticFields,history,note);
  const {blockers,counts,dependencies,differences,historical}=p.inspection;
  return {blockers,counts,dependencies,differences,historical,allowsActivation:false as const,allowsReplay:false as const};
 }

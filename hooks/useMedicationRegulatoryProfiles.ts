@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Medicamento, MedicationCatalogSnapshot } from "@/lib/types";
 import type { MedicationReference } from "@/lib/medication-intelligence/types";
 import { normalizeMedicationText } from "@/lib/medication-intelligence/normalize";
-import { catalogLookupNameSTB, catalogAuthorityForMedicationSTB, catalogReferenceUsableSTB, catalogScopeSTB, chooseUnambiguousCatalogReferenceSTB, catalogPreserveIngredientEvidenceSTB, catalogPresentationFitSTB } from "@/lib/health/medication-reference-fit-stb";
+import { catalogLookupNameSTB, catalogAuthorityForMedicationSTB, catalogReferenceUsableSTB, catalogScopeSTB, chooseUnambiguousCatalogReferenceSTB, catalogPreserveIngredientEvidenceSTB, catalogPresentationFitSTB, catalogExactPresentationSTB } from "@/lib/health/medication-reference-fit-stb";
 import { supabaseMedicationCatalogProvider } from "@/lib/medication-catalog";
 import {
   type MedicationCatalogAuthorityState,
@@ -581,9 +581,16 @@ export function useMedicationCatalogProfiles(medications: Medicamento[], allowRe
       const reference = knownReference(medication)?.reference || null;
       const identity = identityFor(medication, reference);
       const regulatory = resolveMedicationRegulatoryVisual(medication, reference);
+      const reviewReasons=regulatoryReviewReasonsMED04(medication, reference);
+      const presentationExact=Boolean(reference&&catalogExactPresentationSTB(medication,reference));
+      // Raw catalogue class is descriptive; every consumer of the profile
+      // receives applicability-gated authority, including Hoje and Retiradas.
+      const unconfirmed=regulatory.verified&&(!presentationExact||reviewReasons.length>0||identity.authorityState==='possible_divergence'||identity.authorityState==='unvalidated');
+      const declared=unconfirmed?resolveMedicationRegulatoryVisual(medication,null):regulatory;
       regulatoryProfiles[medication.id] = {
-        ...regulatory,
-        reviewReasons: regulatoryReviewReasonsMED04(medication, reference),
+        ...declared,
+        ...(unconfirmed?{classEvidence:regulatory.classEvidence,verified:false}:{}),
+        reviewReasons: unconfirmed&&!reviewReasons.includes('presentation-review')&&!presentationExact?[...reviewReasons,'presentation-review']:reviewReasons,
         referenceIdentity: identity.authorityState,
         identifiedIngredients: identity.activeIngredients,
       };
