@@ -2,6 +2,9 @@
 
 import { useEffect } from "react";
 import { db } from "@/lib/db";
+import {equalVersionCatalogAdoption} from "@/lib/medication-catalog/legacy-recovery";
+import {preserveMedicationTreatmentLinks} from "@/lib/sync/medication-pull-links";
+import {sameClinicalInstant} from "@/lib/dose-premium/compatibility";
 import {mergeTreatmentRemoteR03,refreshTreatmentVisualProjectionR03} from "@/lib/sync/treatment-visual-transport-r03";
 import {metadataPendingProtection} from "@/lib/dose-premium/cutover-metadata-pending";
 import {readMacro02DoseReceipts} from "@/lib/sync/macro02-dose-receipts";
@@ -153,7 +156,15 @@ export function useSupabaseRealtime(userId?: string) {
             recordPullTable("dose_logs", 0, false);
             return;
           }
-          if (!disposed) await localTable.put(normalize(payload.table, incoming));
+          if(payload.table==='medicamentos'&&local&&local.updated_at&&incoming.updated_at&&sameClinicalInstant(local.updated_at,incoming.updated_at)){
+            // The catalog-only R8 CAS deliberately retains the row version.
+            // Do not replace a raw local envelope, labels or relation cache.
+            const recovered=equalVersionCatalogAdoption(local,incoming);
+            if(recovered&&!disposed)await localTable.put({...local,catalog_snapshot:recovered});
+            return;
+          }
+          if(payload.table==='renovacoes'&&local&&local.updated_at&&incoming.updated_at&&sameClinicalInstant(local.updated_at,incoming.updated_at)&&local.document_id!=null&&incoming.document_id===null)return;
+          if (!disposed) await localTable.put(normalize(payload.table,payload.table==='medicamentos'?preserveMedicationTreatmentLinks(incoming,local) as Row:incoming));
           };
           if (payload.table === "dose_logs") {
             try { await db.transaction("rw", [db.doseLogs, db.syncQueue], merge); }
