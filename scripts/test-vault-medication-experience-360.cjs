@@ -60,11 +60,20 @@ check('M13 ambiguity, incompatible cycle or foreign person never select withdraw
 check('V09 history combines elapsed and explicit outcomes without reclassifying them',()=>{
   const elapsed=life(med,today),active=life(med,'2026-11-27'),discontinued=life({...med,status:'descontinuado'},today);
   const reported=life({...med,contexto_clinico_m1:{decisoes_d4:[{tipo:'conclusao_relatada',course_key:'med|'+note,data_evento:'2026-11-26'}]}},today);
-  for(const x of [elapsed,discontinued,reported]){assert.equal(historyMatch('historico',x,false),true);assert.equal(historyMatch('todos',x,false),false)}
+  const interrupted=life({...med,contexto_clinico_m1:{decisoes_d4:[{tipo:"interrupcao_relatada",course_key:"med|"+note,data_evento:"2026-11-26"}]}},today);
+  for(const x of [elapsed,discontinued,reported,interrupted]){assert.equal(historyMatch('historico',x,false),true);assert.equal(historyMatch('todos',x,false),false)}
   assert.equal(historyMatch('historico',active,false),false);assert.equal(historyMatch('todos',active,false),null);
   assert.equal(historyMatch('periodos_finalizados',elapsed,false),true);assert.equal(historyMatch('encerrados',elapsed,false),false);
-  for(const x of [discontinued,reported]){assert.equal(historyMatch('periodos_finalizados',x,false),false);assert.equal(historyMatch('encerrados',x,false),true)}
+  for(const x of [discontinued,reported,interrupted]){assert.equal(historyMatch('periodos_finalizados',x,false),false);assert.equal(historyMatch('encerrados',x,false),true)}
   assert.equal(historyMatch('historico',active,true),true);assert.equal(historyMatch('todos',active,true),false);
-  assert.notEqual(elapsed.label,reported.label);assert.notEqual(discontinued.label,reported.label);
+  assert.notEqual(elapsed.label,reported.label);assert.notEqual(discontinued.label,reported.label);assert.notEqual(interrupted.label,reported.label);
+});
+check('V09 active empty state never erases historic records',()=>{
+  const {medicationListPresentation,isHistoricalMedicationFilter360}=load('lib/health-intelligence/medication-list-presentation.ts');
+  assert.match(medicationListPresentation('todos','',0,true).emptyDescription,/Histórico/);
+  assert.match(medicationListPresentation('todos','',0,false).emptyDescription,/Nenhum medicamento cadastrado/);
+  assert.equal(medicationListPresentation('historico','',3).title,'Histórico');
+  for(const filter of ['historico','encerrados','periodos_finalizados'])assert.equal(isHistoricalMedicationFilter360(filter),true);
+  for(const filter of ['todos','atencao','sos','temporarios','continuos','controlados'])assert.equal(isHistoricalMedicationFilter360(filter),false);
 });
 console.log('MED360 DIRECTED',n,'PASS');

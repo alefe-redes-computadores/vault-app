@@ -14,7 +14,7 @@ const categories:Record<string,string>={
 export function isHistoricalMedicationFilter360(filter:string):boolean {
   return filter==="historico" || filter==="encerrados" || filter==="periodos_finalizados";
 }
-export function medicationListPresentation(filter:string,query:string,count:number):MedicationListPresentation {
+export function medicationListPresentation(filter:string,query:string,count:number,hasHistoricalRecords=false):MedicationListPresentation {
   const searching=Boolean(query.trim());
   const selected=filter!=="todos";
   const safeCount=Number.isFinite(count)?Math.max(0,Math.trunc(count)):0;
@@ -23,7 +23,7 @@ export function medicationListPresentation(filter:string,query:string,count:numb
     active:searching||selected,
     title:searching&&selected?`Busca · ${category}`:searching?"Busca de medicamentos":category,
     countLabel:`${safeCount} medicamento${safeCount===1?"":"s"} encontrado${safeCount===1?"":"s"}`,
-    emptyDescription:searching?"Nenhum medicamento corresponde à busca e aos filtros selecionados.":selected?"Não há medicamentos nesta categoria. Use os demais filtros para consultar os registros ativos e históricos.":"Nenhum medicamento cadastrado para esta pessoa.",
+    emptyDescription:searching?"Nenhum medicamento corresponde à busca e aos filtros selecionados.":selected?"Não há medicamentos nesta categoria. Use os demais filtros para consultar os registros ativos e históricos.":hasHistoricalRecords?"Nenhum medicamento ativo neste recorte. Os registros anteriores permanecem no Histórico.":"Nenhum medicamento cadastrado para esta pessoa.",
     clearLabel:searching||selected?"Ver medicamentos ativos":"",
   };
 }

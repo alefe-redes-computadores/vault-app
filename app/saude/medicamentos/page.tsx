@@ -1808,7 +1808,8 @@ export default function MedicamentosListPage() {
 
   const totalAtivos = statsProgresso.ativos;
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.
-  const listPresentation = medicationListPresentation(medicationFilter,searchQuery,listaProcessada.length);
+  const hasHistoricalRecords360=listaBase.some(item=>item.isSuspenso||item.lifecycle360.historical);
+  const listPresentation = medicationListPresentation(medicationFilter,searchQuery,listaProcessada.length,hasHistoricalRecords360);
 
   // ==========================================================
   // RENDER
@@ -2035,7 +2036,7 @@ export default function MedicamentosListPage() {
 
         {/* CONTEÚDO */}
         <section data-vault-h01-list-content className="px-4 pt-2.5">
-          {deferredSearchQuery.trim() && !isHistoricalMedicationFilter360(medicationFilter) && listaBase.some(item=>medicationSearchMatches.has(item)&&(item.isSuspenso||item.lifecycle360.historical)) && <button type="button" onClick={()=>selectMedicationFilter("historico")} className="mb-1 flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border/50 px-3 text-left text-xs font-semibold text-ice">Consultar resultados no Histórico <History size={15}/></button>}
+          {!isHistoricalMedicationFilter360(medicationFilter) && hasHistoricalRecords360 && ((deferredSearchQuery.trim() && listaBase.some(item=>medicationSearchMatches.has(item)&&(item.isSuspenso||item.lifecycle360.historical))) || (!deferredSearchQuery.trim() && listaProcessada.length===0)) && <button type="button" onClick={()=>selectMedicationFilter("historico")} className="mb-1 flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border/50 px-3 text-left text-xs font-semibold text-ice">{deferredSearchQuery.trim()?"Consultar resultados no Histórico":"Consultar Histórico de medicamentos"} <History size={15}/></button>}
           <MedicationListActiveFilter view={listPresentation} onClear={() => { trigger("vibrate"); setSearchQuery(""); selectMedicationFilter("todos"); }} />
           {(medsPrioridade.length > 0 || (unifiedList && listaProcessada.length > 0)) && <div data-vault-h01-list-summary className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1" aria-label="Resumo da lista de medicamentos">
             {unifiedList && listaProcessada.length > 0 && <p role="status" className="min-w-0 text-xs text-ink-muted">
