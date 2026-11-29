@@ -45,8 +45,10 @@ assert(portfolio.includes('activeMedicationIds.has(item.medicationId)'), 'action
 assert(group.includes('min-h-[52px]')&&group.includes('[content-visibility:auto]')&&group.includes('onToggle'),'shorter headers preserve progressive rendering');
 assert(home.includes('buildHomePendingBrief(dosesPendentesAtrasadas)')&&home.includes('homePendingBrief.description'),'home uses traceable temporal evidence');
 assert(home.includes('href: primaryCareCommand.href')&&home.includes('href: primaryMedicationCareOpportunity.actionHref'),'existing brain/action hierarchy retained');
-assert(today.includes('partitionDoseBatchByStock(')&&today.includes('dosesSemEstoqueNoLote')&&today.includes('dosesComEstoqueNoLote'),'today module isolates stock partition without losing controls');
-assert(today.includes('snapshotLote = [...dosesComEstoqueNoLote]')&&today.includes('dosesElegiveisLote.length > 1'),'idempotent batch controls remain');
+// Macro02 had already replaced the old batch partition on productive main.
+assert(today.includes('premiumStockState(dose.medicamentoId ?? "") === "available"')&&today.includes("if(!excluded && premiumStockState(item.medicamentoId)!=='available')")&&today.includes("setBatchDeselected(entries.filter(entry=>entry.knownEmpty)")&&today.includes('requireKnownEmptyStock:true,adjustStock:false'),'current stock partition keeps known-empty declarations separate and explicit');
+assert(today.includes('const entries=[...frozenEntries]')&&today.includes('dosesElegiveisLote.length > 1')&&today.includes('batchOperationLock.current=true')&&today.includes('requireRegisteredStock:true,onlyIfPending:true')&&today.includes('assertHomeReviewScope(review,premiumScope')&&today.includes('doseLogsRepository.getById(id,review.scope.person_id)'),'frozen review, lock, scope, pending CAS and readback retain stronger idempotent batch controls');
+require('./test-vault-macro02-dose-premium-p2.cjs');
 assert(avatar.includes('P8: pele e olhos menos plastificados')&&avatar.includes('P9: transição de luz no rosto')&&avatar.includes('eyeHighlight: new THREE.MeshBasicMaterial({ color: "#e8f5f3", transparent: true, opacity: .42, depthWrite: false })')&&avatar.includes('opacity:.075')&&avatar.includes('renderer.forceContextLoss()')&&avatar.includes('avatarAdaptiveRatio(')&&!avatar.includes('requestAnimationFrame(function'),'P8/V273 eye & lens materials, P9 skin refinement, GPU budget and cleanup preserved');
 const cache=new Map();
 function load(rel){
