@@ -36,12 +36,12 @@ function session(){
  return {uid:s.user.id as string,token:s.access_token as string};
 }
 function request<T>(r:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(new Error('LOCAL_READ'))})}
-async function openExisting(name:string,expectedVersion:number):Promise<IDBDatabase|null>{
+async function openExisting(name:string,expectedVersion:number|readonly number[]):Promise<IDBDatabase|null>{
  if(!indexedDB.databases)return stop('DB_UNAVAILABLE');
  const info=(await indexedDB.databases()).find(x=>x.name===name);
- if(!info)return null;if(info.version!==expectedVersion)return stop('SCHEMA');
+ if(!info)return null;if(!(typeof expectedVersion==='number'?[expectedVersion]:expectedVersion).includes(info.version))return stop('SCHEMA');
  return new Promise((resolve,reject)=>{
-  const r=indexedDB.open(name,expectedVersion);
+  const r=indexedDB.open(name,info.version);
   r.onupgradeneeded=()=>{r.transaction?.abort();reject(new Error('DB_CHANGED'))};
   r.onerror=()=>reject(new Error('DB_UNAVAILABLE'));r.onblocked=()=>reject(new Error('DB_CHANGED'));
   r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>db.close();resolve(db)};
@@ -64,7 +64,7 @@ async function capture(db:IDBDatabase,uid:string,guard:()=>void){
 async function privateStatus(uid:string,live:CutoverLocal,guard:()=>void){
  let db:IDBDatabase|null=null;
  try{
-  db=await openExisting(PRIVATE,10);guard();if(!db)return {state:'STORE_ABSENT'};
+  db=await openExisting(PRIVATE,[10,20]);guard();if(!db)return {state:'STORE_ABSENT'};
   if(!db.objectStoreNames.contains('copies'))return {state:'STORE_SCHEMA_UNRECOGNIZED'};
   const v=await request(db.transaction('copies','readonly').objectStore('copies').get(uid));guard();
   if(!v)return {state:'COPY_ABSENT'};

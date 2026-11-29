@@ -6,6 +6,7 @@ export type SavedPreparation=PreparationScope & {bytes:string};
 export type PreparationStore={
  read(uid:string):Promise<SavedPreparation|null>;
  add(value:SavedPreparation):Promise<void>;
+ supersedeUnbound?(previous:PreparationScope,value:SavedPreparation):Promise<void>;
  bind(uid:string,operation:string,sha256:string,epoch:string):Promise<void>;
  complete(uid:string,operation:string,sha256:string,epoch:string):Promise<void>;
 };
@@ -34,7 +35,29 @@ export async function prepareMacro02Automatically(h:PreparationHost,uid:string):
  if(!uuid(uid)||(await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');
  const existing=await h.store.read(uid);h.guard();
  // Never silently replace a preparation, including after app restart.
- if(existing){const v=await check(h,uid,existing);if(v.epoch||v.completed)return fail('ALREADY_BOUND');const image=await h.capture();h.guard();if(image.bytes!==v.bytes||image.sha256!==v.sha256)return fail('LOCAL_CHANGED');if(h.preflight){await h.preflight(image.bytes);h.guard();const recheck=await h.capture();h.guard();if(recheck.bytes!==v.bytes||recheck.sha256!==v.sha256)return fail('LOCAL_CHANGED');}if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');return preparationScope(v);}
+ if(existing){
+  const v=await check(h,uid,existing);if(v.epoch||v.completed)return fail('ALREADY_BOUND');
+  const image=await h.capture();h.guard();const same=image.bytes===v.bytes&&image.sha256===v.sha256;
+  if(!same&&!h.store.supersedeUnbound)return fail('LOCAL_CHANGED');
+  if(!same){if(!await h.synchronize())return fail('SYNC_NOT_CONFIRMED');h.guard();}
+  if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');
+  const fresh=same?image:await h.capture();h.guard();
+  if(h.reconcile){if(!h.preflight)return fail('PREFLIGHT_REQUIRED');await h.reconcile(fresh.bytes);h.guard();}
+  if(h.preflight){await h.preflight(fresh.bytes);h.guard();}
+  h.inspect(fresh.bytes);if(!hash(fresh.sha256)||await h.digest(fresh.bytes)!==fresh.sha256)return fail('CAPTURE_HASH');
+  const recheck=await h.capture();h.guard();if(recheck.bytes!==fresh.bytes||recheck.sha256!==fresh.sha256)return fail('LOCAL_CHANGED');
+  if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');
+  if(same)return preparationScope(v);
+  // Explicit owner preparation only: never discard or overwrite the old sealed copy.
+  // Both copies survive; no bound or completed operation may be superseded.
+  const next:SavedPreparation={account_id:uid,operation_id:h.uuid(),sha256:fresh.sha256,epoch:null,completed:false,bytes:fresh.bytes};
+  if(!uuid(next.operation_id)||next.operation_id===v.operation_id)return fail('OPERATION');
+  h.guard();await h.store.supersedeUnbound!(preparationScope(v),next);h.guard();
+  const saved=await check(h,uid,await h.store.read(uid));
+  if(saved.operation_id!==next.operation_id||saved.bytes!==next.bytes||saved.sha256!==next.sha256||saved.epoch!==null||saved.completed)return fail('READBACK');
+  const current=await h.capture();h.guard();if(current.bytes!==saved.bytes||current.sha256!==saved.sha256)return fail('LOCAL_CHANGED');
+  if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');return preparationScope(saved);
+ }
  if(!await h.synchronize())return fail('SYNC_NOT_CONFIRMED');h.guard();
  if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');
  const image=await h.capture();h.guard();if(h.reconcile){if(!h.preflight)return fail('PREFLIGHT_REQUIRED');await h.reconcile(image.bytes);h.guard();}if(h.preflight){await h.preflight(image.bytes);h.guard();}h.inspect(image.bytes);

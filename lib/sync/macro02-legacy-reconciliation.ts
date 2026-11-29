@@ -1,4 +1,4 @@
-import {validLegacyCatalogEnvelope} from '@/lib/medication-catalog/legacy-recovery';
+import {validPreservedLegacyCatalogEnvelope,legacyCatalogPreservationReason} from '@/lib/medication-catalog/legacy-recovery';
 import {supabase} from '@/lib/supabase/client';
 import {readMacro02EnrollmentR5} from './macro02-enrollment-r5';
 import {readStableMacro02Remote,assertMacro02PreflightAccount} from './macro02-preflight';
@@ -15,10 +15,16 @@ export async function reconcileMacro02LegacyBeforePreparation(uid:string,bytes:s
  const raw=readMacro02ExactRecoveryImage(JSON.parse(bytes),uid),local=normalizeMacro02LocalForComparison(raw);
  const remote=await readStableMacro02Remote(uid,guard);
  const saved=await readAuthenticatedLegacyHistory(uid,local,guard);
- const plan=planLegacyEvidenceReconciliation(raw,remote,saved,validLegacyCatalogEnvelope);guard();
+ const plan=planLegacyEvidenceReconciliation(raw,remote,saved,validPreservedLegacyCatalogEnvelope,legacyCatalogPreservationReason);guard();
  // Keep all unresolved material conflicts for the ordinary read-only
  // diagnostic; do not execute a partial "safe-looking" repair batch.
- if(!plan.admitted||!plan.items.length)return;
+ if(!plan.admitted){
+  const d=plan.diagnostics;
+  throw new Macro02PreflightError([...Object.entries(d.rejectionCounts).map(([category,count])=>({table:'GLOBAL',category,count})),
+   ...plan.preview.blockers.map(category=>({table:'GLOBAL',category,count:1})),...plan.preview.differences,
+   {table:'medicamentos',category:'CATALOG_PROPOSED',count:d.proposed.catalog},{table:'renovacoes',category:'DOCUMENT_PROPOSED',count:d.proposed.document},{table:'doseLogs',category:'DOSE_PROPOSED',count:d.proposed.dose},{table:'GLOBAL',category:'HISTORY_QUALIFIED',count:d.qualifiedHistory}]);
+ }
+ if(!plan.items.length)return;
  if((await recapture()).bytes!==bytes)blocked('LOCAL_CHANGED');guard();
  await assertMacro02PreflightAccount(uid,guard);
  const enrollment=await readMacro02EnrollmentR5(uid);guard();

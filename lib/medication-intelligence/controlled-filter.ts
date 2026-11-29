@@ -8,6 +8,6 @@ import type { MedicationRegulatoryVisual } from "@/lib/medication-regulatory-vis
  * but cannot be automatically upgraded to verified control.
  */
 export function hasConfirmedControlledRegime(profile?: MedicationRegulatoryVisual | null): boolean {
-  return Boolean(profile?.verified &&
+  return Boolean(profile?.verified && !profile.reviewReasons?.length && profile.referenceIdentity!=='possible_divergence' && profile.referenceIdentity!=='unvalidated' &&
     (profile.tone === "black" || profile.tone === "yellow" || profile.tone === "red"));
 }

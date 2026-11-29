@@ -37,40 +37,45 @@ export function parseLegacyHistoryProofs(raw:unknown,uid:string,requested:readon
 /** Plans an atomic narrow batch. A proposed archive is used ONLY in this
  * hypothetical postimage; it is not a readiness proof. The real preflight
  * must read back the saved archive and full remote postimage before READY. */
-export function planLegacyEvidenceReconciliation(rawLocal:CutoverLocal,remoteRaw:unknown,saved:readonly LegacyHistoryProof[],validLegacyCatalogEnvelope:(m:Row,s:unknown)=>s is Row){
+export function planLegacyEvidenceReconciliation(rawLocal:CutoverLocal,remoteRaw:unknown,saved:readonly LegacyHistoryProof[],validLegacyCatalogEnvelope:(m:Row,s:unknown)=>s is Row, catalogReason?:(m:Row,s:unknown)=>string|null){
  const uid=rawLocal.account_id,remote=validateMacro02ScopedRows(remoteRaw,uid);
  const local=normalizeMacro02LocalForComparison(rawLocal);
+ const rejectionCounts:Record<string,number>={};const note=(code:string)=>{rejectionCounts[code]=(rejectionCounts[code]??0)+1;};
  const items:LegacyReconcileItem[]=[],proposed:LegacyHistoryProof[]=[...saved],known=new Set(saved.map(proofKey));
  const remoteMeds=byId(remote.medicamentos),remoteRen=byId(remote.renovacoes),remoteDose=byId(remote.doseLogs),rawMeds=byId(rawLocal.rows.medicamentos);
  const medPatches=new Map<unknown,Row>(),candidateIds=new Set(legacyHistoryCandidateIds(local));
  if(!local.queue.length&&!local.omitted_unowned_count&&!local.unscoped_rows_count&&!local.external_dependency_queue_count){
   for(const m of local.rows.medicamentos){
    const peer=remoteMeds.get(m.id),original=rawMeds.get(m.id),snapshot=m.catalog_snapshot;
-   if(!peer||!original||!uuid(m.id)||!uuid(m.person_id)||m.synced!==true||peer.user_id!==uid||peer.person_id!==m.person_id||peer.catalog_snapshot!==null
-    ||!validInstant(m.updated_at)||!sameClinicalInstant(m.updated_at,peer.updated_at)||!validLegacyCatalogEnvelope(m,snapshot)||!sameMacro02JsonbWire(original.catalog_snapshot,snapshot))continue;
+   if(snapshot==null||peer&&peer.catalog_snapshot!==null)continue;
+   if(!peer||!original||!uuid(m.id)||!uuid(m.person_id)||m.synced!==true||peer.user_id!==uid||peer.person_id!==m.person_id){note('CATALOG_SCOPE_OR_MARKER');continue;}
+   if(!validInstant(m.updated_at)||!sameClinicalInstant(m.updated_at,peer.updated_at)){note('CATALOG_VERSION_MISMATCH');continue;}
+   if(!validLegacyCatalogEnvelope(m,snapshot)){note(catalogReason?.(m,snapshot)||'CATALOG_VALIDATOR_REJECTED');continue;}
+   if(!sameMacro02JsonbWire(original.catalog_snapshot,snapshot)){note('CATALOG_WIRE_MISMATCH');continue;}
    items.push({kind:'catalog',expected:peer,snapshot});medPatches.set(m.id,{...peer,catalog_snapshot:snapshot});
   }
   for(const r of local.rows.renovacoes){
    if(!candidateIds.has(String(r.id))||!uuid(r.document_id)||known.has('document:'+r.id))continue;
    const peer=remoteRen.get(r.id);
-   if(!peer||peer.document_id!==null||peer.user_id!==uid||peer.person_id!==r.person_id||peer.medicamento_id!==r.medicamento_id||!validInstant(r.updated_at)||!sameClinicalInstant(r.updated_at,peer.updated_at))continue;
-   if(local.rows.documents.some(d=>d.id===r.document_id)||remote.documents.some(d=>d.id===r.document_id))continue;
+   if(!peer||peer.document_id!==null||peer.user_id!==uid||peer.person_id!==r.person_id||peer.medicamento_id!==r.medicamento_id||!validInstant(r.updated_at)||!sameClinicalInstant(r.updated_at,peer.updated_at)){note('DOCUMENT_SCOPE_REFERENCE_OR_VERSION');continue;}
+   if(local.rows.documents.some(d=>d.id===r.document_id)||remote.documents.some(d=>d.id===r.document_id)){note('DOCUMENT_TARGET_PRESENT');continue;}
    const proof=makeProof('document',peer,r.document_id);proposed.push(proof);items.push({kind:'document',expected:peer,reference_id:r.document_id});
   }
   for(const r of local.rows.doseLogs){
    if(r.synced!==false||!candidateIds.has(String(r.id))||known.has('dose:'+r.id))continue;
    const peer=remoteDose.get(r.id);
-   if(!peer||peer.synced!==null||peer.estoque_movimento!==null||peer.user_id!==uid||peer.person_id!==r.person_id||peer.medicamento_id!==r.medicamento_id||!validInstant(r.updated_at)||!sameClinicalInstant(r.updated_at,peer.updated_at))continue;
+   if(!peer||peer.synced!==null||peer.estoque_movimento!==null||peer.user_id!==uid||peer.person_id!==r.person_id||peer.medicamento_id!==r.medicamento_id||!validInstant(r.updated_at)||!sameClinicalInstant(r.updated_at,peer.updated_at)){note('DOSE_SCOPE_MARKER_STOCK_OR_VERSION');continue;}
    const proof=makeProof('dose',peer,null);proposed.push(proof);items.push({kind:'dose',expected:peer});
   }
- }
+ }else note('QUEUE_OR_SCOPE_BLOCK');
  const expectedRemote:CutoverRows={...remote,medicamentos:remote.medicamentos.map(r=>medPatches.get(r.id)??r)};
  const preview=previewMacro02UnfencedComparison(normalizeMacro02RemoteForComparison({rows:expectedRemote}).rows,local,undefined,proposed);
  const expectedHistory=preview.historical.reduce((n,x)=>n+x.count,0);
  // Do not execute even an individually safe write if the complete hypothetical
  // postimage has an unresolved material conflict or unqualified archive.
  const archiveCount=proposed.length-saved.length;
- if(preview.blockers.length||expectedHistory<archiveCount||items.length>1000)return {items:[] as readonly LegacyReconcileItem[],expectedRemote:remote,preview,admitted:false as const};
- return {items:items as readonly LegacyReconcileItem[],expectedRemote,preview,admitted:true as const};
+ const diagnostics={rejectionCounts,proposed:{catalog:items.filter(i=>i.kind==='catalog').length,document:items.filter(i=>i.kind==='document').length,dose:items.filter(i=>i.kind==='dose').length},qualifiedHistory:expectedHistory,archiveCount};
+ if(preview.blockers.length||expectedHistory<archiveCount||items.length>1000){if(preview.blockers.length)note('HYPOTHETICAL_POSTIMAGE_BLOCKED');if(expectedHistory<archiveCount)note('HISTORY_NOT_QUALIFIED');if(items.length>1000)note('BATCH_LIMIT');return {items:[] as readonly LegacyReconcileItem[],expectedRemote:remote,preview,diagnostics,admitted:false as const};}
+ return {items:items as readonly LegacyReconcileItem[],expectedRemote,preview,diagnostics,admitted:true as const};
 }
 export function sameLegacyRemotePostimage(a:unknown,b:unknown):boolean{return cutoverCanonical(a)===cutoverCanonical(b);}
