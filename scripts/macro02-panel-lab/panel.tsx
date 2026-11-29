@@ -1,0 +1,10 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {Macro02EvidencePanel} from '@/components/diagnostics/Macro02EvidencePanel';
+const uid='00000000-0000-4000-8000-000000000001';
+const copies:string[]=[];
+Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(text:string)=>{copies.push(text)}}});
+const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+const render=(active:boolean,externalConsoleActive:boolean)=>root.render(<Macro02EvidencePanel accountId={uid} active={active} externalConsoleActive={externalConsoleActive}/>);
+Object.assign(globalThis,{labPanel:{copies,render}});
+render(true,false);

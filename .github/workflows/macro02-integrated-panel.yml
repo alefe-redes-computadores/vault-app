@@ -1,0 +1,142 @@
+name: VAULT diagnostic-only integrated panel - LAB ONLY
+on:
+  pull_request:
+    branches: ['vault-lab/macro02-panel-ci-base-20261128']
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original_runs:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Recover original workflow run identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api 'repos/alefe-redes-computadores/vault-app/actions/workflows/macro02-integrated-panel.yml/runs?branch=vault-lab%2Fmacro02-integrated-panel-stability-20261128&per_page=30' --jq '.workflow_runs[] | {id,head_sha,event,status,conclusion,html_url}'
+  cumulative:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9eda8cc1c515158122650668bfcd456c4b83b4e6
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact product delta and no clinical writer changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = 6e682bcc5264d0d6acbb51c82b8155052e65f013
+          test "$(git merge-tree --write-tree d95ad04ab27cf2c572a77b387e4e2b3719547b27 09846eedee78990669c60821297a5096a06aa4c9)" = 6e682bcc5264d0d6acbb51c82b8155052e65f013
+          echo RECONCILED_GIT_TREE_EXACT_PASS
+          git diff --check d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD
+          git diff --exit-code 09846eedee78990669c60821297a5096a06aa4c9 HEAD -- app/mais/page.tsx components/diagnostics/Macro02EvidencePanel.tsx lib/diagnostics/macro02-evidence
+          git diff --exit-code d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD -- app/globals.css app/saude/medicamentos/page.tsx components/saude/MedicationOperationalStrip.tsx scripts/h01-recovery
+          git diff --exit-code d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD -- lib/dose-premium lib/sync lib/db hooks/useSyncQueue.ts supabase/migrations
+          test "$(git diff --name-only d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD | wc -l)" = 8
+          npm ci
+      - name: Collect all independent cumulative gates
+        run: |
+          mkdir -p "$RUNNER_TEMP/panel-gates"
+          run(){ local n="$1"; shift; "$@" >"$RUNNER_TEMP/panel-gates/$n.log" 2>&1; echo "$n=$?" | tee -a "$RUNNER_TEMP/panel-gates/status"; }
+          set +e
+          run typescript node node_modules/typescript/bin/tsc --noEmit
+          run v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
+          run v70super node scripts/test-v70-super-integrity-ux-contract.mjs
+          run v70final node scripts/test-v70-final-completeness-contract.mjs
+          run m64 node scripts/test-vault-m64-premium-performance.cjs
+          run androidexport npm run build:export
+          cat "$RUNNER_TEMP/panel-gates/status"
+          ! grep -E '=[1-9][0-9]*$' "$RUNNER_TEMP/panel-gates/status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-cumulative
+          path: ${{ runner.temp }}/panel-gates
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://gqxqbfkcgfhsqtwjlhvz.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_03ojJTWNjIWmGuYscq8c4Q_ZrLgKRtd
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9eda8cc1c515158122650668bfcd456c4b83b4e6
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recover exact approved source and isolated test harness
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = 6e682bcc5264d0d6acbb51c82b8155052e65f013
+          mkdir -p scripts/macro02-panel-lab "$RUNNER_TEMP/panel-tools"
+          for file in driver.cjs panel.tsx adapter.ts; do git show 0e3893eac8a7440b47533f80377506ec9a259f18:scripts/macro02-panel-lab/$file > scripts/macro02-panel-lab/$file; done
+          echo "LAB_TOOLS=$RUNNER_TEMP/panel-tools" >> "$GITHUB_ENV"
+          echo "LAB_COLLECTOR=$RUNNER_TEMP/panel-tools/collector-review.js" >> "$GITHUB_ENV"
+          echo "LAB_PANEL=$RUNNER_TEMP/panel-tools/panel.js" >> "$GITHUB_ENV"
+          echo "LAB_ADAPTER=$RUNNER_TEMP/panel-tools/adapter.js" >> "$GITHUB_ENV"
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/panel-tools" --no-audit --no-fund --save-exact esbuild@0.25.12 playwright@1.56.1
+          "$RUNNER_TEMP/panel-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Build original certified collector and actual panel, verify dependency graph
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/original" 6140ec32487fc97583cbe48d8fa3c09c7890920c
+          mkdir -p "$RUNNER_TEMP/original/scripts/macro02-evidence-lab"
+          git show 20be63a666da9fb178215186d23ca42d30a32a4a:scripts/macro02-evidence-lab/collect-2247.ts > "$RUNNER_TEMP/original/scripts/macro02-evidence-lab/collect-2247.ts"
+          test "$(git hash-object "$RUNNER_TEMP/original/scripts/macro02-evidence-lab/collect-2247.ts")" = 96497a9c4a436bf22b24fa9914840978ac7d5b91
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/original/node_modules"
+          (cd "$RUNNER_TEMP/original"; "$LAB_TOOLS/node_modules/.bin/esbuild" scripts/macro02-evidence-lab/collect-2247.ts --bundle --platform=browser --target=chrome130 --format=iife --minify --define:VAULT_PUBLIC_KEY='"sb_publishable_03ojJTWNjIWmGuYscq8c4Q_ZrLgKRtd"' --outfile="$LAB_COLLECTOR")
+          echo "9706c0150a1f5b3b881320f399aa67b308aae5549f77a13ca744c90a2b5e88f0  $LAB_COLLECTOR" | sha256sum -c -
+          for item in panel.tsx adapter.ts; do
+            dest="$LAB_TOOLS/${item%.*}.js"
+            "$LAB_TOOLS/node_modules/.bin/esbuild" "scripts/macro02-panel-lab/$item" --bundle --platform=browser --target=chrome130 --format=iife --jsx=automatic --define:process.env.NODE_ENV='"production"' --define:process.env.NEXT_PUBLIC_SUPABASE_URL='"https://gqxqbfkcgfhsqtwjlhvz.supabase.co"' --define:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='"sb_publishable_03ojJTWNjIWmGuYscq8c4Q_ZrLgKRtd"' --metafile="$dest.meta.json" --outfile="$dest"
+          done
+          node - <<'JS'
+          const fs=require('fs'),assert=require('assert/strict');
+          for(const n of ['panel','adapter']){
+           const m=JSON.parse(fs.readFileSync(process.env.LAB_TOOLS+'/'+n+'.js.meta.json'));const files=Object.keys(m.inputs);
+           assert(!files.some(f=>/^(hooks\/useSyncQueue|lib\/(repositories\/|sync\/|db\/|supabase\/)|lib\/dose-premium\/(auto-preparation|cutover-operational-recovery|private-preparation-store))/.test(f)),files.join('\n'));
+           console.log('PANEL_NO_WRITER_IMPORT_'+n.toUpperCase()+'_PASS');
+          }
+          JS
+      - name: Real PG17 fixture and Chromium privacy lifecycle
+        run: |
+          set -euo pipefail
+          python3 - "$LAB_TOOLS/run.sh" <<'PY'
+          from pathlib import Path
+          import sys
+          s=Path('scripts/macro02-activation-lab/run-active-r7-pg.sh').read_text()
+          a='psql_admin < "$p/active-fixture-r7.sql"'
+          b='psql_lab < "$out/seed.sql"'
+          c='psql_lab < "$p/active-enrollment-r7-tests.sql"'
+          assert all(s.count(x)==1 for x in [a,b,c])
+          s=s.replace(a,a+'\npsql_lab < "$p/cas-r04-m03-fixture.sql"\npsql_lab < supabase/migrations/20261126161012_vault_stb11_visual_cas_r03.sql')
+          s=s.replace(b,'psql_lab < supabase/migrations/20261127152804_vault_stb11_visual_cas_r04.sql\n'+b)
+          s=s[:s.index(c)]+'LAB_PG_CID="$cid" node scripts/macro02-panel-lab/driver.cjs\n'
+          Path(sys.argv[1]).write_text(s)
+          PY
+          bash "$LAB_TOOLS/run.sh" 2>&1 | tee "$LAB_TOOLS/results.log"
+          grep -Fxq FULL_FAILURE_COLLECTION=0 "$LAB_TOOLS/results.log"
+          grep -Fxq REAL_HTTP_WRITER_REQUESTS=0 "$LAB_TOOLS/results.log"
+          grep -Fxq PRODUCTION_REQUESTS=0 "$LAB_TOOLS/results.log"
+          grep -Fxq PANEL_CERTIFIED_REPORT_PARITY_AND_EXPLICIT_COPY_PASS "$LAB_TOOLS/results.log"
+          grep -Fxq PANEL_REMOTE_POSTIMAGE_UNCHANGED_PASS "$LAB_TOOLS/results.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-browser-privacy
+          path: |
+            ${{ runner.temp }}/panel-tools/results.log
+            ${{ runner.temp }}/panel-tools/*.meta.json
+          if-no-files-found: warn
