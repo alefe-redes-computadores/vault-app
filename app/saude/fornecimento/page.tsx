@@ -1229,6 +1229,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                   setCycleId("");
                   setEditing(false);
                   setCreating(false);
+                  window.requestAnimationFrame(()=>document.getElementById("processo-atual")?.scrollIntoView({block:"start"}));
                 }}
               >
                 <span className="flex w-full min-w-0 items-center gap-2"><span className="shrink-0 rounded-lg p-1" style={{backgroundColor:`${color}18`}}><TreatmentIdentityIconR03 entity={treatment} size={16}/></span><span className="min-w-0 flex-1 break-words text-ink-primary">{p.titulo}</span><span className={`max-w-[45%] shrink-0 break-words text-right text-[10px] leading-snug font-normal ${hasPrivateRoute&&p.origem!=="comprado"?"text-amber-300":"text-ink-muted"}`}>{routeLabel}</span>{p.status!=="ativo"?<span className="text-[10px] font-normal text-ink-muted">Histórico</span>:<span className="sr-only">Em andamento</span>}</span>
@@ -1253,11 +1254,11 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
       <div className="mx-auto box-border w-full max-w-3xl min-w-0 space-y-3 px-4 pt-4 sm:px-5 [&>*]:min-w-0 [&>*]:max-w-full">
       <div id="fornecimento-agora" className="scroll-mt-24">
       <details className="group min-w-0 overflow-hidden rounded-2xl border border-emerald-400/20 bg-surface/50 px-3 py-1">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span className="min-w-0 flex-1 break-words">Acesso · abrir panorama completo</span><ChevronRight size={16} className="shrink-0 text-emerald-300 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true"/></summary>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span className="min-w-0 flex-1 break-words">Panorama geral de acesso · consultar</span><ChevronRight size={16} className="shrink-0 text-emerald-300 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true"/></summary>
         <div className="min-w-0 pb-2"><AccessCommandOverview command={healthIntelligence.careCommand} onNavigate={navigateSupplyAction}/></div>
       </details>
       </div>
-      <ClinicalSectionNav label="Áreas do fornecimento" density="compact" items={[{id:"fornecimento-agora",label:"Agora",icon:<PackageCheck size={14}/>,badge:processView.cyclesInProgress},{id:"processos",label:"Processos",icon:<FolderHeart size={14}/>,badge:processView.activeProcesses.length},{id:"processo-atual",label:"Processo atual",icon:<CheckCircle2 size={14}/>},{id:"ciclo-atual",label:"Ciclo",icon:<FileText size={14}/>,badge:cycles.length}]}/>
+      <ClinicalSectionNav label="Áreas do fornecimento" density="compact" items={[{id:"fornecimento-agora",label:"Agora",icon:<PackageCheck size={14}/>,badge:processView.cyclesInProgress},{id:"processos",label:"Processos",icon:<FolderHeart size={14}/>,badge:processView.activeProcesses.length},{id:"documentos-pendentes",label:"Pendências",icon:<FileText size={14}/>,badge:missingDocumentItems.length},{id:"processo-atual",label:"Processo atual",icon:<CheckCircle2 size={14}/>},{id:"ciclo-atual",label:"Ciclo",icon:<FileText size={14}/>,badge:cycles.length}]}/>
       <section id="processos" className="w-full min-w-0 scroll-mt-28 space-y-2" aria-label="Selecionar fornecimento">
         {!contextLoading && processView.activeProcesses.length > 0 && !creating && <>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1"><h2 className="text-sm font-bold text-ink-primary">Processos ativos · {processView.activeProcesses.length}</h2><span className="text-[11px] text-ink-muted">Selecione para acompanhar</span></div>

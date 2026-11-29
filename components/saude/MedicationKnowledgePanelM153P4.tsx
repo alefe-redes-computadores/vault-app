@@ -1,4 +1,6 @@
 "use client";
+import { MedicationCatalogPresentations360 } from "@/components/saude/MedicationCatalogPresentations360";
+import { medicationReference360 } from "@/lib/medications/medication-experience-360";
 import { Database, Info, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { Medicamento } from "@/lib/types";
 import {
@@ -21,7 +23,7 @@ export function MedicationKnowledgePanelM153P4({
   return (
     <section
       id="conhecimento-regulatorio-m153p4"
-      className="rounded-[20px] border border-surface-border/70 bg-surface/70 p-3.5"
+      className="min-w-0 [overflow-wrap:anywhere] rounded-[20px] border border-surface-border/70 bg-surface/70 p-3.5"
     >
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-sky-300/20 bg-sky-300/[.06] text-sky-200">
@@ -111,6 +113,7 @@ export function MedicationKnowledgePanelM153P4({
           </details>
         ))}
       </div>
+      <div className="mt-3"><MedicationCatalogPresentations360 reference={medicationReference360(medication)}/></div>
       <p className="mt-3 text-[11px] leading-relaxed text-ink-muted">
         O VAULT organiza fatos regulatórios e registros pessoais. Não
         diagnostica, não presume segurança de uma dose e não altera prescrição.

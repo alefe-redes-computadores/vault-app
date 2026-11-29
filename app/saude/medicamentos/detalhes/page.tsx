@@ -24,6 +24,7 @@ import { buildMedicationJourneySnapshot } from "@/lib/health-intelligence/medica
 import { MedicationJourneySummary } from "@/components/saude/MedicationJourneySummary";
 import { summarizeMedicationCosts } from "@/lib/health-intelligence/medication-cost-summary";
 import { MedicationPurchaseRhythmCard } from "@/components/saude/MedicationPurchaseRhythmBrief";
+import { medicationLifecycle360 } from "@/lib/medications/medication-experience-360";
 import { MedicationDetailNavigation } from "@/components/saude/MedicationWorkspaceNavigation";
 import { MedicationDetailCareHubM148 } from "@/components/saude/MedicationDetailCareHubM148";
 import { MedicationKnowledgePanelM153P4 } from "@/components/saude/MedicationKnowledgePanelM153P4";
@@ -1154,6 +1155,7 @@ function MedicamentoDetalhesContent() {
 
   const isTemporary = med.tipo_uso === "temporario";
   const isSOS = med.tipo_uso === "esporadico" || med.tipo_uso === "sos";
+  const lifecycle360 = medicationLifecycle360(med,getLocalTodayISO());
 
   const estoqueInfo =
     computeEstoqueInfo(
@@ -2939,7 +2941,8 @@ function MedicamentoDetalhesContent() {
           </section>
 
           {/* VAULT_V320_QUICK_DOSE_TOP: same clinical owner/handler, moved above analytic sections */}
-          {(med.status !== "descontinuado" || isSOS) && (
+          {lifecycle360.historical && med.status!=="descontinuado" && <div className="rounded-xl border border-surface-border/60 bg-surface p-3 [overflow-wrap:anywhere]"><p className="text-xs font-semibold text-ink-primary">{lifecycle360.label}</p><p className="mt-1 text-[11px] text-ink-muted">{lifecycle360.detail} Revise o período antes de retomar.</p></div>}
+          {((med.status !== "descontinuado" && !lifecycle360.ordinaryDoseBlocked) || (isSOS && med.status==="descontinuado")) && (
             <div className="rounded-[14px] border border-emerald-400/15 bg-emerald-400/[0.025] p-1.5">
                 {med.status === "descontinuado" && isSOS && <p className="px-2 pb-2 text-xs leading-relaxed text-amber-200">Tratamento anterior suspenso. Este botão registra somente um uso que já aconteceu; não orienta uma nova tomada.</p>}
                 <button
@@ -3602,7 +3605,7 @@ function MedicamentoDetalhesContent() {
           )}
           {/* UX360 P0: informações suplementares sem repetição na primeira dobra. */}
           <ClinicalDisclosure id="medicamento-contexto-avancado" title="Relações e conhecimento" description="Profissionais, procedência e referências para consultar sob demanda" icon={<Stethoscope size={18}/>} iconClassName="text-sky-300">
-            {() => <div className="space-y-3">
+            {() => <div className="min-w-0 [overflow-wrap:anywhere] space-y-3">
           {/* VAULT_M148_P2_RELATIONAL_HUB: facts are read-only, original authority preserved. */}
           {/* VAULT_M144_DETAIL_ENTRY: contextual access, not an orphan bottom action. */}
           <MedicationDetailCareHubM148

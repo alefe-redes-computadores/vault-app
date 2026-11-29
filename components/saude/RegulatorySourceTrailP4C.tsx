@@ -8,7 +8,7 @@ const dateBr=(s:string|null)=>s?s.split('-').reverse().join('/'):'não informada
 /** Um painel consultivo, sem alterações do catálogo, prescrição ou dados pessoais. */
 export function RegulatorySourceTrailP4C({medication,today}:{medication:Medicamento;today:string}){
   const report=useMemo(()=>auditCatalogSourcesP4C(medication.catalog_snapshot,today),[medication.catalog_snapshot,today]);
-  return <section aria-label="Histórico e fontes do catálogo" className="space-y-3 pt-3">
+  return <section aria-label="Histórico e fontes do catálogo" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-3 pt-3">
     <div className="flex items-start gap-2 rounded-xl border border-surface-border/70 bg-surface p-3">
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><History size={17}/></span>
       <div className="min-w-0"><h4 className="text-xs font-bold text-ink-primary">Histórico da referência</h4>
