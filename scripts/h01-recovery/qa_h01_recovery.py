@@ -58,7 +58,7 @@ def top_geometry(p):
 
 def inspect(c):
     g=h.geometry(c)
-    g.update(c.evaluate('''e=>{const rect=n=>{if(!n)return null;const x=n.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height,cx:x.x+x.width/2,cy:x.y+x.height/2}};const card=rect(e),rail=e.querySelector('button[aria-label^="Ver classificação da receita"]'),reg=e.querySelector('[data-vault-ux360-regulatory-label]'),rx=e.querySelector('[data-vault-v34x-receita-cadastro]'),title=e.querySelector('[data-vault-med360-entry="name"] > span:first-child > span:first-child'),meta=e.querySelector('[data-vault-h01-identity-meta]'),man=e.querySelector('[data-vault-h01-manufacturer]'),chip=e.querySelector('[data-vault-h01-chips]'),strip=e.querySelector('[data-vault-h01-operational-strip]'),panel=e.querySelector('[data-vault-r5-operational]'),base=e.querySelector('[data-vault-h01-final-base]'),action=e.querySelector('[data-vault-r4-main-action],[data-vault-h01-status-slot]'),done=e.querySelector('[data-vault-h01-completed]'),icon=e.querySelector('[data-vault-med-flow-icon]');const visible=[...e.querySelectorAll('button:not([aria-hidden="true"]),[data-vault-h01-dose],[data-vault-h01-stock],[data-vault-h01-manufacturer],[data-vault-r5-active-ingredient],[data-vault-ux360-regulatory-label],[data-vault-v34x-receita-cadastro]')].filter(n=>n.getBoundingClientRect().width>2&&n.getBoundingClientRect().height>2&&!n.closest('.sr-only'));return {viewportWidth:innerWidth,rail:rail?.innerText||'',railRect:rect(rail),railColor:rail?getComputedStyle(rail.parentElement).backgroundColor:'',railTextRect:rect(rail?.querySelector('span[aria-hidden] > span')),regTitle:reg?.title||reg?.getAttribute('aria-label')||'',regHidden:!!reg?.classList.contains('sr-only'),rx:rx?.innerText||'',manufacturer:man?.innerText||'',manufacturerFactory:!!man?.querySelector('svg[data-vault-guardian-factory="true"]'),manufacturerBadge:!!man&&man.getAttribute('data-vault-guardian-laboratory-badge')==='true'&&getComputedStyle(man).boxShadow!=='none'&&getComputedStyle(man).backgroundColor!=='rgba(0, 0, 0, 0)',factsAria:strip?.getAttribute('aria-label')||'',factsText:strip?.innerText||'',completed:done?.innerText||'',completedInteractive:!!done?.closest('button,a,[role="button"],[data-vault-r4-main-action]'),axis:{title:rect(title),meta:rect(meta),chips:rect(chip),recipe:rect(rx),recipeIcon:rect(rx?.querySelector('svg')),panel:rect(panel),base:rect(base),action:rect(action),icon:rect(icon),facts:rect(strip)},outside:visible.filter(n=>{const a=rect(n);return a.x<card.x-2||a.right>card.right+2||a.y<card.y-2||a.bottom>card.bottom+2||n.scrollWidth>n.clientWidth+3}).map(n=>n.innerText.slice(0,90))}}'''))
+    g.update(c.evaluate('''e=>{const rect=n=>{if(!n)return null;const x=n.getBoundingClientRect();return {x:x.x,y:x.y,right:x.right,bottom:x.bottom,w:x.width,h:x.height,cx:x.x+x.width/2,cy:x.y+x.height/2}};const card=rect(e),rail=e.querySelector('button[aria-label^="Ver classificação da receita"]'),reg=e.querySelector('[data-vault-ux360-regulatory-label]'),rx=e.querySelector('[data-vault-v34x-receita-cadastro]'),title=e.querySelector('[data-vault-med360-entry="name"] > span:first-child > span:first-child'),meta=e.querySelector('[data-vault-h01-identity-meta]'),man=e.querySelector('[data-vault-h01-manufacturer]'),chip=e.querySelector('[data-vault-h01-chips]'),strip=e.querySelector('[data-vault-h01-operational-strip]'),panel=e.querySelector('[data-vault-r5-operational]'),base=e.querySelector('[data-vault-h01-final-base]'),action=e.querySelector('[data-vault-r4-main-action],[data-vault-h01-status-slot]'),done=e.querySelector('[data-vault-h01-completed]'),icon=e.querySelector('[data-vault-med-flow-icon]');const visible=[...e.querySelectorAll('button:not([aria-hidden="true"]),[data-vault-h01-dose],[data-vault-h01-stock],[data-vault-h01-manufacturer],[data-vault-r5-active-ingredient],[data-vault-ux360-regulatory-label],[data-vault-v34x-receita-cadastro]')].filter(n=>n.getBoundingClientRect().width>2&&n.getBoundingClientRect().height>2&&!n.closest('.sr-only'));return {viewportWidth:innerWidth,rail:rail?.innerText||'',railRect:rect(rail),railColor:rail?getComputedStyle(rail.parentElement).backgroundColor:'',railTextRect:rect(rail?.querySelector('[data-vault-h01-rail-label],span[aria-hidden] > span')),railVisible:rail?.querySelector('[data-vault-h01-rail-label]')?.innerText||'',railOrigin:rail?.getAttribute('data-vault-h01-rail-origin'),railDescription:rail?.getAttribute('aria-description'),regTitle:reg?.title||reg?.getAttribute('aria-label')||'',regHidden:!!reg?.classList.contains('sr-only'),rx:rx?.innerText||'',manufacturer:man?.innerText||'',manufacturerFactory:!!man?.querySelector('svg[data-vault-guardian-factory="true"]'),manufacturerBadge:!!man&&man.getAttribute('data-vault-guardian-laboratory-badge')==='true'&&getComputedStyle(man).boxShadow!=='none'&&getComputedStyle(man).backgroundColor!=='rgba(0, 0, 0, 0)',factsAria:strip?.getAttribute('aria-label')||'',factsText:strip?.innerText||'',completed:done?.innerText||'',completedInteractive:!!done?.closest('button,a,[role="button"],[data-vault-r4-main-action]'),axis:{title:rect(title),meta:rect(meta),chips:rect(chip),recipe:rect(rx),recipeIcon:rect(rx?.querySelector('svg')),panel:rect(panel),base:rect(base),action:rect(action),icon:rect(icon),facts:rect(strip)},outside:visible.filter(n=>{const a=rect(n);return a.x<card.x-2||a.right>card.right+2||a.y<card.y-2||a.bottom>card.bottom+2||n.scrollWidth>n.clientWidth+3}).map(n=>n.innerText.slice(0,90))}}'''))
     g['finalGeometry']=c.evaluate('''e=>{
       const q=s=>e.querySelector(s);
       const box=n=>{if(!n)return null;const r=n.getBoundingClientRect();if(!r.width||!r.height)return null;const range=document.createRange();range.selectNodeContents(n);const lines=[...range.getClientRects()].filter(x=>x.width>0&&x.height>0);return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,text:n.innerText||'',lines:lines.map(x=>({x:x.x,y:x.y,w:x.width,h:x.height})),font:getComputedStyle(n).fontSize}};
@@ -168,7 +168,7 @@ def check_modal(p,authority):
     else:expect(premium).to_have_count(0)
     dialog.get_by_role('button',name='Fechar',exact=True).click();expect(dialog).not_to_be_visible(timeout=10000)
 
-def check_sheet(p,kind,row,linked,diagnostics):
+def check_sheet(p,kind,row,linked,diagnostics,receipt_screenshot=None):
     # Date and document linkage are independent facts. Never infer one from the other.
     require(row['nome']==h.NAMES[kind], 'fixture identity mismatch')
     raw_date=row.get('data_receita')
@@ -204,6 +204,7 @@ def check_sheet(p,kind,row,linked,diagnostics):
     expect(date_field.get_by_text(expected_date,exact=True)).to_be_visible()
     diagnostics['receiptAssertionStage']='details'
     expect(sheet.get_by_role('button',name='Abrir detalhes completos')).to_be_visible()
+    if receipt_screenshot: p.screenshot(path=str(receipt_screenshot),animations='disabled')
     sheet.get_by_role('button',name='Fechar Gaveta de medicamentos',exact=True).click();expect(sheet).not_to_be_visible(timeout=10000)
     diagnostics['result']='PASS'
     diagnostics['cardDocumentMarkersAfter']=c.locator('[data-vault-v34x-receita-documento]').count()
@@ -236,11 +237,16 @@ def guardian_declared(p,authority,after,evidence,key):
                 record={'name':name,'declared':declared,'rail':actual,'meaning':meaning,'color':rail.evaluate('e=>getComputedStyle(e.parentElement).backgroundColor')}
                 result.append(record)
                 if after:
-                    require(actual==expected,f'{name} rail {actual} != {expected}')
+                    expected_label={'comum':'RECEITA COMUM','branca':'CONTROLE ESPECIAL','azul':'NOTIFICAÇÃO B','amarela':'NOTIFICAÇÃO A',None:'EM REVISÃO'}[declared]
+                    require(actual==expected_label,f'{name} rail {actual} != {expected_label}')
+                    visible=rail.locator('[data-vault-h01-rail-label]')
+                    expect(visible).to_be_visible()
+                    require(' '.join(visible.inner_text().split()).upper()==expected_label,'visible class differs from accessible name')
+                    if declared:require(rail.get_attribute('data-vault-h01-rail-origin')=='declared' and 'não confirmada oficialmente' in meaning.lower(),'declared origin must remain explicit')
                     require(record['color']==color,f'{name} declared rail color {record["color"]} != {color}')
                     expect(c.locator('[data-vault-guardian-laboratory-badge] svg[data-vault-guardian-factory="true"]')).to_be_visible()
                     if declared:require('Cor da tarja: cadastro' in meaning,'declared color provenance absent')
-                    bounds=rail.evaluate("e=>{const r=e.getBoundingClientRect(),t=e.querySelector('span[aria-hidden] > span').getBoundingClientRect();return t.top>=r.top-1&&t.bottom<=r.bottom+1}");require(bounds,'declared rail text clipped '+name)
+                    bounds=rail.evaluate("e=>{const r=e.getBoundingClientRect(),t=e.querySelector('[data-vault-h01-rail-label],span[aria-hidden] > span').getBoundingClientRect();return t.top>=r.top-1&&t.bottom<=r.bottom+1&&t.left>=r.left-1&&t.right<=r.right+1}");require(bounds,'declared rail text clipped '+name)
                     require('fonte oficial' not in meaning.lower().replace('sem confirmação oficial',''),'unverified promoted')
                     if declared:
                         require('cadastro:' in meaning.lower() and 'sem confirmação oficial' in meaning.lower(),'declared provenance missing')
@@ -368,6 +374,69 @@ def historical_drawer_reset(failure,diag,fixture):
             and isinstance(diag.get('expectedDate'),str)
             and (stage!='date' or diag['expectedDate'] in failure))
 
+
+def drawer_real_clock_control(browser,width,authority,mode,fixture,row,linked,evidence,drawer_key):
+    """Independent same-fixture control; never retries a failed candidate assertion.
+    No changes to the stored fixture, app code, clock or expected drawer content.
+    The original anchored-clock failure and screenshot are always retained.
+    """
+    ctx=q.new_context(browser,width); page=ctx.new_page(); errors=[]
+    page.on('pageerror',lambda exc:errors.append(str(exc)[:500]))
+    expected_ids=sorted(d['id'] for d in q.TABLES['documents'] if d.get('user_id')==row.get('user_id')
+        and d.get('person_id')==row.get('person_id') and d.get('type')=='receita'
+        and (d.get('id')==row.get('document_id') or (d.get('entidade_tipo')=='medicamento' and d.get('entidade_id')==row.get('id'))))
+    result={'fixture':fixture,'width':width,'authority':authority,'mode':mode,'expectedIds':expected_ids,'status':'FAIL'}
+    try:
+        require(bool(expected_ids)==linked,'control fixture linkage mismatch')
+        start=len(ENROLL_READS);q.login(page);h.seed_fixture(page);seed_device(page)
+        page.goto(q.ORIGIN+'/saude/medicamentos');q.wait_nav(page)
+        expect(h.card(page,row['nome'])).to_be_visible(timeout=45000)
+        page.get_by_role('button',name='Lista',exact=True).click();check_modal(page,authority)
+        require(authority in ENROLL_READS[start:],'drawer control authority RPC missing')
+        page.get_by_role('button',name='Compactos' if mode=='compact' else 'Conforto',exact=True).click()
+        expect(h.card(page,row['nome']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible()
+        proof={}
+        check_sheet(page,fixture,row,linked,proof,evidence/f'{drawer_key}-real-clock-receita.png')
+        require(not errors,'drawer control page errors '+str(errors))
+        result.update(status='PASS',proof=proof,authorityObserved=True,pageErrors=errors)
+    except Exception as exc:
+        result.update(error=str(exc),pageErrors=errors)
+        try: page.screenshot(path=str(evidence/f'{drawer_key}-real-clock-failure.png'),animations='disabled')
+        except Exception: pass
+    finally: ctx.close()
+    print('H01_DRAWER_REAL_CLOCK_CONTROL',drawer_key,json.dumps(result,ensure_ascii=False),flush=True)
+    return result
+
+def controlled_historical_drawer_reset(failure,diag,fixture,key,mode):
+    # R4 only: exact tab reset signature, verified fixture IDs and independent
+    # real-clock execution of every original assertion. Never classify a
+    # missing document, wrong date, failed click or candidate failure as harmless.
+    ctrl=diag.get('realClockControl',{}); proof=ctrl.get('proof',{})
+    width,authority=key.split('-',1)
+    linked=fixture=='normal'
+    selectors={'document':'[data-vault-h01-document-evidence]',
+               'linkage':'Documento vinculado' if linked else 'Não localizado nos vínculos',
+               'disclaimer':'Vínculo documental não comprova validade atual.',
+               'date':'Data da receita'}
+    stage=diag.get('receiptAssertionStage')
+    ids=ctrl.get('expectedIds')
+    matching=diag.get('indexedDB',{}).get('matching')
+    return (fixture in ('normal','zero','unit') and mode in ('compact','comfort')
+        and diag.get('result')=='FAIL' and diag.get('receiptSelected') is True
+        and diag.get('expectedLinked') is linked and diag.get('selectedTabs')==['Ficha']
+        and diag.get('drawerDocumentTexts')==[] and 'diagnosticError' not in diag
+        and isinstance(ids,list) and isinstance(matching,list) and sorted(matching)==sorted(ids)
+        and bool(ids)==linked and stage in selectors and selectors[stage] in failure
+        and '[data-vault-med360-sheet]' in failure and 'tabpanel' in failure
+        and 'Actual value: None' in failure and 'element(s) not found' in failure
+        and isinstance(diag.get('expectedDate'),str) and (stage!='date' or diag['expectedDate'] in failure)
+        and ctrl.get('status')=='PASS' and ctrl.get('authorityObserved') is True
+        and ctrl.get('pageErrors')==[] and ctrl.get('fixture')==fixture
+        and ctrl.get('mode')==mode and ctrl.get('width')==int(width) and ctrl.get('authority')==authority
+        and proof.get('result')=='PASS' and proof.get('receiptSelected') is True
+        and proof.get('receiptAssertionStage')=='details' and proof.get('expectedLinked') is linked
+        and proof.get('expectedDate')==diag.get('expectedDate'))
+
 def baseline_geometry_reference(report):
     import math
     errors=[]; known=[]; seen=set()
@@ -395,7 +464,7 @@ def baseline_geometry_reference(report):
         for mode in ('compact','comfort'):
             for fixture in ('normal','zero','unit'):
                 dk=f'{key}-{mode}-drawer-{fixture}'; diag=ds.get(dk,{})
-                if dk in failures and historical_drawer_reset(failures[dk],diag,fixture):
+                if dk in failures and (controlled_historical_drawer_reset(failures[dk],diag,fixture,key,mode) or (historical_drawer_reset(failures[dk],diag,fixture) and not diag.get('realClockControl'))):
                     known.append(dk)
                 elif dk in failures or diag.get('result')!='PASS' or diag.get('receiptSelected') is not True:
                     errors.append('unresolved baseline drawer: '+dk)
@@ -450,6 +519,7 @@ def main():
                                             except Exception as diagnostic_error:diagnostics['diagnosticError']=str(diagnostic_error)
                                             print('H01_DRAWER_DIAGNOSTICS',drawer_key,json.dumps(diagnostics,ensure_ascii=False),flush=True)
                                             if drawer.is_visible():drawer.get_by_role('button',name='Fechar Gaveta de medicamentos',exact=True).click();expect(drawer).not_to_be_visible(timeout=10000)
+                                            diagnostics['realClockControl']=drawer_real_clock_control(browser,width,authority,mode,fixture,fixture_rows[fixture],linked,args.evidence,drawer_key)
                                 top=top_geometry(p);data={'top':top,'cards':{}};result[mode]=data
                                 p.screenshot(path=str(args.evidence/f'{key}-{scale}-{mode}-top.png'),animations='disabled')
                                 if after:require(not top['overflow'],'viewport overflow')
@@ -462,7 +532,7 @@ def main():
                                             require(g['manufacturerBadge'] and g['manufacturerFactory'],'separate manufacturer Factory badge absent '+kind)
                                             if kind=='review':
                                                 require(g['railColor']=='rgb(250, 204, 21)','review lost declared yellow identity '+repr(g['railColor']))
-                                                require('AMARELA · CAD.' in g['rail'].upper() and g['regHidden'],'declared classification must be visible; review belongs to evidence')
+                                                require(' '.join(g['railVisible'].split()).upper()=='NOTIFICAÇÃO A' and g['railOrigin']=='declared' and 'não confirmada oficialmente' in (g['railDescription'] or '').lower() and 'CAD.' not in g['rail'].upper() and g['regHidden'],'declared classification must be visible; review belongs to evidence')
                                                 require('Cor da tarja: cadastro' in g['regTitle'],'review color provenance absent')
                                             elif kind in ('normal','long','ignored','conflict'):
                                                 require(g['railColor']=='rgb(203, 213, 225)','confirmed official control color changed '+kind+' '+repr(g['railColor']))

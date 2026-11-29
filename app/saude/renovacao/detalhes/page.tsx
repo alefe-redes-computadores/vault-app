@@ -60,6 +60,7 @@ import {
 import { useRenovacaoActions } from "@/hooks/useRenovacaoActions";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useAuth } from "@/hooks/useAuth";
+import { Macro02HistoricalReferenceNotice } from "@/components/saude/Macro02HistoricalReferenceNotice";
 import { loadRenewalDetailRelations } from "@/lib/renewal-detail-relations";
 
 import {
@@ -1484,6 +1485,7 @@ function DetalhesRenovacaoContent() {
         </section>
 
         {(relationSnapshot?.documento || linkedWithdrawals.length > 0) && <section aria-label="Relações deste evento" className="mx-5 mt-4 space-y-2 rounded-[24px] border border-surface-border/50 bg-surface p-4"><div><p className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-ink-muted">Relações comprovadas</p><h2 className="mt-1 text-sm font-semibold text-ink-primary">Documento e retiradas</h2></div>{relationSnapshot?.documento?.id && <button type="button" onClick={()=>router.push(`/saude/documentos/detalhes?id=${encodeURIComponent(relationSnapshot.documento!.id!)}`)} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-3 text-left text-xs font-semibold text-violet-200"><FileText size={14}/><span className="flex-1">Abrir documento de saúde vinculado</span><ChevronRight size={14}/></button>}{linkedWithdrawals.map(item=><button type="button" key={item.id} onClick={()=>router.push(`/saude/retiradas/detalhes?id=${encodeURIComponent(item.id!)}`)} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-3 text-left text-xs font-semibold text-emerald-300"><Receipt size={14}/><span className="flex-1">{item.renovacao_realizada_id===renovacao.id?"Recebimento":"Origem"} · retirada de {formatDateDisplay(item.data)}</span><ChevronRight size={14}/></button>)}</section>}
+        {!relationSnapshot?.documento && renovacao.id && user?.id && activePersonId && <Macro02HistoricalReferenceNotice key={user.id+":"+activePersonId+":"+renovacao.id} uid={user.id} personId={activePersonId} renewalId={renovacao.id} medicationId={renovacao.medicamento_id} localMissing={Boolean(renovacao.document_id)}/>}
         {renovacao.id && renovacao.data_aquisicao && readManufacturerMetadata(renovacao.observacoes).manufacturer && (
           <div className="px-5">
             <ManufacturerExperiencePanelM127

@@ -1,6 +1,7 @@
 import {MACRO02_CLINICAL_BACKUP_TABLES} from './clinical-backup-tables';
 import {countMacro02Pending} from './authority-session';
 import type {PendingItem} from './atomic-envelope';
+import {projectLegacyHistoricalEvidence,localHistoricalCandidateProjection,type LegacyHistoryProof} from './cutover-historical-evidence';
 
 /** Activation lab contract. This module does not issue clinical write grants,
  * change the R2 fence, dispatch queues or enable the Premium selectors.
@@ -92,6 +93,13 @@ export function assertMacro02LocalPreparation(local:CutoverLocal):void {
  if(missing)fail('PREPARATION_MISSING_DEPENDENCY');
  for(const rows of index.values())for(const row of rows.values())if(row.synced===false)fail('PREPARATION_UNSYNCED');
 }
+/** Structural only: the private image may contain historical candidates. The
+ * real preparation always requires the authenticated preflight and the held
+ * recovery claim, both revalidating immutable historical archive evidence. */
+export function assertMacro02LocalPreparationCandidate(local:CutoverLocal):void {
+ indexRows(local.account_id,local.rows);queueIndex(local);
+ assertMacro02LocalPreparation(localHistoricalCandidateProjection(local));
+}
 function orderedRows(index:Indexed):CutoverRows {
  return Object.fromEntries(CUTOVER_TABLES.map(table=>[table,[...index.get(table)!.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([,r])=>r)])) as unknown as CutoverRows;
 }
@@ -103,13 +111,17 @@ export type FencedSnapshotWire=Readonly<{version:1;account_id:string;fence_id:st
 /** Trust boundary: the caller must obtain wire from an authenticated RPC with
  * a server-enforced snapshot fence. The current R2 RPC cannot supply this.
  * A plain JSON file or an ordinary pull is not such an RPC. */
-export function inspectMacro02Cutover(local:CutoverLocal,wire:unknown,expected:{account_id:string;fence_id:string;epoch:string}){
+export function inspectMacro02Cutover(local:CutoverLocal,wire:unknown,expected:{account_id:string;fence_id:string;epoch:string},history:readonly LegacyHistoryProof[]=[]){
  if(!isRow(wire)||wire.version!==1||wire.complete!==true||!id(expected.account_id)||!id(expected.fence_id)||!id(expected.epoch)||local.account_id!==expected.account_id||wire.account_id!==expected.account_id||wire.fence_id!==expected.fence_id||wire.epoch!==expected.epoch)fail('FENCE');
- return compareMacro02ScopedRows(local,wire.rows);
+ return compareMacro02ScopedRows(local,wire.rows,undefined,history);
 }
 /** Scoped row comparison only. This cannot prove a fence or permit recovery. */
-export function compareMacro02ScopedRows(local:CutoverLocal,remoteRows:unknown,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>){
- const l=indexRows(local.account_id,local.rows),r=indexRows(local.account_id,remoteRows),q=queueIndex(local);
+export function compareMacro02ScopedRows(local:CutoverLocal,remoteRows:unknown,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[]){
+ const originalLocal=indexRows(local.account_id,local.rows),originalRemote=indexRows(local.account_id,remoteRows),q=queueIndex(local);
+ // Archive proof is a separate historical classification, never a marker
+ // update, ACK, stock receipt or dependency exemption for an operational row.
+ const projected=projectLegacyHistoricalEvidence(local,remoteRows as CutoverRows,history);
+ const l=projected.local===local?originalLocal:indexRows(local.account_id,projected.local.rows),r=projected.remote===remoteRows?originalRemote:indexRows(local.account_id,projected.remote);
  const counts={legacy:q.counts.legacy,premium:q.counts.premium,unclassified:q.counts.unclassified,dependency:q.pending.length-q.counts.legacy-q.counts.premium-q.counts.unclassified};
  let localOnly=0,remoteOnly=0,divergent=0,equal=0,unsyncedRows=0;
  const differences:{table:CutoverTable;field?:string;category:string;count:number}[]=[];
@@ -124,15 +136,15 @@ export function compareMacro02ScopedRows(local:CutoverLocal,remoteRows:unknown,d
  const blockers:string[]=[];
  if(local.omitted_unowned_count)blockers.push('UNOWNED_QUEUE');if(local.unscoped_rows_count)blockers.push('UNSCOPED_ROWS');if(local.external_dependency_queue_count)blockers.push('EXTERNAL_DEPENDENCY_QUEUE');if(q.pending.length)blockers.push('PENDING_QUEUE');
  if(unsyncedRows)blockers.push('UNSYNCED_ROWS');if(l.missing||r.missing)blockers.push('MISSING_DEPENDENCY');if(localOnly)blockers.push('LOCAL_ONLY');if(remoteOnly)blockers.push('REMOTE_ONLY');if(divergent)blockers.push('DIVERGENT_ROWS');
- return {dependencies:{local:l.dependencies,remote:r.dependencies},differences,counts:{...counts,omittedUnowned:local.omitted_unowned_count,unscopedRows:local.unscoped_rows_count,externalDependencyQueue:local.external_dependency_queue_count,localOnly,remoteOnly,divergent,equal,unsyncedRows,missingDependencies:l.missing+r.missing},blockers,intents,localMatchesFence:!blockers.length,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const};
+ return {historical:projected.findings,dependencies:{local:l.dependencies,remote:r.dependencies},differences,counts:{...counts,omittedUnowned:local.omitted_unowned_count,unscopedRows:local.unscoped_rows_count,externalDependencyQueue:local.external_dependency_queue_count,localOnly,remoteOnly,divergent,equal,unsyncedRows,missingDependencies:l.missing+r.missing},blockers,intents,localMatchesFence:!blockers.length,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const};
 }
 
 /** Conservative add-only recovery candidate: a backup row must equal the exact
  * authoritative fenced row; no local existing row is overwritten or deleted.
  * Pending intents, local-only rows, conflicts and incomplete relationships
  * stop recovery. No operational write permission is issued by this planner. */
-export function planMacro02FencedRecovery(local:CutoverLocal,backup:CutoverLocal,wire:unknown,expected:{account_id:string;fence_id:string;epoch:string}){
- const live=inspectMacro02Cutover(local,wire,expected),archived=inspectMacro02Cutover(backup,wire,expected);
+export function planMacro02FencedRecovery(local:CutoverLocal,backup:CutoverLocal,wire:unknown,expected:{account_id:string;fence_id:string;epoch:string},history:readonly LegacyHistoryProof[]=[]){
+ const live=inspectMacro02Cutover(local,wire,expected,history),archived=inspectMacro02Cutover(backup,wire,expected,history);
  if(live.blockers.some(b=>b!=='REMOTE_ONLY'&&b!=='MISSING_DEPENDENCY')||archived.blockers.length)fail('RECOVERY_CONFLICT');
  const a=indexRows(local.account_id,local.rows),b=indexRows(backup.account_id,backup.rows);
  // All dependencies must be valid in the final exact backup/remote state.

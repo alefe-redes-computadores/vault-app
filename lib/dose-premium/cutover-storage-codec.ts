@@ -1,3 +1,4 @@
+import {projectLegacyRepresentation,LEGACY_LOCAL_MEDICATION_FIELDS} from './cutover-legacy-representation';
 import {CUTOVER_TABLES,cutoverCanonical,cutoverLocalIdentity,type CutoverLocal,type CutoverRows,type CutoverTable} from './cutover-recovery';
 import {validInstant} from './center-view';
 
@@ -117,8 +118,17 @@ function comparisonValue(value:unknown,omitUndefinedObjectKeys:boolean,block:(ki
   return Object.fromEntries(entries);
  }finally{ancestors.delete(value);}
 }
+/** Exact JSONB wire equality for an existing writer's read-back. Never
+ * infer a missing snapshot; omit only undefined object properties as JSONB
+ * transport does, not array elements or non-JSON values. */
+export function sameMacro02JsonbWire(local:unknown,remote:unknown):boolean{
+ try{
+  const block=(_kind:string):never=>fail('JSONB_ACK');
+  return cutoverCanonical(comparisonValue(local,true,block))===cutoverCanonical(comparisonValue(remote,false,block));
+ }catch{return false;}
+}
 function checkedComparisonRow(table:CutoverTable,out:Row,origin:'local'|'remote'){
- const known=new Set([...MACRO02_R3_REMOTE_COLUMNS[table].split(','),'synced','isDefault','visual_icon_expanded']);
+ const known=new Set([...MACRO02_R3_REMOTE_COLUMNS[table].split(','),'synced','isDefault','visual_icon_expanded',...(table==='medicamentos'?LEGACY_LOCAL_MEDICATION_FIELDS:[])]);
  if(Object.getOwnPropertySymbols(out).length)return fail('NON_JSON_'+table.toUpperCase()+'_ROW_SYMBOL');
  for(const field of Object.keys(out)){
   // Only static schema names may escape this function. No dynamic keys, row
@@ -154,7 +164,7 @@ function normalizeRow(table:CutoverTable,row:Row,origin:'local'|'remote'){
  for(const k of ['created_at','updated_at',...(instants[table]??[])])if(Object.prototype.hasOwnProperty.call(out,k)&&out[k]!==undefined)out[k]=canonicalInstant(out[k]);
  // The raw row is untouched; only schema-proven JSONB comparison may omit
  // undefined object properties. All other values retain strict validation.
- return checkedComparisonRow(table,out,origin);
+ return checkedComparisonRow(table,projectLegacyRepresentation(table,out,origin),origin);
 }
 export function normalizeMacro02LocalForComparison(raw:CutoverLocal):CutoverLocal{
  if(!plain(raw)||Object.keys(raw).sort().join(',')!=='account_id,external_dependency_queue_count,omitted_unowned_count,queue,rows,unscoped_rows_count'||!plain(raw.rows)||Object.keys(raw.rows).length!==CUTOVER_TABLES.length)return fail('LOCAL_SHAPE');
@@ -162,6 +172,13 @@ export function normalizeMacro02LocalForComparison(raw:CutoverLocal):CutoverLoca
  // Pending queue always blocks recovery. Validate the exact queue with the
  // original strict parser; never normalize or re-enqueue an intention.
  const local={...raw,rows};cutoverLocalIdentity(local);return local;
+}
+/** Archive records are server preimages, not local rows. Use exactly the
+ * same strict remote schema/instant/JSONB validation as every cutover read. */
+export function normalizeMacro02MedicationRowForComparison(row:Row,origin:'local'|'remote'):Row{return normalizeRow('medicamentos',row,origin);}
+export function normalizeMacro02HistoricalRemoteRow(table:'renovacoes'|'doseLogs',row:unknown):Row{
+ if(!plain(row))return fail('ROW');
+ return normalizeRow(table,row,'remote');
 }
 export function normalizeMacro02RemoteForComparison(raw:unknown){
  if(!plain(raw)||!plain(raw.rows)||Object.keys(raw.rows).length!==CUTOVER_TABLES.length)return fail('REMOTE_SHAPE');

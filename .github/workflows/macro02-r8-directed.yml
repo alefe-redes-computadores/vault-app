@@ -1,0 +1,44 @@
+name: VAULT Macro02 R8 early directed gate - LAB ONLY
+on:
+  pull_request:
+    branches: ['vault-lab/macro02-panel-ci-base-20261128']
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  directed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9a37fb3720b9c91eb5bf17d1a5c1b4967e774df7
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Collect independent directed gates
+        run: |
+          mkdir -p "$RUNNER_TEMP/r8-directed"
+          result=0
+          run(){ local n="$1"; shift; set +e; "$@" >"$RUNNER_TEMP/r8-directed/$n.log" 2>&1; local rc=$?; set -e; echo "$n=$rc" | tee -a "$RUNNER_TEMP/r8-directed/status"; tail -60 "$RUNNER_TEMP/r8-directed/$n.log"; if ((rc!=0));then result=1;fi; }
+          run diff git diff --check c515dfc18a40a28770181b658d0579bfe308bc92 HEAD
+          run r8 node scripts/test-vault-macro02-real-evidence.cjs
+          run typescript node node_modules/typescript/bin/tsc --noEmit
+          run oldlegacy node scripts/test-vault-macro02-legacy-2247.cjs
+          run operational node scripts/test-vault-macro02-operational-recovery.cjs
+          run root node scripts/macro02-cause-root-contracts.cjs
+          run a11 node scripts/test-vault-a11-integral-360.cjs
+          run stability node scripts/test-vault-stability-360.cjs
+          cat "$RUNNER_TEMP/r8-directed/status"
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r8-directed
+          path: ${{ runner.temp }}/r8-directed

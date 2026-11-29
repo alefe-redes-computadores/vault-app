@@ -1,3 +1,4 @@
+import {readAuthenticatedLegacyHistory} from './macro02-legacy-history';
 import {db} from '@/lib/db';
 import {supabase} from '@/lib/supabase/client';
 import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
@@ -32,8 +33,9 @@ export async function verifyMacro02ActiveDeviceR5(uid:string){
   const e=await readMacro02EnrollmentR5(uid);guard();if(e.state!=='premium'||!e.epoch)throw Error('M02_R5_DEVICE_ACCOUNT_NOT_ACTIVE');
   const readRemote=async()=>{const {data,error}=await supabase.rpc('vault_macro02_active_snapshot_r5',{p_epoch:e.epoch});guard();if(error||!data||data.format!=='macro02-active-snapshot-r5'||data.account_id!==uid||data.epoch!==e.epoch||data.fence_id!==`m02-active-r5:${uid}:${e.epoch}`)throw Error('M02_R5_DEVICE_REMOTE_EVIDENCE');return data;};
   const first=await readRemote(),local=await capture();guard();const identity=exactMacro02LocalIdentity(local);
+  const history=await readAuthenticatedLegacyHistory(uid,local,guard);guard();
   const wire=normalizeMacro02RemoteForComparison({...first,format:'macro02-raw-pg-lab-v1',fence_id:`m02-cutover-lab:${uid}:${e.epoch}`});
-  if(!projectMacro02CutoverLab(wire,normalizeMacro02LocalForComparison(local),e.epoch).inspection.localMatchesFence)throw Error('M02_R5_DEVICE_LOCAL_REVIEW_REQUIRED');
+  if(!projectMacro02CutoverLab(wire,normalizeMacro02LocalForComparison(local),e.epoch,history).inspection.localMatchesFence)throw Error('M02_R5_DEVICE_LOCAL_REVIEW_REQUIRED');
   const second=await readRemote();if(cutoverCanonical(first)!==cutoverCanonical(second))throw Error('M02_R5_DEVICE_REMOTE_CHANGED');
   const proof:DeviceEnrollmentR5={format:'macro02-device-r5',account_id:uid,epoch:e.epoch,generation:e.generation,local_sha256:await digest(identity),remote_sha256:await digest(cutoverCanonical(second))};parseMacro02DeviceR5(proof,uid);
   const fresh=await readMacro02EnrollmentR5(uid);guard();if(cutoverCanonical(e)!==cutoverCanonical(fresh))throw Error('M02_R5_DEVICE_EPOCH_CHANGED');
