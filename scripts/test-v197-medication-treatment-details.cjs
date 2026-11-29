@@ -12,15 +12,8 @@ const clinicalDisclosure = read("components/saude/ClinicalDisclosure.tsx");
 assert(medications.includes("V197: uma única passagem alimenta resumo"));
 assert(medications.includes("const totalAtivos = statsProgresso.ativos"));
 assert(!medications.includes("const continuos =\n          listaBase.filter"));
-const medFilter = read("components/saude/MedicationFilterBar.tsx");
-assert(medications.includes('<MedicationFilterBar value={medicationFilter} onChange={selectMedicationFilter}/>')
-  && medFilter.includes('aria-pressed={value === key}')
-  && medFilter.includes('aria-expanded={expanded}')
-  && medFilter.includes('onClick={() => choose(key)}')
-  && medFilter.includes('event.key === "Escape"')
-  && medFilter.includes('ADDITIONAL.map')
-  && ["Todos", "Atenção", "Contínuos", "Por período", "SOS", "Controlados", "Encerrados"].every(label => medFilter.includes('"'+label+'"')),
-  "V197: sete filtros acessíveis no componente extraído, seleção e navegação preservadas");
+// V09: retain every category as a visible, actionable facet of its collection.
+assert(require('./med360-visible-filter-contract.cjs').verifyMed360VisibleFilters());
 
 assert(treatments.includes("V197: o comando clínico é calculado em uma única passagem"));
 assert(!treatments.includes("listaEnriquecida.reduce((total, item)"));

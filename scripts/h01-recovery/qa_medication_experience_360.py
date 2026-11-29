@@ -58,7 +58,36 @@ def run(p,rows,width,auth,out):
     p.goto(x.q.ORIGIN+'/saude/medicamentos');x.q.wait_nav(p)
     p.get_by_role('button',name='Lista',exact=True).click()
     expect(card(p,rows['normal'])).to_be_visible(timeout=45000)
-    results=[]
+    # V09: exercise the actual visible sheet, not the hidden historical disclosure.
+    trigger=p.get_by_role('button',name='Abrir filtros de medicamentos')
+    trigger.click()
+    sheet=p.get_by_role('dialog',name='Filtros dos medicamentos')
+    expect(sheet).to_be_visible()
+    collection=sheet.get_by_role('group',name='Coleção de medicamentos')
+    expect(collection.get_by_role('button',name='Ativos',exact=True)).to_have_attribute('aria-pressed','true')
+    active=sheet.locator('[data-vault-r3-flat-filters]')
+    expect(active.get_by_role('button')).to_have_count(5)
+    for name in ('Atenção','SOS','Contínuos','Por período','Controlados'):
+        target=active.get_by_role('button',name=name,exact=True)
+        expect(target).to_be_visible()
+        x.require(target.bounding_box()['height']>=43,name+' touch target')
+        target.click()
+        expect(target).to_have_attribute('aria-pressed','true')
+    collection.get_by_role('button',name='Histórico',exact=True).click()
+    expect(collection.get_by_role('button',name='Histórico',exact=True)).to_have_attribute('aria-pressed','true')
+    expect(active.get_by_role('button')).to_have_count(2)
+    for name in ('Desfechos e descontinuados','Prazo decorrido'):
+        target=active.get_by_role('button',name=name,exact=True)
+        expect(target).to_be_visible()
+        x.require(target.bounding_box()['height']>=43,name+' touch target')
+        target.click()
+        expect(target).to_have_attribute('aria-pressed','true')
+    collection.get_by_role('button',name='Ativos',exact=True).click()
+    overflow(p,sheet)
+    p.keyboard.press('Escape')
+    expect(sheet).to_have_count(0)
+    x.require(trigger.evaluate('e=>document.activeElement===e'),'filter sheet focus not restored')
+    results=[{'visible_filter_facets':7,'collection_switch':True,'escape_focus':True}]
     for mode in ('Compactos','Conforto'):
         p.get_by_role('button',name=mode,exact=True).click()
         choose(p,'Ativos')
