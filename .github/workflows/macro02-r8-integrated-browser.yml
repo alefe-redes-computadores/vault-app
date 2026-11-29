@@ -126,9 +126,9 @@ jobs:
           s = s.replace(b, 'psql_lab < supabase/migrations/20261127152804_vault_stb11_visual_cas_r04.sql\n' + b)
           # The lab runs near UTC midnight while the app uses Sao Paulo.
           # Seed already-existing prescriptions, not future UTC calendar dates.
-          marker="UI_SEED_SQL\\npsql_lab"
+          marker="UI_SEED_SQL\npsql_lab"
           assert s.count(marker)==1
-          s=s.replace(marker,"UPDATE public.medicamentos SET created_at=now()-interval '2 days', updated_at=now()-interval '1 day', estoque_data_referencia=(now() AT TIME ZONE 'America/Sao_Paulo')::date-1 WHERE id IN ('00000000-0000-4000-8000-000000000104','00000000-0000-4000-8000-000000000204');\\nUI_SEED_SQL\\npsql_lab")
+          s=s.replace(marker,"UPDATE public.medicamentos SET created_at=now()-interval '2 days', updated_at=now()-interval '1 day', estoque_data_referencia=(now() AT TIME ZONE 'America/Sao_Paulo')::date-1 WHERE id IN ('00000000-0000-4000-8000-000000000104','00000000-0000-4000-8000-000000000204');\nUI_SEED_SQL\npsql_lab")
           p.write_text(s)
           PY
           python3 - "$ui/browser.cjs" <<'PY'
