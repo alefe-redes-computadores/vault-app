@@ -10,6 +10,9 @@ import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendMacro
 import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envelope";
 import {isMacro02Metadata} from "@/lib/dose-premium/cutover-metadata-transport-r5";
 import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro02-metadata-r5";
+import {sameMacro02JsonbWire} from '@/lib/dose-premium/cutover-storage-codec';
+import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-representation';
+import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
 import { resolveConsultaSyncPayloadP0 } from "@/lib/sync/consulta-payload-authority";
@@ -2162,9 +2165,7 @@ export function useSyncQueue() {
                     "id",
                 }
               )
-              .select(
-                "id"
-              );
+              .select("id,user_id,person_id,catalog_snapshot");
 
           if (
             error
@@ -2182,6 +2183,11 @@ export function useSyncQueue() {
             throw new Error(
               `Medicamento ${med.id} não foi confirmado pelo Supabase após upsert.`
             );
+          }
+
+          if(remoteRows.length!==1||remoteRows[0].id!==med.id||remoteRows[0].user_id!==med.user_id||remoteRows[0].person_id!==personId||
+            med.catalog_snapshot!==undefined&&!sameMacro02JsonbWire(med.catalog_snapshot,remoteRows[0].catalog_snapshot)){
+            throw Error('Medicamento: snapshot farmacêutico ou escopo não confirmado; preserve a fila.');
           }
 
           break;
@@ -3118,7 +3124,7 @@ export function useSyncQueue() {
                 }
               )
               .select(
-"id,user_id,person_id,medicamento_id,medicamento_nome,medicamento_dosagem,tipo_aquisicao,quantidade,preco,data,data_aquisicao,updated_at"
+"id,user_id,person_id,medicamento_id,medicamento_nome,medicamento_dosagem,tipo_aquisicao,quantidade,preco,data,data_aquisicao,updated_at,document_id,exige_nova_receita,a3_location_snapshot,a3_location_changes"
             );
 
           if (
@@ -3171,6 +3177,12 @@ export function useSyncQueue() {
             throw new Error(
               `Renovação ${renovacao.id} foi salva com medicamento_id divergente no Supabase.`
             );
+          }
+
+          if(remote.document_id!==payloadRemoto.document_id||remote.exige_nova_receita!==payloadRemoto.exige_nova_receita||
+            !sameMacro02JsonbWire(payloadRemoto.a3_location_snapshot,remote.a3_location_snapshot)||
+            !sameMacro02JsonbWire(payloadRemoto.a3_location_changes,remote.a3_location_changes)){
+            throw Error('Renovação: vínculo documental, requisito ou histórico A3 não confirmado; preserve a fila.');
           }
 
           const medicamentoNomeLocal =
@@ -3448,7 +3460,7 @@ export function useSyncQueue() {
             created_at:r.created_at,
             updated_at:r.updated_at
           },{onConflict:"id"})
-          .select("id");
+          .select("id,user_id,person_id,medicamento_id,horario,exige_nova_receita,a3_location_snapshot,a3_location_changes");
 
         if(error){
           throw new Error(`Retiradas upsert error: ${error.message}`);
@@ -3456,6 +3468,15 @@ export function useSyncQueue() {
 
         if(!data?.some(x=>x.id===r.id)){
           throw new Error(`Retirada ${r.id} não confirmada pelo Supabase.`);
+        }
+
+        const confirmed=data?.length===1?data[0]:null;
+        if(!confirmed||confirmed.id!==r.id||confirmed.user_id!==userId||confirmed.person_id!==personId||confirmed.medicamento_id!==r.medicamento_id||
+          projectLegacyRepresentation('retiradas',{horario:r.horario??null},'local').horario!==projectLegacyRepresentation('retiradas',{horario:confirmed.horario},'remote').horario||
+          confirmed.exige_nova_receita!==(r.exige_nova_receita??false)||
+          !sameMacro02JsonbWire(r.a3_location_snapshot??null,confirmed.a3_location_snapshot)||
+          !sameMacro02JsonbWire(r.a3_location_changes??[],confirmed.a3_location_changes)){
+          throw Error('Retirada: horário, requisito ou histórico A3 não confirmado; preserve a fila.');
         }
 
         break;
@@ -3626,8 +3647,13 @@ export function useSyncQueue() {
 
           // Full clinical read-back; an ID alone must never clear the outbox.
           assertDosePremiumAck(expected, confirmedRows);
-
-          break;
+          return finalizeLegacyDoseAck({
+            transaction:run=>db.transaction('rw',[db.doseLogs,db.syncQueue],run),
+            readQueue:id=>db.syncQueue.get(id),readDose:id=>db.doseLogs.get(id),
+            hasOtherQueue:async(key,id)=>!!await db.syncQueue.where('chave').equals(key).filter(q=>q.id!==id).first(),
+            markSynced:id=>db.doseLogs.update(id,{synced:true}),
+            deleteQueue:id=>db.syncQueue.delete(id),
+          },item,expected,confirmedRows);
         }
 
         case "delete": {
@@ -5908,6 +5934,7 @@ export function useSyncQueue() {
                     }
                     const sendResult=await syncItem(item);
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;
+                    if(item.table==='doseLogs'&&typeof sendResult==='boolean')return sendResult;
                     return (item.table==='tratamento_visual_identity'&&sendResult===true)||await finalizeQueueItem(item,atomicAck);
                   })();
 
