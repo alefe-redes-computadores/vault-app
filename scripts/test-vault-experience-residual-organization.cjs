@@ -28,6 +28,8 @@ for(const route of ['/','/hoje','/saude','/saude/medicamentos','/saude/rede','/d
 const unknown=Array.from({length:6},(_,i)=>({id:'new-'+i}));assert.deepEqual(groupExperienceCompose(unknown).flatMap(g=>g.options),unknown);
 const shell=fs.readFileSync('app/page.tsx','utf8'),center=fs.readFileSync('components/home/HomeCommandCenter.tsx','utf8'),sectionNav=fs.readFileSync('components/home/HomeSectionNav.tsx','utf8');
 assert.ok(shell.includes('id="home-organizacao-secao"')&&!shell.includes('id="home-organizacao"')&&center.includes('id="home-organizacao"')&&sectionNav.includes('id:"home-organizacao-secao"'),'unique outer anchor, stable disclosure identity and navigation');
+const toggle=fs.readFileSync('components/home/HomeEssentialToggleM118.tsx','utf8');
+assert.ok(/const complete = \(\) => \{[\s\S]*?window\.dispatchEvent\(new Event\(EVENT\)\);[\s\S]*?\};/.test(toggle),'external complete request broadcasts to all consumers');
 const nav=fs.readFileSync('components/BottomNav.tsx','utf8'),home=fs.readFileSync('app/page.tsx','utf8'),quick=fs.readFileSync('components/saude/QuickDoseModal.tsx','utf8');
 assert.ok(nav.includes('groupExperienceCompose(composeOptions)')&&nav.includes('visibleComposeOptions.map(')&&nav.includes('handleComposeOptionPress(')&&nav.includes('aria-expanded={composeGroup===group.id}'));
 assert.ok(home.indexOf('data-vault-experience-brain-priority')<home.indexOf('<HomeCommandCenter')&&home.includes('remainingBrainHighlights.map(')&&home.includes('promotedBrainIds.has(item.id)'));

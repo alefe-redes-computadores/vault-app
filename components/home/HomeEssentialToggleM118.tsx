@@ -22,6 +22,7 @@ export function HomeEssentialToggleM118() {
       try { window.localStorage.setItem(KEY, "0"); } catch { /* UI preference */ }
       setEssential(false);
       document.documentElement.dataset.vaultHomeEssentialP6 = "0";
+      window.dispatchEvent(new Event(EVENT));
     };
     window.addEventListener(EVENT, sync);
     window.addEventListener("vault:home:request-complete", complete);
