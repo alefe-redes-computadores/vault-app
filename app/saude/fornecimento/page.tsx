@@ -1083,9 +1083,11 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
   const busyRef = useRef(false);
   const [nextReason, setNextReason] = useState<SupplyCycleReason>("renovacao");
   const medId = params.get("medicamento_id"),
-    withdrawal = seed || retiradas.find((r) => r.id === withdrawalId && r.person_id === personId);
-  const fallbackBack = withdrawal
-    ? `/saude/retiradas/detalhes?id=${withdrawal.id}`
+    withdrawal = (seed && seed.person_id === personId && seed.user_id === user?.id ? seed : null) || retiradas.find((r) => r.id === withdrawalId && r.person_id === personId && r.user_id === user?.id);
+  // The origin is the explicit route, never a later local selection for review.
+  const originWithdrawal = retiradas.find(r => r.id === params.get("retirada_id") && r.person_id === personId && r.user_id === user?.id);
+  const fallbackBack = originWithdrawal
+    ? `/saude/retiradas/detalhes?id=${encodeURIComponent(originWithdrawal.id!)}`
     : medId
       ? `/saude/medicamentos/detalhes?id=${medId}`
       : "/saude/rede";
@@ -1156,6 +1158,17 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
         (withdrawal?.data || getLocalTodayISO()) <= c.fim
     ) ||
     cycles[0];
+  // A withdrawal selection is a review context for this exact cycle, not a
+  // transferable draft. The existing compatibility authority gates every consumer.
+  const cycleWithdrawal = process && cycle && personId && process.origem !== "comprado" && withdrawal?.id
+    ? compatibleCycleWithdrawals(retiradas, personId, process.user_id, process.id, cycle.id,
+        new Set(data.itens.filter(i => i.ciclo_id === cycle.id && i.processo_id === process.id && i.person_id === personId && i.user_id === process.user_id).map(i => i.medicamento_id)))
+        .find(r => r.id === withdrawal.id)
+    : undefined;
+  const selectSupplyCycle = (id: string) => {
+    if (id === cycle?.id) return;
+    setSeed(null); setWithdrawalId(""); setCycleId(id);
+  };
   const processView = useMemo(() => buildSupplyProcessView(relationalIndex, processes), [relationalIndex, processes]);
   const selectedRelationshipMap = useMemo(
     () => process ? projectSupplyRelationshipMap(relationalIndex, process.id) : null,
@@ -1178,7 +1191,9 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
           // Same-page destinations must respond even when Next would no-op.
           if (url.search === window.location.search) {
             const targetId = url.searchParams.get("id") || "";
-            if (targetId && process?.id !== targetId) {
+            const targetCycleId = url.searchParams.get("ciclo_id") || "";
+            const targetWithdrawalId = url.searchParams.get("retirada_id") || "";
+            if (targetId && (process?.id !== targetId || (targetCycleId && cycle?.id !== targetCycleId) || (targetWithdrawalId && cycleWithdrawal?.id !== targetWithdrawalId))) {
               const target = resolveProcessSelection(processes, targetId);
               setSelected(targetId);
               setCycleId(target ? url.searchParams.get("ciclo_id") || "" : "");
@@ -1346,7 +1361,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
             const color=treatmentColorR03(t.cor);
             return <section key={t.id} className="rounded-xl border bg-surface p-3" style={{borderColor:`${color}30`,borderLeftColor:color,borderLeftWidth:3}} aria-label={`Fornecimentos de ${t.nome}`}>
               <div className="flex items-center gap-2"><TreatmentIdentityIconR03 entity={t} size={18}/><span className="flex-1 text-xs font-semibold">{t.nome}</span><span className="text-[10px] text-ink-muted">{linked.length} fornecimentos · {purchased.length} comprados</span></div>
-              <div className="mt-2 flex flex-wrap gap-2">{linked.map(p=><button type="button" key={p.id} onClick={()=>{setSelected(p.id);setCreating(false);setEditing(false);setCycleId("");}} className="min-h-11 rounded-xl border border-surface-border bg-surface-raised px-3 py-2 text-left text-[11px] text-ink-primary"><span className="font-bold">{SUPPLY_ORIGIN_LABELS[p.origem]}</span><span className="block text-ink-muted">{p.titulo}</span></button>)}</div>
+              <div className="mt-2 flex flex-wrap gap-2">{linked.map(p=><button type="button" key={p.id} onClick={()=>{setSeed(null);setWithdrawalId("");setSelected(p.id);setCreating(false);setEditing(false);setCycleId("");}} className="min-h-11 rounded-xl border border-surface-border bg-surface-raised px-3 py-2 text-left text-[11px] text-ink-primary"><span className="font-bold">{SUPPLY_ORIGIN_LABELS[p.origem]}</span><span className="block text-ink-muted">{p.titulo}</span></button>)}</div>
               {purchased.length>0?<div className="mt-2 space-y-1.5"><p className="text-xs font-bold uppercase tracking-wider text-rose-300">Comprados · registros existentes</p>{purchased.map(m=><Link key={m.id} href={`/saude/medicamentos/detalhes?id=${encodeURIComponent(m.id!)}`} className="flex min-h-11 items-center gap-2 rounded-xl border border-rose-400/15 bg-rose-400/[0.035] px-3 text-xs text-ink-primary"><MedicationFormatIcon formato={m.formato} cores={m.cores} size={20}/><span className="min-w-0 flex-1 break-words leading-snug">{m.nome} · {m.dosagem}</span><span className="text-rose-300">Compra ›</span></Link>)}</div>:null}
               <p className="mt-2 text-xs text-ink-muted">Visão por tratamento: compras particulares e processos SUS permanecem independentes. Um vínculo ao tratamento não é prova de fornecimento pelo SUS.</p>
             </section>;
@@ -1430,7 +1445,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                       onOpenWithdrawal={openSupplyWithdrawal}
                       onReviewWithdrawal={id => reviewSupplyWithdrawal(id, snapshotM140.hasAmbiguousMedicationProcess)}
                       onOpenDocuments={() => { if (cycle?.id) { document.getElementById(`tab-${cycle.id}-documents`)?.click(); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } }}
-                      onOpenCycle={() => { if (snapshotM140.pendingCycle?.id) { setCycleId(snapshotM140.pendingCycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); return; } const el=document.getElementById("supply-next-cycle-m136") as HTMLDetailsElement|null; if (el) { el.open=true; el.scrollIntoView({behavior:"smooth",block:"center"}); } }} />}
+                      onOpenCycle={() => { if (snapshotM140.pendingCycle?.id) { selectSupplyCycle(snapshotM140.pendingCycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); return; } const el=document.getElementById("supply-next-cycle-m136") as HTMLDetailsElement|null; if (el) { el.open=true; el.scrollIntoView({behavior:"smooth",block:"center"}); } }} />}
                     <details className="rounded-xl border border-surface-border/50 bg-surface/40 px-3 py-1"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Ver etapas e jornada completa</summary>
                     <SupplyProcessJourney hasProcess hasCycle={processCycles.length>0} documents={processDocs.length} events={process.origem==="comprado"?purchases.count:processWithdrawals.length} privateRoute={process.origem==="comprado"} withdrawalProgress={process.origem==="comprado"?undefined:summarizeWithdrawalProgress(processWithdrawals,getLocalTodayISO())}/></details>
                     <details className="rounded-xl border border-surface-border/50 bg-surface/40 px-3 py-1"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Indicadores detalhados do processo</summary>
@@ -1542,7 +1557,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                   <HealthRelationPicker title="Histórico de ciclos" renderIcon={value=><SupplyChoiceIcon group="cycle" value={value}/>}
                     className={input}
                     value={cycle?.id || ""}
-                    onValueChange={(e) => setCycleId(e)}
+                    onValueChange={selectSupplyCycle}
                   >
                     {cycles.map((c, i) => (
                       <option key={c.id} value={c.id}>
@@ -1576,7 +1591,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                   onClick={() =>
                     void run(
                       async () =>
-                        setCycleId(
+                        selectSupplyCycle(
                           await repo.newCycle(personId, process.id, nextReason)
                         ),
                       "Próximo ciclo preparado"
@@ -1592,7 +1607,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
               </div>
               {cycle && process.origem!=="comprado" && <details className={panel}>
                 <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-primary">Vincular outra retirada / selecionar registro</summary>
-                <HealthRelationPicker title="Retirada relacionada ao ciclo" renderIcon={value=><SupplyChoiceIcon group="withdrawal" value={value}/>} value={withdrawal?.id || ""} className={input}
+                <HealthRelationPicker title="Retirada relacionada ao ciclo" renderIcon={value=><SupplyChoiceIcon group="withdrawal" value={value}/>} value={cycleWithdrawal?.id || ""} className={input}
                   onValueChange={id => { setSeed(null); setWithdrawalId(id); setCycleId(cycle.id); }}>
                   <option value="">Sem retirada selecionada</option>
                   {compatibleCycleWithdrawals(retiradas, personId, process.user_id, process.id, cycle.id, new Set(data.itens.filter(i=>i.ciclo_id===cycle.id&&i.processo_id===process.id&&i.person_id===personId&&i.user_id===process.user_id).map(i=>i.medicamento_id))).map(r => <option key={r.id} value={r.id}>{r.medicamento_nome} · {fmt(r.data)} · {r.status}</option>)}
@@ -1609,7 +1624,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                   documents={documents.filter(d => d.person_id === personId && d.user_id === process.user_id)}
                   meds={medicamentos.filter(m => m.person_id === personId && m.user_id === process.user_id)}
                   renewals={renovacoes}
-                  withdrawal={withdrawal}
+                  withdrawal={cycleWithdrawal}
                   withdrawals={retiradas}
                   run={run}
                   pid={personId}

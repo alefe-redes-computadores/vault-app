@@ -38,15 +38,15 @@ function actualSupplyHandler(name,bindings){
 }
 function supplyFixture(overrides={}){
   const calls=[],a={id:'a',user_id:'u'},b={id:'b',user_id:'u'};
-  const bindings={process:b,processes:[a,b],cycle:{id:'c'},medId:'m',personId:'p',data:{itens:[{ciclo_id:'c',processo_id:'b',person_id:'p',user_id:'u',medicamento_id:'m'}]},
-    retiradas:[{id:'r',person_id:'p',user_id:'u',medicamento_id:'m',data:'2026-11-29'}],
+  const bindings={process:b,processes:[a,b],cycle:{id:'c'},cycleWithdrawal:undefined,medId:'m',personId:'p',data:{itens:[{ciclo_id:'c',processo_id:'b',person_id:'p',user_id:'u',medicamento_id:'m'}]},
+    withdrawal:{id:'r'},retiradas:[{id:'r',person_id:'p',user_id:'u',medicamento_id:'m',data:'2026-11-29'}],
     resolveProcessSelection:supply.resolveProcessSelection,compatibleCycleWithdrawals:supply.compatibleCycleWithdrawals,
     window:{location:{origin:'https://vault.test',search:'?id=a&ciclo_id=c'}},document:{getElementById:id=>({scrollIntoView:()=>calls.push(['scroll',id])})},
     requestAnimationFrame:fn=>{calls.push(['frame']);fn()},router:{push:href=>calls.push(['push',href])},
     ...Object.fromEntries(['Selected','CycleId','WithdrawalId','Seed','Editing','Creating'].map(key=>['set'+key,v=>calls.push([key,v])])),
     ...overrides};
   bindings.openSupplyWithdrawal=actualSupplyHandler('openSupplyWithdrawal',bindings);
-  return {calls,bindings,navigate:actualSupplyHandler('navigateSupplyAction',bindings),open:bindings.openSupplyWithdrawal,review:actualSupplyHandler('reviewSupplyWithdrawal',bindings)};
+  return {calls,bindings,navigate:actualSupplyHandler('navigateSupplyAction',bindings),open:bindings.openSupplyWithdrawal,review:actualSupplyHandler('reviewSupplyWithdrawal',bindings),selectCycle:actualSupplyHandler('selectSupplyCycle',bindings),visibleWithdrawal:actualSupplyHandler('cycleWithdrawal',bindings)};
 }
 check('M13 same URL reselects scoped explicit target rather than scrolling wrong process',()=>{const f=supplyFixture();f.navigate('/saude/fornecimento?id=a&ciclo_id=c#processo-atual');assert.deepEqual(f.calls,[['Selected','a'],['CycleId','c'],['WithdrawalId',''],['Seed',null],['Editing',false],['Creating',false],['frame'],['scroll','processo-atual']])});
 check('M13 missing or foreign process fails closed without scrolling another process',()=>{const f=supplyFixture({processes:[]});f.navigate('/saude/fornecimento?id=a&ciclo_id=c#processo-atual');assert.deepEqual(f.calls,[['Selected','a'],['CycleId',''],['WithdrawalId',''],['Seed',null],['Editing',false],['Creating',false]])});
@@ -57,6 +57,13 @@ check('M13 no process or withdrawal identity does not navigate',()=>{const f=sup
 check('M13 compatible withdrawal opens exact cycle without persisting a link',()=>{const f=supplyFixture();f.review('r',false);assert.deepEqual(f.calls,[['Seed',null],['WithdrawalId','r'],['CycleId','c'],['frame'],['scroll','ciclo-atual']])});
 check('M13 ambiguity, incompatible cycle or foreign person never select withdrawal for linking',()=>{for(const [overrides,ambiguous] of [[{},true],[{data:{itens:[]}},false],[{personId:'other'},false],[{cycle:undefined},false]]){const f=supplyFixture(overrides);f.review('r',ambiguous);assert.equal(f.calls.length,1);assert.equal(f.calls[0][0],'push');const u=new URL(f.calls[0][1],'https://vault.test');assert.equal(new URL(u.searchParams.get('return_to'),'https://vault.test').searchParams.get('id'),'b')}});
 
+check('M13 switching cycles clears review identity, same cycle preserves it',()=>{const f=supplyFixture();f.selectCycle('c');assert.deepEqual(f.calls,[]);f.selectCycle('next');assert.deepEqual(f.calls,[['Seed',null],['WithdrawalId',''],['CycleId','next']])});
+check('M13 consumers receive only a compatible current-cycle withdrawal',()=>{
+  const f=supplyFixture();assert.equal(f.visibleWithdrawal.id,'r');
+  const row=f.bindings.retiradas[0];
+  for(const overrides of [{retiradas:[{...row,fornecimento_ciclo_id:'old'}]},{retiradas:[{...row,fornecimento_id:'other'}]},{retiradas:[{...row,user_id:'foreign'}]},{retiradas:[{...row,person_id:'foreign'}]},{data:{itens:[]}},{process:{id:'b',user_id:'u',origem:'comprado'}},{cycle:undefined}])assert.equal(supplyFixture(overrides).visibleWithdrawal,undefined);
+});
+check('M13 explicit same-process URL restores its requested cycle rather than a locally switched cycle',()=>{const f=supplyFixture({process:{id:'a'},cycle:{id:'next'}});f.navigate('/saude/fornecimento?id=a&ciclo_id=c#processo-atual');assert.deepEqual(f.calls,[['Selected','a'],['CycleId','c'],['WithdrawalId',''],['Seed',null],['Editing',false],['Creating',false],['frame'],['scroll','processo-atual']])});
 check('V09 history combines elapsed and explicit outcomes without reclassifying them',()=>{
   const elapsed=life(med,today),active=life(med,'2026-11-27'),discontinued=life({...med,status:'descontinuado'},today);
   const reported=life({...med,contexto_clinico_m1:{decisoes_d4:[{tipo:'conclusao_relatada',course_key:'med|'+note,data_evento:'2026-11-26'}]}},today);
