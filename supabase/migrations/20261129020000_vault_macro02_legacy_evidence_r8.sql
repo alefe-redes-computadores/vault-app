@@ -117,8 +117,9 @@ BEGIN
    PERFORM vault_macro02_private.archive_legacy_evidence_r8(item);
   ELSIF item->>'kind'='catalog' THEN
    expected:=item->'expected';snapshot:=item->'snapshot';
+   IF expected->>'user_id' IS DISTINCT FROM uid::text THEN RAISE EXCEPTION 'M02_R8_SCOPE'; END IF;
    IF (item-ARRAY['kind','expected','snapshot'])<>'{}'::jsonb OR jsonb_typeof(expected) IS DISTINCT FROM 'object'
-    OR expected->>'user_id' IS DISTINCT FROM uid::text OR expected->'catalog_snapshot' IS DISTINCT FROM 'null'::jsonb
+    OR expected->'catalog_snapshot' IS DISTINCT FROM 'null'::jsonb
     OR jsonb_typeof(snapshot) IS DISTINCT FROM 'object'
     OR snapshot->'schema' IS DISTINCT FROM '1'::jsonb OR coalesce(length(snapshot->>'lookup_key'),0)=0
     OR coalesce(jsonb_typeof(snapshot->'catalog_signature'),'') NOT IN ('null','string')
