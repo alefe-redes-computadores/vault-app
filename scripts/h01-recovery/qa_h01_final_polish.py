@@ -33,23 +33,24 @@ def fixtures():
     extra('factory_wrap',laboratorio_etiqueta='Laboratório de Produção Farmacêutica Sintética de QA e Referência Extensa')
     m=extra('declared',tipo_receita='comum',laboratorio_etiqueta='');m.pop('catalog_snapshot')
     m=extra('b2');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B2',prescriptionModelCode='notificacao_b2',vaultPrescriptionType='azul')
+    # A second exact synthetic presentation proves B1 independently of liquid presentation matching.
+    m=extra('b1',tipo_receita='azul');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B1',prescriptionModelCode='notificacao_b1',vaultPrescriptionType='azul')
     # Add the physical residual shapes, without changing the original 18 fixtures.
     def liquid(kind, qty, regime, strength='0,4 mg/mL'):
         m=extra(kind,dosagem=strength,formato='gota',estoque_quantidade=qty,
-                estoque_unidade_medida='gota',estoque_unidade_por_dose=5,tipo_uso=regime,
+                estoque_unidade_medida='gotas',estoque_unidade_por_dose=5,tipo_uso=regime,
                 estoque_horarios=[] if regime!='continuo' else ['20:00'])
         ref=m['catalog_snapshot']['reference']
         ref['presentations']=[{'label':strength+' SOL OR', 'value':float(strength.split()[0].replace(',','.')),'unit':'mg/ml'}]
         return m
     liquid('drops_period',115,'temporario')
     m=liquid('drops_sos',73,'sos','2,5 mg/mL')
-    m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B1',prescriptionModelCode='notificacao_b1',vaultPrescriptionType='azul')
     m['tratamento_ids']=[x.q.TREAT_A,x.h.uid(8,900)]
     for t in x.q.TABLES['tratamentos']:
         if t['id'] in m['tratamento_ids']:t.setdefault('medicamento_ids',[]).append(m['id'])
     liquid('drops_unknown',None,'temporario')
     liquid('drops_negative',-3,'continuo')
-    extra('capsules_positive',formato='capsula',estoque_unidade_medida='capsula',estoque_quantidade=17)
+    extra('capsules_positive',formato='capsula',estoque_unidade_medida='cápsulas',estoque_quantidade=17)
     extra('long_strength',dosagem='250 mg + 125 mg + 50 mg por 5 mL')
     return rows
 
@@ -75,7 +76,7 @@ const rail=q('[data-vault-h01-rail]')||q('button[aria-label^="Ver classificaçã
 const note=q('[data-vault-h01-stock-note]'),stock=q('[data-vault-h01-stock]');
 const manufacturer=q('[data-vault-h01-manufacturer]'),ingredient=q('[data-vault-r5-active-ingredient]');
 const rn=q('[data-vault-h01-rail-label]');
-const railUnwrapped=(()=>{if(!rn)return null;const clone=rn.cloneNode(true);clone.style.cssText='position:absolute!important;visibility:hidden!important;white-space:nowrap!important;inline-size:max-content!important;max-inline-size:none!important;min-inline-size:0!important;';clone.textContent=rn.textContent;rail.appendChild(clone);const r=rect(clone);clone.remove();return r.h})();
+const railUnwrapped=(()=>{if(!rn)return null;const clone=rn.cloneNode(true);clone.style.cssText='position:absolute!important;visibility:hidden!important;white-space:nowrap!important;inline-size:max-content!important;max-inline-size:none!important;max-height:none!important;min-inline-size:0!important;';clone.textContent=rn.textContent;rail.appendChild(clone);const r=rect(clone);clone.remove();return r.h})();
 const rangeRects=n=>{if(!n)return [];const r=document.createRange();r.selectNodeContents(n);return [...r.getClientRects()].filter(a=>a.width>0&&a.height>0).map(a=>({x:a.x,y:a.y,right:a.right,bottom:a.bottom}))};
 const name=q('[data-vault-h01-title-line] > span[title]:first-child'),strength=q('[data-vault-h01-strength]'),chevron=q('[data-vault-h01-identity-chevron]');
 const out={card:rect(e),title:rect(title),titleFirst:firstText(title),meta:metric('[data-vault-h01-identity-meta]'),ingredient:rect(ingredient),factory:rect(manufacturer),factoryText:manufacturer?.innerText||'',chips,
@@ -181,7 +182,7 @@ def check(g,kind,mode):
             if mode=='comfort':ok(len(g['railGlyphs'])==1,'comfort rail must stay one line')
             ok(not any(k in b['text'].upper() for k in ('CAT.','CAD.')),'technical suffix')
         if g['railOrigin']=='declared':ok('não confirmada oficialmente' in (g['railAria'] or ''),'declared promoted')
-        if kind in ('b2','drops_sos'):
+        if kind in ('b2','b1'):
             expected='notificação b2' if kind=='b2' else 'notificação b1'
             ok(' '.join((b or {}).get('text','').split()).casefold()==expected and g['railOrigin'] in ('official','catalog-review'),'catalogue B1/B2 distinction lost')
     return errors
@@ -251,7 +252,7 @@ def main():
                     # Ordinary standard-size rails must be single-line. Only the
                     # exceptional long label and enlarged text may require wrapping.
                     if scale==1:
-                        for kind in ('normal','ignored','taken','period','declared','b2','drops_period','drops_sos','capsules_positive'):
+                        for kind in ('normal','ignored','taken','period','declared','b2','b1','drops_period','drops_sos','capsules_positive'):
                             g=report['cases'][cell].get(kind)
                             if g and len(g['railGlyphs'])!=1:
                                 report['failures'].setdefault(cell+'-'+kind,[]).append('ordinary standard-scale rail not single-line')
