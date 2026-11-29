@@ -39,8 +39,8 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
           {isHoje ? "Sua rotina de hoje" : isFuturo ? "Planejamento do dia" : "Rotina registrada"}
         </strong>
         <div className="shrink-0 text-right">
-          <strong className={`font-mono text-lg font-bold tabular-nums ${isFuturo ? "text-violet-300" : "text-emerald-300"}`}>{isFuturo ? projected : (isPassado && recorded===0) || (canonicalToday && canonicalToday.adherencePercent===null) ? "—" : `${safePercentage}%`}</strong>
-          <span className="ml-1 text-xs text-ink-muted" title="O Hoje resume a linha do tempo da data selecionada, com um recorte diferente da Home, que considera apenas medicamentos contínuos.">{isFuturo ? "previstas" : isPassado && recorded===0 ? "sem registros" : canonicalToday ? "tomadas registradas" : "rotina do dia"}</span>
+          <strong className={`font-mono text-lg font-bold tabular-nums ${isFuturo ? "text-violet-300" : "text-emerald-300"}`}>{isFuturo ? projected : isPassado && recorded===0 ? "—" : canonicalToday && canonicalToday.adherencePercent===null ? "—" : `${safePercentage}%`}</strong>
+          <span className="ml-1 text-xs text-ink-muted" title={canonicalToday?"Home, Hoje e Central Premium usam a mesma projeção do dia.":"O Hoje resume a linha do tempo da data selecionada, com um recorte diferente da Home, que considera apenas medicamentos contínuos."}>{isFuturo ? "previstas" : isPassado && recorded===0 ? "sem registros" : canonicalToday ? "tomadas registradas" : "rotina do dia"}</span>
         </div>
       </div>
       {!isFuturo && recorded > 0 && (
@@ -49,7 +49,7 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
         </div>
       )}
       <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold">
-        {!isFuturo && <span className="inline-flex items-center gap-1 text-emerald-400"><CheckCircle2 size={12} aria-hidden="true" />{completed} concluída{completed === 1 ? "" : "s"}</span>}
+        {!isFuturo && <span className="inline-flex items-center gap-1 text-emerald-400"><CheckCircle2 size={12} aria-hidden="true" />{completed} {canonicalToday?(completed===1?"tomada":"tomadas"):(completed===1?"concluída":"concluídas")}</span>}
         <span className={isFuturo ? "inline-flex items-center gap-1 text-violet-300" : isPassado ? "inline-flex items-center gap-1 text-ink-muted" : due > 0 ? "inline-flex items-center gap-1 text-amber-300" : "inline-flex items-center gap-1 text-emerald-300"}>
           {isHoje ? <AlertTriangle size={12} aria-hidden="true" /> : <CalendarDays size={12} aria-hidden="true" />}{pendingText}
         </span>
@@ -60,7 +60,7 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
       <span className="sr-only">{isFuturo ? "Planejamento futuro não significa dose tomada." : isPassado ? "Sem confirmação histórica não significa dose ignorada." : "Doses ignoradas e pendentes não contam como tomadas."}</span>
       {isHoje && <details className="relative mt-1 w-fit text-[11px] text-ink-muted">
         <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" aria-label="Entender por que os totais de Hoje e da Home podem diferir"><Info size={14} aria-hidden="true"/>Entender o progresso</summary>
-        <p className="max-w-xs rounded-xl border border-surface-border/50 bg-surface-raised px-3 py-2 leading-relaxed text-ink-secondary">Este total é da linha do tempo selecionada. A Home resume apenas a rotina de medicamentos contínuos; os totais podem ser diferentes.</p>
+        <p className="max-w-xs rounded-xl border border-surface-border/50 bg-surface-raised px-3 py-2 leading-relaxed text-ink-secondary">{canonicalToday?"Home, Hoje e Central Premium compartilham as ocorrências programadas. Doses SOS e extras não entram na meta; a fila de revisão da Home também inclui datas anteriores.":"Este total é da linha do tempo selecionada. A Home resume apenas a rotina de medicamentos contínuos; os totais podem ser diferentes."}</p>
       </details>}
       {temporalGuidance && <details className="mt-3 border-t border-surface-border/35 pt-2 text-xs text-ink-muted">
         <summary className="flex min-h-9 cursor-pointer items-center font-medium text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">Entender este resumo</summary>

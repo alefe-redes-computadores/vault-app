@@ -35,6 +35,7 @@ import { observedStockContext, observedStockConversion } from "@/lib/dose-premiu
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { adaptTodayDoseCenter } from "@/lib/dose-premium/today-adapter";
+import {premiumRoutineEvidence,projectPremiumDaySummary} from "@/lib/dose-premium/experience-day-summary";
 import { defaultCenterSelection, restoreCenterSelection, projectDoseHistory, type DoseCenterSelection, type CenterRow } from "@/lib/dose-premium/center-view";
 import { classifyPlannedDose } from "@/lib/dose-plan-authority";
 import { summarizeRecordedDoseTiming, summarizeRecordedStockCoverage } from "@/lib/health-intelligence/dose-routine-insights";
@@ -934,14 +935,15 @@ function PremiumHojePage() {
   const premiumView = adaptTodayDoseCenter({
     scope:premiumScope,snapshotScope:premiumScope,snapshotDay:dataSelecionada,day:dataSelecionada,today:hoje,now:horaAtual,asOf:presentationNow.toISOString(),
     load:premiumSnapshotReady?"ready":"loading",items:doses,logs:doseLogs||[],
-    keyOf:premiumKey,isRoutine:item=>item.scheduleOrigin==="continuous"||item.scheduleOrigin==="temporary_course"||item.scheduleOrigin==="ad_hoc"||isScheduledRoutineEvidence(item)||Boolean(item.isExpectedUnconfirmed&&!item.isAvulsa&&!item.isSintoma),
+    keyOf:premiumKey,isRoutine:premiumRoutineEvidence,
     isEligible:item=>isHoje&&item.horario<=operationalMinute&&premiumEligible.has(`${item.medicamentoId}-${item.horario}`),
     stockState:item=>premiumStockState(item.medicamentoId ?? ""),
     resolveSlot:item=>resolveDoseSlot(premiumSlots,item.medicamentoId||"",dataSelecionada,item.horario),
     plannedQuantityLabel:item=>typeof item.unidadePorDose==="number"&&Number.isFinite(item.unidadePorDose)&&item.unidadePorDose>0?`${item.unidadePorDose.toLocaleString("pt-BR")} ${item.unidadeDose||"· unidade prevista não informada"}`:undefined,
   });
-  const premiumPendingCount = premiumView.groups.overdue.length + premiumView.groups.due_now.length;
-  const premiumUpcomingCount = premiumView.groups.upcoming.length;
+  const premiumDaySummary=projectPremiumDaySummary(premiumView);
+  const premiumPendingCount=premiumDaySummary.railPending;
+  const premiumUpcomingCount=premiumDaySummary.upcoming;
   const premiumHistory=useMemo(()=>projectDoseHistory({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,end:dataSelecionada,range:premiumSelection.range,asOf:new Date().toISOString(),load:historyReady&&!medicationsLoading?"ready":"loading",logs:historicoDosesCompleto,medications:premiumHistoryMedications,plannedOrigin:log=>{const origin=classifyPlannedDose(log);return origin==='temporary_course'||origin==='ad_hoc'?origin:'unknown';}}),[user?.id,activePersonId,hoje,dataSelecionada,premiumSelection.range,historyReady,medicationsLoading,historicoDosesCompleto,premiumHistoryMedications,horaAtual]);
   const premiumBrain=useMemo(()=>summarizeRecordedDoseTiming({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historyReady?historicoDosesCompleto:[],medicationIds:premiumHistoryMedications.map(m=>m.id)}),[user?.id,activePersonId,hoje,horaAtual,historyReady,historicoDosesCompleto,premiumHistoryMedications]);
   const premiumStockCoverage=useMemo(()=>historyReady&&!medicationsLoading?summarizeRecordedStockCoverage({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historicoDosesCompleto,medications:medicamentos}):[],[user?.id,activePersonId,hoje,horaAtual,historyReady,medicationsLoading,historicoDosesCompleto,medicamentos]);
@@ -1407,7 +1409,7 @@ function PremiumHojePage() {
             recorded={isHoje ? premiumView.routineSummary.total : totalRegistros}
             projected={totalItensPlanejados}
             percentage={isHoje ? premiumView.routineSummary.adherencePercent ?? 0 : percentualConclusao}
-            canonicalToday={isHoje ? {ready:premiumView.ready,conflict:premiumView.dataConflict,adherencePercent:premiumView.routineSummary.adherencePercent,resolutionPercent:premiumView.routineSummary.resolutionPercent} : undefined}
+            canonicalToday={isHoje ? premiumDaySummary : undefined}
           />
           <TodayNavigationContextM120
             status={filtroStatus}

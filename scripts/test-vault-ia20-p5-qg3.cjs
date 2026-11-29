@@ -24,7 +24,8 @@ for(const p of files){
 }
 const [today,rail,documents,more,bottom,legacy,gate]=files.map(read);
 // First-fold navigation is always an action on existing DOM anchors, never a dose operation.
-ok(/<TodayJourneyRailP5\s+isToday=\{isHoje\}\s+pendingCount=\{isHoje\s*\?\s*totalPendentes\s*-\s*totalProximas\s*:\s*0\}/.test(today),'Hoje: pending count from actual filtered view and only current day');
+ok(/<TodayJourneyRailP5\s+isToday=\{isHoje\}\s+pendingCount=\{isHoje\s*&&\s*premiumView\.ready\s*\?\s*premiumPendingCount\s*:\s*0\}/.test(today),'Hoje: pending count from actual filtered view and only current day');
+require('./test-vault-experience-day-summary.cjs');
 ok((today.match(/<TodayJourneyRailP5\b/g)||[]).length===1,'Hoje: one contextual navigation');
 for(const id of ['hoje-doses','hoje-agenda','hoje-cuidado','hoje-diario','hoje-brain']){
  ok(today.includes(`id="${id}"`),`Hoje: destination ${id} still exists`);

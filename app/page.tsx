@@ -1,6 +1,10 @@
 // app/page.tsx
 "use client";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
+import {buildTodayTimelineItems} from "@/lib/today/build-timeline-items";
+import {adaptTodayDoseCenter} from "@/lib/dose-premium/today-adapter";
+import {premiumRoutineEvidence,projectPremiumDaySummary,homeRoutineDestination} from "@/lib/dose-premium/experience-day-summary";
+import {hasKnownEmptyMedicationStock} from "@/lib/medication-availability";
 import { selectHomeDocumentAlerts, countHomeTakenDoseLogs, selectHomeOverdueWithdrawals } from "@/lib/home/home-view-projections";
 import { projectHomeDashboardAlerts } from "@/lib/home/home-dashboard-alerts";
 import { selectHomeAttentionP4R3 } from "@/lib/home/home-attention-authority-p4-r3";
@@ -315,6 +319,7 @@ export default function HomePage() {
   const {
     medicamentos:
       medicamentosTodas,
+    isLoading: medicationsLoading,
   } =
     useMedicamentos();
 
@@ -558,11 +563,32 @@ export default function HomePage() {
   // DOSES PENDENTES
   // ==========================================================
 
-  const doseProjectionReady=!doseLogsHojeLoading&&!doseLogsOntemLoading&&plannedEarlier!==undefined&&reviewDoseLogs!==undefined;
+  // Premium Home reads the very same timeline builder and Macro02 adapter as Hoje.
+  // No second clinical engine, no writer and no full-history read for this summary.
+  const premiumHomeView=useMemo(()=>{
+    const scope={user_id:user?.id??"",person_id:activePersonId??""};
+    const ready=macro02Mode==='premium'&&homeClinicalReady&&!medicationsLoading&&!doseLogsHojeLoading;
+    const items=ready?buildTodayTimelineItems({
+      medicamentos,doseLogs,medicos,tratamentos,farmacias,hospitais,
+      historicoDoses:doseLogs,registros:[],renovacoes,dataSelecionada:hoje,isHoje:true,
+      userId:user?.id,personId:activePersonId||undefined,
+    }):[];
+    const slots=buildDoseSlotIndex(doseLogs,{userId:user?.id,personId:activePersonId||undefined});
+    return adaptTodayDoseCenter({scope,snapshotScope:scope,snapshotDay:hoje,day:hoje,today:hoje,now:horaAtual,asOf:new Date().toISOString(),
+      load:ready?"ready":"loading",items,logs:doseLogs,
+      keyOf:item=>item.logId?`log:${item.logId}`:JSON.stringify([item.medicamentoId,hoje,item.horario]),
+      isRoutine:premiumRoutineEvidence,isEligible:()=>false,stockState:()=>'unknown',
+      resolveSlot:item=>resolveDoseSlot(slots,item.medicamentoId||"",hoje,item.horario),
+      plannedQuantityLabel:()=>undefined,
+    });
+  },[macro02Mode,homeClinicalReady,medicationsLoading,doseLogsHojeLoading,medicamentos,doseLogs,medicos,tratamentos,farmacias,hospitais,renovacoes,user?.id,activePersonId,hoje,horaAtual]);
+  const premiumHomeSummary=projectPremiumDaySummary(premiumHomeView);
+  const doseProjectionReady=!medicationsLoading&&!doseLogsHojeLoading&&!doseLogsOntemLoading&&plannedEarlier!==undefined&&reviewDoseLogs!==undefined
+    &&(macro02Mode==='legacy'||macro02Mode==='premium'&&premiumHomeView.ready);
   const dosesPendentesAtrasadas = useMemo<PendingDose[]>(() => {
     if(!doseProjectionReady)return [];
     const reviewIndex=indexHomeReviewRows([...(reviewDoseLogs??[]),...(plannedEarlier??[]),...doseLogsOntem,...doseLogs]);
-    return buildHomePendingDoseProjection({
+    const backlog = buildHomePendingDoseProjection({
     medications: medicamentosAtivos,
     reviewLogs: reviewDoseLogs??[],
     plannedEarlier: plannedEarlier??[],
@@ -573,10 +599,19 @@ export default function HomePage() {
     today: hoje,
     yesterday: ontem,
     currentTime: horaAtual,
-  }).map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};return {...dose,review:captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medicamentosById.get(dose.medicamentoId)?.estoque_unidade_por_dose)};});
+  });
+    // Older occurrences retain the existing bounded review authority. The current
+    // day is the canonical Center partition, not an independent pending calculation.
+    const current=macro02Mode==='premium'?[...premiumHomeView.groups.overdue,...premiumHomeView.groups.due_now].filter(row=>row.routine).map(row=>({
+      medicamentoId:row.medication_id,nome:row.name,formato:row.format,cores:row.colors,data:row.day,horario:row.hour,diaLabel:"Hoje" as const,
+      stockUnavailable:hasKnownEmptyMedicationStock(medicamentosById.get(row.medication_id)),
+    })):null;
+    const reviewRows=current?[...backlog.filter(row=>row.data!==hoje),...current]:backlog;
+    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};return {...dose,review:captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medicamentosById.get(dose.medicamentoId)?.estoque_unidade_por_dose)};});
   }, [
     medicamentosById,
     doseProjectionReady,
+    macro02Mode,premiumHomeView,
     medicamentosAtivos,
     reviewDoseLogs,
     plannedEarlier,
@@ -601,9 +636,11 @@ export default function HomePage() {
     () => buildHomeDoseProgress(medicamentosAtivos, doseLogs),
     [medicamentosAtivos, doseLogs]
   );
-  const totalDosesPlanejadasHoje = doseProgress.planned;
-  const dosesTomadasDaRotinaHoje = doseProgress.taken;
-  const progressoDosesHoje = doseProgress.percentage;
+  const totalDosesPlanejadasHoje = macro02Mode==='premium'?premiumHomeSummary.total:doseProgress.planned;
+  const dosesTomadasDaRotinaHoje = macro02Mode==='premium'?premiumHomeSummary.taken:doseProgress.taken;
+  const progressoDosesHoje = macro02Mode==='premium'?premiumHomeSummary.adherencePercent??0:doseProgress.percentage;
+  const homeRoutineReady=macro02Mode==='legacy'&&!medicationsLoading&&!doseLogsHojeLoading||macro02Mode==='premium'&&premiumHomeSummary.ready&&!premiumHomeSummary.conflict;
+  const extrasTakenToday=macro02Mode==='premium'?premiumHomeSummary.extra:Math.max(0, dosesTomadasHoje - dosesTomadasDaRotinaHoje);
   const proximaDoseContinuosP71 = useMemo(() =>
     nextHomeRoutineDoseP71(medicamentosAtivos, doseLogs || [], horaAtual),
     [medicamentosAtivos, doseLogs, horaAtual]
@@ -1281,16 +1318,18 @@ export default function HomePage() {
               description={routineContextP7R3.description} color={resumoContextual.color}
               completed={dosesTomadasDaRotinaHoje} scheduled={totalDosesPlanejadasHoje}
               progress={progressoDosesHoje}
+              canonicalSummary={macro02Mode==='premium'?premiumHomeSummary:undefined}
+              unavailable={!homeRoutineReady}
               ctaLabel={doseProjectionReady && dosesPendentesAtrasadas.length > 0 ? "Revisar doses pendentes" : "Abrir rotina de doses"}
-              onOpen={() => { trigger("vibrate"); if(doseProjectionReady && dosesPendentesAtrasadas.length > 0) setModalPendenciasAberto(true); else router.push("/hoje?focus=doses"); }}
+              onOpen={() => { trigger("vibrate"); if(homeRoutineDestination(doseProjectionReady,dosesPendentesAtrasadas.length)==="review") setModalPendenciasAberto(true); else router.push("/hoje?focus=doses"); }}
               onOpenToday={() => { trigger("vibrate"); router.push("/hoje?focus=doses"); }}
               indicators={<HomeQuickMetrics
                 appointments={totalCompromissosHoje} className="min-[380px]:grid-cols-4 min-w-0"
                 pendingDoses={dosesPendentesAtrasadas.length} medications={medicamentosAtivos.length}
                 completedDoses={dosesTomadasDaRotinaHoje}
-                extrasTaken={Math.max(0, dosesTomadasHoje - dosesTomadasDaRotinaHoje)}
+                extrasTaken={extrasTakenToday} doseReady={homeRoutineReady} reviewReady={doseProjectionReady}
                 onNavigate={href=>{trigger("vibrate");router.push(href);}}
-                onOpenPending={()=>{trigger("vibrate");setModalPendenciasAberto(true);}}
+                onOpenPending={()=>{trigger("vibrate");if(doseProjectionReady)setModalPendenciasAberto(true);else router.push("/hoje?focus=doses");}}
               />}
             />
           </motion.section>

@@ -24,9 +24,10 @@ ok(s.detail.includes('Quantidade registrada hoje')&&s.detail.includes('Menor pre
 ok(/<TodayFilterPanel\s+status=\{filtroStatus\}/.test(s.today) && read('components/hoje/TodayFilterPanel.tsx').includes('aria-pressed={active}'), 'Filtros antigos permanecem na página Hoje');
 for(const field of ['pendentes','tomados','ignorados'])ok(read('components/hoje/TodayFilterPanel.tsx').includes(`{ value: "${field}"`),`Filtro ${field} expõe seleção`);
 ok(/onPeriod=\{\(value\)\s*=>\s*\{\s*trigger\("vibrate"\);\s*setFiltroPeriodo\(value\);\s*\}\}/.test(s.today) && read('components/hoje/TodayFilterPanel.tsx').includes('aria-pressed={active}'), 'Filtro de período expõe seleção sem alterar autoridade');
-ok(s.hero.includes('scheduled > 0')&&s.hero.includes('doses resolvidas de'), 'Home não confunde resolução de slot com tomada confirmada');
+ok(s.hero.includes('scheduled > 0')&&s.hero.includes('canonicalSummary.resolutionPercent')&&s.hero.includes('safeCompleted'), 'Home não confunde resolução de slot com tomada confirmada');
 ok(s.avatar.includes('shirtDetail: new THREE.MeshStandardMaterial')&&s.avatar.includes('roughness: .90')&&s.avatar.includes('renderer.forceContextLoss()')&&!s.avatar.includes('requestAnimationFrame(animate)'), 'Avatar conserva geometria e descarte GPU');
 
+require('./test-vault-experience-day-summary.cjs');
 const jsx=(type,props)=>({type,props:props||{}});
 const runtime={"react/jsx-runtime":{jsx,jsxs:jsx,Fragment:"fragment"},"lucide-react":{Bell:"bell"}};
 function loadComponent(file){
