@@ -13,10 +13,10 @@ export function Macro02PreparationR6({uid,synchronize,syncBusy}:{uid:string;sync
  const alive=useRef(false),running=useRef(false),autoAttempt=useRef<string|null>(null);
  async function action(kind:'prepare'|'resume'){
   if(running.current)return;running.current=true;setBusy(true);setMessage('');setReady(false);setTechnical('');setCopyStatus('');
-  try{const result=kind==='prepare'?await prepareMacro02Private(uid,synchronize):await resumeMacro02Private(uid);if(!alive.current)return;setSaved(result);setReady(kind==='prepare');setMessage(kind==='prepare'?'Cópia privada persistida e conferida. Preparação concluída; informe ao operador para iniciar a transição.':'Recibo confirmado pela recuperação autenticada. A ativação depende da conferência do operador.');}
+  try{const result=kind==='prepare'?await prepareMacro02Private(uid,synchronize,value=>{if(alive.current)setTechnical(value);}):await resumeMacro02Private(uid);if(!alive.current)return;setSaved(result);setReady(kind==='prepare');setMessage(kind==='prepare'?'Cópia privada persistida e conferida. Preparação concluída; informe ao operador para iniciar a transição.':'Recibo confirmado pela recuperação autenticada. A ativação depende da conferência do operador.');}
   catch(e){if(alive.current){
-  if(e instanceof Macro02PreflightError){setMessage('A sincronização comum não confirma sozinha a transição. Encontramos diferenças que precisam ser conferidas antes de preparar a Central Premium. Nenhuma ativação ou exclusão foi realizada.');setTechnical(macro02PreflightDiagnostic(e)??'MACRO02_PREFLIGHT_BLOCKED');}
-  else{setMessage('Preparação interrompida. A cópia existente e os dados foram preservados.');setTechnical(macro02RecoveryDiagnostic(e));}
+  if(e instanceof Macro02PreflightError){setMessage('A sincronização comum não confirma sozinha a transição. Encontramos diferenças que precisam ser conferidas antes de preparar a Central Premium. Nenhuma ativação ou exclusão foi realizada.');setTechnical(previous=>[previous,macro02PreflightDiagnostic(e)??'MACRO02_PREFLIGHT_BLOCKED'].filter(Boolean).join('\n'));}
+  else{setMessage('Preparação interrompida. A cópia existente e os dados foram preservados.');setTechnical(previous=>[previous,macro02RecoveryDiagnostic(e)].filter(Boolean).join('\n'));}
  }}
   finally{running.current=false;if(alive.current)setBusy(false);}
  }

@@ -9,7 +9,7 @@ import {assertMacro02LocalPreparationCandidate} from '@/lib/dose-premium/cutover
 import {prepareMacro02Automatically,resumeMacro02Automatically,preparationScope,type PreparationHost} from '@/lib/dose-premium/auto-preparation';
 import {createPrivatePreparationStore} from '@/lib/dose-premium/private-preparation-store';
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
-async function run<T>(uid:string,synchronize:()=>Promise<boolean>,fn:(h:PreparationHost)=>Promise<T>){
+async function run<T>(uid:string,synchronize:()=>Promise<boolean>,fn:(h:PreparationHost)=>Promise<T>,report?:(value:string)=>void){
  if(typeof window==='undefined'||!navigator.onLine||!crypto.subtle)throw Error('M02_RECOVERY_AUTO_ONLINE');
  // Native app storage is sandboxed and persistent across normal updates.
  // A PWA must obtain explicit durable origin storage before preparation.
@@ -20,9 +20,9 @@ async function run<T>(uid:string,synchronize:()=>Promise<boolean>,fn:(h:Preparat
  const guard=()=>{if(invalid)throw Error('M02_RECOVERY_AUTO_SESSION_CHANGED');};
  const enrollment=async()=>{guard();const e=await readMacro02EnrollmentR5(uid);guard();return e;};
  const inspect=(bytes:string)=>{guard();assertMacro02LocalPreparationCandidate(normalizeMacro02LocalForComparison(readMacro02ExactRecoveryImage(JSON.parse(bytes),uid)));};
- try{await enrollment();return await fn({guard,enrollment,synchronize,capture:()=>exportAuthenticatedMacro02RecoveryImage(uid),reconcile:bytes=>reconcileMacro02LegacyBeforePreparation(uid,bytes,guard,()=>exportAuthenticatedMacro02RecoveryImage(uid)),preflight:bytes=>preflightMacro02BeforeFreeze(uid,bytes,guard),inspect,digest,uuid:()=>crypto.randomUUID(),store,recover:restoreAuthenticatedMacro02RecoveryImage});}
+ try{await enrollment();return await fn({guard,enrollment,synchronize,capture:()=>exportAuthenticatedMacro02RecoveryImage(uid),reconcile:bytes=>reconcileMacro02LegacyBeforePreparation(uid,bytes,guard,()=>exportAuthenticatedMacro02RecoveryImage(uid),report),preflight:bytes=>preflightMacro02BeforeFreeze(uid,bytes,guard),inspect,digest,uuid:()=>crypto.randomUUID(),store,recover:restoreAuthenticatedMacro02RecoveryImage});}
  finally{invalidate();subscription.unsubscribe();window.removeEventListener('pagehide',invalidate);document.removeEventListener('visibilitychange',invalidate);store.close();}
 }
-export const prepareMacro02Private=(uid:string,sync:()=>Promise<boolean>)=>run(uid,sync,h=>prepareMacro02Automatically(h,uid));
+export const prepareMacro02Private=(uid:string,sync:()=>Promise<boolean>,report?:(value:string)=>void)=>run(uid,sync,h=>prepareMacro02Automatically(h,uid),report);
 export const resumeMacro02Private=(uid:string)=>run(uid,async()=>false,h=>resumeMacro02Automatically(h,uid));
 export const readMacro02PrivateStatus=(uid:string)=>run(uid,async()=>false,async h=>{const v=await h.store.read(uid);h.guard();if(!v)return null;if(v.account_id!==uid||await h.digest(v.bytes)!==v.sha256)throw Error('M02_RECOVERY_AUTO_SAVED_HASH');h.guard();h.inspect(v.bytes);return preparationScope(v);});
