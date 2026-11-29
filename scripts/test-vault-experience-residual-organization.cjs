@@ -19,8 +19,8 @@ assert.equal(records.length,8);
 const c={medicamentoId:'m',level:'attention',careStage:'stock_review',actionHref:'/saude/medicamentos/detalhes?id=m'};
 const a={id:'stock-m',kind:'estoque',level:'atencao',href:c.actionHref};
 assert.equal(continuityAlreadyPresented(c,[a]),true);assert.equal(continuityAlreadyPresented({...c,level:'urgent'},[a]),false);assert.equal(continuityAlreadyPresented(c,[{...a,level:'urgente'}]),false);assert.equal(continuityAlreadyPresented(c,[{...a,href:'/saude/medicamentos/detalhes?id=other'}]),false);assert.equal(continuityAlreadyPresented({...c,careStage:'prescription_needed'},[a]),false);
-for(const route of ['/','/hoje','/saude','/saude/medicamentos','/documentos','/mais','/financeiro']){
- const options=getComposeOptions(route), groups=groupExperienceCompose(options),actual=groups.flatMap(g=>g.options);
+for(const route of ['/','/hoje','/saude','/saude/medicamentos','/saude/rede','/documentos','/mais','/financeiro']){
+ const options=getComposeOptions(route,new URLSearchParams()), groups=groupExperienceCompose(options),actual=groups.flatMap(g=>g.options);
  assert.deepEqual(actual.map(x=>x.id).sort(),options.map(x=>x.id).sort(),route);
  assert.equal(new Set(actual.map(x=>x.id)).size,actual.length,route);
  for(const o of actual)assert.equal(o,options.find(x=>x.id===o.id),'same destination object');

@@ -37,8 +37,8 @@ export function ClinicalEpisodePulseP4({returnTo, onNavigate}: {
     for(const consultation of available){
       const found=selectEpisodeActionP4({consultation,events:related,records:byId,userId:owner,personId:person,today});
       const ranked=prioritizeEpisodePromptD3(found,today,found?.id.startsWith('symptom:')?byId.get(found.sourceId)?.data:null);
-      // Já houve registro hoje: não ressuscitar um cartão de consulta mais antiga.
-      if(found&&!ranked)return null;
+      // Um relato de hoje suprime somente o convite desta consulta, não outro episódio independente.
+      if(found&&!ranked)continue;
       if(ranked)return {...ranked,day:consultation.data,consultationId:consultation.id!};
     }
     return null;
@@ -60,7 +60,7 @@ export function ClinicalEpisodePulseP4({returnTo, onNavigate}: {
         <strong className="mt-1 block break-words text-sm text-ink-primary">{suggestion.label}</strong>
         <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{suggestion.explanation}</p>
       </div>
-      <button type="button" aria-label="Dispensar esta sugestão por enquanto" onClick={()=>setHidden(scope)} className="grid size-10 shrink-0 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"><X size={16}/></button>
+      <button type="button" aria-label="Dispensar esta sugestão por enquanto" onClick={()=>setHidden(scope)} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"><X size={16}/></button>
     </div>
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <Link href={linkHref(evidenceHref)} onClick={event => open(event, evidenceHref)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-sky-300/20 bg-sky-300/[.07] px-3 text-xs font-semibold text-sky-200">Abrir registro <ArrowUpRight size={14}/></Link>

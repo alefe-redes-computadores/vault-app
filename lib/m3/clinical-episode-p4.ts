@@ -4,7 +4,7 @@
  */
 import type { HealthInsightContext } from '@/lib/health-insights';
 import type { Consulta, RegistroSaude } from '@/lib/types';
-import type { CareFlowEventM2 } from '@/lib/careflow-m2/domain';
+import { projectExamOrdersM2, type CareFlowEventM2 } from '@/lib/careflow-m2/domain';
 import { validClinicalDay } from '@/lib/clinical-report-360';
 import type { MedicalDossierP3, MedicalRowP3, MedicalModeP3 } from '@/lib/m3/medical-dossier-p3';
 
@@ -135,13 +135,14 @@ export function buildClinicalEpisodeP4(input:EpisodeInputP4):EpisodeSnapshotP4{
 export function selectEpisodeActionP4(input:{consultation:Consulta;events:readonly CareFlowEventM2[];
   records:ReadonlyMap<string,RegistroSaude>;userId:string;personId:string;today:string}):EpisodeActionP4|null{
   const {consultation,events,records,userId,personId,today}=input;
-  if(!consultation.id||!own(consultation,userId,personId)||!validClinicalDay(today)||!validClinicalDay(consultation.data)||
+  if(!consultation.id||consultation.status!=='realizada'||!own(consultation,userId,personId)||!validClinicalDay(today)||!validClinicalDay(consultation.data)||
      consultation.data>today)return null;
   const daysSince=(Date.parse(today+'T12:00:00Z')-Date.parse(consultation.data+'T12:00:00Z'))/86400000;
   if(daysSince>30)return null; // episodio antigo continua consultavel, sem pergunta descontextualizada
   // Um check-in sugerido somente se ja existe relato REAL, vinculado a consulta,
   // com data clinica na janela recente. Nao cria evento por si so.
-  const linked=events.filter(e=>e.kind==='monitor_note'&&e.parent_id===consultation.id&&e.related_id)
+  const scoped=events.filter(e=>own(e,userId,personId)&&dateOf(e)>=consultation.data&&dateOf(e)<=today);
+  const linked=scoped.filter(e=>e.kind==='monitor_note'&&e.parent_id===consultation.id&&e.related_id)
     .map(e=>records.get(e.related_id!)).filter((r):r is RegistroSaude=>Boolean(r&&r.categoria==='sintoma'&&own(r,userId,personId)&&validClinicalDay(r.data)&&r.data>=consultation.data&&r.data<=today))
     .sort((a,b)=>b.data.localeCompare(a.data)||b.horario.localeCompare(a.horario));
   const last=linked[0];
@@ -150,7 +151,9 @@ export function selectEpisodeActionP4(input:{consultation:Consulta;events:readon
       explanation:`Relato “${text(last.nome,70)}” vinculado a esta consulta em ${last.data}. Responder é opcional; não significa piora.`,
       href:'/saude/careflow/sintomas'};
   }
-  if(events.some(e=>e.kind==='exam_order'&&e.related_id===consultation.id))return {
+  const orders=projectExamOrdersM2(scoped,userId,personId).filter(x=>x.order.related_id===consultation.id);
+  // No item is not proof of completion. Explicit terminal item states suppress only this invitation.
+  if(orders.some(x=>!x.items.length||x.items.some(i=>i.state!=='result_received'&&i.state!=='cancelled')))return {
     id:`exam:${consultation.id}`,sourceId:consultation.id,label:'Conferir o andamento dos exames',
     explanation:'Existe um pedido explicitamente vinculado a esta consulta. Ausência de resultado no VAULT não prova atraso.',
     href:'/saude/careflow/exames'};
