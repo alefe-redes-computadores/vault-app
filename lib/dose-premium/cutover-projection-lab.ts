@@ -1,4 +1,5 @@
 import {validateRawCutoverEvidence,validateMacro02ScopedRows} from './cutover-fence-read';
+import type {LegacyHistoryProof} from './cutover-historical-evidence';
 import {CUTOVER_TABLES,cutoverCanonical,cutoverLocalIdentity,compareMacro02ScopedRows,planMacro02FencedRecovery,type CutoverLocal,type CutoverRows,type CutoverTable,type FencedSnapshotWire} from './cutover-recovery';
 
 type Row=Record<string,unknown>;
@@ -19,15 +20,15 @@ const sameIds=(a:unknown,b:readonly string[])=>cutoverCanonical(canonicalIds(a))
  * All other clinical fields retain exact values, including null vs missing.
  * This deliberately does NOT use A0's fallback to local values: a fallback
  * cannot turn an unproven remote fact into authoritative recovery evidence. */
-function project(raw:unknown,local:CutoverLocal,epoch:string){
+function project(raw:unknown,local:CutoverLocal,epoch:string,history:readonly LegacyHistoryProof[]=[]){
  const uid=local.account_id;
  const evidence=validateRawCutoverEvidence(raw,uid,epoch);
  const expected={account_id:uid,fence_id:evidence.fence_id,epoch};
- const {rows,...result}=projectRows(evidence.rows,local);
+ const {rows,...result}=projectRows(evidence.rows,local,undefined,history);
  const wire:FencedSnapshotWire={version:1,...expected,complete:true,rows};
  return {...result,evidence,expected,wire};
 }
-function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>){
+function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[]){
  const originalLocalIdentity=cutoverLocalIdentity(local);
  const rows=Object.fromEntries(CUTOVER_TABLES.map(table=>[table,source[table].map(row=>clone(row))]));
  const byMedication=new Map<string,string[]>(),remotePairs=new Set<string>();
@@ -68,7 +69,7 @@ function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Par
   cached.push(clone(row));
  }
  rows.medicamento_tratamentos=cached;
- const inspected=compareMacro02ScopedRows(local,rows,diagnosticFields);
+ const inspected=compareMacro02ScopedRows(local,rows,diagnosticFields,history);
  const inspection={...inspected,blockers:[...inspected.blockers,...issues].sort(),localMatchesFence:inspected.localMatchesFence&&issues.size===0};
  if(cutoverLocalIdentity(local)!==originalLocalIdentity)return fail('LOCAL_CHANGED');
  return {rows:rows as unknown as CutoverRows,inspection,issues:[...issues].sort(),remoteLinkCount:remotePairs.size,localLinkCacheCount:cached.length,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const,allowsLiveRestore:false as const};
@@ -76,18 +77,18 @@ function projectRows(source:CutoverRows,local:CutoverLocal,diagnosticFields?:Par
 
 /** Public read-only projection: raw evidence is retained but the internal
  * recovery wire is deliberately not exposed as an operational snapshot. */
-export function projectMacro02CutoverLab(raw:unknown,local:CutoverLocal,epoch:string){
- const {wire:_wire,expected:_expected,...result}=project(raw,local,epoch);
+export function projectMacro02CutoverLab(raw:unknown,local:CutoverLocal,epoch:string,history:readonly LegacyHistoryProof[]=[]){
+ const {wire:_wire,expected:_expected,...result}=project(raw,local,epoch,history);
  return result;
 }
 
 /** Rehearse only with an independently captured, exact backup. Cache rows
  * absent from live local state are not materialized from remote IDs. Any
  * difference in historical backup representation remains a blocker. */
-export function planMacro02ProjectedRecoveryLab(raw:unknown,local:CutoverLocal,backup:CutoverLocal,epoch:string){
- const projection=project(raw,local,epoch);
+export function planMacro02ProjectedRecoveryLab(raw:unknown,local:CutoverLocal,backup:CutoverLocal,epoch:string,history:readonly LegacyHistoryProof[]=[]){
+ const projection=project(raw,local,epoch,history);
  if(projection.issues.length)return fail('EVIDENCE_CONFLICT');
- const plan=planMacro02FencedRecovery(local,backup,projection.wire,projection.expected);
+ const plan=planMacro02FencedRecovery(local,backup,projection.wire,projection.expected,history);
  return {plan,allowsActivation:false as const,allowsReplay:false as const,allowsAck:false as const,allowsLiveRestore:false as const};
 }
 
@@ -114,9 +115,9 @@ export async function inspectMacro02ProjectedCutoverLab(host:{
 
 /** Read-only preview from ordinary authenticated reads, NOT frozen evidence.
  * Never use this result to activate, restore, issue a receipt or ACK. */
-export function previewMacro02UnfencedComparison(raw:unknown,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>){
+export function previewMacro02UnfencedComparison(raw:unknown,local:CutoverLocal,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[]){
  const source=validateMacro02ScopedRows(raw,local.account_id);
- const p=projectRows(source,local,diagnosticFields);
- const {blockers,counts,dependencies,differences}=p.inspection;
- return {blockers,counts,dependencies,differences,allowsActivation:false as const,allowsReplay:false as const};
+ const p=projectRows(source,local,diagnosticFields,history);
+ const {blockers,counts,dependencies,differences,historical}=p.inspection;
+ return {blockers,counts,dependencies,differences,historical,allowsActivation:false as const,allowsReplay:false as const};
 }
