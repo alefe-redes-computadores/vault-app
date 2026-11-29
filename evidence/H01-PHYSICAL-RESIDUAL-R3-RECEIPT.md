@@ -1,0 +1,10 @@
+# H01 physical residual — R3 receipt / R4 candidate
+Production base c515dfc18a40a28770181b658d0579bfe308bc92 / 6e682bcc5264d0d6acbb51c82b8155052e65f013 (installed #2249).
+R3 candidate 1ff40c7c05704fd66fbcc16ee9c3e80f10b186dc / 73d217c5c8921011ffc5d5d219d8ec3a18fa88b5, run 46215176098.
+- cumulative success, all 13 gates exit 0; artifact 15291802186, SHA256 48195a610b3acec49faa893cd2f80e7c3ebe9ba33596b5ea34ad03b229909855, 15 internal hashes verified.
+- geometry job failure retained: artifact 15292190294, SHA256 1f039590f1f8f15ab969907868eaeaa9e21468f44cae338ecb5df245af34d196, 470 internal hashes verified.
+- design 32/32 PASS, original R4 baseline comparison PASS, prior 576 observations PASS, ordinary compact max height increase 0px, stock note gap <=1px.
+- polish 768 observations; raw FAIL in 96 records due literal synthetic stock units (115 gota, 73 gota, 17 capsula) and mismatched B1 presentation. These are not silently waived. Corrected in 1aca021064a9fb9262c2e4345e951ec4ad10f4d9: actual stored plural units, independent exact B1 fixture, unclamped rail measurement.
+- additional analysis identified exceptional wrapped label actual glyph/icon spacing up to 27.65625px; box geometry alone was insufficient.
+- R4 candidate 1a0c599e5629a33c832ae7fceec9cf7748936fc7 / 9fa61840fa873435e4e0823d2e12265e00031f3e, lab PR #14 run 46216533799. Natural tracking 9px only in compact, measured Range fit applied to already wrapped label only, size-contained rail, observer cleanup. Prototype on actual shipped font and 384 previous measured rail dimensions: standard 192/192 single line, enlarged 186/192 single line, no clipping, maximum glyph/icon gap 2.46875px, maximum combined longitudinal center error 0.234375px. Isolated prototype is NOT application certification.
+- 25 fixtures × 32 combinations target 800. Real run checks true glyph center and gap, all standard-scale lines, previous density, immutable historical R4, screenshots without fixed chrome, cumulative gates. Main unchanged; no release, no data writes, no migration, Macro02 remains independent and Premium HOLD. Guardian review and coordinated release required after green results.
