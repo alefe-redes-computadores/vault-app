@@ -20,24 +20,7 @@ jobs:
           git merge-base --is-ancestor a4a3107bd82b280681738ff073ad9159e995e2b7 HEAD
           test "$(git rev-parse a4a3107bd82b280681738ff073ad9159e995e2b7^{tree})" = ef599f2c261ec757b33217de1adf52ce4ce5a866
           git diff --check a4a3107bd82b280681738ff073ad9159e995e2b7 HEAD
-          test -z "$(git diff --name-only a4a3107bd82b280681738ff073ad9159e995e2b7 HEAD | grep -vE '^(\.github/workflows/p0-authority-browser\.yml|scripts/macro02-p0-authority-browser\.cjs|vercel\.json)
-          npm ci --no-audit --no-fund
-      - run: |
-          npm install --prefix "$RUNNER_TEMP/p0-tools" --no-audit --no-fund --save-exact esbuild@0.25.12 playwright@1.56.1
-          "$RUNNER_TEMP/p0-tools/node_modules/.bin/playwright" install --with-deps chromium
-      - run: |
-          set -o pipefail
-          export P0_TOOLS="$RUNNER_TEMP/p0-tools" P0_OUT="$RUNNER_TEMP/p0-authority"
-          mkdir -p "$P0_OUT"
-          node scripts/macro02-p0-authority-browser.cjs | tee "$P0_OUT/authority.log"
-          cd "$P0_OUT"; sha256sum authority-browser.json authority-browser.png authority.log > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: p0-authority-browser
-          path: ${{ runner.temp }}/p0-authority
-          if-no-files-found: error
- || true)"
+          test -z "$(git diff --name-only a4a3107bd82b280681738ff073ad9159e995e2b7 HEAD | grep -vE '^(\.github/workflows/p0-authority-browser\.yml|scripts/macro02-p0-authority-browser\.cjs|vercel\.json)$' || true)"
           npm ci --no-audit --no-fund
       - run: |
           npm install --prefix "$RUNNER_TEMP/p0-tools" --no-audit --no-fund --save-exact esbuild@0.25.12 playwright@1.56.1
