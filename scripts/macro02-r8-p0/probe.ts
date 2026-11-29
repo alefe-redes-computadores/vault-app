@@ -1,3 +1,4 @@
+import {auditAuthorityR8} from './authority-audit';
 // Read-only diagnostic: the alternative is a counterfactual, NOT a new writer or permission.
 import {planLegacyEvidenceReconciliation} from '@/lib/dose-premium/cutover-legacy-reconcile';
 import {validLegacyCatalogEnvelope} from '@/lib/medication-catalog/legacy-recovery';
@@ -26,5 +27,5 @@ export function auditR8Plan(raw:CutoverLocal,remote:unknown,saved:readonly Legac
    return {complete:true,admitted:p.admitted,finalItems:p.items.length,trace:endTrace(),preview:{blockers,counts,dependencies,differences,historical}};
   }catch{ return {complete:false,admitted:false,finalItems:0,trace:endTrace(),reason:'PLAN_EXCEPTION'}; }
  };
- return {strict:run(validLegacyCatalogEnvelope),preservationOnlyCounterfactual:run(preservationOnlyHypothesis),allowsActivation:false,allowsAck:false,allowsReplay:false,allowsWrite:false};
+ return {strict:run(validLegacyCatalogEnvelope),preservationOnlyCounterfactual:run(preservationOnlyHypothesis),authorityAudit:auditAuthorityR8(raw,remote),allowsActivation:false,allowsAck:false,allowsReplay:false,allowsWrite:false};
 }

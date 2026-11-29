@@ -11,6 +11,13 @@ const project='gqxqbfkcgfhsqtwjlhvz',key='sb-'+project+'-auth-token';
 function testFixture(allExact=false){
  const f=fixture(),exact=allExact?[0,1,2,3]:[0,4,5,6];
  for(let i=0;i<14;i++)if(!exact.includes(i)){f.local.rows.medicamentos[i].catalog_snapshot.reference.presentations=[];if(i>=4)f.remote.medicamentos[i].catalog_snapshot.reference.presentations=[];}
+ // Synthetic nonexact candidate carries a documented rule, not a patient-specific truth.
+ if(!allExact){
+  const m=f.local.rows.medicamentos[1],ref=m.catalog_snapshot.reference,src={id:'synthetic',authority:'anvisa',label:'Synthetic source',version:'fixture-v1',url:'https://www.gov.br/anvisa/pt-br',verifiedAt:'2026-11-20'};
+  m.tipo_receita='comum';f.remote.medicamentos[1].tipo_receita='comum';
+  ref.regulatoryIdentity={referenceType:'product',productId:id(989995)};ref.sources=[src];ref.activeIngredients=['Synthetic Compound'];
+  ref.regulatoryRules=[{vaultPrescriptionType:'amarela',prescriptionModelCode:'notificacao_a',prescriptionModel:'A',sources:[src]}];
+ }
  const extra={...f.remote.doseLogs[845],id:id(989996),data:'2026-11-29',tomado_em:'2026-11-29T05:58:00Z',horario:'05:58'};
  f.remote.doseLogs.push(extra);f.local.rows.doseLogs.push({...extra,synced:true});return f;
 }
@@ -62,10 +69,10 @@ function testFixture(allExact=false){
   if(positive){
    const d=JSON.parse(res.slice(res.indexOf(' ')+1));assert.equal(d.coverage,'stable_owner_scoped_local_and_authenticated_remote_read',d.reason);const a=d.planAudit,s=a.strict,c=a.preservationOnlyCounterfactual;
    assert.equal(a.allowsWrite,false);assert.equal(a.allowsActivation,false);assert.equal(a.allowsAck,false);
-   if(name==='distribution'){assert.equal(s.trace.CATALOG_VALIDATOR_REJECTED,3);assert.equal(s.admitted,false);assert.equal(c.finalItems,7);assert.equal(c.admitted,true);}
+   if(name==='distribution'){assert.equal(s.trace.CATALOG_VALIDATOR_REJECTED,3);assert.equal(s.admitted,false);assert.equal(c.finalItems,7);assert.equal(c.admitted,true);const auth=a.authorityAudit;assert.equal(auth.complete,true);assert.equal(auth.counts.MISSING_CATALOG,4);assert.equal(auth.counts.NONEXACT_PRESENTATION,3);assert.equal(auth.counts.NONEXACT_RAW_REGULATORY_VERIFIED,1);assert.equal(auth.counts.NONEXACT_CONTROLLED_FILTER_TRUE,1);assert.equal(auth.counts.NONEXACT_PRODUCT_ID_REFERENCE,1);assert.equal(auth.counts.NONEXACT_KNOWLEDGE_CONFLICT,1);assert.equal(auth.counts.NONEXACT_UX360_OFFICIAL??0,0);assert.equal(auth.counts.NONEXACT_OFFICIAL_GUIDANCE??0,0);assert.equal(auth.allowsAuthorityPromotion,false);console.log('P0_AUTHORITY_CONSUMER_RISK_REPRODUCED');}
    if(name==='all_missing_exact'){assert.equal(s.admitted,true);assert.equal(s.finalItems,7);}
    if(name==='new_dose_conflict'){assert.equal(s.admitted,false);assert.equal(c.admitted,false);}
-   reports.push({name,strict:s.admitted,counterfactual:c.admitted,requests:calls.length});
+   reports.push({name,strict:s.admitted,counterfactual:c.admitted,requests:calls.length,authority:a.authorityAudit});
   }else{assert(/INCOMPLETE|CONSENT_OR_TRUSTED_CONSOLE_REQUIRED/.test(res),'nonpositive must fail closed');reports.push({name,requests:calls.length});}
   console.log('P0_BROWSER_PASS '+name);await context.close();
  }}finally{await browser.close();}

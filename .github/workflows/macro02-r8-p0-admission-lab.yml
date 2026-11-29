@@ -22,8 +22,8 @@ jobs:
           test "$(git rev-parse fb76c415259d2f7f559e6ec0d8f01617fba829a0^{tree})" = e4bcf0aa824b7a62fbe276c4c1f4607de45d62c2
           git diff --check fb76c415259d2f7f559e6ec0d8f01617fba829a0 HEAD
           git diff --name-only fb76c415259d2f7f559e6ec0d8f01617fba829a0 HEAD | tee /tmp/paths
-          test "$(wc -l </tmp/paths)" -eq 7
-          test -z "$(grep -vE '^(.github/workflows/macro02-r8-p0-admission-lab.yml|scripts/macro02-r8-p0/(trace-state.ts|probe.ts|instrument.cjs|run.cjs|browser.cjs)|vercel.json)$' /tmp/paths)"
+          test "$(wc -l </tmp/paths)" -eq 8
+          test -z "$(grep -vE '^(.github/workflows/macro02-r8-p0-admission-lab.yml|scripts/macro02-r8-p0/(trace-state.ts|probe.ts|instrument.cjs|run.cjs|browser.cjs|authority-audit.ts)|vercel.json)$' /tmp/paths)"
       - run: npm ci --no-audit --no-fund
       - run: npm install --prefix "$RUNNER_TEMP/p0-tools" --save-exact --no-audit --no-fund esbuild@0.25.12 playwright@1.56.1
       - run: |
