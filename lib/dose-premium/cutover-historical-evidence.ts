@@ -17,7 +17,7 @@ const clearQueue=(l:CutoverLocal)=>!l.queue.length&&!l.omitted_unowned_count&&!l
 const contains=(v:unknown,target:string):boolean=>v===target||(Array.isArray(v)?v.some(x=>contains(x,target)):record(v)&&Object.values(v).some(x=>contains(x,target)));
 function independentRenewal(rows:CutoverRows,ren:Row,reference:string):boolean{
  const uid=String(ren.user_id),pid=ren.person_id,mid=ren.medicamento_id,rid=ren.id;
- if(!own(ren,uid,pid)||!uuid(mid)||!validDay(ren.data)||!validInstant(ren.updated_at)||ren.data_aquisicao!=null&&!validDay(ren.data_aquisicao)||!rows.persons.some(p=>p.id===pid&&p.user_id===uid))return false;
+ if(!own(ren,uid,pid)||!uuid(mid)||(typeof ren.data!=='string'||!validDay(ren.data))||!validInstant(ren.updated_at)||ren.data_aquisicao!=null&&(typeof ren.data_aquisicao!=='string'||!validDay(ren.data_aquisicao))||!rows.persons.some(p=>p.id===pid&&p.user_id===uid))return false;
  if(rows.documents.some(x=>x.id===reference))return false;
  const med=rows.medicamentos.find(x=>x.id===mid);
  if(med&&!own(med,uid,pid))return false;
@@ -34,7 +34,7 @@ function independentRenewal(rows:CutoverRows,ren:Row,reference:string):boolean{
 }
 function historicalDose(rows:CutoverRows,dose:Row):boolean{
  const uid=String(dose.user_id),pid=dose.person_id;
- if(!own(dose,uid,pid)||!uuid(dose.medicamento_id)||!stable(dose)||!validDay(dose.data)||!validHour(dose.horario)||dose.estoque_movimento!=null)return false;
+ if(!own(dose,uid,pid)||!uuid(dose.medicamento_id)||!stable(dose)||(typeof dose.data!=='string'||!validDay(dose.data))||(typeof dose.horario!=='string'||!validHour(dose.horario))||dose.estoque_movimento!=null)return false;
  if(!((validInstant(dose.tomado_em)&&dose.ignorado_em==null)||(validInstant(dose.ignorado_em)&&dose.tomado_em==null)))return false;
  if(!rows.persons.some(p=>p.id===pid&&p.user_id===uid)||!rows.medicamentos.some(m=>m.id===dose.medicamento_id&&own(m,uid,pid)))return false;
  if(rows.doseLogs.some(d=>d.id!==dose.id&&d.user_id===uid&&d.person_id===pid&&d.medicamento_id===dose.medicamento_id&&d.data===dose.data&&d.horario===dose.horario))return false;
