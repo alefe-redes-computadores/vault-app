@@ -39,9 +39,9 @@ function request<T>(r:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{r.
 async function openExisting(name:string,expectedVersion:number|readonly number[]):Promise<IDBDatabase|null>{
  if(!indexedDB.databases)return stop('DB_UNAVAILABLE');
  const info=(await indexedDB.databases()).find(x=>x.name===name);
- if(!info)return null;if(!(typeof expectedVersion==='number'?[expectedVersion]:expectedVersion).includes(info.version))return stop('SCHEMA');
+ if(!info)return null;if(typeof info.version!=='number'||!(typeof expectedVersion==='number'?[expectedVersion]:expectedVersion).includes(info.version))return stop('SCHEMA');
  return new Promise((resolve,reject)=>{
-  const r=indexedDB.open(name,info.version);
+  const r=indexedDB.open(name,info.version!);
   r.onupgradeneeded=()=>{r.transaction?.abort();reject(new Error('DB_CHANGED'))};
   r.onerror=()=>reject(new Error('DB_UNAVAILABLE'));r.onblocked=()=>reject(new Error('DB_CHANGED'));
   r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>db.close();resolve(db)};

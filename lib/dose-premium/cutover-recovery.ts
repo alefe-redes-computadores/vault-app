@@ -116,11 +116,11 @@ export function inspectMacro02Cutover(local:CutoverLocal,wire:unknown,expected:{
  return compareMacro02ScopedRows(local,wire.rows,undefined,history);
 }
 /** Scoped row comparison only. This cannot prove a fence or permit recovery. */
-export function compareMacro02ScopedRows(local:CutoverLocal,remoteRows:unknown,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[]){
+export function compareMacro02ScopedRows(local:CutoverLocal,remoteRows:unknown,diagnosticFields?:Partial<Record<CutoverTable,readonly string[]>>,history:readonly LegacyHistoryProof[]=[],note?:(code:string)=>void){
  const originalLocal=indexRows(local.account_id,local.rows),originalRemote=indexRows(local.account_id,remoteRows),q=queueIndex(local);
  // Archive proof is a separate historical classification, never a marker
  // update, ACK, stock receipt or dependency exemption for an operational row.
- const projected=projectLegacyHistoricalEvidence(local,remoteRows as CutoverRows,history);
+ const projected=projectLegacyHistoricalEvidence(local,remoteRows as CutoverRows,history,note);
  const l=projected.local===local?originalLocal:indexRows(local.account_id,projected.local.rows),r=projected.remote===remoteRows?originalRemote:indexRows(local.account_id,projected.remote);
  const counts={legacy:q.counts.legacy,premium:q.counts.premium,unclassified:q.counts.unclassified,dependency:q.pending.length-q.counts.legacy-q.counts.premium-q.counts.unclassified};
  let localOnly=0,remoteOnly=0,divergent=0,equal=0,unsyncedRows=0;

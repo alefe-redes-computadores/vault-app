@@ -69,7 +69,7 @@ export function planLegacyEvidenceReconciliation(rawLocal:CutoverLocal,remoteRaw
   }
  }else note('QUEUE_OR_SCOPE_BLOCK');
  const expectedRemote:CutoverRows={...remote,medicamentos:remote.medicamentos.map(r=>medPatches.get(r.id)??r)};
- const preview=previewMacro02UnfencedComparison(normalizeMacro02RemoteForComparison({rows:expectedRemote}).rows,local,undefined,proposed);
+ const preview=previewMacro02UnfencedComparison(normalizeMacro02RemoteForComparison({rows:expectedRemote}).rows,local,undefined,proposed,note);
  const expectedHistory=preview.historical.reduce((n,x)=>n+x.count,0);
  // Do not execute even an individually safe write if the complete hypothetical
  // postimage has an unresolved material conflict or unqualified archive.

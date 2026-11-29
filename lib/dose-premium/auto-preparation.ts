@@ -7,6 +7,7 @@ export type PreparationStore={
  read(uid:string):Promise<SavedPreparation|null>;
  add(value:SavedPreparation):Promise<void>;
  supersedeUnbound?(previous:PreparationScope,value:SavedPreparation):Promise<void>;
+ markPrepared?(uid:string,operation:string,sha256:string):Promise<void>;
  bind(uid:string,operation:string,sha256:string,epoch:string):Promise<void>;
  complete(uid:string,operation:string,sha256:string,epoch:string):Promise<void>;
 };
@@ -47,7 +48,7 @@ export async function prepareMacro02Automatically(h:PreparationHost,uid:string):
   h.inspect(fresh.bytes);if(!hash(fresh.sha256)||await h.digest(fresh.bytes)!==fresh.sha256)return fail('CAPTURE_HASH');
   const recheck=await h.capture();h.guard();if(recheck.bytes!==fresh.bytes||recheck.sha256!==fresh.sha256)return fail('LOCAL_CHANGED');
   if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');
-  if(same)return preparationScope(v);
+  if(same){await h.store.markPrepared?.(uid,v.operation_id,v.sha256);h.guard();if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');return preparationScope(v);}
   // Explicit owner preparation only: never discard or overwrite the old sealed copy.
   // Both copies survive; no bound or completed operation may be superseded.
   const next:SavedPreparation={account_id:uid,operation_id:h.uuid(),sha256:fresh.sha256,epoch:null,completed:false,bytes:fresh.bytes};
@@ -56,7 +57,7 @@ export async function prepareMacro02Automatically(h:PreparationHost,uid:string):
   const saved=await check(h,uid,await h.store.read(uid));
   if(saved.operation_id!==next.operation_id||saved.bytes!==next.bytes||saved.sha256!==next.sha256||saved.epoch!==null||saved.completed)return fail('READBACK');
   const current=await h.capture();h.guard();if(current.bytes!==saved.bytes||current.sha256!==saved.sha256)return fail('LOCAL_CHANGED');
-  if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');return preparationScope(saved);
+  if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');await h.store.markPrepared?.(uid,saved.operation_id,saved.sha256);h.guard();if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');return preparationScope(saved);
  }
  if(!await h.synchronize())return fail('SYNC_NOT_CONFIRMED');h.guard();
  if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');
@@ -71,7 +72,7 @@ export async function prepareMacro02Automatically(h:PreparationHost,uid:string):
  if(saved.bytes!==value.bytes||saved.operation_id!==value.operation_id||saved.sha256!==value.sha256||saved.epoch!==null||saved.completed)return fail('READBACK');
  // Detect local changes while the independent copy was being committed.
  const current=await h.capture();h.guard();if(current.bytes!==saved.bytes||current.sha256!==saved.sha256)return fail('LOCAL_CHANGED');
- if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');return preparationScope(saved);
+ if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');await h.store.markPrepared?.(uid,saved.operation_id,saved.sha256);h.guard();if((await enrollment(h,uid)).state!=='legacy')return fail('NOT_LEGACY');return preparationScope(saved);
 }
 export async function resumeMacro02Automatically(h:PreparationHost,uid:string):Promise<PreparationScope>{
  const e=await enrollment(h,uid);if(e.state!=='frozen'||!uuid(e.epoch))return fail('NOT_FROZEN');const epoch=e.epoch;
