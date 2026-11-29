@@ -242,7 +242,10 @@ def main():
               # Exercise the actual progressive-list control, never alter production pagination.
               import re
               for _ in range(len(rows)):
-                more=p.get_by_role('button',name=re.compile(r'^Mostrar mais \d+ medicamentos
+                more=p.get_by_role('button',name=re.compile(r'^Mostrar mais \d+ medicamentos$'))
+                if not more.count():break
+                more.first.click()
+              expect(p.locator('article[data-vault-medication-flow="true"]')).to_have_count(len(rows),timeout=15000)
               for scale in ([1] if args.probe else (1,1.25)):
                 for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
                   x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale);p.wait_for_timeout(180)
