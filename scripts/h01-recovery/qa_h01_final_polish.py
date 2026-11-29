@@ -33,8 +33,8 @@ def fixtures():
     extra('factory_wrap',laboratorio_etiqueta='Laboratório de Produção Farmacêutica Sintética de QA e Referência Extensa')
     m=extra('declared',tipo_receita='comum',laboratorio_etiqueta='');m.pop('catalog_snapshot')
     m=extra('b2');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B2',prescriptionModelCode='notificacao_b2',vaultPrescriptionType='azul')
-    # A second exact synthetic presentation proves B1 independently of liquid presentation matching.
-    m=extra('b1',tipo_receita='azul');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B1',prescriptionModelCode='notificacao_b1',vaultPrescriptionType='azul')
+    # Canonical authority encodes B (B1 family) as notificacao_b, and B2 separately.
+    m=extra('b1',tipo_receita='azul');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B',prescriptionModelCode='notificacao_b',vaultPrescriptionType='azul')
     # Add the physical residual shapes, without changing the original 18 fixtures.
     def liquid(kind, qty, regime, strength='0,4 mg/mL'):
         m=extra(kind,dosagem=strength,formato='gota',estoque_quantidade=qty,
@@ -189,7 +189,7 @@ def check(g,kind,mode):
             ok(not any(k in b['text'].upper() for k in ('CAT.','CAD.')),'technical suffix')
         if g['railOrigin']=='declared':ok('não confirmada oficialmente' in (g['railAria'] or ''),'declared promoted')
         if kind in ('b2','b1'):
-            expected='notificação b2' if kind=='b2' else 'notificação b1'
+            expected='notificação b2' if kind=='b2' else 'notificação b'
             ok(' '.join((b or {}).get('text','').split()).casefold()==expected and g['railOrigin'] in ('official','catalog-review'),'catalogue B1/B2 distinction lost')
     return errors
 
@@ -239,6 +239,50 @@ def main():
               n=len(x.ENROLL_READS);p.clock.install(time=datetime.fromisoformat(DAY+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
               x.q.login(p);x.h.seed_fixture(p);x.seed_device(p);p.goto(x.q.ORIGIN+'/saude/medicamentos');x.q.wait_nav(p);expect(x.h.card(p,x.h.NAMES['normal'])).to_be_visible(timeout=45000)
               p.get_by_role('button',name='Lista',exact=True).click();x.check_modal(p,auth);x.require(auth in x.ENROLL_READS[n:],'authority RPC not observed')
+              # Exercise the actual progressive-list control, never alter production pagination.
+              import re
+              for _ in range(len(rows)):
+                more=p.get_by_role('button',name=re.compile(r'^Mostrar mais \d+ medicamentos
+              for scale in ([1] if args.probe else (1,1.25)):
+                for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
+                  x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale);p.wait_for_timeout(180)
+                  cell=f'{key}-{scale}-{mode}';report['cases'][cell]={}
+                  for kind in rows:
+                    try:
+                      c=x.h.card(p,x.h.NAMES[kind]);expect(c).to_be_visible(timeout=10000);g=c.evaluate(JS);report['cases'][cell][kind]=g
+                      if not args.baseline:
+                        errors=check(g,kind,mode)
+                        if errors:report['failures'][cell+'-'+kind]=errors
+                      if kind=='normal' or (width==390 and scale==1 and auth=='legacy'):
+                        screenshot_unobscured(p,c,args.evidence/(cell+'-'+kind+'.png'))
+                    except Exception as exc:report['failures'][cell+'-'+kind]=[str(exc),traceback.format_exc()]
+                  if mode=='compact' and not args.baseline:
+                    track_errors=check_compact_tracks(report['cases'][cell])
+                    if track_errors:report['failures'][cell+'-track']=track_errors
+                    # Ordinary standard-size rails must be single-line. Only the
+                    # exceptional long label and enlarged text may require wrapping.
+                    if scale==1:
+                        for kind in rows:
+                            g=report['cases'][cell].get(kind)
+                            if g and len(g['railGlyphs'])!=1:
+                                report['failures'].setdefault(cell+'-'+kind,[]).append('ordinary standard-scale rail not single-line')
+                  print('POLISH',cell,'FAIL' if any(k.startswith(cell+'-') for k in report['failures']) else 'PASS',flush=True)
+                  (args.evidence/'partial.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
+            except Exception as exc:report['failures'][key]=[str(exc),traceback.format_exc()]
+            finally:ctx.close()
+        browser.close()
+    finally:server.shutdown()
+    count=2 if args.probe else 32
+    if len(report['cases'])!=count or any(len(c)!=len(rows) for c in report['cases'].values()):report['failures']['coverage']=['incomplete matrix']
+    report['status']='FAIL' if report['failures'] else 'PASS'
+    (args.evidence/'measurements.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
+    print('POLISH RESULT',report['status'],len(report['cases']),len(report['failures']),flush=True)
+    raise SystemExit(report['status']!='PASS')
+if __name__=='__main__':main()
+))
+                if not more.count():break
+                more.first.click()
+              x.require(p.locator('article[data-vault-medication-flow="true"]').count()==len(rows),'fixture count after progressive reveal')
               for scale in ([1] if args.probe else (1,1.25)):
                 for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
                   x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale);p.wait_for_timeout(180)
