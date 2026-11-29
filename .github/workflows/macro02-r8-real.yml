@@ -1,4 +1,4 @@
-name: Macro02 R8 real evidence gates LAB ONLY
+name: Macro02 R8 real evidence gates LAB ONLY v2
 on:
   pull_request:
     types: [synchronize]
