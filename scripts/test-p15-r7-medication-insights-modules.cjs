@@ -31,7 +31,7 @@ ok(detail.includes('`/saude/medicamentos/historico?id=${id}`')&&detail.includes(
 ok(detail.includes('<ClinicalDisclosure id="medicamento-rede"')&&detail.includes('<ClinicalDisclosure id="medicamento-financeiro"'), 'V197: seções progressivas conservadas');
 ok((detail.match(/vault-deferred/g)||[]).length>=5, 'V197: cinco grupos progressivos permanecem');
 ok(home.includes('scheduled > 0 && Number.isFinite(progress)')&&home.includes('motion-reduce:transition-none')&&home.includes('active:bg-surface-raised/40')&&home.includes('aria-valuenow={safeProgress}'), 'Home preserva 0/0 e animação reduzida na ação');
-ok(today.includes('aria-atomic="true"')&&today.includes('aria-valuetext={`${completed} concluídas, ${ignored} ignoradas, ${unconfirmed} sem confirmação`}'), 'Hoje mantém leitura inclusiva dos três estados, sem recontagem');
+ok(today.includes('aria-atomic="true"')&&today.includes('aria-valuetext={`${completed} ${completed===1?"tomada confirmada":"tomadas confirmadas"}, ${ignored} ${ignored===1?"ignorada":"ignoradas"}, ${unconfirmed} sem confirmação`}'), 'Hoje mantém leitura inclusiva dos três estados, sem recontagem');
 ok(avatar.includes('roughness: .89, transparent:true, opacity:appearance.lips')&&avatar.includes('renderer.forceContextLoss()')&&avatar.includes('expressionEyeScaleY'), 'Avatar suaviza material existente sem alterar malhas ou teardown');
 ok(!avatar.includes('requestAnimationFrame(animate)')&&avatar.includes("event.key==='Home'||event.key==='0'"), 'Avatar mantém orçamento GPU e controle de teclado');
 const b={exports:{}};
@@ -63,3 +63,5 @@ const e2=Evidence({alert:false,title:'Padrão',message:'Sem certeza causal',sugg
 ok(!contents(e2).includes('Confiança')&&contents(e2).includes('Sem certeza causal'),'Observação sem amostra não inventa confiança');
 ok(read('scripts/test-v63-release-gate.mjs').includes('scripts/test-p15-r7-medication-insights-modules.cjs'),'Novo contrato incluído no release gate');
 console.log(`VAULT P15 R7: ${n} verificações de decisão, UI, histórico, Brain e Avatar aprovadas.`);
+
+require('./test-vault-experience-day-summary.cjs');

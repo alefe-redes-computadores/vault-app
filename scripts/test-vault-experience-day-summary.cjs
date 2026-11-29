@@ -28,7 +28,7 @@ assert.match(home(empty),/Sem horários programados/);assert.doesNotMatch(home(e
 assert.doesNotMatch(home(waiting,{unavailable:true}),/role="progressbar"/);
 assert.match(home(conflict,{unavailable:true}),/Registros para conferir/);
 const today=(s,extra={})=>renderToStaticMarkup(React.createElement(TodayRoutinePulse,{isHoje:true,isPassado:false,isFuturo:false,pending:s.pending+s.upcoming,upcoming:s.upcoming,unconfirmed:0,completed:s.taken,ignored:s.ignored,recorded:s.total,projected:0,percentage:s.adherencePercent??0,canonicalToday:s,...extra}));
-assert.match(today(p),/aria-valuenow="20"/);assert.match(today(p),/2 pendentes/);assert.match(today(p),/1 próxima/);assert.match(today(p),/40%/);
+assert.match(today(p),/aria-valuenow="20"/);assert.match(today(p),/1 tomada confirmada, 1 ignorada, 0 sem confirmação/);assert.match(today(p),/2 pendentes/);assert.match(today(p),/1 próxima/);assert.match(today(p),/40%/);
 assert.doesNotMatch(today(empty),/0%/);assert.doesNotMatch(today(waiting),/role="progressbar"/);assert.match(today(conflict),/registros de doses para conferir/);
 assert.match(today(empty,{isHoje:false,isPassado:true,canonicalToday:undefined}),/sem registros/);
 assert.match(today(empty,{isHoje:false,isFuturo:true,projected:3,canonicalToday:undefined}),/3<\/strong>/);assert.doesNotMatch(today(empty,{isHoje:false,isFuturo:true,canonicalToday:undefined}),/role="progressbar"/);
