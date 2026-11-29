@@ -23,5 +23,6 @@ try{
  }
  assert.equal(require(path.join(out,'dormant-release-authority.js')).MACRO02_PREMIUM_UI_ENABLED,false);
  console.log('MACRO02_ACCOUNT_UI_SELECTOR_STATIC=5 PASS (not browser QA)');
+ assert.equal(cp.spawnSync(process.execPath,[path.join(root,'scripts/test-vault-experience-authority-ui.cjs')],{stdio:'inherit'}).status,0,'Experience authority UI lifecycle');
  console.log('MACRO02_DORMANT_AUTHORITY_GATE_OK');
 }finally{fs.rmSync(out,{recursive:true,force:true});}

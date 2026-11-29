@@ -2734,4 +2734,4 @@ export function PremiumQuickDoseModal({
   );
 }
 
-export function QuickDoseModal(props:QuickDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumQuickDoseModal {...props}/>:mode==='legacy'?<DormantQuickDoseModal {...props}/>:<Macro02AuthorityHoldR5 onClose={props.onClose}/>;}
+export function QuickDoseModal(props:QuickDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumQuickDoseModal {...props}/>:mode==='legacy'?<DormantQuickDoseModal {...props}/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} onClose={props.onClose}/>;}

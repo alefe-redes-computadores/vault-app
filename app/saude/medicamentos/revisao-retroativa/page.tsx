@@ -218,4 +218,4 @@ function RetroBatchReviewContent() {
 function PremiumRetroBatchReviewPage() { return <Suspense fallback={<main className="min-h-screen bg-void p-5 text-sm text-ink-muted">Preparando revisão histórica…</main>}><RetroBatchReviewContent/></Suspense>; }
 
 // The dormant release retains the certified legacy UX. Premium remains preserved for the gated cutover.
-export default function RetroBatchReviewPage(){const mode=useMacro02ModeR5();return mode==='premium'?<PremiumRetroBatchReviewPage/>:mode==='legacy'?<DormantRetroBatchReviewPage/>:<Macro02AuthorityHoldR5/>;}
+export default function RetroBatchReviewPage(){const mode=useMacro02ModeR5();return mode==='premium'?<PremiumRetroBatchReviewPage/>:mode==='legacy'?<DormantRetroBatchReviewPage/>:<Macro02AuthorityHoldR5 checking={mode==='checking'}/>;}

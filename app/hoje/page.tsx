@@ -2272,4 +2272,4 @@ function PremiumHojePage() {
 }
 
 // The dormant release retains the certified legacy UX. Premium remains preserved for the gated cutover.
-export default function HojePage(){const mode=useMacro02ModeR5();return mode==='premium'?<PremiumHojePage/>:mode==='legacy'?<DormantHojePage/>:<Macro02AuthorityHoldR5/>;}
+export default function HojePage(){const mode=useMacro02ModeR5();return mode==='premium'?<PremiumHojePage/>:mode==='legacy'?<DormantHojePage/>:<Macro02AuthorityHoldR5 checking={mode==='checking'}/>;}

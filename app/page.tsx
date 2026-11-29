@@ -1046,6 +1046,7 @@ export default function HomePage() {
         // Read the live scope before every batch item; a profile change cannot redirect a write.
         const scope=homeDoseScopeRef.current;
         assertHomeReviewScope(dose.review,scope,dose);
+        if(macro02Mode==='checking')throw Error('Aguarde a confirmação da autoridade deste aparelho.');
         if(macro02Mode==='hold')throw Error('Confira a autoridade deste aparelho na Central de segurança.');
         if(resolution.kind==='ignored'){
           const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false});
