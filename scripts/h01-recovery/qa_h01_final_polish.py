@@ -33,6 +33,22 @@ def fixtures():
     extra('factory_wrap',laboratorio_etiqueta='Laboratório de Produção Farmacêutica Sintética de QA e Referência Extensa')
     m=extra('declared',tipo_receita='comum',laboratorio_etiqueta='');m.pop('catalog_snapshot')
     m=extra('b2');m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B2',prescriptionModelCode='notificacao_b2',vaultPrescriptionType='azul')
+    # Add the physical residual shapes, without changing the original 18 fixtures.
+    def liquid(kind, qty, regime, strength='0,4 mg/mL'):
+        m=extra(kind,dosagem=strength,formato='gotas',estoque_quantidade=qty,
+                estoque_unidade_medida='gota',estoque_unidade_por_dose=5,tipo_uso=regime,
+                estoque_horarios=[] if regime!='continuo' else ['20:00'])
+        ref=m['catalog_snapshot']['reference']
+        ref['presentations']=[{'label':strength+' SOL OR', 'value':0.4,'unit':'mg/ml'}]
+        return m
+    liquid('drops_period',115,'temporario')
+    m=liquid('drops_sos',73,'sos','2,5 mg/mL')
+    m['catalog_snapshot']['reference']['regulatoryRules'][0].update(prescriptionModel='Notificação B1',prescriptionModelCode='notificacao_b1',vaultPrescriptionType='azul')
+    m['tratamento_ids']=[x.q.TREAT_A,x.q.TREAT_B]
+    liquid('drops_unknown',None,'temporario')
+    liquid('drops_negative',-3,'continuo')
+    extra('capsules_positive',formato='capsula',estoque_unidade_medida='capsula',estoque_quantidade=17)
+    extra('long_strength',dosagem='250 mg + 125 mg + 50 mg por 5 mL')
     return rows
 
 JS=r"""e=>{
@@ -97,6 +113,11 @@ def check(g,kind,mode):
         ok((g['stockValue'] or g['stock']) and '—' in (g['stockValue'] or g['stock'])['text'],'unknown must be dash')
         ok('Estoque não registrado' in (g['strip']['aria'] or ''),'unknown accessible meaning')
     if kind=='low':ok(g['note'] and g['noteInStock'] if mode=='comfort' else not g['note'],'low stock estimate location')
+    if kind in ('drops_period','drops_sos','capsules_positive'):
+        expected={'drops_period':'115 gotas','drops_sos':'73 gotas','capsules_positive':'17 cáps.'}[kind]
+        ok(expected in (g['stockValue'] or g['stock'])['text'],'physical quantity/unit missing: '+expected)
+    if kind=='drops_unknown':ok('—' in (g['stockValue'] or g['stock'])['text'] and 'Estoque não registrado' in (g['strip']['aria'] or ''),'unknown drop balance')
+    if kind=='drops_negative':ok('-3' in (g['stockValue'] or g['stock'])['text'],'negative drops not preserved')
     if g['note']:
         ok(g['noteInStock'],'stock note outside stock')
         if mode=='comfort' and g['stockValue']:
@@ -158,7 +179,9 @@ def check(g,kind,mode):
             if mode=='comfort':ok(len(g['railGlyphs'])==1,'comfort rail must stay one line')
             ok(not any(k in b['text'].upper() for k in ('CAT.','CAD.')),'technical suffix')
         if g['railOrigin']=='declared':ok('não confirmada oficialmente' in (g['railAria'] or ''),'declared promoted')
-        if kind=='b2':ok(' '.join((b or {}).get('text','').split()).casefold()=='notificação b2' and g['railOrigin'] in ('official','catalog-review'),'catalogue B2 distinction lost')
+        if kind in ('b2','drops_sos'):
+            expected='notificação b2' if kind=='b2' else 'notificação b1'
+            ok(' '.join((b or {}).get('text','').split()).casefold()==expected and g['railOrigin'] in ('official','catalog-review'),'catalogue B1/B2 distinction lost')
     return errors
 
 def screenshot_unobscured(p,c,path):
@@ -223,6 +246,13 @@ def main():
                   if mode=='compact' and not args.baseline:
                     track_errors=check_compact_tracks(report['cases'][cell])
                     if track_errors:report['failures'][cell+'-track']=track_errors
+                    # Ordinary standard-size rails must be single-line. Only the
+                    # exceptional long label and enlarged text may require wrapping.
+                    if scale==1:
+                        for kind in ('normal','ignored','taken','period','declared','b2','drops_period','drops_sos','capsules_positive'):
+                            g=report['cases'][cell].get(kind)
+                            if g and len(g['railGlyphs'])!=1:
+                                report['failures'].setdefault(cell+'-'+kind,[]).append('ordinary standard-scale rail not single-line')
                   print('POLISH',cell,'FAIL' if any(k.startswith(cell+'-') for k in report['failures']) else 'PASS',flush=True)
                   (args.evidence/'partial.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))
             except Exception as exc:report['failures'][key]=[str(exc),traceback.format_exc()]

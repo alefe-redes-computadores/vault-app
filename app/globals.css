@@ -1075,13 +1075,15 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   flex: 0 0 auto; align-self: center; width: 12px; height: 12px;
 }
 .vault-h01-medications-route article[data-vault-medication-flow="true"]:has(.vault-h01-final-grid):has([data-vault-executive-density="compact"]):has(> div:first-child > button[data-vault-h01-rail]) [data-vault-h01-rail] {
-  font-size: .5625rem; gap: 3px; padding-block: 2px;
+  font-size: .5625rem; gap: 2px; padding-block: 1px;
   container-type: size; min-block-size: 0; width: max(var(--h01-rail-w),2.44445em);
 }
 .vault-h01-medications-route article[data-vault-medication-flow="true"]:has([data-vault-executive-density="compact"]) [data-vault-h01-rail-label] {
-  font-size: inherit; letter-spacing: .035em; line-height: 1.1;
+  /* Reuse the shipped display face: narrower natural glyph metrics, not a
+   * transformed/shrunken font. Keep the full title and the original rail width. */
+  font-family: var(--font-display), sans-serif; font-size: inherit; letter-spacing: .02em; line-height: 1.1;
   white-space: normal; overflow-wrap: anywhere;
-  inline-size: max-content; max-inline-size: calc(100cqh - 14px); min-inline-size: 0;
+  inline-size: max-content; max-inline-size: calc(100cqh - 12px); min-inline-size: 0;
 }
 .vault-h01-medications-route article[data-vault-medication-flow="true"]:has([data-vault-executive-density="compact"]) [data-vault-h01-rail-info] {
   width: 10px; height: 10px;
