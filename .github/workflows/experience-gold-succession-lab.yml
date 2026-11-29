@@ -1,0 +1,36 @@
+name: Experience GOLD succession lab
+on:
+  push:
+    branches:
+      - 'vault-lab/experience-360-succession-20261129'
+permissions:
+  contents: read
+concurrency:
+  group: experience-gold-succession
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin exact candidate
+        run: |
+          git checkout --detach 77af5169808d1b3ed129bd1b9822addb3ca53fa5
+          test "$(git rev-parse HEAD^{tree})" = "f8ef6c05e59acd36cd55087cfe2c06502b9db0c6"
+          git diff --check af673351fe57b0a7413182da3ad0e794a14f5949 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Targeted authority lifecycle
+        run: node scripts/test-vault-experience-authority-ui.cjs
+      - name: Full release gate
+        run: VAULT_V63_COLLECT_ALL=1 npm run test:release
+      - name: TypeScript
+        if: always()
+        run: npx --no-install tsc --noEmit
