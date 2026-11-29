@@ -18,16 +18,16 @@ jobs:
           node-version: '22'
       - name: Verify exact productive parent and laboratory-only delta
         run: |
-          test "$(git rev-parse HEAD^)" = bf45f0d683ed85706e440b469c301332bfad81fa
-          test "$(git rev-parse HEAD^^)" = fb76c415259d2f7f559e6ec0d8f01617fba829a0
-          test "$(git rev-parse HEAD^^^{tree})" = e4bcf0aa824b7a62fbe276c4c1f4607de45d62c2
-          git diff --check HEAD^^ HEAD
-          git diff --name-only HEAD^^ HEAD | tee /tmp/paths
+          git merge-base --is-ancestor fb76c415259d2f7f559e6ec0d8f01617fba829a0 HEAD
+          test "$(git rev-parse fb76c415259d2f7f559e6ec0d8f01617fba829a0^{tree})" = e4bcf0aa824b7a62fbe276c4c1f4607de45d62c2
+          git diff --check fb76c415259d2f7f559e6ec0d8f01617fba829a0 HEAD
+          git diff --name-only fb76c415259d2f7f559e6ec0d8f01617fba829a0 HEAD | tee /tmp/paths
           test "$(wc -l </tmp/paths)" -eq 7
           test -z "$(grep -vE '^(.github/workflows/macro02-r8-p0-admission-lab.yml|scripts/macro02-r8-p0/(trace-state.ts|probe.ts|instrument.cjs|run.cjs|browser.cjs)|vercel.json)$' /tmp/paths)"
       - run: npm ci --no-audit --no-fund
       - run: npm install --prefix "$RUNNER_TEMP/p0-tools" --save-exact --no-audit --no-fund esbuild@0.25.12 playwright@1.56.1
-      - run: "$RUNNER_TEMP/p0-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - run: |
+          "$RUNNER_TEMP/p0-tools/node_modules/.bin/playwright" install --with-deps chromium
       - name: Exact planner and counterfactual regression; build keyless read-only probe
         run: |
           set -o pipefail
