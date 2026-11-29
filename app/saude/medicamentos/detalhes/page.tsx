@@ -24,7 +24,7 @@ import { buildMedicationJourneySnapshot } from "@/lib/health-intelligence/medica
 import { MedicationJourneySummary } from "@/components/saude/MedicationJourneySummary";
 import { summarizeMedicationCosts } from "@/lib/health-intelligence/medication-cost-summary";
 import { MedicationPurchaseRhythmCard } from "@/components/saude/MedicationPurchaseRhythmBrief";
-import { medicationLifecycle360 } from "@/lib/medications/medication-experience-360";
+import { medicationLifecycle360, displayStrength360 } from "@/lib/medications/medication-experience-360";
 import { MedicationDetailNavigation } from "@/components/saude/MedicationWorkspaceNavigation";
 import { MedicationDetailCareHubM148 } from "@/components/saude/MedicationDetailCareHubM148";
 import { MedicationKnowledgePanelM153P4 } from "@/components/saude/MedicationKnowledgePanelM153P4";
@@ -229,24 +229,13 @@ const EMPTY_PHARMACY_NAME_MAP = new Map<string, string>();
 // TIPOS
 // ============================================================
 
-// VAULT_BUP_DOSAGE_DISPLAY_V70
+// VAULT_BUP_DOSAGE_DISPLAY_V70 — preserve the historical display entry point.
+// MED360 M12: a stored unit is never replaced by another unit based on a drug name.
 function formatMedicationDosageDisplay(
-  nome: string,
+  _nome: string,
   value: string
 ): string {
-  const isBupropiona =
-    /\bbup(?:ropiona)?\b/i.test(
-      String(nome || "")
-    );
-
-  if (!isBupropiona) {
-    return value;
-  }
-
-  return String(value || "").replace(
-    /(\d+(?:[.,]\d+)?)\s*ng\b/gi,
-    "$1 mg"
-  );
+  return displayStrength360(value);
 }
 
 // ============================================================
@@ -2829,7 +2818,7 @@ function MedicamentoDetalhesContent() {
                   {regulatoryHeaderCopy.declared&&<p className="mt-1 text-xs text-ink-secondary">Tipo informado: {regulatoryHeaderCopy.declared}</p>}
                   {med.laboratorio_etiqueta && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-sky-200" title={`Laboratório da etiqueta visual: ${med.laboratorio_etiqueta}`}><Factory size={12} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{med.laboratorio_etiqueta}</span></p>}
                   <p className="mt-1 text-sm font-medium leading-relaxed text-ink-secondary">
-                    {med.dosagem}
+                    {formatMedicationDosageDisplay(med.nome,med.dosagem)}
                     <span>
                       {" "}•{" "}
                       {isTemporary ? "Uso Temporário / Por período" : isSOS ? "Uso Esporádico / SOS" : "Uso Contínuo"}

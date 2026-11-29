@@ -81,7 +81,14 @@ ok(summary.complete===false && summary.knownCount===1 && summary.totalCount===2,
 ok(detail.formatKnownQuantitySummary(summary)==='1*', 'marcador de incompletude preservado');
 ok(detail.getDoseSortTimestamp({data:'2026-11-01',horario:'23:00'})>0, 'data e hora da dose continuam ordenaveis');
 const home=read(pagePaths[0]),todayPage=read(pagePaths[1]),listing=read(pagePaths[2]),details=read(pagePaths[3]);
-ok(details.includes('function formatMedicationDosageDisplay(') && details.includes('\"$1 mg\"'), 'formatador V70 mantém conversão de rótulo local no Detalhes');
+// Reconcile the unsafe historical text assertion: test the actual consumer and all units.
+const strength360=load('lib/medications/medication-experience-360.ts',{'@/lib/health-supply/temporary-course':load('lib/health-supply/temporary-course.ts'),'@/lib/clinical/course-decision-view-d4':load('lib/clinical/course-decision-view-d4.ts')}).displayStrength360;
+const detailAst=ts.createSourceFile(pagePaths[3],details,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const doseFormatter=detailAst.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='formatMedicationDosageDisplay');
+ok(Boolean(doseFormatter),'formatador V70 real continua presente');
+const doseFormatterJs=ts.transpileModule(doseFormatter.getText(detailAst),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+const formatActual=new Function('displayStrength360',doseFormatterJs+'\nreturn formatMedicationDosageDisplay;')(strength360);
+for(const name of ['BUP','Bupropiona','Medicamento QA'])for(const [raw,expected] of [['150ng','150ng'],['100MG','100 mg'],['0.4 mg/ml','0,4 mg/mL'],['250 mg + 125 mg','250 mg + 125 mg'],['1 comprimido','1 comprimido']])ok(formatActual(name,raw)===expected,'formatação sem troca de unidade '+name+' '+raw);
 ok(home.includes('projectHomeDashboardAlerts(healthInsights, documentInsights') && home.includes('buildHomePendingDoseProjection'), 'Home delega alertas mas conserva motor de doses');
 ok(home.includes('retiradasAtrasadas.length') && home.includes('selectHomeOverdueWithdrawals'), 'Home preserva retirada vencida');
 ok(todayPage.includes('describeTodayDate(hoje, requestedDate)') && todayPage.includes('projectRemindersForDay(healthReminders, dataSelecionada)'), 'Hoje delega data e lembretes');
