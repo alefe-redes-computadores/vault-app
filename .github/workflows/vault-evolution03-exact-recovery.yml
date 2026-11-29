@@ -1,0 +1,38 @@
+name: VAULT Macro03 R26 exact-byte recovery LAB ONLY
+on:
+  push:
+    branches: ['vault/lab/evolution03-recovery-20261129']
+permissions:
+  contents: read
+jobs:
+  recover:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault/lab/evolution03-recovery-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f5a07eeefb655f59f84ca33bc2437c990bdb7a02
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact envelope and recover bytes only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f5a07eeefb655f59f84ca33bc2437c990bdb7a02
+          test "$(git rev-parse HEAD^)" = 109b116e997de0087883c5b0a7deb94143d97ef3
+          test "$(git rev-parse HEAD^\^{tree})" = f91ae395bce3e4dd47ce84a3730898a35d50050d
+          sha256sum -c .vault-evo03-r20/input.sha256
+          dest="$RUNNER_TEMP/r26-recovery"
+          mkdir -p "$dest"
+          cp .vault-evo03-r20/input.zip .vault-evo03-r20/input.sha256 .vault-evo03-r20/prepare.sh "$dest/"
+          cp .github/workflows/vault-evolution03-r26-review.yml "$dest/"
+          git archive --format=tar.gz --output="$dest/host-109b116e.tar.gz" HEAD^
+          git ls-tree -r HEAD^ > "$dest/host-git-tree.txt"
+          (cd "$dest"; sha256sum input.zip input.sha256 prepare.sh vault-evolution03-r26-review.yml host-109b116e.tar.gz host-git-tree.txt > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: evo03-r26-exact-byte-recovery
+          path: ${{ runner.temp }}/r26-recovery/
+          retention-days: 30
+          if-no-files-found: error
