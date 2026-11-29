@@ -1,7 +1,4 @@
-import type {Medicamento} from '@/lib/types';
-import type {MedicationReference} from '@/lib/medication-intelligence/types';
-import {catalogExactPresentationSTB} from '@/lib/health/medication-reference-fit-stb';
-import {normalizeMedicationText} from '@/lib/medication-intelligence/normalize';
+import {validLegacyCatalogEnvelope} from '@/lib/medication-catalog/legacy-recovery';
 import {validInstant} from './center-view';
 import {sameClinicalInstant} from './compatibility';
 import {cutoverCanonical,type CutoverLocal,type CutoverRows} from './cutover-recovery';
@@ -38,12 +35,6 @@ export function parseLegacyHistoryProofs(raw:unknown,uid:string,requested:readon
   seen.add(proofKey(v));return v;
  });
 }
-function validSnapshot(m:Row,s:unknown):s is Row{
- if(!record(s)||s.schema!==1||typeof s.lookup_key!=='string'||!s.lookup_key||typeof m.nome!=='string'||s.lookup_key!==normalizeMedicationText(m.nome)
-   ||!validInstant(s.resolved_at)||typeof s.quality!=='number'||!Number.isFinite(s.quality)||(s.catalog_signature!==null&&typeof s.catalog_signature!=='string')
-   ||!['exact','pharmaceutical_equivalence'].includes(String(s.match_kind))||!record(s.reference))return false;
- try{return catalogExactPresentationSTB(m as unknown as Medicamento,s.reference as unknown as MedicationReference);}catch{return false;}
-}
 /** Plans an atomic narrow batch. A proposed archive is used ONLY in this
  * hypothetical postimage; it is not a readiness proof. The real preflight
  * must read back the saved archive and full remote postimage before READY. */
@@ -57,7 +48,7 @@ export function planLegacyEvidenceReconciliation(rawLocal:CutoverLocal,remoteRaw
   for(const m of local.rows.medicamentos){
    const peer=remoteMeds.get(m.id),original=rawMeds.get(m.id),snapshot=m.catalog_snapshot;
    if(!peer||!original||!uuid(m.id)||!uuid(m.person_id)||m.synced!==true||peer.user_id!==uid||peer.person_id!==m.person_id||peer.catalog_snapshot!==null
-    ||!validInstant(m.updated_at)||!sameClinicalInstant(m.updated_at,peer.updated_at)||!validSnapshot(m,snapshot)||!sameMacro02JsonbWire(original.catalog_snapshot,snapshot))continue;
+    ||!validInstant(m.updated_at)||!sameClinicalInstant(m.updated_at,peer.updated_at)||!validLegacyCatalogEnvelope(m,snapshot)||!sameMacro02JsonbWire(original.catalog_snapshot,snapshot))continue;
    items.push({kind:'catalog',expected:peer,snapshot});medPatches.set(m.id,{...peer,catalog_snapshot:snapshot});
   }
   for(const r of local.rows.renovacoes){
