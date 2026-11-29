@@ -1439,7 +1439,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                       {processWithdrawals.map(r => <Link key={r.id} href={`/saude/retiradas/detalhes?id=${encodeURIComponent(r.id || "")}`} className="flex items-center justify-between gap-2 rounded-xl border border-surface-border/60 bg-surface-raised p-3 text-xs text-ink-primary">
                         <span className="min-w-0 break-words leading-snug">{r.medicamento_nome || "Retirada"} · {fmt(r.data)} · {r.status}</span><span className="shrink-0 text-emerald-300">Ver ›</span>
                       </Link>)}
-                      
+
                     </div>}
                     {/* V134: canonical documents; missing links remain visible, never fabricated. */}
                     {processDocs.length > 0 && <div className="space-y-2">
@@ -1450,7 +1450,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                           <span className="min-w-0"><span className="block break-words font-semibold leading-snug text-ink-primary">{doc.title}</span><span className="block text-[10px] text-ink-muted">{link.tipo.toUpperCase()} · {link.estado}</span></span><span className="shrink-0 text-violet-300">Ver ›</span>
                         </Link> : <p key={link.id} className="rounded-xl border border-amber-400/20 p-3 text-xs text-amber-200">{link.tipo.toUpperCase()} · documento vinculado indisponível</p>;
                       })}
-                      
+
                     </div>}
                     {purchases.count > 0 && <div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3">
                       <p className="text-xs font-bold text-amber-200">Compras particulares registradas</p>
