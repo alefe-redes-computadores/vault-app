@@ -1,0 +1,46 @@
+name: P0 definitive canonical final - LAB ONLY
+on:
+  push:
+    branches: ['vault-lab/macro02-p0-canonical-final-20261129']
+permissions:
+  contents: read
+jobs:
+  canonical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-only
+      VAULT_V63_COLLECT_ALL: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a4a3107bd82b280681738ff073ad9159e995e2b7
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact identity
+        run: |
+          test "$(git rev-parse HEAD)" = a4a3107bd82b280681738ff073ad9159e995e2b7
+          test "$(git rev-parse HEAD^{tree})" = ef599f2c261ec757b33217de1adf52ce4ce5a866
+          git diff --check fb76c415259d2f7f559e6ec0d8f01617fba829a0 HEAD
+          test -z "$(git status --porcelain)"
+      - run: npm ci --no-audit --no-fund
+      - name: Canonical strict release and P0 mandatory extension
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/p0-final"
+          npm run test:release 2>&1 | tee "$RUNNER_TEMP/p0-final/canonical.log"
+          grep -F 'P0_DEFINITIVE_TOTAL=11' "$RUNNER_TEMP/p0-final/canonical.log"
+          node scripts/macro02-auto-preparation-contracts.cjs | tee "$RUNNER_TEMP/p0-final/preparation.log"
+          node scripts/test-vault-update360-v34.cjs | tee "$RUNNER_TEMP/p0-final/update.log"
+          cd "$RUNNER_TEMP/p0-final"
+          sha256sum canonical.log preparation.log update.log > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p0-canonical-final
+          path: ${{ runner.temp }}/p0-final
+          if-no-files-found: error
