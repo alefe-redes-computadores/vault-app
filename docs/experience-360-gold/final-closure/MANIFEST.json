@@ -1,0 +1,866 @@
+{
+  "candidate": {
+    "sha": "f0f3de8fc803115d60a76aba80f6a9320c3ac982",
+    "tree": "b6c7b35190ac14456d39f58a9de845ed2fe91a45",
+    "base": "af673351fe57b0a7413182da3ad0e794a14f5949",
+    "pr": 22,
+    "ahead": 26,
+    "behind": 0,
+    "files": 95,
+    "hold": true
+  },
+  "stability": {
+    "pr": 27,
+    "sha": "261fff9122abee63f005455d66086bf609ae4b81",
+    "shared": [
+      "app/saude/medicamentos/page.tsx",
+      "components/saude/MedicationFilterBar.tsx",
+      "lib/health-intelligence/medication-list-presentation.ts",
+      "scripts/test-ux-p6-clinical-experience.cjs",
+      "scripts/test-v197-medication-treatment-details.cjs",
+      "scripts/test-v334-visible-filters-hierarchy.cjs",
+      "scripts/test-vault-m64-premium-performance.cjs"
+    ]
+  },
+  "certification": {
+    "cumulative": {
+      "run": 46315555002,
+      "result": "success",
+      "v63": "593/593",
+      "m64": "697/697",
+      "v70": "PASS",
+      "typescript": "PASS",
+      "web": "PASS",
+      "androidExport": "PASS",
+      "capacitorSync": "PASS"
+    },
+    "browser": {
+      "run": 46315586731,
+      "result": "success",
+      "widths": [
+        320,
+        390,
+        430
+      ],
+      "M01": "3/3",
+      "E10": "3/3",
+      "artifact": 15332111652,
+      "sha256": "5ac40ed2823145ae31538d681ebdc9a68fa1b5b2529c333a662019e7c384df74"
+    },
+    "expanded": {
+      "run": 46316027512,
+      "result": "failure",
+      "today": "16/16",
+      "scope": "2/2",
+      "more": "failed: test expected hidden nested updates before opening its area",
+      "artifact": 15332340223,
+      "retestRun": 46316661776,
+      "retestHarnessSha": "15b42329766b6cc7cd08e340b26983571779e60b",
+      "retestStatus": "in_progress_at_checkpoint"
+    }
+  },
+  "originalFailure": {
+    "run": 46294788309,
+    "artifact": 15323319865,
+    "sha256": "aea2391ee8ce23d8fff22cb2ac28bc790c05a9ae357f30aae4def3c3e8638e86"
+  },
+  "history": {
+    "f6ba": "f6ba3385ced3815dc5272ad913e2c507af84dff7",
+    "H01": "fa5deed39c258394a70296c99b09c67bead1b483",
+    "Macro02": "a4a3107bd82b280681738ff073ad9159e995e2b7"
+  },
+  "matrix": [
+    {
+      "id": "E01",
+      "scope": "Autoridade P0",
+      "evidence": "Hook checking, retry, corrida/owner e HOLD confirmado; teste direcionado R6 PASS",
+      "limit": "Reprodução física específica do falso bloqueio anterior não certificada."
+    },
+    {
+      "id": "E02",
+      "scope": "Projeção canônica",
+      "evidence": "experience-day-summary: doses, SOS, ignoradas, conflito, vazio, histórico/futuro; SSR e gate R6 PASS",
+      "limit": "Não é certificação de sincronização produtiva."
+    },
+    {
+      "id": "E03",
+      "scope": "Hoje 5 áreas",
+      "evidence": "16/16 Chromium R6 expandido: Doses, Agenda, Cuidado, Diário, Brain; Legacy/Premium, 320/360/390/430, 100/125%; foco e memória",
+      "limit": "Matriz ampliada global tem falha de Mais separada."
+    },
+    {
+      "id": "E04",
+      "scope": "Contexto/episódios",
+      "evidence": "Projeção por escopo; ligação somente por IDs compartilhados; transições explícitas; dois casos pessoa/data PASS no R6",
+      "limit": "Todos os casos clínicos reais não exercitados."
+    },
+    {
+      "id": "E05",
+      "scope": "Home essencial",
+      "evidence": "Chromium R6 320/390/430: rotina, modo essencial, alerta ativo e acesso; capturas",
+      "limit": "Conceito esquemático, não igualdade pixel a pixel."
+    },
+    {
+      "id": "E06",
+      "scope": "Mais inventário",
+      "evidence": "7 áreas e saída; quatro pesquisas/foco passaram antes da falha em Updates",
+      "limit": "Reteste integral de acesso a Atualizações e safe area em curso."
+    },
+    {
+      "id": "E07",
+      "scope": "Pós-transição",
+      "evidence": "Diagnóstico protegido em ferramentas avançadas; guarda owner; recovery legítima mantida; gates R6",
+      "limit": "Sem sessão produtiva real neste laboratório."
+    },
+    {
+      "id": "E08",
+      "scope": "Safe area",
+      "evidence": "Export Android, sync, edge-to-edge, bridge; viewport reduzida QuickDose; 16 casos Hoje",
+      "limit": "Insets/teclado nativos e gestos físicos ainda não certificados."
+    },
+    {
+      "id": "E09",
+      "scope": "FAB",
+      "evidence": "22 destinos, agrupamento e acesso em Chromium R6 3 larguras",
+      "limit": "Não é teste de todas as permissões nativas."
+    },
+    {
+      "id": "E10",
+      "scope": "Brain",
+      "evidence": "Prioridade ativa, entidade concreta baseada na evidência, dossiê exato, retorno Home; E10 PASS 3/3",
+      "limit": "Não inferir informação clínica ausente."
+    },
+    {
+      "id": "E11",
+      "scope": "Estoque duplicado",
+      "evidence": "Deduplicação na apresentação, teste org R6 PASS",
+      "limit": "Sem novo motor de estoque."
+    },
+    {
+      "id": "E12",
+      "scope": "Hoje/atraso",
+      "evidence": "Projeção e timeline separam pendência do dia e vencida; gate R6 PASS",
+      "limit": "Sem certificar dados reais."
+    },
+    {
+      "id": "E13",
+      "scope": "Continuidade",
+      "evidence": "return_to canônico, navegação e memória de expansão em R6; offline e readback no histórico f6ba",
+      "limit": "Offline/write real e reabertura nativa não reexecutados no R6."
+    },
+    {
+      "id": "E14",
+      "scope": "Essencial/Completa",
+      "evidence": "Chromium R6 3/3 e retorno mantém modo completo",
+      "limit": "Sem nova autoridade de preferência."
+    },
+    {
+      "id": "E15",
+      "scope": "Revisão",
+      "evidence": "Modal contextual e contagens R6; batch e readback no f6ba",
+      "limit": "Confirmação local histórica não é confirmação cloud."
+    },
+    {
+      "id": "E16",
+      "scope": "QuickDose",
+      "evidence": "R6 quantidade/unidade, CTA e viewport curto 3/3",
+      "limit": "Teclado físico não certificado."
+    },
+    {
+      "id": "E17",
+      "scope": "Microcopy",
+      "evidence": "Janela de 1 dia, pluralização, entidade, timestamp de análise e distinção declarada/documentada; gate R6",
+      "limit": "Não inventar períodos nem números."
+    },
+    {
+      "id": "V09 M01",
+      "scope": "Histórico medicamentos",
+      "evidence": "3/3 Chromium R6, busca, agrupamento exclusivo ativos, 2 itens reais da fixture, detalhe e paginação contratual",
+      "limit": "Reconciliar com lifecycle MED360 sem segunda solução."
+    }
+  ],
+  "diff": [
+    {
+      "path": "app/globals.css",
+      "status": "modified",
+      "added": 7,
+      "removed": 0
+    },
+    {
+      "path": "app/hoje/page.tsx",
+      "status": "modified",
+      "added": 289,
+      "removed": 262
+    },
+    {
+      "path": "app/inteligencia/alertas/page.tsx",
+      "status": "modified",
+      "added": 5,
+      "removed": 4
+    },
+    {
+      "path": "app/inteligencia/evolucoes/page.tsx",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "app/inteligencia/page.tsx",
+      "status": "modified",
+      "added": 5,
+      "removed": 1
+    },
+    {
+      "path": "app/inteligencia/saude/page.tsx",
+      "status": "modified",
+      "added": 2,
+      "removed": 2
+    },
+    {
+      "path": "app/mais/page.tsx",
+      "status": "modified",
+      "added": 49,
+      "removed": 124
+    },
+    {
+      "path": "app/page.tsx",
+      "status": "modified",
+      "added": 97,
+      "removed": 29
+    },
+    {
+      "path": "app/recuperacao/page.tsx",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "app/saude/careflow/page.tsx",
+      "status": "modified",
+      "added": 4,
+      "removed": 0
+    },
+    {
+      "path": "app/saude/medicamentos/page.tsx",
+      "status": "modified",
+      "added": 20,
+      "removed": 21
+    },
+    {
+      "path": "app/saude/medicamentos/revisao-retroativa/page.tsx",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "app/saude/minha-saude/page.tsx",
+      "status": "modified",
+      "added": 4,
+      "removed": 0
+    },
+    {
+      "path": "components/BottomNav.tsx",
+      "status": "modified",
+      "added": 10,
+      "removed": 4
+    },
+    {
+      "path": "components/MoreSectionIndex.tsx",
+      "status": "added",
+      "added": 128,
+      "removed": 0
+    },
+    {
+      "path": "components/PendingDosesModal.tsx",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "components/hoje/DormantHojePage.tsx",
+      "status": "modified",
+      "added": 247,
+      "removed": 243
+    },
+    {
+      "path": "components/hoje/DosePremiumCenter.tsx",
+      "status": "modified",
+      "added": 23,
+      "removed": 11
+    },
+    {
+      "path": "components/hoje/TodayActionCenter.tsx",
+      "status": "modified",
+      "added": 12,
+      "removed": 1
+    },
+    {
+      "path": "components/hoje/TodayArea.tsx",
+      "status": "added",
+      "added": 31,
+      "removed": 0
+    },
+    {
+      "path": "components/hoje/TodayJourneyRailP5.module.css",
+      "status": "added",
+      "added": 8,
+      "removed": 0
+    },
+    {
+      "path": "components/hoje/TodayJourneyRailP5.tsx",
+      "status": "modified",
+      "added": 54,
+      "removed": 27
+    },
+    {
+      "path": "components/hoje/TodayRoutinePulse.tsx",
+      "status": "modified",
+      "added": 28,
+      "removed": 18
+    },
+    {
+      "path": "components/home/ClinicalEpisodePulseP4.tsx",
+      "status": "modified",
+      "added": 21,
+      "removed": 8
+    },
+    {
+      "path": "components/home/HomeDailyHero.tsx",
+      "status": "modified",
+      "added": 12,
+      "removed": 9
+    },
+    {
+      "path": "components/home/HomeEssentialToggleM118.tsx",
+      "status": "modified",
+      "added": 9,
+      "removed": 2
+    },
+    {
+      "path": "components/home/HomeQuickMetrics.tsx",
+      "status": "modified",
+      "added": 9,
+      "removed": 5
+    },
+    {
+      "path": "components/home/HomeSectionNav.tsx",
+      "status": "modified",
+      "added": 4,
+      "removed": 1
+    },
+    {
+      "path": "components/saude/CareFlowSummaryM2.tsx",
+      "status": "modified",
+      "added": 10,
+      "removed": 3
+    },
+    {
+      "path": "components/saude/ExperienceContextPanel.tsx",
+      "status": "added",
+      "added": 75,
+      "removed": 0
+    },
+    {
+      "path": "components/saude/Macro02AuthorityHoldR5.tsx",
+      "status": "modified",
+      "added": 7,
+      "removed": 6
+    },
+    {
+      "path": "components/saude/MedicationFilterBar.tsx",
+      "status": "modified",
+      "added": 2,
+      "removed": 2
+    },
+    {
+      "path": "components/saude/QuickDoseModal.tsx",
+      "status": "modified",
+      "added": 21,
+      "removed": 17
+    },
+    {
+      "path": "components/saude/SOSDoseModal.tsx",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "components/vault-intelligence/BrainV5DetailSheet.tsx",
+      "status": "modified",
+      "added": 5,
+      "removed": 4
+    },
+    {
+      "path": "contexts/HealthIntelligenceContext.tsx",
+      "status": "modified",
+      "added": 42,
+      "removed": 2
+    },
+    {
+      "path": "hooks/useBrainV5Alerts.ts",
+      "status": "modified",
+      "added": 3,
+      "removed": 1
+    },
+    {
+      "path": "hooks/useBrainV5Pulse.ts",
+      "status": "modified",
+      "added": 2,
+      "removed": 2
+    },
+    {
+      "path": "hooks/useMacro02ModeR5.ts",
+      "status": "modified",
+      "added": 40,
+      "removed": 11
+    },
+    {
+      "path": "hooks/useVisualDisclosureMemoryR2.ts",
+      "status": "modified",
+      "added": 1,
+      "removed": 0
+    },
+    {
+      "path": "lib/health-intelligence/brain-context-title.ts",
+      "status": "added",
+      "added": 27,
+      "removed": 0
+    },
+    {
+      "path": "lib/health-intelligence/brain-portfolio.ts",
+      "status": "modified",
+      "added": 5,
+      "removed": 5
+    },
+    {
+      "path": "lib/health-intelligence/care-episodes.ts",
+      "status": "modified",
+      "added": 11,
+      "removed": 1
+    },
+    {
+      "path": "lib/health-intelligence/experience-context.ts",
+      "status": "added",
+      "added": 96,
+      "removed": 0
+    },
+    {
+      "path": "lib/health-intelligence/medication-list-presentation.ts",
+      "status": "modified",
+      "added": 16,
+      "removed": 5
+    },
+    {
+      "path": "lib/home/experience-brain-priority.ts",
+      "status": "added",
+      "added": 23,
+      "removed": 0
+    },
+    {
+      "path": "lib/m3/clinical-episode-p4.ts",
+      "status": "modified",
+      "added": 7,
+      "removed": 4
+    },
+    {
+      "path": "lib/navigation/experience-compose-groups.ts",
+      "status": "added",
+      "added": 15,
+      "removed": 0
+    },
+    {
+      "path": "lib/today/build-timeline-items.ts",
+      "status": "modified",
+      "added": 9,
+      "removed": 6
+    },
+    {
+      "path": "lib/today/experience-day-summary.ts",
+      "status": "added",
+      "added": 21,
+      "removed": 0
+    },
+    {
+      "path": "scripts/test-p14-r3-home-today-brain-avatar.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 2
+    },
+    {
+      "path": "scripts/test-p14-r4-structural-hierarchy-brain-avatar.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-p15-r5-stock-suspension-ux-brain-avatar.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-p15-r7-medication-insights-modules.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-p15-r8-home-rail-quality-a11y.cjs",
+      "status": "modified",
+      "added": 2,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-p15-r8-r3-brain-v5-compat.cjs",
+      "status": "modified",
+      "added": 4,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-p7-doses-notification-360.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-p9-supercirurgia.cjs",
+      "status": "modified",
+      "added": 5,
+      "removed": 3
+    },
+    {
+      "path": "scripts/test-ux-p6-clinical-experience.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-v196-progressive-shell-avatar.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-v197-medication-treatment-details.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-v321-global-health-focus.cjs",
+      "status": "modified",
+      "added": 4,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-v332-operational-ux.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-v334-visible-filters-hierarchy.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-v63-release-gate.mjs",
+      "status": "modified",
+      "added": 9,
+      "removed": 0
+    },
+    {
+      "path": "scripts/test-vault-ci360-p6-p4a-episode.cjs",
+      "status": "modified",
+      "added": 14,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-experience-authority-ui.cjs",
+      "status": "added",
+      "added": 35,
+      "removed": 0
+    },
+    {
+      "path": "scripts/test-vault-experience-context.cjs",
+      "status": "added",
+      "added": 57,
+      "removed": 0
+    },
+    {
+      "path": "scripts/test-vault-experience-day-summary.cjs",
+      "status": "added",
+      "added": 41,
+      "removed": 0
+    },
+    {
+      "path": "scripts/test-vault-experience-residual-organization.cjs",
+      "status": "added",
+      "added": 81,
+      "removed": 0
+    },
+    {
+      "path": "scripts/test-vault-ia20-p5-qg3.cjs",
+      "status": "modified",
+      "added": 10,
+      "removed": 9
+    },
+    {
+      "path": "scripts/test-vault-m10-premium-ux-face.cjs",
+      "status": "modified",
+      "added": 4,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m110-home-today.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m133-home-brain-grouping.cjs",
+      "status": "modified",
+      "added": 4,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m143-p1-r3.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m145-video-navigation.cjs",
+      "status": "modified",
+      "added": 2,
+      "removed": 2
+    },
+    {
+      "path": "scripts/test-vault-m146-premium-ux.cjs",
+      "status": "modified",
+      "added": 8,
+      "removed": 5
+    },
+    {
+      "path": "scripts/test-vault-m148-p3.cjs",
+      "status": "modified",
+      "added": 2,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m149.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m150-p4.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 3
+    },
+    {
+      "path": "scripts/test-vault-m150-p5-p3.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m150-p5-p4.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m150-p5-p5.cjs",
+      "status": "modified",
+      "added": 4,
+      "removed": 4
+    },
+    {
+      "path": "scripts/test-vault-m153-p7-r4-ux.cjs",
+      "status": "modified",
+      "added": 6,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m153-p71b-closure.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m17-relational-hierarchy-fenix.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m18-today-hotpath.cjs",
+      "status": "modified",
+      "added": 4,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m23-history-hotpath.cjs",
+      "status": "modified",
+      "added": 12,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m64-premium-performance.cjs",
+      "status": "modified",
+      "added": 2,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m69-premium-closure.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m76-final-visual-ux.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m77-m79-premium-closure.cjs",
+      "status": "modified",
+      "added": 3,
+      "removed": 1
+    },
+    {
+      "path": "scripts/test-vault-m96-care-episodes.cjs",
+      "status": "modified",
+      "added": 11,
+      "removed": 0
+    },
+    {
+      "path": "scripts/test-vault-macro02-dormant-authority.cjs",
+      "status": "modified",
+      "added": 1,
+      "removed": 0
+    },
+    {
+      "path": "vercel.json",
+      "status": "modified",
+      "added": 1,
+      "removed": 0
+    }
+  ],
+  "commits": [
+    {
+      "sha": "77700fd64a3550a9e42f2eac93f5b8e04b1700f1",
+      "subject": "Integrate Experience 360 on certified H01 R5 and Macro02 P0"
+    },
+    {
+      "sha": "df164497341eec22e018e02f0bd1a7fa4b7de5cc",
+      "subject": "Follow approved Today area order in Legacy and Premium"
+    },
+    {
+      "sha": "91a06a2cb78450c1489e24dd99c615030f5b56b3",
+      "subject": "Keep Today concept order covered in the historical P7 R4 gate"
+    },
+    {
+      "sha": "9905061065d1c8738667d78228d1b1c487ae3638",
+      "subject": "Keep Vercel deployment on HOLD for this review branch"
+    },
+    {
+      "sha": "fdfde9cac35cebc3bb0d1843812fabd1c6e64d0f",
+      "subject": "Close residual Hoje visual hierarchy and align the Mais index"
+    },
+    {
+      "sha": "40bb9b759cabbfc6ca8037fc506b5ffc8ff6a91b",
+      "subject": "Keep the update center independence covered after Mais reorder"
+    },
+    {
+      "sha": "f6ba3385ced3815dc5272ad913e2c507af84dff7",
+      "subject": "Keep the five collapsed areas compact at 320 pixels"
+    },
+    {
+      "sha": "cdb85ceab42fdee9c67b72fba91a1e8fb3804feb",
+      "subject": "Distinguish clinical authority hydration from confirmed HOLD in Experience UI"
+    },
+    {
+      "sha": "77af5169808d1b3ed129bd1b9822addb3ca53fa5",
+      "subject": "Experience GOLD: reconcile Premium daily summary, contextual review and agenda scope"
+    },
+    {
+      "sha": "e5c7922e523b637a5373a40012e6d7423da92b54",
+      "subject": "GOLD: unify Premium day projection and reconcile residual contracts with behavioral tests"
+    },
+    {
+      "sha": "c0985ae65cc442973d658b9f30372e698357da5d",
+      "subject": "GOLD residual: prioritize active Brain, organize dose form and compose destinations, protect all access"
+    },
+    {
+      "sha": "2849f5baff4644df19ddc1f9ca8399489750b267",
+      "subject": "fix(experience): isolate independent care episodes and honor explicit exam transitions"
+    },
+    {
+      "sha": "116fec99f14852b16b7a3191c02b8b51ab8fb993",
+      "subject": "fix(gold): preserve sealed V63 order and separate presentation from isolated Macro02 compilation"
+    },
+    {
+      "sha": "ece24a51cd396e82d7cb84d055dcbc34b349c241",
+      "subject": "fix(experience): preserve established operational labels and single preference owner"
+    },
+    {
+      "sha": "b49342d3058bf2119f235c0e7214015b6262e7bb",
+      "subject": "test(gold): reconcile Brain evidence partition with historical grouping contracts"
+    },
+    {
+      "sha": "8adec62ce881dee033a9d9808e6fb38861dee547",
+      "subject": "test(gold): assert actual accessible dose counts and canonical SOS separation"
+    },
+    {
+      "sha": "98149ab954fc95820d03536c64d2a6f4ac855ced",
+      "subject": "test(gold): retain M64 dose authorities with actual accessible rendering"
+    },
+    {
+      "sha": "cff6c0a5cfca3d386c1ed3a5848b0bdc245e898e",
+      "subject": "fix(gold): unique Home organization navigation anchor and stable disclosure identity"
+    },
+    {
+      "sha": "cdf41936d94452e94d7654184bf9f2edc972da42",
+      "subject": "fix(gold): synchronize Complete request with secondary Home consumer"
+    },
+    {
+      "sha": "2b1627f20b4bf4b57d938f2e1d9cf948f4da6182",
+      "subject": "GOLD V09: consolidate explicit medication history view and contextualize Brain titles from original evidence"
+    },
+    {
+      "sha": "82154bf59290715a595dd8a0ef89894aa07c1f44",
+      "subject": "fix(V09): keep group shortcuts exclusive to active view and identify Brain analysis timestamp"
+    },
+    {
+      "sha": "cb7575d1c7ec7276c357cc8f845dd31f2353dffc",
+      "subject": "test(V09): reconcile pre-existing P9 batch assertions with certified Macro02 behavioral proof"
+    },
+    {
+      "sha": "5330ed63abfe8bf4b3114d6c16fd0dab5396fbb8",
+      "subject": "fix(V09): single progressive history list and precise empty-account distinction"
+    },
+    {
+      "sha": "017606da282e7791b438f2fbe9c743dd16eb5b44",
+      "subject": "test(V09): preserve sorted pagination contracts across both flat list views"
+    },
+    {
+      "sha": "2ecd5c58cc48e6c6fb480e962095c25eac50bd36",
+      "subject": "fix(gold): preserve Home return context on exact Brain dossier links"
+    },
+    {
+      "sha": "f0f3de8fc803115d60a76aba80f6a9320c3ac982",
+      "subject": "fix(gold): humanize Brain counts and evidence windows without changing decisions"
+    }
+  ],
+  "limitations": [
+    "No merge/deployment; no product data writes",
+    "Physical Android and actual production sync not certified",
+    "Final combined Stability tree not created or tested",
+    "Expanded retest result must be recorded before all-green claim"
+  ]
+}
