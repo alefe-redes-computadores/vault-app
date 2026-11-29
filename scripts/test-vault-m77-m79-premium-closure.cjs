@@ -10,10 +10,12 @@ const parse=path=>{const source=read(path);const ast=ts.createSourceFile(path,so
 const groups=parse("components/saude/ClinicalCollectionGroup.tsx");
 const meds=parse("app/saude/medicamentos/page.tsx");
 ok(groups.includes('children(progressiveList?shown:undefined)')&&groups.includes('remaining>0&&<button')&&groups.includes('!forceOpen'),"Lista progressiva só calcula os primeiros cards no estado normal");
-for(const name of ["medsPrioridade","medsEmDia","medsPlanejados","medsSOS","medsSuspensos"]){
+for(const name of ["medsPrioridade","medsEmDia","medsPlanejados","medsSOS"]){
   ok(meds.includes(`${name}.map(renderCard)`)&&meds.includes(`${name}.slice(0, limit).map(renderCard)`),`${name}: lote parcial e render completo com filtros`);
 }
 ok(meds.includes('progressive={medicationFilter === "todos" && !searchQuery}'),"Busca e recortes explícitos sempre acessam todos os resultados");
+ok(meds.includes('(unifiedList || showDescontinuados) ?')&&meds.includes('medicationListPage(listaCronologica,medicationFilter,deferredSearchQuery,unifiedVisibleCount)')&&meds.includes('listPage.shown.map(renderCard)')&&meds.includes('listPage.remaining > 0'),"Histórico é uma única lista progressiva, com busca integral e continuação");
+require('./test-vault-experience-residual-organization.cjs');
 const portfolio=parse("lib/health-intelligence/brain-portfolio.ts");
 const central=parse("app/inteligencia/alertas/page.tsx");
 const changes=parse("components/vault-intelligence/BrainChangeSummary.tsx");

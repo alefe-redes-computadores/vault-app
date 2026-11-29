@@ -148,7 +148,7 @@ import { medicationIngredientDisplayResidual } from "@/lib/medications/visual-co
 import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "@/components/saude/TreatmentIdentityR03";
 import { MedicationContextSheetP7R3, type MedicationContextP7R3 } from "@/components/saude/MedicationContextSheetP7R3";
 import { MedicationListActiveFilter } from "@/components/saude/MedicationListActiveFilter";
-import { medicationHistoryView, medicationListPresentation } from "@/lib/health-intelligence/medication-list-presentation";
+import { medicationHistoryView, medicationListPage, medicationListPresentation } from "@/lib/health-intelligence/medication-list-presentation";
 import { resolveMedicationCardAction } from "@/lib/health-intelligence/medication-card-action";
 import { medicationListAttentionReasonsM143, medicationNextPendingClockM143 } from "@/lib/health-intelligence/medication-list-attention-m143";
 import { createMedicationPendingPriorityP5 } from "@/lib/health-intelligence/medication-pending-priority-p5";
@@ -1731,7 +1731,8 @@ export default function MedicamentosListPage() {
 
   const totalAtivos = statsProgresso.ativos;
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.
-  const listPresentation = medicationListPresentation(medicationFilter,searchQuery,listaProcessada.length);
+  const listPresentation = medicationListPresentation(medicationFilter,searchQuery,listaProcessada.length,listaBase.length);
+  const listPage=medicationListPage(listaCronologica,medicationFilter,deferredSearchQuery,unifiedVisibleCount);
 
   // ==========================================================
   // RENDER
@@ -1902,8 +1903,8 @@ export default function MedicamentosListPage() {
           </div>
           <div data-vault-h01-control-grid className="sticky top-20 z-30 mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-surface-border/40 bg-void/95 p-1.5 shadow-lg backdrop-blur-xl">
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Exibição dos medicamentos">
-              <button type="button" aria-pressed={unifiedList} onClick={()=>setUnifiedList(true)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Lista</button>
-              <button type="button" aria-pressed={!unifiedList} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Grupos</button>
+              <button type="button" aria-pressed={unifiedList || showDescontinuados} onClick={()=>setUnifiedList(true)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${unifiedList || showDescontinuados?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Lista</button>
+              <button type="button" aria-pressed={!unifiedList && !showDescontinuados} disabled={showDescontinuados} title={showDescontinuados?"Histórico utiliza uma lista única":undefined} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList && !showDescontinuados?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"} disabled:opacity-50`}>Grupos</button>
             </div>
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Escolher densidade dos cartões" data-vault-density-control="canonical-single" data-vault-density-options="one-group">
               <button type="button" aria-pressed={compactCards} onClick={()=>chooseCardDensity(true)} className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}><Pill size={13}/>Compactos</button>
@@ -1961,7 +1962,7 @@ export default function MedicamentosListPage() {
           <MedicationListActiveFilter view={listPresentation} onClear={() => { trigger("vibrate"); setSearchQuery(""); selectMedicationFilter("todos"); }} />
           {(medsPrioridade.length > 0 || ((unifiedList || showDescontinuados) && listaProcessada.length > 0)) && <div data-vault-h01-list-summary className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1" aria-label="Resumo da lista de medicamentos">
             {(unifiedList || showDescontinuados) && listaProcessada.length > 0 && <p role="status" className="min-w-0 text-xs text-ink-muted">
-                  Exibindo {(medicationFilter !== "todos" || deferredSearchQuery.trim()) ? listaProcessada.length : Math.min(unifiedVisibleCount, listaProcessada.length)} de {listaProcessada.length} medicamentos
+                  Exibindo {listPage.shown.length} de {listaProcessada.length} medicamentos
                 </p>}
             {medsPrioridade.length > 0 ? <span className="ml-auto rounded-lg border border-amber-400/20 bg-amber-400/[.07] px-2 py-1 text-[10px] font-semibold text-amber-200">{medsPrioridade.length} em atenção</span> : null}
           </div>}
@@ -1982,13 +1983,11 @@ export default function MedicamentosListPage() {
             (unifiedList || showDescontinuados) ? (
               <div id={showDescontinuados?"medicamentos-suspensos":undefined} className="space-y-2 pb-8" aria-label={showDescontinuados?"Histórico de medicamentos":"Medicamentos ativos encontrados"}>
                 {showDescontinuados&&<p className="px-1 pb-1 text-xs text-ink-muted">Cadastros descontinuados. Histórico preservado; prazo decorrido não significa encerramento confirmado. Retomada somente após revisão.</p>}
-                {(medicationFilter !== "todos" || deferredSearchQuery.trim()
-                  ? listaCronologica
-                  : listaCronologica.slice(0, unifiedVisibleCount)).map(renderCard)}
-                {medicationFilter === "todos" && !deferredSearchQuery.trim() && unifiedVisibleCount < listaProcessada.length && (
+                {listPage.shown.map(renderCard)}
+                {listPage.remaining > 0 && (
                   <button type="button" onClick={() => setUnifiedVisibleCount(count => count + 12)}
                     className="flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-300/[.06] px-4 text-xs font-bold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
-                    Mostrar mais {Math.min(12, listaProcessada.length - unifiedVisibleCount)} medicamentos
+                    Mostrar mais {Math.min(12, listPage.remaining)} medicamentos
                   </button>
                 )}
               </div>

@@ -7,7 +7,7 @@ Module._extensions['.ts']=(m,file)=>m._compile(ts.transpileModule(fs.readFileSyn
 try{
 const {activeHomeBrainPriority,continuityAlreadyPresented}=require('../lib/home/experience-brain-priority.ts');
 const {brainContextTitle,brainContextAnalysisDate}=require('../lib/health-intelligence/brain-context-title.ts');
-const {medicationHistoryView,medicationListPresentation}=require('../lib/health-intelligence/medication-list-presentation.ts');
+const {medicationHistoryView,medicationListPresentation,medicationListPage}=require('../lib/health-intelligence/medication-list-presentation.ts');
 const {groupExperienceCompose}=require('../lib/navigation/experience-compose-groups.ts');
 const {getComposeOptions}=require('../lib/navigation/bottom-nav-compose.ts');
 const now='2026-11-29T15:00:00Z';
@@ -32,6 +32,14 @@ assert.equal(medicationHistoryView({status:'ativo',tipo_uso:'temporario',data_fi
 assert.equal(medicationHistoryView({status:'ativo',suspenso:true}),false);
 assert.equal(medicationHistoryView({}),false);
 assert.match(medicationListPresentation('encerrados','Alfa',1).title,/Busca · Histórico/);
+assert.match(medicationListPresentation('todos','',0,0).emptyDescription,/Nenhum medicamento cadastrado/);
+assert.match(medicationListPresentation('todos','',0,5).emptyDescription,/Consulte Histórico/);
+const longHistory=Array.from({length:39},(_,i)=>({id:'closed-'+i,status:'descontinuado'}));
+assert.deepEqual(medicationListPage(longHistory,'encerrados','',24),{shown:longHistory.slice(0,24),remaining:15});
+assert.deepEqual(medicationListPage(longHistory,'encerrados','',36),{shown:longHistory.slice(0,36),remaining:3});
+assert.deepEqual(medicationListPage(longHistory,'encerrados','',48),{shown:longHistory,remaining:0});
+assert.deepEqual(medicationListPage(longHistory,'encerrados','a',24),{shown:longHistory,remaining:0});
+assert.deepEqual(medicationListPage(longHistory,'atencao','',24),{shown:longHistory,remaining:0});
 const medPage=fs.readFileSync('app/saude/medicamentos/page.tsx','utf8');
 assert.ok(medPage.includes('if (medicationFilter === "encerrados") return medicationHistoryView(item.med)')&&medPage.includes('if (medicationHistoryView(item.med) || item.isSuspenso) return false')&&medPage.includes('(unifiedList || showDescontinuados) ?')&&!medPage.includes('<ClinicalCollectionGroup id="medicamentos-suspensos"'));
 assert.ok(medPage.includes('!unifiedList && medicationFilter === "todos" ? <details'),'group navigation only in the unfiltered active grouped view');
