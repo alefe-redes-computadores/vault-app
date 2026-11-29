@@ -41,6 +41,8 @@ const compare=(local,remote,history=[])=>P.previewMacro02UnfencedComparison(C.no
 const plan=f=>H.planLegacyEvidenceReconciliation(f.local,f.remote,[]);
 function archive(items){return items.filter(i=>i.kind!=='catalog').map(i=>({user_id:uid,person_id:i.expected.person_id,medication_id:i.expected.medicamento_id,record_id:i.expected.id,kind:i.kind,reference_id:i.reference_id??null,classification:i.kind==='document'?'legacy_document_reference_unavailable':'legacy_fact_observed_no_ack_stock_unknown',remote_preimage:i.expected,recorded_at:at}));}
 const proofs=items=>{const a=archive(items);return H.parseLegacyHistoryProofs(a,uid,a.map(x=>x.record_id));};
+module.exports={fixture,snapshot,medName,id,uid,pid,epoch,at};
+if(require.main===module){
 let failed=0,passed=0;
 function test(name,fn){try{fn();passed++;console.log('PASS '+name);}catch(e){failed++;console.log('FAIL '+name+' '+e.stack);}}
 test('exact physical categories 14 snapshots, 846 doses, 7 divergences, 2 dependencies, 1 unconfirmed',()=>{
@@ -107,3 +109,4 @@ test('unknown old stock never becomes a debit, credit or fabricated receipt; fut
  const history=stock.planStockChange({...x,willBeTaken:false,factUnchanged:false,historicalReview:true});assert.equal(history.delta,0);assert.equal(history.next.state,'unknown');
 });
 console.log('M02_R8_FULL_FAILURE_COLLECTION='+failed+' PASS='+passed);if(failed)process.exitCode=1;
+}
