@@ -1,0 +1,199 @@
+name: H01 R5 syntax closure — exact-tree residual matrix
+on:
+  pull_request:
+    branches: [stability/h01-final-physical-polish-20261128]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: h01-final-polish-lab-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CANDIDATE: '61f9be410eeebb3ed984b411867dfc5cbb1757e2'
+  CANDIDATE_TREE: '86a4e12eba2e4f0d63773c43fb76a6e0ae0a52c8'
+  BASE: 'c515dfc18a40a28770181b658d0579bfe308bc92'
+  R4: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
+  CI: 'true'
+  TZ: America/Sao_Paulo
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+  VAULT_V63_COLLECT_ALL: '1'
+  NODE_OPTIONS: '--max-old-space-size=6144'
+jobs:
+  geometry:
+    if: github.event.pull_request.head.ref == 'guardian/h01-final-physical-polish-r5-syntax-lab-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin candidate, base and exact delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          test "$(git rev-parse "$BASE^{tree}")" = '6e682bcc5264d0d6acbb51c82b8155052e65f013'
+          test "$(git rev-parse "$R4^{tree}")" = '3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27'
+          git merge-base --is-ancestor "$BASE" HEAD
+          git merge-base --is-ancestor "$R4" HEAD
+          git diff --check "$BASE" HEAD
+          E="$RUNNER_TEMP/h01-evidence"
+          mkdir -p "$E/before" "$E/after" "$E/design" "$E/polish"
+          git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
+          git diff --binary --full-index "$BASE" HEAD > "$E/consolidated.patch"
+          git diff -R --binary --full-index "$BASE" HEAD > "$E/selective-rollback.patch"
+          git diff --name-only "$BASE" HEAD | sort > "$E/changed-files.txt"
+          printf '%s\n' app/globals.css app/saude/medicamentos/page.tsx components/saude/MedicationOperationalStrip.tsx scripts/h01-recovery/qa_h01_final_polish.py | sort > "$E/allowed-files.txt"
+          diff -u "$E/allowed-files.txt" "$E/changed-files.txt"
+          git diff --exit-code "$BASE" HEAD -- lib/dose-premium lib/sync components/saude/Macro02PreparationR6.tsx scripts/test-vault-macro02-operational-recovery.cjs
+
+      - name: Compile exact Python source before any browser work
+        shell: bash
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/h01-evidence"
+          PREVIOUS=afcc09b15a16215da63a805d7dbf07663b51915b
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git diff --name-only "$PREVIOUS" HEAD)" = scripts/h01-recovery/qa_h01_final_polish.py
+          git diff --check "$PREVIOUS" HEAD
+          test "$(git rev-parse HEAD:scripts/h01-recovery/qa_h01_final_polish.py)" = 0e3693023109c75c5146a7a68f3c0c8bf2c71360
+          python3 -m py_compile scripts/h01-recovery/qa_h01_final_polish.py
+          printf 'py_compile\t0\n' | tee "$E/preflight.tsv"
+          git diff "$PREVIOUS" HEAD > "$E/syntax-only.patch"
+
+      - name: Authenticate unchanged-product R5 approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/h01-evidence"
+          mkdir -p "$E/reused/geometry" "$E/reused/cumulative"
+          gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15293295619/zip > "$RUNNER_TEMP/r5-geometry.zip"
+          gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15292632284/zip > "$RUNNER_TEMP/r5-cumulative.zip"
+          printf '%s  %s\n' 42284d6d1cf843cb4aa65eba493b7708a302b3409a16b2f4e1c6ba2631a7d068 "$RUNNER_TEMP/r5-geometry.zip" 1941829b8fd73226bd9ccc89cc311563d84825a282b2517459812d6c9809fd1d "$RUNNER_TEMP/r5-cumulative.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/r5-geometry.zip" -d "$E/reused/geometry"
+          unzip -q "$RUNNER_TEMP/r5-cumulative.zip" -d "$E/reused/cumulative"
+          for d in geometry cumulative; do
+            (cd "$E/reused/$d"; sha256sum -c SHA256SUMS)
+            test "$(head -n1 "$E/reused/$d/candidate.txt")" = afcc09b15a16215da63a805d7dbf07663b51915b
+            test "$(tail -n1 "$E/reused/$d/candidate.txt")" = cbf1de8c2bc199364ad3af70779391cc31518e42
+          done
+          python3 - "$E" <<'PY'
+          import pathlib,sys,json
+          e=pathlib.Path(sys.argv[1]); g=e/'reused/geometry'; c=e/'reused/cumulative'
+          def statuses(p): return dict(line.split('\t',1) for line in (p/'status.tsv').read_text().splitlines())
+          gs,cs=statuses(g),statuses(c)
+          assert len(cs)==13 and all(v=='0' for v in cs.values()),cs
+          assert gs['design']=='0' and gs['after-r4']=='0' and gs['polish']=='1' and gs['physical-no-regression']=='1',gs
+          assert all(gs[k]=='0' for k in ('historical-download','historical-zip-hash','historical-json-hash','prior-download','prior-zip-hash','prior-json-hash','prior-scope','candidate-build','candidate-static'))
+          receipt={'source_run':46217997067,'source_commit':'afcc09b15a16215da63a805d7dbf07663b51915b','candidate':'61f9be410eeebb3ed984b411867dfc5cbb1757e2','scope':'only Python syntax/reveal repair; product and all previous gate scripts identical','cumulative':cs,'geometry':gs,'retained_red':['polish','physical-no-regression']}
+          (e/'reused-gates.json').write_text(json.dumps(receipt,indent=2))
+          print('R5 APPROVALS AUTHENTICATED; original red statuses preserved')
+          PY
+
+      - name: Install pinned Chromium
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/h01-browser"
+          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
+      - name: Collect all baseline, candidate, and design outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          E="$RUNNER_TEMP/h01-evidence"
+          PY="$RUNNER_TEMP/h01-browser/bin/python"
+          status=0
+          gate() {
+            local name="$1"; shift
+            "$@" 2>&1 | tee "$E/$name.log"
+            local rc=$?
+            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
+            if [ "$rc" != 0 ]; then status=1; fi
+            return "$rc"
+          }
+          # Use the original immutable certified reference. Do not repeat the historical
+          # build or erase the recorded fresh-clock failures from prior runs.
+          if gate historical-download bash -c 'gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15275693232/zip > "$RUNNER_TEMP/historical-r4.zip"'; then
+            if gate historical-zip-hash bash -c 'echo "26c6a5bee466384a9c49099a5c9a6e039ecf00501484a464ef1fc74d54c87af9  $RUNNER_TEMP/historical-r4.zip" | sha256sum -c'; then
+              unzip -p "$RUNNER_TEMP/historical-r4.zip" before/measurements.json > "$E/before/measurements.json"
+              gate historical-json-hash bash -c 'echo "c04ec922bb420bf25aff27e6691f1e930d38240c9f127998dff77f429368da75  $RUNNER_TEMP/h01-evidence/before/measurements.json" | sha256sum -c' || :
+            fi
+          fi
+          cd "$GITHUB_WORKSPACE"
+          if gate candidate-npm npm ci --no-audit --no-fund && gate candidate-build npm run build; then
+            gate candidate-static node scripts/verify-static-release-stability.cjs web || :
+            gate polish "$PY" scripts/h01-recovery/qa_h01_final_polish.py --out out --evidence "$E/polish" --sha "$CANDIDATE" || :
+            printf 'design-reused-authenticated\t0\n' >> "$E/status.tsv"
+            # Independently compare to the previous measured H01 tree, which has
+            # exactly the same three production H01 blobs as the installed base.
+            if gate prior-download bash -c 'gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15286707714/zip > "$RUNNER_TEMP/previous-h01.zip"'; then
+              if gate prior-zip-hash bash -c 'echo "77d82afbda20f0fadf5319b901bad965a675926d1a71d5db66c3e283b6f136d3  $RUNNER_TEMP/previous-h01.zip" | sha256sum -c'; then
+                unzip -p "$RUNNER_TEMP/previous-h01.zip" polish/measurements.json > "$E/prior-polish.json"
+                gate prior-json-hash bash -c 'echo "c254d94e6c1bf37881d903b9f535af1478baaa86f4672c75f9a197232cf8320d  $RUNNER_TEMP/h01-evidence/prior-polish.json" | sha256sum -c' || :
+                gate prior-scope git diff --exit-code d95ad04ab27cf2c572a77b387e4e2b3719547b27 "$BASE" -- app/globals.css app/saude/medicamentos/page.tsx components/saude/MedicationOperationalStrip.tsx || :
+                gate physical-no-regression python3 - "$E" <<'PY' || :
+          import json,sys,pathlib
+          e=pathlib.Path(sys.argv[1]); old=json.load(open(e/'prior-polish.json')); new=json.load(open(e/'polish/measurements.json'))
+          assert old['sha']=='d95ad04ab27cf2c572a77b387e4e2b3719547b27' and old['status']=='PASS'
+          assert set(old['cases'])==set(new['cases']) and len(new['cases'])==32
+          errors=[]; records=[]
+          for cell,previous in old['cases'].items():
+              for kind,b in previous.items():
+                  a=new['cases'][cell].get(kind)
+                  if not a:errors.append([cell,kind,'missing fixture']);continue
+                  delta=a['card']['h']-b['card']['h']; row={'cell':cell,'fixture':kind,'heightDelta':delta}
+                  if cell.endswith('compact') and kind in ('normal','ignored','taken','period','unknown','declared','no_factory') and delta>2:
+                      errors.append([cell,kind,'ordinary compact height grew',delta])
+                  if a.get('rail') and b.get('rail') and abs(a['rail']['w']-b['rail']['w'])>1:
+                      errors.append([cell,kind,'rail width changed',a['rail']['w']-b['rail']['w']])
+                  if a.get('action') and b.get('action'):
+                      for axis in ('w','h'):
+                          diff=a['action']['rect'][axis]-b['action']['rect'][axis]
+                          if abs(diff)>1:errors.append([cell,kind,'CTA '+axis+' changed',diff])
+                  records.append(row)
+          report={'status':'FAIL' if errors else 'PASS','previous':old['sha'],'candidate':new['sha'],'count':len(records),'errors':errors,'records':records}
+          (e/'physical-no-regression.json').write_text(json.dumps(report,indent=2))
+          print('PHYSICAL PRIOR COMPARISON',report['status'],len(records),len(errors),flush=True)
+          raise SystemExit(bool(errors) or len(records)!=576)
+          PY
+              fi
+            fi
+            printf 'after-r4-reused-authenticated\t0\n' >> "$E/status.tsv"
+          fi
+          cat "$E/status.tsv"
+          test "$(grep -c '^polish' "$E/status.tsv")" = 1 || status=1
+          test "$(grep -c '^physical-no-regression' "$E/status.tsv")" = 1 || status=1
+          exit "$status"
+      - name: Hash and retain every result
+        if: always()
+        run: |
+          E="$RUNNER_TEMP/h01-evidence"
+          mkdir -p "$E"
+          cd "$E"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - name: Preserve real Chromium evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: H01-final-physical-polish-Chromium
+          path: ${{ runner.temp }}/h01-evidence/
+          retention-days: 30
+          if-no-files-found: error
