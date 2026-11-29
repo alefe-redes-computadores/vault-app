@@ -175,6 +175,7 @@ export function normalizeMacro02LocalForComparison(raw:CutoverLocal):CutoverLoca
 }
 /** Archive records are server preimages, not local rows. Use exactly the
  * same strict remote schema/instant/JSONB validation as every cutover read. */
+export function normalizeMacro02MedicationRowForComparison(row:Row,origin:'local'|'remote'):Row{return normalizeRow('medicamentos',row,origin);}
 export function normalizeMacro02HistoricalRemoteRow(table:'renovacoes'|'doseLogs',row:unknown):Row{
  if(!plain(row))return fail('ROW');
  return normalizeRow(table,row,'remote');
