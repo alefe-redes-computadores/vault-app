@@ -1,0 +1,12 @@
+VAULT M64: 697 verificações de performance, identidade, Owner, UX, navegação, Fênix e release OK
+V63_COLETA_INTEGRAL_APROVADA | executadas=593 | falhas=0
+VAULT RELEASE GATE V63: 593 CONTRATOS OK
+VAULT V70 FINAL — COMPLETUDE CONTRACT OK
+release-web.log:STATIC_EXPORT=WEB_PASS {"mode":"web","pages":157,"html":159,"assets":6532,"files":717,"artifact_sha256":"f09dcc138be2c691cfdf1cf79012c20d8796520e0088c939ff5850a64f8b1198","server_artifacts_in_out":0,"source_maps":0,"server_actions_manifest":"EMPTY","build_output":"out","browser_qa":"PENDING"}
+release-android.log:STATIC_EXPORT=ANDROID_PASS {"mode":"android","pages":157,"html":160,"assets":6567,"files":718,"artifact_sha256":"26822e0ff28e2b2c6eab2bf70a1b7ef12d1e94e45e22989e19478db7150d2f0a","server_artifacts_in_out":0,"source_maps":0,"server_actions_manifest":"EMPTY","build_output":"out","browser_qa":"PENDING"}
+PASS legacy 320: compact first fold, keyboard, expansion, persistence
+PASS legacy 390: compact first fold, keyboard, expansion, persistence
+PASS legacy 430: compact first fold, keyboard, expansion, persistence
+PASS premium 320: compact first fold, keyboard, expansion, persistence
+PASS premium 390: compact first fold, keyboard, expansion, persistence
+PASS premium 430: compact first fold, keyboard, expansion, persistence

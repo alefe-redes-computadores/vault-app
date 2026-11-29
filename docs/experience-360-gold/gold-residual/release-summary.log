@@ -1,0 +1,15 @@
+PASS summary and Central agree on two actionable doses
+Resultado da revisão
+
+A confirmação local não equivale à confirmação da nuvem. Revise cada resultado antes de repetir uma ação.
+
+Medicamento A · 08:00
+
+Registro local confirmado · 28/11/2026, 08:00:00 · 1 comprimido · movimentação registrada · aguardando sincronização
+
+Medicamento B · 08:00
+
+Registro local confirmado · 28/11/2026, 08:00:00 · 1 comprimido · movimentação registrada · aguardando sincronização
+
+Voltar à Central
+PASS IndexedDB readback: exactly two scoped facts with unit and stock movements

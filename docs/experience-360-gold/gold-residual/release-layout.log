@@ -1,0 +1,6 @@
+PASS legacy 320: compact first fold, keyboard, expansion, persistence
+PASS legacy 390: compact first fold, keyboard, expansion, persistence
+PASS legacy 430: compact first fold, keyboard, expansion, persistence
+PASS premium 320: compact first fold, keyboard, expansion, persistence
+PASS premium 390: compact first fold, keyboard, expansion, persistence
+PASS premium 430: compact first fold, keyboard, expansion, persistence
