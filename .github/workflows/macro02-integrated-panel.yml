@@ -1,8 +1,5 @@
 name: VAULT diagnostic-only integrated panel - LAB ONLY
 on:
-  push:
-    branches: ['vault-lab/macro02-integrated-panel-stability-20261128']
-    paths: ['.github/workflows/macro02-integrated-panel.yml']
   pull_request:
     branches: ['vault-lab/macro02-panel-ci-base-20261128']
     types: [opened, synchronize, reopened]
@@ -27,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 09846eedee78990669c60821297a5096a06aa4c9
+          ref: 9eda8cc1c515158122650668bfcd456c4b83b4e6
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -36,10 +33,14 @@ jobs:
       - name: Exact product delta and no clinical writer changes
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = ea802a6141180a6a6169579253931fb0246d5a6a
-          git diff --check 1f268ae42af38a5985ab4fb1262e15726350921e HEAD
-          git diff --exit-code 1f268ae42af38a5985ab4fb1262e15726350921e HEAD -- lib/dose-premium lib/sync lib/db hooks/useSyncQueue.ts supabase/migrations
-          test "$(git diff --name-only 1f268ae42af38a5985ab4fb1262e15726350921e HEAD | wc -l)" = 8
+          test "$(git rev-parse HEAD^{tree})" = 6e682bcc5264d0d6acbb51c82b8155052e65f013
+          test "$(git merge-tree --write-tree d95ad04ab27cf2c572a77b387e4e2b3719547b27 09846eedee78990669c60821297a5096a06aa4c9)" = 6e682bcc5264d0d6acbb51c82b8155052e65f013
+          echo RECONCILED_GIT_TREE_EXACT_PASS
+          git diff --check d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD
+          git diff --exit-code 09846eedee78990669c60821297a5096a06aa4c9 HEAD -- app/mais/page.tsx components/diagnostics/Macro02EvidencePanel.tsx lib/diagnostics/macro02-evidence
+          git diff --exit-code d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD -- app/globals.css app/saude/medicamentos/page.tsx components/saude/MedicationOperationalStrip.tsx scripts/h01-recovery
+          git diff --exit-code d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD -- lib/dose-premium lib/sync lib/db hooks/useSyncQueue.ts supabase/migrations
+          test "$(git diff --name-only d95ad04ab27cf2c572a77b387e4e2b3719547b27 HEAD | wc -l)" = 8
           npm ci
       - name: Collect all independent cumulative gates
         run: |
@@ -68,7 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 09846eedee78990669c60821297a5096a06aa4c9
+          ref: 9eda8cc1c515158122650668bfcd456c4b83b4e6
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -77,7 +78,7 @@ jobs:
       - name: Recover exact approved source and isolated test harness
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = ea802a6141180a6a6169579253931fb0246d5a6a
+          test "$(git rev-parse HEAD^{tree})" = 6e682bcc5264d0d6acbb51c82b8155052e65f013
           mkdir -p scripts/macro02-panel-lab "$RUNNER_TEMP/panel-tools"
           for file in driver.cjs panel.tsx adapter.ts; do git show 0e3893eac8a7440b47533f80377506ec9a259f18:scripts/macro02-panel-lab/$file > scripts/macro02-panel-lab/$file; done
           echo "LAB_TOOLS=$RUNNER_TEMP/panel-tools" >> "$GITHUB_ENV"
