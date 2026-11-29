@@ -553,10 +553,11 @@ export default function MedicamentosListPage() {
           medicamentosDaPessoa,
           doseLogs ||
             []
-        ),
+        ).map(item => ({...item, lifecycle360: medicationLifecycle360(item.med, hojeString)})),
       [
         medicamentosDaPessoa,
         doseLogs,
+        hojeString,
       ]
     );
 
@@ -693,7 +694,7 @@ export default function MedicamentosListPage() {
 
         // V197: uma única passagem alimenta resumo e cabeçalho da lista.
         for (const item of listaBase) {
-          if (!item.isSuspenso) ativos += 1;
+          if (!item.isSuspenso && !item.lifecycle360.historical) ativos += 1;
           if (item.isSOS || item.isSuspenso) continue;
 
           total += item.dosesEsperadasHoje;
@@ -1766,7 +1767,7 @@ export default function MedicamentosListPage() {
     );
   }
 
-  const totalAtivos = listaBase.filter(item=>!item.isSuspenso && !medicationLifecycle360(item.med,hojeString).historical).length;
+  const totalAtivos = statsProgresso.ativos;
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.
   const listPresentation = medicationListPresentation(medicationFilter,searchQuery,listaProcessada.length);
 
@@ -1986,7 +1987,7 @@ export default function MedicamentosListPage() {
                     <MedicationPortfolioOverview portfolio={healthIntelligence.careCommand?.medications}
                       decision={healthIntelligence.careCommand?.decision}
                       doses={{total:statsProgresso.total,completed:statsProgresso.completados,ignored:statsProgresso.ignoradas}}
-                      listActiveCount={totalAtivos} condensedInList onNavigate={href=>router.push(href)}/>
+                      listActiveCount={statsProgresso.ativos} condensedInList onNavigate={href=>router.push(href)}/>
                   </div>
                 </details>
         </section>
