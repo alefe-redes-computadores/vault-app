@@ -1,0 +1,250 @@
+import json, os, re, threading, traceback
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+import qa_browser as q
+import qa_h01_h04 as h
+import qa_h01_recovery as g
+
+out=Path(os.environ["QA_EVIDENCE"]);out.mkdir(parents=True,exist_ok=True)
+q.ROOT=Path("out").resolve()
+day=datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
+meds=g.fixtures(day)
+meds["normal"]["estoque_horarios"]=["00:01"]
+# Synthetic records only. Test original persisted status, not elapsed dates.
+historical=[]
+for n,name,kind,reason in [(910,"QA HISTORICO CONTINUO","continuo","Suspensão registrada para revisão"),(911,"QA HISTORICO SOS","sos","Encerramento informado no cadastro")]:
+    m=q.med(h.uid(3,n),q.PERSON_A,name)
+    m.update(status="descontinuado",tipo_uso=kind,data_descontinuacao=day,motivo_descontinuacao=reason,tratamento_ids=[q.TREAT_A])
+    q.TABLES["medicamentos"].append(m);historical.append(m)
+for n in range(920,945):
+    archive=q.med(h.uid(3,n),q.PERSON_A,f"QA ARQUIVO {n}")
+    archive.update(status="descontinuado",data_descontinuacao=day)
+    q.TABLES["medicamentos"].append(archive)
+expired=q.med(h.uid(3,912),q.PERSON_A,"QA PERIODO DECORRIDO")
+expired.update(tipo_uso="temporario",status="ativo")
+q.TABLES["medicamentos"].append(expired)
+# Exercise the real existing safety generator with invented lab-only identities and facts.
+# No clinical writer invocation; this is seeded synthetic historical evidence.
+brain_meds=[]
+for n,name in [(913,"Zolpidem QA-ALFA"),(914,"Clonazepam QA-BETA")]:
+    m=q.med(h.uid(3,n),q.PERSON_A,name)
+    m.update(tipo_uso="sos",estoque_quantidade=30,estoque_unidade_medida="comprimido")
+    q.TABLES["medicamentos"].append(m);brain_meds.append(m)
+    at=datetime.now(ZoneInfo("America/Sao_Paulo"))-timedelta(minutes=2)
+    q.TABLES["doseLogs"].append(dict(id=h.uid(7,n),user_id=q.USER,person_id=q.PERSON_A,medicamento_id=m["id"],data=at.date().isoformat(),horario=at.strftime("%H:%M"),tomado_em=at.isoformat(),dose_kind="sos",quantidade=1,created_at=q.NOW,updated_at=q.NOW,synced=True))
+for t in q.TABLES["tratamentos"]:
+    if t["id"]==q.TREAT_A:t["medicamento_ids"]+= [m["id"] for m in historical]
+g.AUTH_MODE="premium"
+results=[]
+server=q.ThreadingHTTPServer(("127.0.0.1",8765),g.Server)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+def home(p):
+    p.goto(q.ORIGIN+"/");q.wait_nav(p)
+    expect(p.locator('[role="status"][aria-label="Abrindo o Vault"]')).to_have_count(0,timeout=30000)
+def geometry(p):
+    return p.evaluate("""()=>{const nav=document.querySelector('nav.vault-bottom-nav'),fab=document.querySelector('[data-vault-home-compose] button');return {overflow:document.documentElement.scrollWidth-innerWidth,nav:nav?.getBoundingClientRect().top,fabBottom:fab?.getBoundingClientRect().bottom,width:innerWidth,height:innerHeight}}""")
+def check_home(p,width):
+    home(p)
+    toggle=p.locator("[data-vault-home-filter]")
+    expect(toggle).to_be_visible(timeout=30000)
+    org=p.locator("#home-organizacao-secao")
+    expect(org).to_have_count(1)
+    hero=p.locator("[data-vault-ui360-r4-routine]")
+    expect(hero).to_be_visible(timeout=30000)
+    if toggle.get_attribute("aria-pressed")!="true":toggle.click()
+    expect(toggle).to_have_attribute("aria-pressed","true")
+    expect(org).to_be_hidden()
+    expect(hero).to_be_visible()
+    p.screenshot(path=str(out/f"{width}-essential.png"),animations="disabled")
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-pressed","false")
+    expect(org).to_be_visible()
+    expect(p.locator('#home-organizacao')).to_have_count(1)
+    expect(hero).to_be_visible()
+    p.reload();q.wait_nav(p)
+    expect(toggle).to_have_attribute("aria-pressed","false")
+    expect(org).to_be_visible()
+    geo=geometry(p);assert geo["overflow"]<=2 and geo["fabBottom"]<=geo["nav"]+2,geo
+    p.screenshot(path=str(out/f"{width}-complete.png"),animations="disabled")
+    p.set_viewport_size({"width":768,"height":844})
+    toggle.click();expect(toggle).to_have_attribute("aria-pressed","true")
+    p.get_by_label("Pular para secao desta pagina").click()
+    p.get_by_role("navigation",name="Atalhos internos de secoes da Home").get_by_role("button",name="Organização").click()
+    expect(toggle).to_have_attribute("aria-pressed","false")
+    expect(org).to_be_visible();expect(p.locator("#home-organizacao")).to_be_visible()
+    p.set_viewport_size({"width":width,"height":844})
+    expect(hero.get_by_text("Revisar doses pendentes",exact=False)).to_be_visible(timeout=40000)
+    hero.get_by_role("button").first.click()
+    review=p.get_by_role("dialog").filter(has_text="Doses para revisar")
+    expect(review).to_be_visible(timeout=30000)
+    p.screenshot(path=str(out/f"{width}-review.png"),animations="disabled")
+    review.get_by_role("button",name="Fechar doses pendentes").click()
+    expect(review).to_have_count(0)
+def check_fab(p,width):
+    fab=p.locator('[data-vault-home-compose] button[aria-label="Adicionar"]')
+    expect(fab).to_be_visible()
+    fab.click()
+    sheet=p.get_by_role("dialog",name="Adicionar novo registro")
+    expect(sheet).to_be_visible()
+    cats=sheet.locator('[aria-controls="vault-compose-destinations"]')
+    assert cats.count()>1
+    expected=dict(g.FAB_MATRIX); seen=[]
+    for i in range(cats.count()):
+        cat=cats.nth(i);cat.click()
+        expect(cat).to_have_attribute("aria-expanded","true")
+        buttons=sheet.locator("#vault-compose-destinations button")
+        rows=buttons.evaluate_all("""bs=>bs.map(b=>{const i=b.querySelector('div.rounded-full'),s=i&&getComputedStyle(i),r=b.getBoundingClientRect();return {label:b.innerText.trim(),cls:i?.className||'',icon:!!i?.querySelector('svg'),bg:s?.backgroundColor,border:s?.borderColor,w:r.width,h:r.height}})""")
+        assert rows
+        for row in rows:
+            label=row["label"];tone=expected[label]
+            assert label not in seen and row["icon"] and row["w"]>=44 and row["h"]>=44,row
+            assert all(x in row["cls"].split() for x in (f"bg-{tone}-400/10",f"text-{tone}-300",f"border-{tone}-400/25")),row
+            assert row["bg"] not in ("transparent","rgba(0, 0, 0, 0)") and row["border"] not in ("transparent","rgba(0, 0, 0, 0)"),row
+            seen.append(label)
+        p.screenshot(path=str(out/f"{width}-fab-group-{i}.png"),animations="disabled")
+    assert set(seen)==set(expected) and len(seen)==22,seen
+    sheet.get_by_role("button",name="Fechar opções de criação").click()
+    expect(sheet).to_have_count(0)
+    expect(fab).to_be_focused()
+    fab.click();expect(sheet).to_be_visible()
+    for i in range(cats.count()):
+        if cats.nth(i).get_attribute("aria-expanded")!="true":cats.nth(i).click()
+        if sheet.get_by_role("button",name="Dose rápida",exact=True).count():break
+    sheet.get_by_role("button",name="Dose rápida",exact=True).click()
+    q.path_is(p,"/hoje")
+    quick=p.get_by_role("dialog",name="Registrar dose")
+    expect(quick).to_be_visible(timeout=40000)
+    if quick.locator('[aria-label="Unidade e movimentação"]').count()==0:
+        quick.get_by_role("button",name=re.compile(re.escape(meds["normal"]["nome"]))).first.click()
+    quantity=quick.locator('[aria-label="Quantidade e unidade da dose"]')
+    expect(quantity.locator('[aria-label="Unidade e movimentação"]')).to_be_visible()
+    plus=quantity.get_by_role("button",name="Aumentar quantidade")
+    expect(plus).to_be_enabled()
+    n=quantity.locator('[aria-live="polite"]').first
+    old=n.inner_text();plus.click();assert n.inner_text()!=old
+    p.set_viewport_size({"width":width,"height":480})
+    cta=quick.get_by_role("button",name=re.compile("Registrar tomada agora|Registrar dose extra|Atualizar registro"))
+    expect(cta).to_be_visible()
+    cta.scroll_into_view_if_needed()
+    box=cta.bounding_box();assert box and box["y"]>=0 and box["y"]+box["height"]<=482,box
+    p.screenshot(path=str(out/f"{width}-quick-short.png"),animations="disabled")
+    # No clinical write: discard draft by closing only.
+    quick.get_by_role("button",name="Fechar",exact=True).click()
+    p.screenshot(path=str(out/f"{width}-quick-close.png"),animations="disabled")
+    return seen
+def choose_med_filter(p,name):
+    p.get_by_role("button",name="Abrir filtros de medicamentos").click()
+    dlg=p.get_by_role("dialog",name="Filtros dos medicamentos")
+    expect(dlg).to_be_visible()
+    choices=dlg.locator("[data-vault-r3-flat-filters]")
+    expect(choices.get_by_role("button",name=name,exact=True)).to_have_count(1)
+    choices.get_by_role("button",name=name,exact=True).click()
+    expect(choices.get_by_role("button",name=name,exact=True)).to_have_attribute("aria-pressed","true")
+    dlg.get_by_role("button",name="Ver medicamentos").click()
+    expect(dlg).to_have_count(0)
+def med_entry(p,name):
+    return p.get_by_role("button",name=re.compile(r"^Abrir Gaveta (?:360|de medicamentos) de "+re.escape(name)+r"$"))
+def check_m01(p,width):
+    p.set_viewport_size({"width":width,"height":844})
+    p.goto(q.ORIGIN+"/saude/medicamentos");q.wait_nav(p)
+    expect(med_entry(p,meds["normal"]["nome"])).to_be_visible(timeout=40000)
+    choose_med_filter(p,"Ativos")
+    for m in historical:expect(med_entry(p,m["nome"])).to_have_count(0)
+    expect(med_entry(p,expired["nome"])).to_be_visible(timeout=30000)
+    p.get_by_role("group",name="Exibição dos medicamentos").get_by_role("button",name="Grupos",exact=True).click()
+    choose_med_filter(p,"Histórico")
+    history=p.locator("#medicamentos-suspensos")
+    expect(history.locator("article[data-vault-medication-flow]")).to_have_count(24)
+    expect(p.get_by_role("button",name="Grupos",exact=True)).to_be_disabled()
+    expect(p.get_by_role("button",name="Lista",exact=True)).to_have_attribute("aria-pressed","true")
+    history.get_by_role("button",name="Mostrar mais 3 medicamentos").click()
+    expect(history.locator("article[data-vault-medication-flow]")).to_have_count(27)
+    choose_med_filter(p,"Ativos")
+    expect(p.get_by_role("button",name="Grupos",exact=True)).to_be_enabled()
+    p.get_by_role("button",name="Pesquisar medicamentos").click()
+    search=p.get_by_role("searchbox",name="Buscar medicamento")
+    search.fill("QA HISTORICO")
+    expect(p.get_by_text("Nenhum medicamento encontrado",exact=True)).to_be_visible()
+    choose_med_filter(p,"Histórico")
+    expect(search).to_have_value("QA HISTORICO")
+    history=p.locator("#medicamentos-suspensos")
+    expect(history).to_have_count(1)
+    expect(history).to_be_visible()
+    for m in historical:expect(med_entry(p,m["nome"])).to_be_visible(timeout=30000)
+    expect(history.locator("article[data-vault-medication-flow]")).to_have_count(2)
+    expect(p.get_by_text("Cadastros descontinuados.",exact=False)).to_be_visible()
+    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+    p.screenshot(path=str(out/f"{width}-m01-history.png"),animations="disabled")
+    expect(p.get_by_role("button",name="Grupos",exact=True)).to_be_disabled()
+    expect(p.get_by_role("button",name="Lista",exact=True)).to_have_attribute("aria-pressed","true")
+    expect(history.locator("article[data-vault-medication-flow]")).to_have_count(2)
+    med_entry(p,historical[0]["nome"]).click()
+    drawer=p.locator("[data-vault-med360-sheet]")
+    expect(drawer).to_be_visible()
+    expect(drawer.get_by_role("button",name=re.compile("Abrir tratamento"))).to_be_visible()
+    drawer.get_by_role("button",name="Abrir detalhes completos").click()
+    q.path_is(p,"/saude/medicamentos/detalhes")
+    expect(p.get_by_text("Medicamento suspenso",exact=True)).to_be_visible(timeout=40000)
+    expect(p.get_by_text(historical[0]["motivo_descontinuacao"],exact=True)).to_be_visible()
+    p.screenshot(path=str(out/f"{width}-m01-detail.png"),animations="disabled")
+    p.goto(q.ORIGIN+"/saude/medicamentos");q.wait_nav(p)
+    choose_med_filter(p,"Histórico")
+    expect(med_entry(p,historical[1]["nome"])).to_be_visible()
+    choose_med_filter(p,"Ativos")
+    for m in historical:expect(med_entry(p,m["nome"])).to_have_count(0)
+    expect(med_entry(p,expired["nome"])).to_be_visible()
+def check_e10(p,width):
+    p.goto(q.ORIGIN+"/inteligencia/alertas");q.wait_nav(p)
+    label="Zolpidem e outros depressores do sistema nervoso central"
+    # The real ledger must be reconciled; no direct injection of a rendered result.
+    expect(p.get_by_text(re.compile(re.escape(label)+r".*Clonazepam QA-BETA")).first).to_be_visible(timeout=60000)
+    home(p)
+    section=p.locator("[data-vault-experience-brain-priority]")
+    alert=section.get_by_role("button").filter(has_text=label)
+    expect(alert).to_have_count(1,timeout=40000)
+    title=alert.locator("strong")
+    expect(title).to_contain_text("Zolpidem QA-ALFA")
+    expect(title).to_contain_text("Clonazepam QA-BETA")
+    expect(alert).to_contain_text("triagem, não diagnóstico")
+    expect(alert).to_contain_text("Análise atualizada")
+    expect(alert).to_contain_text("não prova que ocorreu uma reação")
+    p.screenshot(path=str(out/f"{width}-e10-priority.png"),animations="disabled")
+    alert.click()
+    q.path_is(p,"/inteligencia/alertas")
+    detail=p.get_by_role("dialog")
+    expect(detail).to_be_visible(timeout=40000)
+    expect(detail.locator("#brain-detail-title")).to_contain_text("Clonazepam QA-BETA")
+    expect(detail.locator("#brain-detail-title")).to_contain_text("Zolpidem QA-ALFA")
+    expect(detail).to_contain_text("não prova que ocorreu uma reação")
+    expect(detail).to_contain_text("Limitações e segurança")
+    p.screenshot(path=str(out/f"{width}-e10-dossier.png"),animations="disabled")
+    detail.get_by_role("button",name="Fechar detalhe").click()
+try:
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True)
+        for width in (320,390,430):
+            c=q.new_context(browser,width);p=c.new_page();errors=[];p.on("pageerror",lambda e:errors.append(str(e)[:300]))
+            row={"width":width,"authority":"synthetic premium","status":"FAIL"}
+            try:
+                q.login(p);h.seed_fixture(p);g.seed_device(p)
+                check_home(p,width)
+                row["destinations"]=check_fab(p,width)
+                check_m01(p,width)
+                row["M01"]="PASS"
+                check_e10(p,width)
+                row["E10"]="PASS"
+                assert not errors,errors
+                row["status"]="PASS"
+            except Exception as e:
+                row["error"]=str(e)[:3000];traceback.print_exc()
+                try:p.screenshot(path=str(out/f"{width}-failure.png"),timeout=10000)
+                except Exception:pass
+            finally:
+                row["page_errors"]=errors;results.append(row);print(json.dumps(row,ensure_ascii=False),flush=True);c.close()
+        browser.close()
+finally:
+    server.shutdown()
+    (out/"browser-results.json").write_text(json.dumps({"candidate":os.environ["CANDIDATE_SHA"],"cases":results,"productionWrites":0,"nativeQA":"NOT_RUN","keyboard":"short viewport only"},ensure_ascii=False,indent=2))
+assert len(results)==3 and all(x["status"]=="PASS" for x in results)
