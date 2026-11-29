@@ -136,7 +136,7 @@ import { medicationPersonalAccent, medicationPersonalAccentStyle } from "@/lib/m
 import type { MedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { useSharedHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { ClinicalCollectionGroup } from "@/components/saude/ClinicalCollectionGroup";
-import { medicationLifecycle360, medicationReference360 } from "@/lib/medications/medication-experience-360";
+import { medicationLifecycle360, medicationReference360, displayStrength360 } from "@/lib/medications/medication-experience-360";
 import { decideMedicationAlerts, MEDICATION_ALERT_PREF_EVENT } from "@/lib/health-intelligence/medication-alert-policy";
 import { MedicationListGroupNavigation } from "@/components/saude/MedicationWorkspaceNavigation";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
@@ -443,7 +443,7 @@ export default function MedicamentosListPage() {
     );
 
   const [secondaryActionSheetR4, setSecondaryActionSheetR4] = useState<MedicationActionsR4 | null>(null);
-  const [medicationSheet360, setMedicationSheet360] = useState<Medication360Value | null>(null);
+  const [medicationSheet360, setMedicationSheet360] = useState<(Medication360Value & {ownerId:string;personId:string}) | null>(null);
   // Keep the drawer session stable through unrelated live-query/owner refresh renders.
   const closeMedicationSheet360 = useCallback(() => setMedicationSheet360(null), []);
   const [medicationContextP7R3, setMedicationContextP7R3] = useState<MedicationContextP7R3 | null>(null);
@@ -453,7 +453,7 @@ export default function MedicamentosListPage() {
   } | null>(null);
   const regulatoryTriggerRef = useRef<HTMLButtonElement | null>(null);
   const regulatoryCloseRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { setSelectedRegulatoryScope(null); }, [treatmentOwner?.id, activePersonId]);
+  useEffect(() => { setSelectedRegulatoryScope(null); setMedicationSheet360(null); setMedicationContextP7R3(null); setSecondaryActionSheetR4(null); setQuickDoseMedId(null); }, [treatmentOwner?.id, activePersonId]);
   const closeRegulatoryModal = () => {
     setSelectedRegulatoryScope(null);
     if (typeof window !== "undefined") window.requestAnimationFrame(() => regulatoryTriggerRef.current?.focus());
@@ -487,7 +487,7 @@ export default function MedicamentosListPage() {
     useMemo(
       () => {
         if (
-          !activePersonId
+          !activePersonId || !treatmentOwner?.id
         ) {
           return [];
         }
@@ -499,13 +499,14 @@ export default function MedicamentosListPage() {
           (
             medicamento
           ) =>
-            medicamento.person_id ===
+            medicamento.user_id === treatmentOwner.id && medicamento.person_id ===
             activePersonId
         );
       },
       [
         medicamentosTodas,
         activePersonId,
+        treatmentOwner?.id,
       ]
     );
 
@@ -1494,6 +1495,8 @@ export default function MedicamentosListPage() {
         if (historyActionButtonM150P3) controls.push(historyActionButtonM150P3);
         const detailHref = `/saude/medicamentos/detalhes?id=${encodeURIComponent(med.id)}&return_to=${encodeURIComponent("/saude/medicamentos")}`;
         setMedicationSheet360({
+          ownerId: med.user_id,
+          personId: med.person_id || "",
           id: med.id,
           name: med.nome,
           dosage: med.dosagem || "",
@@ -1626,7 +1629,7 @@ export default function MedicamentosListPage() {
                       {medicationListDisplayNameM150P3(med.nome, catalogIdentity?.authorityState === "confirmed" ? catalogIdentity.canonicalName : null)}
                     </span>
                     <span data-vault-h01-title-tail>
-                    {med.dosagem && <span data-vault-h01-strength title={med.dosagem} className="min-w-0 max-w-full break-words text-[11px] font-medium leading-snug text-ink-secondary">{med.dosagem}</span>}
+                    {med.dosagem && <span data-vault-h01-strength title={med.dosagem} className="min-w-0 max-w-full break-words text-[11px] font-medium leading-snug text-ink-secondary">{displayStrength360(med.dosagem)}</span>}
                     <ChevronRight size={14} className="shrink-0 text-ink-faint" data-vault-h01-identity-chevron aria-hidden="true"/>
                     </span>
                     </span>
@@ -2047,7 +2050,7 @@ export default function MedicamentosListPage() {
         </section>
 
                 <MedicationContextSheetP7R3 value={medicationContextP7R3} onClose={()=>setMedicationContextP7R3(null)}/>
-                <MedicationSheet360R3 value={medicationSheet360} onClose={closeMedicationSheet360} onNavigate={href=>router.push(href)}/>
+                <MedicationSheet360R3 value={medicationSheet360 && medicationSheet360.ownerId===treatmentOwner?.id && medicationSheet360.personId===activePersonId && medicamentosDaPessoa.some(m=>m.id===medicationSheet360.id) ? medicationSheet360 : null} onClose={closeMedicationSheet360} onNavigate={href=>router.push(href)}/>
 
         <MedicationActionsSheetR4 value={secondaryActionSheetR4} onClose={()=>setSecondaryActionSheetR4(null)}/>
 
@@ -2056,7 +2059,7 @@ export default function MedicamentosListPage() {
         <QuickDoseModal
           isOpen={
             Boolean(
-              quickDoseMedId
+              quickDoseMedId && medicamentosDaPessoa.some(m=>m.id===quickDoseMedId && (!medicationLifecycle360(m,hojeString).ordinaryDoseBlocked || (m.status==="descontinuado"&&(m.tipo_uso==="sos"||m.tipo_uso==="esporadico"))))
             )
           }
           onClose={

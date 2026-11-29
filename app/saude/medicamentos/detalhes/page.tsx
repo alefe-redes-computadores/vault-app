@@ -2943,7 +2943,7 @@ function MedicamentoDetalhesContent() {
           </section>
 
           {/* VAULT_V320_QUICK_DOSE_TOP: same clinical owner/handler, moved above analytic sections */}
-          {lifecycle360.historical && med.status!=="descontinuado" && <div className="rounded-xl border border-surface-border/60 bg-surface p-3 [overflow-wrap:anywhere]"><p className="text-xs font-semibold text-ink-primary">{lifecycle360.label}</p><p className="mt-1 text-[11px] text-ink-muted">{lifecycle360.detail} Revise o período antes de retomar.</p></div>}
+          {(lifecycle360.historical || lifecycle360.state==="period_future") && med.status!=="descontinuado" && <div className="rounded-xl border border-surface-border/60 bg-surface p-3 [overflow-wrap:anywhere]"><p className="text-xs font-semibold text-ink-primary">{lifecycle360.label}</p><p className="mt-1 text-[11px] text-ink-muted">{lifecycle360.detail} {lifecycle360.historical?"Revise o período antes de retomar.":"O registro da rotina permanece acessível."}</p></div>}
           {((med.status !== "descontinuado" && !lifecycle360.ordinaryDoseBlocked) || (isSOS && med.status==="descontinuado")) && (
             <div className="rounded-[14px] border border-emerald-400/15 bg-emerald-400/[0.025] p-1.5">
                 {med.status === "descontinuado" && isSOS && <p className="px-2 pb-2 text-xs leading-relaxed text-amber-200">Tratamento anterior suspenso. Este botão registra somente um uso que já aconteceu; não orienta uma nova tomada.</p>}
@@ -3636,7 +3636,7 @@ function MedicamentoDetalhesContent() {
           <details className="group rounded-[16px] border border-surface-border/55 bg-surface/45 px-3">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="flex items-center gap-2"><LayoutGrid size={16} className="text-sky-300"/>Explorar todas as áreas do medicamento</span><ChevronDown size={15} className="text-ink-muted transition-transform group-open:rotate-180"/></summary>
             <div className="border-t border-surface-border/40 pb-2 pt-2">
-              <MedicationDetailNavigation hasRoutine={hasRoutineSection} hasStock={Boolean(temEstoque && (med.status !== "descontinuado" || isSOS))} hasFinancial={hasFinancialSection} historyCount={renovacoes.length}/>
+              <MedicationDetailNavigation hasRoutine={hasRoutineSection} hasStock={Boolean(med.status !== "descontinuado" || isSOS)} hasFinancial={hasFinancialSection} historyCount={renovacoes.length} hasKnowledge/>
             </div>
           </details>
         </div>
