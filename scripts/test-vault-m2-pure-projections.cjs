@@ -41,9 +41,11 @@ ok(today.dataSelecionadaLabel === 'Hoje' && today.dataSelecionadaDescricao === '
 ok(dates.describeTodayDate('2026-11-01','2026-10-31').dataSelecionadaLabel === 'Ontem', 'retrospectiva continua Ontem');
 ok(dates.describeTodayDate('2026-11-01','2026-11-02').dataSelecionadaLabel === 'Amanhã', 'planejamento futuro continua Amanhã');
 ok(dates.describeTodayDate('2026-11-01','sem-data').dataSelecionada === '2026-11-01', 'entrada invalida nao escapa da data base');
+const careflowDomain=load('lib/careflow-m2/domain.ts');
+const reminderWindow=load('lib/careflow-m2/reminder-window.ts', {'./domain':careflowDomain});
 const reminder = load(purePaths[3], {'@/lib/health-reminders/domain': {
   reminderRunsOnWeekday: (freq, days, day) => freq === 'daily' || days.includes(day),
-}}).projectRemindersForDay;
+}, '@/lib/careflow-m2/reminder-window':reminderWindow}).projectRemindersForDay;
 const reminderRows = [
   {id:'late', status:'active', frequency:'daily', weekdays:[], time:'21:00'},
   {id:'pause', status:'paused', frequency:'daily', weekdays:[], time:'01:00'},
@@ -53,6 +55,10 @@ const reminderRows = [
 const reminderIds=reminder(reminderRows,'2026-11-01').map(x=>x.id);
 ok(JSON.stringify(reminderIds)===JSON.stringify(['early','late']), 'lembretes ativos, dia correto, ordenacao por horario');
 ok(reminderRows[0].id==='late', 'origem dos lembretes nao e mutada');
+// Exercise the actual CareFlow dependency, not a permissive mock.
+const windowRow=Object.freeze({id:'window',status:'active',frequency:'daily',weekdays:[],time:'10:00',careflow_m2:Object.freeze({start:'2026-11-01',end:'2026-11-03'})});
+for(const [day,expected] of [['2026-10-31',0],['2026-11-01',1],['2026-11-02',1],['2026-11-03',1],['2026-11-04',0],['2026-02-30',0]])ok(reminder([windowRow],day).length===expected,'janela CareFlow real '+day);
+ok(reminder([{...windowRow,careflow_m2:{start:'2026-11-05',end:'2026-11-01'}}],'2026-11-03').length===0,'janela invertida nao projeta lembrete');
 const homeView=load(purePaths[0], {
   '@/lib/health-utils': { getDocumentAlerts: docs => docs },
   '@/lib/withdrawal-agenda': { isOverdueWithdrawal: (row, day)=>row.status==='agendada' && row.data<day },
