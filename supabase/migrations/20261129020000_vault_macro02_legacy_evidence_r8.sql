@@ -2,8 +2,8 @@
 -- no activation, no change to R3/R4/R5/R6 authorities or registered migrations.
 BEGIN;
 CREATE TABLE vault_macro02_private.legacy_evidence_r8 (
- user_id uuid NOT NULL,
- person_id uuid NOT NULL,
+ user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ person_id uuid NOT NULL REFERENCES public.persons(id) ON DELETE CASCADE,
  medication_id uuid NOT NULL,
  kind text NOT NULL CHECK (kind IN ('document','dose')),
  record_id uuid NOT NULL,
@@ -44,7 +44,9 @@ BEGIN
   ref:=(p_item->>'reference_id')::uuid;
   IF ref IS NULL THEN RAISE EXCEPTION 'M02_R8_DOCUMENT_REFERENCE'; END IF;
   SELECT * INTO r FROM public.renovacoes WHERE id=rid AND user_id=uid AND person_id=pid AND medicamento_id=mid FOR UPDATE;
-  IF NOT FOUND OR to_jsonb(r) IS DISTINCT FROM expected OR r.document_id IS NOT NULL OR r.updated_at IS NULL OR r.data IS NULL
+  IF NOT FOUND OR NOT (expected ?& ARRAY(SELECT jsonb_object_keys(to_jsonb(r))) AND to_jsonb(r) ?& ARRAY(SELECT jsonb_object_keys(expected))) THEN RAISE EXCEPTION 'M02_R8_DOCUMENT_UNRESOLVED'; END IF;
+  expected:=to_jsonb(jsonb_populate_record(NULL::public.renovacoes,expected));
+  IF to_jsonb(r) IS DISTINCT FROM expected OR r.document_id IS NOT NULL OR r.updated_at IS NULL OR r.data IS NULL
     OR EXISTS(SELECT 1 FROM public.documents x WHERE x.id=ref)
     OR EXISTS(SELECT 1 FROM public.medicamentos x WHERE x.document_id=ref)
     OR EXISTS(SELECT 1 FROM public.renovacoes x WHERE x.document_id=ref)
@@ -67,7 +69,9 @@ BEGIN
  ELSE
   IF p_item ? 'reference_id' AND p_item->'reference_id'<>'null'::jsonb THEN RAISE EXCEPTION 'M02_R8_SCOPE'; END IF;
   SELECT * INTO d FROM public.dose_logs WHERE id=rid AND user_id=uid AND person_id=pid AND medicamento_id=mid FOR UPDATE;
-  IF NOT FOUND OR to_jsonb(d) IS DISTINCT FROM expected OR d.synced IS NOT NULL OR d.estoque_movimento IS NOT NULL
+  IF NOT FOUND OR NOT (expected ?& ARRAY(SELECT jsonb_object_keys(to_jsonb(d))) AND to_jsonb(d) ?& ARRAY(SELECT jsonb_object_keys(expected))) THEN RAISE EXCEPTION 'M02_R8_DOSE_UNRESOLVED'; END IF;
+  expected:=to_jsonb(jsonb_populate_record(NULL::public.dose_logs,expected));
+  IF to_jsonb(d) IS DISTINCT FROM expected OR d.synced IS NOT NULL OR d.estoque_movimento IS NOT NULL
     OR d.updated_at IS NULL OR d.created_at IS NULL OR d.data IS NULL OR d.horario IS NULL
     OR ((d.tomado_em IS NULL)=(d.ignorado_em IS NULL))
     OR NOT EXISTS(SELECT 1 FROM public.medicamentos x WHERE x.id=mid AND x.user_id=uid AND x.person_id=pid AND x.estoque_ciclo_id IS NULL AND x.macro02_stock_managed=false)
@@ -116,7 +120,6 @@ BEGIN
    IF (item-ARRAY['kind','expected','snapshot'])<>'{}'::jsonb OR jsonb_typeof(expected) IS DISTINCT FROM 'object'
     OR expected->>'user_id' IS DISTINCT FROM uid::text OR expected->'catalog_snapshot' IS DISTINCT FROM 'null'::jsonb
     OR jsonb_typeof(snapshot) IS DISTINCT FROM 'object'
-    OR (snapshot-ARRAY['schema','lookup_key','catalog_signature','resolved_at','quality','match_kind','reference'])<>'{}'::jsonb
     OR snapshot->'schema' IS DISTINCT FROM '1'::jsonb OR coalesce(length(snapshot->>'lookup_key'),0)=0
     OR coalesce(jsonb_typeof(snapshot->'catalog_signature'),'') NOT IN ('null','string')
     OR coalesce(jsonb_typeof(snapshot->'resolved_at'),'')<>'string'
@@ -124,12 +127,13 @@ BEGIN
     OR coalesce(snapshot->>'match_kind','') NOT IN ('exact','pharmaceutical_equivalence')
     OR jsonb_typeof(snapshot->'reference') IS DISTINCT FROM 'object'
    THEN RAISE EXCEPTION 'M02_R8_CATALOG_SHAPE'; END IF;
-   PERFORM (snapshot->>'resolved_at')::timestamptz;
+   IF NOT isfinite((snapshot->>'resolved_at')::timestamptz) THEN RAISE EXCEPTION 'M02_R8_CATALOG_SHAPE'; END IF;
    mid:=(expected->>'id')::uuid;pid:=(expected->>'person_id')::uuid;
    IF mid IS NULL OR pid IS NULL OR NOT EXISTS(SELECT 1 FROM public.persons x WHERE x.id=pid AND x.user_id=uid)
    THEN RAISE EXCEPTION 'M02_R8_SCOPE'; END IF;
    SELECT * INTO m FROM public.medicamentos WHERE id=mid AND user_id=uid AND person_id=pid FOR UPDATE;
-   IF NOT FOUND OR m.updated_at IS NULL THEN RAISE EXCEPTION 'M02_R8_CATALOG_CONFLICT'; END IF;
+   IF NOT FOUND OR m.updated_at IS NULL OR NOT (expected ?& ARRAY(SELECT jsonb_object_keys(to_jsonb(m))) AND to_jsonb(m) ?& ARRAY(SELECT jsonb_object_keys(expected))) THEN RAISE EXCEPTION 'M02_R8_CATALOG_CONFLICT'; END IF;
+   expected:=to_jsonb(jsonb_populate_record(NULL::public.medicamentos,expected));
    target:=expected||jsonb_build_object('catalog_snapshot',snapshot);
    IF to_jsonb(m)=target THEN CONTINUE; END IF;
    IF to_jsonb(m) IS DISTINCT FROM expected OR m.catalog_snapshot IS NOT NULL THEN RAISE EXCEPTION 'M02_R8_CATALOG_CONFLICT'; END IF;
