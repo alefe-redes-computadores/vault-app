@@ -551,7 +551,7 @@ export default function HomePage() {
     consultations: consultasHoje,
     exams: examesHoje,
     surgeries: cirurgiasHoje,
-    withdrawals: retiradasHoje,
+    withdrawals: retiradasHoje.filter(item => item.data === hoje),
   });
 
   // ==========================================================
@@ -808,13 +808,24 @@ export default function HomePage() {
           };
         }
 
+        if (retiradasAtrasadas.length > 0) {
+          const count = retiradasAtrasadas.length;
+          return {
+            eyebrow: "Pendências anteriores",
+            title: count === 1 ? "Uma retirada vencida" : `${count} retiradas vencidas`,
+            description: "Retiradas de datas anteriores permanecem abertas até conclusão, reagendamento ou encerramento.",
+            color: "#FB7185",
+            href: "/hoje",
+          };
+        }
+
         if (
           totalCompromissosHoje >
           0
         ) {
           return {
             eyebrow:
-              retiradasAtrasadas.length > 0 ? "Pendências da agenda" : "Agenda de hoje",
+              "Agenda de hoje",
 
             title:
               totalCompromissosHoje ===
@@ -823,9 +834,7 @@ export default function HomePage() {
                 : `Você tem ${totalCompromissosHoje} compromissos`,
 
             description:
-              retiradasAtrasadas.length > 0
-                ? `${retiradasAtrasadas.length} retirada${retiradasAtrasadas.length === 1 ? "" : "s"} vencida${retiradasAtrasadas.length === 1 ? "" : "s"} continua${retiradasAtrasadas.length === 1 ? "" : "m"} aberta${retiradasAtrasadas.length === 1 ? "" : "s"} até você concluir, reagendar ou encerrar.`
-                : "Sua agenda de saúde está organizada logo abaixo.",
+              "Compromissos programados para a data de hoje.",
 
             color:
               "#38BDF8",
@@ -1265,14 +1274,15 @@ export default function HomePage() {
           >
             <HomeActionNowCardP7R3 title={resumoContextual.title} description={resumoContextual.description}
               eyebrow={resumoContextual.eyebrow} kind={homeContextKind360}
-              urgent={dosesPendentesAtrasadas.length > 0 || primaryCareCommand?.lane === "now" || primaryMedicationCareOpportunity?.level === "urgent"}
+              urgent={dosesPendentesAtrasadas.length > 0 || retiradasAtrasadas.length > 0 || primaryCareCommand?.lane === "now" || primaryMedicationCareOpportunity?.level === "urgent"}
               onAction={()=>{trigger("vibrate");if(resumoContextual.href==="/?open=pending-doses")setModalPendenciasAberto(true);else router.push(safeReturnTarget(resumoContextual.href, "/hoje"));}}/>
             {/* R4: rotina sem parágrafo, sem botão avulso, com indicadores abertos. */}
             <HomeDailyHero eyebrow="Rotina de hoje" title={routineContextP7R3.title}
               description={routineContextP7R3.description} color={resumoContextual.color}
               completed={dosesTomadasDaRotinaHoje} scheduled={totalDosesPlanejadasHoje}
               progress={progressoDosesHoje}
-              onOpen={() => { trigger("vibrate"); router.push("/hoje?focus=doses"); }}
+              ctaLabel={doseProjectionReady && dosesPendentesAtrasadas.length > 0 ? "Revisar doses pendentes" : "Abrir rotina de doses"}
+              onOpen={() => { trigger("vibrate"); if(doseProjectionReady && dosesPendentesAtrasadas.length > 0) setModalPendenciasAberto(true); else router.push("/hoje?focus=doses"); }}
               onOpenToday={() => { trigger("vibrate"); router.push("/hoje?focus=doses"); }}
               indicators={<HomeQuickMetrics
                 appointments={totalCompromissosHoje} className="min-[380px]:grid-cols-4 min-w-0"
@@ -1331,12 +1341,12 @@ export default function HomePage() {
                     />
 
                     <h2 className="font-display text-sm font-semibold text-ink-primary">
-                      {"Agenda de hoje"}
+                      {retiradasAtrasadas.length > 0 ? "Agenda e pendências anteriores" : "Agenda de hoje"}
                     </h2>
                   </div>
 
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    "Sua agenda de saúde do dia"
+                    {totalCompromissosHoje} {totalCompromissosHoje === 1 ? "compromisso de hoje" : "compromissos de hoje"}{retiradasAtrasadas.length > 0 ? ` · ${retiradasAtrasadas.length} de datas anteriores` : ""}
                   </p>
                 </div>
 

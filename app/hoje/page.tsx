@@ -940,6 +940,8 @@ function PremiumHojePage() {
     resolveSlot:item=>resolveDoseSlot(premiumSlots,item.medicamentoId||"",dataSelecionada,item.horario),
     plannedQuantityLabel:item=>typeof item.unidadePorDose==="number"&&Number.isFinite(item.unidadePorDose)&&item.unidadePorDose>0?`${item.unidadePorDose.toLocaleString("pt-BR")} ${item.unidadeDose||"· unidade prevista não informada"}`:undefined,
   });
+  const premiumPendingCount = premiumView.groups.overdue.length + premiumView.groups.due_now.length;
+  const premiumUpcomingCount = premiumView.groups.upcoming.length;
   const premiumHistory=useMemo(()=>projectDoseHistory({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,end:dataSelecionada,range:premiumSelection.range,asOf:new Date().toISOString(),load:historyReady&&!medicationsLoading?"ready":"loading",logs:historicoDosesCompleto,medications:premiumHistoryMedications,plannedOrigin:log=>{const origin=classifyPlannedDose(log);return origin==='temporary_course'||origin==='ad_hoc'?origin:'unknown';}}),[user?.id,activePersonId,hoje,dataSelecionada,premiumSelection.range,historyReady,medicationsLoading,historicoDosesCompleto,premiumHistoryMedications,horaAtual]);
   const premiumBrain=useMemo(()=>summarizeRecordedDoseTiming({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historyReady?historicoDosesCompleto:[],medicationIds:premiumHistoryMedications.map(m=>m.id)}),[user?.id,activePersonId,hoje,horaAtual,historyReady,historicoDosesCompleto,premiumHistoryMedications]);
   const premiumStockCoverage=useMemo(()=>historyReady&&!medicationsLoading?summarizeRecordedStockCoverage({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historicoDosesCompleto,medications:medicamentos}):[],[user?.id,activePersonId,hoje,horaAtual,historyReady,medicationsLoading,historicoDosesCompleto,medicamentos]);
@@ -1397,14 +1399,15 @@ function PremiumHojePage() {
             isHoje={isHoje}
             isPassado={isPassado}
             isFuturo={isFuturo}
-            pending={totalPendentes}
-            upcoming={totalProximas}
+            pending={isHoje ? premiumPendingCount + premiumUpcomingCount : totalPendentes}
+            upcoming={isHoje ? premiumUpcomingCount : totalProximas}
             unconfirmed={totalEsperadasSemConfirmacao}
-            completed={totalTomadas}
-            ignored={totalIgnoradas}
-            recorded={totalRegistros}
+            completed={isHoje ? premiumView.routineSummary.taken : totalTomadas}
+            ignored={isHoje ? premiumView.routineSummary.ignored : totalIgnoradas}
+            recorded={isHoje ? premiumView.routineSummary.total : totalRegistros}
             projected={totalItensPlanejados}
-            percentage={percentualConclusao}
+            percentage={isHoje ? premiumView.routineSummary.adherencePercent ?? 0 : percentualConclusao}
+            canonicalToday={isHoje ? {ready:premiumView.ready,conflict:premiumView.dataConflict,adherencePercent:premiumView.routineSummary.adherencePercent,resolutionPercent:premiumView.routineSummary.resolutionPercent} : undefined}
           />
           <TodayNavigationContextM120
             status={filtroStatus}
@@ -1443,7 +1446,7 @@ function PremiumHojePage() {
         <div className="mx-auto max-w-3xl px-4">
           <TodayJourneyRailP5
             isToday={isHoje}
-            pendingCount={isHoje ? totalPendentes - totalProximas : 0}
+            pendingCount={isHoje && premiumView.ready ? premiumPendingCount : 0}
             dailySections={isHoje && !retroReviewMode}
             onInteraction={() => trigger("vibrate")}
           />
@@ -1453,7 +1456,7 @@ function PremiumHojePage() {
             CONTEÚDO
         ========================================================= */}
         <section aria-label="Áreas de Hoje" data-today-areas className="mx-auto max-w-3xl space-y-1.5 px-4 pt-2">
-          <TodayArea id="hoje-doses" area="doses" defaultOpen={focusDoseQueue || retroReviewMode} preview={isFuturo ? "Planejamento do dia selecionado" : isHoje && totalPendentes > totalProximas ? `${totalPendentes - totalProximas} ${totalPendentes - totalProximas === 1 ? "dose pendente" : "doses pendentes"}` : "Rotina e histórico do dia"}>
+          <TodayArea id="hoje-doses" area="doses" defaultOpen={focusDoseQueue || retroReviewMode} preview={isFuturo ? "Planejamento do dia selecionado" : isHoje && premiumView.ready && premiumPendingCount > 0 ? `${premiumPendingCount} ${premiumPendingCount === 1 ? "dose pendente" : "doses pendentes"}` : "Rotina e histórico do dia"}>
           {/* M40 — O conteúdo clínico vem antes dos atalhos e painéis complementares. */}
           <span
             id="hoje-agora"

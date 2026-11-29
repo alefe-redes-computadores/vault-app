@@ -29,9 +29,10 @@ export const HomeDailyHero = memo(function HomeDailyHero({
       </span>
       <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-raised ring-1 ring-inset ring-surface-border/30"
         role="progressbar" aria-label="Progresso da rotina programada" aria-valuemin={0} aria-valuemax={100}
-        aria-valuenow={safeProgress} aria-valuetext={scheduled > 0 ? `${safeCompleted} doses resolvidas de ${scheduled} previstas` : "Sem horários programados"}>
+        aria-valuenow={safeProgress} aria-valuetext={scheduled > 0 ? `${safeCompleted} doses confirmadas de ${scheduled} previstas` : "Sem horários programados"}>
         <span className="block h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-[width] motion-reduce:transition-none" style={{width:`${safeProgress}%`}}/>
       </span>
+      {ctaLabel && <span className="mt-1 block text-[10px] font-semibold text-ice">{ctaLabel}</span>}
       <span className="sr-only" role="note">{title}. {description}. {homeRoutineSummaryNote(scheduled, safeCompleted)}
         Home: horários de contínuos. Hoje e Medicamentos podem ter denominadores diferentes. SOS fora da meta.
       </span>

@@ -16,11 +16,12 @@ type Props = {
   recorded: number;
   projected: number;
   percentage: number;
+  canonicalToday?: { ready: boolean; conflict: boolean; adherencePercent: number | null; resolutionPercent: number | null };
 };
 
 /** P14 R3 — Resumo visual puro. Nenhuma mutação de doses, estoque ou sync. */
 export const TodayRoutinePulse = memo(function TodayRoutinePulse({
-  isHoje, isPassado, isFuturo, pending, upcoming = 0, unconfirmed, completed, ignored, recorded, projected, percentage,
+  isHoje, isPassado, isFuturo, pending, upcoming = 0, unconfirmed, completed, ignored, recorded, projected, percentage, canonicalToday,
 }: Props) {
   // Previsão e registro não são a mesma autoridade clínica.
   const due = Math.max(0, pending - upcoming);
@@ -29,6 +30,8 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
     : `${unconfirmed} ${isPassado ? "sem confirmação" : "previstas"}`;
   const safePercentage = Number.isFinite(percentage) ? Math.max(0, Math.min(100, percentage)) : 0;
   const temporalGuidance = todayTemporalGuidance({ isFuturo, isPassado, recorded, unconfirmed });
+  if (canonicalToday && !canonicalToday.ready) return <p role="status" className="mt-2 rounded-xl border border-surface-border/60 p-3 text-xs text-ink-muted">Carregando rotina de doses…</p>;
+  if (canonicalToday?.conflict) return <p role="status" className="mt-2 rounded-xl border border-amber-300/30 p-3 text-xs text-amber-300">Há registros de doses para conferir. Consulte a Central Premium.</p>;
   return (
     <div className="mt-2 rounded-[20px] border border-surface-border/65 bg-gradient-to-br from-ice/[0.08] via-surface-raised/65 to-surface/50 px-3.5 py-2.5 shadow-sm" data-temporal-authority={isFuturo ? "projected" : isPassado ? "historical" : "today"} aria-live="polite" aria-atomic="true" aria-label={isFuturo ? "Resumo de doses previstas" : "Resumo da rotina registrada"}>
       <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -36,8 +39,8 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
           {isHoje ? "Sua rotina de hoje" : isFuturo ? "Planejamento do dia" : "Rotina registrada"}
         </strong>
         <div className="shrink-0 text-right">
-          <strong className={`font-mono text-lg font-bold tabular-nums ${isFuturo ? "text-violet-300" : "text-emerald-300"}`}>{isFuturo ? projected : isPassado && recorded===0 ? "—" : `${safePercentage}%`}</strong>
-          <span className="ml-1 text-xs text-ink-muted" title="O Hoje resume a linha do tempo da data selecionada, com um recorte diferente da Home, que considera apenas medicamentos contínuos.">{isFuturo ? "previstas" : isPassado && recorded===0 ? "sem registros" : "rotina do dia"}</span>
+          <strong className={`font-mono text-lg font-bold tabular-nums ${isFuturo ? "text-violet-300" : "text-emerald-300"}`}>{isFuturo ? projected : (isPassado && recorded===0) || (canonicalToday && canonicalToday.adherencePercent===null) ? "—" : `${safePercentage}%`}</strong>
+          <span className="ml-1 text-xs text-ink-muted" title="O Hoje resume a linha do tempo da data selecionada, com um recorte diferente da Home, que considera apenas medicamentos contínuos.">{isFuturo ? "previstas" : isPassado && recorded===0 ? "sem registros" : canonicalToday ? "tomadas registradas" : "rotina do dia"}</span>
         </div>
       </div>
       {!isFuturo && recorded > 0 && (
@@ -53,6 +56,7 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
         {isHoje && <span className="inline-flex items-center gap-1 text-sky-300"><CalendarDays size={12} aria-hidden="true" />{upcoming} próxima{upcoming === 1 ? "" : "s"}</span>}
         {!isFuturo && ignored > 0 && <span className="inline-flex items-center gap-1 text-ink-secondary"><XCircle size={12} aria-hidden="true" />{ignored} ignorada{ignored === 1 ? "" : "s"}</span>}
       </div>
+      {canonicalToday?.resolutionPercent != null && <p className="mt-1 text-[11px] text-ink-muted">Resolução operacional: {canonicalToday.resolutionPercent}% · inclui doses ignoradas.</p>}
       <span className="sr-only">{isFuturo ? "Planejamento futuro não significa dose tomada." : isPassado ? "Sem confirmação histórica não significa dose ignorada." : "Doses ignoradas e pendentes não contam como tomadas."}</span>
       {isHoje && <details className="relative mt-1 w-fit text-[11px] text-ink-muted">
         <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" aria-label="Entender por que os totais de Hoje e da Home podem diferir"><Info size={14} aria-hidden="true"/>Entender o progresso</summary>

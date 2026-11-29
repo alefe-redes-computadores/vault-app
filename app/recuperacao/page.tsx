@@ -159,7 +159,7 @@ export default function RecoveryCenterPage() {
 
   return (
     <PageTransition>
-      <main className="min-h-screen bg-void px-4 pb-32 pt-6 text-ink-primary">
+      <main className="min-h-screen bg-void px-4 pb-32 pt-6 text-ink-primary vault-adaptive-tail">
         {user?.id && <Macro02PreparationR6 key={`prepare:${user.id}`} uid={user.id} synchronize={runRecoverySync} syncBusy={syncBusy} />}
         {user?.id && <Macro02ActiveDeviceVerificationR5 key={user.id} uid={user.id} />}
         <header className="mx-auto flex max-w-2xl items-start gap-3">
