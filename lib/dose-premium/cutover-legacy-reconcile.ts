@@ -1,4 +1,3 @@
-import {validLegacyCatalogEnvelope} from '@/lib/medication-catalog/legacy-recovery';
 import {validInstant} from './center-view';
 import {sameClinicalInstant} from './compatibility';
 import {cutoverCanonical,type CutoverLocal,type CutoverRows} from './cutover-recovery';
@@ -38,7 +37,7 @@ export function parseLegacyHistoryProofs(raw:unknown,uid:string,requested:readon
 /** Plans an atomic narrow batch. A proposed archive is used ONLY in this
  * hypothetical postimage; it is not a readiness proof. The real preflight
  * must read back the saved archive and full remote postimage before READY. */
-export function planLegacyEvidenceReconciliation(rawLocal:CutoverLocal,remoteRaw:unknown,saved:readonly LegacyHistoryProof[]){
+export function planLegacyEvidenceReconciliation(rawLocal:CutoverLocal,remoteRaw:unknown,saved:readonly LegacyHistoryProof[],validLegacyCatalogEnvelope:(m:Row,s:unknown)=>s is Row){
  const uid=rawLocal.account_id,remote=validateMacro02ScopedRows(remoteRaw,uid);
  const local=normalizeMacro02LocalForComparison(rawLocal);
  const items:LegacyReconcileItem[]=[],proposed:LegacyHistoryProof[]=[...saved],known=new Set(saved.map(proofKey));
