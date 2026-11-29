@@ -1,0 +1,80 @@
+name: GOLD R1 Android export control — exact tree only
+on:
+  pull_request:
+    branches: [vault/integration-gold-r1-20261129]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.event.pull_request.head.ref == 'vault-lab/integration-gold-r1-android-control-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '1'
+      VAULT_WEB_STATIC_BUILD: '0'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+      NODE_OPTIONS: '--max-old-space-size=6144'
+      CANDIDATE: '6be7a664880a3d97de4d0d49b79086318bb29e2f'
+      CANDIDATE_TREE: 'c93181620c31c04659ec8f31889f1471b462967c'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin same product tree, preserve original failure
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          git diff --check af673351fe57b0a7413182da3ad0e794a14f5949 HEAD
+          mkdir -p "$RUNNER_TEMP/gold-android"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/gold-android/candidate.txt"
+          git diff --exit-code af673351fe57b0a7413182da3ad0e794a14f5949 HEAD -- app/layout.tsx package.json package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Export, static verifier and Capacitor sync — no mocked fonts
+        shell: bash
+        run: |
+          set -uo pipefail
+          E="$RUNNER_TEMP/gold-android"; status=0
+          gate() {
+            local name="$1"; shift
+            "$@" 2>&1 | tee "$E/$name.log"
+            local rc=$?
+            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
+            if [ "$rc" != 0 ]; then status=1; fi
+            return "$rc"
+          }
+          if gate android-export npm run build:export; then
+            gate android-static node scripts/verify-static-release-stability.cjs android || :
+            gate capacitor-sync bash -c 'set -e; if test -d android; then npx --no-install cap sync android; else npx --no-install cap add android; fi; npx --no-install cap sync android; node scripts/validate-android-bridge-v29.mjs; node scripts/patch-android-edge-to-edge-v28.mjs; node scripts/patch-android-health-connect-v113.mjs; node scripts/patch-android-exact-alarms-m99.mjs; node scripts/apply-android-native-updater-m111.mjs; node scripts/check-android-native-updater-m111.mjs' || :
+            (cd out && find . -type f -print0 | sort -z | xargs -0 -r sha256sum > "$E/android-export-SHA256SUMS")
+          else
+            printf 'android-static\tNOT_RUN\ncapacitor-sync\tNOT_RUN\n' >> "$E/status.tsv"
+          fi
+          cat "$E/status.tsv"
+          exit "$status"
+      - name: Hash evidence
+        if: always()
+        run: |
+          E="$RUNNER_TEMP/gold-android"
+          mkdir -p "$E"
+          cd "$E"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GOLD-R1-android-control
+          path: ${{ runner.temp }}/gold-android/
+          retention-days: 30
+          if-no-files-found: error
