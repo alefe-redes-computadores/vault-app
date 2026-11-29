@@ -1,4 +1,4 @@
-name: Macro02 R8 real evidence gates LAB ONLY v2
+name: Macro02 R8 real evidence gates LAB ONLY v3 - pure boundary
 on:
   pull_request:
     types: [synchronize]
@@ -72,10 +72,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/r8-results"
           result=0
-          run(){ local n="$1"; shift; set +e; "$@" >"$RUNNER_TEMP/r8-results/$n.log" 2>&1; local rc=$?; set -e; echo "$n=$rc" | tee -a "$RUNNER_TEMP/r8-results/status"; tail -60 "$RUNNER_TEMP/r8-results/$n.log"; if ((rc!=0));then result=1;fi; }
+          run(){ local n="$1"; shift; set +e; "$@" >"$RUNNER_TEMP/r8-results/$n.log" 2>&1; local rc=$?; set -e; echo "$n=$rc" | tee -a "$RUNNER_TEMP/r8-results/status"; tail -100 "$RUNNER_TEMP/r8-results/$n.log"; if ((rc!=0));then result=1;fi; }
           run diff git diff --check c515dfc18a40a28770181b658d0579bfe308bc92 HEAD
           run r8 node scripts/test-vault-macro02-real-evidence.cjs
           run typescript node node_modules/typescript/bin/tsc --noEmit
+          for f in atomic-transport canonical-writer dormant-authority dose-premium-p2 dose-premium-p3 host-integration host-review-p4 ingress stock-chain-recovery stock-cycle; do run "direct-$f" node "scripts/test-vault-macro02-$f.cjs"; done
           run v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
           run v70super node scripts/test-v70-super-integrity-ux-contract.mjs
           run v70final node scripts/test-v70-final-completeness-contract.mjs
