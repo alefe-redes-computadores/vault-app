@@ -60,6 +60,12 @@ const toggle=fs.readFileSync('components/home/HomeEssentialToggleM118.tsx','utf8
 assert.ok(/const complete = \(\) => \{[\s\S]*?window\.dispatchEvent\(new Event\(EVENT\)\);[\s\S]*?\};/.test(toggle),'external complete request broadcasts to all consumers');
 const nav=fs.readFileSync('components/BottomNav.tsx','utf8'),home=fs.readFileSync('app/page.tsx','utf8'),quick=fs.readFileSync('components/saude/QuickDoseModal.tsx','utf8');
 assert.ok(nav.includes('groupExperienceCompose(composeOptions)')&&nav.includes('visibleComposeOptions.map(')&&nav.includes('handleComposeOptionPress(')&&nav.includes('aria-expanded={composeGroup===group.id}'));
+const {withReturnTarget,safeReturnTarget}=require('../lib/navigation/return-context.ts');
+const deepLink=withReturnTarget('/inteligencia/alertas?insight=exact%3Aid','/');
+assert.equal(new URL(deepLink,'https://vault.local').searchParams.get('insight'),'exact:id');
+assert.equal(safeReturnTarget(new URL(deepLink,'https://vault.local').searchParams.get('return_to'),'/inteligencia'),'/');
+assert.ok(home.includes('router.push(withReturnTarget(`/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`, "/"))'));
+assert.ok(home.includes('router.push(withReturnTarget(`/inteligencia/alertas?insight=${encodeURIComponent(brainV5Pulse.top!.insight_id)}`, "/"))'));
 assert.ok(home.indexOf('data-vault-experience-brain-priority')<home.indexOf('<HomeCommandCenter')&&home.includes('remainingBrainHighlights.map(')&&home.includes('promotedBrainIds.has(item.id)'));
 assert.ok(quick.indexOf('aria-label="Quantidade e unidade da dose"')<quick.indexOf('aria-label="Unidade e movimentação"')&&quick.indexOf('aria-label="Unidade e movimentação"')<quick.indexOf('aria-label="Horário da dose"'));
 assert.ok(quick.includes('unitDraftSnapshot(unitDraft)')&&quick.includes('handleSalvar()')&&quick.includes('handleDecreaseQuantity')&&quick.includes('handleIncreaseQuantity'));
