@@ -137,7 +137,7 @@ import type { MedicationRegulatoryVisual } from "@/lib/medication-regulatory-vis
 import { useSharedHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { ClinicalCollectionGroup } from "@/components/saude/ClinicalCollectionGroup";
 import { medicationLifecycle360, medicationReference360 } from "@/lib/medications/medication-experience-360";
-import { decideMedicationAlerts } from "@/lib/health-intelligence/medication-alert-policy";
+import { decideMedicationAlerts, MEDICATION_ALERT_PREF_EVENT } from "@/lib/health-intelligence/medication-alert-policy";
 import { MedicationListGroupNavigation } from "@/components/saude/MedicationWorkspaceNavigation";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 import { MedicationPortfolioOverview } from "@/components/saude/MedicationPortfolioOverview";
@@ -560,22 +560,30 @@ export default function MedicamentosListPage() {
       ]
     );
 
+  const [alertPrefsRevision360,setAlertPrefsRevision360] = useState(0);
+  useEffect(()=>{
+    const refresh=()=>setAlertPrefsRevision360(value=>value+1);
+    window.addEventListener(MEDICATION_ALERT_PREF_EVENT,refresh);
+    window.addEventListener("storage",refresh);
+    return ()=>{window.removeEventListener(MEDICATION_ALERT_PREF_EVENT,refresh);window.removeEventListener("storage",refresh);};
+  },[]);
   const careDecisionsByMedication = useMemo(() => {
     const decisions = new Map<string, ReturnType<typeof decideMedicationCarePath>>();
     for (const item of listaBase) {
       const id = item.med.id;
       if (!id || item.isSuspenso) continue;
+      const alerts = decideMedicationAlerts({medication:item.med,withdrawals:retiradas,today:hojeString});
       decisions.set(id, decideMedicationCarePath({
         medication: item.med,
         renewals: ownedMedicationRenewals(renewalsByMedication.get(id) ?? [], item.med),
         withdrawal: scheduledWithdrawals.get(medicationWithdrawalKey(item.med) ?? "") ?? null,
         today: hojeString,
-        needsPrescription: Boolean(item.insight?.deveRenovar && item.insight.motivo === "receita"),
-        needsStock: item.isEstoqueZerado || item.isEstoqueCritico,
+        needsPrescription: (!item.isSOS || alerts.showPrescription) && Boolean(item.insight?.deveRenovar && item.insight.motivo === "receita"),
+        needsStock: getClinicalStockSnapshot(item.med).state === "negative" || ((!item.isSOS || alerts.showStock) && (item.isEstoqueZerado || item.isEstoqueCritico)),
       }));
     }
     return decisions;
-  }, [listaBase, renewalsByMedication, scheduledWithdrawals, hojeString]);
+  }, [listaBase, renewalsByMedication, scheduledWithdrawals, retiradas, hojeString, alertPrefsRevision360]);
   const withdrawalEvidenceByMedicationP6 = useMemo(() => new Map(
     listaBase.filter(item=>Boolean(item.med.id)).map(item=>[item.med.id!,withdrawalEvidenceForMedicationP6(item.med,retiradas)] as const)
   ),[listaBase,retiradas]);
@@ -685,7 +693,7 @@ export default function MedicamentosListPage() {
 
         // V197: uma única passagem alimenta resumo e cabeçalho da lista.
         for (const item of listaBase) {
-          if (!item.isSuspenso && !medicationLifecycle360(item.med, hojeString).historical) ativos += 1;
+          if (!item.isSuspenso) ativos += 1;
           if (item.isSOS || item.isSuspenso) continue;
 
           total += item.dosesEsperadasHoje;
@@ -711,7 +719,6 @@ export default function MedicamentosListPage() {
       },
       [
         listaBase,
-        hojeString,
       ]
     );
 
@@ -1177,6 +1184,7 @@ export default function MedicamentosListPage() {
             : "Estoque disponível";
 
       const todayStatusBaseM143 =
+        (lifecycle360.state==="period_elapsed"||lifecycle360.state==="period_future"||lifecycle360.state==="course_reported") ? {label:lifecycle360.label,detail:lifecycle360.detail,tone:"text-ink-muted"} :
         isSuspenso
           ? {
               label:
@@ -1257,10 +1265,10 @@ export default function MedicamentosListPage() {
 
       // M143 P3: a future unconfirmed dose is not an overdue dose.
       const nextPendingClockM143 = medicationNextPendingClockM143(med, doseLogs || [], attentionClockM143);
-      const futureScheduleOnlyM143 = Boolean(nextPendingClockM143) && !isSOS && !isSuspenso &&
+      const futureScheduleOnlyM143 = Boolean(nextPendingClockM143) && !isSOS && !isSuspenso && !lifecycle360.ordinaryDoseBlocked &&
         dosesPendentesHoje > 0 && dosesIgnoradasHoje === 0 &&
         !(attentionReasonsM143.get(med.id || "") || []).includes("Dose do horário já vencido");
-      const todayStatus = (lifecycle360.state==="period_elapsed"||lifecycle360.state==="period_future"||lifecycle360.state==="course_reported") ? {label:lifecycle360.label,detail:lifecycle360.detail,tone:"text-ink-muted"} : futureScheduleOnlyM143 ? {
+      const todayStatus = futureScheduleOnlyM143 ? {
         ...todayStatusBaseM143,
         label: rotinaParcial ? `${dosesTomadasHoje}/${dosesEsperadasHoje} doses · próxima às ${nextPendingClockM143}` : `Próxima dose às ${nextPendingClockM143}`,
         detail: "Horário futuro · não está atrasado",
@@ -1330,7 +1338,7 @@ export default function MedicamentosListPage() {
       const brainAction = brainSuggestion
         ? reviewWithdrawalActionM2(resolveMedicationCardAction(careDecision, brainSuggestion, null))
         : null;
-      const sosHasOperationalException = stockNegative || (alertPolicy360.showStock && (isEstoqueZerado || isEstoqueCritico)) || careDecision.stage === "withdrawal_overdue" || alertPolicy360.withdrawalOverdue;
+      const sosHasOperationalException = stockNegative || (alertPolicy360.showStock && (isEstoqueZerado || isEstoqueCritico)) || (alertPolicy360.showPrescription && careDecision.stage === "prescription_needed") || medicationCareStageIsPlanning(careDecision.stage) || careDecision.stage === "withdrawal_overdue" || alertPolicy360.withdrawalOverdue;
       // V299: Brain NOW remains first; only the non-Brain fallback is quiet for stocked SOS.
       const careAction = brainAction ?? (isSOS && !sosHasOperationalException ? null : (careDecision.stage !== "stable"
         ? reviewWithdrawalActionM2({ href: careDecision.actionHref, label: careDecision.actionLabel, description: careDecision.explanation })
@@ -1448,7 +1456,7 @@ export default function MedicamentosListPage() {
         (actionLayoutM150P3.primary === "stock" && Boolean(stockActionButtonM150P3)) ||
         (actionLayoutM150P3.primary === "care" && Boolean(careActionButtonM150P3) && isRestockDestination(careAction?.href, med.id!) && withdrawalLinkP71B.state !== "review" && navigationP6.kind !== "review")
       );
-      const showStockBannerH01 = stockNegative || (!lifecycle360.historical && (!isSOS || alertPolicy360.showStock) && !stockUnknown && (isEstoqueCritico || isEstoqueZerado) && !zeroRestockVisibleH01);
+      const showStockBannerH01 = stockNegative || (!stockUnknown && (isEstoqueCritico || isEstoqueZerado) && !zeroRestockVisibleH01 && !lifecycle360.historical && (!isSOS || alertPolicy360.showStock));
       // Suppress only the exact action duplicate. Do not discard independent attention reasons.
       const cardAttentionH01 = (attentionReasonsM143.get(med.id||"")||[]).filter(reason =>
         !(reason === "Reposição necessária" && zeroRestockVisibleH01) &&
@@ -1758,7 +1766,7 @@ export default function MedicamentosListPage() {
     );
   }
 
-  const totalAtivos = statsProgresso.ativos;
+  const totalAtivos = listaBase.filter(item=>!item.isSuspenso && !medicationLifecycle360(item.med,hojeString).historical).length;
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.
   const listPresentation = medicationListPresentation(medicationFilter,searchQuery,listaProcessada.length);
 
@@ -1978,7 +1986,7 @@ export default function MedicamentosListPage() {
                     <MedicationPortfolioOverview portfolio={healthIntelligence.careCommand?.medications}
                       decision={healthIntelligence.careCommand?.decision}
                       doses={{total:statsProgresso.total,completed:statsProgresso.completados,ignored:statsProgresso.ignoradas}}
-                      listActiveCount={statsProgresso.ativos} condensedInList onNavigate={href=>router.push(href)}/>
+                      listActiveCount={totalAtivos} condensedInList onNavigate={href=>router.push(href)}/>
                   </div>
                 </details>
         </section>
