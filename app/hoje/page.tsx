@@ -1659,33 +1659,6 @@ function PremiumHojePage() {
           )}
 
           </TodayArea>
-          {isHoje && !retroReviewMode && (
-              <TodayArea id="hoje-brain" area="brain" preview={healthIntelligence.careCommand?.decision?.title ?? "Prioridades e evidências do cuidado"}>
-            {isHoje && !retroReviewMode ? (
-              <TodayActionCenter
-                pendingDoses={totalPendentes}
-                showDoseShortcut={false}
-                command={healthIntelligence.careCommand}
-                brainFallback={
-                  !brainPulse.isLoading && brainPulse.brief.primary
-                    ? {
-                        insightId: brainPulse.brief.primary.insight_id,
-                        headline: brainPulse.brief.headline,
-                        title: brainPulse.brief.primary.snapshot.titulo,
-                        supporting: brainPulse.brief.supporting,
-                      }
-                    : null
-                }
-                onOpenDoses={() => {
-                  trigger("vibrate");
-                  openTodayArea("hoje-doses")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-                onNavigate={(href) => navigateWithReturnM120(href, premiumSelection)}
-              />
-            ) : null}
-              </TodayArea>
-          )}
           <TodayArea id="hoje-agenda" area="agenda" preview={compromissosFiltrados.length > 0 ? `${compromissosFiltrados.length} compromissos · lembretes e planejamento` : "Compromissos, lembretes e planejamento"}>
           {isHoje && !retroReviewMode ? (
             <TodayAgendaOverview
@@ -1985,6 +1958,33 @@ function PremiumHojePage() {
               </button>
             </nav>
           )}
+              </TodayArea>
+          )}
+          {isHoje && !retroReviewMode && (
+              <TodayArea id="hoje-brain" area="brain" preview={healthIntelligence.careCommand?.decision?.title ?? "Prioridades e evidências do cuidado"}>
+            {isHoje && !retroReviewMode ? (
+              <TodayActionCenter
+                pendingDoses={totalPendentes}
+                showDoseShortcut={false}
+                command={healthIntelligence.careCommand}
+                brainFallback={
+                  !brainPulse.isLoading && brainPulse.brief.primary
+                    ? {
+                        insightId: brainPulse.brief.primary.insight_id,
+                        headline: brainPulse.brief.headline,
+                        title: brainPulse.brief.primary.snapshot.titulo,
+                        supporting: brainPulse.brief.supporting,
+                      }
+                    : null
+                }
+                onOpenDoses={() => {
+                  trigger("vibrate");
+                  openTodayArea("hoje-doses")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                onNavigate={(href) => navigateWithReturnM120(href, premiumSelection)}
+              />
+            ) : null}
               </TodayArea>
           )}
           {/* M40 — Orientação complementar discreta; nunca substitui o Brain nem os registros. */}

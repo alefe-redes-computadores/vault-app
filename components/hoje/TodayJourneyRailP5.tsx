@@ -1,13 +1,13 @@
 "use client";
 
-import { Activity, BrainCircuit, CalendarDays, Heart, Pill } from "lucide-react";
+import { BookOpen, BrainCircuit, CalendarDays, Heart, Pill } from "lucide-react";
 
 export const todayAreas = {
   doses: { id: "hoje-doses", label: "Doses", Icon: Pill, tone: "text-teal-300" },
-  brain: { id: "hoje-brain", label: "Brain", Icon: BrainCircuit, tone: "text-violet-300", daily: true },
   agenda: { id: "hoje-agenda", label: "Agenda", Icon: CalendarDays, tone: "text-sky-300" },
   cuidado: { id: "hoje-cuidado", label: "Cuidado", Icon: Heart, tone: "text-emerald-300" },
-  diario: { id: "hoje-diario", label: "Diário", Icon: Activity, tone: "text-rose-300", daily: true },
+  diario: { id: "hoje-diario", label: "Diário", Icon: BookOpen, tone: "text-amber-300", daily: true },
+  brain: { id: "hoje-brain", label: "Brain", Icon: BrainCircuit, tone: "text-violet-300", daily: true },
 } satisfies Record<string, { id: string; label: string; Icon: typeof Pill; tone: string; daily?: boolean }>;
 
 const destinations = Object.values(todayAreas);
