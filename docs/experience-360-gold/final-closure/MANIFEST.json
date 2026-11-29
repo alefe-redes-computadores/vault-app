@@ -56,7 +56,10 @@
       "artifact": 15332340223,
       "retestRun": 46316661776,
       "retestHarnessSha": "15b42329766b6cc7cd08e340b26983571779e60b",
-      "retestStatus": "in_progress_at_checkpoint"
+      "retestStatus": "success",
+      "retestCases": "19/19",
+      "retestArtifact": 15331844994,
+      "retestArtifactSha256": "51e459f0517d946e3986c5f37838a8b928ebd55cb598c61723e5865314505e1b"
     }
   },
   "originalFailure": {
@@ -103,8 +106,8 @@
     {
       "id": "E06",
       "scope": "Mais inventário",
-      "evidence": "7 áreas e saída; quatro pesquisas/foco passaram antes da falha em Updates",
-      "limit": "Reteste integral de acesso a Atualizações e safe area em curso."
+      "evidence": "19/19 expanded retest: 4 searches/focus, real Updates index and disclosure, independent area, responsive tail.",
+      "limit": "Native safe area pending."
     },
     {
       "id": "E07",
@@ -860,7 +863,6 @@
   "limitations": [
     "No merge/deployment; no product data writes",
     "Physical Android and actual production sync not certified",
-    "Final combined Stability tree not created or tested",
-    "Expanded retest result must be recorded before all-green claim"
+    "Final combined Stability tree not created or tested"
   ]
 }
