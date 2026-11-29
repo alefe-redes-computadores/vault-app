@@ -1,0 +1,44 @@
+name: GOLD R5 native assembly — LAB ONLY
+on:
+  push:
+    branches: ['vault-lab/experience-gold-native-r5']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_TELEMETRY_DISABLED: '1'
+      CAPACITOR_BUILD: '1'
+      VAULT_WEB_STATIC_BUILD: '0'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git checkout --detach 98149ab954fc95820d03536c64d2a6f4ac855ced
+          test "$(git rev-parse HEAD^{tree})" = "4b70566ef86c23427ac2c21092db43c43062a218"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:export
+      - run: node scripts/verify-static-release-stability.cjs android
+      - name: Prepare native platform following official workflow
+        run: |
+          if test -d android; then npx --no-install cap sync android; else npx --no-install cap add android; fi
+          npx --no-install cap sync android
+          node scripts/validate-android-bridge-v29.mjs
+          node scripts/patch-android-edge-to-edge-v28.mjs
+          node scripts/patch-android-health-connect-v113.mjs
+          node scripts/patch-android-exact-alarms-m99.mjs
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
+      - name: No distribution
+        run: echo NATIVE_PREPARATION_ONLY_NO_APK_SIGNING_OR_PUBLICATION
