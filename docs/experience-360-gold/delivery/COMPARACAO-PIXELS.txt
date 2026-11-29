@@ -1,0 +1,14 @@
+320 mixed-stock-dialog.png (320, 844) (320, 844) pixels diferentes: 0
+320 history.png (320, 844) (320, 844) pixels diferentes: 0
+320 future.png (320, 844) (320, 844) pixels diferentes: 0
+390 mixed-stock-dialog.png (390, 844) (390, 844) pixels diferentes: 0
+390 history.png (390, 844) (390, 844) pixels diferentes: 0
+390 future.png (390, 844) (390, 844) pixels diferentes: 0
+430 mixed-stock-dialog.png (430, 844) (430, 844) pixels diferentes: 0
+430 history.png (430, 844) (430, 844) pixels diferentes: 0
+430 future.png (430, 844) (430, 844) pixels diferentes: 0
+Hoje 390 hoje-doses.png (390, 844) (390, 844) pixels diferentes: 50
+Hoje 390 hoje-brain.png (390, 844) (390, 844) pixels diferentes: 0
+Hoje 390 hoje-agenda.png (390, 844) (390, 844) pixels diferentes: 0
+Hoje 390 hoje-cuidado.png (390, 844) (390, 844) pixels diferentes: 0
+Hoje 390 hoje-diario.png (390, 844) (390, 844) pixels diferentes: 0

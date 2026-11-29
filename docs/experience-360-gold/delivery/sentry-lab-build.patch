@@ -1,0 +1,39 @@
+diff --git a/next.config.js b/next.config.js
+index 5f920469a..f30de346f 100644
+--- a/next.config.js
++++ b/next.config.js
+@@ -1,5 +1,4 @@
+ /** @type {import('next').NextConfig} */
+-const { withSentryConfig } = require("@sentry/nextjs");
+ 
+ const isCapacitorExport = process.env.CAPACITOR_BUILD === "1";
+ // Web estático tem contrato de URL independente do Capacitor.
+@@ -29,27 +28,4 @@ const nextConfig = {
+ 
+ };
+ 
+-module.exports = withSentryConfig(nextConfig, {
+-  org:
+-    process.env.SENTRY_ORG ||
+-    "vault",
+-
+-  project:
+-    process.env.SENTRY_PROJECT ||
+-    "vault-app",
+-
+-  silent: true,
+-
+-  /*
+-   * O upload ampliado inclui artefatos internos do App Router que podem não
+-   * existir no Next 14.2.5. O upload padrão continua ativo e evita que a
+-   * Vercel tente rastrear um client-reference-manifest ausente.
+-   */
+-  widenClientFileUpload: false,
+-
+-  disableLogger: true,
+-
+-  sourcemaps: {
+-    disable: isCapacitorExport,
+-  },
+-});
++module.exports = nextConfig;

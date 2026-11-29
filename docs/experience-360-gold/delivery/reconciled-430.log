@@ -1,0 +1,3 @@
+PASS positive and zero-stock doses in same hour remain separately actionable
+PASS confirmed and ignored records retain distinct labels without collective CTA
+PASS upcoming and future-day views separate plans from actionable batches
