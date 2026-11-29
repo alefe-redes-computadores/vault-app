@@ -33,7 +33,7 @@ ok(dim.x<=.303&&dim.y<=.242&&dim.z<=.194,'geometria real da mandíbula fica dent
 jaw.dispose();
 ok(v177.includes('M10_FACE_GUARD_NATIVE_JAW')&&v177.includes("!scene.includes('new THREE.ExtrudeGeometry(jawShape')"),'V177 agora exige a geometria segura sem perder testes anteriores');
 ok(home.includes('HomeAttentionRail alerts={unifiedAlerts}')&&home.includes('suppressOperationalOverlap('),'Brain não duplica automaticamente trilho de alertas operacionais');
-ok(home.includes('longitudinalHighlights.map(')&&home.includes('setInsightExplicado(')&&home.includes('HomeAttentionRail'),'análise continua acessível com explicação local e alerta prioritário');
+ok(home.includes('remainingBrainHighlights.map(')&&home.includes('setInsightExplicado(')&&home.includes('HomeAttentionRail'),'análise continua acessível com explicação local e alerta prioritário');
 ok(/<TodayFilterPanel\s+status=\{filtroStatus\}/.test(today)&&/<TodayTimelineGuide\s+isHoje=\{isHoje\}/.test(today),'filtro de período compacto, explicável e acessível');
 ok(/onPeriod=\{\(value\)\s*=>\s*\{\s*trigger\("vibrate"\);\s*setFiltroPeriodo\(value\);\s*\}\}/.test(today)&&/onStatus=\{\(value\)\s*=>\s*\{\s*trigger\("vibrate"\);\s*setFiltroStatus\(value\);/.test(today)&&today.includes('TodayRoutinePulse')&&today.includes('TodayBatchAction'),'filtros e ações de doses permanecem com autoridades originais');
 ok(read('components/hoje/TodayFilterPanel.tsx').includes('<details')&&read('components/hoje/TodayFilterPanel.tsx').includes('<span>Filtros</span>'),'filtros adicionais recolhidos e sem substituir estado canônico');
@@ -50,3 +50,6 @@ ok(health.includes('min-h-[60px]')&&health.includes('line-clamp-2')&&health.incl
 ok(health.includes('<HealthBody key={personId}')&&health.includes('<AvatarCareWorkspace')&&health.includes('<HealthTrendsExplorer'),'Avatar, Brain e análises preservados');
 const gate=read('scripts/test-v63-release-gate.mjs');for(let n=1;n<=10;n++)ok(gate.includes(`test-vault-m${n}-`),`gate M${n} cumulativo`);
 console.log(`VAULT M10 — ${passed} verificações: hierarquia visual, segurança clínica e geometria Android OK`);
+
+// GOLD: priority ledger and remaining evidence partition, with mandatory behavior fixture.
+require('./test-vault-experience-residual-organization.cjs');

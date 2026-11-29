@@ -32,7 +32,7 @@ ok(highestHomeBrainSeverity(groups[0].insights)===quantity,'maior gravidade não
 ok(highestHomeBrainSeverity([another,increase])===another,'crítico permanece crítico');
 ok(highestHomeBrainSeverity([])===null,'grupo vazio não inventa gravidade');
 const page=read(home),card=read(ui),gate=read('scripts/test-v63-release-gate.mjs');
-ok(page.includes('longitudinalHighlights.map(')&&page.includes('groupHomeBrainEvidence(longitudinalHighlights)'),'lista original mantida e agrupamento visível adicionado');
+ok(page.includes('remainingBrainHighlights.map(')&&page.includes('groupHomeBrainEvidence(remainingBrainHighlights)'),'lista original mantida e agrupamento visível adicionado');
 ok(page.includes('if (!group) return null')&&page.includes('group.insights.length > 1'),'uma superfície por medicamento, não um cartão repetido por sinal');
 ok(page.includes('setInsightExplicado(selected)')&&page.includes('setInsightExplicado('),'cada sinal abre o mesmo detalhe canônico');
 ok(card.includes('onOpen(insight)')&&card.includes('insights.map('),'todas as evidências acessíveis individualmente');
@@ -42,3 +42,6 @@ ok(card.includes('confiança {insight.confianca}')&&card.includes('amostra {insi
 ok(page.includes('suppressOperationalOverlap(')&&page.includes('HomeAttentionRail alerts={unifiedAlerts}'),'sem nova filtragem ou duplicação no trilho Atenção');
 ok(gate.includes('"scripts/test-vault-m132-mobile-medication-density.cjs"')&&gate.includes('"scripts/test-vault-m133-home-brain-grouping.cjs"'),'gate contém M132 + M133');
 console.log('VAULT M133: '+count+' contratos aprovados. Somente apresentação do Brain.');
+
+// GOLD: priority ledger and remaining evidence partition, with mandatory behavior fixture.
+require('./test-vault-experience-residual-organization.cjs');
