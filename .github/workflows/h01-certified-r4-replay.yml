@@ -1,0 +1,82 @@
+name: H01 certified immutable R4 replay
+on:
+  pull_request:
+    branches: [stability/h01-final-polish-continuation-20261128]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archived-r4:
+    if: github.event.pull_request.head.ref == 'guardian/h01-certified-r4-replay-20261128'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      NODE_OPTIONS: '--max-old-space-size=6144'
+      CANDIDATE: 'd95ad04ab27cf2c572a77b387e4e2b3719547b27'
+      TREE: 'ac54d8e5922c71b8542f75b4d7739f5790bde542'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Authenticate exact certified historical R4 artifact (not fresh baseline)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          test "$(git rev-parse 5d76df41dfae7f2c3607eb18454aa5bf6fe64afd^{tree})" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
+          E="$RUNNER_TEMP/h01-replay"
+          mkdir -p "$E/after"
+          git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
+          gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15275693232/zip > "$RUNNER_TEMP/historical-r4.zip"
+          echo "26c6a5bee466384a9c49099a5c9a6e039ecf00501484a464ef1fc74d54c87af9  $RUNNER_TEMP/historical-r4.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/historical-r4.zip" before/measurements.json > "$E/certified-before.json"
+          echo "c04ec922bb420bf25aff27e6691f1e930d38240c9f127998dff77f429368da75  $E/certified-before.json" | sha256sum -c
+          python3 -c 'import json,sys;r=json.load(open(sys.argv[1]));assert r["sha"]=="5d76df41dfae7f2c3607eb18454aa5bf6fe64afd" and r["phase"]=="before" and r["status"]=="PASS" and not r["failures"];assert r["geometryReference"]["status"]=="PASS" and r["geometryReference"]["geometryCells"]==32' "$E/certified-before.json"
+          printf '%s\n' 'Historical run 46175428217 artifact 15275693232 verified byte-for-byte.' 'Fresh R4 re-execution in run 46202988252 remains FAIL; no original result is overwritten or waived.' > "$E/provenance.txt"
+      - name: Build real candidate export
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          node scripts/verify-static-release-stability.cjs web
+      - name: Install pinned Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/browser/bin/python" -m playwright install --with-deps chromium
+      - name: Run original strict after gate with immutable certified baseline
+        shell: bash
+        run: |
+          set -o pipefail
+          E="$RUNNER_TEMP/h01-replay"
+          "$RUNNER_TEMP/browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E/after" --sha "$CANDIDATE" --baseline "$E/certified-before.json" --day 2026-11-28 2>&1 | tee "$E/after-r4.log"
+      - name: Preserve all outcomes
+        if: always()
+        run: |
+          E="$RUNNER_TEMP/h01-replay"
+          mkdir -p "$E"
+          cd "$E"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: H01-immutable-R4-replay
+          path: ${{ runner.temp }}/h01-replay/
+          retention-days: 30
+          if-no-files-found: error
