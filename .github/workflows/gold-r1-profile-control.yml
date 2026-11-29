@@ -1,0 +1,68 @@
+name: GOLD R1 profile control exact tree
+on:
+  pull_request:
+    branches: [vault/integration-gold-r1-20261129]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  profile:
+    if: github.event.pull_request.head.ref == 'vault-lab/integration-gold-r1-profile-control-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      NODE_OPTIONS: '--max-old-space-size=6144'
+      CANDIDATE: '6be7a664880a3d97de4d0d49b79086318bb29e2f'
+      CANDIDATE_TREE: 'c93181620c31c04659ec8f31889f1471b462967c'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin product and extract laboratory only
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          mkdir -p "$RUNNER_TEMP/gold-profile"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/gold-profile/candidate.txt"
+          git fetch --no-tags origin "refs/heads/vault-lab/integration-gold-r1-profile-control-20261129"
+          git show FETCH_HEAD:lab/gold-profile-control.py > "$RUNNER_TEMP/gold-profile-control.py"
+          cp "$RUNNER_TEMP/gold-profile-control.py" "$RUNNER_TEMP/gold-profile/"
+      - run: npm ci --no-audit --no-fund
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Real static export
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee "$RUNNER_TEMP/gold-profile/web-build.log"
+          node scripts/verify-static-release-stability.cjs web
+      - name: PROFILE-B only, actual current control and isolation
+        run: |
+          set -o pipefail
+          PYTHONPATH="$PWD/scripts/h01-recovery" python "$RUNNER_TEMP/gold-profile-control.py" --out out --evidence "$RUNNER_TEMP/gold-profile" --sha "$CANDIDATE" 2>&1 | tee "$RUNNER_TEMP/gold-profile/profile.log"
+      - name: Hash evidence
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/gold-profile"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GOLD-R1-profile-control
+          path: ${{ runner.temp }}/gold-profile/
+          retention-days: 30
+          if-no-files-found: error
