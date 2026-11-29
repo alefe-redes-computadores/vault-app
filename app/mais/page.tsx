@@ -1,5 +1,7 @@
 // app/mais/page.tsx
 "use client";
+import { Macro02EvidencePanel } from "@/components/diagnostics/Macro02EvidencePanel";
+import { EVIDENCE_OWNER_EMAIL } from "@/lib/diagnostics/macro02-evidence/owner-scope";
 import { clearGuardedLocalData } from "@/lib/sync/guarded-local-clear";
 import { isVaultNative } from "@/lib/native-runtime";
 
@@ -126,7 +128,7 @@ function RigorousConfirmInput({
   );
 }
 
-const DIAGNOSTIC_OWNER_EMAIL = "alefejohsefe@gmail.com";
+const DIAGNOSTIC_OWNER_EMAIL = EVIDENCE_OWNER_EMAIL;
 
 const HELP_STEPS = [
   {
@@ -1306,6 +1308,7 @@ export default function MaisPage() {
                     className="overflow-hidden"
                   >
                     <div className="grid gap-2 border-t border-violet-400/10 p-3 sm:grid-cols-2">
+                      {user?.id && <Macro02EvidencePanel key={user.id} accountId={user.id} active={diagnosticOpen && isDiagnosticOwner} externalConsoleActive={erudaEnabled || erudaLoading} />}
                       <button
                         type="button"
                         onClick={() => {
