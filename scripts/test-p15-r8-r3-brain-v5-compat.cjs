@@ -16,7 +16,7 @@ for(const [label,source] of [['V94.2',v94],['V5.4 Home',v54],['V5.4 R2',v54r2],[
 }
 ok(h.includes('brainV5Pulse.journeys.filter(item => item.requires_attention)')&&h.includes('brainV5Pulse.counters.new'),'Home mostra jornadas de atenção e novidades reais');
 ok(h.includes('healthIntelligence.maturity.totalRecords')&&h.includes('sourcesWithData')&&h.includes('{" cobertura"}'),'Maturidade e cobertura conservadas');
-ok(h.includes('longitudinalHighlights.map')&&h.includes('longitudinalHighlights.length > 1'),'Múltiplos sinais ainda acessíveis');
+ok(h.includes('remainingBrainHighlights.map')&&h.includes('remainingBrainHighlights.length > 1'),'Múltiplos sinais ainda acessíveis');
 ok(h.includes('Sinais do Brain organizados por prioridade')&&h.includes('grid grid-cols-1 gap-2 min-[620px]:grid-cols-2'),'Grade progressiva real do Brain');
 ok(h.includes('setInsightExplicado(')&&h.includes('router.push("/inteligencia/alertas")'),'Evidência e Central continuam navegáveis');
 ok(!h.includes('Deslize para ver outros sinais')&&v332.includes('Deslize para ver outros sinais')&&v332.includes('!home.includes('),'Não reintroduz falso anúncio de carrossel');
@@ -25,3 +25,6 @@ ok(!v54r2.includes('h.includes("w-[86%]")')&&!v54r2.includes('h.includes("snap-x
 ok(r.includes('alerts.slice(0, 1)')&&!r.includes('snap-x snap-mandatory'),'Alertas operacionais mantêm lista vertical e expansão integral');
 ok(gate.includes('test-p15-r8-r3-brain-v5-compat.cjs')&&gate.includes('test-p15-r8-r2-v94-legacy-safety.cjs'),'Gate registra prevenções R3 e R2');
 console.log(`VAULT P15 R8 R3: ${checks} checagens de compatibilidade Brain V5 aprovadas`);
+
+// GOLD: priority ledger and remaining evidence partition, with mandatory behavior fixture.
+require('./test-vault-experience-residual-organization.cjs');

@@ -15,11 +15,12 @@ type Props = {
   alignedH01?: boolean;
   completedBadgeH01?: boolean;
   stockDivergenceAlertH01?: boolean;
+  stockReminderQuiet?: boolean;
 };
 
 /** P14 R6 — UI-only summary: never interprets a dose as taken or changes stock. */
-export function MedicationOperationalStrip({today,stockLabel,stockDetail,stockTone,doseOutcome,compact=false,flowLayoutH01=false,alignedH01=false,completedBadgeH01=false,stockDivergenceAlertH01=false}:Props) {
-  const tone=stockTone==="empty"?"text-coral":stockTone==="low"?"text-amber-400":stockTone==="unknown"?"text-ink-muted":"text-emerald-400";
+export function MedicationOperationalStrip({today,stockLabel,stockDetail,stockTone,doseOutcome,compact=false,flowLayoutH01=false,alignedH01=false,completedBadgeH01=false,stockDivergenceAlertH01=false,stockReminderQuiet=false}:Props) {
+  const tone=stockReminderQuiet&&(stockTone==="empty"||stockTone==="low")?"text-ink-secondary":stockTone==="empty"?"text-coral":stockTone==="low"?"text-amber-400":stockTone==="unknown"?"text-ink-muted":"text-emerald-400";
   const redundantEmptyDetail = stockTone === "empty" && /^(?:[≈~=]\s*)?0\s+(?:dose|doses|unidade|unidades)\b/i.test(stockDetail.trim());
   const repeatedEmptyStatusH01 = flowLayoutH01 && stockTone === "empty" && /^(?:sem estoque|estoque zerado|saldo registrado zerado)[.!]?$/i.test(stockDetail.trim());
   const showStockDetail = !compact && !redundantEmptyDetail && !repeatedEmptyStatusH01 && (stockTone === "empty" || stockTone === "unknown" || stockTone === "low") && !!stockDetail.trim() && stockDetail.trim() !== stockLabel.trim();

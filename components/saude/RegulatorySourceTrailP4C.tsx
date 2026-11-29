@@ -8,7 +8,7 @@ const dateBr=(s:string|null)=>s?s.split('-').reverse().join('/'):'não informada
 /** Um painel consultivo, sem alterações do catálogo, prescrição ou dados pessoais. */
 export function RegulatorySourceTrailP4C({medication,today}:{medication:Medicamento;today:string}){
   const report=useMemo(()=>auditCatalogSourcesP4C(medication.catalog_snapshot,today),[medication.catalog_snapshot,today]);
-  return <section aria-label="Histórico e fontes do catálogo" className="space-y-3 pt-3">
+  return <section aria-label="Histórico e fontes do catálogo" className="min-w-0 max-w-full [overflow-wrap:anywhere] space-y-3 pt-3">
     <div className="flex items-start gap-2 rounded-xl border border-surface-border/70 bg-surface p-3">
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><History size={17}/></span>
       <div className="min-w-0"><h4 className="text-xs font-bold text-ink-primary">Histórico da referência</h4>
@@ -24,7 +24,7 @@ export function RegulatorySourceTrailP4C({medication,today}:{medication:Medicame
     <div className="space-y-2"><h4 className="flex items-center gap-1.5 text-xs font-semibold text-ink-primary"><BookOpen size={15}/>Fontes vinculadas ({report.sources.length})</h4>
       {report.sources.length===0?<p className="text-xs text-ink-muted">Ainda não existe fonte rastreável vinculada a esta referência.</p>:report.sources.map(s=><div key={s.key} className="rounded-xl border border-surface-border/70 bg-surface/70 p-3">
         <div className="flex items-start gap-2"><span className="mt-0.5 text-violet-300">{s.state==='documented'?<ShieldCheck size={15}/>:<CalendarClock size={15}/>}</span><div className="min-w-0 flex-1"><strong className="block break-words text-xs text-ink-primary">{s.title}</strong>
-          <p className="mt-1 text-[11px] text-ink-muted">{s.authority}</p><p className="mt-1 text-[11px] text-ink-secondary">Versão: {s.version||'não informada'} · Data cadastrada: {dateBr(s.capturedOn)}</p><p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{s.note}</p>
+          <p className="mt-1 text-[11px] text-ink-muted">{s.authority}</p><p className="mt-1 text-[11px] text-ink-secondary">Data cadastrada: {dateBr(s.capturedOn)}</p><details className="mt-1 min-w-0"><summary className="min-h-11 cursor-pointer py-2 text-[11px] text-ink-secondary">Versão da fonte</summary><p className="select-all [overflow-wrap:anywhere] text-[11px] text-ink-muted">{s.version||'não informada'}</p></details><p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{s.note}</p>
           {s.url&&<a href={s.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-sky-300 underline underline-offset-2">Conferir fonte oficial <ExternalLink size={14}/></a>}
         </div></div>
       </div>)}</div>

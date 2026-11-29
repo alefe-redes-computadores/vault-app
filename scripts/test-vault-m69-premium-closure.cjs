@@ -31,7 +31,7 @@ ok(metrics.includes('pendingDoses')&&metrics.includes('SOS / extra')&&metrics.in
 ok(attention.includes('alerts.slice(0, 1)')&&attention.includes('visible.map(alert')&&attention.includes('onToggle'), 'Home critical alerts remain prioritized and expandable');
 const pulse=read(files[3]),todayAction=read(files[4]),today=read('app/hoje/page.tsx');
 ok(pulse.includes('todayTemporalGuidance')&&pulse.includes('data-temporal-authority')&&pulse.includes('text-lg font-bold tabular-nums'), 'Today projection/recording distinction remains');
-ok(pulse.includes('aria-valuetext={`${completed} concluídas, ${ignored} ignoradas, ${unconfirmed} sem confirmação`}'), 'Today does not count ignored doses as taken');
+ok(pulse.includes('aria-valuetext={`${completed} ${completed===1?"tomada confirmada":"tomadas confirmadas"}, ${ignored} ${ignored===1?"ignorada":"ignoradas"}, ${unconfirmed} sem confirmação`}'), 'Today does not count ignored doses as taken');
 ok(todayAction.includes('pendingDoses > 0')&&todayAction.includes('onOpenDoses')&&todayAction.includes('CareCommandStrip'), 'Today existing real actions preserved');
 ok(today.includes('dosesElegiveisLote.length > 1')&&today.includes('handleTomarTodos()')&&today.includes('retroReviewMode'), 'Today batching and retroactive navigation stay canonical');
 const groups=read(files[5]),nav=read(files[6]),relations=read(files[7]),supply=read(files[8]);
@@ -60,3 +60,5 @@ for(const path of ['components/home/HomeQuickMetrics.tsx','components/home/HomeD
  const source=read(path);ok(!/\b(?:db\.|supabase\.|syncQueue\.|\.insert\(|\.bulkPut\(|\.bulkDelete\()/.test(source),`pure visual module has no persistence: ${path}`);
 }
 console.log(`VAULT M69 — PREMIUM FECHAMENTO 360: ${count} assertions OK`);
+
+require('./test-vault-experience-day-summary.cjs');

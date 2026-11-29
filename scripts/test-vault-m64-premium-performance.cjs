@@ -81,7 +81,13 @@ const regulatoryVisual = load('lib/medication-regulatory-visual.ts', {
 const regulatoryPresentation = load('lib/medications/regulatory-copy-ux360.ts', {
  '../medication-regulatory-visual': regulatoryVisual,
 });
-const regulatoryEvidence = load('lib/health-intelligence/pharmalens-reconciliation-p6.ts');
+// STB-10 added real presentation fit to reconciliation. Load its actual dependency graph.
+const normalizeSTB=load('lib/medication-intelligence/normalize.ts');
+const equivalenceSTB=load('lib/medication-catalog/pharmaceutical-equivalence.ts',{'@/lib/medication-intelligence/normalize':normalizeSTB});
+const authoritySTB=load('lib/medication-catalog/authority.ts',{'@/lib/medication-intelligence/normalize':normalizeSTB,'./pharmaceutical-equivalence':equivalenceSTB});
+const presentationSTB=load('lib/medications/catalog-presentation.ts');
+const fitSTB=load('lib/health/medication-reference-fit-stb.ts',{'@/lib/medication-intelligence/normalize':normalizeSTB,'@/lib/medications/catalog-presentation':presentationSTB,'@/lib/medication-catalog/authority':authoritySTB});
+const regulatoryEvidence = load('lib/health-intelligence/pharmalens-reconciliation-p6.ts',{'@/lib/health/medication-reference-fit-stb':fitSTB});
 const regulatoryInitializers = new Map();
 function findRegulatoryInitializers(node) {
  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
@@ -98,8 +104,8 @@ function runRegulatoryCase({declaredType, code, linked=false, review=false, iden
  const source='ANVISA — referência sintética M64';
  const types={receita_comum:'comum',receita_controle_especial:'branca',notificacao_a:'amarela',notificacao_b:'azul',notificacao_b2:'azul'};
  const rule={prescriptionModelCode:code,vaultPrescriptionType:types[code],sources:[{label:source,authority:'anvisa'}],hasMalformedExceptions:malformed};
- const reference={regulatoryIdentity:{referenceType:'product'},regulatoryRules:code?[rule]:[]};
- const med={id:'med-a',user_id:'owner-a',person_id:'person-a',tipo_receita:declaredType,
+ const reference={canonicalName:'Produto sintético QA',sources:[{label:source,authority:'anvisa'}],presentations:[{label:'1 MG COM',value:1,unit:'mg',pharmaceuticalForm:'comprimido'}],regulatoryIdentity:{referenceType:'product',productId:'qa-product'},regulatoryRules:code?[rule]:[]};
+ const med={id:'med-a',user_id:'owner-a',person_id:'person-a',nome:'Produto sintético QA',dosagem:'1 mg',formato:'comprimido',tipo_receita:declaredType,
    ...(linked?{document_id:'doc-a'}:{}),catalog_snapshot:{match_kind:'exact',reference}};
  const documents=linked?[{id:'doc-a',user_id:foreign?'owner-b':'owner-a',person_id:'person-a',type:'receita',title:'Documento sintético',entidade_tipo:'medicamento',entidade_id:'med-a'}]:[];
  const regulatoryProfile=regulatoryVisual.resolveMedicationRegulatoryVisual(med,reference,new Date('2026-11-28T12:00:00Z'));
@@ -239,7 +245,8 @@ function render(data) {queries=[];return useTodayOwnerData(data)};
  check(!state.ready && state.tratamentos.length===0,'troca de pessoa falha fechado');
  const pulse=file('components/hoje/TodayRoutinePulse.tsx');
  check(pulse.includes('Entender este resumo')&&pulse.includes('<details'),'orientação temporal progressiva');
- check(pulse.includes('aria-valuetext={`${completed} concluídas, ${ignored} ignoradas, ${unconfirmed} sem confirmação`}'),'progresso mantém três autoridades de dose');
+ check(pulse.includes('aria-valuetext={') && pulse.includes('tomada confirmada') && pulse.includes('ignoradas') && pulse.includes('sem confirmação'),'progresso mantém três autoridades de dose');
+ require('./test-vault-experience-day-summary.cjs');
  check(pulse.includes('todayTemporalGuidance')&&pulse.includes('role="note"'),'explicação clínica preservada');
  const home=file('components/home/HomeDailyHero.tsx');
  check(home.includes('scheduled > 0')&&home.includes('homeRoutineSummaryNote(scheduled, safeCompleted)'),'denominador de doses e ausência de horários preservados');

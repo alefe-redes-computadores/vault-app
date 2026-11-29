@@ -1,6 +1,10 @@
 // app/page.tsx
 "use client";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
+import {buildTodayTimelineItems} from "@/lib/today/build-timeline-items";
+import {adaptTodayDoseCenter} from "@/lib/dose-premium/today-adapter";
+import {premiumRoutineEvidence,projectPremiumDaySummary,homeRoutineDestination} from "@/lib/today/experience-day-summary";
+import {hasKnownEmptyMedicationStock} from "@/lib/medication-availability";
 import { selectHomeDocumentAlerts, countHomeTakenDoseLogs, selectHomeOverdueWithdrawals } from "@/lib/home/home-view-projections";
 import { projectHomeDashboardAlerts } from "@/lib/home/home-dashboard-alerts";
 import { selectHomeAttentionP4R3 } from "@/lib/home/home-attention-authority-p4-r3";
@@ -10,6 +14,7 @@ import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "
 import { contextualWithdrawalHrefM2 } from "@/lib/careflow-m2/withdrawal-coherence";
 import { CareFlowSummaryM2 } from "@/components/saude/CareFlowSummaryM2";
 import { ExamAgendaM2 } from "@/components/saude/ExamAgendaM2";
+import { ExperienceContextPanel } from "@/components/saude/ExperienceContextPanel";
 import { ClinicalEpisodePulseP4 } from "@/components/home/ClinicalEpisodePulseP4";
 import { TreatmentContinuityA4 } from "@/components/saude/TreatmentContinuityA4";
 import { VaccinationAccessA8 } from "@/components/saude/VaccinationAccessA8";
@@ -20,6 +25,8 @@ import { HospitalizationA5AgendaStrip } from "@/components/saude/Hospitalization
 import {WithdrawalPreparationView} from "@/components/saude/WithdrawalPreparationSummary";
 import {useSupplyOverview} from "@/hooks/useSupplyOverview";
 import {brainV5PriorityReason} from "@/lib/health-intelligence/brain-v5";
+import {activeHomeBrainPriority,continuityAlreadyPresented} from "@/lib/home/experience-brain-priority";
+import {brainContextTitle,brainContextAnalysisDate} from "@/lib/health-intelligence/brain-context-title";
 
 import {
   useEffect,
@@ -314,6 +321,7 @@ export default function HomePage() {
   const {
     medicamentos:
       medicamentosTodas,
+    isLoading: medicationsLoading,
   } =
     useMedicamentos();
 
@@ -550,18 +558,39 @@ export default function HomePage() {
     consultations: consultasHoje,
     exams: examesHoje,
     surgeries: cirurgiasHoje,
-    withdrawals: retiradasHoje,
+    withdrawals: retiradasHoje.filter(item => item.data === hoje),
   });
 
   // ==========================================================
   // DOSES PENDENTES
   // ==========================================================
 
-  const doseProjectionReady=!doseLogsHojeLoading&&!doseLogsOntemLoading&&plannedEarlier!==undefined&&reviewDoseLogs!==undefined;
+  // Premium Home reads the very same timeline builder and Macro02 adapter as Hoje.
+  // No second clinical engine, no writer and no full-history read for this summary.
+  const premiumHomeView=useMemo(()=>{
+    const scope={user_id:user?.id??"",person_id:activePersonId??""};
+    const ready=macro02Mode==='premium'&&homeClinicalReady&&!medicationsLoading&&!doseLogsHojeLoading;
+    const items=ready?buildTodayTimelineItems({
+      medicamentos,doseLogs,medicos,tratamentos,farmacias,hospitais,
+      historicoDoses:doseLogs,registros:[],renovacoes,dataSelecionada:hoje,isHoje:true,
+      userId:user?.id,personId:activePersonId||undefined,
+    }):[];
+    const slots=buildDoseSlotIndex(doseLogs,{userId:user?.id,personId:activePersonId||undefined});
+    return adaptTodayDoseCenter({scope,snapshotScope:scope,snapshotDay:hoje,day:hoje,today:hoje,now:horaAtual,asOf:new Date().toISOString(),
+      load:ready?"ready":"loading",items,logs:doseLogs,
+      keyOf:item=>item.logId?`log:${item.logId}`:JSON.stringify([item.medicamentoId,hoje,item.horario]),
+      isRoutine:premiumRoutineEvidence,isEligible:()=>false,stockState:()=>'unknown',
+      resolveSlot:item=>resolveDoseSlot(slots,item.medicamentoId||"",hoje,item.horario),
+      plannedQuantityLabel:()=>undefined,
+    });
+  },[macro02Mode,homeClinicalReady,medicationsLoading,doseLogsHojeLoading,medicamentos,doseLogs,medicos,tratamentos,farmacias,hospitais,renovacoes,user?.id,activePersonId,hoje,horaAtual]);
+  const premiumHomeSummary=projectPremiumDaySummary(premiumHomeView);
+  const doseProjectionReady=!medicationsLoading&&!doseLogsHojeLoading&&!doseLogsOntemLoading&&plannedEarlier!==undefined&&reviewDoseLogs!==undefined
+    &&(macro02Mode==='legacy'||macro02Mode==='premium'&&premiumHomeView.ready);
   const dosesPendentesAtrasadas = useMemo<PendingDose[]>(() => {
     if(!doseProjectionReady)return [];
     const reviewIndex=indexHomeReviewRows([...(reviewDoseLogs??[]),...(plannedEarlier??[]),...doseLogsOntem,...doseLogs]);
-    return buildHomePendingDoseProjection({
+    const backlog = buildHomePendingDoseProjection({
     medications: medicamentosAtivos,
     reviewLogs: reviewDoseLogs??[],
     plannedEarlier: plannedEarlier??[],
@@ -572,10 +601,19 @@ export default function HomePage() {
     today: hoje,
     yesterday: ontem,
     currentTime: horaAtual,
-  }).map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};return {...dose,review:captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medicamentosById.get(dose.medicamentoId)?.estoque_unidade_por_dose)};});
+  });
+    // Older occurrences retain the existing bounded review authority. The current
+    // day is the canonical Center partition, not an independent pending calculation.
+    const current=macro02Mode==='premium'?[...premiumHomeView.groups.overdue,...premiumHomeView.groups.due_now].filter(row=>row.routine).map(row=>({
+      medicamentoId:row.medication_id,nome:row.name,formato:row.format,cores:row.colors,data:row.day,horario:row.hour,diaLabel:"Hoje" as const,
+      stockUnavailable:Boolean(medicamentosById.get(row.medication_id)&&hasKnownEmptyMedicationStock(medicamentosById.get(row.medication_id))),
+    })):null;
+    const reviewRows=current?[...backlog.filter(row=>row.data!==hoje),...current]:backlog;
+    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};return {...dose,review:captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medicamentosById.get(dose.medicamentoId)?.estoque_unidade_por_dose)};});
   }, [
     medicamentosById,
     doseProjectionReady,
+    macro02Mode,premiumHomeView,
     medicamentosAtivos,
     reviewDoseLogs,
     plannedEarlier,
@@ -600,9 +638,11 @@ export default function HomePage() {
     () => buildHomeDoseProgress(medicamentosAtivos, doseLogs),
     [medicamentosAtivos, doseLogs]
   );
-  const totalDosesPlanejadasHoje = doseProgress.planned;
-  const dosesTomadasDaRotinaHoje = doseProgress.taken;
-  const progressoDosesHoje = doseProgress.percentage;
+  const totalDosesPlanejadasHoje = macro02Mode==='premium'?premiumHomeSummary.total:doseProgress.planned;
+  const dosesTomadasDaRotinaHoje = macro02Mode==='premium'?premiumHomeSummary.taken:doseProgress.taken;
+  const progressoDosesHoje = macro02Mode==='premium'?premiumHomeSummary.adherencePercent??0:doseProgress.percentage;
+  const homeRoutineReady=macro02Mode==='legacy'&&!medicationsLoading&&!doseLogsHojeLoading||macro02Mode==='premium'&&premiumHomeSummary.ready&&!premiumHomeSummary.conflict;
+  const extrasTakenToday=macro02Mode==='premium'?premiumHomeSummary.extra:Math.max(0, dosesTomadasHoje - dosesTomadasDaRotinaHoje);
   const proximaDoseContinuosP71 = useMemo(() =>
     nextHomeRoutineDoseP71(medicamentosAtivos, doseLogs || [], horaAtual),
     [medicamentosAtivos, doseLogs, horaAtual]
@@ -733,7 +773,10 @@ export default function HomePage() {
     );
 
   // M133: somente projeção visual; todos os insights originais permanecem na lista.
-  const homeBrainGroups = useMemo(() => groupHomeBrainEvidence(longitudinalHighlights), [longitudinalHighlights]);
+  const activePriorityBrain=useMemo(()=>brainV5Pulse.isLoading?[]:activeHomeBrainPriority(brainV5Pulse.records,activePersonId,new Date().toISOString()),[brainV5Pulse.records,brainV5Pulse.isLoading,activePersonId,horaAtual]);
+  const promotedBrainIds=useMemo(()=>new Set(activePriorityBrain.map(item=>item.insight_id)),[activePriorityBrain]);
+  const remainingBrainHighlights=useMemo(()=>longitudinalHighlights.filter(item=>!promotedBrainIds.has(item.id)),[longitudinalHighlights,promotedBrainIds]);
+  const homeBrainGroups = useMemo(() => groupHomeBrainEvidence(remainingBrainHighlights), [remainingBrainHighlights]);
 
   const safePrimaryCareCommandM2=useMemo(()=>contextualWithdrawalHrefM2(rawPrimaryCareCommandM2,medicamentosAtivos,retiradas),[rawPrimaryCareCommandM2,medicamentosAtivos,retiradas]);
   // Mantém a única autoridade usada pela Home, porém já reconciliada.
@@ -807,13 +850,24 @@ export default function HomePage() {
           };
         }
 
+        if (retiradasAtrasadas.length > 0) {
+          const count = retiradasAtrasadas.length;
+          return {
+            eyebrow: "Pendências anteriores",
+            title: count === 1 ? "Uma retirada vencida" : `${count} retiradas vencidas`,
+            description: "Retiradas de datas anteriores permanecem abertas até conclusão, reagendamento ou encerramento.",
+            color: "#FB7185",
+            href: "/hoje",
+          };
+        }
+
         if (
           totalCompromissosHoje >
           0
         ) {
           return {
             eyebrow:
-              retiradasAtrasadas.length > 0 ? "Pendências da agenda" : "Agenda de hoje",
+              "Agenda de hoje",
 
             title:
               totalCompromissosHoje ===
@@ -822,9 +876,7 @@ export default function HomePage() {
                 : `Você tem ${totalCompromissosHoje} compromissos`,
 
             description:
-              retiradasAtrasadas.length > 0
-                ? `${retiradasAtrasadas.length} retirada${retiradasAtrasadas.length === 1 ? "" : "s"} vencida${retiradasAtrasadas.length === 1 ? "" : "s"} continua${retiradasAtrasadas.length === 1 ? "" : "m"} aberta${retiradasAtrasadas.length === 1 ? "" : "s"} até você concluir, reagendar ou encerrar.`
-                : "Sua agenda de saúde está organizada logo abaixo.",
+              "Compromissos programados para a data de hoje.",
 
             color:
               "#38BDF8",
@@ -940,9 +992,9 @@ export default function HomePage() {
   const quantityFollowUpChecked = quantityFollowUpFeedback?.feedback === "already_knew";
   // Mesmo ID de evidência = uma única superfície; medicamentos com títulos parecidos
   // podem representar fatos distintos e não devem ser silenciados por semelhança textual.
-  const quantityAlreadyInBrain = Boolean(quantityFollowUpInsight && longitudinalHighlights.some(item =>
+  const quantityAlreadyInBrain = Boolean(quantityFollowUpInsight && (promotedBrainIds.has(quantityFollowUpInsight.id)||longitudinalHighlights.some(item =>
     item.id === quantityFollowUpInsight.id
-  ));
+  )));
 
   // ==========================================================
   // FINANCEIRO
@@ -1045,6 +1097,7 @@ export default function HomePage() {
         // Read the live scope before every batch item; a profile change cannot redirect a write.
         const scope=homeDoseScopeRef.current;
         assertHomeReviewScope(dose.review,scope,dose);
+        if(macro02Mode==='checking')throw Error('Aguarde a confirmação da autoridade deste aparelho.');
         if(macro02Mode==='hold')throw Error('Confira a autoridade deste aparelho na Central de segurança.');
         if(resolution.kind==='ignored'){
           const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false});
@@ -1263,27 +1316,39 @@ export default function HomePage() {
           >
             <HomeActionNowCardP7R3 title={resumoContextual.title} description={resumoContextual.description}
               eyebrow={resumoContextual.eyebrow} kind={homeContextKind360}
-              urgent={dosesPendentesAtrasadas.length > 0 || primaryCareCommand?.lane === "now" || primaryMedicationCareOpportunity?.level === "urgent"}
+              urgent={dosesPendentesAtrasadas.length > 0 || retiradasAtrasadas.length > 0 || primaryCareCommand?.lane === "now" || primaryMedicationCareOpportunity?.level === "urgent"}
               onAction={()=>{trigger("vibrate");if(resumoContextual.href==="/?open=pending-doses")setModalPendenciasAberto(true);else router.push(safeReturnTarget(resumoContextual.href, "/hoje"));}}/>
             {/* R4: rotina sem parágrafo, sem botão avulso, com indicadores abertos. */}
             <HomeDailyHero eyebrow="Rotina de hoje" title={routineContextP7R3.title}
               description={routineContextP7R3.description} color={resumoContextual.color}
               completed={dosesTomadasDaRotinaHoje} scheduled={totalDosesPlanejadasHoje}
               progress={progressoDosesHoje}
-              onOpen={() => { trigger("vibrate"); router.push("/hoje?focus=doses"); }}
+              canonicalSummary={macro02Mode==='premium'?premiumHomeSummary:undefined}
+              unavailable={!homeRoutineReady}
+              ctaLabel={doseProjectionReady && dosesPendentesAtrasadas.length > 0 ? "Revisar doses pendentes" : "Abrir rotina de doses"}
+              onOpen={() => { trigger("vibrate"); if(homeRoutineDestination(doseProjectionReady,dosesPendentesAtrasadas.length)==="review") setModalPendenciasAberto(true); else router.push("/hoje?focus=doses"); }}
               onOpenToday={() => { trigger("vibrate"); router.push("/hoje?focus=doses"); }}
               indicators={<HomeQuickMetrics
                 appointments={totalCompromissosHoje} className="min-[380px]:grid-cols-4 min-w-0"
                 pendingDoses={dosesPendentesAtrasadas.length} medications={medicamentosAtivos.length}
                 completedDoses={dosesTomadasDaRotinaHoje}
-                extrasTaken={Math.max(0, dosesTomadasHoje - dosesTomadasDaRotinaHoje)}
+                extrasTaken={extrasTakenToday} doseReady={homeRoutineReady} reviewReady={doseProjectionReady}
                 onNavigate={href=>{trigger("vibrate");router.push(href);}}
-                onOpenPending={()=>{trigger("vibrate");setModalPendenciasAberto(true);}}
+                onOpenPending={()=>{trigger("vibrate");if(doseProjectionReady)setModalPendenciasAberto(true);else router.push("/hoje?focus=doses");}}
               />}
             />
           </motion.section>
 
 
+
+          {activePriorityBrain.length>0&&<section aria-label="Alertas ativos prioritários do Brain" className="space-y-2" data-vault-experience-brain-priority>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-primary"><AlertCircle size={17} className="text-coral" aria-hidden="true"/>Brain · atenção prioritária</h2>
+            {activePriorityBrain.map(alert=><button key={alert.key} type="button" onClick={()=>{trigger("vibrate");router.push(withReturnTarget(`/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`, "/"));}} className="flex min-h-12 w-full items-start gap-2.5 rounded-2xl border border-coral/30 bg-surface p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-coral">
+              <AlertCircle size={17} className={alert.snapshot.gravidade_seguranca==='critica'?"mt-1 shrink-0 text-red-300":"mt-1 shrink-0 text-coral"} aria-hidden="true"/>
+              <span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold text-coral">{alert.snapshot.gravidade_seguranca==='critica'?"Crítico":"Importante"} · ativo</span><strong className="block break-words text-xs text-ink-primary">{brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)}</strong><span className="mt-1 block break-words text-[11px] leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span><span className="mt-1 block text-[10px] text-ink-muted">Confiança {alert.snapshot.confianca}{alert.snapshot.periodo_dias ? ` · janela de ${alert.snapshot.periodo_dias} ${alert.snapshot.periodo_dias===1?'dia':'dias'}` : ""} · triagem, não diagnóstico</span><span className="block text-[10px] text-ink-muted">Análise atualizada: {brainContextAnalysisDate(alert.last_detected_at)}</span><span className="mt-1 block text-[10px] font-semibold text-ice">Ver evidências e dossiê</span></span>
+              <ChevronRight size={15} className="mt-1 shrink-0 text-ink-muted" aria-hidden="true"/>
+            </button>)}
+          </section>}
 
           {/* M150 P5 P5: acessos essenciais imediatamente apos o resumo da rotina. */}
           {/* M136: destino clínico mais frequente agora fica na primeira dobra. */}
@@ -1294,6 +1359,7 @@ export default function HomePage() {
           <CareFlowSummaryM2 />
           {/* P6 P4-A: somente um acompanhamento opcional, evidência de consulta, sem mexer em Ação Agora. */}
           <ClinicalEpisodePulseP4 />
+          <ExperienceContextPanel origin="/" />
           {/* M145: Compromissos reais primeiro; análises e cards de evidência vêm depois. */}
           {/* ===================================================
               COMPROMISSOS DE HOJE
@@ -1328,12 +1394,12 @@ export default function HomePage() {
                     />
 
                     <h2 className="font-display text-sm font-semibold text-ink-primary">
-                      {"Agenda de hoje"}
+                      {retiradasAtrasadas.length > 0 ? "Agenda e pendências anteriores" : "Agenda de hoje"}
                     </h2>
                   </div>
 
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    "Sua agenda de saúde do dia"
+                    {totalCompromissosHoje} {totalCompromissosHoje === 1 ? "compromisso de hoje" : "compromissos de hoje"}{retiradasAtrasadas.length > 0 ? ` · ${retiradasAtrasadas.length} de datas anteriores` : ""}
                   </p>
                 </div>
 
@@ -1663,18 +1729,18 @@ export default function HomePage() {
 
               {/* VAULT_V321_HOME_EVIDENCE: urgent evidence defaults open; routine analysis stays optional. */}
               {/* M10_HOME_FOCUS: Brain abre em prioridade se não houver trilho operacional; não duplica a atenção. */}
-              {longitudinalHighlights.length > 0 && (
+              {remainingBrainHighlights.length > 0 && (
                 <ClinicalDisclosure
                   key={longitudinalHighlights.some(item => item.gravidadeSeguranca === "critica" || item.gravidadeSeguranca === "importante" || item.gravidadeSeguranca === "atencao") ? "priority" : "routine"}
                   id="home-health-evidence"
                   title="Ver observações do Brain"
-                  description={`${homeBrainGroups.length} grupo${homeBrainGroups.length === 1 ? "" : "s"} · ${longitudinalHighlights.length} análise${longitudinalHighlights.length === 1 ? "" : "s"}`}
+                  description={`${homeBrainGroups.length} grupo${homeBrainGroups.length === 1 ? "" : "s"} · ${remainingBrainHighlights.length} análise${remainingBrainHighlights.length === 1 ? "" : "s"}`}
                   icon={<Activity size={18}/>}
                   defaultOpen={false}
                 >
               {() => <>
               <div className="grid grid-cols-1 gap-2 min-[620px]:grid-cols-2" aria-label="Sinais do Brain organizados por prioridade">
-                {longitudinalHighlights.map(
+                {remainingBrainHighlights.map(
                   (
                     insight
                   ) => {
@@ -1770,8 +1836,8 @@ export default function HomePage() {
                 )}
               </div>
 
-              {longitudinalHighlights.length > 1 && (
-                <div className="flex items-center justify-between px-1"><span className="text-xs text-ink-muted">Todas as observações continuam acessíveis por sinal</span><span className="font-mono text-[9px] text-violet-300/80">{longitudinalHighlights.length} insights</span></div>
+              {remainingBrainHighlights.length > 1 && (
+                <div className="flex items-center justify-between px-1"><span className="text-xs text-ink-muted">Todas as observações continuam acessíveis por sinal</span><span className="font-mono text-[9px] text-violet-300/80">{remainingBrainHighlights.length} observações</span></div>
               )}
 
               </>}
@@ -1779,8 +1845,8 @@ export default function HomePage() {
                 </ClinicalDisclosure>
               )}
 
-              {longitudinalHighlights.length === 0 && brainV5Pulse.top && (
-                <button type="button" onClick={() => router.push(`/inteligencia/alertas?insight=${encodeURIComponent(brainV5Pulse.top!.insight_id)}`)} className="flex w-full items-center gap-3 rounded-[20px] border border-violet-400/20 bg-violet-400/[0.04] p-3.5 text-left active:scale-[0.985]">
+              {longitudinalHighlights.length === 0 && brainV5Pulse.top && !promotedBrainIds.has(brainV5Pulse.top.insight_id) && (
+                <button type="button" onClick={() => router.push(withReturnTarget(`/inteligencia/alertas?insight=${encodeURIComponent(brainV5Pulse.top!.insight_id)}`, "/"))} className="flex w-full items-center gap-3 rounded-[20px] border border-violet-400/20 bg-violet-400/[0.04] p-3.5 text-left active:scale-[0.985]">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300"><Activity size={16}/></div>
                   <div className="min-w-0 flex-1"><p className="line-clamp-1 text-xs font-bold text-ink-primary">{brainV5Pulse.top.snapshot.titulo}</p><p className="mt-1 line-clamp-1 text-xs text-ink-muted">{brainV5Pulse.brief.headline} · {brainV5PriorityReason(brainV5Pulse.top)}</p></div>
                   <ChevronRight size={14} className="shrink-0 text-violet-300"/>
@@ -1976,7 +2042,7 @@ export default function HomePage() {
                 <div className="mt-2" data-vault-home-optional-p6="continuity">
                   <div id="home-continuity-other">
                     <MedicationCareOpportunityQueue
-                      items={medicationCareOpportunities.slice(1).filter(item => !continuationWithdrawalAlreadyVisibleP5(item.actionHref, retiradasAgendaM147))}
+                      items={medicationCareOpportunities.slice(1).filter(item => !continuationWithdrawalAlreadyVisibleP5(item.actionHref, retiradasAgendaM147)&&!continuityAlreadyPresented(item,unifiedAlerts))}
                       onNavigate={(href)=>{trigger("vibrate");router.push(href);}}
                     />
                   </div>
@@ -1984,6 +2050,8 @@ export default function HomePage() {
               ) : null}
             </motion.section>
           )}
+
+          {(duplicatePrimaryWithdrawalP5||duplicatePrimaryStockUXR4)&&medicationCareOpportunities.length>1&&<div data-vault-home-optional-p6="continuity"><MedicationCareOpportunityQueue items={medicationCareOpportunities.slice(1).filter(item=>!continuationWithdrawalAlreadyVisibleP5(item.actionHref,retiradasAgendaM147)&&!continuityAlreadyPresented(item,unifiedAlerts))} onNavigate={href=>{trigger("vibrate");router.push(href);}}/></div>}
 
           {/* ===================================================
               TRATAMENTOS
@@ -2192,7 +2260,7 @@ export default function HomePage() {
             <A9ReadOnlySummary360 context="home" />
             <A10ContextLink context="home" compact />
           </div>
-          <div id="home-organizacao" data-vault-home-optional-p6="organization" className="scroll-mt-24" role="region" aria-label="Acompanhamento de saúde">
+          <div id="home-organizacao-secao" data-vault-home-optional-p6="organization" className="scroll-mt-24" role="region" aria-label="Acompanhamento de saúde">
             <HomeCommandCenter
               gastoMes={metricasFinanceiras.gastoMesAtual}
               diferencaMes={metricasFinanceiras.diff}

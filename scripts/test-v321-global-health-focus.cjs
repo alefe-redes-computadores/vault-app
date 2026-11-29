@@ -24,7 +24,7 @@ assert(today.includes('onClick={() => void handleTomarTodos()}')&&today.includes
 assert(today.includes('setMostrarConcluidas')&&today.includes('QuickDoseModal'),'ações de dose e histórico preservadas');
 assert(home.includes('VAULT_V321_HOME_EVIDENCE')&&home.includes('home-health-evidence'),'home organiza análise');
 assert(home.includes('longitudinalHighlights.some(item => item.gravidadeSeguranca')&&home.includes('HomeAttentionRail alerts={unifiedAlerts}'),'alertas prioritários da Home iniciam abertos');
-assert(home.includes('longitudinalHighlights.map(')&&home.includes('setInsightExplicado('),'insights continuam explicáveis');
+assert(home.includes('remainingBrainHighlights.map(')&&home.includes('setInsightExplicado('),'insights continuam explicáveis');
 assert(home.includes('suppressOperationalOverlap('),'deduplicação operacional preservada');
 assert(supply.includes('VAULT_V321_SUPPLY_FOCUS'));
 assert(supply.indexOf('id="processos"') < supply.indexOf('Ajuda e catálogo SUS'),'processos antes do catálogo');
@@ -39,3 +39,6 @@ assert(health.includes('<DeferredHealthSection id="analises"')&&health.includes(
 assert(disclosure.includes('{open && (')&&disclosure.includes('if (hash === id) setOpen(true)'),'disclosure remonta conteúdo só na abertura');
 for(const name of ['test-v318-medication-compact-operations.cjs','test-v319-medication-detail-progressive.cjs','test-v320-details-brain-focus.cjs','test-v321-global-health-focus.cjs']) assert(gate.includes(name),`gate preserva ${name}`);
 console.log('VAULT V321: Hoje operacional, Home com prioridades, SUS relacional, Avatar lazy e deep-links — OK');
+
+// GOLD: priority ledger and remaining evidence partition, with mandatory behavior fixture.
+require('./test-vault-experience-residual-organization.cjs');

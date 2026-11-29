@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isHistoricalMedicationFilter360 } from "@/lib/health-intelligence/medication-list-presentation";
 import { Check, ChevronDown, SlidersHorizontal, Pill, Zap, AlertTriangle, CalendarDays, ShieldCheck, CircleOff, LayoutGrid } from "lucide-react";
 
 export type MedicationFilterValue =
@@ -10,10 +11,12 @@ export type MedicationFilterValue =
   | "temporarios"
   | "sos"
   | "controlados"
-  | "encerrados";
+  | "encerrados"
+  | "periodos_finalizados"
+  | "historico";
 
 const PRIMARY: ReadonlyArray<readonly [MedicationFilterValue, string]> = [
-  ["todos", "Todos"],
+  ["todos", "Ativos"],
   ["atencao", "Atenção"],
   ["sos", "SOS"],
 ];
@@ -21,7 +24,8 @@ const ADDITIONAL: ReadonlyArray<readonly [MedicationFilterValue, string]> = [
   ["continuos", "Contínuos"],
   ["temporarios", "Por período"],
   ["controlados", "Controlados"],
-  ["encerrados", "Encerrados"],
+  ["encerrados", "Desfechos e descontinuados"],
+  ["periodos_finalizados", "Prazo decorrido"],
 ];
 
 /**
@@ -33,8 +37,9 @@ export function MedicationFilterBar({ value, onChange }: {
   value: MedicationFilterValue;
   onChange: (next: MedicationFilterValue) => void;
 }) {
-  const FLAT_OPTIONS = [...PRIMARY, ...ADDITIONAL] as const;
-  const FLAT_ICONS = {todos:LayoutGrid,atencao:AlertTriangle,sos:Zap,continuos:Pill,temporarios:CalendarDays,controlados:ShieldCheck,encerrados:CircleOff};
+  const historical=isHistoricalMedicationFilter360(value);
+  const FLAT_OPTIONS = historical ? ADDITIONAL.filter(([key])=>isHistoricalMedicationFilter360(key)) : [...PRIMARY.filter(([key])=>key!=="todos"), ...ADDITIONAL.filter(([key])=>!isHistoricalMedicationFilter360(key))];
+  const FLAT_ICONS = {historico:CircleOff,todos:LayoutGrid,atencao:AlertTriangle,sos:Zap,continuos:Pill,temporarios:CalendarDays,controlados:ShieldCheck,encerrados:CircleOff,periodos_finalizados:CalendarDays};
   const [expanded, setExpanded] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -74,7 +79,11 @@ export function MedicationFilterBar({ value, onChange }: {
     }`;
   return (
     <section className="px-1 py-1" aria-label="Filtros de medicamentos">
-      <div data-vault-r3-flat-filters className="grid grid-cols-2 gap-1.5 min-[390px]:grid-cols-3">
+      <div role="group" aria-label="Coleção de medicamentos" className="mb-2 grid grid-cols-2 gap-1.5">
+        <button type="button" aria-pressed={!historical} onClick={()=>choose("todos")} className={controlClass(!historical,false)}>Ativos</button>
+        <button type="button" aria-pressed={historical} onClick={()=>choose("historico")} className={controlClass(historical,false)}>Histórico</button>
+      </div>
+      <div data-vault-r3-flat-filters className="grid grid-cols-2 gap-1.5 min-[390px]:grid-cols-3" aria-label={historical?"Filtros do histórico":"Filtros dos ativos"}>
         {FLAT_OPTIONS.map(([key,label])=>{const Icon=FLAT_ICONS[key];return <button key={key} type="button" aria-pressed={value===key} onClick={()=>choose(key)}
           className={`${controlClass(value===key,key==="atencao")} min-w-0 justify-start gap-1.5 px-2 text-left`}><Icon size={14} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{label}</span></button>;})}
       </div>

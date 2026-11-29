@@ -141,7 +141,7 @@ ok(page.includes('today={todayStatus} compact={compactCards}'),'projeção opera
 const sheet=read('components/saude/MedicationSheet360R3.tsx');
 ok(sheet.includes('catalogPackagesForMedicationUXR4'),'gaveta usa parser seguro com dose e forma');
 ok(sheet.includes('Embalagens encontradas no catálogo'),'referência comercial tem rótulo explícito');
-ok(sheet.includes('bg-white text-slate-950'),'aba ativa com alto contraste');
+ok(sheet.includes('aria-selected={tab===id}')&&sheet.includes('border-emerald-300/30 bg-emerald-300/[.12] text-emerald-200')&&sheet.includes('focus-visible:outline-2'),'aba ativa selecionada, contraste e foco do tema aprovado (contraste real no Chromium)');
 const map=read('app/saude/mapa/page.tsx');
 ok(map.includes('data-vault-focus-icon="r4"')&&map.includes('replace(/^Brain:\\s*/i'), 'Em foco mostra ícone e limpa prefixo repetido');
 const home=read('app/page.tsx');

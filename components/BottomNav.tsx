@@ -1,6 +1,7 @@
 // components/BottomNav.tsx
 "use client";
 import { getComposeOptions, getOptionColorClass, getIa20CreateAccent, type ComposeOption } from "@/lib/navigation/bottom-nav-compose";
+import {groupExperienceCompose} from "@/lib/navigation/experience-compose-groups";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { ia20ActiveRoot, ia20IsCareflowOverview } from "@/lib/navigation/ia20-root-navigation";
 import { ia20P2HeaderOwnsCreate, ia20P3SuppressFallbackCompose } from "@/lib/navigation/ia20-p2-create";
@@ -126,12 +127,13 @@ export function BottomNav() {
     isComposeMenuOpen,
     setIsComposeMenuOpen,
   ] = useState(false);
+  const [composeGroup,setComposeGroup]=useState<string|null>(null);
   const composeButtonRef = useRef<HTMLButtonElement>(null);
   const composeMenuRef = useRef<HTMLDivElement>(null);
   const homeFallbackRef = useRef<number | null>(null);
   // M53: the action sheet is a true keyboard-accessible dialog.
   useEffect(() => {
-    if (!isComposeMenuOpen) return;
+    if (!isComposeMenuOpen) {setComposeGroup(null);return;}
     const frame = requestAnimationFrame(() => {
       composeMenuRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
     });
@@ -218,6 +220,8 @@ export function BottomNav() {
 
   // IA 2.0: one existing destination shows its own icon/label; multiple actions open
   // the same accessible Compose sheet. Clinical forms still own data creation.
+  const composeGroups=groupExperienceCompose(composeOptions);
+  const visibleComposeOptions=composeGroups.length===1?composeOptions:composeGroups.find(group=>group.id===composeGroup)?.options??[];
   const ComposeIcon = composeOptions.length === 1 ? composeOptions[0].icon : Plus;
   const createTitle = composeOptions.length === 1 ? composeOptions[0].label : "Adicionar";
   const createAccent = getIa20CreateAccent(composeOptions.length === 1 ? composeOptions[0].id : "multi");
@@ -377,13 +381,15 @@ export function BottomNav() {
               >
                 <div className="flex items-center justify-between px-4 pb-1 pt-3">
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">
-                    Adicionar Novo
+                    Adicionar novo
                   </p>
+                  <button type="button" aria-label="Fechar opções de criação" onClick={()=>{setIsComposeMenuOpen(false);composeButtonRef.current?.focus();}} className="min-h-11 px-3 text-xs font-semibold text-ink-muted focus-visible:outline">Fechar</button>
                 </div>
 
                 <div className="scrollbar-hide max-h-[min(65dvh,550px)] overflow-y-auto overscroll-contain px-3 pb-4 pt-1">
-                  <div className="grid grid-cols-2 gap-2">
-                    {composeOptions.map(
+                  {composeGroups.length>1&&<div className="mb-2 grid grid-cols-1 gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(current=>current===group.id?null:group.id)} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-surface-border px-3 py-2 text-left text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span>{group.label}</span><span className="text-ink-muted">{group.options.length} {group.options.length===1?"destino":"destinos"}</span></button>)}</div>}
+                  <div id="vault-compose-destinations" className="grid grid-cols-2 gap-2">
+                    {visibleComposeOptions.map(
                       (
                         option
                       ) => {

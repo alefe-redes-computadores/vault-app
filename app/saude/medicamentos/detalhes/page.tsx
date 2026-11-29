@@ -24,6 +24,7 @@ import { buildMedicationJourneySnapshot } from "@/lib/health-intelligence/medica
 import { MedicationJourneySummary } from "@/components/saude/MedicationJourneySummary";
 import { summarizeMedicationCosts } from "@/lib/health-intelligence/medication-cost-summary";
 import { MedicationPurchaseRhythmCard } from "@/components/saude/MedicationPurchaseRhythmBrief";
+import { medicationLifecycle360, displayStrength360 } from "@/lib/medications/medication-experience-360";
 import { MedicationDetailNavigation } from "@/components/saude/MedicationWorkspaceNavigation";
 import { MedicationDetailCareHubM148 } from "@/components/saude/MedicationDetailCareHubM148";
 import { MedicationKnowledgePanelM153P4 } from "@/components/saude/MedicationKnowledgePanelM153P4";
@@ -228,24 +229,13 @@ const EMPTY_PHARMACY_NAME_MAP = new Map<string, string>();
 // TIPOS
 // ============================================================
 
-// VAULT_BUP_DOSAGE_DISPLAY_V70
+// VAULT_BUP_DOSAGE_DISPLAY_V70 — preserve the historical display entry point.
+// MED360 M12: a stored unit is never replaced by another unit based on a drug name.
 function formatMedicationDosageDisplay(
-  nome: string,
+  _nome: string,
   value: string
 ): string {
-  const isBupropiona =
-    /\bbup(?:ropiona)?\b/i.test(
-      String(nome || "")
-    );
-
-  if (!isBupropiona) {
-    return value;
-  }
-
-  return String(value || "").replace(
-    /(\d+(?:[.,]\d+)?)\s*ng\b/gi,
-    "$1 mg"
-  );
+  return displayStrength360(value);
 }
 
 // ============================================================
@@ -1154,6 +1144,7 @@ function MedicamentoDetalhesContent() {
 
   const isTemporary = med.tipo_uso === "temporario";
   const isSOS = med.tipo_uso === "esporadico" || med.tipo_uso === "sos";
+  const lifecycle360 = medicationLifecycle360(med,getLocalTodayISO());
 
   const estoqueInfo =
     computeEstoqueInfo(
@@ -2396,6 +2387,7 @@ function MedicamentoDetalhesContent() {
 
   const abrirQuickDose =
     () => {
+      if (lifecycle360.ordinaryDoseBlocked && !(med.status === "descontinuado" && isSOS)) return;
       trigger(
         "vibrate"
       );
@@ -2822,10 +2814,11 @@ function MedicamentoDetalhesContent() {
                     )}
                   </div>
 
+                  {regulatoryProfile?.classEvidence && !regulatoryHeaderCopy.catalogClass && <details className="mt-1 min-w-0 [overflow-wrap:anywhere] text-xs text-ink-secondary"><summary className="min-h-11 cursor-pointer font-semibold">Classe documentada: {regulatoryProfile.classEvidence.label}</summary><p>{regulatoryProfile.classEvidence.sourceLabel} · {regulatoryProfile.classEvidence.scope==="substance"?"Substância":"Referência catalogada"}. A aplicabilidade ao cadastro precisa de conferência.</p></details>}
                   {regulatoryHeaderCopy.declared&&<p className="mt-1 text-xs text-ink-secondary">Tipo informado: {regulatoryHeaderCopy.declared}</p>}
                   {med.laboratorio_etiqueta && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-sky-200" title={`Laboratório da etiqueta visual: ${med.laboratorio_etiqueta}`}><Factory size={12} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{med.laboratorio_etiqueta}</span></p>}
                   <p className="mt-1 text-sm font-medium leading-relaxed text-ink-secondary">
-                    {med.dosagem}
+                    {formatMedicationDosageDisplay(med.nome,med.dosagem)}
                     <span>
                       {" "}•{" "}
                       {isTemporary ? "Uso Temporário / Por período" : isSOS ? "Uso Esporádico / SOS" : "Uso Contínuo"}
@@ -2939,7 +2932,8 @@ function MedicamentoDetalhesContent() {
           </section>
 
           {/* VAULT_V320_QUICK_DOSE_TOP: same clinical owner/handler, moved above analytic sections */}
-          {(med.status !== "descontinuado" || isSOS) && (
+          {(lifecycle360.historical || lifecycle360.state==="period_future") && med.status!=="descontinuado" && <div className="rounded-xl border border-surface-border/60 bg-surface p-3 [overflow-wrap:anywhere]"><p className="text-xs font-semibold text-ink-primary">{lifecycle360.label}</p><p className="mt-1 text-[11px] text-ink-muted">{lifecycle360.detail} {lifecycle360.historical?"Revise o período antes de retomar.":"O registro da rotina permanece acessível."}</p></div>}
+          {((med.status !== "descontinuado" && !lifecycle360.ordinaryDoseBlocked) || (isSOS && med.status==="descontinuado")) && (
             <div className="rounded-[14px] border border-emerald-400/15 bg-emerald-400/[0.025] p-1.5">
                 {med.status === "descontinuado" && isSOS && <p className="px-2 pb-2 text-xs leading-relaxed text-amber-200">Tratamento anterior suspenso. Este botão registra somente um uso que já aconteceu; não orienta uma nova tomada.</p>}
                 <button
@@ -3602,7 +3596,7 @@ function MedicamentoDetalhesContent() {
           )}
           {/* UX360 P0: informações suplementares sem repetição na primeira dobra. */}
           <ClinicalDisclosure id="medicamento-contexto-avancado" title="Relações e conhecimento" description="Profissionais, procedência e referências para consultar sob demanda" icon={<Stethoscope size={18}/>} iconClassName="text-sky-300">
-            {() => <div className="space-y-3">
+            {() => <div className="min-w-0 [overflow-wrap:anywhere] space-y-3">
           {/* VAULT_M148_P2_RELATIONAL_HUB: facts are read-only, original authority preserved. */}
           {/* VAULT_M144_DETAIL_ENTRY: contextual access, not an orphan bottom action. */}
           <MedicationDetailCareHubM148
@@ -3631,7 +3625,7 @@ function MedicamentoDetalhesContent() {
           <details className="group rounded-[16px] border border-surface-border/55 bg-surface/45 px-3">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="flex items-center gap-2"><LayoutGrid size={16} className="text-sky-300"/>Explorar todas as áreas do medicamento</span><ChevronDown size={15} className="text-ink-muted transition-transform group-open:rotate-180"/></summary>
             <div className="border-t border-surface-border/40 pb-2 pt-2">
-              <MedicationDetailNavigation hasRoutine={hasRoutineSection} hasStock={Boolean(temEstoque && (med.status !== "descontinuado" || isSOS))} hasFinancial={hasFinancialSection} historyCount={renovacoes.length}/>
+              <MedicationDetailNavigation hasRoutine={hasRoutineSection} hasStock={Boolean(med.status !== "descontinuado" || isSOS)} hasFinancial={hasFinancialSection} historyCount={renovacoes.length} hasKnowledge/>
             </div>
           </details>
         </div>

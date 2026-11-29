@@ -47,7 +47,7 @@ ok(nav.includes('window.clearTimeout(homeFallbackRef.current)')&&nav.includes('d
 ok(central.includes('onClick={reset}')&&central.includes('href="/saude/minha-saude"'),'central tem recuperação sem roteamento automático');
 ok(meds.includes('const hojeString = useLocalDay()'),'data atualiza ao virar o dia/retomar');
 ok(meds.includes('medicationStockLabelM149(stockSnapshot, med.estoque_unidade_medida'),'estoque usa quantidade registrada, não status vago');
-ok(meds.includes('listaCronologica.slice(0, unifiedVisibleCount)')&&meds.includes('sort(compareDayM149)'),'lista por horário do dia');
+ok(meds.includes('medicationListPage(listaCronologica,medicationFilter,deferredSearchQuery,unifiedVisibleCount)')&&meds.includes('listPage.shown.map(renderCard)')&&meds.includes('sort(compareDayM149)'),'lista por horário do dia');
 const v148=loadTs('lib/health-intelligence/medication-list-sort-m148.ts');
 const m149=loadTs('lib/health-intelligence/medication-day-sort-m149.ts',{
   '@/lib/health-intelligence/medication-list-sort-m148':v148,
@@ -75,3 +75,5 @@ const gate=read('scripts/test-v63-release-gate.mjs');
 ok(gate.includes('const contracts = [\n  "scripts/test-vault-m92-medication-premium-2.cjs",'),'M92 continua primeiro');
 ok(gate.split('"scripts/test-vault-m149.cjs"').length===2,'M149 entra no gate uma única vez');
 console.log(`VAULT M149: ${checked} verificações de identidade, navegação, estoque e horários OK`);
+
+require('./test-vault-experience-residual-organization.cjs');

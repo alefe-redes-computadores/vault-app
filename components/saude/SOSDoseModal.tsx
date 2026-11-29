@@ -409,4 +409,4 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     </AnimatePresence>
   );
 }
-export function SOSDoseModal(props:SOSDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumSOSDoseModal {...props}/>:mode==='legacy'?<DormantSOSDoseModal {...props}/>:<Macro02AuthorityHoldR5 onClose={props.onClose}/>;}
+export function SOSDoseModal(props:SOSDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumSOSDoseModal {...props}/>:mode==='legacy'?<DormantSOSDoseModal {...props}/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} onClose={props.onClose}/>;}

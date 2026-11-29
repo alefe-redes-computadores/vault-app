@@ -34,7 +34,7 @@ ok(detail.includes('onClick={\n                    abrirQuickDose')&&detail.incl
 ok(detail.includes('MedicationPaidCostCards')&&detail.includes('MedicationPrescriptionCard')&&detail.includes('MedicationAcquisitionHistoryCard')&&detail.includes('MedicationCareNetworkDetails'),'Modularizações anteriores preservadas');
 ok(detail.includes('Menor preço médio por farmácia:')&&detail.includes('getElementById("historico-aquisicoes")')&&detail.includes('`/saude/medicamentos/historico?id=${id}`'),'V70/V319/V320 sem regressão');
 ok(home.includes('scheduled > 0 && Number.isFinite(progress)')&&home.includes('Sem horários programados'),'Home só mostra progresso se existem doses previstas');
-ok(today.includes('aria-valuetext={`${completed} concluídas, ${ignored} ignoradas, ${unconfirmed} sem confirmação`}'),'Hoje explicita as três categorias para leitores de tela');
+ok(today.includes('aria-valuetext={`${completed} ${completed===1?"tomada confirmada":"tomadas confirmadas"}, ${ignored} ${ignored===1?"ignorada":"ignoradas"}, ${unconfirmed} sem confirmação`}'),'Hoje explicita as três categorias para leitores de tela');
 ok(avatar.includes("event.key==='Home'||event.key==='0'")&&avatar.includes('Home ou zero restauram a frente'),'Atalho do Avatar restaura direção e zoom sem reconstrução');
 ok(avatar.includes('renderer.forceContextLoss()')&&!avatar.includes('requestAnimationFrame(animate)')&&avatar.includes('expressionEyeScaleY'),'Orçamento WebGL e olhos preservados');
 const compiled=ts.transpileModule(brain,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
@@ -45,3 +45,5 @@ ok(summarize({evidenceKind:'association',reason:'Coincidência observada'}).expl
 ok(summarize({evidenceKind:'missing_data',reason:'Ainda incompleto'}).explanation.includes('Dados incompletos:'),'Ausência de dados continua explícita');
 ok(read('scripts/test-v63-release-gate.mjs').includes('scripts/test-p15-r5-stock-suspension-ux-brain-avatar.cjs'),'Contrato novo registrado no release gate');
 console.log(`VAULT P15 R5: ${checked} verificações de estoque, suspensão, navegação, Brain e Avatar aprovadas`);
+
+require('./test-vault-experience-day-summary.cjs');
