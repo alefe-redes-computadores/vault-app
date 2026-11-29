@@ -1176,7 +1176,17 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
         if (url.origin === window.location.origin && url.pathname === "/saude/fornecimento" && url.hash) {
           const focus = decodeURIComponent(url.hash.slice(1));
           // Same-page destinations must respond even when Next would no-op.
-          if (!url.search || url.search === window.location.search) {
+          if (url.search === window.location.search) {
+            const targetId = url.searchParams.get("id") || "";
+            if (targetId && process?.id !== targetId) {
+              const target = resolveProcessSelection(processes, targetId);
+              setSelected(targetId);
+              setCycleId(target ? url.searchParams.get("ciclo_id") || "" : "");
+              setWithdrawalId(target ? url.searchParams.get("retirada_id") || "" : "");
+              setSeed(null); setEditing(false); setCreating(false);
+              if (target) requestAnimationFrame(() => document.getElementById(focus)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+              return;
+            }
             document.getElementById(focus)?.scrollIntoView({ behavior: "smooth", block: "start" });
             return;
           }
@@ -1184,6 +1194,23 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
       } catch { /* The route handler below owns malformed paths. */ }
     }
     router.push(href);
+  };
+  const openSupplyWithdrawal = (id: string) => {
+    if (!process || !id) return;
+    const back = new URLSearchParams({ id: process.id });
+    if (medId) back.set("medicamento_id", medId);
+    if (cycle?.id) back.set("ciclo_id", cycle.id);
+    const query = new URLSearchParams({ id, return_to: "/saude/fornecimento?" + back.toString() + "#processo-atual" });
+    router.push("/saude/retiradas/detalhes?" + query.toString());
+  };
+  const reviewSupplyWithdrawal = (id: string, ambiguous: boolean) => {
+    if (!process || !id || !personId) return;
+    const medicationIds = new Set(data.itens.filter(i => i.ciclo_id === cycle?.id && i.processo_id === process.id && i.person_id === personId && i.user_id === process.user_id).map(i => i.medicamento_id));
+    if (cycle?.id && !ambiguous &&
+        compatibleCycleWithdrawals(retiradas, personId, process.user_id, process.id, cycle.id, medicationIds).some(r => r.id === id)) {
+      setSeed(null); setWithdrawalId(id); setCycleId(cycle.id);
+      requestAnimationFrame(() => document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"}));
+    } else openSupplyWithdrawal(id);
   };
   const run: Run = async (action, message = "Salvo") => {
     if (busyRef.current) return;
@@ -1400,8 +1427,8 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
                     </div>
                     <h2 className="text-lg font-bold text-ink-primary">{process.titulo}</h2>
                     {snapshotM140 && <SupplyOperationalCommandM140 snapshot={snapshotM140}
-                      onOpenWithdrawal={id=>router.push(`/saude/retiradas/detalhes?id=${encodeURIComponent(id)}&return_to=${encodeURIComponent(`/saude/fornecimento?id=${process.id}#processo-atual`)}`)}
-                      onReviewWithdrawal={id => { if (cycle?.id && !snapshotM140.hasAmbiguousMedicationProcess) { setSeed(null); setWithdrawalId(id); setCycleId(cycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } else router.push(`/saude/retiradas/detalhes?id=${encodeURIComponent(id)}`); }}
+                      onOpenWithdrawal={openSupplyWithdrawal}
+                      onReviewWithdrawal={id => reviewSupplyWithdrawal(id, snapshotM140.hasAmbiguousMedicationProcess)}
                       onOpenDocuments={() => { if (cycle?.id) { document.getElementById(`tab-${cycle.id}-documents`)?.click(); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); } }}
                       onOpenCycle={() => { if (snapshotM140.pendingCycle?.id) { setCycleId(snapshotM140.pendingCycle.id); requestAnimationFrame(()=>document.getElementById("ciclo-atual")?.scrollIntoView({behavior:"smooth",block:"start"})); return; } const el=document.getElementById("supply-next-cycle-m136") as HTMLDetailsElement|null; if (el) { el.open=true; el.scrollIntoView({behavior:"smooth",block:"center"}); } }} />}
                     <details className="rounded-xl border border-surface-border/50 bg-surface/40 px-3 py-1"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Ver etapas e jornada completa</summary>
