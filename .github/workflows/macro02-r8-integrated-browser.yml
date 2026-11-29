@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d660d7af1f01c10d2df272e5f1894fc89c0491f8
+          ref: 21513940b22b082c85ccc717e611cffb5474eb37
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -30,7 +30,7 @@ jobs:
       - name: Recover previously certified browser harness; no production data
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 5e73672d81c1a7ed60dc7e56adf96d38d86c8984
+          test "$(git rev-parse HEAD^{tree})" = ec97f163500d10de75a3d34840d4169bc84ed902
           ui="$RUNNER_TEMP/macro02-ui"
           mkdir -p "$ui"
           for f in bootstrap.cjs browser.cjs profile-contract.cjs queue-contract.cjs run.sh; do
@@ -124,6 +124,11 @@ jobs:
           assert s.count(a) == 1 and s.count(b) == 1
           s = s.replace(a, a + '\npsql_lab < "$p/cas-r04-m03-fixture.sql"\npsql_lab < supabase/migrations/20261126161012_vault_stb11_visual_cas_r03.sql')
           s = s.replace(b, 'psql_lab < supabase/migrations/20261127152804_vault_stb11_visual_cas_r04.sql\n' + b)
+          # The lab runs near UTC midnight while the app uses Sao Paulo.
+          # Seed already-existing prescriptions, not future UTC calendar dates.
+          marker="UI_SEED_SQL\\npsql_lab"
+          assert s.count(marker)==1
+          s=s.replace(marker,"UPDATE public.medicamentos SET created_at=now()-interval '2 days', updated_at=now()-interval '1 day', estoque_data_referencia=(now() AT TIME ZONE 'America/Sao_Paulo')::date-1 WHERE id IN ('00000000-0000-4000-8000-000000000104','00000000-0000-4000-8000-000000000204');\\nUI_SEED_SQL\\npsql_lab")
           p.write_text(s)
           PY
           python3 - "$ui/browser.cjs" <<'PY'
