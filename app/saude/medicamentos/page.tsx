@@ -1934,10 +1934,10 @@ export default function MedicamentosListPage() {
                 <button type="button" onClick={()=>router.push("/saude/central-m144?return_to=%2Fsaude%2Fmedicamentos")} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-surface-border/45 bg-surface-raised/30 px-3 text-left"><span><span className="block text-xs font-semibold">Ocorrências, ciclos e vacinas</span><span className="block text-[10px] text-ink-muted">Histórico complementar de saúde</span></span><ChevronDown size={14} className="-rotate-90"/></button>
 
                 <button type="button" onClick={()=>router.push("/ajuda?topico=medications&return_to=%2Fsaude%2Fmedicamentos")} className="flex min-h-11 w-full items-center justify-between rounded-xl px-2 text-[11px] text-ice">Ajuda sobre medicamentos <Info size={14}/></button>
-                {!unifiedList && !showDescontinuados && <details className="rounded-xl border border-surface-border/40 px-2">
+                {!unifiedList && medicationFilter === "todos" ? <details className="rounded-xl border border-surface-border/40 px-2">
                   <summary className="flex min-h-11 cursor-pointer items-center text-[11px] text-ink-secondary">Ir para um grupo · navegação, não filtro</summary>
                   <MedicationListGroupNavigation attention={medsPrioridade.length} stable={medsEmDia.length} planned={medsPlanejados.length} sos={medsSOS.length} suspended={medsSuspensos.length}/>
-                </details>}
+                </details> : null}
 
                   </div>
                 </details>
@@ -1959,8 +1959,8 @@ export default function MedicamentosListPage() {
         {/* CONTEÚDO */}
         <section data-vault-h01-list-content className="px-4 pt-2.5">
           <MedicationListActiveFilter view={listPresentation} onClear={() => { trigger("vibrate"); setSearchQuery(""); selectMedicationFilter("todos"); }} />
-          {(medsPrioridade.length > 0 || (unifiedList && listaProcessada.length > 0)) && <div data-vault-h01-list-summary className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1" aria-label="Resumo da lista de medicamentos">
-            {unifiedList && listaProcessada.length > 0 && <p role="status" className="min-w-0 text-xs text-ink-muted">
+          {(medsPrioridade.length > 0 || ((unifiedList || showDescontinuados) && listaProcessada.length > 0)) && <div data-vault-h01-list-summary className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1" aria-label="Resumo da lista de medicamentos">
+            {(unifiedList || showDescontinuados) && listaProcessada.length > 0 && <p role="status" className="min-w-0 text-xs text-ink-muted">
                   Exibindo {(medicationFilter !== "todos" || deferredSearchQuery.trim()) ? listaProcessada.length : Math.min(unifiedVisibleCount, listaProcessada.length)} de {listaProcessada.length} medicamentos
                 </p>}
             {medsPrioridade.length > 0 ? <span className="ml-auto rounded-lg border border-amber-400/20 bg-amber-400/[.07] px-2 py-1 text-[10px] font-semibold text-amber-200">{medsPrioridade.length} em atenção</span> : null}

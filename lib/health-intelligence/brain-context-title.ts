@@ -9,7 +9,8 @@ export function brainContextTitle(alert:BrainV5Alert,ctx:HealthInsightContext|nu
  const s=alert.snapshot, original=s.titulo;
  if(!ownerId||!personId||alert.person_id!==personId||ctx?.userId!==ownerId||ctx.personId!==personId)return original;
  const sources:Record<string,readonly Named[]>={medicamento:ctx.medicamentos,tratamento:ctx.tratamentos,consulta:ctx.consultas,exame:ctx.exames,cirurgia:ctx.cirurgias};
- const rows=sources[s.entidade_tipo||'']||[];
+ const kind=s.entidade_tipo||'';
+ const rows=Object.prototype.hasOwnProperty.call(sources,kind)?sources[kind]:[];
  const ids=[...new Set([s.entidade_id,...(s.entidade_ids||[])].filter((id):id is string=>typeof id==='string'&&!!id))];
  const evidence=[s.titulo,s.mensagem,...s.evidencias].join(' ');
  const missing=new Set<string>();
@@ -21,3 +22,6 @@ export function brainContextTitle(alert:BrainV5Alert,ctx:HealthInsightContext|nu
  }
  return missing.size?original+' — '+[...missing].join(' · '):original;
 }
+
+/** Timestamp of the persisted analysis, not the inferred time of a clinical event. */
+export function brainContextAnalysisDate(iso:string){const date=new Date(iso);return Number.isFinite(date.getTime())?date.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Data indisponível';}

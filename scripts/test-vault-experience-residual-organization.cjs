@@ -6,7 +6,7 @@ Module._resolveFilename=function(request,...rest){return resolve.call(this,reque
 Module._extensions['.ts']=(m,file)=>m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
 try{
 const {activeHomeBrainPriority,continuityAlreadyPresented}=require('../lib/home/experience-brain-priority.ts');
-const {brainContextTitle}=require('../lib/health-intelligence/brain-context-title.ts');
+const {brainContextTitle,brainContextAnalysisDate}=require('../lib/health-intelligence/brain-context-title.ts');
 const {medicationHistoryView,medicationListPresentation}=require('../lib/health-intelligence/medication-list-presentation.ts');
 const {groupExperienceCompose}=require('../lib/navigation/experience-compose-groups.ts');
 const {getComposeOptions}=require('../lib/navigation/bottom-nav-compose.ts');
@@ -21,7 +21,7 @@ assert.equal(records.length,8);
 const meds=[{id:'a',user_id:'owner',person_id:'p',nome:'Alfa'},{id:'b',user_id:'owner',person_id:'p',nome:'Beta'},{id:'c',user_id:'other',person_id:'p',nome:'Gama'},{id:'d',user_id:'owner',person_id:'other',nome:'Delta'},{id:'e',user_id:'owner',person_id:'p',nome:'Não citado'}];
 const ctx={userId:'owner',personId:'p',medicamentos:meds,tratamentos:[],consultas:[],exames:[],cirurgias:[]};
 const specific=item('specific','critica');specific.snapshot={...specific.snapshot,titulo:'Tomadas registradas',mensagem:'Alfa e Beta em 24 horas. Gama e Delta também aparecem no texto; isto não confirma reação.',entidade_tipo:'medicamento',entidade_id:'a',entidade_ids:['a','b','c','d','e'],periodo_dias:1};
-const before=JSON.stringify(specific);assert.equal(brainContextTitle(specific,ctx,'owner','p'),'Tomadas registradas — Alfa · Beta');assert.equal(JSON.stringify(specific),before);
+const before=JSON.stringify(specific);assert.equal(brainContextTitle(specific,ctx,'owner','p'),'Tomadas registradas — Alfa · Beta');assert.equal(JSON.stringify(specific),before);assert.match(brainContextAnalysisDate(now),/29\/11\/2026/);assert.equal(brainContextAnalysisDate('invalid'),'Data indisponível');
 assert.equal(brainContextTitle(specific,ctx,'other','p'),specific.snapshot.titulo);assert.equal(brainContextTitle(specific,ctx,'owner','other'),specific.snapshot.titulo);
 assert.equal(brainContextTitle({...specific,snapshot:{...specific.snapshot,titulo:'Alfa e Beta',entidade_ids:['a','b']}},ctx,'owner','p'),'Alfa e Beta');
 assert.equal(brainContextTitle({...specific,snapshot:{...specific.snapshot,entidade_tipo:undefined}},ctx,'owner','p'),specific.snapshot.titulo);
@@ -34,6 +34,7 @@ assert.equal(medicationHistoryView({}),false);
 assert.match(medicationListPresentation('encerrados','Alfa',1).title,/Busca · Histórico/);
 const medPage=fs.readFileSync('app/saude/medicamentos/page.tsx','utf8');
 assert.ok(medPage.includes('if (medicationFilter === "encerrados") return medicationHistoryView(item.med)')&&medPage.includes('if (medicationHistoryView(item.med) || item.isSuspenso) return false')&&medPage.includes('(unifiedList || showDescontinuados) ?')&&!medPage.includes('<ClinicalCollectionGroup id="medicamentos-suspensos"'));
+assert.ok(medPage.includes('!unifiedList && medicationFilter === "todos" ? <details'),'group navigation only in the unfiltered active grouped view');
 assert.ok(medPage.includes('Registrar uso já ocorrido')&&medPage.includes('setQuickDoseMedId(med.id!)')&&medPage.includes('medicationSearchMatches.has(item)'));
 const c={medicamentoId:'m',level:'attention',careStage:'stock_review',actionHref:'/saude/medicamentos/detalhes?id=m'};
 const a={id:'stock-m',kind:'estoque',level:'atencao',href:c.actionHref};
