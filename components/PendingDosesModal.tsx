@@ -1154,7 +1154,7 @@ function PremiumPendingDosesModal({
 
 export function PendingDosesModal(props:PendingDosesModalProps){
  const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;
- if(mode==='hold')return <Macro02AuthorityHoldR5 onClose={props.onClose}/>;
+ if(mode==='hold'||mode==='checking')return <Macro02AuthorityHoldR5 checking={mode==='checking'} onClose={props.onClose}/>;
  if(mode==='premium')return <PremiumPendingDosesModal {...props}/>;
  return <DormantPendingDosesModal {...props} onResolveDose={async(dose,resolution)=>{
   const matches=props.doses.filter(x=>x.data===dose.data&&x.horario===dose.horario&&x.medicamentoId===dose.medicamentoId);

@@ -16,6 +16,8 @@ type ClinicalCollectionGroupProps = {
   tone?: "attention" | "positive" | "neutral" | "sos";
   /** Opt-in: render only the first visible cards until the reader requests more. */
   progressive?: boolean;
+  /** Explicit collection view may be expanded and paged at the same time. */
+  progressiveWhenForced?: boolean;
   pageSize?: number;
   /** M132: densidade opt-in, sem afetar colecoes de outras telas. */
   compact?: boolean;
@@ -32,7 +34,7 @@ const tones = {
 } as const;
 
 /** Progressive hierarchy for large clinical lists. Keeps secondary groups out of the first viewport. */
-export function ClinicalCollectionGroup({id,title,description,count,icon:Icon,children,defaultOpen=false,forceOpen=false,tone="neutral",progressive=false,pageSize=3,compact=false,initialViewState,onViewStateChange}:ClinicalCollectionGroupProps){
+export function ClinicalCollectionGroup({id,title,description,count,icon:Icon,children,defaultOpen=false,forceOpen=false,tone="neutral",progressive=false,progressiveWhenForced=false,pageSize=3,compact=false,initialViewState,onViewStateChange}:ClinicalCollectionGroupProps){
   const [open,setOpen]=useState(initialViewState?.open??defaultOpen);
   const [visibleCount,setVisibleCount]=useState(Math.max(1,initialViewState?.visibleCount??pageSize));
   const viewCallback=useRef(onViewStateChange);
@@ -58,7 +60,7 @@ export function ClinicalCollectionGroup({id,title,description,count,icon:Icon,ch
   }, [id]);
   const visible=forceOpen||open;
   // Filtered lists are deliberately complete; only the ordinary overview is progressive.
-  const progressiveList = progressive && !forceOpen && typeof children === "function";
+  const progressiveList = progressive && (!forceOpen || progressiveWhenForced) && typeof children === "function";
   const shown = Math.min(count,visibleCount);
   const remaining = progressiveList ? Math.max(0,count-shown) : 0;
   if(count===0)return null;

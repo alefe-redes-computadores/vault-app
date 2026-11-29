@@ -150,7 +150,7 @@ import { medicationIngredientDisplayResidual } from "@/lib/medications/visual-co
 import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "@/components/saude/TreatmentIdentityR03";
 import { MedicationContextSheetP7R3, type MedicationContextP7R3 } from "@/components/saude/MedicationContextSheetP7R3";
 import { MedicationListActiveFilter } from "@/components/saude/MedicationListActiveFilter";
-import { medicationListPresentation, isHistoricalMedicationFilter360 } from "@/lib/health-intelligence/medication-list-presentation";
+import { medicationListPage, medicationListPresentation, isHistoricalMedicationFilter360 } from "@/lib/health-intelligence/medication-list-presentation";
 import { resolveMedicationCardAction } from "@/lib/health-intelligence/medication-card-action";
 import { medicationListAttentionReasonsM143, medicationNextPendingClockM143 } from "@/lib/health-intelligence/medication-list-attention-m143";
 import { createMedicationPendingPriorityP5 } from "@/lib/health-intelligence/medication-pending-priority-p5";
@@ -1810,6 +1810,7 @@ export default function MedicamentosListPage() {
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.
   const hasHistoricalRecords360=listaBase.some(item=>item.isSuspenso||item.lifecycle360.historical);
   const listPresentation = medicationListPresentation(medicationFilter,searchQuery,listaProcessada.length,hasHistoricalRecords360);
+  const listPage=medicationListPage(listaCronologica,medicationFilter,deferredSearchQuery,unifiedVisibleCount);
 
   // ==========================================================
   // RENDER
@@ -1993,7 +1994,7 @@ export default function MedicamentosListPage() {
 
         <BottomSheet isOpen={visualFilterSheetOpenR1} onClose={()=>setVisualFilterSheetOpenR1(false)} title="Filtros dos medicamentos" height="auto">
           <div className="space-y-3" data-vault-filter-sheet="r1">
-            <p className="text-xs text-ink-muted">Filtre sem ocultar registros. O filtro ativo também aparece acima da lista.</p>
+            <p className="text-xs text-ink-muted">Ativos e Histórico são duas visões da mesma coleção. A pesquisa é mantida ao alternar; o histórico não altera a rotina.</p>
             <MedicationFilterBar value={medicationFilter} onChange={selectMedicationFilter}/>
             <div className="flex flex-wrap gap-2 border-t border-surface-border/50 pt-3">
               <button type="button" onClick={()=>{trigger("vibrate");setSearchQuery("");selectMedicationFilter("todos");setVisualFilterSheetOpenR1(false);}} className="min-h-11 rounded-xl border border-surface-border/70 bg-surface-raised/45 px-3 text-xs font-semibold text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">Limpar filtros</button>
@@ -2012,7 +2013,7 @@ export default function MedicamentosListPage() {
                 <button type="button" onClick={()=>router.push("/saude/central-m144?return_to=%2Fsaude%2Fmedicamentos")} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-surface-border/45 bg-surface-raised/30 px-3 text-left"><span><span className="block text-xs font-semibold">Ocorrências, ciclos e vacinas</span><span className="block text-[10px] text-ink-muted">Histórico complementar de saúde</span></span><ChevronDown size={14} className="-rotate-90"/></button>
 
                 <button type="button" onClick={()=>router.push("/ajuda?topico=medications&return_to=%2Fsaude%2Fmedicamentos")} className="flex min-h-11 w-full items-center justify-between rounded-xl px-2 text-[11px] text-ice">Ajuda sobre medicamentos <Info size={14}/></button>
-                {!unifiedList && <details className="rounded-xl border border-surface-border/40 px-2">
+                {!unifiedList && medicationFilter === "todos" && !deferredSearchQuery.trim() && <details className="rounded-xl border border-surface-border/40 px-2">
                   <summary className="flex min-h-11 cursor-pointer items-center text-[11px] text-ink-secondary">Ir para um grupo · navegação, não filtro</summary>
                   <MedicationListGroupNavigation attention={medsPrioridade.length} stable={medsEmDia.length} planned={medsPlanejados.length} sos={medsSOS.length} suspended={medsSuspensos.length} periods={medsPeriodosAtivos.length}/>
                 </details>}
@@ -2040,7 +2041,7 @@ export default function MedicamentosListPage() {
           <MedicationListActiveFilter view={listPresentation} onClear={() => { trigger("vibrate"); setSearchQuery(""); selectMedicationFilter("todos"); }} />
           {(medsPrioridade.length > 0 || (unifiedList && listaProcessada.length > 0)) && <div data-vault-h01-list-summary className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1" aria-label="Resumo da lista de medicamentos">
             {unifiedList && listaProcessada.length > 0 && <p role="status" className="min-w-0 text-xs text-ink-muted">
-                  Exibindo {(medicationFilter !== "todos" || deferredSearchQuery.trim()) ? listaProcessada.length : Math.min(unifiedVisibleCount, listaProcessada.length)} de {listaProcessada.length} medicamentos
+                  Exibindo {listPage.shown.length} de {listaProcessada.length} medicamentos
                 </p>}
             {medsPrioridade.length > 0 ? <span className="ml-auto rounded-lg border border-amber-400/20 bg-amber-400/[.07] px-2 py-1 text-[10px] font-semibold text-amber-200">{medsPrioridade.length} em atenção</span> : null}
           </div>}
@@ -2059,14 +2060,12 @@ export default function MedicamentosListPage() {
             />
           ) : (
             unifiedList ? (
-              <div className="space-y-2 pb-8" aria-label={isHistoricalMedicationFilter360(medicationFilter)?"Histórico de medicamentos":"Medicamentos ativos encontrados"}>
-                {(medicationFilter !== "todos" || deferredSearchQuery.trim()
-                  ? listaCronologica
-                  : listaCronologica.slice(0, unifiedVisibleCount)).map(renderCard)}
-                {medicationFilter === "todos" && !deferredSearchQuery.trim() && unifiedVisibleCount < listaProcessada.length && (
+              <div id={isHistoricalMedicationFilter360(medicationFilter)?"medicamentos-suspensos":undefined} className="space-y-2 pb-8" aria-label={isHistoricalMedicationFilter360(medicationFilter)?"Histórico de medicamentos":"Medicamentos ativos encontrados"}>
+                {listPage.shown.map(renderCard)}
+                {listPage.remaining > 0 && (
                   <button type="button" onClick={() => setUnifiedVisibleCount(count => count + 12)}
                     className="flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-300/[.06] px-4 text-xs font-bold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
-                    Mostrar mais {Math.min(12, listaProcessada.length - unifiedVisibleCount)} medicamentos
+                    Mostrar mais {Math.min(12, listPage.remaining)} medicamentos
                   </button>
                 )}
               </div>
@@ -2078,7 +2077,7 @@ export default function MedicamentosListPage() {
               <ClinicalCollectionGroup id="medicamentos-planejados" {...groupViewProps360("medicamentos-planejados")} title="Planejamento e acompanhamento" description="Registros futuros ou temas para consulta · não são doses atrasadas" count={medsPlanejados.length} icon={Calendar} forceOpen={Boolean(searchQuery)||medicationFilter!=="todos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPlanejados.map(renderCard) : medsPlanejados.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
               <ClinicalCollectionGroup id="medicamentos-periodos" {...groupViewProps360("medicamentos-periodos")} title="Por período" description="Períodos cadastrados em andamento ou a conferir" count={medsPeriodosAtivos.length} icon={Calendar} forceOpen={Boolean(searchQuery)||medicationFilter==="temporarios"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPeriodosAtivos.map(renderCard) : medsPeriodosAtivos.slice(0,limit).map(renderCard)}</ClinicalCollectionGroup>
               <ClinicalCollectionGroup id="medicamentos-sos" {...groupViewProps360("medicamentos-sos")} title="SOS / conforme necessidade" description="Uso eventual, separado da rotina programada" count={medsSOS.length} icon={Zap} tone="sos" forceOpen={Boolean(searchQuery)||medicationFilter==="sos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsSOS.map(renderCard) : medsSOS.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-suspensos" {...groupViewProps360("medicamentos-suspensos")} title="Histórico" description="Prazo decorrido, desfechos informados e cadastros descontinuados · estados distintos" count={medsSuspensos.length} icon={EyeOff} forceOpen={Boolean(searchQuery)||isHistoricalMedicationFilter360(medicationFilter)} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsSuspensos.map(renderCard) : medsSuspensos.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-suspensos" {...groupViewProps360("medicamentos-suspensos")} title="Histórico" description="Prazo decorrido, desfechos informados e cadastros descontinuados · estados distintos" count={medsSuspensos.length} icon={EyeOff} forceOpen={Boolean(searchQuery)||isHistoricalMedicationFilter360(medicationFilter)} progressive={isHistoricalMedicationFilter360(medicationFilter) && !deferredSearchQuery.trim() && !searchQuery} progressiveWhenForced pageSize={24} compact={compactCards}>{(limit) => limit === undefined ? medsSuspensos.map(renderCard) : medsSuspensos.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
             </div>
             )
           )}

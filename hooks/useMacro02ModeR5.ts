@@ -1,18 +1,47 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {useAuth} from '@/hooks/useAuth';
+import {supabase} from '@/lib/supabase/client';
 import {macro02DeviceAuthorityR5} from '@/lib/sync/macro02-device-r5';
 import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5';
-export function useMacro02ModeR5(enabled=true):DeviceModeR5{
- const {user}=useAuth(),uid=user?.id;
- const [mode,setMode]=useState<{uid:string;mode:DeviceModeR5}|null>(null);
+
+// UI lifecycle only. A pending check is never a writer or a confirmed hold.
+export type Macro02UIModeR5=DeviceModeR5|'checking';
+export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
+ const {user,loading}=useAuth(),uid=user?.id;
+ const [mode,setMode]=useState<{uid:string;mode:Macro02UIModeR5}|null>(null);
  useEffect(()=>{
-  if(!uid||!enabled){setMode(null);return;}let live=true,seq=0;
-  const refresh=()=>{const own=++seq;void macro02DeviceAuthorityR5().resolve(uid).then(r=>{if(live&&own===seq)setMode({uid,mode:r.mode});},()=>{if(live&&own===seq)setMode({uid,mode:'hold'});});};
-  const invalidate=()=>{setMode(null);refresh();};
-  refresh();for(const e of ['online','offline','pageshow','vault:macro02-device'])window.addEventListener(e,invalidate);
-  document.addEventListener('visibilitychange',invalidate);
-  return ()=>{live=false;for(const e of ['online','offline','pageshow','vault:macro02-device'])window.removeEventListener(e,invalidate);document.removeEventListener('visibilitychange',invalidate);};
- },[uid,enabled]);
- return enabled&&mode&&mode.uid===uid?mode.mode:'hold';
+  if(!uid||!enabled||loading){setMode(null);return;}
+  let live=true,seq=0,timer:number|undefined;
+  const host=macro02DeviceAuthorityR5(); // register the canonical invalidators first
+  const clearTimer=()=>{if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}};
+  const run=(own:number,retry:boolean)=>{
+   if(!live||own!==seq)return;
+   void host.resolve(uid).then(r=>{
+    if(live&&own===seq)setMode({uid,mode:r.mode});
+   },()=>{
+    if(!live||own!==seq)return;
+    // A concurrent auth/network invalidation can abort an otherwise valid read.
+    // Retry once through the same authority; never retry a resolved clinical hold.
+    if(retry)timer=window.setTimeout(()=>run(own,false),250);
+    else setMode({uid,mode:'hold'});
+   });
+  };
+  const refresh=()=>{
+   const own=++seq;clearTimer();setMode({uid,mode:'checking'});
+   if(document.visibilityState==='hidden')return;
+   // Run outside Supabase auth callbacks and after synchronous invalidators.
+   timer=window.setTimeout(()=>run(own,true),0);
+  };
+  const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION')refresh();});
+  refresh();
+  const events=['online','offline','pageshow','pagehide','vault:macro02-device'];
+  for(const e of events)window.addEventListener(e,refresh);
+  document.addEventListener('visibilitychange',refresh);
+  return ()=>{live=false;++seq;clearTimer();subscription.unsubscribe();for(const e of events)window.removeEventListener(e,refresh);document.removeEventListener('visibilitychange',refresh);};
+ },[uid,enabled,loading]);
+ if(!enabled)return 'hold';
+ if(loading)return 'checking';
+ if(!uid)return 'hold';
+ return mode?.uid===uid?mode.mode:'checking';
 }

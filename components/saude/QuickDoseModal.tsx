@@ -2444,13 +2444,13 @@ export function PremiumQuickDoseModal({
               QUANTIDADE / HORÁRIO
               ================================================== */}
 
-          <div className="grid grid-cols-2 gap-3">
+          <section className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/40 p-3" aria-label="Quantidade e unidade da dose">
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                Quantidade
+                {willScheduleAdHoc?"Quantidade planejada":"Quantidade administrada"}
               </label>
 
-              <div className="flex h-[52px] items-center justify-between rounded-2xl border border-surface-border/50 bg-surface-raised px-2">
+              <div className="flex min-h-[60px] items-center justify-between rounded-2xl border border-surface-border/50 bg-surface-raised px-2">
                 <button
                   type="button"
                   disabled={
@@ -2459,7 +2459,7 @@ export function PremiumQuickDoseModal({
                   onClick={
                     handleDecreaseQuantity
                   }
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-surface-border/60 bg-surface text-ink-primary transition-all active:scale-90 disabled:opacity-50"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-surface-border/60 bg-surface text-ink-primary transition-all active:scale-90 disabled:opacity-50"
                   aria-label="Diminuir quantidade"
                 >
                   <Minus
@@ -2469,7 +2469,7 @@ export function PremiumQuickDoseModal({
                   />
                 </button>
 
-                <span className="min-w-10 text-center text-base font-bold tabular-nums text-ink-primary">
+                <span className="min-w-10 flex-1 break-all text-center text-xl font-bold tabular-nums text-ink-primary" aria-live="polite">
                   {
                     formatQuantity(
                       doseQtd
@@ -2485,7 +2485,7 @@ export function PremiumQuickDoseModal({
                   onClick={
                     handleIncreaseQuantity
                   }
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-surface-border/60 bg-surface text-ink-primary transition-all active:scale-90 disabled:opacity-50"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-surface-border/60 bg-surface text-ink-primary transition-all active:scale-90 disabled:opacity-50"
                   aria-label="Aumentar quantidade"
                 >
                   <Plus
@@ -2501,9 +2501,18 @@ export function PremiumQuickDoseModal({
               )}
             </div>
 
+          {selectedMed&&!willScheduleAdHoc&&<section className="space-y-3 border-t border-surface-border pt-3" aria-label="Unidade e movimentação">
+            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
+            <div className="rounded-xl border border-surface-border bg-void/40 p-3 text-xs leading-relaxed text-ink-muted">{cycleIdentity(selectedMed.estoque_ciclo_id)?'Movimentação somente com unidade e ciclo comprovados.':'O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.'}</div>
+            <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:currentUnitChoice?.touched??false,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>
+          </section>}
+
+          </section>
+
+          <div className="rounded-2xl border border-surface-border bg-surface-raised/40 p-3">
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                Horário
+                Horário do registro
               </label>
 
               <div className="relative">
@@ -2560,6 +2569,7 @@ export function PremiumQuickDoseModal({
                       ? "border-coral/60 focus:border-coral"
                       : "border-surface-border/50 focus:border-emerald-400/50"
                   }`}
+                  aria-label="Horário da dose"
                   placeholder="00:00"
                 />
               </div>
@@ -2567,12 +2577,6 @@ export function PremiumQuickDoseModal({
               <label className="block px-1 pt-1"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-ink-faint">Data</span><CustomDatePicker className="[&_input]:text-xs [&_input]:pl-2 [&_input]:pr-8" value={doseDate} maxDate={maxScheduleDate} disabled={isSaving} onChange={next=>{if(isValidQuickDoseDateSTB(next)&&next<=maxScheduleDate){setAcceptedUnusualQuantity(null);setDoseDate(next);}}} /><span className="mt-1 block text-[9px] text-ink-faint">Horário passado registra a tomada; horário futuro agenda sem baixar o estoque.</span></label>
             </div>
           </div>
-
-          {selectedMed&&!willScheduleAdHoc&&<section className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised p-3" aria-label="Unidade e movimentação">
-            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
-            <div className="rounded-xl border border-surface-border bg-void/40 p-3 text-xs leading-relaxed text-ink-muted">{cycleIdentity(selectedMed.estoque_ciclo_id)?'Movimentação somente com unidade e ciclo comprovados.':'O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.'}</div>
-            <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:currentUnitChoice?.touched??false,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>
-          </section>}
 
           {selectedMed && willScheduleAdHoc && (
             <div className="flex items-start gap-3 rounded-2xl border border-ice/25 bg-ice/[0.07] p-3.5">
@@ -2686,7 +2690,7 @@ export function PremiumQuickDoseModal({
               doseQtd <=
                 0
             }
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-4 font-bold text-void shadow-lg shadow-emerald-500/20 transition-all hover:bg-emerald-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-4 font-bold text-void shadow-lg shadow-emerald-500/20 transition-all hover:bg-emerald-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
           >
             {isSaving ? (
               <>
@@ -2702,7 +2706,7 @@ export function PremiumQuickDoseModal({
             ) : willScheduleAdHoc ? (
               <>
                 <Clock size={18} />
-                Agendar Dose
+                Agendar dose
               </>
             ) : scheduledAlreadyTaken ? (
               <>
@@ -2712,7 +2716,7 @@ export function PremiumQuickDoseModal({
                   }
                 />
 
-                Atualizar Dose
+                Atualizar registro
               </>
             ) : (
               <>
@@ -2734,4 +2738,4 @@ export function PremiumQuickDoseModal({
   );
 }
 
-export function QuickDoseModal(props:QuickDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumQuickDoseModal {...props}/>:mode==='legacy'?<DormantQuickDoseModal {...props}/>:<Macro02AuthorityHoldR5 onClose={props.onClose}/>;}
+export function QuickDoseModal(props:QuickDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumQuickDoseModal {...props}/>:mode==='legacy'?<DormantQuickDoseModal {...props}/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} onClose={props.onClose}/>;}

@@ -123,15 +123,25 @@ export function buildCareEpisodesFromLedger(
   type Cluster = { rows: typeof candidates; ids: Set<string>; earliest: number; latest: number };
   const clusters: Cluster[] = [];
   for (const candidate of candidates) {
-    const target = clusters.find((cluster) =>
+    const matches = clusters.filter((cluster) =>
       cluster.latest - candidate.observedMs <= WINDOW_MS &&
       sharedMedication(candidate.ids, [...cluster.ids]));
+    const target = matches[0];
     if (!target) {
       clusters.push({rows: [candidate], ids: new Set(candidate.ids), earliest: candidate.observedMs, latest: candidate.observedMs});
     } else {
       target.rows.push(candidate);
       target.earliest = Math.min(target.earliest, candidate.observedMs);
       candidate.ids.forEach((id) => target.ids.add(id));
+      // A later bridge may connect two previously independent explicit groups.
+      // Merge those groups, rather than leave the same related medicine in two episodes.
+      for (const connected of matches.slice(1)) {
+        target.rows.push(...connected.rows);
+        connected.ids.forEach((id) => target.ids.add(id));
+        target.earliest = Math.min(target.earliest, connected.earliest);
+        target.latest = Math.max(target.latest, connected.latest);
+        clusters.splice(clusters.indexOf(connected), 1);
+      }
     }
   }
   // Proof of an exact alert-dose link comes only from the M95 verified join.

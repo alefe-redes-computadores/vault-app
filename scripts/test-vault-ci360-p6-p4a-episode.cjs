@@ -20,7 +20,8 @@ const valid=value=>{
   const [y,m,d]=value.split('-').map(Number),q=new Date(Date.UTC(y,m-1,d));
   return q.getUTCFullYear()===y&&q.getUTCMonth()===m-1&&q.getUTCDate()===d;
 };
-const engine=load('lib/m3/clinical-episode-p4.ts',{'@/lib/clinical-report-360':{validClinicalDay:valid}});
+const careflow=load('lib/careflow-m2/domain.ts',{});
+const engine=load('lib/m3/clinical-episode-p4.ts',{'@/lib/clinical-report-360':{validClinicalDay:valid},'@/lib/careflow-m2/domain':careflow});
 const own={user_id:'own',person_id:'p1'},foreign={user_id:'other',person_id:'p2'};
 const consultation={id:'c1',...own,especialidade:'Otorrinolaringologia',medico:'Profissional',data:'2026-11-17',status:'realizada',medicamento_ids:['m1','foreign-med'],percepcao_paciente:'Ouvido dolorido',orientacao_profissional:'Orientação relatada, sem modificar prescrição'};
 const context=()=>({userId:'own',personId:'p1',consultas:[consultation,{...consultation,id:'c2',data:'2026-11-16'}],medicamentos:[{id:'m1',...own,nome:'Produto otológico cadastrado',dosagem:'informada',tipo_uso:'temporario'}, {id:'foreign-med',...foreign,nome:'NÃO MOSTRAR'}],registrosSaude:[
@@ -64,6 +65,18 @@ assert.equal(JSON.stringify(input),before,'read-only sem mutar as fontes');
 const noSymptom=events.filter(e=>e.kind!=='monitor_note');
 const exam=engine.buildClinicalEpisodeP4(args({careflow:noSymptom}));
 assert.equal(exam.stats.symptoms,0);assert.equal(exam.nextAction.href,'/saude/careflow/exames');
+const examOnly=noSymptom.filter(e=>e.id==='o1'||e.id==='i1'||e.id==='s1');
+const done=event('done','exam_status',{parent_id:'i1',payload:{date:'2026-11-18',state:'result_received'},created_at:'2026-11-18T13:00:00Z'});
+const reopened=event('reopened','exam_status',{parent_id:'i1',payload:{date:'2026-11-18',state:'pending'},created_at:'2026-11-18T14:00:00Z'});
+const action=(ev,c=consultation)=>engine.selectEpisodeActionP4({consultation:c,events:ev,records:new Map(),userId:'own',personId:'p1',today:'2026-11-18'});
+assert.equal(action(examOnly).id,'exam:c1');
+assert.equal(action([...examOnly,done]),null,'explicit terminal state suppresses invitation');
+assert.equal(action([...examOnly,done,reopened]).id,'exam:c1','explicit reopening restores invitation');
+assert.equal(action([...examOnly,done,{...reopened,user_id:'other'}]),null,'foreign event cannot reopen');
+assert.equal(action([...examOnly,done,{...reopened,payload:{date:'2026-11-19',state:'pending'}}]),null,'future event cannot reopen');
+assert.equal(action(examOnly,{...consultation,status:'agendada'}),null,'unrealized consultation cannot prompt');
+assert.equal(action([...examOnly,done],{...consultation,id:'c2'}),null,'independent consultation unaffected');
+assert.equal(engine.buildClinicalEpisodeP4(args({careflow:[...examOnly,done]})).stats.examOrders,1,'history preserved after terminal state');
 const none=engine.buildClinicalEpisodeP4(args({careflow:[],context:{...context(),consultas:[{...consultation,medicamento_ids:[]}],medicamentos:[]}}));
 assert.equal(none.nextAction,null);assert(none.gaps.length>=2);
 const lots=context();lots.medicamentos=Array.from({length:45},(_,i)=>({...own,id:'m'+i,nome:'Exemplo '+i,tipo_uso:'temporario'}));

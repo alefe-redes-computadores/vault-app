@@ -27,3 +27,10 @@ export function medicationListPresentation(filter:string,query:string,count:numb
     clearLabel:searching||selected?"Ver medicamentos ativos":"",
   };
 }
+
+/** Progressive presentation only; search always receives every matching record. */
+export function medicationListPage<T>(rows:readonly T[],filter:string,query:string,visibleCount:number){
+ const progressive=(filter==="todos"||isHistoricalMedicationFilter360(filter))&&!query.trim();
+ const shown=progressive?rows.slice(0,Math.max(1,visibleCount)):rows;
+ return {shown,remaining:rows.length-shown.length};
+}

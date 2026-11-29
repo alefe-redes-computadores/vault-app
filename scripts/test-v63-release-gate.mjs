@@ -637,6 +637,15 @@ if (guardianResult.status !== 0) {
   if (!collectAll) process.exit(guardianResult.status ?? 1);
   failedContracts.push({contract:guardianMacroA,code:guardianResult.status ?? 1});
 }
+// GOLD mandatory extensions. Preserve all 593 sealed historical entries.
+for (const contract of ["scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs"]) {
+  console.log(`\n=== ${contract} (GOLD mandatory extension) ===`);
+  const result = spawnSync(process.execPath, ["--require", vaultM2TestPreload, contract], {stdio:"inherit"});
+  if (result.status !== 0) {
+    if (!collectAll) process.exit(result.status ?? 1);
+    failedContracts.push({contract,code:result.status ?? 1});
+  }
+}
 if (failedContracts.length > 0) {
   console.error(`V63_BLOQUEADA_COLETA_INTEGRAL | executadas=${checkedContracts} | falhas=${failedContracts.length}`);
   for (const {contract,code} of failedContracts) console.error(`V63_FALHA | exit=${code} | ${contract}`);

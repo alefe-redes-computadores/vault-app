@@ -25,7 +25,7 @@ const avatar=read(sources[9]),readiness=read(sources[10]);
 const brief=read(sources[11]);
 const gate=read('scripts/test-v63-release-gate.mjs');
 for(const x of ['<HomeDailyHero','<HomeQuickMetrics','pendingDoses={dosesPendentesAtrasadas.length}',
-  'appointments={totalCompromissosHoje}','extrasTaken={Math.max(0, dosesTomadasHoje - dosesTomadasDaRotinaHoje)}']){
+  'appointments={totalCompromissosHoje}','extrasTaken={extrasTakenToday}']){
   ok(home.includes(x),'Home preserva autoridade de métricas '+x);
 }
 ok(hero.includes('Rotina programada')&&hero.includes('scheduled > 0')&&hero.includes('Sem horários'),'Home não confunde 0/0 com rotina cumprida');
@@ -67,3 +67,5 @@ for(const contract of ['test-p14-r4-structural-hierarchy-brain-avatar.cjs','test
   'test-p14-r2-medication-ux-avatar-brain.cjs','test-p14-focus-hierarchy-brain-avatar.cjs','test-p13-device-cert.cjs'])
   ok(gate.includes(contract),'Gate mantém '+contract);
 console.log(`P14 R4: ${checked} contratos aprovados.`);
+
+require('./test-vault-experience-day-summary.cjs');

@@ -55,6 +55,17 @@ ok(buildCareEpisodesFromLedger(own({userId:""}), input, TODAY).length === 0, "se
 ok(buildCareEpisodesFromLedger(own({personId:""}), input, TODAY).length === 0, "sem pessoa ativa falha fechado");
 ok(buildCareEpisodesFromLedger(own({medicamentos:own().medicamentos.map(m=>({...m,user_id:"other"}))}), input, TODAY).length === 0, "não lê medicamentos de outra conta");
 ok(buildCareEpisodesFromLedger(own(), input, "not a date").length === 0, "timestamp de consulta inválido falha fechado");
+const otherGroup=[makeAlert("c2",["c"],1),makeAlert("c3",["c"],2)];
+const simultaneous=[a,b,c,...otherGroup];
+ok(buildCareEpisodesFromLedger(own(),simultaneous,TODAY).length===2,"independent simultaneous episodes stay separate");
+const ended=simultaneous.map(x=>otherGroup.includes(x)?{...x,state:"resolved",resolved_at:TODAY}:x);
+ok(buildCareEpisodesFromLedger(own(),ended,TODAY).length===1,"closing one group preserves independent episode");
+ok(ended.filter(x=>x.state==="resolved").length===2,"history remains in canonical ledger");
+const resumed=ended.map(x=>x.state==="resolved"?{...x,state:"active",episode:2,last_detected_at:TODAY,resolved_at:undefined}:x);
+ok(buildCareEpisodesFromLedger(own(),resumed,TODAY).length===2,"explicit ledger reactivation restores independent group");
+ok(buildCareEpisodesFromLedger(own(),ended.map(x=>({...x,state:"resolved"})),TODAY).length===0,"all resolved means no active group");
+const bridge=[makeAlert("bridge-a",["a"],0),makeAlert("bridge-c",["c"],0),makeAlert("bridge-ac",["a","c"],1)];
+ok(buildCareEpisodesFromLedger(own(),bridge,TODAY).length===1&&buildCareEpisodesFromLedger(own(),bridge,TODAY)[0].signals.length===3,"explicit connecting signal unifies formerly separate groups without dropping evidence");
 const gap = makeAlert("gap", ["a"],1,"atencao",{insight_id:"longitudinal-gap-metadona-a"});
 grouped = buildCareEpisodesFromLedger(own(),[a,gap],TODAY);
 ok(grouped.length === 1 && grouped[0].signals.some(x=>x.nature==="unconfirmed_gap"), "lacuna de log nunca é interrupção confirmada");

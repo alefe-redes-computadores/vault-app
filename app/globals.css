@@ -1142,3 +1142,10 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-chips] button[data-vault-r5-context="regime"][data-vault-h01-regime] {
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
+
+/* Dose cards choose the action row by usable card width, including nested mobile panels. */
+.vault-dose-card { container-type: inline-size; }
+@container (min-width: 16rem) {
+  .vault-dose-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.45fr); }
+  .vault-dose-facts .vault-dose-review { grid-column: span 1; }
+}

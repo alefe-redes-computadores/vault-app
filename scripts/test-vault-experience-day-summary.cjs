@@ -1,0 +1,41 @@
+#!/usr/bin/env node
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
+const root=path.resolve(__dirname,'..'),oldResolve=Module._resolveFilename,oldTS=Module._extensions['.ts'],oldTSX=Module._extensions['.tsx'];
+Module._resolveFilename=function(request,...rest){return oldResolve.call(this,request.startsWith('@/')?path.join(root,request.slice(2)):request,...rest);};
+const compile=(m,file)=>m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,file);
+Module._extensions['.ts']=compile;Module._extensions['.tsx']=compile;
+try{
+const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const {doseCenterView}=require('../lib/dose-premium/center-view.ts');
+const {projectPremiumDaySummary,homeRoutineDestination}=require('../lib/today/experience-day-summary.ts');
+const {HomeDailyHero}=require('../components/home/HomeDailyHero.tsx'),{TodayRoutinePulse}=require('../components/hoje/TodayRoutinePulse.tsx');
+const scope={user_id:'owner',person_id:'person'},day='2026-11-29',now='12:00',asOf=day+'T15:00:00Z';
+const row=(key,hour,status,origin='scheduled',routine=true)=>({...scope,key,day,hour,status,origin,routine,medication_id:'m',name:'Synthetic',stock:'unknown',eligible:false,...(['confirmed','ignored'].includes(status)?{log_id:key}:{})});
+const fact=(key,hour,kind='scheduled',ignored=false)=>({...scope,id:key,data:day,horario:hour,medicamento_id:'m',dose_kind:kind,...(ignored?{ignorado_em:day+'T11:00:00Z'}:{tomado_em:day+'T11:00:00Z'})});
+const rows=[row('taken','08:00','confirmed'),row('ignored','09:00','ignored'),row('late','10:00','overdue'),row('now','12:00','due_now'),row('future','18:00','upcoming','temporary_course'),row('sos','11:00','confirmed','sos',false)];
+const logs=[fact('taken','08:00'),fact('ignored','09:00','scheduled',true),fact('sos','11:00','sos')];
+const view=(rs=rows,ls=logs,load='ready',selected=day)=>doseCenterView({scope,day:selected,today:day,now,asOf,load,rows:rs,logs:ls});
+const p=projectPremiumDaySummary(view());assert.deepEqual(p,{ready:true,conflict:false,pending:2,upcoming:1,extra:1,total:5,taken:1,ignored:1,unresolved:3,adherencePercent:20,resolutionPercent:40,railPending:2});
+const empty=projectPremiumDaySummary(view([],[]));assert.equal(empty.adherencePercent,null);assert.equal(empty.resolutionPercent,null);assert.equal(empty.railPending,0);
+const waiting=projectPremiumDaySummary(view(rows,logs,'loading'));assert.equal(waiting.ready,false);assert.equal(waiting.railPending,0);assert.equal(waiting.adherencePercent,null);
+const conflict=projectPremiumDaySummary(view([...rows,row('duplicate','10:00','overdue')],logs));assert.equal(conflict.conflict,true);assert.equal(conflict.adherencePercent,null);
+assert.equal(projectPremiumDaySummary(view([],[],'ready','2026-11-28')).railPending,0);
+assert.equal(projectPremiumDaySummary(view([...rows,{...row('foreign','07:00','overdue'),person_id:'other'}],logs)).total,5);
+const home=(s,extra={})=>renderToStaticMarkup(React.createElement(HomeDailyHero,{eyebrow:'Rotina',title:'Rotina',description:'Resumo',color:'ice',completed:s.taken,scheduled:s.total,progress:s.adherencePercent??0,canonicalSummary:s,onOpen:()=>{},...extra}));
+const html=home(p);assert.match(html,/aria-valuenow="20"/);assert.match(html,/1 dose confirmada de 5 previstas/);assert.match(html,/40% resolvidas/);assert.doesNotMatch(html,/20% resolvidas/);
+assert.match(home(empty),/Sem horários programados/);assert.doesNotMatch(home(empty),/100%/);
+assert.doesNotMatch(home(waiting,{unavailable:true}),/role="progressbar"/);
+assert.match(home(conflict,{unavailable:true}),/Registros para conferir/);
+const today=(s,extra={})=>renderToStaticMarkup(React.createElement(TodayRoutinePulse,{isHoje:true,isPassado:false,isFuturo:false,pending:s.pending+s.upcoming,upcoming:s.upcoming,unconfirmed:0,completed:s.taken,ignored:s.ignored,recorded:s.total,projected:0,percentage:s.adherencePercent??0,canonicalToday:s,...extra}));
+assert.match(today(p),/aria-valuenow="20"/);assert.match(today(p),/1 tomada confirmada, 1 ignorada, 0 sem confirmação/);assert.match(today(p),/2 pendentes/);assert.match(today(p),/1 próxima/);assert.match(today(p),/40%/);
+assert.doesNotMatch(today(empty),/0%/);assert.doesNotMatch(today(waiting),/role="progressbar"/);assert.match(today(conflict),/registros de doses para conferir/);
+assert.match(today(empty,{isHoje:false,isPassado:true,canonicalToday:undefined}),/sem registros/);
+assert.match(today(empty,{isHoje:false,isFuturo:true,projected:3,canonicalToday:undefined}),/3<\/strong>/);assert.doesNotMatch(today(empty,{isHoje:false,isFuturo:true,canonicalToday:undefined}),/role="progressbar"/);
+assert.equal(homeRoutineDestination(true,2),'review');assert.equal(homeRoutineDestination(true,0),'today');assert.equal(homeRoutineDestination(false,2),'today');
+const source=fs.readFileSync(path.join(root,'app/page.tsx'),'utf8'),todaySource=fs.readFileSync(path.join(root,'app/hoje/page.tsx'),'utf8');
+assert.ok(source.includes('homeRoutineDestination(doseProjectionReady,dosesPendentesAtrasadas.length)==="review"')&&source.includes('setModalPendenciasAberto(true); else router.push("/hoje?focus=doses")'));
+assert.ok(source.includes('buildTodayTimelineItems({')&&source.includes('adaptTodayDoseCenter({')&&source.includes('canonicalSummary={macro02Mode'));
+assert.ok(todaySource.includes('projectPremiumDaySummary(premiumView)')&&todaySource.includes('canonicalToday={isHoje ? premiumDaySummary : undefined}')&&todaySource.includes('pendingCount={isHoje && premiumView.ready ? premiumPendingCount : 0}'));
+console.log('EXPERIENCE_DAY_SUMMARY_PASS: canonical counts, SOS, ignored, conflict, owner, loading, empty, historical/future, context route and actual React markup');
+}finally{Module._resolveFilename=oldResolve;if(oldTS)Module._extensions['.ts']=oldTS;else delete Module._extensions['.ts'];if(oldTSX)Module._extensions['.tsx']=oldTSX;else delete Module._extensions['.tsx'];}

@@ -22,7 +22,10 @@ ok(today.includes('nowTime: operationalMinute')&&
    today.includes('[dosesParaExibir, operationalMinute, isHoje, hoje, dataSelecionada, filtroStatus, mostrarConcluidas]')&&
    today.includes('coLocatePlannedWithScheduled: isHoje && filtroStatus === "todos" && mostrarConcluidas'),
    'past/future grouping avoids minute dependency and co-location tracks both UI toggles');
-ok(today.includes('dose.horario <= operationalMinute')&&today.includes('[isHoje, metricItems, batchTargetKeys, operationalMinute]'),'batch eligibility remains current for today');
+ok(today.includes('dose.horario <= operationalMinute') &&
+   today.includes('[isHoje, metricItems, batchTargetKeys, operationalMinute, premiumEligible, premiumStockState, premiumSnapshotReady]') &&
+   today.includes('premiumStockState(dose.medicamentoId ?? "") === "available"'),
+   'batch eligibility follows the current minute and verified owner-scoped stock');
 ok((/const concluidasOcultas\s*=\s*useMemo\(\s*\(\)\s*=>\s*countHiddenTodayResolved\(dosesFiltradas,/.test(today))&&today.includes('[dosesFiltradas, isHoje, filtroStatus, mostrarConcluidas]'),'hidden count only recomputes on relevant change');
 ok(owner.includes('const EMPTY_TODAY_ROWS: never[] = [];')&&(owner.match(/: EMPTY_TODAY_ROWS,/g)||[]).length===10,'ten unavailable Dexie rows share stable empty identity');
 ok(owner.includes('dayData?.userId === userId')&&owner.includes('historyData?.userId === userId')&&owner.includes('[user_id+person_id+data]'),'owner-scope and indexed day reads intact');
