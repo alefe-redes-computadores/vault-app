@@ -33,6 +33,14 @@ export function medicationLifecycle360(m: Medicamento, today: string): Medicatio
   if (m.tipo_uso==="sos"||m.tipo_uso==="esporadico") return {state:"sos",label:"SOS",detail:"Uso conforme necessidade.",historical:false,ordinaryDoseBlocked:false};
   return {state:m.tipo_uso==="continuo"?"continuous":"unspecified",label:m.tipo_uso==="continuo"?"Contínuo":"Regime não informado",detail:"Cadastro atual.",historical:false,ordinaryDoseBlocked:false};
 }
+/** Presentation partition, not a new clinical authority. Null lets active facets run. */
+export function medicationHistoryMatch360(filter:string,lifecycle:MedicationLifecycle360,isSuspended:boolean):boolean|null {
+  const historical=lifecycle.historical||isSuspended;
+  if(filter==="historico")return historical;
+  if(filter==="periodos_finalizados")return lifecycle.state==="period_elapsed";
+  if(filter==="encerrados")return historical&&lifecycle.state!=="period_elapsed";
+  return historical?false:null;
+}
 /** The reference is not proof that the registered medication is this product. */
 export function medicationReference360(m: Pick<Medicamento,"catalog_snapshot">): MedicationReference|null {
   const r=m.catalog_snapshot?.reference;

@@ -2,7 +2,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),ts=require('typescript'),Module=require('node:module');
 function load(path,deps={}){const result=ts.transpileModule(fs.readFileSync(path,'utf8'),{reportDiagnostics:true,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});assert.equal((result.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,path);const m=new Module(path,module);m.require=id=>{if(id in deps)return deps[id];throw Error('Unexpected dependency '+id)};m._compile(result.outputText,path);return m.exports}
 const course=load('lib/health-supply/temporary-course.ts'),decisions=load('lib/clinical/course-decision-view-d4.ts');
-const {medicationLifecycle360:life,medicationReference360:ref,catalogPresentationGroups360:groups,displayStrength360:strength}=load('lib/medications/medication-experience-360.ts',{'@/lib/health-supply/temporary-course':course,'@/lib/clinical/course-decision-view-d4':decisions});
+const {medicationLifecycle360:life,medicationReference360:ref,catalogPresentationGroups360:groups,displayStrength360:strength,medicationHistoryMatch360:historyMatch}=load('lib/medications/medication-experience-360.ts',{'@/lib/health-supply/temporary-course':course,'@/lib/clinical/course-decision-view-d4':decisions});
 const policy=load('lib/health-intelligence/medication-alert-policy.ts'),evidence=load('lib/medication-catalog/use-evidence-macro1.ts');
 let n=0;function check(label,fn){fn();n++;console.log('PASS',label)}
 const today='2026-11-29',note=course.temporaryCourseNote({start:'2026-11-25',days:3,times:['08:00']});
@@ -57,4 +57,14 @@ check('M13 no process or withdrawal identity does not navigate',()=>{const f=sup
 check('M13 compatible withdrawal opens exact cycle without persisting a link',()=>{const f=supplyFixture();f.review('r',false);assert.deepEqual(f.calls,[['Seed',null],['WithdrawalId','r'],['CycleId','c'],['frame'],['scroll','ciclo-atual']])});
 check('M13 ambiguity, incompatible cycle or foreign person never select withdrawal for linking',()=>{for(const [overrides,ambiguous] of [[{},true],[{data:{itens:[]}},false],[{personId:'other'},false],[{cycle:undefined},false]]){const f=supplyFixture(overrides);f.review('r',ambiguous);assert.equal(f.calls.length,1);assert.equal(f.calls[0][0],'push');const u=new URL(f.calls[0][1],'https://vault.test');assert.equal(new URL(u.searchParams.get('return_to'),'https://vault.test').searchParams.get('id'),'b')}});
 
+check('V09 history combines elapsed and explicit outcomes without reclassifying them',()=>{
+  const elapsed=life(med,today),active=life(med,'2026-11-27'),discontinued=life({...med,status:'descontinuado'},today);
+  const reported=life({...med,contexto_clinico_m1:{decisoes_d4:[{tipo:'conclusao_relatada',course_key:'med|'+note,data_evento:'2026-11-26'}]}},today);
+  for(const x of [elapsed,discontinued,reported]){assert.equal(historyMatch('historico',x,false),true);assert.equal(historyMatch('todos',x,false),false)}
+  assert.equal(historyMatch('historico',active,false),false);assert.equal(historyMatch('todos',active,false),null);
+  assert.equal(historyMatch('periodos_finalizados',elapsed,false),true);assert.equal(historyMatch('encerrados',elapsed,false),false);
+  for(const x of [discontinued,reported]){assert.equal(historyMatch('periodos_finalizados',x,false),false);assert.equal(historyMatch('encerrados',x,false),true)}
+  assert.equal(historyMatch('historico',active,true),true);assert.equal(historyMatch('todos',active,true),false);
+  assert.notEqual(elapsed.label,reported.label);assert.notEqual(discontinued.label,reported.label);
+});
 console.log('MED360 DIRECTED',n,'PASS');

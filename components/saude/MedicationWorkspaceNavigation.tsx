@@ -22,8 +22,7 @@ export function MedicationListGroupNavigation({attention,stable,planned,sos,susp
     ...(stable?[{id:"medicamentos-em-dia",label:"Em dia",icon:<CheckCircle2 size={14}/>,iconClassName:"text-emerald-300",badge:stable}]:[]),
     ...(planned?[{id:"medicamentos-planejados",label:"Próximas",icon:<Calendar size={14}/>,iconClassName:"text-sky-300",badge:planned}]:[]),
     ...(periods?[{id:"medicamentos-periodos",label:"Por período",icon:<Calendar size={14}/>,iconClassName:"text-cyan-300",badge:periods}]:[]),
-    ...(elapsed?[{id:"medicamentos-periodos-finalizados",label:"Períodos finalizados",icon:<CalendarDays size={14}/>,iconClassName:"text-ink-muted",badge:elapsed}]:[]),
     ...(sos?[{id:"medicamentos-sos",label:"SOS",icon:<Zap size={14}/>,iconClassName:"text-rose-300",badge:sos}]:[]),
-    ...(suspended?[{id:"medicamentos-suspensos",label:"Encerrados",icon:<EyeOff size={14}/>,iconClassName:"text-amber-300",badge:suspended}]:[]),
+    ...((suspended+elapsed)?[{id:"medicamentos-suspensos",label:"Histórico",icon:<EyeOff size={14}/>,iconClassName:"text-ink-muted",badge:suspended+elapsed}]:[]),
   ]}/>;
 }

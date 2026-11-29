@@ -7,9 +7,13 @@ export type MedicationListPresentation={
   clearLabel:string;
 };
 const categories:Record<string,string>={
-  todos:"Todos",atencao:"Atenção",continuos:"Contínuos",temporarios:"Por período",
-  sos:"SOS",controlados:"Controlados",encerrados:"Encerrados",periodos_finalizados:"Períodos finalizados",
+  todos:"Ativos",historico:"Histórico",atencao:"Atenção",continuos:"Contínuos",temporarios:"Por período",
+  sos:"SOS",controlados:"Controlados",encerrados:"Desfechos e descontinuados",periodos_finalizados:"Prazo decorrido",
 };
+/** Navigation only: old saved filters remain valid historical facets. */
+export function isHistoricalMedicationFilter360(filter:string):boolean {
+  return filter==="historico" || filter==="encerrados" || filter==="periodos_finalizados";
+}
 export function medicationListPresentation(filter:string,query:string,count:number):MedicationListPresentation {
   const searching=Boolean(query.trim());
   const selected=filter!=="todos";
@@ -20,6 +24,6 @@ export function medicationListPresentation(filter:string,query:string,count:numb
     title:searching&&selected?`Busca · ${category}`:searching?"Busca de medicamentos":category,
     countLabel:`${safeCount} medicamento${safeCount===1?"":"s"} encontrado${safeCount===1?"":"s"}`,
     emptyDescription:searching?"Nenhum medicamento corresponde à busca e aos filtros selecionados.":selected?"Não há medicamentos nesta categoria. Use os demais filtros para consultar os registros ativos e históricos.":"Nenhum medicamento cadastrado para esta pessoa.",
-    clearLabel:searching||selected?"Ver todos os medicamentos":"",
+    clearLabel:searching||selected?"Ver medicamentos ativos":"",
   };
 }
