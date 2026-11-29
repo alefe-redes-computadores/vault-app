@@ -1,5 +1,5 @@
-import type {DoseCenterView} from './center-view';
-import type {TodayDoseEvidence} from './today-adapter';
+import type {DoseCenterView} from '../dose-premium/center-view';
+import type {TodayDoseEvidence} from '../dose-premium/today-adapter';
 import {isScheduledRoutineEvidence} from '@/lib/today/timeline-summary';
 
 /** Read-only consumer of Macro02, not a new slot or stock authority. */

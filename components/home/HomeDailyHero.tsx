@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, type ReactNode } from "react";
-import type {PremiumDaySummary} from "@/lib/dose-premium/experience-day-summary";
+import type {PremiumDaySummary} from "@/lib/today/experience-day-summary";
 import { homeRoutineSummaryNote } from "@/lib/home/routine-summary-note";
 
 type Props = {

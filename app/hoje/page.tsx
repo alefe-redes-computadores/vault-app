@@ -35,7 +35,7 @@ import { observedStockContext, observedStockConversion } from "@/lib/dose-premiu
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { adaptTodayDoseCenter } from "@/lib/dose-premium/today-adapter";
-import {premiumRoutineEvidence,projectPremiumDaySummary} from "@/lib/dose-premium/experience-day-summary";
+import {premiumRoutineEvidence,projectPremiumDaySummary} from "@/lib/today/experience-day-summary";
 import { defaultCenterSelection, restoreCenterSelection, projectDoseHistory, type DoseCenterSelection, type CenterRow } from "@/lib/dose-premium/center-view";
 import { classifyPlannedDose } from "@/lib/dose-plan-authority";
 import { summarizeRecordedDoseTiming, summarizeRecordedStockCoverage } from "@/lib/health-intelligence/dose-routine-insights";

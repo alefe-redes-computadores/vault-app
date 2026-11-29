@@ -126,8 +126,6 @@ const contracts = [
   "scripts/test-p15-r8-r3-brain-v5-compat.cjs",
   "scripts/test-p15-r8-r2-v94-legacy-safety.cjs",
   "scripts/test-p15-r8-home-rail-quality-a11y.cjs",
-  "scripts/test-vault-experience-day-summary.cjs",
-  "scripts/test-vault-experience-residual-organization.cjs",
   "scripts/test-p15-r7-medication-insights-modules.cjs",
   "scripts/test-p15-r6-medication-routine-modules.cjs",
   "scripts/test-v94-sos-after-discontinuation-contract.mjs",
@@ -638,6 +636,15 @@ const guardianResult = spawnSync(process.execPath, ["--require", vaultM2TestPrel
 if (guardianResult.status !== 0) {
   if (!collectAll) process.exit(guardianResult.status ?? 1);
   failedContracts.push({contract:guardianMacroA,code:guardianResult.status ?? 1});
+}
+// GOLD mandatory extensions. Preserve all 593 sealed historical entries.
+for (const contract of ["scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs"]) {
+  console.log(`\n=== ${contract} (GOLD mandatory extension) ===`);
+  const result = spawnSync(process.execPath, ["--require", vaultM2TestPreload, contract], {stdio:"inherit"});
+  if (result.status !== 0) {
+    if (!collectAll) process.exit(result.status ?? 1);
+    failedContracts.push({contract,code:result.status ?? 1});
+  }
 }
 if (failedContracts.length > 0) {
   console.error(`V63_BLOQUEADA_COLETA_INTEGRAL | executadas=${checkedContracts} | falhas=${failedContracts.length}`);

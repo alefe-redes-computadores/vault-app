@@ -3,7 +3,7 @@
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {buildTodayTimelineItems} from "@/lib/today/build-timeline-items";
 import {adaptTodayDoseCenter} from "@/lib/dose-premium/today-adapter";
-import {premiumRoutineEvidence,projectPremiumDaySummary,homeRoutineDestination} from "@/lib/dose-premium/experience-day-summary";
+import {premiumRoutineEvidence,projectPremiumDaySummary,homeRoutineDestination} from "@/lib/today/experience-day-summary";
 import {hasKnownEmptyMedicationStock} from "@/lib/medication-availability";
 import { selectHomeDocumentAlerts, countHomeTakenDoseLogs, selectHomeOverdueWithdrawals } from "@/lib/home/home-view-projections";
 import { projectHomeDashboardAlerts } from "@/lib/home/home-dashboard-alerts";

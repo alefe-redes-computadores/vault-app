@@ -8,7 +8,7 @@ Module._extensions['.ts']=compile;Module._extensions['.tsx']=compile;
 try{
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const {doseCenterView}=require('../lib/dose-premium/center-view.ts');
-const {projectPremiumDaySummary,homeRoutineDestination}=require('../lib/dose-premium/experience-day-summary.ts');
+const {projectPremiumDaySummary,homeRoutineDestination}=require('../lib/today/experience-day-summary.ts');
 const {HomeDailyHero}=require('../components/home/HomeDailyHero.tsx'),{TodayRoutinePulse}=require('../components/hoje/TodayRoutinePulse.tsx');
 const scope={user_id:'owner',person_id:'person'},day='2026-11-29',now='12:00',asOf=day+'T15:00:00Z';
 const row=(key,hour,status,origin='scheduled',routine=true)=>({...scope,key,day,hour,status,origin,routine,medication_id:'m',name:'Synthetic',stock:'unknown',eligible:false,...(['confirmed','ignored'].includes(status)?{log_id:key}:{})});
