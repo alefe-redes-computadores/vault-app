@@ -109,4 +109,6 @@ test('unknown old stock never becomes a debit, credit or fabricated receipt; fut
  const history=stock.planStockChange({...x,willBeTaken:false,factUnchanged:false,historicalReview:true});assert.equal(history.delta,0);assert.equal(history.next.state,'unknown');
 });
 console.log('M02_R8_FULL_FAILURE_COLLECTION='+failed+' PASS='+passed);if(failed)process.exitCode=1;
+// P0 mandatory extension; keep Stability historical inventory unchanged.
+require('./macro02-p0-definitive-contracts.cjs');
 }
