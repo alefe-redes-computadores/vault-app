@@ -60,6 +60,13 @@ const toggle=fs.readFileSync('components/home/HomeEssentialToggleM118.tsx','utf8
 assert.ok(/const complete = \(\) => \{[\s\S]*?window\.dispatchEvent\(new Event\(EVENT\)\);[\s\S]*?\};/.test(toggle),'external complete request broadcasts to all consumers');
 const nav=fs.readFileSync('components/BottomNav.tsx','utf8'),home=fs.readFileSync('app/page.tsx','utf8'),quick=fs.readFileSync('components/saude/QuickDoseModal.tsx','utf8');
 assert.ok(nav.includes('groupExperienceCompose(composeOptions)')&&nav.includes('visibleComposeOptions.map(')&&nav.includes('handleComposeOptionPress(')&&nav.includes('aria-expanded={composeGroup===group.id}'));
+const {buildBrainPortfolio}=require('../lib/health-intelligence/brain-portfolio.ts');
+const one=buildBrainPortfolio([item('copy-a','critica')]);
+assert.equal(one.headline,'1 decisão para revisar agora');
+assert.ok(one.summary.includes('1 jornada ainda não vista'));
+const two=buildBrainPortfolio([item('copy-a','critica'),item('copy-b','importante')]);
+assert.equal(two.headline,'2 decisões para revisar agora');
+assert.ok(two.summary.includes('2 jornadas ainda não vistas'));
 const {withReturnTarget,safeReturnTarget}=require('../lib/navigation/return-context.ts');
 const deepLink=withReturnTarget('/inteligencia/alertas?insight=exact%3Aid','/');
 assert.equal(new URL(deepLink,'https://vault.local').searchParams.get('insight'),'exact:id');

@@ -104,16 +104,16 @@ export function buildBrainPortfolio(items: readonly BrainV5Alert[], focusLimit =
   const recurring = visible.filter(item => (item.primary.episode || 1) > 1).length;
   const newCount = visible.filter(item => !item.primary.last_seen_at).length;
   const headline = lanes.now
-    ? `${lanes.now} decisão(ões) para revisar agora`
+    ? `${lanes.now} ${lanes.now===1?'decisão':'decisões'} para revisar agora`
     : lanes.next
-      ? `${lanes.next} próxima(s) ação(ões) organizada(s)`
+      ? `${lanes.next} ${lanes.next===1?'próxima ação organizada':'próximas ações organizadas'}`
       : visible.length
         ? "Acompanhamento organizado sem urgência comprovada"
         : "Nenhuma ação aberta neste momento";
   const summary = [
-    newCount ? `${newCount} ainda não vista(s)` : "",
-    recurring ? `${recurring} recorrente(s)` : "",
-    scheduled ? `${scheduled} programada(s)` : "",
+    newCount ? `${newCount} ${newCount===1?'jornada ainda não vista':'jornadas ainda não vistas'}` : "",
+    recurring ? `${recurring} ${recurring===1?'recorrente':'recorrentes'}` : "",
+    scheduled ? `${scheduled} ${scheduled===1?'programada':'programadas'}` : "",
     confidenceScore !== null ? `base de evidência ${confidenceScore}/100` : "",
   ].filter(Boolean).join(" · ") || "O histórico permanece acompanhado.";
 
