@@ -135,9 +135,9 @@ import { getMedicationRegulatorySurface } from "@/lib/medication-regulatory-visu
 import { medicationPersonalAccent, medicationPersonalAccentStyle } from "@/lib/medications/list-personal-accent";
 import type { MedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { useSharedHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
-import { ClinicalCollectionGroup } from "@/components/saude/ClinicalCollectionGroup";
+import { ClinicalCollectionGroup, type ClinicalCollectionGroupViewState } from "@/components/saude/ClinicalCollectionGroup";
 import { medicationLifecycle360, medicationReference360, displayStrength360 } from "@/lib/medications/medication-experience-360";
-import { decideMedicationAlerts, MEDICATION_ALERT_PREF_EVENT } from "@/lib/health-intelligence/medication-alert-policy";
+import { decideMedicationAlerts, getMedicationAlertPrefs, MEDICATION_ALERT_PREF_EVENT } from "@/lib/health-intelligence/medication-alert-policy";
 import { MedicationListGroupNavigation } from "@/components/saude/MedicationWorkspaceNavigation";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 import { MedicationPortfolioOverview } from "@/components/saude/MedicationPortfolioOverview";
@@ -164,6 +164,10 @@ type MedicationListFilter =
   | "controlados"
   | "encerrados"
   | "periodos_finalizados";
+
+// In-memory navigation state only. No clinical query or ID is written to durable storage.
+type MedicationListSession360={key:string;query:string;searchOpen:boolean;filter:MedicationListFilter;unified:boolean;compact:boolean;visibleCount:number;scrollY:number;groups:Record<string,ClinicalCollectionGroupViewState>;capturedAt:number};
+let medicationListSession360:MedicationListSession360|null=null;
 
 // ============================================================
 // HELPERS
@@ -478,6 +482,39 @@ export default function MedicamentosListPage() {
       window.localStorage.setItem("@vault:meds_filter_v97", next);
     }
   };
+
+  // MED360: restore only the same account/person after a route round trip.
+  const viewKey360=treatmentOwner?.id&&activePersonId?JSON.stringify([treatmentOwner.id,activePersonId]):"";
+  const viewScope360=useRef("");
+  const groupViews360=useRef<Record<string,ClinicalCollectionGroupViewState>>({});
+  const latestView360=useRef<Omit<MedicationListSession360,"scrollY"|"groups"|"capturedAt">|null>(null);
+  const pendingScroll360=useRef<number|null>(null);
+  const [viewRevision360,setViewRevision360]=useState(0);
+  useEffect(()=>{
+    if(!viewKey360){if(viewScope360.current){medicationListSession360=null;groupViews360.current={};setSearchQuery("");setIsSearchOpen(false);}return;}
+    const previous=viewScope360.current;viewScope360.current=viewKey360;
+    const saved=medicationListSession360?.key===viewKey360&&Date.now()-medicationListSession360.capturedAt<15*60*1000?medicationListSession360:null;
+    medicationListSession360=null;
+    groupViews360.current=saved?{...saved.groups}:{};
+    if(saved){setSearchQuery(saved.query);setIsSearchOpen(saved.searchOpen);setMedicationFilter(saved.filter);setUnifiedList(saved.unified);setCompactCards(saved.compact);setUnifiedVisibleCount(saved.visibleCount);pendingScroll360.current=window.location.hash?null:saved.scrollY;}
+    else if(previous&&previous!==viewKey360){setSearchQuery("");setIsSearchOpen(false);setMedicationFilter("todos");setUnifiedVisibleCount(24);pendingScroll360.current=null;}
+    setViewRevision360(v=>v+1);
+  },[viewKey360]);
+  useEffect(()=>{latestView360.current=viewKey360?{key:viewKey360,query:searchQuery,searchOpen:isSearchOpen,filter:medicationFilter,unified:unifiedList,compact:compactCards,visibleCount:unifiedVisibleCount}:null;},[viewKey360,searchQuery,isSearchOpen,medicationFilter,unifiedList,compactCards,unifiedVisibleCount]);
+  useEffect(()=>{
+    if(!viewKey360)return;
+    let y=window.scrollY;
+    const track=()=>{y=window.scrollY;};
+    window.addEventListener("scroll",track,{passive:true});
+    return()=>{window.removeEventListener("scroll",track);const v=latestView360.current;if(v?.key===viewKey360)medicationListSession360={...v,scrollY:y,groups:{...groupViews360.current},capturedAt:Date.now()};};
+  },[viewKey360]);
+  useEffect(()=>{
+    if(pendingScroll360.current===null||medicationsLoading||doseLogsLoading||withdrawalsLoading||renewalsLoading||deferredSearchQuery!==searchQuery)return;
+    let second=0;
+    const first=window.requestAnimationFrame(()=>{second=window.requestAnimationFrame(()=>{const y=pendingScroll360.current;if(y!==null){pendingScroll360.current=null;window.scrollTo({top:y,behavior:"auto"});}});});
+    return()=>{window.cancelAnimationFrame(first);if(second)window.cancelAnimationFrame(second);};
+  },[viewRevision360,medicationsLoading,doseLogsLoading,withdrawalsLoading,renewalsLoading,deferredSearchQuery,searchQuery]);
+  const groupViewProps360=(id:string)=>({initialViewState:groupViews360.current[id],onViewStateChange:(state:ClinicalCollectionGroupViewState)=>{groupViews360.current[id]=state;}});
 
   // ==========================================================
   // PERSON SCOPE
@@ -1453,12 +1490,13 @@ export default function MedicamentosListPage() {
         history: Boolean(historyActionButtonM150P3),
       });
 
-      const completedBadgeH01 = !actionLayoutM150P3.primary && !isSuspenso && !isSOS && rotinaConcluida && dosesTomadasHoje > 0 && dosesIgnoradasHoje === 0;
+      const completedBadgeH01 = !actionLayoutM150P3.primary && !lifecycle360.ordinaryDoseBlocked && !isSuspenso && !isSOS && rotinaConcluida && dosesTomadasHoje > 0 && dosesIgnoradasHoje === 0;
       const zeroRestockVisibleH01 = stockSnapshot.state === "empty" && (
         (actionLayoutM150P3.primary === "stock" && Boolean(stockActionButtonM150P3)) ||
         (actionLayoutM150P3.primary === "care" && Boolean(careActionButtonM150P3) && isRestockDestination(careAction?.href, med.id!) && withdrawalLinkP71B.state !== "review" && navigationP6.kind !== "review")
       );
       const showStockBannerH01 = stockNegative || (!stockUnknown && (isEstoqueCritico || isEstoqueZerado) && !zeroRestockVisibleH01 && !lifecycle360.historical && (!isSOS || alertPolicy360.showStock));
+      const stockReminderQuiet360=!stockNegative&&(lifecycle360.historical||isSOS&&!alertPolicy360.showStock&&!alertPolicy360.withdrawalOverdue);
       // Suppress only the exact action duplicate. Do not discard independent attention reasons.
       const cardAttentionH01 = (attentionReasonsM143.get(med.id||"")||[]).filter(reason =>
         !(reason === "Reposição necessária" && zeroRestockVisibleH01) &&
@@ -1514,6 +1552,9 @@ export default function MedicamentosListPage() {
           documentedClass: regulatoryProfile?.classEvidence,
           reviewReasons: regulatoryProfile?.reviewReasons,
           stockControls: stockActionButtonM150P3 ? [stockActionButtonM150P3] : [],
+          stockHref: !isSuspenso||isSOS?`${detailHref}#medicamento-estoque`:null,
+          reminderHref: `${detailHref}#medicamento-lembretes`,
+          stockReminder: isSOS?(getMedicationAlertPrefs(med).stock?"Monitoramento de estoque solicitado neste aparelho.":"Saldo informativo · reposição opcional, sem monitoramento de estoque solicitado.") : null,
           catalogCoverage: knowledge.coverage,
           regulatoryClass: knownClass,
           origin: med.tipo_aquisicao === "sus" ? "SUS / Governo (cadastrado)" : med.tipo_aquisicao === "comprado" ? "Comprado (cadastrado)" : med.tipo_aquisicao === "gratuito" ? "Gratuito (cadastrado)" : null,
@@ -1708,7 +1749,7 @@ export default function MedicamentosListPage() {
               {/* VAULT_V318_OPERATIONAL_STRIP: resumo clinico unico, antes das acoes; sem painel duplicado. */}
               <div data-vault-r5-operational className={`${actionLayoutM150P3.primary ? (compactCards ? "grid grid-cols-[minmax(0,1fr)_auto]" : "grid grid-cols-[minmax(0,1fr)_88px]") : "flex"} min-w-0 items-end gap-1`}>
                 <div data-vault-h01-facts className="min-w-0 flex-1">
-              <MedicationOperationalStrip today={todayStatus} compact={compactCards} flowLayoutH01 alignedH01 completedBadgeH01={completedBadgeH01} stockDivergenceAlertH01={stockNegative && showStockBannerH01 && Boolean(stockReview || prescriptionReview360 || isEstoqueZerado)}
+              <MedicationOperationalStrip today={todayStatus} compact={compactCards} flowLayoutH01 alignedH01 completedBadgeH01={completedBadgeH01} stockDivergenceAlertH01={stockNegative && showStockBannerH01 && Boolean(stockReview || prescriptionReview360 || isEstoqueZerado)} stockReminderQuiet={stockReminderQuiet360}
               stockLabel={stockUnknown ? "Estoque não registrado" : medicationStockLabelM149(stockSnapshot, med.estoque_unidade_medida, humanizeStockText(textoEstoquePrincipal))}
               stockDetail={stockUnknown ? "Saldo ainda não informado" : textoEstoqueSecundario || estoqueStatus}
               stockTone={stockUnknown ? "unknown" : stockEmpty ? "empty" : isEstoqueCritico ? "low" : "known"}
@@ -2033,15 +2074,15 @@ export default function MedicamentosListPage() {
                 )}
               </div>
             ) : (
-            <div className="space-y-2 pb-8">
-              <ClinicalCollectionGroup id="medicamentos-pendentes-hoje" title="Próximas doses de hoje" description="Doses ainda não resolvidas · horários reais primeiro" count={medsPendentesHoje.length} icon={Clock3} tone="attention" defaultOpen forceOpen progressive={false} compact={compactCards}>{medsPendentesHoje.map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-atencao" title="Precisa de atenção" description="Doses, estoque ou próxima etapa que exigem ação" count={medsPrioridade.length} icon={AlertTriangle} tone="attention" defaultOpen forceOpen={Boolean(searchQuery)||medicationFilter!=="todos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPrioridade.map(renderCard) : medsPrioridade.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-em-dia" title="Em dia" description="Sem doses programadas pendentes hoje" count={medsEmDia.length} icon={CheckCircle2} tone="positive" defaultOpen={medsPrioridade.length===0&&medsEmDia.length<=4} forceOpen={Boolean(searchQuery)||medicationFilter!=="todos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsEmDia.map(renderCard) : medsEmDia.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-planejados" title="Planejamento e acompanhamento" description="Registros futuros ou temas para consulta · não são doses atrasadas" count={medsPlanejados.length} icon={Calendar} forceOpen={Boolean(searchQuery)||medicationFilter!=="todos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPlanejados.map(renderCard) : medsPlanejados.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-periodos" title="Por período" description="Períodos cadastrados em andamento ou a conferir" count={medsPeriodosAtivos.length} icon={Calendar} forceOpen={Boolean(searchQuery)||medicationFilter==="temporarios"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPeriodosAtivos.map(renderCard) : medsPeriodosAtivos.slice(0,limit).map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-periodos-finalizados" title="Períodos finalizados" description="Prazo registrado terminou; conclusão clínica não presumida" count={medsPeriodosFinalizados.length} icon={History} forceOpen={medicationFilter==="periodos_finalizados"} progressive={false} compact={compactCards}>{medsPeriodosFinalizados.map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-sos" title="SOS / conforme necessidade" description="Uso eventual, separado da rotina programada" count={medsSOS.length} icon={Zap} tone="sos" forceOpen={Boolean(searchQuery)||medicationFilter==="sos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsSOS.map(renderCard) : medsSOS.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
-              <ClinicalCollectionGroup id="medicamentos-suspensos" title="Encerrados e descontinuados" description="Desfechos informados e cadastros descontinuados · histórico preservado" count={medsSuspensos.length} icon={EyeOff} forceOpen={Boolean(searchQuery)||medicationFilter==="encerrados"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsSuspensos.map(renderCard) : medsSuspensos.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
+            <div key={`${viewKey360}:${viewRevision360}`} className="space-y-2 pb-8">
+              <ClinicalCollectionGroup id="medicamentos-pendentes-hoje" {...groupViewProps360("medicamentos-pendentes-hoje")} title="Próximas doses de hoje" description="Doses ainda não resolvidas · horários reais primeiro" count={medsPendentesHoje.length} icon={Clock3} tone="attention" defaultOpen forceOpen progressive={false} compact={compactCards}>{medsPendentesHoje.map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-atencao" {...groupViewProps360("medicamentos-atencao")} title="Precisa de atenção" description="Doses, estoque ou próxima etapa que exigem ação" count={medsPrioridade.length} icon={AlertTriangle} tone="attention" defaultOpen forceOpen={Boolean(searchQuery)||medicationFilter!=="todos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPrioridade.map(renderCard) : medsPrioridade.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-em-dia" {...groupViewProps360("medicamentos-em-dia")} title="Em dia" description="Sem doses programadas pendentes hoje" count={medsEmDia.length} icon={CheckCircle2} tone="positive" defaultOpen={medsPrioridade.length===0&&medsEmDia.length<=4} forceOpen={Boolean(searchQuery)||medicationFilter!=="todos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsEmDia.map(renderCard) : medsEmDia.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-planejados" {...groupViewProps360("medicamentos-planejados")} title="Planejamento e acompanhamento" description="Registros futuros ou temas para consulta · não são doses atrasadas" count={medsPlanejados.length} icon={Calendar} forceOpen={Boolean(searchQuery)||medicationFilter!=="todos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPlanejados.map(renderCard) : medsPlanejados.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-periodos" {...groupViewProps360("medicamentos-periodos")} title="Por período" description="Períodos cadastrados em andamento ou a conferir" count={medsPeriodosAtivos.length} icon={Calendar} forceOpen={Boolean(searchQuery)||medicationFilter==="temporarios"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsPeriodosAtivos.map(renderCard) : medsPeriodosAtivos.slice(0,limit).map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-periodos-finalizados" {...groupViewProps360("medicamentos-periodos-finalizados")} title="Períodos finalizados" description="Prazo registrado terminou; conclusão clínica não presumida" count={medsPeriodosFinalizados.length} icon={History} forceOpen={medicationFilter==="periodos_finalizados"} progressive={false} compact={compactCards}>{medsPeriodosFinalizados.map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-sos" {...groupViewProps360("medicamentos-sos")} title="SOS / conforme necessidade" description="Uso eventual, separado da rotina programada" count={medsSOS.length} icon={Zap} tone="sos" forceOpen={Boolean(searchQuery)||medicationFilter==="sos"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsSOS.map(renderCard) : medsSOS.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
+              <ClinicalCollectionGroup id="medicamentos-suspensos" {...groupViewProps360("medicamentos-suspensos")} title="Encerrados e descontinuados" description="Desfechos informados e cadastros descontinuados · histórico preservado" count={medsSuspensos.length} icon={EyeOff} forceOpen={Boolean(searchQuery)||medicationFilter==="encerrados"} progressive={medicationFilter === "todos" && !searchQuery} compact={compactCards}>{(limit) => limit === undefined ? medsSuspensos.map(renderCard) : medsSuspensos.slice(0, limit).map(renderCard)}</ClinicalCollectionGroup>
             </div>
             )
           )}

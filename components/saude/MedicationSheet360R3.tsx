@@ -50,6 +50,9 @@ export type Medication360Value = {
   provenance: ReactNode;
   controls: ReactNode[];
   stockControls?: ReactNode[];
+  stockHref?: string|null;
+  reminderHref?: string;
+  stockReminder?: string|null;
   reviewReasons?: readonly string[];
   detailHref: string;
   editHref: string;
@@ -180,6 +183,9 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
           <Field icon={<Package size={15}/>} label="Saldo clínico registrado" value={value.stockLabel}/>
           <p className="rounded-xl border border-surface-border/50 bg-surface/40 p-3 text-xs text-ink-secondary">{value.stockDetail}</p>
           {value.stockReview && <p className="rounded-xl border border-amber-400/25 bg-amber-400/[.065] p-3 text-xs text-amber-200">Unidade a conferir: {value.stockReview}</p>}
+          {value.stockReminder&&<p className="rounded-xl border border-surface-border/50 p-3 text-xs text-ink-muted">{value.stockReminder}</p>}
+          {value.stockHref&&<button type="button" onClick={()=>navigate(value.stockHref!)} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border/60 px-3 text-left text-xs font-semibold text-ink-primary">Consultar estoque completo <ChevronRight size={15}/></button>}
+          {value.reminderHref&&<button type="button" onClick={()=>navigate(value.reminderHref!)} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border/60 px-3 text-left text-xs font-semibold text-ink-secondary">Preferências de monitoramento <ChevronRight size={15}/></button>}
           {Boolean(value.stockControls?.length) && <div onClickCapture={()=>{window.setTimeout(onClose,0);}} className="grid gap-2 [&_button]:min-h-11 [&_button]:w-full">{value.stockControls?.map((control,i)=><div key={i}>{control}</div>)}</div>}
           <p className="text-[11px] text-ink-muted">Aquisição, receita, retirada programada e recebimento confirmado são eventos diferentes. Esta gaveta não movimenta estoque.</p>
         </>}
