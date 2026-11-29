@@ -2259,7 +2259,7 @@ export default function HomePage() {
             <A9ReadOnlySummary360 context="home" />
             <A10ContextLink context="home" compact />
           </div>
-          <div id="home-organizacao" data-vault-home-optional-p6="organization" className="scroll-mt-24" role="region" aria-label="Acompanhamento de saúde">
+          <div id="home-organizacao-secao" data-vault-home-optional-p6="organization" className="scroll-mt-24" role="region" aria-label="Acompanhamento de saúde">
             <HomeCommandCenter
               gastoMes={metricasFinanceiras.gastoMesAtual}
               diferencaMes={metricasFinanceiras.diff}
