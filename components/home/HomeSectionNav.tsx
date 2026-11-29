@@ -8,9 +8,7 @@ export function HomeSectionNav({hasAttention,hasBrain}:{hasAttention:boolean;has
     const target = document.getElementById(id);
     if (!target) return;
     if (id==="home-organizacao"&&document.documentElement.dataset.vaultHomeEssentialP6==="1"){
-      try{window.localStorage.setItem("vault:home:essential:v1","0");}catch{/* visual preference */}
-      document.documentElement.dataset.vaultHomeEssentialP6="0";
-      window.dispatchEvent(new Event("vault:home:essential-changed"));
+      window.dispatchEvent(new Event("vault:home:request-complete"));
     }
     if (detailsRef.current) detailsRef.current.open = false;
     window.requestAnimationFrame(() => target.scrollIntoView({

@@ -2727,7 +2727,7 @@ export function PremiumQuickDoseModal({
                   fill="currentColor"
                 />
 
-                Registrar tomada
+                Registrar tomada agora
               </>
             )}
           </button>
