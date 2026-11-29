@@ -3,9 +3,21 @@ on:
   push:
     branches: ['vault-lab/macro02-integrated-panel-stability-20261128']
     paths: ['.github/workflows/macro02-integrated-panel.yml']
+  pull_request:
+    branches: ['vault-lab/macro02-panel-ci-base-20261128']
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
+  actions: read
 jobs:
+  original_runs:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Recover original workflow run identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api 'repos/alefe-redes-computadores/vault-app/actions/workflows/macro02-integrated-panel.yml/runs?branch=vault-lab%2Fmacro02-integrated-panel-stability-20261128&per_page=30' --jq '.workflow_runs[] | {id,head_sha,event,status,conclusion,html_url}'
   cumulative:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
