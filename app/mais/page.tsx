@@ -1108,12 +1108,6 @@ export default function MaisPage() {
               </div>
             </div>
           </MoreArea>
-          <MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo">
-              <details id="vault-updates-r4" data-more-search="Central de atualizações" data-more-terms="apk versão instalação" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" data-vault-remember-r2="updates" aria-label="VAULT Update Center recolhido">
-                <VaultUpdateDisclosureR4 />
-                <div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter /></div>
-              </details>
-          </MoreArea>
           <MoreArea id="dados" preview="Sincronização, proteção, backup e recuperação" defaultOpen>
             <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 [&_button]:min-w-0 [&_button]:text-left">
               {/* P4: fila e status de sincronização junto de recuperação, backup e exportação. */}
@@ -1335,6 +1329,12 @@ export default function MaisPage() {
               AJUDA
           =================================================== */}
 
+          <MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo">
+              <details id="vault-updates-r4" data-more-search="Central de atualizações" data-more-terms="apk versão instalação" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" data-vault-remember-r2="updates" aria-label="VAULT Update Center recolhido">
+                <VaultUpdateDisclosureR4 />
+                <div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter /></div>
+              </details>
+          </MoreArea>
           <MoreArea id="ajuda" preview="Guias e instruções de uso">
             <button type="button" id="mais-recurso-guias" data-more-search="Ajuda e guias por área" data-more-terms="manual instruções suporte" onClick={() => { trigger("vibrate"); router.push("/ajuda"); }} className="mb-2 flex min-h-16 w-full items-center gap-3 rounded-[22px] border border-emerald-400/20 bg-surface p-3.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
               <BookOpen size={20} className="shrink-0 text-emerald-300" aria-hidden="true" />

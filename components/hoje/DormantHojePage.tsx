@@ -843,6 +843,13 @@ export default function DormantHojePage() {
     totalEsperadasSemConfirmacao,
     totalIgnoradas,
   } = useMemo(() => summarizeTimeline(doses), [doses]);
+  const totalProximas = useMemo(
+    () => isHoje ? metricItems.filter((dose) =>
+      !dose.tomada && !dose.ignorada && /^([01]\d|2[0-3]):[0-5]\d$/.test(dose.horario) &&
+      dose.horario > operationalMinute
+    ).length : 0,
+    [isHoje, metricItems, operationalMinute],
+  );
 
   // P7: um lembrete de dose navega até o grupo real, após renderização dos dados.
   useEffect(() => {
@@ -1598,6 +1605,7 @@ export default function DormantHojePage() {
             isPassado={isPassado}
             isFuturo={isFuturo}
             pending={totalPendentes}
+            upcoming={totalProximas}
             unconfirmed={totalEsperadasSemConfirmacao}
             completed={totalTomadas}
             ignored={totalIgnoradas}
@@ -1639,10 +1647,10 @@ export default function DormantHojePage() {
           </span>
         </header>
         {/* P5: a navegação de seções é uma camada de apresentação sobre dados já selecionados. */}
-        <div className="mx-auto max-w-3xl px-4 pt-2">
+        <div className="mx-auto max-w-3xl px-4">
           <TodayJourneyRailP5
             isToday={isHoje}
-            pendingCount={isHoje ? totalPendentes : 0}
+            pendingCount={isHoje ? totalPendentes - totalProximas : 0}
             dailySections={isHoje && !retroReviewMode}
             onInteraction={() => trigger("vibrate")}
           />
@@ -1651,8 +1659,8 @@ export default function DormantHojePage() {
         {/* =========================================================
             CONTEÚDO
         ========================================================= */}
-        <section aria-label="Áreas de Hoje" className="mx-auto max-w-3xl space-y-2.5 px-4 pt-2.5">
-          <TodayArea id="hoje-doses" area="doses" defaultOpen preview={isFuturo ? "Planejamento do dia selecionado" : "Rotina e histórico do dia"}>
+        <section aria-label="Áreas de Hoje" data-today-areas className="mx-auto max-w-3xl space-y-2.5 px-4 pt-2.5">
+          <TodayArea id="hoje-doses" area="doses" defaultOpen={focusDoseQueue || retroReviewMode} preview={isFuturo ? "Planejamento do dia selecionado" : isHoje && totalPendentes > totalProximas ? `${totalPendentes - totalProximas} ${totalPendentes - totalProximas === 1 ? "dose pendente" : "doses pendentes"}` : "Rotina e histórico do dia"}>
           {/* M40 — O conteúdo clínico vem antes dos atalhos e painéis complementares. */}
           <span
             id="hoje-agora"

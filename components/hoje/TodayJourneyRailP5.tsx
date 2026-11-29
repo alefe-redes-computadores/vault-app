@@ -1,6 +1,7 @@
 "use client";
 
 import { BookOpen, BrainCircuit, CalendarDays, Heart, Pill } from "lucide-react";
+import styles from "./TodayJourneyRailP5.module.css";
 
 export const todayAreas = {
   doses: { id: "hoje-doses", label: "Doses", Icon: Pill, tone: "text-teal-300" },
@@ -41,7 +42,7 @@ export function TodayJourneyRailP5({isToday, dailySections, pendingCount, onInte
 
   return (
     <nav data-vault-ia20-p5="today-journey" aria-label="Ir para uma parte do dia"
-      className="flex min-w-0 flex-wrap gap-1.5 rounded-2xl border border-surface-border/45 bg-surface/55 p-1.5">
+      className={`${styles.rail} min-w-0 flex-wrap gap-1.5 rounded-2xl border border-surface-border/45 bg-surface/55 p-1.5`}>
       {destinations.filter(item => !("daily" in item) || dailySections).map(({id, label, Icon, tone}) => (
         <button key={id} type="button" onClick={() => jump(id)}
           aria-label={`Ir para ${label.toLowerCase()}`}
