@@ -1,3 +1,4 @@
+import {readAuthenticatedLegacyHistory} from './macro02-legacy-history';
 import {db} from '@/lib/db';
 import {supabase} from '@/lib/supabase/client';
 import {CUTOVER_TABLES} from '@/lib/dose-premium/cutover-recovery';
@@ -25,6 +26,7 @@ async function withAuthenticatedRecoverySession<T>(uid:string,fn:(host:RecoveryH
   acquire:s=>rpc('vault_macro02_recovery_claim_r3',{p_epoch:s.epoch,p_operation_id:s.operationId,p_acquire:true}),
   reread:s=>rpc('vault_macro02_recovery_claim_r3',{p_epoch:s.epoch,p_operation_id:s.operationId,p_acquire:false}),
   finalize:receipt=>rpc('vault_macro02_recovery_complete_r3',{p_receipt:receipt}),
+  history:backup=>readAuthenticatedLegacyHistory(uid,backup,assertSession),
   transaction:run=>db.transaction('rw',tables(),run),
   readLocal:()=>captureMacro02LocalCutover({transaction:run=>db.transaction('r',tables(),run),readTable:t=>db.table(t).toArray(),assertSession,validateLocal:exactMacro02LocalIdentity,requireAllQueueDependenciesClear:true},uid),
   add:async(t,row)=>{assertSession();await db.table(t).add(row);assertSession();},

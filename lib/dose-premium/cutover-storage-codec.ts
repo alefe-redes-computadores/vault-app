@@ -173,6 +173,13 @@ export function normalizeMacro02LocalForComparison(raw:CutoverLocal):CutoverLoca
  // original strict parser; never normalize or re-enqueue an intention.
  const local={...raw,rows};cutoverLocalIdentity(local);return local;
 }
+/** Archive records are server preimages, not local rows. Use exactly the
+ * same strict remote schema/instant/JSONB validation as every cutover read. */
+export function normalizeMacro02MedicationRowForComparison(row:Row,origin:'local'|'remote'):Row{return normalizeRow('medicamentos',row,origin);}
+export function normalizeMacro02HistoricalRemoteRow(table:'renovacoes'|'doseLogs',row:unknown):Row{
+ if(!plain(row))return fail('ROW');
+ return normalizeRow(table,row,'remote');
+}
 export function normalizeMacro02RemoteForComparison(raw:unknown){
  if(!plain(raw)||!plain(raw.rows)||Object.keys(raw.rows).length!==CUTOVER_TABLES.length)return fail('REMOTE_SHAPE');
  const rawRows=raw.rows;

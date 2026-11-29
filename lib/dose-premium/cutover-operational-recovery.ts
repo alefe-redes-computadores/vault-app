@@ -1,5 +1,6 @@
 import {cutoverCanonical,type CutoverLocal,type CutoverTable} from './cutover-recovery';
 import {exactMacro02LocalIdentity,exportMacro02ExactRecoveryImage,readMacro02ExactRecoveryImage,normalizeMacro02LocalForComparison,normalizeMacro02RemoteForComparison,materializeExactMacro02Adds} from './cutover-storage-codec';
+import type {LegacyHistoryProof} from './cutover-historical-evidence';
 import {validateRawCutoverEvidence} from './cutover-fence-read';
 import {planMacro02ProjectedRecoveryLab,projectMacro02CutoverLab} from './cutover-projection-lab';
 
@@ -37,6 +38,7 @@ export type RecoveryHost={
  finalize:(receipt:RecoveryReceipt)=>Promise<unknown>;
  sha256:(text:string)=>Promise<string>;
  readLocal:()=>Promise<CutoverLocal>;
+ history?:(backup:CutoverLocal)=>Promise<readonly LegacyHistoryProof[]>;
  transaction:<T>(fn:()=>Promise<T>)=>Promise<T>;
  add:(table:CutoverTable,row:Record<string,unknown>)=>Promise<void>;
 };
@@ -55,8 +57,9 @@ export async function recoverMacro02Operational(host:RecoveryHost,input:{scope:S
  await assertAccount();
  const claim=validateClaim(await host.acquire(scope),scope);await assertAccount();
  const before=await host.readLocal();guard();if(before.account_id!==scope.uid)return fail('LOCAL_SCOPE');
+ const history=host.history?await host.history(backup):[];await assertAccount();
  const raw=normalizeMacro02RemoteForComparison(projectionInput(claim));
- const comparison=planMacro02ProjectedRecoveryLab(raw,normalizeMacro02LocalForComparison(before),normalizeMacro02LocalForComparison(backup),scope.epoch).plan;
+ const comparison=planMacro02ProjectedRecoveryLab(raw,normalizeMacro02LocalForComparison(before),normalizeMacro02LocalForComparison(backup),scope.epoch,history).plan;
  const planned=materializeExactMacro02Adds(before,backup,comparison.adds);
  // Re-read immediately before opening the IndexedDB transaction. Server
  // contract forbids cancellation/activation while this exact claim is held.
@@ -67,12 +70,13 @@ export async function recoverMacro02Operational(host:RecoveryHost,input:{scope:S
   for(const item of planned.adds){guard();await host.add(item.table,item.row);}
   guard();const actual=await host.readLocal();
   if(exactMacro02LocalIdentity(actual)!==planned.expectedAfter)return fail('POSTIMAGE');
-  if(!projectMacro02CutoverLab(raw,normalizeMacro02LocalForComparison(actual),scope.epoch).inspection.localMatchesFence)return fail('POSTIMAGE_PROJECTION');
+  if(!projectMacro02CutoverLab(raw,normalizeMacro02LocalForComparison(actual),scope.epoch,history).inspection.localMatchesFence)return fail('POSTIMAGE_PROJECTION');
   guard();return planned.expectedAfter;
  });
  await assertAccount();
  const stillHeld=validateClaim(await host.reread(scope),scope);await assertAccount();
  if(cutoverCanonical(claim)!==cutoverCanonical(stillHeld))return fail('CLAIM_CHANGED_AFTER_COMMIT');
+ if(host.history&&cutoverCanonical(history)!==cutoverCanonical(await host.history(backup)))return fail('HISTORY_CHANGED');await assertAccount();
  if(exactMacro02LocalIdentity(await host.readLocal())!==verified)return fail('LOCAL_CHANGED_AFTER_COMMIT');
  guard();const local_sha256=await host.sha256(verified),remote_sha256=await host.sha256(cutoverCanonical(claim.snapshot));
  if(!HASH.test(local_sha256)||!HASH.test(remote_sha256))return fail('HASH');

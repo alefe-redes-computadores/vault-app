@@ -590,6 +590,7 @@ const contracts = [
   "scripts/test-vault-macro02-metadata-intent.cjs", // Macro02 R3: certified recovery / authority / clinical metadata contracts
   "scripts/test-vault-macro02-operational-recovery.cjs", // Macro02 R3: certified recovery / authority / clinical metadata contracts
   "scripts/test-vault-macro02-premium-closure.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
+  "scripts/test-vault-macro02-real-evidence.cjs", // Macro02 R8: real physical category fixture and no-ACK historical proof
   "scripts/test-vault-macro02-residual-transaction.cjs", // Macro02 R3: certified recovery / authority / clinical metadata contracts
   "scripts/test-vault-macro02-restore-staging.cjs", // isolated recovery and actual dormant Dexie writer
   "scripts/test-vault-macro02-stability-reconciliation.cjs", // Separate CAS and clinical ACK dispatch
