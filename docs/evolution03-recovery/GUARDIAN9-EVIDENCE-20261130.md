@@ -89,3 +89,46 @@ Privacidade: UNCHANGED_PENDING_PRIVACY_REVIEW. Digests pseudonimizados, não an�
 R27: metadata confirmada, status created, snapshot snap_E7T0cS0GdH2F4eHRmC8zD1KmBaNy, 1539696958 bytes, expiração 05/12/2026. Última restauração histórica HTTP402; nova restauração não comprovada. Tarefa pós-renovação agendada 21:05 BRT, Automation_5665b26c08308191b75e5ac28b9a8db1. Não declarar 36 caminhos/23 contratos recuperados.
 
 Rollback seletivo: preservar ancestral 472ae005; se necessário reverter apenas a alteração acoplada em branch isolada após inventariar intenções/recibos pendentes. Nunca excluir ledger/fila ou executar rollback DDL/DML produtivo. H01 e Macro02 Gen2 intactos. HOLD permanece. Não declarar conclusão integral ou disponibilidade produtiva.
+
+
+## Fechamento residual dos consumidores inversos — 30/11/2026
+
+**Pin candidato:** ad4d5c3feecfbfdb3e2c6e68379c553ad5ce60ef / tree 1b1b766ab8eb8490801647af7470058b5d54056d. Branch vault/lab/macro03-exact-pairs-20261130. Predecessor 33ad14323df8755925285480920fe9d4213df23b / 7c7292fca57565559aba33271067576efa314b24 preservado; PR48 fc8aaa54f62f3011c40099194ca01cbf2495bddd intocada.
+
+### Resultado terminal da candidata anterior
+Action 46521350170: FAILURE, 3/4 jobs aprovados (Chromium, Macro02 real host, Android laboratorial). Host artifact 15426853133, SHA256 18aefc2ce100e390817894481c69422596740079b43af7a7b7399ec617586fae, CRC conferido. Nove arquivos examinados: Vital integral 84/84, Cloud 53/53, IndexedDB 6/6, Guardian 6/6, TSC/diff OK, V70 FINAL/SUPER OK, M64 702; V63 592/593, único erro reproduzido V151 mood persistence, fixture Dexie sem health_connect_imports e sem índice chave. Não reclassificar essa Action como verde.
+
+### Correções estritamente residuais
+- lib/repositories/healthCanonicalWrite.ts: decisão do pull dentro da transação existente; preserva intenção de fila, escopo de titular/pessoa, tombstone e digest observado. Reconciliação explícita opt-in no observador já existente, exige autoridade RPC, escopo, monotonicidade, ausência de fila e preimagem coerente; nunca aceita timestamp como CAS.
+- lib/sync/pull.ts: somente registros_saude; fila e ledger reavaliados atomicamente com bulkPut; divergência exige reconciliação, não sobrescreve fato nem confirma sincronização incompleta. Risco concreto: fila criada depois da leitura inicial ou fato oculto durante ACK acoplado.
+- scripts/lab/macro03-hc-canonical/schema.sql: proteção SQL inversa na mesma trava de escopo. Recusa create/restore/retificação manual com sobreposição a fato HC presente apenas no servidor; notas não alteram critério de sobreposição; CAS mantém revisão/preimagem e identidade. Sem alteração da autoridade ou DDL produtivo.
+- scripts/lab/macro03-hc-canonical/distinct.sql: testes negativos de create/update inversos, ausência de efeito da recusa, nota com revisão, delete stale, fato HC intacto.
+- scripts/test-vault-macro03-hc-operational.cjs: prova representativa pelos repositórios reais + Dexie; registro manual posterior por ambos caminhos, conflito, edição do HC, exclusão sem CAS, fila, escopo, pull, reconciliação e tombstone.
+- scripts/test-v151-mood-persistence.cjs: fixture fiel às stores/índice/payload necessários; nenhuma assertiva original removida.
+- .github/workflows/macro03-hc-operational-isolated.yml: gatilhos restritos e V151 explícito. 7 paths; nenhuma alteração em H01, Macro02, native plugin, catálogo, Brain ou PR47/48.
+
+### Evidência verificada no pin novo
+- Action 46524942737 SUCCESS; artifact 15430075044, SHA256 1303540545f66cabfa61c47424bcc44d429528c227cde13da572aa26ba35078d; ZIP/CRC e pin conferidos, CAS sequential PASS, concurrent PASS, distinct atomic PASS incluindo consumidor inverso. Sessão concorrente rejeitada 40001.
+- Action 46524942823 SUCCESS; artifact 15428672521, SHA256 f8b2b8500b91d9af0e050597f6770687cca454140816c4004039bc9f91018317; ZIP/CRC e pin conferidos, 11/11 TAP (zero falhas/skips), V151 preserva humor declarado local/fila, recusa terceiro, rollback atômico quando fila falha; tsc sem erros.
+- Action 46525064324: revalidação cumulativa do novo pin disparada pelo commit documental 5b0ea4b209a0f11572b202aa469a5d42290d2591. Na consulta de registro, os quatro jobs estão em execução, sem resultado terminal. Não repetir a mesma árvore. Freeze definitivo somente após evidência terminal positiva.
+
+### Matriz N01–N13 — estado da engenharia independente e separação de dependências
+| N | Evidência / estado | Dependência restante |
+|---|---|---|
+| N01 GTIN | browser histórico positivo, novo gate em execução | câmera/leitor físico, curadoria |
+| N02 OCR | revisão laboratorial histórica | câmera física, privacidade/consentimento |
+| N03 Catálogo | 1095 documentados, zero aprovações | curadoria e direitos/licenças |
+| N04 Porções/refeições | pares/RPC e Vital/Cloud históricos positivos | gate do novo pin, liberação protegida |
+| N05 Receitas | versão e consumo certificados historicamente | gate do novo pin, união/release |
+| N06 Nutrientes | domínio 28 nutrientes; integração R16 histórica | união com R19, sem sobrescrever |
+| N07 Planos/histórico | contratos anteriores e restore | gate do novo pin e capacidade |
+| N08 HC | PASS dirigido CAS/recibo/Dexie e consumidores inversos | schema real, privacidade, homologação física |
+| N09 Brain | Intelligence R19 independente SUCCESS | união Organization+Intelligence, one Brain |
+| N10 Consumidores | fluxos manuais/HC/pull protegidos no laboratório | gate novo; zero hidden features na união final |
+| N11 Backup/sync | CAS, replay, tombstone, ACK e pull protegidos no laboratório | recuperação histórica R27, privacidade e recuperação real |
+| N12 UX | H01 congelado; Chromium/Macro02 host/Android anteriores PASS | gate novo, teclado/insets/câmera/dispositivo físico |
+| N13 Entrega | SHA/tree e evidência preservados | resultado cumulativo terminal; R27/união/privacidade/físicos/ativação independentes |
+
+### Rollback e disposição
+Não remover fatos, fila, tombstones ou recibos. Em laboratório, se necessário, reverter seletivamente ad4d5c3 (7 paths) sobre o ancestral 33ad1432 em outra branch de auditoria, somente após inventário das intenções pendentes. Não resetar branch nem reverter dados produtivos. Reutilizar provas históricas apenas onde os caminhos/contratos permanecem idênticos; novo gate obrigatório pelo pull compartilhado alterado.
+UNCHANGED_PENDING_PRIVACY_REVIEW. Capacidades continuam inertes até decisão independente. Sem homologação física, sem migração do schema real, sem conclusão R27. A tarefa R27 já existente (Automation_5665b26c08308191b75e5ac28b9a8db1), 21:05 BRT, foi atualizada só com o pin e Action novos, preservado horário e escopo, sem duplicar restauração. Não iniciar outro ciclo de código sem defeito comprovado. HOLD MERGE/DEPLOY/PUBLICATION/PRODUCTION DDL/DML/MACRO03 ACTIVATION.
