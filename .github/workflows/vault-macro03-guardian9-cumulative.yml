@@ -1,0 +1,168 @@
+name: Macro03 Guardian9 residual cumulative lab (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-macro03-guardian9-cumulative.yml]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a1705eeba56debfdc01be76dc21cd4264743848b
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Full current gate and exact ancestry
+        shell: bash
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = bb8426630212c8bc0461311e389642f59e84c41b
+          git diff --name-only 106590fb0e8dc56a28f6b489b2180bdea7aece7d HEAD
+          test "$(git rev-parse --is-shallow-repository)" = false
+          mkdir -p "$RUNNER_TEMP/evidence"
+          fail=0
+          collect(){ local name="$1"; shift; "$@" > "$RUNNER_TEMP/evidence/$name.log" 2>&1 || fail=$((fail+1)); }
+          collect adendum node scripts/test-vault-macro03-guardian9-addendum.cjs
+          collect vital node scripts/test-vault-vital-integral.cjs
+          collect tsc ./node_modules/.bin/tsc --noEmit
+          collect v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
+          collect v70-final node scripts/test-v70-final-completeness-contract.mjs
+          collect v70-super node scripts/test-v70-super-integrity-ux-contract.mjs
+          collect m64 node scripts/test-vault-m64-premium-performance.cjs
+          collect diff git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
+          printf 'FAILURES=%s\n' "$fail" | tee "$RUNNER_TEMP/evidence/status.txt"
+          test "$fail" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-guardian9-host
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: warn
+          retention-days: 30
+  experience:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [browser, macro02-host, android-lab]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-java@v4
+        if: matrix.lane == 'android-lab'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Pin product and verify recovered harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PYTHONOPTIMIZE
+          lab="$RUNNER_TEMP/evo03-lab";stage="$RUNNER_TEMP/evo03-r20-input";out="$RUNNER_TEMP/evo03-r20-evidence"
+          mkdir "$lab" "$stage" "$out"
+          git show f5a07eeefb655f59f84ca33bc2437c990bdb7a02:.vault-evo03-r20/input.zip > "$RUNNER_TEMP/input.zip"
+          printf '%s  %s\n' 8eb5ba484a547aca71e15af18ca45094abbcebcf9881ac7b202af91e13356bd7 "$RUNNER_TEMP/input.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/input.zip" -d "$stage"
+          (cd "$stage";sha256sum -c SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/safe-unzip.py" "$stage/reference/payload-r24.zip" "$lab"
+          (cd "$lab";sha256sum -c CI-SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/adapt-drivers.py" "$lab" "$out/driver-guard-delta.json"
+          python3 "$stage/r20/adapt-r26-fixtures.py" "$lab" "$out/r26-fixture-delta.json"
+          sha=a1705eeba56debfdc01be76dc21cd4264743848b
+          test "$(git rev-parse "$sha^{tree}")" = bb8426630212c8bc0461311e389642f59e84c41b
+          mkdir "$lab/candidate";git archive "$sha" | tar -x -C "$lab/candidate"
+          git ls-tree -r "$sha" > "$out/product.tree"
+          git show 568f9d9663dff2a2067dd795207f077ea8380360:lib/db/index.ts > "$out/db-preimage.ts"
+          PYTHONPATH="$stage/r20" python3 - "$lab" "$stage" "$out" <<'PY'
+          import pathlib as P,sys,json,hashlib
+          from reconcile import filemap
+          lab,stage,out=map(P.Path,sys.argv[1:]);expected={}
+          for line in (out/'product.tree').read_text().splitlines():
+              meta,k=line.split('\t',1);mode,typ,blob=meta.split();assert typ=='blob';expected[k]=(blob,mode)
+          assert filemap(lab/'candidate')==expected
+          receipt={'status':'LAB_PROPOSAL_ONLY','product_sha':'a1705eeba56debfdc01be76dc21cd4264743848b','product_tree':'bb8426630212c8bc0461311e389642f59e84c41b','files':len(expected),'previous_product':'106590fb0e8dc56a28f6b489b2180bdea7aece7d','host_sha':'568f9d9663dff2a2067dd795207f077ea8380360','rows':[{'path':'lib/db/index.ts','host_sha256':hashlib.sha256((out/'db-preimage.ts').read_bytes()).hexdigest()}]}
+          (lab/'r20-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          (out/'product-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          old=b'refs/heads/vault/lab/evolution03-20261126-r26';new=b'refs/heads/vault/lab/evolution03-recovery-20261129';edits={}
+          for p in [*list((lab/'tools').glob('*')),*[stage/'r20'/k for k in ('run-lane.sh','run-android-lab.sh','dexie-upgrade.cjs')]]:
+              if not p.is_file():continue
+              a=p.read_bytes()
+              if old not in a:continue
+              b=a.replace(old,new);assert b.replace(new,old)==a;p.write_bytes(b);edits[p.name]={'before':hashlib.sha256(a).hexdigest(),'after':hashlib.sha256(b).hexdigest()}
+          (out/'current-guard-delta.json').write_text(json.dumps(edits,indent=2)+'\n')
+          PY
+          printf 'EVO03_LAB=%s\nR20_STAGE=%s\nR20_EVIDENCE=%s\nR20_REPO=%s\nR20_MACRO02_SHA=%s\n' "$lab" "$stage" "$out" "$PWD" d2a024e72b0a4796ed06ae3064b538c2960d2aeb >> "$GITHUB_ENV"
+      - run: cd "$EVO03_LAB/candidate" && npm ci --no-audit --no-fund
+      - name: Adapt only historical host journey to approved progressive disclosure
+        if: matrix.lane == 'macro02-host'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$R20_STAGE/r20/extend-macro02.py" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          p.write_text(p.read_text()+r"""
+          current=src.read_text()
+          old="await page.getByText('Aparelho conferido com a base remota.',{exact:false}).waitFor({timeout:120000});"
+          new="await page.getByRole('heading',{name:'Conferência do aparelho Premium',exact:true}).waitFor({state:'hidden',timeout:120000});"
+          assert current.count(old)==1
+          assert "assert.equal((await local()).device.epoch,ep)" in current
+          assert "calls.filter(c=>c.name==='vault_macro02_active_snapshot_r5').length>=2" in current
+          changed=current.replace(old,new)
+          # Click the real summary only if Central is not already visible, never mutate the DOM.
+          import re
+          anchor="const center=()=>page.getByRole('region',{name:'Central de Doses'});"
+          helper=anchor+"\nconst requireCenter=async(options)=>{if(!await center().isVisible()){const area=page.locator('details#hoje-doses');await area.locator(':scope > summary').waitFor({timeout:options.timeout});if(!await area.evaluate(e=>e.open))await area.locator(':scope > summary').click();}await center().waitFor(options);};"
+          assert changed.count(anchor)==1
+          changed=changed.replace(anchor,helper)
+          changed,n=re.subn(r"await center\(\)\.waitFor\((\{timeout:[0-9]+\})\)",r"await requireCenter(\1)",changed)
+          assert n>=5 and "await center().waitFor(options)" in changed
+          assert "assert.equal(await center().count(),0)" in changed
+          src.write_text(changed)
+          print('PROGRESSIVE_DISCLOSURE_TEST_ADAPTER',n,hashlib.sha256(current.encode()).hexdigest(),hashlib.sha256(changed.encode()).hexdigest())
+          """)
+          PY
+      - name: Add reduced viewport CTA probe to original F2 journey
+        if: matrix.lane == 'browser'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$EVO03_LAB/tools/ci-premium-f2-ui.cjs" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path(sys.argv[1]);s=p.read_text()
+          anchor="await capture('label-reviewed');"
+          assert s.count(anchor)==1
+          probe="""await page.getByRole('textbox',{name:'Quantidade consumida (g)'}).focus();await page.setViewportSize({width,height:430});const cta=page.getByRole('button',{name:'Adicionar ao prato',exact:true});await cta.scrollIntoViewIfNeeded();assert.ok(await cta.evaluate(el=>{const r=el.getBoundingClientRect(),v=window.visualViewport;const y=r.top+r.height/2,x=r.left+r.width/2;return r.width>0&&r.height>=44&&y>=0&&y<(v?.height??innerHeight)&&el.contains(document.elementFromPoint(x,y));}),'CTA obscured in reduced viewport');await page.screenshot({path:path.join(output,width+'-reduced-viewport-cta.png'),animations:'disabled'});console.log('F2_REDUCED_VIEWPORT_CTA_PASS',width);await page.setViewportSize({width,height:850});"""
+          p.write_text(s.replace(anchor,probe+anchor))
+          PY
+      - name: Run original affected cumulative lane
+        run: bash "$R20_STAGE/r20/run-lane.sh" '${{ matrix.lane }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-guardian9-${{ matrix.lane }}
+          path: |
+            ${{ runner.temp }}/evo03-r20-evidence/
+            ${{ runner.temp }}/evo03-r19-*-evidence/
+            ${{ runner.temp }}/macro02-ui/*.log
+            ${{ runner.temp }}/macro02-ui/*.png
+            ${{ runner.temp }}/macro02-ui/r20-vital-real-host.json
+          if-no-files-found: warn
+          retention-days: 30
