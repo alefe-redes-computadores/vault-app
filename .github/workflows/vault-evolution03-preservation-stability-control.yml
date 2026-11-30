@@ -1,0 +1,85 @@
+name: Macro03 R26 preservation and current-main Stability control (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-evolution03-preservation-stability-control.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Retain exact existing same-repository lab artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/r26-original";mkdir "$dir";cd "$dir"
+          cat > SHA256SUMS.txt <<'EOF'
+          66442a08c4c58630242853f074146f884231286d578ed8fe0afbb124d1cc2fda  github-actions-artifact-15233404199.zip
+          964312f5d3c3acb4803ecce1d73ceebfa46ea2dc18b4727b9d11ce3ad1832eae  github-actions-artifact-15233443687.zip
+          f3ad8f1f608acd27964de1e4f03f41e7938c102fcc4c06b8d038ddd2f05a5447  github-actions-artifact-15234242818.zip
+          c3a727da9fcf2f8a5b74f6a556fdafccf71df70c1b02de46d68b7b4f44274b1a  github-actions-artifact-15234392541.zip
+          e5452f7dbdfaa1046b0da920d11fbcfd8a5fd30bf9abfc80dea8a9c41180f425  github-actions-artifact-15234612423.zip
+          7a805622419751ac370700608cc7c9afca398311dffa61c2bbcdb86b34726037  github-actions-artifact-15234667997.zip
+          1476ca2456ebcdae5fea9416feee12b617328de7a8940b6510f4a2d7e7c8e716  github-actions-artifact-15234676412.zip
+          1c2bc1cef922ad557a95d02bb23f6805bb4acd8177f0829415c6c558e4c5adda  github-actions-artifact-15234696167.zip
+          b0480c33850e7543f87b25f5cceb82894a422b3eb2e1b2e8483c5d351c3d4e67  github-actions-artifact-15234781670.zip
+          dc50d9a797c6cc19fc40cc1b1f684a18012b20e10c564f2aace8770dd6844785  github-actions-artifact-15234826375.zip
+          EOF
+          while read -r hash file; do
+            id=${file#github-actions-artifact-};id=${id%.zip}
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
+            unzip -tq "$file" >/dev/null
+          done < SHA256SUMS.txt
+          echo R26_ORIGINAL_ARTIFACTS_VERIFIED_10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macro03-r26-exact-originals-preservation
+          path: ${{ runner.temp }}/r26-original/
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+  stability-current-main:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 568f9d9663dff2a2067dd795207f077ea8380360
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact main control using unchanged historical after assertions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = c93181620c31c04659ec8f31889f1471b462967c
+          w="$RUNNER_TEMP/control";mkdir -p "$w/harness" "$w/evidence"
+          for f in qa_browser.py qa_h01_h04.py qa_h05_h06.py; do git show "21a54be5fc6f5ae1a4724b7ab85f4275a222700e:.github/h01-h07/$f" > "$w/harness/$f"; done
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/15403361210/zip" > "$w/original.zip"
+          printf '%s  %s\n' 2b92c8c53addc9fe3e4192a90314826d2a4138fa751e67a7a99fa17d1a8c8d5b "$w/original.zip" | sha256sum -c -
+          unzip -p "$w/original.zip" '*before/measurements.json' > "$w/baseline.json"
+          export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:8765 NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-synthetic-not-a-production-key NEXT_TELEMETRY_DISABLED=1 CAPACITOR_BUILD=0 VAULT_WEB_STATIC_BUILD=1 NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=web TZ=America/Sao_Paulo CI=true
+          npm ci --no-audit --no-fund
+          npm run build 2>&1 | tee "$w/evidence/build.log"
+          node scripts/verify-static-release-stability.cjs web | tee "$w/evidence/static.log"
+          python3 -m venv "$w/venv"
+          "$w/venv/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$w/venv/bin/python" -m playwright install --with-deps chromium
+          "$w/venv/bin/python" "$w/harness/qa_h01_h04.py" --phase after --out "$PWD/out" --evidence "$w/evidence" --sha "$(git rev-parse HEAD)" --baseline "$w/baseline.json" --day "$(date +%F)" 2>&1 | tee "$w/evidence/control.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-stability-current-main-control
+          path: ${{ runner.temp }}/control/evidence/
+          retention-days: 30
+          if-no-files-found: warn
