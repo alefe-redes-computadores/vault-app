@@ -10,8 +10,8 @@ concurrency:
   group: organization360-lab-${{ github.ref }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 env:
-  CANDIDATE: '4a0905d5af9b3307a981db221f79c2a754f93d5b'
-  CANDIDATE_TREE: '024b0b342be2405197a6d86dbebecc8db87ee1c5'
+  CANDIDATE: '77469326623718f5dc8e6466e50f3f562a0f59db'
+  CANDIDATE_TREE: '1ac4a5f05b830213304510bb5b5314e97dd6958a'
   BASE: '568f9d9663dff2a2067dd795207f077ea8380360'
   R4: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
   CI: 'true'
@@ -57,7 +57,7 @@ jobs:
           git diff --binary --full-index "$BASE" HEAD > "$E/consolidated.patch"
           git diff -R --binary --full-index "$BASE" HEAD > "$E/selective-rollback.patch"
           git diff --name-only "$BASE" HEAD | sort > "$E/changed-files.txt"
-          printf '%s\n' app/hoje/page.tsx app/inteligencia/alertas/page.tsx app/mais/page.tsx app/page.tsx components/MoreSectionIndex.tsx components/ToastProvider.tsx components/health-intelligence/HealthInsightExplanationSheet.tsx components/hoje/DormantHojePage.tsx components/hoje/DoseHistoricalUnitField.tsx components/hoje/DosePremiumCenter.tsx components/saude/Macro02ActiveDeviceVerificationR5.tsx components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx hooks/useTodayContextualDisclosure.ts lib/home/organization-experience-refinement.ts scripts/test-vault-experience-residual-organization.cjs vercel.json | sort > "$E/allowed-files.txt"
+          printf '%s\n' app/hoje/page.tsx app/inteligencia/alertas/page.tsx app/mais/page.tsx app/page.tsx components/MoreSectionIndex.tsx components/ToastProvider.tsx components/health-intelligence/HealthInsightExplanationSheet.tsx components/hoje/DormantHojePage.tsx components/hoje/DoseHistoricalUnitField.tsx components/hoje/DosePremiumCenter.tsx components/hoje/TodayJourneyRailP5.tsx components/home/HomeBrainEvidenceGroup.tsx components/saude/ConsultationMedicationSelectorP6.tsx components/saude/Macro02ActiveDeviceVerificationR5.tsx components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx hooks/useTodayContextualDisclosure.ts lib/home/organization-experience-refinement.ts scripts/test-p15-r8-home-rail-quality-a11y.cjs scripts/test-p15-r8-r2-v94-legacy-safety.cjs scripts/test-v321-global-health-focus.cjs scripts/test-v332-operational-ux.cjs scripts/test-vault-experience-residual-organization.cjs scripts/test-vault-m1-structural.cjs scripts/test-vault-m10-premium-ux-face.cjs scripts/test-vault-m130-video-navigation-fenix.cjs scripts/test-vault-m133-home-brain-grouping.cjs scripts/test-vault-m145-video-navigation.cjs scripts/test-vault-m146-premium-ux.cjs scripts/test-vault-m147-p0.cjs scripts/test-vault-m147-p1.cjs scripts/test-vault-m150-p5-p4.cjs scripts/test-vault-m153-p7-build2117.cjs scripts/test-vault-m153-p71-visual-apk.cjs scripts/test-vault-m153-p71b-closure.cjs scripts/test-vault-stability-360.cjs vercel.json | sort > "$E/allowed-files.txt"
           diff -u "$E/allowed-files.txt" "$E/changed-files.txt"
           git diff --exit-code "$BASE" HEAD -- lib/dose-premium lib/sync lib/repositories supabase android app/saude/medicamentos/page.tsx components/saude/Macro02PreparationR6.tsx scripts/test-vault-macro02-operational-recovery.cjs
           git merge-base --is-ancestor 261fff9122abee63f005455d66086bf609ae4b81 HEAD
@@ -71,6 +71,7 @@ jobs:
           "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
       - name: Collect all baseline, candidate, and design outcomes
         env:
+          LAB_HEAD: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -78,6 +79,9 @@ jobs:
           E="$RUNNER_TEMP/h01-evidence"
           PY="$RUNNER_TEMP/h01-browser/bin/python"
           status=0
+          git show "$LAB_HEAD:lab/organization360/h01-grouped-control.py" > "$E/h01-grouped-control.py"
+          "$PY" -m py_compile "$E/h01-grouped-control.py" || exit 1
+          export PYTHONPATH="$GITHUB_WORKSPACE/scripts/h01-recovery"
           gate() {
             local name="$1"; shift
             "$@" 2>&1 | tee "$E/$name.log"
@@ -136,7 +140,7 @@ jobs:
               fi
             fi
             if test -f "$E/before/measurements.json" && grep -q "$(printf 'historical-json-hash\t0')" "$E/status.tsv"; then
-              gate after-r4 "$PY" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E/after" --sha "$CANDIDATE" --baseline "$E/before/measurements.json" --day 2026-11-28 || :
+              gate after-r4 "$PY" "$E/h01-grouped-control.py" --phase after --out out --evidence "$E/after" --sha "$CANDIDATE" --baseline "$E/before/measurements.json" --day 2026-11-28 || :
             else
               printf 'after-r4\tNOT_RUN_BASELINE_MISSING\n' >> "$E/status.tsv"; status=1
             fi
@@ -238,7 +242,7 @@ jobs:
       CAPACITOR_BUILD: '0'
       VAULT_WEB_STATIC_BUILD: '1'
       NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      CANDIDATE_SHA: '4a0905d5af9b3307a981db221f79c2a754f93d5b'
+      CANDIDATE_SHA: '77469326623718f5dc8e6466e50f3f562a0f59db'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -289,6 +293,7 @@ jobs:
             local rc=$?
             printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
             if [ "$rc" != 0 ]; then status=1; fi
+            return 0
           }
           QA_EVIDENCE="$E/experience-core" gate experience-core "$PY" "$E/harness/experience-core.py"
           QA_EVIDENCE="$E/experience-expanded" gate experience-expanded "$PY" "$E/harness/experience-expanded.py"

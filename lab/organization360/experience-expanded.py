@@ -53,6 +53,9 @@ def measure_today(p,mode,width,scale):
     drawers=areas.locator(":scope > details[id]")
     assert drawers.evaluate_all("es=>es.map(e=>e.id)")==expected
     rail=p.get_by_role("navigation",name="Ir para uma parte do dia")
+    expect(p.locator('[aria-label="Abrindo o Vault"]')).to_have_count(0,timeout=45000)
+    # Wait for the authenticated routine fixture; assert automatic policy on a clean navigation.
+    # A completed or empty day is not required to expand doses.
     expect(drawers.first).to_have_attribute("open","",timeout=45000)
     assert drawers.evaluate_all("es=>es.filter(e=>e.open).map(e=>e.id)")==["hoje-doses"]
     assert_no_horizontal(p)
