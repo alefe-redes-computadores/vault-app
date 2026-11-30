@@ -1,6 +1,8 @@
 "use client";
 
 import { Activity, AlertCircle, ChevronRight, Pill } from "lucide-react";
+import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
+import type { Medicamento } from "@/lib/types";
 import { useState } from "react";
 import type { HealthInsight } from "@/lib/health-insights";
 import { highestHomeBrainSeverity } from "@/lib/home/brain-evidence-groups";
@@ -11,10 +13,11 @@ type Props = {
   onOpen: (insight: HealthInsight) => void;
   /** Only a name looked up by entityId in a person-scoped medication record may be supplied. */
   verifiedMedicationName?: string | null;
+  verifiedMedication?: Medicamento;
 };
 
 /** Um cartão por medicamento, todas as observações e evidências continuam individuais. */
-export function HomeBrainEvidenceGroup({ insights, onOpen, verifiedMedicationName }: Props) {
+export function HomeBrainEvidenceGroup({ insights, onOpen, verifiedMedicationName, verifiedMedication }: Props) {
   const [expandedM143,setExpandedM143]=useState(false);
   if (insights.length < 2) return null;
   const primary = highestHomeBrainSeverity(insights);
@@ -34,7 +37,7 @@ export function HomeBrainEvidenceGroup({ insights, onOpen, verifiedMedicationNam
       className={`min-w-0 overflow-hidden rounded-[16px] border ${border}`}>
       <div className="flex min-w-0 items-center gap-2 border-b border-surface-border/30 px-3 py-2.5">
         <span className={`grid size-8 shrink-0 place-items-center rounded-xl bg-surface-raised/60 ${tone}`} aria-hidden="true">
-          <Pill size={16}/>
+          {verifiedMedication?<MedicationFormatIcon formato={verifiedMedication.formato} cores={verifiedMedication.cores} size={23}/>:<Pill size={16}/>}
         </span>
         <span className="min-w-0 flex-1">
           <strong className="block truncate text-[13px] text-ink-primary">{medicationLabel}</strong>

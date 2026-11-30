@@ -28,7 +28,7 @@ import {brainV5PriorityReason} from "@/lib/health-intelligence/brain-v5";
 import {activeHomeBrainPriority,continuityAlreadyPresented} from "@/lib/home/experience-brain-priority";
 import {brainContextTitle,brainContextAnalysisDate} from "@/lib/health-intelligence/brain-context-title";
 import {brainV5Presentation,type BrainV5Alert} from "@/lib/health-intelligence/brain-v5";
-import {homeLedgerInsight,homeBrainMedicationIds,homeBrainCategory,continuityOwnsStockEvent} from "@/lib/home/organization-experience-refinement";
+import {homeLedgerInsight,homeBrainMedicationIds,homeBrainCategory,continuityOwnsStockEvent,scopedBrainMedication} from "@/lib/home/organization-experience-refinement";
 
 import {
   useEffect,
@@ -978,8 +978,10 @@ export default function HomePage() {
   const duplicatePrimaryWithdrawalP5 = Boolean(primaryMedicationCareOpportunity && continuationWithdrawalAlreadyVisibleP5(primaryMedicationCareOpportunity.actionHref, retiradasAgendaM147));
   // UX360 R4: evitar segunda superfície de estoque para o mesmo medicamento
   // explicitamente identificado no bloco Atenção; nunca deduzir pelo nome.
-  const primaryOwnsStockEvent=Boolean(primaryMedicationCareOpportunity&&!duplicatePrimaryWithdrawalP5&&unifiedAlerts.some(alert=>continuityOwnsStockEvent(primaryMedicationCareOpportunity,alert)));
-  const visibleOperationalAlerts=primaryOwnsStockEvent?unifiedAlerts.filter(alert=>!continuityOwnsStockEvent(primaryMedicationCareOpportunity!,alert)):unifiedAlerts;
+  const primaryStockMedication=scopedBrainMedication(medicamentos,primaryMedicationCareOpportunity?.medicamentoId,user?.id,activePersonId);
+  const primaryStockKnownEmpty=Boolean(primaryStockMedication&&hasKnownEmptyMedicationStock(primaryStockMedication));
+  const primaryOwnsStockEvent=Boolean(primaryMedicationCareOpportunity&&!duplicatePrimaryWithdrawalP5&&unifiedAlerts.some(alert=>continuityOwnsStockEvent(primaryMedicationCareOpportunity,alert,primaryStockKnownEmpty)));
+  const visibleOperationalAlerts=primaryOwnsStockEvent?unifiedAlerts.filter(alert=>!continuityOwnsStockEvent(primaryMedicationCareOpportunity!,alert,primaryStockKnownEmpty)):unifiedAlerts;
   const duplicatePrimaryStockUXR4 = Boolean(!primaryOwnsStockEvent && primaryMedicationCareOpportunity &&
     primaryMedicationCareOpportunity.level !== "urgent" &&
     ["stock_review","acquisition_needed"].includes(primaryMedicationCareOpportunity.careStage) &&
@@ -1064,8 +1066,10 @@ export default function HomePage() {
   const [homeLedgerSelection,setHomeLedgerSelection]=useState<{scope:string;alert:BrainV5Alert}|null>(null);
   const brainOriginScope=JSON.stringify([user?.id,activePersonId]);
   const homeSelectedLedger=homeLedgerSelection?.scope===brainOriginScope?homeLedgerSelection.alert:null;
+  const homeModalScope=useRef(brainOriginScope);
+  const homeModalScopeValid=homeModalScope.current===brainOriginScope;
   const openHomeLedger=(alert:BrainV5Alert)=>{if(alert.person_id!==activePersonId)return;trigger("vibrate");setMostrarFontesInteligencia(false);setHomeLedgerSelection({scope:brainOriginScope,alert});setInsightExplicado(homeLedgerInsight(alert,brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)));};
-  useEffect(()=>{setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);},[brainOriginScope]);
+  useEffect(()=>{homeModalScope.current=brainOriginScope;setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);},[brainOriginScope]);
   useEffect(()=>{if(!user?.id||!activePersonId||!homeClinicalReady)return;const key=`vault:home:brain-return:${brainOriginScope}`;try{const saved=sessionStorage.getItem(key);if(saved===null)return;sessionStorage.removeItem(key);const state=JSON.parse(saved);const y=typeof state==="number"?state:state?.y;if(Number.isFinite(y)&&y>=0)requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,y);if(typeof state?.insightId==="string"){const target=Array.from(document.querySelectorAll<HTMLButtonElement>("[data-brain-insight-id]")).find(node=>node.dataset.brainInsightId===state.insightId);target?.focus({preventScroll:true});}}));}catch{}},[brainOriginScope,homeClinicalReady]);
   const navigateHomeBrain=(href:string)=>{try{sessionStorage.setItem(`vault:home:brain-return:${brainOriginScope}`,JSON.stringify({y:window.scrollY,insightId:homeSelectedLedger?.insight_id??null}));}catch{}setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);router.push(withReturnTarget(href,"/"));};
 
@@ -1441,8 +1445,7 @@ export default function HomePage() {
               {homeBrainPriorityVisible.length>0&&<section aria-label="Alertas ativos prioritários do Brain" data-vault-experience-brain-priority className="space-y-2">
                 {homeBrainPriorityVisible.map(alert=>{
                   const ids=homeBrainMedicationIds(alert.snapshot);
-                  const matches=ids.length===1?medicamentos.filter(m=>m.id===ids[0]):[];
-                  const med=matches.length===1?matches[0]:undefined;
+                  const med=ids.length===1?scopedBrainMedication(medicamentos,ids[0],user?.id,activePersonId):undefined;
                   const presentation=brainV5Presentation(alert);
                   return <button key={alert.key} data-brain-insight-id={alert.insight_id} type="button" onClick={()=>openHomeLedger(alert)} className="flex min-h-12 w-full min-w-0 items-start gap-2.5 rounded-[16px] border border-violet-400/20 bg-violet-400/[0.04] p-3 text-left transition-colors active:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300">{med?<MedicationFormatIcon formato={med.formato} cores={med.cores} size={24}/>:<Activity size={18}/>}</span>
@@ -1498,8 +1501,9 @@ export default function HomePage() {
                     if (group.insights.length > 1) return (
                       <HomeBrainEvidenceGroup key={group.key} insights={group.insights}
                         verifiedMedicationName={group.insights[0]?.entidadeTipo === "medicamento" && group.insights[0]?.entidadeId
-                           ? medicamentos.find(m => m.id === group.insights[0]?.entidadeId)?.nome ?? null
+                           ? scopedBrainMedication(medicamentos,group.insights[0]?.entidadeId,user?.id,activePersonId)?.nome ?? null
                            : null}
+                        verifiedMedication={group.insights[0]?.entidadeTipo==="medicamento"?scopedBrainMedication(medicamentos,group.insights[0]?.entidadeId,user?.id,activePersonId):undefined}
                          onOpen={selected => {
                           trigger("vibrate");
                           setMostrarFontesInteligencia(false);
@@ -2298,10 +2302,7 @@ export default function HomePage() {
 
         <HealthInsightExplanationSheet
           isOpen={
-            Boolean(
-              insightExplicado
-            ) ||
-            mostrarFontesInteligencia
+            homeModalScopeValid&&(Boolean(insightExplicado)||mostrarFontesInteligencia)
           }
           mode={
             mostrarFontesInteligencia
@@ -2317,7 +2318,7 @@ export default function HomePage() {
               .sources
           }
           analysisDate={homeSelectedLedger?brainContextAnalysisDate(homeSelectedLedger.last_detected_at):undefined}
-          relatedMedications={insightExplicado?homeBrainMedicationIds({entidade_tipo:insightExplicado.entidadeTipo,entidade_id:insightExplicado.entidadeId,entidade_ids:insightExplicado.entidadeIds,relacoes_contextuais:insightExplicado.relacoesContextuais}).flatMap(id=>{const matches=medicamentos.filter(m=>m.id===id);return matches.length===1?matches:[]}):[]}
+          relatedMedications={insightExplicado?homeBrainMedicationIds({entidade_tipo:insightExplicado.entidadeTipo,entidade_id:insightExplicado.entidadeId,entidade_ids:insightExplicado.entidadeIds,relacoes_contextuais:insightExplicado.relacoesContextuais}).flatMap(id=>{const med=scopedBrainMedication(medicamentos,id,user?.id,activePersonId);return med?[med]:[]}):[]}
           onDossier={homeSelectedLedger?()=>navigateHomeBrain(`/inteligencia/alertas?insight=${encodeURIComponent(homeSelectedLedger.insight_id)}`):undefined}
           onClose={() => {
             setHomeLedgerSelection(null);

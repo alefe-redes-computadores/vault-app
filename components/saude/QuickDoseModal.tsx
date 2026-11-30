@@ -2006,12 +2006,12 @@ export function PremiumQuickDoseModal({
           <div className="h-1 w-10 rounded-full bg-surface-border" />
         </div>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] touch-pan-y sm:pt-6">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] touch-pan-y sm:pt-6">
           {/* ==================================================
               HEADER
               ================================================== */}
 
-          <div className="flex items-start justify-between gap-3 border-b border-surface-border/40 pb-4">
+          <div className="flex items-center justify-between gap-2 border-b border-surface-border/40 pb-2">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-400">
                 <Zap
@@ -2041,7 +2041,7 @@ export function PremiumQuickDoseModal({
               onClick={
                 handleClose
               }
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted transition-all hover:text-ink-primary active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted transition-all hover:text-ink-primary active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
               aria-label="Fechar"
             >
               <X
@@ -2214,9 +2214,9 @@ export function PremiumQuickDoseModal({
               MEDICAMENTO ATUAL
               ================================================== */}
 
-          {selectedMed && <section className="rounded-2xl border border-surface-border/50 bg-surface-raised p-3" aria-label="Medicamento e saldo">
+          {selectedMed && <section className="rounded-2xl border border-surface-border/50 bg-surface-raised p-2.5" aria-label="Medicamento e saldo">
             <div className="flex items-start gap-2.5"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-void/55"><MedicationFormatIcon formato={selectedMed.formato} cores={selectedMed.cores} size={24}/></span><div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-ink-primary">{selectedMed.nome}</p><p className="mt-1 text-xs text-ink-muted">{selectedMed.dosagem||'Dosagem não informada'} · {selectedMed.tipo_uso==='continuo'?'Contínuo':selectedMed.tipo_uso==='temporario'?'Por período':'SOS'}</p></div></div>
-            <div className="mt-3 border-t border-surface-border pt-2 text-xs"><p className={typeof stockQuantity==='number'&&stockQuantity<=0?'text-coral':'text-ink-primary'}>Saldo cadastrado: <strong>{typeof stockQuantity==='number'?`${formatQuantity(stockQuantity)} ${stockUnit}`:'Não informado'}</strong></p><p className="mt-1 text-[11px] text-ink-muted">{doseLogs.filter(log=>log.medicamento_id===selectedMed.id&&log.person_id===activePersonId&&log.tomado_em&&!log.ignorado_em).length} tomadas registradas em {doseDate.split('-').reverse().join('/')}</p></div>
+            <div className="mt-2 border-t border-surface-border pt-2 text-xs"><p className={typeof stockQuantity==='number'&&stockQuantity<=0?'text-coral':'text-ink-primary'}>Saldo cadastrado: <strong>{typeof stockQuantity==='number'?`${formatQuantity(stockQuantity)} ${stockUnit}`:'Não informado'}</strong></p><p className="mt-1 text-[11px] text-ink-muted">{doseLogs.filter(log=>log.medicamento_id===selectedMed.id&&log.person_id===activePersonId&&log.tomado_em&&!log.ignorado_em).length} tomadas registradas em {doseDate.split('-').reverse().join('/')}</p></div>
             <details className="mt-1 text-[11px] text-ink-muted"><summary className="min-h-11 cursor-pointer py-3">Conferir histórico e saldo</summary><p>Abrir este formulário não movimenta estoque.</p>{selectedMed.estoque_data_referencia?<p className="mt-1">Referência do saldo: {selectedMed.estoque_data_referencia.slice(0,10).split('-').reverse().join('/')}</p>:null}<button type="button" disabled={isSaving} onClick={()=>{onClose();router.push(`/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedMed.id!)}`);}} className="mt-1 min-h-11 text-left text-xs font-semibold text-emerald-300">Abrir histórico do medicamento ›</button></details>
           </section>}
 
@@ -2501,7 +2501,7 @@ export function PremiumQuickDoseModal({
               )}
             </div>
 
-          {selectedMed&&!willScheduleAdHoc&&<section className="space-y-3 border-t border-surface-border pt-3" aria-label="Unidade e movimentação">
+          {selectedMed&&!willScheduleAdHoc&&<section className="space-y-2 border-t border-surface-border pt-2" aria-label="Unidade e movimentação">
             {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={currentUnitChoice?.touched??false} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
             <div className="rounded-xl border border-surface-border bg-void/40 p-3 text-xs leading-relaxed text-ink-muted">{cycleIdentity(selectedMed.estoque_ciclo_id)?'Movimentação somente com unidade e ciclo comprovados.':'O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.'}</div>
             <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:currentUnitChoice?.touched??false,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>

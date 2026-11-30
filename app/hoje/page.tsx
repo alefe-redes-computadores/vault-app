@@ -853,7 +853,7 @@ function PremiumHojePage() {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(late);
     };
-  }, [focusDoseQueue, isHoje, totalPendentes]);
+  }, [focusDoseQueue, isHoje, focusDoseTime, activePersonId]);
 
   const totalRegistros = metricItems.length;
 

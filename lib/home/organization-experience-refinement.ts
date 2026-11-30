@@ -1,4 +1,5 @@
 import type {BrainV5Alert} from "@/lib/health-intelligence/brain-v5";
+import type {Medicamento} from "@/lib/types";
 import type {HealthInsight} from "@/lib/health-insights";
 /** Presentation-only bridge. Keep the persisted evidence and canonical IDs intact. */
 export function homeLedgerInsight(alert:BrainV5Alert,title=alert.snapshot.titulo):HealthInsight {
@@ -13,6 +14,13 @@ export function homeBrainCategory(a:BrainV5Alert){
 }
 /** Same canonical operational stock event, not merely the same medication or href.
  * The richer continuation card retains the severity and the legitimate actions. */
-export function continuityOwnsStockEvent(item:{medicamentoId:string;careStage:string;stockDays:number|null;dosesRemaining:number|null;level:string},alert:{id:string;kind:string;level:string}){
- return !!item.medicamentoId&&alert.kind==="estoque"&&alert.id===`estoque-medicamento-${item.medicamentoId}`&&["stock_review","acquisition_needed","acquisition_planned","prescription_needed"].includes(item.careStage)&&((item.dosesRemaining!==null&&item.dosesRemaining<=0)||(item.stockDays!==null&&item.stockDays<=0))&&(!["urgente","vencido"].includes(alert.level)||item.level==="urgent");
+export function continuityOwnsStockEvent(item:{medicamentoId:string;careStage:string;stockDays:number|null;dosesRemaining:number|null;level:string},alert:{id:string;kind:string;level:string},knownEmpty=false){
+ return !!item.medicamentoId&&alert.kind==="estoque"&&alert.id===`estoque-medicamento-${item.medicamentoId}`&&["stock_review","acquisition_needed","acquisition_planned","prescription_needed"].includes(item.careStage)&&(knownEmpty||(item.dosesRemaining!==null&&item.dosesRemaining<=0)||(item.stockDays!==null&&item.stockDays<=0))&&(!["urgente","vencido"].includes(alert.level)||item.level==="urgent");
+}
+
+/** Resolve one explicit identity only; no homonyms or ambiguous rows. */
+export function scopedBrainMedication(medications:readonly Medicamento[],id:string|undefined,userId:string|undefined,personId:string|null|undefined){
+ if(!id||!userId||!personId)return undefined;
+ const matches=medications.filter(m=>m.id===id&&m.user_id===userId&&m.person_id===personId);
+ return matches.length===1?matches[0]:undefined;
 }
