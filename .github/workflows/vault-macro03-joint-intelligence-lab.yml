@@ -25,7 +25,37 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/joint-proof
           test "$(git rev-parse HEAD^{tree})" = f0adc998197b71dd6ea7a21f336145c1c79648c1
-          git -c user.name=VaultLab -c user.email=lab@example.invalid merge --no-commit --no-ff a693f053833f7fb253e1d112b86752559739e3d7 2>&1 | tee /tmp/joint-proof/merge.log
+          if ! git -c user.name=VaultLab -c user.email=lab@example.invalid merge --no-commit --no-ff a693f053833f7fb253e1d112b86752559739e3d7 2>&1 | tee /tmp/joint-proof/merge.log; then
+            test "$(git diff --name-only --diff-filter=U | sort | paste -sd, -)" = "scripts/test-v225-care-rhythm-avatar.cjs,vercel.json"
+            git show :2:scripts/test-v225-care-rhythm-avatar.cjs >/tmp/joint-ours.cjs
+            git show :3:scripts/test-v225-care-rhythm-avatar.cjs >/tmp/joint-theirs.cjs
+            git show :2:vercel.json >/tmp/joint-ours.json
+            git show :3:vercel.json >/tmp/joint-theirs.json
+            python - <<'PY'
+          from pathlib import Path
+          import json
+          ours=Path('/tmp/joint-ours.cjs').read_text()
+          theirs=Path('/tmp/joint-theirs.cjs').read_text()
+          loader=next(l for l in theirs.splitlines() if "new Function('module','exports','require',compiled)" in l)
+          before="name==='@/lib/dose-slot-authority'?"
+          assert loader.count(before)==1
+          loader=loader.replace(before,"name==='@/lib/health-connect/import-overlap'?loadPure('lib/health-connect/import-overlap.ts'):"+before)
+          block="\n".join(l for l in ours.splitlines() if l.startswith(("const mergedWalk=","const overlapSummary=","assert.equal(overlapSummary.")))
+          assert len(block.splitlines())==4
+          resolved=theirs.replace(next(l for l in theirs.splitlines() if "new Function('module','exports','require',compiled)" in l),loader)+"\n"+block+"\n"
+          Path('scripts/test-v225-care-rhythm-avatar.cjs').write_text(resolved)
+          a=json.loads(Path('/tmp/joint-ours.json').read_text());b=json.loads(Path('/tmp/joint-theirs.json').read_text())
+          x=a['git']['deploymentEnabled'];y=b['git']['deploymentEnabled']
+          assert all(v is False for v in [*x.values(),*y.values()])
+          a['git']['deploymentEnabled']={**x,**y}
+          b['git']['deploymentEnabled']=a['git']['deploymentEnabled']
+          assert a==b
+          Path('vercel.json').write_text(json.dumps(a,indent=2)+"\n")
+          PY
+            git add scripts/test-v225-care-rhythm-avatar.cjs vercel.json
+          fi
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --check
           git show "$GITHUB_SHA:docs/evolution03-recovery/lab/joint-intelligence/apply.py" >/tmp/joint-apply.py
           python /tmp/joint-apply.py "$GITHUB_SHA" | tee /tmp/joint-proof/overlay.log
           git show "$GITHUB_SHA:docs/evolution03-recovery/lab/joint-intelligence/test.cjs" > scripts/test-macro03-joint-lab.cjs
