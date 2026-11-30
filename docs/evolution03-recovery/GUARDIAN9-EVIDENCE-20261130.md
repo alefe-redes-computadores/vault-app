@@ -54,3 +54,38 @@ Action 46495937865: pin exato a1705eeb / bb842663. Terminal 3/4 jobs: browser, M
 
 ## Disposição
 HOLD MERGE / DEPLOY / PUBLICATION / DDL / DML / ATIVAÇÃO / APROVAÇÃO AUTOMÁTICA. Não declarar fechamento integral nem candidata final de release: existem lacunas internas de integração HC, R27, privacy review e homologação física, além da reconciliação na árvore final. Preservar candidata certificada e provas. ZERO FALSE GREEN / ZERO FALSE COMPLETION / ZERO LOST WORK.
+
+
+## Adendo de fechamento — 30/11/2026 — Macro03 HC operacional/CAS
+
+Candidata de laboratório: `33ad14323df8755925285480920fe9d4213df23b`, tree `7c7292fca57565559aba33271067576efa314b24`, branch `vault/lab/macro03-exact-pairs-20261130`. Predecessora preservada: `472ae005fc176d7e17aa809505055547d3f15b9a`. PR48 permanece preservada, sem merge ou publicação.
+
+Resíduo corrigido: confirmação distinta de HC usa a autoridade de escrita já existente. Intenção imutável, recibo e CAS acoplados na transação SQL; ledger/fila local mantidos até ACK conjunto; sem novo fato visível localmente antes do ACK; retry com a mesma intenção; sem fallback genérico. Capacidade produtiva continua nula. Alterações em nove paths: lib/health-connect/canonical-write.ts; lib/health-connect/types.ts; lib/repositories/healthCanonicalWrite.ts; lib/repositories/healthConnect.ts; components/saude/HealthConnectPanel.tsx; scripts/lab/macro03-hc-canonical/schema.sql; scripts/lab/macro03-hc-canonical/distinct.sql; scripts/test-vault-macro03-hc-operational.cjs; .github/workflows/macro03-hc-canonical.yml.
+
+Evidências na árvore nova:
+- Action 46521174599 SUCCESS PostgreSQL 17, artifact 15425189821, sha256:48428ad467733a9d87e8f5dcc4767ca44b34f361537761a2149c19d6f67556dd.
+- Action 46521174798 SUCCESS operacional/Dexie, artifact 15426907163, sha256:d3c8eecb6f4f346cf4d3a39a72f15db7663681fb2f6fe85f6e5b354927f255aa.
+- Action cumulativa 46521350170: in_progress/sem conclusão; lanes host: in_progress/sem conclusão; experience (macro02-host): in_progress/sem conclusão; experience (android-lab): in_progress/sem conclusão; experience (browser): in_progress/sem conclusão. Não antecipar resultado. Harness corrige caminho do teste Guardian, sem suprimir assertivas.
+
+Matriz de continuidade (não transfere resultados históricos para a nova árvore):
+N01 GTIN: contrato/browser histórico, leitor físico e catálogo autorizado pendentes.
+N02 OCR: laboratório histórico, câmera física e autorização pendentes.
+N03 catálogo: 1095 documentados, zero aprovados; curadoria/licenças pendentes.
+N04 porções/refeições: par exato e RPC históricos, confirmar gate cumulativo e release.
+N05 receitas: contratos de versionamento/consumo anteriores, união/release pendentes.
+N06 nutrientes: 28 domínios, integração R16 de 5 macro/fibra + cobertura histórica; união R19 pendente.
+N07 plano/histórico/restore: prova histórica, capacidade produtiva protegida.
+N08 HC: CAS e resolução operacional distinta/keep aprovados no laboratório; sem comprovação física, de todos os consumidores inversos ou do schema real.
+N09 Brain: R16 histórico; R19 7b62d1934c84bb8deaa18d7776fcacaca4593f14 / 50336fd45f520cdc8e9444c9c2f605d5b2ac0ef9, Action 46510880825 SUCCESS. Não transferir evidência R16.
+N10 consumidores: host/base históricos; zero hidden features a confirmar na união.
+N11 backup/sync: recibos e CAS de laboratório; retenção, privacidade e recuperação real não certificadas.
+N12 UX: H01 congelado, gate cumulativo novo e homologação física separados.
+N13 entrega: pin preservado, gate novo não declarado verde antes do terminal, R27/união/privacidade/ativação separados.
+
+Preparação R19: comparação das duas linhas com main 568f9d9663dff2a2067dd795207f077ea8380360 indica interseção em hooks/useSyncQueue.ts, lib/health-intelligence/care-rhythm.ts, lib/types.ts, scripts/test-v224-clinical-journal-consultation-avatar.cjs, scripts/test-v225-care-rhythm-avatar.cjs, scripts/test-vault-ci360-m3-p3.cjs, scripts/test-vault-m98-reports-360.cjs, vercel.json. Seis caminhos do overlay histórico R16 também mudaram em R19: health-insights, brain-provenance, contextual-presentation, contextual, ContextualHealthIntelligence, medication-safety. Revisar semanticamente na união isolada após Organization/Intelligence; não sobrescrever R19 nem tratar inventário como integração concluída.
+
+Privacidade: UNCHANGED_PENDING_PRIVACY_REVIEW. Digests pseudonimizados, não anônimos; schema privado de laboratório, minimização do recibo (operação/fato/revisão/digest/live e review_digest), separação conta/pessoa; propor retenção necessária e exclusão consistente sob revisão independente. Sem declaração sobre RLS/ACL/PostgREST produtivos. Sem Android físico nem dados reais.
+
+R27: metadata confirmada, status created, snapshot snap_E7T0cS0GdH2F4eHRmC8zD1KmBaNy, 1539696958 bytes, expiração 05/12/2026. Última restauração histórica HTTP402; nova restauração não comprovada. Tarefa pós-renovação agendada 21:05 BRT, Automation_5665b26c08308191b75e5ac28b9a8db1. Não declarar 36 caminhos/23 contratos recuperados.
+
+Rollback seletivo: preservar ancestral 472ae005; se necessário reverter apenas a alteração acoplada em branch isolada após inventariar intenções/recibos pendentes. Nunca excluir ledger/fila ou executar rollback DDL/DML produtivo. H01 e Macro02 Gen2 intactos. HOLD permanece. Não declarar conclusão integral ou disponibilidade produtiva.
