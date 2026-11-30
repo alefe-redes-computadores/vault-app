@@ -62,6 +62,7 @@ jobs:
           git diff --check
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: node scripts/test-v225-care-rhythm-avatar.cjs
       - run: node scripts/test-intelligence-360-foundation.cjs
       - run: node scripts/test-macro03-joint-lab.cjs
       - run: node scripts/test-vault-vital-integral.cjs
