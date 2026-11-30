@@ -10,7 +10,8 @@
       "vault-lab/intelligence-360-foundation": false,
       "vault/intelligence-360-foundation-gold": false,
       "vault-lab/pre-integration-organization-intelligence-r19": false,
-      "vault-lab/final-integration-organization-intelligence-r19": false
+      "vault-lab/final-integration-organization-intelligence-r19": false,
+      "vault/fastlane/release-organization-intelligence-gold": false
     }
   },
   "installCommand": "npm ci",
