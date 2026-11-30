@@ -38,8 +38,8 @@ export function useBrainV5Alerts() {
   }, []);
   const contextTitle=useCallback((alert:BrainV5Alert)=>brainContextTitle(alert,health.context,user?.id,activePersonId),[health.context,user?.id,activePersonId]);
   const evidenceContext = useCallback((alert: BrainV5Alert, asOf: string) =>
-    projectBrainEvidenceContext(alert, { userId: user?.id, personId: activePersonId }, health.context, asOf),
-    [health.context, user?.id, activePersonId]);
+    health.isLoading || health.error ? null : projectBrainEvidenceContext(alert, { userId: user?.id, personId: activePersonId }, health.context, asOf),
+    [health.context, health.isLoading, health.error, user?.id, activePersonId]);
   const ranked = useMemo(() => rankBrainV5(scoped), [scoped]);
   const brief = useMemo(() => brainV5DecisionBrief(scoped), [scoped]);
   const journeys = useMemo(() => brainV5Journeys(scoped), [scoped]);
@@ -68,6 +68,6 @@ export function useBrainV5Alerts() {
   const stateMany = useCallback((keys: readonly string[], value: BrainV5State) => user?.id && activePersonId ? perform(() => repo.stateMany(user.id, activePersonId, keys, value)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
   const seenMany = useCallback((keys: readonly string[]) => user?.id && activePersonId ? perform(() => repo.markSeenMany(user.id, activePersonId, keys)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
   const snoozeMany = useCallback((keys: readonly string[], until: string) => user?.id && activePersonId ? perform(() => repo.snoozeMany(user.id, activePersonId, keys, until)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
-  return { records: scoped, contextTitle, evidenceContext, ranked, journeys, portfolio, calibration, safetyCoverage, careEpisodes, careCorrelations, patternTimeline, brief, counters: brainV5Counters(scoped), feedback, feedbackMany, state, stateMany, seen, seenMany, snoozeMany, error: error || health.error,
+  return { scopeKey: user?.id && activePersonId ? JSON.stringify([user.id, activePersonId]) : null, records: scoped, contextTitle, evidenceContext, ranked, journeys, portfolio, calibration, safetyCoverage, careEpisodes, careCorrelations, patternTimeline, brief, counters: brainV5Counters(scoped), feedback, feedbackMany, state, stateMany, seen, seenMany, snoozeMany, error: error || health.error,
     isLoading: health.isLoading || Boolean(user?.id && settings === undefined) };
 }

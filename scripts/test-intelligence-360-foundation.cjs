@@ -20,7 +20,7 @@ Module._extensions[".ts"] = compile;
 Module._extensions[".tsx"] = compile;
 
 try {
-  const { brainAnalysisAgeDays, projectBrainEvidenceContext } = require("../lib/health-intelligence/brain-evidence-context");
+  const { brainAnalysisAgeDays, projectBrainEvidenceContext, brainContextDestination } = require("../lib/health-intelligence/brain-evidence-context");
   const { brainV5JourneyKey } = require("../lib/health-intelligence/brain-v5");
   const { BrainV5DetailSheet } = require("../components/vault-intelligence/BrainV5DetailSheet");
   const asOf = "2026-11-30T14:00:00Z";
@@ -38,7 +38,7 @@ try {
       {...local,id:"dupe",nome:"Também ambígua"}, {...local,id:"foreign",user_id:"other",nome:"Conta alheia"},
       {...local,id:"foreign-person",person_id:"other",nome:"Pessoa alheia"}],
     tratamentos:[{...local,id:"m-1",nome:"QA Tratamento"}], consultas:[], exames:[], cirurgias:[],
-    registrosSaude:[], retiradas:[],
+    registrosSaude:[], retiradas:[], renovacoes:[{...local,id:"r-1",medicamento_nome:"QA Renovação"}], documentos:[{...local,id:"d-1",title:"QA Documento"},{...local,id:"d-2",person_id:"other",title:"QA Documento alheio"}],
   };
   const snapshot = {
     kind:"alert", categoria:"estoque", titulo:"QA observação", mensagem:"Exemplo sintético",
@@ -65,6 +65,18 @@ try {
   const relatedOnly = tipo => ({...alert,snapshot:{relacoes_contextuais:[{tipo,id:"m-1"}]}});
   assert.notEqual(brainV5JourneyKey(relatedOnly("tratamento")),brainV5JourneyKey(relatedOnly("medicamento")));
 
+  const expanded = projectBrainEvidenceContext({...alert,episode:2,state:"resolved",snapshot:{...snapshot,link:"/saude/medicamentos/detalhes?id=m-1",relacoes_contextuais:[{tipo:"documento",id:"d-1"},{tipo:"documento",id:"d-2"},{tipo:"renovacao",id:"r-1"}],fontes_externas:[{titulo:"QA Referência",autoridade:"QA Fonte",url:"https://example.invalid",revisadoEm:"2026-02-30"}],comparacao:{janelaAtual:"QA atual",janelaAnterior:"QA anterior",valorAtual:2,valorAnterior:1}}},scope,context,asOf);
+  assert.equal(expanded.temporal.lastEvaluationAt,null);
+  assert.equal(expanded.temporal.eventAt,null);
+  assert.equal(expanded.lifecycle.clinicalResolution,"not_established");
+  assert.equal(expanded.lifecycle.recurringEpisode,true);
+  assert(expanded.provenance.some(x=>x.kind==="evidencia_documental"&&x.reference.id==="d-1"));
+  assert(expanded.provenance.some(x=>x.kind==="observacao_calculada"));
+  assert(expanded.provenance.some(x=>x.kind==="conhecimento_externo"&&x.sourceReviewDate===null));
+  assert(!JSON.stringify(expanded).includes("QA Documento alheio"));
+  assert.equal(expanded.action.destination,"/saude/medicamentos/detalhes?id=m-1");
+  for(const value of ["https://example.invalid","//example.invalid","/%2fexample.invalid","/x/../y","javascript:alert(1)"]) assert.equal(brainContextDestination(value),null,value);
+  assert(!evidenceContext.provenance.some(x=>x.origin==="ledger"&&x.kind==="fato_registrado"));
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},
@@ -72,6 +84,8 @@ try {
   assert.match(html,/Contexto e atualidade da análise/);
   assert.match(html,/há mais de 30 dias/);
   assert.match(html,/QA Tratamento/);
+  assert.match(html,/Proveniência da evidência/);
+  assert.match(html,/Última reavaliação/);
   assert.doesNotMatch(html,/Conta alheia|Pessoa alheia|Ambígua/);
   console.log("Intelligence 360 Foundation: temporal, identity, typed grouping, negative scope and rendered dossier PASS");
 } finally {

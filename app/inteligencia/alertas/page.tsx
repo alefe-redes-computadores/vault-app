@@ -32,18 +32,19 @@ export default function BrainV5Central(){
  const {backTarget,preserveReturn}=useReturnContext("/inteligencia");
  const [q,setQ]=useState(""),[lane,setLane]=useState<BrainDecisionLane|"all">("all"),[family,setFamily]=useState<BrainV5Family|"all">("all"),[state,setState]=useState<BrainV5State|"open"|"snoozed"|"all">("open"),[severity,setSeverity]=useState<"all"|"attention">("all"),[period,setPeriod]=useState<"all"|"7"|"30">("all"),[selectedKey,setSelectedKey]=useState<string|null>(null),[filtersOpen,setFiltersOpen]=useState(false);
  const openedInsight=useRef<string|null>(null);
+ const [selectedScope,setSelectedScope]=useState<string|null>(null);
  const [shown,setShown]=useState(8);
  useEffect(()=>setShown(8),[q,lane,family,state,severity,period]);
- const selected=useMemo(()=>brain.records.find(x=>x.key===selectedKey)??null,[brain.records,selectedKey]);
+ const selected=useMemo(()=>brain.scopeKey && selectedScope===brain.scopeKey ? brain.records.find(x=>x.key===selectedKey)??null : null,[brain.records,brain.scopeKey,selectedKey,selectedScope]);
  const selectedJourney=useMemo(()=>selected?brain.journeys.find(item=>item.key===brainV5JourneyKey(selected))??null:null,[brain.journeys,selected]);
  const selectedJourneyKeys=useMemo(()=>selectedJourney?[selectedJourney.primary,...selectedJourney.supporting].map(item=>item.key):selected?[selected.key]:[],[selectedJourney,selected]);
  const selectedRelated=useMemo(()=>selectedJourney?[selectedJourney.primary,...selectedJourney.supporting].filter(item=>item.key!==selected?.key):[],[selectedJourney,selected]);
- useEffect(()=>{if(typeof window==="undefined"||brain.isLoading)return;const id=new URLSearchParams(window.location.search).get("insight");if(!id)return;const hit=brain.records.find(x=>x.insight_id===id);if(hit&&openedInsight.current!==hit.key){openedInsight.current=hit.key;setSelectedKey(hit.key);void brain.seen(hit.key);}},[brain.isLoading,brain.records,brain.seen]);
+ useEffect(()=>{if(typeof window==="undefined"||brain.isLoading)return;const id=new URLSearchParams(window.location.search).get("insight");if(!id)return;const hit=brain.records.find(x=>x.insight_id===id);if(hit&&brain.scopeKey&&openedInsight.current!==JSON.stringify([brain.scopeKey,hit.key])){openedInsight.current=JSON.stringify([brain.scopeKey,hit.key]);setSelectedScope(brain.scopeKey);setSelectedKey(hit.key);void brain.seen(hit.key);}},[brain.isLoading,brain.records,brain.seen,brain.scopeKey]);
  const searchIndex=useMemo(()=>createLocalSearchIndex(brain.ranked,x=>[x.snapshot.titulo,x.snapshot.mensagem,x.snapshot.categoria,...x.snapshot.evidencias,...x.snapshot.fontes_internas]),[brain.ranked]);
  const list=useMemo(()=>{const asOf=new Date().toISOString();const filtered=filterLocalSearchIndex(searchIndex,q).filter(x=>{if(state==="open"&&(x.state==="resolved"||brainV5IsSnoozed(x)))return false;if(state==="snoozed"&&!brainV5IsSnoozed(x))return false;if(state!=="all"&&state!=="open"&&state!=="snoozed"&&x.state!==state)return false;if(lane!=="all"&&brainV5Lane(x)!==lane)return false;if(family!=="all"&&x.family!==family)return false;if(severity==="attention"&&!brainV5RequiresAttention(x))return false;if(period!=="all"){const age=brainAnalysisAgeDays(x.last_detected_at,asOf);if(age===null||age>Number(period))return false;}return true;});const seen=new Set<string>();return filtered.filter(item=>{if(item.state==="resolved")return true;const key=brainV5JourneyKey(item);if(seen.has(key))return false;seen.add(key);return true;});},[searchIndex,q,lane,family,state,severity,period]);
  const journeySize=useMemo(()=>new Map(brain.journeys.map(item=>[item.key,item.total])),[brain.journeys]);
  const laneCounts=brain.portfolio.lanes;
- const open=(x:BrainV5Alert)=>{const journey=brain.journeys.find(item=>item.key===brainV5JourneyKey(x));setSelectedKey(x.key);void brain.seenMany(journey?[journey.primary,...journey.supporting].map(item=>item.key):[x.key]);};
+ const open=(x:BrainV5Alert)=>{const journey=brain.journeys.find(item=>item.key===brainV5JourneyKey(x));setSelectedScope(brain.scopeKey);setSelectedKey(x.key);void brain.seenMany(journey?[journey.primary,...journey.supporting].map(item=>item.key):[x.key]);};
  const activeFilterCount=(lane!=="all"?1:0)+(family!=="all"?1:0)+(state!=="open"?1:0)+(severity!=="all"?1:0)+(period!=="all"?1:0);
  const clearFilters=()=>{setLane("all");setFamily("all");setState("open");setSeverity("all");setPeriod("all");};
  // V97 compatibilidade: severity_rank>=700 era o limiar antigo; agora a gravidade é explícita.

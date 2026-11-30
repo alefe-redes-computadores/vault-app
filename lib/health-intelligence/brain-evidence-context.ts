@@ -27,12 +27,44 @@ const entityLabels = {
   cirurgia: "Cirurgia",
   registro: "Registro de saúde",
   retirada: "Retirada",
+  documento: "Documento",
+  renovacao: "Renovação",
 } as const;
 
 type EntityKind = keyof typeof entityLabels;
 type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null };
 
+export type BrainProvenanceKind = "fato_registrado" | "evidencia_documental" | "observacao_calculada" |
+  "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
+export type BrainProvenance = {
+  kind: BrainProvenanceKind;
+  origin: "ledger" | "scoped_record" | "producer_comparison" | "external_reference";
+  authority: string;
+  label: string;
+  limitation: string;
+  reference?: { kind: EntityKind; id: string };
+  sourceReviewDate?: string | null;
+};
+const validInstant = (value: string | undefined, asOf: string) =>
+  typeof value === "string" && brainAnalysisAgeDays(value, asOf) !== null ? value : null;
+function validCivilDate(value: string, asOf: string): string | null {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && validInstant(value + "T00:00:00Z", asOf) ? value : null;
+}
+/** Only preserve a destination already declared by the producer; never construct one from labels. */
+export function brainContextDestination(value: string | undefined): string | null {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(value)) return null;
+  try {
+    const decoded = decodeURIComponent(value.split(/[?#]/, 1)[0]);
+    if (decoded.startsWith("//") || decoded.includes("\\") || decoded.split("/").some(part => part === "." || part === "..")) return null;
+    return new URL(value, "https://vault.invalid").origin === "https://vault.invalid" ? value : null;
+  } catch { return null; }
+}
 export type BrainEvidenceContext = {
+  provenance: BrainProvenance[];
+  temporal: { firstDetectionAt: string | null; materialChangeAt: string | null; lastEvaluationAt: null; eventAt: null; recordCreatedAt: null };
+  lifecycle: { ledgerState: BrainV5Alert["state"]; unseen: boolean; recurringEpisode: boolean; deferred: boolean; clinicalResolution: "not_established" };
+  unresolvedReferences: number;
+  action: { destination: string; reason: string; authority: "Brain V5"; limitation: string } | null;
   analysisAgeDays: number | null;
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
@@ -58,6 +90,8 @@ export function projectBrainEvidenceContext(
     cirurgia: () => context.cirurgias.map(row => ({ ...row, label: row.procedimento })),
     registro: () => context.registrosSaude.map(row => ({ ...row, label: row.nome })),
     retirada: () => context.retiradas.map(row => ({ ...row, label: row.medicamento_nome })),
+    documento: () => (context.documentos ?? []).map(row => ({ ...row, label: row.title })),
+    renovacao: () => (context.renovacoes ?? []).map(row => ({ ...row, label: row.medicamento_nome })),
   };
   const kind = snapshot.entidade_tipo;
   const refs = [
@@ -67,9 +101,10 @@ export function projectBrainEvidenceContext(
   const indexes = new Map<EntityKind, Map<string, ScopedName | null>>();
   const relations: BrainEvidenceContext["relations"] = [];
   const seen = new Set<string>();
+  let unresolvedReferences = 0;
   for (const ref of refs) {
-    if (!ref?.tipo || typeof ref.id !== "string" || !ref.id.trim() ||
-        !Object.prototype.hasOwnProperty.call(sources, ref.tipo)) continue;
+    if (!ref?.tipo || typeof ref.id !== "string" || !ref.id.trim()) continue;
+    if (!Object.prototype.hasOwnProperty.call(sources, ref.tipo)) { unresolvedReferences++; continue; }
     const type = ref.tipo as EntityKind;
     const key = JSON.stringify([type, ref.id]);
     if (seen.has(key)) continue;
@@ -86,11 +121,49 @@ export function projectBrainEvidenceContext(
     }
     const row = index.get(ref.id);
     if (row) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type] });
+    else unresolvedReferences++;
   }
 
   const hasEvidence = snapshot.evidencias.some(item => item.trim()) ||
     snapshot.fontes_internas.some(item => item.trim()) || snapshot.fontes_externas.length > 0;
+  const provenance: BrainProvenance[] = [];
+  // Text in legacy snapshots has no verified epistemic type.
+  if (snapshot.evidencias.some(item => item.trim()) || snapshot.fontes_internas.some(item => item.trim())) provenance.push({
+    kind: "evidencia_insuficiente", origin: "ledger", authority: "Brain V5 — produtor não identificado no snapshot",
+    label: "Evidência textual da análise", limitation: "Tipo da evidência não registrado; texto não confirma fato clínico." });
+  for (const relation of relations) provenance.push({
+    kind: relation.kind === "documento" ? "evidencia_documental" : "fato_registrado",
+    origin: "scoped_record", authority: relation.kindLabel + " — cadastro da pessoa", label: relation.label,
+    reference: { kind: relation.kind, id: relation.id },
+    limitation: relation.kind === "documento" ? "Documento vinculado por ID; conteúdo e validade não comprovados." : "Confirma apenas a existência do registro vinculado, não a conclusão do insight.",
+  });
+  const comparison = snapshot.comparacao;
+  if (comparison && comparison.janelaAtual?.trim() && comparison.janelaAnterior?.trim() &&
+      Number.isFinite(comparison.valorAtual) && Number.isFinite(comparison.valorAnterior)) provenance.push({
+    kind: "observacao_calculada", origin: "producer_comparison", authority: "Comparação declarada pelo produtor do Brain",
+    label: "Comparação entre janelas", limitation: "Valores informados pela regra; não estabelecem causalidade nem diagnóstico.",
+  });
+  for (const source of snapshot.fontes_externas) {
+    if (!source?.titulo?.trim() || !source.autoridade?.trim()) continue;
+    provenance.push({ kind: "conhecimento_externo", origin: "external_reference", authority: source.autoridade,
+      label: source.titulo, sourceReviewDate: validCivilDate(source.revisadoEm, asOf),
+      limitation: "Referência declarada pelo produtor; aplicabilidade individual e vigência não comprovadas por este vínculo." });
+  }
+  if (!provenance.length || snapshot.kind === "data_quality") provenance.push({
+    kind: "evidencia_insuficiente", origin: "ledger", authority: "Brain V5",
+    label: "Limite da análise", limitation: "Não há evidência tipada suficiente para confirmar a observação." });
+  const destination = brainContextDestination(snapshot.link);
+  const snooze = typeof alert.snoozed_until === "string" ? timestamp(alert.snoozed_until) : null;
+  const now = timestamp(asOf);
   return {
+    provenance, unresolvedReferences,
+    temporal: { firstDetectionAt: validInstant(alert.first_detected_at, asOf), materialChangeAt: validInstant(alert.last_detected_at, asOf),
+      lastEvaluationAt: null, eventAt: null, recordCreatedAt: null },
+    lifecycle: { ledgerState: alert.state, unseen: !alert.last_seen_at,
+      recurringEpisode: Number.isInteger(alert.episode) && alert.episode > 1,
+      deferred: snooze !== null && now !== null && snooze > now, clinicalResolution: "not_established" },
+    action: destination ? { destination, reason: snapshot.acao_segura || "Consultar o contexto indicado pelo produtor.",
+      authority: "Brain V5", limitation: snapshot.limitacao_seguranca || "Navegação informativa; não autoriza decisão clínica." } : null,
     analysisAgeDays: brainAnalysisAgeDays(alert.last_detected_at, asOf),
     windowDays: typeof snapshot.periodo_dias === "number" && Number.isInteger(snapshot.periodo_dias) &&
       snapshot.periodo_dias > 0 ? snapshot.periodo_dias : null,

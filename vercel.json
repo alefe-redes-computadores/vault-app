@@ -5,7 +5,8 @@
       "vault/experience-360-final-gold": false,
       "vault/integration-gold-r1-20261129": false,
       "vault-lab/integration-gold-r1-20261129": false,
-      "vault-lab/intelligence-360-foundation": false
+      "vault-lab/intelligence-360-foundation": false,
+      "vault/intelligence-360-foundation-gold": false
     }
   },
   "installCommand": "npm ci",

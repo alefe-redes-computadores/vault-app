@@ -32,6 +32,14 @@ jobs:
           cache: npm
       - run: git rev-parse HEAD HEAD^{tree}
       - run: npm ci --no-audit --no-fund
+      - run: git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
       - run: node scripts/test-intelligence-360-foundation.cjs
+      - run: npm run test:release
+        env:
+          VAULT_V63_COLLECT_ALL: "1"
       - run: npm run build
       - run: node scripts/verify-static-release-stability.cjs web
+      - run: npm run build:export
+        env:
+          VAULT_WEB_STATIC_BUILD: "0"
+      - run: node scripts/verify-static-release-stability.cjs android
