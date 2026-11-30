@@ -120,6 +120,18 @@ check(line.includes("/saude/relatorios")&&line.includes("exportMonth"),"Linha de
 const current=read("app/saude/registros/relatorio/page.tsx");transpile("app/saude/registros/relatorio/page.tsx");
 check(current.includes("/saude/relatorios")&&current.includes("buildClinicalReport"),"relatório legado permanece acessível");
 async function certifyDeliveryScope(){
+ const settingsRows=[
+  {id:"a-remote",user_id:"u1",default_person_id:"p1",updated_at:"2026-11-25T12:00:00Z",created_at:"2026-11-25T12:00:00Z"},
+  {id:"z-local",user_id:"u1",default_person_id:"p2",updated_at:"2026-11-30T15:00:00Z",created_at:"2026-11-30T15:00:00Z",brain_v5_alert_ledger:[{key:"preserved"}]},
+  {id:"foreign",user_id:"u2",default_person_id:"foreign",updated_at:"2026-12-01T15:00:00Z"},
+  {id:"ledger-only",user_id:"u1",updated_at:"2026-12-01T15:00:00Z"},
+ ];
+ const repo=load("lib/repositories/settings.ts",{"@/lib/db":{db:{settings:{where:()=>({equals:()=>({toArray:async()=>settingsRows})})}}},"@/lib/sync/enfileirarOperacao":{}});
+ check(repo.selectDefaultPersonSettings(settingsRows,"u1").id==="z-local","preferência explícita mais recente vence UUID remoto antigo e linha sem preferência");
+ check(await repo.settingsRepository.getDefaultPersonId("u1")==="p2","reidratação real do repositório usa Beta mesmo com Alfa antes na ordem física");
+ check(repo.selectDefaultPersonSettings(settingsRows,"foreign")===null,"preferência nunca cruza conta");
+ check(settingsRows[1].brain_v5_alert_ledger[0].key==="preserved"&&settingsRows.length===4,"resolução não apaga nem funde ledger");
+
  let active=true,writes=0,shares=0;
  const native=load("lib/clinical-report-360-export.ts",{
   "@capacitor/core":{Capacitor:{isNativePlatform:()=>true}},
