@@ -15,6 +15,7 @@ import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, 
 import type { BrainV5Alert,BrainV5Family,BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import type { BrainDecisionLane } from "@/lib/health-intelligence/brain-next";
 import { createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
+import { brainAnalysisAgeDays } from "@/lib/health-intelligence/brain-evidence-context";
 import { MedicationSafetyCoverage } from "@/components/saude/MedicationSafetyCoverage";
 const meta:Record<BrainV5Family,{label:string;icon:typeof BrainCircuit}>={now:{label:"Agora",icon:AlertTriangle},medication:{label:"Medicamentos",icon:Pill},interaction:{label:"Interações e segurança",icon:ShieldAlert},pattern:{label:"Padrões",icon:TrendingUp},data_quality:{label:"Qualidade dos dados",icon:Database},other:{label:"Outros",icon:Sparkles}};
 const stateLabel:Record<BrainV5State,string>={active:"Ativo",acknowledged:"Visto",monitoring:"Acompanhando",resolved:"Resolvido"};
@@ -25,7 +26,7 @@ const laneMeta:Record<BrainDecisionLane,{label:string;description:string;icon:ty
  review_data:{label:"Revisar dados",description:"Lacunas e baixa cobertura",icon:Database,tone:"text-cyan-300"},
 };
 const formatAnalysisDate=(iso:string)=>{const date=new Date(iso);return Number.isFinite(date.getTime())?date.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"Data indisponível";};
-const ageDays=(iso:string)=>Math.max(0,(Date.now()-new Date(iso).getTime())/86400000);
+
 export default function BrainV5Central(){
  const router=useRouter(),brain=useBrainV5Alerts();
  const {backTarget,preserveReturn}=useReturnContext("/inteligencia");
@@ -39,7 +40,7 @@ export default function BrainV5Central(){
  const selectedRelated=useMemo(()=>selectedJourney?[selectedJourney.primary,...selectedJourney.supporting].filter(item=>item.key!==selected?.key):[],[selectedJourney,selected]);
  useEffect(()=>{if(typeof window==="undefined"||brain.isLoading)return;const id=new URLSearchParams(window.location.search).get("insight");if(!id)return;const hit=brain.records.find(x=>x.insight_id===id);if(hit&&openedInsight.current!==hit.key){openedInsight.current=hit.key;setSelectedKey(hit.key);void brain.seen(hit.key);}},[brain.isLoading,brain.records,brain.seen]);
  const searchIndex=useMemo(()=>createLocalSearchIndex(brain.ranked,x=>[x.snapshot.titulo,x.snapshot.mensagem,x.snapshot.categoria,...x.snapshot.evidencias,...x.snapshot.fontes_internas]),[brain.ranked]);
- const list=useMemo(()=>{const filtered=filterLocalSearchIndex(searchIndex,q).filter(x=>{if(state==="open"&&(x.state==="resolved"||brainV5IsSnoozed(x)))return false;if(state==="snoozed"&&!brainV5IsSnoozed(x))return false;if(state!=="all"&&state!=="open"&&state!=="snoozed"&&x.state!==state)return false;if(lane!=="all"&&brainV5Lane(x)!==lane)return false;if(family!=="all"&&x.family!==family)return false;if(severity==="attention"&&!brainV5RequiresAttention(x))return false;if(period!=="all"&&ageDays(x.last_detected_at)>Number(period))return false;return true;});const seen=new Set<string>();return filtered.filter(item=>{const key=brainV5JourneyKey(item);if(seen.has(key))return false;seen.add(key);return true;});},[searchIndex,q,lane,family,state,severity,period]);
+ const list=useMemo(()=>{const asOf=new Date().toISOString();const filtered=filterLocalSearchIndex(searchIndex,q).filter(x=>{if(state==="open"&&(x.state==="resolved"||brainV5IsSnoozed(x)))return false;if(state==="snoozed"&&!brainV5IsSnoozed(x))return false;if(state!=="all"&&state!=="open"&&state!=="snoozed"&&x.state!==state)return false;if(lane!=="all"&&brainV5Lane(x)!==lane)return false;if(family!=="all"&&x.family!==family)return false;if(severity==="attention"&&!brainV5RequiresAttention(x))return false;if(period!=="all"){const age=brainAnalysisAgeDays(x.last_detected_at,asOf);if(age===null||age>Number(period))return false;}return true;});const seen=new Set<string>();return filtered.filter(item=>{if(item.state==="resolved")return true;const key=brainV5JourneyKey(item);if(seen.has(key))return false;seen.add(key);return true;});},[searchIndex,q,lane,family,state,severity,period]);
  const journeySize=useMemo(()=>new Map(brain.journeys.map(item=>[item.key,item.total])),[brain.journeys]);
  const laneCounts=brain.portfolio.lanes;
  const open=(x:BrainV5Alert)=>{const journey=brain.journeys.find(item=>item.key===brainV5JourneyKey(x));setSelectedKey(x.key);void brain.seenMany(journey?[journey.primary,...journey.supporting].map(item=>item.key):[x.key]);};
@@ -80,6 +81,7 @@ export default function BrainV5Central(){
   {list.length>shown&&<button type="button" onClick={()=>setShown(value=>value+8)} className="mx-auto mt-3 block w-full max-w-2xl rounded-2xl border border-violet-400/25 bg-violet-400/5 p-3 text-xs font-semibold text-violet-300">Mostrar mais {Math.min(8,list.length-shown)} · {shown} de {list.length}</button>}
   {selected && <BrainV5DetailSheet
     alert={selected}
+    evidenceContext={brain.evidenceContext(selected,new Date().toISOString())}
     contextTitle={brain.contextTitle}
     related={selectedRelated}
     familyLabel={meta[selected.family].label}

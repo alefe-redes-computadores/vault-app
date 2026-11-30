@@ -7,6 +7,7 @@ import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts
 import { db } from "@/lib/db";
 import { brainV5Counters, brainV5DecisionBrief, brainV5Journeys, rankBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { brainV5AlertLedgerRepository as repo } from "@/lib/repositories/brainV5AlertLedger";
+import { projectBrainEvidenceContext } from "@/lib/health-intelligence/brain-evidence-context";
 import {brainContextTitle} from "@/lib/health-intelligence/brain-context-title";
 import { buildBrainPortfolio } from "@/lib/health-intelligence/brain-portfolio";
 import { calibrateBrain } from "@/lib/health-intelligence/brain-calibration";
@@ -36,6 +37,9 @@ export function useBrainV5Alerts() {
     catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível salvar sua resposta."); return []; }
   }, []);
   const contextTitle=useCallback((alert:BrainV5Alert)=>brainContextTitle(alert,health.context,user?.id,activePersonId),[health.context,user?.id,activePersonId]);
+  const evidenceContext = useCallback((alert: BrainV5Alert, asOf: string) =>
+    projectBrainEvidenceContext(alert, { userId: user?.id, personId: activePersonId }, health.context, asOf),
+    [health.context, user?.id, activePersonId]);
   const ranked = useMemo(() => rankBrainV5(scoped), [scoped]);
   const brief = useMemo(() => brainV5DecisionBrief(scoped), [scoped]);
   const journeys = useMemo(() => brainV5Journeys(scoped), [scoped]);
@@ -64,6 +68,6 @@ export function useBrainV5Alerts() {
   const stateMany = useCallback((keys: readonly string[], value: BrainV5State) => user?.id && activePersonId ? perform(() => repo.stateMany(user.id, activePersonId, keys, value)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
   const seenMany = useCallback((keys: readonly string[]) => user?.id && activePersonId ? perform(() => repo.markSeenMany(user.id, activePersonId, keys)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
   const snoozeMany = useCallback((keys: readonly string[], until: string) => user?.id && activePersonId ? perform(() => repo.snoozeMany(user.id, activePersonId, keys, until)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
-  return { records: scoped, contextTitle, ranked, journeys, portfolio, calibration, safetyCoverage, careEpisodes, careCorrelations, patternTimeline, brief, counters: brainV5Counters(scoped), feedback, feedbackMany, state, stateMany, seen, seenMany, snoozeMany, error: error || health.error,
+  return { records: scoped, contextTitle, evidenceContext, ranked, journeys, portfolio, calibration, safetyCoverage, careEpisodes, careCorrelations, patternTimeline, brief, counters: brainV5Counters(scoped), feedback, feedbackMany, state, stateMany, seen, seenMany, snoozeMany, error: error || health.error,
     isLoading: health.isLoading || Boolean(user?.id && settings === undefined) };
 }

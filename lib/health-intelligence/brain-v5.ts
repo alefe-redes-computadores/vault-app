@@ -92,11 +92,18 @@ export function brainV5IsSnoozed(x:BrainV5Alert,now=new Date().toISOString()){re
 export function formatSnoozeDate(iso:string){const date=new Date(iso);return Number.isFinite(date.getTime())?date.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}):"data escolhida";}
 export function rankBrainV5(items:BrainV5Alert[]){const lp:Record<BrainDecisionLane,number>={now:4,next:3,follow_up:2,review_data:1};return [...items].sort((a,b)=>lp[brainV5Lane(b)]-lp[brainV5Lane(a)]||statePriority[b.state]-statePriority[a.state]||brainV5PriorityScore(b)-brainV5PriorityScore(a)||b.last_detected_at.localeCompare(a.last_detected_at)||a.key.localeCompare(b.key));}
 export function brainV5JourneyKey(item:BrainV5Alert){
-  const type=item.snapshot.entidade_tipo||"global";
-  const id=item.snapshot.entidade_id||item.snapshot.entidade_ids?.[0]||item.snapshot.relacoes_contextuais?.find(x=>x.id)?.id;
-  // Older ledger entries did not persist entity metadata. Keep them independent
-  // instead of risking unrelated clinical signals being merged.
-  return id?`${type}:${id}`:`signal:${item.key}`;
+  const snapshot = item.snapshot;
+  const type = snapshot.entidade_tipo?.trim();
+  const primary = [...new Set([snapshot.entidade_id, ...(snapshot.entidade_ids ?? [])]
+    .filter((id): id is string => typeof id === "string" && Boolean(id.trim())))].sort();
+  if (type && primary.length === 1) return `${type}:${primary[0]}`;
+  if (type && primary.length > 1) return `entities:${JSON.stringify([type, ...primary])}`;
+  // A related entity provides a journey only when the producer supplied one unambiguous typed link.
+  const links = new Set((snapshot.relacoes_contextuais ?? [])
+    .filter(link => link?.tipo?.trim() && link.id?.trim())
+    .map(link => `${link.tipo}:${link.id}`));
+  if (links.size === 1) return [...links][0];
+  return `signal:${item.key}`;
 }
 export function brainV5Journeys(items:BrainV5Alert[]):BrainV5Journey[]{
   const groups=new Map<string,BrainV5Alert[]>();

@@ -5,6 +5,7 @@ import {brainV5IsSnoozed, brainV5Lane, brainV5Presentation, brainV5PriorityReaso
 import type {BrainV5Alert, BrainV5Feedback} from "@/lib/health-intelligence/brain-v5";
 import {useState} from "react";
 import {useDialogGuard} from "@/hooks/useDialogGuard";
+import type { BrainEvidenceContext } from "@/lib/health-intelligence/brain-evidence-context";
 import {summarizeRegulatorySources} from "@/lib/health-intelligence/regulatory-evidence";
 
 const FEEDBACK: Array<[BrainV5Feedback, string]> = [
@@ -26,8 +27,9 @@ function formatEvidence(value: string) {
   });
 }
 
-export function BrainV5DetailSheet({alert, related=[], contextTitle, familyLabel, stateLabel, onClose, onContext, onFeedback, onSnooze, onToggleResolved, onSelectRelated}: {
+export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextTitle, familyLabel, stateLabel, onClose, onContext, onFeedback, onSnooze, onToggleResolved, onSelectRelated}: {
   alert: BrainV5Alert;
+  evidenceContext?: BrainEvidenceContext | null;
   related?: BrainV5Alert[];
   contextTitle?: (alert: BrainV5Alert) => string;
   familyLabel: string;
@@ -82,6 +84,25 @@ export function BrainV5DetailSheet({alert, related=[], contextTitle, familyLabel
             <p className="mt-3 text-[9px] leading-relaxed text-ink-faint">{alert.occurrences} {alert.occurrences===1?'atualização':'atualizações'} da análise · episódio {alert.episode || 1}{alert.snapshot.periodo_dias ? ` · janela de ${alert.snapshot.periodo_dias} ${alert.snapshot.periodo_dias===1?'dia':'dias'}` : ""}. Atualizações não representam novas ocorrências clínicas.</p>
           </section>
 
+          {evidenceContext && <details className="rounded-2xl border border-surface-border/60 p-4">
+            <summary className="min-h-8 cursor-pointer text-sm font-bold">Contexto e atualidade da análise</summary>
+            <div className="mt-3 space-y-2 text-xs leading-relaxed text-ink-muted">
+              {evidenceContext.analysisAgeDays === null
+                ? <p>Data da última mudança indisponível para comparação.</p>
+                : evidenceContext.analysisAgeDays > 30
+                  ? <p>Última mudança da análise há mais de 30 dias. Confira a janela e as fontes antes de usar o contexto.</p>
+                  : <p>A data indica quando a análise mudou. O horário dos registros continua nas evidências.</p>}
+              {evidenceContext.windowDays === null
+                ? <p>Janela de evidência não registrada.</p>
+                : <p>Janela informada pelo produtor: {evidenceContext.windowDays} {evidenceContext.windowDays === 1 ? "dia" : "dias"}.</p>}
+              {evidenceContext.limitations === "insufficient" && <p>Os dados disponíveis são insuficientes para confirmar a observação.</p>}
+              {evidenceContext.relations.length > 0 && <ul aria-label="Entidades com vínculo registrado" className="space-y-1">
+                {evidenceContext.relations.map(entity => <li key={JSON.stringify([entity.kind, entity.id])} className="break-words">
+                  <span className="font-semibold text-ink-primary">{entity.kindLabel}</span> · {entity.label}
+                </li>)}
+              </ul>}
+            </div>
+          </details>}
           {alert.snapshot.limitacao_seguranca && <section className="rounded-2xl border border-amber-400/20 bg-amber-400/[.05] p-4"><h3 className="flex items-center gap-2 text-xs font-bold text-amber-300"><ShieldCheck size={15}/>Limitações e segurança</h3><p className="mt-2 text-xs leading-relaxed text-ink-muted">{alert.snapshot.limitacao_seguranca}</p></section>}
           {regulatory.sources.length > 0 && <details className="group rounded-2xl border border-surface-border/60 p-4"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-xs font-bold"><Database size={15} className="text-ice"/>Fontes regulatórias revisadas<span className="ml-auto text-ink-faint">{regulatory.current} atuais{regulatory.reviewDue?` · ${regulatory.reviewDue} revisar`:""}</span></summary><div className="border-t border-surface-border/50 pt-2">{regulatory.sources.map(({source,freshness}) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 py-2 text-xs leading-relaxed text-ice"><ExternalLink size={12} className="mt-0.5 shrink-0"/><span>{source.autoridade} · {source.titulo}<small className={`mt-1 block text-[8px] ${freshness==="current"?"text-emerald-300":"text-amber-300"}`}>Revisada em {source.revisadoEm.split("-").reverse().join("/")} · {freshness==="current"?"atual":"revisão necessária"}</small></span></a>)}</div></details>}
           {alert.snapshot.comparacao && <section className="grid grid-cols-2 gap-2 rounded-2xl border border-surface-border/60 p-4 text-xs text-ink-muted"><p>{alert.snapshot.comparacao.janelaAnterior}<strong className="mt-1 block text-ink-primary">{alert.snapshot.comparacao.valorAnterior}</strong></p><p>{alert.snapshot.comparacao.janelaAtual}<strong className="mt-1 block text-ink-primary">{alert.snapshot.comparacao.valorAtual}</strong></p>{alert.snapshot.cobertura_dias && <p className="col-span-2 text-[10px]">Evidências em {alert.snapshot.cobertura_dias.observados} de {alert.snapshot.cobertura_dias.total} dias.</p>}</section>}
