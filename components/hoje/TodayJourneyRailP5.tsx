@@ -44,7 +44,7 @@ export function TodayJourneyRailP5({isToday, dailySections, pendingCount, onInte
     <nav data-vault-ia20-p5="today-journey" aria-label="Ir para uma parte do dia"
       className={`${styles.rail} min-w-0 flex-wrap gap-1.5 rounded-2xl border border-surface-border/45 bg-surface/55 p-1.5`}>
       {destinations.filter(item => !("daily" in item) || dailySections).map(({id, label, Icon, tone}) => (
-        <button key={id} type="button" onClick={() => jump(id)}
+        <button key={id} type="button" data-today-target={id} onClick={() => jump(id)}
           aria-label={`Ir para ${label.toLowerCase()}`}
           className="flex min-h-11 min-w-[5rem] flex-1 items-center justify-center gap-1.5 rounded-xl border border-transparent px-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:border-surface-border/70 hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice motion-reduce:transition-none">
           <Icon size={15} className={`shrink-0 ${tone}`} aria-hidden="true"/>

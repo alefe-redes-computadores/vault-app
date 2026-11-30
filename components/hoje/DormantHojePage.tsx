@@ -302,7 +302,7 @@ export default function DormantHojePage() {
     router.replace(buildTimelineUrl(hoje));
   };
 
-  const { medicamentos: rawMedicamentos } = useMedicamentos();
+  const { medicamentos: rawMedicamentos, isLoading: medicationsLoading } = useMedicamentos();
 
   const { retiradas } = useRetiradas();
 
@@ -337,6 +337,7 @@ export default function DormantHojePage() {
 
   const {
     doseLogs,
+    isLoading: doseSnapshotLoading,
     marcarComoTomada: marcarDose,
     marcarComoTomadaEm,
     marcarComoTomadaHistoricaEm,
@@ -938,7 +939,7 @@ export default function DormantHojePage() {
   );
 
   const isLoading = rawMedicamentos === undefined || doseLogs === undefined;
-  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:!isLoading && todayOwnerReady,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:totalRegistros>0 || totalTomadas>0 || totalIgnoradas>0 || totalPendentes>0 || totalEsperadasSemConfirmacao>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
+  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:!isLoading && !medicationsLoading && !doseSnapshotLoading && todayOwnerReady,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:doses.some(item=>!item.isSintoma)||medicamentosSemHorario.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
 
   if (isLoading) {
     return <CardListSkeleton />;

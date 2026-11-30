@@ -26,12 +26,15 @@ export function useTodayContextualDisclosure(input:Input){
     node.open=(focus===area||retro&&area==="doses")?true:saved!==null?saved==="1":!explicit&&area===target;
    }
   }
+  const rail=document.querySelector('[data-vault-ia20-p5="today-journey"]');
+  const rememberJump=(event:Event)=>{const target=event.target instanceof Element?event.target.closest<HTMLElement>('[data-today-target]'):null;const item=items.find(x=>x.node.id===target?.dataset.todayTarget);if(item)try{sessionStorage.setItem(prefix+item.area,'1');}catch{}};
+  rail?.addEventListener('click',rememberJump);
   const cleanups=items.map(({area,node})=>{
    const summary=node.querySelector<HTMLElement>(":scope > summary");
    const remember=(event:MouseEvent)=>{if(event.defaultPrevented)return;try{sessionStorage.setItem(prefix+area,node.open?"0":"1");}catch{}};
    summary?.addEventListener("click",remember);
    return ()=>summary?.removeEventListener("click",remember);
   });
-  return ()=>cleanups.forEach(fn=>fn());
+  return ()=>{rail?.removeEventListener('click',rememberJump);cleanups.forEach(fn=>fn());};
  },[userId,personId,day,ready,focus,retro]);
 }
