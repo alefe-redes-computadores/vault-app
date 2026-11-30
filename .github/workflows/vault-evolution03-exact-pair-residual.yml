@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6408a2c636917d2d465d2aac490fe5bc99137d96
+          ref: a0b9664520458d697380d05ec65738b0a1bb5051
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -26,7 +26,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 4f94385ea97298cb94a154c35b2ee89236bc6630
+          test "$(git rev-parse HEAD^{tree})" = d042476f6df04f64b5299ba19e8dbf02c0f0347d
           git merge-base --is-ancestor fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
           mkdir -p "$RUNNER_TEMP/evidence"
           fail=0
@@ -37,6 +37,20 @@ jobs:
           collect diff git diff --check fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
           printf 'FAILURES=%s\n' "$fail" | tee "$RUNNER_TEMP/evidence/status.txt"
           test "$fail" = 0
+      - name: Confirm existing Foundation contract does not silently adopt the proposal
+        run: |
+          set -euo pipefail
+          git show a72c11eaeb3ce7adfc4cd677158071ec9d3c8a67:lib/health-intelligence/brain-provenance.ts > "$RUNNER_TEMP/foundation.ts"
+          export FOUNDATION_FILE="$RUNNER_TEMP/foundation.ts"
+          node <<'JS' | tee "$RUNNER_TEMP/evidence/foundation-adoption.log"
+          const assert=require('node:assert/strict'),ts=require('typescript'),fs=require('node:fs');
+          const m={exports:{}};
+          new Function('module','exports',ts.transpileModule(fs.readFileSync(process.env.FOUNDATION_FILE,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(m,m.exports);
+          const p={version:1,producer:'vital-nutrition-observations',kind:'observacao_calculada',label:'Cobertura',limitation:'Não representa ingestão total',refs:[{kind:'vital_meal',id:'00000000-0000-4000-8000-000000000001'}],window:{from:'2026-11-24',to:'2026-11-24'}};
+          assert.deepEqual(m.exports.readProducerEvidence([p]),[]);
+          assert.equal(m.exports.producerEvidenceIdentity([p]),null);
+          console.log('FOUNDATION_REJECTS_UNADOPTED_PRODUCER_PASS');
+          JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
