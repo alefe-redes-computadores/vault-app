@@ -56,6 +56,8 @@ export interface ConnectImport {
   source_observed_at?: string;
   /** Original ambiguous alias retained for review; never proof of provider identity. */
   legacy_record_id?: string;
+  /** Local review intent/ACK; not exportable or authority without a fresh server read. */
+  authority_intent?: import("./review-session").HealthReviewIntent;
   /** Local-only review evidence; never inferred identity or part of aggregates. */
   review?: {state:'pending'|'kept_existing'|'confirmed_distinct'|'source_conflict';record:ConnectRecord;candidate_ids:string[];candidate_proofs?:{id:string;digest:string}[];read_at:string;reviewed_at?:string};
 }
