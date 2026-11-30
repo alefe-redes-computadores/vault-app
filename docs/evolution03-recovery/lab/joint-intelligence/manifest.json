@@ -1,0 +1,41 @@
+{
+  "intelligence": "a693f053833f7fb253e1d112b86752559739e3d7",
+  "macro03": "4a34a94435e87b740351e548e92b07c882d2852d",
+  "files": [
+    {
+      "path": "lib/health-insights.ts",
+      "preimage": "f6ec65602e6f43c37df2cb5298b61e71f83b0626",
+      "postimage": "d48546498a573d02954f64d489ccdd321b4214be"
+    },
+    {
+      "path": "lib/health-intelligence/brain-evidence-context.ts",
+      "preimage": "74f07bf1bdf03fc1ef5b4d5b9b5ae15044d1d710",
+      "postimage": "deba4063776c36519a909f17ce54847cc3b6f409"
+    },
+    {
+      "path": "lib/health-intelligence/brain-provenance.ts",
+      "preimage": "bd03f8a73843e5c858b132c1edd38c878ff8fe8a",
+      "postimage": "ac198b67eeecbb462a373351cfb756256e2f4c3f"
+    },
+    {
+      "path": "lib/health-intelligence/context.ts",
+      "preimage": "2c4d837bc197ef933bd503698661823fd1adcb90",
+      "postimage": "01d85f99c52aeff52e904a51cf63538c3e3c612f"
+    },
+    {
+      "path": "lib/health-intelligence/contextual-presentation.ts",
+      "preimage": "b572c7a2f7e4a6fa6e9e64f3f56713b119941dc9",
+      "postimage": "aa281317dbb6b8eaeea41f83d646b0244404ec39"
+    },
+    {
+      "path": "lib/health-intelligence/contextual.ts",
+      "preimage": "eb0d3cb2c67bcc29f9b2efc1bf1d261e5757a6bd",
+      "postimage": "ab225125580ca58f4eaf19ee6bd344aa0548bada"
+    },
+    {
+      "path": "lib/health-intelligence/vital-nutrition-producer.ts",
+      "preimage": null,
+      "postimage": "54410c7b36fd435c61581de93072dfcf780d7f77"
+    }
+  ]
+}
