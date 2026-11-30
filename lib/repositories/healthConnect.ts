@@ -13,9 +13,10 @@ import { activeHealthReview, healthFactDigest, healthReviewCaseKey, healthSource
 import { healthReviewIntentId, readHealthFactHeads, runHealthReviewIntent, type HealthReviewBinding, type HealthReviewIntent } from "@/lib/health-connect/review-session";
 import { createHealthConnectReviewIntentPort } from "@/lib/repositories/healthConnectReview";
 import { canonicalPairJson } from "@/lib/vital/nutrition-f2/overlap-pairs";
+import {stageCanonicalHealthWrite} from './healthCanonicalWrite';
 
 /** Explicit isolated-lab injection only. No productive capability, transport or writer is enabled here. */
-export type ConnectReviewLab = {rpc:HealthReviewRpc;cap:HealthReviewCapability;baseline:string};
+export type ConnectReviewLab = {rpc:HealthReviewRpc;cap:HealthReviewCapability;baseline:string;canonical?:import('../health-connect/canonical-write').CanonicalWriteCapability};
 type ConnectReviewEvidence={case:HealthReviewCase;result:HealthReviewResult};
 type ExplicitOverlap={key:string;record:ConnectRecord;decision:"keep"|"distinct";candidateId?:string;readAt:string};
 const sameReview=(a:unknown,b:unknown)=>canonicalPairJson(a)===canonicalPairJson(b);
@@ -255,9 +256,13 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       const row: RegistroSaude = { ...existing, ...fields, ...normalizeRegistroSaudeFields(fields), id: existing?.id || ids.get(n.source_record_id)!, user_id:connection.user_id,person_id:connection.person_id,source:"health_connect",device_id:existing ? existing.device_id : deviceId || null,created_at:existing?.created_at || stamp,updated_at:stamp,synced:false };
       const changed = !existing || differs;
       if (changed) {
-        if(lab)throw Error("Escrita clínica HC exige CAS canônico ainda não certificado; nenhum upsert legado autorizado.");
-        await db.registros_saude.put(row);
-        await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
+        if(lab){
+          if(!lab.canonical||lab.canonical.baseline!==lab.baseline)throw Error("Escrita clínica HC exige CAS canônico ainda não certificado; nenhum upsert legado autorizado.");
+          await stageCanonicalHealthWrite(db,lab.canonical,{user_id:connection.user_id,person_id:connection.person_id},existing??null,row,existing?'update':'create',connection.revision);
+        }else{
+          await db.registros_saude.put(row);
+          await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
+        }
         if (existing) { updated++; rows[rows.indexOf(existing)] = row; } else { added++; rows.push(row); }
       } else duplicate++;
       await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(ledger?.authority_required?{authority_required:true as const}:{}),source_observed_at:providerRecord.time,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});

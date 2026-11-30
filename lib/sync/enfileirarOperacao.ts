@@ -277,6 +277,7 @@ export async function enfileirarOperacao(
       )
       .first();
 
+  if(payloadNovo.hc_canonical!==undefined||existente?.payload.hc_canonical!==undefined)throw Error('Intenção CAS clínica imutável; não mesclar nem usar escritor legado.');
   if (!existente) {
     await db.syncQueue.add({
       id:

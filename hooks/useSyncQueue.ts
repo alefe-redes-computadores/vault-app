@@ -267,7 +267,7 @@ function requireUserId(
 // COMPONENTE / HOOK
 // ============================================================
 
-export function useSyncQueue() {
+export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canonical-write').CanonicalWriteLab) {
   const [
     isProcessing,
     setIsProcessing,
@@ -5931,6 +5931,10 @@ export function useSyncQueue() {
                       const ack=await sendMacro02AtomicR5(item,authenticatedUser.id);
                       if(!ack||typeof ack!=='object')throw Error('Confirmação acoplada ausente; preserve a fila.');
                       return finalizeMacro02AtomicR5(item,ack);
+                    }
+                    if(item.table==='registros_saude'&&item.payload.hc_canonical!==undefined){
+                      const {processCanonicalHealthQueue}=await import('../lib/repositories/healthCanonicalWrite');
+                      return processCanonicalHealthQueue(db,item,authenticatedUser.id,canonicalLab);
                     }
                     const sendResult=await syncItem(item);
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;

@@ -5,6 +5,9 @@ on:
       - 'vault/lab/macro03-exact-pairs-20261130'
     paths:
       - 'lib/repositories/healthConnect.ts'
+      - 'lib/repositories/healthCanonicalWrite.ts'
+      - 'lib/sync/enfileirarOperacao.ts'
+      - 'hooks/useSyncQueue.ts'
       - 'lib/health-connect/**'
       - 'components/saude/HealthConnectPanel.tsx'
       - 'scripts/test-vault-macro03-hc-operational.cjs'
