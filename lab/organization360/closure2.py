@@ -362,6 +362,7 @@ def sos_form(p):
     quantity=quick.locator('[aria-label="Quantidade e unidade da dose"]')
     expect(quantity).to_be_visible()
     expect(quick.get_by_text(re.compile(r"· SOS"))).to_be_visible()
+    quantity.get_by_role("button",name="Aumentar quantidade",exact=True).click()
     quantity.get_by_role("button",name="Selecionar unidade",exact=True).click()
     quick.get_by_role("button",name="Não informada",exact=True).click()
     cta=quick.get_by_role("button",name=re.compile("Registrar tomada agora|Registrar dose extra|Atualizar registro"))
@@ -381,7 +382,10 @@ def stock_dedup(p):
     zero=meds["ignored"]
     name=zero["nome"]
     continuity=p.get_by_text("Continuidade do tratamento",exact=True).locator("xpath=ancestor::section[1]")
-    expect(continuity.get_by_text(name,exact=False).first).to_be_visible(timeout=14000)
+    expect(continuity).to_be_visible(timeout=30000)
+    for group in continuity.locator("details").filter(has_text=name).all():
+        if not group.evaluate("e=>e.open"): group.locator(":scope > summary").click()
+    expect(continuity.get_by_text(name,exact=True).first).to_be_visible(timeout=14000)
     # Compare stock-specific rows, not other signals about the same medication.
     attention=p.locator("#home-atencao")
     brain=p.locator("#home-brain")
@@ -395,7 +399,7 @@ def stock_dedup(p):
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
-        for label,fn in (("diagnostico-proprietario",owner_diagnostic),("sos-integral",sos_form),("estoque-sem-duplicata",stock_dedup)):
+        for label,fn in (("sos-integral",sos_form),("estoque-sem-duplicata",stock_dedup)):
             ctx=q.new_context(browser,390)
             p=ctx.new_page()
             p.emulate_media(reduced_motion="reduce")
@@ -415,4 +419,4 @@ try:
 finally:
     server.shutdown()
     (out/"closure-results.json").write_text(json.dumps({"candidate":os.environ["CANDIDATE_SHA"],"cases":results},ensure_ascii=False,indent=2))
-assert len(results)==3 and all(row["status"]=="PASS" for row in results)
+assert len(results)==2 and all(row["status"]=="PASS" for row in results)

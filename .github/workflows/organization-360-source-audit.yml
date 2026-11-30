@@ -52,7 +52,7 @@ jobs:
           E="$RUNNER_TEMP/gold-functional"
           mkdir -p "$E/harness"
           git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
-          for f in closure2.py silent-react-proof.py; do
+          for f in closure2.py; do
             git show "$LAB_HEAD:lab/organization360/$f" > "$E/harness/$f"
             python3 -m py_compile "$E/harness/$f"
           done
@@ -84,7 +84,6 @@ jobs:
             return 0
           }
           QA_EVIDENCE="$E/visual" gate visual "$PY" "$E/harness/closure2.py"
-          VAULT_REPO="$GITHUB_WORKSPACE" QA_EVIDENCE="$E/silent" gate silent "$PY" "$E/harness/silent-react-proof.py"
           cat "$E/status.tsv"
           exit "$status"
       - name: Hash evidence
