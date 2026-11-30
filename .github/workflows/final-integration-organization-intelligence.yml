@@ -1,0 +1,121 @@
+name: Final Integration Organization Intelligence R19
+on:
+  push:
+    branches: [vault-lab/final-integration-organization-intelligence-r19]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: git rev-parse HEAD HEAD^{tree}
+      - run: npm ci --no-audit --no-fund
+        id: dependencies
+      - run: git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
+      - run: node scripts/test-v120.cjs
+      - run: node scripts/test-intelligence-360-foundation.cjs
+      - run: node scripts/test-vault-experience-residual-organization.cjs
+      - run: node scripts/test-settings-ledger-compatibility.cjs
+      - run: node scripts/test-p15-r8-r4-brain-ledger-real-contract.cjs && node scripts/test-v61-final-contract.mjs && node scripts/test-v224-clinical-journal-consultation-avatar.cjs
+      - run: node scripts/test-vault-m98-reports-360.cjs
+      - run: npx tsc --noEmit --incremental false
+        id: typecheck
+      - name: Isolated PostgreSQL preference regression
+        run: |
+          set -euo pipefail
+          read -r version cluster _ <<< "$(pg_lsclusters --no-header | head -n1)"
+          test -n "$version" && test -n "$cluster"
+          sudo pg_ctlcluster "$version" "$cluster" start || pg_isready
+          sudo -u postgres createdb intelligence_r19_lab
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d intelligence_r19_lab -f scripts/test-intelligence-settings-preference-r19.sql
+          sudo -u postgres dropdb intelligence_r19_lab
+      - name: Web-build
+        run: |
+          set -o pipefail
+          if ! npm run build 2>&1 | tee "$RUNNER_TEMP/Web-build.log"; then
+            if grep -q 'next/dist/compiled/@next/font/dist/google/loader.js' "$RUNNER_TEMP/Web-build.log" && grep -q "Cannot read properties of null" "$RUNNER_TEMP/Web-build.log"; then
+              echo "::warning::Known external font loader failure; one bounded retry"
+              npm run build
+            else
+              exit 1
+            fi
+          fi
+        if: ${{ success() }}
+        id: web_build
+      - run: node scripts/verify-static-release-stability.cjs web
+        if: ${{ !cancelled() && steps.web_build.outcome == 'success' }}
+        id: web_export
+      - name: Chromium synthetic end-to-end
+        if: ${{ !cancelled() && steps.web_export.outcome == 'success' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/intelligence-python"
+          "$RUNNER_TEMP/intelligence-python/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/intelligence-python/bin/python" -m playwright install --with-deps chromium
+          PYTHONPATH=scripts/h01-recovery QA_EVIDENCE="$RUNNER_TEMP/intelligence-evidence" "$RUNNER_TEMP/intelligence-python/bin/python" lab/intelligence360/brain-browser.py
+      - run: npm run test:release
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        env:
+          VAULT_V63_COLLECT_ALL: "1"
+      - run: node scripts/test-v70-super-integrity-ux-contract.mjs && node scripts/test-v70-final-completeness-contract.mjs && node scripts/test-vault-m64-premium-performance.cjs && node scripts/test-brain-v5-completion-contract.mjs
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+      - name: Android-build
+        if: ${{ !cancelled() && steps.typecheck.outcome == 'success' }}
+        id: android_build
+        env:
+          VAULT_WEB_STATIC_BUILD: "0"
+        run: |
+          set -o pipefail
+          if ! npm run build:export 2>&1 | tee "$RUNNER_TEMP/Android-build.log"; then
+            if grep -q 'next/dist/compiled/@next/font/dist/google/loader.js' "$RUNNER_TEMP/Android-build.log" && grep -q "Cannot read properties of null" "$RUNNER_TEMP/Android-build.log"; then
+              echo "::warning::Known external font loader failure; one bounded retry"
+              npm run build:export
+            else
+              exit 1
+            fi
+          fi
+      - run: node scripts/verify-static-release-stability.cjs android
+        if: ${{ !cancelled() && steps.android_build.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '1'
+          VAULT_WEB_STATIC_BUILD: '0'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+      - name: Preserve browser proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Integrated-R19-Browser
+          path: ${{ runner.temp }}/intelligence-evidence
+          retention-days: 30
+          if-no-files-found: error
+  migration-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: PostgreSQL old/new writer, replay, isolation and rollback
+        run: |
+          set -euo pipefail
+          read -r version cluster _ <<< "$(pg_lsclusters --no-header | head -n1)"
+          test -n "$version" && test -n "$cluster"
+          sudo pg_ctlcluster "$version" "$cluster" start || pg_isready
+          sudo -u postgres createdb vault_final_integration_lab
+          trap 'sudo -u postgres dropdb --if-exists vault_final_integration_lab' EXIT
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d vault_final_integration_lab -f lab/intelligence360/settings-ledger-compatibility.sql
