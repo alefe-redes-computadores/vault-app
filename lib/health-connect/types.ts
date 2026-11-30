@@ -43,6 +43,7 @@ export interface ConnectSyncRun {
   deleted?: number;
   invalid?: number;
   ambiguous?: number;
+  kept?: number;
   error?: string;
 }
 export interface ConnectImport {
@@ -50,8 +51,9 @@ export interface ConnectImport {
   user_id: string;
   person_id: string;
   record_id?: string;
+  source_revision?: string;
   /** Local-only review evidence; never inferred identity or part of aggregates. */
-  review?: {state:'pending'|'kept_existing'|'confirmed_distinct';record:ConnectRecord;candidate_ids:string[];reviewed_at?:string};
+  review?: {state:'pending'|'kept_existing'|'confirmed_distinct';record:ConnectRecord;candidate_ids:string[];read_at:string;reviewed_at?:string};
 }
 export interface ConnectStatus {
   availability: "available" | "update_required" | "unavailable" | "web" | "apk_update";

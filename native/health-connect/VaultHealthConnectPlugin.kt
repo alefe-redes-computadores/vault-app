@@ -209,16 +209,16 @@ class VaultHealthConnectPlugin : Plugin() {
         val records = JSArray()
         if("sono" in allowed) readAll(hc,SleepSessionRecord::class,start,end).filter { !it.endTime.isAfter(end) }.forEach {
             val min = Duration.between(it.startTime,it.endTime).toMillis().toDouble().div(60000).roundToInt()
-            records.put(row(it.metadata.id,"sono",it.endTime,min).put("start",it.startTime.toString()).put("end",it.endTime.toString()))
+            records.put(row(it.metadata.id,"sono",it.endTime,min).put("start",it.startTime.toString()).put("end",it.endTime.toString()).put("lastModified",it.metadata.lastModifiedTime.toString()))
         }
-        if("peso" in allowed) readAll(hc,WeightRecord::class,start,end).forEach { records.put(row(it.metadata.id,"peso",it.time,it.weight.inKilograms)) }
+        if("peso" in allowed) readAll(hc,WeightRecord::class,start,end).forEach { records.put(row(it.metadata.id,"peso",it.time,it.weight.inKilograms).put("lastModified",it.metadata.lastModifiedTime.toString())) }
         if("pressao_arterial" in allowed) readAll(hc,BloodPressureRecord::class,start,end).forEach {
-            records.put(row(it.metadata.id,"pressao_arterial",it.time,it.systolic.inMillimetersOfMercury.roundToInt()).put("second",it.diastolic.inMillimetersOfMercury.roundToInt()))
+            records.put(row(it.metadata.id,"pressao_arterial",it.time,it.systolic.inMillimetersOfMercury.roundToInt()).put("second",it.diastolic.inMillimetersOfMercury.roundToInt()).put("lastModified",it.metadata.lastModifiedTime.toString()))
         }
-        if("oxigenacao" in allowed) readAll(hc,OxygenSaturationRecord::class,start,end).forEach { records.put(row(it.metadata.id,"oxigenacao",it.time,it.percentage.value.roundToInt())) }
+        if("oxigenacao" in allowed) readAll(hc,OxygenSaturationRecord::class,start,end).forEach { records.put(row(it.metadata.id,"oxigenacao",it.time,it.percentage.value.roundToInt()).put("lastModified",it.metadata.lastModifiedTime.toString())) }
         if("caminhada" in allowed) readAll(hc,ExerciseSessionRecord::class,start,end).filter { it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_WALKING && !it.endTime.isAfter(end) }.forEach {
             val min = Duration.between(it.startTime,it.endTime).toMillis().toDouble().div(60000).roundToInt()
-            records.put(row(it.metadata.id,"caminhada",it.endTime,min).put("start",it.startTime.toString()).put("end",it.endTime.toString()))
+            records.put(row(it.metadata.id,"caminhada",it.endTime,min).put("start",it.startTime.toString()).put("end",it.endTime.toString()).put("lastModified",it.metadata.lastModifiedTime.toString()))
         }
         // M101 P2 — passos são cumulativos. Agregação por dia na origem Samsung,
         // sem somar linhas repetidas nem converter ausência de leitura em zero.
@@ -251,7 +251,7 @@ class VaultHealthConnectPlugin : Plugin() {
             readAll(hc,HeartRateVariabilityRmssdRecord::class,start,end)
                 .filter { !it.time.isAfter(end) && it.heartRateVariabilityMillis.isFinite()
                     && it.heartRateVariabilityMillis in 1.0..200.0 }
-                .forEach { records.put(row(it.metadata.id,"hrv_rmssd",it.time,it.heartRateVariabilityMillis)) }
+                .forEach { records.put(row(it.metadata.id,"hrv_rmssd",it.time,it.heartRateVariabilityMillis).put("lastModified",it.metadata.lastModifiedTime.toString())) }
         }
         // Daily aggregation avoids importing thousands of heart-rate samples and counting wearable sources twice.
         if("frequencia_cardiaca" in allowed) {

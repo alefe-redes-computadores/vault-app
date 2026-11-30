@@ -50,16 +50,18 @@ export async function disconnectHealthConnect() {
   await db.health_connect_connections.delete(uid);
 }
 /** The ledger prevents deleted imports from returning on a later scan. No health data is written to Android. */
-export async function importConnectRecords(connection: ConnectConnection, raw: ConnectRecord[], explicit?:{key:string;record:ConnectRecord;decision:"keep"|"distinct";candidateId?:string}) {
+export async function importConnectRecords(connection: ConnectConnection, raw: ConnectRecord[], explicit?:{key:string;record:ConnectRecord;decision:"keep"|"distinct";candidateId?:string;readAt:string}) {
   if (await owner() !== connection.user_id) throw new Error("A conta mudou durante a leitura.");
   await verifyConnectDevice(healthConnectBridge,connection.user_id,connection.person_id);
   if (raw.length > 6000) throw new Error("Muitos dados recebidos. Reduza o período de importação.");
+  if(explicit&&(raw.length!==1||!Number.isFinite(Date.parse(explicit.readAt))))throw Error("Revisão inválida.");
   const seen = new Set<string>();
   let invalid = 0;
   const normalized = raw.flatMap(r => {
     try {
       if (!connection.types.includes(r.type)) throw new Error("Tipo não autorizado.");
-      const record = normalizeConnectRecord(r);
+      if(r.lastModified!==undefined&&(!Number.isFinite(Date.parse(r.lastModified))||!r.lastModified.includes("T")))throw Error("Versão externa inválida.");
+      const record = normalizeConnectRecord(r,explicit?Date.parse(explicit.readAt):Date.now());
       if (seen.has(record.source_record_id)) return [];
       seen.add(record.source_record_id); return [{...record,raw:structuredClone(r)}];
     } catch { invalid++; return []; }
@@ -71,8 +73,9 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
     hex[12]="8";hex[16]=((parseInt(hex[16],16)&3)|8).toString(16);
     const h=hex.join("");return [n.source_record_id,`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`] as const;
   })));
+  if(explicit&&normalized.length!==1)throw Error("Não foi possível validar a evidência original.");
   if (await owner() !== connection.user_id) throw new Error("A conta mudou durante a preparação dos dados.");
-  let added = 0, updated = 0, duplicate = 0, deleted = 0, ambiguous = 0;
+  let added = 0, updated = 0, duplicate = 0, deleted = 0, ambiguous = 0, kept = 0;
   const stamp = new Date().toISOString();
   await db.transaction("rw", [db.persons,db.health_devices,db.registros_saude,db.syncQueue,db.health_connect_connections,db.health_connect_imports],async () => {
     const fresh = await db.health_connect_connections.get(connection.id);
@@ -83,24 +86,25 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       const key = JSON.stringify([connection.user_id,connection.person_id,n.source_record_id]);
       const ledger = await db.health_connect_imports.get(key);
       const existing = rows.find(r => r.source === "health_connect" && r.source_record_id === n.source_record_id);
-      if(ledger?.review?.state==='kept_existing'){duplicate++;continue;}
+      if(ledger?.review?.state==='kept_existing'&&JSON.stringify(ledger.review.record)===JSON.stringify(providerRecord)){kept++;continue;}
       if(ledger?.record_id&&!existing){deleted++;continue;}
+      if(existing&&ledger?.source_revision&&providerRecord.lastModified&&Date.parse(providerRecord.lastModified)<Date.parse(ledger.source_revision)){invalid++;continue;}
       const matches=existing?[]:connectOverlapIds(connection,n,providerRecord,rows);
-      const pending=ledger?.review?.state==='pending';
+      const pending=ledger?.review?.state==='pending'||ledger?.review?.state==='kept_existing';
       let resolvedReview:import("@/lib/health-connect/types").ConnectImport["review"];
       if(explicit){
-        if(explicit.key!==key||!pending||JSON.stringify(explicit.record)!==JSON.stringify(ledger!.review!.record)||JSON.stringify(providerRecord)!==JSON.stringify(explicit.record)||existing)throw Error("A revisão mudou. Reabra os registros pendentes.");
+        if(explicit.key!==key||!pending||JSON.stringify(explicit.record)!==JSON.stringify(ledger!.review!.record)||JSON.stringify(providerRecord)!==JSON.stringify(explicit.record)||existing||ledger!.review!.state!=="pending"||ledger!.review!.read_at!==explicit.readAt)throw Error("A revisão mudou. Reabra os registros pendentes.");
         if(explicit.decision==="keep"){
           if(!explicit.candidateId||!matches.includes(explicit.candidateId))throw Error("O registro escolhido mudou. Revise novamente.");
           await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{...ledger!.review!,state:"kept_existing",candidate_ids:[explicit.candidateId],reviewed_at:stamp}});
-          ambiguous++;continue;
+          kept++;continue;
         }
         if(!canSeparateConnectOverlap(providerRecord))throw Error("Totais ou médias diárias não podem ser somados a outra medida do mesmo dia.");
-        resolvedReview={state:"confirmed_distinct",record:providerRecord,candidate_ids:matches,reviewed_at:stamp};
+        resolvedReview={state:"confirmed_distinct",record:providerRecord,candidate_ids:matches,read_at:explicit.readAt,reviewed_at:stamp};
       }else if(!existing&&(matches.length||pending)){
         // Retain evidence in the existing scoped local ledger. No record creation, suppression
         // as duplicate, or identity link on similarity alone. Re-reading cannot erase review.
-        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches}});
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches,read_at:stamp}});
         ambiguous++;continue;
       }
       let deviceId = connection.device_ids[n.tipo];
@@ -116,12 +120,12 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
         if (existing) { updated++; rows[rows.indexOf(existing)] = row; } else { added++; rows.push(row); }
       } else duplicate++;
-      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
+      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
     }
     if(!explicit)await db.health_connect_connections.update(connection.id,{last_synced:stamp,last_error:invalid ? `${invalid} registro(s) fora do contrato foram ignorados.` : null});
   });
   if (added || updated) solicitarProcessamentoSync();
-  return { added,updated,duplicate,deleted,invalid,ambiguous };
+  return { added,updated,duplicate,deleted,invalid,ambiguous,kept };
 }
 
 /** Explicit foreground resolution, using the existing canonical writer and the exact local pending preimage. */
@@ -130,5 +134,5 @@ export async function resolveConnectOverlap(personId:string,revision:string,key:
  if(!connection||connection.person_id!==personId||connection.revision!==revision||!entry||entry.user_id!==uid||entry.person_id!==personId||entry.review?.state!=="pending")throw Error("Vínculo ou revisão mudou.");
  const status=await healthConnectBridge.status();
  if(status.availability!=="available"||!status.granted.includes(entry.review.record.type))throw Error("Autorize novamente a leitura deste tipo.");
- return importConnectRecords(connection,[entry.review.record],{key,record:entry.review.record,decision,candidateId});
+ return importConnectRecords(connection,[entry.review.record],{key,record:entry.review.record,decision,candidateId,readAt:entry.review.read_at});
 }

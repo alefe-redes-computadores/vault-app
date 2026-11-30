@@ -22,11 +22,17 @@ export function mealClinicalNutrition(scope:Scope,meal:MealRow){
 export function nutritionPlanComparison(scope:Scope,day:string,meals:readonly MealRow[],checkins:readonly NutritionCheckin[],plans:readonly NutritionPlan[],versions:readonly NutritionPlanVersion[]){
  const s=requireScope(scope);civil(day);const daily=nutritionDayF2(s,day,meals,checkins);
  const candidates=activePlanVersions(s,day,plans,versions);const active=candidates.filter(x=>x.active);const conflict=candidates.some(x=>x.conflict)||active.length>1;
- const version=conflict||active.length!==1?null:active[0].version;
+ const linked=[...new Set(daily.meals.map(m=>m.plan_version_id))];
+ const historical=linked.length===1&&linked[0]!==null;
+ const exact=historical?versions.filter(v=>own(v,s)&&!v.deleted_at&&v.id===linked[0]&&v.effective_on<=day):[];
+ const linkedConflict=linked.length>1||historical&&exact.length!==1;
+ // Facts retain their exact version; never silently substitute a later version.
+ const version=historical?(linkedConflict?null:exact[0]):linked.length?null:conflict||active.length!==1?null:active[0].version;
+ const comparisonBasis=historical?'recorded_version' as const:linked.length?'unlinked_records' as const:'date_context' as const;
  const targets=CORE.flatMap(key=>{const target=version?.targets[key];if(typeof target!=='number'||!Number.isFinite(target)||target<=0)return [];const c=daily.coverage[key];return [{key,label:NUTRIENT_LABELS[key],unit:unit(key),target,known:c.amount,estimated:c.estimatedSubtotal,knownItems:c.known,applicableItems:c.total-c.notApplicable,percent:targetProgress(c,target),coverage:c.complete?'recorded_complete' as const:'incomplete' as const}];});
  const extra=version?.targets_f2!=null?validateExtraTargets(version.targets_f2):{};
  const extraTargets=EXTRA_TARGET_KEYS.flatMap(key=>{const target=extra[key];if(!target)return [];const c=daily.coverage[key];return [{key,label:NUTRIENT_LABELS[key],unit:unit(key),target:target.amount,kind:target.kind,...extraTargetComparison(target,c),knownItems:c.known,applicableItems:c.total-c.notApplicable}];});
- return {extraTargets,plan:version?{id:version.id,name:version.plan_name,version:version.version}:null,state:conflict?'conflict' as const:version?'active' as const:'none' as const,targets,declared:daily.declared,declarationConflict:daily.declarationConflict,recordedItems:daily.recordedItems,scope:'recorded_items_only' as const};
+ return {extraTargets,plan:version?{id:version.id,name:version.plan_name,version:version.version}:null,state:(linkedConflict||(!linked.length&&conflict))?'conflict' as const:version?'active' as const:'none' as const,comparisonBasis,targets,declared:daily.declared,declarationConflict:daily.declarationConflict,recordedItems:daily.recordedItems,scope:'recorded_items_only' as const};
 }
 type RecordDay={user_id?:string;person_id?:string;data:string;tipo:string;deleted_at?:string|null};
 /** Pair only observed civil days; values are never correlated or used to infer deficiencies. */
