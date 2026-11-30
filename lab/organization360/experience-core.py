@@ -265,7 +265,9 @@ def check_e10(p,width):
     q.path_is(p,"/")
     explanation=p.get_by_role("dialog",name="Explicação do insight do Vault")
     expect(explanation).to_be_visible(timeout=30000)
-    expect(explanation).to_contain_text("Análise atualizada")
+    # R19 distinguishes material-change time from actual current re-evaluation.
+    expect(explanation).to_contain_text(re.compile(r"Última mudança material registrada:\s*\d{2}/\d{2}/\d{4}"))
+    expect(explanation).not_to_contain_text("Análise atualizada")
     expect(explanation).to_contain_text("não prova que ocorreu uma reação")
     expect(explanation).to_contain_text("Clonazepam QA-BETA")
     p.screenshot(path=str(out/f"{width}-e10-modal.png"),animations="disabled")
