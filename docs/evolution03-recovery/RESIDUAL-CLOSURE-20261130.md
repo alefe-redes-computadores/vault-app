@@ -1,0 +1,57 @@
+# Macro03 Vital Experience — fechamento residual / HOLD
+Data: 30/11/2026. Autoridade: mandato Guardian⁸. Este documento é relatório de engenharia, não autorização de publicação. Não transferir certificações entre árvores.
+
+## Identidade e proteção
+- PR #48 draft, não merged, base 568f9d9663dff2a2067dd795207f077ea8380360; head fc8aaa54f62f3011c40099194ca01cbf2495bddd; tree 65e7ca16f11142811d313eddabc785b8283fe98b. Consultado novamente após o delta.
+- Gate da candidata: 46480538658 (4/4; V63 593, Guardian 5, Vital 82, Cloud 52, IndexedDB 6, M64 702, V70, TSC, Chromium, Macro02 real, Android lab); 46480876603 (F2 84, CTA 4, continuidade 4). Não repetidos na mesma árvore.
+- Protótipo separado: vault/lab/macro03-exact-pairs-20261130, head abd2e2b0027bd0d79ff2f334135b3122d88b6454, tree 2f4cab8dedd33b512e7a8b0a2eaed795c5b4bc34. Sem PR de integração, sem autorização F2; certifiedVitalF2Release() retorna null. A interface de arquivamento por par não foi habilitada. F1 operacional não deve ser substituído por protótipo.
+- Incidente de engenharia: criação da branch disparou preview Vercel automaticamente. Deployment dpl_3U991S8VG3LrrJ3mbLEkPBe8d4Js cancelado antes de conclusão; lista consultada mostrou CANCELED, target null. Adicionado bloqueio explícito apenas para a branch experimental. Nenhuma publicação produtiva, merge, ativação ou DDL/DML produtivo.
+
+## Evidência e alterações
+- 6408a2c636917d2d465d2aac490fe5bc99137d96 / tree 4f94385ea97298cb94a154c35b2ee89236bc6630: pares nutricionais exatos, escopo, hash de conteúdo, revisão local auditada, rejeição por alteração de pré-imagem, rollback de fila, projeção conserva subtotal independente. Guardian 5/5 e host direcionado PASS 46484917529, artefato 15409118190 (SHA256 ed46d1a73810058f866988bccc28235870abfe797719595bb949c04e9cd1ab18). Não é prova de V63 cumulativo nesta árvore.
+- SQL descartável PostgreSQL 17.6, sem rede, verificação do input histórico e reuso de escritor F2: 46485442300 PASS, 13 verificações originais da evidência externa e 7 novas de par (digest JS/SQL, hash forjado, ID inexistente, revisão mesma versão externa, retry, recibo/audit). Artefato 15408499994 SHA256 619a0186981b5973fff71e1d3b8eb3e2af49d2710dbbd7bbbab81c4efa3b3b8c. Não significa integração no banco real ou concorrência entre dois aparelhos físicos.
+- HC local: candidate_proofs com digest do fato, invalidação de edição e relógio regressivo; nova confirmação não autoriza por timestamp nem booleano antigo. Ledger permanece local. Fonte agregada não versionada com mudança fica em source_conflict; não sobrescrever nem inferir equivalência.
+- Proposta Intelligence: lib/vital/nutrition-f2/intelligence-evidence.ts, baseada em nutritionObservations, refs vital_meal e revisão/digest, cobertura nula quando desconhecida, observação sem causalidade. Não cria alerta, persistência, rede, diagnóstico ou segundo Brain. Foundation a72c11eaeb3ce7adfc4cd677158071ec9d3c8a67 não reconhece produtor/entidade propostos; adoção explícita pelo executor/Guardian necessária.
+- Arquivamento por par: extensão experimental do planner existente para tombstone F1 já confirmado e prova dos dois fatos. O RPC existente deve conferir ambos dentro da transação. Sem capability exata a fila permanece, sem DML genérico; sem controle de arquivo exposto. Não confundir método local ou teste sintético com protocolo produtivo.
+- Falhas preservadas: 46483935584 (assertiva errada sobre subtotal independente), corrigida em 6408a2c6; 46485749971 (novo módulo fora do grafo do compilador do teste), corrigido em ff5cc09d; 46486293468 (TSC acesso inexistente db.vital_audit e 4 falhas de V63 em loaders históricos), corrigidos em d204306b com porta canônica e dependência SHA real, sem remover testes. Artefato falho 15409698651 SHA256 4d4c596e63ba693ce2bcd400657762bbe8c4a0ad2c2e5e0448bf27f5ed0c5223. Houve falhas de sintaxe no workflow SQL de arquivo (substituição de texto duplicou cauda); fontes segregadas em docs/evolution03-recovery/lab/exact-pairs, workflow corrigido. Nenhum resultado verde inferido dessas tentativas.
+- Recoleta atual: host 46487850630 e SQL 46488187098, ambos pinados em abd2e2b0. Resultados serão registrados somente após consulta terminal.
+
+## Matriz N01–N13
+Fonte reaberta: R24/docs/R12-MATRIZ-ACEITE.md, SHA256 ba57153771a620445e7126af3c508765de829e5bd2bc2d7c8fd2f613eb18a83d, mais relatório R26 e provas PR48. Estado de cada linha distingue cobertura histórica, laboratório e liberação.
+| N | Objeto | Cobertura existente | Pendência objetiva |
+|---|---|---|---|
+| N01 | GTIN | jornada de revisão F2; teste sintético 84 | scanner físico e catálogo autorizado |
+| N02 | OCR/rótulo | revisão local; escritor laboratório recuperado | câmera, permissões, fidelidade real, consentimento final |
+| N03 | TACO/USDA | 1095 entradas documentais; zero aprovações produtivas | curadoria por fonte/linha; sem mistura de nomes/zero inventado |
+| N04 | porções/refeições | F1 preservado; F2 local/remoto laboratório; par exato 7/7 | recertificar união, arquivo por par e concorrência real |
+| N05 | receitas | versões imutáveis, consumo e escritores de laboratório | união release/backup/retificação; capacidade ainda null |
+| N06 | nutrientes | 28 nutrientes, ausência/estimativa separadas | preservar qualificação no catálogo e Foundation |
+| N07 | planos | comparação e histórico; contrato remoto laboratorial | autorização de escritor/restore e união final |
+| N08 | Health Connect | 36 sintéticos históricos; escopo/ledger local e novo digest | revisão durável entre dispositivos, resolução manual/importada, fonte/conta externa física |
+| N09 | Brain | consumidores existentes e proposta tipada somente leitura | adoção expressa de refs/producer, prova joint, sem segundo Brain |
+| N10 | Fênix/Avatar/Home/Hoje/CareFlow/Dossiê | projeções e provas cumulativas da PR48 | ZERO HIDDEN FEATURES integral após Organization/Intelligence, não inferido de inventário estático |
+| N11 | backup/sync | fila/recibos/restore, PG/PostgREST histórico; par SQL laboratório | RLS/concor­rência dois dispositivos, lost ACK, arquivo e recibo HC durável sem dados brutos |
+| N12 | UX Premium | PR48 Chromium, 4 CTA + 4 continuidade, Android compilado | acessibilidade, teclado/inset/back/retorno físico; H01 congelado |
+| N13 | release | PR48 certificada na árvore própria, R26 preservada | R27, união cumulativa, autoridade catálogo/DDL, physical QA, GO separado |
+A lacuna histórica mencionada de 36 paths/23 contratos não foi recuperada integralmente; não fabricar enumeração. A matriz acima não a substitui. Divergência geométrica H01 preexistente registrada anteriormente continua congelada.
+
+## Autoridade HC durável — dependência ainda aberta
+Proposta para Guardian: estender a autoridade canônica existente com recibo operacional mínimo e imutável, escopo conta/pessoa, identidade de origem, digest da pré-imagem, escolha explícita, revisão do fato e CAS. Servidor valida ambas as pré-imagens; RLS/ACL; lost ACK e retry exato; retenção/exportação/remoção definidos; não sincronizar ledger bruto, tokens, payload de fornecedor ou criar novo fato clínico. Não adotar automaticamente 'keep' de uma instalação na outra. Sem prova ou capacidade, manter conflito e subtotal incerto. Requer revisão de privacidade/retention e implementação+testes em ambiente descartável; sem alegação de conclusão. Resolução de medições manuais após importação e substituição explícita de agregado não versionado continuam abertas.
+
+## Homologação física preparada (execução por engineering QA, depois de autorização de instalação)
+Usar APK isolado, duas contas sintéticas A/B, duas pessoas A1/A2, dois aparelhos/perfis Android X/Y, dados de teste exportáveis e limpeza de sandbox. Não usar prontuário real. Registrar build/SHA, SO, versão HC, evidência antes/depois, logs sanitizados, IDs/hash/recibos e resultado esperado; não capturar token, segredo ou dado clínico pessoal.
+1. Health Connect: indisponível/negado/parcial/permitido, revogação durante leitura, origem externa real, mesma janela repetida, sessão revogada e reinício. Sem vinculação automática, gravação de terceiro ou duplicata.
+2. Dispositivos compartilhados: alternar A1/A2, conta A/B, perfil Android, origem Samsung/conta externa; logout/relogin, mudança de permissão, backup/restore. Bloquear contexto antigo, testar revalidação. Sem recuperar vínculo nativo por backup.
+3. Multidispositivo: criar manual antes/depois de importação; registros distintos vs equivalentes; X offline/Y online; trocar relógios +24h/-24h, fuso e virada do dia; editar keeper após revisão; perda ACK e retry. Nenhuma dupla soma/overwrite; conflitos permanecem visíveis. Provar atomicidade, RLS, recibo e recuperação após nova instalação.
+4. OCR/GTIN: código válido/inválido, iluminação, rotação, ausência de internet, rótulos por 100 g/porção, vírgula decimal, campos ausentes e revisão/cancelamento. Nada autoaprovado; não converter ausência em zero.
+5. Teclado/safe-area/CTA: Android gesture/3-button, tamanhos 320/360/390/430, fontes 100/125%, IME aberto/fechado, CTA acessível, foco/scroll/back, retorno ao contexto, troca de rota sem perda, FAB sem sobreposição. H01 sem alteração.
+6. Restaurar backup de teste e conferir IDs, revisões, hashes, outbox, conflitos e conta. Anexar relatório e gravações sanitizadas; bloquear aprovação se falha. Nenhum desses testes físicos foi declarado executado.
+
+## Reconciliação futura, sem escrita nas branches alheias
+Comparação via GitHub contra base 568f9d9663dff2a2067dd795207f077ea8380360: protótipo 121 arquivos; Organization 7841e9d56c9aea9d1d53a322a6a6c361aa7e1a44 (38 arquivos), interseção vercel.json. Intelligence a72c11eaeb3ce7adfc4cd677158071ec9d3c8a67 (61 arquivos), interseções: lib/health-intelligence/care-rhythm.ts; scripts/test-v224-clinical-journal-consultation-avatar.cjs; scripts/test-v225-care-rhythm-avatar.cjs; scripts/test-vault-ci360-m3-p3.cjs; scripts/test-vault-m98-reports-360.cjs; vercel.json. Não é prova de merge sem conflito. Recalcular após publicação autorizada; preservar semântica dos testes de ambas as frentes e guard de deploy, não substituir arquivo integral. Ordem Organization → Intelligence → Macro03 → PharmaLens. Reancorar SHA/tree, V63 cumulativo, V70/M64, TypeScript, PG/Chromium/Android afetados, rollback seletivo, Guardian independente.
+
+## R26/R27
+R26 envelope f5a07eeefb655f59f84ca33bc2437c990bdb7a02 preservado; 10/10 arquivos originais baixados, CRC e manifesto conferidos; pacote local VAULT-MACRO03-R26-ARCHIVE-20261130.zip SHA256 014a9655e83d97878f6c07036f7efcab82964a8badd2e95c603eb0ceadef1464; Action 46471171917 artefato 15403585892 com retenção até 28/02/2027. Não confundir retenção com preservação permanente: manter cópia sob controle do proprietário. R27 snapshot snap_E7T0cS0GdH2F4eHRmC8zD1KmBaNy expira 05/12; HTTP 402, reset indicado 01/12 00:00 UTC. Nenhuma tentativa equivalente antes de quota efetiva; nenhum delta exclusivo declarado recuperado.
+
+## Disposição
+HOLD merge/publicação/ativação/DDL/DML/catálogo. Candidata certificada permanece referência, não promover protótipo. ZERO FALSE GREEN. Fechamento integral não declarado enquanto autoridade HC durável, adoção Foundation, arquivo transacional, homologações e R27 não concluídos.
