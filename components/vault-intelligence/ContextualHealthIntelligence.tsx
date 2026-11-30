@@ -43,6 +43,7 @@ const ENTITY_LABEL: Record<HealthInsightEntityType, string> = {
   retirada: "Retirada",
   renovacao: "Renovação",
   registro: "Registro de saúde",
+  documento: "Documento",
 };
 
 function insightTone(insight: HealthInsight) {

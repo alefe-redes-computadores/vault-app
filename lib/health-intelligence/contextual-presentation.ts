@@ -1,5 +1,6 @@
 import type { HealthInsight } from "@/lib/health-insights";
 import { compareHealthPriority, healthSeverityRank } from "./priority";
+import { contextualObservationIdentity } from "./contextual";
 
 /** M45: only presentation state. Clinical rules, records and insight authority are unchanged. */
 export type ContextualMemory = {
@@ -30,12 +31,7 @@ export function contextualMemoryKey(ownerKey?: string | null, entityType?: strin
 
 /** A new event/evidence state creates a new fingerprint and becomes visible again. */
 export function contextualFingerprint(insight: HealthInsight): string {
-  return token(JSON.stringify([
-    insight.id, insight.kind, insight.categoria, insight.urgencia,
-    insight.gravidadeSeguranca, insight.confianca, insight.amostra,
-    insight.entidadeTipo, insight.entidadeId,
-    insight.titulo, insight.mensagem, insight.evidencias || [],
-  ]));
+  return token(contextualObservationIdentity(insight));
 }
 
 /** Important safety warnings are never suppressed by the decorative dismissal memory. */
