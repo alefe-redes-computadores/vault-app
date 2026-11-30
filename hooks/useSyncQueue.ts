@@ -4704,24 +4704,27 @@ export function useSyncQueue() {
           const updatedAt =
             settings.updated_at || new Date().toISOString();
 
-          const { data: remoteSetting, error: lookupError } =
+          const { data: remoteRows, error: lookupError } =
             await client
               .from("settings")
               .select("*")
-              .eq("user_id", settings.user_id)
-              .maybeSingle();
+              .eq("user_id", settings.user_id);
 
           if (lookupError) {
             throw new Error(`Settings lookup error: ${lookupError.message}`);
           }
 
+          const remoteCandidates=(remoteRows??[]) as AppSettings[];
+          if(remoteCandidates.some(row=>row.user_id!==settings.user_id||!row.id))throw Error("Settings lookup scope mismatch.");
+          // Normal case is one remote UUID. Legacy duplicates are preserved, not
+          // deleted or treated as a separate authority. All clients choose the same write target.
+          const remoteSetting=[...remoteCandidates].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)[0];
           const remoteId = remoteSetting?.id || settings.id;
 
           /* VAULT_BRAIN_V5_SETTINGS_SYNC_R2: campo ausente preserva remoto. */
           const rows = await db.settings.where("user_id").equals(settings.user_id).toArray();
-          const remote=remoteSetting as AppSettings|null;
-          if(remote&&remote.user_id!==settings.user_id)throw Error("Settings lookup scope mismatch.");
-          const candidates=remote?[...rows,remote]:rows;
+          const remote=remoteSetting;
+          const candidates=[...rows,...remoteCandidates];
           const settingsPayload: Record<string, unknown> = { updated_at: updatedAt };
 
           if (Object.prototype.hasOwnProperty.call(settings, "default_person_id")) {
@@ -4757,23 +4760,7 @@ export function useSyncQueue() {
             if(JSON.stringify(local)!==JSON.stringify(merged))await db.settings.put(merged);
           });
 
-          /*
-           * Uma configuração é única por usuário. Se a nuvem já possuía
-           * outro UUID, adotamos esse UUID localmente para impedir duas
-           * configurações concorrentes nos próximos pulls.
-           */
-          if (remoteId && settings.id && remoteId !== settings.id) {
-            await db.transaction("rw", db.settings, async () => {
-              const localSetting=await db.settings.get(settings.id);
-              const canonical=await db.settings.get(remoteId);
-              // Never replace an existing canonical row or newer pending local intent.
-              // Both UUIDs remain available to the single scoped settings projection.
-              if(!localSetting || localSetting.user_id!==settings.user_id || canonical ||
-                 localSetting.updated_at!==settings.updated_at)return;
-              await db.settings.delete(settings.id);
-              await db.settings.put({...localSetting,id:remoteId,synced:true});
-            });
-          }
+          // Keep historical aliases intact; the scoped projection reconciles them.
 
           break;
         }
@@ -4795,7 +4782,8 @@ export function useSyncQueue() {
               .eq(
                 "id",
                 id
-              );
+              )
+              .eq("user_id",requireUserId(settings.user_id,"Settings",id));
 
           if (
             error

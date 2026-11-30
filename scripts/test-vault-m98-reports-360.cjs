@@ -147,6 +147,9 @@ async function certifyDeliveryScope(){
  check(queued.default_person_id==="p3"&&dispatched===1&&settingsRows[1].brain_v5_alert_ledger[0].key==="preserved","seleção persistida na transação antes do processamento e sem apagar ledger");
  check(settingsRows.filter(row=>row.user_id==="u1").every(row=>row.default_person_id==="p3"),"preferência explícita replicada entre UUIDs locais sem apagar registros");
  check(repo.validDefaultPersonRevision(queued.default_person_revision),"revisão da preferência nasce da seleção explícita");
+ const explicitRows=settingsRows.filter(row=>row.user_id==="u1");
+ const ahead=repo.nextDefaultPersonRevision(explicitRows,"u1","2000-01-01T00:00:00.000Z","aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+ check(ahead>queued.default_person_revision,"nova escolha vence relógio observado mesmo com relógio local atrasado");
  const oldAlias={id:"late",user_id:"u1",default_person_id:"p1",updated_at:"2099-01-01T00:00:00Z"};
  check(repo.selectDefaultPersonSettings([...settingsRows,oldAlias],"u1").default_person_id==="p3","alias legado recebido depois não vence seleção explícita");
  const local={...settingsRows[0],synced:false,brain_v5_alert_ledger:[a]};
@@ -155,6 +158,8 @@ async function certifyDeliveryScope(){
  check(incoming.default_person_id==="p4"&&incoming.synced===false&&incoming.brain_v5_alert_ledger[0].state==="resolved","recepção reconcilia preferência e ledger sem confirmar fila local");
  check(repo.mergeIncomingSettings(incoming,{...oldAlias,id:local.id},"u1",false).default_person_id==="p4","timestamp genérico remoto não ressuscita preferência legada");
  assert.throws(()=>repo.mergeIncomingSettings(local,{...later,user_id:"foreign"},"u1",false),/outra conta/);
+ await writesRepo.settingsRepository.setDefaultPersonId("u1","p0",{explicit:false});
+ check(settingsRows.filter(row=>row.user_id==="u1").every(row=>row.default_person_id==="p3"),"bootstrap não sobrescreve seleção explícita");
  settingsRows[0].updated_at="2099-01-01T00:00:00Z";
  check(repo.selectDefaultPersonSettings(settingsRows,"u1").default_person_id==="p3","alteração posterior não relacionada não ressuscita preferência anterior");
  const personContext=read("contexts/PersonContext.tsx");

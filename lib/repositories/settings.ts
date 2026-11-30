@@ -14,6 +14,17 @@ export function validDefaultPersonRevision(value:unknown):value is string {
 const revision=(row:AppSettings)=>validDefaultPersonRevision(row.default_person_revision)?row.default_person_revision:"";
 const lexical=(a:string,b:string)=>a===b?0:a<b?-1:1;
 
+/** Hybrid ordering token, not an event timestamp. A new explicit choice must
+ * succeed even after observing a remote clock ahead of this device. */
+export function nextDefaultPersonRevision(rows:readonly AppSettings[],userId:string,now:string,nonce:string):string {
+  const last=rows.filter(row=>row.user_id===userId).map(revision).sort().at(-1);
+  const previous=last?Date.parse(last.split("|")[0]):0;
+  const current=Date.parse(now);
+  const result=new Date(Math.max(current,previous+1)).toISOString()+"|"+nonce;
+  if(!validDefaultPersonRevision(result))throw Error("Revisão de preferência inválida.");
+  return result;
+}
+
 // IndexedDB can temporarily contain a locally created row and the remote
 // canonical UUID. Primary-key order is not preference recency. Preserve every
 // row (including its ledger); select the latest explicit preference by account.
@@ -113,8 +124,8 @@ export const settingsRepository = {
     return selectDefaultPersonSettings(rows, userId)?.default_person_id || null;
   },
 
-  async setDefaultPersonId(userId: string, personId: string): Promise<void> {
-    if (!userId) throw new Error("User ID é obrigatório");
+  async setDefaultPersonId(userId: string, personId: string, options:{explicit?:boolean}={}): Promise<void> {
+    if (!userId || !personId) throw new Error("User ID e pessoa são obrigatórios");
 
     // Select inside the same write transaction as the ledger writer; a
     // concurrent first-use initialization must not create a second local UUID.
@@ -122,7 +133,9 @@ export const settingsRepository = {
       const rows = await db.settings.where("user_id").equals(userId).toArray();
       const existing = selectSettingsWriteTarget(rows, userId);
       const now = new Date().toISOString();
-      const selectionRevision = now+"|"+crypto.randomUUID();
+      // Bootstrap is not evidence of an explicit selection, and must not overwrite a known preference.
+      if(options.explicit===false&&selectDefaultPersonSettings(rows,userId))return;
+      const selectionRevision = options.explicit===false?undefined:nextDefaultPersonRevision(rows,userId,now,crypto.randomUUID());
 
       if (!existing) {
         const id = crypto.randomUUID();
