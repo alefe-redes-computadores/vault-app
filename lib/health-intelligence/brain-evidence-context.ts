@@ -55,7 +55,7 @@ export function projectBrainEvidenceContext(
     tratamento: () => context.tratamentos.map(row => ({ ...row, label: row.nome })),
     consulta: () => context.consultas.map(row => ({ ...row, label: row.especialidade })),
     exame: () => context.exames.map(row => ({ ...row, label: row.nome })),
-    cirurgia: () => context.cirurgias.map(row => ({ ...row, label: row.nome })),
+    cirurgia: () => context.cirurgias.map(row => ({ ...row, label: row.procedimento })),
     registro: () => context.registrosSaude.map(row => ({ ...row, label: row.nome })),
     retirada: () => context.retiradas.map(row => ({ ...row, label: row.medicamento_nome })),
   };
