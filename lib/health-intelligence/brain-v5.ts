@@ -24,6 +24,7 @@ export type BrainV5Alert = {
     acao_segura?:string; limitacao_seguranca?:string; gravidade_seguranca?:string;
     entidade_tipo?:string; entidade_id?:string; entidade_ids?:string[];
     relacoes_contextuais?:Array<{tipo:string;id:string}>;
+    proveniencia?:HealthInsight["proveniencia"];
   };
 };
 
@@ -45,7 +46,7 @@ export function brainV5Family(i:HealthInsight):BrainV5Family{
   return "other";
 }
 export function brainV5Severity(i:HealthInsight){return (sev[i.gravidadeSeguranca||""]||0)+(sev[i.urgencia]||0)+(i.confianca==="alta"?30:i.confianca==="media"?20:10)+Math.min(30,i.amostra||0);}
-const snap=(i:HealthInsight):BrainV5Alert["snapshot"]=>{const meaningful=brainMeaningfulEvidence(i);return {kind:i.kind,categoria:i.categoria,titulo:i.titulo,mensagem:i.mensagem,urgencia:i.urgencia,confianca:i.confianca,amostra:i.amostra||0,periodo_dias:i.periodoDias,link:i.link,evidencias:meaningful.evidence,fontes_internas:meaningful.sources,fontes_externas:i.fontesExternas||[],acao_segura:i.acaoSegura,limitacao_seguranca:i.limitacaoSeguranca,gravidade_seguranca:i.gravidadeSeguranca,comparacao:i.comparacao,cobertura_dias:i.coberturaDias,entidade_tipo:i.entidadeTipo,entidade_id:i.entidadeId,entidade_ids:i.entidadeIds,relacoes_contextuais:i.relacoesContextuais};};
+const snap=(i:HealthInsight):BrainV5Alert["snapshot"]=>{const meaningful=brainMeaningfulEvidence(i);return {kind:i.kind,categoria:i.categoria,titulo:i.titulo,mensagem:i.mensagem,urgencia:i.urgencia,confianca:i.confianca,amostra:i.amostra||0,periodo_dias:i.periodoDias,link:i.link,evidencias:meaningful.evidence,fontes_internas:meaningful.sources,fontes_externas:i.fontesExternas||[],acao_segura:i.acaoSegura,limitacao_seguranca:i.limitacaoSeguranca,gravidade_seguranca:i.gravidadeSeguranca,comparacao:i.comparacao,cobertura_dias:i.coberturaDias,entidade_tipo:i.entidadeTipo,entidade_id:i.entidadeId,entidade_ids:i.entidadeIds,relacoes_contextuais:i.relacoesContextuais,...(i.proveniencia?.length ? {proveniencia:i.proveniencia} : {})};};
 // V122: evidence order and duplicate lines are not a new analysis.
 const canonicalStrings=(values:string[]=[])=>[...new Set(values.map(norm))].sort();
 const fingerprint=(i:HealthInsight)=>norm(JSON.stringify([i.kind,i.categoria,i.titulo,i.mensagem,i.urgencia,i.confianca,i.amostra||0,i.gravidadeSeguranca,canonicalStrings(i.evidencias),canonicalStrings(i.entidadeIds),i.entidadeId||""]));

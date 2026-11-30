@@ -9,6 +9,7 @@ import { BrainChangeSummary } from "@/components/vault-intelligence/BrainChangeS
 import { CareEpisodesPreview } from "@/components/vault-intelligence/CareEpisodesPreview";
 import { CareCrossCorrelationPreview } from "@/components/vault-intelligence/CareCrossCorrelationPreview";
 import { PatternAndSafetyM113 } from "@/components/vault-intelligence/PatternAndSafetyM113";
+import { withReturnTarget } from "@/lib/navigation/return-context";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import { useBrainV5Alerts } from "@/hooks/useBrainV5Alerts";
 import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention } from "@/lib/health-intelligence/brain-v5";
@@ -90,7 +91,7 @@ export default function BrainV5Central(){
     familyLabel={meta[selected.family].label}
     stateLabel={stateLabel[selected.state]}
     onClose={() => setSelectedKey(null)}
-    onContext={href => router.push(preserveReturn(href))}
+    onContext={href => router.push(withReturnTarget(href, `/inteligencia/alertas?insight=${encodeURIComponent(selected.insight_id)}`))}
     onSelectRelated={item => setSelectedKey(item.key)}
     onFeedback={value => void brain.feedbackMany(selectedJourneyKeys, value)}
     onSnooze={days => { const until=new Date();until.setDate(until.getDate()+days);void brain.snoozeMany(selectedJourneyKeys,until.toISOString());setSelectedKey(null); }}

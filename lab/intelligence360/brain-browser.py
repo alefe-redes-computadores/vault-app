@@ -28,7 +28,7 @@ def open_dossier(p):
     section=sheet.get_by_text("Contexto e atualidade da análise",exact=True)
     expect(section).to_be_visible(timeout=30000)
     section.click()
-    expect(sheet.get_by_role("list",name="Proveniência da evidência")).to_be_visible()
+    expect(sheet.get_by_role("list",name="Proveniência da evidência")).to_contain_text("medication-availability")
     expect(sheet.get_by_role("list",name="Entidades com vínculo registrado")).to_contain_text(med["nome"])
     expect(sheet.get_by_text("Última reavaliação, data do acontecimento e data de registro: não informadas por este snapshot.",exact=True)).to_be_visible()
     expect(sheet).not_to_contain_text(q.MEDNAME_B)
@@ -42,6 +42,8 @@ def run(p):
     assert parse_qs(urlsplit(p.url).query).get("id")==[med["id"]]
     p.get_by_role("button",name="Voltar",exact=True).click()
     q.path_is(p,route)
+    expect(p.locator("#brain-detail-title")).to_contain_text(med["nome"],timeout=45000)
+    p.get_by_role("button",name="Fechar detalhe").click()
     results.append("dossier, evidence, context navigation, return")
     p.goto(q.ORIGIN+route)
     search=p.get_by_role("textbox",name="Pesquisar na Central de Inteligência")

@@ -64,7 +64,7 @@ export function buildRecordedDoseRoutineInsights(context: HealthInsightContext):
   const todayNoon = noon(today);
   // Quem possui o medicamento é a referência do proprietário. Sem vínculo verificável,
   // não cruzar contas que eventualmente tenham importado um ID semelhante.
-  const ownerId = context.medicamentos.find((med) => med.person_id === context.personId && med.user_id)?.user_id;
+  const ownerId = context.userId || context.medicamentos.find((med) => med.person_id === context.personId && med.user_id)?.user_id;
   if (!ownerId) return [];
   const knownIds = new Set(context.medicamentos.filter((med) => med.person_id === context.personId && med.user_id === ownerId && Boolean(med.id)).map((med) => med.id));
   const slots = new Map<string, ScheduledRecord[]>();
@@ -116,6 +116,7 @@ export function buildRecordedDoseRoutineInsights(context: HealthInsightContext):
       link: "/saude/registros",
       evidencias: [`${item.taken} tomadas confirmadas`, `${item.ignored} ignoradas explicitamente`, `${item.days.size} dias com decisão registrada`, `${item.ignoredDays.size} dias distintos com registro de ignorada`],
       fontesInternas: ["DoseLogs explícitos", "Cadastro de medicamentos"],
+      proveniencia: [{version:1,producer:"recorded-dose-routine",kind:"observacao_calculada",label:"Decisões registradas por período do dia",limitation:"Somente horários com desfecho explícito e não conflitante; não mede adesão nem inclui ausência de registro.",refs:[...slots.entries()].filter(([key,records])=>daypart(key.split("|")[2])===part && resolveOutcome(records)!==null).flatMap(([,records])=>records.filter(row=>row.id).map(row=>({kind:"dose_log" as const,id:row.id!}))) }],
       coberturaDias: {observados: item.days.size, total: 14},
       acaoSegura: "Revise seus horários e anotações com o profissional responsável. Não altere a dose por conta própria.",
       limitacaoSeguranca: "Não estima doses previstas, adesão ou risco clínico: usa somente ações registradas, sem SOS/extra nem dados de outros perfis.",

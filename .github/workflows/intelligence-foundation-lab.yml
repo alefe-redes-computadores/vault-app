@@ -7,6 +7,7 @@ on:
       - 'components/vault-intelligence/**'
       - 'hooks/useBrainV5Alerts.ts'
       - 'lib/health-intelligence/**'
+      - 'lib/health-insights.ts'
       - 'scripts/test-intelligence-360-foundation.cjs'
       - '.github/workflows/intelligence-foundation-lab.yml'
       - 'lab/intelligence360/**'
@@ -49,9 +50,11 @@ jobs:
           "$RUNNER_TEMP/intelligence-python/bin/python" -m playwright install --with-deps chromium
           PYTHONPATH=scripts/h01-recovery QA_EVIDENCE="$RUNNER_TEMP/intelligence-evidence" "$RUNNER_TEMP/intelligence-python/bin/python" lab/intelligence360/brain-browser.py
       - run: npm run build:export
+        if: always()
         env:
           VAULT_WEB_STATIC_BUILD: "0"
       - run: node scripts/verify-static-release-stability.cjs android
+        if: always()
       - name: Preserve browser proof
         if: always()
         uses: actions/upload-artifact@v4

@@ -8005,6 +8005,8 @@ export type HealthInsightKind =
   | "recommendation";
 
 export interface HealthInsight {
+  /** Optional evidence declared at the actual producer, never inferred from text. */
+  proveniencia?: import("./health-intelligence/brain-provenance").ProducerEvidence[];
   relacoesContextuais?: Array<{tipo:string;id:string}>;
   id: string;
 

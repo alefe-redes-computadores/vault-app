@@ -77,6 +77,19 @@ try {
   assert.equal(expanded.action.destination,"/saude/medicamentos/detalhes?id=m-1");
   for(const value of ["https://example.invalid","//example.invalid","/%2fexample.invalid","/x/../y","javascript:alert(1)"]) assert.equal(brainContextDestination(value),null,value);
   assert(!evidenceContext.provenance.some(x=>x.origin==="ledger"&&x.kind==="fato_registrado"));
+  const { buildMedicationAvailabilityInsights } = require("../lib/health-intelligence/medication-availability-insights");
+  const { reconcileBrainV5 } = require("../lib/health-intelligence/brain-v5");
+  const med = {...local,id:"med-qa",nome:"QA",status:"ativo",tipo_uso:"continuo",estoque_quantidade:0,estoque_horarios:["08:00"]};
+  const log = {...local,id:"dose-qa",medicamento_id:med.id,data:"2026-11-30",horario:"08:00",ignorado_em:"2026-11-30T11:00:00Z",dose_kind:"scheduled"};
+  const producerContext={...context,hoje:"2026-11-30",medicamentos:[med],doseLogs:[log]};
+  const generated=buildMedicationAvailabilityInsights(producerContext);
+  assert.equal(generated.length,1);
+  const persisted=reconcileBrainV5(scope.personId,generated,[],asOf)[0];
+  const projected=projectBrainEvidenceContext(persisted,scope,producerContext,asOf);
+  assert(projected.provenance.some(x=>x.origin==="producer_declared"&&x.authority==="medication-availability"));
+  assert(projected.relations.some(x=>x.kind==="dose_log"&&x.id==="dose-qa"));
+  assert(!projectBrainEvidenceContext(persisted,scope,{...producerContext,doseLogs:[{...log,user_id:"foreign"}]},asOf).relations.some(x=>x.kind==="dose_log"));
+  assert.equal(buildMedicationAvailabilityInsights({...producerContext,medicamentos:[{...med,user_id:"foreign"}]}).length,0);
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},
