@@ -176,6 +176,18 @@ try {
   assert.equal(buildPatternTimelineM113(safeCtx).events.filter(e=>e.kind==="physical").length,0);
   assert.equal(buildHealthFactorTrend({records:unsafe,userId:scope.userId,personId:scope.personId,today:"2026-11-30",days:7,factor:"sintoma"}).samples,0);
   assert.deepEqual(safeCtx.registrosSaude.map(r=>r.nome),phrases);
+  // Actual producer outputs, not merely an adopted-name list.
+  const {buildTemporaryCourseInsights}=require("../lib/health-intelligence/temporary-course-insights");
+  const {TEMPORARY_COURSE_PREFIX}=require("../lib/health-supply/temporary-course");
+  const courseLogs=Array.from({length:5},(_,i)=>({...local,id:"course-log-"+i,medicamento_id:med.id,motivo:TEMPORARY_COURSE_PREFIX+"QA-"+i,data:"2026-11-30",horario:"12:00"}));
+  const courses=buildTemporaryCourseInsights({...producerContext,doseLogs:courseLogs});
+  assert.equal(courses.length,5);
+  assert(courses.every(x=>x.proveniencia[0].refs.some(r=>r.kind==="dose_log"&&r.id.startsWith("course-log-"))));
+  assert.equal(buildTemporaryCourseInsights({...producerContext,doseLogs:courseLogs.map(row=>({...row,user_id:"foreign"}))}).length,0);
+  const {buildHydrationInsights}=require("../lib/health-intelligence/hydration-insights");
+  const water=buildHydrationInsights([{...local,id:"water-invalid",tipo:"agua",data:"2026-11-30",unidade_medida:"x",valor_numerico:1}],"2026-11-30");
+  assert.equal(water[0].proveniencia[0].refs[0].id,"water-invalid");
+  assert.equal(water[0].proveniencia[0].kind,"observacao_calculada");
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},

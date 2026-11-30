@@ -8249,38 +8249,25 @@ export function gerarInsightsSaude(
   const insights:
     HealthInsight[] = [];
 
+  // Explicit declarations at the producer boundary; no new clinical authority.
+  const declaration = (producer: string, label: string, limitation: string, refs: NonNullable<HealthInsight["proveniencia"]>[number]["refs"] = []): Pick<HealthInsight,"proveniencia"> => ({proveniencia:[{version:1,producer,kind:"observacao_calculada",label,limitation,refs}]});
+  const owned = (item:{person_id?:string;user_id?:string}) => item.person_id===contexto.personId && (!contexto.userId || item.user_id===contexto.userId);
   const validation =
     validarHealthInsightContext(
       contexto
     );
 
   const medicamentos =
-    contexto.medicamentos.filter(
-      (item) =>
-        item.person_id ===
-        contexto.personId
-    );
+    contexto.medicamentos.filter(owned);
 
   const doseLogs =
-    contexto.doseLogs.filter(
-      (item) =>
-        item.person_id ===
-        contexto.personId
-    );
+    contexto.doseLogs.filter(owned);
 
   const renovacoes =
-    contexto.renovacoes.filter(
-      (item) =>
-        item.person_id ===
-        contexto.personId
-    );
+    contexto.renovacoes.filter(owned);
 
   const tratamentos =
-    contexto.tratamentos.filter(
-      (item) =>
-        item.person_id ===
-        contexto.personId
-    );
+    contexto.tratamentos.filter(owned);
 
   const registrosSaude =
     contexto.registrosSaude.filter(
@@ -8322,6 +8309,7 @@ export function gerarInsightsSaude(
       evidencias:
         validation.inconsistencias,
 
+      ...declaration("health-context-validation","Validação do contexto informado","Contagem de registros descartados; não identifica condição clínica nem vincula registros rejeitados."),
       // VAULT_BRAIN_V50_DATA_QUALITY
       fontesInternas: [
         "Contexto da pessoa ativa",
@@ -8388,6 +8376,7 @@ export function gerarInsightsSaude(
               `/saude/tratamentos/detalhes?id=${tratamento.id}`,
             evidencias:
               alerta.evidencias,
+            ...declaration("treatment-overview","Resumo do tratamento cadastrado","Resumo agregado; não comprova tratamento realizado.",[{kind:"tratamento",id:tratamento.id!}]),
           });
         }
       );
@@ -8466,6 +8455,7 @@ export function gerarInsightsSaude(
           insights.push({
             id:
               `doses-extras-${medicamento.id}`,
+            ...declaration("dose-history","Eventos extras explicitamente registrados","Não valida dose, indicação ou segurança.",[{kind:"medicamento",id:medicamento.id!},...extrasRecentes.flatMap(log=>log.id?[{kind:"dose_log" as const,id:log.id}]:[])]),
 
             kind:
               "observation",
@@ -8584,6 +8574,7 @@ export function gerarInsightsSaude(
           insights.push({
             id:
               `atraso-real-${medicamento.id}`,
+            ...declaration("dose-history","Horários programados e informados","Resumo agregado; não indica alteração da prescrição.",[{kind:"medicamento",id:medicamento.id!}]),
 
             kind:
               "pattern",
@@ -8653,6 +8644,7 @@ export function gerarInsightsSaude(
           insights.push({
             id:
               `registro-tardio-${medicamento.id}`,
+            ...declaration("dose-history","Registro tardio separado da tomada","Resumo agregado; horário de registro não comprova atraso de tomada.",[{kind:"medicamento",id:medicamento.id!}]),
 
             kind:
               "observation",
@@ -8745,6 +8737,7 @@ export function gerarInsightsSaude(
           insights.push({
             id:
               `adesao-${medicamento.id}`,
+            ...declaration("dose-history","Proporção de tomadas registradas","Resumo agregado; ausência de registro não confirma ausência de utilização.",[{kind:"medicamento",id:medicamento.id!}]),
 
             kind:
               "pattern",
@@ -8802,6 +8795,7 @@ export function gerarInsightsSaude(
           insights.push({
             id:
               `horario-adesao-${medicamento.id}-${horarioInsight.horario}`,
+            ...declaration("dose-history","Distribuição dos horários registrados","Resumo agregado; não confirma uso sem registro.",[{kind:"medicamento",id:medicamento.id!}]),
 
             kind:
               "pattern",
@@ -8856,6 +8850,7 @@ export function gerarInsightsSaude(
           insights.push({
             id:
               `consumo-rotina-${medicamento.id}`,
+            ...declaration("dose-history","Consumo documentado e rotina","Resumo agregado; programação não comprova tomada.",[{kind:"medicamento",id:medicamento.id!}]),
 
             kind:
               "pattern",
@@ -8926,6 +8921,7 @@ export function gerarInsightsSaude(
         insights.push({
           id:
             `padrao-sos-v1-${medicamento.id}`,
+            ...declaration("dose-history","Frequência SOS registrada","Resumo agregado; não indica causa ou alteração de dose.",[{kind:"medicamento",id:medicamento.id!}]),
 
           kind:
             padraoSOS.level ===
@@ -9034,6 +9030,7 @@ export function gerarInsightsSaude(
         insights.push({
           id:
             `renovacao-${renovacaoInsight.motivo}-${medicamento.id}`,
+            ...declaration("medication-access","Planejamento de acesso pelo cadastro","Cadastro não valida receita nem comprova aquisição.",[{kind:"medicamento",id:medicamento.id!}]),
 
           kind:
             "alert",
@@ -9090,6 +9087,7 @@ export function gerarInsightsSaude(
         insights.push({
           id:
             `intervalo-renovacoes-${medicamento.id}`,
+            ...declaration("medication-access","Intervalos de aquisição registrados","Resumo agregado; não comprova utilização.",[{kind:"medicamento",id:medicamento.id!}]),
 
           kind:
             "pattern",
@@ -9140,6 +9138,7 @@ export function gerarInsightsSaude(
         insights.push({
           id:
             `padrao-renovacao-${medicamento.id}`,
+            ...declaration("medication-access","Comparação de intervalos de aquisição","Resumo agregado; não comprova alteração da utilização.",[{kind:"medicamento",id:medicamento.id!}]),
 
           kind:
             "pattern",
@@ -9281,6 +9280,7 @@ export function gerarInsightsSaude(
     insights.push({
       id:
         "cluster-sintomas-sos",
+      ...declaration("symptom-sos-aggregation","Coocorrência registrada de sintomas e SOS","Resumo agregado sem IDs individuais da amostra; associação temporal não comprova causa."),
 
       kind:
         "pattern",
@@ -9352,6 +9352,7 @@ export function gerarInsightsSaude(
       categoria:
         "historico",
 
+      ...declaration("health-record-pattern","Distribuição dos registros por dia da semana","Resumo agregado; frequência de registros não determina frequência clínica."),
       titulo:
         "Padrão por dia da semana",
 
@@ -9436,6 +9437,7 @@ export function gerarInsightsSaude(
 
     insights.push({
       id: `agenda-${item.tipo}-${item.id}`,
+      ...declaration("registered-agenda","Data, horário e status do compromisso informado","Compromisso registrado não comprova comparecimento, realização ou resultado.",[{kind:item.tipo,id:item.id}]),
       kind: atrasado ? "alert" : "observation",
       categoria: "agenda",
       titulo: item.titulo,
@@ -9466,7 +9468,7 @@ export function gerarInsightsSaude(
     });
   };
 
-  contexto.consultas.forEach((item) =>
+  contexto.consultas.filter(owned).forEach((item) =>
     addAgendaInsight({
       tipo: "consulta",
       id: item.id,
@@ -9478,7 +9480,7 @@ export function gerarInsightsSaude(
     })
   );
 
-  contexto.exames.forEach((item) =>
+  contexto.exames.filter(owned).forEach((item) =>
     addAgendaInsight({
       tipo: "exame",
       id: item.id,
@@ -9489,7 +9491,7 @@ export function gerarInsightsSaude(
     })
   );
 
-  contexto.retiradas.filter(isOpenWithdrawal).forEach((item) =>
+  contexto.retiradas.filter(owned).filter(isOpenWithdrawal).forEach((item) =>
     addAgendaInsight({
       tipo: "retirada",
       id: item.id,
