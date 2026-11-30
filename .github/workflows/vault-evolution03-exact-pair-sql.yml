@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6408a2c636917d2d465d2aac490fe5bc99137d96
+          ref: fee125435f1d069821ed5e201380a3287ffc9910
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 4f94385ea97298cb94a154c35b2ee89236bc6630
+          test "$(git rev-parse HEAD^{tree})" = 46bc0c7b1a48b6d22db9cca9493390c1b9a636e3
           for v in PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS PGUSER PGPASSWORD PGPASSFILE; do [[ -z ${!v:-} ]] || exit 2; done
           work=$(mktemp -d); chmod 755 "$work"
           stage="$work/stage"; lab="$work/lab"; out="$RUNNER_TEMP/pair-sql"; mkdir "$stage" "$lab" "$out"
@@ -94,6 +94,180 @@ jobs:
            ELSE IF m.day::text IS DISTINCT FROM j->>'day' OR NOT (m.kind=j->>'kind' OR m.time IS NULL OR m.kind='custom' OR j->>'kind'='custom') THEN RETURN false;END IF;END IF;
            END LOOP; RETURN true;
           END $$;
+          CREATE FUNCTION vault_nutrition_f2_review.valid_archive_pair(u uuid,p uuid,j jsonb,reason text) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $
+          DECLARE k text[]; m public.vital_meals%ROWTYPE; o jsonb; a jsonb; b jsonb; x jsonb; y jsonb;
+          BEGIN
+           k:=regexp_match(reason,'^(.+) \| Revisão de par v2: manter ([0-9a-f-]{36}) ([0-9a-f]{64}); arquivar ([0-9a-f-]{36}) ([0-9a-f]{64})(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_external(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition(jsonb,jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+          SQL
+          cat > "$work/extend.py" <<'PY'
+          import sys
+          from pathlib import Path
+          s=Path(sys.argv[1]).read_text()
+          i=s.index("CREATE ROLE vault_f2_meal_worker_lab")
+          a,b=s[:i],s[i:]
+          a=a.replace('vault_nutrition_f2_review.valid_external(', 'vault_nutrition_f2_review.valid_external_v1(').replace('vault_nutrition_f2_review.external_transition(', 'vault_nutrition_f2_review.external_transition_v1(')
+          grant="GRANT USAGE ON SCHEMA public,vault_nutrition_f2_review TO vault_f2_meal_worker_lab;"
+          assert b.count(grant)==1
+          b=b.replace(grant,grant+"""
+          GRANT EXECUTE ON FUNCTION vault_nutrition_f2_review.valid_external_v1(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition_v1(jsonb,jsonb),vault_nutrition_f2_review.pair_json(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) TO vault_f2_meal_worker_lab;
+          GRANT EXECUTE ON FUNCTION vault_nutrition_f2_review.valid_archive_pair(uuid,uuid,jsonb,text) TO vault_f2_meal_worker_lab;
+          """)
+          anchor=' -- A historical legacy item'
+          assert b.count(anchor)==1
+          b=b.replace(anchor," IF vault_nutrition_f2_review.valid_pairs(uid,p_person,p_row) IS DISTINCT FROM true THEN RAISE EXCEPTION 'F2 exact pair conflict' USING ERRCODE='23514';END IF;\n"+anchor)
+          def exact(old,new):
+           global b
+           assert b.count(old)==1,old
+           b=b.replace(old,new)
+          exact("OR incoming.nutrition_f2 IS NULL OR (CASE WHEN vault_nutrition_f2_review.has_external(p_row) THEN vault_nutrition_f2_review.valid_external(uid,p_person,p_row) ELSE vault_nutrition_f2_review.recompute(uid,p_person,incoming.items,incoming.nutrition_f2) END) IS DISTINCT FROM true THEN","OR (incoming.nutrition_f2 IS NULL AND NOT (incoming.deleted_at IS NOT NULL AND p_expected IS NOT NULL AND position(' | Revisão de par v2:' in coalesce(p_audit->>'reason',''))>0)) OR (incoming.nutrition_f2 IS NOT NULL AND (CASE WHEN vault_nutrition_f2_review.has_external(p_row) THEN vault_nutrition_f2_review.valid_external(uid,p_person,p_row) ELSE vault_nutrition_f2_review.recompute(uid,p_person,incoming.items,incoming.nutrition_f2) END) IS DISTINCT FROM true) THEN")
+          exact("new_data:=to_jsonb(incoming)-ARRAY['id','user_id','person_id','created_at','updated_at','deleted_at','revision'];","new_data:=to_jsonb(incoming)-ARRAY['id','user_id','person_id','created_at','updated_at','deleted_at','revision'];IF incoming.nutrition_f2 IS NULL THEN new_data:=new_data-'nutrition_f2';END IF;")
+          exact("  IF incoming.deleted_at IS NOT NULL THEN IF incoming.deleted_at<>incoming.updated_at OR current_row.nutrition_f2 IS NULL OR old_data IS DISTINCT FROM new_data THEN","  IF position(' | Revisão de par v2:' in aud.reason)>0 AND (incoming.deleted_at IS NULL OR vault_nutrition_f2_review.valid_archive_pair(uid,p_person,to_jsonb(current_row),aud.reason) IS DISTINCT FROM true) THEN RAISE EXCEPTION 'F2 paired archive conflict' USING ERRCODE='23514';END IF;\n  IF incoming.deleted_at IS NOT NULL THEN IF incoming.deleted_at<>incoming.updated_at OR (current_row.nutrition_f2 IS NULL AND position(' | Revisão de par v2:' in aud.reason)=0) OR old_data IS DISTINCT FROM new_data THEN")
+          Path(sys.argv[2]).write_text(a+Path(sys.argv[3]).read_text()+b)
+          PY
+          cat > "$work/generate.cjs" <<'JS'
+          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+          const [build,out]=process.argv.slice(2),load=p=>require(path.resolve(build,'vital/nutrition-f2',p));
+          const {externalCanonicalId}=load('external-import-review'),{makeExternalMealEvidence,externalMealComposition,externalMealMetadata}=load('external-meal'),{prepareExternalMealEnvelope}=load('persistence'),{mealFactRef}=load('overlap-pairs');
+          const id=n=>'90000000-0000-4000-8000-'+String(n).padStart(12,'0'),scope={user_id:id(1),person_id:id(11)},at='2026-11-25T10:00:00.000Z',later='2026-11-25T10:01:00.000Z';
+          const m={...scope,id:id(710),day:'2026-11-24',time:'12:30',kind:'lunch',custom_label:null,plan_version_id:null,items:[{id:id(711),food_id:null,name:'Arroz 🥗',quantity:0.0000001,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'}],notes:'ação',revision:1,created_at:at,updated_at:at,deleted_at:null,synced:true,nutrition_f2:null};
+          const record={scope,type:'nutrition',origin:'com.sec.android.app.shealth',recordId:'pair-v2',start:'2026-11-24T15:00:00.000Z',end:'2026-11-24T15:30:00.000Z',lastModified:at,mealName:'Almoço',mealType:'lunch',nutrients:{protein_g:{state:'known',amount:20,unit:'g'}}};
+          const raw=({synced,...x})=>x,j=x=>'$x$'+JSON.stringify(x)+'$x$::jsonb';
+          const data=({id,user_id,person_id,created_at,updated_at,deleted_at,revision,synced,...d})=>d;
+          const ok=(x,n)=>"IF ("+x+") IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL "+n+"';END IF;";
+          const reject=(x,n)=>"BEGIN PERFORM "+x+";RAISE EXCEPTION 'FAIL "+n+"';EXCEPTION WHEN SQLSTATE '23514' THEN NULL;END;";
+          (async()=>{
+           const key=await externalCanonicalId(scope,record,'meal'),item=await externalCanonicalId(scope,record,'item');
+           const make=(rev,pairs,op)=>{const e=makeExternalMealEvidence(record,'binding',at,-180,true,pairs);return {...scope,id:key,revision:rev,created_at:at,updated_at:rev===1?at:later,deleted_at:null,synced:false,...externalMealMetadata(e),...prepareExternalMealEnvelope(scope,key,id(op),item,externalMealComposition(e),at)};};
+           const old=make(1,undefined,720),ref=mealFactRef(scope,m),next=make(2,[ref],721),bad=make(2,[{...ref,digest:'0'.repeat(64)}],722),missing=make(2,[{...ref,id:id(9999)}],723);
+           const audit=(n,k)=>({...scope,id:id(k),created_at:n.updated_at,updated_at:n.updated_at,deleted_at:null,revision:1,target_table:'vital_meals',target_id:key,previous_revision:1,reason:'Revisão de par',previous:data(old)});
+           const call=(n,a)=>"public.vault_vital_meal_f2_review('"+scope.person_id+"','"+(a?.id??n.nutrition_f2.operation_id)+"',"+(a?1:'NULL')+","+j(raw(n))+","+(a?j(a):'NULL')+")";
+           const first=call(old),review=call(next,audit(next,730));
+           const keeper=mealFactRef(scope,next),arch={...m,revision:2,updated_at:later,deleted_at:later};
+           const previous=data(m);delete previous.nutrition_f2;
+           const archiveAudit=(k,digest)=>({...scope,id:id(k),created_at:later,updated_at:later,deleted_at:null,revision:1,target_table:'vital_meals',target_id:m.id,previous_revision:1,reason:'Confirmado | Revisão de par v2: manter '+keeper.id+' '+digest+'; arquivar '+ref.id+' '+ref.digest,previous});
+           const archive=call(arch,archiveAudit(740,keeper.digest));
+           const archiveCases=reject(call(arch,archiveAudit(741,'0'.repeat(64))),'stale keeper')+reject(call(arch,{...archiveAudit(742,keeper.digest),reason:'sem prova'}),'legacy archive without proof')+ok("("+archive+")->>'status'='applied'","paired F1 archive")+ok("("+archive+")->>'status'='retry'","archive retry");
+           fs.writeFileSync(out,"BEGIN;\nINSERT INTO public.vital_meals SELECT (jsonb_populate_record(NULL::public.vital_meals,"+j(raw(m))+")).*;\nDO $q$ BEGIN "+ok("vault_nutrition_f2_review.pair_digest(to_jsonb((SELECT x FROM public.vital_meals x WHERE id='"+m.id+"')))='"+ref.digest+"'","JS SQL exact digest")+" END $q$;\nSET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub','"+scope.user_id+"',true);\nDO $q$ BEGIN "+ok("("+first+")->>'status'='applied'","legacy initial")+reject(call(bad,audit(bad,731)),"forged digest")+reject(call(missing,audit(missing,732)),"missing pair")+ok("("+review+")->>'status'='applied'","review same provider revision")+ok("("+review+")->>'status'='retry'","retry")+archiveCases+" END $q$;\nRESET ROLE;\nDO $q$ BEGIN "+ok("(SELECT count(*) FROM vault_nutrition_f2_review.meal_receipts WHERE meal_id='"+key+"')=2","receipts")+ok("(SELECT count(*) FROM public.vital_audit WHERE target_id='"+key+"')=1","audit")+ok("(SELECT count(*) FROM vault_nutrition_f2_review.meal_receipts WHERE meal_id='"+m.id+"')=1","archive receipt")+ok("(SELECT count(*) FROM public.vital_audit WHERE target_id='"+m.id+"')=1","archive audit")+ok("(SELECT deleted_at IS NOT NULL FROM public.vital_meals WHERE id='"+m.id+"')","archive tombstone")+" RAISE NOTICE 'EXACT_PAIR_SQL_7_PASS'; RAISE NOTICE 'EXACT_PAIR_ARCHIVE_SQL_7_PASS'; END $q$;\nROLLBACK;");
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          mkdir -p .pair-build
+          mapfile -d '' files < <(find lib/vital -name '*.ts' -print0)
+          ./node_modules/.bin/tsc --strict --esModuleInterop --skipLibCheck --target ES2022 --module commonjs --moduleResolution node --outDir .pair-build --rootDir lib "${files[@]}"
+          node "$work/generate.cjs" "$PWD/.pair-build" "$work/cases.sql"
+          node "$lab/sql/generate-external-fixture.cjs" "$PWD/.pair-build" "$work/legacy.sql"
+          python3 "$lab/sql/generate-external-meal-review.py" > "$work/original.sql"
+          python3 "$work/extend.py" "$work/original.sql" "$work/extended.sql" "$work/pair.sql"
+          r="$lab/r05-lab-inputs"
+          { sed '$d' "$r/sql/02-DDL-R04-REVISAO.sql" | sed 's/NOT BETWEEN 170600 AND 170699/<> 170006/'; cat "$r/sql/03-LAB-F1-F2-INERT-ASSERTIONS.sql" "$r/sql/r05-lab/04-ENVELOPE-SHAPE-REVIEW.sql" "$r/sql/r05-lab/05-ENVELOPE-ASSERTIONS.sql" "$lab/sql/06-F2-RECOMPUTE-R03-ORIGINAL.sql" "$work/extended.sql"; printf '\nCOMMIT;\n'; } > "$work/review.sql"
+          cp "$r/sql/r05-lab/00-SYNTHETIC-PREREQUISITES.sql" "$work/prereqs.sql";cp "$r/sql/r05-lab/F1-EXACT-REFERENCE.sql" "$work/f1.sql"
+          name="vault-pair-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup(){ docker logs "$name" > "$out/postgres.log" 2>&1 || true; docker rm -f "$name" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker pull postgres:17.6-bookworm
+          docker run -d --name "$name" --network none -e POSTGRES_USER=vault_lab_admin -e POSTGRES_DB=vault_macro03_lab_pairs -e POSTGRES_HOST_AUTH_METHOD=trust -v "$work:/lab:ro" postgres:17.6-bookworm -c listen_addresses='' >/dev/null
+          for i in $(seq 1 60);do if docker exec "$name" sh -c 'test "$(cat /proc/1/comm)" = postgres' && docker exec "$name" pg_isready -U vault_lab_admin -d vault_macro03_lab_pairs >/dev/null 2>&1;then break;fi;sleep 1;done
+          psql(){ docker exec "$name" psql -X --no-password --set=ON_ERROR_STOP=1 -U vault_lab_admin -d vault_macro03_lab_pairs "$@"; }
+          test "$(psql -Atc 'show server_version_num')" = 170006
+          psql -c "SET vault.macro03_lab='on'" -f /lab/prereqs.sql
+          psql -c 'SET SESSION AUTHORIZATION vault_f2_migrator' -f /lab/f1.sql
+          psql -c 'SET SESSION AUTHORIZATION vault_f2_migrator' -c "SET vault.macro03_lab='on'" -f /lab/review.sql
+          psql -f /lab/legacy.sql 2>&1 | tee "$out/legacy.log"
+          psql -f /lab/cases.sql 2>&1 | tee "$out/pairs.log"
+          grep -F EXACT_PAIR_SQL_7_PASS "$out/pairs.log"
+          grep -F EXACT_PAIR_ARCHIVE_SQL_7_PASS "$out/pairs.log"
+          cp "$work/pair.sql" "$work/extend.py" "$work/generate.cjs" "$out/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-pair-pg-lab
+          path: ${{ runner.temp }}/pair-sql/
+          retention-days: 30
+);
+           IF k IS NULL OR position(' | Revisão de par v2:' in k[1])>0 OR k[2]=k[4] OR k[4] IS DISTINCT FROM j->>'id' OR j->>'deleted_at' IS NOT NULL OR k[5] IS DISTINCT FROM vault_nutrition_f2_review.pair_digest(j) THEN RETURN false;END IF;
+           IF k[2] !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_external(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition(jsonb,jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+          SQL
+          cat > "$work/extend.py" <<'PY'
+          import sys
+          from pathlib import Path
+          s=Path(sys.argv[1]).read_text()
+          i=s.index("CREATE ROLE vault_f2_meal_worker_lab")
+          a,b=s[:i],s[i:]
+          a=a.replace('vault_nutrition_f2_review.valid_external(', 'vault_nutrition_f2_review.valid_external_v1(').replace('vault_nutrition_f2_review.external_transition(', 'vault_nutrition_f2_review.external_transition_v1(')
+          grant="GRANT USAGE ON SCHEMA public,vault_nutrition_f2_review TO vault_f2_meal_worker_lab;"
+          assert b.count(grant)==1
+          b=b.replace(grant,grant+"""
+          GRANT EXECUTE ON FUNCTION vault_nutrition_f2_review.valid_external_v1(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition_v1(jsonb,jsonb),vault_nutrition_f2_review.pair_json(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) TO vault_f2_meal_worker_lab;
+          GRANT EXECUTE ON FUNCTION vault_nutrition_f2_review.valid_archive_pair(uuid,uuid,jsonb,text) TO vault_f2_meal_worker_lab;
+          """)
+          anchor=' -- A historical legacy item'
+          assert b.count(anchor)==1
+          b=b.replace(anchor," IF vault_nutrition_f2_review.valid_pairs(uid,p_person,p_row) IS DISTINCT FROM true THEN RAISE EXCEPTION 'F2 exact pair conflict' USING ERRCODE='23514';END IF;\n"+anchor)
+          Path(sys.argv[2]).write_text(a+Path(sys.argv[3]).read_text()+b)
+          PY
+          cat > "$work/generate.cjs" <<'JS'
+          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+          const [build,out]=process.argv.slice(2),load=p=>require(path.resolve(build,'vital/nutrition-f2',p));
+          const {externalCanonicalId}=load('external-import-review'),{makeExternalMealEvidence,externalMealComposition,externalMealMetadata}=load('external-meal'),{prepareExternalMealEnvelope}=load('persistence'),{mealFactRef}=load('overlap-pairs');
+          const id=n=>'90000000-0000-4000-8000-'+String(n).padStart(12,'0'),scope={user_id:id(1),person_id:id(11)},at='2026-11-25T10:00:00.000Z',later='2026-11-25T10:01:00.000Z';
+          const m={...scope,id:id(710),day:'2026-11-24',time:'12:30',kind:'lunch',custom_label:null,plan_version_id:null,items:[{id:id(711),food_id:null,name:'Arroz 🥗',quantity:0.0000001,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'}],notes:'ação',revision:1,created_at:at,updated_at:at,deleted_at:null,synced:true,nutrition_f2:null};
+          const record={scope,type:'nutrition',origin:'com.sec.android.app.shealth',recordId:'pair-v2',start:'2026-11-24T15:00:00.000Z',end:'2026-11-24T15:30:00.000Z',lastModified:at,mealName:'Almoço',mealType:'lunch',nutrients:{protein_g:{state:'known',amount:20,unit:'g'}}};
+          const raw=({synced,...x})=>x,j=x=>'$x$'+JSON.stringify(x)+'$x$::jsonb';
+          const data=({id,user_id,person_id,created_at,updated_at,deleted_at,revision,synced,...d})=>d;
+          const ok=(x,n)=>"IF ("+x+") IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL "+n+"';END IF;";
+          const reject=(x,n)=>"BEGIN PERFORM "+x+";RAISE EXCEPTION 'FAIL "+n+"';EXCEPTION WHEN SQLSTATE '23514' THEN NULL;END;";
+          (async()=>{
+           const key=await externalCanonicalId(scope,record,'meal'),item=await externalCanonicalId(scope,record,'item');
+           const make=(rev,pairs,op)=>{const e=makeExternalMealEvidence(record,'binding',at,-180,true,pairs);return {...scope,id:key,revision:rev,created_at:at,updated_at:rev===1?at:later,deleted_at:null,synced:false,...externalMealMetadata(e),...prepareExternalMealEnvelope(scope,key,id(op),item,externalMealComposition(e),at)};};
+           const old=make(1,undefined,720),ref=mealFactRef(scope,m),next=make(2,[ref],721),bad=make(2,[{...ref,digest:'0'.repeat(64)}],722),missing=make(2,[{...ref,id:id(9999)}],723);
+           const audit=(n,k)=>({...scope,id:id(k),created_at:n.updated_at,updated_at:n.updated_at,deleted_at:null,revision:1,target_table:'vital_meals',target_id:key,previous_revision:1,reason:'Revisão de par',previous:data(old)});
+           const call=(n,a)=>"public.vault_vital_meal_f2_review('"+scope.person_id+"','"+(a?.id??n.nutrition_f2.operation_id)+"',"+(a?1:'NULL')+","+j(raw(n))+","+(a?j(a):'NULL')+")";
+           const first=call(old),review=call(next,audit(next,730));
+           fs.writeFileSync(out,"BEGIN;\nINSERT INTO public.vital_meals SELECT (jsonb_populate_record(NULL::public.vital_meals,"+j(raw(m))+")).*;\nDO $q$ BEGIN "+ok("vault_nutrition_f2_review.pair_digest(to_jsonb((SELECT x FROM public.vital_meals x WHERE id='"+m.id+"')))='"+ref.digest+"'","JS SQL exact digest")+" END $q$;\nSET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub','"+scope.user_id+"',true);\nDO $q$ BEGIN "+ok("("+first+")->>'status'='applied'","legacy initial")+reject(call(bad,audit(bad,731)),"forged digest")+reject(call(missing,audit(missing,732)),"missing pair")+ok("("+review+")->>'status'='applied'","review same provider revision")+ok("("+review+")->>'status'='retry'","retry")+" END $q$;\nRESET ROLE;\nDO $q$ BEGIN "+ok("(SELECT count(*) FROM vault_nutrition_f2_review.meal_receipts WHERE meal_id='"+key+"')=2","receipts")+ok("(SELECT count(*) FROM public.vital_audit WHERE target_id='"+key+"')=1","audit")+" RAISE NOTICE 'EXACT_PAIR_SQL_7_PASS'; END $q$;\nROLLBACK;");
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          mkdir -p .pair-build
+          mapfile -d '' files < <(find lib/vital -name '*.ts' -print0)
+          ./node_modules/.bin/tsc --strict --esModuleInterop --skipLibCheck --target ES2022 --module commonjs --moduleResolution node --outDir .pair-build --rootDir lib "${files[@]}"
+          node "$work/generate.cjs" "$PWD/.pair-build" "$work/cases.sql"
+          node "$lab/sql/generate-external-fixture.cjs" "$PWD/.pair-build" "$work/legacy.sql"
+          python3 "$lab/sql/generate-external-meal-review.py" > "$work/original.sql"
+          python3 "$work/extend.py" "$work/original.sql" "$work/extended.sql" "$work/pair.sql"
+          r="$lab/r05-lab-inputs"
+          { sed '$d' "$r/sql/02-DDL-R04-REVISAO.sql" | sed 's/NOT BETWEEN 170600 AND 170699/<> 170006/'; cat "$r/sql/03-LAB-F1-F2-INERT-ASSERTIONS.sql" "$r/sql/r05-lab/04-ENVELOPE-SHAPE-REVIEW.sql" "$r/sql/r05-lab/05-ENVELOPE-ASSERTIONS.sql" "$lab/sql/06-F2-RECOMPUTE-R03-ORIGINAL.sql" "$work/extended.sql"; printf '\nCOMMIT;\n'; } > "$work/review.sql"
+          cp "$r/sql/r05-lab/00-SYNTHETIC-PREREQUISITES.sql" "$work/prereqs.sql";cp "$r/sql/r05-lab/F1-EXACT-REFERENCE.sql" "$work/f1.sql"
+          name="vault-pair-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup(){ docker logs "$name" > "$out/postgres.log" 2>&1 || true; docker rm -f "$name" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker pull postgres:17.6-bookworm
+          docker run -d --name "$name" --network none -e POSTGRES_USER=vault_lab_admin -e POSTGRES_DB=vault_macro03_lab_pairs -e POSTGRES_HOST_AUTH_METHOD=trust -v "$work:/lab:ro" postgres:17.6-bookworm -c listen_addresses='' >/dev/null
+          for i in $(seq 1 60);do if docker exec "$name" sh -c 'test "$(cat /proc/1/comm)" = postgres' && docker exec "$name" pg_isready -U vault_lab_admin -d vault_macro03_lab_pairs >/dev/null 2>&1;then break;fi;sleep 1;done
+          psql(){ docker exec "$name" psql -X --no-password --set=ON_ERROR_STOP=1 -U vault_lab_admin -d vault_macro03_lab_pairs "$@"; }
+          test "$(psql -Atc 'show server_version_num')" = 170006
+          psql -c "SET vault.macro03_lab='on'" -f /lab/prereqs.sql
+          psql -c 'SET SESSION AUTHORIZATION vault_f2_migrator' -f /lab/f1.sql
+          psql -c 'SET SESSION AUTHORIZATION vault_f2_migrator' -c "SET vault.macro03_lab='on'" -f /lab/review.sql
+          psql -f /lab/legacy.sql 2>&1 | tee "$out/legacy.log"
+          psql -f /lab/cases.sql 2>&1 | tee "$out/pairs.log"
+          grep -F EXACT_PAIR_SQL_7_PASS "$out/pairs.log"
+          cp "$work/pair.sql" "$work/extend.py" "$work/generate.cjs" "$out/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-pair-pg-lab
+          path: ${{ runner.temp }}/pair-sql/
+          retention-days: 30
+ THEN RETURN false;END IF;
+           SELECT * INTO m FROM public.vital_meals WHERE user_id=u AND person_id=p AND id=k[2]::uuid AND deleted_at IS NULL FOR SHARE;
+           IF NOT FOUND THEN RETURN false;END IF;
+           o:=to_jsonb(m);
+           IF k[3] IS DISTINCT FROM vault_nutrition_f2_review.pair_digest(o) THEN RETURN false;END IF;
+           a:=vault_nutrition_f2_review.external_record(j);b:=vault_nutrition_f2_review.external_record(o);
+           IF a IS NULL AND b IS NULL THEN RETURN false;END IF;
+           IF a IS NOT NULL AND b IS NOT NULL THEN RETURN (a->>'origin'=b->>'origin' AND a->>'recordId'=b->>'recordId') OR ((a->>'start')::timestamptz<(b->>'end')::timestamptz AND (b->>'start')::timestamptz<(a->>'end')::timestamptz);END IF;
+           IF a IS NULL THEN x:=o;y:=j;ELSE x:=j;y:=o;END IF;
+           RETURN x->>'day'=y->>'day' AND (x->>'kind'=y->>'kind' OR y->>'time' IS NULL OR x->>'kind'='custom' OR y->>'kind'='custom');
+          END $;
+          REVOKE ALL ON FUNCTION vault_nutrition_f2_review.valid_archive_pair(uuid,uuid,jsonb,text) FROM PUBLIC,anon,authenticated;
           REVOKE ALL ON FUNCTION vault_nutrition_f2_review.pair_json(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_external(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition(jsonb,jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
           SQL
           cat > "$work/extend.py" <<'PY'
@@ -107,6 +281,7 @@ jobs:
           assert b.count(grant)==1
           b=b.replace(grant,grant+"""
           GRANT EXECUTE ON FUNCTION vault_nutrition_f2_review.valid_external_v1(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition_v1(jsonb,jsonb),vault_nutrition_f2_review.pair_json(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) TO vault_f2_meal_worker_lab;
+          GRANT EXECUTE ON FUNCTION vault_nutrition_f2_review.valid_archive_pair(uuid,uuid,jsonb,text) TO vault_f2_meal_worker_lab;
           """)
           anchor=' -- A historical legacy item'
           assert b.count(anchor)==1
