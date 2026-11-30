@@ -5,16 +5,22 @@ import { normalizeRegistroSaudeFields } from "@/lib/health-records";
 import { CONNECT_METRICS, type ConnectConnection, type ConnectRecord } from "@/lib/health-connect/types";
 import { normalizeConnectRecord } from "@/lib/health-connect/normalize";
 import type { RegistroSaude } from "@/lib/types";
+import {healthConnectBridge} from "@/lib/health-connect/bridge";
+import {confirmConnectDevice,verifyConnectDevice} from "@/lib/health-connect/device-scope";
 async function owner() {
   const { data, error } = await getLocalFirstAuthUser();
   if (error || !data.user) throw new Error("Entre na sua conta para conectar os dados.");
   return data.user.id;
 }
-export async function saveConnectConnection(input: Pick<ConnectConnection,"person_id"|"types"|"device_ids"|"auto_sync">) {
+export async function saveConnectConnection(input: Pick<ConnectConnection,"person_id"|"types"|"device_ids"|"auto_sync">, confirmed:boolean) {
   const uid = await owner();
   const types = [...new Set(input.types)];
   if (!types.length || types.some(t => !CONNECT_METRICS.includes(t))) throw new Error("Selecione os dados que deseja importar.");
   const row: ConnectConnection = { ...input, types, device_ids: Object.fromEntries(types.filter(type => input.device_ids[type]).map(type => [type,input.device_ids[type]])), id: uid, user_id: uid, revision: crypto.randomUUID(), last_synced: null, last_error: null };
+  // Check the intended person before any persistent Android binding. No implicit migration.
+  if((await db.persons.get(input.person_id))?.user_id!==uid)throw Error("Pessoa não pertence à conta atual.");
+  await confirmConnectDevice(healthConnectBridge,uid,input.person_id,confirmed);
+  if(await owner()!==uid)throw Error("A conta mudou durante a autorização.");
   await db.transaction("rw", [db.persons,db.health_devices,db.health_connect_connections],async () => {
     const person = await db.persons.get(input.person_id);
     if (person?.user_id !== uid) throw new Error("Pessoa não pertence à conta atual.");
@@ -45,6 +51,7 @@ export async function disconnectHealthConnect() {
 /** The ledger prevents deleted imports from returning on a later scan. No health data is written to Android. */
 export async function importConnectRecords(connection: ConnectConnection, raw: ConnectRecord[]) {
   if (await owner() !== connection.user_id) throw new Error("A conta mudou durante a leitura.");
+  await verifyConnectDevice(healthConnectBridge,connection.user_id,connection.person_id);
   if (raw.length > 6000) throw new Error("Muitos dados recebidos. Reduza o período de importação.");
   const seen = new Set<string>();
   let invalid = 0;

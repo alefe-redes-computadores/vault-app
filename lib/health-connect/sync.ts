@@ -5,10 +5,12 @@ import { healthConnectBridge, connectAvailable, connectStatus } from "./bridge";
 import { filterReadableConnectTypesM101P3 } from "./supported-m101p3";
 import { importConnectRecords } from "@/lib/repositories/healthConnect";
 import type { ConnectSyncRun } from "./types";
+import {verifyConnectDevice} from "./device-scope";
 const flights = new Map<string,Promise<Awaited<ReturnType<typeof importConnectRecords>>>>();
 const COOLDOWN_MS = 600000;
 export async function syncHealthConnect(uid: string, personId: string, automatic = false) {
   if (!connectAvailable()) throw new Error("Instale o APK atualizado para conectar o Samsung Health.");
+  if((await getLocalFirstAuthUser()).data.user?.id!==uid)throw Error("Conta ativa mudou.");
   const connection = await db.health_connect_connections.get(uid);
   if (!connection || connection.person_id !== personId) throw new Error("Confirme o vínculo desta pessoa em Minha saúde.");
   const lastAttempt = Date.parse(connection.last_attempt_at || connection.last_synced || "");
@@ -30,7 +32,9 @@ export async function syncHealthConnect(uid: string, personId: string, automatic
       const nativeStatus = await connectStatus();
       const readTypes = filterReadableConnectTypesM101P3(connection.types, nativeStatus.supported);
       if (!readTypes.length) throw new Error("Este indicador exige o APK atualizado do Vault.");
-      const response = await healthConnectBridge.read({types:readTypes,days:28});
+      const scopeToken=await verifyConnectDevice(healthConnectBridge,uid,personId);
+      const response = await healthConnectBridge.read({types:readTypes,days:28,scopeToken});
+      await verifyConnectDevice(healthConnectBridge,uid,personId);
       if (!response.granted.some(t => readTypes.includes(t))) throw new Error("Autorize ao menos um tipo de dado no Health Connect.");
       const result = await importConnectRecords(connection,response.records);
       const completedAt = new Date().toISOString();

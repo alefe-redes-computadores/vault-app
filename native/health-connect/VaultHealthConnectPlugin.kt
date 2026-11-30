@@ -27,6 +27,29 @@ import kotlin.math.roundToInt
 class VaultHealthConnectPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val origin = "com.sec.android.app.shealth"
+    // Excluded from Android backup/restore: an installation never inherits another device binding.
+    private fun deviceBinding() = android.util.AtomicFile(java.io.File(context.noBackupFilesDir,"vault-hc-scope-v1"))
+    private fun scopeToken(call:PluginCall):String {
+        val token=call.getString("scopeToken") ?: error("Confirme o vínculo deste aparelho em Minha Saúde.")
+        require(Regex("^[a-f0-9]{64}$").matches(token)) { "Vínculo inválido." }; return token
+    }
+    private fun requireDeviceScope(call:PluginCall) {
+        val token=scopeToken(call); val saved=deviceBinding().readFully().toString(Charsets.UTF_8)
+        check(saved==token) { "Este perfil Android está vinculado a outra pessoa ou conta. Nenhum dado foi importado." }
+    }
+    @PluginMethod fun bindDeviceScope(call:PluginCall) = work(call) {
+        check(call.getBoolean("confirmed")==true) { "Confirme a titularidade dos dados." }
+        val token=scopeToken(call); val file=deviceBinding()
+        if(file.baseFile.exists()) requireDeviceScope(call) else {
+            val stream=file.startWrite()
+            try { stream.write(token.toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
+            catch(e:Exception) { file.failWrite(stream); throw e }
+        }
+        JSObject().put("bound",true)
+    }
+    @PluginMethod fun verifyDeviceScope(call:PluginCall) = work(call) {
+        requireDeviceScope(call); JSObject().put("bound",true)
+    }
     private val types: Map<String, KClass<out Record>> = mapOf(
         "sono" to SleepSessionRecord::class, "peso" to WeightRecord::class,
         "pressao_arterial" to BloodPressureRecord::class, "frequencia_cardiaca" to HeartRateRecord::class,
@@ -101,6 +124,7 @@ class VaultHealthConnectPlugin : Plugin() {
         if(call != null) work(call) { nutritionStatusResult() }
     }
     @PluginMethod fun readNutritionPage(call: PluginCall) = work(call) {
+        requireDeviceScope(call)
         val hc = client()
         check(nutritionPermission in hc.permissionController.getGrantedPermissions()) { "Permissão nutricional indisponível." }
         val start = Instant.parse(call.getString("start") ?: error("Início ausente."))
@@ -158,6 +182,7 @@ class VaultHealthConnectPlugin : Plugin() {
                 .put("lastModified",n.metadata.lastModifiedTime.toString()).put("mealType",kind)
                 .put("mealName",n.name ?: org.json.JSONObject.NULL).put("nutrients",nutrients))
         }
+        requireDeviceScope(call)
         check(nutritionPermission in hc.permissionController.getGrantedPermissions()) { "Permissão nutricional revogada." }
         JSObject().put("records",rows).put("next",page.pageToken ?: org.json.JSONObject.NULL).put("permission",true)
     }
@@ -173,6 +198,7 @@ class VaultHealthConnectPlugin : Plugin() {
     }
     private fun row(id: String, type: String, time: Instant, value: Number): JSObject = JSObject().put("id",id).put("origin",origin).put("type",type).put("time",time.toString()).put("value",value)
     @PluginMethod fun read(call: PluginCall) = work(call) {
+        requireDeviceScope(call)
         val selected = selected(call)
         val days = call.getInt("days",28) ?: 28
         require(days in 1..28) { "Período de leitura inválido." }
@@ -239,6 +265,9 @@ class VaultHealthConnectPlugin : Plugin() {
             }
         }
         check(records.length() <= 6000) { "Muitos dados neste período. Reduza os tipos selecionados." }
+        requireDeviceScope(call)
+        val stillGranted=hc.permissionController.getGrantedPermissions()
+        check(allowed.all { HealthPermission.getReadPermission(types.getValue(it)) in stillGranted }) { "Permissão revogada durante a leitura." }
         JSObject().put("records",records).put("granted",JSArray(allowed))
     }
     override fun handleOnDestroy() { scope.cancel(); super.handleOnDestroy() }
