@@ -2444,13 +2444,13 @@ export function PremiumQuickDoseModal({
               QUANTIDADE / HORÁRIO
               ================================================== */}
 
-          <section className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/40 p-3" aria-label="Quantidade e unidade da dose">
+          <section className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-2.5" aria-label="Quantidade e unidade da dose">
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 {willScheduleAdHoc?"Quantidade planejada":"Quantidade administrada"}
               </label>
 
-              <div className="flex min-h-[60px] items-center justify-between rounded-2xl border border-surface-border/50 bg-surface-raised px-2">
+              <div className="flex min-h-12 items-center justify-between rounded-2xl border border-surface-border/50 bg-surface-raised px-2">
                 <button
                   type="button"
                   disabled={
@@ -2502,7 +2502,7 @@ export function PremiumQuickDoseModal({
             </div>
 
           {selectedMed&&!willScheduleAdHoc&&<section className="space-y-3 border-t border-surface-border pt-3" aria-label="Unidade e movimentação">
-            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
+            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={currentUnitChoice?.touched??false} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
             <div className="rounded-xl border border-surface-border bg-void/40 p-3 text-xs leading-relaxed text-ink-muted">{cycleIdentity(selectedMed.estoque_ciclo_id)?'Movimentação somente com unidade e ciclo comprovados.':'O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.'}</div>
             <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:currentUnitChoice?.touched??false,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>
           </section>}

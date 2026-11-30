@@ -171,7 +171,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 40, scale: 0.95 }}
             transition={{ type: "spring", damping: 20, stiffness: 250 }}
-            className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-[32px] bg-surface p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
+            className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-[32px] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"
           >
             <div className="flex items-center justify-between mb-5">
               <div>
@@ -254,7 +254,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                 />
               </div>
 
-              <DoseHistoricalUnitField value={unitDraft} onChange={v=>{setUnitDraft(v);setUnitReviewed(true);setAlertMessage(null);}} disabled={isSubmitting}/>
+              <DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} onChange={v=>{setUnitDraft(v);setUnitReviewed(true);setAlertMessage(null);}} disabled={isSubmitting}/>
               <label className="flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-ink-primary"><input type="checkbox" checked={preserveStock} disabled={isSubmitting} onChange={e=>setPreserveStock(e.target.checked)} className="mt-1 size-5 accent-amber-400"/><span>Registrar sem movimentar o saldo atual. A quantidade e a unidade ficam no histórico; não será criado um débito presumido.</span></label>
               {/* Observações */}
               <div>

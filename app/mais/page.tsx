@@ -955,13 +955,12 @@ export default function MaisPage() {
         </header>
 
         <section id="mais-workspace" className="space-y-3 px-4 pt-2 sm:px-5">
-          <MoreSectionIndex />
           {/* ===================================================
               PERFIL
           =================================================== */}
 
           {/* VAULT_MORE_INFORMATION_ARCHITECTURE_V79 */}
-          <MoreArea id="conta" preview="Perfil, segurança da conta e pessoa ativa" defaultOpen>
+          <section id="mais-conta" aria-label="Conta e pessoas" className="min-w-0 scroll-mt-24">
             <div className="rounded-[20px] border border-surface-border/50 bg-surface p-2.5 shadow-sm">
               <div className="flex items-center gap-2.5">
                 <div className="relative shrink-0">
@@ -982,7 +981,8 @@ export default function MaisPage() {
               </div>
             </div>
 
-          </MoreArea>
+          </section>
+          <MoreSectionIndex />
           <MoreArea id="cuidado" preview="Minha Saúde, recursos clínicos e Brain">
             <div>
               <button type="button" onClick={() => { trigger("vibrate"); router.push("/saude/mapa?return_to=%2Fmais"); }}
@@ -1176,9 +1176,6 @@ export default function MaisPage() {
                   className="shrink-0 text-ink-faint"
                 />
               </button>
-                </div>
-              </details>
-            </div>
           {isDiagnosticOwner && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -1192,6 +1189,7 @@ export default function MaisPage() {
                   trigger("vibrate");
                   setDiagnosticOpen((current) => !current);
                 }}
+                id="mais-recurso-diagnostico" data-more-search="Diagnóstico técnico" data-more-terms="console avançado proprietário integridade"
                 aria-expanded={diagnosticOpen}
                 className="flex min-h-16 w-full items-center justify-between p-3.5 text-left transition-all active:scale-[0.99]"
               >
@@ -1323,7 +1321,9 @@ export default function MaisPage() {
               </AnimatePresence>
             </motion.div>
           )}
-
+                </div>
+              </details>
+            </div>
           </MoreArea>
           {/* ===================================================
               AJUDA
