@@ -1,0 +1,111 @@
+name: Macro03 focused mobile repeat and viewport (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-evolution03-mobile-final.yml]
+permissions:
+  contents: read
+jobs:
+  experience:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-java@v4
+        if: matrix.lane == 'android-lab'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Pin product and verify recovered harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PYTHONOPTIMIZE
+          lab="$RUNNER_TEMP/evo03-lab";stage="$RUNNER_TEMP/evo03-r20-input";out="$RUNNER_TEMP/evo03-r20-evidence"
+          mkdir "$lab" "$stage" "$out"
+          git show f5a07eeefb655f59f84ca33bc2437c990bdb7a02:.vault-evo03-r20/input.zip > "$RUNNER_TEMP/input.zip"
+          printf '%s  %s\n' 8eb5ba484a547aca71e15af18ca45094abbcebcf9881ac7b202af91e13356bd7 "$RUNNER_TEMP/input.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/input.zip" -d "$stage"
+          (cd "$stage";sha256sum -c SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/safe-unzip.py" "$stage/reference/payload-r24.zip" "$lab"
+          (cd "$lab";sha256sum -c CI-SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/adapt-drivers.py" "$lab" "$out/driver-guard-delta.json"
+          python3 "$stage/r20/adapt-r26-fixtures.py" "$lab" "$out/r26-fixture-delta.json"
+          sha=fc8aaa54f62f3011c40099194ca01cbf2495bddd
+          test "$(git rev-parse "$sha^{tree}")" = 65e7ca16f11142811d313eddabc785b8283fe98b
+          mkdir "$lab/candidate";git archive "$sha" | tar -x -C "$lab/candidate"
+          git ls-tree -r "$sha" > "$out/product.tree"
+          git show 568f9d9663dff2a2067dd795207f077ea8380360:lib/db/index.ts > "$out/db-preimage.ts"
+          PYTHONPATH="$stage/r20" python3 - "$lab" "$stage" "$out" <<'PY'
+          import pathlib as P,sys,json,hashlib
+          from reconcile import filemap
+          lab,stage,out=map(P.Path,sys.argv[1:]);expected={}
+          for line in (out/'product.tree').read_text().splitlines():
+              meta,k=line.split('\t',1);mode,typ,blob=meta.split();assert typ=='blob';expected[k]=(blob,mode)
+          assert filemap(lab/'candidate')==expected
+          receipt={'status':'LAB_PROPOSAL_ONLY','product_sha':'fc8aaa54f62f3011c40099194ca01cbf2495bddd','product_tree':'65e7ca16f11142811d313eddabc785b8283fe98b','files':len(expected),'previous_product':'106590fb0e8dc56a28f6b489b2180bdea7aece7d','host_sha':'568f9d9663dff2a2067dd795207f077ea8380360','rows':[{'path':'lib/db/index.ts','host_sha256':hashlib.sha256((out/'db-preimage.ts').read_bytes()).hexdigest()}]}
+          (lab/'r20-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          (out/'product-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          old=b'refs/heads/vault/lab/evolution03-20261126-r26';new=b'refs/heads/vault/lab/evolution03-recovery-20261129';edits={}
+          for p in [*list((lab/'tools').glob('*')),*[stage/'r20'/k for k in ('run-lane.sh','run-android-lab.sh','dexie-upgrade.cjs')]]:
+              if not p.is_file():continue
+              a=p.read_bytes()
+              if old not in a:continue
+              b=a.replace(old,new);assert b.replace(new,old)==a;p.write_bytes(b);edits[p.name]={'before':hashlib.sha256(a).hexdigest(),'after':hashlib.sha256(b).hexdigest()}
+          (out/'current-guard-delta.json').write_text(json.dumps(edits,indent=2)+'\n')
+          PY
+          printf 'EVO03_LAB=%s\nR20_STAGE=%s\nR20_EVIDENCE=%s\nR20_REPO=%s\nR20_MACRO02_SHA=%s\n' "$lab" "$stage" "$out" "$PWD" d2a024e72b0a4796ed06ae3064b538c2960d2aeb >> "$GITHUB_ENV"
+      - run: cd "$EVO03_LAB/candidate" && npm ci --no-audit --no-fund
+      - name: Focused real components with synthetic local data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$EVO03_LAB/tools" <<'PY'
+          import pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          p=root/'premium-f2-fixture.tsx';s=p.read_text()
+          def rep(s,a,b):
+              assert s.count(a)==1,a
+              return s.replace(a,b)
+          s=rep(s,"import {NutritionHistory}","import {VitalNutritionPanel} from '@/components/vital/VitalNutritionPanel';\nimport {NutritionHistory}")
+          s=rep(s,"'recipe'|'history'|'meal'","'recipe'|'history'|'meal'|'diary'")
+          s=rep(s,'>Registrar refeição</button></nav>','>Registrar refeição</button><button type="button" onClick={()=>setArea(\'diary\')}>Diário real</button></nav>')
+          s=rep(s,":<NutritionMealJourney scope={scope}",":area==='diary'?<VitalNutritionPanel scope={scope} repo={repo} drafts={drafts} today=\"2026-11-27\" nutritionF2Enabled={true} recipesEnabled={true}/>:<NutritionMealJourney scope={scope}")
+          p.write_text(s)
+          p=root/'r19-f2.cjs';s=p.read_text()
+          probe="""await page.getByRole('textbox',{name:'Quantidade consumida (g)'}).focus();await page.setViewportSize({width,height:430});const cta=page.getByRole('button',{name:'Adicionar ao prato',exact:true});await cta.scrollIntoViewIfNeeded();assert.ok(await cta.evaluate(el=>{const r=el.getBoundingClientRect(),v=window.visualViewport;const y=r.top+r.height/2,x=r.left+r.width/2;return r.width>0&&r.height>=44&&y>=0&&y<(v?.height??innerHeight)&&el.contains(document.elementFromPoint(x,y));}),'CTA obscured in reduced viewport');await page.screenshot({path:path.join(output,width+'-reduced-viewport-cta.png'),animations:'disabled'});console.log('F2_REDUCED_VIEWPORT_CTA_PASS',width);await page.setViewportSize({width,height:850});"""
+          s=rep(s,"await capture('label-reviewed');",probe+"await capture('label-reviewed');")
+          probe2="""await page.getByRole('navigation').getByRole('button',{name:'Diário real'}).click();await page.getByRole('heading',{name:'Nutrição',exact:true}).waitFor();const section=page.locator('details').filter({has:page.getByText('Repetir refeição recente',{exact:true})});await section.locator(':scope > summary').click();const repeat=section.getByRole('button').first();await repeat.scrollIntoViewIfNeeded();const originalScroll=await page.evaluate(()=>scrollY);await repeat.click();await page.getByRole('heading',{name:'Repetir prato',exact:true}).waitFor();assert.equal(await page.evaluate(()=>scrollY),0);await page.getByRole('region',{name:'Registro detalhado de nutrição'}).getByRole('button',{name:'Voltar',exact:true}).click();await section.waitFor();assert.equal(await section.evaluate(e=>e.open),true);assert.ok(Math.abs(await page.evaluate(()=>scrollY)-originalScroll)<=2,'Diary scroll not restored');assert.equal((await inspect()).meals,2);console.log('F2_REPEAT_REVIEW_BACK_CONTINUITY_PASS',width);await page.screenshot({path:path.join(output,width+'-repeat-return.png'),animations:'disabled'});"""
+          s=rep(s,"assert.equal(final.mealDrafts,0);await context.close();","assert.equal(final.mealDrafts,0);"+probe2+"await context.close();")
+          p.write_text(s)
+          PY
+          cd "$EVO03_LAB/candidate"
+          npm install --prefix "$RUNNER_TEMP/evo03-ui" --no-save --no-audit --no-fund --ignore-scripts playwright@1.55.0 esbuild@0.25.5
+          "$RUNNER_TEMP/evo03-ui/node_modules/.bin/playwright" install chromium --with-deps
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/evo03-ui/node_modules/playwright" ESBUILD_MODULE="$RUNNER_TEMP/evo03-ui/node_modules/esbuild"
+          node "$EVO03_LAB/tools/r19-f2.cjs" | tee "$R20_EVIDENCE/focused-mobile.log"
+          grep -Fxq 'PREMIUM_F2_JOURNEY_PASS 84' "$R20_EVIDENCE/focused-mobile.log"
+          test "$(grep -c '^F2_REDUCED_VIEWPORT_CTA_PASS ' "$R20_EVIDENCE/focused-mobile.log")" = 4
+          test "$(grep -c '^F2_REPEAT_REVIEW_BACK_CONTINUITY_PASS ' "$R20_EVIDENCE/focused-mobile.log")" = 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-mobile-focus
+          path: |
+            ${{ runner.temp }}/evo03-r20-evidence/
+            ${{ runner.temp }}/evo03-r19-*-evidence/
+            ${{ runner.temp }}/macro02-ui/*.log
+            ${{ runner.temp }}/macro02-ui/*.png
+            ${{ runner.temp }}/macro02-ui/r20-vital-real-host.json
+          if-no-files-found: warn
+          retention-days: 30
