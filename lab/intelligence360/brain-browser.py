@@ -96,7 +96,7 @@ def journey_key(row):
 def diagnostic(p,label):
     rows=[a for s in settings_rows(p) for a in s.get("brain_v5_alert_ledger",[]) if a.get("person_id")==q.PERSON_A]
     visible=p.locator("button[data-brain-central-record]").evaluate_all("(nodes)=>nodes.map(n=>({id:n.dataset.brainCentralRecord,text:n.innerText}))")
-    data={"url":p.url,"records":[{"id":a["insight_id"],"key":a["key"],"state":a["state"],"journey":journey_key(a),"title":a["snapshot"]["titulo"],"snoozed_until":a.get("snoozed_until")} for a in rows],"visible":visible,"body":p.locator("body").inner_text()[:20000]}
+    data={"url":p.url,"scroll":p.evaluate("""()=>({y:window.scrollY,height:document.documentElement.scrollHeight,viewport:innerHeight,receipt:sessionStorage.getItem("vault:brain-central-return:v1"),overflow:document.body.style.overflow})"""),"records":[{"id":a["insight_id"],"key":a["key"],"state":a["state"],"journey":journey_key(a),"title":a["snapshot"]["titulo"],"snoozed_until":a.get("snoozed_until")} for a in rows],"visible":visible,"body":p.locator("body").inner_text()[:20000]}
     (out/(label+".json")).write_text(json.dumps(data,ensure_ascii=False,indent=2))
     return rows
 def run(p):
@@ -149,14 +149,20 @@ def run(p):
     expect(sheet.get_by_role("list",name="Proveniência da evidência")).to_contain_text("medication-availability")
     (out/"journey-selected.json").write_text(json.dumps({"target":insight,"representative":rep,"journey":journey_key(wanted),"scroll":y},indent=2))
     p.screenshot(path=str(out/"journey-exact-signal.png"),animations="disabled")
+    diagnostic(p,"journey-before-context")
     sheet.get_by_role("button",name="Abrir contexto",exact=True).click()
     q.path_is(p,"/saude/medicamentos/detalhes")
+    diagnostic(p,"journey-context-receipt")
     assert parse_qs(urlsplit(p.url).query).get("id")==[med["id"]]
     p.get_by_role("button",name="Voltar",exact=True).click()
     q.path_is(p,route)
     expect(p.locator("#brain-detail-title")).to_contain_text(med["nome"],timeout=45000)
+    diagnostic(p,"journey-return-before-close")
     p.get_by_role("button",name="Fechar detalhe").click()
-    p.wait_for_function("(y)=>Math.abs(window.scrollY-y)<=30",arg=y,timeout=10000)
+    try:
+        p.wait_for_function("(y)=>Math.abs(window.scrollY-y)<=30",arg=y,timeout=10000)
+    finally:
+        diagnostic(p,"journey-return-after-close")
     diagnostic(p,"journey-returned")
     results.append("scrolled central context return preserves position")
     p.goto(q.ORIGIN+"/saude/consultas/detalhes?"+urlencode({"id":qa_consult_id}))
