@@ -1,0 +1,124 @@
+name: Macro03 residual Dexie and visual/privacidade LAB ONLY
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-evolution03-residual-labs.yml]
+permissions:
+  contents: read
+jobs:
+  residual:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault/lab/evolution03-recovery-20261129'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [dexie, visual-font125, privacy-proposal]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Recover exact product and original lab scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/evo03-lab";stage="$RUNNER_TEMP/evo03-r20-input";out="$RUNNER_TEMP/evo03-r20-evidence"
+          mkdir "$lab" "$stage" "$out"
+          git show f5a07eeefb655f59f84ca33bc2437c990bdb7a02:.vault-evo03-r20/input.zip > "$RUNNER_TEMP/input.zip"
+          printf '%s  %s\n' 8eb5ba484a547aca71e15af18ca45094abbcebcf9881ac7b202af91e13356bd7 "$RUNNER_TEMP/input.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/input.zip" -d "$stage"
+          (cd "$stage";sha256sum -c SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/safe-unzip.py" "$stage/reference/payload-r24.zip" "$lab"
+          (cd "$lab";sha256sum -c CI-SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/adapt-drivers.py" "$lab" "$out/driver-guard-delta.json"
+          python3 "$stage/r20/adapt-r26-fixtures.py" "$lab" "$out/r26-fixture-delta.json"
+          sha=2d947898ba29447db9b8d6ce2d30315670de6a4e;base=568f9d9663dff2a2067dd795207f077ea8380360
+          test "$(git rev-parse "$sha^{tree}")" = b3e8a051d2c1ce59e7d229d971b9c374296e1bfd
+          test "$(git rev-parse "$sha^")" = "$base"
+          mkdir "$lab/candidate";git archive "$sha" | tar -x -C "$lab/candidate"
+          git ls-tree -r "$sha" > "$out/product.tree"
+          git show "$base:lib/db/index.ts" > "$out/current-db-preimage.ts"
+          PYTHONPATH="$stage/r20" python3 - "$lab" "$stage" "$out" <<'PY'
+          import pathlib as P,sys,json,hashlib
+          from reconcile import filemap
+          lab,stage,out=map(P.Path,sys.argv[1:])
+          expected={}
+          for line in (out/'product.tree').read_text().splitlines():
+              meta,k=line.split('\t',1);mode,typ,blob=meta.split()
+              assert typ=='blob';expected[k]=(blob,mode)
+          assert filemap(lab/'candidate')==expected
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          receipt={'status':'LAB_PROPOSAL_ONLY','host_sha':'568f9d9663dff2a2067dd795207f077ea8380360','product_sha':'2d947898ba29447db9b8d6ce2d30315670de6a4e','product_tree':'b3e8a051d2c1ce59e7d229d971b9c374296e1bfd','rows':[{'path':'lib/db/index.ts','host_sha256':sha((out/'current-db-preimage.ts').read_bytes())}]}
+          (lab/'r20-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          old=b'refs/heads/vault/lab/evolution03-20261126-r26';new=b'refs/heads/vault/lab/evolution03-recovery-20261129';edits={}
+          for p in [*list((lab/'tools').glob('*')),stage/'r20/dexie-upgrade.cjs']:
+              if not p.is_file():continue
+              a=p.read_bytes()
+              if old not in a:continue
+              b=a.replace(old,new);assert b.replace(new,old)==a;p.write_bytes(b);edits[p.name]={'before':sha(a),'after':sha(b)}
+          (out/'residual-guard-delta.json').write_text(json.dumps(edits,indent=2)+'\n')
+          PY
+          printf 'EVO03_LAB=%s\nR20_STAGE=%s\nR20_EVIDENCE=%s\nR20_REPO=%s\n' "$lab" "$stage" "$out" "$PWD" >> "$GITHUB_ENV"
+      - run: cd "$EVO03_LAB/candidate" && npm ci --no-audit --no-fund
+      - name: Browser deps
+        if: matrix.lane != 'privacy-proposal'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/evo03-ui" --no-save --no-audit --no-fund --ignore-scripts playwright@1.55.0 esbuild@0.25.5
+          "$RUNNER_TEMP/evo03-ui/node_modules/.bin/playwright" install chromium --with-deps
+      - name: Real Dexie V60 to V61 with current host preimage
+        if: matrix.lane == 'dexie'
+        run: |
+          set -euo pipefail
+          cd "$EVO03_LAB/candidate"
+          node "$R20_STAGE/r20/dexie-upgrade.cjs" 2>&1 | tee "$R20_EVIDENCE/dexie-upgrade.log"
+          grep -Fxq 'R20_REAL_DEXIE_UPGRADE_PASS 60 61' "$R20_EVIDENCE/dexie-upgrade.log"
+      - name: Extended visual matrix 360/390/412/768 at 125 percent
+        if: matrix.lane == 'visual-font125'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$EVO03_LAB/tools" "$R20_EVIDENCE" <<'PY'
+          import pathlib as P,sys,json,hashlib
+          tools,out=map(P.Path,sys.argv[1:]);changes={}
+          for name in ('r19-summary.cjs','r19-f1.cjs','r19-f2.cjs','r19-hc.cjs','r19-recovery.cjs','r19-consumers.cjs','r19-catalog.cjs','ci-r19-screen.cjs'):
+              p=tools/name;a=p.read_text();b=a
+              old='[320,390,430]' if name in ('r19-catalog.cjs','ci-r19-screen.cjs') else '[320,360,390,430]'
+              assert b.count('for(const width of '+old)==1,name
+              b=b.replace('for(const width of '+old,'for(const width of [360,390,412,768]')
+              if name=='ci-r19-screen.cjs':
+                  assert b.count('assert.equal(results.length,84)')==1
+                  b=b.replace('assert.equal(results.length,84)','assert.equal(results.length,112)')
+              anchor='<link rel="stylesheet" href="/style.css">'
+              assert b.count(anchor)==1,name
+              b=b.replace(anchor,anchor+'<style>html{font-size:125%!important}</style>')
+              p.write_text(b);changes[name]={'before':hashlib.sha256(a.encode()).hexdigest(),'after':hashlib.sha256(b.encode()).hexdigest(),'only':'viewport and root font size; route count adjusted to 4 widths'}
+          (out/'visual-extension-delta.json').write_text(json.dumps(changes,indent=2)+'\n')
+          PY
+          cd "$EVO03_LAB/candidate"
+          export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:4173 NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-synthetic-not-a-production-key
+          bash "$EVO03_LAB/tools/ci-r19-functional.sh" 2>&1 | tee "$R20_EVIDENCE/visual-125.log"
+      - name: Privacy review proposal only - never alter product
+        if: matrix.lane == 'privacy-proposal'
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate="$EVO03_LAB/candidate"
+          before=$(sha256sum "$candidate/lib/export.ts")
+          python3 "$R20_STAGE/r20/export-review.py" preview "$candidate/lib/export.ts" "$R20_EVIDENCE/export-proposal"
+          TYPESCRIPT_MODULE="$candidate/node_modules/typescript" R20_EXPORT_CANDIDATE="$R20_EVIDENCE/export-proposal/export.proposed.ts" node --test "$R20_STAGE/r20/test-export-review.cjs" 2>&1 | tee "$R20_EVIDENCE/export-review.log"
+          test "$before" = "$(sha256sum "$candidate/lib/export.ts")"
+          echo UNCHANGED_PENDING_PRIVACY_REVIEW > "$R20_EVIDENCE/privacy-status.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-residual-${{ matrix.lane }}
+          path: |
+            ${{ runner.temp }}/evo03-r20-evidence/
+            ${{ runner.temp }}/evo03-r19-functional/
+            ${{ runner.temp }}/evo03-r19-*-evidence/
+          retention-days: 30
+          if-no-files-found: error
