@@ -1,0 +1,46 @@
+name: Organization 360 source audit
+on:
+  pull_request:
+    branches: ['vault/organization-experience-refinement-360-20261129']
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.event.pull_request.head.ref == 'vault-lab/organization-experience-refinement-360-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '9da7173d36cd95b32077384de4d514c4af20d898'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Source evidence and exact identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '9da7173d36cd95b32077384de4d514c4af20d898'
+          test "$(git rev-parse HEAD^{tree})" = '901aa49c818cbc23a6792745d8880500f9ccca6c'
+          if git symbolic-ref -q HEAD; then exit 1; fi
+          E="$RUNNER_TEMP/organization-source"
+          mkdir -p "$E"
+          git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
+          git grep -n -i -E 'integridade|integrity|verificando|verificação concluída|conferência concluída|Toast\.makeText|Toast\.show' -- app components hooks contexts lib android scripts > "$E/integrity.txt" || test $? = 1
+          git grep -n -E 'showToast\(|showSuccess\(|showInfo\(|showLoading\(|updateToast\(|LocalNotifications\.schedule|new Notification\(' -- app components hooks contexts lib > "$E/emitters.txt" || test $? = 1
+          git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
+          git diff --exit-code 568f9d9663dff2a2067dd795207f077ea8380360 HEAD -- lib/dose-premium lib/sync lib/repositories supabase android app/saude/medicamentos/page.tsx
+          cd "$E"
+          sha256sum candidate.txt integrity.txt emitters.txt > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ORGANIZATION-360-source-audit
+          path: ${{ runner.temp }}/organization-source/
+          if-no-files-found: error
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node node_modules/typescript/bin/tsc --noEmit
