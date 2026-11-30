@@ -20,7 +20,7 @@ import { TodayDateNavigation } from "@/components/hoje/TodayDateNavigation";
 import { ExperienceContextPanel } from "@/components/saude/ExperienceContextPanel";
 import { ClinicalEpisodePulseP4 } from "@/components/home/ClinicalEpisodePulseP4";
 import { TodayArea } from "@/components/hoje/TodayArea";
-import { useVisualDisclosureMemoryR2 } from "@/hooks/useVisualDisclosureMemoryR2";
+import { useTodayContextualDisclosure } from "@/hooks/useTodayContextualDisclosure";
 import { TodayJourneyRailP5, openTodayArea } from "@/components/hoje/TodayJourneyRailP5";
 import { TodayBatchAction } from "@/components/hoje/TodayBatchAction";
 import { DosePremiumCenter } from "@/components/hoje/DosePremiumCenter";
@@ -197,7 +197,6 @@ function PremiumHojePage() {
   const { showToast } = useToast();
   const { user } = useAuth();
   const { activePersonId } = useActivePersonId();
-  useVisualDisclosureMemoryR2("hoje-workspace", user?.id, activePersonId);
 
   const presentationNow = new Date();
   const hoje = formatLocalDateISO(presentationNow);
@@ -1018,6 +1017,7 @@ function PremiumHojePage() {
     router.replace(consumeTodayActionM120(searchParams,dataSelecionada,hoje));
   },[nativeReviewToken,premiumView.ready,doseIdentityContext,isDoseModalOpen,doses,dataSelecionada,router,searchParams,hoje]);
   const isLoading = rawMedicamentos === undefined || doseLogs === undefined;
+  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:premiumView.ready,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:premiumView.groups.overdue.length+premiumView.groups.due_now.length+premiumView.groups.upcoming.length+premiumView.groups.confirmed.length+premiumView.groups.ignored.length+premiumView.groups.planned.length+premiumView.groups.conflict.length+premiumView.groups.unconfirmed.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
 
   if (isLoading) {
     return <CardListSkeleton />;

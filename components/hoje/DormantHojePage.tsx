@@ -17,7 +17,7 @@ import { TodayDateNavigation } from "@/components/hoje/TodayDateNavigation";
 import { ExperienceContextPanel } from "@/components/saude/ExperienceContextPanel";
 import { ClinicalEpisodePulseP4 } from "@/components/home/ClinicalEpisodePulseP4";
 import { TodayArea } from "@/components/hoje/TodayArea";
-import { useVisualDisclosureMemoryR2 } from "@/hooks/useVisualDisclosureMemoryR2";
+import { useTodayContextualDisclosure } from "@/hooks/useTodayContextualDisclosure";
 import { TodayJourneyRailP5, openTodayArea } from "@/components/hoje/TodayJourneyRailP5";
 import { TodayBatchAction } from "@/components/hoje/TodayBatchAction";
 import { TodayUnscheduledRoutine } from "@/components/hoje/TodayUnscheduledRoutine";
@@ -178,7 +178,6 @@ export default function DormantHojePage() {
   const { showToast } = useToast();
   const { user } = useAuth();
   const { activePersonId } = useActivePersonId();
-  useVisualDisclosureMemoryR2("hoje-workspace", user?.id, activePersonId);
 
   const hoje = getLocalTodayISO();
 
@@ -938,6 +937,7 @@ export default function DormantHojePage() {
   );
 
   const isLoading = rawMedicamentos === undefined || doseLogs === undefined;
+  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:!isLoading && todayOwnerReady,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:totalRegistros>0 || totalTomadas>0 || totalIgnoradas>0 || totalPendentes>0 || totalEsperadasSemConfirmacao>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
 
   if (isLoading) {
     return <CardListSkeleton />;
