@@ -1,3 +1,4 @@
+import {readProducerEvidence} from '@/lib/health-intelligence/brain-provenance';
 import {classifyDoseRealization} from './dose-slot-authority';
 import {historicalPharmaceuticalIdentity} from '@/lib/dose-premium/pharmaceutical-snapshot';
 import { describeHistoricalDose } from "@/lib/dose-premium/historical-unit";
@@ -125,7 +126,7 @@ export function buildClinicalReport360(input: Report360Input): Report360 {
       rows.push(row("brain", day, isoTime(item.first_detected_at), item.snapshot.titulo,
         `${item.snapshot.mensagem} · Gravidade registrada: ${item.snapshot.gravidade_seguranca || "não informada"} · Confiança declarada: ${item.snapshot.confianca} · Estado atual: ${item.state} · Ocorrências registradas: ${item.occurrences || 1}. ${item.snapshot.limitacao_seguranca || "É uma leitura automatizada, não um diagnóstico."}`,
         "stored_brain_v5_snapshot", item.key, item.snapshot.gravidade_seguranca || null,
-        [...(item.snapshot.evidencias || []), ...(item.snapshot.fontes_internas || []).map(s => `Fonte interna: ${s}`)]));
+        [...readProducerEvidence(item.snapshot.proveniencia).map(e=>`Proveniência declarada: ${e.producer} · ${e.kind} · ${e.label}${e.window?` · Janela observada: ${e.window.from} a ${e.window.to}`:""} · Limitação: ${e.limitation}`), ...(item.snapshot.evidencias || []), ...(item.snapshot.fontes_internas || []).map(s => `Fonte interna: ${s}`)]));
     }
   }
   rows.sort((a,b)=>b.date.localeCompare(a.date) || (b.time||"").localeCompare(a.time||"") || a.category.localeCompare(b.category) || a.sourceId.localeCompare(b.sourceId));

@@ -2,7 +2,7 @@
 // VAULT_LONGITUDINAL_NAV_V65
 // Drill-down da Central de atenção no domínio de Mais.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -85,7 +85,11 @@ export default function HealthIntelligenceLabPage() {
   const router = useRouter();
   const {backTarget,preserveReturn}=useReturnContext("/inteligencia");
   const health = useHealthIntelligence();
-  const [selected, setSelected] = useState<HealthInsight | null>(null);
+  const selectionScope=health.context?.userId&&health.context?.personId?JSON.stringify([health.context.userId,health.context.personId]):null;
+  const [selection,setSelection]=useState<{scope:string;insight:HealthInsight}|null>(null);
+  const selected=selectionScope&&selection?.scope===selectionScope?selection.insight:null;
+  const setSelected=(insight:HealthInsight|null)=>setSelection(insight&&selectionScope?{scope:selectionScope,insight}:null);
+  useEffect(()=>{setSelection(null);},[selectionScope]);
   const [period, setPeriod] = useState<30 | 90 | "since_consultation">("since_consultation");
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [feedbackRevision, setFeedbackRevision] = useState(0);

@@ -186,11 +186,15 @@ function HealthDashboard({
   const profileOnly = forcedFenix || fenixPath?.replace(/\/+$/, "") === "/saude/fenix";
   const [bodyPart,setBodyPart]=useState<AvatarBodyPart|null>(null);
   const [brainSummaryOpen,setBrainSummaryOpen]=useState(false);
-  const [selectedInsight,setSelectedInsight]=useState<HealthInsight|null>(null);
   // V158 keeps overview vs full metric-history semantically distinct.
   const [bodyMarkerKey,setBodyMarkerKey]=useState<string|null>(null);
   const selectBody=(part:AvatarBodyPart|null,markerKey?:string)=>{setBodyMarkerKey(markerKey||null);setBodyPart(part);};
   const intelligence = useHealthIntelligence({ includeAudit: false });
+  const selectionScope=intelligence.context?.userId&&intelligence.context?.personId?JSON.stringify([intelligence.context.userId,intelligence.context.personId]):null;
+  const [selection,setSelection]=useState<{scope:string;insight:HealthInsight}|null>(null);
+  const selectedInsight=selectionScope&&selection?.scope===selectionScope?selection.insight:null;
+  const setSelectedInsight=(insight:HealthInsight|null)=>setSelection(insight&&selectionScope?{scope:selectionScope,insight}:null);
+  useEffect(()=>{setSelection(null);},[selectionScope]);
   const brainPulse = useBrainV5Pulse();
   const { personId, person, profile, devices, loading, error } = data;
   const [panel, setPanel] = useState<

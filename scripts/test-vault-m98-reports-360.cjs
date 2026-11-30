@@ -12,7 +12,7 @@ function transpile(path){
 }
 function load(path,deps={}){
  const m={exports:{}};new Function("module","exports","require",transpile(path))(m,m.exports,key=>{
-  if(Object.prototype.hasOwnProperty.call(deps,key))return deps[key];if(key==='./dose-slot-authority')return loadMacro02Pure(key);
+  if(Object.prototype.hasOwnProperty.call(deps,key))return deps[key];if(key==='./dose-slot-authority'||key==='@/lib/health-intelligence/brain-provenance')return loadMacro02Pure(key);
   if(['@/lib/dose-premium/historical-unit','@/lib/dose-premium/pharmaceutical-snapshot'].includes(key))return loadMacro02Pure(key);
   throw new Error(`Importação inesperada ${key}`);
  });return m.exports;
@@ -60,6 +60,10 @@ check(report.limitations.some(x=>x.includes("nenhum compartilhamento")),"consent
 check(!JSON.stringify(report).includes("SECRET"),"nenhum segredo exportado por padrão");
 const withBrain=run({mode:"brain"});
 check(withBrain.summary.brainSnapshots===1,"Brain mostra somente snapshot persistido");
+const typedBrain=brain();typedBrain.snapshot.proveniencia=[{version:1,producer:"health-factor-observations",kind:"observacao_calculada",label:"QA observação",limitation:"Não estabelece diagnóstico",refs:[{kind:"registro",id:"qa-not-exported"}],window:{from:"2026-11-01",to:"2026-11-05"}}];
+const typedRow=run({mode:"brain",ledger:[typedBrain]}).rows.find(r=>r.category==="brain");
+check(typedRow.evidence.some(s=>s.includes("health-factor-observations")&&s.includes("2026-11-01")&&s.includes("Não estabelece diagnóstico")),"relatório mantém natureza, janela e limite do produtor");
+check(!JSON.stringify(typedRow).includes("qa-not-exported"),"IDs de referência não são exportados como texto");
 check(withBrain.rows.find(r=>r.category==="brain").evidence.includes("Origem da dose: d1"),"evidência original incluída no modo Brain");
 check(withBrain.rows.find(r=>r.category==="brain").detail.includes("Ocorrências registradas: 2"),"ocorrências observadas preservadas");
 check(withBrain.rows.find(r=>r.category==="brain").detail.includes("Estado atual: resolved"),"estado histórico preservado");

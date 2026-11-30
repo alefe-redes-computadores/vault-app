@@ -48,7 +48,11 @@ export default function VaultIntelligencePage() {
   const intelligence = useVaultIntelligence();
   const health = useHealthIntelligence({ includeAudit: false });
   const [selected, setSelected] = useState<VaultGeneralInsight | null>(null);
-  const [selectedHealth, setSelectedHealth] = useState<HealthInsight | null>(null);
+  const selectionScope=health.context?.userId&&health.context?.personId?JSON.stringify([health.context.userId,health.context.personId]):null;
+  const [selection,setSelection]=useState<{scope:string;insight:HealthInsight}|null>(null);
+  const selectedHealth=selectionScope&&selection?.scope===selectionScope?selection.insight:null;
+  const setSelectedHealth=(insight:HealthInsight|null)=>setSelection(insight&&selectionScope?{scope:selectionScope,insight}:null);
+  useEffect(()=>{setSelection(null);},[selectionScope]);
   const [expiredInsightNotice, setExpiredInsightNotice] = useState(false);
   const openedNotificationInsightRef = useRef<string | null>(null);
   const evidenceRef = useRef<HTMLDetailsElement>(null);
