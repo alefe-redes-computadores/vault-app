@@ -131,6 +131,20 @@ async function certifyDeliveryScope(){
  check(await repo.settingsRepository.getDefaultPersonId("u1")==="p2","reidratação real do repositório usa Beta mesmo com Alfa antes na ordem física");
  check(repo.selectDefaultPersonSettings(settingsRows,"foreign")===null,"preferência nunca cruza conta");
  check(settingsRows[1].brain_v5_alert_ledger[0].key==="preserved"&&settingsRows.length===4,"resolução não apaga nem funde ledger");
+ let inTx=false,dispatched=0,queued=null;
+ const writesRepo=load("lib/repositories/settings.ts",{
+  "@/lib/db":{db:{
+   settings:{where:()=>({equals:()=>({toArray:async()=>{assert(inTx);return settingsRows.filter(row=>row.user_id==="u1")}})}),update:async(id,patch)=>{assert(inTx);assert.equal(id,"z-local");Object.assign(settingsRows[1],patch)}},
+   syncQueue:{},transaction:async(mode,tables,fn)=>{assert.equal(mode,"rw");inTx=true;try{return await fn()}finally{inTx=false}}
+  }},
+  "@/lib/sync/enfileirarOperacao":{enfileirarOperacao:async(table,operation,payload,options)=>{assert(inTx);assert.equal(table,"settings");assert.equal(operation,"update");assert.equal(options.dispatchSync,false);queued=payload},solicitarProcessamentoSync:()=>{assert(!inTx);dispatched++}},
+ });
+ await writesRepo.settingsRepository.setDefaultPersonId("u1","p3");
+ check(queued.default_person_id==="p3"&&dispatched===1&&settingsRows[1].brain_v5_alert_ledger[0].key==="preserved","seleção persistida na transação antes do processamento e sem apagar ledger");
+ const personContext=read("contexts/PersonContext.tsx");
+ const switchBody=personContext.slice(personContext.indexOf("const changePerson ="));
+ check(switchBody.indexOf("await settingsRepository.setDefaultPersonId")>=0&&switchBody.indexOf("await settingsRepository.setDefaultPersonId")<switchBody.indexOf("setActivePersonId("),"contexto só publica a nova identidade depois de persistir");
+
 
  let active=true,writes=0,shares=0;
  const native=load("lib/clinical-report-360-export.ts",{
