@@ -35,8 +35,23 @@ export default function BrainV5Central(){
  const openedInsight=useRef<string|null>(null);
  const [selectedScope,setSelectedScope]=useState<string|null>(null);
  const deepLinkScope=useRef<string|null>(null);
+ const pendingScroll=useRef<{scope:string;insight:string;y:number}|null>(null);
+ const restoredScroll=useRef<string|null>(null);
  useEffect(()=>{setSelectedKey(null);setSelectedScope(null);},[brain.scopeKey]);
  const [shown,setShown]=useState(8);
+ // One-time return receipt; scope and signal must match. Only numeric UI state, no clinical text.
+ const returnStorageKey="vault:brain-central-return:v1";
+ useEffect(()=>{
+  if(!brain.scopeKey||brain.isLoading||typeof window==="undefined")return;
+  const insight=new URLSearchParams(window.location.search).get("insight");
+  if(!insight||restoredScroll.current===brain.scopeKey+insight)return;
+  restoredScroll.current=brain.scopeKey+insight;
+  try{const raw=sessionStorage.getItem(returnStorageKey);if(!raw)return;sessionStorage.removeItem(returnStorageKey);const saved=JSON.parse(raw);
+   if(saved.scope!==brain.scopeKey||saved.insight!==insight||!Number.isFinite(saved.y)||saved.y<0||saved.y>1000000)return;
+   if(Number.isInteger(saved.shown)&&saved.shown>=8&&saved.shown<=1200)setShown(saved.shown);
+   pendingScroll.current={scope:saved.scope,insight,y:saved.y};
+  }catch{/* unavailable session storage is not a clinical failure */}
+ },[brain.scopeKey,brain.isLoading]);
  useEffect(()=>setShown(8),[q,lane,family,state,severity,period]);
  const selected=useMemo(()=>brain.scopeKey && selectedScope===brain.scopeKey ? brain.records.find(x=>x.key===selectedKey)??null : null,[brain.records,brain.scopeKey,selectedKey,selectedScope]);
  const selectedJourney=useMemo(()=>selected?brain.journeys.find(item=>item.key===brainV5JourneyKey(selected))??null:null,[brain.journeys,selected]);
@@ -47,6 +62,8 @@ export default function BrainV5Central(){
  const list=useMemo(()=>{const asOf=new Date().toISOString();const filtered=filterLocalSearchIndex(searchIndex,q).filter(x=>{if(state==="open"&&(x.state==="resolved"||brainV5IsSnoozed(x)))return false;if(state==="snoozed"&&!brainV5IsSnoozed(x))return false;if(state!=="all"&&state!=="open"&&state!=="snoozed"&&x.state!==state)return false;if(lane!=="all"&&brainV5Lane(x)!==lane)return false;if(family!=="all"&&x.family!==family)return false;if(severity==="attention"&&!brainV5RequiresAttention(x))return false;if(period!=="all"){const age=brainAnalysisAgeDays(x.last_detected_at,asOf);if(age===null||age>Number(period))return false;}return true;});const seen=new Set<string>();return filtered.filter(item=>{if(item.state==="resolved")return true;const key=brainV5JourneyKey(item);if(seen.has(key))return false;seen.add(key);return true;});},[searchIndex,q,lane,family,state,severity,period]);
  const journeySize=useMemo(()=>new Map(brain.journeys.map(item=>[item.key,item.total])),[brain.journeys]);
  const laneCounts=brain.portfolio.lanes;
+ const closeDetail=()=>{setSelectedKey(null);const saved=pendingScroll.current;pendingScroll.current=null;if(saved?.scope===brain.scopeKey)requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:saved.y,behavior:"instant"})));};
+ const navigateContext=(href:string,alert:BrainV5Alert)=>{if(brain.scopeKey){try{sessionStorage.setItem(returnStorageKey,JSON.stringify({scope:brain.scopeKey,insight:alert.insight_id,y:pendingScroll.current?.scope===brain.scopeKey?pendingScroll.current.y:window.scrollY,shown}));}catch{/* navigation still works */}}router.push(withReturnTarget(href, `/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`));};
  const open=(x:BrainV5Alert)=>{const journey=brain.journeys.find(item=>item.key===brainV5JourneyKey(x));setSelectedScope(brain.scopeKey);setSelectedKey(x.key);void brain.seenMany(journey?[journey.primary,...journey.supporting].map(item=>item.key):[x.key]);};
  const activeFilterCount=(lane!=="all"?1:0)+(family!=="all"?1:0)+(state!=="open"?1:0)+(severity!=="all"?1:0)+(period!=="all"?1:0);
  const clearFilters=()=>{setLane("all");setFamily("all");setState("open");setSeverity("all");setPeriod("all");};
@@ -90,8 +107,8 @@ export default function BrainV5Central(){
     related={selectedRelated}
     familyLabel={meta[selected.family].label}
     stateLabel={stateLabel[selected.state]}
-    onClose={() => setSelectedKey(null)}
-    onContext={href => router.push(withReturnTarget(href, `/inteligencia/alertas?insight=${encodeURIComponent(selected.insight_id)}`))}
+    onClose={closeDetail}
+    onContext={href => navigateContext(href,selected)}
     onSelectRelated={item => setSelectedKey(item.key)}
     onFeedback={value => void brain.feedbackMany(selectedJourneyKeys, value)}
     onSnooze={days => { const until=new Date();until.setDate(until.getDate()+days);void brain.snoozeMany(selectedJourneyKeys,until.toISOString());setSelectedKey(null); }}

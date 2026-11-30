@@ -5,7 +5,7 @@ function ok(condition,label){assert.ok(condition,label);console.log(`M113 OK ${+
 const read=p=>fs.readFileSync(p,'utf8');
 function load(p){const s=read(p);const js=ts.transpileModule(s,{fileName:p,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
  if(js.diagnostics?.some(x=>x.category===ts.DiagnosticCategory.Error))throw Error('Erro de TS: '+p);
- const mod={exports:{}};new Function('module','exports','require',js.outputText)(mod,mod.exports,id=>{if(id==='../dose-slot-authority')return require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id);throw Error('Import runtime indevido: '+id)});return mod.exports;
+ const mod={exports:{}};new Function('module','exports','require',js.outputText)(mod,mod.exports,id=>{if(id==='@/lib/health-intelligence/symptom-semantics'||id==='../dose-slot-authority')return require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id);throw Error('Import runtime indevido: '+id)});return mod.exports;
 }
 const t=load('lib/health-intelligence/pattern-timeline-m113.ts');
 const j=load('lib/private-journal-m113.ts');

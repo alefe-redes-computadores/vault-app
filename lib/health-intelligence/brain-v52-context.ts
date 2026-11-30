@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 /**
  * VAULT M112 · Brain V5.2 — correlações temporais conservadoras.
  * Somente evidência owner/person scoped; nenhuma inferência de causalidade,
@@ -126,7 +127,7 @@ function explicitBarrier(logs: readonly Dose[], now: number): { label: string; l
   return null;
 }
 const SYMPTOMS = ["tontura", "vertigem", "sensacao de choque", "choque na cabeca", "pesadelo", "pesadelos", "insonia"];
-const recognizedSymptom = (row: RecordRow) => row.categoria === "sintoma" && SYMPTOMS.some(s => {
+const recognizedSymptom = (row: RecordRow) => row.categoria === "sintoma" && eligibleSymptomOccurrence(row) && SYMPTOMS.some(s => {
   const n = norm(row.nome || row.tipo);
   return n === s || n.startsWith(`${s} `);
 });

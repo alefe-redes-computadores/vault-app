@@ -99,18 +99,12 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
   // Dexie can retain the previous value while a new subscription loads.
   const context = loadedContext && loadedContext.userId === user?.id && loadedContext?.personId === activePersonId ? loadedContext.context : null;
 
-  const insights =
-    useMemo(
-      () =>
-        context
-          ? gerarInsightsSaude(
-              context
-            )
-          : [],
-      [
-        context,
-      ]
-    );
+  const evaluation = useMemo(() => {
+    if (!context) return { insights: [], evaluatedAt: null };
+    const insights = gerarInsightsSaude(context);
+    return { insights, evaluatedAt: new Date().toISOString() };
+  }, [context]);
+  const { insights, evaluatedAt } = evaluation;
 
   const feedbackState = useHealthExperienceFeedback(activePersonId, insights);
 
@@ -413,6 +407,7 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
       null,
 
     insights,
+    evaluatedAt,
 
     highlights,
     experienceHighlights,

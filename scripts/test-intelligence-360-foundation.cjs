@@ -67,6 +67,8 @@ try {
 
   const expanded = projectBrainEvidenceContext({...alert,episode:2,state:"resolved",snapshot:{...snapshot,link:"/saude/medicamentos/detalhes?id=m-1",relacoes_contextuais:[{tipo:"documento",id:"d-1"},{tipo:"documento",id:"d-2"},{tipo:"renovacao",id:"r-1"}],fontes_externas:[{titulo:"QA Referência",autoridade:"QA Fonte",url:"https://example.invalid",revisadoEm:"2026-02-30"}],comparacao:{janelaAtual:"QA atual",janelaAnterior:"QA anterior",valorAtual:2,valorAnterior:1}}},scope,context,asOf);
   assert.equal(expanded.temporal.lastEvaluationAt,null);
+  assert.equal(projectBrainEvidenceContext(alert,scope,context,asOf,'2026-11-30T13:59:00Z').temporal.lastEvaluationAt,'2026-11-30T13:59:00Z');
+  assert.equal(projectBrainEvidenceContext(alert,scope,context,asOf,'2026-11-30T15:00:00Z').temporal.lastEvaluationAt,null);
   assert.equal(expanded.temporal.eventAt,null);
   assert.equal(expanded.lifecycle.clinicalResolution,"not_established");
   assert.equal(expanded.lifecycle.recurringEpisode,true);
@@ -153,6 +155,17 @@ try {
   assert(selectContextualHealthInsights(patterns,"consulta",c.id,3,completeContext).some(x=>x.id===patterns[0].id));
   const negated=buildLongitudinalHealthInsights({...completeContext,registrosSaude:records.map((row,i)=>({...row,nome:phrases[i]}))});
   assert(!negated.some(x=>x.id.startsWith("longitudinal-7-")));
+  const {buildCareRhythm}=require("../lib/health-intelligence/care-rhythm");
+  const {buildClinicalReport}=require("../lib/clinical-report");
+  const {buildPatternTimelineM113}=require("../lib/health-intelligence/pattern-timeline-m113");
+  const {buildHealthFactorTrend}=require("../lib/health-intelligence/health-factor-trends");
+  const unsafe=records.map((row,i)=>({...row,nome:phrases[i],valor_numerico:5}));
+  const safeCtx={...completeContext,registrosSaude:unsafe,doseLogs:[]};
+  assert.equal(buildCareRhythm(safeCtx,7,"2026-11-30").symptoms.records,0);
+  assert.equal(buildClinicalReport(safeCtx,[],7,"2026-11-30").totals.symptoms,0);
+  assert.equal(buildPatternTimelineM113(safeCtx).events.filter(e=>e.kind==="physical").length,0);
+  assert.equal(buildHealthFactorTrend({records:unsafe,userId:scope.userId,personId:scope.personId,today:"2026-11-30",days:7,factor:"sintoma"}).samples,0);
+  assert.deepEqual(safeCtx.registrosSaude.map(r=>r.nome),phrases);
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},

@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 import {classifyDoseRealization} from '../dose-slot-authority';
 /** CI360 P3 / B05.2+B05.4+B05.5: longitudinal, estritamente observacional.
  * Nao diagnostica, nao atribui causalidade, nao presume adesao ou falta de dose.
@@ -135,7 +136,7 @@ export function buildBrainLongitudinalCI360(context:HealthInsightContext|null|un
    if(log.synced===false)pendingSync++;
   }
   const axes:BrainAxisEvidenceCI360[]=AXES.map(axis=>{
-   const samples=(source:typeof records)=>source.filter(r=>axisOf([r.registro_chave,r.tipo,r.nome].filter(Boolean).join(" "))===axis.key &&
+   const samples=(source:typeof records)=>source.filter(r=>(r.categoria!=="sintoma"||eligibleSymptomOccurrence(r))&&axisOf([r.registro_chave,r.tipo,r.nome].filter(Boolean).join(" "))===axis.key &&
      typeof r.valor_numerico==="number"&&Number.isFinite(r.valor_numerico)&&r.valor_numerico>=0&&r.valor_numerico<=10);
    const current=samples(activeRecords),previous=samples(pastRecords);
    const currentDays=new Set(current.map(r=>r.data)).size,previousDays=new Set(previous.map(r=>r.data)).size;

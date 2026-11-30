@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 import type { RegistroSaude } from "@/lib/types";
 export type HealthFactor = "sono"|"caminhada"|"sintoma"|"humor";
 export const FACTOR_LABELS: Record<HealthFactor,{label:string;unit:string}> = { sono:{label:"Sono registrado",unit:"min"}, caminhada:{label:"Caminhada registrada",unit:"min"}, sintoma:{label:"Intensidade dos sintomas",unit:"/10"}, humor:{label:"Humor declarado",unit:"/10"} };
@@ -16,7 +17,7 @@ function factorValue(row:RegistroSaude,factor:HealthFactor):number|null {
    const value=row.duracao_minutos;
    return typeof value==="number" && Number.isFinite(value)&&value>0&&value<=1440?value:null;
  }
- if(factor==="sintoma" && row.categoria!=="sintoma")return null;
+ if(factor==="sintoma" && (row.categoria!=="sintoma" || !eligibleSymptomOccurrence(row)))return null;
  if(factor==="humor" && row.categoria!=="humor")return null;
  const value=factor==="humor" && typeof row.intensidade!=="number" ? row.valor_numerico : row.intensidade;
  return typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=10?value:null;
