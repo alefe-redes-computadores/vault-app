@@ -91,7 +91,13 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         env:
           VAULT_V63_COLLECT_ALL: "1"
-      - run: node scripts/test-v70-super-integrity-ux-contract.mjs && node scripts/test-v70-final-completeness-contract.mjs && node scripts/test-vault-m64-premium-performance.cjs && node scripts/test-brain-v5-completion-contract.mjs
+      - run: node scripts/test-v70-super-integrity-ux-contract.mjs
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+      - run: node scripts/test-v70-final-completeness-contract.mjs
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+      - run: node scripts/test-vault-m64-premium-performance.cjs
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+      - run: node scripts/test-brain-v5-completion-contract.mjs
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
       - name: Android-build
         if: ${{ !cancelled() && steps.typecheck.outcome == 'success' }}

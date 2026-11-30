@@ -11,7 +11,8 @@ ok(ui.includes('setSeverity')&&ui.includes('setPeriod')&&ui.includes('setState')
 ok(ui.includes("<BrainV5DetailSheet")&&sheet.includes("Por que está nesta posição:")&&sheet.includes("alert.snapshot.evidencias")&&sheet.includes("alert.snapshot.fontes_externas")&&sheet.includes("summarizeRegulatorySources"),"explicabilidade e fontes regulatórias no painel real preservadas");
 ok(knowledge.includes('closed-audited-rules-only')&&knowledge.includes('lisdexamfetamine-serotonergic'),"Interaction Knowledge é fechado e auditado");
 ok(safety.includes("OFFICIAL_LISDEXAMFETAMINE_LABEL")&&safety.includes("OFFICIAL_METHADONE_LABEL")&&safety.includes("OFFICIAL_ZOLPIDEM_LABEL"),"regras de interação mantêm fontes regulatórias explícitas");
-ok(sync.includes("VAULT_BRAIN_V5_SETTINGS_SYNC_R2")&&sync.includes('"brain_v5_alert_ledger"'),"sync R2 do Ledger preservado");
+const settingsTransport=r("lib/repositories/settings.ts");
+ok(sync.includes("VAULT_BRAIN_V5_SETTINGS_SYNC_R2")&&sync.includes("buildSettingsLedgerPatch(settings,rows,remoteCandidates,remoteSetting)")&&settingsTransport.includes('Object.prototype.hasOwnProperty.call(queued,"brain_v5_alert_ledger")')&&settingsTransport.includes("mergeBrainV5SettingsLedger(candidates,queued.user_id)")&&settingsTransport.includes("patch.settings_ledger_cas"),"sync R2 do Ledger preservado via transporte canônico com CAS");
 const v925=r("scripts/test-v92-5-medication-navigation-root-cause-contract.mjs"),v93=r("scripts/test-v93-recipe-acquisition-separation-contract.mjs");
 ok(v925.includes("VAULT_MEDICATION_REGULATORY_STABILITY_V92_5"),"V92.5 preservada como autoridade atual");ok(v93.includes("VAULT_ACQUISITION_ONLY_V93")&&v93.includes("somenteReceita")&&v93.includes("somenteAquisicao"),"V93 Receita ≠ Aquisição preservada");
 console.log("\nBRAIN V5 COMPLETION: CONTRATOS OK");
