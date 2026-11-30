@@ -95,9 +95,12 @@ def run(p):
     expect(p.get_by_text("Nada nesta visão.",exact=True)).to_be_visible()
     expect(p.locator("button[data-brain-central-record]")).to_have_count(0)
     results.append("temporal filter and empty result")
-    p.get_by_role("navigation",name="Navegação principal").get_by_role("button",name="Mais",exact=True).click()
+    # Central intentionally has no BottomNav; move to authenticated More in the same context.
+    # The actual person selection below must be a UI interaction, never a fixture overwrite.
+    p.goto(q.ORIGIN+"/mais")
     q.path_is(p,"/mais")
-    switch=p.get_by_role("button",name=re.compile(re.escape(q.NAME_A)))
+    q.wait_nav(p)
+    switch=p.locator('[aria-label="Pessoa ativa no Vault"]').get_by_role("button",name=re.compile(re.escape(q.NAME_A)))
     expect(switch.first).to_be_visible(timeout=45000)
     switch.first.click()
     target=p.get_by_role("button",name=re.compile(re.escape(q.NAME_B)))
