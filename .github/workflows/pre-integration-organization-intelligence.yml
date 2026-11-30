@@ -51,3 +51,19 @@ jobs:
           name: Organization-Intelligence-PreIntegration
           path: ${{ runner.temp }}/pre-integration-evidence
           if-no-files-found: warn
+  migration-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Modeled versioned settings, roles, timestamp trigger and real R19 SQL
+        run: |
+          set -euo pipefail
+          read -r version cluster _ <<< "$(pg_lsclusters --no-header | head -n1)"
+          test -n "$version" && test -n "$cluster"
+          sudo pg_ctlcluster "$version" "$cluster" start || pg_isready
+          sudo -u postgres createdb vault_preintegration_lab
+          trap 'sudo -u postgres dropdb --if-exists vault_preintegration_lab' EXIT
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d vault_preintegration_lab -f lab/intelligence360/pre-integration-migration.sql

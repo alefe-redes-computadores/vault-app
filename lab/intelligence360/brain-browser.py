@@ -111,6 +111,12 @@ def run(p):
     expect(p.locator("#brain-detail-title")).to_contain_text(med["nome"],timeout=45000)
     p.get_by_role("button",name="Fechar detalhe").click()
     results.append("dossier, evidence, context navigation, return")
+    # Organization deep link returns to its validated external origin, whereas Central receipts restore position locally.
+    p.goto(q.ORIGIN+route+"?"+urlencode({"insight":insight,"return_to":"/"}))
+    expect(p.locator("#brain-detail-title")).to_contain_text(med["nome"],timeout=45000)
+    p.get_by_role("button",name="Fechar detalhe").click()
+    q.path_is(p,"/")
+    results.append("Organization scoped deep-link close returns to Home; Central receipt remains independent")
     p.goto(q.ORIGIN+route)
     expect(p.locator("button[data-brain-central-record]").first).to_be_visible(timeout=45000)
     rows=diagnostic(p,"journey-before")
@@ -418,4 +424,4 @@ try:
 finally:
     server.shutdown()
     (out/"results.json").write_text(json.dumps({"passed":results,"scope":"synthetic loopback; no physical Android"},indent=2))
-assert len(results)==15
+assert len(results)==16

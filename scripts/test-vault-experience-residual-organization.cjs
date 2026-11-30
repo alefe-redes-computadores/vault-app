@@ -82,6 +82,16 @@ assert.ok(home.includes("onClick={()=>openHomeLedger(alert)}")&&home.includes("h
 assert.ok(home.includes("openHomeLedger(brainV5Pulse.top!)")&&home.includes("onDossier={homeSelectedLedger?()=>navigateHomeBrain(")&&home.includes('router.push(withReturnTarget(href,"/"))'));
 assert.ok(home.indexOf('data-vault-experience-brain-priority')<home.indexOf('<HomeCommandCenter')&&home.includes('remainingBrainHighlights.map(')&&home.includes('promotedBrainIds.has(item.id)')&&home.match(/id="home-brain"/g).length===1);
 const {homeLedgerInsight,homeBrainMedicationIds,continuityOwnsStockEvent,scopedBrainMedication}=require('../lib/home/organization-experience-refinement.ts');
+const declared=[{version:1,producer:'medication-availability',kind:'observacao_calculada',label:'Fixture documentada',limitation:'Não estabelece causalidade',refs:[{kind:'medicamento',id:'a'}]}];
+const withProvenance={...specific,snapshot:{...specific.snapshot,proveniencia:declared}};
+const sourceBefore=JSON.stringify(withProvenance);
+const projected=homeLedgerInsight(withProvenance);
+const {readProducerEvidence}=require('../lib/health-intelligence/brain-provenance.ts');
+assert.deepEqual(projected.proveniencia,declared);
+assert.deepEqual(readProducerEvidence(projected.proveniencia),declared);
+assert.equal(JSON.stringify(withProvenance),sourceBefore);
+assert.equal(homeLedgerInsight(specific).proveniencia,undefined);
+assert.deepEqual(readProducerEvidence(homeLedgerInsight({...specific,snapshot:{...specific.snapshot,proveniencia:[{...declared[0],producer:'unadopted'}]}}).proveniencia),[]);
 const saved=homeLedgerInsight(specific);assert.equal(saved.id,specific.insight_id);assert.deepEqual(saved.evidencias,specific.snapshot.evidencias);assert.deepEqual(saved.entidadeIds,specific.snapshot.entidade_ids);assert.equal(saved.mensagem,specific.snapshot.mensagem);assert.deepEqual(homeBrainMedicationIds(specific.snapshot),['a','b','c','d','e']);assert.deepEqual(homeBrainMedicationIds({entidade_tipo:'tratamento',entidade_id:'a',relacoes_contextuais:[{tipo:'medicamento',id:'b'}]}),['b']);
 const rich={medicamentoId:'m',careStage:'acquisition_needed',stockDays:0,dosesRemaining:0,level:'urgent'};const canonical={id:'estoque-medicamento-m',kind:'estoque',level:'urgente'};
 assert.equal(continuityOwnsStockEvent(rich,canonical),true);assert.equal(continuityOwnsStockEvent({...rich,medicamentoId:'other'},canonical),false);assert.equal(continuityOwnsStockEvent({...rich,level:'attention'},canonical),false);assert.equal(continuityOwnsStockEvent({...rich,stockDays:3,dosesRemaining:2},canonical),false);assert.equal(continuityOwnsStockEvent(rich,{...canonical,kind:'receita'}),false);
