@@ -1,4 +1,4 @@
-name: VAULT Macro03 pinned authority recovery LAB ONLY
+name: VAULT Macro03 current authority archive LAB ONLY
 on:
   push:
     branches: [vault/lab/evolution03-recovery-20261129]
@@ -6,36 +6,26 @@ on:
 permissions:
   contents: read
 jobs:
-  pinned-authorities:
+  recover:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f5a07eeefb655f59f84ca33bc2437c990bdb7a02
-          fetch-depth: 0
+          ref: 568f9d9663dff2a2067dd795207f077ea8380360
           persist-credentials: false
-      - name: Export exact immutable authorities without execution
-        shell: bash
+      - name: Verify pinned authority and export tracked bytes
         run: |
           set -euo pipefail
-          dest="$RUNNER_TEMP/authority"
-          mkdir -p "$dest"
-          while read -r name sha tree; do
-            git fetch --no-tags origin "$sha"
-            test "$(git rev-parse "$sha^{tree}")" = "$tree"
-            git archive --format=tar.gz --output="$dest/$name.tar.gz" "$sha"
-            git ls-tree -r "$sha" > "$dest/$name.tree"
-            printf '%s %s %s\n' "$name" "$sha" "$tree" >> "$dest/PINS.txt"
-          done <<'EOF'
-          main af673351fe57b0a7413182da3ad0e794a14f5949 ef599f2c261ec757b33217de1adf52ce4ce5a866
-          gold f6ba3385ced3815dc5272ad913e2c507af84dff7 41bcd9c1c0dde521834276d6a8793bac6deb3619
-          r27-base d72bb685b67e59b3d81bd774f7070eb580f278db c36943a0df50399aa9c7d4f60fed81751c03bc87
-          EOF
-          (cd "$dest"; sha256sum *.tar.gz *.tree PINS.txt > SHA256SUMS.txt)
+          test "$(git rev-parse HEAD)" = 568f9d9663dff2a2067dd795207f077ea8380360
+          test "$(git rev-parse HEAD^{tree})" = c93181620c31c04659ec8f31889f1471b462967c
+          mkdir -p "$RUNNER_TEMP/evo03-authority"
+          git archive --format=tar.gz --output="$RUNNER_TEMP/evo03-authority/main.tar.gz" HEAD
+          git ls-tree -r HEAD > "$RUNNER_TEMP/evo03-authority/main.tree"
+          (cd "$RUNNER_TEMP/evo03-authority"; sha256sum main.tar.gz main.tree > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: evo03-authority-pinned-preflight
-          path: ${{ runner.temp }}/authority/
-          if-no-files-found: error
+          name: evo03-main-568f9d9
+          path: ${{ runner.temp }}/evo03-authority/
           retention-days: 30
+          if-no-files-found: error
