@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -52,6 +53,9 @@ export interface ToastContextType {
     action?: ToastAction,
     icon?: React.ElementType
   ) => string;
+
+  /** Only confirmed automatic operations may use this channel; failures remain visible. */
+  showAutomaticFeedback: (eventKey:string,message:string,type:ToastType)=>string|null;
 
   showSuccess: (
     message: string,
@@ -149,6 +153,7 @@ export function ToastProvider({
 }) {
   const [toasts, setToasts] =
     useState<ToastData[]>([]);
+  const automaticFeedback=useRef(new Map<string,{id:string;at:number}>());
 
   // ==========================================================
   // REMOVE
@@ -246,6 +251,16 @@ export function ToastProvider({
   // ==========================================================
   // HELPERS SEMÂNTICOS
   // ==========================================================
+  // SILENT BY DESIGN: automatic progress/success is not a toast. Duplicate
+  // automatic failures are coalesced briefly; distinct/explicit errors remain visible.
+  const showAutomaticFeedback=useCallback((eventKey:string,message:string,type:ToastType)=>{
+    if(type==="success"||type==="loading")return null;
+    if(!eventKey.trim())return showToast(message,type);
+    const now=Date.now(),key=JSON.stringify([eventKey,type,message]);
+    for(const [id,row] of automaticFeedback.current)if(now-row.at>=15000)automaticFeedback.current.delete(id);
+    const existing=automaticFeedback.current.get(key);if(existing)return existing.id;
+    const id=showToast(message,type);automaticFeedback.current.set(key,{id,at:now});return id;
+  },[showToast]);
 
   const showSuccess = useCallback(
     (
@@ -324,6 +339,7 @@ export function ToastProvider({
     useMemo<ToastContextType>(
       () => ({
         showToast,
+        showAutomaticFeedback,
         showSuccess,
         showError,
         showInfo,
@@ -334,6 +350,7 @@ export function ToastProvider({
       }),
       [
         showToast,
+        showAutomaticFeedback,
         showSuccess,
         showError,
         showInfo,

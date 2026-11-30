@@ -363,6 +363,7 @@ export default function DormantHojePage() {
     examesHoje,
     registrosHoje,
     historicoDosesCompleto,
+    ready:todayOwnerReady,
   } = useTodayOwnerData({
     userId: user?.id,
     personId: activePersonId,
