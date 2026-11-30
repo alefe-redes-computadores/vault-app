@@ -1,0 +1,108 @@
+name: VAULT Macro03 current cumulative labs (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-evolution03-current-labs.yml]
+permissions:
+  contents: read
+jobs:
+  lanes:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault/lab/evolution03-recovery-20261129'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [fixtures, server16, server17, server24, browser, dexie-upgrade, macro02-host, android-lab, stability-browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-java@v4
+        if: matrix.lane == 'android-lab'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Recover exact R26 harness and pinned independent product
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PYTHONOPTIMIZE
+          lab="$RUNNER_TEMP/evo03-lab"; stage="$RUNNER_TEMP/evo03-r20-input"; evidence="$RUNNER_TEMP/evo03-r20-evidence"
+          mkdir "$stage" "$lab" "$evidence"
+          git show f5a07eeefb655f59f84ca33bc2437c990bdb7a02:.vault-evo03-r20/input.zip > "$RUNNER_TEMP/input.zip"
+          printf '%s  %s\n' 8eb5ba484a547aca71e15af18ca45094abbcebcf9881ac7b202af91e13356bd7 "$RUNNER_TEMP/input.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/input.zip" -d "$stage"
+          (cd "$stage";sha256sum -c SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/safe-unzip.py" "$stage/reference/payload-r24.zip" "$lab"
+          (cd "$lab";sha256sum -c CI-SHA256SUMS.txt >/dev/null)
+          python3 "$stage/r20/adapt-drivers.py" "$lab" "$evidence/driver-guard-delta.json"
+          python3 "$stage/r20/adapt-r26-fixtures.py" "$lab" "$evidence/r26-fixture-delta.json"
+          sha=2d947898ba29447db9b8d6ce2d30315670de6a4e
+          test "$(git rev-parse "$sha^{tree}")" = b3e8a051d2c1ce59e7d229d971b9c374296e1bfd
+          test "$(git rev-parse "$sha^")" = 568f9d9663dff2a2067dd795207f077ea8380360
+          mkdir "$lab/candidate"
+          git archive "$sha" | tar -x -C "$lab/candidate"
+          git ls-tree -r "$sha" > "$evidence/product.tree"
+          PYTHONPATH="$stage/r20" python3 - "$lab" "$stage" "$evidence" <<'PY'
+          import pathlib as P,sys,json,hashlib
+          from reconcile import filemap
+          lab,stage,out=map(P.Path,sys.argv[1:])
+          expected={}
+          for line in (out/'product.tree').read_text().splitlines():
+              meta,k=line.split('\t',1);mode,typ,blob=meta.split()
+              if typ!='blob':raise RuntimeError(k)
+              expected[k]=(blob,mode)
+          assert filemap(lab/'candidate')==expected
+          receipt={'product_sha':'2d947898ba29447db9b8d6ce2d30315670de6a4e','product_tree':'b3e8a051d2c1ce59e7d229d971b9c374296e1bfd','files':len(expected),'status':'LAB_ONLY'}
+          (lab/'r20-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          (out/'product-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          # After applying the original R26 fixture adaptation, change only exact branch guard text.
+          old=b'refs/heads/vault/lab/evolution03-20261126-r26';new=b'refs/heads/vault/lab/evolution03-recovery-20261129'
+          edits={}
+          for p in [*list((lab/'tools').glob('*')),*[stage/'r20'/k for k in ('run-lane.sh','run-android-lab.sh','run-stability-browser.sh')]]:
+              if not p.is_file():continue
+              a=p.read_bytes()
+              if old not in a:continue
+              b=a.replace(old,new)
+              assert b.replace(new,old)==a
+              p.write_bytes(b);edits[p.name]={'before':hashlib.sha256(a).hexdigest(),'after':hashlib.sha256(b).hexdigest(),'count':a.count(old)}
+          (out/'current-branch-guard-delta.json').write_text(json.dumps(edits,indent=2)+'\n')
+          PY
+          printf 'EVO03_LAB=%s\nR20_STAGE=%s\nR20_EVIDENCE=%s\nR20_REPO=%s\nR20_MACRO02_SHA=%s\n' "$lab" "$stage" "$evidence" "$PWD" d2a024e72b0a4796ed06ae3064b538c2960d2aeb >> "$GITHUB_ENV"
+      - name: Exact candidate lockfile
+        run: cd "$EVO03_LAB/candidate" && npm ci --no-audit --no-fund
+      - name: Fixture Python dependencies
+        if: matrix.lane == 'fixtures'
+        run: python3 -m venv "$RUNNER_TEMP/r20-python" && "$RUNNER_TEMP/r20-python/bin/pip" install openpyxl==3.1.5 && printf '%s\n' "$RUNNER_TEMP/r20-python/bin" >> "$GITHUB_PATH"
+      - name: Run recovered original lane against new tree
+        run: bash "$R20_STAGE/r20/run-lane.sh" '${{ matrix.lane }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-current-${{ matrix.lane }}
+          path: |
+            ${{ runner.temp }}/evo03-r20-evidence/
+            ${{ runner.temp }}/evo03-r16-server/
+            ${{ runner.temp }}/evo03-r17-server/
+            ${{ runner.temp }}/evo03-r24-server/
+            ${{ runner.temp }}/evo03-r19-functional/
+            ${{ runner.temp }}/evo03-r19-*-evidence/
+            ${{ runner.temp }}/macro02-ui/*.log
+            ${{ runner.temp }}/macro02-ui/*.png
+            ${{ runner.temp }}/macro02-ui/failure.html
+            ${{ runner.temp }}/macro02-ui/r20-vital-real-host.json
+          if-no-files-found: error
+          retention-days: 30
+  aggregate:
+    if: always()
+    needs: lanes
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          test '${{ needs.lanes.result }}' = success
+          echo 'CURRENT_NINE_LANES_PASS; NOT PRODUCTION AUTHORIZATION'
