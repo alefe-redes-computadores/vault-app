@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a0b9664520458d697380d05ec65738b0a1bb5051
+          ref: ff5cc09d49f928be58e1c87f95c084b89cb8e79e
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -26,7 +26,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = d042476f6df04f64b5299ba19e8dbf02c0f0347d
+          test "$(git rev-parse HEAD^{tree})" = 3f6fec9bade6da5cd122e787039479b9c9c1e275
           git merge-base --is-ancestor fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
           mkdir -p "$RUNNER_TEMP/evidence"
           fail=0
@@ -34,6 +34,7 @@ jobs:
           collect tsc ./node_modules/.bin/tsc --noEmit
           collect guardian node scripts/test-vault-macro03-guardian-addendum.cjs
           collect vital node scripts/test-vault-vital-integral.cjs
+          collect v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
           collect diff git diff --check fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
           printf 'FAILURES=%s\n' "$fail" | tee "$RUNNER_TEMP/evidence/status.txt"
           test "$fail" = 0
