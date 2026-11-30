@@ -63,8 +63,8 @@ export async function syncCanonicalVital(item:SyncQueueItem,uid:string){
  let pairedArchive=false;
  if(item.table==='vital_meals'||item.table==='vital_audit'&&item.payload.target_table==='vital_meals'){
   const pairTarget=requireId(item.table==='vital_meals'?item.payload.id:item.payload.target_id);
-  const audits=await db.vital_audit.where('target_id').equals(pairTarget).toArray();
-  pairedArchive=audits.some(a=>a.user_id===s.user_id&&a.person_id===s.person_id&&a.target_table==='vital_meals'&&!!parseMealPairArchive(a.reason));
+  const audits=await canonicalDb.table('vital_audit').where('[user_id+person_id]').equals([s.user_id,s.person_id]).toArray();
+  pairedArchive=audits.some(a=>a.user_id===s.user_id&&a.person_id===s.person_id&&a.target_table==='vital_meals'&&a.target_id===pairTarget&&!!parseMealPairArchive(a.reason));
   if(pairedArchive&&!exactPairArchiveEnabled)throw Error('Arquivamento por par aguarda autoridade transacional remota. Fila preservada.');
  }
  const f2Meal=item.table==='vital_meals'&&(item.payload.nutrition_f2!=null||pairedArchive);
