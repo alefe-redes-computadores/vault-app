@@ -15,6 +15,7 @@ import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-rep
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
+import { selectDefaultPersonSettings, mergeBrainV5SettingsLedger } from "@/lib/repositories/settings";
 import { resolveConsultaSyncPayloadP0 } from "@/lib/sync/consulta-payload-authority";
 import {
   useCallback,
@@ -4717,16 +4718,15 @@ export function useSyncQueue() {
           const remoteId = remoteSetting?.id || settings.id;
 
           /* VAULT_BRAIN_V5_SETTINGS_SYNC_R2: campo ausente preserva remoto. */
+          const rows = await db.settings.where("user_id").equals(settings.user_id).toArray();
           const settingsPayload: Record<string, unknown> = { updated_at: updatedAt };
 
           if (Object.prototype.hasOwnProperty.call(settings, "default_person_id")) {
-            settingsPayload.default_person_id = settings.default_person_id || null;
+            settingsPayload.default_person_id = selectDefaultPersonSettings(rows,settings.user_id)?.default_person_id ?? settings.default_person_id ?? null;
           }
 
           if (Object.prototype.hasOwnProperty.call(settings, "brain_v5_alert_ledger")) {
-            settingsPayload.brain_v5_alert_ledger = Array.isArray(settings.brain_v5_alert_ledger)
-              ? settings.brain_v5_alert_ledger
-              : [];
+            settingsPayload.brain_v5_alert_ledger = rows.length ? mergeBrainV5SettingsLedger(rows,settings.user_id) : Array.isArray(settings.brain_v5_alert_ledger) ? settings.brain_v5_alert_ledger : [];
           }
 
           const { error } = remoteSetting?.id
@@ -4749,19 +4749,16 @@ export function useSyncQueue() {
            * configurações concorrentes nos próximos pulls.
            */
           if (remoteId && settings.id && remoteId !== settings.id) {
-            const localSetting = await db.settings.get(settings.id);
-
-            if (localSetting) {
-              await db.transaction("rw", db.settings, async () => {
-                await db.settings.delete(settings.id!);
-                await db.settings.put({
-                  ...localSetting,
-                  id: remoteId,
-                  updated_at: updatedAt,
-                  synced: true,
-                });
-              });
-            }
+            await db.transaction("rw", db.settings, async () => {
+              const localSetting=await db.settings.get(settings.id);
+              const canonical=await db.settings.get(remoteId);
+              // Never replace an existing canonical row or newer pending local intent.
+              // Both UUIDs remain available to the single scoped settings projection.
+              if(!localSetting || localSetting.user_id!==settings.user_id || canonical ||
+                 localSetting.updated_at!==settings.updated_at)return;
+              await db.settings.delete(settings.id);
+              await db.settings.put({...localSetting,id:remoteId,synced:true});
+            });
           }
 
           break;

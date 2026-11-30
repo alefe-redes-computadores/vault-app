@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
-import { db } from "@/lib/db";
+import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
 import { brainV5Key, brainV5Counters, brainV5DecisionBrief, brainV5Journeys, rankBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { brainV5AlertLedgerRepository as repo } from "@/lib/repositories/brainV5AlertLedger";
 import { projectBrainEvidenceContext } from "@/lib/health-intelligence/brain-evidence-context";
@@ -21,7 +21,7 @@ export function useBrainV5Alerts() {
   const { activePersonId } = useActivePersonId();
   const health = useHealthIntelligence({ includeAudit: false });
   const [error, setError] = useState<string | null>(null);
-  const settings = useLiveQuery(() => user?.id ? db.settings.where("user_id").equals(user.id).first() : undefined, [user?.id]) as ({ user_id?: string; brain_v5_alert_ledger?: BrainV5Alert[] } | undefined);
+  const settings = useLiveQuery(() => user?.id ? readScopedBrainV5Settings(user.id) : undefined, [user?.id]) as ({ user_id?: string; brain_v5_alert_ledger?: BrainV5Alert[] } | undefined);
   const stored = useMemo(() => settings?.user_id === user?.id && Array.isArray(settings?.brain_v5_alert_ledger) ? settings!.brain_v5_alert_ledger! : [], [settings, user?.id]);
   const scoped = useMemo(() => activePersonId ? stored.filter((item) => item.person_id === activePersonId) : [], [stored, activePersonId]);
   useEffect(() => {

@@ -112,6 +112,15 @@ try {
   assert.equal(changed.last_detected_at,"2026-11-30T15:00:00Z");
   assert.equal(brainContextDestination("/api/private"),null);
   const {selectContextualHealthInsights}=require("../lib/health-intelligence/contextual");
+  const docEvidence={...generated[0],proveniencia:[{...declared,refs:[...declared.refs,{kind:"documento",id:"d-1"}]}]};
+  const otherDoc={...docEvidence,proveniencia:[{...declared,refs:[{kind:"documento",id:"d-2"}]}]};
+  assert.deepEqual(selectContextualHealthInsights([docEvidence,generated[0]],"documento","d-1",3,producerContext),[docEvidence]);
+  assert.equal(selectContextualHealthInsights([otherDoc],"documento","d-2",3,producerContext).length,0);
+  assert.equal(selectContextualHealthInsights([docEvidence],"documento","d-1",3).length,0);
+  assert.equal(selectContextualHealthInsights([docEvidence],"documento","d-1",3,{...producerContext,documentos:[context.documentos[0],context.documentos[0]]}).length,0);
+  assert.equal(selectContextualHealthInsights([docEvidence],"documento","d-1",3,{...producerContext,documentos:[{...context.documentos[0],user_id:"foreign"}]}).length,0);
+  const {contextualFingerprint}=require("../lib/health-intelligence/contextual-presentation");
+  assert.notEqual(contextualFingerprint(docEvidence),contextualFingerprint(generated[0]));
   const c={...local,id:"c-qa",status:"agendada",data:"2026-12-01",medicamento_ids:[med.id]};
   const consultContext={...producerContext,consultas:[c]};
   assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,consultContext).length,1);

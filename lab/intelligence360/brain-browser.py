@@ -18,6 +18,23 @@ med=meds["ignored"]
 qa_consult_id=h.uid(9,1)
 qa_consult={"id":qa_consult_id,"user_id":q.USER,"person_id":q.PERSON_A,"especialidade":"QA CONSULTA FUTURA","medico":"QA PROFISSIONAL","data":(datetime.fromisoformat(day)+timedelta(days=3)).date().isoformat(),"horario":"14:00","status":"agendada","medicamento_ids":[med["id"]],"created_at":q.NOW,"updated_at":q.NOW,"synced":True}
 q.TABLES["consultas"]=[qa_consult]
+owner={"user_id":q.USER,"person_id":q.PERSON_A,"created_at":q.NOW,"updated_at":q.NOW,"synced":True}
+doc_id=h.uid(6,901)
+unlinked_id=h.uid(6,902)
+process_id=h.uid(7,901)
+cycle_id=h.uid(7,902)
+doc={**owner,"id":doc_id,"category_id":"saude","type":"receita","title":"QA RECEITA CONTEXTO DOCUMENTAL","metadata":{},"attachments":[],"is_favorite":False}
+doc_other={**doc,"id":unlinked_id}
+q.TABLES["documents"].extend([doc,doc_other])
+supply={"fornecimentos":[{**owner,"id":process_id,"titulo":"QA Fornecimento","origem":"farmacia_popular","status":"ativo","farmacia_id":None,"medico_id":None,"local_id":None,"protocolo":None,"renovacao_meses":None,"antecedencia_dias":30,"receita_cada_retirada":True,"observacoes":None}],
+"fornecimento_ciclos":[{**owner,"id":cycle_id,"processo_id":process_id,"motivo":"inicial","documentos_pessoais_conferidos":False,"status":"preparando","inicio":None,"fim":None,"protocolado_em":None,"autorizado_em":None,"observacoes":None}],
+"fornecimento_itens":[{**owner,"id":h.uid(7,903),"processo_id":process_id,"ciclo_id":cycle_id,"medicamento_id":med["id"],"dosagem":med.get("dosagem",""),"quantidade_mensal":30}],
+"fornecimento_documentos":[{**owner,"id":h.uid(7,904),"processo_id":process_id,"ciclo_id":cycle_id,"document_id":doc_id,"retirada_id":None,"tipo":"receita","estado":"preenchido","entregue_em":None}]}
+q.TABLES.update(supply)
+def seed_rows(p,rows):
+    p.evaluate("""async rows=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{await new Promise((res,rej)=>{const tx=db.transaction(Object.keys(rows),'readwrite');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error);for(const [store,records] of Object.entries(rows))for(const row of records)tx.objectStore(store).put(row)})}finally{db.close()}}""",rows)
+def settings_rows(p):
+    return p.evaluate("""async user=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{return await new Promise((res,rej)=>{const r=db.transaction('settings','readonly').objectStore('settings').getAll();r.onsuccess=()=>res(r.result.filter(x=>x.user_id===user));r.onerror=()=>rej(r.error)})}finally{db.close()}}""",q.USER)
 insight="availability-review-"+med["id"]
 route="/inteligencia/alertas"
 results=[]
@@ -41,6 +58,7 @@ def open_dossier(p):
 def run(p):
     q.login(p);g.seed_device(p);h.seed_fixture(p)
     p.evaluate("""async row=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{await new Promise((res,rej)=>{const tx=db.transaction('consultas','readwrite');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.objectStore('consultas').put(row)})}finally{db.close()}}""",qa_consult)
+    seed_rows(p,supply)
     sheet=open_dossier(p)
     sheet.get_by_role("button",name="Abrir contexto",exact=True).click()
     q.path_is(p,"/saude/medicamentos/detalhes")
@@ -81,6 +99,34 @@ def run(p):
     expect(p.get_by_role("region",name="Vault Insight")).to_be_visible(timeout=30000)
     p.screenshot(path=str(out/"consultation-knowledge.png"),animations="disabled")
     results.append("consultation consumer uses same scoped documented attribute and contextual Brain")
+    p.goto(q.ORIGIN+"/saude/documentos/detalhes?"+urlencode({"id":doc_id}))
+    doc_region=p.get_by_role("region",name="Vault Insight")
+    expect(doc_region).to_contain_text("Complete os documentos do processo",timeout=45000)
+    expect(p.locator("body")).to_contain_text(doc["title"])
+    p.screenshot(path=str(out/"document-context-positive.png"),animations="disabled")
+    p.goto(q.ORIGIN+"/saude/documentos/detalhes?"+urlencode({"id":unlinked_id}))
+    expect(p.locator("body")).to_contain_text(doc["title"],timeout=45000)
+    expect(p.get_by_role("region",name="Vault Insight")).to_have_count(0)
+    p.screenshot(path=str(out/"document-context-unlinked.png"),animations="disabled")
+    results.append("same-title documents: only the explicitly referenced document receives the supply observation")
+    p.goto(q.ORIGIN+"/inteligencia")
+    longitudinal=p.get_by_label("Painel longitudinal do VAULT Brain")
+    expect(longitudinal).to_be_visible(timeout=45000)
+    longitudinal.locator("summary").first.click()
+    longitudinal.get_by_role("button",name="Prescrito × Habitual × Registrado").click()
+    compare=longitudinal.get_by_role("region",name="Comparação da utilização documentada")
+    row=compare.locator("details").filter(has_text=med["nome"])
+    expect(row).to_have_count(1)
+    row.locator("summary").click()
+    expect(row).to_contain_text("Prescrito · cadastro e documento")
+    expect(row).to_contain_text("Habitual · janela anterior")
+    expect(row).to_contain_text("Nenhuma tomada confirmada; utilização desconhecida")
+    expect(row).not_to_contain_text(q.MEDNAME_B)
+    longitudinal.get_by_role("button",name="Últimos 30 dias").click()
+    expect(longitudinal.get_by_role("button",name="Últimos 30 dias")).to_have_attribute("aria-pressed","true")
+    expect(compare).to_contain_text(med["nome"])
+    p.screenshot(path=str(out/"longitudinal-comparison.png"),animations="disabled")
+    results.append("longitudinal real consumer: independent prescription, habitual and registered axes, period interaction")
     p.goto(q.ORIGIN+route)
     search=p.get_by_role("textbox",name="Pesquisar na Central de Inteligência")
     expect(search).to_be_visible(timeout=30000)
@@ -104,6 +150,12 @@ def run(p):
     # The selector trigger is the direct child button, never an option in the open menu.
     trigger=identity.locator("div.relative > button").first
     expect(trigger).to_contain_text(q.NAME_A,timeout=45000)
+    duplicate_id=h.uid(8,777)
+    before=settings_rows(p)
+    assert before and any(row.get("default_person_id")==q.PERSON_A for row in before)
+    seed_rows(p,{"settings":[{"id":duplicate_id,"user_id":q.USER,"default_person_id":q.PERSON_A,"created_at":"2000-01-01T00:00:00Z","updated_at":"2000-01-01T00:00:00Z","synced":True}]})
+    before=settings_rows(p)
+    assert len(before)>=2 and any(row["id"]==duplicate_id for row in before),repr(before)
     trigger.click()
     menu=identity.get_by_text("Pessoas",exact=True)
     expect(menu).to_be_visible(timeout=20000)
@@ -118,7 +170,13 @@ def run(p):
     scope=p.evaluate("""async args=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{const read=s=>new Promise((res,rej)=>{const r=db.transaction(s,'readonly').objectStore(s).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});const [settings,persons,meds]=await Promise.all(['settings','persons','medicamentos'].map(read));return {defaults:settings.filter(x=>x.user_id===args.user).map(x=>x.default_person_id),settingsRows:settings.filter(x=>x.user_id===args.user).map(x=>({id:x.id,defaultPersonId:x.default_person_id,updatedAt:x.updated_at,synced:x.synced})),betaPerson:persons.some(x=>x.user_id===args.user&&x.id===args.person),betaMedication:meds.some(x=>x.user_id===args.user&&x.person_id===args.person&&x.id===args.med)};}finally{db.close()}}""",{"user":q.USER,"person":q.PERSON_B,"med":q.MED_B})
     (out/"profile-switch-scope.json").write_text(json.dumps(scope,indent=2))
     p.screenshot(path=str(out/"profile-beta-selected.png"),animations="disabled")
-    assert q.PERSON_B in scope["defaults"], "profile switch did not persist the scoped default: "+repr(scope)
+    assert len(scope["settingsRows"])>=2 and all(x==q.PERSON_B for x in scope["defaults"]), "profile switch did not persist the scoped default: "+repr(scope)
+    # Controlled unrelated timestamp perturbation on the competing UUID; never changes preference.
+    rows=settings_rows(p)
+    competing=next(row for row in rows if row["id"]==duplicate_id)
+    assert competing["default_person_id"]==q.PERSON_B
+    seed_rows(p,{"settings":[{**competing,"updated_at":"2099-01-01T00:00:00Z"}]})
+    (out/"concurrent-settings-proof.json").write_text(json.dumps({"before":[{"id":row["id"],"default":row.get("default_person_id")} for row in before],"after":[{"id":row["id"],"default":row.get("default_person_id"),"updated_at":row.get("updated_at")} for row in settings_rows(p)]},indent=2))
     # R15 exposed a naturally occurring duplicate local/remote settings row.
     # Do not delete or overwrite the competing fixture: the product must
     # resolve the durable preference itself after a completely new page load.
@@ -139,6 +197,7 @@ def run(p):
     expect(p.get_by_role("button",name=re.compile("Abrir (?:Gaveta 360|Gaveta de medicamentos) de "+re.escape(q.MEDNAME_B)))).to_be_visible(timeout=45000)
     expect(p.locator("body")).not_to_contain_text(med["nome"])
     results.append("same authenticated browser session: real profile switch A to B and stale deep link refused")
+    results.append("explicit competing settings UUIDs preserved; unrelated timestamp cannot undo real UI selection")
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
@@ -191,4 +250,4 @@ try:
 finally:
     server.shutdown()
     (out/"results.json").write_text(json.dumps({"passed":results,"scope":"synthetic loopback; no physical Android"},indent=2))
-assert len(results)==7
+assert len(results)==10

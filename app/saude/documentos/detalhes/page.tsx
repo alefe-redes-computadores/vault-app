@@ -1,5 +1,6 @@
 // app/saude/documentos/detalhes/page.tsx
 "use client";
+import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
 import {SupplyDocumentRelations} from "@/components/saude/SupplyDocumentRelations";
 import { ClinicalSectionNav } from "@/components/saude/ClinicalSectionNav";
 
@@ -2109,6 +2110,7 @@ function DocumentoSaudeDetalhesContent() {
         <section className="mx-auto max-w-3xl space-y-4 px-5 pt-5">
           <ClinicalSectionNav label="Áreas do documento clínico" items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.length?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
           <span id="documento-saude-visao" className="block scroll-mt-24" aria-hidden="true"/>
+          <ContextualHealthIntelligence entityType="documento" entityId={document.id}/>
           <SupplyDocumentRelations documentId={document.id!}/>
           <motion.div
             initial={{
