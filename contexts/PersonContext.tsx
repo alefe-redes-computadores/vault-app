@@ -346,6 +346,13 @@ export function PersonProvider({
             );
           }
 
+          // A successful switch must be durable before consumers change scope.
+          // Persistence failure stays on the previous profile and reaches the
+          // existing error path rather than showing a false success.
+          await settingsRepository.setDefaultPersonId(
+            user.id,
+            personId
+          );
           setActivePersonId(
             personId
           );
@@ -353,20 +360,6 @@ export function PersonProvider({
           await applyPersonColor(
             personId
           );
-
-          try {
-            await settingsRepository.setDefaultPersonId(
-              user.id,
-              personId
-            );
-          } catch (
-            persistError
-          ) {
-            console.error(
-              "Erro ao salvar pessoa padrão:",
-              persistError
-            );
-          }
 
           trigger("vibrate");
 
