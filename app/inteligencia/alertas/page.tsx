@@ -64,7 +64,7 @@ export default function BrainV5Central(){
  const laneCounts=brain.portfolio.lanes;
  const closeDetail=()=>{setSelectedKey(null);const saved=pendingScroll.current;pendingScroll.current=null;if(saved?.scope===brain.scopeKey)requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:saved.y,behavior:"instant"})));};
  const navigateContext=(href:string,alert:BrainV5Alert)=>{if(brain.scopeKey){try{sessionStorage.setItem(returnStorageKey,JSON.stringify({scope:brain.scopeKey,insight:alert.insight_id,y:pendingScroll.current?.scope===brain.scopeKey?pendingScroll.current.y:window.scrollY,shown}));}catch{/* navigation still works */}}router.push(withReturnTarget(href, `/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`));};
- const open=(x:BrainV5Alert)=>{const journey=brain.journeys.find(item=>item.key===brainV5JourneyKey(x));setSelectedScope(brain.scopeKey);setSelectedKey(x.key);void brain.seenMany(journey?[journey.primary,...journey.supporting].map(item=>item.key):[x.key]);};
+ const open=(x:BrainV5Alert)=>{if(brain.scopeKey)pendingScroll.current={scope:brain.scopeKey,insight:x.insight_id,y:window.scrollY};const journey=brain.journeys.find(item=>item.key===brainV5JourneyKey(x));setSelectedScope(brain.scopeKey);setSelectedKey(x.key);void brain.seenMany(journey?[journey.primary,...journey.supporting].map(item=>item.key):[x.key]);};
  const activeFilterCount=(lane!=="all"?1:0)+(family!=="all"?1:0)+(state!=="open"?1:0)+(severity!=="all"?1:0)+(period!=="all"?1:0);
  const clearFilters=()=>{setLane("all");setFamily("all");setState("open");setSeverity("all");setPeriod("all");};
  // V97 compatibilidade: severity_rank>=700 era o limiar antigo; agora a gravidade é explícita.
