@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fee125435f1d069821ed5e201380a3287ffc9910
+          ref: abd2e2b0027bd0d79ff2f334135b3122d88b6454
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 46bc0c7b1a48b6d22db9cca9493390c1b9a636e3
+          test "$(git rev-parse HEAD^{tree})" = 2f4cab8dedd33b512e7a8b0a2eaed795c5b4bc34
           for v in PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS PGUSER PGPASSWORD PGPASSFILE; do [[ -z ${!v:-} ]] || exit 2; done
           work=$(mktemp -d); chmod 755 "$work"
           stage="$work/stage"; lab="$work/lab"; out="$RUNNER_TEMP/pair-sql"; mkdir "$stage" "$lab" "$out"
@@ -94,10 +94,24 @@ jobs:
            ELSE IF m.day::text IS DISTINCT FROM j->>'day' OR NOT (m.kind=j->>'kind' OR m.time IS NULL OR m.kind='custom' OR j->>'kind'='custom') THEN RETURN false;END IF;END IF;
            END LOOP; RETURN true;
           END $$;
-          CREATE FUNCTION vault_nutrition_f2_review.valid_archive_pair(u uuid,p uuid,j jsonb,reason text) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $
+          CREATE FUNCTION vault_nutrition_f2_review.valid_archive_pair(u uuid,p uuid,j jsonb,reason text) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $$
           DECLARE k text[]; m public.vital_meals%ROWTYPE; o jsonb; a jsonb; b jsonb; x jsonb; y jsonb;
           BEGIN
-           k:=regexp_match(reason,'^(.+) \| Revisão de par v2: manter ([0-9a-f-]{36}) ([0-9a-f]{64}); arquivar ([0-9a-f-]{36}) ([0-9a-f]{64})(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_external(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition(jsonb,jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+           k:=regexp_match(reason,'^(.+) \| Revisão de par v2: manter ([0-9a-f-]{36}) ([0-9a-f]{64}); arquivar ([0-9a-f-]{36}) ([0-9a-f]{64})$');
+           IF k IS NULL OR position(' | Revisão de par v2:' in k[1])>0 OR k[2]=k[4] OR k[4] IS DISTINCT FROM j->>'id' OR j->>'deleted_at' IS NOT NULL OR k[5] IS DISTINCT FROM vault_nutrition_f2_review.pair_digest(j) THEN RETURN false;END IF;
+           IF k[2] !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RETURN false;END IF;
+           SELECT * INTO m FROM public.vital_meals WHERE user_id=u AND person_id=p AND id=k[2]::uuid AND deleted_at IS NULL FOR SHARE;
+           IF NOT FOUND THEN RETURN false;END IF;
+           o:=to_jsonb(m);
+           IF k[3] IS DISTINCT FROM vault_nutrition_f2_review.pair_digest(o) THEN RETURN false;END IF;
+           a:=vault_nutrition_f2_review.external_record(j);b:=vault_nutrition_f2_review.external_record(o);
+           IF a IS NULL AND b IS NULL THEN RETURN false;END IF;
+           IF a IS NOT NULL AND b IS NOT NULL THEN RETURN (a->>'origin'=b->>'origin' AND a->>'recordId'=b->>'recordId') OR ((a->>'start')::timestamptz<(b->>'end')::timestamptz AND (b->>'start')::timestamptz<(a->>'end')::timestamptz);END IF;
+           IF a IS NULL THEN x:=o;y:=j;ELSE x:=j;y:=o;END IF;
+           RETURN x->>'day'=y->>'day' AND (x->>'kind'=y->>'kind' OR y->>'time' IS NULL OR x->>'kind'='custom' OR y->>'kind'='custom');
+          END $$;
+          REVOKE ALL ON FUNCTION vault_nutrition_f2_review.valid_archive_pair(uuid,uuid,jsonb,text) FROM PUBLIC,anon,authenticated;
+          REVOKE ALL ON FUNCTION vault_nutrition_f2_review.pair_json(jsonb),vault_nutrition_f2_review.pair_evidence(jsonb),vault_nutrition_f2_review.pair_digest(jsonb),vault_nutrition_f2_review.valid_external(uuid,uuid,jsonb),vault_nutrition_f2_review.external_transition(jsonb,jsonb),vault_nutrition_f2_review.valid_pairs(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
           SQL
           cat > "$work/extend.py" <<'PY'
           import sys
