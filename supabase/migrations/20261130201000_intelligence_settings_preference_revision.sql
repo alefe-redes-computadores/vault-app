@@ -12,12 +12,14 @@ begin
   if new.default_person_revision is not null then
     perform split_part(new.default_person_revision,'|',1)::timestamptz;
   end if;
-  if tg_op='UPDATE' and old.default_person_revision is not null and
+  if tg_op='UPDATE' then
+  if old.default_person_revision is not null and
      (old.default_person_id is null or exists(select 1 from public.persons p where p.id=old.default_person_id and p.user_id=old.user_id)) and
      (new.default_person_revision is null or
       new.default_person_revision collate "C" <= old.default_person_revision collate "C") then
     new.default_person_id := old.default_person_id;
     new.default_person_revision := old.default_person_revision;
+  end if;
   end if;
   if new.default_person_revision is not null and new.default_person_id is not null and not exists(select 1 from public.persons p where p.id=new.default_person_id and p.user_id=new.user_id) then
     raise exception 'Settings preference outside account scope';
