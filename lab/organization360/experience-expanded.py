@@ -93,6 +93,15 @@ def measure_today(p,mode,width,scale):
     expect(areas).to_be_visible(timeout=45000)
     expect(rail).to_be_visible(timeout=45000)
     assert drawers.first.evaluate("e=>e.open")
+    if width==320 and scale==100:
+        first=drawers.first.locator("summary").first
+        first.focus();p.keyboard.press("Enter")
+        expect(drawers.first).not_to_have_attribute("open","")
+        p.reload(wait_until="domcontentloaded")
+        expect(areas).to_be_visible(timeout=45000)
+        expect(p.locator('[aria-label="Abrindo o Vault"]')).to_have_count(0,timeout=45000)
+        expect(drawers.first).not_to_have_attribute("open","")
+        expect(rail.get_by_role("button",name="Ir para doses",exact=True)).to_be_visible()
     return {"mode":mode,"width":width,"font":scale,"order":expected}
 def more(p):
     p.set_viewport_size({"width":390,"height":844})

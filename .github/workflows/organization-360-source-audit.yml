@@ -10,8 +10,8 @@ concurrency:
   group: organization360-lab-${{ github.ref }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 env:
-  CANDIDATE: '7e72886f066671bab61a7ac31b42e102842b4ad7'
-  CANDIDATE_TREE: '4c77968b5fc6206fc63d68cd42bc8a51a2debe4d'
+  CANDIDATE: '7841e9d56c9aea9d1d53a322a6a6c361aa7e1a44'
+  CANDIDATE_TREE: '2d8b072c0f20ca0932489c10daf1499968e4f409'
   BASE: '568f9d9663dff2a2067dd795207f077ea8380360'
   R4: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
   CI: 'true'
@@ -242,7 +242,7 @@ jobs:
       CAPACITOR_BUILD: '0'
       VAULT_WEB_STATIC_BUILD: '1'
       NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      CANDIDATE_SHA: '7e72886f066671bab61a7ac31b42e102842b4ad7'
+      CANDIDATE_SHA: '7841e9d56c9aea9d1d53a322a6a6c361aa7e1a44'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -289,8 +289,8 @@ jobs:
           gate() {
             local name="$1"; shift
             mkdir -p "$E/$name"
-            "$@" 2>&1 | tee "$E/$name.log"
-            local rc=$?
+            local rc=0
+            "$@" 2>&1 | tee "$E/$name.log" || rc=$?
             printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
             if [ "$rc" != 0 ]; then status=1; fi
             return 0
