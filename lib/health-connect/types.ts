@@ -13,6 +13,8 @@ export interface ConnectRecord {
   dailyAverage?: boolean;
   /** Total diário agregado, nunca amostra pontual. */
   dailyTotal?: boolean;
+  /** Provider revision when available; aggregate records have no provider revision. */
+  lastModified?: string;
 }
 /** Configuration belongs to this phone and account, never to the active-person default. */
 export interface ConnectConnection {
@@ -40,17 +42,21 @@ export interface ConnectSyncRun {
   duplicate?: number;
   deleted?: number;
   invalid?: number;
+  ambiguous?: number;
   error?: string;
 }
 export interface ConnectImport {
   id: string;
   user_id: string;
   person_id: string;
-  record_id: string;
+  record_id?: string;
+  /** Local-only review evidence; never inferred identity or part of aggregates. */
+  review?: {state:'pending'|'kept_existing'|'confirmed_distinct';record:ConnectRecord;candidate_ids:string[];reviewed_at?:string};
 }
 export interface ConnectStatus {
   availability: "available" | "update_required" | "unavailable" | "web" | "apk_update";
   granted: HealthMetric[];
   /** Declaração explícita do plugin Android. APK legado não tem esta chave. */
   supported?: HealthMetric[];
+  scopeBindingVersion?: 1;
 }

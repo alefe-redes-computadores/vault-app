@@ -34,13 +34,14 @@ class VaultHealthConnectPlugin : Plugin() {
         require(Regex("^[a-f0-9]{64}$").matches(token)) { "Vínculo inválido." }; return token
     }
     private fun requireDeviceScope(call:PluginCall) {
-        val token=scopeToken(call); val saved=deviceBinding().readFully().toString(Charsets.UTF_8)
+        val token=scopeToken(call); val saved=try { deviceBinding().readFully().toString(Charsets.UTF_8) } catch(e:java.io.FileNotFoundException) { error("Confirme o vínculo deste aparelho em Minha Saúde.") }
         check(saved==token) { "Este perfil Android está vinculado a outra pessoa ou conta. Nenhum dado foi importado." }
     }
     @PluginMethod fun bindDeviceScope(call:PluginCall) = work(call) {
         check(call.getBoolean("confirmed")==true) { "Confirme a titularidade dos dados." }
         val token=scopeToken(call); val file=deviceBinding()
-        if(file.baseFile.exists()) requireDeviceScope(call) else {
+        val existing=try { file.readFully().toString(Charsets.UTF_8) } catch(e:java.io.FileNotFoundException) { null }
+        if(existing!=null) requireDeviceScope(call) else {
             val stream=file.startWrite()
             try { stream.write(token.toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
             catch(e:Exception) { file.failWrite(stream); throw e }
@@ -77,7 +78,7 @@ class VaultHealthConnectPlugin : Plugin() {
         }
         val permissions = if(status == HealthConnectClient.SDK_AVAILABLE) client().permissionController.getGrantedPermissions() else emptySet()
         return JSObject().put("availability",value).put("granted",JSArray(types.filter { HealthPermission.getReadPermission(it.value) in permissions }.keys.toList()))
-            .put("supported",JSArray(types.keys.toList()))
+            .put("supported",JSArray(types.keys.toList())).put("scopeBindingVersion",1)
     }
     private fun work(call: PluginCall, task: suspend () -> JSObject) {
         scope.launch {

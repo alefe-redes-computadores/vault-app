@@ -30,6 +30,7 @@ export async function syncHealthConnect(uid: string, personId: string, automatic
       });
       // APK antigo não suporta HRV; mantém os tipos anteriores em operação.
       const nativeStatus = await connectStatus();
+      if(nativeStatus.scopeBindingVersion!==1)throw Error("Atualize o APK para confirmar o vínculo seguro do aparelho.");
       const readTypes = filterReadableConnectTypesM101P3(connection.types, nativeStatus.supported);
       if (!readTypes.length) throw new Error("Este indicador exige o APK atualizado do Vault.");
       const scopeToken=await verifyConnectDevice(healthConnectBridge,uid,personId);

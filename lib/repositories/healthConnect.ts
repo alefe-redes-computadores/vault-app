@@ -7,6 +7,7 @@ import { normalizeConnectRecord } from "@/lib/health-connect/normalize";
 import type { RegistroSaude } from "@/lib/types";
 import {healthConnectBridge} from "@/lib/health-connect/bridge";
 import {confirmConnectDevice,verifyConnectDevice} from "@/lib/health-connect/device-scope";
+import {connectOverlapIds,canSeparateConnectOverlap} from "@/lib/health-connect/import-overlap";
 async function owner() {
   const { data, error } = await getLocalFirstAuthUser();
   if (error || !data.user) throw new Error("Entre na sua conta para conectar os dados.");
@@ -49,7 +50,7 @@ export async function disconnectHealthConnect() {
   await db.health_connect_connections.delete(uid);
 }
 /** The ledger prevents deleted imports from returning on a later scan. No health data is written to Android. */
-export async function importConnectRecords(connection: ConnectConnection, raw: ConnectRecord[]) {
+export async function importConnectRecords(connection: ConnectConnection, raw: ConnectRecord[], explicit?:{key:string;record:ConnectRecord;decision:"keep"|"distinct";candidateId?:string}) {
   if (await owner() !== connection.user_id) throw new Error("A conta mudou durante a leitura.");
   await verifyConnectDevice(healthConnectBridge,connection.user_id,connection.person_id);
   if (raw.length > 6000) throw new Error("Muitos dados recebidos. Reduza o período de importação.");
@@ -60,7 +61,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       if (!connection.types.includes(r.type)) throw new Error("Tipo não autorizado.");
       const record = normalizeConnectRecord(r);
       if (seen.has(record.source_record_id)) return [];
-      seen.add(record.source_record_id); return [record];
+      seen.add(record.source_record_id); return [{...record,raw:structuredClone(r)}];
     } catch { invalid++; return []; }
   });
   // Stable UUIDs also survive a fresh local cache before the remote pull finishes.
@@ -71,25 +72,36 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
     const h=hex.join("");return [n.source_record_id,`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`] as const;
   })));
   if (await owner() !== connection.user_id) throw new Error("A conta mudou durante a preparação dos dados.");
-  let added = 0, updated = 0, duplicate = 0, deleted = 0;
+  let added = 0, updated = 0, duplicate = 0, deleted = 0, ambiguous = 0;
   const stamp = new Date().toISOString();
   await db.transaction("rw", [db.persons,db.health_devices,db.registros_saude,db.syncQueue,db.health_connect_connections,db.health_connect_imports],async () => {
     const fresh = await db.health_connect_connections.get(connection.id);
     const person = await db.persons.get(connection.person_id);
     if (fresh?.revision !== connection.revision || person?.user_id !== connection.user_id) throw new Error("O vínculo mudou durante a leitura. Tente novamente.");
     const rows = (await db.registros_saude.where("person_id").equals(connection.person_id).toArray()).filter(r => r.user_id === connection.user_id);
-    for (const n of normalized) {
+    for (const {raw:providerRecord,...n} of normalized) {
       const key = JSON.stringify([connection.user_id,connection.person_id,n.source_record_id]);
       const ledger = await db.health_connect_imports.get(key);
       const existing = rows.find(r => r.source === "health_connect" && r.source_record_id === n.source_record_id);
-      if (ledger && !existing) { deleted++; continue; }
-      const sameInterval = !existing && n.inicio_em && rows.find(r => r.tipo === n.tipo && r.inicio_em && r.fim_em && Date.parse(r.inicio_em) === Date.parse(n.inicio_em!) && Date.parse(r.fim_em) === Date.parse(n.fim_em!));
-      const sameMeasure = !existing && !n.inicio_em && rows.find(r => r.tipo === n.tipo && r.data === n.data && r.horario === n.horario && r.valor_medicao === n.valor_medicao && (n.nome !== "Batimentos · média diária" || r.nome === n.nome));
-      const match = sameInterval || sameMeasure;
-      if (match) {
-        duplicate++;
-        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:match.id!});
-        continue;
+      if(ledger?.review?.state==='kept_existing'){duplicate++;continue;}
+      if(ledger?.record_id&&!existing){deleted++;continue;}
+      const matches=existing?[]:connectOverlapIds(connection,n,providerRecord,rows);
+      const pending=ledger?.review?.state==='pending';
+      let resolvedReview:import("@/lib/health-connect/types").ConnectImport["review"];
+      if(explicit){
+        if(explicit.key!==key||!pending||JSON.stringify(explicit.record)!==JSON.stringify(ledger!.review!.record)||JSON.stringify(providerRecord)!==JSON.stringify(explicit.record)||existing)throw Error("A revisão mudou. Reabra os registros pendentes.");
+        if(explicit.decision==="keep"){
+          if(!explicit.candidateId||!matches.includes(explicit.candidateId))throw Error("O registro escolhido mudou. Revise novamente.");
+          await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{...ledger!.review!,state:"kept_existing",candidate_ids:[explicit.candidateId],reviewed_at:stamp}});
+          ambiguous++;continue;
+        }
+        if(!canSeparateConnectOverlap(providerRecord))throw Error("Totais ou médias diárias não podem ser somados a outra medida do mesmo dia.");
+        resolvedReview={state:"confirmed_distinct",record:providerRecord,candidate_ids:matches,reviewed_at:stamp};
+      }else if(!existing&&(matches.length||pending)){
+        // Retain evidence in the existing scoped local ledger. No record creation, suppression
+        // as duplicate, or identity link on similarity alone. Re-reading cannot erase review.
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches}});
+        ambiguous++;continue;
       }
       let deviceId = connection.device_ids[n.tipo];
       if (deviceId) {
@@ -104,10 +116,19 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
         if (existing) { updated++; rows[rows.indexOf(existing)] = row; } else { added++; rows.push(row); }
       } else duplicate++;
-      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!});
+      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
     }
-    await db.health_connect_connections.update(connection.id,{last_synced:stamp,last_error:invalid ? `${invalid} registro(s) fora do contrato foram ignorados.` : null});
+    if(!explicit)await db.health_connect_connections.update(connection.id,{last_synced:stamp,last_error:invalid ? `${invalid} registro(s) fora do contrato foram ignorados.` : null});
   });
   if (added || updated) solicitarProcessamentoSync();
-  return { added,updated,duplicate,deleted,invalid };
+  return { added,updated,duplicate,deleted,invalid,ambiguous };
+}
+
+/** Explicit foreground resolution, using the existing canonical writer and the exact local pending preimage. */
+export async function resolveConnectOverlap(personId:string,revision:string,key:string,decision:"keep"|"distinct",candidateId?:string){
+ const uid=await owner(),connection=await db.health_connect_connections.get(uid),entry=await db.health_connect_imports.get(key);
+ if(!connection||connection.person_id!==personId||connection.revision!==revision||!entry||entry.user_id!==uid||entry.person_id!==personId||entry.review?.state!=="pending")throw Error("Vínculo ou revisão mudou.");
+ const status=await healthConnectBridge.status();
+ if(status.availability!=="available"||!status.granted.includes(entry.review.record.type))throw Error("Autorize novamente a leitura deste tipo.");
+ return importConnectRecords(connection,[entry.review.record],{key,record:entry.review.record,decision,candidateId});
 }
