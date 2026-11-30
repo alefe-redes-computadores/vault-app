@@ -6,6 +6,7 @@ import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-sem
  * Read-only; nenhum acesso a rede, banco, notificações ou armazenamento.
  */
 import {classifyDoseRealization} from "../dose-slot-authority";
+import type {ProducerEvidence} from "./brain-provenance";
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 
 type Medication = HealthInsightContext["medicamentos"][number];
@@ -75,6 +76,8 @@ const owned = (row: { user_id?: string | null; person_id?: string | null }, ctx:
   Boolean(ctx.userId && ctx.personId && row.user_id === ctx.userId && row.person_id === ctx.personId);
 const unplanned = (dose: Dose) => dose.dose_kind === "extra" || dose.dose_kind === "sos";
 const scheduled = (dose: Dose) => !unplanned(dose);
+const refs=(kind:ProducerEvidence["refs"][number]["kind"],rows:readonly {id?:string}[]):ProducerEvidence["refs"]=>rows.flatMap(row=>row.id?[{kind,id:row.id}]:[]);
+const evidence=(label:string,refs:ProducerEvidence["refs"],kind:ProducerEvidence["kind"]="observacao_calculada"):ProducerEvidence=>({version:1,producer:"brain-v52-context",kind,label,limitation:LIMITATION,refs});
 const historyLink = (id: string) => `/saude/medicamentos/historico?id=${encodeURIComponent(id)}`;
 const SAFE_ACTION = "Não aumente, repita, compense, suspenda ou reinicie doses com base neste alerta. Confira os registros com o prescritor; dor no peito, falta de ar, desmaio, confusão intensa ou dificuldade para despertar exigem avaliação de urgência (SAMU 192).";
 const LIMITATION = "Correlação apenas temporal, com registros explicitamente salvos e medicamentos reconhecidos. Não comprova abstinência, intoxicação, efeito individual nem motivo de uma tomada; medicamentos externos e ausência de registros não são avaliados.";
@@ -146,6 +149,7 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
   const ownMedicationIds = new Set(medicines.map(m => m.id));
   const logs = ctx.doseLogs.filter(d => owned(d, ctx) && ownMedicationIds.has(d.medicamento_id));
   const result: HealthInsight[] = [];
+  const ignoredRefs=(med:Medication,gap:V52SkippedEvidence)=>refs("dose_log",logs.filter(d=>d.medicamento_id===med.id&&gap.dates.includes(d.data)&&scheduled(d)&&classifyDoseRealization(d).state==="ignored"&&recordedAt(classifyDoseRealization(d).confirmedAt)!<=clock));
   const maintenance: Array<{med: Medication; gap: V52SkippedEvidence}> = [];
   const snri: Array<{med: Medication; gap: V52SkippedEvidence}> = [];
   const stimulants: Array<{med: Medication; dose: Dose}> = [];
@@ -165,6 +169,7 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
         urgencia: "alta", gravidadeSeguranca: "importante", confianca: "media", amostra: Math.min(gap.records, 3), periodoDias: 14,
         entidadeTipo: "medicamento", entidadeId: med.id, link: historyLink(med.id),
         evidencias: ["Pelo menos três dias anteriores consecutivos com horários explicitamente ignorados", "Nenhuma tomada registrada nesses dias; isso não comprova ausência de uso"],
+        proveniencia:[evidence("Horários explicitamente ignorados",[...refs("medicamento",[med]),...ignoredRefs(med,gap)])],
         fontesInternas: ["Horários cadastrados", "DoseLogs marcados como ignorados"], fontesExternas: [SAMHSA_METHADONE],
         acaoSegura: "Se a interrupção foi real, converse com o serviço responsável antes de retomar qualquer dose; após dias sem metadona a tolerância pode mudar. Não utilize a dose anterior sem reavaliação profissional.",
         limitacaoSeguranca: LIMITATION,
@@ -185,6 +190,7 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
         entidadeTipo: "medicamento", entidadeId: med.id, link: historyLink(med.id),
         ...(pending?.id ? {relacoesContextuais:[{tipo:"retirada",id:pending.id}]} : {}),
         evidencias: [`Motivo explícito no DoseLog: ${barrier.label}`, ...(pending ? ["Retirada futura somente agendada (não realizada)"] : [])],
+        proveniencia:[evidence("Motivo registrado e retirada agendada",[...refs("medicamento",[med]),...refs("dose_log",[barrier.log]),...refs("retirada",pending?[pending]:[])],"fato_registrado")],
         fontesInternas: ["DoseLogs com motivo informado", "Agenda de retiradas"],
         acaoSegura: "Revise o registro e informe ao serviço de saúde ou prescritor a dificuldade de acesso. Se estiver sem o medicamento, não compense nem retome doses sem orientação.",
         limitacaoSeguranca: "Motivo declarado pela pessoa, não verificação de falha de farmácia, LME ou SUS. Um agendamento não confirma que houve entrega.",
@@ -193,7 +199,7 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
   }
   // Structured symptom association: same owner, explicit medication/treatment link;
   // no scanning free notes for self-harm, no assigning a diagnosis.
-  for (const {med} of snri) {
+  for (const {med,gap} of snri) {
     const records = ctx.registrosSaude.filter(r => owned(r,ctx) && recognizedSymptom(r) && linkedSymptom(r,med) &&
       validDay(r.data) && r.data <= today && (dayMillis(today)! - dayMillis(r.data)!) <= 5 * 86400000);
     if (!records.length || !med.id) continue;
@@ -204,6 +210,7 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
       urgencia: "media", gravidadeSeguranca: "atencao", confianca: "media", amostra: 1, periodoDias: 5,
       entidadeTipo: "medicamento", entidadeId: med.id, link: historyLink(med.id),
       evidencias: ["Ao menos um dia anterior com horários de dose explicitamente ignorados", "Relato(s) de sintomas vinculados registrados nos últimos cinco dias"],
+      proveniencia:[evidence("Registros temporalmente próximos e vinculados",[...refs("medicamento",[med]),...ignoredRefs(med,gap),...refs("registro",records)])],
       fontesInternas: ["DoseLogs explícitos", "Registros de saúde vinculados"], fontesExternas: [FDA_DESVENLAFAXINE],
       acaoSegura: "Converse com seu prescritor para revisar a interrupção e os sintomas. Não compense ou reinicie doses por conta própria. Piora intensa ou pensamentos de autoagressão exigem ajuda humana imediata.",
       limitacaoSeguranca: LIMITATION,
@@ -211,9 +218,9 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
   }
   // One stable insight per pair — never infer why the extra dose was taken.
   const pairs = new Set<string>();
-  for (const {med: stimulus} of stimulants) {
+  for (const {med: stimulus,dose:stimulusDose} of stimulants) {
     if (!stimulus.id) continue;
-    for (const {med: base} of maintenance) {
+    for (const {med: base,gap} of maintenance) {
       if (!base.id) continue;
       const key = `${base.id}:${stimulus.id}`;
       if (pairs.has(key)) continue;
@@ -224,12 +231,13 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
         mensagem: "Há dias com horários de medicamento de manutenção marcados como ignorados e um registro recente de dose extra/SOS de estimulante. Os registros não informam o motivo da dose extra nem permitem estimar resposta de humor, abstinência ou eficácia.",
         urgencia: "alta", gravidadeSeguranca: "importante", confianca: "media", amostra: 2, periodoDias: 14,
         entidadeTipo: "medicamento", entidadeId: base.id, entidadeIds: [base.id, stimulus.id], link: historyLink(base.id),
+        proveniencia:[evidence("Registros distintos próximos no tempo",[...refs("medicamento",[base,stimulus]),...ignoredRefs(base,gap),...refs("dose_log",[stimulusDose])])],
         evidencias: ["Doses de manutenção marcadas como ignoradas em dias anteriores", "Estimulante extra/SOS com tomada nas últimas 24h"],
         fontesInternas: ["Medicamentos", "DoseLogs explícitos"],
         acaoSegura: SAFE_ACTION, limitacaoSeguranca: LIMITATION,
       });
     }
-    for (const {med: sedative} of sedatives) {
+    for (const {med: sedative,dose:sedativeDose} of sedatives) {
       if (!sedative.id || sedative.id === stimulus.id) continue;
       const key = `sedative:${stimulus.id}:${sedative.id}`;
       if (pairs.has(key)) continue;
@@ -240,6 +248,7 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
         mensagem: "Existe registro de dose extra/SOS de estimulante e tomada de medicamento sedativo em até 24 horas. Isso não demonstra que o sedativo foi usado para compensar efeitos, nem calcula risco individual ou janela de rebote.",
         urgencia: "media", gravidadeSeguranca: "atencao", confianca: "media", amostra: 2, periodoDias: 1,
         entidadeTipo: "medicamento", entidadeId: stimulus.id, entidadeIds: [stimulus.id, sedative.id], link: historyLink(stimulus.id),
+        proveniencia:[evidence("Coocorrência de tomadas registradas",[...refs("medicamento",[stimulus,sedative]),...refs("dose_log",[stimulusDose,sedativeDose])])],
         evidencias: ["Estimulante extra/SOS com tomada nas últimas 24h", "Sedativo com tomada nas últimas 24h"],
         fontesInternas: ["Medicamentos", "DoseLogs explícitos"],
         acaoSegura: SAFE_ACTION, limitacaoSeguranca: LIMITATION,

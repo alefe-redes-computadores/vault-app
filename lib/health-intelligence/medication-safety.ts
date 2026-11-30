@@ -196,6 +196,7 @@ function buildUsePattern(context: HealthInsightContext, medication: Medication, 
       `${days} dia(s) com uso registrado`,
       ...(shortest !== null ? [`Menor intervalo observado: ${shortest} minuto(s)`] : []),
     ],
+    proveniencia:[safetyEvidence("observacao_calculada","Frequência e intervalos de tomadas extras registradas","Não comprova superdosagem, tolerância ou uso inadequado.",[medication.id],last7d)],
     fontesInternas: ["Medicamentos", "Registros de doses SOS/extra"],
     acaoSegura: severity === "importante"
       ? "Confira imediatamente se os registros e horários estão corretos. Não repita nem altere doses por conta própria; procure orientação profissional se houver dúvida ou sintomas importantes."
@@ -342,6 +343,7 @@ function buildDailyScheduleDeviation(context: HealthInsightContext, medication: 
       ...(shortest !== null ? [`Menor intervalo observado: ${shortest} minuto(s)`] : []),
       ...treatmentEvidence(context, [medication.id]),
     ],
+    proveniencia:[safetyEvidence("observacao_calculada","Tomadas registradas comparadas aos horários cadastrados","Não comprova uso inadequado nem altera o esquema.",[medication.id],logs)],
     fontesInternas: ["Cadastro do medicamento", "Horários configurados", "Registros de doses", "Tratamentos ativos"],
     fontesExternas: source,
     acaoSegura: "Confira os registros agora e não compense, repita ou interrompa doses por conta própria. Se as tomadas ocorreram e houver sonolência intensa, confusão, desmaio, convulsão, falta de ar ou dificuldade para despertar, procure atendimento de urgência; para possível intoxicação, Disque-Intoxicação 0800 722 6001.",

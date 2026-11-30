@@ -188,6 +188,17 @@ try {
   const water=buildHydrationInsights([{...local,id:"water-invalid",tipo:"agua",data:"2026-11-30",unidade_medida:"x",valor_numerico:1}],"2026-11-30");
   assert.equal(water[0].proveniencia[0].refs[0].id,"water-invalid");
   assert.equal(water[0].proveniencia[0].kind,"observacao_calculada");
+  const {buildMedicationLongitudinalRiskInsights}=require("../lib/health-intelligence/medication-longitudinal-risk");
+  const riskMed={...med,nome:"Clonazepam QA",tipo_uso:"sos",status:"ativo"};
+  const dose=(i,age,quantity,unit)=>({...local,id:"risk-"+i,medicamento_id:med.id,data:new Date(Date.parse(asOf)-age*86400000).toISOString().slice(0,10),horario:"12:00",tomado_em:new Date(Date.parse(asOf)-age*86400000).toISOString(),dose_kind:"sos",quantidade:quantity,unidade_dose:unit,unidade_dose_rotulo:null,fonte_unidade:"declared"});
+  const baseline=Array.from({length:12},(_,i)=>dose(i,8+i,1,"tablet"));
+  const incompatible=Array.from({length:4},(_,i)=>dose(20+i,1+i,99,"mg"));
+  const riskCtx={...producerContext,medicamentos:[riskMed],doseLogs:[...baseline,...incompatible]};
+  assert(!buildMedicationLongitudinalRiskInsights(riskCtx,new Date(asOf)).some(x=>x.id.startsWith("longitudinal-escalation")),"mixed historical units cannot manufacture escalation");
+  const compatible=incompatible.map(d=>({...d,unidade_dose:"tablet"}));
+  const risk=buildMedicationLongitudinalRiskInsights({...riskCtx,doseLogs:[...baseline,...compatible]},new Date(asOf)).find(x=>x.id.startsWith("longitudinal-escalation"));
+  assert(risk&&readProducerEvidence(risk.proveniencia)[0].refs.some(x=>x.id==="risk-20"));
+  assert(!buildMedicationLongitudinalRiskInsights({...riskCtx,medicamentos:[{...riskMed,user_id:"foreign"}]},new Date(asOf)).length);
   const {brainV5MatchesCurrentEvaluation}=require("../lib/health-intelligence/brain-v5");
   const evalAlert=reconcileBrainV5(scope.personId,[generated[0]],[],asOf)[0];
   assert(brainV5MatchesCurrentEvaluation(evalAlert,generated[0]));

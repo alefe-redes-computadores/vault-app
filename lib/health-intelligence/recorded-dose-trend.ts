@@ -4,7 +4,7 @@
  * missing logs, change prescriptions, mutate stock, or enqueue synchronization.
  */
 import type { DoseLog } from "@/lib/types";
-import { buildDoseSlotIndex, resolveDoseSlot } from "@/lib/dose-slot-authority";
+import { buildDoseSlotIndex, resolveDoseSlot, classifyDoseRealization } from "@/lib/dose-slot-authority";
 export type RecordedDoseEvidence = DoseLog;
 
 export interface RecordedDoseWindow {
@@ -23,6 +23,7 @@ export interface RecordedDoseTrend {
   confidence: "media" | "alta";
   sample: number;
   daysPerWindow: 14;
+  evidenceIds: string[];
 }
 
 const DAY_MS = 86_400_000;
@@ -48,6 +49,7 @@ export function compareRecordedDoseWindows(
   const reference = strictDay(todayISO);
   if (reference === null) return null;
   const slots = new Map<string, Decision>();
+  const evidenceIds=new Set<string>();
   const index=buildDoseSlotIndex(logs.filter(row=>!row.dose_kind||row.dose_kind==="scheduled"),{userId,personId});
   for (const group of index.values()) {
     const row=group[0]; if(!row)continue;
@@ -60,6 +62,7 @@ export function compareRecordedDoseWindows(
     if (!taken&&!skipped) continue; // conflict and absence are not clinical evidence.
     const key = `${row.medicamento_id}\u001f${row.data}\u001f${row.horario}`;
     slots.set(key, { day: row.data, age, taken, skipped });
+    for(const record of snapshot.records)if(record.id&&classifyDoseRealization(record).state===snapshot.state)evidenceIds.add(record.id);
   }
   const summarize = (from: number, to: number): RecordedDoseWindow => {
     const days = new Set<string>();
@@ -88,6 +91,6 @@ export function compareRecordedDoseWindows(
     confidence: current.decided >= 14 && previous.decided >= 14 &&
       current.observedDays >= 7 && previous.observedDays >= 7 ? "alta" : "media",
     sample: current.decided + previous.decided,
-    daysPerWindow: 14,
+    daysPerWindow: 14, evidenceIds:[...evidenceIds].sort(),
   };
 }

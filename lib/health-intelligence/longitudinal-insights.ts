@@ -274,6 +274,7 @@ function buildRecordedDoseTrendInsight(context: HealthInsightContext, today: Dat
       `Diferença: ${trend.deltaPoints} pontos percentuais entre decisões registradas`,
       "Doses SOS, extras, planejadas, sem confirmação e eventos ambíguos foram excluídos",
     ],
+    proveniencia:[{version:1,producer:"longitudinal-insights",kind:"observacao_calculada",label:"Decisões explícitas de horários programados",limitation:"Não mede adesão total nem infere doses ausentes.",refs:trend.evidenceIds.map(id=>({kind:"dose_log",id}))}],
     fontesInternas:["Histórico de doses programadas", "Pessoa ativa"],
     comparacao:{
       janelaAtual:"Últimos 14 dias",janelaAnterior:"14 dias anteriores",
