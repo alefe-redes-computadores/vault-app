@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 import {classifyDoseRealization} from '../dose-slot-authority';
 /**
  * VAULT M113 · Linhas do tempo e tendências observacionais, em memória.
@@ -82,12 +83,12 @@ export function buildPatternTimelineM113(ctx: HealthInsightContext, today=ctx.ho
   const symptomGroups=new Map<string,Symptom[]>();
   for(const r of ctx.registrosSaude){
     if(!own(r,ctx)||!r.id||!inMonth(r.data))continue;
-    const physical=r.categoria==="sintoma"||r.tipo==="sono";
+    const physical=(r.categoria==="sintoma"&&eligibleSymptomOccurrence(r))||r.tipo==="sono";
     const emotional=r.categoria==="humor";
     if(!physical&&!emotional)continue;
     const label=clipped(r.nome||r.tipo||"Relato",90);
     add({key:`health:${r.id}`,sourceId:r.id,date:r.data,kind:emotional?"emotional":"physical",nature:"reported_state",label:`${label} · relato pessoal${typeof r.intensidade==="number"&&Number.isInteger(r.intensidade)&&r.intensidade>=0&&r.intensidade<=10?` (${r.intensidade}/10)`:""}`});
-    if(r.categoria!=="sintoma"||typeof r.intensidade!=="number"||!Number.isInteger(r.intensidade)||r.intensidade<0||r.intensidade>10)continue;
+    if(r.categoria!=="sintoma"||!eligibleSymptomOccurrence(r)||typeof r.intensidade!=="number"||!Number.isInteger(r.intensidade)||r.intensidade<0||r.intensidade>10)continue;
     const key=normal(r.registro_chave||r.nome||r.tipo||"");
     if(!key)continue;
     const group=symptomGroups.get(key)||[];

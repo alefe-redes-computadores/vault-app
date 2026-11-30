@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 /**
  * VAULT V225 — observational, offline-first relationships between recorded
  * sleep, walks, declared mood, symptoms and actual dose events.
@@ -72,7 +73,7 @@ function measuredMinutes(record: HealthRecord, kind: "sono" | "caminhada"): numb
   const amount = record.duracao_minutos ?? record.valor_numerico;
   return typeof amount === "number" && Number.isInteger(amount) && amount >= 1 && amount <= 1440 ? amount : null;
 }
-function isSymptom(record: HealthRecord): boolean { return record.categoria === "sintoma"; }
+function isSymptom(record: HealthRecord): boolean { return record.categoria === "sintoma" && eligibleSymptomOccurrence(record); }
 
 const MOOD_POINTS: Record<NonNullable<CareRhythmDay["mood"]>, number> = {
   muito_triste: 1, triste: 2, neutro: 3, bem: 4, muito_bem: 5,

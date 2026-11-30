@@ -155,6 +155,17 @@ try {
   assert(selectContextualHealthInsights(patterns,"consulta",c.id,3,completeContext).some(x=>x.id===patterns[0].id));
   const negated=buildLongitudinalHealthInsights({...completeContext,registrosSaude:records.map((row,i)=>({...row,nome:phrases[i]}))});
   assert(!negated.some(x=>x.id.startsWith("longitudinal-7-")));
+  const {buildCareRhythm}=require("../lib/health-intelligence/care-rhythm");
+  const {buildClinicalReport}=require("../lib/clinical-report");
+  const {buildPatternTimelineM113}=require("../lib/health-intelligence/pattern-timeline-m113");
+  const {buildHealthFactorTrend}=require("../lib/health-intelligence/health-factor-trends");
+  const unsafe=records.map((row,i)=>({...row,nome:phrases[i],valor_numerico:5}));
+  const safeCtx={...completeContext,registrosSaude:unsafe,doseLogs:[]};
+  assert.equal(buildCareRhythm(safeCtx,7,"2026-11-30").symptoms.records,0);
+  assert.equal(buildClinicalReport(safeCtx,[],7,"2026-11-30").totals.symptoms,0);
+  assert.equal(buildPatternTimelineM113(safeCtx).events.filter(e=>e.kind==="physical").length,0);
+  assert.equal(buildHealthFactorTrend({records:unsafe,userId:scope.userId,personId:scope.personId,today:"2026-11-30",days:7,factor:"sintoma"}).samples,0);
+  assert.deepEqual(safeCtx.registrosSaude.map(r=>r.nome),phrases);
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},

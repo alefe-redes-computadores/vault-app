@@ -10,7 +10,7 @@ function loadPure(file){
   const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const box={exports:{}};
   pureCache.set(file,box);
-  new Function('module','exports','require',compiled)(box,box.exports,(name)=>name==='@/lib/dose-slot-authority'?loadPure('lib/dose-slot-authority.ts'):(()=>{throw new Error('Unexpected runtime dependency '+name)})());
+  new Function('module','exports','require',compiled)(box,box.exports,(name)=>name==='@/lib/health-intelligence/symptom-semantics'?loadPure('lib/health-intelligence/symptom-semantics.ts'):name==='@/lib/dose-slot-authority'?loadPure('lib/dose-slot-authority.ts'):(()=>{throw new Error('Unexpected runtime dependency '+name)})());
   return box.exports;
 }
 const {buildCareRhythm,buildCareRhythmInsights}=loadPure(process.env.V225_ENGINE_FILE || 'lib/health-intelligence/care-rhythm.ts');
@@ -38,6 +38,8 @@ assert.equal(summary.walk.recordedMinutes,100);
 assert.equal(summary.mood.declaredDays,2);
 assert.equal(summary.mood.positiveDays,1);
 assert.equal(summary.symptoms.records,2);
+const negative=buildCareRhythm({...ctx,registrosSaude:[rec('negative',today,'dor',5,{nome:'Não tive tremores.'}),rec('third-party',today,'dor',5,{nome:'Minha mãe teve náusea.'})]},7,today);
+assert.equal(negative.symptoms.records,0,'Neither negation nor third party is a positive symptom occurrence');
 assert.equal(summary.symptoms.documentedDays,2);
 assert.equal(summary.overlap.sleepAndSymptoms,2);
 assert.equal(summary.overlap.walkAndMood,2);
@@ -99,7 +101,7 @@ for(const [path,source] of [['lib/clinical-report.ts',report],['lib/health-intel
 assert.match(brain,/\.\.\.buildCareRhythmInsights\(scoped\)/);
 assert.match(brain,/\.\.\.buildRecordedDoseTrendInsight\(scoped, today\)/);
 assert.match(report,/rhythm: CareRhythmSummary/);
-assert.match(report,/return record.categoria === \"sintoma\";/);
+assert.match(report,/return record.categoria === \"sintoma\" && eligibleSymptomOccurrence\(record\);/);
 assert.match(brain,/\(item\) => item.categoria === \"sintoma\"/);
 assert.match(report,/buildCareRhythm\(context, periodDays/);
 assert.match(reportPage,/<CareRhythmPanel summary=\{report.rhythm\}/);
