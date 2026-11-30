@@ -2,8 +2,12 @@
 "use client";
 
 import {
-  useEffect,
+  useEffect, useRef,
 } from "react";
+import { createPortal } from "react-dom";
+import { useDialogGuard } from "@/hooks/useDialogGuard";
+import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
+import type { Medicamento } from "@/lib/types";
 
 import {
   AnimatePresence,
@@ -46,6 +50,9 @@ type HealthInsightExplanationSheetProps = {
   sources:
     HealthIntelligenceSource[];
 
+  analysisDate?:string;
+  relatedMedications?:readonly Medicamento[];
+  onDossier?:()=>void;
   onClose:
     () => void;
 
@@ -153,55 +160,11 @@ export function HealthInsightExplanationSheet({
   insight,
   sources,
   onClose,
-  onNavigate,
+  onNavigate, analysisDate, relatedMedications=[], onDossier,
 }: HealthInsightExplanationSheetProps) {
-  useEffect(
-    () => {
-      if (
-        !isOpen
-      ) {
-        return;
-      }
-
-      const previousOverflow =
-        document.body.style.overflow;
-
-      document.body.style.overflow =
-        "hidden";
-
-      const handleKeyDown =
-        (
-          event:
-            KeyboardEvent
-        ) => {
-          if (
-            event.key ===
-            "Escape"
-          ) {
-            onClose();
-          }
-        };
-
-      window.addEventListener(
-        "keydown",
-        handleKeyDown
-      );
-
-      return () => {
-        document.body.style.overflow =
-          previousOverflow;
-
-        window.removeEventListener(
-          "keydown",
-          handleKeyDown
-        );
-      };
-    },
-    [
-      isOpen,
-      onClose,
-    ]
-  );
+  const closeButton=useRef<HTMLButtonElement>(null);
+  useDialogGuard(isOpen,onClose);
+  useEffect(()=>{if(!isOpen)return;const frame=requestAnimationFrame(()=>closeButton.current?.focus({preventScroll:true}));return()=>cancelAnimationFrame(frame);},[isOpen]);
 
   const totalRecords =
     sources.reduce(
@@ -220,7 +183,8 @@ export function HealthInsightExplanationSheet({
         source.hasData
     ).length;
 
-  return (
+  if(typeof document==="undefined")return null;
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center">
@@ -268,7 +232,7 @@ export function HealthInsightExplanationSheet({
               damping: 28,
               stiffness: 320,
             }}
-            className="relative z-10 max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-t-[30px] border border-surface-border bg-surface-raised px-4 pb-[calc(env(safe-area-inset-bottom)+44px)] pt-3 shadow-2xl"
+            className="relative z-10 max-h-[88dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[30px] border border-surface-border bg-surface-raised px-4 pb-[calc(env(safe-area-inset-bottom)+44px)] pt-3 shadow-2xl"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/10" />
 
@@ -311,11 +275,12 @@ export function HealthInsightExplanationSheet({
               </div>
 
               <button
+                ref={closeButton}
                 type="button"
                 onClick={
                   onClose
                 }
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-surface-border bg-surface text-ink-muted transition-all active:scale-95"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border bg-surface text-ink-muted transition-all active:scale-95"
                 aria-label="Fechar"
               >
                 <X
@@ -461,6 +426,8 @@ export function HealthInsightExplanationSheet({
                   </p>
                 </div>
 
+                {analysisDate&&<p className="text-xs text-ink-muted">Análise atualizada: {analysisDate}</p>}
+                {relatedMedications.length>0&&<section aria-label="Medicamentos relacionados" className="space-y-1.5">{relatedMedications.map(m=><div key={m.id} className="flex min-h-11 items-center gap-2 rounded-xl border border-surface-border bg-surface px-3 py-1.5"><MedicationFormatIcon formato={m.formato} cores={m.cores} size={24}/><span className="min-w-0 break-words text-xs font-semibold">{m.nome} {m.dosagem}</span></div>)}</section>}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-2xl border border-surface-border bg-surface p-3">
                     <div className="flex items-center gap-1.5 text-ink-faint">
@@ -635,6 +602,7 @@ export function HealthInsightExplanationSheet({
                 {insight.link?.startsWith("/saude/medicamentos/historico") && (
                   <p role="note" className="rounded-xl border border-violet-400/20 bg-violet-400/[.04] p-3 text-[11px] leading-relaxed text-ink-muted">Confira as datas e os registros na fonte original. A contagem apresentada acima não substitui a conferência de cada lançamento; somente você pode confirmar uma correção.</p>
                 )}
+                {onDossier&&<button type="button" onClick={onDossier} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-violet-400/30 px-3 text-xs font-semibold text-violet-300">Ver evidências e dossiê<ChevronRight size={16}/></button>}
                 {insight.link && (
                   <button
                     type="button"
@@ -671,6 +639,6 @@ export function HealthInsightExplanationSheet({
           </motion.section>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>, document.body
   );
 }

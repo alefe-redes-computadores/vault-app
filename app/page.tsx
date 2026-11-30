@@ -27,6 +27,8 @@ import {useSupplyOverview} from "@/hooks/useSupplyOverview";
 import {brainV5PriorityReason} from "@/lib/health-intelligence/brain-v5";
 import {activeHomeBrainPriority,continuityAlreadyPresented} from "@/lib/home/experience-brain-priority";
 import {brainContextTitle,brainContextAnalysisDate} from "@/lib/health-intelligence/brain-context-title";
+import {brainV5Presentation,type BrainV5Alert} from "@/lib/health-intelligence/brain-v5";
+import {homeLedgerInsight,homeBrainMedicationIds,homeBrainCategory,continuityOwnsStockEvent} from "@/lib/home/organization-experience-refinement";
 
 import {
   useEffect,
@@ -775,6 +777,7 @@ export default function HomePage() {
   // M133: somente projeção visual; todos os insights originais permanecem na lista.
   const activePriorityBrain=useMemo(()=>brainV5Pulse.isLoading?[]:activeHomeBrainPriority(brainV5Pulse.records,activePersonId,new Date().toISOString()),[brainV5Pulse.records,brainV5Pulse.isLoading,activePersonId,horaAtual]);
   const promotedBrainIds=useMemo(()=>new Set(activePriorityBrain.map(item=>item.insight_id)),[activePriorityBrain]);
+  const homeBrainPriorityVisible=activePriorityBrain.slice(0,3);
   const remainingBrainHighlights=useMemo(()=>longitudinalHighlights.filter(item=>!promotedBrainIds.has(item.id)),[longitudinalHighlights,promotedBrainIds]);
   const homeBrainGroups = useMemo(() => groupHomeBrainEvidence(remainingBrainHighlights), [remainingBrainHighlights]);
 
@@ -975,7 +978,9 @@ export default function HomePage() {
   const duplicatePrimaryWithdrawalP5 = Boolean(primaryMedicationCareOpportunity && continuationWithdrawalAlreadyVisibleP5(primaryMedicationCareOpportunity.actionHref, retiradasAgendaM147));
   // UX360 R4: evitar segunda superfície de estoque para o mesmo medicamento
   // explicitamente identificado no bloco Atenção; nunca deduzir pelo nome.
-  const duplicatePrimaryStockUXR4 = Boolean(primaryMedicationCareOpportunity &&
+  const primaryOwnsStockEvent=Boolean(primaryMedicationCareOpportunity&&!duplicatePrimaryWithdrawalP5&&unifiedAlerts.some(alert=>continuityOwnsStockEvent(primaryMedicationCareOpportunity,alert)));
+  const visibleOperationalAlerts=primaryOwnsStockEvent?unifiedAlerts.filter(alert=>!continuityOwnsStockEvent(primaryMedicationCareOpportunity!,alert)):unifiedAlerts;
+  const duplicatePrimaryStockUXR4 = Boolean(!primaryOwnsStockEvent && primaryMedicationCareOpportunity &&
     primaryMedicationCareOpportunity.level !== "urgent" &&
     ["stock_review","acquisition_needed"].includes(primaryMedicationCareOpportunity.careStage) &&
     unifiedAlerts.some(alert => {
@@ -1034,7 +1039,7 @@ export default function HomePage() {
   ] =
     useState(false);
 
-  const hasImmediateAttentionP7 = unifiedAlerts.some(
+  const hasImmediateAttentionP7 = visibleOperationalAlerts.some(
     item => item.level === "urgente" || item.level === "vencido"
   );
   useEffect(() => {
@@ -1055,6 +1060,14 @@ export default function HomePage() {
     setMostrarFontesInteligencia,
   ] =
     useState(false);
+
+  const [homeLedgerSelection,setHomeLedgerSelection]=useState<{scope:string;alert:BrainV5Alert}|null>(null);
+  const brainOriginScope=JSON.stringify([user?.id,activePersonId]);
+  const homeSelectedLedger=homeLedgerSelection?.scope===brainOriginScope?homeLedgerSelection.alert:null;
+  const openHomeLedger=(alert:BrainV5Alert)=>{if(alert.person_id!==activePersonId)return;trigger("vibrate");setMostrarFontesInteligencia(false);setHomeLedgerSelection({scope:brainOriginScope,alert});setInsightExplicado(homeLedgerInsight(alert,brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)));};
+  useEffect(()=>{setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);},[brainOriginScope]);
+  useEffect(()=>{if(!user?.id||!activePersonId||!homeClinicalReady)return;const key=`vault:home:brain-return:${brainOriginScope}`;try{const saved=sessionStorage.getItem(key);if(saved===null)return;sessionStorage.removeItem(key);const y=Number(saved);if(Number.isFinite(y)&&y>=0)requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,y)));}catch{}},[brainOriginScope,homeClinicalReady]);
+  const navigateHomeBrain=(href:string)=>{try{sessionStorage.setItem(`vault:home:brain-return:${brainOriginScope}`,String(window.scrollY));}catch{}setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);router.push(withReturnTarget(href,"/"));};
 
   const [
     processandoDoseId,
@@ -1240,7 +1253,7 @@ export default function HomePage() {
 
             <div className="flex shrink-0 items-center gap-1.5">
               <HomeSectionNav
-                hasAttention={unifiedAlerts.length > 0}
+                hasAttention={visibleOperationalAlerts.length > 0}
                 hasBrain={longitudinalHighlights.length > 0 || (!brainV5Pulse.isLoading && (brainV5Pulse.counters.active > 0 || brainV5Pulse.counters.new > 0))}
               />
               <VaultBrainCommand data={{
@@ -1341,14 +1354,254 @@ export default function HomePage() {
 
 
 
-          {activePriorityBrain.length>0&&<section aria-label="Alertas ativos prioritários do Brain" className="space-y-2" data-vault-experience-brain-priority>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink-primary"><AlertCircle size={17} className="text-coral" aria-hidden="true"/>Brain · atenção prioritária</h2>
-            {activePriorityBrain.map(alert=><button key={alert.key} type="button" onClick={()=>{trigger("vibrate");router.push(withReturnTarget(`/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`, "/"));}} className="flex min-h-12 w-full items-start gap-2.5 rounded-2xl border border-coral/30 bg-surface p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-coral">
-              <AlertCircle size={17} className={alert.snapshot.gravidade_seguranca==='critica'?"mt-1 shrink-0 text-red-300":"mt-1 shrink-0 text-coral"} aria-hidden="true"/>
-              <span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold text-coral">{alert.snapshot.gravidade_seguranca==='critica'?"Crítico":"Importante"} · ativo</span><strong className="block break-words text-xs text-ink-primary">{brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)}</strong><span className="mt-1 block break-words text-[11px] leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span><span className="mt-1 block text-[10px] text-ink-muted">Confiança {alert.snapshot.confianca}{alert.snapshot.periodo_dias ? ` · janela de ${alert.snapshot.periodo_dias} ${alert.snapshot.periodo_dias===1?'dia':'dias'}` : ""} · triagem, não diagnóstico</span><span className="block text-[10px] text-ink-muted">Análise atualizada: {brainContextAnalysisDate(alert.last_detected_at)}</span><span className="mt-1 block text-[10px] font-semibold text-ice">Ver evidências e dossiê</span></span>
-              <ChevronRight size={15} className="mt-1 shrink-0 text-ink-muted" aria-hidden="true"/>
-            </button>)}
-          </section>}
+          {(activePriorityBrain.length > 0 || longitudinalHighlights.length > 0 ||
+            Boolean(!quantityAlreadyInBrain && quantityFollowUpInsight) ||
+            (!brainV5Pulse.isLoading &&
+              (brainV5Pulse.counters.active > 0 || brainV5Pulse.counters.new > 0))) && (
+            <motion.section
+              id="home-brain"
+              initial={{
+                opacity: 0,
+                y: 10,
+              }}
+              animate={{
+                opacity: 1,
+                y: 0,
+              }}
+              transition={{
+                duration: 0.24,
+                delay: 0.05,
+              }}
+              className="space-y-3"
+            >
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Activity
+                      size={15}
+                      className="text-violet-400"
+                    />
+
+                    <button type="button" onClick={() => navigateHomeBrain("/inteligencia/alertas")} className="flex items-center gap-1.5 text-left active:scale-[0.98]" aria-label="Abrir Central de Inteligência">
+                      <h2 className="font-display text-base font-semibold tracking-tight text-ink-primary">VAULT Brain</h2>
+                      <ChevronRight size={13} className="text-violet-300" />
+                    </button>
+                  </div>
+
+                  <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-secondary" aria-label="Leitura humana do VAULT Brain">
+                    {activePriorityBrain.length ? `${activePriorityBrain.length} ${activePriorityBrain.length===1?"sinal prioritário":"sinais prioritários"} · evidências sob demanda` : "Observações do seu histórico disponíveis para revisão"}
+                  </p>
+                  <span className="sr-only">
+                    {healthIntelligence.maturity.totalRecords} registros analisados
+                    {brainV5Pulse.journeys.some(item => item.requires_attention) ? ` · ${brainV5Pulse.journeys.filter(item => item.requires_attention).length} decisões em atenção` : brainV5Pulse.brief.total > 0 ? ` · ${brainV5Pulse.brief.total} decisões acompanhadas` : ""}
+                    {brainV5Pulse.counters.new > 0 ? ` · ${brainV5Pulse.counters.new} novo${brainV5Pulse.counters.new === 1 ? "" : "s"}` : ""}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    trigger(
+                      "vibrate"
+                    );
+
+                    setInsightExplicado(
+                      null
+                    );
+
+                    setMostrarFontesInteligencia(
+                      true
+                    );
+                  }}
+                  className="flex shrink-0 items-center gap-1.5 rounded-full border border-violet-400/20 bg-violet-400/10 px-2.5 py-1 font-mono text-[9px] font-semibold text-violet-300 transition-all active:scale-95"
+                  aria-label="Ver cobertura e fontes usadas pela inteligência do Vault"
+                >
+                  <Info
+                    size={11}
+                  />
+
+                  {
+                    healthIntelligence
+                      .maturity
+                      .sourcesWithData
+                  }
+
+                  /
+
+                  {
+                    healthIntelligence
+                      .maturity
+                      .totalSources
+                  }
+
+                  {" cobertura"}
+                </button>
+              </div>
+
+              {homeBrainPriorityVisible.length>0&&<section aria-label="Alertas ativos prioritários do Brain" data-vault-experience-brain-priority className="space-y-2">
+                {homeBrainPriorityVisible.map(alert=>{
+                  const ids=homeBrainMedicationIds(alert.snapshot);
+                  const med=ids.length===1?medicamentos.find(m=>m.id===ids[0]):undefined;
+                  const presentation=brainV5Presentation(alert);
+                  return <button key={alert.key} data-brain-insight-id={alert.insight_id} type="button" onClick={()=>openHomeLedger(alert)} className="flex min-h-12 w-full min-w-0 items-start gap-2.5 rounded-[16px] border border-violet-400/20 bg-violet-400/[0.04] p-3 text-left transition-colors active:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300">{med?<MedicationFormatIcon formato={med.formato} cores={med.cores} size={24}/>:<Activity size={18}/>}</span>
+                    <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="rounded-md bg-violet-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">{homeBrainCategory(alert)}</span><span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${presentation.tone}`}>{presentation.label}</span></span><strong className="mt-1 block break-words text-xs text-ink-primary">{brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)}</strong><span className="mt-1 block line-clamp-2 text-xs leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span></span><ChevronRight size={15} className="shrink-0 text-violet-300"/>
+                  </button>;
+                })}
+                {activePriorityBrain.length>3&&<button type="button" onClick={()=>navigateHomeBrain("/inteligencia/alertas")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-violet-400/20 px-3 text-xs font-semibold text-violet-300">Ver mais {activePriorityBrain.length-3} sinais prioritários<ChevronRight size={15}/></button>}
+              </section>}
+
+          {/* M93: o mesmo insight de quantidade realmente confirmada, com consulta da pessoa ativa.
+              Não gera nova interpretação nem substitui alertas de segurança. */}
+          {!quantityAlreadyInBrain && quantityFollowUpInsight && !quantityFollowUpChecked && (
+            <details className="group overflow-hidden rounded-[18px] border border-amber-300/20 bg-gradient-to-br from-amber-400/[.045] to-surface" aria-label="Acompanhamento contextual do Brain">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-300/10 text-amber-200"><AlertCircle size={15}/></span>
+                <span className="min-w-0 flex-1"><strong className="block text-xs font-bold text-ink-primary">Brain · acompanhamento do registro</strong><span className="block truncate text-[11px] text-amber-200">{quantityFollowUpInsight.titulo}</span></span>
+                <span className="shrink-0 rounded-lg bg-amber-300/10 px-2 py-1 text-[10px] font-semibold text-amber-200">{quantityFollowUpInsight.gravidadeSeguranca === "critica" ? "Prioritário" : "Conferir"}</span>
+                <ChevronRight size={14} className="shrink-0 text-ink-muted transition-transform group-open:rotate-90"/>
+              </summary>
+              <div className="border-t border-amber-300/10 p-2">
+                <HomeDoseQuantityFollowUp
+                  insight={quantityFollowUpInsight}
+                  feedback={quantityFollowUpFeedback}
+                  nextConsultationDate={consultas.filter(item => item.status === "agendada" && item.data && item.data >= hoje).map(item => item.data!).sort()[0] ?? null}
+                  onMarkChecked={async insight => { await healthIntelligence.sendExperienceFeedback(insight, "already_knew"); }}
+                  onNavigate={href => { trigger("vibrate"); router.push(href); }}
+                />
+                <button type="button" onClick={()=>{trigger("vibrate");router.push("/inteligencia/alertas");}} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-violet-300/20 bg-violet-300/[.055] px-3 text-xs font-semibold text-violet-200"><Activity size={14}/>Explorar observações no VAULT Brain</button>
+              </div>
+            </details>
+          )}
+
+              {/* VAULT_V321_HOME_EVIDENCE: urgent evidence defaults open; routine analysis stays optional. */}
+              {/* M10_HOME_FOCUS: Brain abre em prioridade se não houver trilho operacional; não duplica a atenção. */}
+              {remainingBrainHighlights.length > 0 && (
+                <ClinicalDisclosure
+                  key={longitudinalHighlights.some(item => item.gravidadeSeguranca === "critica" || item.gravidadeSeguranca === "importante" || item.gravidadeSeguranca === "atencao") ? "priority" : "routine"}
+                  id="home-health-evidence"
+                  title="Ver observações do Brain"
+                  description={`${homeBrainGroups.length} grupo${homeBrainGroups.length === 1 ? "" : "s"} · ${remainingBrainHighlights.length} análise${remainingBrainHighlights.length === 1 ? "" : "s"}`}
+                  icon={<Activity size={18}/>}
+                  defaultOpen={false}
+                >
+              {() => <>
+              <div className="grid grid-cols-1 gap-2 min-[620px]:grid-cols-2" aria-label="Sinais do Brain organizados por prioridade">
+                {remainingBrainHighlights.map(
+                  (
+                    insight
+                  ) => {
+                    const group = homeBrainGroups.find(candidate => candidate.insights[0]?.id === insight.id);
+                    // Só o primeiro insight do grupo monta o cartão; os demais ficam acessíveis dentro dele.
+                    if (!group) return null;
+                    if (group.insights.length > 1) return (
+                      <HomeBrainEvidenceGroup key={group.key} insights={group.insights}
+                        verifiedMedicationName={group.insights[0]?.entidadeTipo === "medicamento" && group.insights[0]?.entidadeId
+                           ? medicamentos.find(m => m.id === group.insights[0]?.entidadeId)?.nome ?? null
+                           : null}
+                         onOpen={selected => {
+                          trigger("vibrate");
+                          setMostrarFontesInteligencia(false);
+                          setInsightExplicado(selected);
+                        }}/>
+                    );
+                    return (
+                    <button
+                      key={
+                        insight.id
+                      }
+                      type="button"
+                      onClick={() => {
+                        trigger(
+                          "vibrate"
+                        );
+
+                        setMostrarFontesInteligencia(
+                          false
+                        );
+
+                        setInsightExplicado(
+                          insight
+                        );
+                      }}
+                      className={`flex min-w-0 items-start gap-2.5 rounded-[16px] border p-3 text-left transition-colors active:bg-surface-raised ${insight.gravidadeSeguranca === "critica" ? "border-red-400/35 bg-red-400/[0.07]" : insight.gravidadeSeguranca === "importante" ? "border-coral/30 bg-coral/[0.06]" : insight.gravidadeSeguranca === "atencao" ? "border-amber-400/25 bg-amber-400/[0.05]" : "border-violet-400/20 bg-violet-400/[0.04]"}`}
+                    >
+                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${insight.gravidadeSeguranca === "critica" ? "bg-red-400/10 text-red-300" : insight.gravidadeSeguranca === "importante" ? "bg-coral/10 text-coral" : insight.gravidadeSeguranca === "atencao" ? "bg-amber-400/10 text-amber-300" : "bg-violet-400/10 text-violet-300"}`}>
+                        {insight.entidadeTipo==="medicamento"&&insight.entidadeId&&medicamentosById.has(insight.entidadeId)?<MedicationFormatIcon formato={medicamentosById.get(insight.entidadeId)?.formato} cores={medicamentosById.get(insight.entidadeId)?.cores} size={23}/>:(insight.gravidadeSeguranca === "critica" || insight.gravidadeSeguranca === "importante") ? <AlertCircle size={17}/> : <Activity
+                          size={17}
+                        />}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md bg-violet-400/10 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-violet-300">
+                            {
+                              insight
+                                .categoria
+                                .replace(
+                                  "_",
+                                  " "
+                                )
+                            }
+                          </span>
+
+                          <span className="text-[9px] text-ink-faint">
+                            Confiança{" "}
+                            {
+                              insight.confianca
+                            }
+
+                            {" · amostra "}
+
+                            {
+                              insight.amostra
+                            }
+                          </span>
+                          {insight.gravidadeSeguranca && <span className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] uppercase ${insight.gravidadeSeguranca === "critica" ? "bg-red-400/10 text-red-300" : insight.gravidadeSeguranca === "importante" ? "bg-coral/10 text-coral" : insight.gravidadeSeguranca === "atencao" ? "bg-amber-400/10 text-amber-300" : "bg-cyan-400/10 text-cyan-300"}`}>{insight.gravidadeSeguranca}</span>}
+                        </div>
+
+                        <p className="mt-1 line-clamp-1 text-xs font-bold text-ink-primary">
+                          {
+                            insight.titulo
+                          }
+                        </p>
+
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                          {
+                            insight.mensagem
+                          }
+                        </p>
+                      </div>
+
+                      <ChevronRight
+                        size={15}
+                        className="shrink-0 text-violet-300"
+                      />
+                    </button>
+                    );
+                  }
+                )}
+              </div>
+
+              {remainingBrainHighlights.length > 1 && (
+                <div className="flex items-center justify-between px-1"><span className="text-xs text-ink-muted">Todas as observações continuam acessíveis por sinal</span><span className="font-mono text-[9px] text-violet-300/80">{remainingBrainHighlights.length} observações</span></div>
+              )}
+
+              </>}
+
+                </ClinicalDisclosure>
+              )}
+
+              {longitudinalHighlights.length === 0 && brainV5Pulse.top && !promotedBrainIds.has(brainV5Pulse.top.insight_id) && (
+                <button type="button" onClick={() => openHomeLedger(brainV5Pulse.top!)} className="flex w-full items-center gap-3 rounded-[20px] border border-violet-400/20 bg-violet-400/[0.04] p-3.5 text-left active:scale-[0.985]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300"><Activity size={16}/></div>
+                  <div className="min-w-0 flex-1"><p className="line-clamp-1 text-xs font-bold text-ink-primary">{brainV5Pulse.top.snapshot.titulo}</p><p className="mt-1 line-clamp-1 text-xs text-ink-muted">{brainV5Pulse.brief.headline} · {brainV5PriorityReason(brainV5Pulse.top)}</p></div>
+                  <ChevronRight size={14} className="shrink-0 text-violet-300"/>
+                </button>
+              )}
+
+            </motion.section>
+          )}
 
           {/* M150 P5 P5: acessos essenciais imediatamente apos o resumo da rotina. */}
           {/* M136: destino clínico mais frequente agora fica na primeira dobra. */}
@@ -1590,7 +1843,7 @@ export default function HomePage() {
               ATENÇÃO
           =================================================== */}
 
-          {unifiedAlerts.length >
+          {visibleOperationalAlerts.length >
             0 && (
             <motion.section
               id="home-atencao"
@@ -1609,7 +1862,7 @@ export default function HomePage() {
               className="space-y-3"
             >
               {/* P15 R8: renderização read-only; a autoridade e a ordem vêm de unifiedAlerts. */}
-              <HomeAttentionRail alerts={unifiedAlerts} description={hasImmediateAttentionP7 ? "Há registros prioritários para conferir" : "O que merece prioridade agora"} expanded={mostrarTodosAlertas}
+              <HomeAttentionRail alerts={visibleOperationalAlerts} description={hasImmediateAttentionP7 ? "Há registros prioritários para conferir" : "O que merece prioridade agora"} expanded={mostrarTodosAlertas}
                 onToggle={() => { trigger("vibrate"); setMostrarTodosAlertas(previous => !previous); }}
                 renderAlert={alert => <AlertRow alert={{...alert, href: withReturnTarget(alert.href, "/")}} />} />
             </motion.section>
@@ -1619,242 +1872,6 @@ export default function HomePage() {
                     {/* ===================================================
               INTELIGÊNCIA DE SAÚDE — PULSO + RAIL PRIORIZADO
           =================================================== */}
-
-          {(longitudinalHighlights.length > 0 ||
-            Boolean(!quantityAlreadyInBrain && quantityFollowUpInsight) ||
-            (!brainV5Pulse.isLoading &&
-              (brainV5Pulse.counters.active > 0 || brainV5Pulse.counters.new > 0))) && (
-            <motion.section
-              id="home-brain"
-              initial={{
-                opacity: 0,
-                y: 10,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              transition={{
-                duration: 0.24,
-                delay: 0.05,
-              }}
-              className="space-y-3"
-            >
-              <div className="flex items-end justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Activity
-                      size={15}
-                      className="text-violet-400"
-                    />
-
-                    <button type="button" onClick={() => router.push("/inteligencia/alertas")} className="flex items-center gap-1.5 text-left active:scale-[0.98]" aria-label="Abrir Central de Inteligência">
-                      <h2 className="font-display text-base font-semibold tracking-tight text-ink-primary">VAULT Brain</h2>
-                      <ChevronRight size={13} className="text-violet-300" />
-                    </button>
-                  </div>
-
-                  <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-secondary" aria-label="Leitura humana do VAULT Brain">
-                    {longitudinalHighlights[0]?.titulo || (brainV5Pulse.journeys.some(item=>item.requires_attention) ? "Há etapas registradas para revisar no cuidado" : "Observações do seu histórico disponíveis para revisão")}
-                  </p>
-                  <span className="sr-only">
-                    {healthIntelligence.maturity.totalRecords} registros analisados
-                    {brainV5Pulse.journeys.some(item => item.requires_attention) ? ` · ${brainV5Pulse.journeys.filter(item => item.requires_attention).length} decisões em atenção` : brainV5Pulse.brief.total > 0 ? ` · ${brainV5Pulse.brief.total} decisões acompanhadas` : ""}
-                    {brainV5Pulse.counters.new > 0 ? ` · ${brainV5Pulse.counters.new} novo${brainV5Pulse.counters.new === 1 ? "" : "s"}` : ""}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    trigger(
-                      "vibrate"
-                    );
-
-                    setInsightExplicado(
-                      null
-                    );
-
-                    setMostrarFontesInteligencia(
-                      true
-                    );
-                  }}
-                  className="flex shrink-0 items-center gap-1.5 rounded-full border border-violet-400/20 bg-violet-400/10 px-2.5 py-1 font-mono text-[9px] font-semibold text-violet-300 transition-all active:scale-95"
-                  aria-label="Ver cobertura e fontes usadas pela inteligência do Vault"
-                >
-                  <Info
-                    size={11}
-                  />
-
-                  {
-                    healthIntelligence
-                      .maturity
-                      .sourcesWithData
-                  }
-
-                  /
-
-                  {
-                    healthIntelligence
-                      .maturity
-                      .totalSources
-                  }
-
-                  {" cobertura"}
-                </button>
-              </div>
-
-          {/* M93: o mesmo insight de quantidade realmente confirmada, com consulta da pessoa ativa.
-              Não gera nova interpretação nem substitui alertas de segurança. */}
-          {!quantityAlreadyInBrain && quantityFollowUpInsight && !quantityFollowUpChecked && (
-            <details className="group overflow-hidden rounded-[18px] border border-amber-300/20 bg-gradient-to-br from-amber-400/[.045] to-surface" aria-label="Acompanhamento contextual do Brain">
-              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-300/10 text-amber-200"><AlertCircle size={15}/></span>
-                <span className="min-w-0 flex-1"><strong className="block text-xs font-bold text-ink-primary">Brain · acompanhamento do registro</strong><span className="block truncate text-[11px] text-amber-200">{quantityFollowUpInsight.titulo}</span></span>
-                <span className="shrink-0 rounded-lg bg-amber-300/10 px-2 py-1 text-[10px] font-semibold text-amber-200">{quantityFollowUpInsight.gravidadeSeguranca === "critica" ? "Prioritário" : "Conferir"}</span>
-                <ChevronRight size={14} className="shrink-0 text-ink-muted transition-transform group-open:rotate-90"/>
-              </summary>
-              <div className="border-t border-amber-300/10 p-2">
-                <HomeDoseQuantityFollowUp
-                  insight={quantityFollowUpInsight}
-                  feedback={quantityFollowUpFeedback}
-                  nextConsultationDate={consultas.filter(item => item.status === "agendada" && item.data && item.data >= hoje).map(item => item.data!).sort()[0] ?? null}
-                  onMarkChecked={async insight => { await healthIntelligence.sendExperienceFeedback(insight, "already_knew"); }}
-                  onNavigate={href => { trigger("vibrate"); router.push(href); }}
-                />
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/inteligencia/alertas");}} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-violet-300/20 bg-violet-300/[.055] px-3 text-xs font-semibold text-violet-200"><Activity size={14}/>Explorar observações no VAULT Brain</button>
-              </div>
-            </details>
-          )}
-
-              {/* VAULT_V321_HOME_EVIDENCE: urgent evidence defaults open; routine analysis stays optional. */}
-              {/* M10_HOME_FOCUS: Brain abre em prioridade se não houver trilho operacional; não duplica a atenção. */}
-              {remainingBrainHighlights.length > 0 && (
-                <ClinicalDisclosure
-                  key={longitudinalHighlights.some(item => item.gravidadeSeguranca === "critica" || item.gravidadeSeguranca === "importante" || item.gravidadeSeguranca === "atencao") ? "priority" : "routine"}
-                  id="home-health-evidence"
-                  title="Ver observações do Brain"
-                  description={`${homeBrainGroups.length} grupo${homeBrainGroups.length === 1 ? "" : "s"} · ${remainingBrainHighlights.length} análise${remainingBrainHighlights.length === 1 ? "" : "s"}`}
-                  icon={<Activity size={18}/>}
-                  defaultOpen={false}
-                >
-              {() => <>
-              <div className="grid grid-cols-1 gap-2 min-[620px]:grid-cols-2" aria-label="Sinais do Brain organizados por prioridade">
-                {remainingBrainHighlights.map(
-                  (
-                    insight
-                  ) => {
-                    const group = homeBrainGroups.find(candidate => candidate.insights[0]?.id === insight.id);
-                    // Só o primeiro insight do grupo monta o cartão; os demais ficam acessíveis dentro dele.
-                    if (!group) return null;
-                    if (group.insights.length > 1) return (
-                      <HomeBrainEvidenceGroup key={group.key} insights={group.insights}
-                        verifiedMedicationName={group.insights[0]?.entidadeTipo === "medicamento" && group.insights[0]?.entidadeId
-                           ? medicamentos.find(m => m.id === group.insights[0]?.entidadeId)?.nome ?? null
-                           : null}
-                         onOpen={selected => {
-                          trigger("vibrate");
-                          setMostrarFontesInteligencia(false);
-                          setInsightExplicado(selected);
-                        }}/>
-                    );
-                    return (
-                    <button
-                      key={
-                        insight.id
-                      }
-                      type="button"
-                      onClick={() => {
-                        trigger(
-                          "vibrate"
-                        );
-
-                        setMostrarFontesInteligencia(
-                          false
-                        );
-
-                        setInsightExplicado(
-                          insight
-                        );
-                      }}
-                      className={`flex min-w-0 items-start gap-2.5 rounded-[16px] border p-3 text-left transition-colors active:bg-surface-raised ${insight.gravidadeSeguranca === "critica" ? "border-red-400/35 bg-red-400/[0.07]" : insight.gravidadeSeguranca === "importante" ? "border-coral/30 bg-coral/[0.06]" : insight.gravidadeSeguranca === "atencao" ? "border-amber-400/25 bg-amber-400/[0.05]" : "border-violet-400/20 bg-violet-400/[0.04]"}`}
-                    >
-                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${insight.gravidadeSeguranca === "critica" ? "bg-red-400/10 text-red-300" : insight.gravidadeSeguranca === "importante" ? "bg-coral/10 text-coral" : insight.gravidadeSeguranca === "atencao" ? "bg-amber-400/10 text-amber-300" : "bg-violet-400/10 text-violet-300"}`}>
-                        {(insight.gravidadeSeguranca === "critica" || insight.gravidadeSeguranca === "importante") ? <AlertCircle size={17}/> : <Activity
-                          size={17}
-                        />}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md bg-violet-400/10 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-violet-300">
-                            {
-                              insight
-                                .categoria
-                                .replace(
-                                  "_",
-                                  " "
-                                )
-                            }
-                          </span>
-
-                          <span className="text-[9px] text-ink-faint">
-                            Confiança{" "}
-                            {
-                              insight.confianca
-                            }
-
-                            {" · amostra "}
-
-                            {
-                              insight.amostra
-                            }
-                          </span>
-                          {insight.gravidadeSeguranca && <span className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] uppercase ${insight.gravidadeSeguranca === "critica" ? "bg-red-400/10 text-red-300" : insight.gravidadeSeguranca === "importante" ? "bg-coral/10 text-coral" : insight.gravidadeSeguranca === "atencao" ? "bg-amber-400/10 text-amber-300" : "bg-cyan-400/10 text-cyan-300"}`}>{insight.gravidadeSeguranca}</span>}
-                        </div>
-
-                        <p className="mt-1 line-clamp-1 text-xs font-bold text-ink-primary">
-                          {
-                            insight.titulo
-                          }
-                        </p>
-
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
-                          {
-                            insight.mensagem
-                          }
-                        </p>
-                      </div>
-
-                      <ChevronRight
-                        size={15}
-                        className="shrink-0 text-violet-300"
-                      />
-                    </button>
-                    );
-                  }
-                )}
-              </div>
-
-              {remainingBrainHighlights.length > 1 && (
-                <div className="flex items-center justify-between px-1"><span className="text-xs text-ink-muted">Todas as observações continuam acessíveis por sinal</span><span className="font-mono text-[9px] text-violet-300/80">{remainingBrainHighlights.length} observações</span></div>
-              )}
-
-              </>}
-
-                </ClinicalDisclosure>
-              )}
-
-              {longitudinalHighlights.length === 0 && brainV5Pulse.top && !promotedBrainIds.has(brainV5Pulse.top.insight_id) && (
-                <button type="button" onClick={() => router.push(withReturnTarget(`/inteligencia/alertas?insight=${encodeURIComponent(brainV5Pulse.top!.insight_id)}`, "/"))} className="flex w-full items-center gap-3 rounded-[20px] border border-violet-400/20 bg-violet-400/[0.04] p-3.5 text-left active:scale-[0.985]">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300"><Activity size={16}/></div>
-                  <div className="min-w-0 flex-1"><p className="line-clamp-1 text-xs font-bold text-ink-primary">{brainV5Pulse.top.snapshot.titulo}</p><p className="mt-1 line-clamp-1 text-xs text-ink-muted">{brainV5Pulse.brief.headline} · {brainV5PriorityReason(brainV5Pulse.top)}</p></div>
-                  <ChevronRight size={14} className="shrink-0 text-violet-300"/>
-                </button>
-              )}
-
-            </motion.section>
-          )}
 
           {primaryMedicationCareOpportunity && !duplicatePrimaryWithdrawalP5 && !duplicatePrimaryStockUXR4 && (
             <motion.section
@@ -2298,7 +2315,11 @@ export default function HomePage() {
               .maturity
               .sources
           }
+          analysisDate={homeSelectedLedger?brainContextAnalysisDate(homeSelectedLedger.last_detected_at):undefined}
+          relatedMedications={insightExplicado?homeBrainMedicationIds({entidade_tipo:insightExplicado.entidadeTipo,entidade_id:insightExplicado.entidadeId,entidade_ids:insightExplicado.entidadeIds,relacoes_contextuais:insightExplicado.relacoesContextuais}).flatMap(id=>{const matches=medicamentos.filter(m=>m.id===id);return matches.length===1?matches:[]}):[]}
+          onDossier={homeSelectedLedger?()=>navigateHomeBrain(`/inteligencia/alertas?insight=${encodeURIComponent(homeSelectedLedger.insight_id)}`):undefined}
           onClose={() => {
+            setHomeLedgerSelection(null);
             setInsightExplicado(
               null
             );
@@ -2307,21 +2328,7 @@ export default function HomePage() {
               false
             );
           }}
-          onNavigate={(
-            href
-          ) => {
-            setInsightExplicado(
-              null
-            );
-
-            setMostrarFontesInteligencia(
-              false
-            );
-
-            router.push(
-              href
-            );
-          }}
+          onNavigate={navigateHomeBrain}
         />
 
         {/* =====================================================
