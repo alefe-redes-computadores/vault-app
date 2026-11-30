@@ -568,7 +568,6 @@ const contracts = [
   "scripts/test-vault-android-promotion-policy.cjs",
   "scripts/test-vault-guardian3-ux.cjs", // G4-03: uma unica vez
   "scripts/test-vault-frente-b-video-relacional.cjs", // R02.1: vacina relacional permanente
-  "scripts/test-vault-macro03-guardian-addendum.cjs",
   "scripts/test-vault-vital-integral.cjs", // Evolution: behavioral + IndexedDB integration
   "scripts/test-vault-macro02-a10-dose-origin.cjs", // Guardian origin, realization and temporal provenance
   "scripts/test-vault-macro02-atomic-transport.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
@@ -639,7 +638,7 @@ if (guardianResult.status !== 0) {
   failedContracts.push({contract:guardianMacroA,code:guardianResult.status ?? 1});
 }
 // GOLD mandatory extensions. Preserve all 593 sealed historical entries.
-for (const contract of ["scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs"]) {
+for (const contract of ["scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs"]) {
   console.log(`\n=== ${contract} (GOLD mandatory extension) ===`);
   const result = spawnSync(process.execPath, ["--require", vaultM2TestPreload, contract], {stdio:"inherit"});
   if (result.status !== 0) {
