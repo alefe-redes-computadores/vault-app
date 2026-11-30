@@ -81,4 +81,11 @@ assert.throws(()=>req(203,null,{...sourceCase,source:{...source,aggregate:true}}
  s+="DELETE FROM public.registros_saude WHERE id="+sqlVal(e.id)+";\n"+setUser(scope.user_id)+"DO $q$ BEGIN\n"+ok("("+readSql(key)+")->>'active'='false'","deleted fact invalidates review")+"END $q$;RESET ROLE;\n";
  s+="DELETE FROM public.registros_saude WHERE user_id="+sqlVal(scope.user_id)+" AND person_id="+sqlVal(scope.person_id)+";\nDELETE FROM public.persons WHERE id="+sqlVal(scope.person_id)+";\nDO $q$ BEGIN\n"+ok("NOT EXISTS(SELECT 1 FROM hc_review_lab.receipts WHERE person_id="+sqlVal(scope.person_id)+")","person cascade receipts")+ok("NOT EXISTS(SELECT 1 FROM hc_review_lab.fact_versions WHERE person_id="+sqlVal(scope.person_id)+")","person cascade versions")+"RAISE NOTICE 'HC_SQL_AUTHORITY_PASS';END $q$;\nROLLBACK;\n";
  fs.writeFileSync(process.argv[2],s);
+ const dir=path.dirname(process.argv[2]);
+ let seed="INSERT INTO public.persons VALUES ("+sqlVal(scope.person_id)+","+sqlVal(scope.user_id)+");\n";
+ for(const row of [m,e])seed+="INSERT INTO public.registros_saude SELECT (jsonb_populate_record(NULL::public.registros_saude,"+j(row)+")).*;\n";
+ fs.writeFileSync(path.join(dir,"concurrent-seed.sql"),seed);
+ fs.writeFileSync(path.join(dir,"concurrent-a.sql"),"BEGIN;\n"+setUser(scope.user_id)+"SELECT "+apply(q)+";\n\\echo FIRST_RECEIPT_LOCK_HELD\nSELECT pg_sleep(5);\nCOMMIT;\n");
+ fs.writeFileSync(path.join(dir,"concurrent-b.sql"),"\\set VERBOSITY verbose\nBEGIN;\n"+setUser(scope.user_id)+"SELECT "+apply(req(209,null,c,{kind:'keep_fact',id:m.id}))+";\nCOMMIT;\n");
+ fs.writeFileSync(path.join(dir,"concurrent-verify.sql"),"BEGIN;\n"+setUser(scope.user_id)+"DO $q$ BEGIN\n"+ok("("+apply(q)+")->>'status'='retry'","concurrent replay")+ok("("+readSql(key)+")->>'active'='true'","single winning head")+"END $q$;\nRESET ROLE;\nDO $q$ BEGIN\n"+ok("(SELECT count(*) FROM hc_review_lab.receipts)=1","exactly one competing receipt")+ok("(SELECT count(*) FROM public.registros_saude)=2","no fact change")+"RAISE NOTICE 'HC_CONCURRENT_AUTHORITY_PASS';END $q$;\nROLLBACK;\n");
 })().catch(e=>{console.error(e);process.exitCode=1});
