@@ -60,6 +60,7 @@ begin
  begin update public.settings set brain_v5_alert_ledger=base_v5 where id=sid;raise exception 'legacy V5 accepted';exception when sqlstate '55000' then null;end;
  begin update public.settings set health_intelligence_decisions='[]' where id=sid;raise exception 'legacy V4 accepted';exception when sqlstate '55000' then null;end;
  begin delete from public.settings where id=sid;raise exception 'legacy delete accepted';exception when sqlstate '55000' then null;end;
+ begin update public.settings set default_person_id=f where id=sid;raise exception 'foreign legacy preference accepted';exception when insufficient_privilege then null;end;
  -- Old preference is contained independently; unchanged ledger is not a mutation.
  update public.settings set default_person_id=b,brain_v5_alert_ledger=next_v5 where id=sid returning updated_at into clock_c;
  if clock_c<=clock_b then raise exception 'legacy update did not advance clock';end if;
