@@ -50,7 +50,7 @@ export function InsightNotificationReconciler() {
   const { activePersonId } = useActivePersonId();
   const { user } = useAuth();
   const { insights, careCommand } = useHealthIntelligence();
-  const settings = useLiveQuery(() => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
+  const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
   const schedulingRef = useRef<string | null>(null);
 
   useEffect(() => {
