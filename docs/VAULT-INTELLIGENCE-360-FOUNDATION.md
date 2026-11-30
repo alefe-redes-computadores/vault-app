@@ -37,7 +37,8 @@ Sobre a árvore de produto verificada:
 - V63 em coleta integral 593/593, zero falhas. SHA-256 do log local `b790c3d435b0bbe711e22ee2ecd941a4920c9eb0348778321f117add2c877a27`. V70 Final e M64 702 aprovados dentro da coleta.
 - Contratos V245, V246, V250 e Brain V5 Completion aprovados.
 - Diff vazio contra a base em `lib/dose-premium`, `lib/sync`, `supabase`, `android`, `app/globals.css` e listagem H01.
-- O checkpoint posterior altera apenas esta documentação. A prova de interface é renderização estática do componente, com export integrado e homologação física em aberto para esta frente.
+- A Action [46464446389](https://github.com/alefe-redes-computadores/vault-app/actions/runs/46464446389) executou contrato direcionado, build e export web em `b19fc643a09c9f5d6e147ae9be04c406c558b976`, árvore `3495402b56840b04738ef1869b09e56fbc0dcefa`. Resultado: 157 páginas exportadas, SHA-256 do artefato web `a26dce616edd895b02ea8bb4a25a16181226ebeaec72365c1962da231b8436d2`.
+- O commit posterior altera apenas este documento. A prova de interface é renderização estática do componente. Navegação Chromium ponta a ponta e Android físico desta frente permanecem abertos.
 
 
 `node scripts/test-intelligence-360-foundation.cjs` cobre datas com offset, dia inválido, data futura, vínculos homônimos, conflito de ID, os dois recortes de isolamento, tipos distintos, ordem de conjuntos, ausência de mutação e HTML do dossiê real. O teste renderiza React estático. A certificação física Android é separada.
