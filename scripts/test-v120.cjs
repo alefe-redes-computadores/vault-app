@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(root, 'lib/health-intelligence/medicati
 const code = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}, reportDiagnostics: true});
 assert.equal((code.diagnostics || []).filter(d => d.category === ts.DiagnosticCategory.Error).length, 0);
 const compiled = new Module('v120-risk', module);
-compiled.require=id=>id==='../dose-slot-authority'?require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id):require(id);
+compiled.require=id=>['../dose-slot-authority','../dose-premium/historical-unit'].includes(id)?require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id):require(id);
 compiled._compile(code.outputText, 'v120-risk.js');
 const build = compiled.exports.buildMedicationLongitudinalRiskInsights;
 const now = new Date('2026-10-12T23:59:59');
