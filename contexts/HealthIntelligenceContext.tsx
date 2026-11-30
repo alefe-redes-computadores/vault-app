@@ -49,6 +49,8 @@ export function HealthIntelligenceProvider({ children }: { children: ReactNode }
   );
 }
 
+export function useOptionalHealthIntelligence(){return useContext(HealthIntelligenceContext);}
+
 export function useSharedHealthIntelligence(_options: { includeAudit?: boolean } = {}) {
   const value = useContext(HealthIntelligenceContext);
   if (!value) throw new Error("useSharedHealthIntelligence precisa estar dentro de HealthIntelligenceProvider.");

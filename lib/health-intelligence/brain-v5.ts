@@ -59,6 +59,11 @@ function previousFingerprint(x:BrainV5Alert){
     return norm(JSON.stringify(fields));
   } catch { return x.material_fingerprint; }
 }
+/** Exact current evaluated snapshot; a stable identity alone does not prove the
+ * persisted material was re-evaluated. Absence or a stale snapshot yields false. */
+export function brainV5MatchesCurrentEvaluation(alert:BrainV5Alert,insight:HealthInsight):boolean {
+  return alert.state!=="resolved"&&brainV5Key(alert.person_id,insight)===alert.key&&JSON.stringify(alert.snapshot)===JSON.stringify(snap(insight));
+}
 export function reconcileBrainV5(personId:string,current:HealthInsight[],previous:BrainV5Alert[],now=new Date().toISOString(), options: { complete?: boolean } = {}){
   const foreign=previous.filter(x=>x.person_id!==personId), map=new Map(previous.filter(x=>x.person_id===personId).map(x=>[x.key,x])), active=new Set<string>();
   for(const i of current){
