@@ -127,6 +127,32 @@ try {
   assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Enjoo",observacoes:"minha mãe sentiu"}).status,"ambiguous");
   assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Coração acelerado"}).concept,"frequência percebida elevada");
   assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Meu coração parecia acelerado"}).status,"unknown");
+  const {eligibleSymptomOccurrence}=require("../lib/health-intelligence/symptom-semantics");
+  const phrases=["Ontem tive dor de cabeça, mas hoje estou sem dor e sem enjoo.","Minha mãe teve náusea.","Não tive tremores.","Não sei se foi o medicamento."];
+  for(const nome of phrases){const input={categoria:"sintoma",nome};const result=symptomConceptCandidate(input);assert.equal(result.original,nome);assert(!eligibleSymptomOccurrence(input));}
+  const mixed=symptomConceptCandidate({categoria:"sintoma",nome:phrases[0]});
+  assert(mixed.mentions.some(m=>m.concept==="cefaleia"&&m.when==="yesterday"&&m.polarity==="reported_candidate"));
+  assert(mixed.mentions.some(m=>m.concept==="náusea"&&m.when==="today"&&m.polarity==="negated"));
+  assert(symptomConceptCandidate({categoria:"sintoma",nome:phrases[1]}).mentions.every(m=>m.subject==="third_party"));
+  assert(eligibleSymptomOccurrence({categoria:"sintoma",nome:"Prisão de ventre"}));
+  const {compareMedicationUseWindows}=require("../lib/health-intelligence/dose-routine-insights");
+  const unused=compareMedicationUseWindows(producerContext,asOf,7)[0];
+  assert.equal(unused.registered.count,0);assert.equal(unused.habitSupported,false);assert.equal(unused.quantityComparable,false);
+  const source={id:"qa-source",label:"QA referência sintética",authority:"anvisa",url:"https://www.gov.br/anvisa/pt-br",version:"qa",verifiedAt:"2026-11-29"};
+  const reference={id:"qa-ref",canonicalName:med.nome,activeIngredients:["QA componente"],presentations:[{label:"99 mg",value:99,unit:"mg"}],sources:[source],regulatoryIdentity:{referenceType:"substance"}};
+  const knowledgeMed={...med,dosagem:"1 mg",tipo_receita:"comum",document_id:"d-1",catalog_snapshot:{match_kind:"exact",reference}};
+  const {resolveMedicationKnowledgeM153P4}=require("../lib/medication-intelligence/knowledge-resolver-m153p4");
+  const knowledge=resolveMedicationKnowledgeM153P4(knowledgeMed,"2026-11-30");
+  assert(knowledge.facts.some(x=>x.kind==="active_ingredient"&&x.value==="QA componente"));
+  assert(knowledge.facts.some(x=>x.kind==="prescription_type"&&x.authority==="declared"));
+  const {buildLongitudinalHealthInsights}=require("../lib/health-intelligence/longitudinal-insights");
+  const records=[0,1,2,3].map(i=>({...local,id:"qa-sym-"+i,categoria:"sintoma",tipo:"constipacao",nome:"Prisão de ventre",medicamento_id:med.id,data:"2026-11-"+(30-i),horario:"12:00",intensidade:3}));
+  const completeContext={...consultContext,medicamentos:[knowledgeMed],registrosSaude:records};
+  const patterns=buildLongitudinalHealthInsights(completeContext).filter(x=>x.id.startsWith("longitudinal-7-"));
+  assert.equal(patterns.length,1);assert(patterns[0].proveniencia[0].refs.some(x=>x.kind==="registro"&&x.id==="qa-sym-0"));
+  assert(selectContextualHealthInsights(patterns,"consulta",c.id,3,completeContext).some(x=>x.id===patterns[0].id));
+  const negated=buildLongitudinalHealthInsights({...completeContext,registrosSaude:records.map((row,i)=>({...row,nome:phrases[i]}))});
+  assert(!negated.some(x=>x.id.startsWith("longitudinal-7-")));
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},

@@ -59,6 +59,24 @@ def run(p):
     expect(p.get_by_text("Nada nesta visão.",exact=True)).to_be_visible()
     expect(p.locator("button[data-brain-central-record]")).to_have_count(0)
     results.append("temporal filter and empty result")
+    p.get_by_role("navigation",name="Navegação principal").get_by_role("button",name="Mais",exact=True).click()
+    q.path_is(p,"/mais")
+    switch=p.get_by_role("button",name=re.compile(re.escape(q.NAME_A)))
+    expect(switch.first).to_be_visible(timeout=45000)
+    switch.first.click()
+    target=p.get_by_role("button",name=re.compile(re.escape(q.NAME_B)))
+    expect(target.first).to_be_visible(timeout=20000)
+    target.first.click()
+    expect(p.get_by_role("button",name=re.compile(re.escape(q.NAME_B))).first).to_be_visible(timeout=20000)
+    p.goto(q.ORIGIN+"/saude/medicamentos")
+    expect(p.get_by_role("button",name=re.compile("Abrir (?:Gaveta 360|Gaveta de medicamentos) de "+re.escape(q.MEDNAME_B)))).to_be_visible(timeout=45000)
+    expect(p.locator("body")).not_to_contain_text(med["nome"])
+    p.goto(q.ORIGIN+route+"?"+urlencode({"insight":insight}))
+    expect(p.get_by_role("textbox",name="Pesquisar na Central de Inteligência")).to_be_visible(timeout=45000)
+    expect(p.locator("#brain-detail-title")).to_have_count(0)
+    expect(p.locator("body")).not_to_contain_text(med["nome"])
+    p.screenshot(path=str(out/"same-session-profile-b.png"),animations="disabled")
+    results.append("same authenticated browser session: real profile switch A to B and stale deep link refused")
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
@@ -83,4 +101,4 @@ try:
 finally:
     server.shutdown()
     (out/"results.json").write_text(json.dumps({"passed":results,"scope":"synthetic loopback; no physical Android"},indent=2))
-assert len(results)==3
+assert len(results)==4

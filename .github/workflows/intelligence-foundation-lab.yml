@@ -6,6 +6,9 @@ on:
       - 'app/inteligencia/**'
       - 'components/vault-intelligence/**'
       - 'components/health-intelligence/**'
+      - 'components/saude/ConsultationPreparationP6P2.tsx'
+      - 'components/saude/ConsultationRelationsViewP6.tsx'
+      - 'scripts/test-v224-clinical-journal-consultation-avatar.cjs'
       - 'hooks/useHealthIntelligence.ts'
       - 'hooks/useBrainV5Alerts.ts'
       - 'lib/health-intelligence/**'
@@ -41,7 +44,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
       - run: node scripts/test-intelligence-360-foundation.cjs
-      - run: node scripts/test-p15-r8-r4-brain-ledger-real-contract.cjs && node scripts/test-v61-final-contract.mjs
+      - run: node scripts/test-p15-r8-r4-brain-ledger-real-contract.cjs && node scripts/test-v61-final-contract.mjs && node scripts/test-v224-clinical-journal-consultation-avatar.cjs
       - run: npm run test:release
         env:
           VAULT_V63_COLLECT_ALL: "1"

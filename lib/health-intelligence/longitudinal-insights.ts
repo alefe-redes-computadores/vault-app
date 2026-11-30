@@ -1,6 +1,7 @@
+import { classifyDoseRealization } from "../dose-slot-authority";
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 import { buildCareRhythmInsights } from "@/lib/health-intelligence/care-rhythm";
-import { symptomConceptCandidate } from "./symptom-semantics";
+import { symptomConceptCandidate, eligibleSymptomOccurrence } from "./symptom-semantics";
 import { compareRecordedDoseWindows } from "@/lib/health-intelligence/recorded-dose-trend";
 
 type WindowStats = {
@@ -119,12 +120,12 @@ function recordAt(record: DatedRecord): Date | null {
 }
 
 function isTaken(dose: DatedDose): boolean {
-  return Boolean(dose.tomado_em);
+  return classifyDoseRealization(dose).state==="taken";
 }
 
 function buildWindowPatterns(context: HealthInsightContext, today: Date, windowDays: 7 | 30): HealthInsight[] {
   const symptomRecords = context.registrosSaude.filter(
-    (item) => item.categoria === "sintoma"
+    eligibleSymptomOccurrence
   );
   const groups = new Map<string, DatedRecord[]>();
   symptomRecords.forEach((record) => {
@@ -156,7 +157,10 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
     const label = recordLabel(records[0]);
     const state = worsening ? "aumentou" : improving ? "diminuiu" : "persistiu";
     const conf = confidence(current.count + previous.count, current.days + previous.days, windowDays * 2);
-    const links = enrichments(records, context);
+    const sourceRecords=records.filter(row=>inWindow(localDate(row.data),today,0,windowDays*2-1));
+    const links = enrichments(sourceRecords, context);
+    const medRefs=[...new Set(sourceRecords.map(row=>row.medicamento_id).filter((id):id is string=>Boolean(id)))].filter(id=>context.medicamentos.filter(m=>m.id===id).length===1);
+    const treatmentRefs=[...new Set(sourceRecords.flatMap(row=>row.tratamento_ids??[]))].filter(id=>context.tratamentos.filter(t=>t.id===id).length===1);
     const conceptCandidates=records.filter(row=>inWindow(localDate(row.data),today,0,windowDays-1)).map(symptomConceptCandidate);
     const concept=conceptCandidates.length&&conceptCandidates.every(row=>row.status==="candidate") ? [...new Set(conceptCandidates.flatMap(row=>row.status==="candidate"?[row.concept]:[]))] : [];
     insights.push({
@@ -170,6 +174,7 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
       amostra: current.count + previous.count,
       periodoDias: windowDays,
       entidadeTipo: "linha_cuidado",
+      relacoesContextuais:[...medRefs.map(id=>({tipo:"medicamento",id})),...treatmentRefs.map(id=>({tipo:"tratamento",id}))],
       link: "/saude/registros",
       evidencias: [
         `Janela atual: ${current.count} registro(s) em ${current.days}/${windowDays} dias`,
@@ -180,7 +185,7 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
         ...(concept.length===1?[`Conceito lexical para investigação: ${concept[0]}. Não constitui diagnóstico.`]:[]),
       ],
       fontesInternas: ["Registros de Saúde", ...(links.some((item) => item.startsWith("Tratamento")) ? ["Tratamentos vinculados"] : []), ...(links.some((item) => item.startsWith("CID")) ? ["CIDs vinculados"] : [])],
-      proveniencia:[{version:1,producer:"longitudinal-insights",kind:"observacao_calculada",label:"Contagem e intensidade dos registros na janela",limitation:"Contagem de registros declarados, não frequência clínica real nem causalidade.",refs:records.filter(row=>row.id&&inWindow(localDate(row.data),today,0,windowDays*2-1)).map(row=>({kind:"registro" as const,id:row.id!}))}],
+      proveniencia:[{version:1,producer:"longitudinal-insights",kind:"observacao_calculada",label:"Contagem e intensidade dos registros na janela",limitation:"Contagem de registros declarados, não frequência clínica real nem causalidade.",refs:[...sourceRecords.filter(row=>row.id).map(row=>({kind:"registro" as const,id:row.id!})),...medRefs.map(id=>({kind:"medicamento" as const,id})),...treatmentRefs.map(id=>({kind:"tratamento" as const,id}))]}],
       comparacao: {
         janelaAtual: `${windowDays} dias atuais`,
         janelaAnterior: `${windowDays} dias anteriores`,
@@ -198,7 +203,7 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
 
 function buildTemporalAssociations(context: HealthInsightContext, today: Date): HealthInsight[] {
   const symptoms = context.registrosSaude.filter(
-    (item) => item.categoria === "sintoma" && inWindow(localDate(item.data), today, 0, 29)
+    (item) => eligibleSymptomOccurrence(item) && inWindow(localDate(item.data), today, 0, 29)
   );
   const doses = context.doseLogs.filter(
     (item) => (item.dose_kind === "sos" || item.dose_kind === "extra") && isTaken(item) && inWindow(localDate(item.data), today, 0, 29)

@@ -22,8 +22,11 @@ const rhythm=load('lib/health-intelligence/care-rhythm.ts',{'@/lib/dose-slot-aut
 const clinical=load('lib/clinical-report.ts',{
   '@/lib/health-intelligence/care-rhythm':rhythm,
 });
-const consultation=load('lib/health-intelligence/consultation-brief.ts');
+const provenance=load('lib/health-intelligence/brain-provenance.ts');
+const semantics=load('lib/health-intelligence/symptom-semantics.ts');
+const consultation=load('lib/health-intelligence/consultation-brief.ts',{'./brain-provenance':provenance});
 const longitudinal=load('lib/health-intelligence/longitudinal-insights.ts',{
+  './symptom-semantics':semantics,'../dose-slot-authority':doseSlotAuthority,
   '@/lib/health-intelligence/recorded-dose-trend':{compareRecordedDoseWindows:()=>null},
   '@/lib/health-intelligence/care-rhythm':rhythm,
 });

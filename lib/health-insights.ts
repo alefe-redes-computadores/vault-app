@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "./health-intelligence/symptom-semantics";
 import { buildMedicationAvailabilityInsights } from "./health-intelligence/medication-availability-insights";
 import { buildLifestyleInsights } from "./health-intelligence/lifestyle-insights";
 import { buildSymptomTrendObservations } from "./health-intelligence/health-factor-observations";
@@ -8285,7 +8286,9 @@ export function gerarInsightsSaude(
     contexto.registrosSaude.filter(
       (item) =>
         item.person_id ===
-        contexto.personId
+        contexto.personId &&
+        (!contexto.userId || item.user_id===contexto.userId) &&
+        (item.categoria!=="sintoma" || eligibleSymptomOccurrence(item))
     );
 
   if (
@@ -9245,11 +9248,7 @@ export function gerarInsightsSaude(
     registrosSaude
       .filter(
         (registro) =>
-          registro.categoria ===
-            "sintoma" ||
-          Boolean(
-            registro.intensidade
-          )
+          eligibleSymptomOccurrence(registro)
       )
       .map(
         (registro) => ({
@@ -9515,7 +9514,7 @@ export function gerarInsightsSaude(
   insights.push(...buildTemporaryCourseInsights({ ...contexto, medicamentos, doseLogs, hoje: contexto.hoje || getLocalTodayISO() }));
 
   // VAULT_BRAIN_V101: módulos independentes preservam a API canônica.
-  insights.push(...buildBehaviorInsights(contexto));
+  insights.push(...buildBehaviorInsights({ ...contexto, registrosSaude }));
   insights.push(...buildLifestyleInsights({ ...contexto, medicamentos, doseLogs, registrosSaude, hoje: contexto.hoje || getLocalTodayISO() }));
   // V228: two weeks of explicitly recorded symptoms; missing days are not zero.
   insights.push(...buildSymptomTrendObservations({ ...contexto, registrosSaude, hoje: contexto.hoje || getLocalTodayISO() }));
