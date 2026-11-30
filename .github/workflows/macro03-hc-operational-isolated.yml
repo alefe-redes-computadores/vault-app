@@ -6,6 +6,8 @@ on:
     paths:
       - 'lib/repositories/healthConnect.ts'
       - 'lib/repositories/healthCanonicalWrite.ts'
+      - 'lib/repositories/registrosSaude.ts'
+      - 'lib/repositories/healthMeasurements.ts'
       - 'lib/sync/enfileirarOperacao.ts'
       - 'hooks/useSyncQueue.ts'
       - 'lib/health-connect/**'

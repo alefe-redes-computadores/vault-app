@@ -16,6 +16,10 @@ async function currentHead(db:VaultDb,s:ReviewScope,id:string){
  if(entry.user_id!==s.user_id||entry.person_id!==s.person_id||!entry.canonical_head)throw Error('Identidade do fato clínico local inválida.');
  return validateCanonicalHead(entry.canonical_head,id);
 }
+/** Fail closed for already observed or queued canonical identities, even in a legacy caller. */
+export async function assertLegacyCanonicalWriteAllowed(db:VaultDb,s:ReviewScope,id:string){
+ if(await db.health_connect_imports.get(key(s,id))||(await db.syncQueue.where('chave').equals(queueKey(id)).first())?.payload.hc_canonical!==undefined)throw Error('Fato clínico exige CAS canônico; preserve a intenção.');
+}
 /** Call only inside the existing transaction of the owning repository. No remote read here.
  * A revision is never inferred from the newest server value after a user has edited. */
 export async function stageCanonicalHealthWrite(db:VaultDb,cap:CanonicalWriteCapability,scope:ReviewScope,before:RegistroSaude|null,after:RegistroSaude|null,kind:CanonicalWriteRequest['kind'],bindingRevision:string|null,expectedOverride?:CanonicalHead|null){

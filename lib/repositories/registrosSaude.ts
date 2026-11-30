@@ -12,6 +12,12 @@ import { supabase } from "@/lib/supabase/client";
 
 import type { RegistroSaude } from "@/lib/types";
 import {manualExternalOverlapIds} from "@/lib/health-connect/import-overlap";
+import {assertLegacyCanonicalWriteAllowed,stageCanonicalHealthWrite} from "./healthCanonicalWrite";
+import {sameCanonical,type CanonicalHead,type CanonicalWriteCapability} from "../health-connect/canonical-write";
+export type ManualCanonicalEdit={cap:CanonicalWriteCapability;expected:CanonicalHead};
+function assertLocalPreimage(before:RegistroSaude,current:RegistroSaude|undefined){
+ if(!current||!sameCanonical({...before,synced:undefined},{...current,synced:undefined}))throw Error("Registro mudou durante a edição. Reabra o fato antes de salvar.");
+}
 
 import {
   buildHealthRecordKey,
@@ -463,7 +469,8 @@ export const registrosSaudeRepository = {
   // ==========================================================
 
   async create(
-    data: CreateRegistroSaudeInput
+    data: CreateRegistroSaudeInput,
+    canonical?:CanonicalWriteCapability
   ): Promise<string> {
     const personId =
       requirePersonId(
@@ -544,10 +551,16 @@ export const registrosSaudeRepository = {
       [
         db.registros_saude,
         db.syncQueue,
+        db.persons,
+        db.health_connect_imports,
       ],
       async () => {
         const scopedRecords=await db.registros_saude.where("person_id").equals(personId).toArray();
         if(manualExternalOverlapIds({user_id:userId,person_id:personId},novoRegistro,scopedRecords).length)throw Error("Possível sobreposição com Health Connect. Confira o registro existente antes de salvar.");
+        if((await db.persons.get(personId))?.user_id!==userId)throw Error('Pessoa da intenção mudou.');
+        const scope={user_id:userId,person_id:personId};
+        if(canonical){await stageCanonicalHealthWrite(db,canonical,scope,null,novoRegistro,'create',null);return;}
+        await assertLegacyCanonicalWriteAllowed(db,scope,id);
         await db.registros_saude.add(
           novoRegistro
         );
@@ -576,7 +589,8 @@ export const registrosSaudeRepository = {
   async update(
     id: string,
     personId: string,
-    changes: UpdateRegistroSaudeInput
+    changes: UpdateRegistroSaudeInput,
+    canonical?:ManualCanonicalEdit
   ): Promise<string> {
     const safeId =
       requireId(id);
@@ -723,13 +737,20 @@ export const registrosSaudeRepository = {
       [
         db.registros_saude,
         db.syncQueue,
+        db.persons,
+        db.health_connect_imports,
       ],
       async () => {
+        if((await db.persons.get(safePersonId))?.user_id!==userId)throw Error('Pessoa da intenção mudou.');
+        assertLocalPreimage(atual,await db.registros_saude.get(safeId));
         const changedEvidence=["tipo","data","horario","inicio_em","fim_em","valor_medicao","valor_numerico","duracao_minutos"].some(key=>Object.hasOwn(changes,key)&&JSON.stringify(Reflect.get(atual,key))!==JSON.stringify(Reflect.get(atualizado,key)));
         if(changedEvidence&&atualizado.source!=="health_connect"){
           const scopedRecords=await db.registros_saude.where("person_id").equals(safePersonId).toArray();
           if(manualExternalOverlapIds({user_id:userId,person_id:safePersonId},atualizado,scopedRecords).length)throw Error("Possível sobreposição com Health Connect. Confira o registro existente antes de retificar.");
         }
+        const scope={user_id:userId,person_id:safePersonId};
+        if(canonical){await stageCanonicalHealthWrite(db,canonical.cap,scope,atual,atualizado,'update',null,canonical.expected);return;}
+        await assertLegacyCanonicalWriteAllowed(db,scope,safeId);
         await db.registros_saude.put(
           atualizado
         );
@@ -757,7 +778,8 @@ export const registrosSaudeRepository = {
 
   async delete(
     id: string,
-    personId: string
+    personId: string,
+    canonical?:ManualCanonicalEdit
   ): Promise<string> {
     const safeId =
       requireId(id);
@@ -794,8 +816,15 @@ export const registrosSaudeRepository = {
       [
         db.registros_saude,
         db.syncQueue,
+        db.persons,
+        db.health_connect_imports,
       ],
       async () => {
+        if((await db.persons.get(safePersonId))?.user_id!==userId)throw Error('Pessoa da intenção mudou.');
+        assertLocalPreimage(atual,await db.registros_saude.get(safeId));
+        const scope={user_id:userId,person_id:safePersonId};
+        if(canonical){await stageCanonicalHealthWrite(db,canonical.cap,scope,atual,null,'delete',null,canonical.expected);return;}
+        await assertLegacyCanonicalWriteAllowed(db,scope,safeId);
         await db.registros_saude.delete(
           safeId
         );

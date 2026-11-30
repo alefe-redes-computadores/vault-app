@@ -13,7 +13,7 @@ import { activeHealthReview, healthFactDigest, healthReviewCaseKey, healthSource
 import { healthReviewIntentId, readHealthFactHeads, runHealthReviewIntent, type HealthReviewBinding, type HealthReviewIntent } from "@/lib/health-connect/review-session";
 import { createHealthConnectReviewIntentPort } from "@/lib/repositories/healthConnectReview";
 import { canonicalPairJson } from "@/lib/vital/nutrition-f2/overlap-pairs";
-import {stageCanonicalHealthWrite} from './healthCanonicalWrite';
+import {assertLegacyCanonicalWriteAllowed,stageCanonicalHealthWrite} from './healthCanonicalWrite';
 
 /** Explicit isolated-lab injection only. No productive capability, transport or writer is enabled here. */
 export type ConnectReviewLab = {rpc:HealthReviewRpc;cap:HealthReviewCapability;baseline:string;canonical?:import('../health-connect/canonical-write').CanonicalWriteCapability};
@@ -260,6 +260,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
           if(!lab.canonical||lab.canonical.baseline!==lab.baseline)throw Error("Escrita clínica HC exige CAS canônico ainda não certificado; nenhum upsert legado autorizado.");
           await stageCanonicalHealthWrite(db,lab.canonical,{user_id:connection.user_id,person_id:connection.person_id},existing??null,row,existing?'update':'create',connection.revision);
         }else{
+          await assertLegacyCanonicalWriteAllowed(db,{user_id:connection.user_id,person_id:connection.person_id},row.id!);
           await db.registros_saude.put(row);
           await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
         }
