@@ -10,8 +10,8 @@ concurrency:
   group: organization360-lab-${{ github.ref }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 env:
-  CANDIDATE: '77469326623718f5dc8e6466e50f3f562a0f59db'
-  CANDIDATE_TREE: '1ac4a5f05b830213304510bb5b5314e97dd6958a'
+  CANDIDATE: 'fb0b703e46db493623388e4aa75d91a249840434'
+  CANDIDATE_TREE: '26740ad8feda739e8ff458996febe256bdf9d6d4'
   BASE: '568f9d9663dff2a2067dd795207f077ea8380360'
   R4: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
   CI: 'true'
@@ -57,7 +57,7 @@ jobs:
           git diff --binary --full-index "$BASE" HEAD > "$E/consolidated.patch"
           git diff -R --binary --full-index "$BASE" HEAD > "$E/selective-rollback.patch"
           git diff --name-only "$BASE" HEAD | sort > "$E/changed-files.txt"
-          printf '%s\n' app/hoje/page.tsx app/inteligencia/alertas/page.tsx app/mais/page.tsx app/page.tsx components/MoreSectionIndex.tsx components/ToastProvider.tsx components/health-intelligence/HealthInsightExplanationSheet.tsx components/hoje/DormantHojePage.tsx components/hoje/DoseHistoricalUnitField.tsx components/hoje/DosePremiumCenter.tsx components/hoje/TodayJourneyRailP5.tsx components/home/HomeBrainEvidenceGroup.tsx components/saude/ConsultationMedicationSelectorP6.tsx components/saude/Macro02ActiveDeviceVerificationR5.tsx components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx hooks/useTodayContextualDisclosure.ts lib/home/organization-experience-refinement.ts scripts/test-p15-r8-home-rail-quality-a11y.cjs scripts/test-p15-r8-r2-v94-legacy-safety.cjs scripts/test-v321-global-health-focus.cjs scripts/test-v332-operational-ux.cjs scripts/test-vault-experience-residual-organization.cjs scripts/test-vault-m1-structural.cjs scripts/test-vault-m10-premium-ux-face.cjs scripts/test-vault-m130-video-navigation-fenix.cjs scripts/test-vault-m133-home-brain-grouping.cjs scripts/test-vault-m145-video-navigation.cjs scripts/test-vault-m146-premium-ux.cjs scripts/test-vault-m147-p0.cjs scripts/test-vault-m147-p1.cjs scripts/test-vault-m150-p5-p4.cjs scripts/test-vault-m153-p7-build2117.cjs scripts/test-vault-m153-p71-visual-apk.cjs scripts/test-vault-m153-p71b-closure.cjs scripts/test-vault-stability-360.cjs vercel.json | sort > "$E/allowed-files.txt"
+          printf '%s\n' app/hoje/page.tsx app/inteligencia/alertas/page.tsx app/mais/page.tsx app/page.tsx components/MoreSectionIndex.tsx components/ToastProvider.tsx components/health-intelligence/HealthInsightExplanationSheet.tsx components/hoje/DormantHojePage.tsx components/hoje/DoseHistoricalUnitField.tsx components/hoje/DosePremiumCenter.tsx components/hoje/TodayJourneyRailP5.tsx components/home/HomeBrainEvidenceGroup.tsx components/saude/ConsultationMedicationSelectorP6.tsx components/saude/Macro02ActiveDeviceVerificationR5.tsx components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx hooks/useTodayContextualDisclosure.ts lib/home/organization-experience-refinement.ts scripts/h01-recovery/qa_browser.py scripts/test-p15-r8-home-rail-quality-a11y.cjs scripts/test-p15-r8-r2-v94-legacy-safety.cjs scripts/test-v321-global-health-focus.cjs scripts/test-v332-operational-ux.cjs scripts/test-vault-experience-residual-organization.cjs scripts/test-vault-m1-structural.cjs scripts/test-vault-m10-premium-ux-face.cjs scripts/test-vault-m130-video-navigation-fenix.cjs scripts/test-vault-m133-home-brain-grouping.cjs scripts/test-vault-m145-video-navigation.cjs scripts/test-vault-m146-premium-ux.cjs scripts/test-vault-m147-p0.cjs scripts/test-vault-m147-p1.cjs scripts/test-vault-m150-p5-p4.cjs scripts/test-vault-m153-p7-build2117.cjs scripts/test-vault-m153-p71-visual-apk.cjs scripts/test-vault-m153-p71b-closure.cjs scripts/test-vault-stability-360.cjs vercel.json | sort > "$E/allowed-files.txt"
           diff -u "$E/allowed-files.txt" "$E/changed-files.txt"
           git diff --exit-code "$BASE" HEAD -- lib/dose-premium lib/sync lib/repositories supabase android app/saude/medicamentos/page.tsx components/saude/Macro02PreparationR6.tsx scripts/test-vault-macro02-operational-recovery.cjs
           git merge-base --is-ancestor 261fff9122abee63f005455d66086bf609ae4b81 HEAD
@@ -242,7 +242,7 @@ jobs:
       CAPACITOR_BUILD: '0'
       VAULT_WEB_STATIC_BUILD: '1'
       NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      CANDIDATE_SHA: '77469326623718f5dc8e6466e50f3f562a0f59db'
+      CANDIDATE_SHA: 'fb0b703e46db493623388e4aa75d91a249840434'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
