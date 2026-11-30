@@ -8,7 +8,7 @@ export type CanonicalHead=HealthFactRef&{live:boolean};
 export type CanonicalWriteCapability={protocol:typeof HC_CANONICAL_PROTOCOL;baseline:string;enabled:true};
 export type CanonicalWriteRequest={version:1;operation:string;scope:ReviewScope;id:string;kind:'create'|'update'|'delete'|'restore';expected:CanonicalHead|null;row:Record<string,unknown>|null};
 export type CanonicalQueueEnvelope={baseline:string;bindingRevision:string|null;request:CanonicalWriteRequest};
-export type CanonicalWriteLab={rpc:HealthReviewRpc;cap:CanonicalWriteCapability;active:(request:CanonicalWriteRequest,bindingRevision:string|null)=>Promise<ReviewScope|null>};
+export type CanonicalWriteLab={rpc:HealthReviewRpc;cap:CanonicalWriteCapability;active:(scope:ReviewScope,bindingRevision:string|null,request?:CanonicalWriteRequest)=>Promise<ReviewScope|null>};
 export type CanonicalWriteAck={status:'applied'|'retry';operation:string;requestDigest:string;active:boolean;head:CanonicalHead};
 export function certifiedCanonicalHealthWriteRelease():CanonicalWriteCapability|null{return null;}
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;

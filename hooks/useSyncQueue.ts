@@ -6192,6 +6192,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
       [
         isOnline,
         addLog,
+        canonicalLab,
       ]
     );
 

@@ -38,10 +38,9 @@ export async function stageCanonicalHealthWrite(db:VaultDb,cap:CanonicalWriteCap
 /** Explicit edit-opening/snapshot adoption. Never silently rebase an outstanding intent. */
 export async function observeCanonicalHealthHead(db:VaultDb,lab:CanonicalWriteLab,scope:ReviewScope,id:string){
  requireCanonicalCapability(lab.cap,lab.cap.baseline);
- const identity={version:1,operation:crypto.randomUUID(),scope,id,kind:'create',expected:null,row:null} as CanonicalWriteRequest;
- if(!sameCanonical(await lab.active(identity,null),scope))throw Error('Escopo clínico mudou.');
+ if(!sameCanonical(await lab.active(scope,null),scope))throw Error('Escopo clínico mudou.');
  const res=await lab.rpc.rpc('vault_hc_canonical_snapshot',{p_person:scope.person_id,p_id:id});
- if(res.error||!sameCanonical(await lab.active(identity,null),scope))throw Error('Snapshot clínico não confirmado.');
+ if(res.error||!sameCanonical(await lab.active(scope,null),scope))throw Error('Snapshot clínico não confirmado.');
  const snapshot=res.data as {head:CanonicalHead|null;row:RegistroSaude|null};
  if(!snapshot||!Object.hasOwn(snapshot,'head')||!Object.hasOwn(snapshot,'row'))throw Error('Snapshot inválido.');
  const h=snapshot.head===null?null:validateCanonicalHead(snapshot.head,id);
@@ -72,10 +71,10 @@ export async function processCanonicalHealthQueue(db:VaultDb,item:SyncQueueItem,
   if(q.row?(!row||healthFactDigest(s,row)!==healthFactDigest(s,q.row as unknown as RegistroSaude)):!!row)throw Error('Fato local mudou durante envio.');
  };
  const stores=[db.persons,db.registros_saude,db.health_connect_imports,db.health_connect_connections,db.syncQueue];
- if(!sameCanonical(await lab.active(q,e.bindingRevision),s))throw Error('Escopo clínico ativo mudou.');
+ if(!sameCanonical(await lab.active(s,e.bindingRevision,q),s))throw Error('Escopo clínico ativo mudou.');
  await db.transaction('r',stores,checkLocal);
  const res=await lab.rpc.rpc('vault_hc_canonical_write',{p_request:q});
- if(res.error||!sameCanonical(await lab.active(q,e.bindingRevision),s))throw Error('CAS clínico não confirmado; preservar fila.');
+ if(res.error||!sameCanonical(await lab.active(s,e.bindingRevision,q),s))throw Error('CAS clínico não confirmado; preservar fila.');
  const ack=verifyCanonicalWriteAck(q,res.data);
  return db.transaction('rw',stores,async()=>{
   await checkLocal();
