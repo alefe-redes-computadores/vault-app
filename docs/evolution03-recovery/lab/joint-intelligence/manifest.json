@@ -30,7 +30,7 @@
     {
       "path": "lib/health-intelligence/contextual.ts",
       "preimage": "eb0d3cb2c67bcc29f9b2efc1bf1d261e5757a6bd",
-      "postimage": "ab225125580ca58f4eaf19ee6bd344aa0548bada"
+      "postimage": "fc0eabdc644d8d0d6705ba02546c13fa15e37b46"
     },
     {
       "path": "lib/health-intelligence/vital-nutrition-producer.ts",
