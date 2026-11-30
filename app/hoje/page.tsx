@@ -1561,7 +1561,7 @@ function PremiumHojePage() {
           {/* =======================================================
               TIMELINE / DOSES
           ======================================================= */}
-          <DosePremiumCenter view={premiumView} history={premiumHistory} selection={premiumSelection}
+          <DosePremiumCenter view={premiumView} history={premiumHistory} medicationIdentities={premiumHistoryMedications} selection={premiumSelection}
             onSelectionChange={selection=>setPremiumNavigation({context:doseIdentityContext,selection})}
             brain={{...premiumBrain,stockCoverage:premiumStockCoverage,loading:!historyReady||medicationsLoading,periodLabel:premiumBrain.start?`${premiumBrain.start.split('-').reverse().join('/')} – ${hoje.split('-').reverse().join('/')}`:'Últimos 30 dias'}}
             busy={Boolean(processandoTodos||processandoDoseId||isHistoricalProcessing)}

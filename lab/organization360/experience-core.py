@@ -130,6 +130,16 @@ def check_fab(p,width):
     expect(plus).to_be_enabled()
     n=quantity.locator('[aria-live="polite"]').first
     old=n.inner_text();plus.click();assert n.inner_text()!=old
+    unit=quantity.get_by_role("button",name="Selecionar unidade",exact=True)
+    expect(unit).to_be_visible()
+    unit.click()
+    options=quantity.get_by_role("group",name="Opções de unidade administrada")
+    expect(options).to_be_visible()
+    assert options.locator('button[aria-pressed="true"]').count()==0
+    unknown=options.get_by_role("button",name="Não informada",exact=True)
+    unknown.click()
+    expect(options).to_have_count(0)
+    expect(quantity.get_by_role("button",name="Não informada",exact=True)).to_be_focused()
     p.set_viewport_size({"width":width,"height":480})
     cta=quick.get_by_role("button",name=re.compile("Registrar tomada agora|Registrar dose extra|Atualizar registro"))
     expect(cta).to_be_visible()
@@ -264,15 +274,14 @@ def check_e10(p,width):
     expect(detail).to_contain_text("não prova que ocorreu uma reação")
     expect(detail).to_contain_text("Limitações e segurança")
     p.screenshot(path=str(out/f"{width}-e10-dossier.png"),animations="disabled")
-    detail.get_by_role("button",name="Fechar detalhe").click()
-    expect(detail).to_have_count(0)
-    expect(p.get_by_role("heading",name="Alertas e evidências",exact=True)).to_be_visible()
-    expect(back).to_be_enabled()
     from urllib.parse import urlparse,parse_qs
     params=parse_qs(urlparse(p.url).query)
     assert params.get("return_to")==["/"] and len(params.get("insight",[]))==1,params
-    back.click()
+    detail.get_by_role("button",name="Fechar detalhe").click()
     q.path_is(p,"/")
+    expect(p.get_by_role("dialog")).to_have_count(0)
+    expect(p.locator("[data-vault-experience-brain-priority]").get_by_role("button").filter(has_text=label)).to_be_focused(timeout=40000)
+    assert abs(p.evaluate("window.scrollY")-y)<=3
     q.wait_nav(p)
     expect(p.locator("[data-vault-home-filter]")).to_have_attribute("aria-pressed","false")
     expect(p.locator("[data-vault-experience-brain-priority]").get_by_role("button").filter(has_text=label)).to_be_visible(timeout=40000)

@@ -7,11 +7,11 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: organization360-lab-${{ github.ref }}
+  group: organization360-lab-${{ github.ref }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 env:
-  CANDIDATE: 'f99c3cee5119e1b6b0b0341b3269d800e59d3e97'
-  CANDIDATE_TREE: 'ea1ee5cc6b9480943146c72dafa575dacff671b7'
+  CANDIDATE: '4a0905d5af9b3307a981db221f79c2a754f93d5b'
+  CANDIDATE_TREE: '024b0b342be2405197a6d86dbebecc8db87ee1c5'
   BASE: '568f9d9663dff2a2067dd795207f077ea8380360'
   R4: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
   CI: 'true'
@@ -57,7 +57,7 @@ jobs:
           git diff --binary --full-index "$BASE" HEAD > "$E/consolidated.patch"
           git diff -R --binary --full-index "$BASE" HEAD > "$E/selective-rollback.patch"
           git diff --name-only "$BASE" HEAD | sort > "$E/changed-files.txt"
-          printf '%s\n' app/hoje/page.tsx app/mais/page.tsx app/page.tsx components/MoreSectionIndex.tsx components/ToastProvider.tsx components/health-intelligence/HealthInsightExplanationSheet.tsx components/hoje/DormantHojePage.tsx components/hoje/DoseHistoricalUnitField.tsx components/hoje/DosePremiumCenter.tsx components/saude/Macro02ActiveDeviceVerificationR5.tsx components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx hooks/useTodayContextualDisclosure.ts lib/home/organization-experience-refinement.ts scripts/test-vault-experience-residual-organization.cjs vercel.json | sort > "$E/allowed-files.txt"
+          printf '%s\n' app/hoje/page.tsx app/inteligencia/alertas/page.tsx app/mais/page.tsx app/page.tsx components/MoreSectionIndex.tsx components/ToastProvider.tsx components/health-intelligence/HealthInsightExplanationSheet.tsx components/hoje/DormantHojePage.tsx components/hoje/DoseHistoricalUnitField.tsx components/hoje/DosePremiumCenter.tsx components/saude/Macro02ActiveDeviceVerificationR5.tsx components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx hooks/useTodayContextualDisclosure.ts lib/home/organization-experience-refinement.ts scripts/test-vault-experience-residual-organization.cjs vercel.json | sort > "$E/allowed-files.txt"
           diff -u "$E/allowed-files.txt" "$E/changed-files.txt"
           git diff --exit-code "$BASE" HEAD -- lib/dose-premium lib/sync lib/repositories supabase android app/saude/medicamentos/page.tsx components/saude/Macro02PreparationR6.tsx scripts/test-vault-macro02-operational-recovery.cjs
           git merge-base --is-ancestor 261fff9122abee63f005455d66086bf609ae4b81 HEAD
@@ -238,7 +238,7 @@ jobs:
       CAPACITOR_BUILD: '0'
       VAULT_WEB_STATIC_BUILD: '1'
       NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      CANDIDATE_SHA: 'f99c3cee5119e1b6b0b0341b3269d800e59d3e97'
+      CANDIDATE_SHA: '4a0905d5af9b3307a981db221f79c2a754f93d5b'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
