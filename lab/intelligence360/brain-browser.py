@@ -221,6 +221,44 @@ def run(p):
     expect(p.get_by_text("Nada nesta visão.",exact=True)).to_be_visible()
     expect(p.locator("button[data-brain-central-record]")).to_have_count(0)
     results.append("temporal filter and empty result")
+    # Equivalent shared consumer contract, real browser on each eligible surface.
+    completed={**qa_consult,"id":h.uid(9,2),"especialidade":"QA CONSULTA CONCLUÍDA","status":"realizada","data":(datetime.fromisoformat(day)-timedelta(days=2)).date().isoformat(),"proximos_passos":"QA revisar evolução em consulta"}
+    q.TABLES["consultas"].append(completed)
+    seed_rows(p,{"consultas":[completed]})
+    for path,label in [("/","home"),("/hoje","today"),("/saude/careflow","careflow")]:
+        p.goto(q.ORIGIN+path)
+        prompt=p.get_by_role("region",name="Acompanhamento opcional do Brain por consulta")
+        expect(prompt).to_be_visible(timeout=45000)
+        expect(prompt).to_contain_text("próximos passos")
+        prompt.get_by_role("button",name="Por quê?").click()
+        expect(prompt).to_contain_text("Não cria pendências")
+        href=prompt.get_by_role("link",name="Ver episódio").get_attribute("href")
+        assert parse_qs(urlsplit(href).query).get("consulta")==[completed["id"]],repr(href)
+        p.screenshot(path=str(out/("consumer-"+label+".png")),animations="disabled")
+    results.append("shared episode consumer: Home Today CareFlow positive explicit relation and safe explanation")
+    p.goto(q.ORIGIN+"/saude/fenix")
+    lens=p.locator("#avatar-evidence-lens-m122")
+    expect(lens).to_be_visible(timeout=45000)
+    lens.locator("summary").first.click()
+    brain=lens.get_by_role("region",name="Brain, evidências declaradas")
+    expect(brain).to_be_visible(timeout=45000)
+    item=brain.get_by_role("button").first
+    expect(item).to_be_visible()
+    item.click()
+    sheet=p.get_by_role("dialog").filter(has_text="Recibo de evidências")
+    expect(sheet).to_be_visible(timeout=30000)
+    expect(sheet).not_to_contain_text(q.MEDNAME_B)
+    p.screenshot(path=str(out/"consumer-avatar.png"),animations="disabled")
+    results.append("Avatar real evidence lens opens scoped observation and receipt")
+    p.goto(q.ORIGIN+"/saude/relatorios")
+    preview=p.get_by_text(re.compile(r"0 alertas preservados"))
+    expect(preview).to_be_visible(timeout=45000)
+    p.get_by_role("button",name=re.compile("Factual \\+ Brain")).click()
+    expect(p.get_by_text(re.compile(r"[1-9][0-9]* alertas preservados"))).to_be_visible(timeout=45000)
+    p.screenshot(path=str(out/"consumer-report-brain.png"),animations="disabled")
+    p.get_by_role("button",name=re.compile("^Factual Somente")).click()
+    expect(preview).to_be_visible(timeout=30000)
+    results.append("report preview: explicit Brain opt-in and opt-out preserve factual boundary")
     # Central intentionally has no BottomNav; move to authenticated More in the same context.
     # The actual person selection below must be a UI interaction, never a fixture overwrite.
     p.goto(q.ORIGIN+"/mais")
@@ -291,6 +329,11 @@ def run(p):
     expect(p.locator("body")).not_to_contain_text(med["nome"])
     results.append("same authenticated browser session: real profile switch A to B and stale deep link refused")
     results.append("explicit competing settings UUIDs preserved; unrelated timestamp cannot undo real UI selection")
+    assert any(row["id"]==late_id for row in settings_rows(p))
+    p.goto(q.ORIGIN+"/saude/careflow")
+    expect(p.get_by_role("heading",name="Acompanhamento clínico")).to_be_visible(timeout=45000)
+    expect(p.get_by_role("region",name="Acompanhamento opcional do Brain por consulta")).to_have_count(0)
+    results.append("foreign person cannot receive the shared consultation episode prompt")
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
@@ -313,6 +356,25 @@ try:
             expect(p.locator("#brain-detail-title")).to_have_count(0)
             expect(p.locator("body")).not_to_contain_text(med["nome"])
             results.append("person B rejects person A insight in independent browser using persisted remote preference")
+            p.goto(q.ORIGIN+"/mais");q.wait_nav(p)
+            identity=p.locator('[aria-label="Pessoa ativa no Vault"]');trigger=identity.locator("div.relative > button").first
+            expect(trigger).to_contain_text(q.NAME_B,timeout=45000)
+            with q.LOCK: previous=next(row["default_person_revision"] for row in q.TABLES["settings"] if row["user_id"]==q.USER)
+            trigger.click();identity.get_by_role("button",name=re.compile(re.escape(q.NAME_A))).click()
+            expect(trigger).to_contain_text(q.NAME_A,timeout=30000)
+            deadline=time.monotonic()+40
+            while time.monotonic()<deadline:
+                with q.LOCK: remote=next(row for row in q.TABLES["settings"] if row["user_id"]==q.USER)
+                if remote.get("default_person_id")==q.PERSON_A and remote.get("default_person_revision","")>previous:break
+                p.wait_for_timeout(250)
+            else: raise AssertionError("second device did not transmit later selection")
+            (out/"second-device-preference.json").write_text(json.dumps({"previous":previous,"new":remote["default_person_revision"],"default":remote["default_person_id"]},indent=2))
+            ctx.close()
+            ctx=q.new_context(browser,390);p=ctx.new_page();q.login(p,profile=q.NAME_A)
+            p.goto(q.ORIGIN+"/saude/medicamentos")
+            expect(p.get_by_role("button",name=re.compile("Abrir (?:Gaveta 360|Gaveta de medicamentos) de "+re.escape(q.MEDNAME_A)))).to_be_visible(timeout=45000)
+            expect(p.locator("body")).not_to_contain_text(q.MEDNAME_B)
+            results.append("later choice from independent device persisted and third session reads it")
             ctx.close()
             # Different synthetic account; no production RLS claim.
             q.USER="10000000-0000-4000-8000-000000000099"
@@ -345,4 +407,4 @@ try:
 finally:
     server.shutdown()
     (out/"results.json").write_text(json.dumps({"passed":results,"scope":"synthetic loopback; no physical Android"},indent=2))
-assert len(results)==10
+assert len(results)==15
