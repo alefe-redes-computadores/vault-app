@@ -1,5 +1,6 @@
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 import { buildCareRhythmInsights } from "@/lib/health-intelligence/care-rhythm";
+import { symptomConceptCandidate } from "./symptom-semantics";
 import { compareRecordedDoseWindows } from "@/lib/health-intelligence/recorded-dose-trend";
 
 type WindowStats = {
@@ -156,6 +157,8 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
     const state = worsening ? "aumentou" : improving ? "diminuiu" : "persistiu";
     const conf = confidence(current.count + previous.count, current.days + previous.days, windowDays * 2);
     const links = enrichments(records, context);
+    const conceptCandidates=records.filter(row=>inWindow(localDate(row.data),today,0,windowDays-1)).map(symptomConceptCandidate);
+    const concept=conceptCandidates.length&&conceptCandidates.every(row=>row.status==="candidate") ? [...new Set(conceptCandidates.flatMap(row=>row.status==="candidate"?[row.concept]:[]))] : [];
     insights.push({
       id: `longitudinal-${windowDays}-${normalize(key)}`,
       kind: "pattern",
@@ -174,6 +177,7 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
         ...(current.average !== null ? [`Intensidade média atual: ${current.average.toFixed(1)}/10`] : []),
         ...(previous.average !== null ? [`Intensidade média anterior: ${previous.average.toFixed(1)}/10`] : []),
         ...links,
+        ...(concept.length===1?[`Conceito lexical para investigação: ${concept[0]}. Não constitui diagnóstico.`]:[]),
       ],
       fontesInternas: ["Registros de Saúde", ...(links.some((item) => item.startsWith("Tratamento")) ? ["Tratamentos vinculados"] : []), ...(links.some((item) => item.startsWith("CID")) ? ["CIDs vinculados"] : [])],
       proveniencia:[{version:1,producer:"longitudinal-insights",kind:"observacao_calculada",label:"Contagem e intensidade dos registros na janela",limitation:"Contagem de registros declarados, não frequência clínica real nem causalidade.",refs:records.filter(row=>row.id&&inWindow(localDate(row.data),today,0,windowDays*2-1)).map(row=>({kind:"registro" as const,id:row.id!}))}],

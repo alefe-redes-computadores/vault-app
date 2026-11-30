@@ -159,7 +159,7 @@ export function ContextualHealthIntelligence({
               <div className="min-w-0">
                 <p><VaultBrainIdentity compact context="Insight" /></p>
                 <p className="truncate text-[10px] text-ink-faint">
-                  Análise contextual · {entityLabel.toLowerCase()}
+                  {entityType==="consulta" ? "Assuntos para discutir · vínculos registrados" : `Análise contextual · ${entityLabel.toLowerCase()}`}
                 </p>
               </div>
             </div>

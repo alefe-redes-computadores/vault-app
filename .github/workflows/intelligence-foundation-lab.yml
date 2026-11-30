@@ -5,6 +5,8 @@ on:
     paths:
       - 'app/inteligencia/**'
       - 'components/vault-intelligence/**'
+      - 'components/health-intelligence/**'
+      - 'hooks/useHealthIntelligence.ts'
       - 'hooks/useBrainV5Alerts.ts'
       - 'lib/health-intelligence/**'
       - 'lib/health-insights.ts'

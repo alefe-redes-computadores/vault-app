@@ -403,7 +403,9 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
     entityId?: string | null,
     limit = 3
   ) =>
-    selectContextualHealthInsights(insights, entityType, entityId, limit);
+    context && context.userId===user?.id && context.personId===activePersonId
+      ? selectContextualHealthInsights(insights, entityType, entityId, limit, context)
+      : [];
 
   return {
     context:

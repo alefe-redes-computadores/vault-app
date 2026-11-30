@@ -108,6 +108,20 @@ try {
   const changed=reconcileBrainV5(scope.personId,[{...generated[0],proveniencia:[{...declared,refs:[{kind:"dose_log",id:"another"}]}]}],[persisted],"2026-11-30T15:00:00Z")[0];
   assert.equal(changed.last_detected_at,"2026-11-30T15:00:00Z");
   assert.equal(brainContextDestination("/api/private"),null);
+  const {selectContextualHealthInsights}=require("../lib/health-intelligence/contextual");
+  const c={...local,id:"c-qa",status:"agendada",medicamento_ids:[med.id]};
+  const consultContext={...producerContext,consultas:[c]};
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,consultContext).length,1);
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,{...consultContext,consultas:[{...c,user_id:"foreign"}]}).length,0);
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,{...consultContext,consultas:[{...c,medicamento_ids:[]}]}).length,0);
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,{...consultContext,medicamentos:[med,{...med}]}).length,0);
+  assert.equal(selectContextualHealthInsights([...generated,...generated],"medicamento",med.id,3,producerContext).length,1);
+  const {symptomConceptCandidate}=require("../lib/health-intelligence/symptom-semantics");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Prisão de ventre"}).concept,"constipação intestinal");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Não tive náusea hoje"}).status,"ambiguous");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Enjoo",observacoes:"minha mãe sentiu"}).status,"ambiguous");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Coração acelerado"}).concept,"frequência percebida elevada");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Meu coração parecia acelerado"}).status,"unknown");
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},
