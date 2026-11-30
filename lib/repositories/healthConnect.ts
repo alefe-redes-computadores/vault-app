@@ -20,6 +20,7 @@ export async function saveConnectConnection(input: Pick<ConnectConnection,"perso
   const row: ConnectConnection = { ...input, types, device_ids: Object.fromEntries(types.filter(type => input.device_ids[type]).map(type => [type,input.device_ids[type]])), id: uid, user_id: uid, revision: crypto.randomUUID(), last_synced: null, last_error: null };
   // Check the intended person before any persistent Android binding. No implicit migration.
   if((await db.persons.get(input.person_id))?.user_id!==uid)throw Error("Pessoa não pertence à conta atual.");
+  for(const [type,id] of Object.entries(row.device_ids)){if(!id)continue;const d=await db.health_devices.get(id);if(!d||d.user_id!==uid||d.person_id!==input.person_id||!d.active||!d.capabilities.includes(type as import('@/lib/health-profile/types').HealthMetric))throw Error('Confira o aparelho relacionado à medida.');}
   await confirmConnectDevice(healthConnectBridge,uid,input.person_id,confirmed);
   if(await owner()!==uid)throw Error("A conta mudou durante a autorização.");
   await db.transaction("rw", [db.persons,db.health_devices,db.health_connect_connections],async () => {
@@ -38,6 +39,7 @@ export async function saveConnectConnection(input: Pick<ConnectConnection,"perso
 export async function setConnectNutritionConsent(personId:string,expectedRevision:string,enabled:boolean) {
   const uid=await owner();
   if(typeof enabled!=="boolean"||!expectedRevision)throw Error("Consentimento inválido.");
+  if(enabled){await verifyConnectDevice(healthConnectBridge,uid,personId);if(await owner()!==uid)throw Error('A conta mudou durante a autorização.');}
   return db.transaction("rw",[db.persons,db.health_connect_connections],async()=>{
     const person=await db.persons.get(personId),current=await db.health_connect_connections.get(uid);
     if(!person||person.user_id!==uid||!current||current.id!==uid||current.user_id!==uid||current.person_id!==personId||current.revision!==expectedRevision)throw Error("Vínculo mudou. Reabra a conexão.");
@@ -75,13 +77,16 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
     const h=hex.join("");return [n.source_record_id,`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`] as const;
   })));
   if(explicit&&normalized.length!==1)throw Error("Não foi possível validar a evidência original.");
+  const livePermission=await healthConnectBridge.status();
+  if(livePermission.availability!=='available'||livePermission.scopeBindingVersion!==1||normalized.some(n=>!livePermission.granted.includes(n.raw.type)))throw Error('Permissão ou vínculo indisponível durante a confirmação. Nenhum dado foi alterado.');
+  await verifyConnectDevice(healthConnectBridge,connection.user_id,connection.person_id);
   if (await owner() !== connection.user_id) throw new Error("A conta mudou durante a preparação dos dados.");
   let added = 0, updated = 0, duplicate = 0, deleted = 0, ambiguous = 0, kept = 0;
   const stamp = new Date().toISOString();
   await db.transaction("rw", [db.persons,db.health_devices,db.registros_saude,db.syncQueue,db.health_connect_connections,db.health_connect_imports],async () => {
     const fresh = await db.health_connect_connections.get(connection.id);
     const person = await db.persons.get(connection.person_id);
-    if (fresh?.revision !== connection.revision || person?.user_id !== connection.user_id) throw new Error("O vínculo mudou durante a leitura. Tente novamente.");
+    if (fresh?.revision !== connection.revision || fresh.user_id!==connection.user_id || fresh.person_id!==connection.person_id || person?.user_id !== connection.user_id) throw new Error("O vínculo mudou durante a leitura. Tente novamente.");
     const rows = (await db.registros_saude.where("person_id").equals(connection.person_id).toArray()).filter(r => r.user_id === connection.user_id);
     for (const {raw:providerRecord,...n} of normalized) {
       const key = JSON.stringify([connection.user_id,connection.person_id,n.source_record_id]);
@@ -92,6 +97,18 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       if(ledger?.review?.state==='kept_existing'&&JSON.stringify(ledger.review.record)===JSON.stringify(providerRecord)){kept++;continue;}
       const legacyAlias=ledger?.record_id&&!existing?rows.find(r=>r.id===ledger.record_id&&r.source_record_id!==n.source_record_id):undefined;
       if(ledger?.record_id&&!existing&&!legacyAlias){deleted++;continue;}
+      const differs=!!existing&&Object.entries(n).some(([k,v])=>k!=='observacoes'&&((Reflect.get(existing,k)??null)!==(v??null)));
+      if(existing&&differs&&!ledger?.source_revision){
+        const aggregate=providerRecord.dailyAverage===true||providerRecord.dailyTotal===true;
+        const observed=ledger?.source_observed_at;
+        // A cache restored from another device cannot prove the previous source version.
+        // Daily aggregate observations may advance only from a locally observed earlier bound.
+        if(!aggregate||!observed||Date.parse(providerRecord.time)<=Date.parse(observed)){
+          if(!existing.id)throw Error('Registro externo sem identidade canônica.');
+          await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:existing.id,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),review:{state:'source_conflict',record:providerRecord,candidate_ids:[existing.id],read_at:stamp}});
+          ambiguous++;continue;
+        }
+      }
       if(existing&&ledger?.source_revision){
         if(!providerRecord.lastModified||Date.parse(providerRecord.lastModified)<Date.parse(ledger.source_revision)){invalid++;continue;}
         if(Date.parse(providerRecord.lastModified)===Date.parse(ledger.source_revision)&&Object.entries(n).some(([k,v])=>k!=="observacoes"&&((existing as any)[k]??null)!==(v??null))){invalid++;continue;}
@@ -124,13 +141,13 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       }
       const fields = { ...n, observacoes: existing?.observacoes ?? n.observacoes };
       const row: RegistroSaude = { ...existing, ...fields, ...normalizeRegistroSaudeFields(fields), id: existing?.id || ids.get(n.source_record_id)!, user_id:connection.user_id,person_id:connection.person_id,source:"health_connect",device_id:existing ? existing.device_id : deviceId || null,created_at:existing?.created_at || stamp,updated_at:stamp,synced:false };
-      const changed = !existing || Object.entries(n).some(([k,v]) => k !== "observacoes" && ((existing as any)[k] ?? null) !== (v ?? null));
+      const changed = !existing || differs;
       if (changed) {
         await db.registros_saude.put(row);
         await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
         if (existing) { updated++; rows[rows.indexOf(existing)] = row; } else { added++; rows.push(row); }
       } else duplicate++;
-      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
+      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,source_observed_at:providerRecord.time,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
     }
     if(!explicit)await db.health_connect_connections.update(connection.id,{last_synced:stamp,last_error:invalid ? `${invalid} registro(s) fora do contrato foram ignorados.` : null});
   });

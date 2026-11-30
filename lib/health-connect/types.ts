@@ -52,10 +52,12 @@ export interface ConnectImport {
   person_id: string;
   record_id?: string;
   source_revision?: string;
+  /** Timestamp supplied by the provider, not an invented provider revision. */
+  source_observed_at?: string;
   /** Original ambiguous alias retained for review; never proof of provider identity. */
   legacy_record_id?: string;
   /** Local-only review evidence; never inferred identity or part of aggregates. */
-  review?: {state:'pending'|'kept_existing'|'confirmed_distinct';record:ConnectRecord;candidate_ids:string[];read_at:string;reviewed_at?:string};
+  review?: {state:'pending'|'kept_existing'|'confirmed_distinct'|'source_conflict';record:ConnectRecord;candidate_ids:string[];read_at:string;reviewed_at?:string};
 }
 export interface ConnectStatus {
   availability: "available" | "update_required" | "unavailable" | "web" | "apk_update";

@@ -9,7 +9,8 @@ export function connectOverlapIds(scope:{user_id:string;person_id:string},incomi
   const interval=[a,b,c,d].every(Number.isFinite)&&a<d&&c<b;
   const sameTime=row.data===incoming.data&&row.horario===incoming.horario;
   const aggregate=(raw.dailyAverage===true||raw.dailyTotal===true)&&row.data===incoming.data;
-  if(interval||sameTime||aggregate)ids.add(row.id);
+  const unbounded=!([a,b,c,d].every(Number.isFinite)&&a<b&&c<d)&&row.data===incoming.data&&(raw.type==='caminhada'||raw.type==='sono');
+  if(interval||sameTime||aggregate||unbounded)ids.add(row.id);
  }
  return [...ids].sort();
 }
