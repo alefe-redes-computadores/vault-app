@@ -22,6 +22,17 @@ const adopted: Readonly<Record<string, readonly ProducerEvidence["kind"][]>> = {
   "device-trend-insights": ["observacao_calculada"],
   "care-continuity": ["observacao_calculada"],
   "medication-safety": ["fato_registrado","observacao_calculada","hipotese"],
+  "health-context-validation": ["observacao_calculada"],
+  "treatment-overview": ["observacao_calculada"],
+  "dose-history": ["observacao_calculada"],
+  "medication-access": ["observacao_calculada"],
+  "symptom-sos-aggregation": ["observacao_calculada"],
+  "health-record-pattern": ["observacao_calculada"],
+  "registered-agenda": ["observacao_calculada"],
+  "behavior-insights": ["observacao_calculada"],
+  "lifestyle-insights": ["observacao_calculada"],
+  "hydration-insights": ["observacao_calculada"],
+  "temporary-course-insights": ["observacao_calculada"],
 };
 const kinds = new Set<ProducerEvidence["refs"][number]["kind"]>(["medicamento","dose_log","documento","tratamento","consulta","exame","cirurgia","registro","retirada","renovacao","fornecimento","fornecimento_ciclo"]);
 const nonblank = (v:unknown):v is string => typeof v==="string" && !!v.trim();
