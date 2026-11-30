@@ -53,6 +53,20 @@ def open_dossier(p):
     expect(sheet).not_to_contain_text(q.MEDNAME_B)
     p.screenshot(path=str(out/"dossier-expanded.png"),animations="disabled")
     return sheet
+def journey_key(row):
+    snap=row["snapshot"]
+    typ=snap.get("entidade_tipo")
+    ids=sorted(set(x for x in [snap.get("entidade_id"),*(snap.get("entidade_ids") or [])] if x))
+    if typ and len(ids)==1:return typ+":"+ids[0]
+    if typ and len(ids)>1:return "entities:"+json.dumps([typ,*ids],separators=(",",":"),ensure_ascii=False)
+    links=set(x["tipo"]+":"+x["id"] for x in snap.get("relacoes_contextuais",[]) if x.get("tipo") and x.get("id"))
+    return next(iter(links)) if len(links)==1 else "signal:"+row["key"]
+def diagnostic(p,label):
+    rows=[a for s in settings_rows(p) for a in s.get("brain_v5_alert_ledger",[]) if a.get("person_id")==q.PERSON_A]
+    visible=p.locator("button[data-brain-central-record]").evaluate_all("(nodes)=>nodes.map(n=>({id:n.dataset.brainCentralRecord,text:n.innerText}))")
+    data={"url":p.url,"records":[{"id":a["insight_id"],"key":a["key"],"state":a["state"],"journey":journey_key(a),"title":a["snapshot"]["titulo"],"snoozed_until":a.get("snoozed_until")} for a in rows],"visible":visible,"body":p.locator("body").inner_text()[:20000]}
+    (out/(label+".json")).write_text(json.dumps(data,ensure_ascii=False,indent=2))
+    return rows
 def run(p):
     q.login(p);g.seed_device(p);h.seed_fixture(p)
     p.evaluate("""async row=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{await new Promise((res,rej)=>{const tx=db.transaction('consultas','readwrite');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.objectStore('consultas').put(row)})}finally{db.close()}}""",qa_consult)
@@ -66,21 +80,52 @@ def run(p):
     p.get_by_role("button",name="Fechar detalhe").click()
     results.append("dossier, evidence, context navigation, return")
     p.goto(q.ORIGIN+route)
-    row=p.locator(f'button[data-brain-central-record="{insight}"]')
-    expect(row).to_be_visible(timeout=45000)
+    expect(p.locator("button[data-brain-central-record]").first).to_be_visible(timeout=45000)
+    rows=diagnostic(p,"journey-before")
+    hits=[a for a in rows if a["insight_id"]==insight]
+    assert hits and all(a["state"]!="resolved" for a in hits),repr(hits)
+    wanted=hits[0]
+    siblings={a["insight_id"] for a in rows if journey_key(a)==journey_key(wanted) and a["state"]!="resolved"}
+    assert insight in siblings
+    def find_rep():
+        return next((node for node in p.locator("button[data-brain-central-record]").all() if node.get_attribute("data-brain-central-record") in siblings),None)
+    row=find_rep()
+    while row is None:
+        more=p.get_by_role("button",name=re.compile(r"^Mostrar mais \d+ ·"))
+        assert more.count()==1,"No accessible representative after pagination"
+        old_count=p.locator("button[data-brain-central-record]").count()
+        more.click()
+        p.wait_for_function("(n)=>document.querySelectorAll('button[data-brain-central-record]').length>n",arg=old_count)
+        row=find_rep()
+    rep=row.get_attribute("data-brain-central-record")
     row.scroll_into_view_if_needed()
     y=p.evaluate("window.scrollY")
     assert y>0,"fixture must scroll before navigation"
     row.click()
     sheet=p.get_by_role("dialog").filter(has=p.locator("#brain-detail-title"))
     expect(sheet).to_be_visible()
+    if rep!=insight:
+        expect(sheet.get_by_text("Sinais da mesma jornada",exact=True)).to_be_visible()
+        target=sheet.get_by_role("button").filter(has_text=wanted["snapshot"]["titulo"])
+        if target.count()==0:
+            sheet.get_by_role("button",name=re.compile(r"^Ver mais \d+ sinais$")).click()
+        expect(target).to_have_count(1)
+        target.click()
+    expect(sheet.locator("#brain-detail-title")).to_contain_text("dose ignorada e estoque a revisar")
+    section=sheet.get_by_text("Contexto e atualidade da análise",exact=True)
+    section.click()
+    expect(sheet.get_by_role("list",name="Proveniência da evidência")).to_contain_text("medication-availability")
+    (out/"journey-selected.json").write_text(json.dumps({"target":insight,"representative":rep,"journey":journey_key(wanted),"scroll":y},indent=2))
+    p.screenshot(path=str(out/"journey-exact-signal.png"),animations="disabled")
     sheet.get_by_role("button",name="Abrir contexto",exact=True).click()
     q.path_is(p,"/saude/medicamentos/detalhes")
+    assert parse_qs(urlsplit(p.url).query).get("id")==[med["id"]]
     p.get_by_role("button",name="Voltar",exact=True).click()
     q.path_is(p,route)
     expect(p.locator("#brain-detail-title")).to_contain_text(med["nome"],timeout=45000)
     p.get_by_role("button",name="Fechar detalhe").click()
     p.wait_for_function("(y)=>Math.abs(window.scrollY-y)<=30",arg=y,timeout=10000)
+    diagnostic(p,"journey-returned")
     results.append("scrolled central context return preserves position")
     p.goto(q.ORIGIN+"/saude/consultas/detalhes?"+urlencode({"id":qa_consult_id}))
     prep=p.get_by_role("button",name=re.compile("Preparar e acompanhar consulta"))
@@ -243,6 +288,8 @@ try:
             p.screenshot(path=str(out/"different-account.png"),animations="disabled")
             results.append("different synthetic authenticated account refuses foreign insight")
         except Exception:
+            try: diagnostic(p,"failure-diagnostic")
+            except Exception as error: (out/"diagnostic-error.txt").write_text(str(error))
             p.screenshot(path=str(out/"failure.png"),animations="disabled",timeout=5000)
             raise
         finally:
