@@ -1,6 +1,6 @@
 """Exact exported product UI; loopback-only fixtures. No real account or clinical writes."""
 import json, os, re, threading
-from datetime import datetime
+from datetime import datetime,timedelta
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, urlencode
 from zoneinfo import ZoneInfo
@@ -15,6 +15,9 @@ day=datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
 meds=g.fixtures(day)
 g.AUTH_MODE="premium"
 med=meds["ignored"]
+qa_consult_id=h.uid(9,1)
+qa_consult={"id":qa_consult_id,"user_id":q.USER,"person_id":q.PERSON_A,"especialidade":"QA CONSULTA FUTURA","medico":"QA PROFISSIONAL","data":(datetime.fromisoformat(day)+timedelta(days=3)).date().isoformat(),"horario":"14:00","status":"agendada","medicamento_ids":[med["id"]],"created_at":q.NOW,"updated_at":q.NOW,"synced":True}
+q.TABLES["consultas"]=[qa_consult]
 insight="availability-review-"+med["id"]
 route="/inteligencia/alertas"
 results=[]
@@ -37,6 +40,7 @@ def open_dossier(p):
     return sheet
 def run(p):
     q.login(p);g.seed_device(p);h.seed_fixture(p)
+    p.evaluate("""async row=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{await new Promise((res,rej)=>{const tx=db.transaction('consultas','readwrite');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.objectStore('consultas').put(row)})}finally{db.close()}}""",qa_consult)
     sheet=open_dossier(p)
     sheet.get_by_role("button",name="Abrir contexto",exact=True).click()
     q.path_is(p,"/saude/medicamentos/detalhes")
@@ -63,6 +67,20 @@ def run(p):
     p.get_by_role("button",name="Fechar detalhe").click()
     p.wait_for_function("(y)=>Math.abs(window.scrollY-y)<=30",arg=y,timeout=10000)
     results.append("scrolled central context return preserves position")
+    p.goto(q.ORIGIN+"/saude/consultas/detalhes?"+urlencode({"id":qa_consult_id}))
+    prep=p.get_by_role("button",name=re.compile("Preparar e acompanhar consulta"))
+    expect(prep).to_be_visible(timeout=45000)
+    prep.click()
+    knowledge=p.get_by_text("Conhecimento documentado para discutir",exact=True)
+    expect(knowledge).to_be_visible()
+    knowledge.click()
+    panel=p.get_by_label("Conhecimento dos medicamentos vinculados")
+    expect(panel).to_contain_text("COMPONENTE SINTÉTICO QA")
+    expect(panel).to_contain_text(med["nome"])
+    expect(panel).not_to_contain_text(q.MEDNAME_B)
+    expect(p.get_by_role("region",name="Vault Insight")).to_be_visible(timeout=30000)
+    p.screenshot(path=str(out/"consultation-knowledge.png"),animations="disabled")
+    results.append("consultation consumer uses same scoped documented attribute and contextual Brain")
     p.goto(q.ORIGIN+route)
     search=p.get_by_role("textbox",name="Pesquisar na Central de Inteligência")
     expect(search).to_be_visible(timeout=30000)
@@ -111,6 +129,28 @@ try:
             expect(p.locator("#brain-detail-title")).to_have_count(0)
             expect(p.locator("body")).not_to_contain_text(med["nome"])
             results.append("person B rejects person A insight")
+            ctx.close()
+            # Different synthetic account; no production RLS claim.
+            q.USER="10000000-0000-4000-8000-000000000099"
+            q.EMAIL="qa-other-account@example.invalid"
+            q.PASSWORD="QA-SYNTHETIC-OTHER-0002"
+            q.PERSON_A="20000000-0000-4000-8000-000000000099"
+            q.NAME_A="QA Conta Distinta"
+            q.MED_A="30000000-0000-4000-8000-000000000099"
+            q.MEDNAME_A="QA MEDICAMENTO CONTA DISTINTA"
+            q.TABLES={"persons":[q.person(q.PERSON_A,q.NAME_A,"#38BDF8",True)],"medicamentos":[q.med(q.MED_A,q.PERSON_A,q.MEDNAME_A)],"settings":[{"id":q.USER,"user_id":q.USER,"default_person_id":q.PERSON_A,"created_at":q.NOW,"updated_at":q.NOW,"synced":True}]}
+            g.AUTH_MODE="legacy"
+            ctx=q.new_context(browser,390);p=ctx.new_page()
+            q.login(p,profile=q.NAME_A)
+            p.goto(q.ORIGIN+"/saude/medicamentos")
+            expect(p.get_by_role("button",name=re.compile("Abrir (?:Gaveta 360|Gaveta de medicamentos) de "+re.escape(q.MEDNAME_A)))).to_be_visible(timeout=45000)
+            expect(p.locator("body")).not_to_contain_text(med["nome"])
+            p.goto(q.ORIGIN+route+"?"+urlencode({"insight":insight}))
+            expect(p.get_by_role("textbox",name="Pesquisar na Central de Inteligência")).to_be_visible(timeout=45000)
+            expect(p.locator("#brain-detail-title")).to_have_count(0)
+            expect(p.locator("body")).not_to_contain_text(med["nome"])
+            p.screenshot(path=str(out/"different-account.png"),animations="disabled")
+            results.append("different synthetic authenticated account refuses foreign insight")
         except Exception:
             p.screenshot(path=str(out/"failure.png"),animations="disabled",timeout=5000)
             raise
@@ -119,4 +159,4 @@ try:
 finally:
     server.shutdown()
     (out/"results.json").write_text(json.dumps({"passed":results,"scope":"synthetic loopback; no physical Android"},indent=2))
-assert len(results)==5
+assert len(results)==7
