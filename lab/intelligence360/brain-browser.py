@@ -235,8 +235,8 @@ def run(p):
         p.goto(q.ORIGIN+path)
         if label=="today":
             care=p.locator("#hoje-cuidado")
-            expect(care.locator("summary")).to_be_visible(timeout=45000)
-            if care.get_attribute("open") is None: care.locator("summary").click()
+            expect(care.locator(":scope > summary")).to_be_visible(timeout=45000)
+            if care.get_attribute("open") is None: care.locator(":scope > summary").click()
             expect(care).to_have_attribute("open","")
         prompt=p.get_by_role("region",name="Acompanhamento opcional do Brain por consulta")
         expect(prompt).to_be_visible(timeout=45000)
