@@ -18,10 +18,14 @@ const adopted: Readonly<Record<string, readonly ProducerEvidence["kind"][]>> = {
   "recorded-dose-routine": ["observacao_calculada"],
   "supply-insights": ["observacao_calculada","fato_registrado"],
   "longitudinal-insights": ["observacao_calculada"],
+  "health-factor-observations": ["observacao_calculada"],
+  "device-trend-insights": ["observacao_calculada"],
+  "care-continuity": ["observacao_calculada"],
   "medication-safety": ["fato_registrado","observacao_calculada","hipotese"],
 };
 const kinds = new Set<ProducerEvidence["refs"][number]["kind"]>(["medicamento","dose_log","documento","tratamento","consulta","exame","cirurgia","registro","retirada","renovacao","fornecimento","fornecimento_ciclo"]);
 const nonblank = (v:unknown):v is string => typeof v==="string" && !!v.trim();
+const civilDate = (v:unknown):v is string => {if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;};
 export function readProducerEvidence(value: unknown): ProducerEvidence[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item):ProducerEvidence[]=>{
@@ -36,7 +40,7 @@ export function readProducerEvidence(value: unknown): ProducerEvidence[] {
       if(!seen.has(key)){seen.add(key);refs.push({kind:ref.kind,id:ref.id});}
     }
     return [{version:1,producer:item.producer,kind:item.kind,label:item.label,limitation:item.limitation,refs,
-      ...(item.window&&nonblank(item.window.from)&&nonblank(item.window.to)?{window:{from:item.window.from,to:item.window.to}}:{})}];
+      ...(item.window&&civilDate(item.window.from)&&civilDate(item.window.to)&&item.window.from<=item.window.to?{window:{from:item.window.from,to:item.window.to}}:{})}];
   });
 }
 /** Order and duplicate references do not create a new material event. */
