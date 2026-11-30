@@ -11,7 +11,7 @@ CREATE TABLE hc_review_lab.write_receipts(
  request_digest text NOT NULL CHECK(request_digest~'^[a-f0-9]{64}$'),
  revision bigint NOT NULL,digest text NOT NULL,live boolean NOT NULL,
  PRIMARY KEY(user_id,operation),
- FOREIGN KEY(person_id,user_id,fact_id,revision) REFERENCES hc_review_lab.fact_versions(user_id,person_id,fact_id,revision) ON DELETE CASCADE
+ FOREIGN KEY(user_id,person_id,fact_id,revision) REFERENCES hc_review_lab.fact_versions(user_id,person_id,fact_id,revision) ON DELETE CASCADE
 );
 ALTER TABLE hc_review_lab.write_receipts ENABLE ROW LEVEL SECURITY;
 CREATE FUNCTION hc_review_lab.eligible(t text) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
