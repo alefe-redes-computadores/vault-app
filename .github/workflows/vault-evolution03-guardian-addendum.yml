@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e9c9d123317caea82bbbc5d243abb6f73f51bc5a
+          ref: ec385e5612f3c82621f904929c1b129443c7499e
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -27,7 +27,7 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = aab1e5aaddc3909f85c79f802afd1b17670b0d41
+          test "$(git rev-parse HEAD^{tree})" = 20b4a425082edb6d68e29b0991550ce57b17c410
           git diff --name-only 106590fb0e8dc56a28f6b489b2180bdea7aece7d HEAD
           test "$(git rev-parse --is-shallow-repository)" = false
           mkdir -p "$RUNNER_TEMP/evidence"
@@ -85,8 +85,8 @@ jobs:
           (cd "$lab";sha256sum -c CI-SHA256SUMS.txt >/dev/null)
           python3 "$stage/r20/adapt-drivers.py" "$lab" "$out/driver-guard-delta.json"
           python3 "$stage/r20/adapt-r26-fixtures.py" "$lab" "$out/r26-fixture-delta.json"
-          sha=e9c9d123317caea82bbbc5d243abb6f73f51bc5a
-          test "$(git rev-parse "$sha^{tree}")" = aab1e5aaddc3909f85c79f802afd1b17670b0d41
+          sha=ec385e5612f3c82621f904929c1b129443c7499e
+          test "$(git rev-parse "$sha^{tree}")" = 20b4a425082edb6d68e29b0991550ce57b17c410
           mkdir "$lab/candidate";git archive "$sha" | tar -x -C "$lab/candidate"
           git ls-tree -r "$sha" > "$out/product.tree"
           git show 568f9d9663dff2a2067dd795207f077ea8380360:lib/db/index.ts > "$out/db-preimage.ts"
@@ -97,7 +97,7 @@ jobs:
           for line in (out/'product.tree').read_text().splitlines():
               meta,k=line.split('\t',1);mode,typ,blob=meta.split();assert typ=='blob';expected[k]=(blob,mode)
           assert filemap(lab/'candidate')==expected
-          receipt={'status':'LAB_PROPOSAL_ONLY','product_sha':'e9c9d123317caea82bbbc5d243abb6f73f51bc5a','product_tree':'aab1e5aaddc3909f85c79f802afd1b17670b0d41','files':len(expected),'previous_product':'106590fb0e8dc56a28f6b489b2180bdea7aece7d','host_sha':'568f9d9663dff2a2067dd795207f077ea8380360','rows':[{'path':'lib/db/index.ts','host_sha256':hashlib.sha256((out/'db-preimage.ts').read_bytes()).hexdigest()}]}
+          receipt={'status':'LAB_PROPOSAL_ONLY','product_sha':'ec385e5612f3c82621f904929c1b129443c7499e','product_tree':'20b4a425082edb6d68e29b0991550ce57b17c410','files':len(expected),'previous_product':'106590fb0e8dc56a28f6b489b2180bdea7aece7d','host_sha':'568f9d9663dff2a2067dd795207f077ea8380360','rows':[{'path':'lib/db/index.ts','host_sha256':hashlib.sha256((out/'db-preimage.ts').read_bytes()).hexdigest()}]}
           (lab/'r20-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
           (out/'product-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
           old=b'refs/heads/vault/lab/evolution03-20261126-r26';new=b'refs/heads/vault/lab/evolution03-recovery-20261129';edits={}
