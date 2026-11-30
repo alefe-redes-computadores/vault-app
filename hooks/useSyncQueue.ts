@@ -15,7 +15,7 @@ import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-rep
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
-import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings } from "@/lib/repositories/settings";
+import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings, canReplayObsoleteSettingsWriter } from "@/lib/repositories/settings";
 import { resolveConsultaSyncPayloadP0 } from "@/lib/sync/consulta-payload-authority";
 import {
   useCallback,
@@ -5655,6 +5655,14 @@ export function useSyncQueue() {
 
                 return result;
               }
+
+              // A previous client may have exhausted retries after the server
+              // contained its obsolete ledger writer. Rearm only that exact
+              // receipt for the authenticated account, preserving the payload.
+              await db.transaction("rw",db.syncQueue,async()=>{
+                const blocked=await db.syncQueue.filter(item=>canReplayObsoleteSettingsWriter(item,authenticatedUser.id)).toArray();
+                for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
+              });
 
               const queue =
                 await db.syncQueue

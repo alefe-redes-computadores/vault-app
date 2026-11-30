@@ -2,6 +2,7 @@
 import json, os, re, threading
 from datetime import datetime,timedelta,timezone
 import time
+import urllib.request, urllib.error
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, urlencode
 from zoneinfo import ZoneInfo
@@ -399,6 +400,61 @@ try:
             expect(p.get_by_role("button",name=re.compile("Abrir (?:Gaveta 360|Gaveta de medicamentos) de "+re.escape(q.MEDNAME_A)))).to_be_visible(timeout=45000)
             expect(p.locator("body")).not_to_contain_text(q.MEDNAME_B)
             results.append("later choice from independent device persisted and third session reads it")
+            # Actual offline UI decision plus a terminal obsolete-client V4 queue
+            # fixture. Neither the new client's ledger nor the queue ACK is seeded.
+            p.goto(q.ORIGIN+route+"?"+urlencode({"insight":insight}))
+            detail=p.get_by_role("dialog").filter(has=p.locator("#brain-detail-title"))
+            expect(detail).to_be_visible(timeout=45000)
+            expect(detail.get_by_role("button",name="Útil",exact=True)).to_be_visible()
+            with q.LOCK:
+                remote_before=json.loads(json.dumps(next(row for row in q.TABLES["settings"] if row["user_id"]==q.USER)))
+            assert any(a.get("insight_id")==insight for a in remote_before.get("brain_v5_alert_ledger",[]))
+            sid=remote_before["id"]
+            endpoint=q.ORIGIN+"/rest/v1/settings?"+urlencode({"id":"eq."+sid,"user_id":"eq."+q.USER})
+            def patch_remote(payload):
+                req=urllib.request.Request(endpoint,data=json.dumps(payload).encode(),method="PATCH",headers={"Content-Type":"application/json","Prefer":"return=representation"})
+                try:
+                    with urllib.request.urlopen(req,timeout=10) as response:return response.status,json.load(response)
+                except urllib.error.HTTPError as exc:return exc.code,json.loads(exc.read())
+            ctx.set_offline(True)
+            try:
+                detail.get_by_role("button",name="Útil",exact=True).click()
+                queue_read="""async user=>{const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{return await new Promise((res,rej)=>{const r=db.transaction('syncQueue','readonly').objectStore('syncQueue').getAll();r.onsuccess=()=>res(r.result.filter(x=>x.table==='settings'&&x.payload.user_id===user));r.onerror=()=>rej(r.error)})}finally{db.close()}}"""
+                deadline=time.monotonic()+15
+                while time.monotonic()<deadline:
+                    pending=p.evaluate(queue_read,q.USER)
+                    if any(any(a.get("insight_id")==insight and a.get("feedback")=="useful" for a in row["payload"].get("brain_v5_alert_ledger",[])) for row in pending):break
+                    p.wait_for_timeout(250)
+                else:raise AssertionError("offline UI intent not durably queued")
+                status,_=patch_remote({"brain_v5_alert_ledger":[]})
+                assert status==409,"legacy snapshot accepted by loopback guard"
+                with q.LOCK:
+                    remote_now=json.loads(json.dumps(next(row for row in q.TABLES["settings"] if row["user_id"]==q.USER)))
+                source=next(a for a in remote_now["brain_v5_alert_ledger"] if a.get("insight_id")==insight)
+                concurrent={**source,"key":q.PERSON_B+":qa-concurrent","person_id":q.PERSON_B,"insight_id":"qa-concurrent-remote","state":"resolved"}
+                status,_=patch_remote({"brain_v5_alert_ledger":remote_now["brain_v5_alert_ledger"]+[concurrent],"settings_ledger_cas":remote_now["updated_at"]})
+                assert status==200,"concurrent device fixture rejected"
+                alias=h.uid(8,901)
+                qid=h.uid(8,902)
+                reviewed=datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
+                decision={"person_id":q.PERSON_B,"entity_type":"medicamento","entity_id":q.MED_B,"issue_key":"qa-obsolete-v4","detected_value":"QA","suggested_value":"QA revisão","decision":"dismissed","reviewed_at":reviewed}
+                seed_rows(p,{"syncQueue":[{"id":qid,"chave":"settings:"+alias,"table":"settings","operation":"update","payload":{"id":alias,"user_id":q.USER,"updated_at":reviewed,"health_intelligence_decisions":[decision]},"created_at":reviewed,"updated_at":reviewed,"retry_count":5,"failed":True,"error":"Settings sync error: VAULT_SETTINGS_LEDGER_GUARD: obsolete writer; ledger not acknowledged","next_retry_at":None}]})
+                (out/"offline-settings-pending.json").write_text(json.dumps({"offline_ui":pending,"legacy_v4_queue_id":qid,"old_writer_status":409,"concurrent_key":concurrent["key"]},indent=2))
+            finally:ctx.set_offline(False)
+            deadline=time.monotonic()+90
+            while time.monotonic()<deadline:
+                with q.LOCK:remote_final=json.loads(json.dumps(next(row for row in q.TABLES["settings"] if row["user_id"]==q.USER)))
+                pending_after=p.evaluate(queue_read,q.USER)
+                if (any(a.get("insight_id")==insight and a.get("feedback")=="useful" for a in remote_final.get("brain_v5_alert_ledger",[]))
+                    and any(a.get("key")==concurrent["key"] for a in remote_final.get("brain_v5_alert_ledger",[]))
+                    and any(a.get("issue_key")==decision["issue_key"] for a in remote_final.get("health_intelligence_decisions",[]))
+                    and not any(row["id"]==qid for row in pending_after)):break
+                p.evaluate("window.dispatchEvent(new Event('sync:process'))")
+                p.wait_for_timeout(1000)
+            else:raise AssertionError("offline/obsolete writer replay did not preserve both ledgers and concurrent device intent: "+repr(pending_after)[:4000])
+            assert remote_final["default_person_id"]==q.PERSON_A
+            (out/"offline-settings-replayed.json").write_text(json.dumps({"v5_feedback":"useful","v4_decision":decision["issue_key"],"concurrent_key":concurrent["key"],"legacy_queue_acknowledged":True,"preference":remote_final["default_person_id"]},indent=2))
+            results.append("actual offline Brain feedback and obsolete V4 outbox replay preserve independent device intent")
             ctx.close()
             # Different synthetic account; no production RLS claim.
             q.USER="10000000-0000-4000-8000-000000000099"
@@ -431,4 +487,4 @@ try:
 finally:
     server.shutdown()
     (out/"results.json").write_text(json.dumps({"passed":results,"scope":"synthetic loopback; no physical Android"},indent=2))
-assert len(results)==16
+assert len(results)==17

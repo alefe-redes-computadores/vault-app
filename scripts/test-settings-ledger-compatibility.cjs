@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
 const m={exports:{}};new Function('module','exports','require',ts.transpileModule(fs.readFileSync('lib/repositories/settings.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m,m.exports,key=>{if(['@/lib/db','@/lib/sync/enfileirarOperacao'].includes(key))return {};throw Error(key)});
-const {buildSettingsLedgerPatch,mergeIncomingSettings}=m.exports;
+const {buildSettingsLedgerPatch,mergeIncomingSettings,canReplayObsoleteSettingsWriter}=m.exports;
 const user_id='u',now='2026-11-30T10:00:00.000Z',later='2026-11-30T11:00:00.000Z';
 const alert=(key,person_id='p',extra={})=>({key,person_id,episode:1,state:'active',first_detected_at:now,last_detected_at:now,state_updated_at:now,occurrences:1,snapshot:{titulo:key},...extra});
 const decision=(issue_key,person_id='p',extra={})=>({person_id,entity_type:'medicamento',entity_id:'m',issue_key,detected_value:'A',suggested_value:'B',decision:'dismissed',reviewed_at:now,...extra});
@@ -32,6 +32,12 @@ assert.throws(()=>buildSettingsLedgerPatch(queued,[],[foreign],foreign),/scope/)
 const incoming=mergeIncomingSettings({id:'remote',user_id,synced:false},{...remote},user_id,true);
 assert.equal(incoming.brain_v5_alert_ledger.length,2);assert.equal(incoming.health_intelligence_decisions.length,1);
 assert.equal(JSON.stringify([remote,alias,queued,foreign]),initial);
+const blocked={id:'q',table:'settings',operation:'update',payload:queued,error:'Settings sync error: VAULT_SETTINGS_LEDGER_GUARD: obsolete writer; ledger not acknowledged',failed:true,retry_count:5};
+assert(canReplayObsoleteSettingsWriter(blocked,user_id));
+assert(!canReplayObsoleteSettingsWriter(blocked,'other'));
+assert(!canReplayObsoleteSettingsWriter({...blocked,operation:'delete'},user_id));
+assert(!canReplayObsoleteSettingsWriter({...blocked,error:'VAULT_SETTINGS_LEDGER_GUARD: entry outside account/person scope'},user_id));
+assert(!canReplayObsoleteSettingsWriter({...blocked,payload:{id:'x',user_id}},user_id));
 const hook=fs.readFileSync('hooks/useSyncQueue.ts','utf8');
 assert(hook.includes('Object.assign(settingsPayload,buildSettingsLedgerPatch(settings,rows,remoteCandidates,remoteSetting))'));
 assert(hook.includes('write.eq("updated_at",remote.updated_at)')&&hook.includes('if(!Array.isArray(confirmed)||confirmed.length!==1'));

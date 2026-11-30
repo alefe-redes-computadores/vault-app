@@ -1,7 +1,7 @@
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
-import type { AppSettings, HealthIntelligenceDecision } from "@/lib/types";
+import type { AppSettings, HealthIntelligenceDecision, SyncQueueItem } from "@/lib/types";
 
 /** A revision is created only by an explicit preference writer. The random
  * suffix breaks simultaneous-clock ties across devices without a global counter.
@@ -139,6 +139,15 @@ export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSet
     patch.health_intelligence_decisions=mergeHealthIntelligenceDecisions(candidates,queued.user_id);
   if(Object.keys(patch).length)patch.settings_ledger_cas=remote?(remote.updated_at||"null"):"insert";
   return patch;
+}
+
+/** Only the exact previous-writer containment receipt is eligible for upgrade
+ * replay. Never retry a foreign item, delete, scope violation, or generic failure. */
+export function canReplayObsoleteSettingsWriter(item:SyncQueueItem,userId:string):boolean {
+  return !!userId&&item.table==="settings"&&(item.operation==="add"||item.operation==="update")&&
+    item.payload.user_id===userId&&
+    (Array.isArray(item.payload.brain_v5_alert_ledger)||Array.isArray(item.payload.health_intelligence_decisions))&&
+    typeof item.error==="string"&&item.error.includes("VAULT_SETTINGS_LEDGER_GUARD: obsolete writer; ledger not acknowledged");
 }
 
 export const settingsRepository = {
