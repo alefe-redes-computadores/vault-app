@@ -36,8 +36,7 @@ export function selectContextualHealthInsights(
   if(context && (!context.userId || !context.personId || sources![entityType].filter(row=>row.id===id&&owned(row)).length!==1)) return [];
   const matches = (item:HealthInsight,type:HealthInsightEntityType,ref:string):boolean => {
     if(type==="vital_meal"){if(!context?.userId||!context.personId)return false;const rows=(context.vitalMeals??[]).filter(row=>row.id===ref&&owned(row)&&!row.deleted_at);if(rows.length!==1)return false;try{const proof=mealFactRef({user_id:context.userId,person_id:context.personId},rows[0]);return readProducerEvidence(item.proveniencia).some(e=>e.version===2&&e.refs.some(x=>x.id===ref&&x.revision===rows[0].revision&&x.digest===proof.digest));}catch{return false;}}
-    return
-      (item.entidadeTipo === type && (item.entidadeId === ref || item.entidadeIds?.includes(ref) === true)) ||
+    return (item.entidadeTipo === type && (item.entidadeId === ref || item.entidadeIds?.includes(ref) === true)) ||
       item.relacoesContextuais?.some(x=>x.tipo===type&&x.id===ref) === true ||
       Boolean(context && readProducerEvidence(item.proveniencia).some(e=>e.refs.some(x=>x.kind===type&&x.id===ref)));};
   // A consultation can show existing observations about an explicitly linked medication.
