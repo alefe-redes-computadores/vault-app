@@ -43,17 +43,22 @@ test('real Dexie ledger with synthetic native port: pending overlaps, explicit r
  }finally{db.close();await db.delete();}
 });
 test('merged-device nutrition projections do not double count ambiguous reverse arrival',()=>{
- const load=loadWith({});const {makeExternalMealEvidence,externalMealComposition,externalMealMetadata}=load('lib/vital/nutrition-f2/external-meal.ts');const {prepareExternalMealEnvelope}=load('lib/vital/nutrition-f2/persistence.ts');const {nutritionDayF2}=load('lib/vital/nutrition-f2/meal-history.ts');
+ const load=loadWith({});const {makeExternalMealEvidence,externalMealComposition,externalMealMetadata}=load('lib/vital/nutrition-f2/external-meal.ts');const {prepareExternalMealEnvelope}=load('lib/vital/nutrition-f2/persistence.ts');const {nutritionDayF2}=load('lib/vital/nutrition-f2/meal-history.ts');const {mealFactRef}=load('lib/vital/nutrition-f2/overlap-pairs.ts');
  const day='2026-11-23',at=day+'T16:00:00.000Z',id=()=>crypto.randomUUID();
  const raw={scope:A,type:'nutrition',origin:'com.sec.android.app.shealth',recordId:'external-reverse',start:day+'T15:00:00.000Z',end:day+'T15:30:00.000Z',lastModified:at,mealName:'Almoço',mealType:'lunch',nutrients:{protein_g:{state:'known',amount:20,unit:'g'}}};
- const external=(overlap)=>{const e=makeExternalMealEvidence(raw,'binding',at,-180,overlap),mealId=id(),payload=prepareExternalMealEnvelope(A,mealId,id(),id(),externalMealComposition(e),at);return {...A,id:mealId,...externalMealMetadata(e),items:payload.items,nutrition_f2:payload.nutrition_f2,revision:1,created_at:at,updated_at:at,deleted_at:null,synced:true};};
+ const external=(overlap,pairs)=>{const e=makeExternalMealEvidence(raw,'binding',at,-180,overlap,pairs),mealId=id(),payload=prepareExternalMealEnvelope(A,mealId,id(),id(),externalMealComposition(e),at);return {...A,id:mealId,...externalMealMetadata(e),items:payload.items,nutrition_f2:payload.nutrition_f2,revision:1,created_at:at,updated_at:at,deleted_at:null,synced:true};};
  const m={...A,id:id(),day,time:'12:30',kind:'lunch',custom_label:null,plan_version_id:null,notes:null,items:[{id:id(),food_id:null,name:'Arroz',quantity:100,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'}],nutrition_f2:null,revision:1,created_at:day+'T17:00:00.000Z',updated_at:day+'T17:00:00.000Z',deleted_at:null,synced:true};
  const e=external(false),pre=structuredClone([m,e]),result=nutritionDayF2(A,day,[m,e],[]);assert.equal(result.coverage.protein_g.amount,null);assert.equal(result.recordedItems,2);assert.equal(result.coverage.protein_g.complete,false);assert.deepEqual(result.overlapReviewIds,[e.id,m.id].sort());assert.deepEqual([m,e],pre);
  assert.deepEqual(nutritionDayF2(A,day,[e,m],[]).coverage,result.coverage);
  assert.equal(nutritionDayF2(A,day,[m,{...e,...A2}],[]).coverage.protein_g.amount,10);
  assert.equal(nutritionDayF2(A,day,[m,{...e,deleted_at:at}],[]).coverage.protein_g.amount,10);
  const reviewed=external(true);const prior={...m,updated_at:day+'T14:00:00.000Z',created_at:day+'T14:00:00.000Z'};
- assert.equal(nutritionDayF2(A,day,[prior,reviewed],[]).coverage.protein_g.amount,30);
+ assert.equal(nutritionDayF2(A,day,[prior,reviewed],[]).coverage.protein_g.amount,null); // old clock is not pair evidence
+ const exact=external(true,[mealFactRef(A,m)]);assert.equal(nutritionDayF2(A,day,[m,exact],[]).coverage.protein_g.amount,30);
+ assert.equal(nutritionDayF2(A,day,[{...m,updated_at:day+'T12:00:00Z'},exact],[]).coverage.protein_g.amount,30);
+ assert.equal(nutritionDayF2(A,day,[{...m,items:[{...m.items[0],nutrients:{protein_g:11}}]},exact],[]).coverage.protein_g.amount,null);
+ assert.equal(nutritionDayF2(A,day,[{...m,revision:2},exact],[]).coverage.protein_g.amount,null);
+ assert.equal(nutritionDayF2(A,day,[m,{...m,id:crypto.randomUUID()},exact],[]).coverage.protein_g.amount,null);
  assert.equal(nutritionDayF2(A,day,[m,reviewed],[]).coverage.protein_g.amount,null);
 });
 test('reverse manual overlap recognizes bounded, daily and unknown walk cases without merging identities',()=>{

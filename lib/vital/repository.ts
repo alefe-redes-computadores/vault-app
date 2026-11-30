@@ -290,11 +290,22 @@ export class VitalRepository {
         const rows=await tx.list('vital_meals');const candidates=rows.filter(x=>own(x,s)&&mealsMayOverlap(old,x));
         for(const ref of refs){const matches=candidates.filter(x=>x.id===ref.id);if(matches.length!==1||mealFactRef(s,matches[0]).digest!==ref.digest)fail('O registro relacionado mudou. Refaça a revisão.');const other=externalEvidenceOf(matches[0]);if(other&&externalIdentity(other)===externalIdentity(e))fail('A mesma identidade externa não pode ser marcada como distinta.');}
         const operation=requireId(sealed.operationId);if(rows.some(x=>x.nutrition_f2?.operation_id===operation)||(await tx.list('vital_audit')).some(a=>a.target_table==='vital_meals'&&(a.previous as {nutrition_f2?:F2Envelope}).nutrition_f2?.operation_id===operation))fail('Operação já utilizada.');
-        const next:ExternalMealEvidence={...e,schema:2,overlapConfirmed:true,overlapPairs:refs};
+        const validOld=(e.overlapPairs??[]).filter(ref=>candidates.some(x=>x.id===ref.id&&mealFactRef(s,x).digest===ref.digest));const all=validateMealPairRefs([...new Map([...validOld,...refs].map(x=>[x.id,x])).values()]);
+        const next:ExternalMealEvidence={...e,schema:2,overlapConfirmed:true,overlapPairs:all};
         const prepared=prepareExternalMealEnvelope(s,old.id,operation,old.items[0].id,externalMealComposition(next),e.reviewedAt);
         verifyExternalRow(s,{...externalMealMetadata(next),...prepared});
         if(!same(old.items,prepared.items))fail('Revisão não pode alterar composição.');
         return this.save(tx,s,'vital_meals',{id:old.id,expected_revision:old.revision},{...externalMealMetadata(next),...prepared},need(sealed.reason,500));
+      });
+    }
+    /** Explicit pair archive, same tombstone/audit/outbox authority as the ordinary archive. */
+    async archiveNutritionPair(scope:M.Scope,input:{keep:MealPairRef;archive:MealPairRef;reason:string}){
+      const sealed=structuredClone(input);return this.write(scope,async(tx,s)=>{
+        const refs=validateMealPairRefs([sealed.keep,sealed.archive]);if(refs.length!==2)fail('Selecione dois registros.');
+        const kept=await this.get(tx,s,'vital_meals',sealed.keep.id),old=await this.get(tx,s,'vital_meals',sealed.archive.id);
+        if(!mealsMayOverlap(kept,old)||mealFactRef(s,kept).digest!==sealed.keep.digest||mealFactRef(s,old).digest!==sealed.archive.digest)fail('O par mudou. Refaça a revisão.');
+        const reason=need(sealed.reason,220)+' | Revisão de par v2: manter '+sealed.keep.id+' '+sealed.keep.digest+'; arquivar '+sealed.archive.id+' '+sealed.archive.digest;
+        return this.inArchive(tx,s,'vital_meals',old.id,old.revision,reason);
       });
     }
     private async inSaveMeal(scope: M.Scope, req: M.Save<M.MealData>, correctionReason?: string, envelope?: F2Envelope, externalImport?:ExternalMealEvidence) {
@@ -416,12 +427,13 @@ export class VitalRepository {
     async saveNutritionCheckin(scope: M.Scope, req: M.Save<Omit<M.NutritionCheckin, keyof M.Row | 'daily_totals' | 'daily_source'> & Partial<Pick<M.NutritionCheckin,'daily_totals'|'daily_source'>>>) { return this.write(scope, async (tx, s) => { const day = civil(req.data.day); if (day > localDay(this.now()))
         fail('Autoavaliação futura inválida.'); uniqueDay(await tx.list('vital_nutrition_checkins'), s, day, req.id); const prior = await tx.get('vital_nutrition_checkins', req.id); if (prior && prior.day !== day)
         fail('Dia do check-in não pode ser transferido.'); const daily=nutrients(req.data.daily_totals??prior?.daily_totals??{}); const source=Object.keys(daily).length?oneOf(req.data.daily_source===undefined?prior?.daily_source:req.data.daily_source,['declared','label'] as const):null; const status=req.data.status===null?null:oneOf(req.data.status,['followed','partial','outside'] as const); const energy=text(req.data.energy,120),satiety=text(req.data.satiety,120),adaptation=text(req.data.adaptation); if(!status&&!source&&!energy&&!satiety&&!adaptation)fail('Informe ao menos um dado ou uma autoavaliação.'); return this.save(tx,s,'vital_nutrition_checkins',req,{day,status,daily_totals:daily,daily_source:source,energy,satiety,adaptation}); }); }
-    async archive<K extends Exclude<M.TableName, 'vital_audit' | 'vital_training_plan_versions' | 'vital_nutrition_plan_versions' | 'vital_recipe_versions'>>(scope: M.Scope, table: K, id: string, expectedRevision: number, reason: string) { return this.write(scope, async (tx, s) => { if (!['vital_exercises', 'vital_foods', 'vital_workout_sessions', 'vital_training_checkins', 'vital_meals', 'vital_nutrition_checkins', 'vital_exercise_favorites','vital_nutrition_modalities','vital_recipes'].includes(table))
+    async archive<K extends Exclude<M.TableName, 'vital_audit' | 'vital_training_plan_versions' | 'vital_nutrition_plan_versions' | 'vital_recipe_versions'>>(scope: M.Scope, table: K, id: string, expectedRevision: number, reason: string) { return this.write(scope,(tx,s)=>this.inArchive(tx,s,table,id,expectedRevision,reason)); }
+    private async inArchive<K extends Exclude<M.TableName,'vital_audit'|'vital_training_plan_versions'|'vital_nutrition_plan_versions'|'vital_recipe_versions'>>(tx:M.VitalTransaction,s:M.Scope,table:K,id:string,expectedRevision:number,reason:string){ if (!['vital_exercises', 'vital_foods', 'vital_workout_sessions', 'vital_training_checkins', 'vital_meals', 'vital_nutrition_checkins', 'vital_exercise_favorites','vital_nutrition_modalities','vital_recipes'].includes(table))
         fail('Tabela não permite exclusão por esta operação.'); const old = await tx.get(table, requireId(id)); if (!old || !own(old, s))
         fail('Registro indisponível.'); if (old.deleted_at)
         return old; if (old.revision !== expectedRevision)
         fail('Registro alterado em outra sessão.'); if (table === 'vital_training_plans' || table === 'vital_nutrition_plans')
-        fail('Encerre ou pause o plano, preservando as versões.'); const stamp = new Date(Math.max(this.now().getTime(), Date.parse(old.updated_at) + 1,table==='vital_recipes'?await this.recipeNextStamp(tx,old as M.VitalRecipeRow):0)).toISOString(); const audit: M.VitalAudit = { id: requireId(this.newId()), ...s, created_at: stamp, updated_at: stamp, deleted_at: null, revision: 1, synced: false, target_table: table, target_id: id, previous_revision: old.revision, reason: need(reason, 500), previous: rowData(old) }; const next = { ...old, deleted_at: stamp, updated_at: stamp, revision: old.revision + 1, synced: false }; await tx.put('vital_audit', audit); await tx.enqueue('vital_audit', 'add', audit); await tx.put(table, next); await tx.enqueue(table, 'update', next); return next; }); }
+        fail('Encerre ou pause o plano, preservando as versões.'); const stamp = new Date(Math.max(this.now().getTime(), Date.parse(old.updated_at) + 1,table==='vital_recipes'?await this.recipeNextStamp(tx,old as M.VitalRecipeRow):0)).toISOString(); const audit: M.VitalAudit = { id: requireId(this.newId()), ...s, created_at: stamp, updated_at: stamp, deleted_at: null, revision: 1, synced: false, target_table: table, target_id: id, previous_revision: old.revision, reason: need(reason, 500), previous: rowData(old) }; const next = { ...old, deleted_at: stamp, updated_at: stamp, revision: old.revision + 1, synced: false }; await tx.put('vital_audit', audit); await tx.enqueue('vital_audit', 'add', audit); await tx.put(table, next); await tx.enqueue(table, 'update', next); return next; }
 
     /** Initial root and immutable first version commit together, or neither commits. */
     async createTrainingPlan(scope:M.Scope,root:Parameters<VitalRepository['saveTrainingPlan']>[1],version:Parameters<VitalRepository['addTrainingVersion']>[1]) {

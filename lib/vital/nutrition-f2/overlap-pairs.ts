@@ -5,13 +5,26 @@ import {own,requireScope,requireId} from '../validation';
 import {externalEvidenceOf,externalIdentity,type ExternalMealEvidence} from './external-meal';
 export type MealPairRef={id:string;digest:string};
 export const MAX_OVERLAP_PAIRS=40;
-const stable=(v:unknown):string=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+function decimal(n:number):string{
+ if(!Number.isFinite(n))throw Error('Valor não serializável.');
+ const s=String(n),m=s.match(/^(-?)(\d+)(?:\.(\d+))?e([+-]?\d+)$/i);if(!m)return s;
+ const digits=m[2]+(m[3]??''),point=m[2].length+Number(m[4]);
+ return m[1]+(point<=0?'0.'+'0'.repeat(-point)+digits:point>=digits.length?digits+'0'.repeat(point-digits.length):digits.slice(0,point)+'.'+digits.slice(point));
+}
+export function canonicalPairJson(v:unknown):string{
+ if(v===null||typeof v==='string'||typeof v==='boolean')return JSON.stringify(v);
+ if(typeof v==='number')return decimal(v);
+ if(Array.isArray(v))return '['+v.map(canonicalPairJson).join(',')+']';
+ if(v&&typeof v==='object')return '{'+Object.keys(v).sort().filter(k=>Reflect.get(v,k)!==undefined).map(k=>JSON.stringify(k)+':'+canonicalPairJson(Reflect.get(v,k))).join(',')+'}';
+ throw Error('Pré-imagem não serializável.');
+}
+const stable=canonicalPairJson;
 export function validateMealPairRefs(value:unknown):MealPairRef[]{
  if(!Array.isArray(value)||value.length>MAX_OVERLAP_PAIRS)throw Error('Pares de revisão inválidos.');
  const ids=new Set<string>();return value.map(x=>{
   if(!x||typeof x!=='object'||Object.keys(x).length!==2||typeof x.id!=='string'||requireId(x.id)!==x.id||typeof x.digest!=='string'||!/^[a-f0-9]{64}$/.test(x.digest)||ids.has(x.id))throw Error('Identidade de par inválida.');
   ids.add(x.id);return {id:x.id,digest:x.digest};
- }).sort((a,b)=>a.id.localeCompare(b.id));
+ }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
 }
 /** External review-only revisions do not change the fact being compared. Manual corrections are new facts.
  * IDs, scope, source record/version and actual composition bind the proof, not updated_at or sync state. */
@@ -35,6 +48,6 @@ export function samePairRefs(a:readonly MealPairRef[],b:readonly MealPairRef[]){
 export function pairReviewed(scope:Scope,a:MealRow,b:MealRow):boolean{
  const ea=externalEvidenceOf(a),eb=externalEvidenceOf(b);
  if(ea&&eb&&externalIdentity(ea)===externalIdentity(eb))return false;
- const has=(e:ExternalMealEvidence|null,other:MealRow)=>e?.schema===2&&e.overlapPairs?.some(x=>{const ref=mealFactRef(scope,other);return x.id===ref.id&&x.digest===ref.digest;})===true;
+ const has=(e:ExternalMealEvidence|null,other:MealRow)=>{if(e?.schema!==2||!e.overlapPairs)return false;const ref=mealFactRef(scope,other);return e.overlapPairs.some(x=>x.id===ref.id&&x.digest===ref.digest);};
  return has(ea,b)||has(eb,a);
 }

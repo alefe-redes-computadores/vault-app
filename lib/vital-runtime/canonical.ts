@@ -13,6 +13,7 @@ import { pushVital,pullVitalRows,vitalPayload,vitalWireRow,vitalTable } from '@/
 import { VitalRepository } from '@/lib/vital/repository';
 import { type Scope,type TableName } from '@/lib/vital/model';
 import {certifiedVitalF2Release} from '@/lib/vital/nutrition-f2/release-capability';
+import {EXACT_PAIR_REVIEW} from '@/lib/vital/nutrition-f2/remote-meal';
 import {processQueuedMealF2,alreadyFinalizedVitalEntry} from '@/lib/vital/nutrition-f2/queue-meal-batch';
 import {processQueuedRecipeF2,recipeQueueRoot} from '@/lib/vital/nutrition-f2/queue-recipe-batch';
 import {createNutritionConnectRuntime} from './health-connect-nutrition';
@@ -25,6 +26,8 @@ const localUser=async()=>{const {data,error}=await getLocalFirstAuthUser();retur
 // Scope check uses local session to avoid two auth network roundtrips per page.
 // Each real remote request still requires a valid token and server RLS; queue invokes after server auth.
 const release=certifiedVitalF2Release();
+const exactPairReviewEnabled=release?.exactPairReview===EXACT_PAIR_REVIEW?true as const:undefined;
+if(release?.nutritionImport&&!exactPairReviewEnabled)throw Error('Importação nutricional exige protocolo de revisão de pares certificado.');
 if(release?.catalogAuthority&&release.catalogAuthority.mode!=='approved')throw Error('Catálogo de laboratório não pode integrar runtime produtivo.');
 const transport=createSupabaseVitalTransport(supabase as unknown as SupabaseVitalClient,localUser,release?{mode:'f2',...release,approvedBaseline:release.baseline}:{mode:'f1'});
 const acks=createVitalAckPort(canonicalDb,localUser);
@@ -41,7 +44,7 @@ export function createCanonicalVitalRuntime(activeScope:()=>Scope|null){
   if(canonicalJson(vitalPayload(table,vitalWireRow(table,entry.payload,scope),scope))!==canonicalJson(vitalPayload(table,vitalWireRow(table,row,scope),scope)))throw Error('Fila não preservou a revisão salva.');
  },dispatch:solicitarProcessamentoSync});
  const repo=new VitalRepository(storage,undefined,undefined,release?.catalogAuthority);
- return {repo,nutritionF2Enabled:release?.enabled,recipesEnabled:release?.recipes,nutritionImportEnabled:release?.nutritionImport,createNutritionConnect:(scope:Scope)=>createNutritionConnectRuntime(scope,repo,activeScope),restoreBackup:(scope:Scope,raw:unknown)=>repo.restoreBackup(scope,raw,transport),drafts:createVitalDraftStorage({db:canonicalDb,authenticatedUser:localUser,activeScope})};
+ return {repo,exactPairReviewEnabled,nutritionF2Enabled:release?.enabled,recipesEnabled:release?.recipes,nutritionImportEnabled:release?.nutritionImport,createNutritionConnect:(scope:Scope)=>createNutritionConnectRuntime(scope,repo,activeScope),restoreBackup:(scope:Scope,raw:unknown)=>repo.restoreBackup(scope,raw,transport),drafts:createVitalDraftStorage({db:canonicalDb,authenticatedUser:localUser,activeScope})};
 }
 const allVitalSyncPriority:readonly TableName[]=['vital_exercises','vital_foods','vital_nutrition_modalities','vital_training_plans','vital_nutrition_plans','vital_training_plan_versions','vital_nutrition_plan_versions','vital_workout_sessions',...(release?.recipes?['vital_recipes','vital_recipe_versions'] as const:[]),'vital_meals','vital_training_checkins','vital_nutrition_checkins','vital_exercise_favorites','vital_audit'];
 // Host queue type remains F1 until the cumulative schema handoff; only certified stores participate.
