@@ -79,7 +79,7 @@ test('operational import and foreground keep use durable receipt; loss of ACK, i
 });
 
 test('canonical import stages existing queue and preserves immutable intent across lost ACK, reload, stale ACK, tombstone and restore',async()=>{
- const db=new Dexie('guardian-hc-canonical-'+crypto.randomUUID());db.version(1).stores({persons:'id,user_id',health_devices:'id,user_id,registros_saude:'id,user_id,person_id',health_connect_connections:'id,user_id,person_id',health_connect_imports:'id,user_id,person_id,record_id',syncQueue:'id,chave'});
+ const db=new Dexie('guardian-hc-canonical-'+crypto.randomUUID());db.version(1).stores({persons:'id,user_id',health_devices:'id,user_id',registros_saude:'id,user_id,person_id',health_connect_connections:'id,user_id,person_id',health_connect_imports:'id,user_id,person_id,record_id',syncQueue:'id,chave'});
  let uid=A.user_id,pin=null,dispatch=0,granted=['peso'];
  const bridge={bindDeviceScope:async({scopeToken})=>{pin=scopeToken;return {bound:true}},verifyDeviceScope:async({scopeToken})=>{if(pin!==scopeToken)throw Error('outro titular');return {bound:true}},status:async()=>({availability:'available',granted,scopeBindingVersion:1})};
  const load=loadWith({'@/lib/db':{db},'@/lib/supabase/local-auth':{getLocalFirstAuthUser:async()=>({data:{user:{id:uid}},error:null})},'@/lib/health-connect/bridge':{healthConnectBridge:bridge},'@/lib/sync/enfileirarOperacao':{enfileirarOperacao:async()=>{throw Error('legacy upsert reached');},solicitarProcessamentoSync:()=>{dispatch++}}});
@@ -117,5 +117,27 @@ test('canonical import stages existing queue and preserves immutable intent acro
   await assert.rejects(stage(null,{...row,valor_numerico:99},'restore',head),/original/);
   await stage(null,row,'restore',head);item=(await db.syncQueue.toArray())[0];await port.processCanonicalHealthQueue(db,item,A.user_id,writer);assert.equal(head.revision,4);assert.equal(head.live,true);assert.equal(await db.syncQueue.count(),0);
   assert.equal(canonical.certifiedCanonicalHealthWriteRelease(),null);
+ }finally{db.close();await db.delete();}
+});
+
+test('manual operational repositories honor CAS preimage and never fall back for tracked facts',async()=>{
+ const db=new Dexie('guardian-hc-manual-'+crypto.randomUUID());db.version(1).stores({persons:'id,user_id',health_devices:'id,user_id',registros_saude:'id,user_id,person_id',health_connect_connections:'id,user_id,person_id',health_connect_imports:'id,user_id,person_id,record_id',syncQueue:'id,chave',medicamentos:'id',tratamentos:'id',cids:'id'});
+ let dispatch=0;
+ const load=loadWith({'@/lib/db':{db},'@/lib/supabase/local-auth':{getLocalFirstAuthUser:async()=>({data:{user:{id:A.user_id}},error:null})},'@/lib/supabase/client':{supabase:{}},'@/lib/sync/enfileirarOperacao':{enfileirarOperacao:async()=>{throw Error('legacy upsert reached');},solicitarProcessamentoSync:()=>{dispatch++}}});
+ const repo=load('lib/repositories/registrosSaude.ts').registrosSaudeRepository,measure=load('lib/repositories/healthMeasurements.ts').saveHealthMeasurement,auth=load('lib/health-connect/review-authority.ts'),canonical=load('lib/health-connect/canonical-write.ts'),port=load('lib/repositories/healthCanonicalWrite.ts');
+ const cap={protocol:canonical.HC_CANONICAL_PROTOCOL,baseline:'a'.repeat(40),enabled:true},heads=new Map();
+ const rpc={rpc:async(name,args)=>{assert.equal(name,'vault_hc_canonical_write');const q=args.p_request,old=heads.get(q.id)??null;assert.deepEqual(q.expected,old);const head={id:q.id,revision:(old?.revision??0)+1,digest:q.row?auth.healthFactDigest(q.scope,q.row):q.expected.digest,live:q.kind!=='delete'};heads.set(q.id,head);return {data:{status:'applied',operation:q.operation,requestDigest:canonical.canonicalWriteDigest(q),active:true,head},error:null}}};
+ const lab={rpc,cap,active:async s=>s};
+ const process=async()=>{const items=await db.syncQueue.toArray();assert.equal(items.length,1);return port.processCanonicalHealthQueue(db,items[0],A.user_id,lab)};
+ try{
+  await db.open();await db.persons.put({id:A.person_id,user_id:A.user_id});
+  const date='2026-01-01',id=await repo.create({person_id:A.person_id,categoria:'medida',tipo:'peso',nome:'Peso',data:date,horario:'10:00',valor_medicao:'70 kg',valor_numerico:70,unidade_medida:'kg',source:'manual'},cap);
+  await process();const h=heads.get(id);
+  await assert.rejects(repo.update(id,A.person_id,{observacoes:'not authorized'}),/exige CAS/);
+  await repo.update(id,A.person_id,{observacoes:'reviewed'},{cap,expected:h});await process();assert.equal(heads.get(id).revision,2);
+  await assert.rejects(repo.delete(id,A.person_id,{cap,expected:h}),/Revisão clínica/);
+  await repo.delete(id,A.person_id,{cap,expected:heads.get(id)});await process();assert.equal(heads.get(id).live,false);
+  const m=crypto.randomUUID();
+  await measure(A.person_id,{id:m,type:'peso',value:75,date,time:'09:00',deviceId:null,source:'manual',notes:''},cap);await process();assert.equal(heads.get(m).revision,1);assert.equal(dispatch,4);
  }finally{db.close();await db.delete();}
 });
