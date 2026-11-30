@@ -1,0 +1,37 @@
+name: Macro03 Guardian9 corrected addendum only (HOLD)
+on:
+  push:
+    branches: ["vault/lab/evolution03-recovery-20261129"]
+    paths: [".github/workflows/vault-macro03-guardian9-harness-repair.yml"]
+permissions:
+  contents: read
+jobs:
+  corrected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a1705eeba56debfdc01be76dc21cd4264743848b
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Exact omitted invocation; no product changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = bb8426630212c8bc0461311e389642f59e84c41b
+          mkdir -p /tmp/guardian9-repair
+          node scripts/test-vault-macro03-guardian-addendum.cjs 2>&1 | tee /tmp/guardian9-repair/addendum.log
+          grep -F '# pass 6' /tmp/guardian9-repair/addendum.log
+          grep -F '# fail 0' /tmp/guardian9-repair/addendum.log
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian9-corrected-addendum
+          path: /tmp/guardian9-repair
