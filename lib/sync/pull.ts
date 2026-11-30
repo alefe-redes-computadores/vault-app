@@ -8,6 +8,7 @@ import {
 
 import { supabase } from "@/lib/supabase/client";
 import { db } from "@/lib/db";
+import {canonicalHealthPullDecision} from '@/lib/repositories/healthCanonicalWrite';
 import {metadataPendingProtection} from "@/lib/dose-premium/cutover-metadata-pending";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import type {MetadataTable} from "@/lib/dose-premium/cutover-metadata-intent";
@@ -379,6 +380,16 @@ async function performPullAllData(userId: string): Promise<void> {
               continue;
             }
 
+            if(remoteTable==='registros_saude'){
+              const decision=await canonicalHealthPullDecision(db,userId,remoteItem);
+              if(decision==='pending'){ignoredPending++;continue;}
+              if(decision==='review'){
+                tableOk=false;
+                const message='Fato clínico HC exige reconciliação canônica; intenção preservada.';
+                if(!criticalPullErrors.includes(message))criticalPullErrors.push(message);
+                continue;
+              }
+            }
             const localItem = localItems[index];
             if (remoteTable === "dose_logs" && checkDoseIngress(userId, localItem as Record<string,unknown> | undefined, remoteItem) === "review" && !verifyRemoteDoseReceipt(userId,localItem as Record<string,unknown>|undefined,remoteItem,proofs.get(remoteId))) {
               tableOk = false;
@@ -452,6 +463,7 @@ async function performPullAllData(userId: string): Promise<void> {
           );
           };
           if (remoteTable === "dose_logs") await db.transaction("rw", [db.doseLogs, db.syncQueue], mergeRows);
+          else if(remoteTable==='registros_saude')await db.transaction('rw',[db.registros_saude,db.syncQueue,db.health_connect_imports],mergeRows);
           else if(remoteTable==='medicamentos')await db.transaction("rw",[db.medicamentos,db.syncQueue],mergeRows);
           else if(remoteTable==='retiradas')await db.transaction('rw',[db.retiradas,db.syncQueue],mergeRows);
           else if(remoteTable==='renovacoes')await db.transaction('rw',[db.renovacoes,db.syncQueue],mergeRows);
@@ -469,7 +481,7 @@ async function performPullAllData(userId: string): Promise<void> {
                 );
 
           tableOk = false;
-          if (remoteTable === "dose_logs") criticalPullErrors.push(message);
+          if (remoteTable === "dose_logs" || remoteTable === 'registros_saude') criticalPullErrors.push(message);
           if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: revisão ou persistência requer conferência");
           if (isClinicalExamTableM1(remoteTable)) clinicalM1PullErrors.push(`${remoteTable}: ${message}`);
           console.error(

@@ -24,6 +24,22 @@ BEGIN
  BEGIN PERFORM public.vault_hc_canonical_distinct(q,public.lab_distinct_review(22,'distinct-1',h));RAISE EXCEPTION 'changed review accepted';EXCEPTION WHEN check_violation THEN NULL;END;
  IF public.vault_hc_canonical_snapshot('00000000-0000-0000-0000-000000000002',target)#>>'{head,revision}'<>'1' THEN RAISE EXCEPTION 'fact duplicated';END IF;
 END $$;
+DO $$
+DECLARE p uuid:='00000000-0000-0000-0000-000000000002'; manual_id uuid:='00000000-0000-0000-0000-000000000005'; external_id uuid:='00000000-0000-0000-0000-000000000006'; other uuid:='00000000-0000-0000-0000-000000000007'; h jsonb; old_external jsonb; q jsonb; safe jsonb; after_note jsonb;
+BEGIN
+ h:=public.vault_hc_canonical_snapshot(p,manual_id)->'head';
+ old_external:=public.vault_hc_canonical_snapshot(p,external_id)->'head';
+ q:=jsonb_set(public.lab_q(31,'create','null',public.lab_row(73)||jsonb_build_object('id',other,'data','2026-01-01','horario','10:00')), '{id}',to_jsonb(other));
+ BEGIN PERFORM public.vault_hc_canonical_write(q);RAISE EXCEPTION 'reverse create bypass';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ IF public.vault_hc_canonical_snapshot(p,other)->'head' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'rejected fact persisted';END IF;
+ safe:=public.vault_hc_canonical_write(jsonb_set(q,'{row,horario}','"09:00"'))->'head';
+ BEGIN PERFORM public.vault_hc_canonical_write(jsonb_set(jsonb_set(jsonb_set(q,'{kind}','"update"'),'{expected}',safe),'{operation}','"00000000-0000-0000-0001-000000000032"'));RAISE EXCEPTION 'reverse update bypass';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ IF public.vault_hc_canonical_snapshot(p,other)->'head' IS DISTINCT FROM safe THEN RAISE EXCEPTION 'rejected update changed head';END IF;
+ after_note:=public.vault_hc_canonical_write(public.lab_q(33,'update',h,public.lab_row(74)||jsonb_build_object('data','2026-01-01','horario','10:00','observacoes','reviewed note')))->'head';
+ IF after_note->>'revision' IS NOT DISTINCT FROM h->>'revision' THEN RAISE EXCEPTION 'metadata edit did not advance revision';END IF;
+ BEGIN PERFORM public.vault_hc_canonical_write(public.lab_q(34,'delete',h,'null'));RAISE EXCEPTION 'stale related delete accepted';EXCEPTION WHEN serialization_failure THEN NULL;END;
+ IF public.vault_hc_canonical_snapshot(p,external_id)->'head' IS DISTINCT FROM old_external THEN RAISE EXCEPTION 'related imported fact changed';END IF;
+END $$;
 RESET ROLE;
 DO $$ BEGIN IF (SELECT count(*) FROM hc_review_lab.write_receipts WHERE review_digest IS NOT NULL)<>1 THEN RAISE EXCEPTION 'coupled receipt count';END IF;END $$;
 SELECT 'CAS distinct review atomic PASS' AS evidence;

@@ -89,6 +89,17 @@ BEGIN
     OR (x.data=newrow.data AND (newrow.tipo='passos' OR (newrow.tipo='frequencia_cardiaca' AND (coalesce(newrow.nome,'') LIKE '%média diária%' OR coalesce(newrow.source_record_id,'') LIKE '%:daily-%')) OR (newrow.tipo IN ('sono','caminhada') AND (newrow.inicio_em IS NULL OR newrow.fim_em IS NULL OR x.inicio_em IS NULL OR x.fim_em IS NULL))))
    ) AND (p_review IS NULL OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p_review#>'{case,facts}') f WHERE f->>'id'=x.id::text))) THEN RAISE EXCEPTION 'HC overlap needs exact review' USING ERRCODE='40001';END IF;
   END IF;
+  -- Same reverse-overlap contract as both existing manual repositories. A second device
+  -- with a stale cache cannot create or retify a manual fact over an imported one.
+  IF coalesce(newrow.source,'')<>'health_connect' AND (k IN ('create','restore') OR (k='update' AND
+   (newrow.tipo,newrow.data,newrow.horario,newrow.inicio_em,newrow.fim_em,newrow.valor_medicao,newrow.valor_numerico,newrow.duracao_minutos)
+   IS DISTINCT FROM (oldrow.tipo,oldrow.data,oldrow.horario,oldrow.inicio_em,oldrow.fim_em,oldrow.valor_medicao,oldrow.valor_numerico,oldrow.duracao_minutos))) THEN
+   IF EXISTS(SELECT 1 FROM public.registros_saude x WHERE x.user_id=u AND x.person_id=p AND x.id<>i AND x.source='health_connect' AND x.tipo=newrow.tipo AND (
+    (x.data=newrow.data AND left(x.horario,5)=left(newrow.horario,5))
+    OR (newrow.inicio_em IS NOT NULL AND newrow.fim_em IS NOT NULL AND x.inicio_em IS NOT NULL AND x.fim_em IS NOT NULL AND newrow.inicio_em<newrow.fim_em AND x.inicio_em<newrow.fim_em)
+    OR (x.data=newrow.data AND (x.tipo='passos' OR (x.tipo='frequencia_cardiaca' AND (x.nome='Batimentos · média diária' OR coalesce(x.source_record_id,'') LIKE '%:daily-%')) OR (x.tipo IN ('sono','caminhada') AND (newrow.inicio_em IS NULL OR newrow.fim_em IS NULL OR x.inicio_em IS NULL OR x.fim_em IS NULL))))
+   )) THEN RAISE EXCEPTION 'HC reverse overlap needs review' USING ERRCODE='40001';END IF;
+  END IF;
   IF p_review IS NOT NULL THEN rr:=hc_review_lab.apply(p_review);IF rr->>'active' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'HC review no longer active' USING ERRCODE='40001';END IF;END IF;
   newrow.created_at:=CASE WHEN k='update' THEN oldrow.created_at ELSE clock_timestamp() END;newrow.updated_at:=clock_timestamp();
   IF k='update' THEN

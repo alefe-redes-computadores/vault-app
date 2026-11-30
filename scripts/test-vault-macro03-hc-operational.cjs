@@ -183,3 +183,45 @@ test('distinct HC resolution stages one immutable coupled intent and exposes no 
   assert.deepEqual(attempts[0],attempts[1]);assert.deepEqual(attempts[1],attempts[2]);assert.deepEqual(await db.registros_saude.get(manual.id),manual);
  }finally{db.close();await db.delete();}
 });
+
+
+test('reverse consumers preserve imported facts, exact preimages, queue and pull authority',async()=>{
+ const db=new Dexie('guardian-hc-reverse-'+crypto.randomUUID());db.version(1).stores({persons:'id,user_id',health_devices:'id,user_id',registros_saude:'id,user_id,person_id',health_connect_connections:'id,user_id,person_id',health_connect_imports:'id,user_id,person_id,record_id',syncQueue:'id,chave',medicamentos:'id',tratamentos:'id',cids:'id'});
+ const load=loadWith({'@/lib/db':{db},'@/lib/supabase/local-auth':{getLocalFirstAuthUser:async()=>({data:{user:{id:A.user_id}},error:null})},'@/lib/supabase/client':{supabase:{}},'@/lib/sync/enfileirarOperacao':{enfileirarOperacao:async()=>{throw Error('legacy writer reached');},solicitarProcessamentoSync:()=>{}}});
+ const repo=load('lib/repositories/registrosSaude.ts').registrosSaudeRepository,measure=load('lib/repositories/healthMeasurements.ts').saveHealthMeasurement,auth=load('lib/health-connect/review-authority.ts'),canonical=load('lib/health-connect/canonical-write.ts'),port=load('lib/repositories/healthCanonicalWrite.ts');
+ const cap={protocol:canonical.HC_CANONICAL_PROTOCOL,baseline:'a'.repeat(40),enabled:true};
+ const date='2026-01-01',id=crypto.randomUUID(),imported={...A,id,categoria:'medida',tipo:'peso',nome:'Peso',data:date,horario:'10:00',valor_medicao:'71 kg',valor_numerico:71,unidade_medida:'kg',source:'health_connect',source_record_id:'com.sec.android.app.shealth:peso:reverse',created_at:'2026-01-01T10:00:00Z',updated_at:'2026-01-01T10:00:00Z',synced:true};
+ let remote=imported,head={...auth.healthFactRef(A,imported,1),live:true};
+ const lab={cap,active:async s=>s,rpc:{rpc:async(name,args)=>{assert.equal(name,'vault_hc_canonical_snapshot');assert.equal(args.p_id,id);return {data:{head,row:remote},error:null}}}};
+ const guard=row=>db.transaction('rw',[db.registros_saude,db.syncQueue,db.health_connect_imports],()=>port.canonicalHealthPullDecision(db,A.user_id,row));
+ try{
+  await db.open();await db.persons.put({id:A.person_id,user_id:A.user_id});await db.registros_saude.put(imported);
+  await port.observeCanonicalHealthHead(db,lab,A,id);
+  const manual={person_id:A.person_id,categoria:'medida',tipo:'peso',nome:'Peso',data:date,horario:'10:00',valor_medicao:'70 kg',valor_numerico:70,unidade_medida:'kg',source:'manual'};
+  await assert.rejects(repo.create(manual,cap),/sobreposição/);
+  await assert.rejects(measure(A.person_id,{id:crypto.randomUUID(),type:'peso',value:70,date,time:'10:00',deviceId:null,source:'manual',notes:''},cap),/sobreposição/);
+  assert.equal(await db.registros_saude.count(),1);assert.equal(await db.syncQueue.count(),0);
+  await assert.rejects(repo.update(id,A.person_id,{valor_numerico:99},{cap,expected:head}),/Samsung Health/);
+  await assert.rejects(repo.delete(id,A.person_id),/CAS/);
+  assert.equal(await guard(imported),'accept');
+  assert.equal(await guard({...imported,valor_numerico:99}),'review');
+  assert.equal(await guard({...imported,...A2}),'review');
+  const mid=await repo.create({...manual,horario:'09:00'},cap);
+  const queued=(await db.syncQueue.toArray())[0];
+  assert.equal(await guard({...manual,...A,id:mid}),'pending');
+  await assert.rejects(repo.update(mid,A.person_id,{horario:'10:00'},{cap,expected:head}),/sobreposição/);
+  assert.deepEqual(await db.syncQueue.get(queued.id),queued);
+  await db.syncQueue.delete(queued.id);await db.registros_saude.delete(mid);
+  const originalHead=head;remote={...imported,observacoes:'remote approved edit'};head={...auth.healthFactRef(A,remote,2),live:true};
+  await assert.rejects(port.observeCanonicalHealthHead(db,lab,A,id),/Reconcilie/);
+  await port.observeCanonicalHealthHead(db,lab,A,id,true);
+  assert.equal((await db.registros_saude.get(id)).observacoes,'remote approved edit');
+  await assert.rejects(repo.delete(id,A.person_id,{cap,expected:originalHead}),/Revisão clínica/);
+  const old=remote;head={...head,revision:3,live:false};remote=null;
+  await port.observeCanonicalHealthHead(db,lab,A,id,true);
+  assert.equal(await db.registros_saude.get(id),undefined);
+  assert.equal(await guard(old),'review');
+  assert.equal(await db.syncQueue.count(),0);
+  assert.equal(canonical.certifiedCanonicalHealthWriteRelease(),null);
+ }finally{db.close();await db.delete();}
+});

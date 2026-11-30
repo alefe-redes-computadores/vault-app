@@ -22,6 +22,18 @@ async function currentHead(db:VaultDb,s:ReviewScope,id:string){
 export async function assertLegacyCanonicalWriteAllowed(db:VaultDb,s:ReviewScope,id:string){
  if(await db.health_connect_imports.get(key(s,id))||(await db.syncQueue.where('chave').equals(queueKey(id)).first())?.payload.hc_canonical!==undefined)throw Error('Fato clínico exige CAS canônico; preserve a intenção.');
 }
+/** Called in the existing pull transaction. Never adopt an unversioned remote
+ * row over a pending intention, tombstone or different observed canonical fact. */
+export async function canonicalHealthPullDecision(db:VaultDb,uid:string,row:Record<string,unknown>):Promise<'accept'|'pending'|'review'>{
+ const id=row.id,pid=row.person_id;
+ if(typeof id!=='string'||typeof pid!=='string'||row.user_id!==uid)return 'review';
+ if(await db.syncQueue.filter(x=>x.table==='registros_saude'&&(x.payload.id===id||x.chave===queueKey(id))).first())return 'pending';
+ const local=await db.registros_saude.get(id);
+ if(local&&(local.user_id!==uid||local.person_id!==pid))return 'review';
+ const head=await currentHead(db,{user_id:uid,person_id:pid},id);
+ if(head&&(!head.live||healthFactDigest({user_id:uid,person_id:pid},row as unknown as RegistroSaude)!==head.digest))return 'review';
+ return 'accept';
+}
 /** A distinct import is not a visible fact until both authorities acknowledge one transaction. */
 async function distinctLedger(db:VaultDb,q:CanonicalWriteRequest,binding:string|null,d:CanonicalDistinctReview,staged:boolean){
  const s=q.scope,review=validateHealthReviewRequest(d.request);
@@ -65,7 +77,7 @@ export async function stageCanonicalHealthWrite(db:VaultDb,cap:CanonicalWriteCap
  return q;
 }
 /** Explicit edit-opening/snapshot adoption. Never silently rebase an outstanding intent. */
-export async function observeCanonicalHealthHead(db:VaultDb,lab:CanonicalWriteLab,scope:ReviewScope,id:string){
+export async function observeCanonicalHealthHead(db:VaultDb,lab:CanonicalWriteLab,scope:ReviewScope,id:string,reconcile=false){
  requireCanonicalCapability(lab.cap,lab.cap.baseline);
  if(!sameCanonical(await lab.active(scope,null),scope))throw Error('Escopo clínico mudou.');
  const res=await lab.rpc.rpc('vault_hc_canonical_snapshot',{p_person:scope.person_id,p_id:id});
@@ -78,7 +90,11 @@ export async function observeCanonicalHealthHead(db:VaultDb,lab:CanonicalWriteLa
   if((await db.persons.get(scope.person_id))?.user_id!==scope.user_id||await db.syncQueue.where('chave').equals(queueKey(id)).first())throw Error('Escopo ou intenção clínica mudou.');
   const old=await currentHead(db,scope,id),local=await db.registros_saude.get(id);
   if(old&&(!h||old.revision>h.revision||(old.revision===h.revision&&!sameCanonical(old,h))))throw Error('Snapshot clínico anterior ao observado.');
-  if(h?.live?(!local||healthFactDigest(scope,local)!==h.digest):!!local)throw Error('Reconcilie o fato local antes da edição.');
+  if(local&&(local.user_id!==scope.user_id||local.person_id!==scope.person_id))throw Error('Fato local fora do escopo.');
+  if(h?.live?(!local||healthFactDigest(scope,local)!==h.digest):!!local){
+   if(!reconcile||!h||local?.synced===false||(old&&(old.live?(!local||healthFactDigest(scope,local)!==old.digest):!!local)))throw Error('Reconcilie o fato local antes da edição.');
+   if(h.live)await db.registros_saude.put({...snapshot.row!,synced:true});else await db.registros_saude.delete(id);
+  }
   if(h)await db.health_connect_imports.put({id:key(scope,id),...scope,canonical_head:h,authority_required:true});
   return h;
  });
