@@ -44,6 +44,8 @@ jobs:
           mkdir -p /tmp/cas-evidence
           git rev-parse HEAD HEAD^{tree} | tee /tmp/cas-evidence/pin.txt
           psql -X -v ON_ERROR_STOP=1 -f hc-reference/docs/evolution03-recovery/lab/hc-review/prereqs.sql -f hc-reference/docs/evolution03-recovery/lab/hc-review/schema.sql -f scripts/lab/macro03-hc-canonical/schema.sql -f scripts/lab/macro03-hc-canonical/test.sql | tee /tmp/cas-evidence/pg17.txt
+      - name: Concurrent sessions with same preimage
+        run: bash scripts/lab/macro03-hc-canonical/concurrent.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
