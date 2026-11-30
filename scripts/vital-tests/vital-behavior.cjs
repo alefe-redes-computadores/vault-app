@@ -160,4 +160,15 @@ test('Guardian: exact nutrition pair review is audited, transactional and conten
  assert.equal((await f.repo.revisionHistory(A,'vital_meals',key)).length,2);
  assert.equal(nutritionDayF2(A,DAY,[changed,archived],[]).coverage.protein_g.amount,10);
 });
+test('Guardian: nutrition handoff preserves scope, exact evidence and unknown coverage',async()=>{
+ const f=fixture(),m=await f.repo.saveMeal(A,request(meal({items:[item({name:'Arroz',quantity:100,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'})]})));
+ const {proposeVitalNutritionEvidence}=require('../build/vital/nutrition-f2/intelligence-evidence'),{mealFactRef}=require('../build/vital/nutrition-f2/overlap-pairs');
+ const packet=proposeVitalNutritionEvidence(A,DAY,DAY,[m,{...m,...A2},{...m,id:id(),deleted_at:m.updated_at}]);
+ assert.equal(packet.status,'awaiting_foundation_adoption');assert.equal(packet.evidence.kind,'observacao_calculada');
+ assert.deepEqual(packet.evidence.refs,[{kind:'vital_meal',id:m.id}]);assert.deepEqual(packet.facts,[{...mealFactRef(A,m),revision:m.revision}]);
+ assert.equal(packet.summary.coverage.protein_g.amount,10);assert.equal(packet.summary.coverage.energy_kcal.amount,null);
+ const absent=proposeVitalNutritionEvidence(A2,DAY,DAY,[m]);assert.equal(absent.evidence.kind,'evidencia_insuficiente');assert.deepEqual(absent.evidence.refs,[]);assert.equal(absent.summary.coverage.protein_g.amount,null);
+ const corrected=await f.repo.saveMeal(A,request(meal({items:[{...m.items[0],quantity:110}]}),m.id,m.revision),'Correção');
+ const after=proposeVitalNutritionEvidence(A,DAY,DAY,[corrected]);assert.notEqual(after.facts[0].digest,packet.facts[0].digest);
+});
 (async()=>{let pass=0,fail=0;for(const [name,fn] of cases){try{await fn();pass++;console.log('PASS',name);}catch(e){fail++;console.error('FAIL',name,'\n',e.stack);}}console.log(`VITAL_DIRECTED_TOTAL=${cases.length} PASS=${pass} FAIL=${fail}`);process.exitCode=fail?1:0;})();
