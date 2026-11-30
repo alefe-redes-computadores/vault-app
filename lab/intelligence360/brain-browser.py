@@ -25,12 +25,10 @@ process_id=h.uid(7,901)
 cycle_id=h.uid(7,902)
 doc={**owner,"id":doc_id,"category_id":"saude","type":"receita","title":"QA RECEITA CONTEXTO DOCUMENTAL","metadata":{},"attachments":[],"is_favorite":False}
 doc_other={**doc,"id":unlinked_id}
-q.TABLES["documents"].extend([doc,doc_other])
 supply={"fornecimentos":[{**owner,"id":process_id,"titulo":"QA Fornecimento","origem":"farmacia_popular","status":"ativo","farmacia_id":None,"medico_id":None,"local_id":None,"protocolo":None,"renovacao_meses":None,"antecedencia_dias":30,"receita_cada_retirada":True,"observacoes":None}],
 "fornecimento_ciclos":[{**owner,"id":cycle_id,"processo_id":process_id,"motivo":"inicial","documentos_pessoais_conferidos":False,"status":"preparando","inicio":None,"fim":None,"protocolado_em":None,"autorizado_em":None,"observacoes":None}],
 "fornecimento_itens":[{**owner,"id":h.uid(7,903),"processo_id":process_id,"ciclo_id":cycle_id,"medicamento_id":med["id"],"dosagem":med.get("dosagem",""),"quantidade_mensal":30}],
 "fornecimento_documentos":[{**owner,"id":h.uid(7,904),"processo_id":process_id,"ciclo_id":cycle_id,"document_id":doc_id,"retirada_id":None,"tipo":"receita","estado":"preenchido","entregue_em":None}]}
-q.TABLES.update(supply)
 def seed_rows(p,rows):
     p.evaluate("""async rows=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{await new Promise((res,rej)=>{const tx=db.transaction(Object.keys(rows),'readwrite');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error);for(const [store,records] of Object.entries(rows))for(const row of records)tx.objectStore(store).put(row)})}finally{db.close()}}""",rows)
 def settings_rows(p):
@@ -58,7 +56,6 @@ def open_dossier(p):
 def run(p):
     q.login(p);g.seed_device(p);h.seed_fixture(p)
     p.evaluate("""async row=>{if(location.origin!=='http://127.0.0.1:8765')throw Error('fixture origin refused');const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{await new Promise((res,rej)=>{const tx=db.transaction('consultas','readwrite');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.objectStore('consultas').put(row)})}finally{db.close()}}""",qa_consult)
-    seed_rows(p,supply)
     sheet=open_dossier(p)
     sheet.get_by_role("button",name="Abrir contexto",exact=True).click()
     q.path_is(p,"/saude/medicamentos/detalhes")
@@ -69,7 +66,7 @@ def run(p):
     p.get_by_role("button",name="Fechar detalhe").click()
     results.append("dossier, evidence, context navigation, return")
     p.goto(q.ORIGIN+route)
-    row=p.locator("button[data-brain-central-record]").filter(has_text=med["nome"]).first
+    row=p.locator(f'button[data-brain-central-record="{insight}"]')
     expect(row).to_be_visible(timeout=45000)
     row.scroll_into_view_if_needed()
     y=p.evaluate("window.scrollY")
@@ -99,6 +96,9 @@ def run(p):
     expect(p.get_by_role("region",name="Vault Insight")).to_be_visible(timeout=30000)
     p.screenshot(path=str(out/"consultation-knowledge.png"),animations="disabled")
     results.append("consultation consumer uses same scoped documented attribute and contextual Brain")
+    # Keep the original scenario fixture stable; add documentary evidence only for its dedicated case.
+    q.TABLES["documents"].extend([doc,doc_other]);q.TABLES.update(supply)
+    seed_rows(p,{**supply,"documents":[doc,doc_other]})
     p.goto(q.ORIGIN+"/saude/documentos/detalhes?"+urlencode({"id":doc_id}))
     doc_region=p.get_by_role("region",name="Vault Insight")
     expect(doc_region).to_contain_text("Complete os documentos do processo",timeout=45000)
