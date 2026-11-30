@@ -37,7 +37,7 @@ const latest = (rows:Alert[], score:(row:Alert)=>number) => rows.reduce((best,ro
  * identities; independent signals survive. No synthetic dates or new episodes. */
 export function mergeBrainV5SettingsLedger(rows:readonly AppSettings[],userId:string):Alert[] {
   const owned=rows.filter(row=>row.user_id===userId);
-  if(owned.length<=1) return owned[0]?.brain_v5_alert_ledger || [];
+  if(owned.length<=1) return Array.isArray(owned[0]?.brain_v5_alert_ledger)?owned[0].brain_v5_alert_ledger:[];
   const ordered=[...owned].sort((a,b)=>a.id.localeCompare(b.id));
   const groups=new Map<string,Alert[]>();
   for(const row of ordered) for(const entry of Array.isArray(row.brain_v5_alert_ledger)?row.brain_v5_alert_ledger:[]) {
@@ -49,12 +49,12 @@ export function mergeBrainV5SettingsLedger(rows:readonly AppSettings[],userId:st
     if(all.length===1)return all[0];
     const episode=Math.max(...all.map(x=>x.episode||1));
     const group=all.filter(x=>(x.episode||1)===episode);
-    if(group.length===1)return group[0];
+    if(group.every(x=>JSON.stringify(x)===JSON.stringify(group[0]))&&all.length===group.length)return group[0];
     const material=latest(group,x=>stamp(x.last_detected_at));
-    const state=latest(group,x=>Math.max(stamp(x.state_updated_at),stamp(x.resolved_at),stamp(x.feedback_updated_at),stamp(x.feedback_reset_at),stamp(x.last_detected_at)));
+    const state=latest(group,x=>Number.isFinite(stamp(x.state_updated_at))?stamp(x.state_updated_at):Math.max(stamp(x.resolved_at),stamp(x.feedback_updated_at),stamp(x.feedback_reset_at),stamp(x.last_detected_at)));
     const feedback=latest(group,x=>Math.max(stamp(x.feedback_updated_at),stamp(x.feedback_reset_at)));
     const seen=latest(group,x=>stamp(x.last_seen_at));
-    const first=group.reduce((best,row)=>stamp(row.first_detected_at)<stamp(best.first_detected_at)&&Number.isFinite(stamp(row.first_detected_at))?row:best);
+    const first=all.reduce((best,row)=>Number.isFinite(stamp(row.first_detected_at))&&(!Number.isFinite(stamp(best.first_detected_at))||stamp(row.first_detected_at)<stamp(best.first_detected_at))?row:best);
     const feedbackKnown=Number.isFinite(Math.max(stamp(feedback.feedback_updated_at),stamp(feedback.feedback_reset_at)));
     return {...material,first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
       state:state.state,state_updated_at:state.state_updated_at,resolved_at:state.resolved_at,closure_reason:state.closure_reason,

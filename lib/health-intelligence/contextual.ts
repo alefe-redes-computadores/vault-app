@@ -31,7 +31,7 @@ export function selectContextualHealthInsights(
   const id = entityId?.trim();
   if (!id || (entityType === "documento" && !context)) return [];
   const owned = (row:{id?:string;user_id?:string;person_id?:string}) => row.user_id===context?.userId && row.person_id===context?.personId;
-  const sources = context ? {medicamento:context.medicamentos,tratamento:context.tratamentos,consulta:context.consultas,exame:context.exames,retirada:context.retiradas,renovacao:context.renovacoes,registro:context.registrosSaude,documento:context.documentos,fornecimento:context.fornecimento?.processos??[]} : null;
+  const sources = context ? {medicamento:context.medicamentos,tratamento:context.tratamentos,consulta:context.consultas,exame:context.exames,retirada:context.retiradas,renovacao:context.renovacoes,registro:context.registrosSaude,documento:context.documentos??[],fornecimento:context.fornecimento?.processos??[]} : null;
   if(context && (!context.userId || !context.personId || sources![entityType].filter(row=>row.id===id&&owned(row)).length!==1)) return [];
   const matches = (item:HealthInsight,type:HealthInsightEntityType,ref:string) =>
       (item.entidadeTipo === type && (item.entidadeId === ref || item.entidadeIds?.includes(ref) === true)) ||

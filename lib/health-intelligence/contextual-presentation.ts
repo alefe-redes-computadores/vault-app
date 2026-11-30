@@ -85,7 +85,7 @@ export function visibleContextualInsights(insights: readonly HealthInsight[], me
   const excluded = new Set(memory.hidden);
   return [...insights].sort(compareHealthPriority)
     .filter((insight) => isProtectedContextualInsight(insight) || !excluded.has(contextualFingerprint(insight)))
-    .slice(0, Math.max(0, Math.min(10, limit)));
+    .slice(0, Math.max(0, limit));
 }
 
 /** Rotate only equal-priority observations; never rotate a lower urgency above a critical warning. */

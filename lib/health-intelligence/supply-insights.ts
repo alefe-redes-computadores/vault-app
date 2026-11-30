@@ -103,7 +103,7 @@ export function buildSupplyInsights(
         titulo:`${med.nome}: confira a exigência de receita`,
         mensagem:"O cadastro do medicamento indica receituário controlado, mas este fornecimento está marcado sem receita a cada retirada. Essa opção não comprova dispensa de receita. Confira o documento exigido pela unidade antes de retirar.",
         urgencia:"media",confianca:"alta",amostra:1,gravidadeSeguranca:"informativa",
-        entidadeTipo:"fornecimento",entidadeId:p.id,entidadeIds:[med.id!],link:`/saude/fornecimento?id=${encodeURIComponent(p.id)}`,
+        entidadeTipo:"fornecimento",entidadeId:p.id,relacoesContextuais:[{tipo:"medicamento",id:med.id!}],link:`/saude/fornecimento?id=${encodeURIComponent(p.id)}`,
         evidencias:[`Tipo de receita cadastrado: ${med.tipo_receita}`,"Fornecimento marcado sem receita a cada retirada"],
         fontesInternas:["Cadastro do medicamento","Configuração do fornecimento"],
         proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Comparação de configuração e receita cadastradas",limitation:"Não valida documento nem autorização de dispensação.",refs:[{kind:"fornecimento",id:p.id},{kind:"medicamento",id:med.id!}]}],

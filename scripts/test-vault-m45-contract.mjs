@@ -39,7 +39,7 @@ ok('Não cria assistente, provider nem motor novo', () => {
 });
 ok('Conta e pessoa são necessárias à memória contextual', () => assert.match(contextual, /careCommand\?\.plan\.ownerKey/));
 ok('Dispensa nunca esconde alerta protegido', () => assert.match(model, /isProtectedContextualInsight/));
-ok('Mudança de evidência torna uma observação novamente visível', () => assert.match(model, /insight\.evidencias/));
+ok('Mudança de evidência torna uma observação novamente visível', () => { assert.match(model, /contextualObservationIdentity\(insight\)/); assert.match(read("lib/health-intelligence/contextual.ts"), /item\.evidencias/); });
 ok('Memória curta em sessionStorage e sem texto clínico', () => {
   assert.match(model, /window\.sessionStorage/);
   assert.doesNotMatch(model, /localStorage/);
@@ -91,7 +91,9 @@ const priority = {
   healthSeverityRank: (i) => i.gravidadeSeguranca === 'critica' ? 4 : i.gravidadeSeguranca === 'importante' ? 3 : i.urgencia === 'alta' ? 2 : 1,
 };
 priority.compareHealthPriority = (a,b) => priority.healthSeverityRank(b) - priority.healthSeverityRank(a) || a.id.localeCompare(b.id);
-const m = evaluate('lib/health-intelligence/contextual-presentation.ts', { './priority': priority });
+const provenance=evaluate('lib/health-intelligence/brain-provenance.ts', {});
+const selector=evaluate('lib/health-intelligence/contextual.ts', {'./priority':priority,'./brain-provenance':provenance});
+const m = evaluate('lib/health-intelligence/contextual-presentation.ts', { './priority': priority,'./contextual':selector });
 const at = Date.UTC(2026,10,3);
 const base = { id:'s', kind:'observation', categoria:'medicamento', urgencia:'media', confianca:'media', amostra:8, titulo:'Teste', mensagem:'Teste', evidencias:['Dado A'] };
 const high = { ...base, id:'critical', kind:'alert', urgencia:'alta', gravidadeSeguranca:'critica' };
@@ -142,4 +144,5 @@ ok('Runtime: TTL, limite de histórico e restauração', () => {
   assert.ok(next.hidden.length<=36);
   assert.equal(m.resetContextualDismissals(next).hidden.length,0);
 });
+ok('Runtime: todos os sinais elegíveis permanecem acessíveis progressivamente',()=>{const rows=Array.from({length:17},(_,i)=>({...base,id:'signal'+i}));assert.equal(m.visibleContextualInsights(rows,m.emptyContextualMemory(at)).length,5);assert.equal(m.visibleContextualInsights(rows,m.emptyContextualMemory(at),17).length,17);});
 console.log(`M45: ${checks} verificações aprovadas.`);

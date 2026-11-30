@@ -131,6 +131,10 @@ async function certifyDeliveryScope(){
  check(await repo.settingsRepository.getDefaultPersonId("u1")==="p2","reidratação real do repositório usa Beta mesmo com Alfa antes na ordem física");
  check(repo.selectDefaultPersonSettings(settingsRows,"foreign")===null,"preferência nunca cruza conta");
  check(settingsRows[1].brain_v5_alert_ledger[0].key==="preserved"&&settingsRows.length===4,"resolução não apaga nem funde ledger");
+ const a={person_id:"p1",key:"A",episode:1,first_detected_at:"2026-11-01T00:00:00Z",last_detected_at:"2026-11-03T00:00:00Z",state:"active",state_updated_at:"2026-11-01T00:00:00Z",occurrences:1};
+ const b={...a,state:"resolved",state_updated_at:"2026-11-02T00:00:00Z",resolved_at:"2026-11-02T00:00:00Z",feedback:"helpful",feedback_updated_at:"2026-11-02T00:00:00Z",last_detected_at:"2026-11-01T00:00:00Z"};
+ const merged=repo.mergeBrainV5SettingsLedger([{id:"a",user_id:"u1",brain_v5_alert_ledger:[a,{...a,key:"C",person_id:"p2"}]},{id:"b",user_id:"u1",brain_v5_alert_ledger:[b]},{id:"foreign",user_id:"u2",brain_v5_alert_ledger:[{...a,key:"foreign"}]}],"u1");
+ check(merged.length===2&&merged.some(x=>x.key==="C")&&merged.find(x=>x.key==="A").state==="resolved"&&merged.find(x=>x.key==="A").last_detected_at===a.last_detected_at&&merged.find(x=>x.key==="A").feedback==="helpful","ledger concorrente preserva chaves, pessoa, evento material e decisão mais recente independentemente");
  let inTx=false,dispatched=0,queued=null;
  const writesRepo=load("lib/repositories/settings.ts",{
   "@/lib/db":{db:{

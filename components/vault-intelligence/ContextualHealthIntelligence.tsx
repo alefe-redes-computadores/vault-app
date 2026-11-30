@@ -66,6 +66,7 @@ export function ContextualHealthIntelligence({
   const { getInsightsForEntity, careCommand } = useHealthIntelligence({ includeAudit: false });
   const [selected, setSelected] = useState<HealthInsight | null>(null);
   const [selectedScope,setSelectedScope]=useState<string|null>(null);
+  const [visibleLimit,setVisibleLimit]=useState(5);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [memory, setMemory] = useState<ContextualMemory>(() => emptyContextualMemory(Date.now()));
   const ownerKey = careCommand?.plan.ownerKey ?? null;
@@ -81,10 +82,10 @@ export function ContextualHealthIntelligence({
 
   const allInsights = useMemo(() => {
     // VAULT_CONTEXTUAL_COMPACT_V70
-    const direct = getInsightsForEntity(entityType, entityId, 10);
+    const direct = getInsightsForEntity(entityType, entityId, Number.MAX_SAFE_INTEGER);
     if (!relatedEntityType || !relatedEntityId) return direct;
 
-    const related = getInsightsForEntity(relatedEntityType, relatedEntityId, 10);
+    const related = getInsightsForEntity(relatedEntityType, relatedEntityId, Number.MAX_SAFE_INTEGER);
     const seen = new Set<string>();
     return [...direct, ...related]
       .filter((item) => {
@@ -92,8 +93,7 @@ export function ContextualHealthIntelligence({
         if (seen.has(identity)) return false;
         seen.add(identity);
         return true;
-      })
-      .slice(0, 10);
+      });
   }, [entityType, entityId, relatedEntityType, relatedEntityId, getInsightsForEntity]);
 
   // Session-scoped presentation memory, isolated by account/person and entity.
@@ -101,12 +101,14 @@ export function ContextualHealthIntelligence({
   useEffect(() => {
     const previous = readContextualMemory(storageKey);
     setMemory(previous);
+    setVisibleLimit(5);
     setActiveIndex(null);
     setSelected(null);
     writeContextualMemory(storageKey, recordContextualVisit(previous));
   }, [visitKey, storageKey]);
 
-  const insights = useMemo(() => visibleContextualInsights(allInsights, memory), [allInsights, memory]);
+  const eligible = useMemo(() => visibleContextualInsights(allInsights, memory, Number.MAX_SAFE_INTEGER), [allInsights, memory]);
+  const insights = useMemo(() => eligible.slice(0,visibleLimit), [eligible,visibleLimit]);
   const chosenIndex = activeIndex === null ? contextualStartIndex(insights, memory.visits) : Math.min(activeIndex, Math.max(0, insights.length - 1));
   const primary = insights[chosenIndex] || insights[0];
   const hiddenCount = allInsights.filter(item => !isProtectedContextualInsight(item) && memory.hidden.includes(contextualFingerprint(item))).length;
@@ -169,7 +171,7 @@ export function ContextualHealthIntelligence({
 
             <div className="flex shrink-0 items-center gap-1 rounded-full border border-surface-border/50 bg-void/30 px-2 py-1 font-mono text-[8px] uppercase text-ink-faint">
               <Sparkles size={10} />
-              {insights.length}
+              {eligible.length}
             </div>
           </div>
 
@@ -212,7 +214,7 @@ export function ContextualHealthIntelligence({
             {insights.length > 1 ? (
               <div className="flex items-center gap-2" aria-label={`${insights.length} insights disponíveis`}>
                 <span className="font-mono text-[9px] text-ink-faint">{chosenIndex + 1}/{insights.length}</span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex max-w-[96px] flex-wrap items-center gap-1.5">
                 {insights.map((insight, index) => (
                   <button
                     key={contextualObservationIdentity(insight)}
@@ -237,6 +239,7 @@ export function ContextualHealthIntelligence({
             </button>
             </div>
           </div>
+          {eligible.length>insights.length && <button type="button" onClick={()=>setVisibleLimit(n=>n+5)} className="min-h-10 w-full border-t border-surface-border/30 px-3 text-[10px] text-violet-300">Mostrar mais {Math.min(5,eligible.length-insights.length)} observações · {eligible.length-insights.length} restantes</button>}
           {hiddenCount > 0 && <button type="button" onClick={restore} className="flex min-h-10 w-full items-center justify-center gap-2 border-t border-surface-border/30 px-3 text-[10px] text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><RotateCcw size={13} aria-hidden="true" /> Ver observações dispensadas</button>}
         </div>
       </section>
