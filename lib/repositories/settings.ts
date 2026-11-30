@@ -1,7 +1,7 @@
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
-import type { AppSettings } from "@/lib/types";
+import type { AppSettings, HealthIntelligenceDecision } from "@/lib/types";
 
 /** A revision is created only by an explicit preference writer. The random
  * suffix breaks simultaneous-clock ties across devices without a global counter.
@@ -94,6 +94,18 @@ export async function readScopedBrainV5Settings(userId:string):Promise<{user_id:
   return {user_id:userId,brain_v5_alert_ledger:mergeBrainV5SettingsLedger(rows,userId)};
 }
 
+/** Preserve V4 decisions across physical settings aliases and incoming snapshots. */
+export function mergeHealthIntelligenceDecisions(rows:readonly AppSettings[],userId:string):HealthIntelligenceDecision[] {
+  const normalized=(value?:string|null)=>String(value??"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
+  const result=new Map<string,HealthIntelligenceDecision>();
+  for(const row of rows)if(row.user_id===userId&&Array.isArray(row.health_intelligence_decisions))for(const item of row.health_intelligence_decisions){
+    const key=JSON.stringify([item.person_id,item.entity_type,item.entity_id,item.issue_key,normalized(item.detected_value),normalized(item.suggested_value)]);
+    const previous=result.get(key);
+    if(!previous||stamp(item.reviewed_at)>stamp(previous.reviewed_at))result.set(key,item);
+  }
+  return [...result.values()];
+}
+
 /** Same-ID ingress: preserve newer local generic fields and reconcile the
  * preference and Brain memory independently. Only an account-owned row can
  * participate. Caller holds the settings/syncQueue transaction. */
@@ -102,13 +114,15 @@ export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSett
   if(!local)return {...remote,synced:true};
   const preserve=pending||local.synced===false||stamp(local.updated_at)>=stamp(remote.updated_at);
   const result:AppSettings=preserve?{...local}:{...local,...remote,synced:true};
-  const chosen=selectDefaultPersonSettings([local,remote],userId);
+  const chosen=pending&&!revision(local)&&!revision(remote)&&local.default_person_id?local:selectDefaultPersonSettings([local,remote],userId);
   if(chosen){
     result.default_person_id=chosen.default_person_id;
     result.default_person_revision=chosen.default_person_revision;
   }
   if(Array.isArray(local.brain_v5_alert_ledger)&&Array.isArray(remote.brain_v5_alert_ledger))
     result.brain_v5_alert_ledger=mergeBrainV5SettingsLedger([local,remote],userId);
+  if(Array.isArray(local.health_intelligence_decisions)||Array.isArray(remote.health_intelligence_decisions))
+    result.health_intelligence_decisions=mergeHealthIntelligenceDecisions([local,remote],userId);
   return result;
 }
 
