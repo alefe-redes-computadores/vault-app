@@ -56,6 +56,8 @@ export interface ConnectImport {
   source_observed_at?: string;
   /** Original ambiguous alias retained for review; never proof of provider identity. */
   legacy_record_id?: string;
+  /** Laboratory ledger requiring fresh durable receipt; cannot fall back to local-only review. */
+  authority_required?: true;
   /** Local review intent/ACK; not exportable or authority without a fresh server read. */
   authority_intent?: import("./review-session").HealthReviewIntent;
   /** Local-only review evidence; never inferred identity or part of aggregates. */
