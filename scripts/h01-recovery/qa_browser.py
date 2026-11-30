@@ -122,8 +122,10 @@ def login(p,pkce=False,profile=NAME_A):
   n=len(AUTH_EVENTS);p.get_by_role('button',name='Entrar com Google').click();p.wait_for_function("location.pathname !== '/login'",timeout=30000);select_profile(p,profile);require('PKCE_VERIFIED' in AUTH_EVENTS[n:],'mock PKCE exchange not validated')
  else:
   n=len(AUTH_EVENTS);p.locator('input[type=email]').fill(EMAIL);p.locator('input[type=password]').fill(PASSWORD);p.get_by_role('button',name='Entrar',exact=True).click();select_profile(p,profile);require('PASSWORD' in AUTH_EVENTS[n:],'mock password login not observed')
+def med_drawer_button(p,name):
+ return p.get_by_role('button',name=f'Abrir Gaveta de medicamentos de {name}',exact=True)
 def list_a(p):
- p.goto(ORIGIN+'/saude/medicamentos');expect(p.get_by_role('button',name=f'Abrir Gaveta 360 de {MEDNAME_A}',exact=True)).to_be_visible(timeout=45000);expect(p.get_by_role('button',name=f'Abrir Gaveta 360 de {MEDNAME_B}',exact=True)).to_have_count(0)
+ p.goto(ORIGIN+'/saude/medicamentos');expect(med_drawer_button(p,MEDNAME_A)).to_be_visible(timeout=45000);expect(med_drawer_button(p,MEDNAME_B)).to_have_count(0)
 def guard(p):
  p.goto(ORIGIN+'/saude/medicamentos');path_is(p,'/login');expect(p.locator('input[type=email]')).to_be_visible();require(MEDNAME_A not in p.locator('body').inner_text(),'protected fixture data leaked')
 def pkce(p):login(p,True);path_is(p,'/');wait_nav(p)
@@ -157,7 +159,7 @@ def med_return(p):
  login(p);list_a(p)
  detail='/saude/medicamentos/detalhes?id='+MED_A
  for return_to in ['/saude/medicamentos?return_to='+ORIGIN+'/bad','https://example.invalid/no-return','/saude/medicamentos/detalhes?id='+MED_A]:
-  p.goto(ORIGIN+detail+'&'+urlencode({'return_to':return_to}));open_med_menu(p);close_med_menu(p);p.get_by_role('button',name='Voltar',exact=True).click();path_is(p,'/saude/medicamentos');require('return_to' not in urlsplit(p.url).query,'nested return leaked');expect(p.get_by_role('button',name=f'Abrir Gaveta 360 de {MEDNAME_A}')).to_be_visible()
+  p.goto(ORIGIN+detail+'&'+urlencode({'return_to':return_to}));open_med_menu(p);close_med_menu(p);p.get_by_role('button',name='Voltar',exact=True).click();path_is(p,'/saude/medicamentos');require('return_to' not in urlsplit(p.url).query,'nested return leaked');expect(med_drawer_button(p,MEDNAME_A)).to_be_visible()
 def med_unknown(p):
  login(p);list_a(p)
  expect(p.get_by_text('Princípio ativo · confirmar referência nos detalhes',exact=True).first).to_have_count(1)
@@ -166,8 +168,15 @@ def med_unknown(p):
 
 def profile_b(p):
  login(p,profile=NAME_B);p.goto(ORIGIN+'/saude/medicamentos')
- expect(p.get_by_role('button',name=f'Abrir Gaveta 360 de {MEDNAME_B}',exact=True)).to_be_visible(timeout=45000)
- expect(p.get_by_role('button',name=f'Abrir Gaveta 360 de {MEDNAME_A}',exact=True)).to_have_count(0)
+ entry=med_drawer_button(p,MEDNAME_B)
+ expect(entry).to_be_visible(timeout=45000)
+ expect(med_drawer_button(p,MEDNAME_A)).to_have_count(0)
+ entry.click()
+ drawer=p.get_by_role('dialog',name=re.compile(r'^'+re.escape(MEDNAME_B)+r'(?:\s|$)'))
+ expect(drawer).to_be_visible()
+ expect(drawer.get_by_text(MEDNAME_A,exact=True)).to_have_count(0)
+ drawer.get_by_role('button',name='Fechar Gaveta de medicamentos',exact=True).click()
+ expect(drawer).to_have_count(0)
  p.goto(ORIGIN+'/saude/medicamentos/detalhes?id='+MED_A)
  expect(p.get_by_text('Voltar aos medicamentos',exact=True)).to_be_visible(timeout=30000)
  expect(p.get_by_role('button',name='Editar medicamento')).to_have_count(0,timeout=30000)
@@ -227,7 +236,7 @@ def premium_treatment(p):
   p.set_viewport_size({'width':width,'height':844});require(p.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),'treatment overflow '+str(width));require(nav.locator('a[href="#tratamento-financeiro"]').count()==1,'financeiro missing');nav.locator('a[href="#tratamento-financeiro"]').click();require(urlsplit(p.url).fragment=='tratamento-financeiro','section target')
  p.goto(ORIGIN+'/saude/tratamentos/editar?id='+TREAT_A);expect(p.locator('[data-vault-treatment-picker]')).to_be_visible(timeout=45000);expect(p.locator('[data-vault-treatment-selected]')).to_have_text('Mente')
 def premium_med_density(p):
- login(p);list_a(p);article=p.locator('article[data-vault-medication-flow="true"]').filter(has=p.get_by_role('button',name=f'Abrir Gaveta 360 de {MEDNAME_A}',exact=True)).first;expect(article).to_be_visible();p.get_by_role('button',name='Compactos',exact=True).click();expect(article.locator('[data-vault-executive-density="compact"]')).to_be_visible();compact=article.bounding_box()['height'];p.get_by_role('button',name='Conforto',exact=True).click();expect(article.locator('[data-vault-executive-density="comfort"]')).to_be_visible();require(article.bounding_box()['height']>compact,'comfort not distinct');require(article.locator('[data-vault-med-flow-body]').evaluate('el=>el.getBoundingClientRect().width>=el.parentElement.getBoundingClientRect().width-2'),'operational still constrained to column');expect(article.locator('[data-vault-ux360-regulatory-label]')).to_have_text('Classificação regulatória não confirmada');trigger=article.get_by_role('button',name=re.compile('Ver classificação da receita:'));expect(trigger).to_have_attribute('aria-label','Ver classificação da receita: REG. PENDENTE');trigger.click();expect(p.locator('#vault-regulatory-dialog-title')).to_have_text('Classificação regulatória não confirmada');expect(p.locator('[data-vault-ux360-prescription-sources]')).to_be_visible();expect(p.locator('[data-vault-ux360-prescription-sources]')).to_contain_text('Receita pessoal:');p.keyboard.press('Escape');expect(p.locator('[data-vault-ux360-prescription-sources]')).to_have_count(0);expect(trigger).to_be_focused()
+ login(p);list_a(p);article=p.locator('article[data-vault-medication-flow="true"]').filter(has=med_drawer_button(p,MEDNAME_A)).first;expect(article).to_be_visible();p.get_by_role('button',name='Compactos',exact=True).click();expect(article.locator('[data-vault-executive-density="compact"]')).to_be_visible();compact=article.bounding_box()['height'];p.get_by_role('button',name='Conforto',exact=True).click();expect(article.locator('[data-vault-executive-density="comfort"]')).to_be_visible();require(article.bounding_box()['height']>compact,'comfort not distinct');require(article.locator('[data-vault-med-flow-body]').evaluate('el=>el.getBoundingClientRect().width>=el.parentElement.getBoundingClientRect().width-2'),'operational still constrained to column');expect(article.locator('[data-vault-ux360-regulatory-label]')).to_have_text('Classificação regulatória não confirmada');trigger=article.get_by_role('button',name=re.compile('Ver classificação da receita:'));expect(trigger).to_have_attribute('aria-label','Ver classificação da receita: REG. PENDENTE');trigger.click();expect(p.locator('#vault-regulatory-dialog-title')).to_have_text('Classificação regulatória não confirmada');expect(p.locator('[data-vault-ux360-prescription-sources]')).to_be_visible();expect(p.locator('[data-vault-ux360-prescription-sources]')).to_contain_text('Receita pessoal:');p.keyboard.press('Escape');expect(p.locator('[data-vault-ux360-prescription-sources]')).to_have_count(0);expect(trigger).to_be_focused()
 
 CASES=[('AUTH-NEGATIVE',[],guard,'Protected route redirects unauthenticated browser'),('AUTH-PKCE-SYNTHETIC',[],pkce,'Actual SDK PKCE exchange with verified synthetic challenge'),('NAV-BASE-GEOMETRY',['NAV-02','STB-02','STB-03','STB-04','STB-13'],nav,'Five navigation destinations and five viewport widths; browser only'),('NAV-FENIX',['NAV-01'],fenix,'Minha Saúde to Fênix and back; partial NAV-01 (other origins remain)'),('NAV-MED-RETURN',['NAV-03','NAV-04','STB-07'],med_return,'Medicine detail returns safely for nested, external and self targets; partial IDs'),('NAV-MED-EDITOR',['NAV-09'],edit_return,'Clean editor Back returns same record; save and dirty cancel still pending'),('MED-UNKNOWN',['MED-03','MED-04','STB-10'],med_unknown,'No ingredient inferred from synthetic unbound medication; partial negative case'),('PROFILE-B',['GX-06','STB-07'],profile_b,'Separate synthetic profile list and foreign-person detail rejected; not real RLS'),('SW-OFFLINE',['STB-08'],worker,'Real worker install/purge, callback no-cache, fallback, reconnect, IndexedDB; not remote sync or native notifications')]
 CASES += [('UX360-HOME-FAB-FILTER',['UX360-08','UX360-09'],premium_home,'Real filter persistence and FAB hit geometry'),('UX360-TREATMENT-PICKER',['UX360-01','UX360-02','UX360-03','UX360-04'],premium_picker,'Suggestions without auto selection; all 34 choices enabled'),('UX360-TREATMENT-DETAILS',['UX360-04','UX360-05','UX360-06'],premium_treatment,'Explicit icon, five destinations and edit picker'),('UX360-MED-DENSITY-MODAL',['UX360-10','UX360-11','UX360-12'],premium_med_density,'Actual density and modal focus, independent personal prescription')]
