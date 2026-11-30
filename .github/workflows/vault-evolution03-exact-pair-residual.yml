@@ -1,0 +1,45 @@
+name: Macro03 exact-pair residual prototype (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-evolution03-exact-pair-residual.yml]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e21d80e3a0ad3cf236b00ec7c555814d734ed789
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Exact residual host validation
+        shell: bash
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = fb57464099f2109b34f5c736b8d397c5260693a1
+          git merge-base --is-ancestor fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
+          mkdir -p "$RUNNER_TEMP/evidence"
+          fail=0
+          collect(){ local name="$1"; shift; "$@" > "$RUNNER_TEMP/evidence/$name.log" 2>&1 || { tail -80 "$RUNNER_TEMP/evidence/$name.log"; fail=$((fail+1)); }; }
+          collect tsc ./node_modules/.bin/tsc --noEmit
+          collect guardian node scripts/test-vault-macro03-guardian-addendum.cjs
+          collect vital node scripts/test-vault-vital-integral.cjs
+          collect diff git diff --check fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
+          printf 'FAILURES=%s\n' "$fail" | tee "$RUNNER_TEMP/evidence/status.txt"
+          test "$fail" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-exact-pair-residual-host
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 30
