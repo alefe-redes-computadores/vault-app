@@ -1,5 +1,5 @@
 /** Transport invoked ONLY by the existing SyncQueue. No scheduler, no second outbox. */
-import { TABLES, type TableName, type Row, type Scope, type VitalTables } from './model';
+import { ALL_VITAL_TABLES, type TableName, type Row, type Scope, type VitalTables } from './model';
 import { requireScope, requireId, own, fail, instant } from './validation';
 import { decideVitalSync } from './sync-contract';
 import {validateVitalWireShape} from './wire-validation';
@@ -18,9 +18,13 @@ const specific:Record<TableName,readonly string[]>={
  vital_meals:['day','time','kind','custom_label','plan_version_id','items','notes'],
  vital_nutrition_checkins:['day','status','energy','satiety','adaptation','daily_totals','daily_source'],
  vital_exercise_favorites:['exercise_id'],
+ vital_recipes:['kind','name','favorite','active'],
+ vital_recipe_versions:['recipe_id','version','name_snapshot','ingredients','raw_edible_mass_g','finished_mass_g','servings','yield_evidence','retention_evidence','reviewed_at'],
 };
-export const vitalTable=(name:unknown):name is TableName=>typeof name==='string'&&TABLES.includes(name as TableName);
-export function vitalRemoteFields(table:TableName){if(!vitalTable(table))fail('Tabela Vital desconhecida.');return [...common,...specific[table]];}
+export const vitalTable=(name:unknown):name is TableName=>typeof name==='string'&&ALL_VITAL_TABLES.includes(name as TableName);
+const extensions=['nutrition_f2','targets_f2'] as const;
+const isExtension=(k:string)=>extensions.some(x=>x===k);
+export function vitalRemoteFields(table:TableName){if(!vitalTable(table))fail('Tabela Vital desconhecida.');return [...common,...specific[table],...(table==='vital_meals'?['nutrition_f2']:table==='vital_nutrition_plan_versions'?['targets_f2']:[])];}
 function normalized(value:unknown):unknown{
  if(value===null||typeof value==='string'||typeof value==='boolean')return value;
  if(typeof value==='number'&&Number.isFinite(value))return value;
@@ -31,12 +35,13 @@ function normalized(value:unknown):unknown{
 const date=(v:unknown)=>instant(v)??fail('Timestamp Vital inválido.');
 export function vitalWireRow<K extends TableName>(table:K,raw:unknown,scope:Scope):VitalTables[K]{
  const s=requireScope(scope);if(!raw||typeof raw!=='object'||Array.isArray(raw))fail('Registro Vital inválido.');const r=raw as Record<string,unknown>;
- const fields=vitalRemoteFields(table);if(fields.some(k=>!Object.hasOwn(r,k)||r[k]===undefined))fail('Payload Vital incompleto.');
+ const fields=vitalRemoteFields(table);if(fields.some(k=>!isExtension(k)&&(!Object.hasOwn(r,k)||r[k]===undefined)))fail('Payload Vital incompleto.');
  if(Object.keys(r).some(k=>k!=='synced'&&!fields.includes(k)))fail('Campo Vital não autorizado.');
  if(r.user_id!==s.user_id||r.person_id!==s.person_id)fail('Registro Vital fora da conta/pessoa.');
  requireId(r.id);if(!Number.isSafeInteger(r.revision)||Number(r.revision)<1)fail('Revisão Vital inválida.');
- const result=Object.fromEntries(fields.map(k=>[k,normalized(r[k])]));
- for(const key of ['created_at','updated_at','deleted_at','started_at','ended_at'])if(Object.hasOwn(result,key))result[key]=result[key]===null&&['deleted_at','started_at','ended_at'].includes(key)?null:date(result[key]);
+ // Omit null extension to preserve the exact F1 fingerprint. The server must already expose the additive column before this transport is activated.
+ const result=Object.fromEntries(fields.filter(k=>!isExtension(k)||r[k]!=null).map(k=>[k,normalized(r[k])]));
+ for(const key of ['created_at','updated_at','deleted_at','started_at','ended_at','reviewed_at'])if(Object.hasOwn(result,key))result[key]=result[key]===null&&['deleted_at','started_at','ended_at'].includes(key)?null:date(result[key]);
  if(String(result.updated_at)<String(result.created_at)||result.deleted_at!==null&&String(result.deleted_at)>String(result.updated_at))fail('Cronologia Vital inválida.');
  validateVitalWireShape(table,result);
  return {...result,synced:false} as unknown as VitalTables[K];
@@ -48,6 +53,10 @@ export const VITAL_ACK_STORE='id, user_id, person_id, [user_id+person_id], table
 export const vitalAckId=(table:TableName,scope:Scope,id:string)=>`${scope.user_id}:${scope.person_id}:${table}:${id}`;
 export interface AckPort {read(key:string):Promise<VitalAck|undefined>;write(row:VitalAck):Promise<void>;}
 export interface VitalRemote {
+ /** Explicit negotiated read support, not a client-side proof of server availability. */
+ readonly recipeReadEnabled?:true;
+ readonly mealReadEnabled?:true;
+ readonly planTargetReadEnabled?:true;
  get(table:TableName,scope:Scope,id:string):Promise<unknown|null>;
  insert(table:TableName,payload:Record<string,unknown>):Promise<unknown>;
  cas(table:TableName,scope:Scope,id:string,expectedRevision:number,payload:Record<string,unknown>):Promise<unknown|null>;
@@ -55,6 +64,14 @@ export interface VitalRemote {
 }
 export class VitalSyncConflict extends Error {constructor(message='Conflito de sincronização Vital. Registro local preservado.'){super(message);this.name='VitalSyncConflict';}}
 const immutable=(table:TableName)=>table==='vital_audit'||table.endsWith('_versions');
+/** A later F1 payload must never erase the F2 fact or demote a retained item. */
+function preservesMealF2(table:TableName,before:Row,after:Row):boolean{
+ if(table!=='vital_meals')return true;const a=before as VitalTables['vital_meals'],b=after as VitalTables['vital_meals'];
+ if(!a.nutrition_f2)return true;if(!b.nutrition_f2)return false;
+ if(b.nutrition_f2.legacy_item_ids.some(id=>Object.hasOwn(a.nutrition_f2!.items,id)))return false;
+ if(b.deleted_at&&JSON.stringify(normalized(a.nutrition_f2))!==JSON.stringify(normalized(b.nutrition_f2)))return false;
+ return true;
+}
 function emptyAck(table:TableName,s:Scope,id:string):VitalAck{return {...s,id:vitalAckId(table,s,id),table,row_id:id,revision:null,fingerprint:null,pending_revision:null,pending_fingerprint:null};}
 function validAck(a:VitalAck,table:TableName,s:Scope,id:string){if(!own(a,s)||a.id!==vitalAckId(table,s,id)||a.row_id!==id||a.table!==table)throw new VitalSyncConflict('Recibo fora do escopo.');for(const [revision,digest] of [[a.revision,a.fingerprint],[a.pending_revision,a.pending_fingerprint]] as const){if(revision===null?digest!==null:!Number.isSafeInteger(revision)||revision<1||typeof digest!=='string'||!/^[0-9a-f]{64}$/.test(digest))throw new VitalSyncConflict('Recibo inválido.');}}
 /** Canonical queue must serialize the entity and retain the operation until this returns an ACK.
@@ -66,6 +83,7 @@ export async function pushVital<K extends TableName>(deps:{remote:VitalRemote;ac
  const rawRemote=await deps.remote.get(table,s,id),remote=rawRemote===null?null:vitalWireRow(table,rawRemote,s);
  if(remote){
   if(remote.id!==id)throw new VitalSyncConflict('Identidade remota divergente.');
+  if(!preservesMealF2(table,remote,local))throw new VitalSyncConflict('Snapshot F2 não pode ser perdido ou rebaixado.');
   const hash=await vitalFingerprint(table,remote,s);
   if(remote.revision===local.revision&&hash===localHash){ack={...ack,revision:local.revision,fingerprint:localHash,pending_revision:null,pending_fingerprint:null};await deps.acks.write(ack);return ack;}
   if(ack.pending_revision===remote.revision&&ack.pending_fingerprint===hash){ack={...ack,revision:remote.revision,fingerprint:hash,pending_revision:null,pending_fingerprint:null};await deps.acks.write(ack);}
@@ -97,5 +115,5 @@ export async function pullVitalRows<K extends TableName>(remote:VitalRemote,tabl
 }
 /** Caller holds the canonical DB transaction; queue/pending local wins over remote. */
 export function decideVitalPull<K extends TableName>(table:K,scope:Scope,local:VitalTables[K]|null,remoteRaw:unknown,hasPending:boolean):'accept'|'same'|'preserve_local'|'conflict'{
- const remote=vitalWireRow(table,remoteRaw,scope);if(!local)return hasPending?'conflict':'accept';const old=vitalWireRow(table,local,scope);if(old.id!==remote.id||old.created_at!==remote.created_at)return 'conflict';const same=JSON.stringify(normalized(vitalPayload(table,old,scope)))===JSON.stringify(normalized(vitalPayload(table,remote,scope)));if(same)return hasPending?'preserve_local':'same';if(hasPending||!local.synced)return 'preserve_local';if(old.deleted_at&&!remote.deleted_at||immutable(table)||remote.revision<=old.revision)return 'conflict';return 'accept';
+ const remote=vitalWireRow(table,remoteRaw,scope);if(!local)return hasPending?'conflict':'accept';const old=vitalWireRow(table,local,scope);if(old.id!==remote.id||old.created_at!==remote.created_at)return 'conflict';const same=JSON.stringify(normalized(vitalPayload(table,old,scope)))===JSON.stringify(normalized(vitalPayload(table,remote,scope)));if(same)return hasPending?'preserve_local':'same';if(hasPending||!local.synced)return 'preserve_local';if(old.deleted_at&&!remote.deleted_at||immutable(table)||remote.revision<=old.revision||!preservesMealF2(table,old,remote))return 'conflict';return 'accept';
 }

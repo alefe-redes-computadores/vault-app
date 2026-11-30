@@ -7,6 +7,9 @@ interface NativeHealthConnect {
   requestPermissions(options: { types: HealthMetric[] }): Promise<ConnectStatus>;
   read(options: { types: HealthMetric[]; days: number }): Promise<{ records: ConnectRecord[]; granted: HealthMetric[] }>;
   openSettings(): Promise<void>;
+  nutritionStatus():Promise<{available:boolean;granted:boolean}>;
+  requestNutritionPermission():Promise<{available:boolean;granted:boolean}>;
+  readNutritionPage(options:{start:string;end:string;cursor:string|null}):Promise<import("@/lib/vital/nutrition-f2/health-connect-native").NativeNutritionPage>;
 }
 const native = registerPlugin<NativeHealthConnect>("VaultHealthConnect");
 export function connectAvailable() { return Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("VaultHealthConnect"); }

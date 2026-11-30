@@ -1,0 +1,20 @@
+/** N08 transport boundary for the EXISTING VaultHealthConnect plugin. No bridge registration or writer. */
+import {UNITS, normalized, importDecision, type Imported, type Nutrient, type Profile, type Scope, type Value} from './nutrition';
+export const NUTRITION_ORIGIN='com.sec.android.app.shealth';
+export type NutritionRecord=Imported & {type:'nutrition';mealName:string|null;nutrients:Profile;mealType:'breakfast'|'lunch'|'dinner'|'snack'|'unknown'};
+export type Connection={scope:Scope;revision:string;nutritionReadGranted:boolean;origin:string};
+export type Page={records:readonly NutritionRecord[];next:string|null;permission:boolean};
+export type Candidate={record:NutritionRecord;decision:ReturnType<typeof importDecision>;granularity:'meal_total';reviewRequired:true};
+const own=(a:Scope,b:Scope)=>a.user_id===b.user_id&&a.person_id===b.person_id;
+const same=(a:Connection,b:Connection)=>own(a.scope,b.scope)&&a.revision===b.revision&&a.origin===b.origin&&b.nutritionReadGranted===true;
+const iso=(s:string)=>typeof s==='string'&&/T.*(?:Z|[+-]\d\d:\d\d)$/.test(s)&&Number.isFinite(Date.parse(s));
+function check(r:NutritionRecord,c:Connection){if(!own(r.scope,c.scope)||r.type!=='nutrition'||r.origin!==NUTRITION_ORIGIN||r.origin!==c.origin||!r.recordId.trim()||r.recordId.length>256||![r.start,r.end,r.lastModified].every(iso)||Date.parse(r.end)<=Date.parse(r.start)||!['breakfast','lunch','dinner','snack','unknown'].includes(r.mealType)||r.mealName!==null&&(typeof r.mealName!=='string'||r.mealName.length>200))throw Error('Registro nutricional externo inválido');const nutrients:Profile={};for(const [k,v] of Object.entries(r.nutrients)){if(!Object.hasOwn(UNITS,k)||!v)throw Error('Nutriente externo desconhecido');const key=k as Nutrient;const x=v as Value; // Native null fields are omitted; zero values are not automatically declared zero.
+ if(x.state==='known'&&x.amount===0){normalized(key,x);nutrients[key]={state:'unknown'};continue;}if(x.state!=='known'&&x.state!=='not_reported'&&x.state!=='unknown')throw Error('Estado externo não suportado');nutrients[key]=normalized(key,x);}
+ return {...structuredClone(r),nutrients};}
+/** Read-only staging; a failed page or permission change invalidates the entire batch. The existing repo must commit any approved import and cursor atomically. */
+export async function readNutritionCandidates(connection:Connection,current:()=>Promise<Connection>,read:(cursor:string|null)=>Promise<Page>,previous:readonly Imported[],manual:readonly {scope:Scope;type:Imported['type'];start:string;end:string}[]):Promise<{candidates:Candidate[];complete:true;canDeleteMissing:false}>{
+ if(connection.nutritionReadGranted!==true||connection.origin!==NUTRITION_ORIGIN||!same(connection,await current()))throw Error('Vínculo/permissão indisponível');
+ let cursor:string|null=null;const cursors=new Set<string>();const records=new Map<string,NutritionRecord>();
+ do{if(!same(connection,await current()))throw Error('Vínculo mudou');const page=await read(cursor);if(page.permission!==true||!same(connection,await current()))throw Error('Permissão revogada ou vínculo alterado');if(!Array.isArray(page.records)||page.records.length>500||page.next!==null&&(typeof page.next!=='string'||!page.next.trim()||page.next.length>4096||cursors.has(page.next)))throw Error('Paginação inválida');for(const raw of page.records){const r=check(raw,connection);const old=records.get(r.recordId);if(old&&JSON.stringify(old)!==JSON.stringify(r))throw Error('Versão externa divergente na mesma leitura');records.set(r.recordId,r);if(records.size>6000)throw Error('Muitos registros');}cursor=page.next;if(cursor!==null)cursors.add(cursor);if(cursors.size>64)throw Error('Limite de paginação');}while(cursor!==null);
+ if(!same(connection,await current()))throw Error('Vínculo mudou');return {candidates:[...records.values()].map(record=>({record,decision:importDecision(connection.scope,['nutrition'],record,previous,manual),granularity:'meal_total',reviewRequired:true})),complete:true,canDeleteMissing:false};
+}

@@ -796,6 +796,8 @@ export interface SyncQueueItem {
     | "vital_training_plan_versions"
     | "vital_nutrition_plan_versions"
     | "vital_workout_sessions"
+    | "vital_recipes"
+    | "vital_recipe_versions"
     | "vital_meals"
     | "vital_training_checkins"
     | "vital_nutrition_checkins"

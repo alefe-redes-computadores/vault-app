@@ -2,7 +2,7 @@ import type { Scope } from './model';
 import type { CanonicalDb, CanonicalTable } from './storage-dexie';
 import { fail, own, requireId, requireScope } from './validation';
 /** Local-only, on the existing VaultDB; never send drafts to SyncQueue or Brain. */
-export type DraftKind = 'workout' | 'meal' | 'training_plan' | 'nutrition_plan';
+export type DraftKind = 'workout' | 'meal' | 'meal_f2' | 'recipe_f2' | 'training_plan' | 'nutrition_plan';
 export type DraftRecord = Scope & {
     id: string;
     kind: DraftKind;
@@ -36,7 +36,7 @@ export function createVitalDraftStorage(deps: {
             payload: unknown;
             expected_revision: number | null;
             expected_draft_revision: number | null;
-        }) { return execute(scope, 'rw', async (s, t) => { if (!['workout', 'meal', 'training_plan', 'nutrition_plan'].includes(input.kind))
+        }) { return execute(scope, 'rw', async (s, t) => { if (!['workout', 'meal', 'meal_f2', 'recipe_f2', 'training_plan', 'nutrition_plan'].includes(input.kind))
             fail('Tipo de rascunho inválido.'); const id = requireId(input.id); const previous = await owned(t, s, id); if (previous && previous.kind !== input.kind)
             fail('Identidade de rascunho incompatível.'); if ((previous?.draft_revision ?? null) !== input.expected_draft_revision)
             fail('Rascunho alterado em outra sessão.'); const encoded = JSON.stringify(input.payload,(_k,v)=>{if(typeof v==='number'&&!Number.isFinite(v)){if(!Number.isNaN(v))fail('Número infinito inválido.');return {__vault_invalid_number:true};}return v;}); if (!encoded || encoded.length > 500000)

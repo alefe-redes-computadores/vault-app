@@ -18,7 +18,7 @@ function load(path,aliases={}){
   vm.runInNewContext(js,sandbox,{filename:path,timeout:7000});return m.exports;
 }
 const vitalValidation=load('lib/vital/validation.ts');
-const vitalFacts=load('lib/vital/facts.ts',{'./validation':vitalValidation});
+const vitalFacts=load('lib/vital/facts.ts',{'./validation':vitalValidation, './nutrition-f2/consumer-projection':require('./vault-macro03-pure-loader.cjs').createConsumerProjection()});
 const report=load('lib/clinical-report-360.ts',{'@/lib/vital/facts':vitalFacts});
 const rehabProjection=load('lib/rehab-m5/projection.ts');
 const vaccination=load('lib/vaccination-a8/types.ts');

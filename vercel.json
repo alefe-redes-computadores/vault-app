@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "vault/experience-360-final-gold": false,
       "vault/integration-gold-r1-20261129": false,
-      "vault-lab/integration-gold-r1-20261129": false
+      "vault-lab/integration-gold-r1-20261129": false,
+      "vault/macro03-vital-gold-20261130": false
     }
   },
   "installCommand": "npm ci",

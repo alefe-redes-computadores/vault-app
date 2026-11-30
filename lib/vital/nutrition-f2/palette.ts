@@ -1,0 +1,6 @@
+/** UI semantic tokens. Identity tokens do not change with operation/sync status. Use actual Lucide components in React. */
+export const palette={
+ nutrition:{icon:'Utensils',color:'#6EE7B7'},breakfast:{icon:'Coffee',color:'#F4C57D'},lunch:{icon:'Sun',color:'#F0B56B'},snack:{icon:'Apple',color:'#A3E635'},dinner:{icon:'Moon',color:'#A5B4FC'},supper:{icon:'MoonStar',color:'#C4B5FD'},custom:{icon:'Utensils',color:'#7DD3FC'},
+ carbohydrate:{icon:'Wheat',color:'#F4C57D'},protein:{icon:'Drumstick',color:'#7DD3FC'},fat:{icon:'Droplet',color:'#F9A8D4'},fiber:{icon:'Leaf',color:'#BEF264'},hydration:{icon:'Droplets',color:'#67E8F9'},energy:{icon:'Flame',color:'#FDBA74'},micros:{icon:'FlaskConical',color:'#C4B5FD'},recipe:{icon:'BookOpen',color:'#FDBA74'},plan:{icon:'CalendarDays',color:'#93C5FD'},history:{icon:'History',color:'#CBD5E1'},brain:{icon:'Brain',color:'#C4B5FD'},scanner:{icon:'ScanBarcode',color:'#67E8F9'},ocr:{icon:'ScanText',color:'#A5B4FC'},catalog:{icon:'Database',color:'#93C5FD'},
+ confirmed:{icon:'CheckCircle2',color:'#6EE7B7'},pending:{icon:'CloudUpload',color:'#7DD3FC'},review:{icon:'TriangleAlert',color:'#FCD34D'},error:{icon:'CircleX',color:'#FDA4AF'},unknown:{icon:'Info',color:'#CBD5E1'}
+} as const;

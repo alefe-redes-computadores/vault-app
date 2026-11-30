@@ -426,7 +426,7 @@ export function buildMedicalDossierP3(input:MedicalDossierInputP3):MedicalDossie
   }
   if(selected('vital')&&!consultation){
     if(!input.vitalEvidence)throw Error('Registros Vital indisponíveis; desmarque a seção ou aguarde.');
-    for(const f of vitalFacts({user_id:uid,person_id:pid},start,end,input.vitalEvidence))add({section:'vital',date:f.day,time:f.time,title:f.title,detail:f.detail,source:f.source,sourceId:f.id,registeredAt:null,provenance:'declarado',relations:[],href:f.href});
+    for(const f of vitalFacts({user_id:uid,person_id:pid},start,end,input.vitalEvidence))add({section:'vital',date:f.day,time:f.time,title:f.title,detail:f.detail,source:f.source,sourceId:f.id,registeredAt:null,provenance:f.source==='vital_meal_reviewed_f2'?'registrado':'declarado',relations:[],href:f.href});
   }
   // Episódio: somente registros com prova por ID; não incluir por mera coincidência de data ou médico.
   const episodeRows=consultation?rows.filter(r=>{

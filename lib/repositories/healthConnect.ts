@@ -27,6 +27,17 @@ export async function saveConnectConnection(input: Pick<ConnectConnection,"perso
   });
   return row;
 }
+/** Separate nutrition consent; rebind/revoke invalidates every outstanding review generation. */
+export async function setConnectNutritionConsent(personId:string,expectedRevision:string,enabled:boolean) {
+  const uid=await owner();
+  if(typeof enabled!=="boolean"||!expectedRevision)throw Error("Consentimento inválido.");
+  return db.transaction("rw",[db.persons,db.health_connect_connections],async()=>{
+    const person=await db.persons.get(personId),current=await db.health_connect_connections.get(uid);
+    if(!person||person.user_id!==uid||!current||current.id!==uid||current.user_id!==uid||current.person_id!==personId||current.revision!==expectedRevision)throw Error("Vínculo mudou. Reabra a conexão.");
+    const row:ConnectConnection={...current,nutrition_read:enabled,revision:crypto.randomUUID()};
+    await db.health_connect_connections.put(row);return row;
+  });
+}
 export async function disconnectHealthConnect() {
   const uid = await owner();
   await db.health_connect_connections.delete(uid);

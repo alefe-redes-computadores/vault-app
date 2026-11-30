@@ -23,6 +23,8 @@ export interface ConnectConnection {
   types: HealthMetric[];
   device_ids: Partial<Record<HealthMetric, string>>;
   auto_sync: boolean;
+  /** Separate, explicit foreground nutritional consent for this device/person. */
+  nutrition_read?: boolean;
   last_synced: string | null;
   last_attempt_at?: string | null;
   sync_history?: ConnectSyncRun[];
