@@ -20,7 +20,7 @@ assert.deepEqual(P.healthReviewProjection(scope,[m,e,x],[fact(m),fact(e)],[resul
 assert.deepEqual(P.healthReviewProjection(scope,[m,e],[fact(m),fact(e)],[],true).unresolvedIds,[m.id,e.id]);
 const keep={...result,receipt:{...receipt,choice:{kind:'keep_fact',id:m.id}}};
 assert.deepEqual(P.healthReviewProjection(scope,[m,e],[fact(m),fact(e)],[keep],true).aggregateRows.map(r=>r.id),[m.id]);
-assert.equal(P.healthReviewProjection(scope,[m,e,extra],[fact(m),fact(e),fact(extra)],[keep],true).aggregateRows.length,0);
+const partial=P.healthReviewProjection(scope,[m,e,extra],[fact(m),fact(e),fact(extra)],[keep],true);assert.deepEqual(partial.aggregateRows.map(r=>r.id),[m.id]);assert.deepEqual(partial.unresolvedIds,[e.id,extra.id]);
 const source=A.healthSourceRef(scope,{id:'synthetic-observation',origin:'com.sec.android.app.shealth',type:'caminhada',time:'2026-11-24T15:30:00Z',value:30,start:'2026-11-24T15:00:00Z',end:'2026-11-24T15:30:00Z'});
 assert.deepEqual(source,A.healthSourceRef(scope,{id:'synthetic-observation',origin:'com.sec.android.app.shealth',type:'caminhada',time:'2026-11-24T12:30:00-03:00',value:30,start:'2026-11-24T12:00:00-03:00',end:'2026-11-24T12:30:00-03:00'}));
 const sourceCase={scope,facts:[fact(m)],source},sourceQ=req(202,null,sourceCase,{kind:'keep_fact',id:m.id});

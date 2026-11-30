@@ -29,7 +29,7 @@ jobs:
           for f in schema.sql prereqs.sql test.cjs;do git show "$GITHUB_SHA:docs/evolution03-recovery/lab/hc-review/$f" > "$work/$f"; done
           export NODE_PATH="$PWD/node_modules"
           ./node_modules/.bin/tsc --noEmit
-          node "$work/test.cjs" "$work/cases.sql" | tee "$out/js.log"
+          node "$work/test.cjs" "$work/cases.sql" 2>&1 | tee "$out/js.log"
           name="vault-hc-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           cleanup(){ docker logs "$name" > "$out/postgres.log" 2>&1 || true; docker rm -f "$name" >/dev/null 2>&1 || true; }
           trap cleanup EXIT
