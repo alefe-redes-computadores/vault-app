@@ -7,8 +7,10 @@ import {
 } from "@/lib/db";
 
 import {
-  enfileirarOperacao,
+  enfileirarOperacao, solicitarProcessamentoSync,
 } from "@/lib/sync/enfileirarOperacao";
+
+import {selectSettingsWriteTarget,mergeHealthIntelligenceDecisions} from "./settings";
 
 import type {
   AppSettings,
@@ -129,16 +131,10 @@ async function getSettingsForUser(
   userId:
     string
 ): Promise<AppSettings | null> {
-  return (
-    await db.settings
-      .where(
-        "user_id"
-      )
-      .equals(
-        userId
-      )
-      .first()
-  ) ?? null;
+  const rows=(await db.settings.where("user_id").equals(userId).toArray()).filter(x=>x.user_id===userId);
+  const target=selectSettingsWriteTarget(rows,userId);
+  if(!target)return null;
+  return {...target,health_intelligence_decisions:mergeHealthIntelligenceDecisions(rows,userId)};
 }
 
 async function persistSettings(
@@ -150,7 +146,8 @@ async function persistSettings(
   await enfileirarOperacao(
     "settings",
     operation,
-    settings
+    {id:settings.id,user_id:settings.user_id,updated_at:settings.updated_at,health_intelligence_decisions:settings.health_intelligence_decisions},
+    {dispatchSync:false}
   );
 }
 
@@ -236,6 +233,7 @@ export const healthIntelligenceDecisionsRepository = {
         target.userId
       );
 
+    const result=await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
     const existingSettings =
       await getSettingsForUser(
         userId
@@ -367,6 +365,9 @@ export const healthIntelligenceDecisionsRepository = {
     );
 
     return decision;
+    });
+    solicitarProcessamentoSync();
+    return result;
   },
 
   async dismiss(

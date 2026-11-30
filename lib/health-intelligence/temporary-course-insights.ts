@@ -22,6 +22,7 @@ export function temporaryCourseSummaries(context: Pick<HealthInsightContext, "pe
     const dates = rows.map(r => r.data).sort();
     return [{ key, medicamentoId: id, nome: med.nome,
       from: dates[0], through: dates[dates.length - 1],
+      doseIds: rows.flatMap(row=>row.id?[row.id]:[]),
       pending: open.filter(r => r.data >= today!).length,
       overdue: open.filter(r => r.data < today!).length,
       taken: rows.filter(r => r.tomado_em).length,
@@ -30,7 +31,7 @@ export function temporaryCourseSummaries(context: Pick<HealthInsightContext, "pe
 }
 
 export function buildTemporaryCourseInsights(context: HealthInsightContext): HealthInsight[] {
-  return temporaryCourseSummaries(context).slice(0, 3).map(item => ({
+  return temporaryCourseSummaries(context).map(item => ({
     id: `v230-temporary-course-${encodeURIComponent(item.key)}`,
     kind: "observation", categoria: "rotina", titulo: `Período registrado para ${item.nome}`,
     mensagem: `${item.pending} dose(s) em aberto a partir de hoje e ${item.overdue} de dias anteriores no período registrado para ${item.nome} até ${item.through}. Há ${item.taken} tomada(s) confirmada(s) e ${item.ignored} ignorada(s). Confira o histórico e os horários com sua prescrição.`,
@@ -38,6 +39,7 @@ export function buildTemporaryCourseInsights(context: HealthInsightContext): Hea
     entidadeTipo: "medicamento", entidadeId: item.medicamentoId,
     link: `/saude/medicamentos/detalhes?id=${encodeURIComponent(item.medicamentoId)}`,
     evidencias: [`Período registrado: ${item.from} a ${item.through}`, `${item.pending + item.overdue} agendamento(s) sem decisão`, `${item.overdue} de dia(s) anterior(es)`],
+    proveniencia:[{version:1,producer:"temporary-course-insights",kind:"observacao_calculada",label:"Período e decisões documentadas de um plano temporário",limitation:"Não deduz diagnóstico, duração prescrita ou adesão a partir de lacunas.",refs:[{kind:"medicamento",id:item.medicamentoId},...item.doseIds.map(id=>({kind:"dose_log" as const,id}))],window:{from:item.from,to:item.through}}],
     fontesInternas: ["DoseLogs planejados da pessoa ativa"],
     acaoSegura: "Confirme apenas doses realmente tomadas. Ajuste o período se a prescrição mudar.",
     limitacaoSeguranca: "Não deduz diagnóstico, duração ou adesão a partir de cadastro ou ausência de registro.",

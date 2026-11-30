@@ -143,6 +143,8 @@ export function supplyDossier(
     selectedMatches,
     entry,
     requirements,
+    // Only the documents actually counted by an applicable requirement.
+    documentIds: [...new Set(links.filter(link => requirements.some(req => req.tipo === link.tipo) && documents.filter(doc => doc.id === link.document_id && doc.user_id === process.user_id && doc.person_id === process.person_id).length === 1).map(link => link.document_id))],
     missing: requirements.filter((r) => !r.ready),
     prescriptionModel,
     deadline,

@@ -6,7 +6,7 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useAuth } from "@/hooks/useAuth";
-import { db } from "@/lib/db";
+import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
 import { brainV5IsSnoozed, brainV5Journeys, type BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { isVaultNative } from "@/lib/native-runtime";
@@ -50,11 +50,11 @@ export function InsightNotificationReconciler() {
   const { activePersonId } = useActivePersonId();
   const { user } = useAuth();
   const { insights, careCommand } = useHealthIntelligence();
-  const settings = useLiveQuery(() => user?.id ? db.settings.where("user_id").equals(user.id).first().then(row=>row??null) : null,[user?.id]) as ({brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
+  const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
   const schedulingRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isVaultNative() || !activePersonId || !user?.id || settings===undefined) return;
+    if (!isVaultNative() || !activePersonId || !user?.id || settings===undefined || settings?.user_id!==user.id) return;
     const ownerKey = `${user.id}:${activePersonId}`;
     const notificationsEnabled = isNotificationPreferenceEnabled() && isVaultNotificationCategoryEnabled("insights");
     if (!notificationsEnabled) {

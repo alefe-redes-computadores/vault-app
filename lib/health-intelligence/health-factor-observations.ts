@@ -20,6 +20,7 @@ export function buildSymptomTrendObservations(context:HealthInsightContext):Heal
   gravidadeSeguranca:"informativa",entidadeTipo:"linha_cuidado",link:"/saude/minha-saude",
   coberturaDias:{observados:older.length+recent.length,total:14},
   fontesInternas:["Diário de sintomas"],
+  proveniencia:[{version:1,producer:"health-factor-observations",kind:"observacao_calculada",label:"Comparação de intensidades relatadas em duas semanas",limitation:"Amostra de relatos elegíveis; não demonstra piora clínica, causalidade ou ausência de sintomas nos dias sem registro.",refs:trend.recordIds.map(id=>({kind:"registro",id})),window:{from:trend.days[0].date,to:trend.days[13].date}}],
   evidencias:[`Semana anterior: ${older.length} dias documentados, média ${b.toFixed(1)}/10`,`Semana recente: ${recent.length} dias documentados, média ${a.toFixed(1)}/10`,`Diferença entre dias registrados: ${difference>0?"+":""}${difference.toFixed(1)} ponto(s)`],
   acaoSegura:"Compare seus relatos na Minha saúde e leve o histórico à consulta se julgar útil.",
   limitacaoSeguranca:"Mistura tipos de sintomas registrados; não representa a intensidade de um sintoma específico, não avalia piora clínica, não diagnostica nem sugere alterar tratamentos.",

@@ -1,3 +1,4 @@
+import { producerEvidenceIdentity } from "./brain-provenance";
 import { healthPriorityPresentation } from "./priority";
 import type { HealthInsight } from "@/lib/health-insights";
 import { brainMeaningfulEvidence, brainSignalSemantics, type BrainActionability, type BrainDecisionLane, type BrainDomain, type BrainEvidenceQuality, type BrainPriorityFactors } from "./brain-next";
@@ -8,8 +9,10 @@ export type BrainV5Family = "now"|"medication"|"interaction"|"pattern"|"data_qua
 
 export type BrainV5Alert = {
   key:string; person_id:string; insight_id:string; family:BrainV5Family;
-  state:BrainV5State; feedback?:BrainV5Feedback; feedback_updated_at?:string; feedback_reset_at?:string;
+  state:BrainV5State; state_updated_at?:string; feedback?:BrainV5Feedback; feedback_updated_at?:string; feedback_reset_at?:string;
   first_detected_at:string; last_detected_at:string; last_seen_at?:string; resolved_at?:string;
+  /** Reason for closing a Brain signal, never a clinical outcome. */
+  closure_reason?: "not_reported" | "user_marked" | "dose_episode_not_reported";
   /** User-selected date to bring this journey back to the decision surface. */
   snoozed_until?:string;
   occurrences:number; episode:number; severity_rank:number; material_fingerprint:string;
@@ -24,6 +27,7 @@ export type BrainV5Alert = {
     acao_segura?:string; limitacao_seguranca?:string; gravidade_seguranca?:string;
     entidade_tipo?:string; entidade_id?:string; entidade_ids?:string[];
     relacoes_contextuais?:Array<{tipo:string;id:string}>;
+    proveniencia?:HealthInsight["proveniencia"];
   };
 };
 
@@ -45,7 +49,7 @@ export function brainV5Family(i:HealthInsight):BrainV5Family{
   return "other";
 }
 export function brainV5Severity(i:HealthInsight){return (sev[i.gravidadeSeguranca||""]||0)+(sev[i.urgencia]||0)+(i.confianca==="alta"?30:i.confianca==="media"?20:10)+Math.min(30,i.amostra||0);}
-const snap=(i:HealthInsight):BrainV5Alert["snapshot"]=>{const meaningful=brainMeaningfulEvidence(i);return {kind:i.kind,categoria:i.categoria,titulo:i.titulo,mensagem:i.mensagem,urgencia:i.urgencia,confianca:i.confianca,amostra:i.amostra||0,periodo_dias:i.periodoDias,link:i.link,evidencias:meaningful.evidence,fontes_internas:meaningful.sources,fontes_externas:i.fontesExternas||[],acao_segura:i.acaoSegura,limitacao_seguranca:i.limitacaoSeguranca,gravidade_seguranca:i.gravidadeSeguranca,comparacao:i.comparacao,cobertura_dias:i.coberturaDias,entidade_tipo:i.entidadeTipo,entidade_id:i.entidadeId,entidade_ids:i.entidadeIds,relacoes_contextuais:i.relacoesContextuais};};
+const snap=(i:HealthInsight):BrainV5Alert["snapshot"]=>{const meaningful=brainMeaningfulEvidence(i);return {kind:i.kind,categoria:i.categoria,titulo:i.titulo,mensagem:i.mensagem,urgencia:i.urgencia,confianca:i.confianca,amostra:i.amostra||0,periodo_dias:i.periodoDias,link:i.link,evidencias:meaningful.evidence,fontes_internas:meaningful.sources,fontes_externas:i.fontesExternas||[],acao_segura:i.acaoSegura,limitacao_seguranca:i.limitacaoSeguranca,gravidade_seguranca:i.gravidadeSeguranca,comparacao:i.comparacao,cobertura_dias:i.coberturaDias,entidade_tipo:i.entidadeTipo,entidade_id:i.entidadeId,entidade_ids:i.entidadeIds,relacoes_contextuais:i.relacoesContextuais,...(i.proveniencia?.length ? {proveniencia:i.proveniencia} : {})};};
 // V122: evidence order and duplicate lines are not a new analysis.
 const canonicalStrings=(values:string[]=[])=>[...new Set(values.map(norm))].sort();
 const fingerprint=(i:HealthInsight)=>norm(JSON.stringify([i.kind,i.categoria,i.titulo,i.mensagem,i.urgencia,i.confianca,i.amostra||0,i.gravidadeSeguranca,canonicalStrings(i.evidencias),canonicalStrings(i.entidadeIds),i.entidadeId||""]));
@@ -55,16 +59,27 @@ function previousFingerprint(x:BrainV5Alert){
     return norm(JSON.stringify(fields));
   } catch { return x.material_fingerprint; }
 }
+/** Exact current evaluated snapshot; a stable identity alone does not prove the
+ * persisted material was re-evaluated. Absence or a stale snapshot yields false. */
+function stableSnapshot(value:unknown):unknown {
+  if(Array.isArray(value))return value.map(stableSnapshot);
+  if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,stableSnapshot(v)]));
+  return value;
+}
+export function brainV5MatchesCurrentEvaluation(alert:BrainV5Alert,insight:HealthInsight):boolean {
+  return alert.state!=="resolved"&&brainV5Key(alert.person_id,insight)===alert.key&&JSON.stringify(stableSnapshot(alert.snapshot))===JSON.stringify(stableSnapshot(snap(insight)));
+}
 export function reconcileBrainV5(personId:string,current:HealthInsight[],previous:BrainV5Alert[],now=new Date().toISOString(), options: { complete?: boolean } = {}){
   const foreign=previous.filter(x=>x.person_id!==personId), map=new Map(previous.filter(x=>x.person_id===personId).map(x=>[x.key,x])), active=new Set<string>();
   for(const i of current){
     const key=brainV5Key(personId,i), old=map.get(key), semantics=brainSignalSemantics(i), rank=semantics.factors.total, fp=fingerprint(i); active.add(key);
-    const material=!old||previousFingerprint(old)!==fp, resurfaced=old?.state==="resolved", escalated=!!old&&((sev[i.gravidadeSeguranca||"informativa"]||0)>(sev[old.snapshot.gravidade_seguranca||"informativa"]||0)||(sev[i.urgencia]||0)>(sev[old.snapshot.urgencia]||0));
+    const previousEvidence=producerEvidenceIdentity(old?.snapshot.proveniencia), currentEvidence=producerEvidenceIdentity(i.proveniencia);
+    const material=!old||previousFingerprint(old)!==fp||Boolean(previousEvidence&&currentEvidence&&previousEvidence!==currentEvidence), resurfaced=old?.state==="resolved", escalated=!!old&&((sev[i.gravidadeSeguranca||"informativa"]||0)>(sev[old.snapshot.gravidade_seguranca||"informativa"]||0)||(sev[i.urgencia]||0)>(sev[old.snapshot.urgencia]||0));
     const snoozeExpired=Boolean(old?.snoozed_until&&old.snoozed_until<=now);
     const wake=resurfaced||escalated||snoozeExpired;
-    map.set(key,{key,person_id:personId,insight_id:i.id,family:brainV5Family(i),schema_version:1,lane:semantics.lane,domain:semantics.domain,actionability:semantics.actionability,evidence_quality:semantics.evidenceQuality,priority_factors:semantics.factors,state:wake?"active":old?.state||"active",feedback:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback,feedback_reset_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?now:old?.feedback_reset_at,feedback_updated_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback_updated_at,first_detected_at:old?.first_detected_at||now,last_detected_at:material||resurfaced?now:old?.last_detected_at||now,last_seen_at:resurfaced?undefined:old?.last_seen_at,resolved_at:resurfaced||escalated?undefined:old?.resolved_at,snoozed_until:wake?undefined:old?.snoozed_until,occurrences:old?(material||resurfaced?(old.occurrences||1)+1:(old.occurrences||1)):1,episode:old?(resurfaced?(old.episode||1)+1:(old.episode||1)):1,severity_rank:rank,material_fingerprint:fp,snapshot:snap(i)});
+    map.set(key,{key,person_id:personId,insight_id:i.id,family:brainV5Family(i),schema_version:1,lane:semantics.lane,domain:semantics.domain,actionability:semantics.actionability,evidence_quality:semantics.evidenceQuality,priority_factors:semantics.factors,state:wake?"active":old?.state||"active",state_updated_at:!old||wake?now:old.state_updated_at,feedback:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback,feedback_reset_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?now:old?.feedback_reset_at,feedback_updated_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback_updated_at,first_detected_at:old?.first_detected_at||now,last_detected_at:material||resurfaced?now:old?.last_detected_at||now,last_seen_at:resurfaced?undefined:old?.last_seen_at,resolved_at:resurfaced||escalated?undefined:old?.resolved_at,...(!resurfaced&&!escalated&&old?.state==="resolved"&&old.closure_reason?{closure_reason:old.closure_reason}:{}),snoozed_until:wake?undefined:old?.snoozed_until,occurrences:old?(material||resurfaced?(old.occurrences||1)+1:(old.occurrences||1)):1,episode:old?(resurfaced?(old.episode||1)+1:(old.episode||1)):1,severity_rank:rank,material_fingerprint:fp,snapshot:snap(i)});
   }
-  for(const [key,x] of map) if(options.complete !== false && !active.has(key)&&x.state!=="resolved") map.set(key,{...x,state:"resolved",resolved_at:now});
+  for(const [key,x] of map) if(options.complete !== false && !active.has(key)&&x.state!=="resolved") map.set(key,{...x,state:"resolved",state_updated_at:now,resolved_at:now,closure_reason:"not_reported"});
   // Retention applies to resolved history; an old active alert must not disappear.
   const owned = [...map.values()].sort((a,b)=>b.last_detected_at.localeCompare(a.last_detected_at));
   const open = owned.filter(x=>x.state!=="resolved");
@@ -92,11 +107,18 @@ export function brainV5IsSnoozed(x:BrainV5Alert,now=new Date().toISOString()){re
 export function formatSnoozeDate(iso:string){const date=new Date(iso);return Number.isFinite(date.getTime())?date.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}):"data escolhida";}
 export function rankBrainV5(items:BrainV5Alert[]){const lp:Record<BrainDecisionLane,number>={now:4,next:3,follow_up:2,review_data:1};return [...items].sort((a,b)=>lp[brainV5Lane(b)]-lp[brainV5Lane(a)]||statePriority[b.state]-statePriority[a.state]||brainV5PriorityScore(b)-brainV5PriorityScore(a)||b.last_detected_at.localeCompare(a.last_detected_at)||a.key.localeCompare(b.key));}
 export function brainV5JourneyKey(item:BrainV5Alert){
-  const type=item.snapshot.entidade_tipo||"global";
-  const id=item.snapshot.entidade_id||item.snapshot.entidade_ids?.[0]||item.snapshot.relacoes_contextuais?.find(x=>x.id)?.id;
-  // Older ledger entries did not persist entity metadata. Keep them independent
-  // instead of risking unrelated clinical signals being merged.
-  return id?`${type}:${id}`:`signal:${item.key}`;
+  const snapshot = item.snapshot;
+  const type = snapshot.entidade_tipo?.trim();
+  const primary = [...new Set([snapshot.entidade_id, ...(snapshot.entidade_ids ?? [])]
+    .filter((id): id is string => typeof id === "string" && Boolean(id.trim())))].sort();
+  if (type && primary.length === 1) return `${type}:${primary[0]}`;
+  if (type && primary.length > 1) return `entities:${JSON.stringify([type, ...primary])}`;
+  // A related entity provides a journey only when the producer supplied one unambiguous typed link.
+  const links = new Set((snapshot.relacoes_contextuais ?? [])
+    .filter(link => link?.tipo?.trim() && link.id?.trim())
+    .map(link => `${link.tipo}:${link.id}`));
+  if (links.size === 1) return [...links][0];
+  return `signal:${item.key}`;
 }
 export function brainV5Journeys(items:BrainV5Alert[]):BrainV5Journey[]{
   const groups=new Map<string,BrainV5Alert[]>();

@@ -4,6 +4,15 @@ import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantit
 import { buildMedicationLongitudinalRiskInsights } from "@/lib/health-intelligence/medication-longitudinal-risk";
 import { buildBrainV52ContextInsights } from "@/lib/health-intelligence/brain-v52-context";
 
+import type { ProducerEvidence } from "./brain-provenance";
+
+function safetyRefs(ids:readonly (string|undefined)[], logs:readonly Dose[]): ProducerEvidence["refs"] {
+  return [...ids.filter((id):id is string=>Boolean(id)).map(id=>({kind:"medicamento" as const,id})),...logs.filter(log=>Boolean(log.id)).map(log=>({kind:"dose_log" as const,id:log.id!}))];
+}
+function safetyEvidence(kind:ProducerEvidence["kind"],label:string,limitation:string,ids:readonly (string|undefined)[],logs:readonly Dose[]):ProducerEvidence {
+  return {version:1,producer:"medication-safety",kind,label,limitation,refs:safetyRefs(ids,logs)};
+}
+
 type Medication = HealthInsightContext["medicamentos"][number];
 type Dose = HealthInsightContext["doseLogs"][number];
 type SafetySeverity = NonNullable<HealthInsight["gravidadeSeguranca"]>;
@@ -187,6 +196,7 @@ function buildUsePattern(context: HealthInsightContext, medication: Medication, 
       `${days} dia(s) com uso registrado`,
       ...(shortest !== null ? [`Menor intervalo observado: ${shortest} minuto(s)`] : []),
     ],
+    proveniencia:[safetyEvidence("observacao_calculada","Frequência e intervalos de tomadas extras registradas","Não comprova superdosagem, tolerância ou uso inadequado.",[medication.id],last7d)],
     fontesInternas: ["Medicamentos", "Registros de doses SOS/extra"],
     acaoSegura: severity === "importante"
       ? "Confira imediatamente se os registros e horários estão corretos. Não repita nem altere doses por conta própria; procure orientação profissional se houver dúvida ou sintomas importantes."
@@ -236,6 +246,7 @@ function buildZolpidemCombination(context: HealthInsightContext, now: Date): Hea
       opioid ? "A combinação observada inclui um medicamento classificado como opioide" : "A combinação observada inclui outro depressor do sistema nervoso central",
     ],
     fontesInternas: ["Medicamentos", "Registros de doses"],
+    proveniencia: [safetyEvidence("hipotese","Risco potencial triado pela regra existente","Sinal de segurança; não comprova reação nem estabelece intervalo seguro.",involvedMedicationIds,zolpidemDoses)],
     fontesExternas: [OFFICIAL_ZOLPIDEM_LABEL, FDA_SLEEP_WARNING],
     acaoSegura: "Não tome dose adicional nem altere o esquema com base neste alerta. Confira os horários registrados e procure orientação do prescritor ou farmacêutico; diante de dificuldade para respirar, desmaio, confusão intensa ou dificuldade para despertar, procure atendimento de urgência.",
     limitacaoSeguranca: "A regra cobre somente identidades reconhecidas pelo vocabulário auditado e tomadas registradas no Vault; não examina álcool, substâncias ou medicamentos ausentes do aplicativo.",
@@ -291,6 +302,7 @@ function buildConfirmedQuantityInsight(context: HealthInsightContext, medication
       ...(closeRepeat ? ["Existe outra tomada registrada em intervalo de até 4 horas"] : []),
       ...treatmentEvidence(context, medication.id ? [medication.id] : []),
     ],
+    proveniencia: [safetyEvidence("fato_registrado","Quantidade registrada em tomada identificada","Registro de tomada; não confirma dose adequada nem diagnóstico.",[medication.id],[strongest.dose]), safetyEvidence("observacao_calculada","Comparação com referência interna","Comparação com histórico/configuração; não estabelece toxicidade.",[medication.id],[strongest.dose])],
     fontesInternas: ["Cadastro do medicamento", "Histórico de doses"],
     acaoSegura: isHigh ? "Confira o registro e não tome outra dose para compensar ou corrigir sem orientação. Se essa quantidade foi ingerida e houver preocupação ou sintomas, procure imediatamente orientação profissional ou o Disque-Intoxicação 0800 722 6001." : "Confira o registro e leve essa diferença ao profissional responsável antes de modificar a rotina.",
     limitacaoSeguranca: "Esta regra compara somente a quantidade salva com a configuração ou o histórico da própria pessoa. Não calcula dose máxima, tóxica ou letal e não substitui avaliação clínica.",
@@ -331,6 +343,7 @@ function buildDailyScheduleDeviation(context: HealthInsightContext, medication: 
       ...(shortest !== null ? [`Menor intervalo observado: ${shortest} minuto(s)`] : []),
       ...treatmentEvidence(context, [medication.id]),
     ],
+    proveniencia:[safetyEvidence("observacao_calculada","Tomadas registradas comparadas aos horários cadastrados","Não comprova uso inadequado nem altera o esquema.",[medication.id],logs)],
     fontesInternas: ["Cadastro do medicamento", "Horários configurados", "Registros de doses", "Tratamentos ativos"],
     fontesExternas: source,
     acaoSegura: "Confira os registros agora e não compense, repita ou interrompa doses por conta própria. Se as tomadas ocorreram e houver sonolência intensa, confusão, desmaio, convulsão, falta de ar ou dificuldade para despertar, procure atendimento de urgência; para possível intoxicação, Disque-Intoxicação 0800 722 6001.",
@@ -374,6 +387,7 @@ function buildOpioidDepressantCombination(context: HealthInsightContext, now: Da
       ...treatmentEvidence(context, ids),
     ],
     fontesInternas: ["Medicamentos", "Registros de doses", "Tratamentos ativos"],
+    proveniencia: [safetyEvidence("hipotese","Risco potencial triado pela regra existente","Tomadas registradas e regra documental; não comprova reação.",ids,[...opioid.logs,...depressants.flatMap(item=>item.logs)])],
     fontesExternas: [opioid.profile!.substance === "tramadol" ? OFFICIAL_TRAMADOL_LABEL : OFFICIAL_METHADONE_LABEL],
     acaoSegura: "Não tome dose adicional nem altere o tratamento por conta própria. Se houver respiração lenta ou difícil, desmaio, confusão intensa ou dificuldade para despertar, procure atendimento de urgência imediatamente.",
     limitacaoSeguranca: "A regra só considera medicamentos reconhecidos e tomadas registradas. Não conhece álcool, substâncias ou medicamentos ausentes do Vault e não substitui avaliação profissional.",
@@ -416,6 +430,7 @@ function buildTramadolSerotonergicCombination(context: HealthInsightContext, now
       ...treatmentEvidence(context, ids),
     ],
     fontesInternas: ["Cadastro dos medicamentos", "Registros de tomadas confirmadas"],
+    proveniencia: [safetyEvidence("hipotese","Risco potencial triado pela regra existente","Tomadas registradas e regra documental; não comprova reação.",ids,[...tramadol.logs,...partners.flatMap(item=>item.logs)])],
     fontesExternas: [OFFICIAL_TRAMADOL_LABEL],
     acaoSegura: "Não repita nem altere medicamentos por conta própria. Procure atendimento urgente se houver febre, confusão, agitação intensa, tremores, rigidez, convulsão ou piora rápida.",
     limitacaoSeguranca: "A triagem considera somente fármacos reconhecidos e tomadas salvas na mesma pessoa. Não prova diagnóstico, dose absorvida, prescrição vigente nem ausência de interação após 24 horas.",
@@ -455,6 +470,7 @@ function buildSerotonergicCombination(context: HealthInsightContext, now: Date):
       ...treatmentEvidence(context, ids),
     ],
     fontesInternas: ["Medicamentos", "Registros de doses", "Tratamentos ativos"],
+    proveniencia: [safetyEvidence("hipotese","Risco potencial triado pela regra existente","Tomadas registradas e regra documental; não comprova reação.",ids,[...stimulant.logs,...partners.flatMap(item=>item.logs)])],
     fontesExternas: [OFFICIAL_LISDEXAMFETAMINE_LABEL],
     acaoSegura: "Não repita nem altere doses por conta própria. Procure avaliação urgente diante de agitação intensa, confusão, febre, suor excessivo, tremores, rigidez, batimento acelerado, convulsão ou piora rápida.",
     limitacaoSeguranca: "A regra exige tomada registrada e desvio da rotina do estimulante. Ela não confirma síndrome serotoninérgica nem avalia medicamentos ou substâncias não cadastrados.",
@@ -464,7 +480,7 @@ function buildSerotonergicCombination(context: HealthInsightContext, now: Date):
 export function buildMedicationSafetyInsights(context: HealthInsightContext): HealthInsight[] {
   const contextualNow = context.hoje ? new Date(`${context.hoje}T23:59:59`) : new Date();
   const now = Number.isNaN(contextualNow.getTime()) ? new Date() : contextualNow;
-  const scoped = { ...context, medicamentos: context.medicamentos.filter((item) => item.person_id === context.personId), doseLogs: context.doseLogs.filter((item) => item.person_id === context.personId) };
+  const scoped = { ...context, medicamentos: context.medicamentos.filter((item) => item.person_id === context.personId && (!context.userId||item.user_id===context.userId)), doseLogs: context.doseLogs.filter((item) => item.person_id === context.personId && (!context.userId||item.user_id===context.userId)) };
   const patterns = scoped.medicamentos.map((medication) => buildUsePattern(scoped, medication, now)).filter((item): item is HealthInsight => Boolean(item));
   const quantityAlerts = scoped.medicamentos.map((medication) => buildConfirmedQuantityInsight(scoped, medication, now)).filter((item): item is HealthInsight => Boolean(item));
   const scheduleAlerts = scoped.medicamentos.map((medication) => buildDailyScheduleDeviation(scoped, medication, now)).filter((item): item is HealthInsight => Boolean(item));

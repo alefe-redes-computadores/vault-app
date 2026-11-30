@@ -12,7 +12,7 @@ export function ConsultationRelationsViewP6({consultation,medications}:Props){
  const router=useRouter();const links=consultationMedicationEvidenceP6(consultation,medications);const voices=consultationThreeVoicesP6(consultation);
  return <section aria-label="Relações clínicas comprovadas da consulta" className="space-y-3 rounded-[24px] border border-sky-400/20 bg-sky-400/[.035] p-4">
   <header><h3 className="text-sm font-bold text-sky-200">Vínculos e acompanhamento</h3><p className="mt-1 text-xs leading-relaxed text-ink-muted">Somente medicamentos vinculados expressamente nesta consulta. Compartilhar uma data, médico ou tratamento não comprova vínculo.</p></header>
-  <ConsultationPreparationP6P2 consultation={consultation} linkedCount={links.length} onEdit={()=>router.push(`/saude/consultas/editar?id=${encodeURIComponent(consultation.id||"")}`)} />
+  <ConsultationPreparationP6P2 consultation={consultation} medications={medications} linkedCount={links.length} onEdit={()=>router.push(`/saude/consultas/editar?id=${encodeURIComponent(consultation.id||"")}`)} />
   <ConsultationComparisonP6P2 consultation={consultation} medications={medications} />
   <ConsultationLinkReviewP6P2R2 consultation={consultation} medications={medications} />
   <ConsultationDocumentsP6P2R2 consultation={consultation} />

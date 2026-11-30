@@ -1,56 +1,192 @@
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
-import { enfileirarOperacao } from "@/lib/sync/enfileirarOperacao";
-import type { AppSettings } from "@/lib/types";
+import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
+import type { AppSettings, HealthIntelligenceDecision } from "@/lib/types";
+
+/** A revision is created only by an explicit preference writer. The random
+ * suffix breaks simultaneous-clock ties across devices without a global counter.
+ * Legacy rows deliberately have no fabricated selection date. */
+export function validDefaultPersonRevision(value:unknown):value is string {
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value))return false;
+  const time=value.split("|")[0];const stamp=Date.parse(time);
+  return Number.isFinite(stamp)&&new Date(stamp).toISOString()===time;
+}
+const revision=(row:AppSettings)=>validDefaultPersonRevision(row.default_person_revision)?row.default_person_revision:"";
+const lexical=(a:string,b:string)=>a===b?0:a<b?-1:1;
+
+/** Hybrid ordering token, not an event timestamp. A new explicit choice must
+ * succeed even after observing a remote clock ahead of this device. */
+export function nextDefaultPersonRevision(rows:readonly AppSettings[],userId:string,now:string,nonce:string):string {
+  const last=rows.filter(row=>row.user_id===userId).map(revision).sort().at(-1);
+  const previous=last?Date.parse(last.split("|")[0]):0;
+  const current=Date.parse(now);
+  const result=new Date(Math.max(current,previous+1)).toISOString()+"|"+nonce;
+  if(!validDefaultPersonRevision(result))throw Error("Revisão de preferência inválida.");
+  return result;
+}
+
+// IndexedDB can temporarily contain a locally created row and the remote
+// canonical UUID. Primary-key order is not preference recency. Preserve every
+// row (including its ledger); select the latest explicit preference by account.
+export function selectDefaultPersonSettings(rows: readonly AppSettings[], userId: string): AppSettings | null {
+  const time = (value: string | undefined) => {
+    const result = Date.parse(value || "");
+    return Number.isFinite(result) ? result : Number.NEGATIVE_INFINITY;
+  };
+  return rows.filter(row => row.user_id === userId && !!row.default_person_id)
+    .sort((a,b) => {
+      const ar=revision(a),br=revision(b);
+      if(ar!==br)return lexical(br,ar);
+      // A stamped selection is independent of later changes to the physical row.
+      if(ar)return lexical(a.default_person_id!,b.default_person_id!)||lexical(a.id,b.id);
+      const at = time(a.updated_at), bt = time(b.updated_at);
+      if (at !== bt) return bt > at ? 1 : -1;
+      const ac = time(a.created_at), bc = time(b.created_at);
+      if (ac !== bc) return bc > ac ? 1 : -1;
+      return a.id.localeCompare(b.id);
+    })[0] ?? null;
+}
+
+
+/** Settings UUIDs are physical storage, not a second account or clinical ledger. */
+export function selectSettingsWriteTarget(rows: readonly AppSettings[], userId: string): AppSettings | null {
+  return selectDefaultPersonSettings(rows,userId) ?? rows.filter(row=>row.user_id===userId)
+    .sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||""))||a.id.localeCompare(b.id))[0] ?? null;
+}
+
+type Alert = NonNullable<AppSettings["brain_v5_alert_ledger"]>[number];
+const stamp = (value?:string) => { const n=Date.parse(value||""); return Number.isFinite(n)?n:-Infinity; };
+const latest = (rows:Alert[], score:(row:Alert)=>number) => rows.reduce((best,row)=>score(row)>score(best)?row:best);
+
+/** One logical ledger per account. Never let an unrelated settings updated_at
+ * decide the state of an alert. Merge only identical (person,key,episode)
+ * identities; independent signals survive. No synthetic dates or new episodes. */
+export function mergeBrainV5SettingsLedger(rows:readonly AppSettings[],userId:string):Alert[] {
+  const owned=rows.filter(row=>row.user_id===userId);
+  if(owned.length<=1) return Array.isArray(owned[0]?.brain_v5_alert_ledger)?owned[0].brain_v5_alert_ledger:[];
+  const ordered=[...owned].sort((a,b)=>a.id.localeCompare(b.id));
+  const groups=new Map<string,Alert[]>();
+  for(const row of ordered) for(const entry of Array.isArray(row.brain_v5_alert_ledger)?row.brain_v5_alert_ledger:[]) {
+    if(!entry?.person_id||!entry.key)continue;
+    const key=JSON.stringify([entry.person_id,entry.key]);
+    const group=groups.get(key)||[];group.push(entry);groups.set(key,group);
+  }
+  return [...groups.values()].map(all=>{
+    if(all.length===1)return all[0];
+    const episode=Math.max(...all.map(x=>x.episode||1));
+    const group=all.filter(x=>(x.episode||1)===episode);
+    if(group.every(x=>JSON.stringify(x)===JSON.stringify(group[0]))&&all.length===group.length)return group[0];
+    const material=latest(group,x=>stamp(x.last_detected_at));
+    const state=latest(group,x=>Number.isFinite(stamp(x.state_updated_at))?stamp(x.state_updated_at):Math.max(stamp(x.resolved_at),stamp(x.feedback_updated_at),stamp(x.feedback_reset_at),stamp(x.last_detected_at)));
+    const feedback=latest(group,x=>Math.max(stamp(x.feedback_updated_at),stamp(x.feedback_reset_at)));
+    const seen=latest(group,x=>stamp(x.last_seen_at));
+    const first=all.reduce((best,row)=>Number.isFinite(stamp(row.first_detected_at))&&(!Number.isFinite(stamp(best.first_detected_at))||stamp(row.first_detected_at)<stamp(best.first_detected_at))?row:best);
+    const feedbackKnown=Number.isFinite(Math.max(stamp(feedback.feedback_updated_at),stamp(feedback.feedback_reset_at)));
+    return {...material,first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
+      state:state.state,state_updated_at:state.state_updated_at,resolved_at:state.resolved_at,closure_reason:state.closure_reason,
+      snoozed_until:state.snoozed_until,last_seen_at:seen.last_seen_at,
+      ...(feedbackKnown?{feedback:feedback.feedback,feedback_updated_at:feedback.feedback_updated_at,feedback_reset_at:feedback.feedback_reset_at}:{})};
+  });
+}
+
+export async function readScopedBrainV5Settings(userId:string):Promise<{user_id:string;brain_v5_alert_ledger:Alert[]}> {
+  const rows=await db.settings.where("user_id").equals(userId).toArray();
+  return {user_id:userId,brain_v5_alert_ledger:mergeBrainV5SettingsLedger(rows,userId)};
+}
+
+/** Preserve V4 decisions across physical settings aliases and incoming snapshots. */
+export function mergeHealthIntelligenceDecisions(rows:readonly AppSettings[],userId:string):HealthIntelligenceDecision[] {
+  const normalized=(value?:string|null)=>String(value??"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
+  const result=new Map<string,HealthIntelligenceDecision>();
+  for(const row of rows)if(row.user_id===userId&&Array.isArray(row.health_intelligence_decisions))for(const item of row.health_intelligence_decisions){
+    const key=JSON.stringify([item.person_id,item.entity_type,item.entity_id,item.issue_key,normalized(item.detected_value),normalized(item.suggested_value)]);
+    const previous=result.get(key);
+    if(!previous||stamp(item.reviewed_at)>stamp(previous.reviewed_at))result.set(key,item);
+  }
+  return [...result.values()];
+}
+
+/** Same-ID ingress: preserve newer local generic fields and reconcile the
+ * preference and Brain memory independently. Only an account-owned row can
+ * participate. Caller holds the settings/syncQueue transaction. */
+export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSettings,userId:string,pending:boolean):AppSettings {
+  if(remote.user_id!==userId||!remote.id||local&&(local.user_id!==userId||local.id!==remote.id))throw Error("Settings de outra conta ou identidade.");
+  if(!local)return {...remote,synced:true};
+  const preserve=pending||local.synced===false||stamp(local.updated_at)>=stamp(remote.updated_at);
+  const result:AppSettings=preserve?{...local}:{...local,...remote,synced:true};
+  const chosen=pending&&!revision(local)&&!revision(remote)&&local.default_person_id?local:selectDefaultPersonSettings([local,remote],userId);
+  if(chosen){
+    result.default_person_id=chosen.default_person_id;
+    result.default_person_revision=chosen.default_person_revision;
+  }
+  if(Array.isArray(local.brain_v5_alert_ledger)&&Array.isArray(remote.brain_v5_alert_ledger))
+    result.brain_v5_alert_ledger=mergeBrainV5SettingsLedger([local,remote],userId);
+  if(Array.isArray(local.health_intelligence_decisions)||Array.isArray(remote.health_intelligence_decisions))
+    result.health_intelligence_decisions=mergeHealthIntelligenceDecisions([local,remote],userId);
+  return result;
+}
 
 export const settingsRepository = {
   async getByUserId(userId: string): Promise<AppSettings | null> {
     if (!userId) return null;
-    return (await db.settings.where("user_id").equals(userId).first()) ?? null;
+    return selectSettingsWriteTarget(await db.settings.where("user_id").equals(userId).toArray(),userId);
   },
 
   async getDefaultPersonId(userId: string): Promise<string | null> {
-    const settings = await this.getByUserId(userId);
-    return settings?.default_person_id || null;
+    if (!userId) return null;
+    const rows = await db.settings.where("user_id").equals(userId).toArray();
+    return selectDefaultPersonSettings(rows, userId)?.default_person_id || null;
   },
 
-  async setDefaultPersonId(userId: string, personId: string): Promise<void> {
-    if (!userId) throw new Error("User ID é obrigatório");
+  async setDefaultPersonId(userId: string, personId: string, options:{explicit?:boolean}={}): Promise<void> {
+    if (!userId || !personId) throw new Error("User ID e pessoa são obrigatórios");
 
-    const existing = await this.getByUserId(userId);
-    const now = new Date().toISOString();
+    // Select inside the same write transaction as the ledger writer; a
+    // concurrent first-use initialization must not create a second local UUID.
+    await db.transaction("rw", [db.settings, db.syncQueue], async () => {
+      const rows = await db.settings.where("user_id").equals(userId).toArray();
+      const existing = selectSettingsWriteTarget(rows, userId);
+      const now = new Date().toISOString();
+      // Bootstrap is not evidence of an explicit selection, and must not overwrite a known preference.
+      if(options.explicit===false&&selectDefaultPersonSettings(rows,userId))return;
+      const selectionRevision = options.explicit===false?undefined:nextDefaultPersonRevision(rows,userId,now,crypto.randomUUID());
 
-    if (!existing) {
-      const id = crypto.randomUUID();
-      const newSettings: AppSettings = {
-        id,
-        user_id: userId,
-        default_person_id: personId,
-        created_at: now,
-        updated_at: now,
-        synced: false,
-      };
+      if (!existing) {
+        const id = crypto.randomUUID();
+        const newSettings: AppSettings = {
+          id,
+          user_id: userId,
+          default_person_id: personId,
+          default_person_revision: selectionRevision,
+          created_at: now,
+          updated_at: now,
+          synced: false,
+        };
 
-      await db.transaction("rw", [db.settings, db.syncQueue], async () => {
         await db.settings.add(newSettings);
-        await enfileirarOperacao("settings", "add", newSettings);
-      });
-    } else {
-      const payload = {
-        default_person_id: personId,
-        updated_at: now,
-        synced: false,
-      };
+        await enfileirarOperacao("settings", "add", newSettings, { dispatchSync: false });
+      } else {
+        const payload = {
+          default_person_id: personId,
+          default_person_revision: selectionRevision,
+          updated_at: now,
+          synced: false,
+        };
 
-      await db.transaction("rw", [db.settings, db.syncQueue], async () => {
         await db.settings.update(existing.id!, payload);
+        // Mirror only the explicitly selected attribute across competing local UUIDs.
+        // Other fields and their timestamps remain independent.
+        for(const row of rows) if(row.user_id===userId && row.id!==existing.id)
+          await db.settings.update(row.id,{default_person_id:personId,default_person_revision:selectionRevision});
         await enfileirarOperacao("settings", "update", {
           id: existing.id,
           user_id: userId,
           default_person_id: personId,
+          default_person_revision: selectionRevision,
           updated_at: now,
-        });
-      });
-    }
+        }, { dispatchSync: false });
+      }
+    });
+    solicitarProcessamentoSync();
   },
 };

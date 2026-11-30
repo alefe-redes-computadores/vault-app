@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 import {classifyDoseRealization} from "../dose-slot-authority";
 /**
  * VAULT M97 / Brain V5.1-B — evidence-only, read-only cross-domain observations.
@@ -71,7 +72,7 @@ export function buildCareCrossCorrelations(
     doseGroups.set(entry.medicamento_id, group);
   }
   const records = context.registrosSaude.filter(r => r.user_id === user && r.person_id === person && r.id &&
-    inRecent(r.data) && (r.categoria === "sintoma" || r.categoria === "humor"));
+    inRecent(r.data) && ((r.categoria === "sintoma" && eligibleSymptomOccurrence(r)) || r.categoria === "humor"));
   const pickups = context.retiradas.filter(r => r.user_id === user && r.person_id === person && r.id &&
     r.status === "nao_realizada" && inRecent(r.data) && byId.has(r.medicamento_id));
   const result: CareCrossCorrelation[] = [];

@@ -11,7 +11,7 @@ const source=fs.readFileSync(filename,'utf8');
 const compiled=ts.transpileModule(source,{fileName:filename,reportDiagnostics:true,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
 assert.equal(compiled.diagnostics?.filter(x=>x.category===ts.DiagnosticCategory.Error).length||0,0);
 const moduleUnderTest=new Module(filename,module);moduleUnderTest.filename=filename;moduleUnderTest.paths=Module._nodeModulePaths(path.dirname(filename));
-moduleUnderTest.require=id=>{throw Error('Unexpected runtime import: '+id)};
+moduleUnderTest.require=id=>{if(id==='@/lib/health-intelligence/symptom-semantics')return require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id);throw Error('Unexpected runtime import: '+id)};
 moduleUnderTest._compile(compiled.outputText,filename);
 const {buildTreatmentCareDossier,buildCareContinuityOverview,buildCareContinuityInsights}=moduleUnderTest.exports;
 const today='2026-10-22', userId='u1', personId='p1';
@@ -28,6 +28,7 @@ const input={personId,userId,today,treatment:tr,medications:[med('m1'),med('m1')
 const dossier=buildTreatmentCareDossier(input);
 assert.ok(dossier);assert.deepEqual(dossier.medications.map(m=>m.id),['m1']);
 assert.deepEqual(dossier.records.map(x=>[x.record.id,x.through]),[['r1','treatment'],['r2','medication'],['bad','treatment'],['future','treatment']]);
+assert.equal(buildTreatmentCareDossier({...input,records:[...input.records,rec('neg',today,{nome:'Não tive dor',tratamento_ids:['t1']})]}).symptoms.length,2);
 assert.equal(dossier.daysWithSymptoms,2);assert.equal(dossier.symptoms.length,2);
 assert.equal(dossier.upcoming.length,1);assert.equal(dossier.documents.length,1);assert.equal(dossier.exams.length,1);
 assert.ok(!dossier.synopsis.includes('De outra pessoa'));assert.ok(!dossier.synopsis.includes('Sem vínculo'));

@@ -12,7 +12,7 @@ function transpile(path){
 }
 function load(path,deps={}){
  const m={exports:{}};new Function("module","exports","require",transpile(path))(m,m.exports,key=>{
-  if(Object.prototype.hasOwnProperty.call(deps,key))return deps[key];if(key==='./dose-slot-authority')return loadMacro02Pure(key);
+  if(Object.prototype.hasOwnProperty.call(deps,key))return deps[key];if(key==='./dose-slot-authority'||key==='@/lib/health-intelligence/brain-provenance')return loadMacro02Pure(key);
   if(['@/lib/dose-premium/historical-unit','@/lib/dose-premium/pharmaceutical-snapshot'].includes(key))return loadMacro02Pure(key);
   throw new Error(`Importação inesperada ${key}`);
  });return m.exports;
@@ -60,6 +60,10 @@ check(report.limitations.some(x=>x.includes("nenhum compartilhamento")),"consent
 check(!JSON.stringify(report).includes("SECRET"),"nenhum segredo exportado por padrão");
 const withBrain=run({mode:"brain"});
 check(withBrain.summary.brainSnapshots===1,"Brain mostra somente snapshot persistido");
+const typedBrain=brain();typedBrain.snapshot.proveniencia=[{version:1,producer:"health-factor-observations",kind:"observacao_calculada",label:"QA observação",limitation:"Não estabelece diagnóstico",refs:[{kind:"registro",id:"qa-not-exported"}],window:{from:"2026-11-01",to:"2026-11-05"}}];
+const typedRow=run({mode:"brain",ledger:[typedBrain]}).rows.find(r=>r.category==="brain");
+check(typedRow.evidence.some(s=>s.includes("health-factor-observations")&&s.includes("2026-11-01")&&s.includes("Não estabelece diagnóstico")),"relatório mantém natureza, janela e limite do produtor");
+check(!JSON.stringify(typedRow).includes("qa-not-exported"),"IDs de referência não são exportados como texto");
 check(withBrain.rows.find(r=>r.category==="brain").evidence.includes("Origem da dose: d1"),"evidência original incluída no modo Brain");
 check(withBrain.rows.find(r=>r.category==="brain").detail.includes("Ocorrências registradas: 2"),"ocorrências observadas preservadas");
 check(withBrain.rows.find(r=>r.category==="brain").detail.includes("Estado atual: resolved"),"estado histórico preservado");
@@ -115,4 +119,73 @@ const line=read("app/saude/registros/page.tsx");transpile("app/saude/registros/p
 check(line.includes("/saude/relatorios")&&line.includes("exportMonth"),"Linha de Cuidado preserva exportação M95");
 const current=read("app/saude/registros/relatorio/page.tsx");transpile("app/saude/registros/relatorio/page.tsx");
 check(current.includes("/saude/relatorios")&&current.includes("buildClinicalReport"),"relatório legado permanece acessível");
-console.log(`VAULT M98: ${count} garantias comportamentais, visuais e de isolamento aprovadas.`);
+async function certifyDeliveryScope(){
+ const settingsRows=[
+  {id:"a-remote",user_id:"u1",default_person_id:"p1",updated_at:"2026-11-25T12:00:00Z",created_at:"2026-11-25T12:00:00Z"},
+  {id:"z-local",user_id:"u1",default_person_id:"p2",updated_at:"2026-11-30T15:00:00Z",created_at:"2026-11-30T15:00:00Z",brain_v5_alert_ledger:[{key:"preserved"}]},
+  {id:"foreign",user_id:"u2",default_person_id:"foreign",updated_at:"2026-12-01T15:00:00Z"},
+  {id:"ledger-only",user_id:"u1",updated_at:"2026-12-01T15:00:00Z"},
+ ];
+ const repo=load("lib/repositories/settings.ts",{"@/lib/db":{db:{settings:{where:()=>({equals:()=>({toArray:async()=>settingsRows})})}}},"@/lib/sync/enfileirarOperacao":{}});
+ check(repo.selectDefaultPersonSettings(settingsRows,"u1").id==="z-local","preferência explícita mais recente vence UUID remoto antigo e linha sem preferência");
+ check(await repo.settingsRepository.getDefaultPersonId("u1")==="p2","reidratação real do repositório usa Beta mesmo com Alfa antes na ordem física");
+ check(repo.selectDefaultPersonSettings(settingsRows,"foreign")===null,"preferência nunca cruza conta");
+ check(settingsRows[1].brain_v5_alert_ledger[0].key==="preserved"&&settingsRows.length===4,"resolução não apaga nem funde ledger");
+ const a={person_id:"p1",key:"A",episode:1,first_detected_at:"2026-11-01T00:00:00Z",last_detected_at:"2026-11-03T00:00:00Z",state:"active",state_updated_at:"2026-11-01T00:00:00Z",occurrences:1};
+ const b={...a,state:"resolved",state_updated_at:"2026-11-02T00:00:00Z",resolved_at:"2026-11-02T00:00:00Z",feedback:"helpful",feedback_updated_at:"2026-11-02T00:00:00Z",last_detected_at:"2026-11-01T00:00:00Z"};
+ const merged=repo.mergeBrainV5SettingsLedger([{id:"a",user_id:"u1",brain_v5_alert_ledger:[a,{...a,key:"C",person_id:"p2"}]},{id:"b",user_id:"u1",brain_v5_alert_ledger:[b]},{id:"foreign",user_id:"u2",brain_v5_alert_ledger:[{...a,key:"foreign"}]}],"u1");
+ check(merged.length===2&&merged.some(x=>x.key==="C")&&merged.find(x=>x.key==="A").state==="resolved"&&merged.find(x=>x.key==="A").last_detected_at===a.last_detected_at&&merged.find(x=>x.key==="A").feedback==="helpful","ledger concorrente preserva chaves, pessoa, evento material e decisão mais recente independentemente");
+ let inTx=false,dispatched=0,queued=null;
+ const writesRepo=load("lib/repositories/settings.ts",{
+  "@/lib/db":{db:{
+   settings:{where:()=>({equals:()=>({toArray:async()=>{assert(inTx);return settingsRows.filter(row=>row.user_id==="u1")}})}),update:async(id,patch)=>{assert(inTx);assert(settingsRows.some(row=>row.user_id==="u1"&&row.id===id));Object.assign(settingsRows.find(row=>row.id===id),patch)}},
+   syncQueue:{},transaction:async(mode,tables,fn)=>{assert.equal(mode,"rw");inTx=true;try{return await fn()}finally{inTx=false}}
+  }},
+  "@/lib/sync/enfileirarOperacao":{enfileirarOperacao:async(table,operation,payload,options)=>{assert(inTx);assert.equal(table,"settings");assert.equal(operation,"update");assert.equal(options.dispatchSync,false);queued=payload},solicitarProcessamentoSync:()=>{assert(!inTx);dispatched++}},
+ });
+ await writesRepo.settingsRepository.setDefaultPersonId("u1","p3");
+ check(queued.default_person_id==="p3"&&dispatched===1&&settingsRows[1].brain_v5_alert_ledger[0].key==="preserved","seleção persistida na transação antes do processamento e sem apagar ledger");
+ check(settingsRows.filter(row=>row.user_id==="u1").every(row=>row.default_person_id==="p3"),"preferência explícita replicada entre UUIDs locais sem apagar registros");
+ check(repo.validDefaultPersonRevision(queued.default_person_revision),"revisão da preferência nasce da seleção explícita");
+ const explicitRows=settingsRows.filter(row=>row.user_id==="u1");
+ const ahead=repo.nextDefaultPersonRevision(explicitRows,"u1","2000-01-01T00:00:00.000Z","aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+ check(ahead>queued.default_person_revision,"nova escolha vence relógio observado mesmo com relógio local atrasado");
+ const oldAlias={id:"late",user_id:"u1",default_person_id:"p1",updated_at:"2099-01-01T00:00:00Z"};
+ check(repo.selectDefaultPersonSettings([...settingsRows,oldAlias],"u1").default_person_id==="p3","alias legado recebido depois não vence seleção explícita");
+ const local={...settingsRows[0],synced:false,brain_v5_alert_ledger:[a]};
+ const later={...local,default_person_id:"p4",default_person_revision:"2098-01-01T00:00:00.000Z|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",updated_at:"2000-01-01T00:00:00Z",brain_v5_alert_ledger:[b]};
+ const incoming=repo.mergeIncomingSettings(local,later,"u1",true);
+ check(incoming.default_person_id==="p4"&&incoming.synced===false&&incoming.brain_v5_alert_ledger[0].state==="resolved","recepção reconcilia preferência e ledger sem confirmar fila local");
+ check(repo.mergeIncomingSettings(incoming,{...oldAlias,id:local.id},"u1",false).default_person_id==="p4","timestamp genérico remoto não ressuscita preferência legada");
+ assert.throws(()=>repo.mergeIncomingSettings(local,{...later,user_id:"foreign"},"u1",false),/outra conta/);
+ await writesRepo.settingsRepository.setDefaultPersonId("u1","p0",{explicit:false});
+ check(settingsRows.filter(row=>row.user_id==="u1").every(row=>row.default_person_id==="p3"),"bootstrap não sobrescreve seleção explícita");
+ settingsRows[0].updated_at="2099-01-01T00:00:00Z";
+ check(repo.selectDefaultPersonSettings(settingsRows,"u1").default_person_id==="p3","alteração posterior não relacionada não ressuscita preferência anterior");
+ const personContext=read("contexts/PersonContext.tsx");
+ const switchBody=personContext.slice(personContext.indexOf("const changePerson ="));
+ check(switchBody.indexOf("await settingsRepository.setDefaultPersonId")>=0&&switchBody.indexOf("await settingsRepository.setDefaultPersonId")<switchBody.indexOf("setActivePersonId("),"contexto só publica a nova identidade depois de persistir");
+
+
+ let active=true,writes=0,shares=0;
+ const native=load("lib/clinical-report-360-export.ts",{
+  "@capacitor/core":{Capacitor:{isNativePlatform:()=>true}},
+  "@capacitor/filesystem":{Directory:{Cache:"CACHE"},Encoding:{UTF8:"utf8"},Filesystem:{
+   writeFile:async()=>{writes++},getUri:async()=>{active=false;return {uri:"cache://fixture"}}
+  }},
+  "@capacitor/share":{Share:{share:async()=>{shares++}}},
+ });
+ await assert.rejects(native.deliverClinicalReport360File(withBrain,"csv",()=>active),/Pessoa\/conta alterada/);
+ check(writes===1&&shares===0,"troca de pessoa durante preparo impede abertura do compartilhamento nativo");
+ await assert.rejects(native.deliverClinicalReport360File(withBrain,"json",()=>false),/Pessoa\/conta alterada/);
+ check(writes===1&&shares===0,"escopo incompatível impede até a escrita do arquivo");
+ const stable=load("lib/clinical-report-360-export.ts",{
+  "@capacitor/core":{Capacitor:{isNativePlatform:()=>true}},
+  "@capacitor/filesystem":{Directory:{Cache:"CACHE"},Encoding:{UTF8:"utf8"},Filesystem:{writeFile:async()=>{writes++},getUri:async()=>({uri:"cache://fixture"})}},
+  "@capacitor/share":{Share:{share:async()=>{shares++}}},
+ });
+ await stable.deliverClinicalReport360File(withBrain,"json",()=>true);
+ check(writes===2&&shares===1,"escopo estável preserva exportação nativa");
+ console.log(`VAULT M98: ${count} garantias comportamentais, visuais e de isolamento aprovadas.`);
+}
+certifyDeliveryScope().catch(error=>{console.error(error);process.exitCode=1;});

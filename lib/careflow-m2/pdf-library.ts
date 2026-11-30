@@ -42,7 +42,7 @@ export async function makeClinicalPdfM2(report:Report360):Promise<Blob>{
   pdf.setFont('helvetica','bold');line('VAULT / RELATORIO CLINICO',14);
   pdf.setFont('helvetica','normal');line(`Pessoa: ${report.personName} | ${report.start} a ${report.end}`);
   line('Dados registrados pelo usuario. Nao representa diagnostico medico ou comprovacao de uso.');
-  for(const row of report.rows){pdf.setFont('helvetica','bold');line(`${row.date} | ${row.title}`);pdf.setFont('helvetica','normal');line(row.detail);}
+  for(const row of report.rows){pdf.setFont('helvetica','bold');line(`${row.date} | ${row.title}`);pdf.setFont('helvetica','normal');line(row.detail);if(row.category==='brain'){line(`Origem: ${row.source}`);for(const evidence of row.evidence)line(`Evidência: ${evidence}`);}}
   for(const warning of report.limitations)line(`Limite: ${warning}`);
   return pdf.output('blob');
 }

@@ -1,3 +1,4 @@
+import { readProducerEvidence } from "./brain-provenance";
 import type { ClinicalReport } from "@/lib/clinical-report";
 
 /**
@@ -39,6 +40,7 @@ export function buildConsultationBrief(report: ClinicalReport): ConsultationBrie
   }
   for (const insight of insights.slice(0, 3)) {
     focus.push(`Padrão observado (${insight.confianca} confiança): ${compact(insight.titulo, 100)}. ${compact(insight.mensagem, 180)}`);
+    for(const evidence of readProducerEvidence(insight.proveniencia)) focus.push(`Fonte da observação: ${evidence.producer}; ${evidence.refs.length} referência(s) declarada(s). Limite: ${compact(evidence.limitation,240)}`);
   }
   if (focus.length === 0) focus.push("Ainda não há sintomas, doses ou tratamentos suficientes para detalhar este período.");
 

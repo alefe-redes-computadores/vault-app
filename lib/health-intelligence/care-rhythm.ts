@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 /**
  * VAULT V225 — observational, offline-first relationships between recorded
  * sleep, walks, declared mood, symptoms and actual dose events.
@@ -72,7 +73,7 @@ function measuredMinutes(record: HealthRecord, kind: "sono" | "caminhada"): numb
   const amount = record.duracao_minutos ?? record.valor_numerico;
   return typeof amount === "number" && Number.isInteger(amount) && amount >= 1 && amount <= 1440 ? amount : null;
 }
-function isSymptom(record: HealthRecord): boolean { return record.categoria === "sintoma"; }
+function isSymptom(record: HealthRecord): boolean { return record.categoria === "sintoma" && eligibleSymptomOccurrence(record); }
 
 const MOOD_POINTS: Record<NonNullable<CareRhythmDay["mood"]>, number> = {
   muito_triste: 1, triste: 2, neutro: 3, bem: 4, muito_bem: 5,
@@ -236,6 +237,7 @@ export function buildCareRhythmInsights(context: HealthInsightContext): HealthIn
     results.push({ id, kind:"observation", categoria:"rotina", titulo:title, mensagem:message,
       urgencia:"baixa", confianca: count >= 4 ? "media" : "baixa", amostra:count, periodoDias:30,
       entidadeTipo:"linha_cuidado",link:"/saude/registros/relatorio", evidencias:evidence,
+      proveniencia:[{version:1,producer:"care-rhythm",kind:"observacao_calculada",label:"Agregado de dias documentados por eixo",limitation:"O resumo agregado não expõe IDs individuais; coincidência não implica causa.",refs:[]}],
       fontesInternas:sources,coberturaDias:{observados:summary.dataQuality.dayCoverage,total:30},
       acaoSegura:"Confira a linha de cuidado e compartilhe o histórico com o profissional responsável.",
       gravidadeSeguranca:"informativa",
@@ -266,6 +268,7 @@ export function buildCareRhythmInsights(context: HealthInsightContext): HealthIn
       urgencia:"baixa",confianca:factor.confidence,amostra:factor.below.days+factor.atLeast.days,periodoDias:summary.periodDays,
       entidadeTipo:"linha_cuidado",link:"/saude/registros/relatorio",
       evidencias:[`Abaixo do limiar: ${factor.below.days} dia(s)`, `No limiar ou acima: ${factor.atLeast.days} dia(s)`, factor.limitation],
+      proveniencia:[{version:1,producer:"care-rhythm",kind:"observacao_calculada",label:"Comparação descritiva de fatores documentados",limitation:factor.limitation,refs:[]}],
       fontesInternas:[factor.factorLabel,"Humor declarado"],
       coberturaDias:{observados:factor.below.days+factor.atLeast.days,total:summary.periodDays},
       acaoSegura:"Leve os registros ao profissional responsável caso queira investigar o padrão.",

@@ -18,7 +18,7 @@ export function buildSupplyInsights(
   // V222: índices efêmeros por pessoa/conta para evitar buscas globais por insight.
   // Não são cache persistente nem alteram qualquer evento clínico.
   const ownerKey = (userId: string, id: string) => `${userId}\u001f${id}`;
-  const activeProcesses = data.processos.filter(p => p.person_id === context.personId && p.status === "ativo");
+  const activeProcesses = data.processos.filter(p => p.person_id === context.personId && (!context.userId || p.user_id===context.userId) && p.status === "ativo");
   const processById = new Map(activeProcesses.map(p => [ownerKey(p.user_id, p.id), p]));
   const processesByMedication = new Map<string, typeof data.processos>();
   const itemsByCycle = new Map<string, typeof data.itens>();
@@ -58,7 +58,7 @@ export function buildSupplyInsights(
   for (const med of context.medicamentos) {
     if (
       !med.id ||
-      med.person_id !== context.personId ||
+      med.person_id !== context.personId || (context.userId && med.user_id!==context.userId) ||
       !(isSupplyMedicationEligible(med) || hasRecordedSupplyWithdrawal(med,context.retiradas,context.personId || "",med.user_id))
     )
       continue;
@@ -103,9 +103,10 @@ export function buildSupplyInsights(
         titulo:`${med.nome}: confira a exigência de receita`,
         mensagem:"O cadastro do medicamento indica receituário controlado, mas este fornecimento está marcado sem receita a cada retirada. Essa opção não comprova dispensa de receita. Confira o documento exigido pela unidade antes de retirar.",
         urgencia:"media",confianca:"alta",amostra:1,gravidadeSeguranca:"informativa",
-        entidadeTipo:"fornecimento",entidadeId:p.id,entidadeIds:[med.id!],link:`/saude/fornecimento?id=${encodeURIComponent(p.id)}`,
+        entidadeTipo:"fornecimento",entidadeId:p.id,relacoesContextuais:[{tipo:"medicamento",id:med.id!}],link:`/saude/fornecimento?id=${encodeURIComponent(p.id)}`,
         evidencias:[`Tipo de receita cadastrado: ${med.tipo_receita}`,"Fornecimento marcado sem receita a cada retirada"],
         fontesInternas:["Cadastro do medicamento","Configuração do fornecimento"],
+        proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Comparação de configuração e receita cadastradas",limitation:"Não valida documento nem autorização de dispensação.",refs:[{kind:"fornecimento",id:p.id},{kind:"medicamento",id:med.id!}]}],
         acaoSegura:"Confira a prescrição vigente e a exigência da unidade. Corrija o cadastro se necessário.",
         limitacaoSeguranca:"O aviso compara dados cadastrados; não valida documentos nem autoriza dispensação."
       });
@@ -226,6 +227,7 @@ export function buildSupplyInsights(
           }`,
         ],
         fontesInternas: ["Fornecimento", "Retiradas", "Documentos de Saúde"],
+        proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Checklist e etapa do fornecimento",limitation:"A regra compara os registros; não valida o conteúdo documental nem concede autorização.",refs:[{kind:"fornecimento",id:p.id},{kind:"fornecimento_ciclo",id:cycle.id},{kind:"medicamento",id:med.id!},...(withdrawal?.id?[{kind:"retirada" as const,id:withdrawal.id}]:[]),...dossier.documentIds.map(id=>({kind:"documento" as const,id}))]}],
         acaoSegura:
           "Confira os documentos e as exigências com a farmácia responsável.",
         limitacaoSeguranca:
@@ -304,6 +306,7 @@ export function buildSupplyInsights(
           `Etapa: ${cycle.motivo || "não informada"}`,
         ],
         fontesInternas: ["Fornecimento", "Documentos de Saúde"],
+        proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Prazo cadastrado e janela de preparação",limitation:"Prazo administrativo informado; não comprova validade de anexos.",refs:[{kind:"fornecimento",id:p.id},{kind:"fornecimento_ciclo",id:cycle.id},{kind:"medicamento",id:med.id!},...(cycle.consulta_id?[{kind:"consulta" as const,id:cycle.consulta_id}]:[]),...[...new Set(dossiers.flatMap(d=>d.documentIds))].map(id=>({kind:"documento" as const,id}))]}],
         acaoSegura: "Organize os documentos e o atendimento com o prescritor.",
         limitacaoSeguranca:
           "O prazo foi registrado pelo usuário. O Vault não valida o conteúdo dos documentos nem altera a prescrição.",

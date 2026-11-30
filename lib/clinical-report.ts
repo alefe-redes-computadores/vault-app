@@ -1,3 +1,4 @@
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 import {classifyDoseRealization} from './dose-slot-authority';
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 import { buildCareRhythm, type CareRhythmSummary } from "@/lib/health-intelligence/care-rhythm";
@@ -89,7 +90,7 @@ function isHydration(record: HealthInsightContext["registrosSaude"][number]): bo
 function isSymptom(record: HealthInsightContext["registrosSaude"][number]): boolean {
   // Mood uses a distinct declared scale. A numeric intensity alone does not
   // reclassify a mood or measurement as a symptom.
-  return record.categoria === "sintoma";
+  return record.categoria === "sintoma" && eligibleSymptomOccurrence(record);
 }
 
 function isTaken(dose: HealthInsightContext["doseLogs"][number]): boolean {

@@ -49,7 +49,7 @@ const seven=[20,19,18,17],older=[13,12,11,10];
 const symptoms=[...seven.map((d,i)=>record('current'+i,`2026-10-${d}`,'sintoma','dor',7,undefined)),...older.map((d,i)=>record('old'+i,`2026-10-${d}`,'sintoma','dor',3,undefined))];
 const context={registrosSaude:symptoms,userId:'u1',personId:'p1',hoje:date};
 const insights=buildSymptomTrendObservations(context);
-assert.equal(insights.length,1);assert.equal(insights[0].kind,'observation');assert.equal(insights[0].periodoDias,14);
+assert.equal(insights.length,1);assert.equal(insights[0].proveniencia[0].refs.length,8);assert.deepEqual(insights[0].proveniencia[0].window,{from:'2026-10-09',to:date});assert.equal(insights[0].kind,'observation');assert.equal(insights[0].periodoDias,14);
 assert.equal(buildSymptomTrendObservations({...context,userId:undefined}).length,0);
 assert.equal(buildSymptomTrendObservations({...context,hoje:'2026-02-30'}).length,0);
 assert.equal(buildSymptomTrendObservations({...context,registrosSaude:symptoms.slice(0,2)}).length,0);

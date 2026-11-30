@@ -9,7 +9,7 @@ const load = (file, injected={}) => {
   const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const module={exports:{}};
   new Function('module','exports','require',js)(module,module.exports,id=>{
-    if(Object.hasOwn(injected,id))return injected[id];if(id==='./dose-slot-authority')return require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id);
+    if(Object.hasOwn(injected,id))return injected[id];if(id==='@/lib/health-intelligence/symptom-semantics')return require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id);if(id==='./dose-slot-authority')return require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure(id);
     throw Error(`Unexpected runtime import ${id} in ${file}`);
   });
   return module.exports;
@@ -22,8 +22,11 @@ const rhythm=load('lib/health-intelligence/care-rhythm.ts',{'@/lib/dose-slot-aut
 const clinical=load('lib/clinical-report.ts',{
   '@/lib/health-intelligence/care-rhythm':rhythm,
 });
-const consultation=load('lib/health-intelligence/consultation-brief.ts');
+const provenance=load('lib/health-intelligence/brain-provenance.ts');
+const semantics=load('lib/health-intelligence/symptom-semantics.ts');
+const consultation=load('lib/health-intelligence/consultation-brief.ts',{'./brain-provenance':provenance});
 const longitudinal=load('lib/health-intelligence/longitudinal-insights.ts',{
+  './symptom-semantics':semantics,'../dose-slot-authority':doseSlotAuthority,
   '@/lib/health-intelligence/recorded-dose-trend':{compareRecordedDoseWindows:()=>null},
   '@/lib/health-intelligence/care-rhythm':rhythm,
 });

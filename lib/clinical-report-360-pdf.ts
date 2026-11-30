@@ -8,7 +8,8 @@ const sectionTitle:Record<Report360Row["category"],string> = {
   medications:"Medicamentos — cadastro atual",doses:"Doses documentadas",symptoms:"Sintomas e humor relatados",
   measurements:"Medições e hábitos",consultations:"Consultas",documents:"Documentos de saúde (metadados)",brain:"Brain — snapshots preservados",vital:"Vital — registros declarados",
 };
-export async function exportClinicalReport360Pdf(report: Report360): Promise<void> {
+export async function exportClinicalReport360Pdf(report: Report360,scopeGuard?:()=>boolean): Promise<void> {
+  if(scopeGuard&&!scopeGuard())throw new Error("Pessoa/conta alterada durante a preparação.");
   const pdf = new jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
   const left=17,right=193,bottom=279,width=210;
   let y=19;
@@ -60,5 +61,5 @@ export async function exportClinicalReport360Pdf(report: Report360): Promise<voi
   paragraph("Compartilhe somente após conferir pessoa, período, conteúdo e destinatário. O VAULT não envia nada automaticamente.",8);
   const count=pdf.getNumberOfPages();
   for(let i=1;i<=count;i++){pdf.setPage(i);pdf.setFont("helvetica","normal");pdf.setTextColor(110,120,124);pdf.setFontSize(8);pdf.text(`VAULT · ${report.start} a ${report.end} · Página ${i}/${count}`,left,292);}
-  await deliverPdf(pdf,`VAULT-relatorio-360-${report.start}-${report.end}.pdf`,`VAULT — relatório clínico`);
+  await deliverPdf(pdf,`VAULT-relatorio-360-${report.start}-${report.end}.pdf`,`VAULT — relatório clínico`,scopeGuard);
 }

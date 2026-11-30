@@ -13,7 +13,7 @@ const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.strin
 const dbMock = {
   db: {
     settings: {
-      where: () => ({ equals: (userId) => ({ first: async () => stored?.user_id === userId ? clone(stored) : undefined }) }),
+      where: () => ({ equals: (userId) => ({ first: async () => stored?.user_id === userId ? clone(stored) : undefined, toArray: async () => stored?.user_id === userId ? [clone(stored)] : [] }) }),
       get: async (id) => stored?.id === id ? clone(stored) : undefined,
     },
     syncQueue: {},
