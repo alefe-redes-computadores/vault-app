@@ -39,7 +39,7 @@ ok(card.includes('onOpen(insight)')&&card.includes('insights.map('),'todas as ev
 ok(card.includes('aria-label={`Abrir observação')&&card.includes('min-h-11'),'ações acessíveis no Android');
 ok(card.includes('highestHomeBrainSeverity(insights)')&&card.includes('text-red-300')&&card.includes('text-coral')&&card.includes('text-amber-300'),'cor e maior gravidade preservadas');
 ok(card.includes('confiança {insight.confianca}')&&card.includes('amostra {insight.amostra}'),'qualidade da evidência permanece visível');
-ok(page.includes('suppressOperationalOverlap(')&&page.includes('HomeAttentionRail alerts={unifiedAlerts}'),'sem nova filtragem ou duplicação no trilho Atenção');
+ok(page.includes('suppressOperationalOverlap(')&&page.includes('HomeAttentionRail alerts={visibleOperationalAlerts}'),'Atenção preserva projeção única com deduplicação por evento canônico');
 ok(gate.includes('"scripts/test-vault-m132-mobile-medication-density.cjs"')&&gate.includes('"scripts/test-vault-m133-home-brain-grouping.cjs"'),'gate contém M132 + M133');
 console.log('VAULT M133: '+count+' contratos aprovados. Somente apresentação do Brain.');
 

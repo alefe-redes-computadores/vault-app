@@ -32,7 +32,7 @@ const bb=jaw.boundingBox;const dim=bb.getSize(new THREE.Vector3());
 ok(dim.x<=.303&&dim.y<=.242&&dim.z<=.194,'geometria real da mandíbula fica dentro de envelope submétrico');
 jaw.dispose();
 ok(v177.includes('M10_FACE_GUARD_NATIVE_JAW')&&v177.includes("!scene.includes('new THREE.ExtrudeGeometry(jawShape')"),'V177 agora exige a geometria segura sem perder testes anteriores');
-ok(home.includes('HomeAttentionRail alerts={unifiedAlerts}')&&home.includes('suppressOperationalOverlap('),'Brain não duplica automaticamente trilho de alertas operacionais');
+ok(home.includes('HomeAttentionRail alerts={visibleOperationalAlerts}')&&home.includes('suppressOperationalOverlap('),'Brain não duplica automaticamente trilho de alertas operacionais');
 ok(home.includes('remainingBrainHighlights.map(')&&home.includes('setInsightExplicado(')&&home.includes('HomeAttentionRail'),'análise continua acessível com explicação local e alerta prioritário');
 ok(/<TodayFilterPanel\s+status=\{filtroStatus\}/.test(today)&&/<TodayTimelineGuide\s+isHoje=\{isHoje\}/.test(today),'filtro de período compacto, explicável e acessível');
 ok(/onPeriod=\{\(value\)\s*=>\s*\{\s*trigger\("vibrate"\);\s*setFiltroPeriodo\(value\);\s*\}\}/.test(today)&&/onStatus=\{\(value\)\s*=>\s*\{\s*trigger\("vibrate"\);\s*setFiltroStatus\(value\);/.test(today)&&today.includes('TodayRoutinePulse')&&today.includes('TodayBatchAction'),'filtros e ações de doses permanecem com autoridades originais');

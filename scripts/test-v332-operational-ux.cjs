@@ -15,7 +15,7 @@ assert(home.includes('Sinais do Brain organizados por prioridade'));
 assert(home.includes('grid grid-cols-1 gap-2 min-[620px]:grid-cols-2'));
 assert(!home.includes('Deslize para ver outros sinais'),'stale carousel prompt');
 assert(home.includes('setInsightExplicado('),'insights still open detail evidence');
-assert(home.includes('longitudinalHighlights.some(item => item.gravidadeSeguranca')&&home.includes('HomeAttentionRail alerts={unifiedAlerts}'),'urgent evidence remains expanded');
+assert(home.includes('homeBrainPriorityVisible=activePriorityBrain.slice(0,3)')&&home.includes('Ver mais {activePriorityBrain.length-3} sinais prioritários')&&home.includes('HomeAttentionRail alerts={visibleOperationalAlerts}'),'urgent evidence remains expanded');
 assert(home.includes('suppressOperationalOverlap('),'Home keeps dedup source of truth');
 assert(home.includes('primaryMedicationCareOpportunity.actionHref'),'Home preserves real operational action');
 assert(/<TodayFilterPanel\s+status=\{filtroStatus\}/.test(today)&&/<TodayDateNavigation\s+label="Escolher data da linha do tempo"/.test(today),'all Today areas visible');

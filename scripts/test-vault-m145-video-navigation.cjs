@@ -25,7 +25,7 @@ const home=read(files[0]),more=read(files[1]),withdrawal=read(files[2]);
 ok(withdrawal.includes('router.push(withReturnTarget(`/saude/renovacao/detalhes?') && withdrawal.includes('encodeURIComponent(backTarget)'), 'Aquisição vinculada propaga origem da retirada');
 ok(withdrawal.includes('router.replace(\n                  backTarget'), 'Retirada mantém retorno contextual explícito');
 ok(home.includes('withReturnTarget(`/saude/retiradas/detalhes?id=${retirada.id}`, "/")'), 'Home mantém contexto da retirada');
-ok(home.indexOf('id="home-compromissos"')<home.indexOf('id="home-atencao"') && home.indexOf('id="home-compromissos"')<home.indexOf('id="home-brain"'), 'Agenda real vem antes das análises');
+ok(home.indexOf('id="home-brain"')<home.indexOf('id="home-compromissos"') && home.indexOf('id="home-compromissos"')<home.indexOf('id="home-atencao"')&&home.includes('homeBrainPriorityVisible=activePriorityBrain.slice(0,3)'), 'Organization 360: Brain prioritário compacto, agenda antes da atenção operacional');
 ok(home.includes('quantityAlreadyInBrain') && home.includes('item.id === quantityFollowUpInsight.id') &&
    !home.includes('item.entidadeId === quantityFollowUpInsight.entidadeId') &&
    home.includes('<HomeDoseQuantityFollowUp'), 'Alerta de quantidade deduplicado por identidade exata do evento, sem ocultar fatos distintos');

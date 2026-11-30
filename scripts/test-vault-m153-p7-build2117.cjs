@@ -5,7 +5,7 @@ const meds=read('app/saude/medicamentos/page.tsx'),more=read('app/mais/page.tsx'
 const alerts=read('lib/health-insights.ts'),quantity=read('components/home/HomeDoseQuantityFollowUp.tsx');
 assert(hero.includes('Resumo unificado da rotina')&&!hero.includes('Entender o contador da rotina')&&!hero.includes('Ver doses e horários'));
 assert(home.includes('indicators={<HomeQuickMetrics')&&!home.includes('id="home-resumo-da-rotina"'));
-assert(home.includes('HomeAttentionRail alerts={unifiedAlerts}')&&!home.includes('mostrarTodasRetiradas'));
+assert(home.includes('HomeAttentionRail alerts={visibleOperationalAlerts}')&&!home.includes('mostrarTodasRetiradas'));
 assert(alerts.includes('item.dias !==\n                    null')&&!alerts.includes('item.dias >=\n                    0'));
 assert(alerts.includes('retirada.person_id === medicamento.person_id'));
 assert(alerts.includes('diasRetirada < 0')&&alerts.includes('Math.abs(diasRetirada)'));

@@ -94,7 +94,7 @@ for(const segment of [filtered,grouped]){
 }
 ok(med.includes('cardAttentionH01.length>0')&&med.includes('data-vault-h01-attention className="text-[11px] leading-snug text-amber-200" aria-label="Motivo da atenção"')&&med.includes('cardAttentionH01.join(" · ")'),'Motivo de atenção legível');
 const home=read('app/page.tsx');
-ok(home.indexOf('id="home-compromissos"')<home.indexOf('id="home-atencao"')&&home.indexOf('id="home-atencao"')<home.indexOf('id="home-brain"'),'M145: agenda preserva precedência sobre alertas e Brain');
+ok(home.indexOf('id="home-brain"')<home.indexOf('id="home-compromissos"')&&home.indexOf('id="home-compromissos"')<home.indexOf('id="home-atencao"')&&home.includes('homeBrainPriorityVisible=activePriorityBrain.slice(0,3)'),'Organization 360: prioridade Brain limitada, agenda precede atenção operacional');
 ok(home.includes('<p className="sr-only" role="note">')&&home.includes('<HomeDailyHero'),'Nota complementar acessível sem ocupar a primeira dobra');
 const brain=read('components/health-intelligence/BrainCarePlan.tsx');
 ok(brain.includes('formatPtBrQuantity(plan.consultationWindow.days')&&brain.includes('formatPtBrQuantity(plan.items.length'),'Plano Brain com pluralização real');
