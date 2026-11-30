@@ -25,7 +25,7 @@ try {
   const { BrainV5DetailSheet } = require("../components/vault-intelligence/BrainV5DetailSheet");
   const asOf = "2026-11-30T14:00:00Z";
   assert.equal(brainAnalysisAgeDays("2026-11-29T11:00:00-03:00", asOf), 1);
-  for (const invalid of ["2026-11-30", "2026-02-30T12:00:00Z", "2026-11-30T15:00:00Z", "bad"]) {
+  for (const invalid of ["2026-11-30", "2026-02-30T12:00:00Z", "2026-11-30T15:00:00Z", "2026-11-28T24:00:00Z", "2026-11-28T12:60:00Z", "bad"]) {
     assert.equal(brainAnalysisAgeDays(invalid, asOf), null);
   }
 

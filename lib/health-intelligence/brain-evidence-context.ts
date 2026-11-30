@@ -5,6 +5,7 @@ const DAY_MS = 86_400_000;
 
 function timestamp(value: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  if (Number(value.slice(11, 13)) > 23 || Number(value.slice(14, 16)) > 59 || Number(value.slice(17, 19)) > 59) return null;
   const civil = value.slice(0, 10);
   const day = Date.parse(civil + "T00:00:00Z");
   if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== civil) return null;
