@@ -8,7 +8,7 @@ try{
  const tsc=require.resolve('typescript/bin/tsc',{paths:[root]});
  require.resolve('dexie',{paths:[root]});require.resolve('fake-indexeddb/auto',{paths:[root]});
  const sources=fs.readdirSync(path.join(root,'lib/vital')).filter(x=>x.endsWith('.ts')).map(x=>path.join(root,'lib/vital',x));
- sources.push(path.join(root,'lib/vital/nutrition-f2/intelligence-evidence.ts'));
+ sources.push(...['intelligence-evidence','remote-meal','recover-meal-batch','queue-meal-batch'].map(n=>path.join(root,'lib/vital/nutrition-f2',n+'.ts')));
  const env={...process.env,NODE_PATH:[path.join(root,'node_modules'),process.env.NODE_PATH].filter(Boolean).join(path.delimiter)};
  const run=(args)=>spawnSync(process.execPath,args,{cwd:root,stdio:'inherit',env});
  const compile=run([tsc,'--strict','--esModuleInterop','--skipLibCheck','--target','ES2022','--module','commonjs','--moduleResolution','node','--outDir',path.join(tmp,'build'),'--rootDir',path.join(root,'lib'),...sources]);
