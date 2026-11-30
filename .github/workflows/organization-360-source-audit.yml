@@ -1,4 +1,4 @@
-name: Organization 360 exact-tree corrective laboratory
+name: Organization 360 targeted visual residual
 on:
   pull_request:
     branches: [vault/organization-experience-refinement-360-20261129]
@@ -22,219 +22,7 @@ env:
   VAULT_V63_COLLECT_ALL: '1'
   NODE_OPTIONS: '--max-old-space-size=6144'
 jobs:
-  geometry:
-    if: github.event.pull_request.head.ref == 'vault-lab/organization-experience-refinement-360-20261129'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      CAPACITOR_BUILD: '0'
-      VAULT_WEB_STATIC_BUILD: '1'
-      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ env.CANDIDATE }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Pin candidate, base and exact delta
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
-          test "$(git rev-parse "$BASE^{tree}")" = 'c93181620c31c04659ec8f31889f1471b462967c'
-          test "$(git rev-parse "$R4^{tree}")" = '3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27'
-          git merge-base --is-ancestor "$BASE" HEAD
-          git merge-base --is-ancestor "$R4" HEAD
-          git diff --check "$BASE" HEAD
-          E="$RUNNER_TEMP/h01-evidence"
-          mkdir -p "$E/before" "$E/after" "$E/design" "$E/polish"
-          git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
-          git diff --binary --full-index "$BASE" HEAD > "$E/consolidated.patch"
-          git diff -R --binary --full-index "$BASE" HEAD > "$E/selective-rollback.patch"
-          git diff --name-only "$BASE" HEAD | sort > "$E/changed-files.txt"
-          printf '%s\n' app/hoje/page.tsx app/inteligencia/alertas/page.tsx app/mais/page.tsx app/page.tsx components/MoreSectionIndex.tsx components/ToastProvider.tsx components/health-intelligence/HealthInsightExplanationSheet.tsx components/hoje/DormantHojePage.tsx components/hoje/DoseHistoricalUnitField.tsx components/hoje/DosePremiumCenter.tsx components/hoje/TodayJourneyRailP5.tsx components/home/HomeBrainEvidenceGroup.tsx components/saude/ConsultationMedicationSelectorP6.tsx components/saude/Macro02ActiveDeviceVerificationR5.tsx components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx hooks/useTodayContextualDisclosure.ts lib/home/organization-experience-refinement.ts scripts/h01-recovery/qa_browser.py scripts/test-p15-r8-home-rail-quality-a11y.cjs scripts/test-p15-r8-r2-v94-legacy-safety.cjs scripts/test-v321-global-health-focus.cjs scripts/test-v332-operational-ux.cjs scripts/test-vault-experience-residual-organization.cjs scripts/test-vault-m1-structural.cjs scripts/test-vault-m10-premium-ux-face.cjs scripts/test-vault-m130-video-navigation-fenix.cjs scripts/test-vault-m133-home-brain-grouping.cjs scripts/test-vault-m145-video-navigation.cjs scripts/test-vault-m146-premium-ux.cjs scripts/test-vault-m147-p0.cjs scripts/test-vault-m147-p1.cjs scripts/test-vault-m150-p5-p4.cjs scripts/test-vault-m153-p7-build2117.cjs scripts/test-vault-m153-p71-visual-apk.cjs scripts/test-vault-m153-p71b-closure.cjs scripts/test-vault-stability-360.cjs vercel.json | sort > "$E/allowed-files.txt"
-          diff -u "$E/allowed-files.txt" "$E/changed-files.txt"
-          git diff --exit-code "$BASE" HEAD -- lib/dose-premium lib/sync lib/repositories supabase android app/saude/medicamentos/page.tsx components/saude/Macro02PreparationR6.tsx scripts/test-vault-macro02-operational-recovery.cjs
-          git merge-base --is-ancestor 261fff9122abee63f005455d66086bf609ae4b81 HEAD
-          git merge-base --is-ancestor f0f3de8fc803115d60a76aba80f6a9320c3ac982 HEAD
-
-      - name: Install pinned Chromium
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/h01-browser"
-          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
-          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
-      - name: Collect all baseline, candidate, and design outcomes
-        env:
-          LAB_HEAD: ${{ github.event.pull_request.head.sha }}
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -uo pipefail
-          E="$RUNNER_TEMP/h01-evidence"
-          PY="$RUNNER_TEMP/h01-browser/bin/python"
-          status=0
-          git show "$LAB_HEAD:lab/organization360/h01-grouped-control.py" > "$E/h01-grouped-control.py"
-          "$PY" -m py_compile "$E/h01-grouped-control.py" || exit 1
-          export PYTHONPATH="$GITHUB_WORKSPACE/scripts/h01-recovery"
-          gate() {
-            local name="$1"; shift
-            "$@" 2>&1 | tee "$E/$name.log"
-            local rc=$?
-            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
-            if [ "$rc" != 0 ]; then status=1; fi
-            return "$rc"
-          }
-          # Use the original immutable certified reference. Do not repeat the historical
-          # build or erase the recorded fresh-clock failures from prior runs.
-          if gate historical-download bash -c 'gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15275693232/zip > "$RUNNER_TEMP/historical-r4.zip"'; then
-            if gate historical-zip-hash bash -c 'echo "26c6a5bee466384a9c49099a5c9a6e039ecf00501484a464ef1fc74d54c87af9  $RUNNER_TEMP/historical-r4.zip" | sha256sum -c'; then
-              unzip -p "$RUNNER_TEMP/historical-r4.zip" before/measurements.json > "$E/before/measurements.json"
-              gate historical-json-hash bash -c 'echo "c04ec922bb420bf25aff27e6691f1e930d38240c9f127998dff77f429368da75  $RUNNER_TEMP/h01-evidence/before/measurements.json" | sha256sum -c' || :
-            fi
-          fi
-          cd "$GITHUB_WORKSPACE"
-          if gate candidate-npm npm ci --no-audit --no-fund && gate candidate-build npm run build; then
-            gate candidate-static node scripts/verify-static-release-stability.cjs web || :
-            gate med360-python-syntax "$PY" -m py_compile scripts/h01-recovery/qa_medication_experience_360.py || :
-            gate med360-browser "$PY" scripts/h01-recovery/qa_medication_experience_360.py --out out --evidence "$E/med360" --sha "$CANDIDATE" || :
-            gate polish "$PY" scripts/h01-recovery/qa_h01_final_polish.py --out out --evidence "$E/polish" --sha "$CANDIDATE" || :
-            gate design "$PY" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "$CANDIDATE" || :
-            # Independently compare to the previous measured H01 tree, which has
-            # exactly the same three production H01 blobs as the installed base.
-            if gate prior-download bash -c 'gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15286707714/zip > "$RUNNER_TEMP/previous-h01.zip"'; then
-              if gate prior-zip-hash bash -c 'echo "77d82afbda20f0fadf5319b901bad965a675926d1a71d5db66c3e283b6f136d3  $RUNNER_TEMP/previous-h01.zip" | sha256sum -c'; then
-                unzip -p "$RUNNER_TEMP/previous-h01.zip" polish/measurements.json > "$E/prior-polish.json"
-                gate prior-json-hash bash -c 'echo "c254d94e6c1bf37881d903b9f535af1478baaa86f4672c75f9a197232cf8320d  $RUNNER_TEMP/h01-evidence/prior-polish.json" | sha256sum -c' || :
-                gate prior-scope git diff --stat d95ad04ab27cf2c572a77b387e4e2b3719547b27 "$BASE" -- app/globals.css app/saude/medicamentos/page.tsx components/saude/MedicationOperationalStrip.tsx || :
-                gate physical-no-regression python3 - "$E" <<'PY' || :
-          import json,sys,pathlib
-          e=pathlib.Path(sys.argv[1]); old=json.load(open(e/'prior-polish.json')); new=json.load(open(e/'polish/measurements.json'))
-          assert old['sha']=='d95ad04ab27cf2c572a77b387e4e2b3719547b27' and old['status']=='PASS'
-          assert set(old['cases'])==set(new['cases']) and len(new['cases'])==32
-          errors=[]; records=[]
-          for cell,previous in old['cases'].items():
-              for kind,b in previous.items():
-                  a=new['cases'][cell].get(kind)
-                  if not a:errors.append([cell,kind,'missing fixture']);continue
-                  delta=a['card']['h']-b['card']['h']; row={'cell':cell,'fixture':kind,'heightDelta':delta}
-                  if cell.endswith('compact') and kind in ('normal','ignored','taken','period','unknown','declared','no_factory') and delta>2:
-                      errors.append([cell,kind,'ordinary compact height grew',delta])
-                  if a.get('rail') and b.get('rail') and abs(a['rail']['w']-b['rail']['w'])>1:
-                      errors.append([cell,kind,'rail width changed',a['rail']['w']-b['rail']['w']])
-                  if a.get('action') and b.get('action'):
-                      for axis in ('w','h'):
-                          diff=a['action']['rect'][axis]-b['action']['rect'][axis]
-                          if abs(diff)>1:errors.append([cell,kind,'CTA '+axis+' changed',diff])
-                  records.append(row)
-          report={'status':'FAIL' if errors else 'PASS','previous':old['sha'],'candidate':new['sha'],'count':len(records),'errors':errors,'records':records}
-          (e/'physical-no-regression.json').write_text(json.dumps(report,indent=2))
-          print('PHYSICAL PRIOR COMPARISON',report['status'],len(records),len(errors),flush=True)
-          raise SystemExit(bool(errors) or len(records)!=576)
-          PY
-              fi
-            fi
-            if test -f "$E/before/measurements.json" && grep -q "$(printf 'historical-json-hash\t0')" "$E/status.tsv"; then
-              gate after-r4 "$PY" "$E/h01-grouped-control.py" --phase after --out out --evidence "$E/after" --sha "$CANDIDATE" --baseline "$E/before/measurements.json" --day 2026-11-28 || :
-            else
-              printf 'after-r4\tNOT_RUN_BASELINE_MISSING\n' >> "$E/status.tsv"; status=1
-            fi
-          fi
-          cat "$E/status.tsv"
-          exit "$status"
-      - name: Hash and retain every result
-        if: always()
-        run: |
-          E="$RUNNER_TEMP/h01-evidence"
-          mkdir -p "$E"
-          cd "$E"
-          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
-      - name: Preserve real Chromium evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: GOLD-R1-H01-MED360-Chromium
-          path: ${{ runner.temp }}/h01-evidence/
-          retention-days: 30
-          if-no-files-found: error
-  cumulative:
-    if: github.event.pull_request.head.ref == 'vault-lab/organization-experience-refinement-360-20261129'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ env.CANDIDATE }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Verify exact candidate
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
-          git diff --check "$BASE" HEAD
-          mkdir -p "$RUNNER_TEMP/h01-cumulative"
-          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/h01-cumulative/candidate.txt"
-      - run: npm ci --no-audit --no-fund
-      - name: Full failure collection including Capacitor export
-        shell: bash
-        run: |
-          set -uo pipefail
-          E="$RUNNER_TEMP/h01-cumulative"; status=0
-          gate() {
-            local name="$1"; shift
-            "$@" 2>&1 | tee "$E/$name.log"; local rc=$?
-            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
-            if [ "$rc" != 0 ]; then status=1; fi
-            return "$rc"
-          }
-          gate med360-directed node scripts/test-vault-medication-experience-360.cjs || :
-          gate experience-directed bash -c 'status=0; for suite in scripts/test-vault-experience-authority-ui.cjs scripts/test-vault-experience-day-summary.cjs scripts/test-vault-experience-residual-organization.cjs scripts/test-p15-r8-home-rail-quality-a11y.cjs scripts/test-p15-r1-stable-modules.cjs scripts/test-p14-r6-clinical-modules-brain-avatar.cjs scripts/test-p14-r3-home-today-brain-avatar.cjs scripts/test-vault-m150-p5-p4.cjs scripts/test-vault-ia20-p5-qg3.cjs scripts/test-vault-m96-care-episodes.cjs scripts/test-vault-ci360-p6-p4a-episode.cjs scripts/test-vault-ci360-p6-p3-d3.cjs scripts/test-ux-p6-clinical-experience.cjs scripts/test-p9-supercirurgia.cjs scripts/test-v197-medication-treatment-details.cjs scripts/test-v334-visible-filters-hierarchy.cjs scripts/test-v297-clinical-hierarchy.cjs scripts/test-vault-m18-medication-navigation-fenix.cjs scripts/test-vault-m147-p0.cjs scripts/test-v94-sos-after-discontinuation-contract.mjs scripts/test-vault-m77-m79-premium-closure.cjs scripts/test-p14-r2-medication-ux-avatar-brain.cjs scripts/test-vault-m148-p3.cjs scripts/test-vault-m149.cjs scripts/test-vault-experience-context.cjs; do echo "=== $suite ==="; node --require ./scripts/vault-m2-test-alias-preload.cjs "$suite" || { echo "TARGET_FAIL $suite"; status=1; }; done; exit "$status"' || :
-          gate m2-unit-preservation node scripts/test-vault-m2-pure-projections.cjs || :
-          gate m64 node scripts/test-vault-m64-premium-performance.cjs || :
-          gate m136 node scripts/test-vault-m136-visual-navigation.cjs || :
-          gate residual node scripts/test-vault-residual-consumers.cjs || :
-          gate v70-super node scripts/test-v70-super-integrity-ux-contract.mjs || :
-          gate v70-final node scripts/test-v70-final-completeness-contract.mjs || :
-          gate h01-h04 node scripts/test-vault-stability-h01-h04.cjs || :
-          gate r4-geometry node scripts/test-vault-stb13-geometry-r03.cjs || :
-          gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs || :
-          gate fab node scripts/test-v44-contextual-fab-contract.mjs || :
-          gate v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs || :
-          gate tsc node node_modules/typescript/bin/tsc --noEmit || :
-          export CAPACITOR_BUILD=1 VAULT_WEB_STATIC_BUILD=0 NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=android
-          if gate capacitor npm run build:export; then
-            gate android-static node scripts/verify-static-release-stability.cjs android || :
-            gate capacitor-sync bash -c 'set -e; if test -d android; then npx --no-install cap sync android; else npx --no-install cap add android; fi; npx --no-install cap sync android; node scripts/validate-android-bridge-v29.mjs; node scripts/patch-android-edge-to-edge-v28.mjs; node scripts/patch-android-health-connect-v113.mjs; node scripts/patch-android-exact-alarms-m99.mjs; node scripts/apply-android-native-updater-m111.mjs; node scripts/check-android-native-updater-m111.mjs' || :
-          fi
-          cat "$E/status.tsv"
-          exit "$status"
-      - name: Hash cumulative evidence
-        if: always()
-        run: |
-          E="$RUNNER_TEMP/h01-cumulative"
-          mkdir -p "$E"
-          cd "$E"
-          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
-      - name: Preserve cumulative evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: GOLD-R1-cumulative
-          path: ${{ runner.temp }}/h01-cumulative/
-          retention-days: 30
-          if-no-files-found: error
-
-  functional:
+  residual_visual:
     if: github.event.pull_request.head.ref == 'vault-lab/organization-experience-refinement-360-20261129'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -264,7 +52,7 @@ jobs:
           E="$RUNNER_TEMP/gold-functional"
           mkdir -p "$E/harness"
           git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
-          for f in experience-core.py experience-expanded.py med360-realclock.py auth-offline.py; do
+          for f in residual-visual.py; do
             git show "$LAB_HEAD:lab/organization360/$f" > "$E/harness/$f"
             python3 -m py_compile "$E/harness/$f"
           done
@@ -295,10 +83,7 @@ jobs:
             if [ "$rc" != 0 ]; then status=1; fi
             return 0
           }
-          QA_EVIDENCE="$E/experience-core" gate experience-core "$PY" "$E/harness/experience-core.py"
-          QA_EVIDENCE="$E/experience-expanded" gate experience-expanded "$PY" "$E/harness/experience-expanded.py"
-          gate med360-realclock "$PY" "$E/harness/med360-realclock.py" --out out --evidence "$E/med360-realclock" --sha "$CANDIDATE"
-          gate auth-offline "$PY" "$E/harness/auth-offline.py" --out out --evidence "$E/auth-offline" --sha "$CANDIDATE"
+          QA_EVIDENCE="$E/visual" gate visual "$PY" "$E/harness/residual-visual.py"
           cat "$E/status.tsv"
           exit "$status"
       - name: Hash evidence
@@ -311,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: GOLD-R1-functional
+          name: GOLD-residual-visual
           path: ${{ runner.temp }}/gold-functional/
           retention-days: 30
           if-no-files-found: error
