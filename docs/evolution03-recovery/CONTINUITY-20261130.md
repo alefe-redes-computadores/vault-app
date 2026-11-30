@@ -47,3 +47,11 @@ Preserve F1 route summary/training/progress/plans/nutrition independently of F2 
 
 ## Operating mandate
 GO only independent lab and audit. HOLD product merge/release/deploy, signatures, DB writes, activation. Preserve both branches and exact evidence; work on only verified remaining failures. Never rerun successful unaffected PG cohorts merely for UX-only change, but record delta and obtain Guardian review before integrating. 
+
+## Verified completion addendum
+- Final product host artifact 15403850969 SHA256 84eabf1ddddc2afb7a439e36cc692efd144ce4d4fde8887f1023a2470ec485f0: CRC and digest verified; V63 593/593 zero failures, M64 702, V70 Final/Super, TSC and diff PASS; FAILURES=0.
+- Final Android compile-only artifact 15402408654 SHA256 abd39367138c2c5fc1a89bae2fd81eb02e60a9d0aff6a9996c4650c341d4a2fc: verified, BUILD SUCCESSFUL, applicationId com.alefejohsefe.vault.r20lab; not installable release approval.
+- Final visual 15402102945 SHA256 45504dbf50ed5b88f4920a1210693266a4cb836f1a710db84317d73f404b8a75; font125 15401809932 SHA256 64024c31f6d72e253dd085848a835ce2d67e7ad2f8aa5ca229ba89a34e05f98a; both 32+112 pass.
+- Privacy proposal tests recovered exact missing references: 10 Python + 8 Node pass; artifact 15402083282 SHA256 84a77fdbac0992c8c9d47e82ccbb83b9b594ca3b02323bbb857719bcde921ca5. PROPOSAL_ONLY_NO_APPROVAL; product unchanged. Proposed export would extend current plaintext snapshot (warning retained) from 13 to 15 Vital tables, including account/person scoped recipes and versions, not change encrypted Vital recovery authority. Independent Guardian and owner privacy decision still required.
+- Archive preservation action succeeded; new artifact 15403585892 SHA256 db22006e90b13fbbe7313b20900032365d28c1a7abee3aed02e9f0719ca95dda, expires 2027-02-28T17:15:03Z; downloaded and verified CRC plus all ten original SHA256 byte-for-byte. Existing same-repo artifacts only, no additional clinical disclosure, no indefinite retention claim.
+- PR48 updated as draft/HOLD, head unchanged. main readback unchanged 568f9d9663dff2a2067dd795207f077ea8380360. Remaining corrected Macro02 real browser and H01 main control in progress at this checkpoint; retain failures and do not infer successful completion.
