@@ -1,0 +1,24 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const [build,out]=process.argv.slice(2),load=p=>require(path.resolve(build,'vital/nutrition-f2',p));
+const {externalCanonicalId}=load('external-import-review'),{makeExternalMealEvidence,externalMealComposition,externalMealMetadata}=load('external-meal'),{prepareExternalMealEnvelope}=load('persistence'),{mealFactRef}=load('overlap-pairs');
+const id=n=>'90000000-0000-4000-8000-'+String(n).padStart(12,'0'),scope={user_id:id(1),person_id:id(11)},at='2026-11-25T10:00:00.000Z',later='2026-11-25T10:01:00.000Z';
+const m={...scope,id:id(710),day:'2026-11-24',time:'12:30',kind:'lunch',custom_label:null,plan_version_id:null,items:[{id:id(711),food_id:null,name:'Arroz 🥗',quantity:0.0000001,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'}],notes:'ação',revision:1,created_at:at,updated_at:at,deleted_at:null,synced:true,nutrition_f2:null};
+const record={scope,type:'nutrition',origin:'com.sec.android.app.shealth',recordId:'pair-v2',start:'2026-11-24T15:00:00.000Z',end:'2026-11-24T15:30:00.000Z',lastModified:at,mealName:'Almoço',mealType:'lunch',nutrients:{protein_g:{state:'known',amount:20,unit:'g'}}};
+const raw=({synced,...x})=>x,j=x=>'$x$'+JSON.stringify(x)+'$x$::jsonb';
+const data=({id,user_id,person_id,created_at,updated_at,deleted_at,revision,synced,...d})=>d;
+const ok=(x,n)=>"IF ("+x+") IS DISTINCT FROM true THEN RAISE EXCEPTION 'FAIL "+n+"';END IF;";
+const reject=(x,n)=>"BEGIN PERFORM "+x+";RAISE EXCEPTION 'FAIL "+n+"';EXCEPTION WHEN SQLSTATE '23514' THEN NULL;END;";
+(async()=>{
+ const key=await externalCanonicalId(scope,record,'meal'),item=await externalCanonicalId(scope,record,'item');
+ const make=(rev,pairs,op)=>{const e=makeExternalMealEvidence(record,'binding',at,-180,true,pairs);return {...scope,id:key,revision:rev,created_at:at,updated_at:rev===1?at:later,deleted_at:null,synced:false,...externalMealMetadata(e),...prepareExternalMealEnvelope(scope,key,id(op),item,externalMealComposition(e),at)};};
+ const old=make(1,undefined,720),ref=mealFactRef(scope,m),next=make(2,[ref],721),bad=make(2,[{...ref,digest:'0'.repeat(64)}],722),missing=make(2,[{...ref,id:id(9999)}],723);
+ const audit=(n,k)=>({...scope,id:id(k),created_at:n.updated_at,updated_at:n.updated_at,deleted_at:null,revision:1,target_table:'vital_meals',target_id:key,previous_revision:1,reason:'Revisão de par',previous:data(old)});
+ const call=(n,a)=>"public.vault_vital_meal_f2_review('"+scope.person_id+"','"+(a?.id??n.nutrition_f2.operation_id)+"',"+(a?1:'NULL')+","+j(raw(n))+","+(a?j(a):'NULL')+")";
+ const first=call(old),review=call(next,audit(next,730));
+ const keeper=mealFactRef(scope,next),arch={...m,revision:2,updated_at:later,deleted_at:later};
+ const previous=data(m);delete previous.nutrition_f2;
+ const archiveAudit=(k,digest)=>({...scope,id:id(k),created_at:later,updated_at:later,deleted_at:null,revision:1,target_table:'vital_meals',target_id:m.id,previous_revision:1,reason:'Confirmado | Revisão de par v2: manter '+keeper.id+' '+digest+'; arquivar '+ref.id+' '+ref.digest,previous});
+ const archive=call(arch,archiveAudit(740,keeper.digest));
+ const archiveCases=reject(call(arch,archiveAudit(741,'0'.repeat(64))),'stale keeper')+reject(call(arch,{...archiveAudit(742,keeper.digest),reason:'sem prova'}),'legacy archive without proof')+ok("("+archive+")->>'status'='applied'","paired F1 archive")+ok("("+archive+")->>'status'='retry'","archive retry");
+ fs.writeFileSync(out,"BEGIN;\nINSERT INTO public.vital_meals SELECT (jsonb_populate_record(NULL::public.vital_meals,"+j(raw(m))+")).*;\nDO $q$ BEGIN "+ok("vault_nutrition_f2_review.pair_digest(to_jsonb((SELECT x FROM public.vital_meals x WHERE id='"+m.id+"')))='"+ref.digest+"'","JS SQL exact digest")+" END $q$;\nSET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub','"+scope.user_id+"',true);\nDO $q$ BEGIN "+ok("("+first+")->>'status'='applied'","legacy initial")+reject(call(bad,audit(bad,731)),"forged digest")+reject(call(missing,audit(missing,732)),"missing pair")+ok("("+review+")->>'status'='applied'","review same provider revision")+ok("("+review+")->>'status'='retry'","retry")+archiveCases+" END $q$;\nRESET ROLE;\nDO $q$ BEGIN "+ok("(SELECT count(*) FROM vault_nutrition_f2_review.meal_receipts WHERE meal_id='"+key+"')=2","receipts")+ok("(SELECT count(*) FROM public.vital_audit WHERE target_id='"+key+"')=1","audit")+ok("(SELECT count(*) FROM vault_nutrition_f2_review.meal_receipts WHERE meal_id='"+m.id+"')=1","archive receipt")+ok("(SELECT count(*) FROM public.vital_audit WHERE target_id='"+m.id+"')=1","archive audit")+ok("(SELECT deleted_at IS NOT NULL FROM public.vital_meals WHERE id='"+m.id+"')","archive tombstone")+" RAISE NOTICE 'EXACT_PAIR_SQL_7_PASS'; RAISE NOTICE 'EXACT_PAIR_ARCHIVE_SQL_7_PASS'; END $q$;\nROLLBACK;");
+})().catch(e=>{console.error(e);process.exitCode=1});
