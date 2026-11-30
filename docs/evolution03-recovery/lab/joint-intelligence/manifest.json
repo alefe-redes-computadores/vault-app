@@ -35,7 +35,17 @@
     {
       "path": "lib/health-intelligence/vital-nutrition-producer.ts",
       "preimage": null,
-      "postimage": "54410c7b36fd435c61581de93072dfcf780d7f77"
+      "postimage": "2b404ea490c20ec68210228a34f31d9ea95dae66"
+    },
+    {
+      "path": "components/vault-intelligence/ContextualHealthIntelligence.tsx",
+      "preimage": "b7587ae8824760dcee5313b5e9c592bfff37ced4",
+      "postimage": "ebaf0c5fb47d2865ab240cc4a979b4bce1a07336"
+    },
+    {
+      "path": "lib/health-intelligence/medication-safety.ts",
+      "preimage": "14516366ba053e275853af55a3a1a4ea0ee8e913",
+      "postimage": "b617595e8b59efe0b1c460d5abd703697089871d"
     }
   ]
 }
