@@ -90,6 +90,24 @@ try {
   assert(projected.relations.some(x=>x.kind==="dose_log"&&x.id==="dose-qa"));
   assert(!projectBrainEvidenceContext(persisted,scope,{...producerContext,doseLogs:[{...log,user_id:"foreign"}]},asOf).relations.some(x=>x.kind==="dose_log"));
   assert.equal(buildMedicationAvailabilityInsights({...producerContext,medicamentos:[{...med,user_id:"foreign"}]}).length,0);
+  const {readProducerEvidence,producerEvidenceIdentity}=require("../lib/health-intelligence/brain-provenance");
+  const declared=generated[0].proveniencia[0];
+  assert.equal(readProducerEvidence([{...declared,refs:[null]}]).length,0);
+  assert.equal(readProducerEvidence([{...declared,kind:"fato_registrado"}]).length,0);
+  assert.equal(readProducerEvidence([{...declared,producer:"unknown"}]).length,0);
+  assert.equal(producerEvidenceIdentity([declared]),producerEvidenceIdentity([{...declared,refs:[...declared.refs].reverse().concat(declared.refs)}]));
+  const closed=reconcileBrainV5(scope.personId,[],[persisted],"2026-11-30T15:00:00Z")[0];
+  assert.equal(closed.closure_reason,"not_reported");
+  assert.equal(projectBrainEvidenceContext(closed,scope,producerContext,"2026-11-30T15:00:00Z").lifecycle.clinicalResolution,"not_established");
+  const partial=reconcileBrainV5(scope.personId,[],[persisted],asOf,{complete:false})[0];
+  assert.equal(partial.state,"active");
+  const next=reconcileBrainV5(scope.personId,generated,[closed],"2026-11-30T16:00:00Z")[0];
+  assert.equal(next.state,"active");assert.equal(next.closure_reason,undefined);
+  const same=reconcileBrainV5(scope.personId,generated,[persisted],"2026-11-30T15:00:00Z")[0];
+  assert.equal(same.last_detected_at,persisted.last_detected_at);
+  const changed=reconcileBrainV5(scope.personId,[{...generated[0],proveniencia:[{...declared,refs:[{kind:"dose_log",id:"another"}]}]}],[persisted],"2026-11-30T15:00:00Z")[0];
+  assert.equal(changed.last_detected_at,"2026-11-30T15:00:00Z");
+  assert.equal(brainContextDestination("/api/private"),null);
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},

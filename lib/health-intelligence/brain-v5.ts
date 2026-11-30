@@ -1,3 +1,4 @@
+import { producerEvidenceIdentity } from "./brain-provenance";
 import { healthPriorityPresentation } from "./priority";
 import type { HealthInsight } from "@/lib/health-insights";
 import { brainMeaningfulEvidence, brainSignalSemantics, type BrainActionability, type BrainDecisionLane, type BrainDomain, type BrainEvidenceQuality, type BrainPriorityFactors } from "./brain-next";
@@ -10,6 +11,8 @@ export type BrainV5Alert = {
   key:string; person_id:string; insight_id:string; family:BrainV5Family;
   state:BrainV5State; feedback?:BrainV5Feedback; feedback_updated_at?:string; feedback_reset_at?:string;
   first_detected_at:string; last_detected_at:string; last_seen_at?:string; resolved_at?:string;
+  /** Reason for closing a Brain signal, never a clinical outcome. */
+  closure_reason?: "not_reported" | "user_marked" | "dose_episode_not_reported";
   /** User-selected date to bring this journey back to the decision surface. */
   snoozed_until?:string;
   occurrences:number; episode:number; severity_rank:number; material_fingerprint:string;
@@ -60,12 +63,13 @@ export function reconcileBrainV5(personId:string,current:HealthInsight[],previou
   const foreign=previous.filter(x=>x.person_id!==personId), map=new Map(previous.filter(x=>x.person_id===personId).map(x=>[x.key,x])), active=new Set<string>();
   for(const i of current){
     const key=brainV5Key(personId,i), old=map.get(key), semantics=brainSignalSemantics(i), rank=semantics.factors.total, fp=fingerprint(i); active.add(key);
-    const material=!old||previousFingerprint(old)!==fp, resurfaced=old?.state==="resolved", escalated=!!old&&((sev[i.gravidadeSeguranca||"informativa"]||0)>(sev[old.snapshot.gravidade_seguranca||"informativa"]||0)||(sev[i.urgencia]||0)>(sev[old.snapshot.urgencia]||0));
+    const previousEvidence=producerEvidenceIdentity(old?.snapshot.proveniencia), currentEvidence=producerEvidenceIdentity(i.proveniencia);
+    const material=!old||previousFingerprint(old)!==fp||Boolean(previousEvidence&&currentEvidence&&previousEvidence!==currentEvidence), resurfaced=old?.state==="resolved", escalated=!!old&&((sev[i.gravidadeSeguranca||"informativa"]||0)>(sev[old.snapshot.gravidade_seguranca||"informativa"]||0)||(sev[i.urgencia]||0)>(sev[old.snapshot.urgencia]||0));
     const snoozeExpired=Boolean(old?.snoozed_until&&old.snoozed_until<=now);
     const wake=resurfaced||escalated||snoozeExpired;
-    map.set(key,{key,person_id:personId,insight_id:i.id,family:brainV5Family(i),schema_version:1,lane:semantics.lane,domain:semantics.domain,actionability:semantics.actionability,evidence_quality:semantics.evidenceQuality,priority_factors:semantics.factors,state:wake?"active":old?.state||"active",feedback:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback,feedback_reset_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?now:old?.feedback_reset_at,feedback_updated_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback_updated_at,first_detected_at:old?.first_detected_at||now,last_detected_at:material||resurfaced?now:old?.last_detected_at||now,last_seen_at:resurfaced?undefined:old?.last_seen_at,resolved_at:resurfaced||escalated?undefined:old?.resolved_at,snoozed_until:wake?undefined:old?.snoozed_until,occurrences:old?(material||resurfaced?(old.occurrences||1)+1:(old.occurrences||1)):1,episode:old?(resurfaced?(old.episode||1)+1:(old.episode||1)):1,severity_rank:rank,material_fingerprint:fp,snapshot:snap(i)});
+    map.set(key,{key,person_id:personId,insight_id:i.id,family:brainV5Family(i),schema_version:1,lane:semantics.lane,domain:semantics.domain,actionability:semantics.actionability,evidence_quality:semantics.evidenceQuality,priority_factors:semantics.factors,state:wake?"active":old?.state||"active",feedback:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback,feedback_reset_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?now:old?.feedback_reset_at,feedback_updated_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback_updated_at,first_detected_at:old?.first_detected_at||now,last_detected_at:material||resurfaced?now:old?.last_detected_at||now,last_seen_at:resurfaced?undefined:old?.last_seen_at,resolved_at:resurfaced||escalated?undefined:old?.resolved_at,...(!resurfaced&&!escalated&&old?.state==="resolved"&&old.closure_reason?{closure_reason:old.closure_reason}:{}),snoozed_until:wake?undefined:old?.snoozed_until,occurrences:old?(material||resurfaced?(old.occurrences||1)+1:(old.occurrences||1)):1,episode:old?(resurfaced?(old.episode||1)+1:(old.episode||1)):1,severity_rank:rank,material_fingerprint:fp,snapshot:snap(i)});
   }
-  for(const [key,x] of map) if(options.complete !== false && !active.has(key)&&x.state!=="resolved") map.set(key,{...x,state:"resolved",resolved_at:now});
+  for(const [key,x] of map) if(options.complete !== false && !active.has(key)&&x.state!=="resolved") map.set(key,{...x,state:"resolved",resolved_at:now,closure_reason:"not_reported"});
   // Retention applies to resolved history; an old active alert must not disappear.
   const owned = [...map.values()].sort((a,b)=>b.last_detected_at.localeCompare(a.last_detected_at));
   const open = owned.filter(x=>x.state!=="resolved");
