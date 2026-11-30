@@ -52,6 +52,8 @@ export interface ConnectImport {
   person_id: string;
   record_id?: string;
   source_revision?: string;
+  /** Original ambiguous alias retained for review; never proof of provider identity. */
+  legacy_record_id?: string;
   /** Local-only review evidence; never inferred identity or part of aggregates. */
   review?: {state:'pending'|'kept_existing'|'confirmed_distinct';record:ConnectRecord;candidate_ids:string[];read_at:string;reviewed_at?:string};
 }

@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/lib/supabase/client";
 
 import type { RegistroSaude } from "@/lib/types";
+import {manualExternalOverlapIds} from "@/lib/health-connect/import-overlap";
 
 import {
   buildHealthRecordKey,
@@ -545,6 +546,8 @@ export const registrosSaudeRepository = {
         db.syncQueue,
       ],
       async () => {
+        const scopedRecords=await db.registros_saude.where("person_id").equals(personId).toArray();
+        if(manualExternalOverlapIds({user_id:userId,person_id:personId},novoRegistro,scopedRecords).length)throw Error("Possível sobreposição com Health Connect. Confira o registro existente antes de salvar.");
         await db.registros_saude.add(
           novoRegistro
         );
@@ -722,6 +725,11 @@ export const registrosSaudeRepository = {
         db.syncQueue,
       ],
       async () => {
+        const changedEvidence=["tipo","data","horario","inicio_em","fim_em","valor_medicao","valor_numerico","duracao_minutos"].some(key=>Object.hasOwn(changes,key)&&JSON.stringify(Reflect.get(atual,key))!==JSON.stringify(Reflect.get(atualizado,key)));
+        if(changedEvidence&&atualizado.source!=="health_connect"){
+          const scopedRecords=await db.registros_saude.where("person_id").equals(safePersonId).toArray();
+          if(manualExternalOverlapIds({user_id:userId,person_id:safePersonId},atualizado,scopedRecords).length)throw Error("Possível sobreposição com Health Connect. Confira o registro existente antes de retificar.");
+        }
         await db.registros_saude.put(
           atualizado
         );

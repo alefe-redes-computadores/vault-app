@@ -90,12 +90,14 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       if(exact.length>1)throw Error("Identidade externa duplicada no histórico. Revise antes de sincronizar.");
       const existing=exact[0];
       if(ledger?.review?.state==='kept_existing'&&JSON.stringify(ledger.review.record)===JSON.stringify(providerRecord)){kept++;continue;}
-      if(ledger?.record_id&&!existing){deleted++;continue;}
+      const legacyAlias=ledger?.record_id&&!existing?rows.find(r=>r.id===ledger.record_id&&r.source_record_id!==n.source_record_id):undefined;
+      if(ledger?.record_id&&!existing&&!legacyAlias){deleted++;continue;}
       if(existing&&ledger?.source_revision){
         if(!providerRecord.lastModified||Date.parse(providerRecord.lastModified)<Date.parse(ledger.source_revision)){invalid++;continue;}
         if(Date.parse(providerRecord.lastModified)===Date.parse(ledger.source_revision)&&Object.entries(n).some(([k,v])=>k!=="observacoes"&&((existing as any)[k]??null)!==(v??null))){invalid++;continue;}
       }
       const matches=existing?[]:connectOverlapIds(connection,n,providerRecord,rows);
+      if(legacyAlias?.id&&!matches.includes(legacyAlias.id))matches.push(legacyAlias.id);
       const pending=ledger?.review?.state==='pending'||ledger?.review?.state==='kept_existing';
       let resolvedReview:import("@/lib/health-connect/types").ConnectImport["review"];
       if(explicit){
@@ -103,7 +105,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         if(explicit.key!==key||!pending||JSON.stringify(explicit.record)!==JSON.stringify(ledger!.review!.record)||JSON.stringify(providerRecord)!==JSON.stringify(explicit.record)||existing||ledger!.review!.state!=="pending"||ledger!.review!.read_at!==explicit.readAt)throw Error("A revisão mudou. Reabra os registros pendentes.");
         if(explicit.decision==="keep"){
           if(!explicit.candidateId||!matches.includes(explicit.candidateId))throw Error("O registro escolhido mudou. Revise novamente.");
-          await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{...ledger!.review!,state:"kept_existing",candidate_ids:[explicit.candidateId],reviewed_at:stamp}});
+          await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{...ledger!.review!,state:"kept_existing",candidate_ids:[explicit.candidateId],reviewed_at:stamp},...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{})});
           kept++;continue;
         }
         if(!canSeparateConnectOverlap(providerRecord))throw Error("Totais ou médias diárias não podem ser somados a outra medida do mesmo dia.");
@@ -111,7 +113,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       }else if(!existing&&(matches.length||pending)){
         // Retain evidence in the existing scoped local ledger. No record creation, suppression
         // as duplicate, or identity link on similarity alone. Re-reading cannot erase review.
-        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches,read_at:stamp}});
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches,read_at:stamp},...(legacyAlias?.id||ledger?.legacy_record_id?{legacy_record_id:legacyAlias?.id??ledger?.legacy_record_id}:{})});
         ambiguous++;continue;
       }
       let deviceId = connection.device_ids[n.tipo];
@@ -127,7 +129,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
         if (existing) { updated++; rows[rows.indexOf(existing)] = row; } else { added++; rows.push(row); }
       } else duplicate++;
-      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
+      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
     }
     if(!explicit)await db.health_connect_connections.update(connection.id,{last_synced:stamp,last_error:invalid ? `${invalid} registro(s) fora do contrato foram ignorados.` : null});
   });

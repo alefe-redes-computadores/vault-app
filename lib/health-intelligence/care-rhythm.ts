@@ -7,6 +7,7 @@
  */
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 import { buildDoseSlotIndex, resolveDoseSlot, classifyDoseRealization } from "@/lib/dose-slot-authority";
+import {unresolvedWalkDays} from "@/lib/health-connect/import-overlap";
 
 export type CareRhythmPeriod = 7 | 30 | 90;
 export interface CareRhythmDay {
@@ -141,6 +142,7 @@ export function buildCareRhythm(context: HealthInsightContext, periodDays: CareR
     dates.set(date, { date, sleepMinutes: null, walkMinutes: null, mood: null,
       symptomRecords: 0, takenDoses: 0, sosExtraDoses: 0, sleepSort: "", moodSort: "" });
   }
+  const unresolvedWalks=context.userId?unresolvedWalkDays(context.registrosSaude,context.personId,context.userId):new Set<string>();
   const seenRecords = new Set<string>();
   const seenDoses = new Set<string>();
   let excludedInvalid = 0, ignored = 0, localUnsynced=0;
@@ -159,7 +161,7 @@ export function buildCareRhythm(context: HealthInsightContext, periodDays: CareR
     const sleep = measuredMinutes(record, "sono");
     if (sleep !== null && order >= day.sleepSort) { day.sleepMinutes = sleep; day.sleepSort = order; }
     const walk = measuredMinutes(record, "caminhada");
-    if (walk !== null) day.walkMinutes = Math.min(1440, (day.walkMinutes ?? 0) + walk);
+    if (walk !== null) {if(unresolvedWalks.has(record.data))excludedInvalid++;else day.walkMinutes = Math.min(1440, (day.walkMinutes ?? 0) + walk);}
     const mood = moodOf(record);
     if (mood !== null && order >= day.moodSort) { day.mood = mood; day.moodSort = order; }
     if (isSymptom(record)) day.symptomRecords++;

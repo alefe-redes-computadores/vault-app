@@ -13,6 +13,7 @@ import {
 import { METRICS, type HealthMetric } from "@/lib/health-profile/types";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import type { RegistroSaude } from "@/lib/types";
+import {manualExternalOverlapIds} from "@/lib/health-connect/import-overlap";
 export interface MeasurementInput {
   id: string;
   type: HealthMetric;
@@ -118,6 +119,8 @@ export async function saveHealthMeasurement(
           throw new Error("Registro já existe com outros dados.");
         return;
       }
+      const existingRecords=await db.registros_saude.where("person_id").equals(pid).toArray();
+      if(manualExternalOverlapIds({user_id:uid,person_id:pid},row,existingRecords).length)throw Error("Possível sobreposição com Health Connect. Confira a Linha de cuidado antes de salvar outra medida; nenhum registro foi alterado.");
       if (input.type === "sono") {
         const records = await db.registros_saude
           .where("person_id")

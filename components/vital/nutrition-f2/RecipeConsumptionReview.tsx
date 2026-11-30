@@ -4,16 +4,16 @@ import {ArrowLeft,BookOpen,ChevronDown,Info,Plus,Scale,Utensils} from 'lucide-re
 import type {MealRow,Scope,VitalRecipeVersionRow} from '@/lib/vital/model';
 import type {DraftItem} from '@/lib/vital/nutrition-f2/meal-draft';
 import {recipeConsumptionDraft,recipeVersionEvidence,recipeVersionComposition} from '@/lib/vital/nutrition-f2/recipe-consumption';
-import {rememberedPortion,nutritionDayProfiles} from '@/lib/vital/nutrition-f2/meal-history';
+import {rememberedPortion,nutritionDayProfiles,nutritionOverlapReviewIds} from '@/lib/vital/nutrition-f2/meal-history';
 import {decimalBR,reviewedSnapshot,type Quantity,type Unit} from '@/lib/vital/nutrition-f2/nutrition';
 import {NutritionCoverage,NutritionIcon} from './NutritionPremium';
 import {button,field,useVitalAction} from '../VitalPrimitives';
 
 /** Only a read of canonical meal data. A corrupt snapshot is surfaced, never replaced by zeros. */
 export function NutritionDayCoverageF2({scope,day,meals}:{scope:Scope;day:string;meals:readonly MealRow[]}){
- const result=useMemo(()=>{try{return {profiles:nutritionDayProfiles(scope,day,meals),error:false};}catch{return {profiles:[],error:true};}},[scope.user_id,scope.person_id,day,meals]);
+ const result=useMemo(()=>{try{return {profiles:nutritionDayProfiles(scope,day,meals),pending:nutritionOverlapReviewIds(scope,day,meals),error:false};}catch{return {profiles:[],pending:[],error:true};}},[scope.user_id,scope.person_id,day,meals]);
  if(result.error)return <p role="alert" className="rounded-xl border border-amber-400/30 p-3 text-sm text-amber-300">Não foi possível conferir a composição histórica. Nenhum total foi presumido.</p>;
- return <NutritionCoverage profiles={result.profiles}/>;
+ return <>{result.pending.length>0&&<p role="alert" className="mb-3 rounded-xl border border-amber-400/30 p-3 text-sm text-amber-200">Possível sobreposição entre {result.pending.length} refeições. Os valores desses registros não foram somados. Confira as refeições no diário; nenhum registro foi excluído.</p>}<NutritionCoverage profiles={result.profiles}/></>;
 }
 type Props={scope:Scope;version:VitalRecipeVersionRow;meals:readonly MealRow[];onBack:()=>void;/** Must persist the exact item into the existing editing draft and reject failures. */onAddDraft:(item:DraftItem)=>Promise<void>};
 export function RecipeConsumptionReview(props:Props){return <Review key={`${props.scope.user_id}:${props.scope.person_id}:${props.version.id}`} {...props}/>;}
