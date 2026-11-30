@@ -1,0 +1,102 @@
+name: Organization 360 targeted visual residual
+on:
+  pull_request:
+    branches: [vault/organization-experience-refinement-360-20261129]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: organization360-lab-${{ github.ref }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+env:
+  CANDIDATE: '7841e9d56c9aea9d1d53a322a6a6c361aa7e1a44'
+  CANDIDATE_TREE: '2d8b072c0f20ca0932489c10daf1499968e4f409'
+  BASE: '568f9d9663dff2a2067dd795207f077ea8380360'
+  R4: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
+  CI: 'true'
+  TZ: America/Sao_Paulo
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+  VAULT_V63_COLLECT_ALL: '1'
+  NODE_OPTIONS: '--max-old-space-size=6144'
+jobs:
+  residual_visual:
+    if: github.event.pull_request.head.ref == 'vault-lab/organization-experience-refinement-360-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      CANDIDATE_SHA: '7841e9d56c9aea9d1d53a322a6a6c361aa7e1a44'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin candidate and envelope harnesses
+        env:
+          LAB_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          git diff --check "$BASE" HEAD
+          E="$RUNNER_TEMP/gold-functional"
+          mkdir -p "$E/harness"
+          git rev-parse HEAD HEAD^{tree} > "$E/candidate.txt"
+          for f in closure2.py; do
+            git show "$LAB_HEAD:lab/organization360/$f" > "$E/harness/$f"
+            python3 -m py_compile "$E/harness/$f"
+          done
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: node scripts/verify-static-release-stability.cjs web
+      - name: Hash web export
+        run: |
+          cd out
+          find . -type f -print0 | sort -z | xargs -0 -r sha256sum > "$RUNNER_TEMP/gold-functional/web-SHA256SUMS"
+      - name: Install pinned Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gold-python"
+          "$RUNNER_TEMP/gold-python/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/gold-python/bin/python" -m playwright install --with-deps chromium
+      - name: Collect all functional outcomes without bypass
+        shell: bash
+        run: |
+          set -uo pipefail
+          E="$RUNNER_TEMP/gold-functional"; PY="$RUNNER_TEMP/gold-python/bin/python"; status=0
+          export PYTHONPATH="$GITHUB_WORKSPACE/scripts/h01-recovery"
+          gate() {
+            local name="$1"; shift
+            mkdir -p "$E/$name"
+            local rc=0
+            "$@" 2>&1 | tee "$E/$name.log" || rc=$?
+            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
+            if [ "$rc" != 0 ]; then status=1; fi
+            return 0
+          }
+          QA_EVIDENCE="$E/visual" gate visual "$PY" "$E/harness/closure2.py"
+          cat "$E/status.tsv"
+          exit "$status"
+      - name: Hash evidence
+        if: always()
+        run: |
+          E="$RUNNER_TEMP/gold-functional"
+          mkdir -p "$E"
+          cd "$E"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: GOLD-closure-targeted
+          path: ${{ runner.temp }}/gold-functional/
+          retention-days: 30
+          if-no-files-found: error
