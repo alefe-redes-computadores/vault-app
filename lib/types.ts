@@ -1673,6 +1673,8 @@ export interface AppSettings {
   id: string;
   user_id: string;
   default_person_id?: string;
+  /** Explicit selection revision only; absent for legacy settings. Never derived from general updated_at. */
+  default_person_revision?: string | null;
 
   /**
    * Decisões tomadas pelo usuário sobre alertas de

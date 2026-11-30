@@ -3,6 +3,17 @@ import { db } from "@/lib/db";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type { AppSettings } from "@/lib/types";
 
+/** A revision is created only by an explicit preference writer. The random
+ * suffix breaks simultaneous-clock ties across devices without a global counter.
+ * Legacy rows deliberately have no fabricated selection date. */
+export function validDefaultPersonRevision(value:unknown):value is string {
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value))return false;
+  const time=value.split("|")[0];const stamp=Date.parse(time);
+  return Number.isFinite(stamp)&&new Date(stamp).toISOString()===time;
+}
+const revision=(row:AppSettings)=>validDefaultPersonRevision(row.default_person_revision)?row.default_person_revision:"";
+const lexical=(a:string,b:string)=>a===b?0:a<b?-1:1;
+
 // IndexedDB can temporarily contain a locally created row and the remote
 // canonical UUID. Primary-key order is not preference recency. Preserve every
 // row (including its ledger); select the latest explicit preference by account.
@@ -13,6 +24,10 @@ export function selectDefaultPersonSettings(rows: readonly AppSettings[], userId
   };
   return rows.filter(row => row.user_id === userId && !!row.default_person_id)
     .sort((a,b) => {
+      const ar=revision(a),br=revision(b);
+      if(ar!==br)return lexical(br,ar);
+      // A stamped selection is independent of later changes to the physical row.
+      if(ar)return lexical(a.default_person_id!,b.default_person_id!)||lexical(a.id,b.id);
       const at = time(a.updated_at), bt = time(b.updated_at);
       if (at !== bt) return bt > at ? 1 : -1;
       const ac = time(a.created_at), bc = time(b.created_at);
@@ -68,6 +83,24 @@ export async function readScopedBrainV5Settings(userId:string):Promise<{user_id:
   return {user_id:userId,brain_v5_alert_ledger:mergeBrainV5SettingsLedger(rows,userId)};
 }
 
+/** Same-ID ingress: preserve newer local generic fields and reconcile the
+ * preference and Brain memory independently. Only an account-owned row can
+ * participate. Caller holds the settings/syncQueue transaction. */
+export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSettings,userId:string,pending:boolean):AppSettings {
+  if(remote.user_id!==userId||!remote.id||local&&(local.user_id!==userId||local.id!==remote.id))throw Error("Settings de outra conta ou identidade.");
+  if(!local)return {...remote,synced:true};
+  const preserve=pending||local.synced===false||stamp(local.updated_at)>=stamp(remote.updated_at);
+  const result:AppSettings=preserve?{...local}:{...local,...remote,synced:true};
+  const chosen=selectDefaultPersonSettings([local,remote],userId);
+  if(chosen){
+    result.default_person_id=chosen.default_person_id;
+    result.default_person_revision=chosen.default_person_revision;
+  }
+  if(Array.isArray(local.brain_v5_alert_ledger)&&Array.isArray(remote.brain_v5_alert_ledger))
+    result.brain_v5_alert_ledger=mergeBrainV5SettingsLedger([local,remote],userId);
+  return result;
+}
+
 export const settingsRepository = {
   async getByUserId(userId: string): Promise<AppSettings | null> {
     if (!userId) return null;
@@ -89,6 +122,7 @@ export const settingsRepository = {
       const rows = await db.settings.where("user_id").equals(userId).toArray();
       const existing = selectSettingsWriteTarget(rows, userId);
       const now = new Date().toISOString();
+      const selectionRevision = now+"|"+crypto.randomUUID();
 
       if (!existing) {
         const id = crypto.randomUUID();
@@ -96,6 +130,7 @@ export const settingsRepository = {
           id,
           user_id: userId,
           default_person_id: personId,
+          default_person_revision: selectionRevision,
           created_at: now,
           updated_at: now,
           synced: false,
@@ -106,6 +141,7 @@ export const settingsRepository = {
       } else {
         const payload = {
           default_person_id: personId,
+          default_person_revision: selectionRevision,
           updated_at: now,
           synced: false,
         };
@@ -113,12 +149,13 @@ export const settingsRepository = {
         await db.settings.update(existing.id!, payload);
         // Mirror only the explicitly selected attribute across competing local UUIDs.
         // Other fields and their timestamps remain independent.
-        for(const row of rows) if(row.user_id===userId && row.id!==existing.id && row.default_person_id!==personId)
-          await db.settings.update(row.id,{default_person_id:personId});
+        for(const row of rows) if(row.user_id===userId && row.id!==existing.id)
+          await db.settings.update(row.id,{default_person_id:personId,default_person_revision:selectionRevision});
         await enfileirarOperacao("settings", "update", {
           id: existing.id,
           user_id: userId,
           default_person_id: personId,
+          default_person_revision: selectionRevision,
           updated_at: now,
         }, { dispatchSync: false });
       }

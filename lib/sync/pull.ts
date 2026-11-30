@@ -8,6 +8,7 @@ import {
 
 import { supabase } from "@/lib/supabase/client";
 import { db } from "@/lib/db";
+import { mergeIncomingSettings } from "@/lib/repositories/settings";
 import {metadataPendingProtection} from "@/lib/dose-premium/cutover-metadata-pending";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import type {MetadataTable} from "@/lib/dose-premium/cutover-metadata-intent";
@@ -21,7 +22,7 @@ import {documentPullResultP6P3B} from "@/lib/sync/document-pull-guard-p6p3b";
 import { planMedicationTreatmentReconciliationM105 } from "@/lib/sync/medication-treatment-reconciliation-m105";
 
 import type { Table } from "dexie";
-import type { SyncQueueItem } from "@/lib/types";
+import type { SyncQueueItem, AppSettings } from "@/lib/types";
 import { CLINICAL_EXAM_TABLES_M1, isClinicalExamTableM1, type ClinicalExamTableM1, type ClinicalExamRowM1 } from "@/lib/clinical-exams-m1/types";
 
 // ============================================================
@@ -341,6 +342,18 @@ async function performPullAllData(userId: string): Promise<void> {
           const rows =
             uniqueById(data);
 
+          if(remoteTable==="settings"){
+            await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
+              const pending=new Set((await db.syncQueue.filter(item=>item.table==="settings"&&item.payload.user_id===userId).toArray()).map(getPayloadId));
+              for(const row of rows){
+                if(row.user_id!==userId||!row.id)throw Error("Settings pull scope mismatch.");
+                const local=await db.settings.get(row.id);
+                const merged=mergeIncomingSettings(local,row as unknown as AppSettings,userId,pending.has(row.id));
+                if(JSON.stringify(local)!==JSON.stringify(merged))await db.settings.put(merged);
+              }
+            });
+            return;
+          }
           if(remoteTable==="tratamentos"){
             for(const row of rows)await mergeTreatmentRemoteR03(row,userId);
             return;
