@@ -84,7 +84,7 @@ export default function BrainV5Central(){
     related={selectedRelated}
     familyLabel={meta[selected.family].label}
     stateLabel={stateLabel[selected.state]}
-    onClose={() => setSelectedKey(null)}
+    onClose={() => {if(openedInsight.current===selectedKey&&backTarget!=="/inteligencia"){router.replace(backTarget);return;}setSelectedKey(null);}}
     onContext={href => router.push(preserveReturn(href))}
     onSelectRelated={item => setSelectedKey(item.key)}
     onFeedback={value => void brain.feedbackMany(selectedJourneyKeys, value)}
