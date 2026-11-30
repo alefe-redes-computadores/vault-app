@@ -137,4 +137,27 @@ test('Guardian: cadastro e versões atuais não alteram composição e identidad
  assert.equal(after.revision,2);assert.equal(history[0].previous.items[0].quantity,100);
  assert.equal(history[0].previous.plan_version_id,v1.id);assert.equal(history[0].previous.items[0].name,'Arroz original');
 });
+test('Guardian: exact nutrition pair review is audited, transactional and content-bound',async()=>{
+ const f=fixture(),m=await f.repo.saveMeal(A,request(meal({items:[item({name:'Arroz',quantity:100,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'})]})));
+ const {makeExternalMealEvidence,externalMealComposition,externalMealMetadata,externalEvidenceOf}=require('../build/vital/nutrition-f2/external-meal');
+ const {prepareExternalMealEnvelope}=require('../build/vital/nutrition-f2/persistence');
+ const {mealFactRef}=require('../build/vital/nutrition-f2/overlap-pairs');
+ const {nutritionDayF2}=require('../build/vital/nutrition-f2/meal-history');
+ const at=DAY+'T16:00:00.000Z',raw={scope:A,type:'nutrition',origin:'com.sec.android.app.shealth',recordId:'exact-review-test',start:DAY+'T15:00:00.000Z',end:DAY+'T15:30:00.000Z',lastModified:at,mealName:'Almoço',mealType:'lunch',nutrients:{protein_g:{state:'known',amount:20,unit:'g'}}};
+ const e=makeExternalMealEvidence(raw,'binding',at,-180,true),key=id(),p=prepareExternalMealEnvelope(A,key,id(),id(),externalMealComposition(e),at);
+ const old={...A,id:key,...externalMealMetadata(e),items:p.items,nutrition_f2:p.nutrition_f2,revision:1,created_at:at,updated_at:at,deleted_at:null,synced:true};
+ f.db.tables.get('vital_meals').set(key,clone(old));
+ const input={id:key,expectedRevision:1,operationId:id(),pairs:[mealFactRef(A,m)],reason:'Refeições diferentes'};
+ const q=f.countQ();f.failQueue(true);await assert.rejects(f.repo.reviewNutritionPairs(A,input),/Fila/);assert.equal(f.countQ(),q);assert.deepEqual(f.db.tables.get('vital_meals').get(key),old);
+ f.failQueue(false);const next=await f.repo.reviewNutritionPairs(A,input);assert.equal(next.revision,2);assert.deepEqual(next.items,old.items);assert.deepEqual(externalEvidenceOf(next).record,e.record);assert.equal(f.countQ(),q+2);
+ const history=await f.repo.revisionHistory(A,'vital_meals',key);assert.equal(history.length,1);assert.deepEqual(history[0].previous.nutrition_f2,old.nutrition_f2);
+ assert.equal(nutritionDayF2(A,DAY,[m,next],[]).coverage.protein_g.amount,30);
+ await assert.rejects(f.repo.reviewNutritionPairs(A,input),/revisão/i);
+ const changed=await f.repo.saveMeal(A,request(meal({items:[{...m.items[0],quantity:110}]}),m.id,m.revision),'Retificação');
+ await assert.rejects(f.repo.reviewNutritionPairs(A,{...input,expectedRevision:2,operationId:id()}),/mudou/);
+ assert.equal(nutritionDayF2(A,DAY,[changed,next],[]).coverage.protein_g.amount,null);
+ const archived=await f.repo.archiveNutritionPair(A,{keep:mealFactRef(A,changed),archive:mealFactRef(A,next),reason:'Total duplicado'});assert.ok(archived.deleted_at);
+ assert.equal((await f.repo.revisionHistory(A,'vital_meals',key)).length,2);
+ assert.equal(nutritionDayF2(A,DAY,[changed,archived],[]).coverage.protein_g.amount,10);
+});
 (async()=>{let pass=0,fail=0;for(const [name,fn] of cases){try{await fn();pass++;console.log('PASS',name);}catch(e){fail++;console.error('FAIL',name,'\n',e.stack);}}console.log(`VITAL_DIRECTED_TOTAL=${cases.length} PASS=${pass} FAIL=${fail}`);process.exitCode=fail?1:0;})();

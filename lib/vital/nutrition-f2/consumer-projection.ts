@@ -49,7 +49,7 @@ type RecordDay={user_id?:string;person_id?:string;data:string;tipo:string;delete
 export function nutritionObservations(scope:Scope,from:string,to:string,meals:readonly MealRow[],workouts:readonly WorkoutRow[],checkins:readonly NutritionCheckin[],records:readonly RecordDay[]){
  const s=requireScope(scope);civil(from);civil(to);const periodDays=(Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000+1;if(periodDays<1||periodDays>366)throw Error('Período inválido.');
  const visible=meals.filter(x=>own(x,s)&&!x.deleted_at&&x.day>=from&&x.day<=to);if(new Set(visible.map(x=>x.id)).size!==visible.length)throw Error('Refeições duplicadas.');
- const days=[...new Set(visible.map(m=>civil(m.day)))];const profiles=days.flatMap(d=>nutritionDayProfiles(s,d,visible));
+ const days=[...new Set(visible.map(m=>civil(m.day)))];const profiles=days.flatMap(d=>nutritionDayProfiles(s,d,meals));
  const matching=(k:string)=>new Set(records.filter(x=>x.user_id===s.user_id&&x.person_id===s.person_id&&!x.deleted_at&&x.tipo===k&&x.data>=from&&x.data<=to).map(x=>civil(x.data)));
  const training=new Set(workouts.filter(x=>own(x,s)&&!x.deleted_at&&x.status==='completed'&&x.day>=from&&x.day<=to).map(x=>civil(x.day)));
  const energy=new Set(checkins.filter(x=>own(x,s)&&!x.deleted_at&&typeof x.energy==='string'&&x.energy.trim()&&x.day>=from&&x.day<=to).map(x=>civil(x.day)));

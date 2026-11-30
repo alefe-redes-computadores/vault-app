@@ -38,6 +38,14 @@ test('real Dexie ledger with synthetic native port: pending overlaps, explicit r
  result=await repo.importConnectRecords(c,[step]);assert.equal(result.ambiguous,1);pending=(await db.health_connect_imports.toArray()).find(x=>x.review?.state==='pending');assert.ok(pending);await assert.rejects(repo.resolveConnectOverlap(A.person_id,c.revision,pending.id,'distinct'),/diárias/);
  result=await repo.resolveConnectOverlap(A.person_id,c.revision,pending.id,'keep',sm.id);assert.equal(result.kept,1);assert.equal(result.duplicate,0);assert.equal(await db.registros_saude.count(),2);
  result=await repo.importConnectRecords(c,[step]);assert.equal(result.kept,1);assert.equal(result.duplicate,0);
+ await db.registros_saude.update(sm.id,{valor_medicao:'900 passos',updated_at:'2000-01-01T00:00:00Z'});
+ result=await repo.importConnectRecords(c,[step]);assert.equal(result.ambiguous,1);assert.equal(result.kept,0);
+ pending=(await db.health_connect_imports.toArray()).find(x=>x.review?.state==='pending');assert.ok(pending);
+ await db.registros_saude.update(sm.id,{valor_medicao:'950 passos',updated_at:'1999-01-01T00:00:00Z'});
+ await assert.rejects(repo.resolveConnectOverlap(A.person_id,c.revision,pending.id,'keep',sm.id),/revisão mudou/i);
+ result=await repo.importConnectRecords(c,[step]);assert.equal(result.ambiguous,1);
+ pending=(await db.health_connect_imports.toArray()).find(x=>x.review?.state==='pending');
+ await repo.resolveConnectOverlap(A.person_id,c.revision,pending.id,'keep',sm.id);
  const aliasRaw={...raw,id:'legacy-alias'},aliasKey=JSON.stringify([A.user_id,A.person_id,normalize(aliasRaw).source_record_id]);await db.health_connect_imports.put({...A,id:aliasKey,record_id:manual.id});result=await repo.importConnectRecords(c,[aliasRaw]);assert.equal(result.ambiguous,1);const alias=await db.health_connect_imports.get(aliasKey);assert.equal(alias.legacy_record_id,manual.id);assert.equal(alias.record_id,undefined);assert.equal(alias.review.state,'pending');assert.ok(alias.review.candidate_ids.includes(manual.id));
  await repo.disconnectHealthConnect();await assert.rejects(repo.saveConnectConnection(config(A2),true));const reconnect=await repo.saveConnectConnection(config(A),true);assert.notEqual(reconnect.revision,c.revision);await assert.rejects(repo.importConnectRecords(c,[raw]));assert.equal((await repo.importConnectRecords(reconnect,[raw])).deleted,1);
  }finally{db.close();await db.delete();}
@@ -58,7 +66,8 @@ test('merged-device nutrition projections do not double count ambiguous reverse 
  assert.equal(nutritionDayF2(A,day,[{...m,updated_at:day+'T12:00:00Z'},exact],[]).coverage.protein_g.amount,30);
  assert.equal(nutritionDayF2(A,day,[{...m,items:[{...m.items[0],nutrients:{protein_g:11}}]},exact],[]).coverage.protein_g.amount,null);
  assert.equal(nutritionDayF2(A,day,[{...m,revision:2},exact],[]).coverage.protein_g.amount,null);
- assert.equal(nutritionDayF2(A,day,[m,{...m,id:crypto.randomUUID()},exact],[]).coverage.protein_g.amount,null);
+ const third={...m,id:crypto.randomUUID()},partial=nutritionDayF2(A,day,[m,third,exact],[]);
+ assert.equal(partial.coverage.protein_g.amount,10);assert.equal(partial.coverage.protein_g.complete,false);assert.deepEqual(partial.overlapReviewIds,[third.id,exact.id].sort());
  assert.equal(nutritionDayF2(A,day,[m,reviewed],[]).coverage.protein_g.amount,null);
 });
 test('reverse manual overlap recognizes bounded, daily and unknown walk cases without merging identities',()=>{

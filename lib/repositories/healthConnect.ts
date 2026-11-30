@@ -8,6 +8,16 @@ import type { RegistroSaude } from "@/lib/types";
 import {healthConnectBridge} from "@/lib/health-connect/bridge";
 import {confirmConnectDevice,verifyConnectDevice} from "@/lib/health-connect/device-scope";
 import {connectOverlapIds,canSeparateConnectOverlap} from "@/lib/health-connect/import-overlap";
+import {SHA256} from "crypto-js";
+function reviewProofs(ids:readonly string[],rows:readonly RegistroSaude[]){
+ return [...new Set(ids)].sort().map(id=>{
+  const found=rows.filter(r=>r.id===id);
+  if(found.length!==1)throw Error("Registro de revisão indisponível.");
+  const row=found[0];
+  const fields=["id","user_id","person_id","source","source_record_id","tipo","data","horario","inicio_em","fim_em","duracao_minutos","valor_numerico","valor_medicao","unidade_medida","nome","device_id"] as const;
+  return {id,digest:SHA256(JSON.stringify(fields.map(k=>Reflect.get(row,k)??null))).toString()};
+ });
+}
 async function owner() {
   const { data, error } = await getLocalFirstAuthUser();
   if (error || !data.user) throw new Error("Entre na sua conta para conectar os dados.");
@@ -94,20 +104,14 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       const exact=rows.filter(r=>r.source==="health_connect"&&r.source_record_id===n.source_record_id);
       if(exact.length>1)throw Error("Identidade externa duplicada no histórico. Revise antes de sincronizar.");
       const existing=exact[0];
-      if(ledger?.review?.state==='kept_existing'&&JSON.stringify(ledger.review.record)===JSON.stringify(providerRecord)){kept++;continue;}
       const legacyAlias=ledger?.record_id&&!existing?rows.find(r=>r.id===ledger.record_id&&r.source_record_id!==n.source_record_id):undefined;
       if(ledger?.record_id&&!existing&&!legacyAlias){deleted++;continue;}
       const differs=!!existing&&Object.entries(n).some(([k,v])=>k!=='observacoes'&&((Reflect.get(existing,k)??null)!==(v??null)));
       if(existing&&differs&&!ledger?.source_revision){
-        const aggregate=providerRecord.dailyAverage===true||providerRecord.dailyTotal===true;
-        const observed=ledger?.source_observed_at;
-        // A cache restored from another device cannot prove the previous source version.
-        // Daily aggregate observations may advance only from a locally observed earlier bound.
-        if(!aggregate||!observed||Date.parse(providerRecord.time)<=Date.parse(observed)){
-          if(!existing.id)throw Error('Registro externo sem identidade canônica.');
-          await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:existing.id,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),review:{state:'source_conflict',record:providerRecord,candidate_ids:[existing.id],read_at:stamp}});
-          ambiguous++;continue;
-        }
+        // Observation time is not a provider revision. Preserve unversioned changes for review.
+        if(!existing.id)throw Error('Registro externo sem identidade canônica.');
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:existing.id,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),review:{state:'source_conflict',record:providerRecord,candidate_ids:[existing.id],candidate_proofs:reviewProofs([existing.id],rows),read_at:stamp}});
+        ambiguous++;continue;
       }
       if(existing&&ledger?.source_revision){
         if(!providerRecord.lastModified||Date.parse(providerRecord.lastModified)<Date.parse(ledger.source_revision)){invalid++;continue;}
@@ -116,22 +120,25 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       const matches=existing?[]:connectOverlapIds(connection,n,providerRecord,rows);
       const historicalCandidate=legacyAlias?.id??ledger?.legacy_record_id;
       if(historicalCandidate&&!matches.includes(historicalCandidate)&&rows.some(r=>r.id===historicalCandidate))matches.push(historicalCandidate);
+      const proofs=reviewProofs(matches,rows);
+      const sameProofs=!!ledger?.review?.candidate_proofs&&JSON.stringify(ledger.review.candidate_proofs)===JSON.stringify(proofs);
+      if(!explicit&&!existing&&ledger?.review?.state==='kept_existing'&&sameProofs&&ledger.review.candidate_ids.length===1&&matches.includes(ledger.review.candidate_ids[0])&&JSON.stringify(ledger.review.record)===JSON.stringify(providerRecord)){kept++;continue;}
       const pending=ledger?.review?.state==='pending'||ledger?.review?.state==='kept_existing';
       let resolvedReview:import("@/lib/health-connect/types").ConnectImport["review"];
       if(explicit){
         if(explicit.decision!=="keep"&&explicit.decision!=="distinct")throw Error("Decisão de revisão inválida.");
-        if(explicit.key!==key||!pending||JSON.stringify(explicit.record)!==JSON.stringify(ledger!.review!.record)||JSON.stringify(providerRecord)!==JSON.stringify(explicit.record)||existing||ledger!.review!.state!=="pending"||ledger!.review!.read_at!==explicit.readAt)throw Error("A revisão mudou. Reabra os registros pendentes.");
+        if(explicit.key!==key||!pending||!sameProofs||JSON.stringify(explicit.record)!==JSON.stringify(ledger!.review!.record)||JSON.stringify(providerRecord)!==JSON.stringify(explicit.record)||existing||ledger!.review!.state!=="pending"||ledger!.review!.read_at!==explicit.readAt)throw Error("A revisão mudou. Reabra os registros pendentes.");
         if(explicit.decision==="keep"){
           if(!explicit.candidateId||!matches.includes(explicit.candidateId))throw Error("O registro escolhido mudou. Revise novamente.");
           await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{...ledger!.review!,state:"kept_existing",candidate_ids:[explicit.candidateId],reviewed_at:stamp},...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{})});
           kept++;continue;
         }
         if(!canSeparateConnectOverlap(providerRecord))throw Error("Totais ou médias diárias não podem ser somados a outra medida do mesmo dia.");
-        resolvedReview={state:"confirmed_distinct",record:providerRecord,candidate_ids:matches,read_at:explicit.readAt,reviewed_at:stamp};
+        resolvedReview={state:"confirmed_distinct",record:providerRecord,candidate_ids:matches,candidate_proofs:proofs,read_at:explicit.readAt,reviewed_at:stamp};
       }else if(!existing&&(matches.length||pending)){
         // Retain evidence in the existing scoped local ledger. No record creation, suppression
         // as duplicate, or identity link on similarity alone. Re-reading cannot erase review.
-        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches,read_at:stamp},...(legacyAlias?.id||ledger?.legacy_record_id?{legacy_record_id:legacyAlias?.id??ledger?.legacy_record_id}:{})});
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches,candidate_proofs:proofs,read_at:stamp},...(legacyAlias?.id||ledger?.legacy_record_id?{legacy_record_id:legacyAlias?.id??ledger?.legacy_record_id}:{})});
         ambiguous++;continue;
       }
       let deviceId = connection.device_ids[n.tipo];

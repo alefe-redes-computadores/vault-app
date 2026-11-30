@@ -57,7 +57,7 @@ export interface ConnectImport {
   /** Original ambiguous alias retained for review; never proof of provider identity. */
   legacy_record_id?: string;
   /** Local-only review evidence; never inferred identity or part of aggregates. */
-  review?: {state:'pending'|'kept_existing'|'confirmed_distinct'|'source_conflict';record:ConnectRecord;candidate_ids:string[];read_at:string;reviewed_at?:string};
+  review?: {state:'pending'|'kept_existing'|'confirmed_distinct'|'source_conflict';record:ConnectRecord;candidate_ids:string[];candidate_proofs?:{id:string;digest:string}[];read_at:string;reviewed_at?:string};
 }
 export interface ConnectStatus {
   availability: "available" | "update_required" | "unavailable" | "web" | "apk_update";
