@@ -79,3 +79,40 @@ test('reverse manual overlap recognizes bounded, daily and unknown walk cases wi
  assert.deepEqual(manualExternalOverlapIds(A,{...manual,tipo:'passos'},[{...imported,tipo:'passos'}]),['x']);
 });
 test('native bridge has no backed-up scope, requires binding on reads and checks permission after read',()=>{const s=fs.readFileSync(path.join(root,'native/health-connect/VaultHealthConnectPlugin.kt'),'utf8');assert.match(s,/context\.noBackupFilesDir/);assert.match(s,/android\.util\.AtomicFile/);assert.match(s,/fun read\(call: PluginCall\) = work\(call\) \{\s*requireDeviceScope\(call\)/);assert.match(s,/fun readNutritionPage\(call: PluginCall\) = work\(call\) \{\s*requireDeviceScope\(call\)/);assert.match(s,/allowed\.all \{ HealthPermission\.getReadPermission/);assert.doesNotMatch(s,/insertRecords\(|updateRecords\(|deleteRecords\(/);});
+
+test('durable HC intent in existing Dexie ledger: uncertain ACK, restart, exact heads, no clinical writes',async()=>{
+ const db=new Dexie('guardian-hc-intent-'+crypto.randomUUID());db.version(1).stores({persons:'id,user_id',registros_saude:'id,user_id,person_id',health_connect_connections:'id,user_id,person_id',health_connect_imports:'id,user_id,person_id,record_id'});
+ const load=loadWith({}),a=load('lib/health-connect/review-authority.ts'),s=load('lib/health-connect/review-session.ts'),repo=load('lib/repositories/healthConnectReview.ts');
+ const cap={protocol:a.HC_REVIEW_PROTOCOL,baseline:'a'.repeat(40),enabled:true},binding={scope:A,revision:crypto.randomUUID()};
+ const active=async()=>binding,base={...A,tipo:'caminhada',categoria:'atividade',data:'2026-11-24',horario:'12:30',valor_numerico:30};
+ const rows=[{...base,id:crypto.randomUUID(),source:'manual'},{...base,id:crypto.randomUUID(),source:'health_connect',source_record_id:'test:walk'}];
+ const facts=rows.map(r=>a.healthFactRef(A,r,1)),q=a.validateHealthReviewRequest({version:1,operation:crypto.randomUUID(),expected:null,case:{scope:A,facts,source:null},choice:{kind:'keep_fact',id:rows[0].id}});
+ const i={request:q,bindingRevision:binding.revision,ack:null},key=s.healthReviewIntentId(q),receipt={version:1,operation:q.operation,expected:null,caseKey:a.healthReviewCaseKey(q.case),ordinal:1,case:q.case,choice:q.choice};
+ let calls=0,server=null,lose=true;
+ const rpc={rpc:async(name,args)=>{
+  if(name==='vault_hc_review_heads')return {data:facts,error:null};
+  if(name==='vault_hc_review_read')return {data:{status:'read',active:true,receipt},error:null};
+  assert.equal(name,'vault_hc_review_apply');assert.deepEqual(args.p_request,q);calls++;
+  if(server===null)server=q.operation;
+  assert.equal(server,q.operation);
+  if(lose){lose=false;throw Error('ACK perdido');}
+  return {data:{status:'retry',active:true,receipt},error:null};
+ }};
+ try{await db.open();await db.persons.put({id:A.person_id,user_id:A.user_id});await db.health_connect_connections.put({id:A.user_id,...A,revision:binding.revision});await db.registros_saude.bulkAdd(rows);
+ const port=repo.createHealthConnectReviewIntentPort(db);
+ assert.deepEqual(await s.readHealthFactHeads(rpc,cap,cap.baseline,async()=>A,A,rows),facts.slice().sort((x,y)=>x.id.localeCompare(y.id)));
+ await assert.rejects(s.readHealthFactHeads({rpc:async()=>({data:[facts[0],facts[0]],error:null})},cap,cap.baseline,async()=>A,A,rows));
+ await assert.rejects(s.runHealthReviewIntent(port,rpc,null,cap.baseline,active,i));assert.equal(await db.health_connect_imports.count(),0);
+ await assert.rejects(s.runHealthReviewIntent(port,rpc,cap,cap.baseline,active,i),/ACK perdido/);
+ assert.equal((await db.health_connect_imports.get(key)).authority_intent.ack,null);
+ await assert.rejects(port.stage({...i,request:{...q,operation:crypto.randomUUID()}}),/anterior/);
+ db.close();await db.open();const resumed=repo.createHealthConnectReviewIntentPort(db);
+ const result=await s.runHealthReviewIntent(resumed,rpc,cap,cap.baseline,active,i);assert.equal(result.status,'read');assert.equal(calls,2);
+ assert.equal((await db.health_connect_imports.get(key)).authority_intent.ack.status,'retry');
+ assert.deepEqual((await db.registros_saude.toArray()).sort((a,b)=>a.id.localeCompare(b.id)),rows.slice().sort((a,b)=>a.id.localeCompare(b.id)));
+ await db.registros_saude.update(rows[0].id,{valor_numerico:31});await assert.rejects(s.runHealthReviewIntent(resumed,rpc,cap,cap.baseline,active,i),/mudou/);assert.equal(calls,2);
+ await db.registros_saude.put(rows[0]);await db.health_connect_connections.update(A.user_id,{revision:crypto.randomUUID()});
+ await assert.rejects(s.runHealthReviewIntent(resumed,rpc,cap,cap.baseline,active,i),/mudou/);assert.equal(calls,2);
+ assert.equal(await db.registros_saude.count(),2);
+ }finally{db.close();await db.delete();}
+});
