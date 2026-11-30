@@ -1,11 +1,11 @@
 # Intelligence 360 Foundation
 
-Base independente `568f9d9663dff2a2067dd795207f077ea8380360` da main. Branch `vault-lab/intelligence-360-foundation`. Organization PR #45 continua em `7841e9d56c9aea9d1d53a322a6a6c361aa7e1a44` em HOLD. A identidade do checkpoint é o commit que contém este documento e sua árvore, recuperáveis com `git rev-parse HEAD HEAD^{tree}`.
+Base independente `568f9d9663dff2a2067dd795207f077ea8380360` da main. Branch `vault-lab/intelligence-360-foundation`. Organization PR #45 continua em `7841e9d56c9aea9d1d53a322a6a6c361aa7e1a44` em HOLD. O delta funcional verificado está no commit `59a6f7860d583c392a6c945a1ef830b435c553d4`, árvore `2621ac1901eabe2585e059770097945429b57785`.
 
 ## Fontes recuperadas
 
 - `VAULT-INTELLIGENCE-360-MANDATO-MESTRE.md`, cópia original dentro de `VAULT-GUARDIAN8-CONTINUIDADE-20261129.zip`.
-- `VAULT-INTELLIGENCE-BY-DEFAULT-360-CONSTITUICAO-V1.md`, versão Biblioteca `libfile_88b940443fac8191a73ffcf3c9b48a8b`.
+- `VAULT-INTELLIGENCE-BY-DEFAULT-360-CONSTITUICAO-V1.md`.
 - Pacote Guardian VIII com Estado Mestre, Macro02/H01, Experience, MED360, Macro03, PharmaLens e caderno visual.
 - Histórico do repositório em `docs/M96-BRAIN-V5-1-CARE-EPISODES.md`, `docs/M97-BRAIN-CORRELACAO-EVOLUCOES.md`, `docs/VAULT-M153-P6-EXPLICABILIDADE-360.md` e trilha CI360.
 
@@ -31,6 +31,15 @@ Arquivos de produto: `app/inteligencia/alertas/page.tsx`, `components/vault-inte
 
 ## Verificação e limites
 
+Sobre a árvore de produto verificada:
+
+- `tsc --noEmit` e `git diff --check` aprovados.
+- V63 em coleta integral 593/593, zero falhas. SHA-256 do log local `b790c3d435b0bbe711e22ee2ecd941a4920c9eb0348778321f117add2c877a27`. V70 Final e M64 702 aprovados dentro da coleta.
+- Contratos V245, V246, V250 e Brain V5 Completion aprovados.
+- Diff vazio contra a base em `lib/dose-premium`, `lib/sync`, `supabase`, `android`, `app/globals.css` e listagem H01.
+- O checkpoint posterior altera apenas esta documentação. A prova de interface é renderização estática do componente, com export integrado e homologação física em aberto para esta frente.
+
+
 `node scripts/test-intelligence-360-foundation.cjs` cobre datas com offset, dia inválido, data futura, vínculos homônimos, conflito de ID, os dois recortes de isolamento, tipos distintos, ordem de conjuntos, ausência de mutação e HTML do dossiê real. O teste renderiza React estático. A certificação física Android é separada.
 
 Fontes externas continuam sob controle dos produtores. O ledger atual registra mudanças materiais e não registra a última reavaliação de todos os produtores. Frescor de avaliação, fato clínico, hipótese, inferência e fonte documental precisam de proveniência tipada por produtor. A ausência de atividade não estabelece resolução clínica. Não há mudança na política de transições do ledger neste checkpoint.
@@ -39,4 +48,4 @@ Próximos passos: contratos tipados de proveniência por fonte e ação, validar
 
 ## Rollback
 
-Reverter o commit de Foundation na branch isolada. O patch é reproduzível com `git diff --binary --full-index 568f9d9663dff2a2067dd795207f077ea8380360 HEAD` e o reverso com `git diff -R --binary --full-index 568f9d9663dff2a2067dd795207f077ea8380360 HEAD`. Merge, deploy e publicação permanecem em HOLD.
+Para reverter a implementação na branch isolada, reverta primeiro `59a6f7860d583c392a6c945a1ef830b435c553d4` e depois `ef7aeabaf303402af9fc8dea9a7752d5975bd89f`. O checkpoint documental pode permanecer. O patch é reproduzível com `git diff --binary --full-index 568f9d9663dff2a2067dd795207f077ea8380360 HEAD` e o reverso com `git diff -R --binary --full-index 568f9d9663dff2a2067dd795207f077ea8380360 HEAD`. Merge, deploy e publicação permanecem em HOLD.
