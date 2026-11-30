@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useAuth } from "@/hooks/useAuth";
-import { db } from "@/lib/db";
+import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
 import type { HealthInsight } from "@/lib/health-insights";
 import type { BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
 import { readInsightFeedbackV4, writeInsightFeedbackV4, type InsightFeedbackV4 } from "@/lib/health-intelligence/feedback-v4";
@@ -11,7 +11,7 @@ import { brainV5AlertLedgerRepository } from "@/lib/repositories/brainV5AlertLed
 export function useHealthExperienceFeedback(personId: string | null | undefined, insights: HealthInsight[]) {
   const { user } = useAuth();
   const [revision, setRevision] = useState(0);
-  const settings = useLiveQuery(() => user?.id ? db.settings.where("user_id").equals(user.id).first() : undefined, [user?.id]) as ({ user_id?: string; brain_v5_alert_ledger?: BrainV5Alert[] } | undefined);
+  const settings = useLiveQuery(() => user?.id ? readScopedBrainV5Settings(user.id) : undefined, [user?.id]) as ({ user_id?: string; brain_v5_alert_ledger?: BrainV5Alert[] } | undefined);
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
     const storage = (event: StorageEvent) => {
