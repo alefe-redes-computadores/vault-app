@@ -50,8 +50,13 @@ jobs:
           VAULT_V63_COLLECT_ALL: "1"
       - run: node scripts/test-v70-super-integrity-ux-contract.mjs && node scripts/test-v70-final-completeness-contract.mjs && node scripts/test-vault-m64-premium-performance.cjs && node scripts/test-brain-v5-completion-contract.mjs
       - run: npm run build
+        if: ${{ !cancelled() }}
+        id: web_build
       - run: node scripts/verify-static-release-stability.cjs web
+        if: ${{ !cancelled() && steps.web_build.outcome == 'success' }}
+        id: web_export
       - name: Chromium synthetic end-to-end
+        if: ${{ !cancelled() && steps.web_export.outcome == 'success' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/intelligence-python"
           "$RUNNER_TEMP/intelligence-python/bin/pip" install --disable-pip-version-check playwright==1.57.0

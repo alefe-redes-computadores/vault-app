@@ -63,7 +63,7 @@ export function brainContextDestination(value: string | undefined): string | nul
 }
 export type BrainEvidenceContext = {
   provenance: BrainProvenance[];
-  temporal: { firstDetectionAt: string | null; materialChangeAt: string | null; lastEvaluationAt: null; eventAt: null; recordCreatedAt: null };
+  temporal: { firstDetectionAt: string | null; materialChangeAt: string | null; lastEvaluationAt: string | null; eventAt: null; recordCreatedAt: null };
   lifecycle: { ledgerState: BrainV5Alert["state"]; unseen: boolean; recurringEpisode: boolean; deferred: boolean; clinicalResolution: "not_established"; closureReason: "not_reported" | "user_marked" | "dose_episode_not_reported" | "unknown" | null };
   unresolvedReferences: number;
   action: { destination: string; reason: string; authority: string; limitation: string } | null;
@@ -78,6 +78,7 @@ export function projectBrainEvidenceContext(
   scope: { userId?: string; personId?: string | null },
   context: HealthInsightContext | null | undefined,
   asOf: string,
+  evaluatedAt?: string,
 ): BrainEvidenceContext | null {
   const { userId, personId } = scope;
   if (!userId || !personId || alert.person_id !== personId ||
@@ -169,7 +170,7 @@ export function projectBrainEvidenceContext(
   return {
     provenance, unresolvedReferences,
     temporal: { firstDetectionAt: validInstant(alert.first_detected_at, asOf), materialChangeAt: validInstant(alert.last_detected_at, asOf),
-      lastEvaluationAt: null, eventAt: null, recordCreatedAt: null },
+      lastEvaluationAt: validInstant(evaluatedAt, asOf), eventAt: null, recordCreatedAt: null },
     lifecycle: { ledgerState: alert.state, unseen: !alert.last_seen_at,
       recurringEpisode: Number.isInteger(alert.episode) && alert.episode > 1,
       deferred: snooze !== null && now !== null && snooze > now, clinicalResolution: "not_established",

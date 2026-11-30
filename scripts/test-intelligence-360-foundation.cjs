@@ -67,6 +67,8 @@ try {
 
   const expanded = projectBrainEvidenceContext({...alert,episode:2,state:"resolved",snapshot:{...snapshot,link:"/saude/medicamentos/detalhes?id=m-1",relacoes_contextuais:[{tipo:"documento",id:"d-1"},{tipo:"documento",id:"d-2"},{tipo:"renovacao",id:"r-1"}],fontes_externas:[{titulo:"QA Referência",autoridade:"QA Fonte",url:"https://example.invalid",revisadoEm:"2026-02-30"}],comparacao:{janelaAtual:"QA atual",janelaAnterior:"QA anterior",valorAtual:2,valorAnterior:1}}},scope,context,asOf);
   assert.equal(expanded.temporal.lastEvaluationAt,null);
+  assert.equal(projectBrainEvidenceContext(alert,scope,context,asOf,'2026-11-30T13:59:00Z').temporal.lastEvaluationAt,'2026-11-30T13:59:00Z');
+  assert.equal(projectBrainEvidenceContext(alert,scope,context,asOf,'2026-11-30T15:00:00Z').temporal.lastEvaluationAt,null);
   assert.equal(expanded.temporal.eventAt,null);
   assert.equal(expanded.lifecycle.clinicalResolution,"not_established");
   assert.equal(expanded.lifecycle.recurringEpisode,true);

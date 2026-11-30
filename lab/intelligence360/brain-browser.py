@@ -30,7 +30,8 @@ def open_dossier(p):
     section.click()
     expect(sheet.get_by_role("list",name="Proveniência da evidência")).to_contain_text("medication-availability")
     expect(sheet.get_by_role("list",name="Entidades com vínculo registrado")).to_contain_text(med["nome"])
-    expect(sheet.get_by_text("Última reavaliação, data do acontecimento e data de registro: não informadas por este snapshot.",exact=True)).to_be_visible()
+    expect(sheet.get_by_text(re.compile("Última reavaliação do sinal no contexto atual:"))).to_be_visible()
+    expect(sheet.get_by_text(re.compile("Última reavaliação do sinal no contexto atual:"))).not_to_contain_text("não disponível")
     expect(sheet).not_to_contain_text(q.MEDNAME_B)
     p.screenshot(path=str(out/"dossier-expanded.png"),animations="disabled")
     return sheet
@@ -45,6 +46,23 @@ def run(p):
     expect(p.locator("#brain-detail-title")).to_contain_text(med["nome"],timeout=45000)
     p.get_by_role("button",name="Fechar detalhe").click()
     results.append("dossier, evidence, context navigation, return")
+    p.goto(q.ORIGIN+route)
+    row=p.locator("button[data-brain-central-record]").filter(has_text=med["nome"]).first
+    expect(row).to_be_visible(timeout=45000)
+    row.scroll_into_view_if_needed()
+    y=p.evaluate("window.scrollY")
+    assert y>0,"fixture must scroll before navigation"
+    row.click()
+    sheet=p.get_by_role("dialog").filter(has=p.locator("#brain-detail-title"))
+    expect(sheet).to_be_visible()
+    sheet.get_by_role("button",name="Abrir contexto",exact=True).click()
+    q.path_is(p,"/saude/medicamentos/detalhes")
+    p.get_by_role("button",name="Voltar",exact=True).click()
+    q.path_is(p,route)
+    expect(p.locator("#brain-detail-title")).to_contain_text(med["nome"],timeout=45000)
+    p.get_by_role("button",name="Fechar detalhe").click()
+    p.wait_for_function("(y)=>Math.abs(window.scrollY-y)<=30",arg=y,timeout=10000)
+    results.append("scrolled central context return preserves position")
     p.goto(q.ORIGIN+route)
     search=p.get_by_role("textbox",name="Pesquisar na Central de Inteligência")
     expect(search).to_be_visible(timeout=30000)
@@ -101,4 +119,4 @@ try:
 finally:
     server.shutdown()
     (out/"results.json").write_text(json.dumps({"passed":results,"scope":"synthetic loopback; no physical Android"},indent=2))
-assert len(results)==4
+assert len(results)==5

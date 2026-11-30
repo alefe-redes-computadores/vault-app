@@ -125,7 +125,7 @@ function isTaken(dose: DatedDose): boolean {
 
 function buildWindowPatterns(context: HealthInsightContext, today: Date, windowDays: 7 | 30): HealthInsight[] {
   const symptomRecords = context.registrosSaude.filter(
-    eligibleSymptomOccurrence
+    (item) => item.categoria === "sintoma" && eligibleSymptomOccurrence(item)
   );
   const groups = new Map<string, DatedRecord[]>();
   symptomRecords.forEach((record) => {
