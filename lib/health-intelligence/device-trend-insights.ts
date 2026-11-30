@@ -74,7 +74,7 @@ export function buildDeviceTrendInsights(context: HealthInsightContext): HealthI
   if (!context.personId) return [];
   const today = civilDay(context.hoje || "");
   if (today === null) return [];
-  const own = context.registrosSaude.filter((record) => record.person_id === context.personId && civilDay(record.data) !== null && civilDay(record.data)! < today && civilDay(record.data)! >= today - 14 * DAY);
+  const own = context.registrosSaude.filter((record) => record.person_id === context.personId && (!context.userId || record.user_id === context.userId) && civilDay(record.data) !== null && civilDay(record.data)! < today && civilDay(record.data)! >= today - 14 * DAY);
   const results: HealthInsight[] = [];
 
   for (const metric of Object.keys(DEFINITIONS) as MetricKey[]) {
@@ -113,6 +113,7 @@ export function buildDeviceTrendInsights(context: HealthInsightContext): HealthI
         "O limite de variação serve apenas para filtrar oscilações pequenas; não é uma faixa ou orientação clínica.",
       ],
       fontesInternas: [`Registros de ${metricLabel.toLocaleLowerCase("pt-BR")}`],
+      proveniencia:[{version:1,producer:"device-trend-insights",kind:"observacao_calculada",label:"Comparação de medições em semanas completas",limitation:"Medidas documentadas; não determina normalidade clínica, causa ou comparabilidade entre aparelhos.",refs:readings.flatMap(({record})=>record.id?[{kind:"registro" as const,id:record.id}]:[]),window:{from:new Date(today-14*DAY).toISOString().slice(0,10),to:new Date(today-DAY).toISOString().slice(0,10)}}],
       coberturaDias: { observados: observed, total: 14 },
       comparacao: { janelaAtual: "Últimos 7 dias completos", janelaAnterior: "7 dias completos anteriores", valorAtual: after, valorAnterior: before, variacaoPercentual: before === 0 ? null : Math.round((after - before) / Math.abs(before) * 100), tendencia: after > before ? "aumento" : after < before ? "queda" : "estavel" },
       acaoSegura: metric === "caminhada" ? "Confira se os períodos comparados representam uma rotina parecida e continue registrando." : "Se essa mudança preocupar você, confira os registros e converse com o profissional que acompanha seu cuidado; não altere tratamento com base apenas nesta comparação.",

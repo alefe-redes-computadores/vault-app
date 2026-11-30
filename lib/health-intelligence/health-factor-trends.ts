@@ -3,7 +3,7 @@ import type { RegistroSaude } from "@/lib/types";
 export type HealthFactor = "sono"|"caminhada"|"sintoma"|"humor";
 export const FACTOR_LABELS: Record<HealthFactor,{label:string;unit:string}> = { sono:{label:"Sono registrado",unit:"min"}, caminhada:{label:"Caminhada registrada",unit:"min"}, sintoma:{label:"Intensidade dos sintomas",unit:"/10"}, humor:{label:"Humor declarado",unit:"/10"} };
 export type TrendDay = {date:string;value:number|null;records:number};
-export type TrendResult = {factor:HealthFactor;days:TrendDay[];samples:number;documentedDays:number;mean:number|null;max:number|null;unit:string;description:string};
+export type TrendResult = {factor:HealthFactor;days:TrendDay[];samples:number;recordIds:string[];documentedDays:number;mean:number|null;max:number|null;unit:string;description:string};
 const DAY = 86_400_000;
 export function dateAsUtc(value:string):number|null {
  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
@@ -25,7 +25,7 @@ function factorValue(row:RegistroSaude,factor:HealthFactor):number|null {
 export function buildHealthFactorTrend(input:{records:RegistroSaude[];userId:string;personId:string;today:string;days?:number;factor:HealthFactor}):TrendResult {
  const {factor}=input;
  const length=input.days===undefined?30:Math.min(90,Math.max(1,Math.floor(input.days)));
- const result:TrendResult={factor,days:[],samples:0,documentedDays:0,mean:null,max:null,unit:factor==="sono"||factor==="caminhada"?"min":"/10",description:"Somente registros documentados; ausência não é zero."};
+ const result:TrendResult={factor,days:[],samples:0,recordIds:[],documentedDays:0,mean:null,max:null,unit:factor==="sono"||factor==="caminhada"?"min":"/10",description:"Somente registros documentados; ausência não é zero."};
  const today=dateAsUtc(input.today);
  if(today===null || !input.personId?.trim() || !input.userId?.trim())return result;
  const grouped=new Map<string,number[]>();
@@ -38,6 +38,7 @@ export function buildHealthFactorTrend(input:{records:RegistroSaude[];userId:str
   if(value===null)continue;
   const dedupeKey=r.id||r.source_record_id||`${r.data}:${r.horario}:${r.tipo}:${r.nome}:${value}`;
   if(seen.has(dedupeKey))continue;seen.add(dedupeKey);
+  if(r.id)result.recordIds.push(r.id);
   const vals=grouped.get(r.data)||[];vals.push(value);grouped.set(r.data,vals);
  }
  const all:number[]=[];

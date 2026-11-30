@@ -2,6 +2,7 @@
  * Read-only projections: a shared name, CID, date or physician never creates a link.
  * Missing registration is not a negative clinical event.
  */
+import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-semantics";
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 import type { Cirurgia, Consulta, Document, Exame, Medicamento, RegistroSaude, Tratamento } from "@/lib/types";
 
@@ -72,7 +73,7 @@ export function buildTreatmentCareDossier(input: CareContinuityInput) {
       medicationDocIds.has(doc.id) || consultationDocIds.has(doc.id) || examDocIds.has(doc.id);
   }));
   const last30 = clinicalRecords(records, todayMs, 30).sort((a,b)=>dateSort(a.record,b.record));
-  const symptoms = last30.filter(x => x.record.categoria === "sintoma");
+  const symptoms = last30.filter(x => x.record.categoria === "sintoma" && eligibleSymptomOccurrence(x.record));
   const upcoming = consultations.filter(item => {
     const when = dateMs(item.data);
     return item.status === "agendada" && when !== null && when >= todayMs && when <= todayMs + 30 * 86400000;
@@ -127,6 +128,7 @@ export function buildCareContinuityInsights(context: HealthInsightContext): Heal
     link:`/saude/tratamentos/detalhes?id=${encodeURIComponent(x.treatment.id!)}`,
     evidencias:[`${x.medications.length} medicamento(s) com vínculo explícito`,`${x.daysWithSymptoms} dia(s) de sintomas documentados`,`${x.documents.length} documento(s) relacionado(s)`,`${x.pendingLocal} registro(s) ainda não marcados como sincronizados`],
     fontesInternas:["Tratamentos","Registros de Saúde","Consultas","Documentos vinculados"],
+    proveniencia:[{version:1,producer:"care-continuity",kind:"observacao_calculada",label:"Histórico de relatos e vínculos explícitos para consulta",limitation:"Vínculos e registros documentados, não comprovação clínica nem validação do conteúdo dos documentos.",refs:[{kind:"tratamento",id:x.treatment.id!},...x.medications.flatMap(m=>m.id?[{kind:"medicamento" as const,id:m.id}]:[]),...x.symptoms.flatMap(({record})=>record.id?[{kind:"registro" as const,id:record.id}]:[]),...x.documents.flatMap(d=>d.id?[{kind:"documento" as const,id:d.id}]:[]),...(x.upcoming[0].id?[{kind:"consulta" as const,id:x.upcoming[0].id}]:[])],window:{from:new Date(dateMs(context.hoje)!-29*86400000).toISOString().slice(0,10),to:context.hoje!}}],
     acaoSegura:"Abra o resumo do tratamento e revise os dados com o profissional responsável.",
     limitacaoSeguranca:"Associação documental, não diagnóstico. Relatos ausentes e consultas sem vínculo não entram nessa análise. Nenhuma dose é alterada.",
   }));

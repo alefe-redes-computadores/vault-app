@@ -97,6 +97,7 @@ try {
   assert.equal(readProducerEvidence([{...declared,refs:[null]}]).length,0);
   assert.equal(readProducerEvidence([{...declared,kind:"fato_registrado"}]).length,0);
   assert.equal(readProducerEvidence([{...declared,producer:"unknown"}]).length,0);
+  for(const window of [{from:"2026-02-30",to:"2026-03-01"},{from:"2026-11-30",to:"2026-11-01"}])assert.equal(readProducerEvidence([{...declared,window}])[0].window,undefined);
   assert.equal(producerEvidenceIdentity([declared]),producerEvidenceIdentity([{...declared,refs:[...declared.refs].reverse().concat(declared.refs)}]));
   const closed=reconcileBrainV5(scope.personId,[],[persisted],"2026-11-30T15:00:00Z")[0];
   assert.equal(closed.closure_reason,"not_reported");
