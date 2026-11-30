@@ -426,7 +426,7 @@ export function HealthInsightExplanationSheet({
                   </p>
                 </div>
 
-                {analysisDate&&<p className="text-xs text-ink-muted">Análise atualizada: {analysisDate}</p>}
+                {analysisDate&&<p className="text-xs text-ink-muted">Última mudança material registrada: {analysisDate}</p>}
                 {relatedMedications.length>0&&<section aria-label="Medicamentos relacionados" className="space-y-1.5">{relatedMedications.map(m=><div key={m.id} className="flex min-h-11 items-center gap-2 rounded-xl border border-surface-border bg-surface px-3 py-1.5"><MedicationFormatIcon formato={m.formato} cores={m.cores} size={24}/><span className="min-w-0 break-words text-xs font-semibold">{m.nome} {m.dosagem}</span></div>)}</section>}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-2xl border border-surface-border bg-surface p-3">
