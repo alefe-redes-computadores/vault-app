@@ -188,7 +188,7 @@ def today_fab(p):
     sheet=p.get_by_role("dialog",name="Adicionar novo registro")
     expect(sheet).to_be_visible()
     cats=sheet.locator('[aria-controls="vault-compose-destinations"]')
-    quick=sheet.get_by_role("button",name="Dose rápida",exact=True)
+    quick=sheet.get_by_role("button",name="Dose Única",exact=True)
     for cat in cats.all():
         if quick.is_visible():break
         cat.click()
