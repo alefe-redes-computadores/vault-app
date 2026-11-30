@@ -1,4 +1,4 @@
-name: VAULT Macro03 current authority archive LAB ONLY
+name: VAULT Macro03 selective reconciliation GOLD LAB ONLY
 on:
   push:
     branches: [vault/lab/evolution03-recovery-20261129]
@@ -6,26 +6,105 @@ on:
 permissions:
   contents: read
 jobs:
-  recover:
+  materialize:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault/lab/evolution03-recovery-20261129'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.product.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 568f9d9663dff2a2067dd795207f077ea8380360
-          persist-credentials: false
-      - name: Verify pinned authority and export tracked bytes
+          fetch-depth: 0
+      - name: Materialize exact bytes and reconcile isolated product
+        id: product
+        shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 568f9d9663dff2a2067dd795207f077ea8380360
-          test "$(git rev-parse HEAD^{tree})" = c93181620c31c04659ec8f31889f1471b462967c
-          mkdir -p "$RUNNER_TEMP/evo03-authority"
-          git archive --format=tar.gz --output="$RUNNER_TEMP/evo03-authority/main.tar.gz" HEAD
-          git ls-tree -r HEAD > "$RUNNER_TEMP/evo03-authority/main.tree"
-          (cd "$RUNNER_TEMP/evo03-authority"; sha256sum main.tar.gz main.tree > SHA256SUMS.txt)
+          unset PYTHONOPTIMIZE
+          repo="$PWD"
+          base=568f9d9663dff2a2067dd795207f077ea8380360
+          envsha=f5a07eeefb655f59f84ca33bc2437c990bdb7a02
+          branch=vault/macro03-vital-gold-20261130
+          root="$RUNNER_TEMP/recovery"; target="$RUNNER_TEMP/product"; evidence="$RUNNER_TEMP/evidence"
+          mkdir -p "$root/stage" "$root/host" "$target" "$evidence"
+          git show "$envsha:.vault-evo03-r20/input.zip" > "$root/input.zip"
+          printf '%s  %s\n' 8eb5ba484a547aca71e15af18ca45094abbcebcf9881ac7b202af91e13356bd7 "$root/input.zip" | sha256sum -c -
+          unzip -q "$root/input.zip" -d "$root/stage"
+          (cd "$root/stage"; sha256sum -c SHA256SUMS.txt)
+          test "$(git rev-parse "$base^{tree}")" = c93181620c31c04659ec8f31889f1471b462967c
+          git archive 109b116e997de0087883c5b0a7deb94143d97ef3 | tar -x -C "$root/host"
+          git archive "$base" | tar -x -C "$target"
+          git ls-tree -r "$base" > "$root/main.tree"
+          python3 -B docs/evolution03-recovery/reconcile-current.py "$root" "$target" "$evidence/reconciliation.json"
+          git worktree add --detach "$RUNNER_TEMP/product-git" "$base"
+          python3 - "$target" "$RUNNER_TEMP/product-git" "$evidence/reconciliation.json" <<'PY'
+          import json,pathlib,shutil,sys,subprocess
+          src,dst,report=map(pathlib.Path,sys.argv[1:])
+          paths=json.loads(report.read_text())['paths']
+          for name in paths:
+              a,b=src/name,dst/name
+              if a.exists(): b.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(a,b)
+              else:b.unlink()
+          subprocess.run(['git','-C',str(dst),'add','--',*paths],check=True)
+          PY
+          cd "$RUNNER_TEMP/product-git"
+          git diff --cached --check
+          git diff --cached --stat > "$evidence/diff-stat.txt"
+          git diff --cached --binary > "$evidence/product.patch"
+          git diff --cached --name-only > "$evidence/allowlist.txt"
+          git -c user.name='VAULT Macro03 Lab' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'feat(vault): reconcile certified Macro03 R26 with current product authority [HOLD]'
+          sha=$(git rev-parse HEAD); tree=$(git rev-parse HEAD^{tree})
+          printf '%s\n%s\n' "$sha" "$tree" > "$evidence/PRODUCT-PIN.txt"
+          git bundle create "$evidence/product.bundle" HEAD "^$base"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          test -z "$(git ls-remote --heads origin "refs/heads/$branch")"
+          git push origin "HEAD:refs/heads/$branch"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: evo03-main-568f9d9
-          path: ${{ runner.temp }}/evo03-authority/
+          name: evo03-reconciled-product
+          path: ${{ runner.temp }}/evidence/
           retention-days: 30
           if-no-files-found: error
+  host:
+    needs: materialize
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.materialize.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Current cumulative host gate (no live endpoints)
+        shell: bash
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/host-evidence"
+          failures=0
+          collect(){ local name="$1"; shift; "$@" > "$RUNNER_TEMP/host-evidence/$name.log" 2>&1 || failures=$((failures+1)); }
+          collect tsc ./node_modules/.bin/tsc --noEmit
+          collect v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
+          collect v70-final node scripts/test-v70-final-completeness-contract.mjs
+          collect v70-super node scripts/test-v70-super-integrity-ux-contract.mjs
+          collect m64 node scripts/test-vault-m64-premium-performance.cjs
+          collect diff git diff --check HEAD^ HEAD
+          printf 'FAILURES=%s\n' "$failures" | tee "$RUNNER_TEMP/host-evidence/status.txt"
+          test "$failures" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evo03-current-host-gate
+          path: ${{ runner.temp }}/host-evidence/
+          if-no-files-found: warn
+          retention-days: 30
