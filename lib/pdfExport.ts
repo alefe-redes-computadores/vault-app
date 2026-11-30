@@ -222,7 +222,9 @@ function getMountedElements(
 /** Salvamento nativo via chooser do Android, sem solicitar acesso geral aos arquivos.
  * O APK usa Cache + FileProvider do Capacitor. No PWA mantém o download web.
  */
-export async function deliverPdf(pdf: jsPDF, filename: string, title: string): Promise<void> {
+export async function deliverPdf(pdf: jsPDF, filename: string, title: string, scopeGuard?:()=>boolean): Promise<void> {
+  const assertScope=()=>{if(scopeGuard&&!scopeGuard())throw new Error("Pessoa/conta alterada durante a preparação.");};
+  assertScope();
   if (!Capacitor.isNativePlatform()) {
     pdf.save(filename);
     return;
@@ -231,12 +233,15 @@ export async function deliverPdf(pdf: jsPDF, filename: string, title: string): P
     import("@capacitor/filesystem"),
     import("@capacitor/share"),
   ]);
+  assertScope();
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_") || "vault.pdf";
   const encoded = pdf.output("datauristring").split(",")[1];
   if (!encoded) throw new Error("Falha ao preparar o arquivo PDF.");
   const path = `vault-export/${safeName}`;
   await Filesystem.writeFile({ path, data: encoded, directory: Directory.Cache, recursive: true });
+  assertScope();
   const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
+  assertScope();
   try {
     await Share.share({ title, files: [uri], dialogTitle: "Salvar ou compartilhar PDF" });
   } catch (error) {

@@ -23,14 +23,18 @@ export function clinicalReport360Json(report: Report360): string {
   return JSON.stringify({format:"vault.clinical_report_360.v1",report},null,2) + "\n";
 }
 /** A share chooser never proves that any recipient received a file. */
-export async function deliverClinicalReport360File(report: Report360, extension:"csv"|"json"): Promise<void> {
+export async function deliverClinicalReport360File(report: Report360, extension:"csv"|"json", scopeGuard?:()=>boolean): Promise<void> {
+  const assertScope=()=>{if(scopeGuard&&!scopeGuard())throw new Error("Pessoa/conta alterada durante a preparação.");};
+  assertScope();
   const data = extension === "csv" ? clinicalReport360Csv(report) : clinicalReport360Json(report);
   const filename = `VAULT-relatorio-${report.start}-${report.end}.${extension}`;
   const mime = extension === "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
   if (Capacitor.isNativePlatform()) {
     await Filesystem.writeFile({path:`vault-export/${filename}`,data, directory:Directory.Cache,encoding:Encoding.UTF8,recursive:true});
+    assertScope();
     const uri = await Filesystem.getUri({path:`vault-export/${filename}`,directory:Directory.Cache});
     if (!uri.uri) throw new Error("Falha ao preparar o arquivo.");
+    assertScope();
     await Share.share({title:"VAULT — relatório escolhido",url:uri.uri,dialogTitle:"Salvar ou compartilhar arquivo"});
     return;
   }
