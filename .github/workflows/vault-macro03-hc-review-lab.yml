@@ -1,0 +1,51 @@
+name: Macro03 HC durable review laboratory (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-macro03-hc-review-lab.yml]
+permissions:
+  contents: read
+jobs:
+  hc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a34a94435e87b740351e548e92b07c882d2852d
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: TypeScript and synthetic HC receipt authority
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = f0adc998197b71dd6ea7a21f336145c1c79648c1
+          for v in PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS PGUSER PGPASSWORD PGPASSFILE; do [[ -z ${!v:-} ]] || exit 2; done
+          work=$(mktemp -d); chmod 755 "$work"; out="$RUNNER_TEMP/hc-review"; mkdir "$out"
+          for f in schema.sql prereqs.sql test.cjs;do git show "$GITHUB_SHA:docs/evolution03-recovery/lab/hc-review/$f" > "$work/$f"; done
+          export NODE_PATH="$PWD/node_modules"
+          ./node_modules/.bin/tsc --noEmit
+          node "$work/test.cjs" "$work/cases.sql" | tee "$out/js.log"
+          name="vault-hc-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup(){ docker logs "$name" > "$out/postgres.log" 2>&1 || true; docker rm -f "$name" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker pull postgres:17.6-bookworm
+          docker run -d --name "$name" --network none -e POSTGRES_USER=vault_lab_admin -e POSTGRES_DB=vault_macro03_hc_lab -e POSTGRES_HOST_AUTH_METHOD=trust -v "$work:/lab:ro" postgres:17.6-bookworm -c listen_addresses='' >/dev/null
+          for i in $(seq 1 60);do if docker exec "$name" sh -c 'test "$(cat /proc/1/comm)" = postgres' && docker exec "$name" pg_isready -U vault_lab_admin -d vault_macro03_hc_lab >/dev/null 2>&1;then break;fi;sleep 1;done
+          psql(){ docker exec "$name" psql -X --no-password --set=ON_ERROR_STOP=1 -U vault_lab_admin -d vault_macro03_hc_lab "$@"; }
+          test "$(psql -Atc 'show server_version_num')" = 170006
+          psql -f /lab/prereqs.sql
+          psql -c "SET vault.macro03_lab='on'" -f /lab/schema.sql
+          psql -f /lab/cases.sql 2>&1 | tee "$out/sql.log"
+          grep -F HC_SQL_AUTHORITY_PASS "$out/sql.log"
+          cp "$work/schema.sql" "$work/prereqs.sql" "$work/test.cjs" "$work/cases.sql" "$out/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-hc-review-authority
+          path: ${{ runner.temp }}/hc-review/
+          retention-days: 30

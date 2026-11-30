@@ -6,6 +6,7 @@ REVOKE ALL ON SCHEMA hc_review_lab FROM PUBLIC,anon,authenticated;
 GRANT USAGE ON SCHEMA public,auth TO vault_hc_review_worker_lab;
 GRANT EXECUTE ON FUNCTION auth.uid() TO vault_hc_review_worker_lab;
 GRANT SELECT ON public.persons,public.registros_saude TO vault_hc_review_worker_lab;
+GRANT REFERENCES(id,user_id) ON public.persons TO vault_hc_review_worker_lab;
 CREATE POLICY hc_review_worker_person ON public.persons FOR SELECT TO vault_hc_review_worker_lab USING (user_id=auth.uid());
 CREATE POLICY hc_review_worker_record ON public.registros_saude FOR SELECT TO vault_hc_review_worker_lab USING (user_id=auth.uid());
 SET ROLE vault_hc_review_worker_lab;
@@ -13,13 +14,15 @@ CREATE TABLE hc_review_lab.fact_versions(
  user_id uuid NOT NULL,person_id uuid NOT NULL,fact_id uuid NOT NULL,
  revision bigint NOT NULL CHECK(revision BETWEEN 1 AND 9007199254740991),
  digest text NOT NULL CHECK(digest ~ '^[a-f0-9]{64}$'),live boolean NOT NULL,
- PRIMARY KEY(user_id,person_id,fact_id,revision)
+ PRIMARY KEY(user_id,person_id,fact_id,revision),
+ FOREIGN KEY(person_id,user_id) REFERENCES public.persons(id,user_id) ON DELETE CASCADE
 );
 CREATE TABLE hc_review_lab.receipts(
  user_id uuid NOT NULL,person_id uuid NOT NULL,case_key text NOT NULL CHECK(case_key~'^[a-f0-9]{64}$'),
  ordinal bigint NOT NULL CHECK(ordinal BETWEEN 1 AND 9007199254740991),operation uuid NOT NULL,
  previous uuid,review_case jsonb NOT NULL,choice jsonb NOT NULL,
- PRIMARY KEY(user_id,operation),UNIQUE(user_id,person_id,case_key,ordinal)
+ PRIMARY KEY(user_id,operation),UNIQUE(user_id,person_id,case_key,ordinal),
+ FOREIGN KEY(person_id,user_id) REFERENCES public.persons(id,user_id) ON DELETE CASCADE
 );
 ALTER TABLE hc_review_lab.fact_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hc_review_lab.receipts ENABLE ROW LEVEL SECURITY;
