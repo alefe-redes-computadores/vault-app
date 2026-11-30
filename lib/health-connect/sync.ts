@@ -3,12 +3,14 @@ import { db } from "@/lib/db";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import { healthConnectBridge, connectAvailable, connectStatus } from "./bridge";
 import { filterReadableConnectTypesM101P3 } from "./supported-m101p3";
-import { importConnectRecords } from "@/lib/repositories/healthConnect";
+import { importConnectRecords, type ConnectReviewLab } from "@/lib/repositories/healthConnect";
 import type { ConnectSyncRun } from "./types";
 import {verifyConnectDevice} from "./device-scope";
 const flights = new Map<string,Promise<Awaited<ReturnType<typeof importConnectRecords>>>>();
+const flightScopes=new Map<string,{personId:string;revision:string;lab:ConnectReviewLab|undefined}>();
 const COOLDOWN_MS = 600000;
-export async function syncHealthConnect(uid: string, personId: string, automatic = false) {
+export async function syncHealthConnect(uid: string, personId: string, automatic = false, lab?:ConnectReviewLab) {
+  if(automatic&&lab)throw Error("A autoridade HC experimental só pode ser usada em primeiro plano.");
   if (!connectAvailable()) throw new Error("Instale o APK atualizado para conectar o Samsung Health.");
   if((await getLocalFirstAuthUser()).data.user?.id!==uid)throw Error("Conta ativa mudou.");
   const connection = await db.health_connect_connections.get(uid);
@@ -16,7 +18,11 @@ export async function syncHealthConnect(uid: string, personId: string, automatic
   const lastAttempt = Date.parse(connection.last_attempt_at || connection.last_synced || "");
   if (automatic && (!connection.auto_sync || (Number.isFinite(lastAttempt) && Date.now() - lastAttempt < COOLDOWN_MS))) return null;
   // Recheck after async IndexedDB read: foreground event and button share one flight.
-  if (flights.has(uid)) return flights.get(uid)!;
+  if (flights.has(uid)) {
+    const active=flightScopes.get(uid);
+    if(!active||active.personId!==personId||active.revision!==connection.revision||active.lab!==lab)throw Error("Há outra leitura HC em andamento; aguarde sem misturar vínculos ou autoridades.");
+    return flights.get(uid)!;
+  }
   const promise = (async () => {
     const startedAt = new Date().toISOString(), runId = crypto.randomUUID();
     try {
@@ -37,7 +43,7 @@ export async function syncHealthConnect(uid: string, personId: string, automatic
       const response = await healthConnectBridge.read({types:readTypes,days:28,scopeToken});
       await verifyConnectDevice(healthConnectBridge,uid,personId);
       if (!response.granted.some(t => readTypes.includes(t))) throw new Error("Autorize ao menos um tipo de dado no Health Connect.");
-      const result = await importConnectRecords(connection,response.records);
+      const result = await importConnectRecords(connection,response.records,undefined,lab);
       const completedAt = new Date().toISOString();
       await db.transaction("rw", db.health_connect_connections, async () => {
         const fresh = await db.health_connect_connections.get(uid);
@@ -67,8 +73,9 @@ export async function syncHealthConnect(uid: string, personId: string, automatic
         }
       });
       throw error;
-    } finally { flights.delete(uid); }
+    } finally { flights.delete(uid);flightScopes.delete(uid); }
   })();
+  flightScopes.set(uid,{personId,revision:connection.revision,lab});
   flights.set(uid,promise);
   return promise;
 }
