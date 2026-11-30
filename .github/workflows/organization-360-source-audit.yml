@@ -10,8 +10,8 @@ concurrency:
   group: organization360-lab-${{ github.ref }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 env:
-  CANDIDATE: 'fb0b703e46db493623388e4aa75d91a249840434'
-  CANDIDATE_TREE: '26740ad8feda739e8ff458996febe256bdf9d6d4'
+  CANDIDATE: '7e72886f066671bab61a7ac31b42e102842b4ad7'
+  CANDIDATE_TREE: '4c77968b5fc6206fc63d68cd42bc8a51a2debe4d'
   BASE: '568f9d9663dff2a2067dd795207f077ea8380360'
   R4: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
   CI: 'true'
@@ -242,7 +242,7 @@ jobs:
       CAPACITOR_BUILD: '0'
       VAULT_WEB_STATIC_BUILD: '1'
       NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      CANDIDATE_SHA: 'fb0b703e46db493623388e4aa75d91a249840434'
+      CANDIDATE_SHA: '7e72886f066671bab61a7ac31b42e102842b4ad7'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

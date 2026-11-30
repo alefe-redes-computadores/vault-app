@@ -251,6 +251,15 @@ def check_e10(p,width):
     assert p.locator("#home-brain").count()==1
     p.screenshot(path=str(out/f"{width}-e10-priority.png"),animations="disabled")
     alert.scroll_into_view_if_needed()
+    summary=alert.locator("[data-home-brain-summary]")
+    expect(summary).to_be_visible()
+    geometry=summary.evaluate("""el=>{
+        const css=getComputedStyle(el);
+        return {height:el.clientHeight,content:el.scrollHeight,line:Number.parseFloat(css.lineHeight),clamp:css.webkitLineClamp};
+    }""")
+    assert geometry['clamp']=='2' and geometry['line']>0 and geometry['height']<=2*geometry['line']+1,geometry
+    assert geometry['content']>geometry['height'],geometry
+    alert.screenshot(path=str(out/f"{width}-e10-priority-card.png"),animations="disabled")
     y=p.evaluate("window.scrollY")
     alert.click()
     q.path_is(p,"/")
