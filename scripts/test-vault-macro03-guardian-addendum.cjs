@@ -39,4 +39,26 @@ test('real Dexie ledger with synthetic native port: pending overlaps, explicit r
  await repo.disconnectHealthConnect();await assert.rejects(repo.saveConnectConnection(config(A2),true));const reconnect=await repo.saveConnectConnection(config(A),true);assert.notEqual(reconnect.revision,c.revision);await assert.rejects(repo.importConnectRecords(c,[raw]));assert.equal((await repo.importConnectRecords(reconnect,[raw])).deleted,1);
  }finally{db.close();await db.delete();}
 });
+test('merged-device nutrition projections do not double count ambiguous reverse arrival',()=>{
+ const load=loadWith({});const {makeExternalMealEvidence,externalMealComposition,externalMealMetadata}=load('lib/vital/nutrition-f2/external-meal.ts');const {prepareExternalMealEnvelope}=load('lib/vital/nutrition-f2/persistence.ts');const {nutritionDayF2}=load('lib/vital/nutrition-f2/meal-history.ts');
+ const day='2026-11-23',at=day+'T16:00:00.000Z',id=()=>crypto.randomUUID();
+ const raw={scope:A,type:'nutrition',origin:'com.sec.android.app.shealth',recordId:'external-reverse',start:day+'T15:00:00.000Z',end:day+'T15:30:00.000Z',lastModified:at,mealName:'Almoço',mealType:'lunch',nutrients:{protein_g:{state:'known',amount:20,unit:'g'}}};
+ const external=(overlap)=>{const e=makeExternalMealEvidence(raw,'binding',at,-180,overlap),mealId=id(),payload=prepareExternalMealEnvelope(A,mealId,id(),id(),externalMealComposition(e),at);return {...A,id:mealId,...externalMealMetadata(e),items:payload.items,nutrition_f2:payload.nutrition_f2,revision:1,created_at:at,updated_at:at,deleted_at:null,synced:true};};
+ const m={...A,id:id(),day,time:'12:30',kind:'lunch',custom_label:null,plan_version_id:null,notes:null,items:[{id:id(),food_id:null,name:'Arroz',quantity:100,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'}],nutrition_f2:null,revision:1,created_at:day+'T17:00:00.000Z',updated_at:day+'T17:00:00.000Z',deleted_at:null,synced:true};
+ const e=external(false),pre=structuredClone([m,e]),result=nutritionDayF2(A,day,[m,e],[]);assert.equal(result.coverage.protein_g.amount,null);assert.equal(result.recordedItems,2);assert.equal(result.coverage.protein_g.complete,false);assert.deepEqual(result.overlapReviewIds,[e.id,m.id].sort());assert.deepEqual([m,e],pre);
+ assert.deepEqual(nutritionDayF2(A,day,[e,m],[]).coverage,result.coverage);
+ assert.equal(nutritionDayF2(A,day,[m,{...e,...A2}],[]).coverage.protein_g.amount,10);
+ assert.equal(nutritionDayF2(A,day,[m,{...e,deleted_at:at}],[]).coverage.protein_g.amount,10);
+ const reviewed=external(true);const prior={...m,updated_at:day+'T14:00:00.000Z',created_at:day+'T14:00:00.000Z'};
+ assert.equal(nutritionDayF2(A,day,[prior,reviewed],[]).coverage.protein_g.amount,30);
+ assert.equal(nutritionDayF2(A,day,[m,reviewed],[]).coverage.protein_g.amount,null);
+});
+test('reverse manual overlap recognizes bounded, daily and unknown walk cases without merging identities',()=>{
+ const {manualExternalOverlapIds,unresolvedWalkDays}=loadWith({})('lib/health-connect/import-overlap.ts');
+ const d='2026-11-23',manual={...A,id:'m',source:'manual',tipo:'caminhada',data:d,horario:'12:00'},imported={...A,id:'x',source:'health_connect',tipo:'caminhada',data:d,horario:'09:00',inicio_em:d+'T08:00:00Z',fim_em:d+'T09:00:00Z'};
+ assert.deepEqual(manualExternalOverlapIds(A,manual,[imported]),['x']);assert.deepEqual([...unresolvedWalkDays([manual,imported],A.person_id,A.user_id)],[d]);
+ assert.deepEqual(manualExternalOverlapIds(A,{...manual,inicio_em:d+'T11:00:00Z',fim_em:d+'T12:00:00Z'},[imported]),[]);
+ assert.deepEqual(manualExternalOverlapIds(A,manual,[{...imported,...A2}]),[]);
+ assert.deepEqual(manualExternalOverlapIds(A,{...manual,tipo:'passos'},[{...imported,tipo:'passos'}]),['x']);
+});
 test('native bridge has no backed-up scope, requires binding on reads and checks permission after read',()=>{const s=fs.readFileSync(path.join(root,'native/health-connect/VaultHealthConnectPlugin.kt'),'utf8');assert.match(s,/context\.noBackupFilesDir/);assert.match(s,/android\.util\.AtomicFile/);assert.match(s,/fun read\(call: PluginCall\) = work\(call\) \{\s*requireDeviceScope\(call\)/);assert.match(s,/fun readNutritionPage\(call: PluginCall\) = work\(call\) \{\s*requireDeviceScope\(call\)/);assert.match(s,/allowed\.all \{ HealthPermission\.getReadPermission/);assert.doesNotMatch(s,/insertRecords\(|updateRecords\(|deleteRecords\(/);});

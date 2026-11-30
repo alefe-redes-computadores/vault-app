@@ -142,7 +142,8 @@ export function buildCareRhythm(context: HealthInsightContext, periodDays: CareR
     dates.set(date, { date, sleepMinutes: null, walkMinutes: null, mood: null,
       symptomRecords: 0, takenDoses: 0, sosExtraDoses: 0, sleepSort: "", moodSort: "" });
   }
-  const unresolvedWalks=context.userId?unresolvedWalkDays(context.registrosSaude,context.personId,context.userId):new Set<string>();
+  const resolvedOwner=context.userId??(ownerIds.size===1?[...ownerIds][0]:undefined);
+  const unresolvedWalks=resolvedOwner?unresolvedWalkDays(context.registrosSaude,context.personId,resolvedOwner):new Set<string>();
   const seenRecords = new Set<string>();
   const seenDoses = new Set<string>();
   let excludedInvalid = 0, ignored = 0, localUnsynced=0;

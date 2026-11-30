@@ -97,7 +97,8 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         if(Date.parse(providerRecord.lastModified)===Date.parse(ledger.source_revision)&&Object.entries(n).some(([k,v])=>k!=="observacoes"&&((existing as any)[k]??null)!==(v??null))){invalid++;continue;}
       }
       const matches=existing?[]:connectOverlapIds(connection,n,providerRecord,rows);
-      if(legacyAlias?.id&&!matches.includes(legacyAlias.id))matches.push(legacyAlias.id);
+      const historicalCandidate=legacyAlias?.id??ledger?.legacy_record_id;
+      if(historicalCandidate&&!matches.includes(historicalCandidate)&&rows.some(r=>r.id===historicalCandidate))matches.push(historicalCandidate);
       const pending=ledger?.review?.state==='pending'||ledger?.review?.state==='kept_existing';
       let resolvedReview:import("@/lib/health-connect/types").ConnectImport["review"];
       if(explicit){

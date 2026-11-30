@@ -10,7 +10,7 @@ function loadPure(file){
   const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const box={exports:{}};
   pureCache.set(file,box);
-  new Function('module','exports','require',compiled)(box,box.exports,(name)=>name==='@/lib/dose-slot-authority'?loadPure('lib/dose-slot-authority.ts'):(()=>{throw new Error('Unexpected runtime dependency '+name)})());
+  new Function('module','exports','require',compiled)(box,box.exports,(name)=>name==='@/lib/dose-slot-authority'?loadPure('lib/dose-slot-authority.ts'):name==='@/lib/health-connect/import-overlap'?loadPure('lib/health-connect/import-overlap.ts'):(()=>{throw new Error('Unexpected runtime dependency '+name)})());
   return box.exports;
 }
 const {buildCareRhythm,buildCareRhythmInsights}=loadPure(process.env.V225_ENGINE_FILE || 'lib/health-intelligence/care-rhythm.ts');
@@ -76,6 +76,10 @@ assert.equal(buildCareRhythm({...ctx,registrosSaude:[rec('a',today,'sono',400,{u
 const local=buildCareRhythm({...ctx,registrosSaude:[rec('unsynced',today,'sono',400,{synced:false})],doseLogs:[dose('dose-unsynced',today,'sos',true,{synced:false})]},7,today);
 assert.equal(local.dataQuality.localUnsynced,2);
 
+const mergedWalk=[rec('manual-walk',today,'caminhada',30,{source:'manual'}),rec('external-walk',today,'caminhada',30,{source:'health_connect',source_record_id:'com.sec.android.app.shealth:caminhada:one',inicio_em:today+'T07:30:00Z',fim_em:today+'T08:00:00Z'})];
+const overlapSummary=buildCareRhythm({...ctx,userId:'u1',registrosSaude:mergedWalk,doseLogs:[]},7,today);
+assert.equal(overlapSummary.walk.days,0);assert.equal(overlapSummary.recentDays.at(-1).walkMinutes,null);
+assert.equal(overlapSummary.dataQuality.excludedInvalid,2);assert.equal(mergedWalk.length,2);
 const insights=buildCareRhythmInsights(ctx);
 assert.equal(insights.length,3);
 assert.ok(insights.every(x=>x.kind==='observation'&&x.confianca!=='alta'&&x.amostra>=2));
