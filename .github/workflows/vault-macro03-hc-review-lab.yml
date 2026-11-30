@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4a34a94435e87b740351e548e92b07c882d2852d
+          ref: a1705eeba56debfdc01be76dc21cd4264743848b
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = f0adc998197b71dd6ea7a21f336145c1c79648c1
+          test "$(git rev-parse HEAD^{tree})" = bb8426630212c8bc0461311e389642f59e84c41b
           for v in PGHOST PGHOSTADDR PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS PGUSER PGPASSWORD PGPASSFILE; do [[ -z ${!v:-} ]] || exit 2; done
           work=$(mktemp -d); chmod 755 "$work"; out="$RUNNER_TEMP/hc-review"; mkdir "$out"
           for f in schema.sql prereqs.sql test.cjs;do git show "$GITHUB_SHA:docs/evolution03-recovery/lab/hc-review/$f" > "$work/$f"; done
@@ -42,6 +42,17 @@ jobs:
           psql -c "SET vault.macro03_lab='on'" -f /lab/schema.sql
           psql -f /lab/cases.sql 2>&1 | tee "$out/sql.log"
           grep -F HC_SQL_AUTHORITY_PASS "$out/sql.log"
+          psql -f /lab/concurrent-seed.sql
+          psql -f /lab/concurrent-a.sql >"$out/concurrent-a.log" 2>&1 &
+          first=$!
+          for i in $(seq 1 100);do if grep -q FIRST_RECEIPT_LOCK_HELD "$out/concurrent-a.log";then break;fi;sleep 0.1;done
+          grep -q FIRST_RECEIPT_LOCK_HELD "$out/concurrent-a.log"
+          if psql -f /lab/concurrent-b.sql >"$out/concurrent-b.log" 2>&1;then echo "Second conflicting receipt unexpectedly applied";exit 1;fi
+          grep -F '40001' "$out/concurrent-b.log"
+          wait "$first"
+          psql -f /lab/concurrent-verify.sql 2>&1 | tee "$out/concurrent-verify.log"
+          grep -F HC_CONCURRENT_AUTHORITY_PASS "$out/concurrent-verify.log"
+          cp "$work"/concurrent-*.sql "$out/"
           cp "$work/schema.sql" "$work/prereqs.sql" "$work/test.cjs" "$work/cases.sql" "$out/"
       - uses: actions/upload-artifact@v4
         if: always()
