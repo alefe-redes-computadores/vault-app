@@ -72,7 +72,8 @@ function medicationIds(alert: BrainV5Alert, owned: ReadonlySet<string>): string[
   if (!snap || snap.categoria === "agenda" || snap.kind === "data_quality") return [];
   const ids = [
     ...(snap.entidade_tipo === "medicamento" && snap.entidade_id ? [snap.entidade_id] : []),
-    ...(snap.entidade_ids ?? []),
+    ...(snap.entidade_tipo === "medicamento" ? snap.entidade_ids ?? [] : []),
+    ...(snap.relacoes_contextuais??[]).filter(ref=>ref.tipo==="medicamento").map(ref=>ref.id),
   ];
   return [...new Set(ids.filter((id) => owned.has(id)))].sort();
 }

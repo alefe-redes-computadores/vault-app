@@ -1,5 +1,7 @@
+import { classifyDoseRealization } from "../dose-slot-authority";
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 import { buildCareRhythmInsights } from "@/lib/health-intelligence/care-rhythm";
+import { symptomConceptCandidate, eligibleSymptomOccurrence } from "./symptom-semantics";
 import { compareRecordedDoseWindows } from "@/lib/health-intelligence/recorded-dose-trend";
 
 type WindowStats = {
@@ -105,24 +107,25 @@ function enrichments(records: DatedRecord[], context: HealthInsightContext): str
 }
 
 function takenAt(dose: DatedDose): Date | null {
-  const raw = dose.tomado_em || `${dose.data || ""}T${dose.horario || "00:00"}`;
-  const parsed = new Date(raw);
-  return Number.isNaN(parsed.getTime()) ? localDate(dose.data) : parsed;
+  const raw=dose.tomado_em;
+  if(!raw||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw)||!localDate(raw))return null;
+  const parsed=new Date(raw);
+  return Number.isFinite(parsed.getTime())?parsed:null;
 }
 
 function recordAt(record: DatedRecord): Date | null {
-  if (!record.data) return null;
-  const parsed = new Date(`${record.data}T${record.horario || "00:00"}`);
-  return Number.isNaN(parsed.getTime()) ? localDate(record.data) : parsed;
+  if (!record.data || !localDate(record.data) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(record.horario||"")) return null;
+  const parsed = new Date(`${record.data}T${record.horario}`);
+  return Number.isFinite(parsed.getTime()) && parsed.getHours()===Number(record.horario!.slice(0,2)) && parsed.getMinutes()===Number(record.horario!.slice(3,5)) ? parsed : null;
 }
 
 function isTaken(dose: DatedDose): boolean {
-  return Boolean(dose.tomado_em);
+  return classifyDoseRealization(dose).state==="taken";
 }
 
 function buildWindowPatterns(context: HealthInsightContext, today: Date, windowDays: 7 | 30): HealthInsight[] {
   const symptomRecords = context.registrosSaude.filter(
-    (item) => item.categoria === "sintoma"
+    eligibleSymptomOccurrence
   );
   const groups = new Map<string, DatedRecord[]>();
   symptomRecords.forEach((record) => {
@@ -154,7 +157,12 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
     const label = recordLabel(records[0]);
     const state = worsening ? "aumentou" : improving ? "diminuiu" : "persistiu";
     const conf = confidence(current.count + previous.count, current.days + previous.days, windowDays * 2);
-    const links = enrichments(records, context);
+    const sourceRecords=records.filter(row=>inWindow(localDate(row.data),today,0,windowDays*2-1));
+    const links = enrichments(sourceRecords, context);
+    const medRefs=[...new Set(sourceRecords.map(row=>row.medicamento_id).filter((id):id is string=>Boolean(id)))].filter(id=>context.medicamentos.filter(m=>m.id===id).length===1);
+    const treatmentRefs=[...new Set(sourceRecords.flatMap(row=>row.tratamento_ids??[]))].filter(id=>context.tratamentos.filter(t=>t.id===id).length===1);
+    const conceptCandidates=records.filter(row=>inWindow(localDate(row.data),today,0,windowDays-1)).map(symptomConceptCandidate);
+    const concept=conceptCandidates.length&&conceptCandidates.every(row=>row.status==="candidate") ? [...new Set(conceptCandidates.flatMap(row=>row.status==="candidate"?[row.concept]:[]))] : [];
     insights.push({
       id: `longitudinal-${windowDays}-${normalize(key)}`,
       kind: "pattern",
@@ -166,6 +174,7 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
       amostra: current.count + previous.count,
       periodoDias: windowDays,
       entidadeTipo: "linha_cuidado",
+      relacoesContextuais:[...medRefs.map(id=>({tipo:"medicamento",id})),...treatmentRefs.map(id=>({tipo:"tratamento",id}))],
       link: "/saude/registros",
       evidencias: [
         `Janela atual: ${current.count} registro(s) em ${current.days}/${windowDays} dias`,
@@ -173,8 +182,10 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
         ...(current.average !== null ? [`Intensidade média atual: ${current.average.toFixed(1)}/10`] : []),
         ...(previous.average !== null ? [`Intensidade média anterior: ${previous.average.toFixed(1)}/10`] : []),
         ...links,
+        ...(concept.length===1?[`Conceito lexical para investigação: ${concept[0]}. Não constitui diagnóstico.`]:[]),
       ],
       fontesInternas: ["Registros de Saúde", ...(links.some((item) => item.startsWith("Tratamento")) ? ["Tratamentos vinculados"] : []), ...(links.some((item) => item.startsWith("CID")) ? ["CIDs vinculados"] : [])],
+      proveniencia:[{version:1,producer:"longitudinal-insights",kind:"observacao_calculada",label:"Contagem e intensidade dos registros na janela",limitation:"Contagem de registros declarados, não frequência clínica real nem causalidade.",refs:[...sourceRecords.filter(row=>row.id).map(row=>({kind:"registro" as const,id:row.id!})),...medRefs.map(id=>({kind:"medicamento" as const,id})),...treatmentRefs.map(id=>({kind:"tratamento" as const,id}))]}],
       comparacao: {
         janelaAtual: `${windowDays} dias atuais`,
         janelaAnterior: `${windowDays} dias anteriores`,
@@ -192,7 +203,7 @@ function buildWindowPatterns(context: HealthInsightContext, today: Date, windowD
 
 function buildTemporalAssociations(context: HealthInsightContext, today: Date): HealthInsight[] {
   const symptoms = context.registrosSaude.filter(
-    (item) => item.categoria === "sintoma" && inWindow(localDate(item.data), today, 0, 29)
+    (item) => eligibleSymptomOccurrence(item) && inWindow(localDate(item.data), today, 0, 29)
   );
   const doses = context.doseLogs.filter(
     (item) => (item.dose_kind === "sos" || item.dose_kind === "extra") && isTaken(item) && inWindow(localDate(item.data), today, 0, 29)
@@ -230,6 +241,7 @@ function buildTemporalAssociations(context: HealthInsightContext, today: Date): 
     link: "/saude/registros?filtro=doses",
     evidencias: [`${coveredDays} dia(s) com associação temporal`, `Medicamentos envolvidos: ${names.join(", ")}`, "Janela de proximidade utilizada: até 6 horas"],
     fontesInternas: ["Registros de Saúde", "Registros de doses SOS/extra", "Medicamentos"],
+    proveniencia:[{version:1,producer:"longitudinal-insights",kind:"observacao_calculada",label:"Proximidade temporal entre registros distintos",limitation:"Não estabelece vínculo clínico entre entidades, causalidade ou alteração de dose.",refs:pairs.flatMap(pair=>[...(pair.symptom.id?[{kind:"registro" as const,id:pair.symptom.id}]:[]),...(pair.dose.id?[{kind:"dose_log" as const,id:pair.dose.id}]:[])])}],
     coberturaDias: { observados: coveredDays, total: 30 },
     acaoSegura: "Observe a linha do tempo e compartilhe o contexto com o profissional responsável, sem alterar a medicação por conta própria.",
   }];
@@ -276,20 +288,22 @@ function buildRecordedDoseTrendInsight(context: HealthInsightContext, today: Dat
 }
 
 export function buildLongitudinalHealthInsights(context: HealthInsightContext): HealthInsight[] {
-  const today = localDate(context.hoje) || new Date();
+  const today = context.hoje ? localDate(context.hoje) : new Date();
+  if (!today) return [];
+  const owned = (item:{person_id?:string;user_id?:string}) => item.person_id===context.personId && (!context.userId || item.user_id===context.userId);
   const scoped: HealthInsightContext = {
     ...context,
-    medicamentos: context.medicamentos.filter((item) => item.person_id === context.personId),
-    doseLogs: context.doseLogs.filter((item) => item.person_id === context.personId),
-    renovacoes: context.renovacoes.filter((item) => item.person_id === context.personId),
-    tratamentos: context.tratamentos.filter((item) => item.person_id === context.personId),
-    retiradas: context.retiradas.filter((item) => item.person_id === context.personId),
-    registrosSaude: context.registrosSaude.filter((item) => item.person_id === context.personId),
-    consultas: context.consultas.filter((item) => item.person_id === context.personId),
-    exames: context.exames.filter((item) => item.person_id === context.personId),
-    cirurgias: context.cirurgias.filter((item) => item.person_id === context.personId),
-    cids: context.cids.filter((item) => item.person_id === context.personId),
-    documentos: context.documentos.filter((item) => item.person_id === context.personId),
+    medicamentos: context.medicamentos.filter(owned),
+    doseLogs: context.doseLogs.filter(owned),
+    renovacoes: context.renovacoes.filter(owned),
+    tratamentos: context.tratamentos.filter(owned),
+    retiradas: context.retiradas.filter((item) => item.person_id === context.personId).filter(owned),
+    registrosSaude: context.registrosSaude.filter(owned),
+    consultas: context.consultas.filter(owned),
+    exames: context.exames.filter(owned),
+    cirurgias: context.cirurgias.filter(owned),
+    cids: context.cids.filter(owned),
+    documentos: context.documentos.filter(owned),
   };
 
   const candidates = [

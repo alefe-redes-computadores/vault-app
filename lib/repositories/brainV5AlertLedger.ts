@@ -32,7 +32,7 @@ async function updateLedger(userId: string, transform: (current: BrainV5Alert[])
   if (changed) solicitarProcessamentoSync();
   return result;
 }
-type Patch = Partial<Pick<BrainV5Alert, "state" | "feedback" | "feedback_updated_at" | "last_seen_at" | "resolved_at" | "snoozed_until">>;
+type Patch = Partial<Pick<BrainV5Alert, "state" | "feedback" | "feedback_updated_at" | "last_seen_at" | "resolved_at" | "snoozed_until" | "closure_reason">>;
 const mutate = (userId: string, personId: string, key: string, patch: Patch) => updateLedger(userId, (all) => {
   const now = new Date().toISOString();
   return all.map((item) => item.person_id === personId && item.key === key
@@ -58,7 +58,7 @@ export const brainV5AlertLedgerRepository = {
       return merged.map(item => item.person_id === personId &&
         item.insight_id.startsWith("quantidade-confirmada-") &&
         !activeKeys.has(item.key) && item.state !== "resolved"
-        ? { ...item, state: "resolved" as const, resolved_at: now }
+        ? { ...item, state: "resolved" as const, resolved_at: now, closure_reason: "dose_episode_not_reported" as const }
         : item);
     });
   },
@@ -87,9 +87,9 @@ export const brainV5AlertLedgerRepository = {
     });
   },
   state(userId: string, personId: string, key: string, state: BrainV5State) {
-    return mutate(userId, personId, key, { state, resolved_at: state === "resolved" ? new Date().toISOString() : undefined, snoozed_until: undefined });
+    return mutate(userId, personId, key, { state, resolved_at: state === "resolved" ? new Date().toISOString() : undefined, closure_reason: state === "resolved" ? "user_marked" : undefined, snoozed_until: undefined });
   },
   stateMany(userId: string, personId: string, keys: readonly string[], state: BrainV5State) {
-    return mutateMany(userId, personId, keys, { state, resolved_at: state === "resolved" ? new Date().toISOString() : undefined, snoozed_until: undefined });
+    return mutateMany(userId, personId, keys, { state, resolved_at: state === "resolved" ? new Date().toISOString() : undefined, closure_reason: state === "resolved" ? "user_marked" : undefined, snoozed_until: undefined });
   },
 };

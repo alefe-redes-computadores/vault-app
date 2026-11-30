@@ -1,5 +1,7 @@
 import type { HealthInsightContext } from "../health-insights";
 import type { BrainV5Alert } from "./brain-v5";
+import { readProducerEvidence } from "./brain-provenance";
+import { safeReturnTarget } from "../navigation/return-context";
 
 const DAY_MS = 86_400_000;
 
@@ -30,6 +32,9 @@ const entityLabels = {
   retirada: "Retirada",
   documento: "Documento",
   renovacao: "Renovação",
+  dose_log: "Registro de dose",
+  fornecimento: "Fornecimento",
+  fornecimento_ciclo: "Ciclo de fornecimento",
 } as const;
 
 type EntityKind = keyof typeof entityLabels;
@@ -39,12 +44,13 @@ export type BrainProvenanceKind = "fato_registrado" | "evidencia_documental" | "
   "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
 export type BrainProvenance = {
   kind: BrainProvenanceKind;
-  origin: "ledger" | "scoped_record" | "producer_comparison" | "external_reference";
+  origin: "ledger" | "scoped_record" | "producer_comparison" | "external_reference" | "producer_declared";
   authority: string;
   label: string;
   limitation: string;
   reference?: { kind: EntityKind; id: string };
   sourceReviewDate?: string | null;
+  window?: {from:string;to:string};
 };
 const validInstant = (value: string | undefined, asOf: string) =>
   typeof value === "string" && brainAnalysisAgeDays(value, asOf) !== null ? value : null;
@@ -53,19 +59,14 @@ function validCivilDate(value: string, asOf: string): string | null {
 }
 /** Only preserve a destination already declared by the producer; never construct one from labels. */
 export function brainContextDestination(value: string | undefined): string | null {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(value)) return null;
-  try {
-    const decoded = decodeURIComponent(value.split(/[?#]/, 1)[0]);
-    if (decoded.startsWith("//") || decoded.includes("\\") || decoded.split("/").some(part => part === "." || part === "..")) return null;
-    return new URL(value, "https://vault.invalid").origin === "https://vault.invalid" ? value : null;
-  } catch { return null; }
+  return safeReturnTarget(value, "") || null;
 }
 export type BrainEvidenceContext = {
   provenance: BrainProvenance[];
   temporal: { firstDetectionAt: string | null; materialChangeAt: string | null; lastEvaluationAt: null; eventAt: null; recordCreatedAt: null };
-  lifecycle: { ledgerState: BrainV5Alert["state"]; unseen: boolean; recurringEpisode: boolean; deferred: boolean; clinicalResolution: "not_established" };
+  lifecycle: { ledgerState: BrainV5Alert["state"]; unseen: boolean; recurringEpisode: boolean; deferred: boolean; clinicalResolution: "not_established"; closureReason: "not_reported" | "user_marked" | "dose_episode_not_reported" | "unknown" | null };
   unresolvedReferences: number;
-  action: { destination: string; reason: string; authority: "Brain V5"; limitation: string } | null;
+  action: { destination: string; reason: string; authority: string; limitation: string } | null;
   analysisAgeDays: number | null;
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
@@ -93,11 +94,16 @@ export function projectBrainEvidenceContext(
     retirada: () => context.retiradas.map(row => ({ ...row, label: row.medicamento_nome })),
     documento: () => (context.documentos ?? []).map(row => ({ ...row, label: row.title })),
     renovacao: () => (context.renovacoes ?? []).map(row => ({ ...row, label: row.medicamento_nome })),
+    dose_log: () => (context.doseLogs ?? []).map(row=>({...row,label:"Registro de dose"})),
+    fornecimento: () => (context.fornecimento?.processos ?? []).map(row=>({...row,label:row.titulo})),
+    fornecimento_ciclo: () => (context.fornecimento?.ciclos ?? []).map(row=>({...row,label:"Ciclo de fornecimento"})),
   };
+  const declared = readProducerEvidence(snapshot.proveniencia);
   const kind = snapshot.entidade_tipo;
   const refs = [
     ...[snapshot.entidade_id, ...(snapshot.entidade_ids ?? [])].map(id => ({ tipo: kind, id })),
     ...(snapshot.relacoes_contextuais ?? []),
+    ...declared.flatMap(item=>item.refs.map(ref=>({tipo:ref.kind,id:ref.id}))),
   ];
   const indexes = new Map<EntityKind, Map<string, ScopedName | null>>();
   const relations: BrainEvidenceContext["relations"] = [];
@@ -128,8 +134,12 @@ export function projectBrainEvidenceContext(
   const hasEvidence = snapshot.evidencias.some(item => item.trim()) ||
     snapshot.fontes_internas.some(item => item.trim()) || snapshot.fontes_externas.length > 0;
   const provenance: BrainProvenance[] = [];
+  for(const item of declared) {
+    const from=item.window && validCivilDate(item.window.from,asOf), to=item.window && validCivilDate(item.window.to,asOf);
+    provenance.push({kind:item.kind,origin:"producer_declared",authority:item.producer,label:item.label,limitation:item.limitation,...(from&&to&&from<=to?{window:{from,to}}:{})});
+  }
   // Text in legacy snapshots has no verified epistemic type.
-  if (snapshot.evidencias.some(item => item.trim()) || snapshot.fontes_internas.some(item => item.trim())) provenance.push({
+  if (!declared.length && (snapshot.evidencias.some(item => item.trim()) || snapshot.fontes_internas.some(item => item.trim()))) provenance.push({
     kind: "evidencia_insuficiente", origin: "ledger", authority: "Brain V5 — produtor não identificado no snapshot",
     label: "Evidência textual da análise", limitation: "Tipo da evidência não registrado; texto não confirma fato clínico." });
   for (const relation of relations) provenance.push({
@@ -162,9 +172,10 @@ export function projectBrainEvidenceContext(
       lastEvaluationAt: null, eventAt: null, recordCreatedAt: null },
     lifecycle: { ledgerState: alert.state, unseen: !alert.last_seen_at,
       recurringEpisode: Number.isInteger(alert.episode) && alert.episode > 1,
-      deferred: snooze !== null && now !== null && snooze > now, clinicalResolution: "not_established" },
+      deferred: snooze !== null && now !== null && snooze > now, clinicalResolution: "not_established",
+      closureReason: alert.state === "resolved" ? (alert.closure_reason ?? "unknown") : null },
     action: destination ? { destination, reason: snapshot.acao_segura || "Consultar o contexto indicado pelo produtor.",
-      authority: "Brain V5", limitation: snapshot.limitacao_seguranca || "Navegação informativa; não autoriza decisão clínica." } : null,
+      authority: declared[0]?.producer ?? "Brain V5", limitation: snapshot.limitacao_seguranca || "Navegação informativa; não autoriza decisão clínica." } : null,
     analysisAgeDays: brainAnalysisAgeDays(alert.last_detected_at, asOf),
     windowDays: typeof snapshot.periodo_dias === "number" && Number.isInteger(snapshot.periodo_dias) &&
       snapshot.periodo_dias > 0 ? snapshot.periodo_dias : null,

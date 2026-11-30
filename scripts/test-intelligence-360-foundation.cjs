@@ -38,7 +38,7 @@ try {
       {...local,id:"dupe",nome:"Também ambígua"}, {...local,id:"foreign",user_id:"other",nome:"Conta alheia"},
       {...local,id:"foreign-person",person_id:"other",nome:"Pessoa alheia"}],
     tratamentos:[{...local,id:"m-1",nome:"QA Tratamento"}], consultas:[], exames:[], cirurgias:[],
-    registrosSaude:[], retiradas:[], renovacoes:[{...local,id:"r-1",medicamento_nome:"QA Renovação"}], documentos:[{...local,id:"d-1",title:"QA Documento"},{...local,id:"d-2",person_id:"other",title:"QA Documento alheio"}],
+    registrosSaude:[], cids:[], retiradas:[], renovacoes:[{...local,id:"r-1",medicamento_nome:"QA Renovação"}], documentos:[{...local,id:"d-1",title:"QA Documento"},{...local,id:"d-2",person_id:"other",title:"QA Documento alheio"}],
   };
   const snapshot = {
     kind:"alert", categoria:"estoque", titulo:"QA observação", mensagem:"Exemplo sintético",
@@ -77,6 +77,82 @@ try {
   assert.equal(expanded.action.destination,"/saude/medicamentos/detalhes?id=m-1");
   for(const value of ["https://example.invalid","//example.invalid","/%2fexample.invalid","/x/../y","javascript:alert(1)"]) assert.equal(brainContextDestination(value),null,value);
   assert(!evidenceContext.provenance.some(x=>x.origin==="ledger"&&x.kind==="fato_registrado"));
+  const { buildMedicationAvailabilityInsights } = require("../lib/health-intelligence/medication-availability-insights");
+  const { reconcileBrainV5 } = require("../lib/health-intelligence/brain-v5");
+  const med = {...local,id:"med-qa",nome:"QA",status:"ativo",tipo_uso:"continuo",estoque_quantidade:0,estoque_horarios:["08:00"]};
+  const log = {...local,id:"dose-qa",medicamento_id:med.id,data:"2026-11-30",horario:"08:00",ignorado_em:"2026-11-30T11:00:00Z",dose_kind:"scheduled"};
+  const producerContext={...context,hoje:"2026-11-30",medicamentos:[med],doseLogs:[log]};
+  const generated=buildMedicationAvailabilityInsights(producerContext);
+  assert.equal(generated.length,1);
+  const persisted=reconcileBrainV5(scope.personId,generated,[],asOf)[0];
+  const projected=projectBrainEvidenceContext(persisted,scope,producerContext,asOf);
+  assert(projected.provenance.some(x=>x.origin==="producer_declared"&&x.authority==="medication-availability"));
+  assert(projected.relations.some(x=>x.kind==="dose_log"&&x.id==="dose-qa"));
+  assert(!projectBrainEvidenceContext(persisted,scope,{...producerContext,doseLogs:[{...log,user_id:"foreign"}]},asOf).relations.some(x=>x.kind==="dose_log"));
+  assert.equal(buildMedicationAvailabilityInsights({...producerContext,medicamentos:[{...med,user_id:"foreign"}]}).length,0);
+  const {readProducerEvidence,producerEvidenceIdentity}=require("../lib/health-intelligence/brain-provenance");
+  const declared=generated[0].proveniencia[0];
+  assert.equal(readProducerEvidence([{...declared,refs:[null]}]).length,0);
+  assert.equal(readProducerEvidence([{...declared,kind:"fato_registrado"}]).length,0);
+  assert.equal(readProducerEvidence([{...declared,producer:"unknown"}]).length,0);
+  assert.equal(producerEvidenceIdentity([declared]),producerEvidenceIdentity([{...declared,refs:[...declared.refs].reverse().concat(declared.refs)}]));
+  const closed=reconcileBrainV5(scope.personId,[],[persisted],"2026-11-30T15:00:00Z")[0];
+  assert.equal(closed.closure_reason,"not_reported");
+  assert.equal(projectBrainEvidenceContext(closed,scope,producerContext,"2026-11-30T15:00:00Z").lifecycle.clinicalResolution,"not_established");
+  const partial=reconcileBrainV5(scope.personId,[],[persisted],asOf,{complete:false})[0];
+  assert.equal(partial.state,"active");
+  const next=reconcileBrainV5(scope.personId,generated,[closed],"2026-11-30T16:00:00Z")[0];
+  assert.equal(next.state,"active");assert.equal(next.closure_reason,undefined);
+  const same=reconcileBrainV5(scope.personId,generated,[persisted],"2026-11-30T15:00:00Z")[0];
+  assert.equal(same.last_detected_at,persisted.last_detected_at);
+  const changed=reconcileBrainV5(scope.personId,[{...generated[0],proveniencia:[{...declared,refs:[{kind:"dose_log",id:"another"}]}]}],[persisted],"2026-11-30T15:00:00Z")[0];
+  assert.equal(changed.last_detected_at,"2026-11-30T15:00:00Z");
+  assert.equal(brainContextDestination("/api/private"),null);
+  const {selectContextualHealthInsights}=require("../lib/health-intelligence/contextual");
+  const c={...local,id:"c-qa",status:"agendada",data:"2026-12-01",medicamento_ids:[med.id]};
+  const consultContext={...producerContext,consultas:[c]};
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,consultContext).length,1);
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,{...consultContext,consultas:[{...c,user_id:"foreign"}]}).length,0);
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,{...consultContext,consultas:[{...c,medicamento_ids:[]}]}).length,0);
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,{...consultContext,medicamentos:[med,{...med}]}).length,0);
+  assert.equal(selectContextualHealthInsights([...generated,...generated],"medicamento",med.id,3,producerContext).length,1);
+  assert.equal(selectContextualHealthInsights(generated,"consulta","c-qa",3,{...consultContext,consultas:[{...c,data:"2026-11-29"}]}).length,0);
+  assert.equal(selectContextualHealthInsights([generated[0],{...generated[0],mensagem:"Outro evento"}],"medicamento",med.id,3,producerContext).length,2);
+  const {consultationMedicationEvidenceP6}=require("../lib/consultations/consultation-medication-evidence-p6");
+  assert.equal(consultationMedicationEvidenceP6(c,[med,{...med,user_id:"foreign",nome:"Alheio"}])[0].nome,med.nome);
+  assert.equal(consultationMedicationEvidenceP6(c,[med,{...med}]).length,0);
+  const {symptomConceptCandidate}=require("../lib/health-intelligence/symptom-semantics");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Prisão de ventre"}).concept,"constipação intestinal");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Não tive náusea hoje"}).status,"ambiguous");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Enjoo",observacoes:"minha mãe sentiu"}).status,"ambiguous");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Coração acelerado"}).concept,"frequência percebida elevada");
+  assert.equal(symptomConceptCandidate({categoria:"sintoma",nome:"Meu coração parecia acelerado"}).status,"unknown");
+  const {eligibleSymptomOccurrence}=require("../lib/health-intelligence/symptom-semantics");
+  const phrases=["Ontem tive dor de cabeça, mas hoje estou sem dor e sem enjoo.","Minha mãe teve náusea.","Não tive tremores.","Não sei se foi o medicamento."];
+  for(const nome of phrases){const input={categoria:"sintoma",nome};const result=symptomConceptCandidate(input);assert.equal(result.original,nome);assert(!eligibleSymptomOccurrence(input));}
+  const mixed=symptomConceptCandidate({categoria:"sintoma",nome:phrases[0]});
+  assert(mixed.mentions.some(m=>m.concept==="cefaleia"&&m.when==="yesterday"&&m.polarity==="reported_candidate"));
+  assert(mixed.mentions.some(m=>m.concept==="náusea"&&m.when==="today"&&m.polarity==="negated"));
+  assert(symptomConceptCandidate({categoria:"sintoma",nome:phrases[1]}).mentions.every(m=>m.subject==="third_party"));
+  assert(eligibleSymptomOccurrence({categoria:"sintoma",nome:"Prisão de ventre"}));
+  const {compareMedicationUseWindows}=require("../lib/health-intelligence/dose-routine-insights");
+  const unused=compareMedicationUseWindows(producerContext,asOf,7)[0];
+  assert.equal(unused.registered.count,0);assert.equal(unused.habitSupported,false);assert.equal(unused.quantityComparable,false);
+  const source={id:"qa-source",label:"QA referência sintética",authority:"anvisa",url:"https://www.gov.br/anvisa/pt-br",version:"qa",verifiedAt:"2026-11-29"};
+  const reference={id:"qa-ref",canonicalName:med.nome,activeIngredients:["QA componente"],presentations:[{label:"99 mg",value:99,unit:"mg"}],sources:[source],regulatoryIdentity:{referenceType:"substance"}};
+  const knowledgeMed={...med,dosagem:"1 mg",tipo_receita:"comum",document_id:"d-1",catalog_snapshot:{match_kind:"exact",reference}};
+  const {resolveMedicationKnowledgeM153P4}=require("../lib/medication-intelligence/knowledge-resolver-m153p4");
+  const knowledge=resolveMedicationKnowledgeM153P4(knowledgeMed,"2026-11-30");
+  assert(knowledge.facts.some(x=>x.kind==="active_ingredient"&&x.value==="QA componente"));
+  assert(knowledge.facts.some(x=>x.kind==="prescription_type"&&x.authority==="declared"));
+  const {buildLongitudinalHealthInsights}=require("../lib/health-intelligence/longitudinal-insights");
+  const records=[0,1,2,3].map(i=>({...local,id:"qa-sym-"+i,categoria:"sintoma",tipo:"constipacao",nome:"Prisão de ventre",medicamento_id:med.id,data:"2026-11-"+(30-i),horario:"12:00",intensidade:3}));
+  const completeContext={...consultContext,medicamentos:[knowledgeMed],registrosSaude:records};
+  const patterns=buildLongitudinalHealthInsights(completeContext).filter(x=>x.id.startsWith("longitudinal-7-"));
+  assert.equal(patterns.length,1);assert(patterns[0].proveniencia[0].refs.some(x=>x.kind==="registro"&&x.id==="qa-sym-0"));
+  assert(selectContextualHealthInsights(patterns,"consulta",c.id,3,completeContext).some(x=>x.id===patterns[0].id));
+  const negated=buildLongitudinalHealthInsights({...completeContext,registrosSaude:records.map((row,i)=>({...row,nome:phrases[i]}))});
+  assert(!negated.some(x=>x.id.startsWith("longitudinal-7-")));
   const html = renderToStaticMarkup(createElement(BrainV5DetailSheet, {
     alert, evidenceContext, familyLabel:"QA", stateLabel:"Ativo",
     onClose() {}, onContext() {}, onFeedback() {}, onSnooze() {}, onToggleResolved() {},

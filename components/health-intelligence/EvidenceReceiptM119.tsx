@@ -1,10 +1,12 @@
 "use client";
 
 import type { HealthInsight } from "@/lib/health-insights";
+import { readProducerEvidence } from "@/lib/health-intelligence/brain-provenance";
 import { evidenceReceiptM119 } from "@/lib/health-intelligence/trust-spine-m119";
 
 export function EvidenceReceiptM119({ insight }: { insight: HealthInsight }) {
   const receipt = evidenceReceiptM119(insight);
+  const declared=readProducerEvidence(insight.proveniencia);
   return (
     <section aria-label="Recibo de evidências do insight" className="rounded-2xl border border-sky-400/20 bg-sky-400/[0.035] p-3.5">
       <h4 className="text-xs font-semibold text-ink-primary">Recibo de evidências</h4>
@@ -19,6 +21,7 @@ export function EvidenceReceiptM119({ insight }: { insight: HealthInsight }) {
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{receipt.referencedEntityCount > 0 ? `${receipt.referencedEntityCount} referência(s) de entidade declarada(s) pelo motor; não equivale a uma trilha completa dos registros de origem.` : 'IDs exatos dos registros que contribuíram para este insight não estão disponíveis nesta apresentação.'}</p>
       <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Última atualização dos registros de origem: não informada pelo insight. A data de abertura desta tela não substitui esse dado.</p>
+      {declared.length>0&&<details className="mt-2 text-[11px] text-ink-muted"><summary className="cursor-pointer font-semibold text-ink-primary">Proveniência declarada pelo produtor</summary>{declared.map((item,index)=><p key={index} className="mt-2 break-words">{item.producer} · {item.label} · {item.refs.length} referência(s) declarada(s). {item.limitation}</p>)}</details>}
       <p className="mt-2 text-[10px] leading-relaxed text-sky-200">Recibo parcial e factual. Não comprova causalidade, diagnóstico ou integridade de toda a base.</p>
     </section>
   );

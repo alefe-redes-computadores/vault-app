@@ -1,10 +1,10 @@
-import {classifyDoseRealization} from "../dose-slot-authority";
+import { buildDoseSlotIndex,resolveDoseSlot,classifyDoseRealization } from "../dose-slot-authority";
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 import { historyRangeStart, validDay, validInstant, type HistoricalDose, type Scope } from "../dose-premium/center-view";
 import { civilDoseInstant } from "../dose-premium/review-intent";
 import { observedStockContext, observedStockConversion, type ScopedStockRow } from "../dose-premium/stock-context";
 import { readStockEvidence } from "../dose-premium/stock-evidence";
-import { readDoseUnit } from "../dose-premium/historical-unit";
+import { readDoseUnit, summarizeHistoricalQuantities } from "../dose-premium/historical-unit";
 
 /**
  * V226 — leitura dos atos explicitamente registrados, não da adesão presumida.
@@ -64,7 +64,7 @@ export function buildRecordedDoseRoutineInsights(context: HealthInsightContext):
   const todayNoon = noon(today);
   // Quem possui o medicamento é a referência do proprietário. Sem vínculo verificável,
   // não cruzar contas que eventualmente tenham importado um ID semelhante.
-  const ownerId = context.medicamentos.find((med) => med.person_id === context.personId && med.user_id)?.user_id;
+  const ownerId = context.userId || context.medicamentos.find((med) => med.person_id === context.personId && med.user_id)?.user_id;
   if (!ownerId) return [];
   const knownIds = new Set(context.medicamentos.filter((med) => med.person_id === context.personId && med.user_id === ownerId && Boolean(med.id)).map((med) => med.id));
   const slots = new Map<string, ScheduledRecord[]>();
@@ -116,6 +116,7 @@ export function buildRecordedDoseRoutineInsights(context: HealthInsightContext):
       link: "/saude/registros",
       evidencias: [`${item.taken} tomadas confirmadas`, `${item.ignored} ignoradas explicitamente`, `${item.days.size} dias com decisão registrada`, `${item.ignoredDays.size} dias distintos com registro de ignorada`],
       fontesInternas: ["DoseLogs explícitos", "Cadastro de medicamentos"],
+      proveniencia: [{version:1,producer:"recorded-dose-routine",kind:"observacao_calculada",label:"Decisões registradas por período do dia",limitation:"Somente horários com desfecho explícito e não conflitante; não mede adesão nem inclui ausência de registro.",refs:[...slots.entries()].filter(([key,records])=>daypart(key.split("|")[2])===part && resolveOutcome(records)!==null).flatMap(([,records])=>records.filter(row=>row.id).map(row=>({kind:"dose_log" as const,id:row.id!}))) }],
       coberturaDias: {observados: item.days.size, total: 14},
       acaoSegura: "Revise seus horários e anotações com o profissional responsável. Não altere a dose por conta própria.",
       limitacaoSeguranca: "Não estima doses previstas, adesão ou risco clínico: usa somente ações registradas, sem SOS/extra nem dados de outros perfis.",
@@ -192,4 +193,43 @@ export function summarizeRecordedStockCoverage(input:{scope:Scope;today:string;a
   output.push({medicationId:medication.id,name:medication.nome,start,end,sample,observedDays:7,estimatedDays,source:'Saldo local e recibos de débito no ciclo de estoque atual'});
  }
  return output;
+}
+
+/** Existing routine authority, read-only comparison: present prescription record,
+ * prior documented habits, and actual recent events are independent attributes.
+ * No historical schedule backfill and no amount conversion. */
+export function compareMedicationUseWindows(context:HealthInsightContext,asOf:string,days:7|30){
+ const today=localDateKey(context.hoje), now=Date.parse(asOf);
+ if(!context.userId||!context.personId||!today||!validInstant(asOf)||!Number.isFinite(now))return [];
+ const shift=(n:number)=>new Date(Date.parse(today+"T12:00:00Z")+n*DAY).toISOString().slice(0,10);
+ const from=shift(1-days),priorFrom=shift(1-2*days),priorThrough=shift(-days);
+ const own=(row:{user_id?:string;person_id?:string})=>row.user_id===context.userId&&row.person_id===context.personId;
+ const medications=context.medicamentos.filter(row=>own(row)&&row.id);
+ const counts=new Map<string,number>();for(const m of medications)counts.set(m.id!, (counts.get(m.id!)??0)+1);
+ const rows=context.doseLogs.filter(row=>own(row)&&row.id&&Boolean(localDateKey(row.data))&&row.data>=priorFrom&&row.data<=today);
+ const idCounts=new Map<string,number>();for(const row of rows)idCounts.set(row.id!, (idCounts.get(row.id!)??0)+1);
+ const index=buildDoseSlotIndex(rows,{userId:context.userId,personId:context.personId});
+ const eligible=rows.filter(row=>{
+  if(idCounts.get(row.id!)!==1)return false;
+  const fact=classifyDoseRealization(row);
+  if(fact.state!=="taken"||!fact.confirmedAt||Date.parse(fact.confirmedAt)>now)return false;
+  if(row.dose_kind==="sos"||row.dose_kind==="extra")return true;
+  const slot=resolveDoseSlot(index,row.medicamento_id,row.data,row.horario);
+  return slot.state==="taken"&&slot.records.length===1;
+ });
+ const byMedication=new Map<string,typeof eligible>();for(const row of eligible){const list=byMedication.get(row.medicamento_id)??[];list.push(row);byMedication.set(row.medicamento_id,list);}
+ const docs=context.documentos.filter(own);
+ const summary=(source:typeof eligible,start:string,end:string)=>{
+   const items=source.filter(row=>row.data>=start&&row.data<=end);
+   const quantity=summarizeHistoricalQuantities(items);
+   return {start,end,count:items.length,observedDays:new Set(items.map(row=>row.data)).size,knownQuantity:quantity.complete?quantity.comparable:null,groups:quantity.groups.map(group=>group.label),unknown:quantity.unknown,refs:items.map(row=>row.id!)};
+ };
+ return medications.filter(m=>counts.get(m.id!)===1).map(m=>{
+  const source=byMedication.get(m.id!)??[],current=summary(source,from,today),previous=summary(source,priorFrom,priorThrough);
+  const document=m.document_id&&docs.filter(doc=>doc.id===m.document_id).length===1?m.document_id:null;
+  const quantityComparable=previous.observedDays>=3&&current.observedDays>=3&&previous.knownQuantity&&current.knownQuantity&&previous.knownQuantity.key===current.knownQuantity.key;
+  return {id:m.id!,name:m.nome,status:m.status??"não informado",prescribed:{declaredDosage:m.dosagem||null,documentId:document,declaredDate:localDateKey(m.data_receita),schedules:(m.estoque_horarios??[]).filter(x=>normalizeTime(x)!==null),authority:"cadastro; conteúdo e validade da receita não comprovados"},
+    habitual:previous,registered:current,habitSupported:previous.observedDays>=3,quantityComparable:Boolean(quantityComparable),
+    limitation:"Tomadas registradas não representam toda a utilização. Padrão habitual não é prescrição, segurança ou adesão."};
+ });
 }
