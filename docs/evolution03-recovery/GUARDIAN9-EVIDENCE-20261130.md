@@ -110,25 +110,59 @@ Action 46521350170: FAILURE, 3/4 jobs aprovados (Chromium, Macro02 real host, An
 ### Evidência verificada no pin novo
 - Action 46524942737 SUCCESS; artifact 15430075044, SHA256 1303540545f66cabfa61c47424bcc44d429528c227cde13da572aa26ba35078d; ZIP/CRC e pin conferidos, CAS sequential PASS, concurrent PASS, distinct atomic PASS incluindo consumidor inverso. Sessão concorrente rejeitada 40001.
 - Action 46524942823 SUCCESS; artifact 15428672521, SHA256 f8b2b8500b91d9af0e050597f6770687cca454140816c4004039bc9f91018317; ZIP/CRC e pin conferidos, 11/11 TAP (zero falhas/skips), V151 preserva humor declarado local/fila, recusa terceiro, rollback atômico quando fila falha; tsc sem erros.
-- Action 46525064324: revalidação cumulativa do novo pin disparada pelo commit documental 5b0ea4b209a0f11572b202aa469a5d42290d2591. Na consulta de registro, os quatro jobs estão em execução, sem resultado terminal. Não repetir a mesma árvore. Freeze definitivo somente após evidência terminal positiva.
+- Action 46525064324: **SUCCESS terminal, 4/4 jobs**, pin exato ad4d5c3feecfbfdb3e2c6e68379c553ad5ce60ef / 1b1b766ab8eb8490801647af7470058b5d54056d, disparada pelo commit documental 5b0ea4b209a0f11572b202aa469a5d42290d2591. Host FAILURES=0; V63 593/593, M64 702, Guardian 6/6, Vital 84/84, Cloud 53/53, IndexedDB 6/6, TypeScript e diff sem erros, V70 Super/Final OK. Os três receipts product_sha/product_tree e lane-pass confirmam Macro02 host, Chromium e Android laboratorial. Guardian⁹ aceitou o encerramento da engenharia interna; FREEZE. Nenhuma repetição de gate nesta árvore.
+
+#### Preservação durável dos seis ZIPs originais
+Pasta da Biblioteca: /[VAULT] - Development/MACRO03-ARCHIVE-20261130/. Todos baixados, SHA256 igual ao digest GitHub, CRC de todos os membros OK, upload dos bytes originais confirmado. Retenção GitHub até 30/12/2026; cópia independente na Biblioteca.
+| Action / artefato | Nome na Biblioteca | Bytes | SHA256 |
+|---|---|---:|---|
+| 46525064324 / 15429741277 | macro03-final-host-15429741277.zip | 167222 | 8bcadd7778f6600d0ddea856a72336c4d1285bb165076487aaa7eabaf83ea85e |
+| 46525064324 / 15430440391 | macro03-final-macro02-host-15430440391.zip | 3783041 | e82da091a38a8980b552acf4cc50fed6ff5fd0f9d554a7d7d74523600b675bd9 |
+| 46525064324 / 15429466633 | macro03-final-chromium-15429466633.zip | 26744096 | e7ec28e227d8e206e0a299acc3a786d90adc0b570f11a4347d8f0623c465a0be |
+| 46525064324 / 15429386931 | macro03-final-android-15429386931.zip | 49370977 | d29e3aa1530394727df3955d4696365a95104d9a42983beeb7712794a6aedf6e |
+| 46524942737 / 15430075044 | macro03-final-pg17-15430075044.zip | 1735 | 1303540545f66cabfa61c47424bcc44d429528c227cde13da572aa26ba35078d |
+| 46524942823 / 15428672521 | macro03-final-operational-15428672521.zip | 1536 | f8b2b8500b91d9af0e050597f6770687cca454140816c4004039bc9f91018317 |
+
+Android é compile-only de laboratório, NÃO instalar como release; não constitui homologação física.
 
 ### Matriz N01–N13 — estado da engenharia independente e separação de dependências
 | N | Evidência / estado | Dependência restante |
 |---|---|---|
-| N01 GTIN | browser histórico positivo, novo gate em execução | câmera/leitor físico, curadoria |
-| N02 OCR | revisão laboratorial histórica | câmera física, privacidade/consentimento |
+| N01 GTIN | Chromium cumulativo PASS; contrato de laboratório | câmera/leitor físico, curadoria |
+| N02 OCR | revisão laboratorial; Chromium cumulativo PASS | câmera física, privacidade/consentimento |
 | N03 Catálogo | 1095 documentados, zero aprovações | curadoria e direitos/licenças |
-| N04 Porções/refeições | pares/RPC e Vital/Cloud históricos positivos | gate do novo pin, liberação protegida |
-| N05 Receitas | versão e consumo certificados historicamente | gate do novo pin, união/release |
-| N06 Nutrientes | domínio 28 nutrientes; integração R16 histórica | união com R19, sem sobrescrever |
-| N07 Planos/histórico | contratos anteriores e restore | gate do novo pin e capacidade |
+| N04 Porções/refeições | pares/RPC e Vital/Cloud cumulativo PASS | liberação protegida |
+| N05 Receitas | versão e consumo certificados historicamente; gate cumulativo PASS | união/release |
+| N06 Nutrientes | domínio 28 nutrientes; integração R16 histórica | união R19 e produtor V2, sem sobrescrever |
+| N07 Planos/histórico | contratos anteriores e restore; gate cumulativo PASS | capacidade autorizada |
 | N08 HC | PASS dirigido CAS/recibo/Dexie e consumidores inversos | schema real, privacidade, homologação física |
-| N09 Brain | Intelligence R19 independente SUCCESS | união Organization+Intelligence, one Brain |
-| N10 Consumidores | fluxos manuais/HC/pull protegidos no laboratório | gate novo; zero hidden features na união final |
+| N09 Brain | Organization+Intelligence R19 integrada SUCCESS | união Macro03, one Brain |
+| N10 Consumidores | fluxos manuais/HC/pull protegidos no laboratório; gate cumulativo PASS | zero hidden features na união final |
 | N11 Backup/sync | CAS, replay, tombstone, ACK e pull protegidos no laboratório | recuperação histórica R27, privacidade e recuperação real |
-| N12 UX | H01 congelado; Chromium/Macro02 host/Android anteriores PASS | gate novo, teclado/insets/câmera/dispositivo físico |
-| N13 Entrega | SHA/tree e evidência preservados | resultado cumulativo terminal; R27/união/privacidade/físicos/ativação independentes |
+| N12 UX | H01 congelado; Chromium/Macro02 host/Android PASS | teclado/insets/câmera/dispositivo físico |
+| N13 Entrega | engenharia independente aceita; FREEZE e 6 ZIPs preservados | R27/união/privacidade/físicos/ativação independentes |
+
+### Preparação da pré-integração: Organization + Intelligence R19
+Base comum main 568f9d9663dff2a2067dd795207f077ea8380360 / c93181620c31c04659ec8f31889f1471b462967c. Base integrada f82b21862da007e2b59846b0ea0779a8321bcdb8 / 8f9765eedc86c1c9d009f1897b4de64d8b53aeab; Action 46523336710 SUCCESS (verify e migration-compatibility); artifact 15428573167 sha256 cdff2424c4c053d239793092108c3b105978034519c4a92c6e77b1c50e35f550. Candidatas intactas. Comparação das três árvores recursivas completas, sem truncamento, por caminho + modo + Git blob: Macro03 138 caminhos alterados frente à base; integrada 131; 129 exclusivos Macro03, 122 exclusivos integrada, 9 compartilhados, todos com blobs divergentes. Inventário não equivale a conflito de merge nem certificação da união.
+
+| Caminho compartilhado | Contrato Macro03 | Contrato Org+Intelligence | Reconciliação futura |
+|---|---|---|---|
+| hooks/useSyncQueue.ts | dispatch HC canônico por envelope; canonicalLab opcional, sem fallback | CAS Settings, seleção revisionada, merge ledger, rearmar somente intenção obsoleta autorizada | preservar ambos os ramos no processador único; testar ACK, escopo, concorrência e nenhum bypass |
+| lib/sync/pull.ts | decisão HC com fila/ledger e bulkPut na mesma transação, tombstone | Settings mergeIncomingSettings em transação e escopo | preservar guardas independentes por tabela; testar corrida de pull e preferência explícita |
+| lib/health-intelligence/care-rhythm.ts | unresolvedWalkDays exclui agregação ambígua | eligibleSymptomOccurrence e proveniência V1 | somar garantias, manter contagem de sintomas e exclusão de caminhada ambígua |
+| lib/types.ts | vital_recipes e vital_recipe_versions na fila | AppSettings.default_person_revision | adições compatíveis; nenhuma inferência da revisão por updated_at |
+| scripts/test-v224-clinical-journal-consultation-avatar.cjs | loader import-overlap | loader symptom-semantics/proveniência | unir aliases reais sem mocks substitutivos |
+| scripts/test-v225-care-rhythm-avatar.cjs | teste de caminhada ambígua | teste de negação/terceiro e proveniência | manter ambas as assertivas e loaders |
+| scripts/test-vault-ci360-m3-p3.cjs | consumer-projection Vital F2 | brain-provenance | unir dependências reais |
+| scripts/test-vault-m98-reports-360.cjs | consumer-projection Vital F2 | provas Settings/escopo e exportação de proveniência | preservar todas as provas, não exportar IDs indevidos |
+| vercel.json | bloqueios deploy Macro03 | bloqueios Org/Intelligence | união de todas as entradas false, incluir futura branch de laboratório; não deploy |
+
+Autoridades não coincidentes no diff, mas semanticamente acopladas: Settings (lib/repositories/settings.ts, migration R19 20261130201000_intelligence_settings_preference_revision.sql) permanece única; não converter CAS de Settings em CAS HC nem criar fila/Brain paralelos. HC (healthConnect.ts, healthMeasurements.ts, registrosSaude.ts, healthCanonicalWrite.ts, review-authority.ts, canonical-write.ts, enfileirarOperacao.ts): revisão/preimagem imutável, CAS por fato, perda ACK/replay/tombstone, isolamento conta/pessoa e guardas produtivas nulas; não usar timestamp como preimagem clínica. Nutrição (consumer-projection, intelligence-evidence, pares exatos, histórico): não somar fatos ambíguos, desconhecido != zero, id/revisão/digest e cobertura.
+
+Overlay histórico R16: comparar manifest.json de nove caminhos com a base integrada atual. Seis preimages divergentes exigem reconciliação semântica: lib/health-insights.ts, lib/health-intelligence/brain-provenance.ts, contextual-presentation.ts, contextual.ts, components/vault-intelligence/ContextualHealthIntelligence.tsx, lib/health-intelligence/medication-safety.ts. Duas preimages continuam iguais: brain-evidence-context.ts e context.ts; ainda revisar contratos dependentes. vital-nutrition-producer.ts ausente na base integrada. Não aplicar overlay cego. Proveniência atual integrada aceita V1 e allowlist de produtores, sem kind vital_meal; incorporar o contrato V2 de id/revision/digest do R16 ao mesmo registry, preservar V1/IDs históricos e limites de exportação, revalidar o produtor nutricional real sobre consumer-projection, nunca reinterpretar revisão histórica como atual. Sem outro Brain.
+
+Gate futuro após autorização e reconciliação R27: merge somente em ambiente isolado, árvore identificada; conjunto cumulativo Org+Intelligence R19 + Macro03 incluindo Settings revision/CAS/ledger e migration-compatibility, HC SQL/Dexie/concorrência, nutricional V2 e relatórios, V63/V70/M64, host Macro02 e Chromium/Android lab, H01, zero hidden features. Provas independentes não são provas da união. Nenhuma alteração na candidata integrada ou Macro03.
 
 ### Rollback e disposição
 Não remover fatos, fila, tombstones ou recibos. Em laboratório, se necessário, reverter seletivamente ad4d5c3 (7 paths) sobre o ancestral 33ad1432 em outra branch de auditoria, somente após inventário das intenções pendentes. Não resetar branch nem reverter dados produtivos. Reutilizar provas históricas apenas onde os caminhos/contratos permanecem idênticos; novo gate obrigatório pelo pull compartilhado alterado.
-UNCHANGED_PENDING_PRIVACY_REVIEW. Capacidades continuam inertes até decisão independente. Sem homologação física, sem migração do schema real, sem conclusão R27. A tarefa R27 já existente (Automation_5665b26c08308191b75e5ac28b9a8db1), 21:05 BRT, foi atualizada só com o pin e Action novos, preservado horário e escopo, sem duplicar restauração. Não iniciar outro ciclo de código sem defeito comprovado. HOLD MERGE/DEPLOY/PUBLICATION/PRODUCTION DDL/DML/MACRO03 ACTIVATION.
+UNCHANGED_PENDING_PRIVACY_REVIEW. Capacidades continuam inertes até decisão independente. Sem homologação física, sem migração do schema real, sem conclusão R27. A tarefa R27 já existente (Automation_5665b26c08308191b75e5ac28b9a8db1), 21:05 BRT, foi atualizada só com o pin e Action novos, preservado horário e escopo, sem duplicar restauração. FREEZE MACRO03 INTERNAL ENGINEERING aceito pelo Guardian⁹. A R27 permanece tarefa única às 21:05 BRT, previsão de quota às 21:00 BRT; nenhuma recuperação antecipada ou duplicada; após disponibilidade, preservar bytes e hashes originais, reconciliar os 36 caminhos e 23 contratos reais e propor apenas requisitos legítimos ausentes. Não substituir a árvore congelada pelo snapshot antigo. Privacidade: UNCHANGED_PENDING_PRIVACY_REVIEW. Antes de qualquer promoção, aprovação independente de minimização/retenção/acesso/exclusão, validação de RLS/ACL/PostgREST no schema real isolado, homologação física e autorização Guardian. Não iniciar outro ciclo de código sem defeito comprovado ou requisito original identificado. HOLD MERGE/DEPLOY/PUBLICATION/PRODUCTION DDL/DML/MACRO03 ACTIVATION.
