@@ -292,7 +292,7 @@ export function buildLongitudinalHealthInsights(context: HealthInsightContext): 
     doseLogs: context.doseLogs.filter(owned),
     renovacoes: context.renovacoes.filter(owned),
     tratamentos: context.tratamentos.filter(owned),
-    retiradas: context.retiradas.filter(owned),
+    retiradas: context.retiradas.filter((item) => item.person_id === context.personId).filter(owned),
     registrosSaude: context.registrosSaude.filter(owned),
     consultas: context.consultas.filter(owned),
     exames: context.exames.filter(owned),

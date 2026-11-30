@@ -11,6 +11,8 @@ on:
       - 'lib/health-intelligence/**'
       - 'lib/health-insights.ts'
       - 'scripts/test-intelligence-360-foundation.cjs'
+      - 'scripts/test-p15-r8-r4-brain-ledger-real-contract.cjs'
+      - 'lib/consultations/consultation-medication-evidence-p6.ts'
       - '.github/workflows/intelligence-foundation-lab.yml'
       - 'lab/intelligence360/**'
 permissions:
@@ -39,6 +41,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
       - run: node scripts/test-intelligence-360-foundation.cjs
+      - run: node scripts/test-p15-r8-r4-brain-ledger-real-contract.cjs && node scripts/test-v61-final-contract.mjs
       - run: npm run test:release
         env:
           VAULT_V63_COLLECT_ALL: "1"

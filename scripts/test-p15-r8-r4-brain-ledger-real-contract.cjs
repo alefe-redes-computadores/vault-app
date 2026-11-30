@@ -32,7 +32,12 @@ ok(gate.includes('scripts/test-p15-r8-r4-brain-ledger-real-contract.cjs'),'Contr
 // Stub its non-ledger presentation dependencies; no clinical mutation, no DB.
 const compiled=ts.transpileModule(brain,{fileName:'brain-v5.ts',compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 const m={exports:{}};
+const provenanceSource=read('lib/health-intelligence/brain-provenance.ts');
+const provenanceCompiled=ts.transpileModule(provenanceSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const provenanceModule={exports:{}};
+vm.runInNewContext(provenanceCompiled,{module:provenanceModule,exports:provenanceModule.exports},{timeout:2000,filename:'brain-provenance-real.ts'});
 const sandbox={module:m,exports:m.exports,Date,Set,Map,JSON,Math,Number,String,Array,Boolean,RegExp,console,require:(name)=>{
+ if(name==='./brain-provenance')return provenanceModule.exports;
  if(name==='./priority')return {healthPriorityPresentation:()=>({tone:'neutral',label:'Observação'})};
  if(name==='./brain-next')return {
   brainMeaningfulEvidence:(i)=>({evidence:i.evidencias??[],sources:i.fontesInternas??[]}),
