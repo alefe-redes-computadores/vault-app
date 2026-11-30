@@ -58,6 +58,13 @@ export async function syncCanonicalVital(item:SyncQueueItem,uid:string){
  const prior=item.payload.previous as Record<string,unknown>|undefined;
  const target=item.table==='vital_audit'&&item.payload.target_table==='vital_meals'?await canonicalDb.table('vital_meals').get(requireId(item.payload.target_id)):null;
  if(item.table==='vital_nutrition_plan_versions'&&item.payload.targets_f2!=null&&!(release?.planTargets===true&&release.planTargetProtocol===PLAN_TARGET_REVIEW))throw Error('Metas F2 aguardam escritor remoto certificado. Operação preservada.');
+ // Paired archive requires a server transaction validating both current facts. Never split
+ // its tombstone and audit through the legacy generic writer or a review-only RPC.
+ if(item.table==='vital_meals'||item.table==='vital_audit'&&item.payload.target_table==='vital_meals'){
+  const pairTarget=requireId(item.table==='vital_meals'?item.payload.id:item.payload.target_id);
+  const audits=await db.vital_audit.where('target_id').equals(pairTarget).toArray();
+  if(audits.some(a=>a.user_id===s.user_id&&a.person_id===s.person_id&&a.target_table==='vital_meals'&&a.reason.includes(' | Revisão de par v2:')))throw Error('Arquivamento por par aguarda autoridade transacional remota. Fila preservada.');
+ }
  const f2Meal=item.table==='vital_meals'&&item.payload.nutrition_f2!=null;
  const f2Audit=item.table==='vital_audit'&&(prior?.nutrition_f2!=null||target?.nutrition_f2!=null);
  if(f2Meal||f2Audit){
