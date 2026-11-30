@@ -195,6 +195,8 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
     for (const {raw:providerRecord,...n} of normalized) {
       const key = JSON.stringify([connection.user_id,connection.person_id,n.source_record_id]);
       const ledger = await db.health_connect_imports.get(key);
+      if(ledger&&(ledger.user_id!==connection.user_id||ledger.person_id!==connection.person_id))throw Error("Ledger HC fora do escopo.");
+      if(ledger?.authority_required&&!lab)throw Error("Revisão HC exige autoridade durável; nenhuma decisão local substituta é permitida.");
       const exact=rows.filter(r=>r.source==="health_connect"&&r.source_record_id===n.source_record_id);
       if(exact.length>1)throw Error("Identidade externa duplicada no histórico. Revise antes de sincronizar.");
       const existing=exact[0];
@@ -207,7 +209,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         const verified=!!lab&&currentKeepEvidence(authorityReads.get(key),connection,providerRecord,existing);
         if(explicit&&(!verified||ledger?.review?.state!=="source_conflict"||ledger.review.read_at!==explicit.readAt||!sameReview(ledger.review.record,providerRecord)||!sameReview(ledger.review.candidate_proofs,reviewProofs([existing.id],rows))))throw Error("Revisão de origem mudou.");
         // Keep the canonical record and unversioned source evidence, without manufacturing a provider revision.
-        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:existing.id,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),review:{state:verified?"kept_existing":"source_conflict",record:providerRecord,candidate_ids:[existing.id],candidate_proofs:reviewProofs([existing.id],rows),read_at:stamp,...(verified?{reviewed_at:stamp}:{})}});
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:existing.id,...(lab?{authority_required:true as const}:{}),...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),review:{state:verified?"kept_existing":"source_conflict",record:providerRecord,candidate_ids:[existing.id],candidate_proofs:reviewProofs([existing.id],rows),read_at:stamp,...(verified?{reviewed_at:stamp}:{})}});
         if(verified){kept++;continue;}
         ambiguous++;continue;
       }
@@ -222,7 +224,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       const sameProofs=!!ledger?.review?.candidate_proofs&&JSON.stringify(ledger.review.candidate_proofs)===JSON.stringify(proofs);
       if(!lab&&!explicit&&!existing&&ledger?.review?.state==='kept_existing'&&sameProofs&&ledger.review.candidate_ids.length===1&&matches.includes(ledger.review.candidate_ids[0])&&JSON.stringify(ledger.review.record)===JSON.stringify(providerRecord)){kept++;continue;}
       if(lab&&!explicit&&!existing&&matches.length===1&&currentKeepEvidence(authorityReads.get(key),connection,providerRecord,rows.find(r=>r.id===matches[0]))){
-        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"kept_existing",record:providerRecord,candidate_ids:matches,candidate_proofs:proofs,read_at:stamp,reviewed_at:stamp},...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{})});
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,authority_required:true,review:{state:"kept_existing",record:providerRecord,candidate_ids:matches,candidate_proofs:proofs,read_at:stamp,reviewed_at:stamp},...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{})});
         kept++;continue;
       }
       const pending=ledger?.review?.state==='pending'||ledger?.review?.state==='kept_existing';
@@ -233,7 +235,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         if(explicit.decision==="keep"){
           if(!explicit.candidateId||!matches.includes(explicit.candidateId))throw Error("O registro escolhido mudou. Revise novamente.");
           if(lab&&(matches.length!==1||!currentKeepEvidence(authorityReads.get(key),connection,providerRecord,rows.find(r=>r.id===explicit.candidateId))))throw Error("Recibo HC obsoleto; reabra a revisão.");
-          await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{...ledger!.review!,state:"kept_existing",candidate_ids:[explicit.candidateId],reviewed_at:stamp},...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{})});
+          await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,...(lab?{authority_required:true as const}:{}),review:{...ledger!.review!,state:"kept_existing",candidate_ids:[explicit.candidateId],reviewed_at:stamp},...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{})});
           kept++;continue;
         }
         if(!canSeparateConnectOverlap(providerRecord))throw Error("Totais ou médias diárias não podem ser somados a outra medida do mesmo dia.");
@@ -241,7 +243,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       }else if(!existing&&(matches.length||pending)){
         // Retain evidence in the existing scoped local ledger. No record creation, suppression
         // as duplicate, or identity link on similarity alone. Re-reading cannot erase review.
-        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,review:{state:"pending",record:providerRecord,candidate_ids:matches,candidate_proofs:proofs,read_at:stamp},...(legacyAlias?.id||ledger?.legacy_record_id?{legacy_record_id:legacyAlias?.id??ledger?.legacy_record_id}:{})});
+        await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,...(lab?{authority_required:true as const}:{}),review:{state:"pending",record:providerRecord,candidate_ids:matches,candidate_proofs:proofs,read_at:stamp},...(legacyAlias?.id||ledger?.legacy_record_id?{legacy_record_id:legacyAlias?.id??ledger?.legacy_record_id}:{})});
         ambiguous++;continue;
       }
       let deviceId = connection.device_ids[n.tipo];
@@ -258,7 +260,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         await enfileirarOperacao("registros_saude",existing ? "update" : "add",row,{dispatchSync:false});
         if (existing) { updated++; rows[rows.indexOf(existing)] = row; } else { added++; rows.push(row); }
       } else duplicate++;
-      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,source_observed_at:providerRecord.time,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
+      await db.health_connect_imports.put({id:key,user_id:connection.user_id,person_id:connection.person_id,record_id:row.id!,...(ledger?.authority_required?{authority_required:true as const}:{}),source_observed_at:providerRecord.time,...(ledger?.legacy_record_id?{legacy_record_id:ledger.legacy_record_id}:{}),...(providerRecord.lastModified?{source_revision:providerRecord.lastModified}:{}),...(resolvedReview||ledger?.review?{review:resolvedReview??ledger!.review}: {})});
     }
     if(!explicit)await db.health_connect_connections.update(connection.id,{last_synced:stamp,last_error:invalid ? `${invalid} registro(s) fora do contrato foram ignorados.` : null});
   });
