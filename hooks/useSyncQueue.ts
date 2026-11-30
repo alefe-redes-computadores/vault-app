@@ -15,7 +15,7 @@ import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-rep
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
-import { selectDefaultPersonSettings, mergeBrainV5SettingsLedger, validDefaultPersonRevision, mergeIncomingSettings } from "@/lib/repositories/settings";
+import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings } from "@/lib/repositories/settings";
 import { resolveConsultaSyncPayloadP0 } from "@/lib/sync/consulta-payload-authority";
 import {
   useCallback,
@@ -4733,9 +4733,7 @@ export function useSyncQueue() {
             if(validDefaultPersonRevision(preference.default_person_revision))settingsPayload.default_person_revision=preference.default_person_revision;
           }
 
-          if (Object.prototype.hasOwnProperty.call(settings, "brain_v5_alert_ledger")) {
-            settingsPayload.brain_v5_alert_ledger = candidates.length ? mergeBrainV5SettingsLedger(candidates,settings.user_id) : Array.isArray(settings.brain_v5_alert_ledger) ? settings.brain_v5_alert_ledger : [];
-          }
+          Object.assign(settingsPayload,buildSettingsLedgerPatch(settings,rows,remoteCandidates,remoteSetting));
 
           // Compare-and-swap the shared row so a concurrent device cannot erase
           // ledger/selection evidence between read and PATCH. A conflict stays queued.

@@ -45,14 +45,19 @@ class IntelligenceServer(g.Server):
         if url.path!="/rest/v1/settings":return super().do_PATCH()
         patch=self.input_json();params=parse_qs(url.query)
         if params.get("user_id")!=["eq."+q.USER] or len(params.get("id",[]))!=1:return self.js(403,{"message":"QA settings scope refused"})
-        if set(patch)-{"default_person_id","default_person_revision","updated_at","brain_v5_alert_ledger"}:return self.js(400,{"message":"QA unsupported settings patch"})
+        if set(patch)-{"default_person_id","default_person_revision","updated_at","brain_v5_alert_ledger","health_intelligence_decisions","settings_ledger_cas"}:return self.js(400,{"message":"QA unsupported settings patch"})
         with q.LOCK:
             rows=q.TABLES["settings"]
             target=next((x for x in rows if x["user_id"]==q.USER and params["id"]==["eq."+x["id"]]),None)
             if not target:return self.js(200,[])
             expected=params.get("updated_at")
             if expected and expected!=["eq."+str(target.get("updated_at"))] and not(expected==["is.null"] and not target.get("updated_at")):return self.js(200,[])
+            proof=patch.get("settings_ledger_cas")
+            ledger_changed=any(k in patch and patch[k]!=target.get(k,[]) for k in ("brain_v5_alert_ledger","health_intelligence_decisions"))
+            if ledger_changed or proof is not None:
+                if proof!=(target.get("updated_at") or "null"):return self.js(409,{"message":"QA ledger CAS guard"})
             new={**target,**patch}
+            new["settings_ledger_cas"]=None
             if target.get("default_person_revision") and (not new.get("default_person_revision") or new["default_person_revision"]<=target["default_person_revision"]):
                 new.update(default_person_id=target.get("default_person_id"),default_person_revision=target.get("default_person_revision"))
             if new.get("default_person_id") not in (q.PERSON_A,q.PERSON_B,None):return self.js(403,{"message":"QA foreign person"})
@@ -66,6 +71,8 @@ class IntelligenceServer(g.Server):
         if not isinstance(data,dict) or data.get("user_id")!=q.USER or data.get("default_person_id") not in (q.PERSON_A,q.PERSON_B,None):return self.js(403,{"message":"QA settings scope refused"})
         with q.LOCK:
             if any(x["user_id"]==q.USER for x in q.TABLES.get("settings",[])):return self.js(409,{"message":"QA settings already exists"})
+            if any(data.get(k) for k in ("brain_v5_alert_ledger","health_intelligence_decisions")) and data.get("settings_ledger_cas")!="insert":return self.js(409,{"message":"QA ledger CAS guard"})
+            data["settings_ledger_cas"]=None
             q.TABLES.setdefault("settings",[]).append(dict(data))
         return self.js(201,[data])
 server=q.ThreadingHTTPServer(("127.0.0.1",8765),IntelligenceServer)

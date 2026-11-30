@@ -119,11 +119,26 @@ export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSett
     result.default_person_id=chosen.default_person_id;
     result.default_person_revision=chosen.default_person_revision;
   }
-  if(Array.isArray(local.brain_v5_alert_ledger)&&Array.isArray(remote.brain_v5_alert_ledger))
+  if(Array.isArray(local.brain_v5_alert_ledger)||Array.isArray(remote.brain_v5_alert_ledger))
     result.brain_v5_alert_ledger=mergeBrainV5SettingsLedger([local,remote],userId);
   if(Array.isArray(local.health_intelligence_decisions)||Array.isArray(remote.health_intelligence_decisions))
     result.health_intelligence_decisions=mergeHealthIntelligenceDecisions([local,remote],userId);
   return result;
+}
+
+/** Transport-only proof of the exact row read by the existing CAS writer.
+ * Queued snapshots are included even if their physical local alias disappeared.
+ * A missing field is not an instruction to clear the other ledger. */
+export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSettings[],remoteRows:readonly AppSettings[],remote:AppSettings|undefined):Record<string,unknown> {
+  if(!queued.user_id||remoteRows.some(row=>row.user_id!==queued.user_id)||remote&&remote.user_id!==queued.user_id)throw Error("Settings ledger scope mismatch.");
+  const candidates=[...rows,...remoteRows,queued];
+  const patch:Record<string,unknown>={};
+  if(Object.prototype.hasOwnProperty.call(queued,"brain_v5_alert_ledger"))
+    patch.brain_v5_alert_ledger=mergeBrainV5SettingsLedger(candidates,queued.user_id);
+  if(Object.prototype.hasOwnProperty.call(queued,"health_intelligence_decisions"))
+    patch.health_intelligence_decisions=mergeHealthIntelligenceDecisions(candidates,queued.user_id);
+  if(Object.keys(patch).length)patch.settings_ledger_cas=remote?(remote.updated_at||"null"):"insert";
+  return patch;
 }
 
 export const settingsRepository = {

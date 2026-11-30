@@ -9,7 +9,8 @@
       "vault-lab/organization-experience-refinement-360-20261129": false,
       "vault-lab/intelligence-360-foundation": false,
       "vault/intelligence-360-foundation-gold": false,
-      "vault-lab/pre-integration-organization-intelligence-r19": false
+      "vault-lab/pre-integration-organization-intelligence-r19": false,
+      "vault-lab/final-integration-organization-intelligence-r19": false
     }
   },
   "installCommand": "npm ci",
