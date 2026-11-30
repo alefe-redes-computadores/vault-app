@@ -1441,7 +1441,8 @@ export default function HomePage() {
               {homeBrainPriorityVisible.length>0&&<section aria-label="Alertas ativos prioritários do Brain" data-vault-experience-brain-priority className="space-y-2">
                 {homeBrainPriorityVisible.map(alert=>{
                   const ids=homeBrainMedicationIds(alert.snapshot);
-                  const med=ids.length===1?medicamentos.find(m=>m.id===ids[0]):undefined;
+                  const matches=ids.length===1?medicamentos.filter(m=>m.id===ids[0]):[];
+                  const med=matches.length===1?matches[0]:undefined;
                   const presentation=brainV5Presentation(alert);
                   return <button key={alert.key} data-brain-insight-id={alert.insight_id} type="button" onClick={()=>openHomeLedger(alert)} className="flex min-h-12 w-full min-w-0 items-start gap-2.5 rounded-[16px] border border-violet-400/20 bg-violet-400/[0.04] p-3 text-left transition-colors active:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300">{med?<MedicationFormatIcon formato={med.formato} cores={med.cores} size={24}/>:<Activity size={18}/>}</span>

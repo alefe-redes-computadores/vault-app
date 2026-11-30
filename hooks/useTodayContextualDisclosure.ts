@@ -6,6 +6,7 @@ const areas=["doses","agenda","cuidado","diario","brain"] as const;
  * Revalidation/sync never drives accordion toggles. */
 export function useTodayContextualDisclosure(input:Input){
  const latest=useRef(input);latest.current=input;
+ const initialized=useRef<string|null>(null);
  const {userId,personId,day,ready,focus,retro}=input;
  useEffect(()=>{
   if(!userId||!personId||!ready)return;
@@ -13,13 +14,17 @@ export function useTodayContextualDisclosure(input:Input){
   const items=areas.flatMap(area=>{const node=root.querySelector<HTMLDetailsElement>(`details#hoje-${area}`);return node?[{area,node}]:[];});
   if(!items.length)return;
   const prefix=`vault:ui360:today:${JSON.stringify([userId,personId,day])}:`;
+  const context=JSON.stringify([userId,personId,day,focus,retro]);
   const current=latest.current;
   const target=items.find(x=>x.area===focus)?.area??(retro?"doses":current.hasDoses?"doses":current.hasAgenda?"agenda":null);
   const read=(key:string)=>{try{return sessionStorage.getItem(prefix+key);}catch{return null;}};
   const explicit=items.some(x=>read(x.area)!==null);
-  for(const {area,node} of items){
-   const saved=read(area);
-   node.open=(focus===area||retro&&area==="doses")?true:saved!==null?saved==="1":!explicit&&area===target;
+  if(initialized.current!==context){
+   initialized.current=context;
+   for(const {area,node} of items){
+    const saved=read(area);
+    node.open=(focus===area||retro&&area==="doses")?true:saved!==null?saved==="1":!explicit&&area===target;
+   }
   }
   const cleanups=items.map(({area,node})=>{
    const summary=node.querySelector<HTMLElement>(":scope > summary");
