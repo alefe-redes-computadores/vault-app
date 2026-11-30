@@ -15,7 +15,7 @@ import {
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { healthPriorityPresentation } from "@/lib/health-intelligence/priority";
 import type { HealthInsight } from "@/lib/health-insights";
-import type { HealthInsightEntityType } from "@/lib/health-intelligence/contextual";
+import { contextualObservationIdentity, type HealthInsightEntityType } from "@/lib/health-intelligence/contextual";
 import { HealthInsightSheet } from "@/components/vault-intelligence/HealthInsightSheet";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { VaultBrainIdentity } from "@/components/health-intelligence/VaultBrainIdentity";
@@ -64,6 +64,7 @@ export function ContextualHealthIntelligence({
   const searchParams = useSearchParams();
   const { getInsightsForEntity, careCommand } = useHealthIntelligence({ includeAudit: false });
   const [selected, setSelected] = useState<HealthInsight | null>(null);
+  const [selectedScope,setSelectedScope]=useState<string|null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [memory, setMemory] = useState<ContextualMemory>(() => emptyContextualMemory(Date.now()));
   const ownerKey = careCommand?.plan.ownerKey ?? null;
@@ -86,8 +87,9 @@ export function ContextualHealthIntelligence({
     const seen = new Set<string>();
     return [...direct, ...related]
       .filter((item) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
+        const identity=contextualObservationIdentity(item);
+        if (seen.has(identity)) return false;
+        seen.add(identity);
         return true;
       })
       .slice(0, 10);
@@ -187,7 +189,7 @@ export function ContextualHealthIntelligence({
             }}
           >
             {insights.map((insight, index) => (
-          <button key={insight.id} type="button" onFocus={() => setActiveIndex(index)} onClick={() => { setActiveIndex(index); setSelected(insight); }} className="flex w-full min-w-full shrink-0 snap-center items-start gap-2.5 px-3.5 py-3 text-left active:scale-[0.99]">
+          <button key={contextualObservationIdentity(insight)} type="button" onFocus={() => setActiveIndex(index)} onClick={() => { setActiveIndex(index); setSelectedScope(storageKey); setSelected(insight); }} className="flex w-full min-w-full shrink-0 snap-center items-start gap-2.5 px-3.5 py-3 text-left active:scale-[0.99]">
             <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${insightTone(insight)}`}>
               {insight.urgencia === "alta" ? <AlertTriangle size={17} /> : <BrainCircuit size={17} />}
             </div>
@@ -212,7 +214,7 @@ export function ContextualHealthIntelligence({
                 <div className="flex items-center gap-1.5">
                 {insights.map((insight, index) => (
                   <button
-                    key={insight.id}
+                    key={contextualObservationIdentity(insight)}
                     type="button"
                     onClick={() => showInsight(index)}
                     aria-label={`Mostrar insight ${index + 1}: ${insight.titulo}`}
@@ -239,7 +241,7 @@ export function ContextualHealthIntelligence({
       </section>
 
       <HealthInsightSheet
-        insight={selected}
+        insight={storageKey&&selectedScope===storageKey?selected:null}
         onClose={() => setSelected(null)}
         onNavigate={(href) => {
           setSelected(null);

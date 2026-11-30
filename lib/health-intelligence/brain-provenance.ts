@@ -18,6 +18,7 @@ const adopted: Readonly<Record<string, readonly ProducerEvidence["kind"][]>> = {
   "recorded-dose-routine": ["observacao_calculada"],
   "supply-insights": ["observacao_calculada","fato_registrado"],
   "longitudinal-insights": ["observacao_calculada"],
+  "medication-safety": ["fato_registrado","observacao_calculada","hipotese"],
 };
 const kinds = new Set<ProducerEvidence["refs"][number]["kind"]>(["medicamento","dose_log","documento","tratamento","consulta","exame","cirurgia","registro","retirada","renovacao","fornecimento","fornecimento_ciclo"]);
 const nonblank = (v:unknown):v is string => typeof v==="string" && !!v.trim();

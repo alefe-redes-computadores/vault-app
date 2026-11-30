@@ -57,6 +57,10 @@ jobs:
           VAULT_WEB_STATIC_BUILD: "0"
       - run: node scripts/verify-static-release-stability.cjs android
         if: always()
+        env:
+          CAPACITOR_BUILD: '1'
+          VAULT_WEB_STATIC_BUILD: '0'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
       - name: Preserve browser proof
         if: always()
         uses: actions/upload-artifact@v4
