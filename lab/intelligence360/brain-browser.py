@@ -55,8 +55,7 @@ class IntelligenceServer(g.Server):
             if expected and expected!=["eq."+str(target.get("updated_at"))] and not(expected==["is.null"] and not target.get("updated_at")):return self.js(200,[])
             proof=patch.get("settings_ledger_cas")
             ledger_changed=any(k in patch and patch[k]!=target.get(k,[]) for k in ("brain_v5_alert_ledger","health_intelligence_decisions"))
-            if ledger_changed or proof is not None:
-                if proof!=(target.get("updated_at") or "null"):return self.js(409,{"message":"QA ledger CAS guard"})
+            if proof!=(target.get("updated_at") or "null"):return self.js(409,{"message":"VAULT_SETTINGS_LEDGER_GUARD: obsolete writer; ledger not acknowledged"})
             new={**target,**patch}
             new["settings_ledger_cas"]=None
             if target.get("default_person_revision") and (not new.get("default_person_revision") or new["default_person_revision"]<=target["default_person_revision"]):
@@ -72,7 +71,7 @@ class IntelligenceServer(g.Server):
         if not isinstance(data,dict) or data.get("user_id")!=q.USER or data.get("default_person_id") not in (q.PERSON_A,q.PERSON_B,None):return self.js(403,{"message":"QA settings scope refused"})
         with q.LOCK:
             if any(x["user_id"]==q.USER for x in q.TABLES.get("settings",[])):return self.js(409,{"message":"QA settings already exists"})
-            if any(data.get(k) for k in ("brain_v5_alert_ledger","health_intelligence_decisions")) and data.get("settings_ledger_cas")!="insert":return self.js(409,{"message":"QA ledger CAS guard"})
+            if data.get("settings_ledger_cas")!="insert":return self.js(409,{"message":"VAULT_SETTINGS_LEDGER_GUARD: obsolete writer; ledger not acknowledged"})
             data["settings_ledger_cas"]=None
             q.TABLES.setdefault("settings",[]).append(dict(data))
         return self.js(201,[data])
@@ -428,6 +427,8 @@ try:
                 else:raise AssertionError("offline UI intent not durably queued")
                 status,_=patch_remote({"brain_v5_alert_ledger":[]})
                 assert status==409,"legacy snapshot accepted by loopback guard"
+                status,_=patch_remote({"updated_at":remote_before["updated_at"]})
+                assert status==409,"omitted V4 legacy request received false ACK"
                 with q.LOCK:
                     remote_now=json.loads(json.dumps(next(row for row in q.TABLES["settings"] if row["user_id"]==q.USER)))
                 source=next(a for a in remote_now["brain_v5_alert_ledger"] if a.get("insight_id")==insight)

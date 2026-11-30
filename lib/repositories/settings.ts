@@ -137,7 +137,9 @@ export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSet
     patch.brain_v5_alert_ledger=mergeBrainV5SettingsLedger(candidates,queued.user_id);
   if(Object.prototype.hasOwnProperty.call(queued,"health_intelligence_decisions"))
     patch.health_intelligence_decisions=mergeHealthIntelligenceDecisions(candidates,queued.user_id);
-  if(Object.keys(patch).length)patch.settings_ledger_cas=remote?(remote.updated_at||"null"):"insert";
+  // Even preference-only/no-op transport must prove the new writer: an old V4
+  // queue can omit its decision from the request, and cannot receive a false ACK.
+  patch.settings_ledger_cas=remote?(remote.updated_at||"null"):"insert";
   return patch;
 }
 
@@ -146,7 +148,7 @@ export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSet
 export function canReplayObsoleteSettingsWriter(item:SyncQueueItem,userId:string):boolean {
   return !!userId&&item.table==="settings"&&(item.operation==="add"||item.operation==="update")&&
     item.payload.user_id===userId&&
-    (Array.isArray(item.payload.brain_v5_alert_ledger)||Array.isArray(item.payload.health_intelligence_decisions))&&
+    typeof item.payload.id==="string"&&!!item.payload.id&&
     typeof item.error==="string"&&item.error.includes("VAULT_SETTINGS_LEDGER_GUARD: obsolete writer; ledger not acknowledged");
 }
 

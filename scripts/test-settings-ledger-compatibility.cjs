@@ -25,7 +25,7 @@ assert.deepEqual(new Set(replay.brain_v5_alert_ledger.map(x=>x.key)),new Set(['a
 assert.equal(replay.health_intelligence_decisions.length,2);
 const v4only=buildSettingsLedgerPatch({id:'local',user_id,health_intelligence_decisions:[]},[alias],[remote],remote);
 assert(!('brain_v5_alert_ledger' in v4only));assert.equal(v4only.health_intelligence_decisions.length,1);
-assert.deepEqual(buildSettingsLedgerPatch({id:'local',user_id,default_person_id:'p'},[alias],[remote],remote),{});
+assert.deepEqual(buildSettingsLedgerPatch({id:'local',user_id,default_person_id:'p'},[alias],[remote],remote),{settings_ledger_cas:now});
 assert.equal(buildSettingsLedgerPatch(queued,[],[],undefined).settings_ledger_cas,'insert');
 assert.equal(buildSettingsLedgerPatch(queued,[],[{...remote,updated_at:null}],{...remote,updated_at:null}).settings_ledger_cas,'null');
 assert.throws(()=>buildSettingsLedgerPatch(queued,[],[foreign],foreign),/scope/);
@@ -37,7 +37,8 @@ assert(canReplayObsoleteSettingsWriter(blocked,user_id));
 assert(!canReplayObsoleteSettingsWriter(blocked,'other'));
 assert(!canReplayObsoleteSettingsWriter({...blocked,operation:'delete'},user_id));
 assert(!canReplayObsoleteSettingsWriter({...blocked,error:'VAULT_SETTINGS_LEDGER_GUARD: entry outside account/person scope'},user_id));
-assert(!canReplayObsoleteSettingsWriter({...blocked,payload:{id:'x',user_id}},user_id));
+assert(canReplayObsoleteSettingsWriter({...blocked,payload:{id:'x',user_id,default_person_id:'p'}},user_id));
+assert(!canReplayObsoleteSettingsWriter({...blocked,payload:{user_id}},user_id));
 const hook=fs.readFileSync('hooks/useSyncQueue.ts','utf8');
 assert(hook.includes('Object.assign(settingsPayload,buildSettingsLedgerPatch(settings,rows,remoteCandidates,remoteSetting))'));
 assert(hook.includes('write.eq("updated_at",remote.updated_at)')&&hook.includes('if(!Array.isArray(confirmed)||confirmed.length!==1'));

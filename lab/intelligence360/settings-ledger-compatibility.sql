@@ -48,9 +48,11 @@ begin
  select * into strict v from public.settings where id=sid;
  base_v4:=v.health_intelligence_decisions;base_v5:=v.brain_v5_alert_ledger;
  if v.settings_ledger_cas is not null or v.default_person_revision is not null or jsonb_array_length(base_v4)<>1 or jsonb_array_length(base_v5)<>1 then raise exception 'legacy data changed';end if;
- -- Legacy partial preference writes still work before a versioned choice.
- update public.settings set default_person_id=b where id=sid;
- update public.settings set default_person_id=a,default_person_revision=r1 where id=sid returning updated_at into clock_a;
+ -- A legacy V4-only client may send only updated_at. No false ACK for that request.
+ begin update public.settings set updated_at=now() where id=sid;raise exception 'legacy empty V4 transport accepted';exception when sqlstate '55000' then null;end;
+ begin update public.settings set default_person_id=b where id=sid;raise exception 'legacy preference writer accepted';exception when sqlstate '55000' then null;end;
+ update public.settings set default_person_id=b,settings_ledger_cas=v.updated_at::text where id=sid returning updated_at into clock_a;
+ update public.settings set default_person_id=a,default_person_revision=r1,settings_ledger_cas=clock_a::text where id=sid returning updated_at into clock_a;
  next_v4:=base_v4||jsonb_build_array(jsonb_build_object('key','offline-v4','person_id',b));
  next_v5:=base_v5||jsonb_build_array(jsonb_build_object('key','device-b-v5','person_id',b));
  -- Device B commits an independent V5 intent after A captured its read.
@@ -61,9 +63,11 @@ begin
  begin update public.settings set health_intelligence_decisions='[]' where id=sid;raise exception 'legacy V4 accepted';exception when sqlstate '55000' then null;end;
  begin delete from public.settings where id=sid;raise exception 'legacy delete accepted';exception when sqlstate '55000' then null;end;
  begin update public.settings set default_person_id=f where id=sid;raise exception 'foreign legacy preference accepted';exception when insufficient_privilege then null;end;
- -- Old preference is contained independently; unchanged ledger is not a mutation.
- update public.settings set default_person_id=b,brain_v5_alert_ledger=next_v5 where id=sid returning updated_at into clock_c;
- if clock_c<=clock_b then raise exception 'legacy update did not advance clock';end if;
+ -- Even a legacy mixed request with identical V5 must not ACK an omitted V4.
+ begin update public.settings set default_person_id=b,brain_v5_alert_ledger=next_v5 where id=sid;raise exception 'legacy mixed request accepted';exception when sqlstate '55000' then null;end;
+ -- New preference-only transport with older revision cannot regress explicit selection.
+ update public.settings set default_person_id=b,settings_ledger_cas=clock_b::text where id=sid returning updated_at into clock_c;
+ if clock_c<=clock_b then raise exception 'new preference-only CAS did not advance clock';end if;
  select * into strict v from public.settings where id=sid;
  if v.default_person_id<>a or v.default_person_revision<>r1 or v.brain_v5_alert_ledger<>next_v5 then raise exception 'legacy regression';end if;
  -- Stale CAS with SQL predicate and with direct proof both fail.

@@ -1,6 +1,8 @@
 -- Prepared for Guardian approval only; additive to R19. No data backfill, no new ledger.
 -- The ephemeral proof is not authentication; RLS continues to authorize account access.
--- A legacy client cannot alter a ledger or delete a Settings row by an ordinary write.
+-- Legacy direct authenticated writers must not receive ACKs, even when an old V4
+-- client omitted its queued decision from the HTTP payload. Existing FK cascades
+-- remain allowed; changes to ledgers always require a CAS proof.
 begin;
 alter table public.settings add column settings_ledger_cas text;
 create function public.vault_settings_ledger_cas_guard() returns trigger
@@ -32,7 +34,7 @@ begin
     raise exception using errcode='42501',message='VAULT_SETTINGS_LEDGER_GUARD: preference outside account/person scope';
   end if;
   changed:=new.health_intelligence_decisions is distinct from prior_v4 or new.brain_v5_alert_ledger is distinct from prior_v5;
-  if changed or new.settings_ledger_cas is not null then
+  if changed or new.settings_ledger_cas is not null or (auth.uid() is not null and pg_trigger_depth()=1) then
     if new.settings_ledger_cas is null then
       raise exception using errcode='55000',message='VAULT_SETTINGS_LEDGER_GUARD: obsolete writer; ledger not acknowledged';
     end if;
