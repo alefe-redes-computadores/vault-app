@@ -1,0 +1,40 @@
+name: Macro03 host history-only residual (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-evolution03-host-residual.yml]
+permissions:
+  contents: read
+jobs:
+  historical-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2d947898ba29447db9b8d6ce2d30315670de6a4e
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Preserve failed contract without changing assertion
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^{tree})" = b3e8a051d2c1ce59e7d229d971b9c374296e1bfd
+          test "$(git rev-parse HEAD^)" = 568f9d9663dff2a2067dd795207f077ea8380360
+          test "$(git rev-parse --is-shallow-repository)" = false
+          mkdir -p "$RUNNER_TEMP/residual"
+          git show cb37d9926d982914c48f96a674e34bfe978c17b5:lib/dose-premium/cutover-storage-codec.ts >/dev/null
+          node scripts/test-vault-macro02-legacy-2247.cjs 2>&1 | tee "$RUNNER_TEMP/residual/legacy-2247.log"
+          git diff --check HEAD^ HEAD 2>&1 | tee "$RUNNER_TEMP/residual/diff.log"
+          echo 'HOST_HISTORY_RESIDUAL_PASS' | tee "$RUNNER_TEMP/residual/status.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-host-history-residual
+          path: ${{ runner.temp }}/residual/
+          if-no-files-found: error
+          retention-days: 30
