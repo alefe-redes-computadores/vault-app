@@ -5,6 +5,7 @@ import { validateStoredRecipeVersion } from './nutrition-f2/recipe-storage-valid
 import {sameRecipeEvidence} from './nutrition-f2/recipe-consumption';
 import { verifyMealEnvelope, prepareExternalMealEnvelope, type F2Envelope } from './nutrition-f2/persistence';
 import {externalMealComposition,externalMealMetadata,externalEvidenceOf,externalIdentity,verifyExternalRow,type ExternalMealEvidence} from './nutrition-f2/external-meal';
+import {mealFactRef,mealsMayOverlap,samePairRefs,validateMealPairRefs,type MealPairRef} from './nutrition-f2/overlap-pairs';
 import { EXERCISES, EXERCISE_IDENTITIES, NUTRITION_MODALITIES, getExercise } from './catalog';
 import { civil, fail, instant, localDay, number, nutrients, oneOf, own, requireBoolean, requireId, requireScope, text, time, uniqueIds } from './validation';
 import { clockTimes, validateClock } from './clock';
@@ -280,6 +281,22 @@ export class VitalRepository {
         const prepared=prepareExternalMealEnvelope(s,requireId(sealed.id),requireId(sealed.operationId),requireId(sealed.itemId),externalMealComposition(e),e.reviewedAt);
         return this.inSaveMeal(s,{id:sealed.id,expected_revision:sealed.expected_revision,data:{...externalMealMetadata(e),items:prepared.items}},sealed.reason,prepared.nutrition_f2,e);
     }
+    /** Review-only revision: preserves provider record, original composition and audited preimage. */
+    async reviewNutritionPairs(scope:M.Scope,input:{id:string;expectedRevision:number;operationId:string;pairs:MealPairRef[];reason:string}){
+      const sealed=structuredClone(input);return this.write(scope,async(tx,s)=>{
+        const old=await this.get(tx,s,'vital_meals',sealed.id),e=externalEvidenceOf(old);
+        if(!e||old.revision!==sealed.expectedRevision||!old.nutrition_f2)fail('Refeição externa ou revisão indisponível.');
+        const refs=validateMealPairRefs(sealed.pairs);if(!refs.length||refs.some(x=>x.id===old.id))fail('Selecione os pares efetivamente revisados.');
+        const rows=await tx.list('vital_meals');const candidates=rows.filter(x=>own(x,s)&&mealsMayOverlap(old,x));
+        for(const ref of refs){const matches=candidates.filter(x=>x.id===ref.id);if(matches.length!==1||mealFactRef(s,matches[0]).digest!==ref.digest)fail('O registro relacionado mudou. Refaça a revisão.');const other=externalEvidenceOf(matches[0]);if(other&&externalIdentity(other)===externalIdentity(e))fail('A mesma identidade externa não pode ser marcada como distinta.');}
+        const operation=requireId(sealed.operationId);if(rows.some(x=>x.nutrition_f2?.operation_id===operation)||(await tx.list('vital_audit')).some(a=>a.target_table==='vital_meals'&&(a.previous as {nutrition_f2?:F2Envelope}).nutrition_f2?.operation_id===operation))fail('Operação já utilizada.');
+        const next:ExternalMealEvidence={...e,schema:2,overlapConfirmed:true,overlapPairs:refs};
+        const prepared=prepareExternalMealEnvelope(s,old.id,operation,old.items[0].id,externalMealComposition(next),e.reviewedAt);
+        verifyExternalRow(s,{...externalMealMetadata(next),...prepared});
+        if(!same(old.items,prepared.items))fail('Revisão não pode alterar composição.');
+        return this.save(tx,s,'vital_meals',{id:old.id,expected_revision:old.revision},{...externalMealMetadata(next),...prepared},need(sealed.reason,500));
+      });
+    }
     private async inSaveMeal(scope: M.Scope, req: M.Save<M.MealData>, correctionReason?: string, envelope?: F2Envelope, externalImport?:ExternalMealEvidence) {
         return this.write(scope, async (tx, s) => {
             const d = req.data, previous = await tx.get('vital_meals', requireId(req.id));
@@ -308,6 +325,7 @@ export class VitalRepository {
                     }
                     const overlap=scopedMeals.some(row=>{if(row.id===req.id||row.deleted_at)return false;const prior=externalEvidenceOf(row);if(prior)return prior.record.start<externalImport!.record.end&&prior.record.end>externalImport!.record.start;return row.day===d.day&&(row.kind===d.kind||row.time===null||row.kind==='custom'||d.kind==='custom');});
                     if(overlap&&!externalImport!.overlapConfirmed)fail('Possível duplicidade de refeição. Confirme que os registros são distintos.');
+                    if(externalImport!.schema===2){const refs=scopedMeals.filter(row=>{if(!own(row,s)||row.id===req.id||row.deleted_at)return false;const prior=externalEvidenceOf(row);return prior?prior.record.start<externalImport!.record.end&&prior.record.end>externalImport!.record.start:row.day===d.day&&(row.kind===d.kind||row.time===null||row.kind==='custom'||d.kind==='custom');}).map(row=>mealFactRef(s,row));if(!samePairRefs(refs,externalImport!.overlapPairs??[]))fail('Os pares revisados mudaram. Refaça a conferência.');}
                 }
                 if (scopedMeals.some(r=>r.id!==req.id&&r.nutrition_f2?.operation_id.toLowerCase()===operation)) fail('Operação já utilizada em outra refeição.');
                 if (previous?.nutrition_f2?.operation_id.toLowerCase()!==operation && scopedAudits.some(r=>r.target_table==='vital_meals'&&typeof (r.previous as {nutrition_f2?:F2Envelope}).nutrition_f2?.operation_id==='string'&&(r.previous as {nutrition_f2:F2Envelope}).nutrition_f2.operation_id.toLowerCase()===operation)) fail('Operação histórica não pode ser reutilizada.');

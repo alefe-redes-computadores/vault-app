@@ -22,6 +22,6 @@ export async function verifyRemoteExternalTransition(scope:Scope,oldRaw:unknown|
  if(oldRaw===null){check(r.revision===1&&!r.deleted_at&&r.created_at===r.updated_at,'Inserção externa inválida.');return next;}
  const old=await verifyRemoteExternalRow(s,oldRaw);check(old.row.id===r.id&&old.row.created_at===r.created_at&&old.row.deleted_at===null&&r.revision===old.row.revision+1&&r.updated_at>old.row.updated_at&&externalIdentity(old.evidence)===externalIdentity(next.evidence),'Revisão ou identidade externa divergente.');
  if(r.deleted_at)check(r.deleted_at===r.updated_at&&stable(fact(r))===stable(fact(old.row)),'Arquivamento deve preservar total externo.');
- else check(next.evidence.record.lastModified>old.evidence.record.lastModified&&r.nutrition_f2!.operation_id!==old.row.nutrition_f2!.operation_id,'Versão externa não avançou.');
+ else {const {schema:_s,overlapConfirmed:_c,overlapPairs:_p,...a}=old.evidence,{schema:_s2,overlapConfirmed:_c2,overlapPairs:_p2,...b}=next.evidence;const reviewOnly=next.evidence.schema===2&&stable(a)===stable(b)&&stable(old.row.items)===stable(r.items);check((reviewOnly||next.evidence.record.lastModified>old.evidence.record.lastModified)&&r.nutrition_f2!.operation_id!==old.row.nutrition_f2!.operation_id,'Versão externa não avançou.');}
  return next;
 }

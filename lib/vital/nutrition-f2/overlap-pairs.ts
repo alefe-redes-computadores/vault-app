@@ -1,0 +1,40 @@
+/** Explicit, content-bound evidence; no wall-clock ordering grants authority. */
+import {SHA256} from 'crypto-js';
+import type {MealRow,Scope} from '../model';
+import {own,requireScope,requireId} from '../validation';
+import {externalEvidenceOf,externalIdentity,type ExternalMealEvidence} from './external-meal';
+export type MealPairRef={id:string;digest:string};
+export const MAX_OVERLAP_PAIRS=40;
+const stable=(v:unknown):string=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+export function validateMealPairRefs(value:unknown):MealPairRef[]{
+ if(!Array.isArray(value)||value.length>MAX_OVERLAP_PAIRS)throw Error('Pares de revisão inválidos.');
+ const ids=new Set<string>();return value.map(x=>{
+  if(!x||typeof x!=='object'||Object.keys(x).length!==2||typeof x.id!=='string'||requireId(x.id)!==x.id||typeof x.digest!=='string'||!/^[a-f0-9]{64}$/.test(x.digest)||ids.has(x.id))throw Error('Identidade de par inválida.');
+  ids.add(x.id);return {id:x.id,digest:x.digest};
+ }).sort((a,b)=>a.id.localeCompare(b.id));
+}
+/** External review-only revisions do not change the fact being compared. Manual corrections are new facts.
+ * IDs, scope, source record/version and actual composition bind the proof, not updated_at or sync state. */
+export function mealFactRef(scope:Scope,row:MealRow):MealPairRef{
+ const s=requireScope(scope);if(!own(row,s)||row.deleted_at)throw Error('Refeição indisponível para revisão.');
+ const id=requireId(row.id),e=externalEvidenceOf(row);
+ const fact=e?['external',id,s,row.day,row.time,row.kind,row.custom_label,row.items.map(x=>x.id),e.record,e.offsetMinutes,e.civilDay,e.civilTime]:['manual',id,s,row.revision,row.day,row.time,row.kind,row.custom_label,row.plan_version_id,row.items,row.notes,row.nutrition_f2??null];
+ return {id,digest:SHA256(stable(fact)).toString()};
+}
+export function mealsMayOverlap(a:MealRow,b:MealRow):boolean{
+ if(a.id===b.id||a.deleted_at||b.deleted_at||!own(a,b))return false;
+ const ea=externalEvidenceOf(a),eb=externalEvidenceOf(b);if(!ea&&!eb)return false;
+ if(ea&&eb)return externalIdentity(ea)===externalIdentity(eb)||Date.parse(ea.record.start)<Date.parse(eb.record.end)&&Date.parse(eb.record.start)<Date.parse(ea.record.end);
+ const external=ea?a:b,other=ea?b:a;
+ return external.day===other.day&&(external.kind===other.kind||other.time===null||other.kind==='custom'||external.kind==='custom');
+}
+export function exactOverlapRefs(scope:Scope,row:MealRow,rows:readonly MealRow[]):MealPairRef[]{
+ return validateMealPairRefs(rows.filter(x=>own(x,scope)&&mealsMayOverlap(row,x)).map(x=>mealFactRef(scope,x)));
+}
+export function samePairRefs(a:readonly MealPairRef[],b:readonly MealPairRef[]){return stable(validateMealPairRefs(a))===stable(validateMealPairRefs(b));}
+export function pairReviewed(scope:Scope,a:MealRow,b:MealRow):boolean{
+ const ea=externalEvidenceOf(a),eb=externalEvidenceOf(b);
+ if(ea&&eb&&externalIdentity(ea)===externalIdentity(eb))return false;
+ const has=(e:ExternalMealEvidence|null,other:MealRow)=>e?.schema===2&&e.overlapPairs?.some(x=>{const ref=mealFactRef(scope,other);return x.id===ref.id&&x.digest===ref.digest;})===true;
+ return has(ea,b)||has(eb,a);
+}

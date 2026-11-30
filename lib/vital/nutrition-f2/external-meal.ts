@@ -2,14 +2,16 @@ import {normalized,UNITS,type Composition,type Nutrient,type Profile,type Quanti
 import {NUTRITION_ORIGIN,type NutritionRecord} from './health-connect-nutrition';
 import {civil,own,requireId,requireScope} from '../validation';
 import type {MealRow,MealData} from '../model';
-export type ExternalMealEvidence={schema:1;granularity:'meal_total';record:NutritionRecord;connectionRevision:string;reviewedAt:string;offsetMinutes:number;civilDay:string;civilTime:string;overlapConfirmed:boolean};
+import {validateMealPairRefs,type MealPairRef} from './overlap-pairs';
+export type ExternalMealEvidence={schema:1|2;granularity:'meal_total';record:NutritionRecord;connectionRevision:string;reviewedAt:string;offsetMinutes:number;civilDay:string;civilTime:string;overlapConfirmed:boolean;overlapPairs?:MealPairRef[]};
 const same=(a:unknown,b:unknown)=>JSON.stringify(a,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)===JSON.stringify(b,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 function must(ok:unknown,message:string):asserts ok{if(!ok)throw Error(message);}
 const iso=(s:string)=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
 const exact=(x:unknown,keys:readonly string[])=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 /** No inferred portion, food identity, or nutrients. The internal unit is one external meal-total record. */
 export function externalMealComposition(raw:ExternalMealEvidence):Composition{
- const e=structuredClone(raw);must(exact(e,['schema','granularity','record','connectionRevision','reviewedAt','offsetMinutes','civilDay','civilTime','overlapConfirmed'])&&e.schema===1&&e.granularity==='meal_total','Evidência externa inválida.');
+ const e=structuredClone(raw);must(exact(e,['schema','granularity','record','connectionRevision','reviewedAt','offsetMinutes','civilDay','civilTime','overlapConfirmed',...(e.schema===2?['overlapPairs']:[])])&&(e.schema===1||e.schema===2)&&e.granularity==='meal_total','Evidência externa inválida.');
+ if(e.schema===2)must(e.overlapConfirmed===true&&same(e.overlapPairs,validateMealPairRefs(e.overlapPairs))&&e.overlapPairs!.length>0,'Revisão de pares inválida.');
  const r=e.record;must(exact(r,['scope','type','origin','recordId','start','end','lastModified','mealName','nutrients','mealType'])&&exact(r.scope,['user_id','person_id']),'Registro externo inválido.');requireScope(r.scope);
  must(r.type==='nutrition'&&r.origin===NUTRITION_ORIGIN&&typeof r.recordId==='string'&&r.recordId.trim()===r.recordId&&r.recordId.length>0&&r.recordId.length<=256&&[r.start,r.end,r.lastModified,e.reviewedAt].every(iso)&&r.start<r.end&&r.end<=e.reviewedAt&&r.lastModified<=e.reviewedAt,'Intervalo/versão externa inválidos.');
  must(['breakfast','lunch','dinner','snack','unknown'].includes(r.mealType)&& (r.mealName===null||typeof r.mealName==='string'&&r.mealName.trim()===r.mealName&&r.mealName.length<=200),'Tipo/nome externo inválido.');
@@ -37,7 +39,7 @@ export function verifyExternalRow(scope:Scope,row:Pick<MealRow,'items'|'nutritio
  must(same(externalMealMetadata(e),metadata),'Metadados externos não podem ser alterados pelo editor manual.');
 }
 export function externalIdentity(e:ExternalMealEvidence){return JSON.stringify([e.record.origin,e.record.recordId]);}
-export function makeExternalMealEvidence(record:NutritionRecord,connectionRevision:string,reviewedAt:string,offsetMinutes:number,overlapConfirmed:boolean):ExternalMealEvidence{
+export function makeExternalMealEvidence(record:NutritionRecord,connectionRevision:string,reviewedAt:string,offsetMinutes:number,overlapConfirmed:boolean,overlapPairs?:readonly MealPairRef[]):ExternalMealEvidence{
  const normalizedRecord=structuredClone(record);for(const k of ['start','end','lastModified'] as const)normalizedRecord[k]=new Date(normalizedRecord[k]).toISOString();
- const shifted=new Date(Date.parse(normalizedRecord.start)+offsetMinutes*60000).toISOString();const e:ExternalMealEvidence={schema:1,granularity:'meal_total',record:normalizedRecord,connectionRevision,reviewedAt,offsetMinutes,civilDay:shifted.slice(0,10),civilTime:shifted.slice(11,16),overlapConfirmed};externalMealComposition(e);return e;
+ const shifted=new Date(Date.parse(normalizedRecord.start)+offsetMinutes*60000).toISOString();const e:ExternalMealEvidence={schema:1,granularity:'meal_total',record:normalizedRecord,connectionRevision,reviewedAt,offsetMinutes,civilDay:shifted.slice(0,10),civilTime:shifted.slice(11,16),overlapConfirmed};if(overlapPairs?.length){e.schema=2;e.overlapPairs=validateMealPairRefs(overlapPairs);}externalMealComposition(e);return e;
 }

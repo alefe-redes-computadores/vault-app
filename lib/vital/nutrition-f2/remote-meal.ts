@@ -46,7 +46,8 @@ export async function planMealSteps(scope:Scope,localRaw:MealRow,remoteRaw:MealR
 }
 export interface ExistingRpcClient{rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:unknown;error:{code?:string}|null}>;}
 export const INTEGRATED_MEAL_REVIEW='vault-vital-f2-integrated-meal-review-v1' as const;
-export type F2Capability={protocol:'vault-vital-f2-meal-v1';baseline:string;enabled:boolean;integratedMealReview?:typeof INTEGRATED_MEAL_REVIEW;catalogAuthority?:CatalogAuthority};
+export const EXACT_PAIR_REVIEW='vault-vital-exact-pair-review-v2' as const;
+export type F2Capability={exactPairReview?:typeof EXACT_PAIR_REVIEW;protocol:'vault-vital-f2-meal-v1';baseline:string;enabled:boolean;integratedMealReview?:typeof INTEGRATED_MEAL_REVIEW;catalogAuthority?:CatalogAuthority};
 /** Basic v1 remains restricted. The separately reviewed extension requires the same pinned
  * release capability and the server recomputation from SQL 09, 11 and 12. Catalogs remain OFF.
  * No fall-back or direct DML: a rejected RPC must preserve the original queue. */
@@ -56,7 +57,7 @@ export function assertMealStepSupported(step:MealStep,cap?:F2Capability){
  for(const snap of snapshots){const c=snap.payload.composition;
   if(officialCatalog(c)){if(!integrated||!cap?.catalogAuthority)fail('Fonte de catálogo não homologada no RPC; fila preservada.');assertCatalogComposition(cap?.catalogAuthority,c,snap.payload.consumed,snap.identity.presentationId);continue;}
   if(c.source.provider==='recipe'){if(!integrated)fail('Consumo de receita exige revisão remota compatível; fila preservada.');for(const ingredient of c.recipeVersion?.ingredients??[])assertCatalogComposition(cap?.catalogAuthority,ingredient.composition,ingredient.consumed);continue;}
-  if(c.source.provider==='health_connect'){if(!integrated)fail('Total Health Connect exige revisão remota compatível; fila preservada.');continue;}
+  if(c.source.provider==='health_connect'){if(c.externalMeal?.schema===2&&cap?.exactPairReview!==EXACT_PAIR_REVIEW)fail('Revisão de pares exige autoridade remota compatível; fila preservada.');if(!integrated)fail('Total Health Connect exige revisão remota compatível; fila preservada.');continue;}
   if(!['manual','label'].includes(c.source.provider))fail('Fonte de catálogo não homologada no RPC; fila preservada.');
   if((c.labelEvidence!==undefined||c.source.license==='private-user-label')&&!integrated)fail('Evidência OCR exige revisão remota compatível; fila preservada.');
  }
