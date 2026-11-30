@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
-import { brainV5Key, brainV5Counters, brainV5DecisionBrief, brainV5Journeys, rankBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
+import { brainV5Key, brainV5MatchesCurrentEvaluation, brainV5Counters, brainV5DecisionBrief, brainV5Journeys, rankBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { brainV5AlertLedgerRepository as repo } from "@/lib/repositories/brainV5AlertLedger";
 import { projectBrainEvidenceContext } from "@/lib/health-intelligence/brain-evidence-context";
 import {brainContextTitle} from "@/lib/health-intelligence/brain-context-title";
@@ -39,10 +39,10 @@ export function useBrainV5Alerts() {
   const contextTitle=useCallback((alert:BrainV5Alert)=>brainContextTitle(alert,health.context,user?.id,activePersonId),[health.context,user?.id,activePersonId]);
   // A re-evaluation is the actual computation of the shared engine, not a render
   // timestamp, ledger update or assumed review of external sources.
-  const evaluatedKeys = useMemo(() => new Set(activePersonId ? health.insights.map(i=>brainV5Key(activePersonId,i)) : []),[health.insights,activePersonId]);
+  const evaluatedKeys = useMemo(() => new Map(activePersonId ? health.insights.map(i=>[brainV5Key(activePersonId,i),i] as const) : []),[health.insights,activePersonId]);
   const evidenceContext = useCallback((alert: BrainV5Alert, asOf: string) =>
     health.isLoading || health.error ? null : projectBrainEvidenceContext(alert, { userId: user?.id, personId: activePersonId }, health.context, asOf,
-      alert.state!=="resolved" && evaluatedKeys.has(alert.key) ? health.evaluatedAt ?? undefined : undefined),
+      evaluatedKeys.has(alert.key) && brainV5MatchesCurrentEvaluation(alert,evaluatedKeys.get(alert.key)!) ? health.evaluatedAt ?? undefined : undefined),
     [health.context, health.isLoading, health.error, health.evaluatedAt, evaluatedKeys, user?.id, activePersonId]);
   const ranked = useMemo(() => rankBrainV5(scoped), [scoped]);
   const brief = useMemo(() => brainV5DecisionBrief(scoped), [scoped]);

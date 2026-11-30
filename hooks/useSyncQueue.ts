@@ -15,7 +15,7 @@ import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-rep
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
-import { selectDefaultPersonSettings, mergeBrainV5SettingsLedger } from "@/lib/repositories/settings";
+import { selectDefaultPersonSettings, mergeBrainV5SettingsLedger, validDefaultPersonRevision, mergeIncomingSettings } from "@/lib/repositories/settings";
 import { resolveConsultaSyncPayloadP0 } from "@/lib/sync/consulta-payload-authority";
 import {
   useCallback,
@@ -4704,62 +4704,63 @@ export function useSyncQueue() {
           const updatedAt =
             settings.updated_at || new Date().toISOString();
 
-          const { data: remoteSetting, error: lookupError } =
+          const { data: remoteRows, error: lookupError } =
             await client
               .from("settings")
-              .select("id")
-              .eq("user_id", settings.user_id)
-              .maybeSingle();
+              .select("*")
+              .eq("user_id", settings.user_id);
 
           if (lookupError) {
             throw new Error(`Settings lookup error: ${lookupError.message}`);
           }
 
+          const remoteCandidates=(remoteRows??[]) as AppSettings[];
+          if(remoteCandidates.some(row=>row.user_id!==settings.user_id||!row.id))throw Error("Settings lookup scope mismatch.");
+          // Normal case is one remote UUID. Legacy duplicates are preserved, not
+          // deleted or treated as a separate authority. All clients choose the same write target.
+          const remoteSetting=[...remoteCandidates].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)[0];
           const remoteId = remoteSetting?.id || settings.id;
 
           /* VAULT_BRAIN_V5_SETTINGS_SYNC_R2: campo ausente preserva remoto. */
           const rows = await db.settings.where("user_id").equals(settings.user_id).toArray();
+          const remote=remoteSetting;
+          const candidates=[...rows,...remoteCandidates];
           const settingsPayload: Record<string, unknown> = { updated_at: updatedAt };
 
           if (Object.prototype.hasOwnProperty.call(settings, "default_person_id")) {
-            settingsPayload.default_person_id = selectDefaultPersonSettings(rows,settings.user_id)?.default_person_id ?? settings.default_person_id ?? null;
+            const preference=selectDefaultPersonSettings(candidates,settings.user_id)??settings;
+            settingsPayload.default_person_id = preference.default_person_id ?? null;
+            if(validDefaultPersonRevision(preference.default_person_revision))settingsPayload.default_person_revision=preference.default_person_revision;
           }
 
           if (Object.prototype.hasOwnProperty.call(settings, "brain_v5_alert_ledger")) {
-            settingsPayload.brain_v5_alert_ledger = rows.length ? mergeBrainV5SettingsLedger(rows,settings.user_id) : Array.isArray(settings.brain_v5_alert_ledger) ? settings.brain_v5_alert_ledger : [];
+            settingsPayload.brain_v5_alert_ledger = candidates.length ? mergeBrainV5SettingsLedger(candidates,settings.user_id) : Array.isArray(settings.brain_v5_alert_ledger) ? settings.brain_v5_alert_ledger : [];
           }
 
-          const { error } = remoteSetting?.id
-            ? await client
-                .from("settings")
-                .update(settingsPayload)
-                .eq("id", remoteSetting.id)
-                .eq("user_id", settings.user_id)
-            : await client
-                .from("settings")
-                .insert({ id: settings.id, user_id: settings.user_id, ...settingsPayload });
+          // Compare-and-swap the shared row so a concurrent device cannot erase
+          // ledger/selection evidence between read and PATCH. A conflict stays queued.
+          const write = remoteSetting?.id
+            ? client.from("settings").update(settingsPayload).eq("id",remoteSetting.id).eq("user_id",settings.user_id)
+            : null;
+          const { data: confirmed, error } = write
+            ? await (remote?.updated_at ? write.eq("updated_at",remote.updated_at) : write.is("updated_at",null)).select("*")
+            : await client.from("settings").insert({id:settings.id,user_id:settings.user_id,...settingsPayload}).select("*");
 
           if (error) {
             throw new Error(`Settings sync error: ${error.message}`);
           }
 
-          /*
-           * Uma configuração é única por usuário. Se a nuvem já possuía
-           * outro UUID, adotamos esse UUID localmente para impedir duas
-           * configurações concorrentes nos próximos pulls.
-           */
-          if (remoteId && settings.id && remoteId !== settings.id) {
-            await db.transaction("rw", db.settings, async () => {
-              const localSetting=await db.settings.get(settings.id);
-              const canonical=await db.settings.get(remoteId);
-              // Never replace an existing canonical row or newer pending local intent.
-              // Both UUIDs remain available to the single scoped settings projection.
-              if(!localSetting || localSetting.user_id!==settings.user_id || canonical ||
-                 localSetting.updated_at!==settings.updated_at)return;
-              await db.settings.delete(settings.id);
-              await db.settings.put({...localSetting,id:remoteId,synced:true});
-            });
-          }
+          if(!Array.isArray(confirmed)||confirmed.length!==1||confirmed[0].user_id!==settings.user_id||confirmed[0].id!==remoteId)
+            throw Error("Settings sync conflict: confirmação ausente; intenção preservada para nova tentativa.");
+          // Adopt the confirmed preference/ledger independently of the generic row clock.
+          await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
+            const local=await db.settings.get(remoteId);
+            const pending=Boolean(local&&local.synced===false);
+            const merged=mergeIncomingSettings(local,confirmed[0] as AppSettings,settings.user_id,pending);
+            if(JSON.stringify(local)!==JSON.stringify(merged))await db.settings.put(merged);
+          });
+
+          // Keep historical aliases intact; the scoped projection reconciles them.
 
           break;
         }
@@ -4781,7 +4782,8 @@ export function useSyncQueue() {
               .eq(
                 "id",
                 id
-              );
+              )
+              .eq("user_id",requireUserId(settings.user_id,"Settings",id));
 
           if (
             error

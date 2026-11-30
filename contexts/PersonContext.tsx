@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -44,6 +45,8 @@ export function PersonProvider({
   children: ReactNode;
 }) {
   const { user } = useAuth();
+  const accountRef=useRef(user?.id);
+  accountRef.current=user?.id;
   const { trigger } = useHapticFeedback();
   const { showToast } = useToast();
 
@@ -248,7 +251,8 @@ export function PersonProvider({
             try {
               await settingsRepository.setDefaultPersonId(
                 user.id,
-                firstPerson.id
+                firstPerson.id,
+                {explicit:false}
               );
             } catch (
               persistError
@@ -349,10 +353,12 @@ export function PersonProvider({
           // A successful switch must be durable before consumers change scope.
           // Persistence failure stays on the previous profile and reaches the
           // existing error path rather than showing a false success.
+          if(accountRef.current!==user.id)throw Error("Conta alterada durante a seleção.");
           await settingsRepository.setDefaultPersonId(
             user.id,
             personId
           );
+          if(accountRef.current!==user.id)throw Error("Conta alterada durante a seleção.");
           setActivePersonId(
             personId
           );
@@ -398,7 +404,7 @@ export function PersonProvider({
   const value =
     useMemo<PersonContextType>(
       () => ({
-        activePersonId,
+        activePersonId:personsReady&&activePersonId&&validPersonIds.has(activePersonId)?activePersonId:null,
         changePerson,
         loading: loading || !personsReady || Boolean(activePersonId && !validPersonIds.has(activePersonId)),
         persons,

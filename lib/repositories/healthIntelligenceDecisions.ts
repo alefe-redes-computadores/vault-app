@@ -10,7 +10,7 @@ import {
   enfileirarOperacao, solicitarProcessamentoSync,
 } from "@/lib/sync/enfileirarOperacao";
 
-import {selectSettingsWriteTarget} from "./settings";
+import {selectSettingsWriteTarget,mergeHealthIntelligenceDecisions} from "./settings";
 
 import type {
   AppSettings,
@@ -134,13 +134,7 @@ async function getSettingsForUser(
   const rows=(await db.settings.where("user_id").equals(userId).toArray()).filter(x=>x.user_id===userId);
   const target=selectSettingsWriteTarget(rows,userId);
   if(!target)return null;
-  const merged=new Map<string,HealthIntelligenceDecision>();
-  for(const row of rows)for(const decision of row.health_intelligence_decisions??[]){
-    const key=JSON.stringify([decision.person_id,decision.entity_type,decision.entity_id,decision.issue_key,normalized(decision.detected_value),normalized(decision.suggested_value)]);
-    const previous=merged.get(key);
-    if(!previous||Date.parse(decision.reviewed_at)>Date.parse(previous.reviewed_at))merged.set(key,decision);
-  }
-  return {...target,health_intelligence_decisions:[...merged.values()]};
+  return {...target,health_intelligence_decisions:mergeHealthIntelligenceDecisions(rows,userId)};
 }
 
 async function persistSettings(

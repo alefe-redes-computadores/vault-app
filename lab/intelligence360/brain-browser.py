@@ -1,6 +1,7 @@
 """Exact exported product UI; loopback-only fixtures. No real account or clinical writes."""
 import json, os, re, threading
-from datetime import datetime,timedelta
+from datetime import datetime,timedelta,timezone
+import time
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, urlencode
 from zoneinfo import ZoneInfo
@@ -36,7 +37,38 @@ def settings_rows(p):
 insight="availability-review-"+med["id"]
 route="/inteligencia/alertas"
 results=[]
-server=q.ThreadingHTTPServer(("127.0.0.1",8765),g.Server)
+# Model only settings writes in a shared loopback server; all clinical writes remain refused.
+# Real PostgreSQL trigger behavior is certified separately by the SQL laboratory.
+class IntelligenceServer(g.Server):
+    def do_PATCH(self):
+        url=urlsplit(self.path)
+        if url.path!="/rest/v1/settings":return super().do_PATCH()
+        patch=self.input_json();params=parse_qs(url.query)
+        if params.get("user_id")!=["eq."+q.USER] or len(params.get("id",[]))!=1:return self.js(403,{"message":"QA settings scope refused"})
+        if set(patch)-{"default_person_id","default_person_revision","updated_at","brain_v5_alert_ledger"}:return self.js(400,{"message":"QA unsupported settings patch"})
+        with q.LOCK:
+            rows=q.TABLES["settings"]
+            target=next((x for x in rows if x["user_id"]==q.USER and params["id"]==["eq."+x["id"]]),None)
+            if not target:return self.js(200,[])
+            expected=params.get("updated_at")
+            if expected and expected!=["eq."+str(target.get("updated_at"))] and not(expected==["is.null"] and not target.get("updated_at")):return self.js(200,[])
+            new={**target,**patch}
+            if target.get("default_person_revision") and (not new.get("default_person_revision") or new["default_person_revision"]<=target["default_person_revision"]):
+                new.update(default_person_id=target.get("default_person_id"),default_person_revision=target.get("default_person_revision"))
+            if new.get("default_person_id") not in (q.PERSON_A,q.PERSON_B,None):return self.js(403,{"message":"QA foreign person"})
+            prev=datetime.fromisoformat(target["updated_at"].replace("Z","+00:00")) if target.get("updated_at") else datetime(2000,1,1,tzinfo=timezone.utc)
+            new["updated_at"]=max(datetime.now(timezone.utc),prev+timedelta(microseconds=1)).isoformat().replace("+00:00","Z")
+            rows[rows.index(target)]=new
+        return self.js(200,[new]) if "return=representation" in self.headers.get("Prefer","") else self.reply(204,b"")
+    def do_POST(self):
+        if urlsplit(self.path).path!="/rest/v1/settings":return super().do_POST()
+        data=self.input_json()
+        if not isinstance(data,dict) or data.get("user_id")!=q.USER or data.get("default_person_id") not in (q.PERSON_A,q.PERSON_B,None):return self.js(403,{"message":"QA settings scope refused"})
+        with q.LOCK:
+            if any(x["user_id"]==q.USER for x in q.TABLES.get("settings",[])):return self.js(409,{"message":"QA settings already exists"})
+            q.TABLES.setdefault("settings",[]).append(dict(data))
+        return self.js(201,[data])
+server=q.ThreadingHTTPServer(("127.0.0.1",8765),IntelligenceServer)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 def open_dossier(p):
     p.goto(q.ORIGIN+route+"?"+urlencode({"insight":insight}))
@@ -155,9 +187,10 @@ def run(p):
     p.screenshot(path=str(out/"document-context-unlinked.png"),animations="disabled")
     results.append("same-title documents: only the explicitly referenced document receives the supply observation")
     p.goto(q.ORIGIN+"/inteligencia")
-    p.locator("#insight-evidencias > summary").click()
-    expect(p.locator("#insight-evidencias")).to_have_attribute("open","")
-    longitudinal=p.locator('details[aria-label="Painel longitudinal do VAULT Brain"]')
+    evidence=p.locator("#insight-evidencias > summary")
+    expect(evidence).to_be_visible(timeout=45000)
+    evidence.click()
+    longitudinal=p.get_by_label("Painel longitudinal do VAULT Brain")
     expect(longitudinal).to_be_visible(timeout=45000)
     longitudinal.locator("summary").first.click()
     longitudinal.get_by_role("button",name="Prescrito × Habitual × Registrado").click()
@@ -220,10 +253,23 @@ def run(p):
     assert len(scope["settingsRows"])>=2 and all(x==q.PERSON_B for x in scope["defaults"]), "profile switch did not persist the scoped default: "+repr(scope)
     # Controlled unrelated timestamp perturbation on the competing UUID; never changes preference.
     rows=settings_rows(p)
+    versions={row.get("default_person_revision") for row in rows}
+    assert len(versions)==1 and next(iter(versions)),repr(rows)
+    chosen_revision=next(iter(versions))
     competing=next(row for row in rows if row["id"]==duplicate_id)
     assert competing["default_person_id"]==q.PERSON_B
     seed_rows(p,{"settings":[{**competing,"updated_at":"2099-01-01T00:00:00Z"}]})
-    (out/"concurrent-settings-proof.json").write_text(json.dumps({"before":[{"id":row["id"],"default":row.get("default_person_id")} for row in before],"after":[{"id":row["id"],"default":row.get("default_person_id"),"updated_at":row.get("updated_at")} for row in settings_rows(p)]},indent=2))
+    late_id=h.uid(8,778)
+    seed_rows(p,{"settings":[{"id":late_id,"user_id":q.USER,"default_person_id":q.PERSON_A,"created_at":"2000-01-01T00:00:00Z","updated_at":"2099-12-01T00:00:00Z","synced":True}]})
+    (out/"concurrent-settings-proof.json").write_text(json.dumps({"before":[{"id":row["id"],"default":row.get("default_person_id")} for row in before],"after":[{"id":row["id"],"default":row.get("default_person_id"),"updated_at":row.get("updated_at"),"revision":row.get("default_person_revision")} for row in settings_rows(p)]},indent=2))
+    # Wait for actual PATCH confirmation on shared loopback server, never force remote identity.
+    deadline=time.monotonic()+30
+    while time.monotonic()<deadline:
+        with q.LOCK: remote=next((row for row in q.TABLES["settings"] if row["user_id"]==q.USER),{})
+        if remote.get("default_person_id")==q.PERSON_B and remote.get("default_person_revision")==chosen_revision:break
+        p.wait_for_timeout(250)
+    else: raise AssertionError("explicit preference never reached shared synthetic server: "+repr(remote))
+    (out/"remote-preference-confirmed.json").write_text(json.dumps({"id":remote["id"],"default_person_id":remote["default_person_id"],"revision":remote["default_person_revision"]},indent=2))
     # R15 exposed a naturally occurring duplicate local/remote settings row.
     # Do not delete or overwrite the competing fixture: the product must
     # resolve the durable preference itself after a completely new page load.
@@ -256,7 +302,7 @@ try:
             ctx=q.new_context(browser,390);p=ctx.new_page()
             # Independent browser with a pre-existing Beta default in the
             # synthetic remote fixture. No post-login override of identity.
-            q.TABLES["settings"]=[{**q.TABLES["settings"][0],"default_person_id":q.PERSON_B}]
+            assert any(row.get("default_person_id")==q.PERSON_B and row.get("default_person_revision") for row in q.TABLES["settings"]),"second device must use actual synced preference"
             q.login(p,profile=q.NAME_B)
             p.goto(q.ORIGIN+"/saude/medicamentos")
             expect(p.get_by_role("button",name=re.compile("Abrir (?:Gaveta 360|Gaveta de medicamentos) de "+re.escape(q.MEDNAME_B)))).to_be_visible(timeout=45000)
@@ -266,7 +312,7 @@ try:
             expect(p.get_by_role("heading",name="Alertas e evidências")).to_be_visible()
             expect(p.locator("#brain-detail-title")).to_have_count(0)
             expect(p.locator("body")).not_to_contain_text(med["nome"])
-            results.append("person B rejects person A insight")
+            results.append("person B rejects person A insight in independent browser using persisted remote preference")
             ctx.close()
             # Different synthetic account; no production RLS claim.
             q.USER="10000000-0000-4000-8000-000000000099"

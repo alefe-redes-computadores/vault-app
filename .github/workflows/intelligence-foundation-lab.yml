@@ -52,6 +52,17 @@ jobs:
       - run: npm ci --no-audit --no-fund
         id: dependencies
       - run: git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
+      - run: node scripts/test-intelligence-360-foundation.cjs && node scripts/test-vault-m98-reports-360.cjs
+      - run: npx tsc --noEmit --incremental false
+      - name: Isolated PostgreSQL preference regression
+        run: |
+          set -euo pipefail
+          read -r version cluster _ <<< "$(pg_lsclusters --no-header | head -n1)"
+          test -n "$version" && test -n "$cluster"
+          sudo pg_ctlcluster "$version" "$cluster" start || pg_isready
+          sudo -u postgres createdb intelligence_r19_lab
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d intelligence_r19_lab -f scripts/test-intelligence-settings-preference-r19.sql
+          sudo -u postgres dropdb intelligence_r19_lab
       - name: Web-build
         run: |
           set -o pipefail

@@ -201,7 +201,7 @@ export default function MedicalModeP3Page(){
         const {pdfLibraryM2}=await import('@/lib/careflow-m2/pdf-library');
         assertSame(scope);
         const savedId=await pdfLibraryM2.add(scope.personId,{title:`Modo Médico · ${mode==='summary'?'Resumo':'Detalhado'} · ${fmt(end)}`,start,end,
-          origin:'clinical_report',blob});
+          origin:'clinical_report',blob,scopeGuard:()=>{try{assertSame(scope);return true;}catch{return false;}}});
         try{assertSame(scope);}
         catch(e){const {db}=await import('@/lib/db');await db.careflow_reports_m2.delete(savedId);throw e;}
         setMessage('PDF arquivado somente neste aparelho. Nenhum arquivo foi enviado.');
