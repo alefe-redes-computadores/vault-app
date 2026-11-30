@@ -68,4 +68,3 @@ jobs:
           name: exact-pair-pg-lab
           path: ${{ runner.temp }}/pair-sql/
           retention-days: 30
-)
