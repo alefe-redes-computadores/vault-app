@@ -9,11 +9,12 @@ import {healthConnectBridge} from "@/lib/health-connect/bridge";
 import {confirmConnectDevice,verifyConnectDevice} from "@/lib/health-connect/device-scope";
 import {connectOverlapIds,canSeparateConnectOverlap} from "@/lib/health-connect/import-overlap";
 import {SHA256} from "crypto-js";
-import { activeHealthReview, healthFactDigest, healthReviewCaseKey, healthSourceRef, readHealthReview, type HealthReviewCase, type HealthReviewCapability, type HealthReviewResult, type HealthReviewRpc } from "@/lib/health-connect/review-authority";
+import { activeHealthReview, healthFactDigest, healthReviewCaseKey, healthSourceRef, readHealthReview, type HealthReviewCase, type HealthReviewCapability, type HealthReviewResult, type HealthReviewRpc, validateHealthReviewRequest } from "@/lib/health-connect/review-authority";
 import { healthReviewIntentId, readHealthFactHeads, runHealthReviewIntent, type HealthReviewBinding, type HealthReviewIntent } from "@/lib/health-connect/review-session";
 import { createHealthConnectReviewIntentPort } from "@/lib/repositories/healthConnectReview";
 import { canonicalPairJson } from "@/lib/vital/nutrition-f2/overlap-pairs";
 import {assertLegacyCanonicalWriteAllowed,stageCanonicalHealthWrite} from './healthCanonicalWrite';
+import type {CanonicalDistinctReview} from '../health-connect/canonical-write';
 
 /** Explicit isolated-lab injection only. No productive capability, transport or writer is enabled here. */
 export type ConnectReviewLab = {rpc:HealthReviewRpc;cap:HealthReviewCapability;baseline:string;canonical?:import('../health-connect/canonical-write').CanonicalWriteCapability};
@@ -129,7 +130,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
   await verifyConnectDevice(healthConnectBridge,connection.user_id,connection.person_id);
   if (raw.length > 6000) throw new Error("Muitos dados recebidos. Reduza o período de importação.");
   if(explicit&&(raw.length!==1||!Number.isFinite(Date.parse(explicit.readAt))))throw Error("Revisão inválida.");
-  if(lab&&explicit?.decision==="distinct")throw Error("Separação HC exige proteção CAS canônica ainda não certificada.");
+  if(lab&&explicit?.decision==="distinct"&&(!lab.canonical||lab.canonical.baseline!==lab.baseline))throw Error("Separação HC exige proteção CAS canônica ainda não certificada.");
   const seen = new Map<string,string>();
   let invalid = 0;
   const normalized = raw.flatMap(r => {
@@ -157,11 +158,13 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
   // Read outside Dexie transactions. Recheck the exact scoped preimage inside the transaction.
   // Only keep/no-write is adopted in this lane. Changed canonical facts must not fall back to generic upsert.
   const authorityReads=new Map<string,ConnectReviewEvidence>();
+  const distinctRequests=new Map<string,CanonicalDistinctReview>();
   if(lab){
     const rows=(await db.registros_saude.where("person_id").equals(connection.person_id).toArray()).filter(r=>r.user_id===connection.user_id);
     for(const {raw:record,...n} of normalized){
       const key=JSON.stringify([connection.user_id,connection.person_id,n.source_record_id]);
       const ledger=await db.health_connect_imports.get(key);
+      if(ledger?.canonical_pending){if(explicit)throw Error("Há separação HC aguardando confirmação.");continue;}
       const exact=rows.filter(r=>r.source==="health_connect"&&r.source_record_id===n.source_record_id);
       if(exact.length>1)throw Error("Identidade externa duplicada no histórico.");
       const existing=exact[0];
@@ -173,7 +176,23 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
         if(alias&&!candidates.includes(alias)&&rows.some(r=>r.id===alias))candidates.push(alias);
       }
       if(explicit){
-        if(!ledger?.review||!["pending","source_conflict"].includes(ledger.review.state)||ledger.user_id!==connection.user_id||ledger.person_id!==connection.person_id||explicit.key!==key||ledger.review.read_at!==explicit.readAt||!sameReview(ledger.review.record,record)||!sameReview(explicit.record,record)||!sameReview(ledger.review.candidate_proofs,reviewProofs(candidates,rows))||candidates.length!==1||candidates[0]!==explicit.candidateId)throw Error("Revisão HC mudou ou exige resolução individual.");
+        if(!ledger?.review||!["pending","source_conflict"].includes(ledger.review.state)||ledger.user_id!==connection.user_id||ledger.person_id!==connection.person_id||explicit.key!==key||ledger.review.read_at!==explicit.readAt||!sameReview(ledger.review.record,record)||!sameReview(explicit.record,record)||!sameReview(ledger.review.candidate_proofs,reviewProofs(candidates,rows))||(explicit.decision==="keep"&&(candidates.length!==1||candidates[0]!==explicit.candidateId)))throw Error("Revisão HC mudou ou exige resolução individual.");
+      }
+      if(explicit?.decision==="distinct"){
+        if(existing||ledger?.review?.state!=="pending"||!canSeparateConnectOverlap(record)||!candidates.length)throw Error("Separação HC não disponível para esta origem.");
+        const scope={user_id:connection.user_id,person_id:connection.person_id};
+        const active=async()=>(await activeReviewBinding(connection,record))?.scope??null;
+        const selected=rows.filter(row=>row.id&&candidates.includes(row.id));
+        if(selected.length!==candidates.length)throw Error("Fatos de revisão mudaram.");
+        const facts=await readHealthFactHeads(lab.rpc,lab.cap,lab.baseline,active,scope,selected);
+        const reviewCase:HealthReviewCase={scope,facts,source:healthSourceRef(scope,record)};
+        const current=await readHealthReview(lab.rpc,lab.cap,lab.baseline,active,reviewCase);
+        const previous=await db.health_connect_imports.get("hc-review-v1:"+healthReviewCaseKey(reviewCase));
+        const old=previous?.authority_intent;
+        if(previous&&(!old||previous.user_id!==scope.user_id||previous.person_id!==scope.person_id||old.bindingRevision!==connection.revision||!old.ack))throw Error("Intenção anterior exige reconciliação.");
+        const request=validateHealthReviewRequest({version:1,operation:crypto.randomUUID(),expected:current?.receipt.operation??old?.ack?.receipt.operation??null,case:reviewCase,choice:{kind:"distinct"}});
+        distinctRequests.set(key,{sourceKey:key,readAt:explicit.readAt,request});
+        continue;
       }
       if(candidates.length!==1)continue;
       const row=rows.find(r=>r.id===candidates[0]);
@@ -181,12 +200,12 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       const proof=await connectReviewEvidence(lab,connection,record,row,!!explicit).catch(error=>{if(explicit)throw error;return null;});
       if(proof)authorityReads.set(key,proof);
     }
-    if(explicit&&!authorityReads.has(explicit.key))throw Error("Decisão HC não confirmada.");
+    if(explicit&&!authorityReads.has(explicit.key)&&!distinctRequests.has(explicit.key))throw Error("Decisão HC não confirmada.");
     await verifyConnectDevice(healthConnectBridge,connection.user_id,connection.person_id);
     const status=await healthConnectBridge.status();
     if(status.availability!=="available"||status.scopeBindingVersion!==1||normalized.some(n=>!status.granted.includes(n.raw.type))||await owner()!==connection.user_id)throw Error("Permissão ou vínculo mudou durante a revisão.");
   }
-  let added = 0, updated = 0, duplicate = 0, deleted = 0, ambiguous = 0, kept = 0;
+  let added = 0, updated = 0, duplicate = 0, deleted = 0, ambiguous = 0, kept = 0, staged = 0;
   const stamp = new Date().toISOString();
   await db.transaction("rw", [db.persons,db.health_devices,db.registros_saude,db.syncQueue,db.health_connect_connections,db.health_connect_imports],async () => {
     const fresh = await db.health_connect_connections.get(connection.id);
@@ -198,6 +217,7 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       const ledger = await db.health_connect_imports.get(key);
       if(ledger&&(ledger.user_id!==connection.user_id||ledger.person_id!==connection.person_id))throw Error("Ledger HC fora do escopo.");
       if(ledger?.authority_required&&!lab)throw Error("Revisão HC exige autoridade durável; nenhuma decisão local substituta é permitida.");
+      if(ledger?.canonical_pending){if(explicit)throw Error("Há separação HC aguardando confirmação.");ambiguous++;continue;}
       const exact=rows.filter(r=>r.source==="health_connect"&&r.source_record_id===n.source_record_id);
       if(exact.length>1)throw Error("Identidade externa duplicada no histórico. Revise antes de sincronizar.");
       const existing=exact[0];
@@ -258,7 +278,10 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
       if (changed) {
         if(lab){
           if(!lab.canonical||lab.canonical.baseline!==lab.baseline)throw Error("Escrita clínica HC exige CAS canônico ainda não certificado; nenhum upsert legado autorizado.");
-          await stageCanonicalHealthWrite(db,lab.canonical,{user_id:connection.user_id,person_id:connection.person_id},existing??null,row,existing?'update':'create',connection.revision);
+          const distinct=explicit?.decision==="distinct"?distinctRequests.get(key):undefined;
+          if(explicit?.decision==="distinct"&&!distinct)throw Error("Separação sem intenção de revisão.");
+          await stageCanonicalHealthWrite(db,lab.canonical,{user_id:connection.user_id,person_id:connection.person_id},existing??null,row,existing?'update':'create',connection.revision,undefined,distinct);
+          if(distinct){staged++;ambiguous++;continue;}
         }else{
           await assertLegacyCanonicalWriteAllowed(db,{user_id:connection.user_id,person_id:connection.person_id},row.id!);
           await db.registros_saude.put(row);
@@ -270,8 +293,8 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
     }
     if(!explicit)await db.health_connect_connections.update(connection.id,{last_synced:stamp,last_error:invalid ? `${invalid} registro(s) fora do contrato foram ignorados.` : null});
   });
-  if (added || updated) solicitarProcessamentoSync();
-  return { added,updated,duplicate,deleted,invalid,ambiguous,kept };
+  if (added || updated || staged) solicitarProcessamentoSync();
+  return { added,updated,duplicate,deleted,invalid,ambiguous,kept,staged };
 }
 
 /** Explicit foreground resolution, using the existing canonical writer and the exact local pending preimage. */

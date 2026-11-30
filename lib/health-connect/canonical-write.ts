@@ -1,13 +1,14 @@
 /** Existing registros_saude queue extension. Lab-only capability; never a second queue or timer. */
 import {SHA256} from 'crypto-js';
 import {canonicalPairJson} from '../vital/nutrition-f2/overlap-pairs';
-import {HEALTH_FACT_FIELDS,healthFactDigest,validateReviewScope,type HealthReviewRpc,type ReviewScope,type HealthFactRef} from './review-authority';
+import {HEALTH_FACT_FIELDS,healthFactDigest,validateReviewScope,type HealthReviewRpc,type ReviewScope,type HealthFactRef,type HealthReviewRequest} from './review-authority';
 import type {RegistroSaude} from '../types';
 export const HC_CANONICAL_PROTOCOL='vault-hc-canonical-v1' as const;
 export type CanonicalHead=HealthFactRef&{live:boolean};
 export type CanonicalWriteCapability={protocol:typeof HC_CANONICAL_PROTOCOL;baseline:string;enabled:true};
 export type CanonicalWriteRequest={version:1;operation:string;scope:ReviewScope;id:string;kind:'create'|'update'|'delete'|'restore';expected:CanonicalHead|null;row:Record<string,unknown>|null};
-export type CanonicalQueueEnvelope={baseline:string;bindingRevision:string|null;request:CanonicalWriteRequest};
+export type CanonicalDistinctReview={sourceKey:string;readAt:string;request:HealthReviewRequest};
+export type CanonicalQueueEnvelope={baseline:string;bindingRevision:string|null;request:CanonicalWriteRequest;distinct?:CanonicalDistinctReview};
 export type CanonicalWriteLab={rpc:HealthReviewRpc;cap:CanonicalWriteCapability;active:(scope:ReviewScope,bindingRevision:string|null,request?:CanonicalWriteRequest)=>Promise<ReviewScope|null>};
 export type CanonicalWriteAck={status:'applied'|'retry';operation:string;requestDigest:string;active:boolean;head:CanonicalHead};
 export function certifiedCanonicalHealthWriteRelease():CanonicalWriteCapability|null{return null;}

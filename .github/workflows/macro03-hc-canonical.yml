@@ -46,6 +46,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f hc-reference/docs/evolution03-recovery/lab/hc-review/prereqs.sql -f hc-reference/docs/evolution03-recovery/lab/hc-review/schema.sql -f scripts/lab/macro03-hc-canonical/schema.sql -f scripts/lab/macro03-hc-canonical/test.sql | tee /tmp/cas-evidence/pg17.txt
       - name: Concurrent sessions with same preimage
         run: bash scripts/lab/macro03-hc-canonical/concurrent.sh
+      - name: Coupled distinct review and canonical write
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/lab/macro03-hc-canonical/distinct.sql | tee /tmp/cas-evidence/distinct.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

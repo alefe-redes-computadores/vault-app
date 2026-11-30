@@ -141,3 +141,45 @@ test('manual operational repositories honor CAS preimage and never fall back for
   await measure(A.person_id,{id:m,type:'peso',value:75,date,time:'09:00',deviceId:null,source:'manual',notes:''},cap);await process();assert.equal(heads.get(m).revision,1);assert.equal(dispatch,4);
  }finally{db.close();await db.delete();}
 });
+
+
+test('distinct HC resolution stages one immutable coupled intent and exposes no fact before both ACKs',async()=>{
+ const db=new Dexie('guardian-hc-distinct-'+crypto.randomUUID());db.version(1).stores({persons:'id,user_id',health_devices:'id,user_id',registros_saude:'id,user_id,person_id',health_connect_connections:'id,user_id,person_id',health_connect_imports:'id,user_id,person_id,record_id',syncQueue:'id,chave'});
+ let pin=null,dispatch=0,lose=true,stale=false;const attempts=[],heads=new Map();
+ const bridge={bindDeviceScope:async({scopeToken})=>{pin=scopeToken;return {bound:true}},verifyDeviceScope:async({scopeToken})=>{if(pin!==scopeToken)throw Error('scope');return {bound:true}},status:async()=>({availability:'available',granted:['peso'],scopeBindingVersion:1})};
+ const load=loadWith({'@/lib/db':{db},'@/lib/supabase/local-auth':{getLocalFirstAuthUser:async()=>({data:{user:{id:A.user_id}},error:null})},'@/lib/health-connect/bridge':{healthConnectBridge:bridge},'@/lib/sync/enfileirarOperacao':{enfileirarOperacao:async()=>{throw Error('legacy reached');},solicitarProcessamentoSync:()=>{dispatch++}}});
+ const repo=load('lib/repositories/healthConnect.ts'),auth=load('lib/health-connect/review-authority.ts'),canonical=load('lib/health-connect/canonical-write.ts'),port=load('lib/repositories/healthCanonicalWrite.ts'),normalize=load('lib/health-connect/normalize.ts').normalizeConnectRecord;
+ const baseline='a'.repeat(40),cap={protocol:auth.HC_REVIEW_PROTOCOL,baseline,enabled:true},cc={protocol:canonical.HC_CANONICAL_PROTOCOL,baseline,enabled:true};let ack=null;
+ const rpc={rpc:async(name,args)=>{
+  if(name==='vault_hc_review_heads')return {data:args.p_ids.map(id=>heads.get(id)),error:null};
+  if(name==='vault_hc_review_read')return {data:null,error:null};
+  assert.equal(name,'vault_hc_canonical_distinct');attempts.push(structuredClone(args));
+  const q=args.p_request,v=args.p_review;
+  assert.equal(v.choice.kind,'distinct');assert.deepEqual(q.expected,null);
+  if(!ack)ack={write:{status:'applied',operation:q.operation,requestDigest:canonical.canonicalWriteDigest(q),active:true,head:{id:q.id,revision:1,live:true,digest:auth.healthFactDigest(q.scope,q.row)}},review:{status:'applied',active:true,receipt:{version:1,operation:v.operation,expected:v.expected,caseKey:auth.healthReviewCaseKey(v.case),ordinal:1,case:v.case,choice:v.choice}}};
+  if(lose){lose=false;throw Error('lost coupled ACK');}
+  return {data:{write:{...ack.write,status:'retry'},review:{...ack.review,status:'retry',active:!stale}},error:null};
+ }};
+ const lab={rpc,cap,baseline,canonical:cc},writer={rpc,cap:cc,active:async s=>s};
+ try{
+  await db.open();await db.persons.put({id:A.person_id,user_id:A.user_id});
+  const connection=await repo.saveConnectConnection({person_id:A.person_id,types:['peso'],device_ids:{},auto_sync:false},true);
+  const now=new Date(Date.now()-3600000).toISOString(),raw={id:'distinct-origin',type:'peso',origin:'com.sec.android.app.shealth',time:now,value:71,lastModified:now},n=normalize(raw);
+  const manual={...A,id:crypto.randomUUID(),tipo:n.tipo,data:n.data,horario:n.horario,valor_medicao:'70 kg',source:'manual'};
+  await db.registros_saude.put(manual);heads.set(manual.id,auth.healthFactRef(A,manual,1));
+  assert.equal((await repo.importConnectRecords(connection,[raw],undefined,lab)).ambiguous,1);
+  const key=JSON.stringify([A.user_id,A.person_id,n.source_record_id]);
+  const result=await repo.resolveConnectOverlap(A.person_id,connection.revision,key,'distinct',undefined,lab);
+  assert.equal(result.staged,1);assert.equal(result.added,0);assert.equal(dispatch,1);assert.equal(await db.registros_saude.count(),1);
+  const item=(await db.syncQueue.toArray())[0];assert.equal((await db.health_connect_imports.get(key)).canonical_pending,item.payload.hc_canonical.request.operation);
+  assert.equal((await repo.importConnectRecords(connection,[raw],undefined,lab)).ambiguous,1);assert.equal(await db.syncQueue.count(),1);
+  await assert.rejects(repo.resolveConnectOverlap(A.person_id,connection.revision,key,'distinct',undefined,lab),/aguardando/);
+  await assert.rejects(port.processCanonicalHealthQueue(db,item,A.user_id,writer),/lost coupled ACK/);
+  assert.equal(await db.registros_saude.count(),1);assert.deepEqual(await db.syncQueue.get(item.id),item);
+  db.close();await db.open();stale=true;await assert.rejects(port.processCanonicalHealthQueue(db,item,A.user_id,writer),/obsoleto/);
+  assert.equal(await db.registros_saude.count(),1);stale=false;
+  await port.processCanonicalHealthQueue(db,item,A.user_id,writer);
+  assert.equal(await db.registros_saude.count(),2);assert.equal(await db.syncQueue.count(),0);assert.equal((await db.health_connect_imports.get(key)).review.state,'confirmed_distinct');assert.equal((await db.registros_saude.get(item.payload.id)).synced,true);
+  assert.deepEqual(attempts[0],attempts[1]);assert.deepEqual(attempts[1],attempts[2]);assert.deepEqual(await db.registros_saude.get(manual.id),manual);
+ }finally{db.close();await db.delete();}
+});

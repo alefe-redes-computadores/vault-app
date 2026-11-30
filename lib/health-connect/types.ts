@@ -60,6 +60,8 @@ export interface ConnectImport {
   authority_required?: true;
   /** Exact observed/acknowledged canonical revision, never a timestamp-derived version. */
   canonical_head?: import('./canonical-write').CanonicalHead;
+  /** A distinct source remains pending until the coupled review/write ACK. */
+  canonical_pending?: string;
   /** Local review intent/ACK; not exportable or authority without a fresh server read. */
   authority_intent?: import("./review-session").HealthReviewIntent;
   /** Local-only review evidence; never inferred identity or part of aggregates. */
