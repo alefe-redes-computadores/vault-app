@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ff5cc09d49f928be58e1c87f95c084b89cb8e79e
+          ref: abd2e2b0027bd0d79ff2f334135b3122d88b6454
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -26,7 +26,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 3f6fec9bade6da5cd122e787039479b9c9c1e275
+          test "$(git rev-parse HEAD^{tree})" = 2f4cab8dedd33b512e7a8b0a2eaed795c5b4bc34
           git merge-base --is-ancestor fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
           mkdir -p "$RUNNER_TEMP/evidence"
           fail=0
