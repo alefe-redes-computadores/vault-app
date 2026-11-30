@@ -1,0 +1,42 @@
+name: Vault Macro03 joint Intelligence laboratory
+on:
+  push:
+    branches: ["vault/lab/evolution03-recovery-20261129"]
+    paths: [".github/workflows/vault-macro03-joint-intelligence-lab.yml"]
+permissions:
+  contents: read
+jobs:
+  joint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a34a94435e87b740351e548e92b07c882d2852d
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Exact isolated union (no remote write)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/joint-proof
+          test "$(git rev-parse HEAD^{tree})" = f0adc998197b71dd6ea7a21f336145c1c79648c1
+          git -c user.name=VaultLab -c user.email=lab@example.invalid merge --no-commit --no-ff a693f053833f7fb253e1d112b86752559739e3d7 2>&1 | tee /tmp/joint-proof/merge.log
+          git show "$GITHUB_SHA:docs/evolution03-recovery/lab/joint-intelligence/apply.py" >/tmp/joint-apply.py
+          python /tmp/joint-apply.py "$GITHUB_SHA" | tee /tmp/joint-proof/overlay.log
+          git show "$GITHUB_SHA:docs/evolution03-recovery/lab/joint-intelligence/test.cjs" > scripts/test-macro03-joint-lab.cjs
+          git diff --check
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: node scripts/test-intelligence-360-foundation.cjs
+      - run: node scripts/test-macro03-joint-lab.cjs
+      - run: node scripts/test-vault-vital-integral.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-joint-proof
+          path: /tmp/joint-proof
