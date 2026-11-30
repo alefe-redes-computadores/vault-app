@@ -13,7 +13,8 @@ import { pushVital,pullVitalRows,vitalPayload,vitalWireRow,vitalTable } from '@/
 import { VitalRepository } from '@/lib/vital/repository';
 import { type Scope,type TableName } from '@/lib/vital/model';
 import {certifiedVitalF2Release} from '@/lib/vital/nutrition-f2/release-capability';
-import {EXACT_PAIR_REVIEW} from '@/lib/vital/nutrition-f2/remote-meal';
+import {parseMealPairArchive} from '@/lib/vital/nutrition-f2/overlap-pairs';
+import {EXACT_PAIR_REVIEW,EXACT_PAIR_ARCHIVE} from '@/lib/vital/nutrition-f2/remote-meal';
 import {processQueuedMealF2,alreadyFinalizedVitalEntry} from '@/lib/vital/nutrition-f2/queue-meal-batch';
 import {processQueuedRecipeF2,recipeQueueRoot} from '@/lib/vital/nutrition-f2/queue-recipe-batch';
 import {createNutritionConnectRuntime} from './health-connect-nutrition';
@@ -27,6 +28,7 @@ const localUser=async()=>{const {data,error}=await getLocalFirstAuthUser();retur
 // Each real remote request still requires a valid token and server RLS; queue invokes after server auth.
 const release=certifiedVitalF2Release();
 const exactPairReviewEnabled=release?.exactPairReview===EXACT_PAIR_REVIEW?true as const:undefined;
+const exactPairArchiveEnabled=exactPairReviewEnabled&&release?.exactPairArchive===EXACT_PAIR_ARCHIVE?true as const:undefined;
 if(release?.nutritionImport&&!exactPairReviewEnabled)throw Error('Importação nutricional exige protocolo de revisão de pares certificado.');
 if(release?.catalogAuthority&&release.catalogAuthority.mode!=='approved')throw Error('Catálogo de laboratório não pode integrar runtime produtivo.');
 const transport=createSupabaseVitalTransport(supabase as unknown as SupabaseVitalClient,localUser,release?{mode:'f2',...release,approvedBaseline:release.baseline}:{mode:'f1'});
@@ -44,7 +46,7 @@ export function createCanonicalVitalRuntime(activeScope:()=>Scope|null){
   if(canonicalJson(vitalPayload(table,vitalWireRow(table,entry.payload,scope),scope))!==canonicalJson(vitalPayload(table,vitalWireRow(table,row,scope),scope)))throw Error('Fila não preservou a revisão salva.');
  },dispatch:solicitarProcessamentoSync});
  const repo=new VitalRepository(storage,undefined,undefined,release?.catalogAuthority);
- return {repo,exactPairReviewEnabled,nutritionF2Enabled:release?.enabled,recipesEnabled:release?.recipes,nutritionImportEnabled:release?.nutritionImport,createNutritionConnect:(scope:Scope)=>createNutritionConnectRuntime(scope,repo,activeScope),restoreBackup:(scope:Scope,raw:unknown)=>repo.restoreBackup(scope,raw,transport),drafts:createVitalDraftStorage({db:canonicalDb,authenticatedUser:localUser,activeScope})};
+ return {repo,exactPairReviewEnabled,exactPairArchiveEnabled,nutritionF2Enabled:release?.enabled,recipesEnabled:release?.recipes,nutritionImportEnabled:release?.nutritionImport,createNutritionConnect:(scope:Scope)=>createNutritionConnectRuntime(scope,repo,activeScope),restoreBackup:(scope:Scope,raw:unknown)=>repo.restoreBackup(scope,raw,transport),drafts:createVitalDraftStorage({db:canonicalDb,authenticatedUser:localUser,activeScope})};
 }
 const allVitalSyncPriority:readonly TableName[]=['vital_exercises','vital_foods','vital_nutrition_modalities','vital_training_plans','vital_nutrition_plans','vital_training_plan_versions','vital_nutrition_plan_versions','vital_workout_sessions',...(release?.recipes?['vital_recipes','vital_recipe_versions'] as const:[]),'vital_meals','vital_training_checkins','vital_nutrition_checkins','vital_exercise_favorites','vital_audit'];
 // Host queue type remains F1 until the cumulative schema handoff; only certified stores participate.
@@ -58,15 +60,15 @@ export async function syncCanonicalVital(item:SyncQueueItem,uid:string){
  const prior=item.payload.previous as Record<string,unknown>|undefined;
  const target=item.table==='vital_audit'&&item.payload.target_table==='vital_meals'?await canonicalDb.table('vital_meals').get(requireId(item.payload.target_id)):null;
  if(item.table==='vital_nutrition_plan_versions'&&item.payload.targets_f2!=null&&!(release?.planTargets===true&&release.planTargetProtocol===PLAN_TARGET_REVIEW))throw Error('Metas F2 aguardam escritor remoto certificado. Operação preservada.');
- // Paired archive requires a server transaction validating both current facts. Never split
- // its tombstone and audit through the legacy generic writer or a review-only RPC.
+ let pairedArchive=false;
  if(item.table==='vital_meals'||item.table==='vital_audit'&&item.payload.target_table==='vital_meals'){
   const pairTarget=requireId(item.table==='vital_meals'?item.payload.id:item.payload.target_id);
   const audits=await db.vital_audit.where('target_id').equals(pairTarget).toArray();
-  if(audits.some(a=>a.user_id===s.user_id&&a.person_id===s.person_id&&a.target_table==='vital_meals'&&a.reason.includes(' | Revisão de par v2:')))throw Error('Arquivamento por par aguarda autoridade transacional remota. Fila preservada.');
+  pairedArchive=audits.some(a=>a.user_id===s.user_id&&a.person_id===s.person_id&&a.target_table==='vital_meals'&&!!parseMealPairArchive(a.reason));
+  if(pairedArchive&&!exactPairArchiveEnabled)throw Error('Arquivamento por par aguarda autoridade transacional remota. Fila preservada.');
  }
- const f2Meal=item.table==='vital_meals'&&item.payload.nutrition_f2!=null;
- const f2Audit=item.table==='vital_audit'&&(prior?.nutrition_f2!=null||target?.nutrition_f2!=null);
+ const f2Meal=item.table==='vital_meals'&&(item.payload.nutrition_f2!=null||pairedArchive);
+ const f2Audit=item.table==='vital_audit'&&(prior?.nutrition_f2!=null||target?.nutrition_f2!=null||pairedArchive);
  if(f2Meal||f2Audit){
   if(!release)throw Error('Transporte transacional F2 ainda não certificado. Operação preservada na fila.');
   if(await alreadyFinalizedVitalEntry(canonicalDb,s,item))return;

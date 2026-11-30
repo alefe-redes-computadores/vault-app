@@ -304,6 +304,8 @@ export class VitalRepository {
         const refs=validateMealPairRefs([sealed.keep,sealed.archive]);if(refs.length!==2)fail('Selecione dois registros.');
         const kept=await this.get(tx,s,'vital_meals',sealed.keep.id),old=await this.get(tx,s,'vital_meals',sealed.archive.id);
         if(!mealsMayOverlap(kept,old)||mealFactRef(s,kept).digest!==sealed.keep.digest||mealFactRef(s,old).digest!==sealed.archive.digest)fail('O par mudou. Refaça a revisão.');
+        if(!old.nutrition_f2&&!old.synced)fail('Confirme a sincronização da refeição manual antes de arquivar por par.');
+        if(sealed.reason.includes(' | Revisão de par v2:'))fail('Motivo de revisão inválido.');
         const reason=need(sealed.reason,220)+' | Revisão de par v2: manter '+sealed.keep.id+' '+sealed.keep.digest+'; arquivar '+sealed.archive.id+' '+sealed.archive.digest;
         return this.inArchive(tx,s,'vital_meals',old.id,old.revision,reason);
       });

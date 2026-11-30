@@ -5,6 +5,7 @@ import type { Scope, MealRow, VitalAudit } from '../model';
 import { vitalWireRow, vitalFingerprint, vitalAckId, VitalSyncConflict } from '../cloud-transport';
 import { requireScope, requireId, own } from '../validation';
 import { planMealSteps, submitMealStep, preflightMealChain, type MealStep, type ExistingRpcClient, type F2Capability } from './remote-meal';
+import {parseMealPairArchive} from './overlap-pairs';
 import { finalizeMealBatchF2 } from './finalize-meal-batch';
 import type { VitalQueueItem } from '../queue-finalize';
 import type { CanonicalDb, CanonicalTable } from '../storage-dexie';
@@ -16,7 +17,7 @@ const same = (a:unknown,b:unknown) => JSON.stringify(a,(_k,x)=>x&&typeof x==='ob
  * If the original base is unavailable, preserve the queue; no approximation. */
 export async function recoverMealPlan(scope:Scope,localRaw:MealRow,remoteRaw:MealRow|null,baseAck:BaseAck|null,audits:readonly VitalAudit[]):Promise<{base:MealRow|null;steps:MealStep[]}> {
  const s=requireScope(scope),local=vitalWireRow('vital_meals',localRaw,s),remote=remoteRaw===null?null:vitalWireRow('vital_meals',remoteRaw,s);
- must(local.nutrition_f2,'Registro não é F2.');
+ must(local.nutrition_f2||local.deleted_at&&baseAck?.revision===local.revision-1&&audits.some(a=>own(a,s)&&a.target_id===local.id&&a.previous_revision===baseAck.revision&&parseMealPairArchive(a.reason)),'Registro não é F2 nem arquivamento por par confirmado.');
  if(remote)must(remote.id===local.id&&remote.created_at===local.created_at&&remote.revision<=local.revision,'Cabeça remota incompatível.');
  const start=baseAck?.revision??0;
  must(!baseAck||Number.isSafeInteger(start)&&start>=1&&start<=local.revision&&/^[a-f0-9]{64}$/.test(baseAck.fingerprint),'ACK base inválido.');

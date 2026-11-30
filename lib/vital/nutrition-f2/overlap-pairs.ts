@@ -51,3 +51,12 @@ export function pairReviewed(scope:Scope,a:MealRow,b:MealRow):boolean{
  const has=(e:ExternalMealEvidence|null,other:MealRow)=>{if(e?.schema!==2||!e.overlapPairs)return false;const ref=mealFactRef(scope,other);return e.overlapPairs.some(x=>x.id===ref.id&&x.digest===ref.digest);};
  return has(ea,b)||has(eb,a);
 }
+
+/** This audit reason is reserved for the canonical paired archive, never an automatic duplicate. */
+export const PAIR_ARCHIVE_MARKER=' | Revisão de par v2:';
+export function parseMealPairArchive(reason:unknown):{keep:MealPairRef;archive:MealPairRef}|null{
+ if(typeof reason!=='string'||!reason.includes(PAIR_ARCHIVE_MARKER))return null;
+ const m=reason.match(/^(.+) \| Revisão de par v2: manter ([a-f0-9-]{36}) ([a-f0-9]{64}); arquivar ([a-f0-9-]{36}) ([a-f0-9]{64})$/u);
+ if(!m||!m[1].trim()||m[1].includes(PAIR_ARCHIVE_MARKER))throw Error('Recibo de arquivamento por par inválido.');
+ const keep={id:m[2],digest:m[3]},archive={id:m[4],digest:m[5]};validateMealPairRefs([keep,archive]);return {keep,archive};
+}
