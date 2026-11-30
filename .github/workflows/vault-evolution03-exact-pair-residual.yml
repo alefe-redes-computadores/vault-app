@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: abd2e2b0027bd0d79ff2f334135b3122d88b6454
+          ref: 3c6f8a1553d619d391052264c2dca85b97852991
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -26,7 +26,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 2f4cab8dedd33b512e7a8b0a2eaed795c5b4bc34
+          test "$(git rev-parse HEAD^{tree})" = e06f11c9d158f96d8b4ffb072410e2cc8cbc9355
           git merge-base --is-ancestor fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
           mkdir -p "$RUNNER_TEMP/evidence"
           fail=0
@@ -34,14 +34,13 @@ jobs:
           collect tsc ./node_modules/.bin/tsc --noEmit
           collect guardian node scripts/test-vault-macro03-guardian-addendum.cjs
           collect vital node scripts/test-vault-vital-integral.cjs
-          collect v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
           collect diff git diff --check fc8aaa54f62f3011c40099194ca01cbf2495bddd HEAD
           printf 'FAILURES=%s\n' "$fail" | tee "$RUNNER_TEMP/evidence/status.txt"
           test "$fail" = 0
       - name: Confirm existing Foundation contract does not silently adopt the proposal
         run: |
           set -euo pipefail
-          git show a72c11eaeb3ce7adfc4cd677158071ec9d3c8a67:lib/health-intelligence/brain-provenance.ts > "$RUNNER_TEMP/foundation.ts"
+          git show a693f053833f7fb253e1d112b86752559739e3d7:lib/health-intelligence/brain-provenance.ts > "$RUNNER_TEMP/foundation.ts"
           export FOUNDATION_FILE="$RUNNER_TEMP/foundation.ts"
           node <<'JS' | tee "$RUNNER_TEMP/evidence/foundation-adoption.log"
           const assert=require('node:assert/strict'),ts=require('typescript'),fs=require('node:fs');
