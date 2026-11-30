@@ -56,7 +56,7 @@ export function HealthConnectPanel({ personId, personName, devices }: { personId
   }
   async function readNow() {
     if (!user?.id) throw new Error("Conta não identificada.");
-    const result=await syncHealthConnect(user.id,personId);if(mounted.current && result)setMessage(!result.added && !result.updated && !result.duplicate && !result.deleted && !result.invalid && !result.ambiguous ? "Nenhum dado do Samsung Health disponível neste período. Confira o compartilhamento com Health Connect no Samsung Health." : `${result.added} novo(s) · ${result.updated} atualizado(s) · ${result.duplicate} já registrado(s)${result.deleted ? ` · ${result.deleted} excluído(s) preservado(s)` : ""}${result.invalid ? ` · ${result.invalid} ignorado(s)` : ""}${result.ambiguous ? ` · ${result.ambiguous} para revisão` : ""}`);
+    const result=await syncHealthConnect(user.id,personId);if(mounted.current && result)setMessage(!result.added && !result.updated && !result.duplicate && !result.deleted && !result.invalid && !result.ambiguous && !result.kept ? "Nenhum dado do Samsung Health disponível neste período. Confira o compartilhamento com Health Connect no Samsung Health." : `${result.added} novo(s) · ${result.updated} atualizado(s) · ${result.duplicate} já registrado(s)${result.deleted ? ` · ${result.deleted} excluído(s) preservado(s)` : ""}${result.invalid ? ` · ${result.invalid} ignorado(s)` : ""}${result.ambiguous ? ` · ${result.ambiguous} para revisão` : ""}${result.kept ? ` · ${result.kept} mantido(s) sem importação` : ""}`);
   }
   function edit() {
     if(linked && connection) { setTypes(connection.types);setDeviceIds(connection.device_ids);setAuto(connection.auto_sync); }
@@ -76,7 +76,7 @@ export function HealthConnectPanel({ personId, personName, devices }: { personId
         <ul className="mt-2 space-y-2">
           {connection?.sync_history?.slice(0, 5).map(run => <li key={run.id} className="border-t border-surface-border pt-2 text-[10px] leading-relaxed text-ink-muted">
             <p>{new Date(run.started_at).toLocaleString("pt-BR")} · {run.status === "success" ? "Concluída" : run.status === "error" ? "Falhou" : "Em andamento"}</p>
-            {run.status === "success" && <p>{run.added || 0} novo(s) · {run.updated || 0} atualizado(s) · {run.duplicate || 0} já registrado(s) · {run.deleted || 0} preservado(s) · {run.invalid || 0} ignorado(s)</p>}
+            {run.status === "success" && <p>{run.added || 0} novo(s) · {run.updated || 0} atualizado(s) · {run.duplicate || 0} já registrado(s) · {run.deleted || 0} preservado(s) · {run.invalid || 0} ignorado(s) · {run.ambiguous || 0} para revisão · {run.kept || 0} mantido(s)</p>}
             {run.status === "error" && <p className="text-amber-300">{run.error}</p>}
           </li>)}
         </ul>

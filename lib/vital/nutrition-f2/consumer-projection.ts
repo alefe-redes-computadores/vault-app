@@ -18,21 +18,31 @@ export function mealClinicalNutrition(scope:Scope,meal:MealRow){
  const known=KEYS.flatMap(k=>{const c=p.coverage[k];if(c.amount===null&&c.estimatedSubtotal===null)return [];const parts=[c.amount===null?null:`${format(c.amount)} ${unit(k)} (${c.complete?'cobertura completa dos itens aplicáveis':'subtotal conhecido'})`,c.estimatedSubtotal===null?null:`${format(c.estimatedSubtotal)} ${unit(k)} estimados`].filter(Boolean);return [`${NUTRIENT_LABELS[k]}: ${parts.join(' + ')}; ${c.known}/${c.total-c.notApplicable} itens conhecidos, ${c.counts.estimated} estimados`];});
  return {source:'vital_meal_reviewed_f2' as const,detail:[`Composição histórica revisada (${providers.join(', ')})`,`${p.recordedItems} itens registrados`,known.length?'Cobertura limitada aos itens registrados; não representa toda a ingestão.':'Sem valores nutricionais quantificados; não significa zero.',...known].join(' | ')};
 }
-/** Comparison with the single active EXISTING plan. No targets inferred, no automatic prescription. */
+/** Resolve an explicitly recorded plan version, not a new interpretation of past consumption.
+ * Unlinked facts still support the existing contextual comparison, explicitly marked as such.
+ */
+export function resolveNutritionPlanReference(scope:Scope,day:string,meals:readonly MealRow[],plans:readonly NutritionPlan[],versions:readonly NutritionPlanVersion[]){
+ const s=requireScope(scope);civil(day);
+ const visible=meals.filter(m=>own(m,s)&&!m.deleted_at&&m.day===day);
+ const linked=[...new Set(visible.map(m=>m.plan_version_id))];
+ const ids=linked.filter((id):id is string=>id!==null);
+ if(ids.length){
+  const exact=ids.length===1?versions.filter(v=>own(v,s)&&!v.deleted_at&&v.id===ids[0]&&v.effective_on<=day):[];
+  const conflict=linked.length!==1||exact.length!==1;
+  return {version:conflict?null:exact[0],conflict,comparisonBasis:'recorded_version' as const};
+ }
+ const candidates=activePlanVersions(s,day,plans,versions);const active=candidates.filter(x=>x.active);
+ const conflict=candidates.some(x=>x.conflict)||active.length>1;
+ return {version:conflict||active.length!==1?null:active[0].version,conflict,comparisonBasis:visible.length?'unlinked_context' as const:'date_context' as const};
+}
+/** Comparison with existing plan, never a clinical assessment or retroactive association. */
 export function nutritionPlanComparison(scope:Scope,day:string,meals:readonly MealRow[],checkins:readonly NutritionCheckin[],plans:readonly NutritionPlan[],versions:readonly NutritionPlanVersion[]){
  const s=requireScope(scope);civil(day);const daily=nutritionDayF2(s,day,meals,checkins);
- const candidates=activePlanVersions(s,day,plans,versions);const active=candidates.filter(x=>x.active);const conflict=candidates.some(x=>x.conflict)||active.length>1;
- const linked=[...new Set(daily.meals.map(m=>m.plan_version_id))];
- const historical=linked.length===1&&linked[0]!==null;
- const exact=historical?versions.filter(v=>own(v,s)&&!v.deleted_at&&v.id===linked[0]&&v.effective_on<=day):[];
- const linkedConflict=linked.length>1||historical&&exact.length!==1;
- // Facts retain their exact version; never silently substitute a later version.
- const version=historical?(linkedConflict?null:exact[0]):linked.length?null:conflict||active.length!==1?null:active[0].version;
- const comparisonBasis=historical?'recorded_version' as const:linked.length?'unlinked_records' as const:'date_context' as const;
+ const {version,conflict,comparisonBasis}=resolveNutritionPlanReference(s,day,daily.meals,plans,versions);
  const targets=CORE.flatMap(key=>{const target=version?.targets[key];if(typeof target!=='number'||!Number.isFinite(target)||target<=0)return [];const c=daily.coverage[key];return [{key,label:NUTRIENT_LABELS[key],unit:unit(key),target,known:c.amount,estimated:c.estimatedSubtotal,knownItems:c.known,applicableItems:c.total-c.notApplicable,percent:targetProgress(c,target),coverage:c.complete?'recorded_complete' as const:'incomplete' as const}];});
  const extra=version?.targets_f2!=null?validateExtraTargets(version.targets_f2):{};
  const extraTargets=EXTRA_TARGET_KEYS.flatMap(key=>{const target=extra[key];if(!target)return [];const c=daily.coverage[key];return [{key,label:NUTRIENT_LABELS[key],unit:unit(key),target:target.amount,kind:target.kind,...extraTargetComparison(target,c),knownItems:c.known,applicableItems:c.total-c.notApplicable}];});
- return {extraTargets,plan:version?{id:version.id,name:version.plan_name,version:version.version}:null,state:(linkedConflict||(!linked.length&&conflict))?'conflict' as const:version?'active' as const:'none' as const,comparisonBasis,targets,declared:daily.declared,declarationConflict:daily.declarationConflict,recordedItems:daily.recordedItems,scope:'recorded_items_only' as const};
+ return {extraTargets,plan:version?{id:version.id,name:version.plan_name,version:version.version}:null,state:conflict?'conflict' as const:version?'active' as const:'none' as const,comparisonBasis,targets,declared:daily.declared,declarationConflict:daily.declarationConflict,recordedItems:daily.recordedItems,scope:'recorded_items_only' as const};
 }
 type RecordDay={user_id?:string;person_id?:string;data:string;tipo:string;deleted_at?:string|null};
 /** Pair only observed civil days; values are never correlated or used to infer deficiencies. */

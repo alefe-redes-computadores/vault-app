@@ -118,4 +118,23 @@ test('Restauração bloqueia outbox órfã da pessoa',async()=>{const f=fixture(
 test('Instante não normaliza hora 24, segundos inválidos ou data impossível',()=>{const {instant}=require('../build/vital/validation');for(const v of ['2026-11-25T24:00:00Z','2026-11-25T10:00:60Z','2026-02-30T10:00:00Z','2026-11-25T12:00:00.123456Z'])assert.throws(()=>instant(v));assert.equal(instant('2026-11-25T12:00:00.123000+00:00'),'2026-11-25T12:00:00.123Z');});
 test('Evolução corporal não inventa zero nem aceita medida de outra pessoa',()=>{const {bodySeries}=require('../build/vital/measurements');const a={...A,id:id(),data:DAY,horario:'10:00',valor_numerico:82,source:'manual'};const rows=[a,{...a},{...a,id:id(),data:'2026-02-30'},{...a,id:id(),data:DAY,valor_numerico:undefined},{...a,id:id(),...A2},{...a,id:id(),data:'2026-11-26'}];assert.deepEqual(bodySeries(A,'2026-01-01',DAY,rows,()=>true).map(p=>p.value),[82]);assert.deepEqual(bodySeries(A,DAY,DAY,[a,{...a,valor_numerico:83}],()=>true),[]);});
 test('Exclusão explícita da pessoa limpa somente seus stores e sua fila Vital',async()=>{const {VITAL_PERSON_STORES,removeVitalForOwnedPerson,isVitalPersonQueueRow}=require('../build/vital/person-removal');const rows=VITAL_PERSON_STORES.map(t=>[t,[{...A},{...A2},{...B}]]);const m=new Map(rows);let queue=[{table:'vital_foods',payload:A},{table:'vital_foods',payload:A2},{table:'registros_saude',payload:A}];const ports={person:async()=>({user_id:A.user_id}),table:t=>({where:k=>({equals:([u,p])=>({delete:async()=>{const old=m.get(t);m.set(t,old.filter(x=>x.user_id!==u||x.person_id!==p));return 1;}})})}),removeQueue:async s=>{queue=queue.filter(q=>!isVitalPersonQueueRow(q,s));}};await removeVitalForOwnedPerson(A,ports);assert.ok([...m.values()].every(x=>x.length===2&&x.every(r=>r.person_id!==A.person_id)));assert.equal(queue.length,2);await assert.rejects(removeVitalForOwnedPerson(B,ports),/fora da conta/);});
+test('Guardian: cadastro e versões atuais não alteram composição e identidade de refeição histórica',async()=>{
+ const f=fixture();const original=await f.repo.saveFood(A,request(food('Arroz original')));
+ const p=await f.repo.saveNutritionPlan(A,request(plan({professional_id:null})));
+ const v1=await f.repo.addNutritionVersion(A,request(nversion(p.id,{targets:{protein_g:40}})));
+ const m=await f.repo.saveMeal(A,request(meal({plan_version_id:v1.id,items:[item({food_id:original.id,name:original.name,quantity:100,unit:'g',nutrients:{protein_g:10},nutrient_source:'declared'})]})));
+ const before=structuredClone(m),comparison=require('../build/vital/nutrition-f2/consumer-projection').nutritionPlanComparison;
+ const edited=await f.repo.saveFood(A,request(food('Arroz renomeado'),original.id,original.revision));
+ await f.repo.archive(A,'vital_foods',edited.id,edited.revision,'Cadastro desativado');
+ const v2=await f.repo.addNutritionVersion(A,request(nversion(p.id,{effective_on:DAY,targets:{protein_g:80}})));
+ const rows=await f.repo.list(A,'vital_meals');assert.deepEqual(rows[0],before);
+ const c=comparison(A,DAY,rows,[],[p],[v1,v2]);assert.equal(c.plan.id,v1.id);assert.equal(c.targets[0].percent,25);assert.equal(c.comparisonBasis,'recorded_version');
+ assert.equal(comparison(A,DAY,rows,[],[p],[v2]).state,'conflict');
+ const corrected={...meal({plan_version_id:v1.id,items:[{...m.items[0],quantity:110}]}),day:m.day};
+ await assert.rejects(f.repo.saveMeal(A,request(corrected,m.id,m.revision)),/motivo/i);
+ const after=await f.repo.saveMeal(A,request(corrected,m.id,m.revision),'Correção explícita de porção');
+ const history=await f.repo.revisionHistory(A,'vital_meals',m.id);
+ assert.equal(after.revision,2);assert.equal(history[0].previous.items[0].quantity,100);
+ assert.equal(history[0].previous.plan_version_id,v1.id);assert.equal(history[0].previous.items[0].name,'Arroz original');
+});
 (async()=>{let pass=0,fail=0;for(const [name,fn] of cases){try{await fn();pass++;console.log('PASS',name);}catch(e){fail++;console.error('FAIL',name,'\n',e.stack);}}console.log(`VITAL_DIRECTED_TOTAL=${cases.length} PASS=${pass} FAIL=${fail}`);process.exitCode=fail?1:0;})();

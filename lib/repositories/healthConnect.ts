@@ -55,16 +55,17 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
   await verifyConnectDevice(healthConnectBridge,connection.user_id,connection.person_id);
   if (raw.length > 6000) throw new Error("Muitos dados recebidos. Reduza o período de importação.");
   if(explicit&&(raw.length!==1||!Number.isFinite(Date.parse(explicit.readAt))))throw Error("Revisão inválida.");
-  const seen = new Set<string>();
+  const seen = new Map<string,string>();
   let invalid = 0;
   const normalized = raw.flatMap(r => {
     try {
       if (!connection.types.includes(r.type)) throw new Error("Tipo não autorizado.");
       if(r.lastModified!==undefined&&(!Number.isFinite(Date.parse(r.lastModified))||!r.lastModified.includes("T")))throw Error("Versão externa inválida.");
       const record = normalizeConnectRecord(r,explicit?Date.parse(explicit.readAt):Date.now());
-      if (seen.has(record.source_record_id)) return [];
-      seen.add(record.source_record_id); return [{...record,raw:structuredClone(r)}];
-    } catch { invalid++; return []; }
+      const identity=JSON.stringify(r);const previous=seen.get(record.source_record_id);
+      if(previous!==undefined){if(previous!==identity)throw Error('Versões externas divergentes na mesma leitura.');return [];}
+      seen.set(record.source_record_id,identity); return [{...record,raw:structuredClone(r)}];
+    } catch(e) { if(e instanceof Error&&e.message==='Versões externas divergentes na mesma leitura.')throw e;invalid++; return []; }
   });
   // Stable UUIDs also survive a fresh local cache before the remote pull finishes.
   const ids = new Map(await Promise.all(normalized.map(async n => {
@@ -85,14 +86,20 @@ export async function importConnectRecords(connection: ConnectConnection, raw: C
     for (const {raw:providerRecord,...n} of normalized) {
       const key = JSON.stringify([connection.user_id,connection.person_id,n.source_record_id]);
       const ledger = await db.health_connect_imports.get(key);
-      const existing = rows.find(r => r.source === "health_connect" && r.source_record_id === n.source_record_id);
+      const exact=rows.filter(r=>r.source==="health_connect"&&r.source_record_id===n.source_record_id);
+      if(exact.length>1)throw Error("Identidade externa duplicada no histórico. Revise antes de sincronizar.");
+      const existing=exact[0];
       if(ledger?.review?.state==='kept_existing'&&JSON.stringify(ledger.review.record)===JSON.stringify(providerRecord)){kept++;continue;}
       if(ledger?.record_id&&!existing){deleted++;continue;}
-      if(existing&&ledger?.source_revision&&providerRecord.lastModified&&Date.parse(providerRecord.lastModified)<Date.parse(ledger.source_revision)){invalid++;continue;}
+      if(existing&&ledger?.source_revision){
+        if(!providerRecord.lastModified||Date.parse(providerRecord.lastModified)<Date.parse(ledger.source_revision)){invalid++;continue;}
+        if(Date.parse(providerRecord.lastModified)===Date.parse(ledger.source_revision)&&Object.entries(n).some(([k,v])=>k!=="observacoes"&&((existing as any)[k]??null)!==(v??null))){invalid++;continue;}
+      }
       const matches=existing?[]:connectOverlapIds(connection,n,providerRecord,rows);
       const pending=ledger?.review?.state==='pending'||ledger?.review?.state==='kept_existing';
       let resolvedReview:import("@/lib/health-connect/types").ConnectImport["review"];
       if(explicit){
+        if(explicit.decision!=="keep"&&explicit.decision!=="distinct")throw Error("Decisão de revisão inválida.");
         if(explicit.key!==key||!pending||JSON.stringify(explicit.record)!==JSON.stringify(ledger!.review!.record)||JSON.stringify(providerRecord)!==JSON.stringify(explicit.record)||existing||ledger!.review!.state!=="pending"||ledger!.review!.read_at!==explicit.readAt)throw Error("A revisão mudou. Reabra os registros pendentes.");
         if(explicit.decision==="keep"){
           if(!explicit.candidateId||!matches.includes(explicit.candidateId))throw Error("O registro escolhido mudou. Revise novamente.");
