@@ -119,4 +119,26 @@ const line=read("app/saude/registros/page.tsx");transpile("app/saude/registros/p
 check(line.includes("/saude/relatorios")&&line.includes("exportMonth"),"Linha de Cuidado preserva exportação M95");
 const current=read("app/saude/registros/relatorio/page.tsx");transpile("app/saude/registros/relatorio/page.tsx");
 check(current.includes("/saude/relatorios")&&current.includes("buildClinicalReport"),"relatório legado permanece acessível");
-console.log(`VAULT M98: ${count} garantias comportamentais, visuais e de isolamento aprovadas.`);
+async function certifyDeliveryScope(){
+ let active=true,writes=0,shares=0;
+ const native=load("lib/clinical-report-360-export.ts",{
+  "@capacitor/core":{Capacitor:{isNativePlatform:()=>true}},
+  "@capacitor/filesystem":{Directory:{Cache:"CACHE"},Encoding:{UTF8:"utf8"},Filesystem:{
+   writeFile:async()=>{writes++},getUri:async()=>{active=false;return {uri:"cache://fixture"}}
+  }},
+  "@capacitor/share":{Share:{share:async()=>{shares++}}},
+ });
+ await assert.rejects(native.deliverClinicalReport360File(withBrain,"csv",()=>active),/Pessoa\/conta alterada/);
+ check(writes===1&&shares===0,"troca de pessoa durante preparo impede abertura do compartilhamento nativo");
+ await assert.rejects(native.deliverClinicalReport360File(withBrain,"json",()=>false),/Pessoa\/conta alterada/);
+ check(writes===1&&shares===0,"escopo incompatível impede até a escrita do arquivo");
+ const stable=load("lib/clinical-report-360-export.ts",{
+  "@capacitor/core":{Capacitor:{isNativePlatform:()=>true}},
+  "@capacitor/filesystem":{Directory:{Cache:"CACHE"},Encoding:{UTF8:"utf8"},Filesystem:{writeFile:async()=>{writes++},getUri:async()=>({uri:"cache://fixture"})}},
+  "@capacitor/share":{Share:{share:async()=>{shares++}}},
+ });
+ await stable.deliverClinicalReport360File(withBrain,"json",()=>true);
+ check(writes===2&&shares===1,"escopo estável preserva exportação nativa");
+ console.log(`VAULT M98: ${count} garantias comportamentais, visuais e de isolamento aprovadas.`);
+}
+certifyDeliveryScope().catch(error=>{console.error(error);process.exitCode=1;});

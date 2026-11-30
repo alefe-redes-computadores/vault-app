@@ -32,10 +32,21 @@ export default function Reports360Page(){
   const [end,setEnd]=useState(()=>getLocalTodayISO());
   const [mode,setMode]=useState<Report360Mode>("factual");
   const [sections,setSections]=useState<Report360Section[]>(["medications","doses","symptoms","measurements","consultations"]);
-  const [medicoId,setMedicoId]=useState("");
+  const [doctorSelection,setDoctorSelection]=useState<{scope:string;id:string}|null>(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
-  useEffect(()=>{const requested=new URLSearchParams(window.location.search).get("medico");if(requested)setMedicoId(requested);},[]);
+  const scopeKey=JSON.stringify([user?.id||'',activePersonId||'']);
+  const medicoId=doctorSelection?.scope===scopeKey?doctorSelection.id:"";
+  const setMedicoId=(id:string)=>setDoctorSelection({scope:scopeKey,id});
+  const requestedDoctorApplied=useRef(false);
+  useEffect(()=>{
+    setMessage("");
+    setDoctorSelection(previous=>previous?.scope===scopeKey?previous:null);
+    if(!user?.id||!activePersonId||requestedDoctorApplied.current)return;
+    requestedDoctorApplied.current=true;
+    const requested=new URLSearchParams(window.location.search).get("medico");
+    if(requested)setDoctorSelection({scope:scopeKey,id:requested});
+  },[scopeKey,user?.id,activePersonId]);
   const ownDoctors=useMemo(()=>medicos.filter(m=>m.user_id===user?.id&&m.id),[medicos,user?.id]);
   const doctor=ownDoctors.find(m=>m.id===medicoId);
   const person=persons.find(p=>p.id===activePersonId);
@@ -49,39 +60,51 @@ export default function Reports360Page(){
   const choose=(section:Report360Section)=>{setMessage("");setSections(value=>value.includes(section)?value.filter(x=>x!==section):[...value,section]);};
   const preset=(days:7|30|90)=>{setEnd(today);setStart(backDays(today,days));setMessage("");};
   const reportScopeM2=useRef({userId:user?.id||'',personId:activePersonId||''});
-  reportScopeM2.current={userId:user?.id||'',personId:activePersonId||''};
+  if(reportScopeM2.current.userId!==(user?.id||'')||reportScopeM2.current.personId!==(activePersonId||''))
+    reportScopeM2.current={userId:user?.id||'',personId:activePersonId||''};
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
+  const captureScope=()=>{
+    const intended=reportScopeM2.current;
+    return {intended,guard:()=>mounted.current&&!!intended.userId&&!!intended.personId&&reportScopeM2.current===intended};
+  };
   const archiveReportM2=async()=>{
     if(!result.report||busy||!user?.id||!activePersonId)return;
-    const intended={userId:user.id,personId:activePersonId};
+    const {intended,guard}=captureScope();
     setBusy(true);setMessage('');
     try{
       const {pdfLibraryM2,makeClinicalPdfM2}=await import('@/lib/careflow-m2/pdf-library');
       const blob=await makeClinicalPdfM2(result.report);
-      if(reportScopeM2.current.userId!==intended.userId||reportScopeM2.current.personId!==intended.personId)
+      if(!guard())
         throw new Error('Pessoa/conta alterada durante a preparação. Arquivo não foi gravado.');
-      await pdfLibraryM2.add(intended.personId,{title:`Relatório clínico · ${start} a ${end}`,start,end,origin:'clinical_report',blob});
-      setMessage('PDF guardado somente neste aparelho. Acesse a Biblioteca de Relatórios para localizar por ano ou exportar uma cópia.');
-    }catch(e){setMessage(e instanceof Error?e.message:'Não foi possível arquivar o relatório.');}
+      await pdfLibraryM2.add(intended.personId,{title:`Relatório clínico · ${start} a ${end}`,start,end,origin:'clinical_report',blob,scopeGuard:guard});
+      if(guard())setMessage('PDF guardado somente neste aparelho. Acesse a Biblioteca de Relatórios para localizar por ano ou exportar uma cópia.');
+    }catch(e){if(guard())setMessage(e instanceof Error?e.message:'Não foi possível arquivar o relatório.');}
     finally{setBusy(false);}
   };
   const exportFile=async(kind:"pdf"|"csv"|"json")=>{
-    if(!result.report||busy)return;setBusy(true);setMessage("");
+    if(!result.report||busy)return;
+    const {guard}=captureScope();if(!guard())return;
+    setBusy(true);setMessage("");
     try{
       if(kind==="pdf"){
         const {exportClinicalReport360Pdf}=await import("@/lib/clinical-report-360-pdf");
-        await exportClinicalReport360Pdf(result.report);
+        if(!guard())return;
+        await exportClinicalReport360Pdf(result.report,guard);
       }else{
         const {deliverClinicalReport360File}=await import("@/lib/clinical-report-360-export");
-        await deliverClinicalReport360File(result.report,kind);
+        if(!guard())return;
+        await deliverClinicalReport360File(result.report,kind,guard);
       }
-      setMessage("Arquivo preparado. Se abriu o compartilhamento, confirme o destinatário no aplicativo escolhido. O VAULT não confirma envio.");
-    }catch(e){setMessage(e instanceof Error&&e.name==="AbortError"?"Compartilhamento cancelado. Nenhum envio confirmado.":"Falha ao preparar ou compartilhar. Seus registros não foram alterados.");}
+      if(guard())setMessage("Arquivo preparado. Se abriu o compartilhamento, confirme o destinatário no aplicativo escolhido. O VAULT não confirma envio.");
+    }catch(e){if(guard())setMessage(e instanceof Error&&e.name==="AbortError"?"Compartilhamento cancelado. Nenhum envio confirmado.":"Falha ao preparar ou compartilhar. Seus registros não foram alterados.");}
     finally{setBusy(false);}
   };
   const copyDoctorEmail=async()=>{
     if(!doctor?.email)return;
-    try{const {Clipboard}=await import("@capacitor/clipboard");await Clipboard.write({string:doctor.email.trim()});setMessage("E-mail do médico copiado. Confira o destinatário e anexe o arquivo no aplicativo de e-mail.");}
-    catch{setMessage("Não foi possível copiar o e-mail. Confira o cadastro do médico.");}
+    const {guard}=captureScope();if(!guard())return;
+    try{const {Clipboard}=await import("@capacitor/clipboard");if(!guard())return;await Clipboard.write({string:doctor.email.trim()});if(guard())setMessage("E-mail do médico copiado. Confira o destinatário e anexe o arquivo no aplicativo de e-mail.");}
+    catch{if(guard())setMessage("Não foi possível copiar o e-mail. Confira o cadastro do médico.");}
   };
   return <PageTransition><main className="min-h-screen bg-void px-4 pb-32 pt-5 header-safe-top text-ink-primary">
     <header className="mx-auto flex max-w-2xl items-start gap-3"><button type="button" onClick={()=>router.back()} aria-label="Voltar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ArrowLeft size={19}/></button><div className="min-w-0 flex-1"><p className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-300">VAULT · M98</p><h1 className="mt-1 text-xl font-bold">Central de Relatórios</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Prepare um arquivo clínico com dados reais, seu período e suas escolhas. Funciona offline.</p></div></header>
