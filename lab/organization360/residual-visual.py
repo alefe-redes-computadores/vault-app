@@ -182,7 +182,7 @@ def today_fab(p):
     dialog=p.get_by_role("dialog")
     expect(dialog).to_be_visible()
     p.screenshot(path=str(out/"hoje-cta-aberto.png"),animations="disabled")
-    p.keyboard.press("Escape")
+    dialog.get_by_role("button",name="Fechar",exact=True).click()
     expect(dialog).to_have_count(0)
     fab.click()
     sheet=p.get_by_role("dialog",name="Adicionar novo registro")
@@ -207,15 +207,34 @@ def more_integral(p):
     workspace=p.locator("#mais-workspace")
     workspace.locator("details").evaluate_all("nodes=>nodes.forEach(node=>node.open=true)")
     technical=workspace.locator('details[aria-label="Ferramentas avançadas de dados"] #mais-recurso-diagnostico')
-    expect(technical).to_be_visible(timeout=15000)
+    expect(technical).to_have_count(0)
+    expect(workspace.locator('details[aria-label="Ferramentas avançadas de dados"]')).to_be_visible()
     p.screenshot(path=str(out/"mais-expandido-integral.png"),full_page=True,animations="disabled")
-    return {"profile":True,"advancedDiagnostic":True}
+    return {"profile":True,"advancedTools":True,"diagnosticDeniedForNonOwner":True}
+
+def history_identity(p):
+    areas=goto_today(p)
+    expect(areas.locator("#hoje-doses")).to_have_attribute("open","",timeout=45000)
+    p.get_by_role("group",name="Filtrar doses").get_by_role("button",name="Histórico",exact=True).click()
+    p.get_by_role("button",name=re.compile(r"^Todos os medicamentos")).click()
+    picker=p.get_by_role("dialog",name="Filtrar histórico")
+    expect(picker).to_be_visible()
+    option=picker.get_by_role("button",name=re.compile(re.escape(meds["taken"]["nome"])))
+    expect(option).to_be_visible(timeout=20000)
+    expect(option.locator("small")).to_have_text(meds["taken"]["dosagem"])
+    assert option.locator("svg,img").count()>0
+    p.screenshot(path=str(out/"historico-identidade.png"),animations="disabled")
+    option.click()
+    expect(option).to_have_attribute("aria-pressed","true")
+    picker.get_by_role("button",name="Ver histórico filtrado").click()
+    expect(picker).to_have_count(0)
+    return {"selected":meds["taken"]["nome"],"concentration":meds["taken"]["dosagem"]}
 
 try:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
         h.AUTH_MODE="premium"
-        for name,fn in [("hoje-fab-390-125",today_fab),("mais-integral",more_integral)]:
+        for name,fn in [("hoje-fab-390-125",today_fab),("mais-integral",more_integral),("historico-identidade",history_identity)]:
             context=q.new_context(browser,390)
             p=context.new_page()
             p.emulate_media(reduced_motion="reduce")
@@ -229,4 +248,4 @@ try:
 finally:
     server.shutdown()
     (out/"residual-results.json").write_text(json.dumps({"candidate":os.environ["CANDIDATE_SHA"],"cases":results,"nativeQA":"NOT_RUN"},ensure_ascii=False,indent=2))
-assert len(results)==2 and all(row["status"]=="PASS" for row in results)
+assert len(results)==3 and all(row["status"]=="PASS" for row in results)
