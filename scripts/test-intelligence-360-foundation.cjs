@@ -38,7 +38,7 @@ try {
       {...local,id:"dupe",nome:"Também ambígua"}, {...local,id:"foreign",user_id:"other",nome:"Conta alheia"},
       {...local,id:"foreign-person",person_id:"other",nome:"Pessoa alheia"}],
     tratamentos:[{...local,id:"m-1",nome:"QA Tratamento"}], consultas:[], exames:[], cirurgias:[],
-    registrosSaude:[], retiradas:[], renovacoes:[{...local,id:"r-1",medicamento_nome:"QA Renovação"}], documentos:[{...local,id:"d-1",title:"QA Documento"},{...local,id:"d-2",person_id:"other",title:"QA Documento alheio"}],
+    registrosSaude:[], cids:[], retiradas:[], renovacoes:[{...local,id:"r-1",medicamento_nome:"QA Renovação"}], documentos:[{...local,id:"d-1",title:"QA Documento"},{...local,id:"d-2",person_id:"other",title:"QA Documento alheio"}],
   };
   const snapshot = {
     kind:"alert", categoria:"estoque", titulo:"QA observação", mensagem:"Exemplo sintético",
