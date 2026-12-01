@@ -16,7 +16,11 @@
       "reanchored": "f094be931bf898408db387cb499093e0094abe3f",
       "integrated": "f094be931bf898408db387cb499093e0094abe3f",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalChrome.tsx",
@@ -29,7 +33,11 @@
       "reanchored": "3ff978f7c042b1d3ec4e4405086b98867da35bf4",
       "integrated": "3ff978f7c042b1d3ec4e4405086b98867da35bf4",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalContextCard.tsx",
@@ -42,7 +50,11 @@
       "reanchored": "3e3000d964a1b8ccba39e739e9fe84a03811c6f4",
       "integrated": "3e3000d964a1b8ccba39e739e9fe84a03811c6f4",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalEvidencePanel.tsx",
@@ -55,7 +67,11 @@
       "reanchored": "f0abd5fcbe210d489ddd4f55dbbb3a8a7a6081c6",
       "integrated": "f0abd5fcbe210d489ddd4f55dbbb3a8a7a6081c6",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalExerciseHistory.tsx",
@@ -68,7 +84,11 @@
       "reanchored": "6ca39283c579fad736a993fb747016f896caf665",
       "integrated": "6ca39283c579fad736a993fb747016f896caf665",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalHub.tsx",
@@ -81,7 +101,13 @@
       "reanchored": "ec452adf14928c51e127ee173b6be42dec118c17",
       "integrated": "4616122edf40c5d706c460dd43bb7056f506b37c",
       "classification": "DIVERGED_AT_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "REPLACED_EQUIVALENT_PLUS_GUARD",
+        "contract": "Duplicações de destinos substituídas por navegação canônica + atalhos; receitas/HC complementares preservados. Energia bloqueia subtotal ambíguo. Reanchor 106590fb0 (diff de VitalHub) + 66f165ba/pares.",
+        "evidence": "Chromium Vital; real host 21 rotas/retornos; V63/V70",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "components/vital/VitalNutritionPanel.tsx",
@@ -94,7 +120,13 @@
       "reanchored": "69ae39775fcc3465fa06ec50309781baf9acb11b",
       "integrated": "28ef28b6a2e6dfec036d3f6e32d05c39a02b5a47",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Diário, registro F2, plano e edição preservados; versão de plano vinculada, volta/scroll, recentes elegíveis e revisão exata de pares. Não repetir refeição externa ou ambígua.",
+        "evidence": "Chromium Vital, Vital 84, Guardian, PG pares histórico",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "components/vital/VitalPlansPanel.tsx",
@@ -107,7 +139,11 @@
       "reanchored": "53265ca38d39bdc8d00858c48eee1bb67a9fd49a",
       "integrated": "53265ca38d39bdc8d00858c48eee1bb67a9fd49a",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalPrimitives.tsx",
@@ -120,7 +156,11 @@
       "reanchored": "002167d1c2b60ef6f11c162cb960866bbd639add",
       "integrated": "002167d1c2b60ef6f11c162cb960866bbd639add",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalProgressPanel.tsx",
@@ -133,7 +173,11 @@
       "reanchored": "321137d7f461563b53a980d712c527a8ada7d5f0",
       "integrated": "321137d7f461563b53a980d712c527a8ada7d5f0",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/VitalScreen.tsx",
@@ -146,7 +190,13 @@
       "reanchored": "fcafaf4b579894885885776969b36b5faf56eade",
       "integrated": "2434f2deb6667696af53a79a1cedca7e5a3cbcc4",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Mantém destinos e configurações, propaga capacidade de revisão exata sem ativação.",
+        "evidence": "Macro02 real host 21, Chromium Vital",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "components/vital/VitalTrainingPanel.tsx",
@@ -159,7 +209,11 @@
       "reanchored": "95af6708787f09848ac6b5b83d75537ee958955d",
       "integrated": "95af6708787f09848ac6b5b83d75537ee958955d",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/ExtraTargetEditor.tsx",
@@ -172,7 +226,11 @@
       "reanchored": "c976f143e722dadfd05afe6673f2ff4e6bdd0b99",
       "integrated": "c976f143e722dadfd05afe6673f2ff4e6bdd0b99",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/HealthConnectNutritionReview.tsx",
@@ -185,7 +243,13 @@
       "reanchored": "b19f0c752140775b92595a21c7acd3ad9f0c1e56",
       "integrated": "c2ae95f217e3743f12e6d1025e4da70046b96c30",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Leitura/revisão externa conserva origem e período; candidatos exatos e confirmação explícita em vez de booleano genérico.",
+        "evidence": "Chromium Vital/HC, Vital behavior, HC operational",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/LabelReviewEditor.tsx",
@@ -198,7 +262,11 @@
       "reanchored": "253e91283f0718c3169e005ecb87db3bcebbe5c5",
       "integrated": "253e91283f0718c3169e005ecb87db3bcebbe5c5",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/NativeCaptureReview.tsx",
@@ -211,7 +279,11 @@
       "reanchored": "3965ae11b005f743fb653ca89b0f2d7240ac0946",
       "integrated": "3965ae11b005f743fb653ca89b0f2d7240ac0946",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/NutritionHistory.tsx",
@@ -224,7 +296,11 @@
       "reanchored": "57f589a31d475c5a544b31d58e3923792c3f42ac",
       "integrated": "57f589a31d475c5a544b31d58e3923792c3f42ac",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/NutritionJourneys.tsx",
@@ -237,7 +313,11 @@
       "reanchored": "bb15c6a04cabb1e11a1321a2f76df4eee05e61b4",
       "integrated": "bb15c6a04cabb1e11a1321a2f76df4eee05e61b4",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/NutritionMealJourney.tsx",
@@ -250,7 +330,11 @@
       "reanchored": "c5df9ae17d5dc7cc775163d457f47e29a80d8032",
       "integrated": "c5df9ae17d5dc7cc775163d457f47e29a80d8032",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/NutritionPlanComparison.tsx",
@@ -263,7 +347,13 @@
       "reanchored": "ef126985bbee219d1595d5aa50d226b5f5ffa6b2",
       "integrated": "2e6fdc215d81632ebf8962cafcce1fde020b801a",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Comparação quantitativa preservada; referência de versão registrada e conflito explícito, sem reinterpretar passado.",
+        "evidence": "Vital behavior, V63",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/NutritionPremium.tsx",
@@ -276,7 +366,11 @@
       "reanchored": "f3162e02f337b2b84356f86de2386eedc2667249",
       "integrated": "f3162e02f337b2b84356f86de2386eedc2667249",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/RecipeAuthoring.tsx",
@@ -289,7 +383,11 @@
       "reanchored": "740ccc72cc4c9e2374e087a7818dccdf7637aeb5",
       "integrated": "740ccc72cc4c9e2374e087a7818dccdf7637aeb5",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/RecipeConsumptionReview.tsx",
@@ -302,7 +400,13 @@
       "reanchored": "4c92a3b4e74e95f72287cab226ad4254b920ec20",
       "integrated": "8bb0b0c5cc353e874edcc1121b908e39f6aff51d",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Consumo/porção versionados permanecem; cobertura expõe sobreposição pendente sem somar valores.",
+        "evidence": "Vital behavior, Chromium Vital",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "components/vital/nutrition-f2/RecipePicker.tsx",
@@ -315,7 +419,11 @@
       "reanchored": "99b68f7ad0ab89f93402c89a3db6da11eeb2a290",
       "integrated": "99b68f7ad0ab89f93402c89a3db6da11eeb2a290",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "hooks/useVitalRuntime.ts",
@@ -328,7 +436,11 @@
       "reanchored": "67bd0208ea243d4a5ad9082a9c580cdb7491be48",
       "integrated": "67bd0208ea243d4a5ad9082a9c580cdb7491be48",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/db/index.ts",
@@ -341,7 +453,11 @@
       "reanchored": "f9fbfe49bc2c65e1011b728d453017bf71046a7e",
       "integrated": "f9fbfe49bc2c65e1011b728d453017bf71046a7e",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/health-connect/bridge.ts",
@@ -354,7 +470,13 @@
       "reanchored": "19ab112146cb8f2a28b005d3601b89e363855c1e",
       "integrated": "d7de88fe410b7104f2d76c920fb2d26d27b8a05f",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Read/status/permissões permanecem; read e readNutritionPage exigem token de vínculo do perfil e verificação nativa.",
+        "evidence": "HC operational, Android lab",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/health-connect/types.ts",
@@ -367,7 +489,13 @@
       "reanchored": "caa50c77776d5c96c8c5bd9173bf71e146153b85",
       "integrated": "977180fa054a1dfbeb132887beb1f298f356d77c",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Tipos antigos permanecem; lastModified, identidade observada, revisão e recibo/intent locais adicionados; sem prova presumida.",
+        "evidence": "TypeScript, HC 11/11",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/m3/medical-dossier-p3.ts",
@@ -380,7 +508,13 @@
       "reanchored": "b1ba07f0f99410137dacb1be90d1ff738fbe9cba",
       "integrated": "b1ba07f0f99410137dacb1be90d1ff738fbe9cba",
       "classification": "DIVERGED_AT_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EQUIVALENT_REANCHOR",
+        "contract": "R27 e união contêm o mesmo ramo vitalFacts escopado, ausência de evidence falha fechada, F2 revisado registrado vs legado declarado, proveniência/sourceId e href. Reanchor sobre autoridade Macro02 preserva identidade farmacêutica histórica.",
+        "evidence": "M3 P3, M98, V63 e browser R19 relatório opt-in",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/repositories/healthConnect.ts",
@@ -393,7 +527,13 @@
       "reanchored": "45d88279ce9d037033307f51a435b599623a5ed0",
       "integrated": "3ab1db3b065e40531145ff7f76fc17d8770f3d92",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Importação/escopo/dedupe continuam; vínculo fresco, overlap review, source revision, recibos duráveis e CAS acoplado preservam intenção e impedem fallback stale.",
+        "evidence": "HC operational Dexie 11/11, PG17 CAS/replay/concurrent",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/types.ts",
@@ -406,7 +546,11 @@
       "reanchored": "c1ad327fa2b2d42467045d59be1fb2a16a508b37",
       "integrated": "72fc2e683d448501cbe605bd1d18f02ad4e4d8a5",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "SHARED_RECONCILED"
+      "integrated_classification": "SHARED_RECONCILED",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital-runtime/canonical.ts",
@@ -419,7 +563,13 @@
       "reanchored": "2f455220f5e2fc19396af8ea5e5409f339b1f872",
       "integrated": "07764fe535310740cd903aff1c2500100ce62582",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Writer canônico/fila/ACK F1/F2 preservados; valida exactPairReview/Archive e mantém capability null.",
+        "evidence": "Vital Cloud 53, Settings/HC CAS, gate de capacidades",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital-runtime/health-connect-nutrition.ts",
@@ -432,7 +582,13 @@
       "reanchored": "bc3acca905929b663df515f9d80773d60770efd4",
       "integrated": "1fbbe5d55e12ecc59e16b927e982d811be23082b",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Revisão foreground, authorize/revoke e escopo/revision preservados; verificação nativa do vínculo antes de ler e autorizar.",
+        "evidence": "HC behavior, Android lab; físico/release separado",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/backup.ts",
@@ -445,7 +601,11 @@
       "reanchored": "29845764563b3440643191b7fada5c8154f54037",
       "integrated": "29845764563b3440643191b7fada5c8154f54037",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/cloud-transport.ts",
@@ -458,7 +618,11 @@
       "reanchored": "bf05621e81eecc0bf9016532ff69bb9e432a4353",
       "integrated": "bf05621e81eecc0bf9016532ff69bb9e432a4353",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/dependencies.ts",
@@ -471,7 +635,11 @@
       "reanchored": "d427bb866438128968a91c49ea621b6a776547c9",
       "integrated": "d427bb866438128968a91c49ea621b6a776547c9",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/draft-payload.ts",
@@ -484,7 +652,11 @@
       "reanchored": "125310c730595da1bc99e381781311b1a321d767",
       "integrated": "125310c730595da1bc99e381781311b1a321d767",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/drafts.ts",
@@ -497,7 +669,11 @@
       "reanchored": "bc31e5a4bfbdd75fc896d437791d77e5fca2bc0f",
       "integrated": "bc31e5a4bfbdd75fc896d437791d77e5fca2bc0f",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/facts.ts",
@@ -510,7 +686,11 @@
       "reanchored": "346ec86ef99965da2d05cf4040067b61fb9f895f",
       "integrated": "346ec86ef99965da2d05cf4040067b61fb9f895f",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/model.ts",
@@ -523,7 +703,11 @@
       "reanchored": "b16b20c46dfdae9888d6d11cb892f0e8b7dbe36c",
       "integrated": "b16b20c46dfdae9888d6d11cb892f0e8b7dbe36c",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/brain-coverage.ts",
@@ -536,7 +720,11 @@
       "reanchored": "dc1e4b869ddb9f9fc27fc88d9ec1f0020ae05b5e",
       "integrated": "dc1e4b869ddb9f9fc27fc88d9ec1f0020ae05b5e",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/capture-session.ts",
@@ -549,7 +737,11 @@
       "reanchored": "2b970af87566c49f7f6d9bc6b8500954e31a9f6c",
       "integrated": "2b970af87566c49f7f6d9bc6b8500954e31a9f6c",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/catalog-authority.ts",
@@ -562,7 +754,11 @@
       "reanchored": "e5185eebdb95b378d22338ea42b28e92b811ea37",
       "integrated": "e5185eebdb95b378d22338ea42b28e92b811ea37",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/catalog.ts",
@@ -575,7 +771,11 @@
       "reanchored": "61ae7e019be06d52ed1bda61d5275c47b088602e",
       "integrated": "61ae7e019be06d52ed1bda61d5275c47b088602e",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/consumer-projection.ts",
@@ -588,7 +788,13 @@
       "reanchored": "dd385453463ecd8a9913f0d92a9efcf19c0bec58",
       "integrated": "251706ecc5f91a690a7e6c6970c820a130d6fc2b",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Projeção por escopo/intervalo preservada; versão de plano gravada vence contexto atual e sobreposição reduz cobertura sem zerar desconhecido.",
+        "evidence": "Vital behavior, Brain producer V2, M3P3/M98",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/external-import-review.ts",
@@ -601,7 +807,13 @@
       "reanchored": "010be60d1e622d4637807713be970b090b9dbea9",
       "integrated": "48c46be39c23668f003397d0572f4d6b11bb136e",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Identidade canônica de fonte, replay e revisão mantidos; candidatos por id/digest exatos, revalidação antes de salvar.",
+        "evidence": "Vital behavior, Chromium HC",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/external-meal.ts",
@@ -614,7 +826,13 @@
       "reanchored": "46410378a287563c96e8af8c1f6a31670735b091",
       "integrated": "60b8a8ccc290770256c86d23d1019b3f4720b7e8",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Schema1 histórico continua legível; schema2 adiciona referências de par verificáveis, preserva composição e origem.",
+        "evidence": "Vital behavior/Cloud, SQL pares histórico",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/finalize-meal-batch.ts",
@@ -627,7 +845,11 @@
       "reanchored": "dea696f9de4970f481dbd905f39862f0f8914b9f",
       "integrated": "dea696f9de4970f481dbd905f39862f0f8914b9f",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/frozen-taco-reader.ts",
@@ -640,7 +862,11 @@
       "reanchored": "7bc49aa6935a08ac4f4488a06944594eadb386c8",
       "integrated": "7bc49aa6935a08ac4f4488a06944594eadb386c8",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/frozen-usda-reader.ts",
@@ -653,7 +879,11 @@
       "reanchored": "d0545ea3e68c5a6eade39c8adfcec03f26561eb7",
       "integrated": "d0545ea3e68c5a6eade39c8adfcec03f26561eb7",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/health-connect-native.ts",
@@ -666,7 +896,11 @@
       "reanchored": "3367d9e4836ef5039b7f9e94bb188b5ff0072fa0",
       "integrated": "3367d9e4836ef5039b7f9e94bb188b5ff0072fa0",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/health-connect-nutrition.ts",
@@ -679,7 +913,11 @@
       "reanchored": "1e7d2c54d1b02301a10051872fccae2ab777c58c",
       "integrated": "1e7d2c54d1b02301a10051872fccae2ab777c58c",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/health-connect-view.ts",
@@ -692,7 +930,11 @@
       "reanchored": "2b6acad7ff3c3f075a43bffcd38b16b879cf377d",
       "integrated": "2b6acad7ff3c3f075a43bffcd38b16b879cf377d",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/label-confirmation.ts",
@@ -705,7 +947,11 @@
       "reanchored": "a84f478769f971342cb8576922c71da68959678d",
       "integrated": "a84f478769f971342cb8576922c71da68959678d",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/label-form-draft.ts",
@@ -718,7 +964,11 @@
       "reanchored": "2a0aec00ed52a19e69b6aa5cba636c521a781d2c",
       "integrated": "2a0aec00ed52a19e69b6aa5cba636c521a781d2c",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/label-review.ts",
@@ -731,7 +981,11 @@
       "reanchored": "f7b3d53d1337f8d6294c9825e0b93ff35813e6ef",
       "integrated": "f7b3d53d1337f8d6294c9825e0b93ff35813e6ef",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/label-suggestions.ts",
@@ -744,7 +998,11 @@
       "reanchored": "972e375ffff8d040b215bcaa8bca69adca147236",
       "integrated": "972e375ffff8d040b215bcaa8bca69adca147236",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/local-label-search.ts",
@@ -757,7 +1015,11 @@
       "reanchored": "124a0db63ff8fe8846b23125a05f15a7182f4285",
       "integrated": "124a0db63ff8fe8846b23125a05f15a7182f4285",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/meal-controller.ts",
@@ -770,7 +1032,11 @@
       "reanchored": "487a0925b54169dc73debec1c03509cfe2f15cf7",
       "integrated": "487a0925b54169dc73debec1c03509cfe2f15cf7",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/meal-draft.ts",
@@ -783,7 +1049,11 @@
       "reanchored": "3d336902a9721017cd2011ec5b72016baea62661",
       "integrated": "3d336902a9721017cd2011ec5b72016baea62661",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/meal-history.ts",
@@ -796,7 +1066,13 @@
       "reanchored": "3d324a36a4aead620f2c0ff3fe50b237fb66e18d",
       "integrated": "d0ba383627e548b96b54ab8af2e3bc6f98cf5df4",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Projeção por dia/período e porção recente preservadas; conflito entre dias, cobertura e exclusão de valores ambíguos.",
+        "evidence": "Vital behavior, joint producer, Chromium",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/meal-journey.ts",
@@ -809,7 +1085,11 @@
       "reanchored": "e761d42cef258ca256e3d84363755374becbd159",
       "integrated": "e761d42cef258ca256e3d84363755374becbd159",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/native-capture-bridge.ts",
@@ -822,7 +1102,11 @@
       "reanchored": "c972ae33072c7df6e7ece5e72d48a085e65c2ea3",
       "integrated": "c972ae33072c7df6e7ece5e72d48a085e65c2ea3",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/native-capture-contract.ts",
@@ -835,7 +1119,11 @@
       "reanchored": "02a78746484d17a060add2c09d428538960bdf7d",
       "integrated": "02a78746484d17a060add2c09d428538960bdf7d",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/nutrition.ts",
@@ -848,7 +1136,11 @@
       "reanchored": "8df643de1403592a63cac9e2ab3f4a899c424b5b",
       "integrated": "8df643de1403592a63cac9e2ab3f4a899c424b5b",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/ocr-geometry.ts",
@@ -861,7 +1153,11 @@
       "reanchored": "301920fc534f58d0060111c7bc404f334e9cbf9d",
       "integrated": "301920fc534f58d0060111c7bc404f334e9cbf9d",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/palette.ts",
@@ -874,7 +1170,11 @@
       "reanchored": "542dc1da0df644b2ea3ffb1ac4d4de7d686cd914",
       "integrated": "542dc1da0df644b2ea3ffb1ac4d4de7d686cd914",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/persistence.ts",
@@ -887,7 +1187,11 @@
       "reanchored": "24166f8935624b644057c4623c6c20054d1812cc",
       "integrated": "24166f8935624b644057c4623c6c20054d1812cc",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/plan-targets.ts",
@@ -900,7 +1204,11 @@
       "reanchored": "75676369e46d3b02d766b798fa0d032712508f20",
       "integrated": "75676369e46d3b02d766b798fa0d032712508f20",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/queue-meal-batch.ts",
@@ -913,7 +1221,13 @@
       "reanchored": "cf86d9552a2c381bf986b1a74bb30528e9e9c23f",
       "integrated": "fae3687f6dcceeed48bd502f634f4822a66da9e0",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Lote, fila, audit, ACK e scope mantidos; arquivo F1 legado somente mediante prova de par e revisão base.",
+        "evidence": "Vital Cloud, SQL pares histórico",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/queue-recipe-batch.ts",
@@ -926,7 +1240,11 @@
       "reanchored": "398db2e4581bfadcb8752c4725a12f765f159d20",
       "integrated": "398db2e4581bfadcb8752c4725a12f765f159d20",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-authoring.ts",
@@ -939,7 +1257,11 @@
       "reanchored": "e77e716f3210518e6a4bca20c4f2b1250001a7ac",
       "integrated": "e77e716f3210518e6a4bca20c4f2b1250001a7ac",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-consumption.ts",
@@ -952,7 +1274,11 @@
       "reanchored": "bc4c996037c1101cb55b3c43255469a6abc78eee",
       "integrated": "bc4c996037c1101cb55b3c43255469a6abc78eee",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-contract.ts",
@@ -965,7 +1291,11 @@
       "reanchored": "bdf73139709ddccc3534d99962c2dd397bd20b3a",
       "integrated": "bdf73139709ddccc3534d99962c2dd397bd20b3a",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-evidence.ts",
@@ -978,7 +1308,11 @@
       "reanchored": "041d5b950db811ea465f1ba044bfb33619d938c1",
       "integrated": "041d5b950db811ea465f1ba044bfb33619d938c1",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-storage-validation.ts",
@@ -991,7 +1325,11 @@
       "reanchored": "feb6da8305cc60f6100b79b51d3be1ba63c546e6",
       "integrated": "feb6da8305cc60f6100b79b51d3be1ba63c546e6",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/recover-meal-batch.ts",
@@ -1004,7 +1342,13 @@
       "reanchored": "8a4641c5f7f48372a83c0f2ecd8781bb7938cfab",
       "integrated": "bcc4be1414caee191b59dbb52b71871276c7eb8b",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Plano de recovery, base ACK e replay mantidos; tombstone F1 só com audit do par e preimagem exata.",
+        "evidence": "Vital Cloud, recovery browser",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/release-capability.ts",
@@ -1017,7 +1361,13 @@
       "reanchored": "8ec1aa3da59bbec8261d31c4a921b815833e86cf",
       "integrated": "0f68cf5babbe02d54c43ead1a85294f8b8f2747c",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED_FENCE",
+        "contract": "Retorno null preservado; capability de pair review/archive explicitamente aditiva. Sem token/env de ativação.",
+        "evidence": "Gate dirigido, TypeScript",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/remote-external-review.ts",
@@ -1030,7 +1380,13 @@
       "reanchored": "862d909df36f477c16b95e7267f55697849234cc",
       "integrated": "e9bbf1ea9521c4097388db8fba18f8d36590decf",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Transição remota ainda valida id, revisão, data e origem; revisão apenas de evidência permitida se composição e fonte iguais, sem confundir atualização de provedor.",
+        "evidence": "Vital Cloud, exact-pair behavior",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/remote-meal.ts",
@@ -1043,7 +1399,13 @@
       "reanchored": "7f54a27b93ab1642945d5819c5e04395aa7fbabf",
       "integrated": "db3d54653871426e45c537ea2f27b0504aa25f0a",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Validação de envelope, expected revision, audit e operation id preservadas; arquivo legado somente com prova exata e protocolo certificado; sem fallback DML.",
+        "evidence": "Vital Cloud 53, SQL pares histórico",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/nutrition-f2/remote-recipe.ts",
@@ -1056,7 +1418,11 @@
       "reanchored": "3a08bcfdad31fa12a69ef682850d54e8b49a1dc3",
       "integrated": "3a08bcfdad31fa12a69ef682850d54e8b49a1dc3",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/person-removal.ts",
@@ -1069,7 +1435,11 @@
       "reanchored": "eb099e96932733a65ce9aa9622e106261b3166dc",
       "integrated": "eb099e96932733a65ce9aa9622e106261b3166dc",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/repository.ts",
@@ -1082,7 +1452,13 @@
       "reanchored": "ff898c55ee2834a7756530dc0272f25122dd797a",
       "integrated": "8bfdf006c42e32ce71dd1105eb4f62dea990fb3b",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Persistência/consumo, writer e transação existentes mantidos; revisão e arquivamento de pares com CAS/escopo/audit, não reescrever fonte/composição.",
+        "evidence": "Vital behavior, Dexie 6, SQL pares histórico",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "lib/vital/storage-dexie.ts",
@@ -1095,7 +1471,11 @@
       "reanchored": "8f33f973640e902003c958535036a549ddb163f7",
       "integrated": "8f33f973640e902003c958535036a549ddb163f7",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/supabase-transport.ts",
@@ -1108,7 +1488,11 @@
       "reanchored": "457b0dd97c0d63847261aa4fc1a502396fe26e2d",
       "integrated": "457b0dd97c0d63847261aa4fc1a502396fe26e2d",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/view-preferences.ts",
@@ -1121,7 +1505,11 @@
       "reanchored": "a1fcd53a25754e1a5d3715a863bf3ca06e3a3394",
       "integrated": "a1fcd53a25754e1a5d3715a863bf3ca06e3a3394",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/weekly-plan.ts",
@@ -1134,7 +1522,11 @@
       "reanchored": "e214a28bc79992761deb2c39fa7e0ab744becddb",
       "integrated": "e214a28bc79992761deb2c39fa7e0ab744becddb",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "lib/vital/wire-validation.ts",
@@ -1147,7 +1539,11 @@
       "reanchored": "cbd9d295765ecf4328e16fdd41187066ff970326",
       "integrated": "cbd9d295765ecf4328e16fdd41187066ff970326",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "native/health-connect/VaultHealthConnectPlugin.kt",
@@ -1160,7 +1556,13 @@
       "reanchored": "1af3d39f095635a6c1ebc9dab323cac9e3344df0",
       "integrated": "36f02ab622c7542353d1580c6108256b25be42ed",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED",
+        "contract": "Leituras nativas e agregados existentes; token de vínculo em noBackupFilesDir, confirmação explícita e lastModified quando disponível.",
+        "evidence": "Android lab build, HC negative; físico separado",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "native/nutrition/VaultNutritionCapturePlugin.java",
@@ -1173,7 +1575,11 @@
       "reanchored": "4375b017f83609fe160a256a9e39bc590fadebe5",
       "integrated": "4375b017f83609fe160a256a9e39bc590fadebe5",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "native/nutrition/VaultNutritionFileProvider.java",
@@ -1186,7 +1592,11 @@
       "reanchored": "f9af5742f2a7a7819484002ffe9f44cf091c5316",
       "integrated": "f9af5742f2a7a7819484002ffe9f44cf091c5316",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "native/nutrition/vault_nutrition_paths.xml",
@@ -1199,7 +1609,11 @@
       "reanchored": "51da1353fc5955c2cbefd3ab790adf186cda202f",
       "integrated": "51da1353fc5955c2cbefd3ab790adf186cda202f",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "scripts/nutrition/import_taco.py",
@@ -1212,7 +1626,11 @@
       "reanchored": "68c1de4fb7df80aa002e46610b6e065871a4e029",
       "integrated": "68c1de4fb7df80aa002e46610b6e065871a4e029",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "scripts/nutrition/import_usda.py",
@@ -1225,7 +1643,11 @@
       "reanchored": "6c07c0b2744ffd7496b2e2819314afaf6e3c1798",
       "integrated": "6c07c0b2744ffd7496b2e2819314afaf6e3c1798",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "scripts/prepare-android-nutrition-f2.py",
@@ -1238,7 +1660,11 @@
       "reanchored": "b5c395e7285b48d049df3cff1355d9cc067d9a34",
       "integrated": "b5c395e7285b48d049df3cff1355d9cc067d9a34",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "scripts/prepare-health-connect-nutrition-f2.py",
@@ -1251,7 +1677,11 @@
       "reanchored": "ff2b9b5e9537c3cc4bf3035f86103367d7f63e6c",
       "integrated": "ff2b9b5e9537c3cc4bf3035f86103367d7f63e6c",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "scripts/test-vault-ci360-m3-p3.cjs",
@@ -1264,7 +1694,13 @@
       "reanchored": "fb65e412829712e913de23e477246d54eb3af6d2",
       "integrated": "1becc55b6fb6d673d3b81787708d10b9ae720960",
       "classification": "DIVERGED_AT_REANCHOR",
-      "integrated_classification": "SHARED_RECONCILED"
+      "integrated_classification": "SHARED_RECONCILED",
+      "semantic_review": {
+        "classification": "EQUIVALENT_RECONCILED_TEST",
+        "contract": "Fixture Vital original (um próprio + um estrangeiro, sourceId e seção, erro sem evidence) permanece; loader real consumer-projection + dependências R19.",
+        "evidence": "M3P3 PASS, V63",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "scripts/test-vault-ci360-p6-p3-d1.cjs",
@@ -1277,7 +1713,11 @@
       "reanchored": "30a4d4a19c004e9e36b305292b319174f1daa37d",
       "integrated": "30a4d4a19c004e9e36b305292b319174f1daa37d",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "scripts/test-vault-m98-reports-360.cjs",
@@ -1290,7 +1730,11 @@
       "reanchored": "002710ae98d3fda1251fa68dcbd5e3999255fb30",
       "integrated": "9f53417ba3dfaa86405b170460472980d434acfd",
       "classification": "EXISTING_EXACT",
-      "integrated_classification": "SHARED_RECONCILED"
+      "integrated_classification": "SHARED_RECONCILED",
+      "semantic_review": {
+        "classification": "EXISTING_EXACT_IN_FREEZE",
+        "contract": "R27 source identical in frozen Macro03; integrated shared files retain merged contract where applicable."
+      }
     },
     {
       "path": "scripts/vault-m2-test-alias-preload.cjs",
@@ -1303,7 +1747,13 @@
       "reanchored": "5adb05549d9cd97e333b518726a402dbca5f976c",
       "integrated": "5adb05549d9cd97e333b518726a402dbca5f976c",
       "classification": "DIVERGED_AT_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED_TEST_COMPATIBILITY",
+        "contract": "Delegação aos mesmos 12 testes R11 preservada; quatro aliases de catálogo/medicamento de Stability adicionados, resolução real.",
+        "evidence": "V63 593/593",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "scripts/vault-macro03-historical-alias-resolver.cjs",
@@ -1316,7 +1766,13 @@
       "reanchored": "7b76433da69b8c522f7dd4dd7ecc34f9a9634a60",
       "integrated": "7b76433da69b8c522f7dd4dd7ecc34f9a9634a60",
       "classification": "DIVERGED_AT_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED_TEST_COMPATIBILITY",
+        "contract": "Mesmos 12 testes e quatro aliases originais; quatro adicionais da Stability, guardas de path/symlink/TS real/hash preservadas.",
+        "evidence": "V63 593/593",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     },
     {
       "path": "scripts/vault-macro03-pure-loader.cjs",
@@ -1329,12 +1785,18 @@
       "reanchored": "990a5772c3b12ef0e24dd700a5a263d37497222d",
       "integrated": "99a3615a5bc37f2fbfaa28cc9a3348f5a52212a4",
       "classification": "EVOLVED_AFTER_REANCHOR",
-      "integrated_classification": "FROZEN_EXACT"
+      "integrated_classification": "FROZEN_EXACT",
+      "semantic_review": {
+        "classification": "EXTENDED_TEST_COMPATIBILITY",
+        "contract": "Allowlist hermética de Vital preservada; overlap-pairs e crypto-js restritos ao módulo de digest, sem mock ou fallback genérico.",
+        "evidence": "Vital Cloud/behavior, M3P3/M98, V63",
+        "limit": "Semantic review of known contract, not claim of identical source or all historical unknown assertions."
+      }
     }
   ],
   "reanchored_commit": "106590fb0e8dc56a28f6b489b2180bdea7aece7d",
-  "integrated_commit": "afd2b925dde418b47490e355d23478bab254417d",
-  "integrated_tree": "bbfe2338e29f444b9b96c8065661190b4315ca58",
+  "integrated_commit": "e3925010a08a9d010de358ca10f7f9c996c69af3",
+  "integrated_tree": "11ff248020c80521d9157e9a4c5fe1f35c28cca5",
   "summary": {
     "exact_historical": 75,
     "evolved_after_reanchor": 22,
@@ -1342,6 +1804,9 @@
     "absent": 0,
     "integrated_exact_frozen": 99,
     "integrated_shared_reconciled": 3,
-    "semantic_limit": "Path and ancestry proof only; not a fabricated closure of the original 36/23 gap."
+    "semantic_limit": "Path and ancestry proof only; not a fabricated closure of the original 36/23 gap.",
+    "semantic_reviewed_divergent": 27,
+    "known_requirements_absent_proven": 0,
+    "historical_36_23": "Original report recovered from R01 nested reserve, exact working-delta.txt and integral-tests.log not available. Known capabilities mapped; exact historical enumeration remains unverified."
   }
 }
