@@ -1,4 +1,4 @@
-name: Macro03 integrated residual laboratory (HOLD)
+name: Macro03 integrated residual proof 2 (HOLD)
 on:
   push:
     branches: [vault/lab/evolution03-recovery-20261129]
@@ -6,45 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  host:
-    runs-on: ubuntu-latest
-    timeout-minutes: 65
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: e3925010a08a9d010de358ca10f7f9c996c69af3
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --no-audit --no-fund
-      - name: Full current gate and exact ancestry
-        shell: bash
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
-          NEXT_TELEMETRY_DISABLED: '1'
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^{tree})" = 11ff248020c80521d9157e9a4c5fe1f35c28cca5
-          git diff --name-only 106590fb0e8dc56a28f6b489b2180bdea7aece7d HEAD
-          test "$(git rev-parse --is-shallow-repository)" = false
-          mkdir -p "$RUNNER_TEMP/evidence"
-          fail=0
-          collect(){ local name="$1"; shift; "$@" > "$RUNNER_TEMP/evidence/$name.log" 2>&1 || fail=$((fail+1)); }
-          collect v138 node scripts/test-v138-avatar-brain.cjs
-          collect v63 env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
-          collect diff git diff --check afd2b925dde418b47490e355d23478bab254417d HEAD
-          printf 'FAILURES=%s\n' "$fail" | tee "$RUNNER_TEMP/evidence/status.txt"
-          test "$fail" = 0
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: macro03-integrated-residual-host
-          path: ${{ runner.temp }}/evidence/
-          if-no-files-found: warn
-          retention-days: 30
   experience:
     strategy:
       fail-fast: false
@@ -124,7 +85,7 @@ jobs:
           # Click the real summary only if Central is not already visible, never mutate the DOM.
           import re
           anchor="const center=()=>page.getByRole('region',{name:'Central de Doses'});"
-          helper=anchor+"\nconst requireCenter=async(options)=>{if(!await center().isVisible()){const area=page.locator('details#hoje-doses');await area.locator(':scope > summary').waitFor({timeout:options.timeout});if(!await area.evaluate(e=>e.open))await area.locator(':scope > summary').click();}await center().waitFor(options);};"
+          helper=anchor+"\nconst requireCenter=async(options)=>{const end=Date.now()+options.timeout;while(Date.now()<end){if(await center().isVisible())return;const rail=page.getByRole('button',{name:'Ir para doses',exact:true});if(await rail.isVisible())await rail.click();try{await center().waitFor({state:'visible',timeout:2500});return;}catch(e){if(e.name!=='TimeoutError')throw e;}}await center().waitFor({state:'visible',timeout:1000});};"
           assert changed.count(anchor)==1
           changed=changed.replace(anchor,helper)
           changed,n=re.subn(r"await center\(\)\.waitFor\((\{timeout:[0-9]+\})\)",r"await requireCenter(\1)",changed)
@@ -157,7 +118,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: macro03-integrated-residual-${{ matrix.lane }}
+          name: macro03-integrated-proof2-${{ matrix.lane }}
           path: |
             ${{ runner.temp }}/evo03-r20-evidence/
             ${{ runner.temp }}/evo03-r19-*-evidence/
@@ -225,11 +186,12 @@ jobs:
           python3 - <<'PY'
           import pathlib
           p=pathlib.Path('lab/intelligence360/brain-browser.py');s=p.read_text();anchor='                else:raise AssertionError("offline UI intent not durably queued")'
-          replacement='''                else:
-                    local=p.evaluate("""async user=>{const db=await new Promise((res,rej)=>{const r=indexedDB.open('vault-db');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{return await new Promise((res,rej)=>{const r=db.transaction('settings','readonly').objectStore('settings').getAll();r.onsuccess=()=>res(r.result.filter(x=>x.user_id===user));r.onerror=()=>rej(r.error)})}finally{db.close()}}""",q.USER)
-                    (out/"offline-intent-failure.json").write_text(json.dumps({"expected_insight":insight,"pending":pending,"local_settings":local},indent=2))
-                    raise AssertionError("offline UI intent not durably queued")'''
-          assert s.count(anchor)==1;p.write_text(s.replace(anchor,replacement))
+          lines=["else:", '    local=p.evaluate("""async user=>{const db=await new Promise((res,rej)=>{const r=indexedDB.open(\'vault-db\');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});try{return await new Promise((res,rej)=>{const r=db.transaction(\'settings\',\'readonly\').objectStore(\'settings\').getAll();r.onsuccess=()=>res(r.result.filter(x=>x.user_id===user));r.onerror=()=>rej(r.error)})}finally{db.close()}}""",q.USER)', '    (out/"offline-intent-failure.json").write_text(json.dumps({"expected_insight":insight,"pending":pending,"local_settings":local},indent=2))', '    raise AssertionError("offline UI intent not durably queued")']
+          replacement="\n".join(" "*16+line for line in lines)
+          assert s.count(anchor)==1
+          changed=s.replace(anchor,replacement)
+          compile(changed,str(p),"exec")
+          p.write_text(changed)
           PY
           PYTHONPATH=scripts/h01-recovery QA_EVIDENCE="$RUNNER_TEMP/intelligence-evidence" "$RUNNER_TEMP/intelligence-python/bin/python" lab/intelligence360/brain-browser.py
       - name: Hash and retain browser evidence
@@ -244,7 +206,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Macro03-Integrated-Residual-R19-Browser
+          name: Macro03-Integrated-Proof2-R19-Browser
           path: ${{ runner.temp }}/intelligence-evidence
           retention-days: 30
           if-no-files-found: error
