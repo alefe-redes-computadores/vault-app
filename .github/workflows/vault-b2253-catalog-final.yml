@@ -1,0 +1,53 @@
+name: B2253 catalog identity persistence exact candidate (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: ['.github/workflows/vault-b2253-catalog-final.yml']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact isolated product pin
+        run: |
+          set -euo pipefail
+          sha=6b762200984435a9a0a7b601880b9c35135fe650
+          test "$(git rev-parse "$sha^{tree}")" = 161cb84d6f35308ff24653841eed05a63fd758fe
+          git worktree add --detach "$RUNNER_TEMP/candidate" "$sha"
+          cd "$RUNNER_TEMP/candidate"
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/guardian-final-integration-b2253"]!==false)process.exit(1)'
+          mkdir "$RUNNER_TEMP/evidence"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/evidence/candidate-tree.txt"
+          git diff HEAD^ HEAD --check
+      - run: cd "$RUNNER_TEMP/candidate" && npm ci --no-audit --no-fund
+      - name: Recheck only affected form and catalog contracts
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/candidate"
+          npx --no-install tsc --noEmit
+          node scripts/test-vault-m9-catalog-fenix.cjs | tee "$RUNNER_TEMP/evidence/catalog-m9.log"
+          node scripts/test-vault-m92-medication-premium-2.cjs | tee "$RUNNER_TEMP/evidence/catalog-m92.log"
+          node scripts/test-vault-b2253-integration.cjs | tee "$RUNNER_TEMP/evidence/b2253-directed.log"
+      - name: Actual editor selection, PG17 commit, reload and cold restart
+        run: bash docs/evolution03-recovery/lab/b2253/browser-catalog-final.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b2253-catalog-final
+          path: |
+            ${{ runner.temp }}/evidence/
+            ${{ runner.temp }}/macro02-ui/*.png
+            ${{ runner.temp }}/macro02-ui/*.log
+          retention-days: 30
