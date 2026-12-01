@@ -23,8 +23,8 @@ jobs:
       - name: Exact isolated product pin
         run: |
           set -euo pipefail
-          sha=6b762200984435a9a0a7b601880b9c35135fe650
-          test "$(git rev-parse "$sha^{tree}")" = 161cb84d6f35308ff24653841eed05a63fd758fe
+          sha=d6647dba661002a3010d4fd3888dcb87387d821e
+          test "$(git rev-parse "$sha^{tree}")" = 28ff7215fecdb7c1e236ac3465d2db861b9823c4
           git worktree add --detach "$RUNNER_TEMP/candidate" "$sha"
           cd "$RUNNER_TEMP/candidate"
           node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/guardian-final-integration-b2253"]!==false)process.exit(1)'
@@ -32,6 +32,13 @@ jobs:
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/evidence/candidate-tree.txt"
           git diff HEAD^ HEAD --check
       - run: cd "$RUNNER_TEMP/candidate" && npm ci --no-audit --no-fund
+      - name: Delta contracts only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/candidate"
+          npx --no-install tsc --noEmit
+          node scripts/test-vault-m138-visual-identity.cjs | tee "$RUNNER_TEMP/evidence/m138-delta.log"
+          node scripts/test-vault-b2253-integration.cjs | tee "$RUNNER_TEMP/evidence/b2253-delta.log"
       - name: Actual editor selection, PG17 commit, reload and cold restart
         run: |
           python3 -m py_compile docs/evolution03-recovery/lab/b2253/adapt-catalog-final.py
