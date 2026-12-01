@@ -1,0 +1,927 @@
+{
+  "source": "R27 snapshot actual patch paths, 102; not asserted to be the original missing 36/23",
+  "historical_tree_receipt": "a46341f4b5b5a5e562dc52225ed82e4df195626a",
+  "macro_tree": "1b1b766ab8eb8490801647af7470058b5d54056d",
+  "publication_tree": "31e177d3dc567d28483cf577fad9dddef3376e2b",
+  "source_manifest_sha256": "d955e0580f8521955528b933e8ad8f37bee0907ec2db8361adf777b998548bfd",
+  "paths": [
+    {
+      "path": "components/vital/VitalBodyHistory.tsx",
+      "git": "f094be931bf898408db387cb499093e0094abe3f",
+      "sha256": "e7f50dc46810800737511abbd92b2c8a9224776d3e1ba3cc2b07c2ef69f4dec5",
+      "size": 3071,
+      "macro": "f094be931bf898408db387cb499093e0094abe3f",
+      "pub": "0b54d3b3e510652141a90baf23ce7e089c25bc84",
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalChrome.tsx",
+      "git": "3ff978f7c042b1d3ec4e4405086b98867da35bf4",
+      "sha256": "1c20b6573975282d1fbf64baa4264407268555a1fbceac225525f8463e309198",
+      "size": 2432,
+      "macro": "3ff978f7c042b1d3ec4e4405086b98867da35bf4",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalContextCard.tsx",
+      "git": "3e3000d964a1b8ccba39e739e9fe84a03811c6f4",
+      "sha256": "f0fa0510bf734711c9bfe3c48d49256973fd281a44f49504d730b8d4eb42d412",
+      "size": 4071,
+      "macro": "3e3000d964a1b8ccba39e739e9fe84a03811c6f4",
+      "pub": "3a56bf974b9e5d6a28a9dd46578470ae92a07fc1",
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalEvidencePanel.tsx",
+      "git": "f0abd5fcbe210d489ddd4f55dbbb3a8a7a6081c6",
+      "sha256": "a11a14cfd83f0a7bc3f1b698c2de279f71580b885b1cf7e98b889200f25d11b5",
+      "size": 6482,
+      "macro": "f0abd5fcbe210d489ddd4f55dbbb3a8a7a6081c6",
+      "pub": "c7751611b9bf65fcaf4b88ff75f09564662cfd17",
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalExerciseHistory.tsx",
+      "git": "6ca39283c579fad736a993fb747016f896caf665",
+      "sha256": "35af67cd8b5d25b0efcaa09d8a67ca364e15873d160c8fd19e90fb0313f6024c",
+      "size": 2551,
+      "macro": "6ca39283c579fad736a993fb747016f896caf665",
+      "pub": "de5aea13034149027ce57df44ccd58f3282b4997",
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalHub.tsx",
+      "git": "60d8f0e9c750b5b3c03006cb84cd11e857b1bda4",
+      "sha256": "b13222229eb6c117e22000cc2f8139c859aaa85f2b92498e5dc57a5ab8ef779f",
+      "size": 10194,
+      "macro": "4616122edf40c5d706c460dd43bb7056f506b37c",
+      "pub": "964cde6115abc7baf6770e92da0b1fe28850fd9a",
+      "status": "changed"
+    },
+    {
+      "path": "components/vital/VitalNutritionPanel.tsx",
+      "git": "69ae39775fcc3465fa06ec50309781baf9acb11b",
+      "sha256": "58ea107e309bc54a3c2b8e239a515cb90f09c627d3f7490e591dafc7fb89d5cd",
+      "size": 25991,
+      "macro": "28ef28b6a2e6dfec036d3f6e32d05c39a02b5a47",
+      "pub": "d2d0196ca4c1d56fa9f60f4cd0ce4d1acc07d8d1",
+      "status": "changed"
+    },
+    {
+      "path": "components/vital/VitalPlansPanel.tsx",
+      "git": "53265ca38d39bdc8d00858c48eee1bb67a9fd49a",
+      "sha256": "f965c77e02111c565a09725695f0a8143d5dbbde1c66da6d98392e4af490c4e4",
+      "size": 27090,
+      "macro": "53265ca38d39bdc8d00858c48eee1bb67a9fd49a",
+      "pub": "add9654715e710daa89ddad3d51b25289d6f6311",
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalPrimitives.tsx",
+      "git": "002167d1c2b60ef6f11c162cb960866bbd639add",
+      "sha256": "8db2bb06993e337f3e8cb6d55888b9de1be03702bb9df49077217136b1c9d57f",
+      "size": 8657,
+      "macro": "002167d1c2b60ef6f11c162cb960866bbd639add",
+      "pub": "6b7b73b14f5d112d7b53f3b9eb959236294d8116",
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalProgressPanel.tsx",
+      "git": "321137d7f461563b53a980d712c527a8ada7d5f0",
+      "sha256": "35a11baba24ca9337adb417075c7728a9fda489843c22519d7eaec856194fe7b",
+      "size": 4163,
+      "macro": "321137d7f461563b53a980d712c527a8ada7d5f0",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/VitalScreen.tsx",
+      "git": "fcafaf4b579894885885776969b36b5faf56eade",
+      "sha256": "4d11e9c0df48fe01c491d419962dd51ca8f3faedffc384ba0f7fe4ae55b6be2c",
+      "size": 8159,
+      "macro": "2434f2deb6667696af53a79a1cedca7e5a3cbcc4",
+      "pub": "f4a2d911c166d7b07b3f9ab7cf3d50cad4742c87",
+      "status": "changed"
+    },
+    {
+      "path": "components/vital/VitalTrainingPanel.tsx",
+      "git": "95af6708787f09848ac6b5b83d75537ee958955d",
+      "sha256": "9270400b4969a65fe3b01510318d1eba1856cdac6093a56e146c3e08f2c8577b",
+      "size": 25213,
+      "macro": "95af6708787f09848ac6b5b83d75537ee958955d",
+      "pub": "60505355a2933c442a84ddd93472710df74fab5b",
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/ExtraTargetEditor.tsx",
+      "git": "c976f143e722dadfd05afe6673f2ff4e6bdd0b99",
+      "sha256": "a8097e158e735e4738e03212b249f3244e177207a61c916f35c86e63e5a65956",
+      "size": 4750,
+      "macro": "c976f143e722dadfd05afe6673f2ff4e6bdd0b99",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/HealthConnectNutritionReview.tsx",
+      "git": "b19f0c752140775b92595a21c7acd3ad9f0c1e56",
+      "sha256": "0254ee04641e9730cd9b62891358cfb98194e71d11ea20ba7f9ea3f4d592d3df",
+      "size": 8767,
+      "macro": "c2ae95f217e3743f12e6d1025e4da70046b96c30",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "components/vital/nutrition-f2/LabelReviewEditor.tsx",
+      "git": "253e91283f0718c3169e005ecb87db3bcebbe5c5",
+      "sha256": "6dd1bd910b6387e9a7de7ab47799ceeacdc63fe367cc9f2d145b794315ac0097",
+      "size": 14754,
+      "macro": "253e91283f0718c3169e005ecb87db3bcebbe5c5",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/NativeCaptureReview.tsx",
+      "git": "3965ae11b005f743fb653ca89b0f2d7240ac0946",
+      "sha256": "bd26802c6969607af0b29b60c5b35cd6c64070e9f4e2b54395d8f853320c2b43",
+      "size": 7228,
+      "macro": "3965ae11b005f743fb653ca89b0f2d7240ac0946",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/NutritionHistory.tsx",
+      "git": "57f589a31d475c5a544b31d58e3923792c3f42ac",
+      "sha256": "2b22b70ee4e0a4696641ee4f18734ad4497b2b4add7d39530d0ea45b2c2bfb26",
+      "size": 6415,
+      "macro": "57f589a31d475c5a544b31d58e3923792c3f42ac",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/NutritionJourneys.tsx",
+      "git": "bb15c6a04cabb1e11a1321a2f76df4eee05e61b4",
+      "sha256": "4e93a362b20819d2891f493241e1890ee1dce3e21698268b2f0d6c54d966bd2e",
+      "size": 11453,
+      "macro": "bb15c6a04cabb1e11a1321a2f76df4eee05e61b4",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/NutritionMealJourney.tsx",
+      "git": "c5df9ae17d5dc7cc775163d457f47e29a80d8032",
+      "sha256": "27fa7841d888f72d44615e7cada5aabdc2787ee8c0ca8305f7694d2765990673",
+      "size": 28624,
+      "macro": "c5df9ae17d5dc7cc775163d457f47e29a80d8032",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/NutritionPlanComparison.tsx",
+      "git": "ef126985bbee219d1595d5aa50d226b5f5ffa6b2",
+      "sha256": "e978c38bfc8d5721200e29f913ca4149d15d4f49d420b2485b776cbfa60f7677",
+      "size": 3938,
+      "macro": "2e6fdc215d81632ebf8962cafcce1fde020b801a",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "components/vital/nutrition-f2/NutritionPremium.tsx",
+      "git": "f3162e02f337b2b84356f86de2386eedc2667249",
+      "sha256": "eef37989bc8b8e644b195000526be7107a98ef6d3f9c49695fa42b27431901ed",
+      "size": 10769,
+      "macro": "f3162e02f337b2b84356f86de2386eedc2667249",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/RecipeAuthoring.tsx",
+      "git": "740ccc72cc4c9e2374e087a7818dccdf7637aeb5",
+      "sha256": "787cffd08cce118b182d6fb8928d5c86d65531800ad36be41de6a06da1c9f1a6",
+      "size": 11104,
+      "macro": "740ccc72cc4c9e2374e087a7818dccdf7637aeb5",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "components/vital/nutrition-f2/RecipeConsumptionReview.tsx",
+      "git": "4c92a3b4e74e95f72287cab226ad4254b920ec20",
+      "sha256": "f58983bb16461c3c585757f1ec71775232f2cd781d6447d90d6c93c05e962b38",
+      "size": 7977,
+      "macro": "8bb0b0c5cc353e874edcc1121b908e39f6aff51d",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "components/vital/nutrition-f2/RecipePicker.tsx",
+      "git": "99b68f7ad0ab89f93402c89a3db6da11eeb2a290",
+      "sha256": "8faa39aa6445b86e580e5a987f6c5159acbaca6f83cac0640dfb1df0efc37b16",
+      "size": 14208,
+      "macro": "99b68f7ad0ab89f93402c89a3db6da11eeb2a290",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "hooks/useVitalRuntime.ts",
+      "git": "67bd0208ea243d4a5ad9082a9c580cdb7491be48",
+      "sha256": "dc3ffaa86671287846d5774f05866365cfa7a7b1f9a4bf3693ec51244a2b78a7",
+      "size": 1047,
+      "macro": "67bd0208ea243d4a5ad9082a9c580cdb7491be48",
+      "pub": "80a849315e6b9c7e62ea8042ce179b23cf05f905",
+      "status": "identical"
+    },
+    {
+      "path": "lib/db/index.ts",
+      "git": "f9fbfe49bc2c65e1011b728d453017bf71046a7e",
+      "sha256": "ca0995d75cf08578692bc671c7e0e341505b4bb3215edd2ebfc424109185527c",
+      "size": 90511,
+      "macro": "f9fbfe49bc2c65e1011b728d453017bf71046a7e",
+      "pub": "70fc74cb35ff87fedf35d88a9f27045b68cf880a",
+      "status": "identical"
+    },
+    {
+      "path": "lib/health-connect/bridge.ts",
+      "git": "19ab112146cb8f2a28b005d3601b89e363855c1e",
+      "sha256": "c822bc3f2dc999d96084a4cfb1844071f98bcf56122f392dfa58769bb866ef11",
+      "size": 1327,
+      "macro": "d7de88fe410b7104f2d76c920fb2d26d27b8a05f",
+      "pub": "7bb940577d78c919e6c1f3a9f8154e9d4d1d02b2",
+      "status": "changed"
+    },
+    {
+      "path": "lib/health-connect/types.ts",
+      "git": "caa50c77776d5c96c8c5bd9173bf71e146153b85",
+      "sha256": "03cbba405167170ab7856a2736509e470e3bacc9812cef93282e8699c367c898",
+      "size": 1748,
+      "macro": "977180fa054a1dfbeb132887beb1f298f356d77c",
+      "pub": "08858aa0fefa052155414ad7a10b9220a9011a48",
+      "status": "changed"
+    },
+    {
+      "path": "lib/m3/medical-dossier-p3.ts",
+      "git": "b1ceb3a45e9a8ecf3b6679917c5940179d515778",
+      "sha256": "2efffac8eb7065b49a2bfdd2aa7e019db55a9fa56d5856cd5fe5317487044f9f",
+      "size": 38696,
+      "macro": "b1ba07f0f99410137dacb1be90d1ff738fbe9cba",
+      "pub": "f61b98a0a707eac065c80a142498547352409b3a",
+      "status": "changed"
+    },
+    {
+      "path": "lib/repositories/healthConnect.ts",
+      "git": "45d88279ce9d037033307f51a435b599623a5ed0",
+      "sha256": "9037414da6c3e462ac22c68af78e8457e7d9fc217d8b7d686c925a9262f7ae8d",
+      "size": 7933,
+      "macro": "3ab1db3b065e40531145ff7f76fc17d8770f3d92",
+      "pub": "d66f8bafe890705b795fb560150dddd8972fedbb",
+      "status": "changed"
+    },
+    {
+      "path": "lib/types.ts",
+      "git": "c1ad327fa2b2d42467045d59be1fb2a16a508b37",
+      "sha256": "970145f3319364dbad5f759973a7a8650d0a13fb6814dd2d865180217b18cb18",
+      "size": 37687,
+      "macro": "c1ad327fa2b2d42467045d59be1fb2a16a508b37",
+      "pub": "ad628965a5edad4af62c145794c2fae0eebb942e",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital-runtime/canonical.ts",
+      "git": "2f455220f5e2fc19396af8ea5e5409f339b1f872",
+      "sha256": "d5330020a7091a54ac04bc2291a1555803a1573fac9e07cd84e81843e4b5664b",
+      "size": 10683,
+      "macro": "07764fe535310740cd903aff1c2500100ce62582",
+      "pub": "33d0e962080a045671c54a346fcc0791692261de",
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital-runtime/health-connect-nutrition.ts",
+      "git": "bc3acca905929b663df515f9d80773d60770efd4",
+      "sha256": "9bd8011570328574d3d443b6a5d53c03875bed379de591490202e42c047d310c",
+      "size": 2376,
+      "macro": "1fbbe5d55e12ecc59e16b927e982d811be23082b",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/backup.ts",
+      "git": "29845764563b3440643191b7fada5c8154f54037",
+      "sha256": "22c878ed77c3ab0ac5db24c4ce0d2538224539de7c989132416ba511a455c191",
+      "size": 11031,
+      "macro": "29845764563b3440643191b7fada5c8154f54037",
+      "pub": "6eaf4fb0901c52c00e76abff78d982eab9df1ddb",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/cloud-transport.ts",
+      "git": "bf05621e81eecc0bf9016532ff69bb9e432a4353",
+      "sha256": "6cacf72be0c342c4542c483f9f227eba36e5019d45230bfb7337557e295c2409",
+      "size": 12749,
+      "macro": "bf05621e81eecc0bf9016532ff69bb9e432a4353",
+      "pub": "f70d72fca709b2c387de11a3cfab1fcd3ca7373a",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/dependencies.ts",
+      "git": "d427bb866438128968a91c49ea621b6a776547c9",
+      "sha256": "4e2f6c8c0070405abd6df269555bf9f78ee4d1aa797b0e0123224a304bafbe4c",
+      "size": 3300,
+      "macro": "d427bb866438128968a91c49ea621b6a776547c9",
+      "pub": "fed927c83f7d0bbb923507e5535feff6f2bb17f1",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/draft-payload.ts",
+      "git": "125310c730595da1bc99e381781311b1a321d767",
+      "sha256": "3abffb025ad58245547176518ab6094dc28d6e34c54975ab6b3a0a16490d7e57",
+      "size": 3911,
+      "macro": "125310c730595da1bc99e381781311b1a321d767",
+      "pub": "0a9a12b7970e530281ef1e48ddcc850b2e54685a",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/drafts.ts",
+      "git": "bc31e5a4bfbdd75fc896d437791d77e5fca2bc0f",
+      "sha256": "0a60673d242abb09a89a3531be36d08117b0ce1ca0d07940af9615500466d5a3",
+      "size": 4522,
+      "macro": "bc31e5a4bfbdd75fc896d437791d77e5fca2bc0f",
+      "pub": "2d8fcd12a9b661ab793abd79a8f26fd39393db9b",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/facts.ts",
+      "git": "346ec86ef99965da2d05cf4040067b61fb9f895f",
+      "sha256": "d19864c924d644e0940aac6db8ed18f67c101f4c3bb81840cf83b5c5b21b55b7",
+      "size": 4739,
+      "macro": "346ec86ef99965da2d05cf4040067b61fb9f895f",
+      "pub": "488c1823efa1c52647d7e4235a4d36e70ced8db5",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/model.ts",
+      "git": "b16b20c46dfdae9888d6d11cb892f0e8b7dbe36c",
+      "sha256": "ab33a21230084d70f7fc1fefedf47917b21dd46019863cf0707bd642a6a3531e",
+      "size": 9123,
+      "macro": "b16b20c46dfdae9888d6d11cb892f0e8b7dbe36c",
+      "pub": "f4b36279aa00660720733551d9c50b7facec3385",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/brain-coverage.ts",
+      "git": "dc1e4b869ddb9f9fc27fc88d9ec1f0020ae05b5e",
+      "sha256": "0448c8260e9728094a6ce52a07ab246161811b13a5d410428d04534f1154219f",
+      "size": 1855,
+      "macro": "dc1e4b869ddb9f9fc27fc88d9ec1f0020ae05b5e",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/capture-session.ts",
+      "git": "2b970af87566c49f7f6d9bc6b8500954e31a9f6c",
+      "sha256": "7c79c4e1e2b1cab98ef96952889e200b0f10d6a45b2ba5e9b7b4ab6f72206316",
+      "size": 2572,
+      "macro": "2b970af87566c49f7f6d9bc6b8500954e31a9f6c",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/catalog-authority.ts",
+      "git": "e5185eebdb95b378d22338ea42b28e92b811ea37",
+      "sha256": "f77571c8953322ec6a424df74518d0a49f1b65ff5445b0d2c1260e5c4e75eec6",
+      "size": 5054,
+      "macro": "e5185eebdb95b378d22338ea42b28e92b811ea37",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/catalog.ts",
+      "git": "61ae7e019be06d52ed1bda61d5275c47b088602e",
+      "sha256": "8910fbd948593f1bcdc6832ba372f936308ac046fa7ad5b0f61d60d58fb9d991",
+      "size": 2929,
+      "macro": "61ae7e019be06d52ed1bda61d5275c47b088602e",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/consumer-projection.ts",
+      "git": "dd385453463ecd8a9913f0d92a9efcf19c0bec58",
+      "sha256": "eb15ed1fbbf30e3c3513118c65ddeeca47767cd638ee897eea1bae7a503eab52",
+      "size": 6649,
+      "macro": "251706ecc5f91a690a7e6c6970c820a130d6fc2b",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/external-import-review.ts",
+      "git": "010be60d1e622d4637807713be970b090b9dbea9",
+      "sha256": "cac327fe2866287a9de7e6de0eafffa1dfa367d0ca7a4b6078905f4b95333520",
+      "size": 6501,
+      "macro": "48c46be39c23668f003397d0572f4d6b11bb136e",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/external-meal.ts",
+      "git": "46410378a287563c96e8af8c1f6a31670735b091",
+      "sha256": "e60254d92710f4bfa542aef1df31efa2f9253fcdf92a6833fda89cd2d56e5a09",
+      "size": 6582,
+      "macro": "60b8a8ccc290770256c86d23d1019b3f4720b7e8",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/finalize-meal-batch.ts",
+      "git": "dea696f9de4970f481dbd905f39862f0f8914b9f",
+      "sha256": "6f7d6d74f9b7a91e80e5913dbdf2c8f155983e29a2df3e28f3806c61f9e8b1ad",
+      "size": 6942,
+      "macro": "dea696f9de4970f481dbd905f39862f0f8914b9f",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/frozen-taco-reader.ts",
+      "git": "7bc49aa6935a08ac4f4488a06944594eadb386c8",
+      "sha256": "d65e797c4a0f8777ed543a6702fd5dbf42ce4ad1c9f806eba76054ff6ceb6f67",
+      "size": 11806,
+      "macro": "7bc49aa6935a08ac4f4488a06944594eadb386c8",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/frozen-usda-reader.ts",
+      "git": "d0545ea3e68c5a6eade39c8adfcec03f26561eb7",
+      "sha256": "9d44108a841900cab271e020fd7118d927d7b53a00fb68f079beeeeb7d392a63",
+      "size": 7534,
+      "macro": "d0545ea3e68c5a6eade39c8adfcec03f26561eb7",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/health-connect-native.ts",
+      "git": "3367d9e4836ef5039b7f9e94bb188b5ff0072fa0",
+      "sha256": "68a7d3cf6291278734b38bafff2408ff610698cfe3bf091f7a9cd055727e4085",
+      "size": 1725,
+      "macro": "3367d9e4836ef5039b7f9e94bb188b5ff0072fa0",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/health-connect-nutrition.ts",
+      "git": "1e7d2c54d1b02301a10051872fccae2ab777c58c",
+      "sha256": "d9ab630529ec5a57f413cd44d52aba4976104ba11278e2ce6a3eeaf86b7d908a",
+      "size": 4048,
+      "macro": "1e7d2c54d1b02301a10051872fccae2ab777c58c",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/health-connect-view.ts",
+      "git": "2b6acad7ff3c3f075a43bffcd38b16b879cf377d",
+      "sha256": "9c1c0d6152e93fe03dde6d107e68e85646e78905dfc60964d4693fadd8a4c265",
+      "size": 553,
+      "macro": "2b6acad7ff3c3f075a43bffcd38b16b879cf377d",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/label-confirmation.ts",
+      "git": "a84f478769f971342cb8576922c71da68959678d",
+      "sha256": "c0d19f77217c8698876138ceb02e204b7444a580c070d76f8ffdc0fd13c1b6d2",
+      "size": 5793,
+      "macro": "a84f478769f971342cb8576922c71da68959678d",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/label-form-draft.ts",
+      "git": "2a0aec00ed52a19e69b6aa5cba636c521a781d2c",
+      "sha256": "4fa2595921d76ab8c38d9b1b93b66195aa6bccb6a83941db6921c48a150ff61e",
+      "size": 5793,
+      "macro": "2a0aec00ed52a19e69b6aa5cba636c521a781d2c",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/label-review.ts",
+      "git": "f7b3d53d1337f8d6294c9825e0b93ff35813e6ef",
+      "sha256": "4d0ca14d1b134dda2874aaf1413b32053ac0b901e728e2e88e37b9c49013a346",
+      "size": 3392,
+      "macro": "f7b3d53d1337f8d6294c9825e0b93ff35813e6ef",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/label-suggestions.ts",
+      "git": "972e375ffff8d040b215bcaa8bca69adca147236",
+      "sha256": "a5a9d9bb2fb504c4eee9b274918c9a64e6c3900b6f4edafc43d9fd07018b0b21",
+      "size": 5335,
+      "macro": "972e375ffff8d040b215bcaa8bca69adca147236",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/local-label-search.ts",
+      "git": "124a0db63ff8fe8846b23125a05f15a7182f4285",
+      "sha256": "d2b25dad7b28134ae8f59898d15879ef968ec9d5313a974c6384dae24ceb8fe1",
+      "size": 3641,
+      "macro": "124a0db63ff8fe8846b23125a05f15a7182f4285",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/meal-controller.ts",
+      "git": "487a0925b54169dc73debec1c03509cfe2f15cf7",
+      "sha256": "9dc975509f3413bf28f993d95e91e24238ed07e06862c7097a9642ceeddee8c4",
+      "size": 8612,
+      "macro": "487a0925b54169dc73debec1c03509cfe2f15cf7",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/meal-draft.ts",
+      "git": "3d336902a9721017cd2011ec5b72016baea62661",
+      "sha256": "e7b132e568f59ac9d3fb4b1382c7d8a272f97c10e4bfe0a34d95c6a26b4b2cd1",
+      "size": 3773,
+      "macro": "3d336902a9721017cd2011ec5b72016baea62661",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/meal-history.ts",
+      "git": "3d324a36a4aead620f2c0ff3fe50b237fb66e18d",
+      "sha256": "6f2911cead7d36b8323cb776cd97070b64cfd21851d00924c40ff1e614426db7",
+      "size": 5329,
+      "macro": "d0ba383627e548b96b54ab8af2e3bc6f98cf5df4",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/meal-journey.ts",
+      "git": "e761d42cef258ca256e3d84363755374becbd159",
+      "sha256": "e2ad2a7b9a84d0d553fae2df958d9a3ae607575ff76af47dba3efa960aa115fa",
+      "size": 7948,
+      "macro": "e761d42cef258ca256e3d84363755374becbd159",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/native-capture-bridge.ts",
+      "git": "c972ae33072c7df6e7ece5e72d48a085e65c2ea3",
+      "sha256": "23903eff92e5f5fe51b76e46afc4194ff931e84cb39d2151052fc51d52a82b22",
+      "size": 521,
+      "macro": "c972ae33072c7df6e7ece5e72d48a085e65c2ea3",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/native-capture-contract.ts",
+      "git": "02a78746484d17a060add2c09d428538960bdf7d",
+      "sha256": "42b46f2d3cb05ff8dbb791967971402e778f4ab2917fd4d22461cc4b23e322d8",
+      "size": 4440,
+      "macro": "02a78746484d17a060add2c09d428538960bdf7d",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/nutrition.ts",
+      "git": "8df643de1403592a63cac9e2ab3f4a899c424b5b",
+      "sha256": "f1e3107af979979eb82eef29a579ddc12617e768cead720c683f9a2bb35fc406",
+      "size": 14620,
+      "macro": "8df643de1403592a63cac9e2ab3f4a899c424b5b",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/ocr-geometry.ts",
+      "git": "301920fc534f58d0060111c7bc404f334e9cbf9d",
+      "sha256": "7bf637b6a80bb2771e4cb269c34427c1131e9163f1906cee435d1be604e03e25",
+      "size": 6000,
+      "macro": "301920fc534f58d0060111c7bc404f334e9cbf9d",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/palette.ts",
+      "git": "542dc1da0df644b2ea3ffb1ac4d4de7d686cd914",
+      "sha256": "d840c12435a75cadb0721e6c49fa902134a9c7115c366e7a1216ccf4ed993fb7",
+      "size": 1231,
+      "macro": "542dc1da0df644b2ea3ffb1ac4d4de7d686cd914",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/persistence.ts",
+      "git": "24166f8935624b644057c4623c6c20054d1812cc",
+      "sha256": "a887453ea8eb3b370a05c6be230565e6e45256549459a26678e8fd16f82ecfdb",
+      "size": 10765,
+      "macro": "24166f8935624b644057c4623c6c20054d1812cc",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/plan-targets.ts",
+      "git": "75676369e46d3b02d766b798fa0d032712508f20",
+      "sha256": "0c8b105b598a3f13870946fffc26941bfd540abeff5f6e8fc159490198101c01",
+      "size": 4134,
+      "macro": "75676369e46d3b02d766b798fa0d032712508f20",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/queue-meal-batch.ts",
+      "git": "cf86d9552a2c381bf986b1a74bb30528e9e9c23f",
+      "sha256": "4c2b421e5b038a6af75d3848e085961faf5a59e90ffaaef9e9d3f041055a1ca9",
+      "size": 5910,
+      "macro": "fae3687f6dcceeed48bd502f634f4822a66da9e0",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/queue-recipe-batch.ts",
+      "git": "398db2e4581bfadcb8752c4725a12f765f159d20",
+      "sha256": "be428b17dc298d2ad6298fb1b79f7f26f3f1d2f999e98967d7c7261b7c206247",
+      "size": 12165,
+      "macro": "398db2e4581bfadcb8752c4725a12f765f159d20",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/recipe-authoring.ts",
+      "git": "e77e716f3210518e6a4bca20c4f2b1250001a7ac",
+      "sha256": "c470d8dd86c0f7eea9a49443230e2f8467765d5f5089ce33699fe6d4faa56d58",
+      "size": 11737,
+      "macro": "e77e716f3210518e6a4bca20c4f2b1250001a7ac",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/recipe-consumption.ts",
+      "git": "bc4c996037c1101cb55b3c43255469a6abc78eee",
+      "sha256": "0ee90d460eebfe9ea565d8786889f7f8d5ecfbca5dfb57c6d283fe0773b5fca4",
+      "size": 4335,
+      "macro": "bc4c996037c1101cb55b3c43255469a6abc78eee",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/recipe-contract.ts",
+      "git": "bdf73139709ddccc3534d99962c2dd397bd20b3a",
+      "sha256": "1d5bb1386b5d5fd31d5b1b0d8ce002d9983c71a850d1ddccc2d4c5664ccd5e8c",
+      "size": 4415,
+      "macro": "bdf73139709ddccc3534d99962c2dd397bd20b3a",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/recipe-evidence.ts",
+      "git": "041d5b950db811ea465f1ba044bfb33619d938c1",
+      "sha256": "85c754c8fd26e02daef70a15aa38233598b951dc7bf7cca65a68407ca6282622",
+      "size": 542,
+      "macro": "041d5b950db811ea465f1ba044bfb33619d938c1",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/recipe-storage-validation.ts",
+      "git": "feb6da8305cc60f6100b79b51d3be1ba63c546e6",
+      "sha256": "d2cb9b6e9b65bd8a192f4ae871f0c9baf6043ed1456a47cb7bd9cc45f462dbb3",
+      "size": 2528,
+      "macro": "feb6da8305cc60f6100b79b51d3be1ba63c546e6",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/recover-meal-batch.ts",
+      "git": "8a4641c5f7f48372a83c0f2ecd8781bb7938cfab",
+      "sha256": "b181bd4e400b937eeaeda6f137a3d0274f0600b47d4acf5baf87da3a4fd451be",
+      "size": 9605,
+      "macro": "bcc4be1414caee191b59dbb52b71871276c7eb8b",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/release-capability.ts",
+      "git": "8ec1aa3da59bbec8261d31c4a921b815833e86cf",
+      "sha256": "14cc40218b5e145ba66d29f76e23c75bfa7275cb9c8121c52fd0c5f595137db2",
+      "size": 811,
+      "macro": "0f68cf5babbe02d54c43ead1a85294f8b8f2747c",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/remote-external-review.ts",
+      "git": "862d909df36f477c16b95e7267f55697849234cc",
+      "sha256": "999918a1d91e42ef3d20eff0f07a1e7af4edf9555dc85bbc3c089514a8d05ef9",
+      "size": 2552,
+      "macro": "e9bbf1ea9521c4097388db8fba18f8d36590decf",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/remote-meal.ts",
+      "git": "7f54a27b93ab1642945d5819c5e04395aa7fbabf",
+      "sha256": "b3c8a4e96fb27d01b99bc8b9ea489d6b2240322e919ccbb270c9039ddb203315",
+      "size": 11861,
+      "macro": "db3d54653871426e45c537ea2f27b0504aa25f0a",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/nutrition-f2/remote-recipe.ts",
+      "git": "3a08bcfdad31fa12a69ef682850d54e8b49a1dc3",
+      "sha256": "e18253ea0d1623558a778341bb06339237ed3f7d867917fc140309f40e5c48e5",
+      "size": 6483,
+      "macro": "3a08bcfdad31fa12a69ef682850d54e8b49a1dc3",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/person-removal.ts",
+      "git": "eb099e96932733a65ce9aa9622e106261b3166dc",
+      "sha256": "1d220408c7a8ab135567207ff98d54ad79cde4999ad3a9de3205510aaa8f72a3",
+      "size": 1486,
+      "macro": "eb099e96932733a65ce9aa9622e106261b3166dc",
+      "pub": "d46fd3b43b5e29db8efe5ff11af79084a7798a16",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/repository.ts",
+      "git": "ff898c55ee2834a7756530dc0272f25122dd797a",
+      "sha256": "e1e99c350f6b5d4af23f51dcdbce6c418843bc7831b916a8667787e64a27a4c0",
+      "size": 50077,
+      "macro": "8bfdf006c42e32ce71dd1105eb4f62dea990fb3b",
+      "pub": "446ed12abc0f9fbdbd1c51db8d40ba3baa4a9ac4",
+      "status": "changed"
+    },
+    {
+      "path": "lib/vital/storage-dexie.ts",
+      "git": "8f33f973640e902003c958535036a549ddb163f7",
+      "sha256": "e78cdcd134138fa4c9071d7126cb92a0d8be29eb25f13af42207690bcf01352b",
+      "size": 8799,
+      "macro": "8f33f973640e902003c958535036a549ddb163f7",
+      "pub": "68af5e7351802d0c9f9a1d3f803fa37b11c5042d",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/supabase-transport.ts",
+      "git": "457b0dd97c0d63847261aa4fc1a502396fe26e2d",
+      "sha256": "1bc6a18e46150d4d005cad56396b82dcbb858a4c04463f44d559f578389769e1",
+      "size": 6194,
+      "macro": "457b0dd97c0d63847261aa4fc1a502396fe26e2d",
+      "pub": "e13cba39abb31973aa5d43b937b4c2b8931ca777",
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/view-preferences.ts",
+      "git": "a1fcd53a25754e1a5d3715a863bf3ca06e3a3394",
+      "sha256": "749828754d05dc1384b28e32a17fc1ad46f73cf8688c95b99eed5bd9c877988f",
+      "size": 2006,
+      "macro": "a1fcd53a25754e1a5d3715a863bf3ca06e3a3394",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/weekly-plan.ts",
+      "git": "e214a28bc79992761deb2c39fa7e0ab744becddb",
+      "sha256": "7547c24b0b48226cc2248a89a96562850a1d225f10791909c3442cb41506bf32",
+      "size": 2829,
+      "macro": "e214a28bc79992761deb2c39fa7e0ab744becddb",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "lib/vital/wire-validation.ts",
+      "git": "cbd9d295765ecf4328e16fdd41187066ff970326",
+      "sha256": "901161e5741c28a5d7b94e7fa88a528c5a0aa94515e0b756a004f9f7b6829ddc",
+      "size": 10217,
+      "macro": "cbd9d295765ecf4328e16fdd41187066ff970326",
+      "pub": "a0480aeaf3a9e591f2fb37a2e2617675d5906bbd",
+      "status": "identical"
+    },
+    {
+      "path": "native/health-connect/VaultHealthConnectPlugin.kt",
+      "git": "1af3d39f095635a6c1ebc9dab323cac9e3344df0",
+      "sha256": "2a3dfcb3120776d4e4f3afddb32b4b0c8a55b64ce9544adc8da02b15c1630b3c",
+      "size": 16279,
+      "macro": "36f02ab622c7542353d1580c6108256b25be42ed",
+      "pub": "87143f39149182df9e514633e13b05d64940f245",
+      "status": "changed"
+    },
+    {
+      "path": "native/nutrition/VaultNutritionCapturePlugin.java",
+      "git": "4375b017f83609fe160a256a9e39bc590fadebe5",
+      "sha256": "6925520504e5052eaf45a6f4a30b4bb4f833c450725b079853a9d3b64ee2ab93",
+      "size": 10876,
+      "macro": "4375b017f83609fe160a256a9e39bc590fadebe5",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "native/nutrition/VaultNutritionFileProvider.java",
+      "git": "f9af5742f2a7a7819484002ffe9f44cf091c5316",
+      "sha256": "7de7ee5bae65f938081e99193bc4d53438a8be3eac929529fd36a908aaaddb9a",
+      "size": 205,
+      "macro": "f9af5742f2a7a7819484002ffe9f44cf091c5316",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "native/nutrition/vault_nutrition_paths.xml",
+      "git": "51da1353fc5955c2cbefd3ab790adf186cda202f",
+      "sha256": "9aaf50014bb6efe4830e73f91b5003b7ea75ec731f9b30550b8f395fbbb3fc15",
+      "size": 179,
+      "macro": "51da1353fc5955c2cbefd3ab790adf186cda202f",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "scripts/nutrition/import_taco.py",
+      "git": "68c1de4fb7df80aa002e46610b6e065871a4e029",
+      "sha256": "1b0c008966520bd721b149f164889e4454656a701a911b19a37564e7a7ec9d88",
+      "size": 14839,
+      "macro": "68c1de4fb7df80aa002e46610b6e065871a4e029",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "scripts/nutrition/import_usda.py",
+      "git": "6c07c0b2744ffd7496b2e2819314afaf6e3c1798",
+      "sha256": "3e6a81b83aa37356f11b4371c67f1dbd1c5b3302fbc0be63dcdfb47dec6d0cff",
+      "size": 8193,
+      "macro": "6c07c0b2744ffd7496b2e2819314afaf6e3c1798",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "scripts/prepare-android-nutrition-f2.py",
+      "git": "b5c395e7285b48d049df3cff1355d9cc067d9a34",
+      "sha256": "241f9c8c19ff9c4b428ea95d5319a6a35c660ff2cb67706ea1e5f5ed0d3931bc",
+      "size": 5232,
+      "macro": "b5c395e7285b48d049df3cff1355d9cc067d9a34",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "scripts/prepare-health-connect-nutrition-f2.py",
+      "git": "ff2b9b5e9537c3cc4bf3035f86103367d7f63e6c",
+      "sha256": "abb80e7794a748f0d2996f0472d1e91932f8a14eda11641f790fc545926fef70",
+      "size": 1283,
+      "macro": "ff2b9b5e9537c3cc4bf3035f86103367d7f63e6c",
+      "pub": null,
+      "status": "identical"
+    },
+    {
+      "path": "scripts/test-vault-ci360-m3-p3.cjs",
+      "git": "61320c35cd96a47e717a00c9e6905a7909888453",
+      "sha256": "ab54deab51705344cf98edc8053b5fcab10b99338ab44e1110ad7dc6d5c9930a",
+      "size": 14522,
+      "macro": "fb65e412829712e913de23e477246d54eb3af6d2",
+      "pub": "61613527507f9e2402703b87d2c228446bcc1ee2",
+      "status": "changed"
+    },
+    {
+      "path": "scripts/test-vault-ci360-p6-p3-d1.cjs",
+      "git": "30a4d4a19c004e9e36b305292b319174f1daa37d",
+      "sha256": "abb03c8daa12f2a7b60ffa62a360000a44971a8e62f939d33c6b78665417bff8",
+      "size": 16501,
+      "macro": "30a4d4a19c004e9e36b305292b319174f1daa37d",
+      "pub": "81026b2f1ac379e44cfd860a0ab237b04101275d",
+      "status": "identical"
+    },
+    {
+      "path": "scripts/test-vault-m98-reports-360.cjs",
+      "git": "002710ae98d3fda1251fa68dcbd5e3999255fb30",
+      "sha256": "4615fc74e9365e1c288b0fe451ec7ec0442f3ff0717cf40df125ca707cb0cd2c",
+      "size": 14176,
+      "macro": "002710ae98d3fda1251fa68dcbd5e3999255fb30",
+      "pub": "93953ae9c74e6c026b79c3990c35f8003fc50623",
+      "status": "identical"
+    },
+    {
+      "path": "scripts/vault-m2-test-alias-preload.cjs",
+      "git": "f83da6d42807e248dd2730794b73621448fe7948",
+      "sha256": "188fc5218f9aad11974a31bd08810e9e3abb181170f1b93709927547d6f4a381",
+      "size": 2763,
+      "macro": "5adb05549d9cd97e333b518726a402dbca5f976c",
+      "pub": "8213057d26ca3edf7e37990a694fabab4ed72073",
+      "status": "changed"
+    },
+    {
+      "path": "scripts/vault-macro03-historical-alias-resolver.cjs",
+      "git": "5bd7ba21b8cd9a114f7c3ba34011584e711ed387",
+      "sha256": "2d0cc266c43eae7254a40657c7da12065487f9b659a40710021cc6f9a4a77e41",
+      "size": 3637,
+      "macro": "7b76433da69b8c522f7dd4dd7ecc34f9a9634a60",
+      "pub": null,
+      "status": "changed"
+    },
+    {
+      "path": "scripts/vault-macro03-pure-loader.cjs",
+      "git": "990a5772c3b12ef0e24dd700a5a263d37497222d",
+      "sha256": "ddd3850d39c7eb7591a9bdfd9cb4a68594335558c6ad22458c2ed73cc8b0a20a",
+      "size": 2491,
+      "macro": "99a3615a5bc37f2fbfaa28cc9a3348f5a52212a4",
+      "pub": null,
+      "status": "changed"
+    }
+  ]
+}
