@@ -1,0 +1,58 @@
+name: B2253 definitive integration (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-b2253-definitive-lab.yml]
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [host, browser, privacy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Recover exact candidate, preserve latest main and HOLD
+        run: bash docs/evolution03-recovery/lab/b2253/materialize.sh
+      - name: Install locked dependencies
+        if: matrix.lane != 'privacy'
+        run: cd "$RUNNER_TEMP/candidate" && npm ci --no-audit --no-fund
+      - name: Cumulative host gates
+        if: matrix.lane == 'host'
+        working-directory: ${{ runner.temp }}/candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          status=0
+          for f in scripts/test-vault-macro02-home-review.cjs scripts/test-vault-macro02-dose-premium-p3.cjs scripts/test-vault-stb13-geometry-r03.cjs scripts/test-vault-provider-recovery-lab.cjs scripts/test-vault-macro03-hc-operational.cjs scripts/test-vault-macro03-guardian-addendum.cjs scripts/test-v63-release-gate.mjs scripts/test-v70-super-integrity-ux-contract.mjs scripts/test-v70-final-completeness-contract.mjs; do
+            node "$f" > "$RUNNER_TEMP/evidence/$(basename "$f").log" 2>&1 || { tail -30 "$RUNNER_TEMP/evidence/$(basename "$f").log"; status=1; }
+          done
+          npx --no-install tsc --noEmit > "$RUNNER_TEMP/evidence/tsc.log" 2>&1 || { cat "$RUNNER_TEMP/evidence/tsc.log"; status=1; }
+          exit "$status"
+      - name: Real Chromium and PG17 browser journey
+        if: matrix.lane == 'browser'
+        run: bash docs/evolution03-recovery/lab/b2253/browser.sh
+      - name: PG17 PostgREST and retention replay (synthetic only)
+        if: matrix.lane == 'privacy'
+        run: bash docs/evolution03-recovery/lab/b2253/privacy.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b2253-definitive-${{ matrix.lane }}
+          path: |
+            ${{ runner.temp }}/evidence/
+            ${{ runner.temp }}/macro02-ui/*.png
+            ${{ runner.temp }}/macro02-ui/*.log
+          retention-days: 30
