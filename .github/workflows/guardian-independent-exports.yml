@@ -1,0 +1,40 @@
+name: Guardian independent export and backup scope
+on:
+  push:
+    branches: [vault-lab/guardian-independent-certification-360]
+    paths:
+      - 'scripts/test-guardian-independent-exports.cjs'
+      - '.github/workflows/guardian-independent-exports.yml'
+permissions:
+  contents: read
+jobs:
+  export_scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify product parity and deployment hold
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD HEAD^{tree}
+          git diff --exit-code ad4d5c3feecfbfdb3e2c6e68379c553ad5ce60ef -- lib app components hooks native supabase android
+          test "$(node -p 'require("./vercel.json").git.deploymentEnabled["vault-lab/guardian-independent-certification-360"]')" = false
+      - run: npm ci --no-audit --no-fund
+      - name: Run executable export contracts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guardian-exports"
+          node --test scripts/test-guardian-independent-exports.cjs | tee "$RUNNER_TEMP/guardian-exports/results.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: guardian-independent-exports
+          path: ${{ runner.temp }}/guardian-exports
+          retention-days: 30
