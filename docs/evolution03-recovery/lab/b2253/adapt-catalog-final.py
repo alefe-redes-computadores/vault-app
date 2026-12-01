@@ -47,6 +47,7 @@ s=s[:end]+"""
  const before=localMed(await catalogLocal(),mid), remoteBefore=med(snapshot(),mid);
  assert.equal(before.formato,'partido');assert.equal(before.estoque_quantidade,10);assert.equal(before.estoque_unidade_medida,'comprimido');assert(before.estoque_ciclo_id);
  assert.equal(before.catalog_snapshot??null,null);assert.equal(remoteBefore.catalog_snapshot??null,null);
+ const label=m=>({present:Object.hasOwn(m,'laboratorio_etiqueta'),value:m.laboratorio_etiqueta});
  const stock=m=>({quantity:m.estoque_quantidade,unit:m.estoque_unidade_medida,perDose:m.estoque_unidade_por_dose,cycle:m.estoque_ciclo_id,reference:m.estoque_data_referencia});
  catalogReady=true;
  const observe=r=>{const p=new URL(r.url()).pathname;if(p==='/auth/v1/user'||p.startsWith('/rest/v1/rpc/vault_macro02_'))console.log('CATALOG_HTTP',r.status(),p);};
@@ -61,7 +62,7 @@ s=s[:end]+"""
  await save.click();
  const valid=m=>m?.catalog_snapshot?.selection==='user_confirmed'&&m.catalog_snapshot.reference.id===catId&&m.catalog_snapshot.reference.activeIngredients?.includes(ingredient);
  await wait(async()=>valid(localMed(await catalogLocal(),mid)),'Editor selection local readback');
- const saved=localMed(await catalogLocal(),mid);assert.equal(saved.formato,'partido');assert.deepEqual(stock(saved),stock(before));assert.equal(saved.dosagem,before.dosagem);
+ const saved=localMed(await catalogLocal(),mid);assert.deepEqual(label(saved),label(before));assert.equal(saved.formato,'partido');assert.deepEqual(stock(saved),stock(before));assert.equal(saved.dosagem,before.dosagem);
  await wait(()=>valid(med(snapshot(),mid)),'Canonical metadata PG acknowledgement');
  const remote=med(snapshot(),mid);assert.equal(remote.formato,'partido');assert.deepEqual(stock(remote),stock(remoteBefore));assert.equal(remote.dosagem,remoteBefore.dosagem);assert.deepEqual(remote.catalog_snapshot,saved.catalog_snapshot);
  await wait(async()=>!(await catalogLocal()).queue.some(x=>x.payload?.macro02_metadata||x.payload?.macro02_compound||x.payload?.macro02_atomic),'Catalog queue acknowledgement');
@@ -72,7 +73,7 @@ s=s[:end]+"""
  await navigate('/saude/medicamentos');await page.getByText('QA Dose Sintetica',{exact:false}).first().waitFor({timeout:30000});await page.getByText(/Princípio ativo: SUBSTANCIA SINTETICA QA/i).first().waitFor({state:'attached',timeout:30000});assert.equal(await page.getByRole('button',{name:'Conferir identidade divergente de QA Dose Sintetica',exact:true}).count(),0);await screenshot('catalog-list-persisted');
  await ctx.close();ctx=await open();page=ctx.pages()[0]||await ctx.newPage();track(page);
  await navigate('/saude/medicamentos/editar?id='+mid+'&intent=basico');await page.getByText(/SUBSTANCIA SINTETICA QA/i).first().waitFor({timeout:30000});
- const cold=localMed(await catalogLocal(),mid);assert(valid(cold));assert.equal(cold.formato,'partido');assert.deepEqual(stock(cold),stock(before));assert(valid(med(snapshot(),mid)));assert.deepEqual(stock(med(snapshot(),mid)),stock(remoteBefore));await screenshot('catalog-cold-restart');
+ const cold=localMed(await catalogLocal(),mid);assert.deepEqual(label(cold),label(before));assert(valid(cold));assert.equal(cold.formato,'partido');assert.deepEqual(stock(cold),stock(before));assert(valid(med(snapshot(),mid)));assert.deepEqual(stock(med(snapshot(),mid)),stock(remoteBefore));await screenshot('catalog-cold-restart');
  console.log('B2253_CATALOG_RELOAD_IDENTITY_STOCK_PASS');
 """ +s[tail:]
 f.write_text(s)
