@@ -6427,7 +6427,9 @@ function EditarMedicamentoContent() {
 
                                                 if (
                                                   inferredFormats.length ===
-                                                  1
+                                                  1 &&
+                                                  // Uma apresentação genérica de comprimido não substitui o desenho já escolhido.
+                                                  !(inferredFormats[0] === "comprimido" && ["partido", "oblongo", "oblongo_sulcado"].includes(formato))
                                                 ) {
                                                   setFormato(
                                                     inferredFormats[
