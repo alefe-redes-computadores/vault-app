@@ -149,6 +149,7 @@ export type NutritionPlanVersion = Row & {
     custom_modality: string | null;
     rules: NutritionRule[];
     targets: Nutrients;
+    targets_f2?: import('./nutrition-f2/plan-targets').ExtraTargets | null;
     origin: 'user' | 'professional';
     notes: string | null;
 };
@@ -171,7 +172,7 @@ export type MealData = {
     items: MealItem[];
     notes: string | null;
 };
-export type MealRow = Row & MealData;
+export type MealRow = Row & MealData & { nutrition_f2?: import('./nutrition-f2/persistence').F2Envelope | null };
 export type NutritionCheckin = Row & {
     day: string;
     status: 'followed' | 'partial' | 'outside' | null;
@@ -191,6 +192,8 @@ export type VitalAudit = Row & {
 export type CatalogFavorite = Row & {
     exercise_id: string;
 };
+export type VitalRecipeRow = Row & { kind:'recipe'|'meal_template';name:string;favorite:boolean;active:boolean };
+export type VitalRecipeVersionRow = Row & Omit<import('./nutrition-f2/recipe-contract').RecipeVersion,keyof Scope|'id'>;
 export type VitalTables = {
     vital_audit: VitalAudit;
     vital_exercises: ExerciseRow;
@@ -205,9 +208,14 @@ export type VitalTables = {
     vital_meals: MealRow;
     vital_nutrition_checkins: NutritionCheckin;
     vital_exercise_favorites: CatalogFavorite;
+    vital_recipes: VitalRecipeRow;
+    vital_recipe_versions: VitalRecipeVersionRow;
 };
 export type TableName = keyof VitalTables;
-export const TABLES: readonly TableName[] = ['vital_audit', 'vital_exercises', 'vital_foods', 'vital_workout_sessions', 'vital_training_checkins', 'vital_training_plans', 'vital_training_plan_versions', 'vital_nutrition_plans', 'vital_nutrition_plan_versions', 'vital_nutrition_modalities', 'vital_meals', 'vital_nutrition_checkins', 'vital_exercise_favorites'];
+/** Published F1 registry: do not change its bytes or reuse version 59 for new stores. */
+export const TABLES: readonly Exclude<TableName,'vital_recipes'|'vital_recipe_versions'>[] = ['vital_audit', 'vital_exercises', 'vital_foods', 'vital_workout_sessions', 'vital_training_checkins', 'vital_training_plans', 'vital_training_plan_versions', 'vital_nutrition_plans', 'vital_nutrition_plan_versions', 'vital_nutrition_modalities', 'vital_meals', 'vital_nutrition_checkins', 'vital_exercise_favorites'];
+export const RECIPE_TABLES = ['vital_recipes','vital_recipe_versions'] as const;
+export const ALL_VITAL_TABLES:readonly TableName[]=[...TABLES,...RECIPE_TABLES];
 export type ClockState = {
     started_ms: number;
     running_since_ms: number | null;
@@ -223,6 +231,8 @@ export type Save<T> = SaveIdentity & {
     data: T;
 };
 export interface VitalTransaction {
+    /** Tables participating in the canonical transaction. Omitted means published F1. */
+    readonly enabledTables?:readonly TableName[];
     get<K extends TableName>(table: K, id: string): Promise<VitalTables[K] | undefined>;
     list<K extends TableName>(table: K): Promise<VitalTables[K][]>;
     put<K extends TableName>(table: K, row: VitalTables[K]): Promise<void>;
@@ -230,6 +240,8 @@ export interface VitalTransaction {
     /** Only used for cloud-confirmed restoration within the same canonical transaction. */
     assertRestoreEmpty?(): Promise<void>;
     restoreAck?(ack: import('./cloud-transport').VitalAck): Promise<void>;
+    /** Read the existing phone/account binding inside the import transaction. */
+    assertNutritionConnection?(revision:string):Promise<void>;
     /** Existing account-wide authorities; implementations MUST validate same account. */
     ownsReference(kind: 'location' | 'professional' | 'rehab_program', id: string): Promise<boolean>;
 }

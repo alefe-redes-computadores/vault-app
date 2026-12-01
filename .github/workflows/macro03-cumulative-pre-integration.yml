@@ -1,0 +1,135 @@
+name: Macro03 cumulative pre-integration (HOLD)
+on:
+  push:
+    branches: [vault-lab/pre-integration-macro03-gold-20261201]
+permissions:
+  contents: read
+concurrency:
+  group: macro03-union-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  targeted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Exact union pin and affected contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/union-evidence";mkdir -p "$E"
+          git rev-parse HEAD HEAD^{tree} | tee "$E/pin.txt"
+          test "$GITHUB_REF" = "refs/heads/vault-lab/pre-integration-macro03-gold-20261201"
+          git merge-base --is-ancestor ad4d5c3feecfbfdb3e2c6e68379c553ad5ce60ef HEAD
+          git merge-base --is-ancestor 8d7f3b1ca5cb9479475b81768f942762028525f7 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pre-integration-macro03-gold-20261201"]!==false)process.exit(1)'
+          fail=0
+          collect(){ local name="$1";shift; "$@" > "$E/$name.log" 2>&1 || fail=$((fail+1)); }
+          collect diff git diff --check 568f9d9663dff2a2067dd795207f077ea8380360 HEAD
+          collect tsc ./node_modules/.bin/tsc --noEmit --incremental false
+          collect joint node scripts/test-vault-macro03-r19-union.cjs
+          collect hc node --test scripts/test-vault-macro03-hc-operational.cjs scripts/test-vault-macro03-guardian-addendum.cjs
+          collect settings node scripts/test-settings-ledger-compatibility.cjs
+          collect foundation node scripts/test-intelligence-360-foundation.cjs
+          collect org node scripts/test-vault-experience-residual-organization.cjs
+          collect v224 node scripts/test-v224-clinical-journal-consultation-avatar.cjs
+          collect v225 node scripts/test-v225-care-rhythm-avatar.cjs
+          collect m98 node scripts/test-vault-m98-reports-360.cjs
+          collect m3p3 node scripts/test-vault-ci360-m3-p3.cjs
+          collect vital node scripts/test-vault-vital-integral.cjs
+          collect v151 node scripts/test-v151-mood-persistence.cjs
+          for f in "$E"/*.log;do echo "===== $(basename "$f") =====";tail -n 16 "$f";done
+          printf 'FAILURES=%s\n' "$fail" | tee "$E/status.txt"
+          test "$fail" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-union-targeted
+          path: ${{ runner.temp }}/union-evidence/
+          retention-days: 30
+  settings-pg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Settings R19 exact historical migration compatibility and preference tests
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/settings-pg";mkdir -p "$E"
+          git rev-parse HEAD HEAD^{tree} | tee "$E/pin.txt"
+          read -r version cluster _ <<< "$(pg_lsclusters --no-header | head -n1)"
+          test -n "$version" && test -n "$cluster"
+          sudo pg_ctlcluster "$version" "$cluster" start || pg_isready
+          git show f82b21862da007e2b59846b0ea0779a8321bcdb8:lab/intelligence360/settings-ledger-compatibility.sql > "$E/settings-ledger-compatibility.sql"
+          sudo -u postgres createdb vault_final_integration_lab
+          sudo -u postgres createdb intelligence_r19_lab
+          trap 'sudo -u postgres dropdb --if-exists vault_final_integration_lab; sudo -u postgres dropdb --if-exists intelligence_r19_lab' EXIT
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d vault_final_integration_lab -f "$E/settings-ledger-compatibility.sql" | tee "$E/compatibility.log"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d intelligence_r19_lab -f scripts/test-intelligence-settings-preference-r19.sql | tee "$E/preference.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-union-settings-pg
+          path: ${{ runner.temp }}/settings-pg/
+          retention-days: 30
+  pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_PASSWORD: isolated-lab
+          POSTGRES_DB: vault_macro03_hc_lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: isolated-lab
+      PGDATABASE: vault_macro03_hc_lab
+      PGOPTIONS: '-c vault.macro03_lab=on'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3357334b04b2ab56f303a1c38e3560d94934be22
+          path: hc-reference
+          persist-credentials: false
+      - name: Exact pin and canonical CAS
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cas-evidence
+          git rev-parse HEAD HEAD^{tree} | tee /tmp/cas-evidence/pin.txt
+          psql -X -v ON_ERROR_STOP=1 -f hc-reference/docs/evolution03-recovery/lab/hc-review/prereqs.sql -f hc-reference/docs/evolution03-recovery/lab/hc-review/schema.sql -f scripts/lab/macro03-hc-canonical/schema.sql -f scripts/lab/macro03-hc-canonical/test.sql | tee /tmp/cas-evidence/pg17.txt
+      - name: Concurrent sessions with same preimage
+        run: bash scripts/lab/macro03-hc-canonical/concurrent.sh
+      - name: Coupled distinct review and canonical write
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/lab/macro03-hc-canonical/distinct.sql | tee /tmp/cas-evidence/distinct.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-union-hc-canonical-cas
+          path: /tmp/cas-evidence
+          retention-days: 30

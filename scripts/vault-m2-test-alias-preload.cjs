@@ -5,6 +5,11 @@
  * No mocks, no application/runtime modifications, no global JS/TS compiler hook.
  */
 'use strict';
+// Macro03: exact R11 compatibility lane; existing V63 dispatch and all other contracts preserved.
+if (new Set(["test-vault-m63-notifications-search.cjs", "test-vault-m2-pure-projections.cjs", "test-v286-planned-purchase-native-agenda.cjs", "test-v218-overdue-access-avatar.cjs", "test-v217-prescription-meaning-access-avatar.cjs", "test-v216-prescription-stages-brain-avatar.cjs", "test-v215-prescription-archive-withdrawal-avatar.cjs", "test-v214-care-network-index-avatar-brain.cjs", "test-v209-overdue-withdrawal-brain-avatar.cjs", "test-v204-access-brain-reminders-avatar.cjs", "test-vault-m150-p5-p4.cjs", "test-vault-m153-p7-build2117.cjs"]).has(require('node:path').basename(process.argv[1]||''))) {
+  require('./vault-macro03-historical-alias-resolver.cjs');
+  return;
+}
 const Module = require('node:module');
 const fs = require('node:fs');
 const path = require('node:path');

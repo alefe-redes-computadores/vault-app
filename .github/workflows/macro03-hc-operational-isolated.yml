@@ -1,0 +1,53 @@
+name: Macro03 HC operational isolated
+on:
+  push:
+    branches:
+      - 'vault/lab/macro03-exact-pairs-20261130'
+    paths:
+      - 'lib/repositories/healthConnect.ts'
+      - 'lib/repositories/healthCanonicalWrite.ts'
+      - 'lib/repositories/registrosSaude.ts'
+      - 'lib/repositories/healthMeasurements.ts'
+      - 'lib/sync/enfileirarOperacao.ts'
+      - 'lib/sync/pull.ts'
+      - 'scripts/test-v151-mood-persistence.cjs'
+      - 'hooks/useSyncQueue.ts'
+      - 'lib/health-connect/**'
+      - 'components/saude/HealthConnectPanel.tsx'
+      - 'scripts/test-vault-macro03-hc-operational.cjs'
+      - 'scripts/test-vault-macro03-guardian-addendum.cjs'
+      - '.github/workflows/macro03-hc-operational-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  operational:
+    if: github.ref == 'refs/heads/vault/lab/macro03-exact-pairs-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Exact tree
+        run: git rev-parse HEAD HEAD^{tree}
+      - name: Operational Dexie and existing Guardian contracts
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/vault-hc-evidence
+          git rev-parse HEAD HEAD^{tree} | tee /tmp/vault-hc-evidence/pin.txt
+          node --test scripts/test-vault-macro03-hc-operational.cjs scripts/test-vault-macro03-guardian-addendum.cjs | tee /tmp/vault-hc-evidence/dexie.txt
+          node scripts/test-v151-mood-persistence.cjs | tee /tmp/vault-hc-evidence/v151.txt
+      - name: TypeScript
+        run: |
+          set -euo pipefail
+          node node_modules/typescript/bin/tsc --noEmit 2>&1 | tee /tmp/vault-hc-evidence/tsc.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-hc-operational-evidence
+          path: /tmp/vault-hc-evidence
+          retention-days: 30

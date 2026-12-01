@@ -1,3 +1,5 @@
+import {buildVitalNutritionInsights} from "./health-intelligence/vital-nutrition-producer";
+import type {MealRow} from "./vital/model";
 import { eligibleSymptomOccurrence } from "./health-intelligence/symptom-semantics";
 import { buildMedicationAvailabilityInsights } from "./health-intelligence/medication-availability-insights";
 import { buildLifestyleInsights } from "./health-intelligence/lifestyle-insights";
@@ -145,6 +147,8 @@ export interface HealthInsightContext {
   /** Optional, owner-scoped hydration reference. No diagnosis is inferred from missing logs. */
   hydration?: {goalMl:number|null; reference:HydrationReference|null};
   fornecimento?: SupplyData;
+  /** Canonical owner-scoped Vital snapshot. Missing store is not zero intake. */
+  vitalMeals?: MealRow[];
 
   /**
    * YYYY-MM-DD.
@@ -9557,6 +9561,7 @@ export function gerarInsightsSaude(
     >();
 
   insights.push(...buildSupplyInsights(contexto));
+  insights.push(...buildVitalNutritionInsights(contexto));
   insights.forEach((insight) => {
     const existing = unique.get(insight.id);
     if (!existing || compareHealthPriority(insight, existing) < 0) {

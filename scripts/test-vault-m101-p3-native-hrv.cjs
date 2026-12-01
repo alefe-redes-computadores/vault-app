@@ -75,7 +75,7 @@ const panel = read("components/saude/HealthConnectPanel.tsx");
 check(panel.includes('status?.supported?.includes("hrv_rmssd")') && panel.includes('HRV RMSSD exige o APK atualizado'), "PWA oculta HRV em APK legado e comunica atualização");
 check(panel.includes('eligibleTypes') && panel.includes('requestPermissions({types:eligibleTypes})'), "não solicita permissão a plugin incompatível");
 const sync = read("lib/health-connect/sync.ts");
-check(sync.includes('filterReadableConnectTypesM101P3(connection.types, nativeStatus.supported)') && sync.includes('healthConnectBridge.read({types:readTypes,days:28})'), "sincronização existente convive com APK anterior");
+check(sync.includes('filterReadableConnectTypesM101P3(connection.types, nativeStatus.supported)') && sync.includes('healthConnectBridge.read({types:readTypes,days:28,scopeToken})') && sync.includes('nativeStatus.scopeBindingVersion!==1') && sync.includes('verifyConnectDevice(healthConnectBridge,uid,personId)'), "tipos compatíveis preservados; APK sem prova de escopo exige atualização antes de ler");
 check(sync.includes('if (!response.granted.some(t => readTypes.includes(t)))'), "permissão efetiva verificada no subconjunto compatível");
 check(read("components/saude/HealthMetricDetails.tsx").includes("HRV (RMSSD) é uma medição pontual"), "histórico esclarece unidade e contexto, sem diagnóstico");
 check(read("lib/health-records.ts").includes('tipo: "hrv_rmssd"') && read("lib/health-profile/dashboard-index.ts").includes('"hrv_rmssd"'), "registro e projeção clínica conhecem HRV");

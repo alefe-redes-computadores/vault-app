@@ -11,7 +11,10 @@
       "vault/intelligence-360-foundation-gold": false,
       "vault-lab/pre-integration-organization-intelligence-r19": false,
       "vault-lab/final-integration-organization-intelligence-r19": false,
-      "vault/fastlane/release-organization-intelligence-gold": false
+      "vault/fastlane/release-organization-intelligence-gold": false,
+      "vault/macro03-vital-gold-20261130": false,
+      "vault/lab/macro03-exact-pairs-20261130": false,
+      "vault-lab/pre-integration-macro03-gold-20261201": false
     }
   },
   "installCommand": "npm ci",

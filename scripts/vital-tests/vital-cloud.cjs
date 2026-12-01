@@ -67,4 +67,22 @@ test('fila duplicada não é apagada silenciosamente',async()=>{const f=await fi
 test('wire rejeita valor inválido antes de ler ou gravar no Supabase',async()=>{const f=fixture();await assert.rejects(push(f,{...base,name:' '}));await assert.rejects(push(f,{...base,favorite:'yes'}));assert.equal(f.stats(),0);});
 test('wire rejeita tabela de auditoria não autorizada',()=>{assert.throws(()=>vitalWireRow('vital_audit',{...scope,id:id(9),created_at:base.created_at,updated_at:base.updated_at,deleted_at:null,revision:1,synced:false,target_table:'vital_not_real',target_id:base.id,previous_revision:1,reason:'Teste',previous:{name:'A'}},scope));});
 test('wire exige profissional quando origem profissional e aceita declaração própria',()=>{const row={...scope,id:id(70),created_at:base.created_at,updated_at:base.updated_at,deleted_at:null,revision:1,synced:false,plan_id:id(71),version:1,effective_on:'2026-11-25',status:'active',plan_name:'Plano fixture',professional_id:null,modality_ids:['balanced'],modalities:[{id:'balanced',name:'Equilibrada',identity_id:'balanced',category:'pattern'}],custom_modality:null,rules:[],targets:{},origin:'professional',notes:null};assert.throws(()=>vitalWireRow('vital_nutrition_plan_versions',row,scope),/profissional/);assert.equal(vitalWireRow('vital_nutrition_plan_versions',{...row,origin:'user'},scope).origin,'user');assert.equal(vitalWireRow('vital_nutrition_plan_versions',{...row,professional_id:id(72)},scope).professional_id,id(72));});
+
+test('arquivamento F1 por par usa ACK anterior e RPC atômico; sem capacidade ou prova não envia',async()=>{
+ const {mealFactRef}=require('../build/vital/nutrition-f2/overlap-pairs');
+ const {planMealSteps,submitMealStep,preflightMealChain,INTEGRATED_MEAL_REVIEW,EXACT_PAIR_REVIEW,EXACT_PAIR_ARCHIVE}=require('../build/vital/nutrition-f2/remote-meal');
+ const old={...scope,id:id(80),day:'2026-11-25',time:'12:00',kind:'lunch',custom_label:null,plan_version_id:null,items:[{id:id(81),food_id:null,name:'Arroz',quantity:1,unit:'g',nutrients:{protein_g:1},nutrient_source:'declared'}],notes:null,created_at:base.created_at,updated_at:base.updated_at,revision:1,deleted_at:null,synced:true};
+ const local={...old,revision:2,updated_at:'2026-11-25T18:01:00.000Z',deleted_at:'2026-11-25T18:01:00.000Z',synced:false};
+ const proof=mealFactRef(scope,old),{id:_,user_id:__,person_id:___,created_at:____,updated_at:_____,revision:______,deleted_at:_______,synced:________,...previous}=old;
+ const audit={...scope,id:id(82),created_at:local.updated_at,updated_at:local.updated_at,revision:1,deleted_at:null,synced:false,target_table:'vital_meals',target_id:old.id,previous_revision:1,reason:'Revisado | Revisão de par v2: manter '+id(83)+' '+'a'.repeat(64)+'; arquivar '+proof.id+' '+proof.digest,previous};
+ const ack={revision:1,fingerprint:await vitalFingerprint('vital_meals',old,scope)},baseline='b'.repeat(40),cap={protocol:'vault-vital-f2-meal-v1',baseline,enabled:true,integratedMealReview:INTEGRATED_MEAL_REVIEW,exactPairReview:EXACT_PAIR_REVIEW,exactPairArchive:EXACT_PAIR_ARCHIVE};
+ const steps=await planMealSteps(scope,local,old,ack,[audit]);assert.equal(steps.length,1);
+ await assert.rejects(planMealSteps(scope,local,old,null,[audit]));await assert.rejects(planMealSteps(scope,local,old,ack,[{...audit,reason:audit.reason.replace(proof.digest,'0'.repeat(64))}]));
+ await assert.rejects(preflightMealChain(old,steps,{...cap,exactPairArchive:undefined}),/certificado/);
+ await preflightMealChain(old,steps,cap);
+ let calls=0;const rpc={rpc:async(name,p)=>{calls++;assert.equal(name,'vault_vital_meal_f2_review');assert.equal(p.p_row.nutrition_f2,null);assert.equal(p.p_expected,1);assert.equal(p.p_audit.id,audit.id);return {data:{status:'applied',operation_id:audit.id,meal:p.p_row,audit:p.p_audit},error:null}}};
+ await assert.rejects(submitMealStep(rpc,async()=>scope,{...cap,exactPairArchive:undefined},baseline,steps[0]));assert.equal(calls,0);
+ const result=await submitMealStep(rpc,async()=>scope,cap,baseline,steps[0]);assert.equal(calls,1);assert.equal(result.revision,2);assert.equal(result.auditId,audit.id);
+});
+
 (async()=>{let pass=0,fail=0;for(const [name,fn] of tests){try{await fn();pass++;console.log('PASS',name)}catch(e){fail++;console.error('FAIL',name,e)}}console.log(`VITAL_CLOUD_TOTAL=${tests.length} PASS=${pass} FAIL=${fail}`);process.exitCode=fail?1:0;})();

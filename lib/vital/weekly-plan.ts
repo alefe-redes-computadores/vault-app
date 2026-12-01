@@ -1,0 +1,14 @@
+import type {Scope,TrainingPlan,TrainingPlanVersion,NutritionPlan,NutritionPlanVersion,WorkoutRow,TrainingCheckin,MealRow,NutritionCheckin} from './model';
+import {civil,own,requireScope} from './validation';
+import {activePlanVersions,trainingDay} from './projections';
+const DAY=86400000;
+export function shiftPlanDay(day:string,delta:number){civil(day);if(!Number.isInteger(delta)||Math.abs(delta)>366)throw Error('Período inválido.');const result=new Date(Date.parse(day+'T00:00:00Z')+delta*DAY).toISOString().slice(0,10);return civil(result);}
+/** Civil Monday–Sunday week. Read-only references and explicit observed counts; no adherence scoring. */
+export function weeklyPlanOverview(scope:Scope,anchor:string,data:{trainingPlans:readonly TrainingPlan[];trainingVersions:readonly TrainingPlanVersion[];nutritionPlans:readonly NutritionPlan[];nutritionVersions:readonly NutritionPlanVersion[];workouts:readonly WorkoutRow[];trainingCheckins:readonly TrainingCheckin[];meals:readonly MealRow[];nutritionCheckins:readonly NutritionCheckin[]}){
+ const s=requireScope(scope);civil(anchor);const monday=shiftPlanDay(anchor,-((new Date(anchor+'T12:00:00Z').getUTCDay()+6)%7));
+ // Do not double count duplicated identities; all reads scoped by both account and person.
+ const unique=<T extends {id:string;user_id:string;person_id:string;deleted_at:string|null}>(rows:readonly T[])=>{const scoped=rows.filter(x=>own(x,s)&&!x.deleted_at);if(new Set(scoped.map(x=>x.id)).size!==scoped.length)throw Error('Histórico duplicado.');return scoped;};
+ const tp=unique(data.trainingPlans),tv=unique(data.trainingVersions),np=unique(data.nutritionPlans),nv=unique(data.nutritionVersions),workouts=unique(data.workouts),tc=unique(data.trainingCheckins),meals=unique(data.meals),nc=unique(data.nutritionCheckins);
+ return Array.from({length:7},(_,i)=>{const day=shiftPlanDay(monday,i),weekday=(i+1)%7;const train=activePlanVersions(s,day,tp,tv),nut=activePlanVersions(s,day,np,nv),active=nut.filter(x=>x.active),trainingConflict=train.some(x=>x.conflict),nutritionConflict=nut.some(x=>x.conflict)||active.length>1;const observed=trainingDay(s,day,workouts,tc),declarations=nc.filter(x=>x.day===day);
+ return {day,trainingConflict,nutritionConflict,training:trainingConflict?[]:train.filter(x=>x.active).flatMap(x=>{const items=x.version.items.filter(item=>item.weekday===weekday);return items.length?[{name:x.version.plan_name,version:x.version.version,items:items.length}]:[];}),nutrition:!nutritionConflict&&active.length===1?{name:active[0].version.plan_name,version:active[0].version.version}:null,workouts:observed.sessions.length,trainingState:observed.state,meals:meals.filter(x=>x.day===day).length,nutritionDeclaration:declarations.length===1?declarations[0].status:null,nutritionDeclarationConflict:declarations.length>1};});
+}
