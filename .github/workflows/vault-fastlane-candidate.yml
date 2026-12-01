@@ -21,6 +21,9 @@ jobs:
     steps:
       - name: Checkout do candidato isolado
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Node 22 e cache de dependências
         uses: actions/setup-node@v4
         with:

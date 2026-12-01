@@ -15,13 +15,24 @@ const contracts=[...matched[1].matchAll(/"(scripts\/[^"\n]+\.(?:cjs|mjs))"/g)].m
 if(contracts.length<350||new Set(contracts).size!==contracts.length)throw Error('Fast Lane: V63 incompleto ou duplicado');
 for(const file of contracts)if(!fs.existsSync(file))throw Error('Fast Lane: contrato nao encontrado '+file);
 if(!contracts.includes('scripts/test-vault-m150-p3.cjs'))throw Error('Fast Lane: contrato M150 P3 nao cadastrado no V63');
-const jobs=[...contracts,'scripts/test-v70-super-integrity-ux-contract.mjs','scripts/test-v70-final-completeness-contract.mjs'];
+// Preserve every canonical extension in addition to the historical list.
+const extensions=[
+  ...[...gate.matchAll(/const (?:staticOfflineGuard|guardianMacroA) = "(scripts\/[^"\n]+)";/g)].map(m=>m[1]),
+  ...[...(gate.match(/for \(const contract of \[([^\n]+)\]\) \{/ )?.[1]||'').matchAll(/"(scripts\/[^"\n]+)"/g)].map(m=>m[1]),
+];
+if(extensions.length!==4||new Set([...contracts,...extensions]).size!==contracts.length+extensions.length)
+  throw Error('Fast Lane: mandatory V63 extensions missing or duplicated; review canonical gate');
+const preload=path.resolve('scripts/vault-m2-test-alias-preload.cjs');
+if(!fs.existsSync(preload))throw Error('Fast Lane: canonical alias preload missing');
+const jobs=[...contracts,...extensions,'scripts/test-v70-super-integrity-ux-contract.mjs','scripts/test-v70-final-completeness-contract.mjs'];
+for(const file of jobs)if(!fs.existsSync(file))throw Error('Fast Lane: mandatory contract missing '+file);
 const failures=[];
 let successes=0;
 for(let i=0;i<jobs.length;i++){
   const file=jobs[i];
   console.log(`\n[VAULT Fast Lane ${i+1}/${jobs.length+1}] ${file}`);
-  const r=spawnSync(process.execPath,[file],{stdio:'inherit',env:process.env});
+  const args=i<contracts.length+extensions.length?['--require',preload,file]:[file];
+  const r=spawnSync(process.execPath,args,{stdio:'inherit',env:process.env});
   if(r.error||r.status!==0){failures.push({file,code:r.status??'spawn-error'});console.error(`FALHA_REAL: ${file} (${r.status??r.error?.message})`);}
   else successes++;
 }
@@ -32,6 +43,7 @@ else successes++;
 const lines=[
   `VAULT_FASTLANE_CANDIDATO=${process.env.GITHUB_SHA||'LOCAL'}`,
   `V63_CONTRATOS=${contracts.length}`,
+  `V63_EXTENSOES_OBRIGATORIAS=${extensions.length}`,
   `V70_CONTRATOS=2`,
   `TSC=1`,
   `APROVADOS=${successes}`,
