@@ -3166,7 +3166,11 @@ function EditarMedicamentoContent() {
               formato,
 
               cores,
-              laboratorio_etiqueta: laboratorioEtiqueta.trim() || null,
+              // An untouched local-only label must keep its exact stored representation.
+              // The Premium residual guard still rejects actual local-only changes.
+              ...(laboratorioEtiqueta.trim() !== (currentCatalogMedication.laboratorio_etiqueta ?? "").trim()
+                ? {laboratorio_etiqueta: laboratorioEtiqueta.trim() || null}
+                : {}),
 
               tipo_uso:
                 tipoUso,
