@@ -51,7 +51,7 @@ function loadVitalPure(path,allowed={}){
  vm.runInNewContext(code,{module:mod,exports:mod.exports,require:id=>{if(Object.prototype.hasOwnProperty.call(allowed,id))return allowed[id];throw Error('Dependência Vital não permitida '+id);},encodeURIComponent},{filename:path,timeout:10000});return mod.exports;
 }
 const vitalValidation=loadVitalPure('lib/vital/validation.ts');
-const vitalFacts=loadVitalPure('lib/vital/facts.ts',{'./validation':vitalValidation});
+const vitalFacts=loadVitalPure('lib/vital/facts.ts',{'./validation':vitalValidation, './nutrition-f2/consumer-projection':require('./vault-macro03-pure-loader.cjs').createConsumerProjection()});
 const pharmaModel=require('./vault-macro02-test-pure-loader.cjs').loadMacro02Pure('@/lib/dose-premium/pharmaceutical-snapshot');
 vm.runInNewContext(compiled.outputText,{
  exports:m.exports,module:m,Date,Math,Number,String,Array,Object,Set,Map,JSON,Error,RegExp,Symbol,console,

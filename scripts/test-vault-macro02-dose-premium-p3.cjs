@@ -66,5 +66,34 @@ test('JSONB key order does not alter verified pharmaceutical evidence',()=>{asse
 test('legacy update cannot overwrite pharmaceutical evidence or facts',()=>{assert.throws(()=>C.mergeLegacyDoseUpdate(withPharma,{farmaco_snapshot:null}));assert.throws(()=>C.mergeLegacyDoseUpdate(withPharma,{quantidade:99}));});
 test('foreign snapshot is not imported or rendered as historical identity',()=>{const bad={...withPharma,farmaco_snapshot:{...snapshot,user_id:'other'}};assert.equal(T.checkIncomingDoseEvidence(undefined,bad),'review');assert.equal(P.historicalPharmaceuticalIdentity(bad),null);});
 
+const H=load('home-review');
+const inventory={id:scope.medicamento_id,user_id:scope.user_id,person_id:scope.person_id,estoque_ciclo_id:'ac443bd5-afd8-4fa2-9179-69832d33d0e4',estoque_unidade_medida:'mL',estoque_quantidade:10,estoque_gotas_por_ml:20};
+const review={...H.captureHomeDoseReview(scope,[{...id,quantidade:5,...drop}],5),stockRow:inventory,presentation:['solution','5 mg/mL','drops','catalog-v1']};
+test('prévia só usa conversão declarada para a mesma base de estoque',()=>{
+  const confirmation=H.prepareHomeDoseConfirmation(review,{...H.initialHomeDoseDraft(review),quantity:'5'},false,true);
+  assert.equal(H.homeStockReviewIssue(review,confirmation),null);
+  for(const stockRow of [{...inventory,estoque_ciclo_id:null},{...inventory,estoque_gotas_por_ml:null},{...inventory,estoque_quantidade:0},{...inventory,person_id:'other'}]){
+    assert.ok(H.homeStockReviewIssue({...review,stockRow},confirmation));
+  }
+  assert.equal(H.homeStockReviewIssue({...review,stockRow:undefined},{...confirmation,adjustStock:false}),null);
+});
+test('padrão explícito pertence à identidade do medicamento e preserva a unidade histórica',()=>{
+  const cache=new Map();
+  const storage={getItem:key=>cache.get(key)??null,setItem:(key,value)=>cache.set(key,value),removeItem:key=>cache.delete(key)};
+  const tablet=U.declareDoseUnit('tablet','declared');
+  assert.throws(()=>H.writeHomeDoseDefault({...review,presentation:undefined},tablet,storage));
+  H.writeHomeDoseDefault(review,tablet,storage);
+  assert.equal(H.readHomeDoseDefault({...review,presentation:['solution','10 mg/mL','drops','catalog-v1']},storage),null);
+  assert.equal(H.readHomeDoseDefault({...review,presentation:['solution','5 mg/mL','drops','catalog-v2']},storage),null);
+  assert.deepEqual(H.readHomeDoseDefault(review,storage),tablet);
+  const foreign={...review,scope:{...scope,person_id:'other'}};
+  assert.equal(H.readHomeDoseDefault(foreign,storage),null);
+  assert.throws(()=>H.writeHomeDoseDefault(foreign,tablet,storage));
+  const draft={...H.initialHomeDoseDraft(review),code:'tablet',quantity:'5'};
+  assert.deepEqual(H.prepareHomeDoseConfirmation(review,draft,false,false).unit,drop);
+  H.writeHomeDoseDefault(review,null,storage);
+  assert.equal(H.readHomeDoseDefault(review,storage),null);
+});
+
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
 console.log(`MACRO02_P3 PASS=${pass} FAIL=${fail}`);process.exitCode=fail?1:0;

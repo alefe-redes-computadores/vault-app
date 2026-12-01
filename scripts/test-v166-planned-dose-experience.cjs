@@ -19,7 +19,7 @@ assert.match(actions, /extra\.type !== "dose_planned"/);
 assert.match(actions, /extra\.type === "dose_planned"/);
 
 assert.match(pending, /Estoque cadastrado zerado/);
-assert.match(pending, /Não tomei: medicamento em falta/);
+assert.match(pending, /Não tomei por falta/);
 assert.match(pending, /Registra o motivo sem alterar o estoque/);
 assert.match(pending, /env\(safe-area-inset-top\)/);
 assert.doesNotMatch(pending, /O estoque cadastrado está zerado\. O que aconteceu com esta dose\?/);

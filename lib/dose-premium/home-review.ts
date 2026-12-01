@@ -1,10 +1,12 @@
+import {observedStockContext,observedStockConversion,type ScopedStockRow} from './stock-context';
+import {comparableDebit} from './stock-evidence';
 import {resolveWritableSlot,type ScheduledSlotScope} from './slot-write-guard';
 import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
 import {validDay,validHour} from './center-view';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
-export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null};
+export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; presentation?:readonly [string,string,string,string]};
 export type HomeDoseDraft={quantity:string;code:DoseUnitCode|null;customLabel:string;unitReviewed:boolean;noStock:boolean};
 export type HomeDoseConfirmation={quantity:number;unit:DoseUnitFields;adjustStock:boolean};
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
@@ -26,7 +28,7 @@ export function captureHomeDoseReview(scope:ScheduledSlotScope,rows:readonly Rev
 }
 export function homeReviewKey(review:HomeDoseReview):string{
  const r=review.expected;
- return JSON.stringify([review.scope,r&&[r.id,r.user_id,r.person_id,r.medicamento_id,r.data,r.horario,r.quantidade??null,r.tomado_em??null,r.ignorado_em??null,r.dose_kind??null,r.motivo??null,r.unidade_dose??null,r.unidade_dose_rotulo??null,r.fonte_unidade??null,r.estoque_movimento??null,r.created_at??null,r.updated_at??null],review.blocked,review.suggestedQuantity]);
+ return JSON.stringify([review.scope,r&&[r.id,r.user_id,r.person_id,r.medicamento_id,r.data,r.horario,r.quantidade??null,r.tomado_em??null,r.ignorado_em??null,r.dose_kind??null,r.motivo??null,r.unidade_dose??null,r.unidade_dose_rotulo??null,r.fonte_unidade??null,r.estoque_movimento??null,r.created_at??null,r.updated_at??null],review.blocked,review.suggestedQuantity,review.presentation??null]);
 }
 /** Index once for the bounded Home backlog; never scan the complete history per card. */
 export function indexHomeReviewRows(rows:readonly ReviewRow[]):Map<string,ReviewRow[]>{
@@ -35,6 +37,16 @@ export function indexHomeReviewRows(rows:readonly ReviewRow[]):Map<string,Review
 export function rowsForHomeReview(index:ReadonlyMap<string,readonly ReviewRow[]>,scope:ScheduledSlotScope):readonly ReviewRow[]{return index.get(JSON.stringify([scope.user_id,scope.person_id,scope.medicamento_id,scope.data,scope.horario]))??[];}
 export function initialHomeDoseDraft(review:HomeDoseReview):HomeDoseDraft{
  const unit=readDoseUnit(review.expected??{});return {quantity:'',code:unit.fields.unidade_dose,customLabel:unit.fields.unidade_dose_rotulo??'',unitReviewed:unit.state==='known',noStock:false};
+}
+/** A saved unit is a suggestion scoped to the same presentation. It becomes a fact
+ * only through the existing explicit confirmation and canonical writer. */
+export function preferredHomeDoseDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
+ const draft=initialHomeDoseDraft(review);
+ const preference=storage&&readHomeDoseDefault(review,storage);
+ const known=readDoseUnit(review.expected??{}).state==='known';
+ if(!known&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
+ if((known||preference)&&review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
+ return draft;
 }
 export function prepareHomeDoseConfirmation(review:HomeDoseReview,draft:HomeDoseDraft,older:boolean,bulk:boolean):HomeDoseConfirmation{
  if(review.blocked)throw Error(review.blocked);
@@ -49,6 +61,45 @@ export function prepareHomeDoseConfirmation(review:HomeDoseReview,draft:HomeDose
  if(bulk&&draft.noStock)throw Error('Revise individualmente uma tomada sem movimentação de estoque.');
  if(readDoseUnit(unit).state!=='known'&&(bulk||adjustStock))throw Error('Sem unidade confirmada, registre somente o histórico individual.');
  return {quantity,unit,adjustStock};
+}
+function homeDoseDefaultKey(review:HomeDoseReview):string|null {
+ const {user_id,person_id,medicamento_id}=review.scope;
+ const row=review.stockRow;
+ const presentation=review.presentation;
+ return presentation&&presentation[0]&&presentation[1]&&!review.blocked&&user_id&&person_id&&medicamento_id&&row?.id===medicamento_id&&row.user_id===user_id&&row.person_id===person_id
+   ? `vault:home-dose-unit:v2:${JSON.stringify([user_id,person_id,medicamento_id,...presentation])}`
+   : null;
+}
+export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'getItem'>):DoseUnitFields|null {
+ const key=homeDoseDefaultKey(review);
+ if(!key)return null;
+ try {
+  const raw=storage.getItem(key);
+  if(!raw||raw.length>500)return null;
+  const unit=readDoseUnit(JSON.parse(raw));
+  return unit.state==='known'?unit.fields:null;
+ }catch{return null;}
+}
+export function writeHomeDoseDefault(review:HomeDoseReview,unit:DoseUnitFields|null,storage:Pick<Storage,'setItem'|'removeItem'>):void {
+ const key=homeDoseDefaultKey(review);
+ if(!key)throw Error('A pessoa ou o medicamento mudou.');
+ if(!unit){storage.removeItem(key);return;}
+ const state=readDoseUnit(unit);
+ if(state.state!=='known')throw Error('Confirme uma unidade válida.');
+ storage.setItem(key,JSON.stringify(state.fields));
+}
+/** Preview only. The canonical transaction rereads stock and checks its scope. */
+export function homeStockReviewIssue(review:HomeDoseReview,confirmation:HomeDoseConfirmation):string|null {
+ if(!confirmation.adjustStock)return null;
+ const row=review.stockRow;
+ const scope=review.scope;
+ if(!row||row.id!==scope.medicamento_id||row.user_id!==scope.user_id||row.person_id!==scope.person_id)return 'Confira o cadastro do estoque.';
+ const stock=observedStockContext(row,{user_id:scope.user_id,person_id:scope.person_id,medicationId:scope.medicamento_id});
+ if(!stock.unit||!stock.basis||stock.balance===null)return 'Confirme a unidade e a contagem no estoque.';
+ const debit=comparableDebit(confirmation.quantity,confirmation.unit,stock,observedStockConversion(row,stock));
+ if(debit===null)return 'A unidade da tomada precisa ser conciliada com a unidade do estoque.';
+ if(debit>stock.balance)return 'O saldo registrado é insuficiente.';
+ return null;
 }
 export function assertHomeReviewScope(review:HomeDoseReview,current:{user_id:string;person_id:string},slot:{medicamentoId:string;data:string;horario:string}):void{
  const s=review.scope;if(review.blocked)throw Error(review.blocked);

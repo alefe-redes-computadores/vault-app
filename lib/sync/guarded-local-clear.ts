@@ -1,5 +1,6 @@
 // lib/sync/guarded-local-clear.ts
 import type Dexie from "dexie";
+import type { ConnectImport } from "../health-connect/types";
 
 /** Tables explicitly covered by the existing clear action. Unknown or newly added
  * stores are protected until their deletion semantics are reviewed. */
@@ -8,7 +9,7 @@ const covered = new Set([
   "medicos", "farmacias", "hospitais", "locais", "exames", "consultas", "cirurgias", "doseLogs",
   "credentials", "bankCards", "instituicoes", "tratamentos", "cids", "anexos_clinicos",
   "medicamento_tratamentos", "exame_tratamentos", "registros_saude", "health_reminders", "health_goals",
-  "health_profiles", "health_devices", "settings", "versiculos", "syncQueue",
+  "health_profiles", "health_devices", "health_connect_connections", "health_connect_imports", "settings", "versiculos", "syncQueue",
 ]);
 
 export async function clearGuardedLocalData(db: Dexie, clearCovered: () => Promise<void>): Promise<void> {
@@ -21,6 +22,14 @@ export async function clearGuardedLocalData(db: Dexie, clearCovered: () => Promi
         throw new Error("Existem dados locais em áreas que precisam de revisão antes da limpeza. Nenhum dado foi apagado.");
       }
     }
+    const imports = tables.find(table => table.name === "health_connect_imports");
+    if (imports && await imports.filter((row: ConnectImport) =>
+      Boolean(row.canonical_pending || (row.authority_intent && !row.authority_intent.ack))
+    ).count()) {
+      throw Error("Há revisões Health Connect ainda sem confirmação. Nenhum dado foi apagado.");
+    }
     await clearCovered();
+    await imports?.clear();
+    await tables.find(table => table.name === "health_connect_connections")?.clear();
   });
 }

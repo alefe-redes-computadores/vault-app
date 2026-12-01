@@ -39,7 +39,7 @@ const normalizer=providerAst.statements.find(node => ts.isFunctionDeclaration(no
 assert(normalizer && /typeof record\.horario === "string"/.test(normalizer.getText(providerAst)) && /\.test\(record\.horario\)/.test(normalizer.getText(providerAst)), 'Time metadata is validated and retained at runtime');
 assert(provider.includes('resolveDoseNotificationDestination(data.type, data.horario)'), 'time metadata reaches routing');
 
-assert(modal.includes('summarizePendingTimeGroups(doses)')&&modal.includes('Medicamentos com o mesmo horário pendente'),'modal apresenta evidência de horários compartilhados');
+assert(modal.includes('summarizePendingTimeGroups(remainingDoses)')&&modal.includes('Medicamentos com o mesmo horário pendente'),'modal apresenta evidência de horários compartilhados');
 assert(home.includes('"/hoje?focus=doses"'),'expansão da Home alcança a agenda de doses');
 assert(projection.includes('seenExplicitLogIds')&&projection.includes('const seen = new Set')&&projection.includes('log.dose_kind !== "planned"'),'projeção mantém identidade e contrato V347');
 assert(avatar.includes('P8: pele e olhos menos plastificados')&&avatar.includes('avatarAdaptiveRatio(')&&avatar.includes('renderer.forceContextLoss()'),'Avatar tem acabamento e mantém o orçamento GPU');

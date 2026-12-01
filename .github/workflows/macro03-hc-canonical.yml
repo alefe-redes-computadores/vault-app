@@ -1,0 +1,58 @@
+name: Macro03 HC canonical CAS isolated
+on:
+  push:
+    branches:
+      - 'vault/lab/macro03-exact-pairs-20261130'
+    paths:
+      - 'scripts/lab/macro03-hc-canonical/**'
+      - '.github/workflows/macro03-hc-canonical.yml'
+permissions:
+  contents: read
+jobs:
+  pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_PASSWORD: isolated-lab
+          POSTGRES_DB: vault_macro03_hc_lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: isolated-lab
+      PGDATABASE: vault_macro03_hc_lab
+      PGOPTIONS: '-c vault.macro03_lab=on'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3357334b04b2ab56f303a1c38e3560d94934be22
+          path: hc-reference
+          persist-credentials: false
+      - name: Exact pin and canonical CAS
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cas-evidence
+          git rev-parse HEAD HEAD^{tree} | tee /tmp/cas-evidence/pin.txt
+          psql -X -v ON_ERROR_STOP=1 -f hc-reference/docs/evolution03-recovery/lab/hc-review/prereqs.sql -f hc-reference/docs/evolution03-recovery/lab/hc-review/schema.sql -f scripts/lab/macro03-hc-canonical/schema.sql -f scripts/lab/macro03-hc-canonical/test.sql | tee /tmp/cas-evidence/pg17.txt
+      - name: Concurrent sessions with same preimage
+        run: bash scripts/lab/macro03-hc-canonical/concurrent.sh
+      - name: Coupled distinct review and canonical write
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/lab/macro03-hc-canonical/distinct.sql | tee /tmp/cas-evidence/distinct.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macro03-hc-canonical-cas
+          path: /tmp/cas-evidence
+          retention-days: 30

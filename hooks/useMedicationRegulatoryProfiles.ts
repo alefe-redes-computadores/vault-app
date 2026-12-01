@@ -11,6 +11,7 @@ import {
 } from "@/lib/medication-catalog/authority";
 import { isPharmaceuticallyEquivalentName } from "@/lib/medication-catalog/pharmaceutical-equivalence";
 import { persistMedicationCatalogSnapshot } from "@/lib/medication-catalog/persisted-snapshot";
+import { referenceQuality } from "@/lib/medication-catalog/selected-reference";
 import { medicationCatalogSnapshotFingerprint } from "@/lib/medication-catalog/snapshot-fingerprint";
 import {
   resolveMedicationRegulatoryVisual,
@@ -65,6 +66,15 @@ let storeSnapshot: StoreSnapshot = { revision: 0 };
 const serverSnapshot: StoreSnapshot = { revision: 0 };
 const listeners = new Set<() => void>();
 const inflight = new Map<string, Promise<MedicationReference | null>>();
+const selectionEpochs=new Map<string,number>();
+export function invalidateEditedCatalogReference(medication:Medicamento):void{
+ const key=catalogCacheKeyFor(medication),legacy=legacyCatalogCacheKeyForSTB(medication);
+ selectionEpochs.set(key,(selectionEpochs.get(key)??0)+1);
+ const current=loadCache();delete current.entries[key];delete current.entries[legacy];delete current.retryAfter[key];delete current.retryAfter[legacy];
+ // Retain a successfully saved snapshot as the first authority; no stale cache candidate wins.
+ const saved=snapshotReference(medication);if(saved)current.entries[key]=saved;
+ persistCache();emit();
+}
 let manifestInflight: Promise<string | null> | null = null;
 
 function loadCache(): CatalogResolutionCache {
@@ -166,6 +176,7 @@ function knownReference(medication: Medicamento): PersistedReference | null {
   const persisted = snapshotReference(medication);
   if (!local) return persisted;
   if (!persisted) return local;
+  if(medication.catalog_snapshot?.selection==='user_confirmed'&&local.reference.id!==persisted.reference.id)return persisted;
   // An official exact snapshot must not lose to an unrelated, unverified cache candidate.
   const savedOfficial = resolveMedicationRegulatoryVisual(
     medication, persisted.reference
@@ -262,34 +273,6 @@ function isDeterministicCandidate(
   });
 }
 
-function referenceQuality(
-  medication: Medicamento,
-  reference: MedicationReference,
-  matchedText: string,
-  searchScore: number
-): { quality: number; matchKind: PersistedReference["matchKind"] } {
-  const key = normalizeMedicationText(catalogLookupNameSTB(medication));
-  const exact = normalizeMedicationText(reference.canonicalName) === key;
-  const matchedName = normalizeMedicationText(matchedText) === key;
-  const regulatory = resolveMedicationRegulatoryVisual(medication, reference);
-  const officialSource = reference.sources.some(
-    (source) => source.authority === "anvisa" || source.authority === "ministerio_saude"
-  );
-  const product = reference.regulatoryIdentity?.referenceType === "product";
-  const ingredients = reference.activeIngredients?.length || (reference.activeIngredient ? 1 : 0);
-
-  return {
-    quality:
-      (exact ? 1000 : 600) +
-      (regulatory.verified ? 400 : 0) +
-      (officialSource ? 100 : 0) +
-      (product ? 40 : 0) +
-      (ingredients ? 20 : 0) +
-      (catalogPresentationFitSTB(medication,reference) === "match" ? 30 : 0) +
-      (matchedName ? 5 : 0) + Math.round(searchScore * 10),
-    matchKind: exact ? "exact" : "pharmaceutical_equivalence",
-  };
-}
 
 async function resolveBestReference(
   medication: Medicamento
@@ -357,6 +340,7 @@ function persistKnownReference(
 ): void {
   const current = snapshotReference(medication);
   if (current && current.quality >= entry.quality && current.catalogSignature === entry.catalogSignature) return;
+  if(medication.catalog_snapshot?.selection==='user_confirmed'&&current?.reference.id!==entry.reference.id)return;
   void persistMedicationCatalogSnapshot(
     medication.id || "",
     medication.person_id,
@@ -367,9 +351,10 @@ function persistKnownReference(
       resolved_at: new Date(entry.resolvedAt || Date.now()).toISOString(),
       quality: entry.quality,
       match_kind: entry.matchKind,
+      ...(medication.catalog_snapshot?.selection==='user_confirmed'?{selection:'user_confirmed' as const}:{}),
       reference: entry.reference,
     },
-    catalogScopeSTB(medication)
+    catalogScopeSTB(medication), medication.catalog_snapshot ? JSON.stringify(medication.catalog_snapshot) : ""
   );
 }
 
@@ -393,9 +378,11 @@ async function ensureReference(
   const running = inflight.get(cacheKey);
   if (running) return running;
 
+  const epoch=selectionEpochs.get(cacheKey)??0;
   const request = (async () => {
     try {
       const resolved = await resolveBestReference(medication);
+      if((selectionEpochs.get(cacheKey)??0)!==epoch)return loadCache().entries[cacheKey]?.reference??null;
       if (!resolved) {
         loadCache().retryAfter[cacheKey] = Date.now() + RETRY_TTL_MS;
         persistCache();
@@ -415,9 +402,9 @@ async function ensureReference(
       ).verified;
       const catalogChanged = previous?.catalogSignature !== signature;
       const preservesAuthority = (!previousVerified || resolvedVerified) && (!previous || !catalogPreserveIngredientEvidenceSTB(previous.reference,resolved.reference));
-      const mayReplace =
-        !previous ||
-        (preservesAuthority && (catalogChanged || resolved.quality >= previous.quality));
+      const pinned=medication.catalog_snapshot?.selection==='user_confirmed'?snapshotReference(medication):null;
+      const mayReplace = (!pinned||pinned.reference.id===resolved.reference.id) &&
+        (!previous || (preservesAuthority && (catalogChanged || resolved.quality >= previous.quality)));
 
       if (mayReplace) {
         const next: PersistedReference = {
@@ -439,20 +426,22 @@ async function ensureReference(
           resolved_at: new Date(next.resolvedAt).toISOString(),
           quality: next.quality,
           match_kind: next.matchKind,
+          ...(pinned?{selection:'user_confirmed' as const}:{}),
           reference: next.reference,
         };
         void persistMedicationCatalogSnapshot(
           medication.id || "",
           medication.person_id,
           snapshot,
-          catalogScopeSTB(medication)
+          catalogScopeSTB(medication), medication.catalog_snapshot ? JSON.stringify(medication.catalog_snapshot) : ""
         );
         return resolved.reference;
       }
       loadCache().retryAfter[cacheKey] = Date.now() + RETRY_TTL_MS;
       persistCache();
-      return previous.reference;
+      return previous?.reference??pinned?.reference??known?.reference??null;
     } catch {
+      if((selectionEpochs.get(cacheKey)??0)!==epoch)return loadCache().entries[cacheKey]?.reference??null;
       loadCache().retryAfter[cacheKey] = Date.now() + RETRY_TTL_MS;
       persistCache();
       return known?.reference || null;

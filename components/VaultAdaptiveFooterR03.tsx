@@ -8,6 +8,9 @@ export function VaultAdaptiveFooterR03(){
     const shell:HTMLElement=foundShell;
     const property='--vault-footer-obstruction-r03';
     const marker='data-vault-footer-r03';
+    const formFooterSelector='.vault-form-footer-r03';
+    const tailSelector='.vault-adaptive-tail,.vault-form-tail-r03';
+    const geometrySelector=tailSelector+',nav.vault-bottom-nav,'+formFooterSelector;
     let frame=0,deadline=0,observed:HTMLElement[]=[];
     const transitions=new Map<EventTarget,Set<string>>();
     const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(schedule);
@@ -18,7 +21,9 @@ export function VaultAdaptiveFooterR03(){
       frame=0;
       const nav=shell.querySelector<HTMLElement>('nav.vault-bottom-nav');
       const fab=nav?.querySelector<HTMLElement>('button.absolute, [data-vault-home-compose] > button');
-      const nodes=[nav,fab].filter((v):v is HTMLElement=>!!v);
+      // The route's fixed action bar is an additional measured obstruction, not a second padding owner.
+      const formFooter=shell.querySelector<HTMLElement>(formFooterSelector);
+      const nodes=[nav,fab,formFooter].filter((v):v is HTMLElement=>!!v);
       if(nodes.length!==observed.length||nodes.some((n,i)=>observed[i]!==n)){
         observer?.disconnect();for(const n of nodes)observer?.observe(n);observed=nodes;
         for(const target of transitions.keys())if(!relevant(target))transitions.delete(target);
@@ -36,7 +41,7 @@ export function VaultAdaptiveFooterR03(){
       const reserve=tops.length?Math.max(0,Math.min(height,height-Math.min(...tops))):0;
       const value=`${Math.ceil(reserve)}px`;
       if(shell.style.getPropertyValue(property)!==value)shell.style.setProperty(property,value);
-      const ready=shell.querySelector('.vault-adaptive-tail')!==null;
+      const ready=shell.querySelector(tailSelector)!==null;
       if(ready&&shell.getAttribute(marker)!=='ready')shell.setAttribute(marker,'ready');
       else if(!ready&&shell.hasAttribute(marker))shell.removeAttribute(marker);
       if(transitions.size&&performance.now()<deadline)schedule();
@@ -60,7 +65,7 @@ export function VaultAdaptiveFooterR03(){
           // Clinical list mutations do not change the footer or route contract.
           if(relevant(r.target)&&r.target!==shell&&r.target instanceof Element&&r.target.closest('nav.vault-bottom-nav'))return true;
           return [...Array.from(r.addedNodes),...Array.from(r.removedNodes)].some(node=>node instanceof Element&&
-            (node.matches('.vault-adaptive-tail,nav.vault-bottom-nav')||node.querySelector('.vault-adaptive-tail,nav.vault-bottom-nav')!==null));
+            (node.matches(geometrySelector)||node.querySelector(geometrySelector)!==null));
         }
         const target=r.target;
         // Our CSS variable is the only style write to shell; never feed it back.
@@ -70,7 +75,7 @@ export function VaultAdaptiveFooterR03(){
         }
         if(relevant(target))return true;
         return r.attributeName==='class'&&target instanceof Element&&
-          (target.matches('.vault-adaptive-tail,nav.vault-bottom-nav,nav.vault-bottom-nav button')||/\bvault-adaptive-tail\b/.test(r.oldValue??'')||/\bvault-bottom-nav\b/.test(r.oldValue??''));
+          (target.matches(geometrySelector+',nav.vault-bottom-nav button')||/\bvault-adaptive-tail\b|\bvault-form-tail-r03\b|\bvault-form-footer-r03\b|\bvault-bottom-nav\b/.test(r.oldValue??''));
       }))schedule();
     });
     const attrs={attributes:true,attributeFilter:['class','style','hidden'],attributeOldValue:true};

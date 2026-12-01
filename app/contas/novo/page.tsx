@@ -305,7 +305,7 @@ export default function NewAccountPage() {
 
   return (
     <PageTransition>
-      <main className="min-h-[100dvh] bg-void pb-44">
+      <main className="min-h-[100dvh] bg-void pb-44 vault-form-tail-r03">
         <header className="header-safe-top sticky top-0 z-20 flex items-center gap-3 border-b border-surface-border/30 bg-void/82 px-5 pb-4 backdrop-blur-xl">
           <button
             onClick={
@@ -534,7 +534,7 @@ export default function NewAccountPage() {
           </motion.div>
         </section>
 
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-border/40 bg-void/90 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 backdrop-blur-xl">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-border/40 bg-void/90 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 backdrop-blur-xl vault-form-footer-r03">
           <Button
             variant="primary"
             size="lg"

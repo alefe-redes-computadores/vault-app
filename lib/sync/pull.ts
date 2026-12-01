@@ -1,3 +1,4 @@
+import { PullReadDeadlineError, runPullReadWithDeadline } from './pull-request-deadline';
 // lib/sync/pull.ts
 
 import {
@@ -8,6 +9,7 @@ import {
 
 import { supabase } from "@/lib/supabase/client";
 import { db } from "@/lib/db";
+import {canonicalHealthPullDecision} from '@/lib/repositories/healthCanonicalWrite';
 import { mergeIncomingSettings } from "@/lib/repositories/settings";
 import {metadataPendingProtection} from "@/lib/dose-premium/cutover-metadata-pending";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
@@ -176,6 +178,15 @@ export function pullAllData(userId: string): Promise<void> {
 }
 
 async function performPullAllData(userId: string): Promise<void> {
+  let readTimedOut = false;
+  const readPostgrest = async <T,>(query: { abortSignal(signal: AbortSignal): PromiseLike<T> }): Promise<T> => {
+    try {
+      return await runPullReadWithDeadline(signal => query.abortSignal(signal));
+    } catch (error) {
+      if (error instanceof PullReadDeadlineError) readTimedOut = true;
+      throw error;
+    }
+  };
 
   try {
     console.log(
@@ -392,6 +403,16 @@ async function performPullAllData(userId: string): Promise<void> {
               continue;
             }
 
+            if(remoteTable==='registros_saude'){
+              const decision=await canonicalHealthPullDecision(db,userId,remoteItem);
+              if(decision==='pending'){ignoredPending++;continue;}
+              if(decision==='review'){
+                tableOk=false;
+                const message='Fato clínico HC exige reconciliação canônica; intenção preservada.';
+                if(!criticalPullErrors.includes(message))criticalPullErrors.push(message);
+                continue;
+              }
+            }
             const localItem = localItems[index];
             if (remoteTable === "dose_logs" && checkDoseIngress(userId, localItem as Record<string,unknown> | undefined, remoteItem) === "review" && !verifyRemoteDoseReceipt(userId,localItem as Record<string,unknown>|undefined,remoteItem,proofs.get(remoteId))) {
               tableOk = false;
@@ -465,6 +486,7 @@ async function performPullAllData(userId: string): Promise<void> {
           );
           };
           if (remoteTable === "dose_logs") await db.transaction("rw", [db.doseLogs, db.syncQueue], mergeRows);
+          else if(remoteTable==='registros_saude')await db.transaction('rw',[db.registros_saude,db.syncQueue,db.health_connect_imports],mergeRows);
           else if(remoteTable==='medicamentos')await db.transaction("rw",[db.medicamentos,db.syncQueue],mergeRows);
           else if(remoteTable==='retiradas')await db.transaction('rw',[db.retiradas,db.syncQueue],mergeRows);
           else if(remoteTable==='renovacoes')await db.transaction('rw',[db.renovacoes,db.syncQueue],mergeRows);
@@ -482,7 +504,7 @@ async function performPullAllData(userId: string): Promise<void> {
                 );
 
           tableOk = false;
-          if (remoteTable === "dose_logs") criticalPullErrors.push(message);
+          if (remoteTable === "dose_logs" || remoteTable === 'registros_saude') criticalPullErrors.push(message);
           if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: revisão ou persistência requer conferência");
           if (isClinicalExamTableM1(remoteTable)) clinicalM1PullErrors.push(`${remoteTable}: ${message}`);
           console.error(
@@ -498,8 +520,8 @@ async function performPullAllData(userId: string): Promise<void> {
       const rows:RemoteRow[]=[];
       const page=400;
       for(let offset=0;offset<100000;offset+=page){
-        const r=await supabase.from(table).select('*').eq('user_id',userId)
-          .order('id',{ascending:true}).range(offset,offset+page-1);
+        const r=await readPostgrest(supabase.from(table).select('*').eq('user_id',userId)
+          .order('id',{ascending:true}).range(offset,offset+page-1));
         if(r.error)return {data:null,error:r.error};
         const batch=(r.data||[]) as RemoteRow[];rows.push(...batch);
         if(batch.length<page)return {data:rows,error:null};
@@ -512,20 +534,20 @@ async function performPullAllData(userId: string): Promise<void> {
     // ==========================================================
 
     await runPullTasks([
-      () => processTable({remoteTable:"health_profiles",queueTable:"health_profiles",localTable:db.health_profiles,query:async()=>await supabase.from("health_profiles").select("*").eq("user_id",userId)}),
-      () => processTable({remoteTable:"health_devices",queueTable:"health_devices",localTable:db.health_devices,query:async()=>await supabase.from("health_devices").select("*").eq("user_id",userId)}),
-      () => processTable({remoteTable:"fornecimentos",queueTable:"fornecimentos",localTable:db.fornecimentos,query:async()=>await supabase.from("fornecimentos").select("*").eq("user_id",userId)}),
-      () => processTable({remoteTable:"fornecimento_ciclos",queueTable:"fornecimento_ciclos",localTable:db.fornecimento_ciclos,query:async()=>await supabase.from("fornecimento_ciclos").select("*").eq("user_id",userId)}),
-      () => processTable({remoteTable:"fornecimento_itens",queueTable:"fornecimento_itens",localTable:db.fornecimento_itens,query:async()=>await supabase.from("fornecimento_itens").select("*").eq("user_id",userId)}),
-      () => processTable({remoteTable:"fornecimento_documentos",queueTable:"fornecimento_documentos",localTable:db.fornecimento_documentos,query:async()=>await supabase.from("fornecimento_documentos").select("*").eq("user_id",userId)}),
-      () => processTable({ remoteTable: "health_goals", queueTable: "health_goals", localTable: db.health_goals, query: async () => await supabase.from("health_goals").select("*").eq("user_id", userId)  }),
+      () => processTable({remoteTable:"health_profiles",queueTable:"health_profiles",localTable:db.health_profiles,query:async()=>await readPostgrest(supabase.from("health_profiles").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"health_devices",queueTable:"health_devices",localTable:db.health_devices,query:async()=>await readPostgrest(supabase.from("health_devices").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimentos",queueTable:"fornecimentos",localTable:db.fornecimentos,query:async()=>await readPostgrest(supabase.from("fornecimentos").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_ciclos",queueTable:"fornecimento_ciclos",localTable:db.fornecimento_ciclos,query:async()=>await readPostgrest(supabase.from("fornecimento_ciclos").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_itens",queueTable:"fornecimento_itens",localTable:db.fornecimento_itens,query:async()=>await readPostgrest(supabase.from("fornecimento_itens").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_documentos",queueTable:"fornecimento_documentos",localTable:db.fornecimento_documentos,query:async()=>await readPostgrest(supabase.from("fornecimento_documentos").select("*").eq("user_id",userId))}),
+      () => processTable({ remoteTable: "health_goals", queueTable: "health_goals", localTable: db.health_goals, query: async () => await readPostgrest(supabase.from("health_goals").select("*").eq("user_id", userId))  }),
 
     // ==========================================================
     // CI360 M3 P2: estado sincronizado individual de compromissos; não cria alarmes na nuvem.
     // Uma falha remota NÃO pode apagar a política local nem anular a fila pendente.
     // O processTable já protege registros locais não sincronizados ou mais novos.
       () => processTable({remoteTable:"notification_policies_p2",queueTable:"notification_policies_p2",localTable:db.notification_policies_p2,
-        query:async()=>await supabase.from("notification_policies_p2").select("*").eq("user_id",userId)}),
+        query:async()=>await readPostgrest(supabase.from("notification_policies_p2").select("*").eq("user_id",userId))}),
 
     // HEALTH REMINDERS (person-scoped, sincronizados)
     // ==========================================================
@@ -534,7 +556,7 @@ async function performPullAllData(userId: string): Promise<void> {
       remoteTable: "health_reminders",
       queueTable: "health_reminders",
       localTable: db.health_reminders,
-      query: async () => await supabase.from("health_reminders").select("*").eq("user_id", userId),
+      query: async () => await readPostgrest(supabase.from("health_reminders").select("*").eq("user_id", userId)),
       mapRemote: (row) => ({ ...row, time: typeof row.time === "string" ? row.time.slice(0, 5) : row.time, weekdays: Array.isArray(row.weekdays) ? row.weekdays : [] }),
       }),
 
@@ -554,7 +576,7 @@ async function performPullAllData(userId: string): Promise<void> {
 
       query:
         async () => {
-          return await supabase
+          return await readPostgrest(supabase
             .from(
               "persons"
             )
@@ -562,7 +584,7 @@ async function performPullAllData(userId: string): Promise<void> {
             .eq(
               "user_id",
               userId
-            );
+            ));
         },
 
       mapRemote:
@@ -598,7 +620,7 @@ async function performPullAllData(userId: string): Promise<void> {
 
       query:
         async () => {
-          return await supabase
+          return await readPostgrest(supabase
             .from(
               "settings"
             )
@@ -606,7 +628,7 @@ async function performPullAllData(userId: string): Promise<void> {
             .eq(
               "user_id",
               userId
-            );
+            ));
         },
       }),
 
@@ -623,13 +645,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.medicos,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("medicos")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -641,13 +663,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.farmacias,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("farmacias")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -660,13 +682,13 @@ async function performPullAllData(userId: string): Promise<void> {
       mapRemote: preserveA0Hospital,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("hospitais")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -678,13 +700,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.locais,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("locais")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -696,13 +718,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.instituicoes,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("instituicoes")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
     // ==========================================================
@@ -721,13 +743,13 @@ async function performPullAllData(userId: string): Promise<void> {
 
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("cids")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
     ]);
@@ -743,7 +765,7 @@ async function performPullAllData(userId: string): Promise<void> {
       error:
         membershipsByUserError,
     } =
-      await supabase
+      await readPostgrest(supabase
         .from(
           "vault_members"
         )
@@ -751,7 +773,7 @@ async function performPullAllData(userId: string): Promise<void> {
         .eq(
           "user_id",
           userId
-        );
+        ));
 
     if (
       membershipsByUserError
@@ -773,7 +795,7 @@ async function performPullAllData(userId: string): Promise<void> {
         data,
         error,
       } =
-        await supabase
+        await readPostgrest(supabase
           .from(
             "vault_members"
           )
@@ -785,7 +807,7 @@ async function performPullAllData(userId: string): Promise<void> {
           .ilike(
             "email",
             authenticatedEmail
-          );
+          ));
 
       if (error) {
         console.error(
@@ -828,13 +850,13 @@ async function performPullAllData(userId: string): Promise<void> {
       error:
         ownedVaultsError,
     } =
-      await supabase
+      await readPostgrest(supabase
         .from("vaults")
         .select("*")
         .eq(
           "user_id",
           userId
-        );
+        ));
 
     if (
       ownedVaultsError
@@ -876,13 +898,13 @@ async function performPullAllData(userId: string): Promise<void> {
         data,
         error,
       } =
-        await supabase
+        await readPostgrest(supabase
           .from("vaults")
           .select("*")
           .in(
             "id",
             sharedVaultIds
-          );
+          ));
 
       if (error) {
         console.error(
@@ -956,7 +978,7 @@ async function performPullAllData(userId: string): Promise<void> {
         data,
         error,
       } =
-        await supabase
+        await readPostgrest(supabase
           .from(
             "vault_members"
           )
@@ -964,7 +986,7 @@ async function performPullAllData(userId: string): Promise<void> {
           .in(
             "vault_id",
             visibleVaultIds
-          );
+          ));
 
       if (error) {
         console.error(
@@ -1016,7 +1038,7 @@ async function performPullAllData(userId: string): Promise<void> {
       error:
         ownDocumentsError,
     } =
-      await supabase
+      await readPostgrest(supabase
         .from(
           "documents"
         )
@@ -1024,7 +1046,7 @@ async function performPullAllData(userId: string): Promise<void> {
         .eq(
           "user_id",
           userId
-        );
+        ));
 
     if (
       ownDocumentsError
@@ -1047,7 +1069,7 @@ async function performPullAllData(userId: string): Promise<void> {
         data,
         error,
       } =
-        await supabase
+        await readPostgrest(supabase
           .from(
             "documents"
           )
@@ -1055,7 +1077,7 @@ async function performPullAllData(userId: string): Promise<void> {
           .in(
             "vault_id",
             visibleVaultIds
-          );
+          ));
 
       if (error) {
         sharedDocumentsError=error;
@@ -1114,13 +1136,13 @@ async function performPullAllData(userId: string): Promise<void> {
       mapRemote: preserveA0Tratamento,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("tratamentos")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -1134,13 +1156,13 @@ async function performPullAllData(userId: string): Promise<void> {
       mapRemote: preserveMedicationTreatmentLinks,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("medicamentos")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -1152,13 +1174,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.exames,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("exames")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       // M1: separate physical tables, no conversion or mutation of legacy exams.
@@ -1174,8 +1196,8 @@ async function performPullAllData(userId: string): Promise<void> {
           const all: RemoteRow[] = [];
           const batchSize=400;
           for(let offset=0;offset<100000;offset+=batchSize){
-            const response=await supabase.from('careflow_events_m2').select('*').eq('user_id',userId)
-              .order('id',{ascending:true}).range(offset,offset+batchSize-1);
+            const response=await readPostgrest(supabase.from('careflow_events_m2').select('*').eq('user_id',userId)
+              .order('id',{ascending:true}).range(offset,offset+batchSize-1));
             if(response.error)return {data:null,error:response.error};
             const batch=(response.data||[]) as RemoteRow[];all.push(...batch);
             if(batch.length<batchSize)return {data:all,error:null};
@@ -1193,13 +1215,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.consultas,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("consultas")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -1212,13 +1234,13 @@ async function performPullAllData(userId: string): Promise<void> {
       mapRemote: preserveA0Cirurgia,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("cirurgias")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -1230,13 +1252,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.renovacoes,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("renovacoes")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -1248,13 +1270,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.retiradas,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("retiradas")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -1270,9 +1292,9 @@ async function performPullAllData(userId: string): Promise<void> {
         const seenDoseIds = new Set<string>();
         const size = 400;
         for (let offset = 0; offset < 100000; offset += size) {
-          const result = await supabase.from("dose_logs").select("*")
+          const result = await readPostgrest(supabase.from("dose_logs").select("*")
             .eq("user_id", userId).order("id", { ascending: true })
-            .range(offset, offset + size - 1);
+            .range(offset, offset + size - 1));
           if (result.error) return { data: null, error: result.error };
           acceptDosePage(userId, result.data, seenDoseIds);
           const batch = result.data as RemoteRow[];
@@ -1292,7 +1314,7 @@ async function performPullAllData(userId: string): Promise<void> {
         db.registros_saude,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from(
               "registros_saude"
             )
@@ -1300,7 +1322,7 @@ async function performPullAllData(userId: string): Promise<void> {
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
       () => processTable({
@@ -1315,7 +1337,7 @@ async function performPullAllData(userId: string): Promise<void> {
 
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from(
               "anexos_clinicos"
             )
@@ -1323,7 +1345,7 @@ async function performPullAllData(userId: string): Promise<void> {
             .eq(
               "user_id",
               userId
-            ),
+            )),
 
       mapRemote:
         (row) => {
@@ -1367,13 +1389,13 @@ async function performPullAllData(userId: string): Promise<void> {
 
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("credentials")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
 
       mapRemote:
         (row) => {
@@ -1408,13 +1430,13 @@ async function performPullAllData(userId: string): Promise<void> {
         db.bankCards,
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("cards")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
       }),
 
     ]);
@@ -1431,9 +1453,9 @@ async function performPullAllData(userId: string): Promise<void> {
     // e autoridade suficiente durante um delete+insert de outro aparelho.
     const relationStartedAt = performance.now();
     try {
-      const { data, error } = await supabase
+      const { data, error } = await readPostgrest(supabase
         .from("medicamento_tratamentos")
-        .select("medicamento_id, tratamento_id");
+        .select("medicamento_id, tratamento_id"));
       if (error) throw new Error(error.message || "Falha ao consultar relacoes");
 
       const ownedMedications = await db.medicamentos.where("user_id").equals(userId).toArray();
@@ -1458,9 +1480,9 @@ async function performPullAllData(userId: string): Promise<void> {
         await new Promise<void>(resolve => setTimeout(resolve, 800));
         for (let index = 0; index < initial.needConfirmation.length; index += 75) {
           const batch = initial.needConfirmation.slice(index, index + 75);
-          const followUp = await supabase.from("medicamento_tratamentos")
+          const followUp = await readPostgrest(supabase.from("medicamento_tratamentos")
             .select("medicamento_id, tratamento_id")
-            .in("medicamento_id", batch);
+            .in("medicamento_id", batch));
           if (followUp.error) {
             throw new Error(followUp.error.message || "Falha na segunda leitura de relacoes");
           }
@@ -1513,13 +1535,13 @@ async function performPullAllData(userId: string): Promise<void> {
         data,
         error,
       } =
-        await supabase
+        await readPostgrest(supabase
           .from(
             "exame_tratamentos"
           )
           .select(
             "exame_id, tratamento_id"
-          );
+          ));
 
       if (error) {
         console.error(
@@ -1605,13 +1627,13 @@ async function performPullAllData(userId: string): Promise<void> {
         data,
         error,
       } =
-        await supabase
+        await readPostgrest(supabase
           .from(
             "exame_cids"
           )
           .select(
             "exame_id, cid_id"
-          );
+          ));
 
       if (error) {
         console.error(
@@ -1701,13 +1723,13 @@ async function performPullAllData(userId: string): Promise<void> {
         data,
         error,
       } =
-        await supabase
+        await readPostgrest(supabase
           .from(
             "tratamento_cids"
           )
           .select(
             "tratamento_id, cid_id"
-          );
+          ));
 
       if (error) {
         console.error(
@@ -1800,85 +1822,85 @@ async function performPullAllData(userId: string): Promise<void> {
 
       query:
         async () =>
-          await supabase
+          await readPostgrest(supabase
             .from("versiculos")
             .select("*")
             .eq(
               "user_id",
               userId
-            ),
+            )),
     });
 
     // M4 P2: pull owner-scoped, respeita fila local e tombstones; falha entra no gate crítico.
     await processTable({
       remoteTable: 'surgery_consultation_links_m4',queueTable: 'surgery_consultation_links_m4',
       localTable: db.surgery_consultation_links_m4,
-      query: async()=>await supabase.from('surgery_consultation_links_m4').select('*').eq('user_id',userId),
+      query: async()=>await readPostgrest(supabase.from('surgery_consultation_links_m4').select('*').eq('user_id',userId)),
     });
     // M5 REAB: após consultas, cirurgias e profissionais legados; respeita pendências e tombstones.
     await processTable({remoteTable:'rehab_programs_m5',queueTable:'rehab_programs_m5',
-      localTable:db.rehab_programs_m5,query:async()=>await supabase.from('rehab_programs_m5').select('*').eq('user_id',userId)});
+      localTable:db.rehab_programs_m5,query:async()=>await readPostgrest(supabase.from('rehab_programs_m5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'rehab_program_team_m5',queueTable:'rehab_program_team_m5',
-      localTable:db.rehab_program_team_m5,query:async()=>await supabase.from('rehab_program_team_m5').select('*').eq('user_id',userId)});
+      localTable:db.rehab_program_team_m5,query:async()=>await readPostgrest(supabase.from('rehab_program_team_m5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'rehab_sessions_m5',queueTable:'rehab_sessions_m5',
-      localTable:db.rehab_sessions_m5,query:async()=>await supabase.from('rehab_sessions_m5').select('*').eq('user_id',userId)});
+      localTable:db.rehab_sessions_m5,query:async()=>await readPostgrest(supabase.from('rehab_sessions_m5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'rehab_session_team_m5',queueTable:'rehab_session_team_m5',
-      localTable:db.rehab_session_team_m5,query:async()=>await supabase.from('rehab_session_team_m5').select('*').eq('user_id',userId)});
+      localTable:db.rehab_session_team_m5,query:async()=>await readPostgrest(supabase.from('rehab_session_team_m5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'rehab_origin_links_m5',queueTable:'rehab_origin_links_m5',
-      localTable:db.rehab_origin_links_m5,query:async()=>await supabase.from('rehab_origin_links_m5').select('*').eq('user_id',userId)});
+      localTable:db.rehab_origin_links_m5,query:async()=>await readPostgrest(supabase.from('rehab_origin_links_m5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'rehab_session_events_m5',queueTable:'rehab_session_events_m5',
-      localTable:db.rehab_session_events_m5,query:async()=>await supabase.from('rehab_session_events_m5').select('*').eq('user_id',userId)});
+      localTable:db.rehab_session_events_m5,query:async()=>await readPostgrest(supabase.from('rehab_session_events_m5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'rehab_milestones_m5',queueTable:'rehab_milestones_m5',
-      localTable:db.rehab_milestones_m5,query:async()=>await supabase.from('rehab_milestones_m5').select('*').eq('user_id',userId)});
+      localTable:db.rehab_milestones_m5,query:async()=>await readPostgrest(supabase.from('rehab_milestones_m5').select('*').eq('user_id',userId))});
     // A5: six canonical hospitalization tables, owner scoped and queue-aware.
     await processTable({remoteTable:'hospitalizations_a5',queueTable:'hospitalizations_a5',
-      localTable:db.hospitalizations_a5,query:async()=>await supabase.from('hospitalizations_a5').select('*').eq('user_id',userId)});
+      localTable:db.hospitalizations_a5,query:async()=>await readPostgrest(supabase.from('hospitalizations_a5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'hospitalization_stays_a5',queueTable:'hospitalization_stays_a5',
-      localTable:db.hospitalization_stays_a5,query:async()=>await supabase.from('hospitalization_stays_a5').select('*').eq('user_id',userId)});
+      localTable:db.hospitalization_stays_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_stays_a5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'hospitalization_team_a5',queueTable:'hospitalization_team_a5',
-      localTable:db.hospitalization_team_a5,query:async()=>await supabase.from('hospitalization_team_a5').select('*').eq('user_id',userId)});
+      localTable:db.hospitalization_team_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_team_a5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'hospitalization_events_a5',queueTable:'hospitalization_events_a5',
-      localTable:db.hospitalization_events_a5,query:async()=>await supabase.from('hospitalization_events_a5').select('*').eq('user_id',userId)});
+      localTable:db.hospitalization_events_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_events_a5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'hospitalization_relations_a5',queueTable:'hospitalization_relations_a5',
-      localTable:db.hospitalization_relations_a5,query:async()=>await supabase.from('hospitalization_relations_a5').select('*').eq('user_id',userId)});
+      localTable:db.hospitalization_relations_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_relations_a5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'hospitalization_discharge_a5',queueTable:'hospitalization_discharge_a5',
-      localTable:db.hospitalization_discharge_a5,query:async()=>await supabase.from('hospitalization_discharge_a5').select('*').eq('user_id',userId)});
+      localTable:db.hospitalization_discharge_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_discharge_a5').select('*').eq('user_id',userId))});
     // A7: additive surgical facts, owner-scoped and respecting offline outbox/tombstones.
     await processTable({remoteTable:'surgery_journey_events_a7',queueTable:'surgery_journey_events_a7',
-      localTable:db.surgery_journey_events_a7,query:async()=>await supabase.from('surgery_journey_events_a7').select('*').eq('user_id',userId)});
+      localTable:db.surgery_journey_events_a7,query:async()=>await readPostgrest(supabase.from('surgery_journey_events_a7').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'surgery_team_a7',queueTable:'surgery_team_a7',
-      localTable:db.surgery_team_a7,query:async()=>await supabase.from('surgery_team_a7').select('*').eq('user_id',userId)});
+      localTable:db.surgery_team_a7,query:async()=>await readPostgrest(supabase.from('surgery_team_a7').select('*').eq('user_id',userId))});
     // A8: courses must hydrate before immutable events; pending local rows protected by processTable.
     await processTable({remoteTable:'vaccination_courses_a8',queueTable:'vaccination_courses_a8',
-      localTable:db.vaccination_courses_a8,query:async()=>await supabase.from('vaccination_courses_a8').select('*').eq('user_id',userId)});
+      localTable:db.vaccination_courses_a8,query:async()=>await readPostgrest(supabase.from('vaccination_courses_a8').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'vaccination_events_a8',queueTable:'vaccination_events_a8',
-      localTable:db.vaccination_events_a8,query:async()=>await supabase.from('vaccination_events_a8').select('*').eq('user_id',userId)});
+      localTable:db.vaccination_events_a8,query:async()=>await readPostgrest(supabase.from('vaccination_events_a8').select('*').eq('user_id',userId))});
     // A9: immutable facts hydrate after A7/A8/M5 and pending local outbox is protected by processTable.
     await processTable({remoteTable:'procedure_events_a9',queueTable:'procedure_events_a9',
-      localTable:db.procedure_events_a9,query:async()=>await supabase.from('procedure_events_a9').select('*').eq('user_id',userId)});
+      localTable:db.procedure_events_a9,query:async()=>await readPostgrest(supabase.from('procedure_events_a9').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'sensitivity_events_a9',queueTable:'sensitivity_events_a9',
-      localTable:db.sensitivity_events_a9,query:async()=>await supabase.from('sensitivity_events_a9').select('*').eq('user_id',userId)});
+      localTable:db.sensitivity_events_a9,query:async()=>await readPostgrest(supabase.from('sensitivity_events_a9').select('*').eq('user_id',userId))});
     // A7/M5 continuity: parent facts before links; never overwrite pending offline rows.
     await processTable({remoteTable:'surgical_intents_a7m5',queueTable:'surgical_intents_a7m5',
-      localTable:db.surgical_intents_a7m5,query:async()=>await supabase.from('surgical_intents_a7m5').select('*').eq('user_id',userId)});
+      localTable:db.surgical_intents_a7m5,query:async()=>await readPostgrest(supabase.from('surgical_intents_a7m5').select('*').eq('user_id',userId))});
     await processTable({remoteTable:'surgery_evidence_links_a7m5',queueTable:'surgery_evidence_links_a7m5',
-      localTable:db.surgery_evidence_links_a7m5,query:async()=>await supabase.from('surgery_evidence_links_a7m5').select('*').eq('user_id',userId)});
+      localTable:db.surgery_evidence_links_a7m5,query:async()=>await readPostgrest(supabase.from('surgery_evidence_links_a7m5').select('*').eq('user_id',userId))});
     // A1: after legacy providers, prescriptions and treatments are hydrated.
     // processTable protects unsynced local events and pending queue entries.
     await processTable({
       remoteTable: "a1_treatment_phases", queueTable: "a1_treatment_phases",
       localTable: db.a1_treatment_phases,
-      query: async () => await supabase.from("a1_treatment_phases").select("*").eq("user_id",userId),
+      query: async () => await readPostgrest(supabase.from("a1_treatment_phases").select("*").eq("user_id",userId)),
     });
     await processTable({
       remoteTable: "a1_prescription_links", queueTable: "a1_prescription_links",
       localTable: db.a1_prescription_links,
-      query: async () => await supabase.from("a1_prescription_links").select("*").eq("user_id",userId),
+      query: async () => await readPostgrest(supabase.from("a1_prescription_links").select("*").eq("user_id",userId)),
     });
     await processTable({
       remoteTable: "a1_supply_locations", queueTable: "a1_supply_locations",
       localTable: db.a1_supply_locations,
-      query: async () => await supabase.from("a1_supply_locations").select("*").eq("user_id",userId),
+      query: async () => await readPostgrest(supabase.from("a1_supply_locations").select("*").eq("user_id",userId)),
     });
 
     // ==========================================================
@@ -1893,6 +1915,7 @@ async function performPullAllData(userId: string): Promise<void> {
       throw new Error(`Falha na importação de dados clínicos: ${criticalPullErrors.join(" · ")}`);
     }
 
+    if (readTimedOut) throw new PullReadDeadlineError();
     if(vitalPullFailed)throw new Error("Vital: importação incompleta; registros locais preservados.");
     if (
       typeof window !==

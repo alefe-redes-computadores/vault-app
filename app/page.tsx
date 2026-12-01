@@ -611,7 +611,7 @@ export default function HomePage() {
       stockUnavailable:Boolean(medicamentosById.get(row.medication_id)&&hasKnownEmptyMedicationStock(medicamentosById.get(row.medication_id))),
     })):null;
     const reviewRows=current?[...backlog.filter(row=>row.data!==hoje),...current]:backlog;
-    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};return {...dose,review:captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medicamentosById.get(dose.medicamentoId)?.estoque_unidade_por_dose)};});
+    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};const medication=medicamentosById.get(dose.medicamentoId);return {...dose,review:{...captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medication?.estoque_unidade_por_dose),presentation:medication&&[medication.forma_farmaceutica?.trim()||medication.formato?.trim()||"",medication.dosagem?.trim()||"",medication.formato?.trim()||"",medication.catalog_snapshot?.lookup_key??""],stockRow:medication&&{id:medication.id,user_id:medication.user_id,person_id:medication.person_id,estoque_ciclo_id:medication.estoque_ciclo_id,estoque_quantidade:medication.estoque_quantidade,estoque_unidade_medida:medication.estoque_unidade_medida,estoque_gotas_por_ml:medication.estoque_gotas_por_ml}}};});
   }, [
     medicamentosById,
     doseProjectionReady,

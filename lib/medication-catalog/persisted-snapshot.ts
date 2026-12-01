@@ -21,7 +21,8 @@ export function persistMedicationCatalogSnapshot(
   medicationId: string,
   personId: string | undefined,
   snapshot: MedicationCatalogSnapshot,
-  expectedScope?: string
+  expectedScope?: string,
+  expectedSnapshot?: string
 ): Promise<void> {
   if (!medicationId || !personId) return Promise.resolve();
   const existing = writes.get(medicationId);
@@ -30,12 +31,14 @@ export function persistMedicationCatalogSnapshot(
   const task = (async () => {
     const current = await db.medicamentos.get(medicationId);
     if (!current || current.person_id !== personId || (expectedScope && catalogScopeSTB(current) !== expectedScope)) return;
+    if (expectedSnapshot !== undefined && stableSnapshot(current.catalog_snapshot) !== expectedSnapshot) return;
     if (stableSnapshot(current.catalog_snapshot) === stableSnapshot(snapshot)) return;
 
     const authority=await prepareMacro02ClinicalWrite(current.user_id);
     await runMacro02ResidualWrite(authority,current.user_id,[db.medicamentos,db.syncQueue],async()=>{
     await authority.assertCurrent();
     const fresh=await db.medicamentos.get(medicationId);if(!fresh||fresh.user_id!==current.user_id||fresh.person_id!==personId||fresh.updated_at!==current.updated_at)return;
+    if(expectedSnapshot!==undefined&&stableSnapshot(fresh.catalog_snapshot)!==expectedSnapshot)return;
     if(medicationPending(await db.syncQueue.toArray(),{user_id:current.user_id,person_id:personId,medicationId}).length)return;
     await safeUpdateMedicamento(medicationId, {
       catalog_snapshot: snapshot,

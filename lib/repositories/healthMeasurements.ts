@@ -13,6 +13,9 @@ import {
 import { METRICS, type HealthMetric } from "@/lib/health-profile/types";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import type { RegistroSaude } from "@/lib/types";
+import {manualExternalOverlapIds} from "@/lib/health-connect/import-overlap";
+import {assertLegacyCanonicalWriteAllowed,stageCanonicalHealthWrite} from "./healthCanonicalWrite";
+import type {CanonicalWriteCapability} from "../health-connect/canonical-write";
 export interface MeasurementInput {
   id: string;
   type: HealthMetric;
@@ -28,7 +31,8 @@ export interface MeasurementInput {
 }
 export async function saveHealthMeasurement(
   pid: string,
-  input: MeasurementInput
+  input: MeasurementInput,
+  canonical?:CanonicalWriteCapability
 ) {
   const { data, error } = await getLocalFirstAuthUser();
   if (error || !data.user || !pid)
@@ -86,7 +90,7 @@ export async function saveHealthMeasurement(
   const row = { ...raw, ...normalizeRegistroSaudeFields(raw) };
   await db.transaction(
     "rw",
-    [db.persons, db.health_devices, db.registros_saude, db.syncQueue],
+    [db.persons, db.health_devices, db.registros_saude, db.syncQueue,db.health_connect_imports],
     async () => {
       const fresh = await db.persons.get(pid);
       if (!fresh || fresh.user_id !== uid)
@@ -118,6 +122,8 @@ export async function saveHealthMeasurement(
           throw new Error("Registro já existe com outros dados.");
         return;
       }
+      const existingRecords=await db.registros_saude.where("person_id").equals(pid).toArray();
+      if(manualExternalOverlapIds({user_id:uid,person_id:pid},row,existingRecords).length)throw Error("Possível sobreposição com Health Connect. Confira a Linha de cuidado antes de salvar outra medida; nenhum registro foi alterado.");
       if (input.type === "sono") {
         const records = await db.registros_saude
           .where("person_id")
@@ -136,6 +142,9 @@ export async function saveHealthMeasurement(
             "Esse período de sono já foi registrado. Confira a Linha de cuidado."
           );
       }
+      const scope={user_id:uid,person_id:pid};
+      if(canonical){await stageCanonicalHealthWrite(db,canonical,scope,null,row,'create',null);return;}
+      await assertLegacyCanonicalWriteAllowed(db,scope,input.id);
       await db.registros_saude.add(row);
       await enfileirarOperacao("registros_saude", "add", row, {
         dispatchSync: false,

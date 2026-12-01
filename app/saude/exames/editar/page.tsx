@@ -1652,7 +1652,7 @@ function EditarExameContent() {
 
   return (
     <PageTransition>
-      <main className="min-h-[100dvh] bg-void pb-[calc(8rem+env(safe-area-inset-bottom))]">
+      <main className="min-h-[100dvh] bg-void pb-[calc(8rem+env(safe-area-inset-bottom))] vault-form-tail-r03">
         <input
           ref={fileInputRef}
           type="file"
@@ -2347,7 +2347,7 @@ function EditarExameContent() {
           </motion.div>
         </section>
 
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-border/40 bg-void/88 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-border/40 bg-void/88 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl vault-form-footer-r03">
           <Button
             variant="primary"
             size="lg"

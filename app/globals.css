@@ -428,6 +428,15 @@ body:has(nav.vault-bottom-nav [data-vault-home-compose]) .vault-adaptive-tail {
   padding-bottom: 0 !important;
 }
 
+/* B2253: route-owned fixed action footer. Measured height already includes its
+   safe-area padding; do not add a second inset or shell reserve. Forms keep
+   their original conservative fallback until the single observer is ready.
+   Modal/drawer scroll containers remain independent of the page footer. */
+.vault-app-shell-r03[data-vault-footer-r03="ready"] .vault-form-tail-r03 {
+  min-height: 0 !important;
+  padding-bottom: calc(var(--vault-footer-obstruction-r03, 0px) + 12px) !important;
+}
+
 /* UX360: medication-only flowing content below the identity row. Other ListCards unchanged. */
 [data-vault-medication-flow="true"] [data-vault-med-flow-icon="true"] { position:absolute; top:0; inset-inline-start:0; pointer-events:none; }
 [data-vault-medication-flow="true"] [data-vault-med-flow-body="true"] { grid-column:1 / -1; min-width:0; }

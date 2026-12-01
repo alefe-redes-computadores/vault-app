@@ -2871,7 +2871,7 @@ export default function NovoMedicamentoPage() {
 
   return (
     <PageTransition>
-      <main className="min-h-[100dvh] bg-void pb-[calc(8rem+env(safe-area-inset-bottom))]">
+      <main className="min-h-[100dvh] bg-void pb-[calc(8rem+env(safe-area-inset-bottom))] vault-form-tail-r03">
         <input
           ref={
             fileInputRef
@@ -4963,7 +4963,7 @@ isAtivo={
           </AnimatePresence>
         </section>
 
-        <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-surface-border/40 bg-void/90 p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-xl">
+        <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-surface-border/40 bg-void/90 p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-xl vault-form-footer-r03">
           <div className="mx-auto flex max-w-2xl gap-3">
             {currentStep >
               1 && (

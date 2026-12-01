@@ -302,7 +302,7 @@ export default function NovoMedicoPage() {
 
   return (
     <PageTransition>
-      <main className="min-h-[100dvh] bg-void pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
+      <main className="min-h-[100dvh] bg-void pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] vault-form-tail-r03">
         <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/82 px-5 header-safe-top pb-4 backdrop-blur-xl">
           <div className="flex items-center gap-3">
             <button
@@ -481,7 +481,7 @@ export default function NovoMedicoPage() {
           </motion.div>
         </section>
 
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-border/40 bg-void/88 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-border/40 bg-void/88 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl vault-form-footer-r03">
           <Button
             variant="primary"
             size="lg"

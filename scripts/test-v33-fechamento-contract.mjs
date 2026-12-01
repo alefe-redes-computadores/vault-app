@@ -5,7 +5,7 @@ const D=fs.readFileSync("components/PendingDosesModal.tsx","utf8");
 const B=fs.readFileSync("components/BiometricLock.tsx","utf8");
 ok(P.includes('localStorage.getItem(key) === "1"'),"perfil persistente ausente");
 ok(P.includes('localStorage.setItem(key, "1")'),"gravação perfil ausente");
-ok(D.includes("reviewed=bulkTargets.map")&&D.includes("prepareHomeDoseConfirmation(dose.review")&&D.includes("failures.join"),"lote exige revisão individual e registra resultado parcial");
+ok(D.includes("const dose=live.get(homeReviewKey(target.review))")&&D.includes("prepareHomeDoseConfirmation(dose.review")&&D.includes("setBatchDetails(failures)"),"lote exige revisão individual e registra resultado parcial");
 ok(D.includes("const handleResolveAll ="),"lote pendente ausente");
 ok(D.includes('await onResolveDose(dose, {...resolution, confirmation,confirmedAt,requireRegisteredStock:true})'),"lote não reutiliza contrato individual");
 ok(D.includes("for (const {dose,confirmation} of reviewed)"),"lote não serial");

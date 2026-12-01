@@ -18,7 +18,7 @@ function load(path,deps={}){
  });return m.exports;
 }
 const vitalValidation=load("lib/vital/validation.ts");
-const vitalFacts=load("lib/vital/facts.ts",{"./validation":vitalValidation});
+const vitalFacts=load("lib/vital/facts.ts",{"./validation":vitalValidation, './nutrition-f2/consumer-projection':require('./vault-macro03-pure-loader.cjs').createConsumerProjection()});
 const core=load("lib/clinical-report-360.ts",{"@/lib/vital/facts":vitalFacts});
 const safe=load("lib/clinical-report-360-export.ts",{
  "@capacitor/core":{Capacitor:{isNativePlatform:()=>false}},

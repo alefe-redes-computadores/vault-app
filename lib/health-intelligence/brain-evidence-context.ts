@@ -1,6 +1,7 @@
 import type { HealthInsightContext } from "../health-insights";
 import type { BrainV5Alert } from "./brain-v5";
 import { readProducerEvidence } from "./brain-provenance";
+import {mealFactRef} from "../vital/nutrition-f2/overlap-pairs";
 import { safeReturnTarget } from "../navigation/return-context";
 
 const DAY_MS = 86_400_000;
@@ -29,6 +30,7 @@ const entityLabels = {
   exame: "Exame",
   cirurgia: "Cirurgia",
   registro: "Registro de saúde",
+  vital_meal: "Refeição Vital",
   retirada: "Retirada",
   documento: "Documento",
   renovacao: "Renovação",
@@ -38,7 +40,7 @@ const entityLabels = {
 } as const;
 
 type EntityKind = keyof typeof entityLabels;
-type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null };
+type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;revision?:number;digest?:string };
 
 export type BrainProvenanceKind = "fato_registrado" | "evidencia_documental" | "observacao_calculada" |
   "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
@@ -48,7 +50,8 @@ export type BrainProvenance = {
   authority: string;
   label: string;
   limitation: string;
-  reference?: { kind: EntityKind; id: string };
+  reference?: { kind: EntityKind; id: string; revision?:number;digest?:string };
+  attribute?:string;
   sourceReviewDate?: string | null;
   window?: {from:string;to:string};
 };
@@ -70,7 +73,7 @@ export type BrainEvidenceContext = {
   analysisAgeDays: number | null;
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
-  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string }>;
+  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;revision?:number;digest?:string }>;
 };
 
 export function projectBrainEvidenceContext(
@@ -92,6 +95,7 @@ export function projectBrainEvidenceContext(
     exame: () => context.exames.map(row => ({ ...row, label: row.nome })),
     cirurgia: () => context.cirurgias.map(row => ({ ...row, label: row.procedimento })),
     registro: () => context.registrosSaude.map(row => ({ ...row, label: row.nome })),
+    vital_meal: () => (context.vitalMeals??[]).flatMap(row=>{if(row.deleted_at||row.user_id!==userId||row.person_id!==personId)return [];try{return [{...row,label:"Refeição registrada",...mealFactRef({user_id:userId,person_id:personId},row)}];}catch{return [];}}),
     retirada: () => context.retiradas.map(row => ({ ...row, label: row.medicamento_nome })),
     documento: () => (context.documentos ?? []).map(row => ({ ...row, label: row.title })),
     renovacao: () => (context.renovacoes ?? []).map(row => ({ ...row, label: row.medicamento_nome })),
@@ -101,10 +105,10 @@ export function projectBrainEvidenceContext(
   };
   const declared = readProducerEvidence(snapshot.proveniencia);
   const kind = snapshot.entidade_tipo;
-  const refs = [
+  const refs:Array<{tipo?:string;id?:string;revision?:number;digest?:string}> = [
     ...[snapshot.entidade_id, ...(snapshot.entidade_ids ?? [])].map(id => ({ tipo: kind, id })),
     ...(snapshot.relacoes_contextuais ?? []),
-    ...declared.flatMap(item=>item.refs.map(ref=>({tipo:ref.kind,id:ref.id}))),
+    ...declared.flatMap(item=>item.refs.map(ref=>({tipo:ref.kind,id:ref.id,...("revision" in ref?{revision:ref.revision,digest:ref.digest}:{})}))),
   ];
   const indexes = new Map<EntityKind, Map<string, ScopedName | null>>();
   const relations: BrainEvidenceContext["relations"] = [];
@@ -114,7 +118,8 @@ export function projectBrainEvidenceContext(
     if (!ref?.tipo || typeof ref.id !== "string" || !ref.id.trim()) continue;
     if (!Object.prototype.hasOwnProperty.call(sources, ref.tipo)) { unresolvedReferences++; continue; }
     const type = ref.tipo as EntityKind;
-    const key = JSON.stringify([type, ref.id]);
+    if(type==="vital_meal"&&(!ref.revision||!ref.digest)){unresolvedReferences++;continue;}
+    const key = JSON.stringify([type, ref.id,...(type==="vital_meal"?[ref.revision,ref.digest]:[])]);
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -128,7 +133,7 @@ export function projectBrainEvidenceContext(
       indexes.set(type, index);
     }
     const row = index.get(ref.id);
-    if (row) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type] });
+    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
     else unresolvedReferences++;
   }
 
@@ -137,7 +142,7 @@ export function projectBrainEvidenceContext(
   const provenance: BrainProvenance[] = [];
   for(const item of declared) {
     const from=item.window && validCivilDate(item.window.from,asOf), to=item.window && validCivilDate(item.window.to,asOf);
-    provenance.push({kind:item.kind,origin:"producer_declared",authority:item.producer,label:item.label,limitation:item.limitation,...(from&&to&&from<=to?{window:{from,to}}:{})});
+    provenance.push({kind:item.kind,origin:"producer_declared",authority:item.producer,label:item.label,limitation:item.limitation,...(item.version===2?{attribute:item.attribute}:{}),...(from&&to&&from<=to?{window:{from,to}}:{})});
   }
   // Text in legacy snapshots has no verified epistemic type.
   if (!declared.length && (snapshot.evidencias.some(item => item.trim()) || snapshot.fontes_internas.some(item => item.trim()))) provenance.push({
@@ -146,7 +151,7 @@ export function projectBrainEvidenceContext(
   for (const relation of relations) provenance.push({
     kind: relation.kind === "documento" ? "evidencia_documental" : "fato_registrado",
     origin: "scoped_record", authority: relation.kindLabel + " — cadastro da pessoa", label: relation.label,
-    reference: { kind: relation.kind, id: relation.id },
+    reference: { kind: relation.kind, id: relation.id,...(relation.kind==="vital_meal"?{revision:relation.revision,digest:relation.digest}:{}) },
     limitation: relation.kind === "documento" ? "Documento vinculado por ID; conteúdo e validade não comprovados." : "Confirma apenas a existência do registro vinculado, não a conclusão do insight.",
   });
   const comparison = snapshot.comparacao;

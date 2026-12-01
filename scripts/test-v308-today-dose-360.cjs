@@ -16,7 +16,7 @@ assert.equal(new Set(rows.map(row=>`${row.data}|${row.horario}`)).size,rows.leng
 
 const modal=fs.readFileSync(path.join(root,'components/PendingDosesModal.tsx'),'utf8');
 assert(modal.includes('resolvedKeysRef')&&modal.includes('doses.filter'),'reactive session does not cycle back to a resolved snapshot');
-assert(modal.includes('motivo:\n                        "nao_realizada"'),'not performed is explicit, not inferred from absence');
+assert(/handleResolve\(\{kind:\s*['"]ignored['"],\s*motivo:\s*['"]nao_realizada['"]\}\)/.test(modal),'not performed is explicit, not inferred from absence');
 const today=fs.readFileSync(path.join(root,'app/hoje/page.tsx'),'utf8');
 assert(/finally\s*\{\s*batchOperationLock\.current=false;setProcessandoTodos\(false\);\}/.test(today),'batch lock has an unconditional release');
 const repository=fs.readFileSync(path.join(root,'lib/repositories/doseLogs.ts'),'utf8');

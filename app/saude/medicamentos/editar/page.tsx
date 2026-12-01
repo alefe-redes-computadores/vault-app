@@ -31,6 +31,10 @@ import {
 
 import { validateMedication } from "@/lib/medication-intelligence/validate";
 import { getMedicationCatalogAuthority } from "@/lib/medication-catalog/authority";
+import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
+import { catalogReferenceUsableSTB } from "@/lib/health/medication-reference-fit-stb";
+import { medicationReference360 } from "@/lib/medications/medication-experience-360";
+import { invalidateEditedCatalogReference } from "@/hooks/useMedicationRegulatoryProfiles";
 import {
   Suspense,
   useEffect,
@@ -487,6 +491,7 @@ function EditarMedicamentoContent() {
       []
     );
 
+  const catalogSelectionEpoch=useRef(0);
   const [
     selectedCatalogReferenceId,
     setSelectedCatalogReferenceId,
@@ -1268,6 +1273,10 @@ function EditarMedicamentoContent() {
 
             const safePersonId =
               item.person_id;
+            // Show the actual persisted reference, never a stale autocomplete from a prior edit.
+            ++catalogSelectionEpoch.current;setSelectedCatalogReferenceId(null);setIsCatalogHydrating(false);
+            const persistedReference=medicationReference360(item);
+            setHydratedCatalogResult(persistedReference&&catalogReferenceUsableSTB(item,persistedReference)?{reference:persistedReference,matchedText:item.nome,score:0}:null);
 
             setPersonId(
               safePersonId
@@ -2730,6 +2739,7 @@ function EditarMedicamentoContent() {
 
   const handleSubmit =
     async () => {
+      if(isCatalogHydrating)return;
       if (
         !validate()
       ) {
@@ -3132,8 +3142,14 @@ function EditarMedicamentoContent() {
                     getLocalTodayISO();
             }
 
+            const currentCatalogMedication=await getMedicamento(id);
+            if(!currentCatalogMedication||currentCatalogMedication.user_id!==user?.id||currentCatalogMedication.person_id!==safePersonId)throw Error('Medicamento não pertence à conta e pessoa ativas.');
+            const updatedCatalogMedication={...currentCatalogMedication,nome:nome.trim(),dosagem:dosagemFinal,formato,tipo_receita:tipoReceita};
+            const chosenSnapshot=selectedCatalogReferenceId&&hydratedCatalogResult?selectedMedicationCatalogSnapshot(updatedCatalogMedication,hydratedCatalogResult,selectedCatalogReferenceId):undefined;
+            if(selectedCatalogReferenceId&&!chosenSnapshot)throw Error('Aguarde a referência selecionada antes de salvar.');
             const updatePayload:
               UpdateMedicamentoInput = {
+              ...(chosenSnapshot?{catalog_snapshot:chosenSnapshot}:{}),
               document_id:
                 effectiveDocumentId ||
                 null,
@@ -3332,6 +3348,7 @@ function EditarMedicamentoContent() {
               id,
               updatePayload
             );
+            if(chosenSnapshot){const persisted=await getMedicamento(id);if(!persisted||persisted.user_id!==user?.id||persisted.person_id!==safePersonId||JSON.stringify(persisted.catalog_snapshot)!==JSON.stringify(chosenSnapshot))throw Error('A referência não foi confirmada no cadastro local. Confira antes de repetir.');invalidateEditedCatalogReference(persisted);}
             if (course || hasExistingTemporaryCourse) {
               await doseLogsRepository.replaceTemporaryCourse({ personId: safePersonId, medicamentoId: id, course });
               setHasExistingTemporaryCourse(Boolean(course));
@@ -3955,7 +3972,7 @@ function EditarMedicamentoContent() {
 
   return (
     <PageTransition>
-      <main className="min-h-[100dvh] bg-void pb-[calc(8rem+env(safe-area-inset-bottom))]">
+      <main className="min-h-[100dvh] bg-void pb-[calc(8rem+env(safe-area-inset-bottom))] vault-form-tail-r03">
         <input
           ref={
             fileInputRef
@@ -6251,6 +6268,7 @@ function EditarMedicamentoContent() {
                             event.target.value
                           );
 
+                          ++catalogSelectionEpoch.current;setIsCatalogHydrating(false);
                           setSelectedCatalogReferenceId(
                             null
                           );
@@ -6363,9 +6381,9 @@ function EditarMedicamentoContent() {
                                               "vibrate"
                                             );
 
-                                            setSelectedCatalogReferenceId(
-                                              result.referenceId
-                                            );
+                                            const selectionEpoch=++catalogSelectionEpoch.current;
+                                            setSelectedCatalogReferenceId(result.referenceId);
+                                            setHydratedCatalogResult(null);
 
                                             /*
                                              * Fecha imediatamente.
@@ -6390,9 +6408,9 @@ function EditarMedicamentoContent() {
                                                   result
                                                 );
 
-                                              setHydratedCatalogResult(
-                                                hydrated
-                                              );
+                                              if(selectionEpoch!==catalogSelectionEpoch.current)return;
+                                              if(!hydrated||hydrated.reference.id!==result.referenceId)throw Error('Referência indisponível.');
+                                              setHydratedCatalogResult(hydrated);markChanged();
 
                                               /*
                                                * catalog-auto-format-v3
@@ -6421,6 +6439,7 @@ function EditarMedicamentoContent() {
                                             } catch (
                                               error
                                             ) {
+                                              if(selectionEpoch!==catalogSelectionEpoch.current)return;
                                               console.warn(
                                                 "[Medication Intelligence] falha ao hidratar referência:",
                                                 error
@@ -6434,9 +6453,7 @@ function EditarMedicamentoContent() {
                                                 null
                                               );
                                             } finally {
-                                              setIsCatalogHydrating(
-                                                false
-                                              );
+                                              if(selectionEpoch===catalogSelectionEpoch.current)setIsCatalogHydrating(false);
                                             }
                                           }
                                         } />
@@ -6780,13 +6797,9 @@ function EditarMedicamentoContent() {
                                           type="button"
                                           onClick={
                                             () => {
-                                              setHydratedCatalogResult(
-                                                null
-                                              );
-
-                                              setSelectedCatalogReferenceId(
-                                                null
-                                              );
+                                              ++catalogSelectionEpoch.current;setIsCatalogHydrating(false);
+                                              setHydratedCatalogResult(null);
+                                              setSelectedCatalogReferenceId(null);
 
                                               trigger(
                                                 "vibrate"
@@ -6872,7 +6885,7 @@ function EditarMedicamentoContent() {
           </AnimatePresence>
         </section>
 
-        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-surface-border/40 bg-void/95 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
+        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-surface-border/40 bg-void/95 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl vault-form-footer-r03">
           <AnimatePresence>
             {editIntent !==
               "menu" && (
@@ -6907,7 +6920,7 @@ function EditarMedicamentoContent() {
                       handleSubmit
                     }
                     disabled={
-                      isSaving || !hasChanges
+                      isSaving || !hasChanges || isCatalogHydrating
                     }
                     className="flex h-14 items-center justify-center gap-2 rounded-[20px] text-base font-bold shadow-lg shadow-ice/20"
                   >

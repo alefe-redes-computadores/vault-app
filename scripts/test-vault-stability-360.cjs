@@ -165,6 +165,7 @@ function catalogHookHarnessSTB(){
  try{
   const src=read('hooks/useMedicationRegulatoryProfiles.ts')+'\nexport {ensureReference,resolveBestReference,knownReference,identityFor,loadCache,refreshCatalogManifest,catalogCacheKeyFor};';
   const imports={'react':{},'@/lib/medication-intelligence/normalize':normModuleSTB,'@/lib/health/medication-reference-fit-stb':Cat,'@/lib/medication-catalog':{supabaseMedicationCatalogProvider:provider},'@/lib/medication-catalog/authority':authoritySTB,'@/lib/medication-catalog/pharmaceutical-equivalence':equivalenceSTB,'@/lib/medication-catalog/persisted-snapshot':{persistMedicationCatalogSnapshot:(...args)=>{writes.push(args);return Promise.resolve()}},'@/lib/medication-catalog/snapshot-fingerprint':{medicationCatalogSnapshotFingerprint:()=>''},'@/lib/medication-regulatory-visual':{resolveMedicationRegulatoryVisual:(_m,r)=>({verified:!!r?.regulatoryRules?.length})}};
+  imports['@/lib/medication-catalog/selected-reference']=load('lib/medication-catalog/selected-reference.ts',{'@/lib/medication-intelligence/normalize':normModuleSTB,'@/lib/health/medication-reference-fit-stb':Cat,'@/lib/medication-regulatory-visual':imports['@/lib/medication-regulatory-visual']});
   return {hook:compile(src,'hooks/useMedicationRegulatoryProfiles.ts',imports),state,store,requests,writes};
  }finally{global.window=orig;}
 }

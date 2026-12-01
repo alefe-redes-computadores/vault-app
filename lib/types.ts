@@ -60,6 +60,8 @@ export interface MedicationCatalogSnapshot {
   resolved_at: string;
   quality: number;
   match_kind: "exact" | "pharmaceutical_equivalence";
+  /** Explicit compatible reference selection, never a prescription or certified clinical fact. */
+  selection?: "user_confirmed";
   reference: unknown;
 }
 
@@ -796,6 +798,8 @@ export interface SyncQueueItem {
     | "vital_training_plan_versions"
     | "vital_nutrition_plan_versions"
     | "vital_workout_sessions"
+    | "vital_recipes"
+    | "vital_recipe_versions"
     | "vital_meals"
     | "vital_training_checkins"
     | "vital_nutrition_checkins"

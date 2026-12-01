@@ -4,7 +4,7 @@ import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantit
 import { buildMedicationLongitudinalRiskInsights } from "@/lib/health-intelligence/medication-longitudinal-risk";
 import { buildBrainV52ContextInsights } from "@/lib/health-intelligence/brain-v52-context";
 
-import type { ProducerEvidence } from "./brain-provenance";
+import type { ProducerEvidenceV1 as ProducerEvidence } from "./brain-provenance";
 
 function safetyRefs(ids:readonly (string|undefined)[], logs:readonly Dose[]): ProducerEvidence["refs"] {
   return [...ids.filter((id):id is string=>Boolean(id)).map(id=>({kind:"medicamento" as const,id})),...logs.filter(log=>Boolean(log.id)).map(log=>({kind:"dose_log" as const,id:log.id!}))];

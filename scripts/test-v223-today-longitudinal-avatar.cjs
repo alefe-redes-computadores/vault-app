@@ -79,7 +79,12 @@ assert.match(today,/setBatchFrozen\(\{context:doseIdentityContext,entries\}\)/);
 assert.match(today,/batchOwnerRef\.current!==ownerAtStart\|\|committedTimeline\.current\?\.scopeKey!==contextAtStart/);
 assert.match(today,/report\('excluded','Contexto alterado durante o lote\.'\)/);
 assert.match(today,/if\(batchOwnerRef\.current!==ownerAtStart\|\|committedTimeline\.current\?\.scopeKey!==contextAtStart\)\{setIsBatchTimeModalOpen\(false\);return;\}/);
-assert.match(today,/batchReadyEntries\.length>0&&batchReadyEntries\.every/);
+// Partial review permits only individually confirmed entries; an unconfirmed entry cannot be written.
+assert.match(today,/batchConfirmableEntries=batchReadyEntries\.filter\(e=>\{try\{const dose=reviewUnitFor\(e\);return !homeStockReviewIssue\(e\.review,dose\);\}catch\{return false;\}\}\)/);
+assert.match(today,/batchReviewReady=batchConfirmableEntries\.length>0/);
+assert.match(today,/for\(const entry of batchConfirmableEntries\)confirmed\.set\(entry\.key,reviewUnitFor\(entry\)\)/);
+assert.match(today,/if\(excluded\|\|!confirmed\.has\(key\)\)\{report\('excluded',[^;]+;continue;\}/);
+assert.match(today,/const dose=confirmed\.get\(key\)!;[^\n]*[\s\S]{0,400}requireRegisteredStock:true,onlyIfPending:true/);
 // V223 R2: the group card passes deduplicated dose ITEMS; the Hoje handler
 // converts those items into distinct KEYS before opening the temporal review.
 assert.match(grouped,/eligibleGroupDoseItems\(pending\)/, 'The grouped card must filter scheduled pending slots');

@@ -9,13 +9,13 @@ function run(){
  assert(css.includes('VAULT_R4_RESPIRO_GLOBAL')&&css.includes('padding-bottom: calc(8rem + env(safe-area-inset-bottom'),'legacy fallback preserved');
  assert(css.includes('var(--vault-footer-obstruction-r03)')&&css.includes('data-vault-footer-r03="ready"'));
  for(const p of ['app/page.tsx','components/vital/VitalScreen.tsx'])assert(read(p).includes('vault-adaptive-tail'),p);
- let nav=null,fab=null,wrapper=null,ordinary=null,outside=null,tail=true,mutation,resize,cleanup,frames=new Map(),id=0,clock=0,props=new Map(),attrs=new Map(),events=new Map(),height=720,width=390,sets=0;
+ let nav=null,fab=null,wrapper=null,ordinary=null,outside=null,formFooter=null,formTail=false,tail=true,mutation,resize,cleanup,frames=new Map(),id=0,clock=0,props=new Map(),attrs=new Map(),events=new Map(),height=720,width=390,sets=0;
  class Element {
   constructor(kind,parent=null){this.kind=kind;this.parentElement=parent;this.css={visibility:'visible',display:'block',opacity:'1'};this.r={top:0,bottom:720,left:0,right:390,width:390,height:720};}
   contains(x){while(x){if(x===this)return true;x=x.parentElement;}return false;}
   // Minimal selector semantics for this fixture, not aliases for production selectors.
   // A selector list is OR; querySelector respects descendants and document order.
-  querySelector(s){return [nav,wrapper,fab,ordinary,tail?main:null,outside].find(node=>node&&node!==this&&this.contains(node)&&node.matches(s))??null;}
+  querySelector(s){return [nav,wrapper,fab,ordinary,(tail||formTail)?main:null,formFooter,outside].find(node=>node&&node!==this&&this.contains(node)&&node.matches(s))??null;}
   matches(s){return s.split(',').some(part=>{
    const selector=part.trim(),button=['fab','premium-fab','ordinary-button','outside-fab'].includes(this.kind);
    switch(selector){
@@ -24,6 +24,8 @@ function run(){
     case '[data-vault-home-compose] > button':return button&&this.parentElement?.kind==='compose';
     case 'nav.vault-bottom-nav button':return button&&!!this.parentElement?.closest('nav.vault-bottom-nav');
     case '.vault-adaptive-tail':return this.kind==='main'&&tail;
+    case '.vault-form-tail-r03':return this.kind==='main'&&formTail;
+    case '.vault-form-footer-r03':return this.kind==='form-footer';
     default:throw Error('Unmodelled selector: '+selector);
    }
   });}
@@ -85,6 +87,10 @@ function run(){
  const old=nav;nav=null;child(shell,[],[old]);check('unmount nav',0);
  tail=false;mod(main,'vault-adaptive-tail');check('legacy route fallback',0,false);
  tail=true;mod(main);check('marked route',0);
+ tail=false;formTail=true;formFooter=new Element('form-footer',main);rect(formFooter,312,400);child(main,[formFooter]);check('fixed form footer owns reserve',88);
+ rect(formFooter,292,400);resize();check('form footer resize',108);
+ formFooter.css.visibility='hidden';mod(formFooter);check('hidden footer not reserved',0);formFooter.css.visibility='visible';mod(formFooter);check('visible footer remeasured',108);
+ const oldForm=formFooter;formFooter=null;child(main,[],[oldForm]);check('unmounted footer not reserved',0);formTail=false;mod(main,'vault-form-tail-r03');check('leave form route',0,false);tail=true;mod(main);check('existing nav route restored',0);
  const before=sets;mutation([{type:'attributes',attributeName:'style',target:shell,oldValue:''}]);assert.equal(frames.size,0);assert.equal(sets,before);n++;
  child(main,[new Element('clinical-card',main)]);assert.equal(frames.size,0);n++;
  cleanup();assert.equal(frames.size,0);assert.equal(reserve(),undefined);assert.equal(attrs.has('data-vault-footer-r03'),false);assert.equal(events.size,0);assert.equal(listeners.size,0);n++;
