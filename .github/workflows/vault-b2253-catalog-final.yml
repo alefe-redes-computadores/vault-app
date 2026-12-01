@@ -41,7 +41,9 @@ jobs:
           node scripts/test-vault-m92-medication-premium-2.cjs | tee "$RUNNER_TEMP/evidence/catalog-m92.log"
           node scripts/test-vault-b2253-integration.cjs | tee "$RUNNER_TEMP/evidence/b2253-directed.log"
       - name: Actual editor selection, PG17 commit, reload and cold restart
-        run: bash docs/evolution03-recovery/lab/b2253/browser-catalog-final.sh
+        run: |
+          python3 -m py_compile docs/evolution03-recovery/lab/b2253/adapt-catalog-final.py
+          bash docs/evolution03-recovery/lab/b2253/browser-catalog-final.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

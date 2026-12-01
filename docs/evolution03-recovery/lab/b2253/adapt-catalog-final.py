@@ -1,4 +1,4 @@
-import pathlib,sys
+import pathlib,sys,re
 p=pathlib.Path(sys.argv[1]); f=p/'browser.cjs';s=f.read_text()
 def replace(a,b):
  global s
