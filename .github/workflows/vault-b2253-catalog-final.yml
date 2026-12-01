@@ -23,8 +23,8 @@ jobs:
       - name: Exact isolated product pin
         run: |
           set -euo pipefail
-          sha=d6647dba661002a3010d4fd3888dcb87387d821e
-          test "$(git rev-parse "$sha^{tree}")" = 28ff7215fecdb7c1e236ac3465d2db861b9823c4
+          sha=dcbfc0aa8c9a4eecc72da9d57b22071535b2da89
+          test "$(git rev-parse "$sha^{tree}")" = e0427ac7096cc5ce394c4f3098c67451ff66790a
           git worktree add --detach "$RUNNER_TEMP/candidate" "$sha"
           cd "$RUNNER_TEMP/candidate"
           node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/guardian-final-integration-b2253"]!==false)process.exit(1)'
@@ -38,7 +38,7 @@ jobs:
           cd "$RUNNER_TEMP/candidate"
           npx --no-install tsc --noEmit
           node scripts/test-vault-m138-visual-identity.cjs | tee "$RUNNER_TEMP/evidence/m138-delta.log"
-          node scripts/test-vault-b2253-integration.cjs | tee "$RUNNER_TEMP/evidence/b2253-delta.log"
+          node scripts/test-vault-m9-catalog-fenix.cjs | tee "$RUNNER_TEMP/evidence/m9-catalog-delta.log"
       - name: Actual editor selection, PG17 commit, reload and cold restart
         run: |
           python3 -m py_compile docs/evolution03-recovery/lab/b2253/adapt-catalog-final.py
