@@ -1,0 +1,41 @@
+name: B2253 final cumulative contracts (HOLD)
+on:
+  push:
+    branches: [vault/lab/evolution03-recovery-20261129]
+    paths: [.github/workflows/vault-b2253-final-contracts.yml]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      VAULT_V63_COLLECT_ALL: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: bash docs/evolution03-recovery/lab/b2253/materialize-contracts.sh
+      - run: cd "$RUNNER_TEMP/candidate" && npm ci --no-audit --no-fund
+      - name: Full collection of real contract results
+        working-directory: ${{ runner.temp }}/candidate
+        run: |
+          set -o pipefail
+          status=0
+          for f in scripts/test-vault-b2253-integration.cjs scripts/test-vault-m92-medication-premium-2.cjs scripts/test-v63-release-gate.mjs; do
+            node "$f" > "$RUNNER_TEMP/evidence/$(basename "$f").log" 2>&1 || { tail -80 "$RUNNER_TEMP/evidence/$(basename "$f").log"; status=1; }
+          done
+          npx --no-install tsc --noEmit > "$RUNNER_TEMP/evidence/tsc.log" 2>&1 || { cat "$RUNNER_TEMP/evidence/tsc.log"; status=1; }
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b2253-final-contracts
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 30

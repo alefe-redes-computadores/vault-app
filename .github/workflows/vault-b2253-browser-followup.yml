@@ -7,25 +7,26 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55439
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: lab-not-a-production-key
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4173
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - run: bash docs/evolution03-recovery/lab/b2253/materialize-followup.sh
+          node-version: '22.16.0'
+      - run: bash docs/evolution03-recovery/lab/b2253/materialize-contracts.sh
       - run: cd "$RUNNER_TEMP/candidate" && npm ci --no-audit --no-fund
       - run: bash docs/evolution03-recovery/lab/b2253/browser-followup.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: b2253-browser-completion
+          name: b2253-final-browser
           path: |
             ${{ runner.temp }}/evidence
             ${{ runner.temp }}/macro02-ui/*.png
