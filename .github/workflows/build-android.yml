@@ -30,6 +30,28 @@ jobs:
           node-version: 22
           cache: npm
 
+      # B2253 was homologated in the private runner, not in this workflow's counter.
+      # Never generate a different binary with a previously allocated VersionCode.
+      - name: Bloquear VersionCode já reservado ou publicado
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/vault-latest-release.json"
+          node - "$RUNNER_TEMP/vault-latest-release.json" <<'NODE'
+          const fs = require('node:fs');
+          const {parseRelease} = require('./scripts/vault-android-release-policy.cjs');
+          const previous = parseRelease(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
+          const build = Number(process.env.GITHUB_RUN_NUMBER);
+          if (!Number.isSafeInteger(build) || build < 1 || build > 2147483647) throw Error('VersionCode inválido');
+          if (build <= Math.max(2253, previous.build)) {
+            console.error('VAULT_VERSIONCODE_RESERVED_NO_BUILD: ' + build + '; release=' + previous.build);
+            process.exit(1);
+          }
+          console.log('VAULT_VERSIONCODE_OK: ' + build + '; release=' + previous.build);
+          NODE
+
       - name: Configurar Java JDK 17
         uses: actions/setup-java@v4
         with:
