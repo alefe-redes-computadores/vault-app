@@ -32,6 +32,7 @@ import {
 import { validateMedication } from "@/lib/medication-intelligence/validate";
 import { getMedicationCatalogAuthority } from "@/lib/medication-catalog/authority";
 import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
+import { sameMacro02JsonbWire } from "@/lib/dose-premium/cutover-storage-codec";
 import { catalogReferenceUsableSTB } from "@/lib/health/medication-reference-fit-stb";
 import { medicationReference360 } from "@/lib/medications/medication-experience-360";
 import { invalidateEditedCatalogReference } from "@/hooks/useMedicationRegulatoryProfiles";
@@ -3145,7 +3146,11 @@ function EditarMedicamentoContent() {
             const currentCatalogMedication=await getMedicamento(id);
             if(!currentCatalogMedication||currentCatalogMedication.user_id!==user?.id||currentCatalogMedication.person_id!==safePersonId)throw Error('Medicamento não pertence à conta e pessoa ativas.');
             const updatedCatalogMedication={...currentCatalogMedication,nome:nome.trim(),dosagem:dosagemFinal,formato,tipo_receita:tipoReceita};
-            const chosenSnapshot=selectedCatalogReferenceId&&hydratedCatalogResult?selectedMedicationCatalogSnapshot(updatedCatalogMedication,hydratedCatalogResult,selectedCatalogReferenceId):undefined;
+            const selectedSnapshot=selectedCatalogReferenceId&&hydratedCatalogResult?selectedMedicationCatalogSnapshot(updatedCatalogMedication,hydratedCatalogResult,selectedCatalogReferenceId):undefined;
+            // New hydrated catalog snapshots have optional undefined object keys.
+            // Match the strict JSONB wire before staging; never rewrite historical snapshots.
+            const chosenSnapshot=selectedSnapshot?JSON.parse(JSON.stringify(selectedSnapshot)) as typeof selectedSnapshot:undefined;
+            if(selectedSnapshot&&!sameMacro02JsonbWire(selectedSnapshot,chosenSnapshot))throw Error('A referência contém dados incompatíveis com a gravação clínica. Confira antes de salvar.');
             if(selectedCatalogReferenceId&&!chosenSnapshot)throw Error('Aguarde a referência selecionada antes de salvar.');
             const updatePayload:
               UpdateMedicamentoInput = {
