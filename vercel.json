@@ -6,7 +6,8 @@
       "vault/integration-gold-r1-20261129": false,
       "vault-lab/integration-gold-r1-20261129": false,
       "vault/macro03-vital-gold-20261130": false,
-      "vault/lab/macro03-exact-pairs-20261130": false
+      "vault/lab/macro03-exact-pairs-20261130": false,
+      "vault-lab/guardian-independent-certification-360": false
     }
   },
   "installCommand": "npm ci",
