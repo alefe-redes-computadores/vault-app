@@ -12,7 +12,11 @@
       "size": 3071,
       "macro": "f094be931bf898408db387cb499093e0094abe3f",
       "pub": "0b54d3b3e510652141a90baf23ce7e089c25bc84",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "f094be931bf898408db387cb499093e0094abe3f",
+      "integrated": "f094be931bf898408db387cb499093e0094abe3f",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalChrome.tsx",
@@ -21,7 +25,11 @@
       "size": 2432,
       "macro": "3ff978f7c042b1d3ec4e4405086b98867da35bf4",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "3ff978f7c042b1d3ec4e4405086b98867da35bf4",
+      "integrated": "3ff978f7c042b1d3ec4e4405086b98867da35bf4",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalContextCard.tsx",
@@ -30,7 +38,11 @@
       "size": 4071,
       "macro": "3e3000d964a1b8ccba39e739e9fe84a03811c6f4",
       "pub": "3a56bf974b9e5d6a28a9dd46578470ae92a07fc1",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "3e3000d964a1b8ccba39e739e9fe84a03811c6f4",
+      "integrated": "3e3000d964a1b8ccba39e739e9fe84a03811c6f4",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalEvidencePanel.tsx",
@@ -39,7 +51,11 @@
       "size": 6482,
       "macro": "f0abd5fcbe210d489ddd4f55dbbb3a8a7a6081c6",
       "pub": "c7751611b9bf65fcaf4b88ff75f09564662cfd17",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "f0abd5fcbe210d489ddd4f55dbbb3a8a7a6081c6",
+      "integrated": "f0abd5fcbe210d489ddd4f55dbbb3a8a7a6081c6",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalExerciseHistory.tsx",
@@ -48,7 +64,11 @@
       "size": 2551,
       "macro": "6ca39283c579fad736a993fb747016f896caf665",
       "pub": "de5aea13034149027ce57df44ccd58f3282b4997",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "6ca39283c579fad736a993fb747016f896caf665",
+      "integrated": "6ca39283c579fad736a993fb747016f896caf665",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalHub.tsx",
@@ -57,7 +77,11 @@
       "size": 10194,
       "macro": "4616122edf40c5d706c460dd43bb7056f506b37c",
       "pub": "964cde6115abc7baf6770e92da0b1fe28850fd9a",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "ec452adf14928c51e127ee173b6be42dec118c17",
+      "integrated": "4616122edf40c5d706c460dd43bb7056f506b37c",
+      "classification": "DIVERGED_AT_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalNutritionPanel.tsx",
@@ -66,7 +90,11 @@
       "size": 25991,
       "macro": "28ef28b6a2e6dfec036d3f6e32d05c39a02b5a47",
       "pub": "d2d0196ca4c1d56fa9f60f4cd0ce4d1acc07d8d1",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "69ae39775fcc3465fa06ec50309781baf9acb11b",
+      "integrated": "28ef28b6a2e6dfec036d3f6e32d05c39a02b5a47",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalPlansPanel.tsx",
@@ -75,7 +103,11 @@
       "size": 27090,
       "macro": "53265ca38d39bdc8d00858c48eee1bb67a9fd49a",
       "pub": "add9654715e710daa89ddad3d51b25289d6f6311",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "53265ca38d39bdc8d00858c48eee1bb67a9fd49a",
+      "integrated": "53265ca38d39bdc8d00858c48eee1bb67a9fd49a",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalPrimitives.tsx",
@@ -84,7 +116,11 @@
       "size": 8657,
       "macro": "002167d1c2b60ef6f11c162cb960866bbd639add",
       "pub": "6b7b73b14f5d112d7b53f3b9eb959236294d8116",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "002167d1c2b60ef6f11c162cb960866bbd639add",
+      "integrated": "002167d1c2b60ef6f11c162cb960866bbd639add",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalProgressPanel.tsx",
@@ -93,7 +129,11 @@
       "size": 4163,
       "macro": "321137d7f461563b53a980d712c527a8ada7d5f0",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "321137d7f461563b53a980d712c527a8ada7d5f0",
+      "integrated": "321137d7f461563b53a980d712c527a8ada7d5f0",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalScreen.tsx",
@@ -102,7 +142,11 @@
       "size": 8159,
       "macro": "2434f2deb6667696af53a79a1cedca7e5a3cbcc4",
       "pub": "f4a2d911c166d7b07b3f9ab7cf3d50cad4742c87",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "fcafaf4b579894885885776969b36b5faf56eade",
+      "integrated": "2434f2deb6667696af53a79a1cedca7e5a3cbcc4",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/VitalTrainingPanel.tsx",
@@ -111,7 +155,11 @@
       "size": 25213,
       "macro": "95af6708787f09848ac6b5b83d75537ee958955d",
       "pub": "60505355a2933c442a84ddd93472710df74fab5b",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "95af6708787f09848ac6b5b83d75537ee958955d",
+      "integrated": "95af6708787f09848ac6b5b83d75537ee958955d",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/ExtraTargetEditor.tsx",
@@ -120,7 +168,11 @@
       "size": 4750,
       "macro": "c976f143e722dadfd05afe6673f2ff4e6bdd0b99",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "c976f143e722dadfd05afe6673f2ff4e6bdd0b99",
+      "integrated": "c976f143e722dadfd05afe6673f2ff4e6bdd0b99",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/HealthConnectNutritionReview.tsx",
@@ -129,7 +181,11 @@
       "size": 8767,
       "macro": "c2ae95f217e3743f12e6d1025e4da70046b96c30",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "b19f0c752140775b92595a21c7acd3ad9f0c1e56",
+      "integrated": "c2ae95f217e3743f12e6d1025e4da70046b96c30",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/LabelReviewEditor.tsx",
@@ -138,7 +194,11 @@
       "size": 14754,
       "macro": "253e91283f0718c3169e005ecb87db3bcebbe5c5",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "253e91283f0718c3169e005ecb87db3bcebbe5c5",
+      "integrated": "253e91283f0718c3169e005ecb87db3bcebbe5c5",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/NativeCaptureReview.tsx",
@@ -147,7 +207,11 @@
       "size": 7228,
       "macro": "3965ae11b005f743fb653ca89b0f2d7240ac0946",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "3965ae11b005f743fb653ca89b0f2d7240ac0946",
+      "integrated": "3965ae11b005f743fb653ca89b0f2d7240ac0946",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/NutritionHistory.tsx",
@@ -156,7 +220,11 @@
       "size": 6415,
       "macro": "57f589a31d475c5a544b31d58e3923792c3f42ac",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "57f589a31d475c5a544b31d58e3923792c3f42ac",
+      "integrated": "57f589a31d475c5a544b31d58e3923792c3f42ac",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/NutritionJourneys.tsx",
@@ -165,7 +233,11 @@
       "size": 11453,
       "macro": "bb15c6a04cabb1e11a1321a2f76df4eee05e61b4",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "bb15c6a04cabb1e11a1321a2f76df4eee05e61b4",
+      "integrated": "bb15c6a04cabb1e11a1321a2f76df4eee05e61b4",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/NutritionMealJourney.tsx",
@@ -174,7 +246,11 @@
       "size": 28624,
       "macro": "c5df9ae17d5dc7cc775163d457f47e29a80d8032",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "c5df9ae17d5dc7cc775163d457f47e29a80d8032",
+      "integrated": "c5df9ae17d5dc7cc775163d457f47e29a80d8032",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/NutritionPlanComparison.tsx",
@@ -183,7 +259,11 @@
       "size": 3938,
       "macro": "2e6fdc215d81632ebf8962cafcce1fde020b801a",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "ef126985bbee219d1595d5aa50d226b5f5ffa6b2",
+      "integrated": "2e6fdc215d81632ebf8962cafcce1fde020b801a",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/NutritionPremium.tsx",
@@ -192,7 +272,11 @@
       "size": 10769,
       "macro": "f3162e02f337b2b84356f86de2386eedc2667249",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "f3162e02f337b2b84356f86de2386eedc2667249",
+      "integrated": "f3162e02f337b2b84356f86de2386eedc2667249",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/RecipeAuthoring.tsx",
@@ -201,7 +285,11 @@
       "size": 11104,
       "macro": "740ccc72cc4c9e2374e087a7818dccdf7637aeb5",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "740ccc72cc4c9e2374e087a7818dccdf7637aeb5",
+      "integrated": "740ccc72cc4c9e2374e087a7818dccdf7637aeb5",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/RecipeConsumptionReview.tsx",
@@ -210,7 +298,11 @@
       "size": 7977,
       "macro": "8bb0b0c5cc353e874edcc1121b908e39f6aff51d",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "4c92a3b4e74e95f72287cab226ad4254b920ec20",
+      "integrated": "8bb0b0c5cc353e874edcc1121b908e39f6aff51d",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "components/vital/nutrition-f2/RecipePicker.tsx",
@@ -219,7 +311,11 @@
       "size": 14208,
       "macro": "99b68f7ad0ab89f93402c89a3db6da11eeb2a290",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "99b68f7ad0ab89f93402c89a3db6da11eeb2a290",
+      "integrated": "99b68f7ad0ab89f93402c89a3db6da11eeb2a290",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "hooks/useVitalRuntime.ts",
@@ -228,7 +324,11 @@
       "size": 1047,
       "macro": "67bd0208ea243d4a5ad9082a9c580cdb7491be48",
       "pub": "80a849315e6b9c7e62ea8042ce179b23cf05f905",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "67bd0208ea243d4a5ad9082a9c580cdb7491be48",
+      "integrated": "67bd0208ea243d4a5ad9082a9c580cdb7491be48",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/db/index.ts",
@@ -237,7 +337,11 @@
       "size": 90511,
       "macro": "f9fbfe49bc2c65e1011b728d453017bf71046a7e",
       "pub": "70fc74cb35ff87fedf35d88a9f27045b68cf880a",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "f9fbfe49bc2c65e1011b728d453017bf71046a7e",
+      "integrated": "f9fbfe49bc2c65e1011b728d453017bf71046a7e",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/health-connect/bridge.ts",
@@ -246,7 +350,11 @@
       "size": 1327,
       "macro": "d7de88fe410b7104f2d76c920fb2d26d27b8a05f",
       "pub": "7bb940577d78c919e6c1f3a9f8154e9d4d1d02b2",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "19ab112146cb8f2a28b005d3601b89e363855c1e",
+      "integrated": "d7de88fe410b7104f2d76c920fb2d26d27b8a05f",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/health-connect/types.ts",
@@ -255,7 +363,11 @@
       "size": 1748,
       "macro": "977180fa054a1dfbeb132887beb1f298f356d77c",
       "pub": "08858aa0fefa052155414ad7a10b9220a9011a48",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "caa50c77776d5c96c8c5bd9173bf71e146153b85",
+      "integrated": "977180fa054a1dfbeb132887beb1f298f356d77c",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/m3/medical-dossier-p3.ts",
@@ -264,7 +376,11 @@
       "size": 38696,
       "macro": "b1ba07f0f99410137dacb1be90d1ff738fbe9cba",
       "pub": "f61b98a0a707eac065c80a142498547352409b3a",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "b1ba07f0f99410137dacb1be90d1ff738fbe9cba",
+      "integrated": "b1ba07f0f99410137dacb1be90d1ff738fbe9cba",
+      "classification": "DIVERGED_AT_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/repositories/healthConnect.ts",
@@ -273,7 +389,11 @@
       "size": 7933,
       "macro": "3ab1db3b065e40531145ff7f76fc17d8770f3d92",
       "pub": "d66f8bafe890705b795fb560150dddd8972fedbb",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "45d88279ce9d037033307f51a435b599623a5ed0",
+      "integrated": "3ab1db3b065e40531145ff7f76fc17d8770f3d92",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/types.ts",
@@ -282,7 +402,11 @@
       "size": 37687,
       "macro": "c1ad327fa2b2d42467045d59be1fb2a16a508b37",
       "pub": "ad628965a5edad4af62c145794c2fae0eebb942e",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "c1ad327fa2b2d42467045d59be1fb2a16a508b37",
+      "integrated": "72fc2e683d448501cbe605bd1d18f02ad4e4d8a5",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "SHARED_RECONCILED"
     },
     {
       "path": "lib/vital-runtime/canonical.ts",
@@ -291,7 +415,11 @@
       "size": 10683,
       "macro": "07764fe535310740cd903aff1c2500100ce62582",
       "pub": "33d0e962080a045671c54a346fcc0791692261de",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "2f455220f5e2fc19396af8ea5e5409f339b1f872",
+      "integrated": "07764fe535310740cd903aff1c2500100ce62582",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital-runtime/health-connect-nutrition.ts",
@@ -300,7 +428,11 @@
       "size": 2376,
       "macro": "1fbbe5d55e12ecc59e16b927e982d811be23082b",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "bc3acca905929b663df515f9d80773d60770efd4",
+      "integrated": "1fbbe5d55e12ecc59e16b927e982d811be23082b",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/backup.ts",
@@ -309,7 +441,11 @@
       "size": 11031,
       "macro": "29845764563b3440643191b7fada5c8154f54037",
       "pub": "6eaf4fb0901c52c00e76abff78d982eab9df1ddb",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "29845764563b3440643191b7fada5c8154f54037",
+      "integrated": "29845764563b3440643191b7fada5c8154f54037",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/cloud-transport.ts",
@@ -318,7 +454,11 @@
       "size": 12749,
       "macro": "bf05621e81eecc0bf9016532ff69bb9e432a4353",
       "pub": "f70d72fca709b2c387de11a3cfab1fcd3ca7373a",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "bf05621e81eecc0bf9016532ff69bb9e432a4353",
+      "integrated": "bf05621e81eecc0bf9016532ff69bb9e432a4353",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/dependencies.ts",
@@ -327,7 +467,11 @@
       "size": 3300,
       "macro": "d427bb866438128968a91c49ea621b6a776547c9",
       "pub": "fed927c83f7d0bbb923507e5535feff6f2bb17f1",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "d427bb866438128968a91c49ea621b6a776547c9",
+      "integrated": "d427bb866438128968a91c49ea621b6a776547c9",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/draft-payload.ts",
@@ -336,7 +480,11 @@
       "size": 3911,
       "macro": "125310c730595da1bc99e381781311b1a321d767",
       "pub": "0a9a12b7970e530281ef1e48ddcc850b2e54685a",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "125310c730595da1bc99e381781311b1a321d767",
+      "integrated": "125310c730595da1bc99e381781311b1a321d767",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/drafts.ts",
@@ -345,7 +493,11 @@
       "size": 4522,
       "macro": "bc31e5a4bfbdd75fc896d437791d77e5fca2bc0f",
       "pub": "2d8fcd12a9b661ab793abd79a8f26fd39393db9b",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "bc31e5a4bfbdd75fc896d437791d77e5fca2bc0f",
+      "integrated": "bc31e5a4bfbdd75fc896d437791d77e5fca2bc0f",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/facts.ts",
@@ -354,7 +506,11 @@
       "size": 4739,
       "macro": "346ec86ef99965da2d05cf4040067b61fb9f895f",
       "pub": "488c1823efa1c52647d7e4235a4d36e70ced8db5",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "346ec86ef99965da2d05cf4040067b61fb9f895f",
+      "integrated": "346ec86ef99965da2d05cf4040067b61fb9f895f",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/model.ts",
@@ -363,7 +519,11 @@
       "size": 9123,
       "macro": "b16b20c46dfdae9888d6d11cb892f0e8b7dbe36c",
       "pub": "f4b36279aa00660720733551d9c50b7facec3385",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "b16b20c46dfdae9888d6d11cb892f0e8b7dbe36c",
+      "integrated": "b16b20c46dfdae9888d6d11cb892f0e8b7dbe36c",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/brain-coverage.ts",
@@ -372,7 +532,11 @@
       "size": 1855,
       "macro": "dc1e4b869ddb9f9fc27fc88d9ec1f0020ae05b5e",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "dc1e4b869ddb9f9fc27fc88d9ec1f0020ae05b5e",
+      "integrated": "dc1e4b869ddb9f9fc27fc88d9ec1f0020ae05b5e",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/capture-session.ts",
@@ -381,7 +545,11 @@
       "size": 2572,
       "macro": "2b970af87566c49f7f6d9bc6b8500954e31a9f6c",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "2b970af87566c49f7f6d9bc6b8500954e31a9f6c",
+      "integrated": "2b970af87566c49f7f6d9bc6b8500954e31a9f6c",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/catalog-authority.ts",
@@ -390,7 +558,11 @@
       "size": 5054,
       "macro": "e5185eebdb95b378d22338ea42b28e92b811ea37",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "e5185eebdb95b378d22338ea42b28e92b811ea37",
+      "integrated": "e5185eebdb95b378d22338ea42b28e92b811ea37",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/catalog.ts",
@@ -399,7 +571,11 @@
       "size": 2929,
       "macro": "61ae7e019be06d52ed1bda61d5275c47b088602e",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "61ae7e019be06d52ed1bda61d5275c47b088602e",
+      "integrated": "61ae7e019be06d52ed1bda61d5275c47b088602e",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/consumer-projection.ts",
@@ -408,7 +584,11 @@
       "size": 6649,
       "macro": "251706ecc5f91a690a7e6c6970c820a130d6fc2b",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "dd385453463ecd8a9913f0d92a9efcf19c0bec58",
+      "integrated": "251706ecc5f91a690a7e6c6970c820a130d6fc2b",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/external-import-review.ts",
@@ -417,7 +597,11 @@
       "size": 6501,
       "macro": "48c46be39c23668f003397d0572f4d6b11bb136e",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "010be60d1e622d4637807713be970b090b9dbea9",
+      "integrated": "48c46be39c23668f003397d0572f4d6b11bb136e",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/external-meal.ts",
@@ -426,7 +610,11 @@
       "size": 6582,
       "macro": "60b8a8ccc290770256c86d23d1019b3f4720b7e8",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "46410378a287563c96e8af8c1f6a31670735b091",
+      "integrated": "60b8a8ccc290770256c86d23d1019b3f4720b7e8",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/finalize-meal-batch.ts",
@@ -435,7 +623,11 @@
       "size": 6942,
       "macro": "dea696f9de4970f481dbd905f39862f0f8914b9f",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "dea696f9de4970f481dbd905f39862f0f8914b9f",
+      "integrated": "dea696f9de4970f481dbd905f39862f0f8914b9f",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/frozen-taco-reader.ts",
@@ -444,7 +636,11 @@
       "size": 11806,
       "macro": "7bc49aa6935a08ac4f4488a06944594eadb386c8",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "7bc49aa6935a08ac4f4488a06944594eadb386c8",
+      "integrated": "7bc49aa6935a08ac4f4488a06944594eadb386c8",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/frozen-usda-reader.ts",
@@ -453,7 +649,11 @@
       "size": 7534,
       "macro": "d0545ea3e68c5a6eade39c8adfcec03f26561eb7",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "d0545ea3e68c5a6eade39c8adfcec03f26561eb7",
+      "integrated": "d0545ea3e68c5a6eade39c8adfcec03f26561eb7",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/health-connect-native.ts",
@@ -462,7 +662,11 @@
       "size": 1725,
       "macro": "3367d9e4836ef5039b7f9e94bb188b5ff0072fa0",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "3367d9e4836ef5039b7f9e94bb188b5ff0072fa0",
+      "integrated": "3367d9e4836ef5039b7f9e94bb188b5ff0072fa0",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/health-connect-nutrition.ts",
@@ -471,7 +675,11 @@
       "size": 4048,
       "macro": "1e7d2c54d1b02301a10051872fccae2ab777c58c",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "1e7d2c54d1b02301a10051872fccae2ab777c58c",
+      "integrated": "1e7d2c54d1b02301a10051872fccae2ab777c58c",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/health-connect-view.ts",
@@ -480,7 +688,11 @@
       "size": 553,
       "macro": "2b6acad7ff3c3f075a43bffcd38b16b879cf377d",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "2b6acad7ff3c3f075a43bffcd38b16b879cf377d",
+      "integrated": "2b6acad7ff3c3f075a43bffcd38b16b879cf377d",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/label-confirmation.ts",
@@ -489,7 +701,11 @@
       "size": 5793,
       "macro": "a84f478769f971342cb8576922c71da68959678d",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "a84f478769f971342cb8576922c71da68959678d",
+      "integrated": "a84f478769f971342cb8576922c71da68959678d",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/label-form-draft.ts",
@@ -498,7 +714,11 @@
       "size": 5793,
       "macro": "2a0aec00ed52a19e69b6aa5cba636c521a781d2c",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "2a0aec00ed52a19e69b6aa5cba636c521a781d2c",
+      "integrated": "2a0aec00ed52a19e69b6aa5cba636c521a781d2c",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/label-review.ts",
@@ -507,7 +727,11 @@
       "size": 3392,
       "macro": "f7b3d53d1337f8d6294c9825e0b93ff35813e6ef",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "f7b3d53d1337f8d6294c9825e0b93ff35813e6ef",
+      "integrated": "f7b3d53d1337f8d6294c9825e0b93ff35813e6ef",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/label-suggestions.ts",
@@ -516,7 +740,11 @@
       "size": 5335,
       "macro": "972e375ffff8d040b215bcaa8bca69adca147236",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "972e375ffff8d040b215bcaa8bca69adca147236",
+      "integrated": "972e375ffff8d040b215bcaa8bca69adca147236",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/local-label-search.ts",
@@ -525,7 +753,11 @@
       "size": 3641,
       "macro": "124a0db63ff8fe8846b23125a05f15a7182f4285",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "124a0db63ff8fe8846b23125a05f15a7182f4285",
+      "integrated": "124a0db63ff8fe8846b23125a05f15a7182f4285",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/meal-controller.ts",
@@ -534,7 +766,11 @@
       "size": 8612,
       "macro": "487a0925b54169dc73debec1c03509cfe2f15cf7",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "487a0925b54169dc73debec1c03509cfe2f15cf7",
+      "integrated": "487a0925b54169dc73debec1c03509cfe2f15cf7",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/meal-draft.ts",
@@ -543,7 +779,11 @@
       "size": 3773,
       "macro": "3d336902a9721017cd2011ec5b72016baea62661",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "3d336902a9721017cd2011ec5b72016baea62661",
+      "integrated": "3d336902a9721017cd2011ec5b72016baea62661",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/meal-history.ts",
@@ -552,7 +792,11 @@
       "size": 5329,
       "macro": "d0ba383627e548b96b54ab8af2e3bc6f98cf5df4",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "3d324a36a4aead620f2c0ff3fe50b237fb66e18d",
+      "integrated": "d0ba383627e548b96b54ab8af2e3bc6f98cf5df4",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/meal-journey.ts",
@@ -561,7 +805,11 @@
       "size": 7948,
       "macro": "e761d42cef258ca256e3d84363755374becbd159",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "e761d42cef258ca256e3d84363755374becbd159",
+      "integrated": "e761d42cef258ca256e3d84363755374becbd159",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/native-capture-bridge.ts",
@@ -570,7 +818,11 @@
       "size": 521,
       "macro": "c972ae33072c7df6e7ece5e72d48a085e65c2ea3",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "c972ae33072c7df6e7ece5e72d48a085e65c2ea3",
+      "integrated": "c972ae33072c7df6e7ece5e72d48a085e65c2ea3",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/native-capture-contract.ts",
@@ -579,7 +831,11 @@
       "size": 4440,
       "macro": "02a78746484d17a060add2c09d428538960bdf7d",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "02a78746484d17a060add2c09d428538960bdf7d",
+      "integrated": "02a78746484d17a060add2c09d428538960bdf7d",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/nutrition.ts",
@@ -588,7 +844,11 @@
       "size": 14620,
       "macro": "8df643de1403592a63cac9e2ab3f4a899c424b5b",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "8df643de1403592a63cac9e2ab3f4a899c424b5b",
+      "integrated": "8df643de1403592a63cac9e2ab3f4a899c424b5b",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/ocr-geometry.ts",
@@ -597,7 +857,11 @@
       "size": 6000,
       "macro": "301920fc534f58d0060111c7bc404f334e9cbf9d",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "301920fc534f58d0060111c7bc404f334e9cbf9d",
+      "integrated": "301920fc534f58d0060111c7bc404f334e9cbf9d",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/palette.ts",
@@ -606,7 +870,11 @@
       "size": 1231,
       "macro": "542dc1da0df644b2ea3ffb1ac4d4de7d686cd914",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "542dc1da0df644b2ea3ffb1ac4d4de7d686cd914",
+      "integrated": "542dc1da0df644b2ea3ffb1ac4d4de7d686cd914",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/persistence.ts",
@@ -615,7 +883,11 @@
       "size": 10765,
       "macro": "24166f8935624b644057c4623c6c20054d1812cc",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "24166f8935624b644057c4623c6c20054d1812cc",
+      "integrated": "24166f8935624b644057c4623c6c20054d1812cc",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/plan-targets.ts",
@@ -624,7 +896,11 @@
       "size": 4134,
       "macro": "75676369e46d3b02d766b798fa0d032712508f20",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "75676369e46d3b02d766b798fa0d032712508f20",
+      "integrated": "75676369e46d3b02d766b798fa0d032712508f20",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/queue-meal-batch.ts",
@@ -633,7 +909,11 @@
       "size": 5910,
       "macro": "fae3687f6dcceeed48bd502f634f4822a66da9e0",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "cf86d9552a2c381bf986b1a74bb30528e9e9c23f",
+      "integrated": "fae3687f6dcceeed48bd502f634f4822a66da9e0",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/queue-recipe-batch.ts",
@@ -642,7 +922,11 @@
       "size": 12165,
       "macro": "398db2e4581bfadcb8752c4725a12f765f159d20",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "398db2e4581bfadcb8752c4725a12f765f159d20",
+      "integrated": "398db2e4581bfadcb8752c4725a12f765f159d20",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-authoring.ts",
@@ -651,7 +935,11 @@
       "size": 11737,
       "macro": "e77e716f3210518e6a4bca20c4f2b1250001a7ac",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "e77e716f3210518e6a4bca20c4f2b1250001a7ac",
+      "integrated": "e77e716f3210518e6a4bca20c4f2b1250001a7ac",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-consumption.ts",
@@ -660,7 +948,11 @@
       "size": 4335,
       "macro": "bc4c996037c1101cb55b3c43255469a6abc78eee",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "bc4c996037c1101cb55b3c43255469a6abc78eee",
+      "integrated": "bc4c996037c1101cb55b3c43255469a6abc78eee",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-contract.ts",
@@ -669,7 +961,11 @@
       "size": 4415,
       "macro": "bdf73139709ddccc3534d99962c2dd397bd20b3a",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "bdf73139709ddccc3534d99962c2dd397bd20b3a",
+      "integrated": "bdf73139709ddccc3534d99962c2dd397bd20b3a",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-evidence.ts",
@@ -678,7 +974,11 @@
       "size": 542,
       "macro": "041d5b950db811ea465f1ba044bfb33619d938c1",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "041d5b950db811ea465f1ba044bfb33619d938c1",
+      "integrated": "041d5b950db811ea465f1ba044bfb33619d938c1",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/recipe-storage-validation.ts",
@@ -687,7 +987,11 @@
       "size": 2528,
       "macro": "feb6da8305cc60f6100b79b51d3be1ba63c546e6",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "feb6da8305cc60f6100b79b51d3be1ba63c546e6",
+      "integrated": "feb6da8305cc60f6100b79b51d3be1ba63c546e6",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/recover-meal-batch.ts",
@@ -696,7 +1000,11 @@
       "size": 9605,
       "macro": "bcc4be1414caee191b59dbb52b71871276c7eb8b",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "8a4641c5f7f48372a83c0f2ecd8781bb7938cfab",
+      "integrated": "bcc4be1414caee191b59dbb52b71871276c7eb8b",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/release-capability.ts",
@@ -705,7 +1013,11 @@
       "size": 811,
       "macro": "0f68cf5babbe02d54c43ead1a85294f8b8f2747c",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "8ec1aa3da59bbec8261d31c4a921b815833e86cf",
+      "integrated": "0f68cf5babbe02d54c43ead1a85294f8b8f2747c",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/remote-external-review.ts",
@@ -714,7 +1026,11 @@
       "size": 2552,
       "macro": "e9bbf1ea9521c4097388db8fba18f8d36590decf",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "862d909df36f477c16b95e7267f55697849234cc",
+      "integrated": "e9bbf1ea9521c4097388db8fba18f8d36590decf",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/remote-meal.ts",
@@ -723,7 +1039,11 @@
       "size": 11861,
       "macro": "db3d54653871426e45c537ea2f27b0504aa25f0a",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "7f54a27b93ab1642945d5819c5e04395aa7fbabf",
+      "integrated": "db3d54653871426e45c537ea2f27b0504aa25f0a",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/nutrition-f2/remote-recipe.ts",
@@ -732,7 +1052,11 @@
       "size": 6483,
       "macro": "3a08bcfdad31fa12a69ef682850d54e8b49a1dc3",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "3a08bcfdad31fa12a69ef682850d54e8b49a1dc3",
+      "integrated": "3a08bcfdad31fa12a69ef682850d54e8b49a1dc3",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/person-removal.ts",
@@ -741,7 +1065,11 @@
       "size": 1486,
       "macro": "eb099e96932733a65ce9aa9622e106261b3166dc",
       "pub": "d46fd3b43b5e29db8efe5ff11af79084a7798a16",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "eb099e96932733a65ce9aa9622e106261b3166dc",
+      "integrated": "eb099e96932733a65ce9aa9622e106261b3166dc",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/repository.ts",
@@ -750,7 +1078,11 @@
       "size": 50077,
       "macro": "8bfdf006c42e32ce71dd1105eb4f62dea990fb3b",
       "pub": "446ed12abc0f9fbdbd1c51db8d40ba3baa4a9ac4",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "ff898c55ee2834a7756530dc0272f25122dd797a",
+      "integrated": "8bfdf006c42e32ce71dd1105eb4f62dea990fb3b",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/storage-dexie.ts",
@@ -759,7 +1091,11 @@
       "size": 8799,
       "macro": "8f33f973640e902003c958535036a549ddb163f7",
       "pub": "68af5e7351802d0c9f9a1d3f803fa37b11c5042d",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "8f33f973640e902003c958535036a549ddb163f7",
+      "integrated": "8f33f973640e902003c958535036a549ddb163f7",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/supabase-transport.ts",
@@ -768,7 +1104,11 @@
       "size": 6194,
       "macro": "457b0dd97c0d63847261aa4fc1a502396fe26e2d",
       "pub": "e13cba39abb31973aa5d43b937b4c2b8931ca777",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "457b0dd97c0d63847261aa4fc1a502396fe26e2d",
+      "integrated": "457b0dd97c0d63847261aa4fc1a502396fe26e2d",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/view-preferences.ts",
@@ -777,7 +1117,11 @@
       "size": 2006,
       "macro": "a1fcd53a25754e1a5d3715a863bf3ca06e3a3394",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "a1fcd53a25754e1a5d3715a863bf3ca06e3a3394",
+      "integrated": "a1fcd53a25754e1a5d3715a863bf3ca06e3a3394",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/weekly-plan.ts",
@@ -786,7 +1130,11 @@
       "size": 2829,
       "macro": "e214a28bc79992761deb2c39fa7e0ab744becddb",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "e214a28bc79992761deb2c39fa7e0ab744becddb",
+      "integrated": "e214a28bc79992761deb2c39fa7e0ab744becddb",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "lib/vital/wire-validation.ts",
@@ -795,7 +1143,11 @@
       "size": 10217,
       "macro": "cbd9d295765ecf4328e16fdd41187066ff970326",
       "pub": "a0480aeaf3a9e591f2fb37a2e2617675d5906bbd",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "cbd9d295765ecf4328e16fdd41187066ff970326",
+      "integrated": "cbd9d295765ecf4328e16fdd41187066ff970326",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "native/health-connect/VaultHealthConnectPlugin.kt",
@@ -804,7 +1156,11 @@
       "size": 16279,
       "macro": "36f02ab622c7542353d1580c6108256b25be42ed",
       "pub": "87143f39149182df9e514633e13b05d64940f245",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "1af3d39f095635a6c1ebc9dab323cac9e3344df0",
+      "integrated": "36f02ab622c7542353d1580c6108256b25be42ed",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "native/nutrition/VaultNutritionCapturePlugin.java",
@@ -813,7 +1169,11 @@
       "size": 10876,
       "macro": "4375b017f83609fe160a256a9e39bc590fadebe5",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "4375b017f83609fe160a256a9e39bc590fadebe5",
+      "integrated": "4375b017f83609fe160a256a9e39bc590fadebe5",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "native/nutrition/VaultNutritionFileProvider.java",
@@ -822,7 +1182,11 @@
       "size": 205,
       "macro": "f9af5742f2a7a7819484002ffe9f44cf091c5316",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "f9af5742f2a7a7819484002ffe9f44cf091c5316",
+      "integrated": "f9af5742f2a7a7819484002ffe9f44cf091c5316",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "native/nutrition/vault_nutrition_paths.xml",
@@ -831,7 +1195,11 @@
       "size": 179,
       "macro": "51da1353fc5955c2cbefd3ab790adf186cda202f",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "51da1353fc5955c2cbefd3ab790adf186cda202f",
+      "integrated": "51da1353fc5955c2cbefd3ab790adf186cda202f",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/nutrition/import_taco.py",
@@ -840,7 +1208,11 @@
       "size": 14839,
       "macro": "68c1de4fb7df80aa002e46610b6e065871a4e029",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "68c1de4fb7df80aa002e46610b6e065871a4e029",
+      "integrated": "68c1de4fb7df80aa002e46610b6e065871a4e029",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/nutrition/import_usda.py",
@@ -849,7 +1221,11 @@
       "size": 8193,
       "macro": "6c07c0b2744ffd7496b2e2819314afaf6e3c1798",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "6c07c0b2744ffd7496b2e2819314afaf6e3c1798",
+      "integrated": "6c07c0b2744ffd7496b2e2819314afaf6e3c1798",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/prepare-android-nutrition-f2.py",
@@ -858,7 +1234,11 @@
       "size": 5232,
       "macro": "b5c395e7285b48d049df3cff1355d9cc067d9a34",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "b5c395e7285b48d049df3cff1355d9cc067d9a34",
+      "integrated": "b5c395e7285b48d049df3cff1355d9cc067d9a34",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/prepare-health-connect-nutrition-f2.py",
@@ -867,7 +1247,11 @@
       "size": 1283,
       "macro": "ff2b9b5e9537c3cc4bf3035f86103367d7f63e6c",
       "pub": null,
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "ff2b9b5e9537c3cc4bf3035f86103367d7f63e6c",
+      "integrated": "ff2b9b5e9537c3cc4bf3035f86103367d7f63e6c",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/test-vault-ci360-m3-p3.cjs",
@@ -876,7 +1260,11 @@
       "size": 14522,
       "macro": "fb65e412829712e913de23e477246d54eb3af6d2",
       "pub": "61613527507f9e2402703b87d2c228446bcc1ee2",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "fb65e412829712e913de23e477246d54eb3af6d2",
+      "integrated": "1becc55b6fb6d673d3b81787708d10b9ae720960",
+      "classification": "DIVERGED_AT_REANCHOR",
+      "integrated_classification": "SHARED_RECONCILED"
     },
     {
       "path": "scripts/test-vault-ci360-p6-p3-d1.cjs",
@@ -885,7 +1273,11 @@
       "size": 16501,
       "macro": "30a4d4a19c004e9e36b305292b319174f1daa37d",
       "pub": "81026b2f1ac379e44cfd860a0ab237b04101275d",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "30a4d4a19c004e9e36b305292b319174f1daa37d",
+      "integrated": "30a4d4a19c004e9e36b305292b319174f1daa37d",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/test-vault-m98-reports-360.cjs",
@@ -894,7 +1286,11 @@
       "size": 14176,
       "macro": "002710ae98d3fda1251fa68dcbd5e3999255fb30",
       "pub": "93953ae9c74e6c026b79c3990c35f8003fc50623",
-      "status": "identical"
+      "status": "identical",
+      "reanchored": "002710ae98d3fda1251fa68dcbd5e3999255fb30",
+      "integrated": "9f53417ba3dfaa86405b170460472980d434acfd",
+      "classification": "EXISTING_EXACT",
+      "integrated_classification": "SHARED_RECONCILED"
     },
     {
       "path": "scripts/vault-m2-test-alias-preload.cjs",
@@ -903,7 +1299,11 @@
       "size": 2763,
       "macro": "5adb05549d9cd97e333b518726a402dbca5f976c",
       "pub": "8213057d26ca3edf7e37990a694fabab4ed72073",
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "5adb05549d9cd97e333b518726a402dbca5f976c",
+      "integrated": "5adb05549d9cd97e333b518726a402dbca5f976c",
+      "classification": "DIVERGED_AT_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/vault-macro03-historical-alias-resolver.cjs",
@@ -912,7 +1312,11 @@
       "size": 3637,
       "macro": "7b76433da69b8c522f7dd4dd7ecc34f9a9634a60",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "7b76433da69b8c522f7dd4dd7ecc34f9a9634a60",
+      "integrated": "7b76433da69b8c522f7dd4dd7ecc34f9a9634a60",
+      "classification": "DIVERGED_AT_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     },
     {
       "path": "scripts/vault-macro03-pure-loader.cjs",
@@ -921,7 +1325,23 @@
       "size": 2491,
       "macro": "99a3615a5bc37f2fbfaa28cc9a3348f5a52212a4",
       "pub": null,
-      "status": "changed"
+      "status": "changed",
+      "reanchored": "990a5772c3b12ef0e24dd700a5a263d37497222d",
+      "integrated": "99a3615a5bc37f2fbfaa28cc9a3348f5a52212a4",
+      "classification": "EVOLVED_AFTER_REANCHOR",
+      "integrated_classification": "FROZEN_EXACT"
     }
-  ]
+  ],
+  "reanchored_commit": "106590fb0e8dc56a28f6b489b2180bdea7aece7d",
+  "integrated_commit": "afd2b925dde418b47490e355d23478bab254417d",
+  "integrated_tree": "bbfe2338e29f444b9b96c8065661190b4315ca58",
+  "summary": {
+    "exact_historical": 75,
+    "evolved_after_reanchor": 22,
+    "diverged_at_reanchor": 5,
+    "absent": 0,
+    "integrated_exact_frozen": 99,
+    "integrated_shared_reconciled": 3,
+    "semantic_limit": "Path and ancestry proof only; not a fabricated closure of the original 36/23 gap."
+  }
 }
