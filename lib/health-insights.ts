@@ -8254,7 +8254,7 @@ export function gerarInsightsSaude(
     HealthInsight[] = [];
 
   // Explicit declarations at the producer boundary; no new clinical authority.
-  const declaration = (producer: string, label: string, limitation: string, refs: NonNullable<HealthInsight["proveniencia"]>[number]["refs"] = []): Pick<HealthInsight,"proveniencia"> => ({proveniencia:[{version:1,producer,kind:"observacao_calculada",label,limitation,refs}]});
+  const declaration = (producer: string, label: string, limitation: string, refs: import("./health-intelligence/brain-provenance").ProducerEvidenceV1["refs"] = []): Pick<HealthInsight,"proveniencia"> => ({proveniencia:[{version:1,producer,kind:"observacao_calculada",label,limitation,refs}]});
   const owned = (item:{person_id?:string;user_id?:string}) => item.person_id===contexto.personId && (!contexto.userId || item.user_id===contexto.userId);
   const validation =
     validarHealthInsightContext(

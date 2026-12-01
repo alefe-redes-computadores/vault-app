@@ -78,7 +78,7 @@ jobs:
           sudo -u postgres createdb vault_final_integration_lab
           sudo -u postgres createdb intelligence_r19_lab
           trap 'sudo -u postgres dropdb --if-exists vault_final_integration_lab; sudo -u postgres dropdb --if-exists intelligence_r19_lab' EXIT
-          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d vault_final_integration_lab -f "$E/settings-ledger-compatibility.sql" | tee "$E/compatibility.log"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d vault_final_integration_lab -f - < "$E/settings-ledger-compatibility.sql" | tee "$E/compatibility.log"
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d intelligence_r19_lab -f scripts/test-intelligence-settings-preference-r19.sql | tee "$E/preference.log"
       - uses: actions/upload-artifact@v4
         if: always()

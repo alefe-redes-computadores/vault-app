@@ -6,7 +6,7 @@ import { eligibleSymptomOccurrence } from "@/lib/health-intelligence/symptom-sem
  * Read-only; nenhum acesso a rede, banco, notificações ou armazenamento.
  */
 import {classifyDoseRealization} from "../dose-slot-authority";
-import type {ProducerEvidence} from "./brain-provenance";
+import type {ProducerEvidenceV1 as ProducerEvidence} from "./brain-provenance";
 import type { HealthInsight, HealthInsightContext } from "@/lib/health-insights";
 
 type Medication = HealthInsightContext["medicamentos"][number];
