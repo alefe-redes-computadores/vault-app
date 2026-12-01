@@ -296,9 +296,52 @@ def guardian_fab(p,after,evidence,key,navigate=True):
     expect(fab).to_be_visible(timeout=15000)
     fab.click()
     sheet=p.get_by_role('dialog',name='Adicionar novo registro');expect(sheet).to_be_visible(timeout=30000)
-    buttons=sheet.locator('button');expect(buttons).to_have_count(len(FAB_MATRIX))
-    data=buttons.evaluate_all("""nodes=>nodes.map(b=>{const i=b.querySelector('div.rounded-full'),s=i&&getComputedStyle(i);return {label:b.innerText.trim(),classes:i?.className||'',icon:!!i?.querySelector('svg'),color:s?.color,background:s?.backgroundColor,border:s?.borderColor,radius:s?.borderRadius}})""")
-    require([r['label'] for r in data]==[x[0] for x in FAB_MATRIX],'FAB labels/order changed')
+    # R4 retains its historical flat FAB. The approved Organization candidate
+    # exposes the exact same destinations through four explicit categories.
+    # Validate every real button, the category partition/order, and disclosure.
+    def read_buttons(buttons,labels):
+        expect(buttons).to_have_count(len(labels))
+        rows=buttons.evaluate_all("""nodes=>nodes.map(b=>{const i=b.querySelector('div.rounded-full'),s=i&&getComputedStyle(i);return {label:b.innerText.trim(),classes:i?.className||'',icon:!!i?.querySelector('svg'),color:s?.color,background:s?.backgroundColor,border:s?.borderColor,radius:s?.borderRadius}})""")
+        require([r['label'] for r in rows]==labels,'FAB labels/order changed')
+        return rows
+    if not after:
+        data=read_buttons(sheet.locator('button'),[label for label,_ in FAB_MATRIX])
+    else:
+        groups=[
+            ('Rotina e registros',['Treino','Refeição','Sintoma / Medição','Hidratação','Lembrete','Dose rápida']),
+            ('Medicamentos e tratamentos',['Medicamento','Tratamento','Renovação','Documento / Receita','Retirada']),
+            ('Consultas e procedimentos',['Exame','Consulta','Cirurgia','CID','Vacinação','Procedimento','Alergia / Reação']),
+            ('Rede e locais',['Médico','Farmácia','Hospital','Posto / Local']),
+        ]
+        categories=sheet.locator('[aria-label="Categorias de criação"] button')
+        destinations=sheet.locator('#vault-compose-destinations button')
+        expect(categories).to_have_count(len(groups))
+        expect(sheet.locator('button')).to_have_count(len(groups)+1)
+        expect(sheet.get_by_role('button',name='Fechar opções de criação',exact=True)).to_be_visible()
+        expect(destinations).to_have_count(0)
+        seen={}
+        for index,(category,labels) in enumerate(groups):
+            button=categories.nth(index)
+            expect(button.locator('span').nth(0)).to_have_text(category)
+            expect(button.locator('span').nth(1)).to_have_text(f'{len(labels)} destinos')
+            expect(button).to_have_attribute('aria-controls','vault-compose-destinations')
+            expect(button).to_have_attribute('aria-expanded','false')
+            button.click()
+            expect(button).to_have_attribute('aria-expanded','true')
+            for other in range(len(groups)):
+                if other!=index:expect(categories.nth(other)).to_have_attribute('aria-expanded','false')
+            rows=read_buttons(destinations,labels)
+            expect(sheet.locator('button')).to_have_count(len(groups)+1+len(labels))
+            for row in rows:
+                require(row['label'] not in seen,'duplicate FAB destination '+row['label'])
+                seen[row['label']]=row
+            p.screenshot(path=str(evidence/f'{key}-fab-group-{index}.png'),animations='disabled')
+        require(len(seen)==len(FAB_MATRIX) and set(seen)=={label for label,_ in FAB_MATRIX},'missing or unexpected FAB destinations')
+        data=[seen[label] for label,_ in FAB_MATRIX]
+        # Collapse the final group and verify there are no residual destinations.
+        categories.nth(len(groups)-1).click()
+        expect(categories.nth(len(groups)-1)).to_have_attribute('aria-expanded','false')
+        expect(destinations).to_have_count(0)
     for row,(_,tone) in zip(data,FAB_MATRIX):
         require(row['icon'] and 'rounded-full' in row['classes'] and 'border' in row['classes'],'FAB icon/ring missing '+row['label'])
         if after:
@@ -323,7 +366,7 @@ def guardian_fab_controlled(p,browser,width,after,evidence,key,diagnostics):
     else:
         diagnostics['fixtureClock']={'status':'PASS','matrix':guardian_fab(p,after,evidence,key+'-fixture-clock',navigate=False)}
     # Independent real clock; same viewport, authentication, fixture, authority
-    # and list-to-home route. All 22 original checks still run, unchanged.
+    # and list-to-home route. All 22 destination checks still run, with the approved grouped presentation.
     real=q.new_context(browser,width)
     page=real.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)[:500]))
     try:
