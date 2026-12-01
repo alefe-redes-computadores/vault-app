@@ -1,4 +1,4 @@
-name: B2253 visual and clinical final journeys (HOLD)
+name: B2253 exact occurrence and visual closure (HOLD)
 on:
   push:
     branches: [vault/lab/evolution03-recovery-20261129]
