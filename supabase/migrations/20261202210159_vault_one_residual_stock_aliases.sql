@@ -5,7 +5,7 @@ SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='15s';
 CREATE OR REPLACE FUNCTION vault_macro02_private.stock_unit(v text) RETURNS text
 LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path='' AS $$
- SELECT CASE translate(lower(btrim(v)),'áàâãéêíóôõúüç','aaaaeeiooouuc')
+ SELECT CASE lower(translate(normalize(btrim(v, E' \\t\\n\\r'),NFD), U&'\\0300\\0301\\0302\\0303\\0308\\0327','') COLLATE pg_catalog."C")
   WHEN 'comp.' THEN 'tablet' WHEN 'comp' THEN 'tablet' WHEN 'comprimido' THEN 'tablet' WHEN 'comprimidos' THEN 'tablet' WHEN 'comprimido(s)' THEN 'tablet'
   WHEN 'caps.' THEN 'capsule' WHEN 'caps' THEN 'capsule' WHEN 'capsula' THEN 'capsule' WHEN 'capsulas' THEN 'capsule' WHEN 'capsula(s)' THEN 'capsule'
   WHEN 'gota' THEN 'drop' WHEN 'gotas' THEN 'drop' WHEN 'gota(s)' THEN 'drop' WHEN 'ml' THEN 'ml'
