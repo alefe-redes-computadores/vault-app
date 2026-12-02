@@ -3,10 +3,11 @@ import {comparableDebit} from './stock-evidence';
 import {resolveWritableSlot,type ScheduledSlotScope} from './slot-write-guard';
 import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
+import type {MedicationClinicalContextM1} from '../clinical/episode-m1';
 import {validDay,validHour} from './center-view';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
-export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; presentation?:readonly [string,string,string,string]};
+export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:MedicationClinicalContextM1['dose_habitual_r02']; presentation?:readonly [string,string,string,string]};
 export type HomeDoseDraft={quantity:string;code:DoseUnitCode|null;customLabel:string;unitReviewed:boolean;noStock:boolean};
 export type HomeDoseConfirmation={quantity:number;unit:DoseUnitFields;adjustStock:boolean};
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
@@ -42,10 +43,10 @@ export function initialHomeDoseDraft(review:HomeDoseReview):HomeDoseDraft{
  * only through the existing explicit confirmation and canonical writer. */
 export function preferredHomeDoseDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
  const draft=initialHomeDoseDraft(review);
- const preference=storage&&readHomeDoseDefault(review,storage);
+ const preference=canonicalHomeDoseDefault(review)??(review.habitual===undefined&&storage?readHomeDoseDefault(review,storage):null);
  const known=readDoseUnit(review.expected??{}).state==='known';
  if(!known&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
- if((known||preference)&&review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
+ if(review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
  return draft;
 }
 export function prepareHomeDoseConfirmation(review:HomeDoseReview,draft:HomeDoseDraft,older:boolean,bulk:boolean):HomeDoseConfirmation{
@@ -87,6 +88,12 @@ export function applySelectedHomeQuantities(reviews:readonly HomeDoseReview[],se
   if(!draft.quantity.trim())result[key]={...draft,quantity:String(review.suggestedQuantity)};
  }
  return result;
+}
+export function canonicalHomeDoseDefault(review:HomeDoseReview):DoseUnitFields|null{
+ const habit=review.habitual;
+ if(!homeDoseDefaultKey(review)||!habit||JSON.stringify(habit.presentation)!==JSON.stringify(review.presentation))return null;
+ const unit=readDoseUnit(habit.unit??{});
+ return unit.state==='known'?unit.fields:null;
 }
 export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'getItem'>):DoseUnitFields|null {
  const key=homeDoseDefaultKey(review);

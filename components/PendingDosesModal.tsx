@@ -10,7 +10,8 @@ import { nextPendingDose, pendingDoseCustomTime, pendingDoseKey } from "@/lib/pe
 import { summarizePendingTimeGroups } from "@/lib/health-intelligence/pending-dose-brief";
 import { DoseHistoricalUnitField } from "@/components/hoje/DoseHistoricalUnitField";
 import { declareDoseUnit, describeHistoricalDose, historicalDoseUnitLabel, readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { homeReviewKey, homeDoseDefaultKey, homeReviewConfigurationKey, applySelectedHomeQuantities, homeStockReviewIssue, initialHomeDoseDraft, preferredHomeDoseDraft, prepareHomeDoseConfirmation, readHomeDoseDefault, writeHomeDoseDefault, type HomeDoseDraft, type HomeDoseReview, type HomeDoseConfirmation } from "@/lib/dose-premium/home-review";
+import { homeReviewKey, homeDoseDefaultKey, homeReviewConfigurationKey, applySelectedHomeQuantities, homeStockReviewIssue, initialHomeDoseDraft, preferredHomeDoseDraft, prepareHomeDoseConfirmation, readHomeDoseDefault, canonicalHomeDoseDefault, type HomeDoseDraft, type HomeDoseReview, type HomeDoseConfirmation } from "@/lib/dose-premium/home-review";
+import {medicamentosRepository} from "@/lib/repositories/medicamentos";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { HealthDateTimePicker } from "@/components/saude/HealthDateTimePicker";
 
@@ -192,7 +193,15 @@ function PremiumPendingDosesModal({
   const configurationKey=(dose:PendingDose)=>homeReviewConfigurationKey(dose.review);
   const [occurrenceErrors,setOccurrenceErrors]=useState<Record<string,string>>({});
   const [groupNotice,setGroupNotice]=useState<Record<string,string>>({});
-  const saveGroupPreference=(dose:PendingDose,remove=false)=>{
+  const [preferenceBusy,setPreferenceBusy]=useState(false);
+  const preferenceLock=useRef(false);
+  const persistPreference=async(review:HomeDoseReview,unit:ReturnType<typeof declareDoseUnit>|null)=>{
+    if(authorityPending||preferenceLock.current||!homeDoseDefaultKey(review)||!review.presentation)throw Error('Aguarde a autoridade ou confira a apresentação.');
+    preferenceLock.current=true;setPreferenceBusy(true);
+    try{await medicamentosRepository.saveHabitualDoseUnit(review.scope.medicamento_id,review.scope.person_id,review.presentation,unit);const key=homeDoseDefaultKey(review);if(key)try{window.localStorage.removeItem(key)}catch{};}
+    finally{preferenceLock.current=false;setPreferenceBusy(false);}
+  };
+  const saveGroupPreference=async(dose:PendingDose,remove=false)=>{
     const key=configurationKey(dose);
     try {
       const live=liveDosesRef.current.find(row=>homeReviewKey(row.review)===homeReviewKey(dose.review));
@@ -200,8 +209,8 @@ function PremiumPendingDosesModal({
       const known=readDoseUnit(live.review.expected??{}),draft=draftFor(live);
       const unit=remove?null:known.state==='known'?known.fields:draft.unitReviewed&&draft.code?declareDoseUnit(draft.code,'declared',draft.code==='custom'?draft.customLabel:undefined):null;
       if(!remove&&!unit)throw Error('Confira a unidade.');
-      writeHomeDoseDefault(live.review,unit,window.localStorage);
-      setGroupNotice(old=>({...old,[key]:remove?'Padrão removido deste aparelho.':'Unidade padrão salva neste aparelho. Nenhuma tomada foi registrada.'}));
+      await persistPreference(live.review,unit);
+      setGroupNotice(old=>({...old,[key]:remove?'Padrão removido do cadastro; sincronização solicitada.':'Unidade salva no cadastro; sincronização solicitada. Nenhuma tomada registrada.'}));
     }catch(error){setGroupNotice(old=>({...old,[key]:error instanceof Error?error.message:'Não foi possível salvar o padrão.'}));}
   };
   const freshDraft=(dose:PendingDose):HomeDoseDraft=>preferredHomeDoseDraft(dose.review,typeof window==='undefined'?undefined:window.localStorage);
@@ -235,15 +244,15 @@ function PremiumPendingDosesModal({
   };
   const reviewFields=(dose:PendingDose,bulk=false)=>{
     const draft=draftFor(dose),known=readDoseUnit(dose.review.expected??{});
-    const preference=typeof window==='undefined'?null:readHomeDoseDefault(dose.review,window.localStorage);
-    const updateDefault=(remove:boolean)=>{
+    const preference=canonicalHomeDoseDefault(dose.review)??(dose.review.habitual===undefined&&typeof window!=='undefined'?readHomeDoseDefault(dose.review,window.localStorage):null);
+    const updateDefault=async(remove:boolean)=>{
       try{
         const live=doses.find(row=>homeReviewKey(row.review)===homeReviewKey(dose.review));
         if(!live)throw Error('A pendência mudou.');
         const fields=remove?null:known.state==='known'?known.fields:draft.unitReviewed&&draft.code?declareDoseUnit(draft.code,'declared',draft.code==='custom'?draft.customLabel:undefined):null;
         if(!remove&&!fields)throw Error('Confira a unidade antes de salvar.');
-        writeHomeDoseDefault(live.review,fields,window.localStorage);
-        setDefaultNotice(remove?'Padrão removido deste aparelho.':'Unidade padrão salva neste aparelho.');
+        await persistPreference(live.review,fields);
+        setDefaultNotice(remove?'Padrão removido do cadastro; sincronização solicitada.':'Unidade salva no cadastro; sincronização solicitada.');
       }catch{
         setDefaultNotice('Não foi possível alterar o padrão. Confira a unidade e a pessoa ativa.');
       }
@@ -255,7 +264,7 @@ function PremiumPendingDosesModal({
       {known.state==='known'?<p className="text-xs text-emerald-300">Unidade do registro: {historicalDoseUnitLabel({...known.fields,quantidade:Number(draft.quantity.replace(',','.'))})}</p>:<DoseHistoricalUnitField value={{code:draft.code,customLabel:draft.customLabel}} onChange={v=>patchConfiguration(dose,{...v,unitReviewed:true})} disabled={existeProcessamento}/>}
       {!bulk&&<div className="flex flex-wrap gap-2">
         {known.state!=='known'&&preference?.unidade_dose&&<button type="button" disabled={existeProcessamento} onClick={()=>patchDraft(dose,{code:preference.unidade_dose,customLabel:preference.unidade_dose_rotulo??'',unitReviewed:true})} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Usar padrão · {historicalDoseUnitLabel(preference)}</button>}
-        {(known.state==='known'||(draft.unitReviewed&&draft.code))&&<button type="button" disabled={existeProcessamento} onClick={()=>updateDefault(false)} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Salvar unidade padrão neste aparelho</button>}
+        {(known.state==='known'||(draft.unitReviewed&&draft.code))&&<button type="button" disabled={existeProcessamento} onClick={()=>updateDefault(false)} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Salvar unidade habitual no cadastro</button>}
         {preference&&<button type="button" disabled={existeProcessamento} onClick={()=>updateDefault(true)} className="min-h-11 px-2 text-xs text-ink-muted">Remover padrão</button>}
         {defaultNotice&&<p role="status" className="w-full text-xs text-ink-muted">{defaultNotice}</p>}
       </div>}
@@ -284,7 +293,7 @@ function PremiumPendingDosesModal({
   const [bulkTargets,setBulkTargets]=useState<PendingDose[]>([]);
   const [resolvedInSession, setResolvedInSession] = useState(0);
 
-  const saving = Boolean(isProcessingDose) || isProcessingAll || individualSaving;
+  const saving = Boolean(isProcessingDose) || isProcessingAll || individualSaving || preferenceBusy;
   const existeProcessamento = saving || authorityPending;
 
   const resolvedKeysRef = useRef(new Set<string>());
@@ -1174,7 +1183,7 @@ function PremiumPendingDosesModal({
                       {known.state==='known'?<p className="text-xs text-ink-secondary">Unidade: {historicalDoseUnitLabel(known.fields)}</p>:<DoseHistoricalUnitField value={{code:draft.code,customLabel:draft.customLabel}} onChange={v=>patchConfiguration(first,{...v,unitReviewed:true})} disabled={existeProcessamento}/>}
                       {homeDoseDefaultKey(first.review)&&<div className="flex flex-wrap gap-2">
                         {(known.state==='known'||(draft.unitReviewed&&draft.code))&&<button type="button" disabled={existeProcessamento} onClick={()=>saveGroupPreference(first)} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Salvar unidade padrão</button>}
-                        {typeof window!=='undefined'&&readHomeDoseDefault(first.review,window.localStorage)&&<button type="button" disabled={existeProcessamento} onClick={()=>saveGroupPreference(first,true)} className="min-h-11 px-2 text-xs text-ink-muted">Remover padrão</button>}
+                        {(canonicalHomeDoseDefault(first.review)||(first.review.habitual===undefined&&typeof window!=='undefined'&&readHomeDoseDefault(first.review,window.localStorage)))&&<button type="button" disabled={existeProcessamento} onClick={()=>saveGroupPreference(first,true)} className="min-h-11 px-2 text-xs text-ink-muted">Remover padrão</button>}
                         {groupNotice[groupKey]&&<p role="status" className="w-full text-xs text-ink-muted">{groupNotice[groupKey]}</p>}
                       </div>}
                       <button type="button" disabled={existeProcessamento||!group.some(d=>batchSelected.includes(homeReviewKey(d.review))&&d.review.suggestedQuantity!==null&&!batchDraft(d).quantity.trim())} onClick={()=>setReviewDrafts(old=>({...old,...applySelectedHomeQuantities(group.map(d=>d.review),batchSelected,review=>old[homeReviewKey(review)]??preferredHomeDoseDraft(review,window.localStorage))}))} className="min-h-11 w-full rounded-xl border border-surface-border px-3 text-xs font-medium text-ice disabled:opacity-40">Preencher previstas nas selecionadas</button>
