@@ -2338,6 +2338,8 @@ export default function HomePage() {
         ===================================================== */}
 
         <PendingDosesModal
+          authorityPending={macro02Mode!=='premium'&&macro02Mode!=='legacy'}
+          authorityUnavailable={macro02Mode==='unavailable'}
           key={JSON.stringify([user?.id,activePersonId])}
           isOpen={
             modalPendenciasAberto

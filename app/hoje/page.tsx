@@ -183,7 +183,7 @@ type FiltroCompromisso =
 
 // P15 R1 R2: estilos de prazo centralizados em lib/today; sem alterar lógica de retiradas.
 
-function PremiumHojePage({authorityPending=false}:{authorityPending?:boolean}) {
+function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{authorityPending?:boolean;authorityUnavailable?:boolean}) {
   const supplyOverview = useSupplyOverview();
   const brainPulse = useBrainV5Pulse();
   const healthIntelligence = useSharedHealthIntelligence({
@@ -2311,7 +2311,7 @@ function PremiumHojePage({authorityPending=false}:{authorityPending?:boolean}) {
         <BottomSheet isOpen={Boolean(premiumSelected)} onClose={()=>{if(!processandoDoseId)setPremiumReview(null);}} title="Conferir dose" height="auto">
           {premiumSelected&&<TodayDoseTimelineCard item={premiumSelected} scope={{...doseCardScope,abrirRevisaoHistorica:item=>{setPremiumReview(null);abrirRevisaoHistorica(item);}}}/>}
         </BottomSheet>
-        <PendingDosesModal key={`${premiumUserId}:${premiumPersonId}:${individualReview?pendingDoseKey(individualReview.dose):''}`} isOpen={Boolean(individualReview)} doses={individualDoses} initialDoseKey={individualReview?pendingDoseKey(individualReview.dose):undefined} initialIntent={individualReview?.intent} authorityPending={authorityPending} returnTo={buildTimelineUrl(dataSelecionada)} onResolveDose={resolveIndividualPending} isProcessingDose={processandoDoseId} onClose={()=>{if(!individualLock.current)setPendingIndividual(null);}} onExpand={()=>setPendingIndividual(null)}/>
+        <PendingDosesModal key={`${premiumUserId}:${premiumPersonId}:${individualReview?pendingDoseKey(individualReview.dose):''}`} isOpen={Boolean(individualReview)} doses={individualDoses} initialDoseKey={individualReview?pendingDoseKey(individualReview.dose):undefined} initialIntent={individualReview?.intent} authorityPending={authorityPending} authorityUnavailable={authorityUnavailable} returnTo={buildTimelineUrl(dataSelecionada)} onResolveDose={resolveIndividualPending} isProcessingDose={processandoDoseId} onClose={()=>{if(!individualLock.current)setPendingIndividual(null);}} onExpand={()=>setPendingIndividual(null)}/>
         <QuickDoseModal
           isOpen={isDoseModalOpen&&(!quickDoseSlot||quickDoseSlot.context===doseIdentityContext)}
           preselectedMedicamentoId={quickDoseSlot?.context===doseIdentityContext?quickDoseSlot.medicationId:undefined}
@@ -2335,6 +2335,6 @@ export default function HojePage(){
  const premiumOwner=useRef<string|null>(null);
  if(mode==='premium')premiumOwner.current=scope;
  else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
- if(mode==='premium'||((mode==='checking'||mode==='unavailable')&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'}/></>;
+ if(mode==='premium'||((mode==='checking'||mode==='unavailable')&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
  return mode==='legacy'?<DormantHojePage/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'}/>;
 }

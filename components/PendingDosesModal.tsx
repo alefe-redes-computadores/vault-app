@@ -101,6 +101,7 @@ interface PendingDosesModalProps {
   initialDoseKey?:string;
   initialIntent?:'taken'|'ignored';
   authorityPending?:boolean;
+  authorityUnavailable?:boolean;
   returnTo?:string;
   isOpen:
     boolean;
@@ -157,7 +158,7 @@ function PremiumPendingDosesModal({
   doses,
   onResolveDose,
   isProcessingDose,
-  onExpand, initialDoseKey, initialIntent, authorityPending=false, returnTo="/?open=pending-doses",
+  onExpand, initialDoseKey, initialIntent, authorityPending=false, authorityUnavailable=false, returnTo="/?open=pending-doses",
 }: PendingDosesModalProps) {
   const {
     trigger,
@@ -283,11 +284,8 @@ function PremiumPendingDosesModal({
   const [bulkTargets,setBulkTargets]=useState<PendingDose[]>([]);
   const [resolvedInSession, setResolvedInSession] = useState(0);
 
-  const existeProcessamento =
-    Boolean(
-      isProcessingDose
-    ) ||
-    isProcessingAll || individualSaving || authorityPending;
+  const saving = Boolean(isProcessingDose) || isProcessingAll || individualSaving;
+  const existeProcessamento = saving || authorityPending;
 
   const resolvedKeysRef = useRef(new Set<string>());
   const remainingDoses = useMemo(
@@ -376,7 +374,7 @@ function PremiumPendingDosesModal({
           }
 
           if (
-            existeProcessamento
+            saving
           ) {
             return;
           }
@@ -418,7 +416,7 @@ function PremiumPendingDosesModal({
     },
     [
       isOpen,
-      existeProcessamento,
+      saving,
       selectedDose,
       onClose,
       trigger,
@@ -481,7 +479,7 @@ function PremiumPendingDosesModal({
   const handleClose =
     () => {
       if (
-        existeProcessamento
+        saving
       ) {
         return;
       }
@@ -736,7 +734,7 @@ function PremiumPendingDosesModal({
               id="pending-doses-description"
               className="mt-1 text-xs leading-relaxed text-ink-muted"
             >
-              {selectedDose?"Confirme somente o que aconteceu.":remainingDoses.length ===
+              {authorityPending?"Aguarde a confirmação da autoridade para revisar doses.":selectedDose?"Confirme somente o que aconteceu.":remainingDoses.length ===
               0
                 ? "Nenhuma dose precisa de revisão agora."
                 : `${remainingDoses.length} ${
@@ -755,7 +753,7 @@ function PremiumPendingDosesModal({
               handleClose
             }
             disabled={
-              existeProcessamento
+              saving
             }
             aria-label={selectedDose ? "Voltar para pendências" : "Fechar doses pendentes"}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-ink-muted transition-all active:scale-95 disabled:opacity-40"
@@ -781,7 +779,8 @@ function PremiumPendingDosesModal({
 
         {resolvedInSession > 0 && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
 
-        {existeProcessamento && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin"/>Salvando sem duplicar dose ou estoque…</p>}
+        {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Conferindo autoridade de gravação…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
+        {saving && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin"/>Salvando sem duplicar dose ou estoque…</p>}
 
         {batchError && !bulkResolutionOpen && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">
           <p role="alert">{batchError}</p>
@@ -1035,7 +1034,7 @@ function PremiumPendingDosesModal({
           <>
             <div className="space-y-2">
               {remainingDoses.length ===
-              0 ? (
+              0 ? (authorityPending ? null : (
                 <div className="rounded-[22px] border border-emerald-400/20 bg-emerald-400/5 px-4 py-6 text-center">
                   <CheckCircle2
                     size={
@@ -1048,7 +1047,7 @@ function PremiumPendingDosesModal({
                     Tudo em dia
                   </p>
                 </div>
-              ) : doseGroups.map(group => <section key={group.key} aria-labelledby={`pending-group-${group.key}`}>
+              )) : doseGroups.map(group => <section key={group.key} aria-labelledby={`pending-group-${group.key}`}>
                 <div className="mb-1.5 flex items-end justify-between px-1"><h4 id={`pending-group-${group.key}`} className="text-[10px] font-bold uppercase tracking-[.14em] text-ink-muted">{group.label}</h4><span className="text-[9px] text-ink-faint">{group.doses.length} {group.doses.length===1?"dose":"doses"}</span></div>
                 <div className="overflow-hidden rounded-xl border border-surface-border/55 bg-surface-raised/60">{group.doses.map(
                   (
@@ -1248,8 +1247,8 @@ export function PendingDosesModal(props:PendingDosesModalProps){
  if(!props.isOpen){premiumOwner.current=null;return null;}
  if(mode==='premium')premiumOwner.current=scope;
  else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
- if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&premiumOwner.current===scope)))return <PremiumPendingDosesModal key={scope} {...props} authorityPending={props.authorityPending||mode==='checking'||mode==='unavailable'}/>;
- if(mode==='hold'||mode==='checking'||mode==='unavailable')return <Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'} onClose={props.onClose}/>;
+ if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&premiumOwner.current===scope)))return <PremiumPendingDosesModal key={scope} {...props} authorityPending={props.authorityPending||mode==='checking'||mode==='unavailable'} authorityUnavailable={props.authorityUnavailable||mode==='unavailable'}/>;
+ if(mode==='hold'||mode==='checking'||mode==='unavailable'||props.authorityPending)return <Macro02AuthorityHoldR5 checking={mode==='checking'||(props.authorityPending&&!props.authorityUnavailable&&mode!=='hold')} unavailable={mode==='unavailable'||props.authorityUnavailable} onClose={props.onClose}/>;
  return <DormantPendingDosesModal {...props} onResolveDose={async(dose,resolution)=>{
   const matches=props.doses.filter(x=>x.data===dose.data&&x.horario===dose.horario&&x.medicamentoId===dose.medicamentoId);
   if(matches.length!==1)throw Error('Ocorrência ambígua; confira novamente.');
