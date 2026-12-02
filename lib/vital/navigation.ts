@@ -1,4 +1,4 @@
-import {safeReturnTarget,withReturnTarget} from '@/lib/navigation/return-context';
+import {safeReturnTarget,withReturnTarget} from '../navigation/return-context';
 
 export const VITAL_ROOT='/saude/vital';
 export const VITAL_FALLBACK='/saude/minha-saude';
