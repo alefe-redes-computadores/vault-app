@@ -15,11 +15,17 @@ fs.mkdirSync(evidence,{recursive:true});
 const authorityOnly=process.env.VAULT_J01_AUTHORITY_ONLY==='1';
 const fixture=[
 "import Dexie from 'dexie';",
+"import {useLiveQuery} from 'dexie-react-hooks';",
 "import {createMacro02DeviceAuthorityR5} from '@/lib/dose-premium/cutover-device-authority-r5';",
 "export const USER='10000000-0000-4000-8000-000000000001', PERSON='20000000-0000-4000-8000-000000000001', EPOCH='11111111-1111-4111-8111-111111111111';",
 "export const db=new Dexie('one-vault-j01-synthetic');",
-"db.version(1).stores({medicamentos:'id,user_id,person_id',doseLogs:'id,user_id,person_id,medicamento_id,data,horario',syncQueue:'id,chave'});",
+"db.version(1).stores({medicamentos:'id,user_id,person_id',doseLogs:'id,user_id,person_id,medicamento_id,data,horario,[user_id+person_id],[user_id+person_id+data]',syncQueue:'id,chave'});",
 "export const useAuth=()=>({user:{id:USER},loading:false});",
+"export const useMedicamentos=()=>({medicamentos:useLiveQuery(()=>db.table('medicamentos').toArray(),[],[])});",
+"export const useDoseLogs=(day)=>{const rows=useLiveQuery(()=>db.table('doseLogs').where('data').equals(day).toArray(),[day]);return {doseLogs:rows??[],isLoading:rows===undefined};};",
+"export const useRouter=()=>({push:()=>{},replace:()=>{},back:()=>{}});export const usePathname=()=>'/';export const useSearchParams=()=>new URLSearchParams(location.search);",
+"export const useToast=()=>({showToast:(message,type)=>{window.qaToast={message,type};}});",
+"export function DormantQuickDoseModal(){throw Error('unexpected legacy quick dose')} export function DormantSOSDoseModal(){throw Error('unexpected legacy SOS')}",
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
 "export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});",
@@ -38,6 +44,8 @@ const entry=[
 "import React,{useEffect,useState} from 'react';",
 "import {createRoot} from 'react-dom/client';",
 "import {PendingDosesModal} from '@/components/PendingDosesModal';",
+"import {SOSDoseModal} from '@/components/saude/SOSDoseModal';",
+"import {QuickDoseModal} from '@/components/saude/QuickDoseModal';",
 "import {doseLogsRepository} from '@/lib/repositories/doseLogs';",
 "import {captureHomeDoseReview} from '@/lib/dose-premium/home-review';",
 "import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe} from './fixture';",
@@ -48,23 +56,27 @@ const entry=[
 "async function load(){const meds=await db.table('medicamentos').toArray(),logs=await db.table('doseLogs').toArray();return slots.flatMap(s=>{if(logs.some(x=>x.medicamento_id===s.id&&x.horario===s.hour&&(x.tomado_em||x.ignorado_em)))return [];const med=meds.find(x=>x.id===s.id);return [{medicamentoId:s.id,nome:med.nome,formato:'capsula',data:day,horario:s.hour,diaLabel:'Hoje',stockUnavailable:med.estoque_quantidade===0,review:{...captureHomeDoseReview({user_id:USER,person_id:PERSON,medicamento_id:s.id,data:day,horario:s.hour},logs,1),stockRow:med,habitual:med.contexto_clinico_m1?.dose_habitual_r02,presentation:['capsula','1 mg','capsula','']}}];});}",
 "async function resolve(d,r){const at=r.kind==='scheduled'?new Date(d.data+'T'+d.horario+':00Z').toISOString():r.kind==='custom'?new Date(r.takenAtLocal).toISOString():new Date().toISOString();const id=await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:d.medicamentoId,data:d.data,horario:d.horario,status:r.kind==='ignored'?'ignored':'taken',motivo:r.kind==='ignored'?r.motivo:undefined,tomadoEm:r.kind==='ignored'?undefined:at,quantidade:r.confirmation?.quantity,unit:r.confirmation?.unit,expected:d.review.expected,onlyIfPending:true,adjustStock:r.confirmation?.adjustStock??false,requireRegisteredStock:r.requireRegisteredStock,requireKnownEmptyStock:r.requireKnownEmptyStock});const row=await db.table('doseLogs').get(id);if(!row||row.person_id!==PERSON||row.medicamento_id!==d.medicamentoId)throw Error('fixture readback failed');}",
 "window.qa={authorityScenario,authorityProbe,state:async()=>({meds:await db.table('medicamentos').toArray(),logs:await db.table('doseLogs').toArray(),queue:await db.table('syncQueue').toArray()}),duplicate:async()=>{const s=slots[0];try{await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:s.id,data:day,horario:s.hour,status:'taken',tomadoEm:day+'T00:00:00Z',quantidade:1,unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'},expected:null,onlyIfPending:true,adjustStock:true,requireRegisteredStock:true});return false}catch{return true}}};",
+"const sosId='30000000-0000-4000-8000-000000000004';",
+"window.qa.seedSOS=async()=>{const med={id:sosId,user_id:USER,person_id:PERSON,nome:'QA SOS',tipo_uso:'sos',status:'ativo',dosagem:'5 mg',formato:'comprimido',forma_farmaceutica:'comprimido',estoque_quantidade:8,estoque_ciclo_id:EPOCH,estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['comprimido','5 mg','comprimido',''],unit:{unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'}}},updated_at:'2026-11-24T00:00:00Z',synced:true};await db.table('medicamentos').put(med);};",
+"window.qa.removeSOSCycle=async()=>db.table('medicamentos').update(sosId,{estoque_ciclo_id:null});",
+"function AdminApp({surface}){const [open,setOpen]=useState(true);return <><output id='remaining'>0</output>{open&&(surface==='sos'?<SOSDoseModal isOpen onClose={()=>setOpen(false)}/>:<QuickDoseModal isOpen preselectedMedicamentoId={sosId} initialSlot={{day,hour:'08:00'}} onClose={()=>setOpen(false)}/>)}</>};",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
-"createRoot(document.getElementById('root')).render(<App/>);"
+"const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render(surface?<AdminApp surface={surface}/>:<App/>);"
 ].join('\n');
 (async()=>{
  let server,browser;
  try{
   fs.writeFileSync(path.join(dir,'fixture.ts'),fixture);fs.writeFileSync(path.join(dir,'entry.tsx'),entry);
-  const mocks=new Set(['@/hooks/useAuth','@/hooks/useActivePersonId','@/hooks/useMacro02ModeR5','@/lib/db','@/lib/supabase/local-auth','@/lib/supabase/client','@/lib/sync/macro02-authority','@/lib/sync/macro02-residual-write','@/lib/health-utils','@/lib/haptics','@/lib/repositories/medicamentos']);
+  const mocks=new Set(['@/hooks/useAuth','@/hooks/useActivePersonId','@/hooks/useMacro02ModeR5','@/lib/db','@/lib/supabase/local-auth','@/lib/supabase/client','@/lib/sync/macro02-authority','@/lib/sync/macro02-residual-write','@/lib/health-utils','@/lib/haptics','@/lib/repositories/medicamentos','@/hooks/useMedicamentos','@/hooks/useDoseLogs','@/components/ToastProvider','@/components/saude/DormantQuickDoseModal','@/components/saude/DormantSOSDoseModal','next/navigation']);
   if(authorityOnly){mocks.delete('@/hooks/useMacro02ModeR5');mocks.add('@/lib/sync/macro02-device-r5');}
-  await esbuild.build({entryPoints:[path.join(dir,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),nodePaths:[path.join(root,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated-fixture',setup(build){build.onResolve({filter:/^(?:@\/|next\/link$)/},a=>{if(a.path==='next/link')return {path:a.path,namespace:'fixture'};if(mocks.has(a.path))return {path:path.join(dir,'fixture.ts')};if(a.path==='@/components/DormantPendingDosesModal'||(!authorityOnly&&a.path==='@/components/saude/Macro02AuthorityHoldR5'))return {path:a.path,namespace:'fixture'};return build.resolve(path.join(root,a.path.slice(2)),{resolveDir:root,kind:a.kind});});build.onLoad({filter:/.*/,namespace:'fixture'},a=>({loader:'ts',resolveDir:root,contents:a.path==='next/link'?"import React from 'react';export default function Link(p){return React.createElement('a',p)}":a.path.includes('Hold')?"export function Macro02AuthorityHoldR5(){throw Error('unexpected fixture authority hold')}":"export function DormantPendingDosesModal(){throw Error('unexpected legacy UI')}"}));}}]});
+  await esbuild.build({entryPoints:[path.join(dir,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),nodePaths:[path.join(root,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated-fixture',setup(build){build.onResolve({filter:/^(?:@\/|next\/(?:link|navigation)$)/},a=>{if(a.path==='next/link')return {path:a.path,namespace:'fixture'};if(mocks.has(a.path))return {path:path.join(dir,'fixture.ts')};if(a.path==='@/components/DormantPendingDosesModal'||(!authorityOnly&&a.path==='@/components/saude/Macro02AuthorityHoldR5'))return {path:a.path,namespace:'fixture'};return build.resolve(path.join(root,a.path.slice(2)),{resolveDir:root,kind:a.kind});});build.onLoad({filter:/.*/,namespace:'fixture'},a=>({loader:'ts',resolveDir:root,contents:a.path==='next/link'?"import React from 'react';export default function Link(p){return React.createElement('a',p)}":a.path.includes('Hold')?"export function Macro02AuthorityHoldR5(){throw Error('unexpected fixture authority hold')}":"export function DormantPendingDosesModal(){throw Error('unexpected legacy UI')}"}));}}]});
   require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/tailwindcss'),['-i','app/globals.css','-o',path.join(dir,'ui.css'),'--minify'],{cwd:root,stdio:'ignore'});
   // Use the same font families as app/layout.tsx, locally bundled into the fixture.
   const fonts=[['Inter','inter',400],['Inter','inter',500],['Inter','inter',600],['Inter','inter',700],['Inter','inter',800],['Space Grotesk','space-grotesk',500],['Space Grotesk','space-grotesk',600],['Space Grotesk','space-grotesk',700],['IBM Plex Mono','ibm-plex-mono',400],['IBM Plex Mono','ibm-plex-mono',500]];
   const face=fonts.map(([family,id,weight])=>{const file=path.join(external,'node_modules','@fontsource',id,'files',id+'-latin-'+weight+'-normal.woff2');return '@font-face{font-family:"'+family+'";font-weight:'+weight+';font-display:block;src:url(data:font/woff2;base64,'+fs.readFileSync(file).toString('base64')+') format("woff2")}';}).join('\n');
   fs.appendFileSync(path.join(dir,'ui.css'),'\n'+face+'\n:root{--font-body:"Inter";--font-display:"Space Grotesk";--font-mono:"IBM Plex Mono"} body{font-family:var(--font-body),sans-serif;min-height:100dvh}');
   fs.writeFileSync(path.join(dir,'index.html'),'<!doctype html><html lang="pt-BR"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"></head><body><div id="root"></div><script src="/ui.js"></script></body></html>');
-  server=http.createServer((request,response)=>{const file=request.url==='/'?'index.html':request.url.slice(1);if(!['index.html','ui.js','ui.css'].includes(file)){response.writeHead(404).end();return;}response.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');response.end(fs.readFileSync(path.join(dir,file)));});
+  server=http.createServer((request,response)=>{const pathname=new URL(request.url,'http://127.0.0.1').pathname;const file=pathname==='/'?'index.html':pathname.slice(1);if(!['index.html','ui.js','ui.css'].includes(file)){response.writeHead(404).end();return;}response.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');response.end(fs.readFileSync(path.join(dir,file)));});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port+'/';
   const chromium=(await import(pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;
   browser=await pw.launch({...(process.env.PLAYWRIGHT_BROWSERS_PATH?{}:{executablePath:await chromium.executablePath(),args:chromium.args}),headless:true});
@@ -128,5 +140,35 @@ const entry=[
   s=await state();assert.equal(s.logs.length,14);assert.equal(s.logs.filter(l=>l.tomado_em).length,11);assert.equal(s.logs.filter(l=>l.ignorado_em).length,3);assert.equal(s.queue.length,14);assert.deepEqual(balances(s),[6,16,0]);
   assert.equal(await p.evaluate(()=>window.qa.duplicate()),true);assert.deepEqual(await state(),s);assert.deepEqual(errors,[]);
   console.log('RESIDUAL_R01_R04_CHROMIUM_PASS: 10 in one stage, explicit taken/ignored, exception qty, partial failure, zero stock separated, 14 facts, balances and idempotence. Metadata/count ports synthetic, not remote certification.');
+  // Transverse consumers use their actual production components and the same
+  // real repository / IndexedDB. Only auth and medication metadata ports are fixture substitutes.
+  await p.evaluate(()=>window.qa.seedSOS());
+  await p.goto(origin+'?surface=sos');
+  await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
+  await p.getByRole('button',{name:'comprimido',exact:true}).waitFor();
+  assert.equal(await p.locator('input[type="number"]').inputValue(),'1');
+  assert.equal(await p.getByRole('checkbox').isChecked(),false);
+  await p.screenshot({path:path.join(evidence,'r02-sos-prefill.png')});
+  await button('Registrar Dose').click();
+  await p.waitForFunction(async()=>{const s=await window.qa.state();return s.logs.length===15});
+  let a=await state(),med=a.meds.find(m=>m.nome==='QA SOS'),last=a.logs.find(l=>l.medicamento_id===med.id);
+  assert.equal(med.estoque_quantidade,7);assert.equal(last.dose_kind,'sos');assert.equal(last.estoque_movimento.receipt.amount,1);assert.equal(a.queue.length,15);
+  await p.goto(origin+'?surface=quick');await p.getByRole('button',{name:'comprimido',exact:true}).waitFor();
+  await p.screenshot({path:path.join(evidence,'r02-quick-prefill.png')});
+  await button('Registrar tomada agora').click();
+  await p.waitForFunction(async()=>{const s=await window.qa.state();return s.logs.length===16});
+  a=await state();med=a.meds.find(m=>m.nome==='QA SOS');assert.equal(med.estoque_quantidade,6);assert.equal(a.logs.filter(l=>l.medicamento_id===med.id&&l.estoque_movimento?.state==='applied').length,2);assert.equal(a.queue.length,16);
+  // Remove only the synthetic basis after the two actual debit proofs. A fresh
+  // review must reject the requested debit and leave facts/queue/saldo intact.
+  await p.evaluate(()=>window.qa.removeSOSCycle());await p.goto(origin+'?surface=sos');
+  await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
+  await button('Regularizar estoque').waitFor();
+  const before=await state();await button('Registrar Dose').click();await p.getByText('Confira o estoque ou escolha explicitamente registrar sem movimentá-lo.',{exact:true}).waitFor();assert.deepEqual(await state(),before);
+  await p.screenshot({path:path.join(evidence,'r02-sos-missing-cycle.png')});
+  // The artificial missing-cycle mutation would conflict with the existing
+  // stock outbox chain; do not bypass it. History-only path is proved separately
+  // on an independent synthetic medication by the canonical writer contract.
+  assert.deepEqual(errors,[]);
+  console.log('R02_TRANSVERSE_CHROMIUM_PASS: real SOS and QuickDose, durable unit from medication, quantity prefill, two distinct debit receipts, exact balance 8→6; missing-cycle refused without any new writes.');
  }finally{await browser?.close();await new Promise(r=>server?server.close(r):r());fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});
