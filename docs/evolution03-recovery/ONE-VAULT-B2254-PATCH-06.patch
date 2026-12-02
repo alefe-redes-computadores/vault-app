@@ -1,0 +1,69 @@
+From e9a99d1ff0266c0c4574f4cd774d9b24c5f40566 Mon Sep 17 00:00:00 2001
+From: Vault Lab <vault-lab@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 12:41:35 -0300
+Subject: [PATCH] Keep dose preference explicit and let the writer reconcile
+ current stock
+
+---
+ components/PendingDosesModal.tsx | 19 +++++++++++++------
+ 1 file changed, 13 insertions(+), 6 deletions(-)
+
+diff --git a/components/PendingDosesModal.tsx b/components/PendingDosesModal.tsx
+index 6ca060d..cb33503 100644
+--- a/components/PendingDosesModal.tsx
++++ b/components/PendingDosesModal.tsx
+@@ -216,6 +216,10 @@ function PremiumPendingDosesModal({
+     try{return homeStockReviewIssue(dose.review,prepareHomeDoseConfirmation(dose.review,draft,dose.diaLabel==='Anterior',true));}
+     catch(error){return error instanceof Error?error.message:'Confira a configuração.';}
+   };
++  const individualStockIssue=(dose:PendingDose)=>{
++    try{return homeStockReviewIssue(dose.review,prepareHomeDoseConfirmation(dose.review,draftFor(dose),dose.diaLabel==='Anterior',false));}
++    catch{return null;}
++  };
+   const reviewFields=(dose:PendingDose,bulk=false)=>{
+     const draft=draftFor(dose),known=readDoseUnit(dose.review.expected??{});
+     const preference=typeof window==='undefined'?null:readHomeDoseDefault(dose.review,window.localStorage);
+@@ -526,7 +530,6 @@ function PremiumPendingDosesModal({
+           const actual=batchTimes[key];
+           const event:PendingDoseResolution=actual?{kind:'custom',takenAtLocal:actual}:resolution;
+           await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:confirmation.adjustStock});
+-          try{writeHomeDoseDefault(dose.review,confirmation.unit,window.localStorage);}catch{}
+           successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(dose));
+           setResolvedInSession(value=>value+1);
+         }catch(error){failures.push(doseLabel(target)+': '+(error instanceof Error?error.message:'Registro não concluído.'));}
+@@ -598,16 +601,14 @@ function PremiumPendingDosesModal({
+         const liveDose = doses.find(dose=>homeReviewKey(dose.review)===homeReviewKey(resolvedDose.review));
+         if(!liveDose)throw Error('A pendência mudou. Volte à lista e abra a revisão atual.');
+         if(resolution.kind==='ignored'){
+-          await onResolveDose(resolvedDose,resolution);
++          await onResolveDose(liveDose,resolution);
+         }else{
+           const draft=options?.planned?plannedDraft(resolvedDose):draftFor(resolvedDose);
+           const confirmation=prepareHomeDoseConfirmation(
+             liveDose.review,{...draft,noStock:options?.withoutStock||draft.noStock},resolvedDose.diaLabel==='Anterior',false
+           );
+-          const issue=homeStockReviewIssue(liveDose.review,confirmation);
+-          if(issue)throw Error(issue);
+-          await onResolveDose(resolvedDose,{...resolution,confirmation,requireRegisteredStock:confirmation.adjustStock});
+-          try{writeHomeDoseDefault(liveDose.review,confirmation.unit,window.localStorage);}catch{}
++          // Only the transaction can confirm the current stock basis and balance.
++          await onResolveDose(liveDose,{...resolution,confirmation,requireRegisteredStock:confirmation.adjustStock});
+         }
+       }catch(e) {
+         setBatchDetails([e instanceof Error ? e.message : "Salvamento interrompido."]);
+@@ -828,6 +829,12 @@ function PremiumPendingDosesModal({
+               <p className="text-xs text-ink-muted">Dose prevista · {plannedDoseLabel(selectedDose)}</p>
+               <button type="button" disabled={existeProcessamento} onClick={()=>{patchDraft(selectedDose,plannedDraft(selectedDose));setAdjusting(true);}} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ice">Ajustar</button>
+             </div>}
++            {adjusting&&!selectedDose.stockUnavailable&&individualStockIssue(selectedDose)&&(
++              <a className="inline-flex min-h-11 items-center gap-1 text-sm text-sky-300"
++                href={withReturnTarget(`/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedDose.medicamentoId)}#medicamento-estoque`,returnTo)}>
++                Conferir saldo e unidade do estoque <ChevronRight size={15}/>
++              </a>
++            )}
+             {selectedDose.stockUnavailable && <div className="flex items-start gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[.055] p-3"><PackageX size={18} className="mt-0.5 shrink-0 text-amber-300"/><div className="min-w-0"><p className="text-xs font-semibold text-amber-100">Estoque cadastrado zerado</p><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">Escolha “faltou medicamento” se você não tomou. Se tomou, registre normalmente e depois confira o estoque.</p><a className="mt-1.5 inline-flex min-h-9 items-center py-2 text-xs font-semibold text-sky-300" href={withReturnTarget(`/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedDose.medicamentoId)}#medicamento-estoque`,returnTo)}>Atualizar estoque <ChevronRight size={13}/></a></div></div>}
+             <div className="space-y-3">
+               {selectedDose.stockUnavailable && <button type="button" disabled={existeProcessamento} onClick={()=>void handleResolve({kind:"ignored",motivo:"sem_estoque",requireKnownEmptyStock:true})} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-left disabled:opacity-50"><PackageX size={19} className="shrink-0 text-amber-300"/><span><span className="block text-sm font-semibold">Não tomei por falta</span><span className="mt-0.5 block text-[10px] text-ink-muted">Registra o motivo sem alterar o estoque.</span></span></button>}
+-- 
+2.56.1
+
