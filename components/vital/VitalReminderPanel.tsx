@@ -15,9 +15,9 @@ const freq=[{id:'daily',label:'Todos os dias'},{id:'weekly',label:'Semanal'},{id
 const days=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const allowed=(area:string)=>choices.filter(t=>area==='hub'||area==='progress'&&[REUSED_REMINDER_TARGETS.weight.type,REUSED_REMINDER_TARGETS.hydration.type].includes(t.type as never)||area==='training'&&['vital:training','vital:rest'].includes(t.type)||area==='nutrition'&&['vital:meal','vital:nutrition_checkin','health_record:agua'].includes(t.type)||area==='plans'&&t.type==='vital:goals');
 type Draft={id:string|null;title:string;time:string;frequency:HealthReminderFrequency;weekdays:number[];target_type:string;status:'active'|'paused'};
-export function VitalReminderPanel({area,origin,compact=false}:{area:string;origin:string;compact?:boolean}){
+export function VitalReminderPanel({area,origin,compact=false,initialOpen=false}:{area:string;origin:string;compact?:boolean;initialOpen?:boolean}){
  const targets=allowed(area),hook=useHealthReminders(),router=useRouter(),action=useVitalAction();
- const [open,setOpen]=useState(false),[draft,setDraft]=useState<Draft|null>(null),[remove,setRemove]=useState<HealthReminderRule|null>(null);
+ const [open,setOpen]=useState(initialOpen),[draft,setDraft]=useState<Draft|null>(null),[remove,setRemove]=useState<HealthReminderRule|null>(null);
  const [discard,setDiscard]=useState(false);
  const rows=hook.reminders.filter(r=>targets.some(t=>t.type===r.target_type&&t.route===r.target_route));
  const start=(r?:HealthReminderRule)=>{setDraft(r?{id:r.id,title:r.title,time:r.time,frequency:r.frequency,weekdays:r.weekdays,target_type:r.target_type,status:r.status}:{id:null,title:targets[0]?.label??'',time:'',frequency:'daily',weekdays:[],target_type:targets[0]?.type??'',status:'active'});setOpen(true);};
