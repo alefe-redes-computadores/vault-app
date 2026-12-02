@@ -4,6 +4,9 @@ on:
   push:
     branches: [main, master, vault-lab/one-vault-gold-b2254-fix]
   workflow_dispatch:
+  pull_request:
+    branches: [vault-lab/one-vault-gold-b2254-ci-base]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -14,6 +17,8 @@ concurrency:
 
 jobs:
   build:
+    # Only this same-repository lab PR may use the signing workflow. Never pull_request_target.
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault-lab/one-vault-gold-b2254-fix' && github.event.pull_request.base.ref == 'vault-lab/one-vault-gold-b2254-ci-base')
     name: Validar e gerar APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -22,6 +27,7 @@ jobs:
       - name: Clonar repositório
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0  # Historical audit optional; strict V63 executes the current tree
 
       - name: Configurar Node.js
@@ -294,6 +300,26 @@ jobs:
           ACTUAL_VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" | head -n 1)"
           test "$ACTUAL_VERSION_CODE" = "$VAULT_VERSION_CODE" || { echo "ERRO: versionCode real diverge do github.run_number." >&2; exit 1; }
 
+          ACTUAL_PACKAGE="$(printf '%s\n' "$BADGING" | sed -nE "s/^package: name='([^']+)'.*/\1/p" | head -n 1)"
+          test "$ACTUAL_PACKAGE" = "com.alefejohsefe.vault"
+          # Compare the lab candidate to the actual B2254 signer (Actions run 46891027894).
+          if [ "${GITHUB_REF_NAME}" = "vault-lab/one-vault-gold-b2254-fix" ] || [ "${GITHUB_HEAD_REF:-}" = "vault-lab/one-vault-gold-b2254-fix" ]; then
+            test "$ACTUAL_SHA256" = "0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1"
+            test "$ACTUAL_VERSION_CODE" -gt 2254
+          fi
+          mkdir -p artifacts
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "tree=$(git rev-parse HEAD^{tree})"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "package=$ACTUAL_PACKAGE"
+            echo "version_code=$ACTUAL_VERSION_CODE"
+            echo "version_name=$ACTUAL_VERSION_NAME"
+            echo "signer_sha256=$ACTUAL_SHA256"
+            echo "apk_sha256=$(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "apk_bytes=$(stat -c%s "$APK")"
+          } > artifacts/APK-IDENTITY.txt
+          cat artifacts/APK-IDENTITY.txt
           echo "ASSINATURA E VERSIONCODE DO VAULT VALIDADOS."
 
 
@@ -305,7 +331,8 @@ jobs:
         run: |
           {
             echo '## VAULT M67 · Build Android com gate V63 estrito (APK ainda requer homologação física)'
-            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Commit: $(git rev-parse HEAD)"
+            echo "- Árvore: $(git rev-parse HEAD^{tree})"
             echo "- Execução: ${GITHUB_RUN_ID}"
             echo '- Gate canônico V63 estrito e TypeScript integral aprovados'
             echo '- Exportação, bridge, build e certificado/versionCode: aprovados'
@@ -320,6 +347,15 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Preservar identidade do APK assinado
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vault-APK-Identity
+          path: artifacts/APK-IDENTITY.txt
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Preservar relatório integral do gate V63 estrito
         if: always()
