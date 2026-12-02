@@ -70,6 +70,24 @@ export function homeDoseDefaultKey(review:HomeDoseReview):string|null {
    ? `vault:home-dose-unit:v2:${JSON.stringify([user_id,person_id,medicamento_id,...presentation])}`
    : null;
 }
+/** A shared setup is safe only within the exact account/person/medication/presentation.
+ * Historical units are immutable; known and unknown histories cannot be merged. */
+export function homeReviewConfigurationKey(review:HomeDoseReview):string {
+ const base=homeDoseDefaultKey(review),unit=readDoseUnit(review.expected??{});
+ return base?JSON.stringify([base,unit.state==='known'?unit.fields:null]):homeReviewKey(review);
+}
+/** Explicit group action fills only selected, still-empty quantities from each slot's
+ * own planned amount. It never marks an event taken or chooses its inventory action. */
+export function applySelectedHomeQuantities(reviews:readonly HomeDoseReview[],selected:readonly string[],draftFor:(review:HomeDoseReview)=>HomeDoseDraft):Record<string,HomeDoseDraft>{
+ const result:Record<string,HomeDoseDraft>={},keys=new Set(selected);
+ for(const review of reviews){
+  const key=homeReviewKey(review);
+  if(review.blocked||!keys.has(key)||!positive(review.suggestedQuantity))continue;
+  const draft=draftFor(review);
+  if(!draft.quantity.trim())result[key]={...draft,quantity:String(review.suggestedQuantity)};
+ }
+ return result;
+}
 export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'getItem'>):DoseUnitFields|null {
  const key=homeDoseDefaultKey(review);
  if(!key)return null;
