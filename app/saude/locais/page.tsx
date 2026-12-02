@@ -1,5 +1,6 @@
 // app/saude/locais/page.tsx
 "use client";
+import {LOCAL_TYPE_STYLE} from "@/lib/ui/health-location-identity";
 
 import {
   useMemo,
@@ -146,66 +147,7 @@ type LocalComHistorico =
 // LOCAL TYPE CONFIG
 // ============================================================
 
-const LOCAL_TYPE_STYLE: Record<
-  string,
-  LocalTypeStyle
-> = {
-  posto_saude: {
-    color:
-      "#34D399",
 
-    icon:
-      PlusCircle,
-
-    label:
-      "Posto de Saúde / UBS",
-
-    shortLabel:
-      "Posto / UBS",
-  },
-
-  laboratorio: {
-    color:
-      "#A78BFA",
-
-    icon:
-      FlaskConical,
-
-    label:
-      "Laboratório",
-
-    shortLabel:
-      "Laboratório",
-  },
-
-  clinica: {
-    color:
-      "#38BDF8",
-
-    icon:
-      Building2,
-
-    label:
-      "Clínica",
-
-    shortLabel:
-      "Clínica",
-  },
-
-  outro: {
-    color:
-      "#F59E0B",
-
-    icon:
-      MapPin,
-
-    label:
-      "Outro Local de Saúde",
-
-    shortLabel:
-      "Outro",
-  },
-};
 
 // ============================================================
 // HELPERS

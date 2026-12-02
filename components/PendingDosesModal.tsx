@@ -206,10 +206,10 @@ function PremiumPendingDosesModal({
   const [groupNotice,setGroupNotice]=useState<Record<string,string>>({});
   const [preferenceBusy,setPreferenceBusy]=useState(false);
   const preferenceLock=useRef(false);
-  const persistPreference=async(review:HomeDoseReview,unit:ReturnType<typeof declareDoseUnit>|null)=>{
+  const persistPreference=async(review:HomeDoseReview,unit:ReturnType<typeof declareDoseUnit>|null,onlyIfAbsent=false)=>{
     if(authorityPending||preferenceLock.current||!homeDoseDefaultKey(review)||!review.presentation)throw Error('Aguarde a autoridade ou confira a apresentação.');
     preferenceLock.current=true;setPreferenceBusy(true);
-    try{await medicamentosRepository.saveHabitualDoseUnit(review.scope.medicamento_id,review.scope.person_id,review.presentation,unit);const key=homeDoseDefaultKey(review);if(key)try{window.localStorage.removeItem(key)}catch{};}
+    try{await medicamentosRepository.saveHabitualDoseUnit(review.scope.medicamento_id,review.scope.person_id,review.presentation,unit,onlyIfAbsent);const key=homeDoseDefaultKey(review);if(key)try{window.localStorage.removeItem(key)}catch{};}
     finally{preferenceLock.current=false;setPreferenceBusy(false);}
   };
   const saveGroupPreference=async(dose:PendingDose,remove=false)=>{
@@ -372,6 +372,18 @@ function PremiumPendingDosesModal({
   };
   // Evidência de horários compartilhados, independente de estoque/ação em lote.
   const sameTimeGroups = useMemo(() => summarizePendingTimeGroups(remainingDoses).filter(group => group.medications > 1), [remainingDoses]);
+  // Migrate only the explicit, presentation-scoped legacy preference. Never
+  // recreate a removed preference or overwrite a canonical value.
+  const migratedLegacy=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!isOpen||authorityPending||saving||typeof window==='undefined')return;
+    const candidate=remainingDoses.find(d=>{const key=homeDoseDefaultKey(d.review);return key&&d.review.habitual===undefined&&!migratedLegacy.current.has(key)&&readHomeDoseDefault(d.review,window.localStorage);});
+    if(!candidate)return;
+    const key=homeDoseDefaultKey(candidate.review)!,unit=readHomeDoseDefault(candidate.review,window.localStorage);
+    if(!unit)return;
+    migratedLegacy.current.add(key);
+    void persistPreference(candidate.review,unit,true).catch(error=>setGroupNotice(old=>({...old,[configurationKey(candidate)]:error instanceof Error?error.message:'Preferência anterior preservada; tente salvar no cadastro.'})));
+  },[isOpen,authorityPending,saving,remainingDoses]);
   const [stockConfirmationOpen, setStockConfirmationOpen] = useState(false);
   const [stockTargets,setStockTargets]=useState<PendingDose[]>([]);
   const [stockSelected,setStockSelected]=useState<string[]>([]);
@@ -398,7 +410,7 @@ function PremiumPendingDosesModal({
       directOpened.current=false;setNonTakeMode(initialIntent==='ignored');
       setResolvedInSession(0);
       setReviewDrafts({});
-      resolvedKeysRef.current.clear();
+      resolvedKeysRef.current.clear();migratedLegacy.current.clear();
 
       setCustomTakenAt(
         ""
