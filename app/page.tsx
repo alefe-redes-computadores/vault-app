@@ -1115,7 +1115,8 @@ export default function HomePage() {
         assertHomeReviewScope(dose.review,scope,dose);
         if(macro02Mode==='checking')throw Error('Aguarde a confirmação da autoridade deste aparelho.');
         if(macro02Mode==='unavailable')throw Error('Não foi possível validar a sessão. Tente novamente antes de registrar.');
-        if(macro02Mode!=='legacy'&&macro02Mode!=='premium')throw Error('Confira a autoridade deste aparelho na Central de segurança.');
+        if(macro02Mode==='hold')throw Error('Confira a autoridade deste aparelho na Central de segurança.');
+        if(macro02Mode!=='legacy'&&macro02Mode!=='premium')throw Error('Autoridade de gravação indisponível.');
         if(resolution.kind==='ignored'){
           const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false});
           const saved=await doseLogsRepository.getById(id,scope.person_id);
