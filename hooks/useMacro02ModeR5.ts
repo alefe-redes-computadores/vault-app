@@ -6,7 +6,7 @@ import {macro02DeviceAuthorityR5} from '@/lib/sync/macro02-device-r5';
 import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 
 // UI lifecycle only. A pending check is never a writer or a confirmed hold.
-export type Macro02UIModeR5=DeviceModeR5|'checking';
+export type Macro02UIModeR5=DeviceModeR5|'checking'|'unavailable';
 export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
  const {user,loading}=useAuth(),uid=user?.id;
  const [mode,setMode]=useState<{uid:string;mode:Macro02UIModeR5}|null>(null);
@@ -24,7 +24,7 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
     // A concurrent auth/network invalidation can abort an otherwise valid read.
     // Retry once through the same authority; never retry a resolved clinical hold.
     if(retry)timer=window.setTimeout(()=>run(own,false),250);
-    else setMode({uid,mode:'hold'});
+    else setMode({uid,mode:'unavailable'});
    });
   };
   const refresh=()=>{

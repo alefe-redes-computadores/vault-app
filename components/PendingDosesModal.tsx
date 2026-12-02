@@ -1247,9 +1247,9 @@ export function PendingDosesModal(props:PendingDosesModalProps){
  const premiumOwner=useRef<string|null>(null);
  if(!props.isOpen){premiumOwner.current=null;return null;}
  if(mode==='premium')premiumOwner.current=scope;
- else if(mode!=='checking'||premiumOwner.current!==scope)premiumOwner.current=null;
- if(scope&&(mode==='premium'||(mode==='checking'&&premiumOwner.current===scope)))return <PremiumPendingDosesModal key={scope} {...props} authorityPending={props.authorityPending||mode==='checking'}/>;
- if(mode==='hold'||mode==='checking')return <Macro02AuthorityHoldR5 checking={mode==='checking'} onClose={props.onClose}/>;
+ else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
+ if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&premiumOwner.current===scope)))return <PremiumPendingDosesModal key={scope} {...props} authorityPending={props.authorityPending||mode==='checking'||mode==='unavailable'}/>;
+ if(mode==='hold'||mode==='checking'||mode==='unavailable')return <Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'} onClose={props.onClose}/>;
  return <DormantPendingDosesModal {...props} onResolveDose={async(dose,resolution)=>{
   const matches=props.doses.filter(x=>x.data===dose.data&&x.horario===dose.horario&&x.medicamentoId===dose.medicamentoId);
   if(matches.length!==1)throw Error('Ocorrência ambígua; confira novamente.');

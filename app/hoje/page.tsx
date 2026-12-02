@@ -2334,7 +2334,7 @@ export default function HojePage(){
  const scope=user?.id&&activePersonId?JSON.stringify([user.id,activePersonId]):null;
  const premiumOwner=useRef<string|null>(null);
  if(mode==='premium')premiumOwner.current=scope;
- else if(mode!=='checking'||premiumOwner.current!==scope)premiumOwner.current=null;
- if(mode==='premium'||(mode==='checking'&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'}/></>;
- return mode==='legacy'?<DormantHojePage/>:<Macro02AuthorityHoldR5 checking={mode==='checking'}/>;
+ else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
+ if(mode==='premium'||((mode==='checking'||mode==='unavailable')&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'}/></>;
+ return mode==='legacy'?<DormantHojePage/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'}/>;
 }
