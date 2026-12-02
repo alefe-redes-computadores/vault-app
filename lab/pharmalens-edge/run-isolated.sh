@@ -31,4 +31,7 @@ done
 kill -0 "$rest_pid"
 pg_ctl --version
 postgrest --version
-node lab/pharmalens-edge/miniflare.test.mjs
+case "${1:-lab/pharmalens-edge/miniflare.test.mjs}" in
+  lab/pharmalens-edge/miniflare.test.mjs|lab/pharmalens-edge/sweeper.test.mjs) node "${1:-lab/pharmalens-edge/miniflare.test.mjs}" ;;
+  *) echo "Unknown isolated test" >&2; exit 2 ;;
+esac

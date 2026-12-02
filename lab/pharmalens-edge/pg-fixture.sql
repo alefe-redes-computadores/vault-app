@@ -1,8 +1,9 @@
 \set ON_ERROR_STOP on
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE edge_lab_sweeper NOLOGIN;
 CREATE ROLE edge_authenticator LOGIN NOINHERIT;
-GRANT anon, authenticated TO edge_authenticator;
+GRANT anon, authenticated, edge_lab_sweeper TO edge_authenticator;
 CREATE SCHEMA auth;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub','')::uuid

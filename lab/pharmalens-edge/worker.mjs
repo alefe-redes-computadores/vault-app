@@ -1,3 +1,4 @@
+import { sweep, sweepAuthority } from './sweeper.mjs';
 import { MAX_BYTES, boundedBytes, digest, validatePng } from './content.mjs';
 import { publishedCatalog } from './catalog.mjs';
 import { r2Storage, storageAdapter, supabaseStorage } from './storage.mjs';
@@ -146,6 +147,14 @@ export function createWorker({ authority, storage, limiter, cache, clock=Date.no
   };
 }
 
+function envStorage(env) {
+  return storageAdapter({r2:r2Storage(env.PRIVATE_R2),
+    supabase:env.PRIVATE_STORAGE_TOKEN?supabaseStorage({
+      url:env.SUPABASE_URL,bucket:env.PRIVATE_STORAGE_BUCKET,
+      token:env.PRIVATE_STORAGE_TOKEN,apiKey:env.SUPABASE_ANON_KEY,
+    }):undefined});
+}
+
 export default {
   async fetch(request,env) {
     try {
@@ -153,11 +162,7 @@ export default {
       const handle=createWorker({
         authority:authorityClient(env),
         cache:globalThis.caches?.default,
-        storage:storageAdapter({r2:r2Storage(env.PRIVATE_R2),
-          supabase:env.PRIVATE_STORAGE_TOKEN?supabaseStorage({
-            url:env.SUPABASE_URL,bucket:env.PRIVATE_STORAGE_BUCKET,
-            token:env.PRIVATE_STORAGE_TOKEN,apiKey:env.SUPABASE_ANON_KEY,
-          }):undefined}),
+        storage:envStorage(env),
         limiter:async (route,req)=>{
           const ip=req.headers.get('CF-Connecting-IP');
           if(!ip||!env.EDGE_RATE_LIMIT) return false;
@@ -166,5 +171,10 @@ export default {
       });
       return handle(request,{origins,catalog:env.EDGE_PUBLIC_CATALOG==='on',write:env.EDGE_PRIVATE_WRITE==='on'});
     } catch { return json(503,{error:'binding_unavailable'}); }
+  },
+  async scheduled(_event, env) {
+    if (env.EDGE_ADMIN_SWEEP !== 'on') return;
+    const result = await sweep({ authority:sweepAuthority(env), storage:envStorage(env) });
+    console.log('edge_cleanup', JSON.stringify(result));
   },
 };

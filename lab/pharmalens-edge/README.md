@@ -33,3 +33,11 @@ Apagar o item primeiro cria tombstone e fence transacional. A reconciliação ve
 3. Provisionar Worker e R2 em conta autorizada, bucket privado, sem DNS/rotas produtivas, com origins reais e credenciais isoladas. Verificar operações reais, rate limits, autenticação, purga e custos do piloto. Não ativar cobrança por este runbook.
 4. Testar Android físico e Web em conta sintética com CORS, Wi-Fi/5G/NextDNS, troca de sessão/pessoa, revogação, modo avião, ACK perdido e reabertura. Confirmar regressão dos anexos legados e do design H01.
 5. Rollback desativa novas gravações Edge na autoridade e no Worker, preserva leitura autorizada pelo provider persistido, mantém a fila atual e reconcilia staging/tombstones. Voltar a uma árvore de código não implica apagar objetos nem retirar metadados materializados. Nunca restaurar um banco sem o fence vigente.
+
+## Reconciliação agendada após perda de vínculo
+
+O evento scheduled do Worker possui o controle `EDGE_ADMIN_SWEEP`, desligado por padrão. O adaptador exige credenciais exclusivas da role `edge_lab_sweeper` e um segundo segredo do reconciliador. O gateway de usuário não recebe esse JWT. A role só pode chamar `vault_edge_lab_sweep`. Ela não consulta anexos diretamente, não vê usuário/pessoa e não aceita chaves de objeto fornecidas pelo cliente.
+
+A autoridade serializa a emissão de leases com o orçamento já existente e limita a validade dos leases a 90 s. Reserva expirada é tombstonada antes da exclusão. Permissões da entidade podem desaparecer sem impedir o descarte. Item ativo só perde staging depois da expiração original da reserva, e seu objeto final é preservado. Tombstones voltam a ser verificáveis após um dia para detectar gravações tardias. Falha de provedor mantém lease para retry. Confirmação exige lease vigente, estado correspondente e ausência de cada objeto alvo. O tombstone fica retido.
+
+Teste incremental: `bash lab/pharmalens-edge/run-isolated.sh lab/pharmalens-edge/sweeper.test.mjs`. O teste usa PostgreSQL/PostgREST reais e R2 emulado e injeta indisponibilidade no adapter. A execução no Sandbox exercita a função de reconciliação, e não um agendamento real Cloudflare. A binding e o agendamento do canário exigem aprovação própria. Nenhum executor de deleção de backups, versões externas ou réplicas está ligado a este job.

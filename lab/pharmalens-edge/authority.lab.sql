@@ -19,7 +19,8 @@ CREATE TABLE vault_edge_lab.settings (
   retained_limit bigint NOT NULL CHECK(retained_limit >= 524288),
   account_calls integer NOT NULL CHECK(account_calls > 0),
   global_calls integer NOT NULL CHECK(global_calls >= account_calls),
-  cleanup_calls integer NOT NULL CHECK(cleanup_calls > 0)
+  cleanup_calls integer NOT NULL CHECK(cleanup_calls > 0),
+  sweeper_digest bytea CHECK(octet_length(sweeper_digest)=32)
 );
 CREATE TABLE vault_edge_lab.usage (
   scope text NOT NULL, period date NOT NULL, bytes bigint NOT NULL DEFAULT 0,
@@ -34,6 +35,8 @@ CREATE TABLE vault_edge_lab.attachments (
   state text NOT NULL CHECK(state IN ('reserved','active','deleted')),
   expires_at timestamptz NOT NULL,
   cleanup_checked_at timestamptz,
+  cleanup_lease uuid,
+  cleanup_lease_until timestamptz,
   PRIMARY KEY(owner,id)
 );
 CREATE TABLE vault_edge_lab.deletion_fence (
@@ -183,4 +186,59 @@ END
 $fn$;
 REVOKE ALL ON FUNCTION public.vault_edge_lab_authority(jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.vault_edge_lab_authority(jsonb) TO authenticated;
+-- A server-only role has no attachment read/write API. It receives only
+-- opaque object locators for authorized cleanup leases and acknowledgement.
+CREATE FUNCTION public.vault_edge_lab_sweep(p_input jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE
+  policy vault_edge_lab.settings%ROWTYPE;
+  item vault_edge_lab.attachments%ROWTYPE;
+  action text := p_input->>'op';
+  headers jsonb := coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;
+  period_start date := date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date;
+  now_at timestamptz := clock_timestamp();
+BEGIN
+  SELECT * INTO policy FROM vault_edge_lab.settings WHERE singleton FOR UPDATE;
+  IF policy.sweeper_digest IS NULL OR
+    sha256(convert_to(coalesce(headers->>'x-vault-edge-sweep-proof',''),'UTF8')) <> policy.sweeper_digest THEN
+    RETURN '{"ok":false}'::jsonb;
+  END IF;
+  IF action='ack' THEN
+    UPDATE vault_edge_lab.attachments
+      SET cleanup_checked_at=now_at, cleanup_lease=NULL, cleanup_lease_until=NULL
+      WHERE cleanup_lease=(p_input->>'lease')::uuid AND cleanup_lease_until>now_at
+        AND state=p_input->>'state';
+    RETURN jsonb_build_object('ok',FOUND);
+  END IF;
+  IF action IS DISTINCT FROM 'claim' THEN RETURN '{"ok":false}'::jsonb; END IF;
+  SELECT a.* INTO item FROM vault_edge_lab.attachments a
+    WHERE (a.cleanup_lease_until IS NULL OR a.cleanup_lease_until<=now_at)
+      AND (a.cleanup_checked_at IS NULL OR a.cleanup_checked_at<=now_at-interval '1 day')
+      AND (
+        a.state='deleted' OR
+        (a.state='active' AND a.expires_at<=now_at) OR
+        (a.state='reserved' AND a.expires_at<=now_at) OR
+        EXISTS (SELECT 1 FROM vault_edge_lab.deletion_fence f WHERE f.owner=a.owner AND f.id=a.id)
+      )
+    ORDER BY a.cleanup_checked_at NULLS FIRST, a.expires_at, a.object_id LIMIT 1 FOR UPDATE SKIP LOCKED;
+  IF NOT FOUND THEN RETURN '{"ok":true,"item":null}'::jsonb; END IF;
+  INSERT INTO vault_edge_lab.usage(scope,period) VALUES ('cleanup',period_start) ON CONFLICT DO NOTHING;
+  UPDATE vault_edge_lab.usage SET calls=calls+1
+    WHERE scope='cleanup' AND period=period_start AND calls<policy.cleanup_calls;
+  IF NOT FOUND THEN RETURN '{"ok":false}'::jsonb; END IF;
+  IF item.state='reserved' OR EXISTS (
+    SELECT 1 FROM vault_edge_lab.deletion_fence f WHERE f.owner=item.owner AND f.id=item.id
+  ) THEN
+    INSERT INTO vault_edge_lab.deletion_fence(owner,id) VALUES(item.owner,item.id) ON CONFLICT DO NOTHING;
+    item.state := 'deleted';
+  END IF;
+  UPDATE vault_edge_lab.attachments SET state=item.state,
+    cleanup_lease=gen_random_uuid(), cleanup_lease_until=now_at+interval '90 seconds'
+    WHERE owner=item.owner AND id=item.id RETURNING * INTO item;
+  RETURN jsonb_build_object('ok',true,'item',jsonb_build_object('state',item.state,
+    'lease',item.cleanup_lease,'key',item.object_id,'provider',item.provider));
+END
+$fn$;
+REVOKE ALL ON FUNCTION public.vault_edge_lab_sweep(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.vault_edge_lab_sweep(jsonb) TO edge_lab_sweeper;
 COMMIT;
