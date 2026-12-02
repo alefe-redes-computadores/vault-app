@@ -144,5 +144,11 @@ export function administrationReview(med:AdministrationMedication|null|undefined
 }
 export function preferredAdministrationDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
  if(review.blocked)return {quantity:'',code:null,customLabel:'',unitReviewed:false,noStock:false};
+ // A current preference can suggest a new event, but cannot backfill an old fact.
+ if(review.expected?.tomado_em||review.expected?.ignorado_em){
+  const draft=initialHomeDoseDraft(review);
+  if(review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
+  return draft;
+ }
  return preferredHomeDoseDraft(review,storage);
 }

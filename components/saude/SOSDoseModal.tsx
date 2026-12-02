@@ -124,7 +124,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     const scope={user_id:user.id,person_id:activePersonId,medicationId:selectedMed.id!};
     const stock=observedStockContext(selectedMed,scope);
     const debit=comparableDebit(qtd,unit,stock,observedStockConversion(selectedMed,stock));
-    if(!preserveStock&&(!cycleIdentity(selectedMed.estoque_ciclo_id)||stock.balance===null||debit===null||readDoseUnit(unit).state!=='known')){showToast("Confira o estoque ou escolha registrar sem movimentá-lo.","error");return;}
+    if(!preserveStock&&(!cycleIdentity(selectedMed.estoque_ciclo_id)||stock.balance===null||debit===null||readDoseUnit(unit).state!=='known')){const message="Confira o estoque ou escolha explicitamente registrar sem movimentá-lo.";setAlertMessage(message);showToast(message,"error");return;}
 
     // Alerta de saúde
     if (qtd > doseUsual * 5) {
@@ -145,13 +145,11 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     saveLock.current=true;
     try { await run(
       async () => {
-        await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:!preserveStock});
-        trigger("success");
-        showToast(preserveStock?"Dose registrada no histórico, sem movimentação de estoque. Aguardando sincronização.":"Dose e movimentação de estoque registradas neste aparelho. Aguardando sincronização.", "success");
+        try{await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:!preserveStock});}catch(error){setAlertMessage(error instanceof Error?error.message:"Não foi possível registrar a dose.");throw error;}
         handleClose();
       },
       {
-        successMessage: "Dose registrada",
+        successMessage: preserveStock?"Dose registrada somente no histórico, sem movimentar o estoque. Aguardando sincronização.":"Dose e movimentação de estoque registradas neste aparelho. Aguardando sincronização.",
         errorMessage: "Erro ao registrar dose",
         goBackOnSuccess: false,
       }
@@ -207,6 +205,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                   Medicamento
                 </label>
                 <button
+                  disabled={isSubmitting||setupBusy}
                   onClick={() => {
                     trigger("vibrate");
                     setIsSelectOpen(true);

@@ -9,6 +9,7 @@ import {observedStockContext} from '@/lib/dose-premium/stock-context';
 import {captureStockCount,assertCountSnapshot,stockFieldsChanged,explicitStockUnit,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import {getLocalTodayISO} from "@/lib/health-utils";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
+import {administrationPresentation} from "@/lib/dose-premium/home-review";
 import {readDoseUnit,type DoseUnitFields} from "@/lib/dose-premium/historical-unit";
 import { normalizeMedicationClinicalContextM1 } from "@/lib/clinical/episode-m1";
 import { getMedicationAlertPrefs } from "@/lib/health-intelligence/medication-alert-policy";
@@ -551,7 +552,7 @@ export const medicamentosRepository = {
   async saveHabitualDoseUnit(id:string,personId:string,presentation:readonly [string,string,string,string],unit:DoseUnitFields|null,onlyIfAbsent=false){
     const current=await db.medicamentos.get(id),auth=await getLocalFirstAuthUser();
     if(!current||current.person_id!==personId||current.user_id!==auth.data.user?.id)throw Error('Medicamento fora da pessoa ativa.');
-    const live=[current.forma_farmaceutica?.trim()||current.formato?.trim()||'',current.dosagem?.trim()||'',current.formato?.trim()||'',current.catalog_snapshot?.lookup_key??''];
+    const live=administrationPresentation(current);
     if(!live[0]||!live[1]||JSON.stringify(live)!==JSON.stringify(presentation))throw Error('Apresentação mudou. Reabra a revisão.');
     if(unit&&readDoseUnit(unit).state!=='known')throw Error('Confirme uma unidade válida.');
     const context=normalizeMedicationClinicalContextM1(current.contexto_clinico_m1);

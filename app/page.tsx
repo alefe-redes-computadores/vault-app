@@ -78,7 +78,7 @@ import { useDoseLogs } from "@/hooks/useDoseLogs";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { captureHomeDoseReview, assertHomeReviewScope, indexHomeReviewRows, rowsForHomeReview } from "@/lib/dose-premium/home-review";
+import { captureHomeDoseReview, assertHomeReviewScope, indexHomeReviewRows, rowsForHomeReview, administrationPresentation } from "@/lib/dose-premium/home-review";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { useBrainV5Pulse } from "@/hooks/useBrainV5Pulse";
@@ -610,7 +610,7 @@ export default function HomePage() {
       stockUnavailable:Boolean(medicamentosById.get(row.medication_id)&&hasKnownEmptyMedicationStock(medicamentosById.get(row.medication_id))),
     })):null;
     const reviewRows=current?[...backlog.filter(row=>row.data!==hoje),...current]:backlog;
-    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};const medication=medicamentosById.get(dose.medicamentoId);return {...dose,review:{...captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medication?.estoque_unidade_por_dose),habitual:medication?.contexto_clinico_m1?.dose_habitual_r02,presentation:medication&&[medication.forma_farmaceutica?.trim()||medication.formato?.trim()||"",medication.dosagem?.trim()||"",medication.formato?.trim()||"",medication.catalog_snapshot?.lookup_key??""],stockRow:medication&&{id:medication.id,user_id:medication.user_id,person_id:medication.person_id,estoque_ciclo_id:medication.estoque_ciclo_id,estoque_quantidade:medication.estoque_quantidade,estoque_unidade_medida:medication.estoque_unidade_medida,estoque_gotas_por_ml:medication.estoque_gotas_por_ml}}};});
+    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};const medication=medicamentosById.get(dose.medicamentoId);return {...dose,review:{...captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medication?.estoque_unidade_por_dose),habitual:medication?.contexto_clinico_m1?.dose_habitual_r02,presentation:medication&&administrationPresentation(medication),stockRow:medication&&{id:medication.id,user_id:medication.user_id,person_id:medication.person_id,estoque_ciclo_id:medication.estoque_ciclo_id,estoque_quantidade:medication.estoque_quantidade,estoque_unidade_medida:medication.estoque_unidade_medida,estoque_gotas_por_ml:medication.estoque_gotas_por_ml}}};});
   }, [
     medicamentosById,
     doseProjectionReady,

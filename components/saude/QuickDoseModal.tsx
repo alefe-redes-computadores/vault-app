@@ -661,9 +661,9 @@ export function PremiumQuickDoseModal({
     chosenDoseTime > Date.now() + 30_000;
 
   const [setupBusy,setSetupBusy]=useState(false);
-  const review=administrationReview(selectedMed,{user_id:user?.id??'',person_id:activePersonId??''});
+  const review=administrationReview(selectedMed,{user_id:user?.id??'',person_id:activePersonId??''},doseMode==='scheduled'&&existingScheduledLog?.id&&existingScheduledLog.person_id?{...existingScheduledLog,id:existingScheduledLog.id,person_id:existingScheduledLog.person_id}:null);
   const preferred=preferredAdministrationDraft(review,typeof window==='undefined'?undefined:window.localStorage);
-  const unitContext=JSON.stringify([selectedMed?.user_id,activePersonId,selectedMed?.id,review.presentation]);
+  const unitContext=JSON.stringify([selectedMed?.user_id,activePersonId,selectedMed?.id,review.presentation,doseDate,doseHora,doseMode]);
   const actualContext=JSON.stringify([unitContext,doseDate,doseHora,doseMode]);
   const existingActual=existingScheduledLog?.tomado_em?new Date(existingScheduledLog.tomado_em):null;
   const actualDefault=existingActual&&Number.isFinite(existingActual.valueOf())?`${existingActual.getFullYear()}-${String(existingActual.getMonth()+1).padStart(2,'0')}-${String(existingActual.getDate()).padStart(2,'0')}T${String(existingActual.getHours()).padStart(2,'0')}:${String(existingActual.getMinutes()).padStart(2,'0')}`:`${doseDate}T${doseHora}`;
