@@ -34,4 +34,4 @@ jobs:
           ln -s "$RUNNER_TEMP/edge-runtime/node_modules" lab/pharmalens-edge/node_modules
           curl -fLsS https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz | tar -xJ -C "$RUNNER_TEMP/edge-runtime"
           export PATH="$(dirname "$pg"):$RUNNER_TEMP/edge-runtime:$PATH"
-          bash lab/pharmalens-edge/run-isolated.sh lab/pharmalens-edge/sweeper.test.mjs
+          bash lab/pharmalens-edge/run-isolated.sh lab/pharmalens-edge/terminal.test.mjs

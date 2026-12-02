@@ -12,6 +12,11 @@ CREATE TABLE vault_edge_lab.settings (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
   write_enabled boolean NOT NULL DEFAULT false,
   read_enabled boolean NOT NULL DEFAULT false,
+  quarantined boolean NOT NULL DEFAULT false,
+  restore_dataset uuid,
+  restore_generation bigint NOT NULL DEFAULT 0,
+  restore_head text,
+  restore_digest text,
   provider text NOT NULL CHECK(provider IN ('r2','supabase')),
   proof_digest bytea NOT NULL CHECK(octet_length(proof_digest)=32),
   account_bytes bigint NOT NULL CHECK(account_bytes > 0),
@@ -42,6 +47,8 @@ CREATE TABLE vault_edge_lab.attachments (
 CREATE TABLE vault_edge_lab.deletion_fence (
   owner uuid NOT NULL, id uuid NOT NULL, PRIMARY KEY(owner,id)
 );
+CREATE TABLE vault_edge_lab.revoked_sessions (id uuid PRIMARY KEY);
+ALTER TABLE vault_edge_lab.revoked_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vault_edge_lab.deletion_fence ENABLE ROW LEVEL SECURITY;
 -- Cleanup projection for the isolated database owner, never the application.
 CREATE VIEW vault_edge_lab.cleanup_candidates AS
@@ -80,11 +87,14 @@ BEGIN
      OR sha256(convert_to(coalesce(headers->>'x-vault-edge-proof',''),'UTF8')) <> policy.proof_digest THEN
     RETURN '{"ok":false,"status":403}'::jsonb;
   END IF;
+  IF policy.quarantined THEN RETURN '{"ok":false,"status":503}'::jsonb; END IF;
   IF coalesce(session_key,'') !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN
     RETURN '{"ok":false,"status":403}'::jsonb;
   END IF;
   PERFORM 1 FROM auth.sessions WHERE id=session_key::uuid AND user_id=subject
-    AND (not_after IS NULL OR not_after>clock_timestamp()) FOR SHARE;
+    AND (not_after IS NULL OR not_after>clock_timestamp())
+    AND NOT EXISTS (SELECT 1 FROM vault_edge_lab.revoked_sessions WHERE id=session_key::uuid)
+    FOR SHARE;
   IF NOT FOUND THEN RETURN '{"ok":false,"status":403}'::jsonb; END IF;
   IF operation IS NULL OR operation NOT IN ('reserve','upload','upload_check','finalize','commit','download','download_check','erase','reconcile','cleanup_ack') THEN
     RETURN '{"ok":false,"status":400}'::jsonb;
@@ -220,6 +230,7 @@ BEGIN
         (a.state='reserved' AND a.expires_at<=now_at) OR
         EXISTS (SELECT 1 FROM vault_edge_lab.deletion_fence f WHERE f.owner=a.owner AND f.id=a.id)
       )
+      AND (NOT policy.quarantined OR (a.state='deleted' AND a.expires_at<now_at))
     ORDER BY a.cleanup_checked_at NULLS FIRST, a.expires_at, a.object_id LIMIT 1 FOR UPDATE SKIP LOCKED;
   IF NOT FOUND THEN RETURN '{"ok":true,"item":null}'::jsonb; END IF;
   INSERT INTO vault_edge_lab.usage(scope,period) VALUES ('cleanup',period_start) ON CONFLICT DO NOTHING;

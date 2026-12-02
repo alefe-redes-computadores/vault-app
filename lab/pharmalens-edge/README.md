@@ -41,3 +41,39 @@ O evento scheduled do Worker possui o controle `EDGE_ADMIN_SWEEP`, desligado por
 A autoridade serializa a emissão de leases com o orçamento já existente e limita a validade dos leases a 90 s. Reserva expirada é tombstonada antes da exclusão. Permissões da entidade podem desaparecer sem impedir o descarte. Item ativo só perde staging depois da expiração original da reserva, e seu objeto final é preservado. Tombstones voltam a ser verificáveis após um dia para detectar gravações tardias. Falha de provedor mantém lease para retry. Confirmação exige lease vigente, estado correspondente e ausência de cada objeto alvo. O tombstone fica retido.
 
 Teste incremental: `bash lab/pharmalens-edge/run-isolated.sh lab/pharmalens-edge/sweeper.test.mjs`. O teste usa PostgreSQL/PostgREST reais e R2 emulado e injeta indisponibilidade no adapter. A execução no Sandbox exercita a função de reconciliação, e não um agendamento real Cloudflare. A binding e o agendamento do canário exigem aprovação própria. Nenhum executor de deleção de backups, versões externas ou réplicas está ligado a este job.
+
+## Restauração com quarentena
+
+O clone descartável deve começar sem ingresso e sem cron. Use conexão de dono
+do banco exclusivamente no loopback com `PGDATABASE=vault_edge_synthetic_lab`
+e `PGOPTIONS='-c vault.edge_synthetic_lab=on'`. Execute `node
+lab/pharmalens-edge/restore.mjs close` imediatamente após a importação e antes
+de disponibilizar qualquer rota. A quarentena nega operações privadas e fecha as
+flags SQL. O sweeper só recebe tombstones expirados durante a quarentena.
+
+Consulte o head vigente no controle externo ao backup e copie para o operador
+`head.json` contendo dataset, generation e sha256. O manifesto cumulativo JSON
+v1 contém `dataset`, `generation`, `deletions: [{owner,id}]` e
+`revokedSessions: [id]`. A assinatura Ed25519 é binária sobre os bytes exatos.
+Use chave pública pinada fora do backup e mantenha a chave privada no cofre do
+signatário. Nunca obtenha do backup o head, a chave ou o manifesto.
+
+Execute `node lab/pharmalens-edge/restore.mjs apply manifest.json signature.bin
+public.pem head.json`. A transação restaura os fences, revoga sessões e invalida
+recibos antigos inclusive para tombstones já existentes. Execute o reconciliador
+com credencial restrita, após o prazo de reserva, para verificar ausência de
+staging e final. Antes de liberar, consulte novamente o head externo e rode
+`node lab/pharmalens-edge/restore.mjs release manifest.json signature.bin
+public.pem head.json`. Head divergente ou descarte sem ACK mantém fechado.
+A liberação deixa leitura e escrita desligadas para futura decisão explícita.
+Perda de vínculo deve ser conciliada pela autoridade atual de pessoas e contas
+antes de religar as flags. Este utilitário não administra backups, chaves ou a
+infraestrutura que serializa publicação do head com a decisão de abertura.
+
+O perfil Wrangler auditável inicia fechado e sem associação a recursos
+remotos. O canário deve provisionar bindings R2 privados e rate limit
+`EDGE_RATE_LIMIT`, origens autorizadas, segredos do RPC e do Storage e
+configuração de cron por ambiente. Acionar a reconciliação em emulação e medir
+convergência antes de propor agendamento remoto. O transporte existente oferece
+`erase` e suspende a retomada se a credencial mudar entre passos. A fila
+canônica continua dona dos bytes e do identificador da intenção.
