@@ -9,9 +9,9 @@ assert(pending.includes('aria-label="Resumo das doses pendentes"'));
 assert(pending.includes('label: "Dias anteriores"') && pending.includes('label: "Ontem"') && pending.includes('label: "Hoje"'));
 assert(pending.includes('className="sticky -top-3'));
 assert(pending.includes('aria-live="polite"'));
-assert(pending.includes('requireRegisteredStock:true'));
+assert(pending.includes('requireRegisteredStock:confirmation.adjustStock'));
 assert(pending.includes('motivo:"sem_estoque"'));
-assert(pending.includes('Ficam fora do registro em lote.'));
+assert(pending.includes('requireKnownEmptyStock:true') && pending.includes('confirmation.adjustStock') && pending.includes('batchSelected.includes(homeReviewKey(dose.review))'));
 assert(pending.includes('resolutionLock.current'));
 
 // V184 facial contours add planes/shadows without adding a renderer loop.

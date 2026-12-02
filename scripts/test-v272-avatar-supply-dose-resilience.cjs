@@ -32,8 +32,8 @@ ok(supply.includes("Ajuda e catálogo SUS")&&!supply.includes("Como organizar o 
 ok(!supply.includes("[requestedProcessId, requestedCycleId, medId, params]"),"efeito de URL não depende da identidade instável de searchParams");
 
 const pending=read("components/PendingDosesModal.tsx");
-ok(pending.includes("Escolher horário das tomadas")&&pending.includes("Nada será registrado até você escolher"),"lote de doses explica a segunda etapa antes de registrar");
-ok(pending.includes("Confirmar horários programados")&&pending.includes("Confirmar como tomadas agora"),"ações finais de dose são inequívocas");
+ok(pending.includes("Revisar tomadas")&&pending.includes("Selecione as ocorrências realmente tomadas")&&pending.includes("Nenhuma tomada é registrada ao abrir este painel"),"lote de doses explica a segunda etapa antes de registrar");
+ok(pending.includes("Confirmar selecionadas")&&pending.includes("Horário real:")&&!pending.includes("Confirmar como tomadas agora"),"ações finais de dose são inequívocas");
 
 const boundary=read("app/error.tsx");
 ok(boundary.includes("Tentar novamente")&&boundary.includes("window.location.reload()"),"falha transitória possui recuperação sem apagar dados");

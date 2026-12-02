@@ -14,9 +14,9 @@ const attention = read("components/home/HomeAttentionRail.tsx");
 const home = read("app/page.tsx");
 
 ok("modal distingue caminho padrão da exceção", () => {
-  assert.match(pending, /border-emerald-300 bg-emerald-300/);
-  assert.match(pending, /border-surface-border bg-surface-raised\/45/);
-  assert.match(pending, /Confirmar horários programados[\s\S]*Confirmar como tomadas agora/);
+  assert.match(pending, /data-vault-dose-primary-action="scheduled"[^\n]*bg-ice[^\n]*text-void/);
+  assert.match(pending, /data-vault-dose-secondary-action="custom-time"[^\n]*text-ice/);
+  assert.match(pending, /Horário real:[\s\S]*Confirmar selecionadas/);
 });
 ok("modal preserva safe area e contraste", () => {
   assert.match(pending, /pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/);

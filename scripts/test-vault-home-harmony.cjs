@@ -24,6 +24,7 @@ function load(file) {
     if (id === 'lucide-react') return icons;
     if (id === 'next/navigation') return { useRouter: () => ({ push: href => routes.push(href) }) };
     if (id === '@/lib/haptics') return { useHapticFeedback: () => ({ trigger: kind => haptics.push(kind) }) };
+    if (id === '@/components/saude/ExperienceContextPanel') return { ExperienceContextPanel: props => jsx.jsx('section', { ...props, children: 'Contexto do cuidado' }) };
     if (id === '@/hooks/useDismissibleDetails') return { useDismissibleDetails: () => ref };
     if (id === '@/components/saude/ClinicalDisclosure') return { ClinicalDisclosure: props => jsx.jsx('section', { ...props, children: props.defaultOpen ? (typeof props.children === 'function' ? props.children() : props.children) : null }) };
     if (id.startsWith('@/')) {
