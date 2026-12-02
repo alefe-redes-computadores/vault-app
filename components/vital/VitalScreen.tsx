@@ -1,5 +1,8 @@
 "use client";
-import {useEffect,useLayoutEffect,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {App} from '@capacitor/app';
+import {Capacitor} from '@capacitor/core';
+import {requestTopModalDismiss} from '@/hooks/useModalGuard';
 import {useRouter,useSearchParams} from 'next/navigation';
 import {Database,ChevronRight,RefreshCw,BookOpen,HeartPulse} from 'lucide-react';
 import {useVitalRuntime} from '@/hooks/useVitalRuntime';
@@ -38,6 +41,13 @@ export function VitalScreen({area}:{area:Area}){
   if(tab){router.replace(vitalTabTarget(href,root));return;}
   router.push(vitalSubflowTarget(href,currentHref,root));
  };
+ const backRef=useRef(back);backRef.current=back;
+ useEffect(()=>{
+  if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=='android')return;
+  let disposed=false,handle:{remove:()=>Promise<void>}|undefined;
+  void App.addListener('backButton',()=>{if(!requestTopModalDismiss())router.replace(backRef.current);}).then(h=>{if(disposed)void h.remove();else handle=h;}).catch(()=>{});
+  return()=>{disposed=true;if(handle)void handle.remove();};
+ },[router]);
  const requested=params.get('action');const entry=!recordId&&!checkinId&&(requested==='scan'||requested==='recipes'||requested==='import')?requested:undefined;
  if(runtime.loading)return <main className="p-4 vault-adaptive-tail" role="status">Carregando pessoa ativa…</main>;
  if(!scope)return <main className="p-4 vault-adaptive-tail"><p role="alert">Selecione uma pessoa da conta para acessar o Vital.</p><button type="button" className={button} onClick={()=>router.push('/saude/minha-saude')}>Minha Saúde</button></main>;

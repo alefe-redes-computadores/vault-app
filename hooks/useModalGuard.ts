@@ -4,6 +4,12 @@ import { useEffect, useRef, type RefObject } from "react";
 
 /** Shared guard for presentation-only dialogs. Never commits application data. */
 const layers: symbol[] = [];
+const dismissals=new Map<symbol,()=>void>();
+/** Native Back may ask the top modal only. A protected editor consumes Back without losing its draft. */
+export function requestTopModalDismiss():boolean{
+ const token=layers.at(-1);if(!token)return false;
+ dismissals.get(token)?.();return true;
+}
 let previousBodyOverflow = "";
 const FOCUSABLE = [
   'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])',
@@ -32,6 +38,7 @@ export function useModalGuard({ open, dialogRef, onClose, canDismiss = true }: M
       document.body.style.overflow = "hidden";
     }
     layers.push(token);
+    dismissals.set(token,()=>{if(dismissRef.current)closeRef.current();});
     const onTop = () => layers[layers.length - 1] === token;
     const frame = window.requestAnimationFrame(() => {
       if (onTop()) dialogRef.current?.focus({ preventScroll: true });
@@ -73,6 +80,7 @@ export function useModalGuard({ open, dialogRef, onClose, canDismiss = true }: M
       const wasTop = onTop();
       const index = layers.indexOf(token);
       if (index !== -1) layers.splice(index, 1);
+      dismissals.delete(token);
       if (layers.length === 0) document.body.style.overflow = previousBodyOverflow;
       if (wasTop && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };

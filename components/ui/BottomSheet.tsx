@@ -23,6 +23,8 @@ interface BottomSheetProps {
     React.ReactNode;
 
   title?: string;
+  /** Nested editors with an explicit save/discard flow may block outside dismissal. */
+  dismissible?: boolean;
 
   height?:
     | "auto"
@@ -36,6 +38,7 @@ export function BottomSheet({
   children,
   title,
   height = "auto",
+  dismissible = true,
 }: BottomSheetProps) {
   const [portalReady, setPortalReady] = useState(false);
 
@@ -52,7 +55,7 @@ export function BottomSheet({
     useRef<HTMLDivElement>(
       null
     );
-  useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose });
+  useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose, canDismiss: dismissible });
   const { layerStyle, keyboardOpen } = useAndroidModalViewport(isOpen && portalReady);
 
   if (
@@ -83,7 +86,7 @@ export function BottomSheet({
           event
         ) => {
           if (
-            event.target ===
+            dismissible && event.target ===
             event.currentTarget
           ) {
             onClose();
@@ -116,7 +119,7 @@ export function BottomSheet({
         `}
       >
         <div className="relative flex items-center justify-between border-b border-surface-border p-4">
-          <div className="absolute -top-3 left-1/2 mx-auto h-1 w-10 -translate-x-1/2 rounded-full bg-ice/30" />
+          <div aria-hidden="true" className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-surface-border" />
 
           {title && (
             <h2 className="min-w-0 flex-1 break-words font-display text-base font-semibold text-ink-primary sm:text-lg">
@@ -129,6 +132,7 @@ export function BottomSheet({
           <button
             type="button"
             aria-label="Fechar"
+            disabled={!dismissible}
             onClick={
               () => {
                 trigger(
