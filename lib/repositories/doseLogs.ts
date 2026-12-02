@@ -717,6 +717,9 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   const position=nextAtomicPosition(queuedBefore,stock,medication.updated_at??null);
   const pharmaceuticalSnapshot=request.status!=='clear'&&!previous?.tomado_em&&!previous?.ignorado_em?capturePharmaceuticalSnapshot(medication,id,request.asOf):null;
   const prepared=prepareClinicalWrite({...request,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,observedStockConversion(medication,stock));
+  // New administrations requesting movement cannot silently become no-movement facts.
+  // Existing factual receipts are not rewritten by this guard.
+  if(request.status==='taken'&&!previous?.tomado_em&&request.adjustStock&&prepared.stockEvidence.state!=='applied')throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
   const timestamp=request.asOf;
   let saved:DoseLog|undefined;
   if(prepared.next){

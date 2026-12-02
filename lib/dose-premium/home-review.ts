@@ -43,8 +43,7 @@ export function initialHomeDoseDraft(review:HomeDoseReview):HomeDoseDraft{
 export function preferredHomeDoseDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
  const draft=initialHomeDoseDraft(review);
  const preference=canonicalHomeDoseDefault(review)??(review.habitual===undefined&&storage?readHomeDoseDefault(review,storage):null);
- const known=readDoseUnit(review.expected??{}).state==='known';
- if(!known&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
+ if(readDoseUnit(review.expected??{}).state==='unknown'&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
  if(review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
  return draft;
 }
@@ -130,4 +129,20 @@ export function homeStockReviewIssue(review:HomeDoseReview,confirmation:HomeDose
 export function assertHomeReviewScope(review:HomeDoseReview,current:{user_id:string;person_id:string},slot:{medicamentoId:string;data:string;horario:string}):void{
  const s=review.scope;if(review.blocked)throw Error(review.blocked);
  if(!current.user_id||!current.person_id||s.user_id!==current.user_id||s.person_id!==current.person_id||s.medicamento_id!==slot.medicamentoId||s.data!==slot.data||s.horario!==slot.horario)throw Error('Pessoa ou dose mudou. Abra uma nova revisão.');
+}
+
+/** Same durable medication preference for every administration surface. Scope and
+ * exact presentation must match; stock unit/concentration alone are NOT dose evidence. */
+export type AdministrationMedication=ScopedStockRow&{forma_farmaceutica?:string|null;formato?:string|null;dosagem?:string|null;catalog_snapshot?:{lookup_key?:string|null}|null;contexto_clinico_m1?:{dose_habitual_r02?:HomeDoseReview['habitual']}|null};
+export function administrationPresentation(med:AdministrationMedication):readonly [string,string,string,string]{
+ return [med.forma_farmaceutica?.trim()||med.formato?.trim()||'',med.dosagem?.trim()||'',med.formato?.trim()||'',med.catalog_snapshot?.lookup_key??''];
+}
+export function administrationReview(med:AdministrationMedication|null|undefined,owner:{user_id:string;person_id:string},expected:DoseSnapshot|null=null,planned:unknown=null):HomeDoseReview{
+ const scope={...owner,medicamento_id:med?.id??'',data:expected?.data??'',horario:expected?.horario??''};
+ const matches=Boolean(med?.id&&owner.user_id&&owner.person_id&&med.user_id===owner.user_id&&med.person_id===owner.person_id&&(!expected||(expected.user_id===owner.user_id&&expected.person_id===owner.person_id&&expected.medicamento_id===med.id)));
+ return {scope,expected:matches?expected:null,blocked:matches?null:'Medicamento fora da pessoa ativa.',suggestedQuantity:expected?positive(expected.quantidade)?expected.quantidade:null:positive(planned)?planned:null,stockRow:matches?med??undefined:undefined,presentation:matches&&med?administrationPresentation(med):undefined,habitual:matches?med?.contexto_clinico_m1?.dose_habitual_r02:undefined};
+}
+export function preferredAdministrationDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
+ if(review.blocked)return {quantity:'',code:null,customLabel:'',unitReviewed:false,noStock:false};
+ return preferredHomeDoseDraft(review,storage);
 }

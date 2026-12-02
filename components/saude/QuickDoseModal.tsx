@@ -1,5 +1,7 @@
 // components/saude/QuickDoseModal.tsx
 "use client";
+import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
+import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantQuickDoseModal} from "@/components/saude/DormantQuickDoseModal";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -658,14 +660,18 @@ export function PremiumQuickDoseModal({
     Number.isFinite(chosenDoseTime) &&
     chosenDoseTime > Date.now() + 30_000;
 
-  const unitContext=JSON.stringify([selectedMed?.user_id,activePersonId,selectedMed?.id]);
+  const [setupBusy,setSetupBusy]=useState(false);
+  const review=administrationReview(selectedMed,{user_id:user?.id??'',person_id:activePersonId??''});
+  const preferred=preferredAdministrationDraft(review,typeof window==='undefined'?undefined:window.localStorage);
+  const unitContext=JSON.stringify([selectedMed?.user_id,activePersonId,selectedMed?.id,review.presentation]);
   const actualContext=JSON.stringify([unitContext,doseDate,doseHora,doseMode]);
   const existingActual=existingScheduledLog?.tomado_em?new Date(existingScheduledLog.tomado_em):null;
   const actualDefault=existingActual&&Number.isFinite(existingActual.valueOf())?`${existingActual.getFullYear()}-${String(existingActual.getMonth()+1).padStart(2,'0')}-${String(existingActual.getDate()).padStart(2,'0')}T${String(existingActual.getHours()).padStart(2,'0')}:${String(existingActual.getMinutes()).padStart(2,'0')}`:`${doseDate}T${doseHora}`;
   const actualValue=actualDraft?.context===actualContext?actualDraft.value:actualDefault;
   const currentUnitChoice=unitChoice?.key===unitContext?unitChoice:null;
   const historicalUnit=doseMode==='scheduled'?readDoseUnit(existingScheduledLog??{}):readDoseUnit({});
-  const unitDraft:UnitDraft=currentUnitChoice?.draft??{code:null,customLabel:''};
+  const unitDraft:UnitDraft=currentUnitChoice?.draft??preferred;
+  const unitReviewed=currentUnitChoice?.touched??preferred.unitReviewed;
   const scheduledAlreadyTaken =
     doseMode ===
       "scheduled" &&
@@ -1242,11 +1248,12 @@ export function PremiumQuickDoseModal({
       let explicitUnit:DoseUnitFields|undefined;
       let adjustDoseStock=true;
       if(doseScopeLoading||!user?.id||selectedMed.user_id!==user.id){showToast("Aguarde a confirmação dos registros da pessoa ativa.","info");return;}
+      if(setupBusy){showToast('Aguarde a gravação do cadastro.','info');return;}
       if(!willScheduleAdHoc&&requestedStatus==='taken'){
         if(historicalUnit.state==='invalid'){showToast('Unidade histórica inconsistente. Revise antes de alterar.','error');return;}
         if(historicalUnit.state==='known'){explicitUnit=historicalUnit.fields;}
         else{
-          if(!currentUnitChoice?.touched){showToast('Confira e declare a unidade realmente administrada.','info');return;}
+          if(!unitReviewed){showToast('Confira e declare a unidade realmente administrada.','info');return;}
           try{explicitUnit=unitDraftSnapshot(unitDraft);}catch(error){showToast(error instanceof Error?error.message:'Unidade inválida.','error');return;}
         }
         adjustDoseStock=!currentUnitChoice?.noStock;
@@ -2502,9 +2509,10 @@ export function PremiumQuickDoseModal({
             </div>
 
           {selectedMed&&!willScheduleAdHoc&&<section className="space-y-2 border-t border-surface-border pt-2" aria-label="Unidade e movimentação">
-            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={currentUnitChoice?.touched??false} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
+            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
+            <AdministrationStockSetup key={unitContext} review={review} draft={historicalUnit.state==='known'?{code:historicalUnit.fields.unidade_dose,customLabel:historicalUnit.fields.unidade_dose_rotulo??''}:unitDraft} reviewed={historicalUnit.state==='known'||unitReviewed} disabled={isSaving} onBusy={setSetupBusy}/>
             <div className="rounded-xl border border-surface-border bg-void/40 p-3 text-xs leading-relaxed text-ink-muted">{cycleIdentity(selectedMed.estoque_ciclo_id)?'Movimentação somente com unidade e ciclo comprovados.':'O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.'}</div>
-            <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:currentUnitChoice?.touched??false,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>
+            <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:unitReviewed,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>
           </section>}
 
           </section>
@@ -2678,7 +2686,7 @@ export function PremiumQuickDoseModal({
                 handleSalvar()
             }
             disabled={
-              isSaving ||
+              isSaving || setupBusy ||
               !activePersonId ||
               !selectedMed ||
               !isValidTime(

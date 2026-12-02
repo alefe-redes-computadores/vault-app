@@ -1,5 +1,7 @@
 // components/saude/SOSDoseModal.tsx
 "use client";
+import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
+import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantSOSDoseModal} from "@/components/saude/DormantSOSDoseModal";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -72,9 +74,14 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   }, [medicamentos,user?.id,activePersonId]);
 
   const selectedMed = sosMedicamentos.find((m) => m.id === selectedMedId) || null;
+  const [setupBusy,setSetupBusy]=useState(false);
+  const review=administrationReview(selectedMed,{user_id:user?.id??"",person_id:activePersonId??""});
+  const preferred=preferredAdministrationDraft(review,typeof window==="undefined"?undefined:window.localStorage);
+  const effectiveUnit=unitReviewed?unitDraft:preferred;
+  const effectiveReviewed=unitReviewed||preferred.unitReviewed;
 
   const handleClose = () => {
-    if (isSubmitting) return;
+    if (isSubmitting||setupBusy) return;
     setSelectedMedId(null);
     setIsSelectOpen(false);
     setHora(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false }));
@@ -89,6 +96,9 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const handleMedSelect = (medId: string) => {
     trigger("vibrate");
     setSelectedMedId(medId);
+    const med=sosMedicamentos.find(m=>m.id===medId);
+    const quantity=med?.estoque_unidade_por_dose;
+    setQuantidade(typeof quantity==="number"&&Number.isFinite(quantity)&&quantity>0?String(quantity):"");
     setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);setPreserveStock(false);
     setIsSelectOpen(false);
     setAlertMessage(null);
@@ -96,7 +106,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   };
 
   const handleSubmit = async () => {
-    if(saveLock.current||isSubmitting)return;
+    if(saveLock.current||isSubmitting||setupBusy)return;
     if (!selectedMed) {
       trigger("error");
       showToast("Selecione um medicamento", "error");
@@ -106,15 +116,15 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     const qtd = Number(quantidade.trim().replace(",","."));
     if(!Number.isFinite(qtd)||qtd<=0){showToast("Informe uma quantidade válida.","error");return;}
     if(!user?.id||!activePersonId||selectedMed.user_id!==user.id||selectedMed.person_id!==activePersonId){showToast("Confira a pessoa ativa.","error");return;}
-    if(!unitReviewed){showToast("Confira a unidade realmente administrada.","error");return;}
+    if(!effectiveReviewed){showToast("Confira a unidade realmente administrada.","error");return;}
     let unit,actualAt;
     const date=getLocalTodayISO();
-    try{unit=unitDraftSnapshot(unitDraft);actualAt=civilDoseInstant(date,hora,new Date().toISOString());}catch(e){showToast(e instanceof Error?e.message:"Confira a dose.","error");return;}
+    try{unit=unitDraftSnapshot(effectiveUnit);actualAt=civilDoseInstant(date,hora,new Date().toISOString());}catch(e){showToast(e instanceof Error?e.message:"Confira a dose.","error");return;}
     const doseUsual = Number(selectedMed.estoque_unidade_por_dose) || 1;
     const scope={user_id:user.id,person_id:activePersonId,medicationId:selectedMed.id!};
     const stock=observedStockContext(selectedMed,scope);
     const debit=comparableDebit(qtd,unit,stock,observedStockConversion(selectedMed,stock));
-    if(!preserveStock&&(!cycleIdentity(selectedMed.estoque_ciclo_id)||debit===null||readDoseUnit(unit).state!=='known')){showToast("Confira o estoque ou escolha registrar sem movimentá-lo.","error");return;}
+    if(!preserveStock&&(!cycleIdentity(selectedMed.estoque_ciclo_id)||stock.balance===null||debit===null||readDoseUnit(unit).state!=='known')){showToast("Confira o estoque ou escolha registrar sem movimentá-lo.","error");return;}
 
     // Alerta de saúde
     if (qtd > doseUsual * 5) {
@@ -137,7 +147,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
       async () => {
         await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:!preserveStock});
         trigger("success");
-        showToast("Dose registrada neste aparelho. Sincronização pendente de confirmação.", "success");
+        showToast(preserveStock?"Dose registrada no histórico, sem movimentação de estoque. Aguardando sincronização.":"Dose e movimentação de estoque registradas neste aparelho. Aguardando sincronização.", "success");
         handleClose();
       },
       {
@@ -254,7 +264,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                 />
               </div>
 
-              <DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} onChange={v=>{setUnitDraft(v);setUnitReviewed(true);setAlertMessage(null);}} disabled={isSubmitting}/>
+              <DoseHistoricalUnitField compact reviewed={effectiveReviewed} value={effectiveUnit} onChange={v=>{setUnitDraft(v);setUnitReviewed(true);setAlertMessage(null);}} disabled={isSubmitting||setupBusy}/>
+              {selectedMed&&<AdministrationStockSetup key={scopeKey+selectedMed.id} review={review} draft={effectiveUnit} reviewed={effectiveReviewed} disabled={isSubmitting} onBusy={setSetupBusy}/>}
               <label className="flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-ink-primary"><input type="checkbox" checked={preserveStock} disabled={isSubmitting} onChange={e=>setPreserveStock(e.target.checked)} className="mt-1 size-5 accent-amber-400"/><span>Registrar sem movimentar o saldo atual. A quantidade e a unidade ficam no histórico; não será criado um débito presumido.</span></label>
               {/* Observações */}
               <div>
@@ -314,7 +325,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                 fullWidth
                 size="lg"
                 onClick={handleSubmit}
-                disabled={isSubmitting}
+                disabled={isSubmitting||setupBusy}
                 className="mt-2"
               >
                 {isSubmitting ? "Salvando..." : "Registrar Dose"}

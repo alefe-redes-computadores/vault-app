@@ -1,4 +1,6 @@
 "use client";
+import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
+import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import DormantRetroBatchReviewPage from "@/components/saude/DormantRetroBatchReviewPage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -46,8 +48,12 @@ function RetroBatchReviewContent() {
   const [attestSchedule, setAttestSchedule] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [quantityText, setQuantityText] = useState("");
-  const [unitDraft,setUnitDraft]=useState<UnitDraft>({code:null,customLabel:""});
-  const [unitReviewed,setUnitReviewed]=useState(false);
+  const [unitChoice,setUnitChoice]=useState<UnitDraft|null>(null);
+  const [setupBusy,setSetupBusy]=useState(false);
+  const review=administrationReview(medication,{user_id:user?.id??"",person_id:activePersonId??""});
+  const preferred=preferredAdministrationDraft(review,typeof window==="undefined"?undefined:window.localStorage);
+  const unitDraft=unitChoice??preferred;
+  const unitReviewed=unitChoice!==null||preferred.unitReviewed;
   const [stockAction, setStockAction] = useState<"preserve" | "debit">("preserve");
   const [confirmReal, setConfirmReal] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(stockMode === "manual");
@@ -67,7 +73,7 @@ function RetroBatchReviewContent() {
     setAttestSchedule(false);
     setConfirmReal(false);
     setStockAction("preserve");
-    setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
+    setUnitChoice(null);
     setReviewOpen(stockMode === "manual");
     setResult(null);
   }, [identity, initialStart, yesterday, stockMode]);
@@ -113,7 +119,7 @@ function RetroBatchReviewContent() {
     setResult(null);
   }
   async function commit() {
-    if (lock.current || saving || !user?.id || !activePersonId || !medication?.id || !snapshotReady || !quantityValid || !unitReviewed || !confirmReal || !selectedSlots.length || plan.error) return;
+    if (lock.current || saving || setupBusy || !user?.id || !activePersonId || !medication?.id || !snapshotReady || !quantityValid || !unitReviewed || !confirmReal || !selectedSlots.length || plan.error) return;
     if (stockAction === "debit" && !canDebit) {
       showToast("Não é possível descontar do saldo atual sem uma contagem confiável.", "error");
       return;
@@ -201,11 +207,12 @@ function RetroBatchReviewContent() {
         {selectedSlots.length > 0 && <section className="space-y-3 rounded-3xl border border-ice/20 bg-surface p-4" aria-label="Revisar antes de confirmar">
           <h2 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={17} className="text-ice"/>Conferir antes de salvar</h2>
           <label className="block text-xs text-ink-muted">Quantidade realmente tomada por horário (na unidade da dose)<input type="number" inputMode="decimal" min="0.001" step="any" value={quantityText} disabled={saving} onChange={e => {setQuantityText(e.target.value);setConfirmReal(false);}} placeholder="Ex.: 1" className="mt-1 min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-sm text-ink-primary"/></label>
-          <DoseHistoricalUnitField value={unitDraft} onChange={v=>{setUnitDraft(v);setUnitReviewed(true);setConfirmReal(false);}} disabled={saving}/>
+          <DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} onChange={v=>{setUnitChoice(v);setConfirmReal(false);}} disabled={saving||setupBusy}/>
+          <AdministrationStockSetup key={identity} review={review} draft={unitDraft} reviewed={unitReviewed} disabled={saving} onBusy={setSetupBusy}/>
           <p className="text-xs text-ink-muted">{selectedSlots.length} horário(s) selecionado(s){quantityValid ? ` · ${Number((selectedSlots.length * quantity).toFixed(5))} na unidade declarada` : " · informe a quantidade real por tomada"}. Horário real presumido igual ao horário exibido apenas após sua confirmação; se foi diferente, abra o dia para ajustar individualmente.</p>
           {stockMode !== "counted" ? <fieldset className="space-y-2"><legend className="text-xs font-semibold">Como o saldo atual deve reagir?</legend><label className="flex items-start gap-2 rounded-xl border border-surface-border p-3 text-xs"><input type="radio" name="retro-stock" checked={stockAction === "preserve"} disabled={saving} onChange={()=>{setStockAction("preserve");setConfirmReal(false);}} className="mt-0.5 size-4 accent-cyan-400"/><span>Preservar saldo atual. As tomadas já estavam refletidas na contagem, ou não sei se devem ser descontadas.</span></label><label className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${canDebit ? "border-surface-border" : "border-amber-400/20 text-ink-muted"}`}><input type="radio" name="retro-stock" checked={stockAction === "debit"} disabled={saving || !canDebit} onChange={()=>{setStockAction("debit");setConfirmReal(false);}} className="mt-0.5 size-4 accent-cyan-400"/><span>Descontar agora: confirmo que essas unidades ainda estão incluídas no estoque registrado. {canDebit ? "O repositório validará cada saldo antes de gravar." : "Indisponível: saldo desconhecido/negativo ou conversão de gotas não configurada."}</span></label></fieldset> : null}
           <label className="flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/[.035] p-3 text-xs leading-relaxed"><input type="checkbox" checked={confirmReal} disabled={saving} onChange={e=>setConfirmReal(e.target.checked)} className="mt-0.5 size-5 accent-amber-400"/><span><strong>Confirmo que tomei cada dose selecionada na data e horário indicados, na quantidade informada.</strong> Não marque doses das quais não tem certeza.</span></label>
-          <button type="button" disabled={saving || !confirmReal || !quantityValid || !unitReviewed || !!plan.error || (stockAction === "debit" && !canDebit)} onClick={()=>void commit()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice px-4 text-sm font-bold text-void disabled:opacity-40"><ClipboardCheck size={18}/>{saving ? "Registrando, não feche a tela…" : `Registrar ${selectedSlots.length} tomada(s)`}</button>
+          <button type="button" disabled={saving || setupBusy || !confirmReal || !quantityValid || !unitReviewed || !!plan.error || (stockAction === "debit" && !canDebit)} onClick={()=>void commit()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice px-4 text-sm font-bold text-void disabled:opacity-40"><ClipboardCheck size={18}/>{saving ? "Registrando, não feche a tela…" : `Registrar ${selectedSlots.length} tomada(s)`}</button>
         </section>}
         {result && <div role="status" aria-live="polite" className={`rounded-2xl border p-4 text-xs ${result.failed ? "border-amber-400/25 bg-amber-400/5" : "border-emerald-400/25 bg-emerald-400/5"}`}><strong>{result.saved} concluída(s) · {result.failed} pendente(s)</strong><p className="mt-1 leading-relaxed">{result.message}</p><p className="mt-1 text-ink-muted">O histórico foi salvo localmente e entra na fila de sincronização. A confirmação entre dispositivos precisa ser verificada separadamente.</p></div>}
         <aside className="flex items-start gap-2 rounded-xl border border-surface-border bg-surface-raised/30 p-3 text-[11px] leading-relaxed text-ink-muted"><Info size={16} className="mt-0.5 shrink-0 text-ice"/>Selecionar um dia não confirma a retirada, uma compra ou uma prescrição. Aquisições anteriores permanecem salvas mesmo se você sair sem revisar doses.</aside>
