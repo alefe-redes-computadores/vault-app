@@ -1151,7 +1151,7 @@ function PremiumPendingDosesModal({
                   setBulkResolutionOpen(true);
                 }}
                   disabled={existeProcessamento}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-ice px-4 py-3 text-xs font-bold text-void active:scale-[0.98] disabled:opacity-50"
+                  className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-ice px-4 py-3 text-xs font-bold text-void active:scale-[0.98] disabled:opacity-50"
                 >
                   {isProcessingAll ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
                   {isProcessingAll ? "Registrando com segurança..." : `Revisar tomadas (${remainingDoses.length})`}

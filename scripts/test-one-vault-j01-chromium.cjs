@@ -70,7 +70,7 @@ const entry=[
   await p.goto(origin);await remaining(14);
   if(process.env.VAULT_J01_VISUAL_ONLY==='1'){
    await p.evaluate(async()=>{for(const spec of ['400 16px Inter','600 16px Inter','700 16px Inter','600 16px "Space Grotesk"']){const faces=await document.fonts.load(spec);if(!faces.length||faces.some(f=>f.status!=='loaded'))throw Error('Fonte não renderizada: '+spec);}});
-   const start=await button('Revisar tomadas (14)').boundingBox();assert(start&&start.width>100&&start.height>=40);
+   await button('Revisar tomadas (14)').waitFor();await p.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Revisar tomadas (14)')&&b.getBoundingClientRect().width>100&&b.getBoundingClientRect().height>=43));const start=await button('Revisar tomadas (14)').boundingBox();assert(start&&start.width>100&&start.height>=43);
    await p.screenshot({path:path.join(evidence,'j01-visual-overview.png')});
    await button('Revisar tomadas (14)').click();
    await p.getByText('Selecione as ocorrências realmente tomadas.',{exact:false}).waitFor();
