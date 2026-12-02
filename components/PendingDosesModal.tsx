@@ -272,7 +272,7 @@ function PremiumPendingDosesModal({
     return <div className="min-w-0 space-y-3 rounded-2xl border border-surface-border bg-void/25 p-3">
       <label className="block space-y-1 text-sm font-medium text-ink-primary">Quantidade realmente administrada<input inputMode="decimal" type="text" value={draft.quantity} onChange={e=>patchDraft(dose,{quantity:e.target.value})} disabled={existeProcessamento} className="block min-h-11 w-full rounded-xl border border-surface-border bg-surface px-3 text-base text-ink-primary" /></label>
       {dose.review.suggestedQuantity!==null&&<div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-ink-muted">Planejada: {dose.review.suggestedQuantity.toLocaleString('pt-BR')} · confira a tomada real.</p><button type="button" disabled={existeProcessamento} onClick={()=>patchDraft(dose,{quantity:String(dose.review.suggestedQuantity)})} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ice">Usar quantidade planejada</button></div>}
-      {known.state==='known'?<p className="text-xs text-emerald-300">Unidade do registro: {historicalDoseUnitLabel({...known.fields,quantidade:Number(draft.quantity.replace(',','.'))})}</p>:<DoseHistoricalUnitField value={{code:draft.code,customLabel:draft.customLabel}} onChange={v=>patchConfiguration(dose,{...v,unitReviewed:true})} disabled={existeProcessamento}/>}
+      {known.state==='known'?<p className="text-xs text-emerald-300">Unidade do registro: {historicalDoseUnitLabel({...known.fields,quantidade:Number(draft.quantity.replace(',','.'))})}</p>:<DoseHistoricalUnitField value={{code:draft.code,customLabel:draft.customLabel}} onChange={v=>patchDraft(dose,{...v,unitReviewed:true})} disabled={existeProcessamento}/>}
       {!bulk&&<div className="flex flex-wrap gap-2">
         {known.state!=='known'&&preference?.unidade_dose&&<button type="button" disabled={existeProcessamento} onClick={()=>patchDraft(dose,{code:preference.unidade_dose,customLabel:preference.unidade_dose_rotulo??'',unitReviewed:true})} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Usar padrão · {historicalDoseUnitLabel(preference)}</button>}
         {(known.state==='known'||(draft.unitReviewed&&draft.code))&&<button type="button" disabled={existeProcessamento} onClick={()=>updateDefault(false)} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Salvar unidade habitual no cadastro</button>}
@@ -513,7 +513,7 @@ function PremiumPendingDosesModal({
     if(!targets.length)return;
     resolutionLock.current = true;
     setIsProcessingAll(true); setBatchError("");
-    const successful=new Set<string>(),failures:string[]=[];
+    const successful=new Set<string>(),failures:string[]=[],errors:Record<string,string>={};
     try {
       for (const dose of targets) {
         try {
@@ -521,12 +521,13 @@ function PremiumPendingDosesModal({
           resolvedKeysRef.current.add(pendingDoseKey(dose));
           successful.add(homeReviewKey(dose.review));
           setResolvedInSession(value => value + 1);
-        } catch(error){failures.push(`${dose.nome} · ${dose.horario}: ${error instanceof Error?error.message:"Registro não concluído."}`);}
+        } catch(error){const message=error instanceof Error?error.message:'Registro não concluído.';errors[homeReviewKey(dose.review)]=message;failures.push(`${dose.nome} · ${dose.horario}: ${message}`);}
       }
       setStockTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
       setStockSelected(keys=>keys.filter(key=>!successful.has(key)));
-      setBatchDetails(failures);
-      if(failures.length)setBatchError(`${successful.size} de ${targets.length} faltas registradas. Confira as pendências restantes.`);
+      setBatchDetails(failures);setOccurrenceErrors(errors);
+      setBatchError(`${successful.size} registradas · ${failures.length} recusadas · ${stockTargets.length-successful.size} permanecem pendentes.`);
+      if(failures.length)requestAnimationFrame(()=>dialogRef.current?.querySelector('[data-occurrence-error]')?.scrollIntoView({block:'nearest'}));
       else setStockConfirmationOpen(false);
     } finally { resolutionLock.current = false; setIsProcessingAll(false); }
   };
@@ -694,10 +695,7 @@ function PremiumPendingDosesModal({
 
       setResolvedInSession(value => value + 1);
       resolvedKeysRef.current.add(pendingDoseKey(resolvedDose));
-      const next = nextPendingDose(
-        resolvedDose,
-        doses.filter(dose => !resolvedKeysRef.current.has(pendingDoseKey(dose)))
-      );
+      const next = initialDoseKey ? nextPendingDose(resolvedDose,doses.filter(dose=>!resolvedKeysRef.current.has(pendingDoseKey(dose)))) : null;
       setSelectedDose(next ? {...next} : null);setNonTakeMode(false);
       setDefaultNotice("");
       setAdjusting(Boolean(next&&!canUsePlanned(next)));
@@ -846,7 +844,7 @@ function PremiumPendingDosesModal({
         {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Conferindo autoridade de gravação…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
         {saving && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin"/>Salvando sem duplicar dose ou estoque…</p>}
 
-        {batchError && !bulkResolutionOpen && !selectedDose && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">
+        {batchError && !bulkResolutionOpen && !stockConfirmationOpen && !selectedDose && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">
           <p role="alert">{batchError}</p>
           {batchDetails.length>0&&<details className="mt-1"><summary className="min-h-9 cursor-pointer py-2 text-ice">Ver detalhes</summary><ul className="space-y-1 break-words">{batchDetails.map((detail,index)=><li key={index}>{detail}</li>)}</ul></details>}
         </div>}
@@ -1146,8 +1144,8 @@ function PremiumPendingDosesModal({
             {stockConfirmationOpen&&<section className="space-y-3" aria-label="Faltas de medicamento">
               <h4 className="font-semibold text-amber-200">Faltas de medicamento — Revisar e concluir</h4><p className="text-xs text-ink-muted">Saldo zerado hoje não comprova que uma dose histórica não foi tomada. Marque apenas as faltas reais.</p>
               <button type="button" disabled={existeProcessamento} className="min-h-11 w-full rounded-xl border border-amber-400/40 text-xs text-amber-200" onClick={()=>setStockSelected(stockTargets.filter(d=>!d.review.blocked).map(d=>homeReviewKey(d.review)))}>Marcar todas como não tomadas por falta</button>
-              {stockTargets.map(dose=>{const key=homeReviewKey(dose.review);return <div key={key} className="space-y-2 rounded-xl border border-surface-border p-3"><p className="text-sm font-semibold">{dose.nome}</p><p className="text-xs text-ink-muted">{dateLabel(dose)} · {dose.horario}</p><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={stockSelected.includes(key)} disabled={existeProcessamento||!!dose.review.blocked} onChange={e=>setStockSelected(keys=>e.target.checked?[...keys,key]:keys.filter(k=>k!==key))}/>Não tomei por falta</label><button type="button" disabled={existeProcessamento} onClick={()=>handleSelectDose(dose)} className="min-h-11 w-full rounded-xl border border-ice/40 text-sm text-ice">Tomei / outra situação</button></div>})}
-              <div className="sticky bottom-0 z-10 space-y-2 bg-surface p-2"><button type="button" disabled={existeProcessamento||!stockSelected.length} onClick={()=>void handleStockBatch()} className="min-h-12 w-full rounded-2xl bg-amber-200 font-semibold text-void disabled:opacity-35">Confirmar faltas ({stockSelected.length})</button><button type="button" disabled={existeProcessamento} onClick={()=>setStockConfirmationOpen(false)} className="min-h-11 w-full text-xs text-ink-secondary">Revisar depois</button></div>
+              {stockTargets.map(dose=>{const key=homeReviewKey(dose.review);return <div key={key} className="space-y-2 rounded-xl border border-surface-border p-3"><p className="text-sm font-semibold">{dose.nome}</p><p className="text-xs text-ink-muted">{dateLabel(dose)} · {dose.horario}</p><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={stockSelected.includes(key)} disabled={existeProcessamento||!!dose.review.blocked} onChange={e=>setStockSelected(keys=>e.target.checked?[...keys,key]:keys.filter(k=>k!==key))}/>Não tomei por falta</label><button type="button" disabled={existeProcessamento} onClick={()=>handleSelectDose(dose)} className="min-h-11 w-full rounded-xl border border-ice/40 text-sm text-ice">Tomei / outra situação</button>{occurrenceErrors[key]&&<p data-occurrence-error role="alert" className="rounded-lg bg-coral/10 p-2 text-xs text-coral">{occurrenceErrors[key]}</p>}</div>})}
+              <div className="sticky bottom-0 z-10 space-y-2 bg-surface p-2">{batchError&&<p role="status" className="text-xs">{batchError}</p>}<button type="button" disabled={existeProcessamento||!stockSelected.length} onClick={()=>void handleStockBatch()} className="min-h-12 w-full rounded-2xl bg-amber-200 font-semibold text-void disabled:opacity-35">Confirmar faltas ({stockSelected.length})</button><button type="button" disabled={existeProcessamento} onClick={()=>setStockConfirmationOpen(false)} className="min-h-11 w-full text-xs text-ink-secondary">Revisar depois</button></div>
             </section>}
             <button
               type="button"

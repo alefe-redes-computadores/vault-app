@@ -6,7 +6,7 @@ import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {atomicQueueKey,nextAtomicPosition,parseStockAtomicIntent,medicationPending} from '@/lib/dose-premium/atomic-envelope';
 import {observedStockContext} from '@/lib/dose-premium/stock-context';
-import {captureStockCount,assertCountSnapshot,stockFieldsChanged,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
+import {captureStockCount,assertCountSnapshot,stockFieldsChanged,explicitStockUnit,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import {getLocalTodayISO} from "@/lib/health-utils";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import {readDoseUnit,type DoseUnitFields} from "@/lib/dose-premium/historical-unit";
@@ -592,6 +592,14 @@ export const medicamentosRepository = {
       data={...data,contexto_clinico_m1:{...normalized,...(normalized.dose_habitual_r02===undefined&&previous!==undefined?{dose_habitual_r02:previous}:{})}};
     }
 
+    // An ordinary metadata form may round-trip plural or abbreviated spelling.
+    // Preserve the exact stored unit if the dimension is unchanged; all other
+    // stock changes still use the existing adjustment/count protocol.
+    if(data.estoque_unidade_medida!==undefined && current.estoque_unidade_medida &&
+       explicitStockUnit(current.estoque_unidade_medida)!==null &&
+       explicitStockUnit(data.estoque_unidade_medida)===explicitStockUnit(current.estoque_unidade_medida)){
+      data={...data,estoque_unidade_medida:current.estoque_unidade_medida};
+    }
     const tratamentoIds =
       data.tratamento_ids !==
       undefined
