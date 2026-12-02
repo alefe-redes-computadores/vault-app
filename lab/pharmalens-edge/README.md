@@ -77,3 +77,20 @@ configuração de cron por ambiente. Acionar a reconciliação em emulação e m
 convergência antes de propor agendamento remoto. O transporte existente oferece
 `erase` e suspende a retomada se a credencial mudar entre passos. A fila
 canônica continua dona dos bytes e do identificador da intenção.
+
+## Canário pela fila real do aplicativo
+
+Em build exclusivamente de laboratório, configure
+`NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB=1` e
+`NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_ENDPOINT` com a origem HTTPS do gateway
+sintético. Use exclusivamente Auth e perfis de teste. Abra
+`/lab/edge-attachment`, selecione um perfil e enfileire o PNG fixo. A fila
+Dexie existente guarda somente a intenção, conta e pessoa. O processador
+revalida o escopo e remove a operação só após receber o ACK correspondente
+e conferir que a operação segue idêntica. A página fica inativa sem a flag.
+
+A suíte incremental `node --test lab/pharmalens-edge/queue.test.mjs` usa
+Dexie sobre IndexedDB emulado, o handler real do Worker, autoridade e storage
+de fixture. Ela perde o ACK após finalizar, reabre a base, troca de conta e
+retoma a intenção original sem duplicar o objeto. A janela física e o plano
+de Storage/Worker reais ainda dependem do ambiente sintético delegado.
