@@ -16,7 +16,7 @@ function Canary() {
   const [busy, setBusy] = useState(false);
   const [intent, setIntent] = useState('');
   const [error, setError] = useState('');
-  const pending = useLiveQuery(
+  const pending = useLiveQuery<number | undefined>(
     () => intent ? db.syncQueue.where('chave').equals('edge_attachment_lab:' + intent).count() : undefined,
     [intent],
   );
