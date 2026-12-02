@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const {apkArtifactUploadIndex}=require('./ci-apk-artifact-contract.cjs');
 /** Pure M87–M89 contract, no GitHub network calls and no medical data writes. */
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
@@ -57,7 +58,7 @@ ok(workflow.includes('permissions:\n  contents: read')&&
    publisher.includes('gh release create'),
    'workflow publica release usando token restrito ao GitHub');
 ok(workflow.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')>=0&&
-   workflow.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')<workflow.indexOf('upload-artifact@v4')&&
+   workflow.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')<apkArtifactUploadIndex(workflow)&&
    promotion.includes('workflow_run:')&&promotion.includes('types: [completed]')&&
    publisher.includes('VAULT_SOURCE_RUN_ID')&&publisher.includes('VAULT_EXPECTED_SHA')&&
    publisher.indexOf('apksigner')<publisher.indexOf('gh release create')&&
