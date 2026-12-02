@@ -30,6 +30,7 @@ const settle=async()=>{await Promise.resolve();await Promise.resolve();};
  [...h.auth].forEach(f=>f('TOKEN_REFRESHED'));assert.equal(h.render(),'checking');h.tick();h.calls[8].resolve({mode:'legacy'});await settle();assert.equal(h.render(),'legacy');
  h.visibility('hidden');assert.equal(h.render(),'checking');h.tick();assert.equal(h.calls.length,9);h.visibility('visible');h.tick();h.calls[9].resolve({mode:'legacy'});await settle();assert.equal(h.render(),'legacy');
  h.setEnabled(false);assert.equal(h.render(),'hold');h.setEnabled(true);assert.equal(h.render(),'checking');h.tick();h.setLoading(true);assert.equal(h.render(),'checking');h.calls[10].resolve({mode:'premium'});await settle();assert.equal(h.render(),'checking');h.setLoading(false);assert.equal(h.render(),'checking');h.tick();h.calls[11].resolve({mode:'hold'});await settle();assert.equal(h.render(),'hold');
+ h.emit('vault:macro02-device');h.tick();h.calls[12].reject(Error('M02_R5_DEVICE_SCOPE'));await settle();assert.equal(h.render(),'hold');assert.equal(h.timers.size,0);
  h.setUser(null);assert.equal(h.render(),'hold');h.dispose();assert.equal(h.auth.size,0);assert.equal(h.timers.size,0);
  console.log('EXPERIENCE_AUTHORITY_UI_PASS: hydration, retry, confirmed hold, unavailable transport, owner switch, auth refresh, visibility, enable, logout');
 })().catch(e=>{console.error(e);process.exitCode=1;});
