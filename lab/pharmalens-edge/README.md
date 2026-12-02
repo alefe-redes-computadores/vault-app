@@ -1,0 +1,35 @@
+# WAVE-PHARMALENS-CF-01 · laboratório
+
+Este diretório é isolado. Contém Worker e transporte experimental, uma autoridade SQL exclusiva de banco sintético e testes. As telas, os anexos legados, o design H01, Realtime, Auth, PharmaLens e Brain continuam nos contratos existentes. A escolha do provider ocorre uma vez por intenção, na autoridade. O fallback exige escolha deliberada para novas intenções na configuração transacional. Falha de uma gravação nunca dispara escrita automática em outro provider.
+
+## Executar
+
+- `node --test lab/pharmalens-edge/edge.test.mjs` prova a política e os fluxos do Worker e do cliente com dependências de fixture.
+- `bash lab/pharmalens-edge/run-isolated.sh` exige binários PostgreSQL/PostgREST e Miniflare 4.20260730.0. Cria cluster novo no loopback e descarta-o no encerramento. O teste chama Workers via Miniflare/workerd, PostgREST real com JWT sintético, PostgreSQL real e bucket R2 emulado. A workflow de laboratório reproduz essa execução somente na branch dedicada.
+- O esquema SQL fica fora da árvore de migrações e exige nome de banco e marcador de laboratório. Flags SQL e Worker devem estar desligadas por padrão. O fixture ativa as flags apenas no cluster descartável.
+
+## Fluxo privado
+
+O cliente usa a sessão Supabase que o chamador já possui e um identificador estável da fila offline existente. O Worker é gateway de bytes com tamanho máximo real 256 KiB. Só aceita PNG sintético em escala de cinza, até 512×512, com CRC, ordem estrutural, tamanho descomprimido, filtros, digest e ausência de chunks acessórios. O piloto reserva o digest antes da gravação. PDFs, PNG de outros perfis, documentos reais e OCR ficam fora do piloto.
+
+A authority RPC usa JWT verificado pelo PostgREST, conta derivada da sessão, vínculo atual de pessoa e presença e janela de validade de `auth.sessions`. Exige segredo do gateway armazenado como digest na autoridade. O serviço de Storage, quando configurado, deve usar uma credencial dedicada restrita ao bucket de laboratório, emitida administrativamente. Nunca provisionar service_role para este caminho. Nenhuma chave é retornada ao cliente. A assinatura está no tráfego da sessão, e o gateway revalida após ler o conteúdo.
+
+A primeira escrita para uma chave opaca usa criação condicional. Upload e conclusão validam SHA-256 dos bytes e reuso seguro. ACK perdido é reconciliado pela mesma intenção. Falha de leitura é negada ou produz retry. O cliente experimental se integra à fila existente por chamada de `resume`, com o mesmo ID e bytes, e não cria storage local próprio. Só o harness sintético chama esse transporte. A inclusão em Android/Web do aplicativo, incluindo Capacitor, codecs e políticas reais de CORS, depende do canário próprio.
+
+## Catálogo e cache
+
+A rota pública é allowlist de uma release sintética fixa com licença/proveniência declaradas. O pin DATA-ONLY é documental. Não é insumo publicável. O Worker rejeita parâmetros e cabeçalhos que tornariam a rota dependente de sessão. A chave de cache contém origem e caminho fixo por release. A publicação é consultada antes da leitura e os bytes vêm sempre do fixture pinado. Cache-Control de 30 s admite essa janela em caches já preenchidos. Ativação real exige procedimento de purge, teste CDN e aprovação da redistribuição.
+
+## Cotas, descarte e restore
+
+A autoridade serializa a reserva por transação e registra bytes por conta e globalmente, por mês UTC. A reserva conservadora também limita duas cópias por item no acumulado. As chamadas normais e as chamadas de reconciliação têm limites separados. O limiter do Worker complementa, sem substituir, a cota exata. O teto local não cobre consumo de outros projetos na conta. Medir baseline de uso, definir margem e manter alertas antes do canário.
+
+Apagar o item primeiro cria tombstone e fence transacional. A reconciliação verifica e remove staging/final conforme o estado. O recibo é observação, e o fence persiste. A projeção reservada ao dono do banco permite inventariar pendências e expirados. O piloto oferece reconciliação pontual autorizada por conta/pessoa. Automação de varredura, cópias, réplicas, exportações e descarte depois da perda de vínculo exigem um executor administrativo de escopo próprio. Fazer nova varredura após atrasos do objeto para detectar gravações que acabaram depois do primeiro recibo. Ao restaurar, fechar leitura e escrita, verificar e reaplicar o fence externo atual com head antirrollback e reconferir ausência antes de liberar. O teste simula o retorno de metadados e objetos antigos e a reaplicação do fence, sem abrir o ingresso produtivo.
+
+## Reconciliar com a publicação
+
+1. Fixar nova main publicada e fazer diff de storage, ACL e metadados com o pin deste laboratório. Preservar a escolha de provider de todo anexo legado. Nenhuma migração em massa.
+2. Validar contratos reais de Auth, RLS e perfil em banco sanitizado aprovado. Instalar a autoridade apenas após aprovação do papel definer restrito, dos grants de sessão e da estratégia de expiração. O teste atual usa uma forma sintética de auth.sessions e não replica política de inatividade/refresh do provedor.
+3. Provisionar Worker e R2 em conta autorizada, bucket privado, sem DNS/rotas produtivas, com origins reais e credenciais isoladas. Verificar operações reais, rate limits, autenticação, purga e custos do piloto. Não ativar cobrança por este runbook.
+4. Testar Android físico e Web em conta sintética com CORS, Wi-Fi/5G/NextDNS, troca de sessão/pessoa, revogação, modo avião, ACK perdido e reabertura. Confirmar regressão dos anexos legados e do design H01.
+5. Rollback desativa novas gravações Edge na autoridade e no Worker, preserva leitura autorizada pelo provider persistido, mantém a fila atual e reconcilia staging/tombstones. Voltar a uma árvore de código não implica apagar objetos nem retirar metadados materializados. Nunca restaurar um banco sem o fence vigente.

@@ -1,0 +1,39 @@
+name: PharmaLens Edge synthetic lab
+on:
+  workflow_dispatch:
+  push:
+    branches: [vault-lab/pharmalens-cloudflare-edge-01]
+    paths:
+      - lab/pharmalens-edge/**
+      - .github/workflows/pharmalens-edge-lab.yml
+permissions:
+  contents: read
+jobs:
+  synthetic-local:
+    if: github.ref == 'refs/heads/vault-lab/pharmalens-cloudflare-edge-01'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check the isolated branch deployment guard
+        run: node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-cloudflare-edge-01"]!==false)process.exit(1)'
+      - name: Worker contracts
+        run: node --test lab/pharmalens-edge/edge.test.mjs
+      - name: Real local database and emulated Worker storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          find /usr/lib/postgresql -name initdb -executable | sort -V | tail -1 | xargs -r dirname >> "$GITHUB_PATH"
+          pg="$(find /usr/lib/postgresql -name initdb -executable | sort -V | tail -1)"
+          test -n "$pg"
+          mkdir -p "$RUNNER_TEMP/edge-runtime"
+          npm install --prefix "$RUNNER_TEMP/edge-runtime" --no-audit --no-fund miniflare@4.20260730.0
+          ln -s "$RUNNER_TEMP/edge-runtime/node_modules" lab/pharmalens-edge/node_modules
+          curl -fLsS https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz | tar -xJ -C "$RUNNER_TEMP/edge-runtime"
+          export PATH="$(dirname "$pg"):$RUNNER_TEMP/edge-runtime:$PATH"
+          bash lab/pharmalens-edge/run-isolated.sh
