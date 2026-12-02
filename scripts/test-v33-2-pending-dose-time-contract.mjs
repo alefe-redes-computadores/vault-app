@@ -2,7 +2,7 @@ import fs from "node:fs";
 const s = fs.readFileSync("components/PendingDosesModal.tsx", "utf8");
 function ok(v,m){ if(!v) throw new Error(m); }
 ok(s.includes("bulkResolutionOpen"), "estado bulk ausente");
-ok(s.includes("Confirmar selecionadas"), "scheduled coletivo ausente");
+ok(s.includes("Salvar e revisar próximo medicamento")&&s.includes("disabled={existeProcessamento||!chosen}"), "scheduled coletivo ausente");
 ok(s.includes("Horário real:")&&s.includes("const actual=batchTimes[key]")&&!s.includes("Confirmar como tomadas agora"), "horário real deve ser por ocorrência");
 ok(s.includes("Revisar individualmente"), "fallback individual ausente");
 ok(s.includes("await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:confirmation.adjustStock})"), "processamento serial perdido");

@@ -76,6 +76,28 @@ jobs:
           mkdir -p artifacts
           npm run test:release 2>&1 | tee artifacts/V63-STRICT.log
           node scripts/test-vault-update360-v34.cjs
+      - name: Certificar jornadas residuais R01–R06 em Chromium
+        if: github.ref_name == 'vault-lab/one-vault-gold-b2254-fix' || github.head_ref == 'vault-lab/one-vault-gold-b2254-fix'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/residual-chromium "$RUNNER_TEMP/vault-browser"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright"
+          "$VAULT_BROWSER_MODULES/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+          export VAULT_J01_EVIDENCE="$PWD/artifacts/residual-chromium"
+          export VAULT_J02_EVIDENCE="$PWD/artifacts/residual-chromium"
+          node scripts/test-one-vault-j01-chromium.cjs
+          VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs
+          node scripts/test-one-vault-j02-j05-chromium.cjs
+      - name: Preservar evidências residuais Chromium
+        if: always() && (github.ref_name == 'vault-lab/one-vault-gold-b2254-fix' || github.head_ref == 'vault-lab/one-vault-gold-b2254-fix')
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vault-Residual-Chromium
+          path: artifacts/residual-chromium
+          if-no-files-found: ignore
       - name: Exportar aplicação para o Capacitor
         env:
           NEXT_TELEMETRY_DISABLED: "1"
@@ -305,7 +327,7 @@ jobs:
           # Compare the lab candidate to the actual B2254 signer (Actions run 46891027894).
           if [ "${GITHUB_REF_NAME}" = "vault-lab/one-vault-gold-b2254-fix" ] || [ "${GITHUB_HEAD_REF:-}" = "vault-lab/one-vault-gold-b2254-fix" ]; then
             test "$ACTUAL_SHA256" = "0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1"
-            test "$ACTUAL_VERSION_CODE" -gt 2254
+            test "$ACTUAL_VERSION_CODE" -gt 2277
           fi
           mkdir -p artifacts
           {
