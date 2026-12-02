@@ -37,9 +37,10 @@ const page=read('app/saude/fornecimento/page.tsx');
 assert(supply.includes('complete:false'),'compra/retirada não pode concluir etapa sem autoridade');
 assert(supply.includes('withdrawalProgress.overdue'),'retirada vencida deve continuar visível');
 assert(page.includes('summarizeWithdrawalProgress(processWithdrawals,getLocalTodayISO())'),'status computado dos registros vinculados');
+assert(read('components/ui/VaultSearchField.tsx').includes('type="search"'),'canonical field must render a native search input');
 for(const name of ['CareReadinessSummary','CareDocumentReadiness','MedicationSafetyCoverage']){
   const s=read(`components/saude/${name}.tsx`);
-  for(const token of ['aria-pressed','type="search"','role="status"','matching.length'])assert(s.includes(token),`${name}: ${token}`);
+  for(const token of ['aria-pressed','<VaultSearchField','role="status"','matching.length'])assert(s.includes(token),`${name}: ${token}`);
 }
 const links=read('components/saude/TreatmentCareLinks.tsx');
 for(const token of ['view==="pending"','view==="history"','withdrawalProgress.overdue','matchesCareSearch'])assert(links.includes(token),`tratamento: ${token}`);
