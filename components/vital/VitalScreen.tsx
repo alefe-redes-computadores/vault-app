@@ -27,7 +27,14 @@ export function VitalScreen({area}:{area:Area}){
  const params=useSearchParams();const rawId=params.get('id');const recordId=rawId&&UUID.test(rawId)?rawId.toLowerCase():undefined;const rawCheckin=params.get('checkin');const checkinId=rawCheckin&&UUID.test(rawCheckin)?rawCheckin.toLowerCase():undefined;const create=params.get('action')==='new'&&!recordId&&!checkinId;
  const {trigger}=useHapticFeedback();const router=useRouter(),runtime=useVitalRuntime(),{registros,isLoading}=useRegistrosSaude();const {backTarget}=useReturnContext(area==='hub'?'/saude/minha-saude':routes.hub);const [today,setToday]=useState(()=>localDay(new Date()));useEffect(()=>{const update=()=>setToday(localDay(new Date()));const id=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(id);window.removeEventListener('focus',update);};},[]);
  const scope=runtime.scope;useLayoutEffect(()=>{if(scope)vitalViewMemory.activate(scope);else if(!runtime.loading)vitalViewMemory.activate(null);},[scope?.user_id,scope?.person_id,runtime.loading]);const origin=routes[area],target=sanitizeClinicalBackHrefUX360(backTarget);const back=target.split(/[?#]/)[0]===origin&&params.get('view')!=='settings'?(area==='hub'?'/saude/minha-saude':routes.hub):target;const settings=area==='hub'&&params.get('view')==='settings';
- const navigate=(r:VitalDestination)=>{trigger('light');const href=r==='healthConnect'&&runtime.nutritionConnect?'/saude/vital/nutricao?action=import':routes[r];const parent=r==='hub'?area==='hub'?back:routes.hub:settings?routes.settings:origin;router.push(withReturnTarget(href,parent));};
+ const internalRoot=back.split(/[?#]/)[0].startsWith('/saude/vital')?'/saude/minha-saude':back;
+ const root=area==='hub'&&!settings&&!create&&!recordId&&!checkinId?back:internalRoot;
+ const navigate=(r:VitalDestination)=>{
+  trigger('light');const href=r==='healthConnect'&&runtime.nutritionConnect?'/saude/vital/nutricao?action=import':routes[r];
+  const tab=['hub','training','nutrition','progress','plans'].includes(r);
+  if(tab){router.replace(withReturnTarget(href,root));return;}
+  router.push(withReturnTarget(href,settings?withReturnTarget(routes.settings,root):withReturnTarget(origin,root)));
+ };
  const requested=params.get('action');const entry=!recordId&&!checkinId&&(requested==='scan'||requested==='recipes'||requested==='import')?requested:undefined;
  if(runtime.loading)return <main className="p-4 vault-adaptive-tail" role="status">Carregando pessoa ativa…</main>;
  if(!scope)return <main className="p-4 vault-adaptive-tail"><p role="alert">Selecione uma pessoa da conta para acessar o Vital.</p><button type="button" className={button} onClick={()=>router.push('/saude/minha-saude')}>Minha Saúde</button></main>;

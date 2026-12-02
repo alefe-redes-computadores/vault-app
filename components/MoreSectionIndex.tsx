@@ -84,8 +84,8 @@ export function MoreSectionIndex() {
   const visible = !words.length || renderedActions.length ? [] : groups;
   return (
     <nav aria-label="Seções de Mais" className="space-y-2">
-      <label className="flex min-h-11 items-center gap-2 rounded-xl border border-surface-border px-3 focus-within:border-ice">
-        <Search size={17} className="shrink-0 text-ink-muted" aria-hidden="true"/>
+      <label className="flex min-h-14 items-center gap-3 rounded-2xl border border-surface-border bg-surface-raised px-4 focus-within:border-ice focus-within:ring-2 focus-within:ring-ice/20">
+        <Search size={20} className="shrink-0 text-ink-muted" aria-hidden="true"/>
         <span className="sr-only">Buscar seção de Mais</span>
         <input type="search" value={query} onChange={event => setQuery(event.target.value)}
           placeholder="Buscar recurso ou seção" className="min-w-0 flex-1 bg-transparent text-base text-ink-primary outline-none"/>

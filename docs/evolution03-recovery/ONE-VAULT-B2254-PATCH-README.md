@@ -1,3 +1,0 @@
-# HOLD — exact recovery archive, not a product candidate
-
-Base dcbfc0aa8c9a4eecc72da9d57b22071535b2da89. Local product commit 66c7ba3f902f39ad5d607805cfbad0813cf45448, tree 69e74fe002ac694283839dee0b7732ec072d3c50. Join 01 then 02 as binary bytes, SHA-256 dde587d08c449eff8724c18be18daefae04d9858d661a88468241c91a86de58f (12300 bytes). Decompress and git am on exact base. Full TypeScript PASS, directed Home review 27 PASS; real Chromium, full journeys and signed APK NOT certified. No promotion or merge. Archive preserves partial code, not a final GOLD candidate.

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import {useState} from "react";
+import {BottomSheet} from "@/components/ui/BottomSheet";
 import { Activity, CalendarDays, ChevronDown, ChevronRight, ClipboardList, HeartPulse, Pill, Wallet } from "lucide-react";
 import { useExperienceContext } from "@/contexts/HealthIntelligenceContext";
 import { withReturnTarget } from "@/lib/navigation/return-context";
@@ -22,9 +24,12 @@ export function ExperienceContextPanel({day, origin, onNavigate}: {
   onNavigate?: (href: string) => void;
 }) {
   const entries = useExperienceContext(day);
+  const [open,setOpen]=useState(false);
+  const [category,setCategory]=useState<string|null>(null);
+  const [page,setPage]=useState(0);
   if (!entries) return null;
   const current = entries.filter(item => item.state !== "histórico");
-  const historical = entries.filter(item => item.state === "histórico");
+
 
   const render = (item: typeof entries[number]) => {
     const [Icon, tone] = appearance[item.category];
@@ -34,6 +39,7 @@ export function ExperienceContextPanel({day, origin, onNavigate}: {
           if (!onNavigate || event.defaultPrevented || event.button !== 0 ||
               event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
+          setOpen(false);
           onNavigate(item.href);
         }}
         className="flex min-h-12 min-w-0 items-center gap-2 rounded-xl border border-surface-border/60 px-2.5 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
@@ -49,27 +55,25 @@ export function ExperienceContextPanel({day, origin, onNavigate}: {
     </li>;
   };
 
-  const categories = [...new Set(current.map(item => item.category))];
-  return <details className="group/context rounded-[20px] border border-surface-border/65 bg-surface/55 p-2.5">
-    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-      <ClipboardList size={19} className="shrink-0 text-sky-300" aria-hidden="true"/>
-      <span className="min-w-0 flex-1">
-        <strong className="block text-sm text-ink-primary">Contexto do cuidado</strong>
-        <span className="block break-words text-xs text-ink-muted">
-          {categories.length ? categories.join(" · ") : "Nenhum contexto atual no recorte"}
-        </span>
-      </span>
-      <ChevronDown size={17} className="shrink-0 text-ink-muted group-open/context:rotate-180" aria-hidden="true"/>
-    </summary>
-    {current.length > 0 && <ul aria-label="Contextos atuais e previstos" className="mt-2 grid gap-1.5">{current.slice(0,3).map(render)}</ul>}
-    {current.length > 3 && <details className="mt-2">
-      <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Mais contextos ({current.length - 3})</summary>
-      <ul className="grid gap-1.5">{current.slice(3).map(render)}</ul>
-    </details>}
-    {historical.length > 0 && <details className="mt-2">
-      <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Histórico do recorte ({historical.length})</summary>
-      <ul className="grid gap-1.5">{historical.map(render)}</ul>
-    </details>}
-    {!entries.length && <p className="p-2 text-xs text-ink-muted">Os dados disponíveis são insuficientes para destacar algo neste dia.</p>}
-  </details>;
+
+  const groups = [...new Set(entries.map(item=>item.category))];
+  const selected = entries.filter(item=>item.category===category);
+  const pageCount=Math.max(1,Math.ceil(selected.length/5));
+  const pageIndex=Math.min(page,pageCount-1);
+  return <section className="space-y-2" aria-label="Contexto do cuidado">
+    {current.length>0&&<ul aria-label="Contextos atuais e previstos" className="grid gap-2">{current.slice(0,3).map(render)}</ul>}
+    <button type="button" onClick={()=>{setCategory(null);setPage(0);setOpen(true)}} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm font-semibold text-ice"><ClipboardList size={18}/><span className="flex-1">Ver rotina completa</span><span className="text-xs text-ink-muted">{entries.length}</span><ChevronRight size={16}/></button>
+    <BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Sua rotina" height="full">
+      <div className="space-y-3">
+        <p className="text-sm text-ink-muted">Todos os cuidados em acompanhamento</p>
+        {category===null?<div className="grid gap-2">{groups.map(group=>{const [Icon,tone]=appearance[group];return <button key={group} type="button" onClick={()=>{setCategory(group);setPage(0)}} className="flex min-h-16 items-center gap-3 rounded-2xl bg-surface-raised p-3 text-left"><Icon size={22} className={tone}/><strong className="flex-1 capitalize">{group}</strong><span>{entries.filter(x=>x.category===group).length}</span><ChevronRight size={16}/></button>})}</div>:<>
+          <button type="button" onClick={()=>setCategory(null)} className="min-h-11 text-sm text-ice">Voltar aos grupos</button>
+          <h3 className="font-semibold capitalize">{category}</h3>
+          <ul className="grid gap-2">{selected.slice(pageIndex*5,pageIndex*5+5).map(render)}</ul>
+          {pageCount>1&&<div className="flex items-center justify-between"><button type="button" disabled={pageIndex===0} onClick={()=>setPage(pageIndex-1)} className="min-h-11 disabled:opacity-40">Anterior</button><span>{pageIndex+1} / {pageCount}</span><button type="button" disabled={pageIndex+1>=pageCount} onClick={()=>setPage(pageIndex+1)} className="min-h-11 disabled:opacity-40">Próxima</button></div>}
+        </>}
+        {!entries.length&&<p className="text-sm text-ink-muted">Nenhum contexto neste recorte.</p>}
+      </div>
+    </BottomSheet>
+  </section>;
 }

@@ -2335,6 +2335,6 @@ export default function HojePage(){
  const premiumOwner=useRef<string|null>(null);
  if(mode==='premium')premiumOwner.current=scope;
  else if(mode!=='checking'||premiumOwner.current!==scope)premiumOwner.current=null;
- if(mode==='premium'||(mode==='checking'&&scope&&premiumOwner.current===scope))return <><div hidden={mode==='checking'}><PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'}/></div>{mode==='checking'&&<Macro02AuthorityHoldR5 checking/>}</>;
+ if(mode==='premium'||(mode==='checking'&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'}/></>;
  return mode==='legacy'?<DormantHojePage/>:<Macro02AuthorityHoldR5 checking={mode==='checking'}/>;
 }

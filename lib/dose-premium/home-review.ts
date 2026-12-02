@@ -58,11 +58,11 @@ export function prepareHomeDoseConfirmation(review:HomeDoseReview,draft:HomeDose
  if(previous.state!=='known'&&!draft.unitReviewed)throw Error('Confira a unidade administrada.');
  const unit=previous.state==='known'?previous.fields:draft.code===null?unknownDoseUnit():declareDoseUnit(draft.code,'declared',draft.code==='custom'?draft.customLabel:undefined);
  const adjustStock=!older&&!draft.noStock;
- if(bulk&&draft.noStock)throw Error('Revise individualmente uma tomada sem movimentação de estoque.');
+ // No-stock is an explicit per-event choice, including within a batch.
  if(readDoseUnit(unit).state!=='known'&&(bulk||adjustStock))throw Error('Sem unidade confirmada, registre somente o histórico individual.');
  return {quantity,unit,adjustStock};
 }
-function homeDoseDefaultKey(review:HomeDoseReview):string|null {
+export function homeDoseDefaultKey(review:HomeDoseReview):string|null {
  const {user_id,person_id,medicamento_id}=review.scope;
  const row=review.stockRow;
  const presentation=review.presentation;
@@ -95,7 +95,9 @@ export function homeStockReviewIssue(review:HomeDoseReview,confirmation:HomeDose
  const scope=review.scope;
  if(!row||row.id!==scope.medicamento_id||row.user_id!==scope.user_id||row.person_id!==scope.person_id)return 'Confira o cadastro do estoque.';
  const stock=observedStockContext(row,{user_id:scope.user_id,person_id:scope.person_id,medicationId:scope.medicamento_id});
- if(!stock.unit||!stock.basis||stock.balance===null)return 'Confirme a unidade e a contagem no estoque.';
+ if(!stock.unit)return 'A unidade do estoque não está cadastrada ou não é reconhecida.';
+ if(!stock.basis)return 'O saldo cadastrado ainda não tem uma contagem confirmada. Confira o estoque ou registre apenas no histórico.';
+ if(stock.balance===null)return 'O saldo do estoque não está informado.';
  const debit=comparableDebit(confirmation.quantity,confirmation.unit,stock,observedStockConversion(row,stock));
  if(debit===null)return 'A unidade da tomada precisa ser conciliada com a unidade do estoque.';
  if(debit>stock.balance)return 'O saldo registrado é insuficiente.';
