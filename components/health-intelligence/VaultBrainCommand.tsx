@@ -98,10 +98,10 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
           <button type="button" onClick={close} aria-label="Fechar Comandos" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><X size={18}/></button>
         </div>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <VaultSearchField inputRef={inputRef} 
+          <VaultSearchField inputRef={inputRef}
               aria-label="Pesquisar ou escrever um comando"
               placeholder="Buscar saúde, senhas, cartões, cofres…"
-              
+
               value={query} maxLength={160} onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {
                 if (e.key === "Escape") { e.preventDefault(); close(); }

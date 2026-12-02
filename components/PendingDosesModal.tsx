@@ -707,6 +707,7 @@ function PremiumPendingDosesModal({
 
       setResolvedInSession(value => value + 1);
       resolvedKeysRef.current.add(pendingDoseKey(resolvedDose));
+      setStockTargets(rows=>rows.filter(row=>pendingDoseKey(row)!==pendingDoseKey(resolvedDose)));setStockSelected(keys=>keys.filter(k=>k!==homeReviewKey(resolvedDose.review)));setBulkTargets(rows=>rows.filter(row=>pendingDoseKey(row)!==pendingDoseKey(resolvedDose)));setBatchSelected(keys=>keys.filter(k=>k!==homeReviewKey(resolvedDose.review)));setBatchIgnored(keys=>keys.filter(k=>k!==homeReviewKey(resolvedDose.review)));
       const next = initialDoseKey ? nextPendingDose(resolvedDose,doses.filter(dose=>!resolvedKeysRef.current.has(pendingDoseKey(dose)))) : null;
       setSelectedDose(next ? {...next} : null);setNonTakeMode(false);
       setDefaultNotice("");
