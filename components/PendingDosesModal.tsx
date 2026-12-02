@@ -10,7 +10,7 @@ import { nextPendingDose, pendingDoseCustomTime, pendingDoseKey } from "@/lib/pe
 import { summarizePendingTimeGroups } from "@/lib/health-intelligence/pending-dose-brief";
 import { DoseHistoricalUnitField } from "@/components/hoje/DoseHistoricalUnitField";
 import { declareDoseUnit, describeHistoricalDose, historicalDoseUnitLabel, readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { homeReviewKey, homeDoseDefaultKey, homeReviewConfigurationKey, applySelectedHomeQuantities, homeStockReviewIssue, initialHomeDoseDraft, preferredHomeDoseDraft, prepareHomeDoseConfirmation, readHomeDoseDefault, canonicalHomeDoseDefault, type HomeDoseDraft, type HomeDoseReview, type HomeDoseConfirmation } from "@/lib/dose-premium/home-review";
+import { homeReviewKey, homeDoseDefaultKey, homeReviewConfigurationKey, applySelectedHomeQuantities, homeStockReviewIssue, initialHomeDoseDraft, preferredHomeDoseDraft, prepareHomeDoseConfirmation, readHomeDoseDefault, canonicalHomeDoseDefault, retireAcknowledgedHomeDoseDefault, type HomeDoseDraft, type HomeDoseReview, type HomeDoseConfirmation } from "@/lib/dose-premium/home-review";
 import {medicamentosRepository} from "@/lib/repositories/medicamentos";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { HealthDateTimePicker } from "@/components/saude/HealthDateTimePicker";
@@ -209,7 +209,7 @@ function PremiumPendingDosesModal({
   const persistPreference=async(review:HomeDoseReview,unit:ReturnType<typeof declareDoseUnit>|null,onlyIfAbsent=false)=>{
     if(authorityPending||preferenceLock.current||!homeDoseDefaultKey(review)||!review.presentation)throw Error('Aguarde a autoridade ou confira a apresentação.');
     preferenceLock.current=true;setPreferenceBusy(true);
-    try{await medicamentosRepository.saveHabitualDoseUnit(review.scope.medicamento_id,review.scope.person_id,review.presentation,unit,onlyIfAbsent);const key=homeDoseDefaultKey(review);if(key)try{window.localStorage.removeItem(key)}catch{};}
+    try{await medicamentosRepository.saveHabitualDoseUnit(review.scope.medicamento_id,review.scope.person_id,review.presentation,unit,onlyIfAbsent);}
     finally{preferenceLock.current=false;setPreferenceBusy(false);}
   };
   const saveGroupPreference=async(dose:PendingDose,remove=false)=>{
@@ -377,6 +377,7 @@ function PremiumPendingDosesModal({
   const migratedLegacy=useRef(new Set<string>());
   useEffect(()=>{
     if(!isOpen||authorityPending||saving||typeof window==='undefined')return;
+    for(const d of remainingDoses)retireAcknowledgedHomeDoseDefault(d.review,window.localStorage);
     const candidate=remainingDoses.find(d=>{const key=homeDoseDefaultKey(d.review);return key&&d.review.habitual===undefined&&!migratedLegacy.current.has(key)&&readHomeDoseDefault(d.review,window.localStorage);});
     if(!candidate)return;
     const key=homeDoseDefaultKey(candidate.review)!,unit=readHomeDoseDefault(candidate.review,window.localStorage);

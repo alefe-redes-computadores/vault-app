@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, useId } from "react";
 import { Search, X } from "lucide-react";
-import { Input } from "@/components/ui/Input";
+import { VaultSearchField } from "@/components/ui/VaultSearchField";
 
 interface ListSearchProps {
   value: string;
@@ -54,8 +54,7 @@ export function ListSearch({ value, onChange, placeholder = "Buscar...", classNa
 
   return (
     <div role="search" className={`relative min-w-0 flex-1 ${className}`}>
-      <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted" />
-      <Input id={inputId} ref={inputRef} aria-label={placeholder} enterKeyHint="search" placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (value && showClear) onChange(""); else setExpanded(false); } }} className="h-11 w-full rounded-2xl border-surface-border/65 bg-surface-raised/80 pl-10 pr-12 text-[13px] shadow-sm focus-visible:ring-2 focus-visible:ring-ice/60" />
+      <VaultSearchField reserveTrailing id={inputId} inputRef={inputRef} aria-label={placeholder} enterKeyHint="search" placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (value && showClear) onChange(""); else setExpanded(false); } }} />
       <button type="button" onClick={() => { if (value && showClear) { onChange(""); inputRef.current?.focus({ preventScroll: true }); return; } setExpanded(false); }} className="absolute right-0.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-primary active:scale-95 focus-visible:ring-2 focus-visible:ring-ice/70" aria-label={value && showClear ? "Limpar busca" : "Fechar busca"} title={value && showClear ? "Limpar busca" : "Fechar busca"}>
         <X size={14} />
       </button>

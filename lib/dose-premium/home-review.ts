@@ -4,6 +4,7 @@ import {resolveWritableSlot,type ScheduledSlotScope} from './slot-write-guard';
 import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
 import {validDay,validHour} from './center-view';
+import {explicitStockUnit} from './stock-cycle';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
 export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:{presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null; presentation?:readonly [string,string,string,string]};
@@ -42,7 +43,7 @@ export function initialHomeDoseDraft(review:HomeDoseReview):HomeDoseDraft{
  * only through the existing explicit confirmation and canonical writer. */
 export function preferredHomeDoseDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
  const draft=initialHomeDoseDraft(review);
- const preference=canonicalHomeDoseDefault(review)??(review.habitual===undefined&&storage?readHomeDoseDefault(review,storage):null);
+ const preference=canonicalHomeDoseDefault(review)??(review.habitual===undefined?((storage?readHomeDoseDefault(review,storage):null)??suggestedAdministrationUnit(review)):null);
  if(readDoseUnit(review.expected??{}).state==='unknown'&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
  if(review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
  return draft;
@@ -92,6 +93,22 @@ export function canonicalHomeDoseDefault(review:HomeDoseReview):DoseUnitFields|n
  if(!homeDoseDefaultKey(review)||!habit||JSON.stringify(habit.presentation)!==JSON.stringify(review.presentation))return null;
  const unit=readDoseUnit(habit.unit??{});
  return unit.state==='known'?unit.fields:null;
+}
+// Only an explicitly configured countable oral presentation and matching stock
+// dimension can suggest a unit. No concentration, volume or mass conversions.
+export function suggestedAdministrationUnit(review:HomeDoseReview):DoseUnitFields|null{
+ const row=review.stockRow;
+ if(!homeDoseDefaultKey(review)||!row||review.habitual!==undefined||review.expected?.tomado_em||review.expected?.ignorado_em||!positive(row.estoque_unidade_por_dose))return null;
+ const form=explicitStockUnit(row.forma_farmaceutica);
+ return (form==='tablet'||form==='capsule')&&explicitStockUnit(row.estoque_unidade_medida)===form?declareDoseUnit(form,'declared'):null;
+}
+/** Retire the old device copy only after the canonical scoped medication is
+ * marked synced by its existing transport. A confirmed null is an intentional
+ * removal. An enqueued update is not a remote acknowledgement. */
+export function retireAcknowledgedHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'removeItem'>):boolean{
+ const key=homeDoseDefaultKey(review);
+ if(!key||review.stockRow?.synced!==true||(review.habitual!==null&&!canonicalHomeDoseDefault(review)))return false;
+ try{storage.removeItem(key);return true;}catch{return false;}
 }
 export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'getItem'>):DoseUnitFields|null {
  const key=homeDoseDefaultKey(review);

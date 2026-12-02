@@ -35,6 +35,34 @@ assert.equal(cp.spawnSync(fs.existsSync(tsc)?process.execPath:'tsc',fs.existsSyn
   const output=x.applySelectedHomeQuantities([a,b,c,blocked],[x.homeReviewKey(a),x.homeReviewKey(b),x.homeReviewKey(blocked)],r=>r===b?{...initial,quantity:'7'}:initial);
   assert.deepEqual(Object.keys(output),[x.homeReviewKey(a)]);assert.deepEqual(output[x.homeReviewKey(a)],{...initial,quantity:'2'});assert.equal(initial.quantity,'');
  });
+ check('legacy preference remains until canonical remote acknowledgement, including explicit removal',()=>{
+  const med={id:'m',user_id:'u',person_id:'p',forma_farmaceutica:'capsula',formato:'capsula',dosagem:'10 mg',estoque_unidade_medida:'caps.',estoque_unidade_por_dose:1,synced:false};
+  const owner={user_id:'u',person_id:'p'},review=x.administrationReview(med,owner,null,1);
+  const stored=units.declareDoseUnit('capsule','declared'),habit={presentation:review.presentation,unit:stored};
+  const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const key=x.homeDoseDefaultKey(review);assert(key);
+  x.writeHomeDoseDefault(review,stored,storage);
+  for(const value of [undefined,habit,null]){
+   const pending=x.administrationReview({...med,contexto_clinico_m1:{dose_habitual_r02:value}},owner,null,1);
+   assert.equal(x.retireAcknowledgedHomeDoseDefault(pending,storage),false);assert(data.has(key));
+  }
+  const unrelated=x.administrationReview({...med,synced:true,contexto_clinico_m1:{dose_habitual_r02:habit}},{...owner,person_id:'other'},null,1);
+  assert.equal(x.retireAcknowledgedHomeDoseDefault(unrelated,storage),false);assert(data.has(key));
+  const acknowledged=x.administrationReview({...med,synced:true,contexto_clinico_m1:{dose_habitual_r02:habit}},owner,null,1);
+  assert.equal(x.retireAcknowledgedHomeDoseDefault(acknowledged,storage),true);assert(!data.has(key));
+  x.writeHomeDoseDefault(review,stored,storage);
+  const removed=x.administrationReview({...med,synced:true,contexto_clinico_m1:{dose_habitual_r02:null}},owner,null,1);
+  assert.equal(x.preferredAdministrationDraft(removed,storage).code,null);
+  assert.equal(x.retireAcknowledgedHomeDoseDefault(removed,storage),true);assert(!data.has(key));
+ });
+ check('explicit countable cadastro suggests only compatible unit, not concentration or factual history',()=>{
+  const owner={user_id:'u',person_id:'p'},med={id:'m',...owner,forma_farmaceutica:'Cápsula',formato:'capsula',dosagem:'10 mg',estoque_unidade_medida:'caps.',estoque_unidade_por_dose:1};
+  const draft=m=>x.preferredAdministrationDraft(x.administrationReview(m,owner,null,1));
+  assert.equal(draft(med).code,'capsule');assert.equal(draft(med).quantity,'1');
+  assert.equal(draft({...med,forma_farmaceutica:'comprimido',estoque_unidade_medida:'comp.'}).code,'tablet');
+  for(const change of [{forma_farmaceutica:'solução'},{forma_farmaceutica:undefined},{estoque_unidade_medida:'mg'},{estoque_unidade_por_dose:null},{person_id:'foreign'},{contexto_clinico_m1:{dose_habitual_r02:null}}])assert.equal(draft({...med,...change}).code,null);
+  assert.equal(x.preferredAdministrationDraft(x.administrationReview(med,owner,{...row,tomado_em:'2026-11-25T08:00:00Z'},1)).code,null);
+ });
  // Execute the actual Home event handler, not an independently rewritten approximation.
  const ts=require(process.env.VAULT_TYPESCRIPT||'typescript');
  const source=ts.createSourceFile('page.tsx',fs.readFileSync(path.join(root,'app/page.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);

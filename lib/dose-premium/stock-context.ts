@@ -1,6 +1,6 @@
 import {cycleIdentity,explicitStockUnit,type StockCycleFields} from './stock-cycle';
 import type {StockContext,Conversion} from './stock-evidence';
-export type ScopedStockRow=StockCycleFields&{id?:string;user_id?:string;person_id?:string;updated_at?:string|null};
+export type ScopedStockRow=StockCycleFields&{id?:string;user_id?:string;person_id?:string;updated_at?:string|null;synced?:boolean;forma_farmaceutica?:string|null};
 /** No derived cycle, presentation heuristic or implicit pharmaceutical conversion. */
 export function observedStockContext(row:ScopedStockRow,scope:{user_id:string;person_id:string;medicationId:string}):StockContext {
  if(!scope.user_id||!scope.person_id||!scope.medicationId||row.id!==scope.medicationId||row.user_id!==scope.user_id||row.person_id!==scope.person_id)throw Error('Estoque fora da conta ou pessoa ativa.');
