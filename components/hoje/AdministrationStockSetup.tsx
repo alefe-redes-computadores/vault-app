@@ -2,10 +2,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {db} from '@/lib/db';
 import {medicamentosRepository} from '@/lib/repositories/medicamentos';
-import {homeDoseDefaultKey,readHomeDoseDefault,canonicalHomeDoseDefault,retireAcknowledgedHomeDoseDefault,type HomeDoseReview} from '@/lib/dose-premium/home-review';
+import {homeDoseDefaultKey,readHomeDoseDefault,canonicalHomeDoseDefault,retireAcknowledgedHomeDoseDefault,administrationReview,type AdministrationMedication,type HomeDoseReview} from '@/lib/dose-premium/home-review';
 import {captureStockCount,cycleIdentity,explicitStockUnit,type StockCountSnapshot} from '@/lib/dose-premium/stock-cycle';
 import {readDoseUnit} from '@/lib/dose-premium/historical-unit';
-import {unitDraftSnapshot,type UnitDraft} from './DoseHistoricalUnitField';
+import {DoseHistoricalUnitField,unitDraftSnapshot,type UnitDraft} from './DoseHistoricalUnitField';
 /** Existing canonical medication writer and count transaction only. */
 export function AdministrationStockSetup({review,draft,reviewed,disabled=false,onBusy,autoMigrate=true}:{review:HomeDoseReview;draft:UnitDraft;reviewed:boolean;disabled?:boolean;onBusy:(busy:boolean)=>void;autoMigrate?:boolean}){
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[count,setCount]=useState<{key:string;expected:StockCountSnapshot;value:string;unit:string}|null>(null);
@@ -41,4 +41,24 @@ export function AdministrationStockSetup({review,draft,reviewed,disabled=false,o
   {needsCount&&<div className="space-y-2 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-200"><p>O saldo cadastrado ainda não possui contagem confirmada. Regularize uma vez neste medicamento, sem criar uma tomada.</p>{count?.key===key?<><label className="block">Saldo físico atual ({count.unit})<input value={count.value} inputMode="decimal" disabled={disabled||busy} onChange={e=>setCount({...count,value:e.target.value})} className="mt-1 min-h-11 w-full rounded-lg border border-surface-border bg-surface px-3 text-base"/></label><button type="button" disabled={disabled||busy} onClick={()=>void saveCount()} className="min-h-11 w-full rounded-xl bg-ice font-semibold text-void disabled:opacity-40">Confirmar contagem física</button><button type="button" disabled={busy} onClick={()=>setCount(null)} className="min-h-11">Cancelar</button></>:<button type="button" disabled={disabled||busy} onClick={()=>void openCount()} className="min-h-11 w-full rounded-xl border border-amber-400/40 disabled:opacity-40">Regularizar estoque</button>}</div>}
   {busy&&<p role="status" className="text-xs text-ice">Salvando cadastro…</p>}{notice&&<p role="status" className="text-xs text-ink-secondary">{notice}</p>}
  </section>;
+}
+
+/** Menu-only editor: uses the same presentation-scoped preference writer, never a dose or a stock movement. */
+export function MedicationHabitualUnitEditor({medication,owner,disabled=false}:{medication:AdministrationMedication;owner:{user_id:string;person_id:string};disabled?:boolean}){
+ const review=administrationReview(medication,owner),saved=canonicalHomeDoseDefault(review),key=homeDoseDefaultKey(review);
+ const [draft,setDraft]=useState<UnitDraft>(()=>({code:saved?.unidade_dose??null,customLabel:saved?.unidade_dose_rotulo??''}));
+ const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');const lock=useRef(false);
+ useEffect(()=>{setDraft({code:saved?.unidade_dose??null,customLabel:saved?.unidade_dose_rotulo??''});setNotice('');},[key,saved?.unidade_dose,saved?.unidade_dose_rotulo]);
+ if(!key||!review.presentation)return null;
+ const persist=async(remove:boolean)=>{
+  if(disabled||lock.current)return;
+  lock.current=true;setBusy(true);setNotice('');
+  try{const unit=remove?null:unitDraftSnapshot(draft);
+   if(!remove&&(!unit||readDoseUnit(unit).state!=='known'))throw Error('Selecione uma unidade válida.');
+   await medicamentosRepository.saveHabitualDoseUnit(review.scope.medicamento_id,review.scope.person_id,review.presentation!,unit);
+   setNotice(remove?'Preferência removida do cadastro.':'Preferência salva no cadastro. Nenhuma tomada registrada.');
+  }catch(error){setNotice(error instanceof Error?error.message:'Não foi possível salvar a preferência.');}
+  finally{lock.current=false;setBusy(false);}
+ };
+ return <section className="space-y-3 rounded-2xl border border-surface-border bg-surface p-4"><h3 className="text-sm font-bold">Unidade habitual da dose</h3><p className="text-xs text-ink-muted">{saved?'Preferência cadastrada para esta apresentação.':'Sem preferência explícita para esta apresentação.'} A unidade será sugerida, sem alterar doses anteriores.</p><DoseHistoricalUnitField compact value={draft} onChange={setDraft} disabled={disabled||busy}/><div className="flex flex-wrap gap-2"><button type="button" disabled={disabled||busy||!draft.code} onClick={()=>void persist(false)} className="min-h-11 rounded-xl bg-ice/10 px-3 text-sm font-semibold text-ice disabled:opacity-40">Salvar unidade habitual</button>{saved&&<button type="button" disabled={disabled||busy} onClick={()=>void persist(true)} className="min-h-11 rounded-xl px-3 text-sm text-ink-muted disabled:opacity-40">Remover preferência</button>}</div>{notice&&<p role="status" className="text-xs text-ink-muted">{notice}</p>}</section>;
 }

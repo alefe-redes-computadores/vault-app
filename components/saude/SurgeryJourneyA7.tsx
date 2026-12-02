@@ -1,5 +1,6 @@
 'use client';
 /** A7/M6: read-only surgical journey, writers remain Cirurgias, Consultas, Exames and M5. */
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -169,7 +170,7 @@ export function SurgeryJourneyA7({initialSurgeryId='',initialHospitalizationId='
        <button type="button" aria-pressed={density==='compact'} onClick={()=>setDensity('compact')} className={`min-h-11 rounded-lg px-3 text-xs ${density==='compact'?'bg-emerald-400/15 text-emerald-200':'text-ink-muted'}`}>Compacto</button>
        <button type="button" aria-pressed={density==='comfort'} onClick={()=>setDensity('comfort')} className={`min-h-11 rounded-lg px-3 text-xs ${density==='comfort'?'bg-emerald-400/15 text-emerald-200':'text-ink-muted'}`}>Conforto</button>
       </div></div>
-     <label className="block"><span className="mb-1 block text-[11px] text-ink-muted">Buscar em títulos, situações e fontes</span><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar nesta jornada…" className="min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-sm text-ink-primary outline-none focus:border-emerald-300"/></label>
+     <label className="block"><span className="mb-1 block text-[11px] text-ink-muted">Buscar em títulos, situações e fontes</span><VaultSearchField value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar nesta jornada…" /></label>
      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por etapa"><button type="button" onClick={()=>setFilter('all')} aria-pressed={filter==='all'} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold ${filter==='all'?'border-emerald-300/50 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-secondary'}`}>Todas</button>
       {filters.map(stage=><button type="button" key={stage} onClick={()=>setFilter(stage)} aria-pressed={filter===stage} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold ${filter===stage?'border-emerald-300/50 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-secondary'}`}>{stageName[stage]}</button>)}</div>
     </section>

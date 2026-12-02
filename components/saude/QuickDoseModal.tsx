@@ -1,5 +1,6 @@
 // components/saude/QuickDoseModal.tsx
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantQuickDoseModal} from "@/components/saude/DormantQuickDoseModal";
@@ -2108,32 +2109,20 @@ export function PremiumQuickDoseModal({
               </div>
 
               <div className="relative">
-                <Search
-                  size={
-                    16
-                  }
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-                />
 
-                <input
-                  type="text"
-                  placeholder="Buscar medicamento ou dosagem..."
-                  value={
+
+                <VaultSearchField placeholder="Buscar medicamento ou dosagem..." value={
                     searchQuery
-                  }
-                  disabled={
+                  } disabled={
                     isSaving
-                  }
-                  onChange={
+                  } onChange={
                     (
                       event
                     ) =>
                       setSearchQuery(
                         event.target.value
                       )
-                  }
-                  className="w-full rounded-2xl border border-surface-border/50 bg-surface-raised py-3 pl-9 pr-4 text-sm text-ink-primary outline-none transition-colors focus:border-emerald-400/50 disabled:opacity-50"
-                />
+                  } />
               </div>
 
               {filteredMedicamentos.length >

@@ -1,5 +1,6 @@
 "use client";
 
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { filterDocumentTypeOptions } from "@/lib/documents/document-type-search";
 import { motion, AnimatePresence } from "framer-motion";
@@ -137,11 +138,8 @@ export function DocumentTypeSelector({
             </div>
 
             <div className="relative mb-3 shrink-0">
-              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
-              <input ref={inputRef} type="search" autoComplete="off" autoCorrect="off" spellCheck={false}
-                aria-label="Buscar tipo de documento" placeholder="Buscar RG, receita, laudo…"
-                maxLength={80} value={search} onChange={event => setSearch(event.target.value)}
-                className="min-h-12 w-full rounded-xl border border-surface-border/70 bg-void/40 pl-10 pr-3 text-sm text-ink-primary outline-none placeholder:text-ink-muted focus:border-ice/50 focus:ring-2 focus:ring-ice/15" />
+
+              <VaultSearchField inputRef={inputRef} autoComplete="off" autoCorrect="off" spellCheck={false} aria-label="Buscar tipo de documento" placeholder="Buscar RG, receita, laudo…" maxLength={80} value={search} onChange={event => setSearch(event.target.value)} />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite">
               <div className="grid grid-cols-2 gap-2 sm:gap-2.5">

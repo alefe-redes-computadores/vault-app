@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import Link from "next/link";
 import { useState } from "react";
 import { CheckCircle2, ChevronRight, CircleHelp, FileCheck2, FileWarning } from "lucide-react";
@@ -26,7 +27,7 @@ export function CareDocumentReadiness({ portfolio, limit = 5 }: { portfolio: Car
     <p className="mt-1 text-xs leading-relaxed text-ink-muted">Receita, documento SUS e comprovante de compra têm papéis diferentes.</p>
     <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{(["available","missing","not_informed","not_required"] as CareDocumentStatus[]).map(status => <div key={status} className="rounded-xl border border-surface-border/60 bg-surface-raised p-2"><strong className="text-sm">{portfolio.counts[status]}</strong><p className="text-[11px] leading-snug text-ink-muted">{meta[status].label}</p></div>)}</div>
     <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Situação documental">{(["all","missing","not_informed","available","not_required"] as const).map(key=><button key={key} type="button" aria-pressed={scope===key} onClick={()=>{setScope(key);setShowAll(false);}} className={`min-h-10 rounded-xl border px-2.5 text-[10px] font-semibold ${scope===key?"border-cyan-300/40 bg-cyan-300/10 text-cyan-200":"border-surface-border text-ink-muted"}`}>{key==="all"?"Todos":meta[key].label}</button>)}</div>
-    <label htmlFor="vault-care-documents-search" className="sr-only">Buscar documentos e medicamentos</label><input id="vault-care-documents-search" type="search" value={query} onChange={event=>{setQuery(event.target.value);setShowAll(false);}} placeholder="Buscar medicamento ou documento" className="mt-2 min-h-11 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-xs text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"/>
+    <label htmlFor="vault-care-documents-search" className="sr-only">Buscar documentos e medicamentos</label><VaultSearchField containerClassName="mt-2" id="vault-care-documents-search" value={query} onChange={event=>{setQuery(event.target.value);setShowAll(false);}} placeholder="Buscar medicamento ou documento" />
     <p role="status" className="mt-2 text-xs text-ink-muted">{matching.length} de {ordered.length} medicamento(s) · contagens gerais acima</p>
     {!matching.length?<p className="mt-2 rounded-xl bg-surface-raised p-3 text-xs text-ink-muted">Nenhum documento corresponde à seleção.</p>:null}
     <div className="mt-3 space-y-2">{matching.slice(0, showAll ? undefined : initialLimit).map(item => <Link key={item.medicationId} href={item.href} className="block rounded-2xl border border-surface-border/70 bg-surface-raised p-3">

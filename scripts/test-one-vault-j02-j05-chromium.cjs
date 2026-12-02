@@ -134,7 +134,7 @@ createRoot(document.getElementById('root')).render(<App/>);
    await card.scrollIntoViewIfNeeded();
    const free=card.locator('[data-qa-free="'+kind+'"]');const box=await free.boundingBox();assert(box&&box.width>15);
    const bounds=await card.boundingBox();assert(bounds);
-   for(const point of [{x:box.x+3,y:box.y+box.height/2},{x:box.x+box.width-3,y:box.y+box.height/2},{x:bounds.x+bounds.width-4,y:bounds.y+bounds.height-4}]){
+   for(const point of [{x:box.x+3,y:box.y+box.height/2},{x:box.x+box.width-3,y:box.y+box.height/2},{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height-4}]){
     const before=await hits();await p.touchscreen.tap(point.x,point.y);assert.deepEqual(await hits(),[...before,kind+':detail']);
    }
    for(const [selector,event] of [['[data-vault-med360-entry="name"]','name'],['[data-vault-med360-entry="menu"]','menu'],['[data-vault-h01-dose-cta]','dose']]){
