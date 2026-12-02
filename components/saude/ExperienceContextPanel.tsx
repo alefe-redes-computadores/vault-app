@@ -6,7 +6,7 @@ import {Activity,CalendarDays,ChevronRight,ClipboardList,Clock3,HeartPulse,Packa
 import {useExperienceContext} from "@/contexts/HealthIntelligenceContext";
 import {withReturnTarget} from "@/lib/navigation/return-context";
 import type {ExperienceContextItem} from "@/lib/health-intelligence/experience-context";
-import {TreatmentIdentityIconR03} from "./TreatmentIdentityR03";
+import {ExperienceEntityIcon} from "./ExperienceEntityIcon";
 
 const GROUPS=[
  {id:"supply",label:"Retiradas e estoque",description:"Fornecimento e disponibilidade",Icon:Package,tone:"text-amber-300 bg-amber-400/10"},
@@ -30,7 +30,7 @@ export function ExperienceContextPanel({day,origin,onNavigate,showSummary=true}:
     if(event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
     setOpen(false);if(onNavigate){event.preventDefault();onNavigate(item.href);}
   }} className="flex min-h-[68px] min-w-0 items-center gap-3 border-b border-surface-border/70 py-3 text-left last:border-b-0 focus-visible:ring-2 focus-visible:ring-ice">
-    <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${group.tone}`}>{item.entityId?<TreatmentIdentityIconR03 entity={{id:item.entityId}} size={21}/>:<Icon size={21} aria-hidden="true"/>}</span>
+    <ExperienceEntityIcon item={item} fallbackIcon={Icon} fallbackTone={group.tone}/>
     <span className="min-w-0 flex-1 break-words"><strong className="block text-sm font-medium text-ink-primary">{item.label}</strong><span className="mt-1 block text-xs text-ink-muted">{item.provenance}</span>{item.state!=="atual"&&<span className="mt-1 block text-xs text-ink-muted">{stateLabel[item.state]}</span>}</span>
     <ChevronRight size={17} className="shrink-0 text-ink-muted" aria-hidden="true"/>
   </Link></li>;
