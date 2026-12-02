@@ -783,7 +783,7 @@ function PremiumPendingDosesModal({
 
         {existeProcessamento && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin"/>Salvando sem duplicar dose ou estoque…</p>}
 
-        {batchError && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">
+        {batchError && !bulkResolutionOpen && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">
           <p role="alert">{batchError}</p>
           {batchDetails.length>0&&<details className="mt-1"><summary className="min-h-9 cursor-pointer py-2 text-ice">Ver detalhes</summary><ul className="space-y-1 break-words">{batchDetails.map((detail,index)=><li key={index}>{detail}</li>)}</ul></details>}
         </div>}
@@ -1194,6 +1194,10 @@ function PremiumPendingDosesModal({
                       })}
                     </section>;
                   })}
+                  {batchError&&<div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-sm text-ink-primary">
+                    <p>{batchError}</p>
+                    {batchDetails.length>0&&<p className="mt-1 text-xs text-ink-muted">Os motivos estão junto às ocorrências não registradas. Ajuste apenas o que aconteceu de fato.</p>}
+                  </div>}
                   <button type="button" data-vault-dose-primary-action="scheduled" disabled={existeProcessamento||!batchSelected.length} onClick={()=>void handleResolveAll({kind:'scheduled'})} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice px-3 font-semibold text-void disabled:opacity-50">{isProcessingAll?<Loader2 size={18} className="animate-spin"/>:<CheckCircle2 size={18}/>} Confirmar selecionadas ({batchSelected.length})</button>
 
                   <button
