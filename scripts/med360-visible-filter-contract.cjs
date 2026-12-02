@@ -59,7 +59,7 @@ function verifyMed360VisibleFilters(){
   assert(med.includes('setMedicationFilter(next)')&&med.includes('localStorage.setItem("@vault:meds_filter_v97", next)'),'canonical persisted selection');
   assert(med.includes('<BottomSheet isOpen={visualFilterSheetOpenR1}')&&med.includes('setVisualFilterSheetOpenR1(false)'),'real filter sheet owns dismissal');
   const sheet=fs.readFileSync('components/ui/BottomSheet.tsx','utf8'),guard=fs.readFileSync('hooks/useModalGuard.ts','utf8');
-  assert(sheet.includes('useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose })'),'shared modal guard mounted');
+  assert(sheet.includes('useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose, canDismiss: dismissible })'),'shared modal guard mounted');
   assert(guard.includes('event.key === "Escape"')&&guard.includes('closeRef.current()')&&guard.includes('previousFocus.focus')&&guard.includes('getClientRects().length > 0'),'Escape, visible focus stops, focus restoration');
   return true;
 }

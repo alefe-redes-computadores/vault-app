@@ -55,7 +55,7 @@ function load(rel,stubs={}){
   ok(gate.includes('spawnSync(process.execPath')&&gate.includes('if (result.status !== 0) process.exit'),'gate interrompe no primeiro erro');
   ok(gate.includes('test-v70-final-completeness-contract.mjs'),'gate preserva V70 final');
   const workflow=read('.github/workflows/build-android.yml');
-  for(const label of ['branches: [main, master]','workflow_dispatch:','npm ci','npm run test:release','node scripts/ci-build-export-resilient.cjs','test -f out/index.html','npx cap sync android','validate-android-bridge-v29.mjs','vault-debug.keystore','APKSIGNER','VAULT_VERSION_CODE','upload-artifact@v4','Vault-App-debug','GITHUB_STEP_SUMMARY']){
+  for(const label of ['branches: [main, master, vault-lab/one-vault-gold-b2254-fix]','workflow_dispatch:','npm ci','npm run test:release','node scripts/ci-build-export-resilient.cjs','test -f out/index.html','npx cap sync android','validate-android-bridge-v29.mjs','vault-debug.keystore','APKSIGNER','VAULT_VERSION_CODE','upload-artifact@v4','Vault-App-debug','GITHUB_STEP_SUMMARY']){
     ok(workflow.includes(label),`CI Android: ${label}`);
   }
   const strictIndex=workflow.indexOf('npm run test:release');

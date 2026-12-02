@@ -52,14 +52,14 @@ const entry=[
   await esbuild.build({entryPoints:[path.join(dir,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),nodePaths:[path.join(root,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated-fixture',setup(build){build.onResolve({filter:/^@\//},a=>{if(mocks.has(a.path))return {path:path.join(dir,'fixture.ts')};if(a.path==='@/components/DormantPendingDosesModal'||a.path==='@/components/saude/Macro02AuthorityHoldR5')return {path:a.path,namespace:'fixture'};return build.resolve(path.join(root,a.path.slice(2)),{resolveDir:root,kind:a.kind});});build.onLoad({filter:/.*/,namespace:'fixture'},a=>({loader:'ts',contents:a.path.includes('Hold')?"export function Macro02AuthorityHoldR5(){throw Error('unexpected fixture authority hold')}":"export function DormantPendingDosesModal(){throw Error('unexpected legacy UI')}"}));}}]});
   require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/tailwindcss'),['-i','app/globals.css','-o',path.join(dir,'ui.css'),'--minify'],{cwd:root,stdio:'ignore'});
   // Use the same font families as app/layout.tsx, locally bundled into the fixture.
-  const fonts=[['Inter','inter',400],['Inter','inter',500],['Inter','inter',600],['Space Grotesk','space-grotesk',500],['Space Grotesk','space-grotesk',600],['Space Grotesk','space-grotesk',700],['IBM Plex Mono','ibm-plex-mono',400],['IBM Plex Mono','ibm-plex-mono',500]];
+  const fonts=[['Inter','inter',400],['Inter','inter',500],['Inter','inter',600],['Inter','inter',700],['Inter','inter',800],['Space Grotesk','space-grotesk',500],['Space Grotesk','space-grotesk',600],['Space Grotesk','space-grotesk',700],['IBM Plex Mono','ibm-plex-mono',400],['IBM Plex Mono','ibm-plex-mono',500]];
   const face=fonts.map(([family,id,weight])=>{const file=path.join(external,'node_modules','@fontsource',id,'files',id+'-latin-'+weight+'-normal.woff2');return '@font-face{font-family:"'+family+'";font-weight:'+weight+';font-display:block;src:url(data:font/woff2;base64,'+fs.readFileSync(file).toString('base64')+') format("woff2")}';}).join('\n');
   fs.appendFileSync(path.join(dir,'ui.css'),'\n'+face+'\n:root{--font-body:"Inter";--font-display:"Space Grotesk";--font-mono:"IBM Plex Mono"} body{font-family:var(--font-body),sans-serif;min-height:100dvh}');
   fs.writeFileSync(path.join(dir,'index.html'),'<!doctype html><html lang="pt-BR"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"></head><body><div id="root"></div><script src="/ui.js"></script></body></html>');
   server=http.createServer((request,response)=>{const file=request.url==='/'?'index.html':request.url.slice(1);if(!['index.html','ui.js','ui.css'].includes(file)){response.writeHead(404).end();return;}response.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');response.end(fs.readFileSync(path.join(dir,file)));});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port+'/';
   const chromium=(await import(pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;
-  browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
+  browser=await pw.launch({...(process.env.PLAYWRIGHT_BROWSERS_PATH?{}:{executablePath:await chromium.executablePath(),args:chromium.args}),headless:true});
   const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
   const errors=[];p.on('pageerror',error=>errors.push(error.message));
   await p.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
@@ -67,7 +67,19 @@ const entry=[
   const state=()=>p.evaluate(()=>window.qa.state());
   const balances=s=>s.meds.map(m=>m.estoque_quantidade);
   const button=name=>p.getByRole('button',{name,exact:true});
-  await p.goto(origin);await p.evaluate(()=>document.fonts.ready);await remaining(14);await button('Revisar tomadas (14)').click();
+  await p.goto(origin);await remaining(14);
+  if(process.env.VAULT_J01_VISUAL_ONLY==='1'){
+   await p.evaluate(async()=>{for(const spec of ['400 16px Inter','600 16px Inter','700 16px Inter','600 16px "Space Grotesk"']){const faces=await document.fonts.load(spec);if(!faces.length||faces.some(f=>f.status!=='loaded'))throw Error('Fonte não renderizada: '+spec);}});
+   const start=await button('Revisar tomadas (14)').boundingBox();assert(start&&start.width>100&&start.height>=40);
+   await p.screenshot({path:path.join(evidence,'j01-visual-overview.png')});
+   await button('Revisar tomadas (14)').click();
+   await p.getByText('Selecione as ocorrências realmente tomadas.',{exact:false}).waitFor();
+   const label=await p.getByRole('textbox',{name:'Quantidade real',exact:true}).first().boundingBox();assert(label&&label.width>20&&label.height>15);
+   assert.equal((await state()).logs.length,0);assert.equal((await state()).queue.length,0);
+   await p.screenshot({path:path.join(evidence,'j01-visual-review.png')});
+   console.log('J01_VISUAL_PASS: loaded production font families, measurable controls and explicit review without writes.');return;
+  }
+  await p.evaluate(()=>document.fonts.ready);await button('Revisar tomadas (14)').click();
   for(let i=0;i<3;i++)await button('cápsula').nth(i).click();
   for(let i=0;i<11;i++)await p.getByRole('checkbox').nth(i*2).check();
   await p.getByRole('textbox',{name:'Quantidade real',exact:true}).nth(4).fill('2');
