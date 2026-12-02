@@ -1,79 +1,52 @@
 "use client";
-
 import Link from "next/link";
 import {useState} from "react";
 import {BottomSheet} from "@/components/ui/BottomSheet";
-import { Activity, CalendarDays, ChevronDown, ChevronRight, ClipboardList, HeartPulse, Pill, Wallet } from "lucide-react";
-import { useExperienceContext } from "@/contexts/HealthIntelligenceContext";
-import { withReturnTarget } from "@/lib/navigation/return-context";
-import { TreatmentIdentityIconR03 } from "./TreatmentIdentityR03";
+import {Activity,CalendarDays,ChevronRight,ClipboardList,Clock3,HeartPulse,Package,Pill,Stethoscope,FileText} from "lucide-react";
+import {useExperienceContext} from "@/contexts/HealthIntelligenceContext";
+import {withReturnTarget} from "@/lib/navigation/return-context";
+import type {ExperienceContextItem} from "@/lib/health-intelligence/experience-context";
+import {TreatmentIdentityIconR03} from "./TreatmentIdentityR03";
 
-const appearance = {
-  rotina: [Pill,"text-teal-300"],
-  agenda: [CalendarDays,"text-sky-300"],
-  tratamento: [HeartPulse,"text-emerald-300"],
-  reabilitação: [Activity,"text-teal-300"],
-  monitoramento: [HeartPulse,"text-rose-300"],
-  registros: [ClipboardList,"text-amber-200"],
-  acesso: [Wallet,"text-violet-300"],
-} as const;
-
-export function ExperienceContextPanel({day, origin, onNavigate}: {
-  day?: string;
-  origin: string;
-  onNavigate?: (href: string) => void;
-}) {
-  const entries = useExperienceContext(day);
-  const [open,setOpen]=useState(false);
-  const [category,setCategory]=useState<string|null>(null);
-  const [page,setPage]=useState(0);
-  if (!entries) return null;
-  const current = entries.filter(item => item.state !== "histórico");
-
-
-  const render = (item: typeof entries[number]) => {
-    const [Icon, tone] = appearance[item.category];
-    return <li key={item.key}>
-      <Link href={withReturnTarget(item.href, origin)}
-        onClick={event => {
-          if (!onNavigate || event.defaultPrevented || event.button !== 0 ||
-              event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-          event.preventDefault();
-          setOpen(false);
-          onNavigate(item.href);
-        }}
-        className="flex min-h-12 min-w-0 items-center gap-2 rounded-xl border border-surface-border/60 px-2.5 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-        {item.entityId ? <TreatmentIdentityIconR03 entity={{id:item.entityId}} size={17} className="shrink-0"/> :
-          <Icon size={17} className={`shrink-0 ${tone}`} aria-hidden="true"/>}
-        <span className="min-w-0 flex-1 break-words">
-          <span className={`block text-[11px] font-semibold ${tone}`}>{item.category} · {item.state}</span>
-          <strong className="block text-xs text-ink-primary">{item.label}</strong>
-          <span className="block text-[11px] text-ink-muted">{item.provenance}</span>
-        </span>
-        <ChevronRight size={16} className="shrink-0 text-ink-muted" aria-hidden="true"/>
-      </Link>
-    </li>;
-  };
-
-
-  const groups = [...new Set(entries.map(item=>item.category))];
-  const selected = entries.filter(item=>item.category===category);
-  const pageCount=Math.max(1,Math.ceil(selected.length/5));
-  const pageIndex=Math.min(page,pageCount-1);
-  return <section className="space-y-2" aria-label="Contexto do cuidado">
-    {current.length>0&&<ul aria-label="Contextos atuais e previstos" className="grid gap-2">{current.slice(0,3).map(render)}</ul>}
-    <button type="button" onClick={()=>{setCategory(null);setPage(0);setOpen(true)}} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm font-semibold text-ice"><ClipboardList size={18}/><span className="flex-1">Ver rotina completa</span><span className="text-xs text-ink-muted">{entries.length}</span><ChevronRight size={16}/></button>
-    <BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Sua rotina" height="full">
-      <div className="space-y-3">
-        <p className="text-sm text-ink-muted">Todos os cuidados em acompanhamento</p>
-        {category===null?<div className="grid gap-2">{groups.map(group=>{const [Icon,tone]=appearance[group];return <button key={group} type="button" onClick={()=>{setCategory(group);setPage(0)}} className="flex min-h-16 items-center gap-3 rounded-2xl bg-surface-raised p-3 text-left"><Icon size={22} className={tone}/><strong className="flex-1 capitalize">{group}</strong><span>{entries.filter(x=>x.category===group).length}</span><ChevronRight size={16}/></button>})}</div>:<>
-          <button type="button" onClick={()=>setCategory(null)} className="min-h-11 text-sm text-ice">Voltar aos grupos</button>
-          <h3 className="font-semibold capitalize">{category}</h3>
-          <ul className="grid gap-2">{selected.slice(pageIndex*5,pageIndex*5+5).map(render)}</ul>
-          {pageCount>1&&<div className="flex items-center justify-between"><button type="button" disabled={pageIndex===0} onClick={()=>setPage(pageIndex-1)} className="min-h-11 disabled:opacity-40">Anterior</button><span>{pageIndex+1} / {pageCount}</span><button type="button" disabled={pageIndex+1>=pageCount} onClick={()=>setPage(pageIndex+1)} className="min-h-11 disabled:opacity-40">Próxima</button></div>}
-        </>}
-        {!entries.length&&<p className="text-sm text-ink-muted">Nenhum contexto neste recorte.</p>}
-      </div>
-    </BottomSheet>
-  </section>;
+const GROUPS=[
+ {id:"supply",label:"Retiradas e estoque",description:"Fornecimento e disponibilidade",Icon:Package,tone:"text-amber-300 bg-amber-400/10"},
+ {id:"prescription",label:"Receitas e renovações",description:"Documentos e validade",Icon:FileText,tone:"text-sky-300 bg-sky-400/10"},
+ {id:"care",label:"Tratamentos",description:"Acompanhamentos e cuidados vinculados",Icon:Stethoscope,tone:"text-violet-300 bg-violet-400/10"},
+ {id:"routine",label:"Rotina e acompanhamento",description:"Agenda, registros e próximas ações",Icon:CalendarDays,tone:"text-ice bg-ice/10"},
+] as const;
+type GroupId=typeof GROUPS[number]["id"];
+const groupOf=(item:ExperienceContextItem):GroupId=>item.category==="acesso"&&["withdrawal","acquisition","stock","supply"].includes(item.phenomenon??"")?"supply":item.phenomenon==="prescription"?"prescription":["tratamento","reabilitação","monitoramento"].includes(item.category)?"care":"routine";
+const stateLabel:Record<ExperienceContextItem["state"],string>={"atual":"Em acompanhamento","previsto":"Previsto","histórico":"Histórico","dados insuficientes":"Informação a conferir"};
+export function ExperienceContextPanel({day,origin,onNavigate,showSummary=true}:{day?:string;origin:string;onNavigate?:(href:string)=>void;showSummary?:boolean}){
+ const entries=useExperienceContext(day);
+ const [open,setOpen]=useState(false),[category,setCategory]=useState<GroupId|null>(null),[page,setPage]=useState(0);
+ if(!entries)return null;
+ const current=entries.filter(item=>item.state!=="histórico");
+ const selected=entries.filter(item=>groupOf(item)===category);
+ const pageCount=Math.max(1,Math.ceil(selected.length/5)),pageIndex=Math.min(page,pageCount-1);
+ const render=(item:ExperienceContextItem)=>{
+  const group=GROUPS.find(g=>g.id===groupOf(item))!,Icon=item.category==="rotina"?Pill:item.category==="monitoramento"?HeartPulse:item.category==="reabilitação"?Activity:group.Icon;
+  return <li key={item.key}><Link href={withReturnTarget(item.href,origin)} onClick={event=>{
+    if(event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    setOpen(false);if(onNavigate){event.preventDefault();onNavigate(item.href);}
+  }} className="flex min-h-[68px] min-w-0 items-center gap-3 border-b border-surface-border/70 py-3 text-left last:border-b-0 focus-visible:ring-2 focus-visible:ring-ice">
+    <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${group.tone}`}>{item.entityId?<TreatmentIdentityIconR03 entity={{id:item.entityId}} size={21}/>:<Icon size={21} aria-hidden="true"/>}</span>
+    <span className="min-w-0 flex-1 break-words"><strong className="block text-sm font-medium text-ink-primary">{item.label}</strong><span className="mt-1 block text-xs text-ink-muted">{item.provenance}</span>{item.state!=="atual"&&<span className="mt-1 block text-xs text-ink-muted">{stateLabel[item.state]}</span>}</span>
+    <ChevronRight size={17} className="shrink-0 text-ink-muted" aria-hidden="true"/>
+  </Link></li>;
+ };
+ return <section className={showSummary?"min-w-0 space-y-2 rounded-2xl border border-surface-border bg-surface-raised p-3.5":"space-y-2"} aria-label="Sua rotina">
+  {showSummary&&<><div className="flex items-center gap-2"><Clock3 size={21} className="text-ice"/><h2 className="flex-1 text-base font-semibold">Sua rotina</h2><span className="text-xs text-ink-muted">{Math.min(current.length,4)} em destaque</span></div>
+  {current.length>0?<ul aria-label="Cuidados em destaque" className="divide-y divide-surface-border/60">{current.slice(0,4).map(render)}</ul>:<p className="py-2 text-sm text-ink-muted">Nenhum cuidado atual ou previsto neste recorte.</p>}</>}
+  <button type="button" onClick={()=>{setCategory(null);setPage(0);setOpen(true)}} className="flex min-h-11 w-full items-center gap-2 rounded-xl text-left text-sm font-medium text-ice"><ClipboardList size={17}/><span className="flex-1">Ver rotina completa</span><span className="text-xs text-ink-muted">{entries.length}</span><ChevronRight size={17}/></button>
+  <BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Sua rotina" height="full">
+   <div className="space-y-3"><p className="text-sm text-ink-muted">Todos os cuidados em acompanhamento</p>
+   <div className="flex flex-wrap gap-2" aria-label="Filtrar rotina">{[{id:null,label:"Todos"},...GROUPS.map(g=>({id:g.id,label:g.id==="supply"?"Retiradas":g.id==="prescription"?"Receitas":g.id==="care"?"Cuidado":"Rotina"}))].map(g=><button type="button" key={g.id??"all"} aria-pressed={category===g.id} onClick={()=>{setCategory(g.id);setPage(0)}} className={`min-h-11 rounded-xl border px-3 text-xs ${category===g.id?"border-ice/40 bg-ice/10 text-ice":"border-surface-border text-ink-muted"}`}>{g.label}</button>)}</div>
+   {category===null?<div className="grid gap-2">{GROUPS.map(({id,label,description,Icon,tone})=><button key={id} type="button" onClick={()=>{setCategory(id);setPage(0)}} className="flex min-h-[76px] items-center gap-3 rounded-2xl bg-surface p-3 text-left"><span className={`grid size-11 shrink-0 place-items-center rounded-xl ${tone}`}><Icon size={22}/></span><span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><span className="mt-1 block text-xs text-ink-muted">{description}</span></span><span className="text-sm text-ink-muted">{entries.filter(x=>groupOf(x)===id).length}</span><ChevronRight size={16}/></button>)}</div>:<>
+   <h3 className="font-semibold">{GROUPS.find(g=>g.id===category)?.label}</h3>
+   {selected.length?<ul className="divide-y divide-surface-border/60">{selected.slice(pageIndex*5,pageIndex*5+5).map(render)}</ul>:<p className="text-sm text-ink-muted">Nenhum registro neste grupo.</p>}
+   {pageCount>1&&<div className="flex items-center justify-between"><button type="button" disabled={pageIndex===0} onClick={()=>setPage(pageIndex-1)} className="min-h-11 disabled:opacity-40">Anterior</button><span>{pageIndex+1} / {pageCount}</span><button type="button" disabled={pageIndex+1>=pageCount} onClick={()=>setPage(pageIndex+1)} className="min-h-11 disabled:opacity-40">Próxima</button></div>}</>}
+   </div>
+  </BottomSheet>
+ </section>;
 }

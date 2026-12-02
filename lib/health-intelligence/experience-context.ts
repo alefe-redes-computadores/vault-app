@@ -13,6 +13,8 @@ export type ExperienceContextItem = {
   entityId?: string;
   href: string;
   priority: number;
+  /** Original command phenomenon, used only for navigation grouping. */
+  phenomenon?: string;
 };
 
 export function projectExperienceContext(
@@ -85,7 +87,7 @@ export function projectExperienceContext(
       if (!["withdrawal","acquisition","prescription","stock","supply","schedule"].includes(entry.phenomenon)) continue;
       add({key:entry.id, category:"acesso", state:entry.evidenceKind === "missing_data" ? "dados insuficientes" :
           entry.dueDate && entry.dueDate > day ? "previsto" : "atual",
-        label:entry.title, provenance:entry.reason, day:entry.dueDate ?? undefined,
+        label:entry.title, provenance:entry.reason, phenomenon:entry.phenomenon, day:entry.dueDate ?? undefined,
         href:entry.href, priority:entry.priorityScore});
     }
   }

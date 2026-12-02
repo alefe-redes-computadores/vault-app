@@ -16,6 +16,7 @@ import { useConsultas } from "@/hooks/useConsultas";
 import { useCareFlowM2 } from "@/hooks/useCareFlowM2";
 import { useBrainV5Pulse } from "@/hooks/useBrainV5Pulse";
 import { useHapticFeedback } from "@/lib/haptics";
+import { ExperienceContextPanel } from "@/components/saude/ExperienceContextPanel";
 import { HealthHubSwitchR5 } from "@/components/saude/HealthHubSwitchR5";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import {
@@ -127,6 +128,7 @@ export function HealthHubLauncherR5({userId,personId,onOpenPersonalSection}:{use
   const query=search.trim(),searchHits=useMemo(()=>query?[...HEALTH_MODULES_R5.filter(m=>matchHubModuleR5(m,query)),...NETWORK_SEARCH_R5.filter(m=>matchHubModuleR5(m,query))]:[],[query]);
   return <section data-vault-ui360-r5-launcher className="space-y-3 pb-5" aria-label="Hub inteligente de Minha Saúde">
     <HealthHubSwitchR5 active="saude" onNavigate={navigateToOther}/>
+    {!query&&<ExperienceContextPanel key={scope} origin="/saude/minha-saude" onNavigate={navigateToOther}/>}
     <section data-vault-zhf-vital aria-label="Acesso permanente ao Vital" className="grid grid-cols-2 gap-2">{VITAL_ROOT_STB.map(m=><HubModuleTileR5 key={m.id} module={m} pinned={pinned.has(m.id)} onOpen={open} onPin={togglePin} spanFull/>)}</section>
     <div className="rounded-[18px] border border-sky-300/15 bg-surface/65 p-3 shadow-sm">
       <div className="flex items-center gap-2 text-sky-200"><BrainCircuit size={16} aria-hidden="true"/><h2 className="text-xs font-semibold">Painel de saúde</h2><span className="ml-auto text-[10px] text-ink-muted">Buscar ou escolher</span></div>
