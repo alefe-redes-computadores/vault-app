@@ -118,6 +118,17 @@ createRoot(document.getElementById('root')).render(<App/>);
   await p.reload();await p.waitForFunction(()=>!!window.qa);s=await state();assert.equal(s.vital_workout_sessions.length,1);assert.equal(s.vital_meals.length,1);assert.equal(s.vital_training_plans.length,1);assert.equal(s.vital_nutrition_plans.length,1);assert(s.syncQueue.some(x=>x.table==='locais'));assert(s.syncQueue.some(x=>x.table==='vital_workout_sessions'));assert(s.syncQueue.some(x=>x.table==='vital_meals'));
   await button('Configurações do Vital').click();await p.getByText('Configurações',{exact:true}).first().waitFor();await shot('settings');await button('Voltar').click();await p.waitForURL('**/saude/vital/planos**');await button('Voltar').click();await p.waitForURL(origin);
   await p.getByRole('button',{name:/Ver rotina completa/}).click();await p.getByRole('dialog',{name:'Sua rotina',exact:true}).waitFor();await shot('care-groups');await p.getByRole('button',{name:/Retiradas e estoque/}).click();await p.getByText('Cuidado QA 0',{exact:true}).waitFor();
+  const routineDialog=p.getByRole('dialog',{name:'Sua rotina',exact:true});
+  const longHeight=(await routineDialog.boundingBox()).height;
+  await p.getByRole('button',{name:'Receitas',exact:true}).click();
+  await p.getByText('Cuidado QA 6',{exact:true}).waitFor();
+  const shortHeight=(await routineDialog.boundingBox()).height;
+  assert(shortHeight<longHeight-40,'single-item category must adapt rather than occupy full viewport');
+  assert(shortHeight<(await p.evaluate(()=>window.innerHeight))*0.9,'short category below maximum viewport');
+  await shot('routine-adaptive');
+  await p.getByRole('button',{name:'Retiradas',exact:true}).click();
+  await p.getByText('Cuidado QA 0',{exact:true}).waitFor();
+
   const row=i=>p.getByRole('link',{name:new RegExp('Cuidado QA '+i+'(?: |$)')}).last();
   const identity=i=>row(i).locator('[data-vault-context-identity]');
   await identity(0).and(p.locator('[data-vault-context-identity="medication"]')).waitFor();

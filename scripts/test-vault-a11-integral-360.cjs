@@ -117,7 +117,8 @@ ok(entries.includes('"scripts/test-vault-ga02-ga07-guardian.cjs"'),'Guardian GA0
 ok(entries.includes('"scripts/test-vault-guardian3-g2-clinico.cjs"')===false,'G2 dirigido não deve ser duplicado no V63');
 ok(gate.includes('test-v70-super-integrity-ux-contract.mjs')&&gate.includes('test-v70-final-completeness-contract.mjs'),'V70 duplo preservado');
 ok(gate.includes('VAULT_V63_COLLECT_ALL'),'Modo fail-fast/coleta preservado');
-const original=read('app/diagnostico/page.tsx');ok(original.includes('href="/diagnostico/a11"'),'Diagnóstico A11 acessível pelo app');
+const original=read('app/diagnostico/page.tsx');ok(!original.includes('href="/diagnostico/a11"'),'Checklist de engenharia ausente do diagnóstico normal');
+ok(page.includes("process.env.NODE_ENV==='development'?<A11LaboratoryPage/>:<A11RetiredPage/>")&&page.includes("router.replace('/diagnostico')"),'A11 acessível somente em laboratório de desenvolvimento; rota produtiva retorna ao diagnóstico');
 for(const path of ['scripts/a11-build-oom-diagnose.cjs','scripts/a11-certification-gate.cjs','docs/VAULT-A11-FIXTURES-EXTERNAS.md'])
  ok(fs.existsSync(path),'Instrumental existente '+path);
 const {assessA11AndroidObservation}=load('lib/a11/android-observability.ts');
