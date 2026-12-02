@@ -3,11 +3,10 @@ import {comparableDebit} from './stock-evidence';
 import {resolveWritableSlot,type ScheduledSlotScope} from './slot-write-guard';
 import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
-import type {MedicationClinicalContextM1} from '../clinical/episode-m1';
 import {validDay,validHour} from './center-view';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
-export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:MedicationClinicalContextM1['dose_habitual_r02']; presentation?:readonly [string,string,string,string]};
+export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:{presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null; presentation?:readonly [string,string,string,string]};
 export type HomeDoseDraft={quantity:string;code:DoseUnitCode|null;customLabel:string;unitReviewed:boolean;noStock:boolean};
 export type HomeDoseConfirmation={quantity:number;unit:DoseUnitFields;adjustStock:boolean};
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
