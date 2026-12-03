@@ -52,7 +52,7 @@ export function VitalScreen({area}:{area:Area}){
  if(runtime.loading)return <main className="p-4 vault-adaptive-tail" role="status">Carregando pessoa ativa…</main>;
  if(!scope)return <main className="p-4 vault-adaptive-tail"><p role="alert">Selecione uma pessoa da conta para acessar o Vital.</p><button type="button" className={button} onClick={()=>router.push('/saude/minha-saude')}>Minha Saúde</button></main>;
  const owned=registros.filter(r=>r.user_id===scope.user_id&&r.person_id===scope.person_id);const context=avatarWeightContext(owned,scope.person_id,scope.user_id,today);const weight=context.latest;const water=vitalHydrationToday(scope,today,owned.map(r=>({...r,user_id:scope.user_id,person_id:scope.person_id})));
- const value=isLoading||!weight?null:{value:`${weight.valor_numerico?.toLocaleString('pt-BR')} kg`,source:healthReadingSource(weight.source)};
+ const value=isLoading||!weight?null:{value:`${weight.valor_numerico?.toLocaleString('pt-BR')} kg`,source:healthReadingSource(weight.source),day:weight.data};
  const hydration=isLoading||water.amount===null?null:{value:`${water.amount.toLocaleString('pt-BR')} mL`,source:'Registros de saúde de hoje'};
  return <main key={`${scope.user_id}:${scope.person_id}`} className="mx-auto min-w-0 max-w-3xl space-y-3 px-3 pt-3 vault-adaptive-tail sm:px-5">
   <VitalChrome area={area} settings={settings} editingEntry={!!(create||recordId||checkinId||entry)} onBack={()=>{trigger('light');router.replace(back);}} onNavigate={navigate}/>

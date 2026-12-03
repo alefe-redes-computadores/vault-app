@@ -29,7 +29,7 @@ export function Choice<T extends string>({value,options,onChange,label,identity}
  return <fieldset className="min-w-0"><legend className="mb-2 text-sm font-medium text-ink-primary">{label}</legend>
    <div className={identity?'grid grid-cols-3 gap-2':'flex flex-wrap gap-2'}>{options.map(o=>{
     const selected=value===o.id,appearance=identity?CHOICE_IDENTITIES[identity][o.id]:undefined,Icon=appearance?.[0];
-    return <button type="button" key={o.id} aria-pressed={selected} onClick={()=>{if(!selected)trigger('light');onChange(o.id);}} className={`${button} ${identity?'flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-2 break-words px-1 text-center text-xs leading-snug':'bg-surface'} ${selected?appearance?.[1]??'border-ice/60 bg-ice/10 text-ice':'bg-surface text-ink-muted'}`}>{Icon&&<Icon size={22} aria-hidden="true" className="shrink-0"/>}<span className="max-w-full">{o.label}</span></button>;
+    return <button type="button" key={o.id} aria-pressed={selected} onClick={()=>{if(!selected)trigger('light');onChange(o.id);}} className={`${button} ${identity?'flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1.5 break-words px-1 text-center text-xs leading-snug':''} ${selected?appearance?.[1]??'border-ice/70 bg-ice/15 text-ice':'bg-surface text-ink-muted'}`}>{Icon&&<Icon size={22} aria-hidden="true" className="shrink-0"/>}<span className="max-w-full">{o.label}</span></button>;
    })}</div>
  </fieldset>;
 }

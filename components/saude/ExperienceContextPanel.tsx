@@ -2,7 +2,7 @@
 import Link from "next/link";
 import {useState} from "react";
 import {BottomSheet} from "@/components/ui/BottomSheet";
-import {Activity,CalendarDays,ChevronRight,ClipboardList,Clock3,HeartPulse,Package,Pill,Stethoscope,FileText} from "lucide-react";
+import {Activity,CalendarDays,ChevronDown,ChevronRight,ClipboardList,Clock3,HeartPulse,Package,Pill,Stethoscope,FileText} from "lucide-react";
 import {useExperienceContext} from "@/contexts/HealthIntelligenceContext";
 import {withReturnTarget} from "@/lib/navigation/return-context";
 import type {ExperienceContextItem} from "@/lib/health-intelligence/experience-context";
@@ -17,9 +17,9 @@ const GROUPS=[
 type GroupId=typeof GROUPS[number]["id"];
 const groupOf=(item:ExperienceContextItem):GroupId=>item.category==="acesso"&&["withdrawal","acquisition","stock","supply"].includes(item.phenomenon??"")?"supply":item.phenomenon==="prescription"?"prescription":["tratamento","reabilitação","monitoramento"].includes(item.category)?"care":"routine";
 const stateLabel:Record<ExperienceContextItem["state"],string>={"atual":"Em acompanhamento","previsto":"Previsto","histórico":"Histórico","dados insuficientes":"Informação a conferir"};
-export function ExperienceContextPanel({day,origin,onNavigate,showSummary=true}:{day?:string;origin:string;onNavigate?:(href:string)=>void;showSummary?:boolean}){
+export function ExperienceContextPanel({day,origin,onNavigate,showSummary=true,compact=false}:{day?:string;origin:string;onNavigate?:(href:string)=>void;showSummary?:boolean;compact?:boolean}){
  const entries=useExperienceContext(day);
- const [open,setOpen]=useState(false),[category,setCategory]=useState<GroupId|null>(null),[page,setPage]=useState(0);
+ const [open,setOpen]=useState(false),[category,setCategory]=useState<GroupId|null>(null),[page,setPage]=useState(0),[expanded,setExpanded]=useState(false);
  if(!entries)return null;
  const current=entries.filter(item=>item.state!=="histórico");
  const selected=entries.filter(item=>groupOf(item)===category);
@@ -36,7 +36,10 @@ export function ExperienceContextPanel({day,origin,onNavigate,showSummary=true}:
   </Link></li>;
  };
  return <section className={showSummary?"min-w-0 space-y-2 rounded-2xl border border-surface-border bg-surface-raised p-3.5":"space-y-2"} aria-label="Sua rotina">
-  {showSummary&&<><div className="flex items-center gap-2"><Clock3 size={21} className="text-ice"/><h2 className="flex-1 text-base font-semibold">Sua rotina</h2><span className="text-xs text-ink-muted">{Math.min(current.length,4)} em destaque</span></div>
+  {showSummary&&compact&&<><button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)} className="flex min-h-11 w-full items-center gap-3 text-left"><Clock3 size={22} className="shrink-0 text-ice"/><span className="min-w-0 flex-1"><strong className="block text-base font-semibold">Sua rotina</strong><span className="block text-xs text-ink-muted">{entries.length} registros · {current.length} atuais ou previstos</span></span><ChevronDown size={18} className={expanded?'rotate-180 text-ink-muted':'text-ink-muted'}/></button>
+  <div className="grid grid-cols-3 gap-2">{GROUPS.filter(g=>g.id!=='routine').map(({id,Icon,tone})=><button key={id} type="button" onClick={()=>{setCategory(id);setPage(0);setOpen(true)}} className="flex min-h-[68px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-surface px-1 text-xs text-ink-secondary"><Icon size={21} className={tone.split(' ')[0]}/><span>{id==='supply'?'Retiradas':id==='prescription'?'Receitas':'Cuidado'}</span><span className="text-[10px] text-ink-muted">{entries.filter(x=>groupOf(x)===id).length}</span></button>)}</div>
+  {expanded&&<ul aria-label="Cuidados em destaque" className="divide-y divide-surface-border/60">{current.slice(0,4).map(render)}{!current.length&&<li className="text-xs text-ink-muted">Nenhum cuidado atual ou previsto neste recorte.</li>}</ul>}</>}
+  {showSummary&&!compact&&<><div className="flex items-center gap-2"><Clock3 size={21} className="text-ice"/><h2 className="flex-1 text-base font-semibold">Sua rotina</h2><span className="text-xs text-ink-muted">{Math.min(current.length,4)} em destaque</span></div>
   {current.length>0?<ul aria-label="Cuidados em destaque" className="divide-y divide-surface-border/60">{current.slice(0,4).map(render)}</ul>:<p className="py-2 text-sm text-ink-muted">Nenhum cuidado atual ou previsto neste recorte.</p>}</>}
   <button type="button" onClick={()=>{setCategory(null);setPage(0);setOpen(true)}} className="flex min-h-11 w-full items-center gap-2 rounded-xl text-left text-sm font-medium text-ice"><ClipboardList size={17}/><span className="flex-1">Ver rotina completa</span><span className="text-xs text-ink-muted">{entries.length}</span><ChevronRight size={17}/></button>
   <BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Sua rotina" height="auto">

@@ -11,6 +11,7 @@ import { CustomDatePicker } from "@/components/DatePicker";
 import { HealthDateTimePicker } from "@/components/saude/HealthDateTimePicker";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { readDoseUnit, describeHistoricalDose, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
+import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { buildDoseSlotIndex, resolveDoseSlot } from "@/lib/dose-slot-authority";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
@@ -119,34 +120,7 @@ type DoseMode =
 // HELPERS — HORÁRIO
 // ============================================================
 
-function handleTimeMask(
-  value: string
-): string {
-  const clean =
-    value
-      .replace(
-        /\D/g,
-        ""
-      )
-      .slice(
-        0,
-        4
-      );
 
-  if (
-    clean.length >
-    2
-  ) {
-    return `${clean.slice(
-      0,
-      2
-    )}:${clean.slice(
-      2
-    )}`;
-  }
-
-  return clean;
-}
 
 function isValidTime(
   value: string
@@ -656,6 +630,7 @@ export function PremiumQuickDoseModal({
     isValidTime(doseHora)
       ? new Date(`${doseDate}T${doseHora}:00`).getTime()
       : Number.NaN;
+  const scheduledInFuture = doseMode==='scheduled'&&chosenDoseTime>Date.now();
   const willScheduleAdHoc =
     doseMode === "ad-hoc" &&
     Number.isFinite(chosenDoseTime) &&
@@ -1238,7 +1213,9 @@ export function PremiumQuickDoseModal({
       let expected:DoseSnapshot|null=null;
       if(doseMode==='scheduled'){
         if(doseScopeLoading||!user?.id||existingSlot.state==='conflict'||existingSlot.records.length>1){showToast('Confira os registros deste horário antes de alterar.','info');return;}
-        if(!Number.isFinite(chosenDoseTime)||chosenDoseTime>Date.now()){showToast('O horário programado ainda não chegou. Nenhum registro foi alterado.','info');return;}
+        if(!Number.isFinite(chosenDoseTime)){showToast('Confira o horário programado.','info');return;}
+        if(requestedStatus==='ignored'&&chosenDoseTime>Date.now()){showToast('O horário programado ainda não chegou. Não confirme uma falta futura.','info');return;}
+        if(requestedStatus==='taken'&&options?.skipLatePrompt&&(!options.tomadoEm||!Number.isFinite(Date.parse(options.tomadoEm))||Date.parse(options.tomadoEm)>Date.now())){showToast('Informe o instante real da tomada, não futuro.','info');return;}
         if(existingScheduledLog){if(!existingScheduledLog.id||!existingScheduledLog.person_id||existingScheduledLog.user_id!==user.id||existingScheduledLog.person_id!==activePersonId){showToast('Registro fora do contexto ativo.','error');return;}expected={...existingScheduledLog,id:existingScheduledLog.id,person_id:existingScheduledLog.person_id};}
         if(requestedStatus==='taken'&&!options?.skipLatePrompt){reviewedSlotRef.current={context:actualContext,expected};trigger('vibrate');setLateDoseDecisionOpen(true);return;}
         const reviewed=reviewedSlotRef.current;
@@ -1872,7 +1849,8 @@ export function PremiumQuickDoseModal({
                   </div>
 
                   <div className="mt-5 space-y-2">
-                    <button
+                    {scheduledInFuture&&<p className="rounded-xl border border-ice/20 bg-ice/5 p-3 text-xs text-ice">Horário programado ainda não chegou. Registre somente uma administração que já aconteceu; o horário original será mantido.</p>}
+                    {!scheduledInFuture&&<button
                       type="button"
                       disabled={
                         isSaving
@@ -1901,7 +1879,7 @@ export function PremiumQuickDoseModal({
                           Só esqueci de registrar no Vault.
                         </span>
                       </span>
-                    </button>
+                    </button>}
 
                     <button
                       type="button"
@@ -1950,7 +1928,7 @@ export function PremiumQuickDoseModal({
                       <HealthDateTimePicker value={actualValue} onChange={value=>setActualDraft({context:actualContext,value})} max={`${today}T23:59`} disabled={isSaving}/>
                       <button type="button" disabled={isSaving} onClick={()=>{try{const [day,hour]=actualValue.split('T');const at=civilDoseInstant(day,hour,new Date().toISOString());void handleSalvar({tomadoEm:at,status:'taken',skipLatePrompt:true});}catch(error){showToast(error instanceof Error?error.message:'Confira a data e hora reais.','error');}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 text-sm font-semibold text-ice disabled:opacity-50">Registrar neste instante</button>
                     </section>
-                    <button
+                    {!scheduledInFuture&&<button
                       type="button"
                       disabled={
                         isSaving
@@ -1983,7 +1961,7 @@ export function PremiumQuickDoseModal({
                           Marcar esta dose programada como não tomada.
                         </span>
                       </span>
-                    </button>
+                    </button>}
                   </div>
 
                   <button
@@ -2512,66 +2490,9 @@ export function PremiumQuickDoseModal({
                 Horário do registro
               </label>
 
-              <div className="relative">
-                <Clock
-                  size={
-                    16
-                  }
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-                />
+              <HealthTimePicker ariaLabel="Horário da dose" clearable={false} value={doseHora} disabled={isSaving} onChange={value=>{setAcceptedUnusualQuantity(null);setDoseHora(value);}}/>
 
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={
-                    5
-                  }
-                  disabled={
-                    isSaving
-                  }
-                  value={
-                    doseHora
-                  }
-                  onChange={
-                    (
-                      event
-                    ) => {
-                      setAcceptedUnusualQuantity(null);
-                      setDoseHora(
-                        handleTimeMask(
-                          event.target.value
-                        )
-                      );
-                    }
-                  }
-                  onBlur={
-                    () => {
-                      if (
-                        doseHora &&
-                        !isValidTime(
-                          doseHora
-                        )
-                      ) {
-                        trigger(
-                          "error"
-                        );
-                      }
-                    }
-                  }
-                  className={`h-[52px] w-full rounded-2xl border bg-surface-raised py-3 pl-9 pr-4 font-mono text-sm font-bold text-ink-primary outline-none transition-colors disabled:opacity-50 ${
-                    doseHora &&
-                    !isValidTime(
-                      doseHora
-                    )
-                      ? "border-coral/60 focus:border-coral"
-                      : "border-surface-border/50 focus:border-emerald-400/50"
-                  }`}
-                  aria-label="Horário da dose"
-                  placeholder="00:00"
-                />
-              </div>
-
-              <label className="block px-1 pt-1"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-ink-faint">Data</span><CustomDatePicker className="[&_input]:text-xs [&_input]:pl-2 [&_input]:pr-8" value={doseDate} maxDate={maxScheduleDate} disabled={isSaving} onChange={next=>{if(isValidQuickDoseDateSTB(next)&&next<=maxScheduleDate){setAcceptedUnusualQuantity(null);setDoseDate(next);}}} /><span className="mt-1 block text-[9px] text-ink-faint">Horário passado registra a tomada; horário futuro agenda sem baixar o estoque.</span></label>
+              <label className="block px-1 pt-1"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-ink-faint">Data</span><CustomDatePicker className="[&_input]:text-xs [&_input]:pl-2 [&_input]:pr-8" value={doseDate} maxDate={maxScheduleDate} disabled={isSaving} onChange={next=>{if(isValidQuickDoseDateSTB(next)&&next<=maxScheduleDate){setAcceptedUnusualQuantity(null);setDoseDate(next);}}} /><span className="mt-1 block text-[9px] text-ink-faint">Dose programada conserva o horário original; dose avulsa futura é apenas agendada.</span></label>
             </div>
           </div>
 

@@ -27,6 +27,19 @@ const prepare=(o={},current=null,s=stock,c=conversion)=>W.prepareClinicalWrite({
 const p=prepare();const observed={dose:p.next,stock:{...stock,balance:9.75}};const taken=p.next;
 test('preparação preserva horário previsto e instante real distintos',()=>{assert.equal(taken.horario,'08:00');assert.equal(taken.tomado_em,at);assert.equal(p.delta,.25);assert.equal(p.stockAfter,9.75)});
 test('read-back exato confirma intenção dentro da transação',()=>W.confirmObservedWrite(p,observed));
+test('administração antecipada, pontual e atrasada conserva ocorrência e debita uma vez',()=>{
+ const slotAt=new Date(id.data+'T'+id.horario+':00Z').getTime();
+ for(const offset of [-3600000,0,3600000]){
+  const actualAt=new Date(slotAt+offset).toISOString(),first=prepare({actualAt});
+  assert.equal(first.next.id,id.id);assert.equal(first.next.data,id.data);assert.equal(first.next.horario,id.horario);
+  assert.equal(first.next.tomado_em,actualAt);assert.equal(first.delta,.25);
+  W.confirmObservedWrite(first,{dose:first.next,stock:{...stock,balance:first.stockAfter}});
+  const second=prepare({actualAt,expected:first.next},first.next,{...stock,balance:first.stockAfter});
+  assert.equal(second.delta,0);assert.deepEqual(second.stockEvidence,first.stockEvidence);
+  assert.throws(()=>prepare({actualAt,expected:null},first.next,{...stock,balance:first.stockAfter}));
+ }
+});
+
 test('saldo inalterado não confirma débito planejado',()=>assert.throws(()=>W.confirmObservedWrite(p,{...observed,stock})));
 test('saldo arredondado, outro ciclo ou unidade não confirma',()=>{for(const o of [{balance:9.8},{basis:'cycle2'},{unit:'drop'},{person_id:'p2'},{medicationId:'m2'}])assert.throws(()=>W.confirmObservedWrite(p,{...observed,stock:{...observed.stock,...o}}));});
 test('recibo omitido no read-back não confirma',()=>assert.throws(()=>W.confirmObservedWrite(p,{...observed,dose:{...taken,estoque_movimento:null}})));
