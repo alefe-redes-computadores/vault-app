@@ -22,6 +22,19 @@ test('outra pessoa e dia não são usados',()=>assert.equal(resolve([slot({perso
 test('sem id ou estados contraditórios bloqueiam',()=>{assert.throws(()=>resolve([slot({id:undefined})]));assert.throws(()=>resolve([slot({tomado_em:'x',ignorado_em:'y'})]));});
 test('data e horário inválidos não são aceitos',()=>{for(const o of [{data:'2026-02-30'},{horario:'24:00'},{user_id:''}])assert.throws(()=>S.resolveWritableSlot([], {...scope,...o}));});
 const asOf='2026-11-25T15:00:00Z',at='2026-11-25T11:00:00Z',stock={user_id:'u1',person_id:'p1',medicationId:'m1',basis:'cycle1',unit:'ml',balance:10};const drop=U.declareDoseUnit('drop','declared'),conversion={kind:'drops_per_ml',factor:20,source:'declared',medicationId:'m1',basis:'cycle1'};
+const C=load('stock-chronology');
+test('chronology: a later revision does not prove a physical count',()=>{
+ const s={...stock,basis:'10000000-0000-4000-8000-000000000001'};
+ assert.equal(C.decideStockChronology(s,'2026-11-25T12:00:00Z',at,asOf,null),'unresolved');
+ assert.equal(C.decideStockChronology(s,'2026-11-25T10:00:00Z',at,asOf,null),'debit');
+ const proof={user_id:s.user_id,person_id:s.person_id,medicationId:s.medicationId,basis:s.basis,at:'2026-11-25T12:00:30Z',physical:true};
+ assert.equal(C.decideStockChronology(s,'2026-11-25T13:00:00Z',at,asOf,proof),'covered');
+ assert.equal(C.decideStockChronology(s,'2026-11-25T13:00:00Z','2026-11-25T12:00:00Z',asOf,proof),'unresolved');
+ assert.equal(C.decideStockChronology(s,'2026-11-25T13:00:00Z','2026-11-25T12:10:00Z',asOf,proof),'debit');
+ for(const p of [{...proof,physical:false},{...proof,person_id:'p2'},{...proof,basis:'different'}])assert.equal(C.decideStockChronology(s,'2026-11-25T13:00:00Z',at,asOf,p),'unresolved');
+ assert.equal(C.countOperationIdentity('',s.basis,()=>{throw Error('unexpected random')}),s.basis);
+ assert.equal(C.countOperationIdentity(s.basis,s.basis,()=>'new'),'new');
+});
 const req={identity:id,status:'taken',actualAt:at,quantity:5,unit:drop,asOf,expected:null,adjustStock:true};
 const prepare=(o={},current=null,s=stock,c=conversion)=>W.prepareClinicalWrite({...req,...o},current,s,c);
 const p=prepare();const observed={dose:p.next,stock:{...stock,balance:9.75}};const taken=p.next;
