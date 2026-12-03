@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { BellRing, ChevronRight, X } from "lucide-react";
 import { getVaultUpdateServerSnapshot, getVaultUpdateSnapshot, subscribeVaultUpdates } from "@/lib/updates/client";
 import {
-  VAULT_UPDATE_DESTINATION_M117, ignoreUpdateBuildM117, readIgnoredUpdateBuildM117,
+  openVaultUpdateDestinationM117, ignoreUpdateBuildM117, readIgnoredUpdateBuildM117,
   shouldShowUpdatePromptM117,
 } from "@/lib/updates/update-navigation-m117";
 
@@ -30,6 +30,6 @@ export function VaultUpdateHomePromptM117() {
         setIgnoredBuild(build);
       }} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><X size={17}/></button>
     </div>
-    <button type="button" onClick={() => router.push(VAULT_UPDATE_DESTINATION_M117)} className="mt-2 flex min-h-11 w-full items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 text-xs font-bold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">Ver e atualizar <ChevronRight size={15}/></button>
+    <button type="button" onClick={() => openVaultUpdateDestinationM117(router.push)} className="mt-2 flex min-h-11 w-full items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 text-xs font-bold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">Ver e atualizar <ChevronRight size={15}/></button>
   </section>;
 }

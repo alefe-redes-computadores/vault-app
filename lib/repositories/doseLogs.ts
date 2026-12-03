@@ -5,6 +5,7 @@ import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {capturePharmaceuticalSnapshot} from '@/lib/dose-premium/pharmaceutical-snapshot';
 import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, type AtomicIntent } from "@/lib/dose-premium/atomic-envelope";
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
+import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
 import {countChronologyFromPending,countChronologyFromReceipt,decideStockChronology,automaticAdministrationStock,type CountChronology} from "@/lib/dose-premium/stock-chronology";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
@@ -969,6 +970,38 @@ export const doseLogsRepository = {
   // ==========================================================
   // DOSE PROGRAMADA
   // ==========================================================
+
+  /** Preview a user-selected batch. Each write still revalidates the live
+   * occurrence, authority, stock chain and receipt in the normal transaction. */
+  async assertCollectiveStock(
+    scope:{user_id:string;person_id:string},
+    selected:readonly {medicationId:string;actualAt:string;quantity:number;unit:import("@/lib/dose-premium/historical-unit").DoseUnitFields}[],
+    asOf:string,
+  ){
+    const auth=await getLocalFirstAuthUser();
+    if(auth.data.user?.id!==scope.user_id||!scope.person_id)throw Error("O contexto mudou. Abra novamente a revisão.");
+    const authority=await prepareMacro02ClinicalWrite(scope.user_id);
+    if(authority.writer!=="premium")throw Error("Aguarde a autoridade de estoque antes de confirmar.");
+    const epoch=requireMacro02AtomicEpoch(authority.epoch);
+    const required=new Map<string,number>();
+    for(const item of selected){
+      const med=await db.medicamentos.get(item.medicationId);
+      if(!med||med.id!==item.medicationId||med.user_id!==scope.user_id||med.person_id!==scope.person_id)throw Error("Estoque fora do contexto da revisão.");
+      const stock=observedStockContext(med,{...scope,medicationId:item.medicationId});
+      const queue=await verifyPendingPremiumQueue(item.medicationId,scope);
+      nextAtomicPosition(queue,stock,med.updated_at??null);
+      const proof=countChronologyFromPending(queue,stock,epoch)??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch);
+      const conversion=observedStockConversion(med,stock);
+      const policy=automaticAdministrationStock({stock,revision:med.updated_at,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
+      if(!policy.adjustStock)continue; // A verified physical count already covered this fact.
+      const debit=comparableDebit(item.quantity,item.unit,stock,conversion);
+      if(debit===null||stock.balance===null)throw Error(med.nome+": estoque ou unidade mudou. Confira individualmente.");
+      const total=(required.get(item.medicationId)??0)+debit;
+      if(total>stock.balance)throw Error(med.nome+": o saldo não cobre todas as doses selecionadas.");
+      required.set(item.medicationId,total);
+    }
+    await authority.assertCurrent();
+  },
 
   async setStatus({
     personId,

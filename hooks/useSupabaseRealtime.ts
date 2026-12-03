@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { db } from "@/lib/db";
 import {equalVersionCatalogAdoption} from "@/lib/medication-catalog/legacy-recovery";
-import {preserveMedicationTreatmentLinks} from "@/lib/sync/medication-pull-links";
+import {equalVersionStockCycleAdoption,preserveMedicationTreatmentLinks} from "@/lib/sync/medication-pull-links";
 import {sameClinicalInstant} from "@/lib/dose-premium/compatibility";
 import {mergeTreatmentRemoteR03,refreshTreatmentVisualProjectionR03} from "@/lib/sync/treatment-visual-transport-r03";
 import {metadataPendingProtection} from "@/lib/dose-premium/cutover-metadata-pending";
@@ -160,7 +160,8 @@ export function useSupabaseRealtime(userId?: string) {
             // The catalog-only R8 CAS deliberately retains the row version.
             // Do not replace a raw local envelope, labels or relation cache.
             const recovered=equalVersionCatalogAdoption(local,incoming);
-            if(recovered&&!disposed)await localTable.put({...local,catalog_snapshot:recovered});
+            const stock=equalVersionStockCycleAdoption(local,incoming);
+            if((recovered||stock)&&!disposed)await localTable.put({...local,...(recovered?{catalog_snapshot:recovered}:{}),...stock});
             return;
           }
           if(payload.table==='renovacoes'&&local&&local.updated_at&&incoming.updated_at&&sameClinicalInstant(local.updated_at,incoming.updated_at)&&local.document_id!=null&&incoming.document_id===null)return;
