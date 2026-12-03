@@ -31,7 +31,7 @@ export function AdministrationStockSetup({review,draft,reviewed,disabled=false,o
   if(!count||count.key!==key||disabled||lock.current)return;
   if(!/^\d+(?:[.,]\d+)?$/.test(count.value.trim())){setNotice('Informe o saldo físico atual.');return;}
   busyState(true);setNotice('');
-  try{await medicamentosRepository.confirmStockCount(review.scope.medicamento_id,review.scope.person_id,Number(count.value.replace(',','.')),count.expected);setCount(null);setNotice('Contagem física registrada. Se ela já inclui esta tomada, escolha registrar somente o histórico para não descontar duas vezes.');}
+  try{await medicamentosRepository.confirmStockCount(review.scope.medicamento_id,review.scope.person_id,Number(count.value.replace(',','.')),count.expected);setCount(null);setNotice('Contagem física registrada neste aparelho. O escritor conferirá o instante da tomada antes de criar uma baixa. Aguardando sincronização.');}
   catch(error){setNotice(error instanceof Error?error.message:'Contagem não registrada.');}finally{busyState(false);}
  };
  if(!key)return null;

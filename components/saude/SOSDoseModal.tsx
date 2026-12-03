@@ -7,11 +7,8 @@ import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
 import { useAuth } from "@/hooks/useAuth";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
-import { cycleIdentity } from "@/lib/dose-premium/stock-cycle";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
-import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
 
 import { useState, useMemo, useRef, useEffect } from "react";
@@ -60,9 +57,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const [quantidade, setQuantidade] = useState("1");
   const [unitDraft,setUnitDraft]=useState<UnitDraft>({code:null,customLabel:''});
   const [unitReviewed,setUnitReviewed]=useState(false);
-  const [preserveStock,setPreserveStock]=useState(false);
   const scopeKey=JSON.stringify([user?.id,activePersonId]);
-  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setPreserveStock(false);setAlertMessage(null);setObservacoes('');setQuantidade('1');setEstoqueZerado(false);},[scopeKey]);
+  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setAlertMessage(null);setObservacoes('');setQuantidade('1');setEstoqueZerado(false);},[scopeKey]);
   const [observacoes, setObservacoes] = useState("");
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
   const [estoqueZerado, setEstoqueZerado] = useState(false);
@@ -86,7 +82,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     setIsSelectOpen(false);
     setHora(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false }));
     setQuantidade("1");
-    setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);setPreserveStock(false);
+    setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
     setObservacoes("");
     setAlertMessage(null);
     setEstoqueZerado(false);
@@ -99,7 +95,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     const med=sosMedicamentos.find(m=>m.id===medId);
     const quantity=med?.estoque_unidade_por_dose;
     setQuantidade(typeof quantity==="number"&&Number.isFinite(quantity)&&quantity>0?String(quantity):"");
-    setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);setPreserveStock(false);
+    setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
     setIsSelectOpen(false);
     setAlertMessage(null);
     setEstoqueZerado(false);
@@ -121,10 +117,6 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     const date=getLocalTodayISO();
     try{unit=unitDraftSnapshot(effectiveUnit);actualAt=civilDoseInstant(date,hora,new Date().toISOString());}catch(e){showToast(e instanceof Error?e.message:"Confira a dose.","error");return;}
     const doseUsual = Number(selectedMed.estoque_unidade_por_dose) || 1;
-    const scope={user_id:user.id,person_id:activePersonId,medicationId:selectedMed.id!};
-    const stock=observedStockContext(selectedMed,scope);
-    const debit=comparableDebit(qtd,unit,stock,observedStockConversion(selectedMed,stock));
-    if(!preserveStock&&(!cycleIdentity(selectedMed.estoque_ciclo_id)||stock.balance===null||debit===null||readDoseUnit(unit).state!=='known')){const message="Confira o estoque ou escolha explicitamente registrar sem movimentá-lo.";setAlertMessage(message);showToast(message,"error");return;}
 
     // Alerta de saúde
     if (qtd > doseUsual * 5) {
@@ -135,21 +127,14 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
       return;
     }
 
-    // Estoque zerado
-    if (!preserveStock && selectedMed.estoque_quantidade != null && selectedMed.estoque_quantidade <= 0) {
-      setEstoqueZerado(true);
-      trigger("error");
-      return;
-    }
-
     saveLock.current=true;
     try { await run(
       async () => {
-        try{await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:!preserveStock});}catch(error){setAlertMessage(error instanceof Error?error.message:"Não foi possível registrar a dose.");throw error;}
+        try{const id=await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:true,automaticStock:true});const saved=await doseLogsRepository.getById(id,activePersonId);if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==hora||saved.quantidade!==qtd||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields))throw Error('Confira o histórico antes de repetir a tomada.');if(saved.estoque_movimento?.state!=='applied')showToast('Sem nova baixa de estoque. Confira a contagem se necessário.','info');}catch(error){setAlertMessage(error instanceof Error?error.message:"Não foi possível registrar a dose.");throw error;}
         handleClose();
       },
       {
-        successMessage: preserveStock?"Dose registrada somente no histórico, sem movimentar o estoque. Aguardando sincronização.":"Dose e movimentação de estoque registradas neste aparelho. Aguardando sincronização.",
+        successMessage: "Tomada registrada neste aparelho. Aguardando sincronização.",
         errorMessage: "Erro ao registrar dose",
         goBackOnSuccess: false,
       }
@@ -265,7 +250,6 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
 
               <DoseHistoricalUnitField compact reviewed={effectiveReviewed} value={effectiveUnit} onChange={v=>{setUnitDraft(v);setUnitReviewed(true);setAlertMessage(null);}} disabled={isSubmitting||setupBusy}/>
               {selectedMed&&<AdministrationStockSetup key={scopeKey+selectedMed.id} review={review} draft={effectiveUnit} reviewed={effectiveReviewed} disabled={isSubmitting} onBusy={setSetupBusy}/>}
-              <label className="flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-ink-primary"><input type="checkbox" checked={preserveStock} disabled={isSubmitting} onChange={e=>setPreserveStock(e.target.checked)} className="mt-1 size-5 accent-amber-400"/><span>Registrar sem movimentar o saldo atual. A quantidade e a unidade ficam no histórico; não será criado um débito presumido.</span></label>
               {/* Observações */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-ink-primary">

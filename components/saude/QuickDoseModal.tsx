@@ -17,8 +17,6 @@ import { buildDoseSlotIndex, resolveDoseSlot } from "@/lib/dose-slot-authority";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { cycleIdentity } from "@/lib/dose-premium/stock-cycle";
 import { useAuth } from "@/hooks/useAuth";
-import { comparableDebit, readStockEvidence } from "@/lib/dose-premium/stock-evidence";
-import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
 
 import {
   useEffect,
@@ -446,7 +444,7 @@ export function PremiumQuickDoseModal({
   const draftSessionSTB=useRef<QuickDoseDraftSessionSTB|null>(null);
   const extraReasonInputRef=useRef<HTMLInputElement>(null);
   const [portalReady, setPortalReady] = useState(false);
-  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;noStock:boolean;touched:boolean}|null>(null);
+  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;touched:boolean}|null>(null);
   const { layerStyle, keyboardOpen } = useAndroidModalViewport(isOpen && portalReady);
 
   useEffect(() => {
@@ -1224,7 +1222,6 @@ export function PremiumQuickDoseModal({
       }
 
       let explicitUnit:DoseUnitFields|undefined;
-      let adjustDoseStock=true;
       if(doseScopeLoading||!user?.id||selectedMed.user_id!==user.id){showToast("Aguarde a confirmação dos registros da pessoa ativa.","info");return;}
       if(setupBusy){showToast('Aguarde a gravação do cadastro.','info');return;}
       if(!willScheduleAdHoc&&requestedStatus==='taken'){
@@ -1234,16 +1231,7 @@ export function PremiumQuickDoseModal({
           if(!unitReviewed){showToast('Confira e declare a unidade realmente administrada.','info');return;}
           try{explicitUnit=unitDraftSnapshot(unitDraft);}catch(error){showToast(error instanceof Error?error.message:'Unidade inválida.','error');return;}
         }
-        adjustDoseStock=!currentUnitChoice?.noStock;
-        if(!cycleIdentity(selectedMed.estoque_ciclo_id)&&adjustDoseStock){showToast('Confirme uma contagem física do estoque ou escolha registrar somente o histórico.','info');return;}
-        if(readDoseUnit(explicitUnit??{}).state!=='known'&&adjustDoseStock){showToast('Sem unidade confirmada, registre somente o histórico.','info');return;}
-        if(adjustDoseStock){
-          try{const context=observedStockContext(selectedMed,{user_id:user.id,person_id:activePersonId,medicationId:selectedMed.id});
-            const receipt=readStockEvidence(existingScheduledLog?.estoque_movimento);
-            const sameQuantity=Boolean(existingScheduledLog?.tomado_em&&existingScheduledLog.quantidade===doseQtd&&receipt.state==='applied');
-            if(!sameQuantity&&(context.balance===null||comparableDebit(doseQtd,explicitUnit??{},context,observedStockConversion(selectedMed,context))===null)){showToast('Unidade e saldo não comparáveis. Revise o estoque ou escolha somente histórico.','info');return;}
-          }catch(error){showToast(error instanceof Error?error.message:'Estoque requer revisão.','error');return;}
-        }
+
       }
       const savingSessionSTB=draftSessionSTB.current;
       saveLock.current=true;
@@ -1298,7 +1286,7 @@ export function PremiumQuickDoseModal({
           "scheduled"
         ) {
           savedDoseId=await doseLogsRepository.setStatus({
-            unit:explicitUnit,adjustStock:requestedStatus==='taken'?adjustDoseStock:!currentUnitChoice?.noStock,
+            unit:explicitUnit,adjustStock:true,automaticStock:requestedStatus==='taken',
             expected,
             personId:
               activePersonId,
@@ -1339,7 +1327,7 @@ export function PremiumQuickDoseModal({
            * cada confirmação representa um evento independente.
            */
           savedDoseId=await doseLogsRepository.registrarTomadaAvulsa({
-            unit:explicitUnit,adjustStock:adjustDoseStock,
+            unit:explicitUnit,adjustStock:true,automaticStock:true,
             tomadoEm:buildLocalTakenAtIso(doseDate,doseHora),
             personId:
               activePersonId,
@@ -1385,7 +1373,7 @@ export function PremiumQuickDoseModal({
         if(!savedEvidence||savedEvidence.user_id!==user.id||savedEvidence.person_id!==activePersonId||savedEvidence.medicamento_id!==selectedMed.id||savedEvidence.data!==doseDate||savedEvidence.horario.slice(0,5)!==doseHora||(requestedStatus==='taken'&&(!savedEvidence.tomado_em||Boolean(savedEvidence.ignorado_em)||savedEvidence.quantidade!==doseQtd||savedUnit.state==='invalid'||savedUnit.fields.unidade_dose!==(explicitUnit?.unidade_dose??null)||savedUnit.fields.unidade_dose_rotulo!==(explicitUnit?.unidade_dose_rotulo??null)||savedUnit.fields.fonte_unidade!==(explicitUnit?.fonte_unidade??null)||Boolean(expectedTakenAt&&Date.parse(savedEvidence.tomado_em)!==Date.parse(expectedTakenAt))))||(requestedStatus==='ignored'&&(!savedEvidence.ignorado_em||Boolean(savedEvidence.tomado_em)))){showToast('O registro local requer conferência. Consulte o histórico antes de tentar novamente.','info');return;}
         trigger("success");
         if(savedEvidence?.estoque_movimento?.state==='not_applied'&&requestedStatus==='taken'){
-          showToast('Tomada salva neste aparelho, sem movimentar estoque. Aguardando sincronização.','info');
+          showToast('Tomada salva neste aparelho. Não houve nova baixa de estoque; confira a contagem se necessário. Aguardando sincronização.','info');
           onSuccess?.();onClose();return;
         }
 
@@ -2476,10 +2464,9 @@ export function PremiumQuickDoseModal({
             </div>
 
           {selectedMed&&!willScheduleAdHoc&&<section className="space-y-2 border-t border-surface-border pt-2" aria-label="Unidade e movimentação">
-            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
+            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true})}/>}
             <AdministrationStockSetup key={unitContext} review={review} draft={historicalUnit.state==='known'?{code:historicalUnit.fields.unidade_dose,customLabel:historicalUnit.fields.unidade_dose_rotulo??''}:unitDraft} reviewed={historicalUnit.state==='known'||unitReviewed} disabled={isSaving} onBusy={setSetupBusy}/>
             {!cycleIdentity(selectedMed.estoque_ciclo_id)&&<div className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs leading-relaxed text-ink-muted">O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.</div>}
-            <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:unitReviewed,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>
           </section>}
 
           </section>
