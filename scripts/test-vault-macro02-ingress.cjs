@@ -51,6 +51,7 @@ async function main(){
   assert.deepEqual(adopt(scope,server),{estoque_ciclo_id:cycle,macro02_stock_managed:true});
   for(const patch of [{person_id:'other'},{user_id:'other'},{updated_at:'2026-11-26'},{estoque_quantidade:9},{estoque_unidade_medida:'gota'},{estoque_ciclo_id:null},{macro02_stock_managed:false}])assert.equal(adopt(scope,{...server,...patch}),null);
   assert.equal(adopt(server,{...server,estoque_ciclo_id:'20000000-0000-4000-8000-000000000018'}),null);
+  assert.equal(adopt({...scope,updated_at:'2026-11-25T12:00:00.000001Z'},{...server,updated_at:'2026-11-25T12:00:00.000002Z'}),null);
   local={...scope,synced:true,nome:'Cadastro local'};
   rt('u');await callback({table:'medicamentos',new:server,eventType:'UPDATE'});
   assert.equal(writes.length,1);assert.deepEqual({...writes[0]},{...local,estoque_ciclo_id:cycle,macro02_stock_managed:true});
