@@ -155,6 +155,7 @@ import {
 import {
   useActivePersonId,
 } from "@/hooks/useActivePersonId";
+import {useAuth} from "@/hooks/useAuth";
 import { useBiometric } from "@/hooks/useBiometric";
 import { isVaultNative } from "@/lib/native-runtime";
 
@@ -458,6 +459,7 @@ function MedicamentoDetalhesContent() {
     activePersonId,
   } =
     useActivePersonId();
+  const {user}=useAuth();
 
   const {
     renovacoes,
