@@ -594,7 +594,7 @@ function MedicamentoDetalhesContent() {
   // A leitura passa pelo hook/repository person-scoped.
   // ==========================================================
 
-  const med =
+  const scopedMedication =
     useLiveQuery(
       async () => {
         if (
@@ -617,9 +617,11 @@ function MedicamentoDetalhesContent() {
       [
         id,
         activePersonId,
+        user?.id,
         getMedicamento,
       ]
     );
+  const med = scopedMedication && scopedMedication.user_id === user?.id && scopedMedication.person_id === activePersonId && scopedMedication.id === id ? scopedMedication : scopedMedication === undefined ? undefined : null;
 
   // VAULT_MEDICATION_REGULATORY_STABILITY_V92_5
   // Nunca entregar [med] inline ao hook: a nova identidade a cada render

@@ -497,6 +497,10 @@ function EditarMedicamentoContent() {
     );
 
   const catalogSelectionEpoch=useRef(0);
+  const catalogEditScope = user?.id && activePersonId && id ? JSON.stringify([user.id, activePersonId, id]) : null;
+  const catalogEditScopeRef = useRef(catalogEditScope);
+  catalogEditScopeRef.current = catalogEditScope;
+  const loadedCatalogScope = useRef<string | null>(null);
   const [
     selectedCatalogReferenceId,
     setSelectedCatalogReferenceId,
@@ -1219,6 +1223,13 @@ function EditarMedicamentoContent() {
 
   useEffect(
     () => {
+      ++catalogSelectionEpoch.current;
+      loadedCatalogScope.current = null;
+      setSelectedCatalogReferenceId(null);
+      setHydratedCatalogResult(null);
+      setIsCatalogHydrating(false);
+      setCatalogResults([]);
+      setIsCatalogOpen(false);
       let cancelled =
         false;
 
@@ -1232,7 +1243,7 @@ function EditarMedicamentoContent() {
             false
           );
 
-          if (!id) {
+          if (!id || !catalogEditScope) {
             setNotFound(
               true
             );
@@ -1258,6 +1269,7 @@ function EditarMedicamentoContent() {
 
             if (
               !item ||
+              item.user_id !== user?.id ||
               !item.person_id ||
               (
                 activePersonId &&
@@ -1280,6 +1292,7 @@ function EditarMedicamentoContent() {
               item.person_id;
             // Show the actual persisted reference, never a stale autocomplete from a prior edit.
             ++catalogSelectionEpoch.current;setSelectedCatalogReferenceId(null);setIsCatalogHydrating(false);
+            loadedCatalogScope.current=catalogEditScope;
             const persistedReference=medicationReference360(item);
             setHydratedCatalogResult(persistedReference&&catalogReferenceUsableSTB(item,persistedReference)?{reference:persistedReference,matchedText:item.nome,score:0}:null);
 
@@ -1798,6 +1811,7 @@ function EditarMedicamentoContent() {
       id,
       getMedicamento,
       activePersonId,
+      catalogEditScope,
       reloadVersion,
     ]
   );
@@ -2744,7 +2758,7 @@ function EditarMedicamentoContent() {
 
   const handleSubmit =
     async () => {
-      if(isCatalogHydrating)return;
+      if(isCatalogHydrating || !catalogEditScope || loadedCatalogScope.current !== catalogEditScope || catalogEditScopeRef.current !== catalogEditScope)return;
       if (
         !validate()
       ) {
@@ -3147,6 +3161,7 @@ function EditarMedicamentoContent() {
                     getLocalTodayISO();
             }
 
+            if(catalogEditScopeRef.current!==catalogEditScope || loadedCatalogScope.current!==catalogEditScope)throw Error("Pessoa ou conta alterada. Reabra o cadastro.");
             const currentCatalogMedication=await getMedicamento(id);
             if(!currentCatalogMedication||currentCatalogMedication.user_id!==user?.id||currentCatalogMedication.person_id!==safePersonId)throw Error('Medicamento não pertence à conta e pessoa ativas.');
             const updatedCatalogMedication={...currentCatalogMedication,nome:nome.trim(),dosagem:dosagemFinal,formato,tipo_receita:tipoReceita};
@@ -3812,9 +3827,9 @@ function EditarMedicamentoContent() {
   // ==========================================================
 
   const catalogReference =
-    hydratedCatalogResult
-      ?.reference ??
-    null;
+    catalogEditScope && loadedCatalogScope.current===catalogEditScope && (!selectedCatalogReferenceId || hydratedCatalogResult?.reference.id===selectedCatalogReferenceId)
+      ? hydratedCatalogResult?.reference ?? null
+      : null;
 
   const catalogAuthority =
     getMedicationCatalogAuthority(
@@ -3916,7 +3931,7 @@ function EditarMedicamentoContent() {
     );
 
   if (
-    isLoading
+    isLoading || (!!catalogEditScope && loadedCatalogScope.current!==catalogEditScope && !notFound)
   ) {
     return (
       <DetailSkeleton />
@@ -3924,7 +3939,7 @@ function EditarMedicamentoContent() {
   }
 
   if (
-    notFound
+    notFound || !catalogEditScope || loadedCatalogScope.current!==catalogEditScope
   ) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center bg-void px-6 text-center">
@@ -6395,7 +6410,9 @@ function EditarMedicamentoContent() {
                                               "vibrate"
                                             );
 
+                                            if (!catalogEditScope || loadedCatalogScope.current !== catalogEditScope || catalogEditScopeRef.current !== catalogEditScope) return;
                                             const selectionEpoch=++catalogSelectionEpoch.current;
+                                            const selectionCurrent=()=>selectionEpoch===catalogSelectionEpoch.current && catalogEditScopeRef.current===catalogEditScope && loadedCatalogScope.current===catalogEditScope;
                                             setSelectedCatalogReferenceId(result.referenceId);
                                             setHydratedCatalogResult(null);
 
@@ -6422,9 +6439,9 @@ function EditarMedicamentoContent() {
                                                   result
                                                 );
 
-                                              if(selectionEpoch!==catalogSelectionEpoch.current)return;
+                                              if(!selectionCurrent())return;
                                               if(!hydrated||hydrated.reference.id!==result.referenceId)throw Error('Referência indisponível.');
-                                              setHydratedCatalogResult(hydrated);markChanged();
+                                              setHydratedCatalogResult(hydrated);if(result.registrationLocator)setNome(hydrated.reference.canonicalName);markChanged();
 
                                               /*
                                                * catalog-auto-format-v3
@@ -6455,7 +6472,7 @@ function EditarMedicamentoContent() {
                                             } catch (
                                               error
                                             ) {
-                                              if(selectionEpoch!==catalogSelectionEpoch.current)return;
+                                              if(!selectionCurrent())return;
                                               console.warn(
                                                 "[Medication Intelligence] falha ao hidratar referência:",
                                                 error
@@ -6469,7 +6486,7 @@ function EditarMedicamentoContent() {
                                                 null
                                               );
                                             } finally {
-                                              if(selectionEpoch===catalogSelectionEpoch.current)setIsCatalogHydrating(false);
+                                              if(selectionCurrent())setIsCatalogHydrating(false);
                                             }
                                           }
                                         } />

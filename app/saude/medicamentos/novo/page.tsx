@@ -1944,6 +1944,7 @@ export default function NovoMedicamentoPage() {
 
           const personId =
             activePersonId;
+          if (!catalogScopeKey || catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro.");
           if (isCatalogHydrating || (selectedCatalogReferenceId && (!hydratedCatalogResult || catalogSelectionScope.current !== catalogScopeKey || catalogScopeRef.current !== catalogScopeKey))) {
             throw Error("Aguarde e confira a referência selecionada antes de salvar.");
           }
@@ -2246,7 +2247,7 @@ export default function NovoMedicamentoPage() {
             // 3. MEDICAMENTO
             // ==================================================
 
-            if (chosenSnapshot && catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira a referência antes de salvar.");
+            if (catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro antes de salvar.");
             medicamentoId =
               await medicamentosRepository.create({
                 ...(chosenSnapshot ? {catalog_snapshot: chosenSnapshot} : {}),
@@ -3208,6 +3209,7 @@ export default function NovoMedicamentoPage() {
                                               if (!selectionCurrent()) return;
                                               if (!hydrated || hydrated.reference.id !== result.referenceId) throw Error("Referência indisponível.");
                                               setHydratedCatalogResult(hydrated);
+                                              if (result.registrationLocator) setNome(hydrated.reference.canonicalName);
 
                                               setIsRegulatoryReviewOpen(
                                                 true
