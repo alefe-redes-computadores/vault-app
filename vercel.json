@@ -23,7 +23,8 @@
       "vault-lab/recovery-residual": false,
       "vault-lab/guardian-final-integration-b2253": false,
       "vault-lab/pharmalens-catalog-gold-b2368": false,
-      "vault-lab/pharmalens-edge-after-catalog-b2368": false
+      "vault-lab/pharmalens-edge-after-catalog-b2368": false,
+      "vault-lab/pharmalens-catalog-android-b2368": false
     }
   },
   "installCommand": "npm ci",
