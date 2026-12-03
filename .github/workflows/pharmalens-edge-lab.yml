@@ -1,0 +1,56 @@
+name: PharmaLens Edge follow-on B2368 (HOLD)
+on:
+  push:
+    branches: [vault-lab/pharmalens-edge-after-catalog-b2368]
+permissions:
+  contents: read
+concurrency:
+  group: pharmalens-edge-follow-on-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic-follow-on:
+    if: github.ref == 'refs/heads/vault-lab/pharmalens-edge-after-catalog-b2368'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify separate Edge-only delta after exact Catalog candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = 8f628cfe74b3ef0539866806a5f6fb6bcb592f92
+          test "$(git rev-parse HEAD^2)" = 14fed36548731bf06f284f6ed70a4bec569b2b56
+          git diff --check 8f628cfe74b3ef0539866806a5f6fb6bcb592f92 HEAD
+          git diff --name-only 8f628cfe74b3ef0539866806a5f6fb6bcb592f92 HEAD | python3 -c 'import sys;p=sys.stdin.read().splitlines();allowed=lambda x:x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-lab.yml") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/"));assert len(p)==28 and all(map(allowed,p)),p'
+          git diff --exit-code 8f628cfe74b3ef0539866806a5f6fb6bcb592f92 HEAD -- lib/medication-catalog lib/health-intelligence scripts/test-pharmalens-registry-locator.cjs scripts/test-pharmalens-ocr-candidate.cjs .github/workflows/pharmalens-catalog-independent.yml
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-edge-after-catalog-b2368"]!==false)process.exit(1)'
+          mkdir -p artifacts/edge-follow-on
+          git rev-parse HEAD HEAD^{tree} > artifacts/edge-follow-on/identity.txt
+          git diff --stat 8f628cfe74b3ef0539866806a5f6fb6bcb592f92 HEAD > artifacts/edge-follow-on/delta.txt
+      - name: Install exact dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript and affected synthetic transport gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          node node_modules/typescript/bin/tsc --noEmit --incremental false
+          node --test lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/queue.test.mjs | tee artifacts/edge-follow-on/edge.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pharmalens-edge-follow-on-evidence
+          path: artifacts/edge-follow-on
+          if-no-files-found: error
+          retention-days: 7
