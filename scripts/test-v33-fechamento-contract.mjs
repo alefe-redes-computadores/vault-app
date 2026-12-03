@@ -7,7 +7,7 @@ ok(P.includes('localStorage.getItem(key) === "1"'),"perfil persistente ausente")
 ok(P.includes('localStorage.setItem(key, "1")'),"gravação perfil ausente");
 ok(D.includes("const dose=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key)")&&D.includes("prepareHomeDoseConfirmation(dose.review")&&D.includes("setBatchDetails(failures)"),"lote exige revisão individual e registra resultado parcial");
 ok(D.includes("const handleResolveAll ="),"lote pendente ausente");
-ok(D.includes('await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:confirmation.adjustStock})'),"lote não reutiliza contrato individual");
+ok(D.includes('await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:true})'),"lote não reutiliza contrato individual");
 ok(D.includes("for(const target of targets)"),"lote não serial");
 ok(D.includes("Iniciar revisão")&&D.includes("Salvar e revisar próximo medicamento")&&D.includes("disabled={existeProcessamento||!chosen}")&&D.includes("batchSelected.includes(homeReviewKey(dose.review))"),"fluxo de confirmação em lote ausente");
 ok(D.includes("Abrir cronograma completo"),"cronograma ausente");

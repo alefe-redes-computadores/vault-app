@@ -46,8 +46,8 @@ check(review.includes('router.replace("/saude/medicamentos")')&&review.includes(
 check(details.includes('withReturnTarget(`${retroReviewHref(med.id!)}&origem=detalhes`,returnTo)'),"entrada pelos detalhes preserva proprietário e origem explícitos");
 check(details.includes('const handleSafeBack')&&!details.match(/const handleSafeBack[\s\S]{0,900}router\.back\(\)/)&&details.includes('safeReturnTarget(searchParams.get("return_to"), "/saude/medicamentos")'),"voltar dos detalhes usa proprietário explícito e fallback");
 for(const fragment of [
- 'doseLogsRepository.setStatus({', 'onlyIfPending: true', 'adjustStock: debit',
- 'requireRegisteredStock: debit','setConfirmReal(false)',
+ 'doseLogsRepository.setStatus({', 'onlyIfPending: true', 'automaticStock:true',
+ 'requireRegisteredStock:false','setConfirmReal(false)',
  'savedSnapshot.personId === activePersonId','stockMode === "counted"',
  'Revisar doses','Recebimento registrado'
 ]) check(review.includes(fragment),`contrato clínico original ${fragment}`);
