@@ -1,0 +1,40 @@
+name: VAULT terminal — Chromium residual J02–J05 (laboratory only)
+on:
+  push:
+    branches: [vault-lab/terminal-vital-browser-20261202]
+permissions:
+  contents: read
+concurrency:
+  group: vault-terminal-browser
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Certificar Vital, horários, CareFlow e identidade em Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/residual-chromium "$RUNNER_TEMP/vault-browser"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright"
+          "$VAULT_BROWSER_MODULES/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+          export VAULT_J02_EVIDENCE="$PWD/artifacts/residual-chromium"
+          node scripts/test-one-vault-j02-j05-chromium.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Vault-Terminal-Residual-Chromium
+          path: artifacts/residual-chromium
+          if-no-files-found: warn
+          retention-days: 7
