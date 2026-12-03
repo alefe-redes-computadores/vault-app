@@ -58,7 +58,7 @@ ok((meds.match(/setSelectedRegulatoryScope\(\{/g)||[]).length===1,'somente um ha
 ok(meds.includes('max-w-[380px]')&&meds.includes('overflow-y-auto overscroll-contain')&&meds.includes('safe-area-inset-bottom'),'modal com altura e Safe Area');
 ok(home.includes('feedback === "already_knew"')&&home.includes('retiradasAgendaM147.slice(0, 3)'),'Brain e retiradas da R5 preservados');
 ok(home.includes('grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2'),'cards responsivos nos 320 px');
-ok(filters.includes('fixed inset-x-3')&&filters.includes('min-[600px]:absolute')&&filters.includes('closeOnSelect'),'filtro mobile acessivel');
+ok(filters.includes('<BottomSheet isOpen={open}')&&filters.includes('aria-haspopup="dialog"')&&filters.includes('closeOnSelect'),'filtro mobile acessivel');
 ok(!/<input\b[^>]*type\s*=\s*["'](?:date|time|datetime-local)["']/s.test(meds),'nenhum seletor nativo novo');
 const v76=read('scripts/test-v76-1-regulatory-edge-contract.mjs');
 ok(v76.includes('max-w-[380px]')&&v76.includes('safe-area-inset-bottom')&&v76.includes('overscroll-contain'),'V76.1 exige modal seguro e responsivo');

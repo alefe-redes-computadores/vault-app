@@ -1634,13 +1634,7 @@ export default function DormantHojePage() {
               if (originM120) router.push(originM120);
             }}
             onOpenFilters={() => {
-              const panel = openTodayArea("hoje-doses")?.querySelector<HTMLDetailsElement>(
-                "[data-vault-today-filters]"
-              );
-              if (panel) {
-                panel.open = true;
-                panel.querySelector("summary")?.focus();
-              }
+              openTodayArea("hoje-doses")?.querySelector<HTMLButtonElement>("[data-vault-today-filters] > button")?.click();
             }}
           />
           <span className="sr-only">

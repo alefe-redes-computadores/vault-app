@@ -43,11 +43,14 @@ function readMoreTargets(): MoreSearchTarget[] {
     return area && label ? [{id:target.id, label, terms:target.dataset.moreTerms ?? "", area:area.id}] : [];
   });
 }
-function revealMoreTarget(id: string) {
+export function revealMoreTarget(id: string, contextual = false) {
   const target = document.getElementById(id);
   if (!target) return;
   for (let node: HTMLElement | null = target; node; node = node.parentElement) {
-    if (node instanceof HTMLDetailsElement) node.open = true;
+    if (node instanceof HTMLDetailsElement) {
+      if (contextual) node.dataset.vaultContextOpen = "1";
+      node.open = true;
+    }
   }
   if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.tabIndex = -1;
   target.focus({preventScroll:true});

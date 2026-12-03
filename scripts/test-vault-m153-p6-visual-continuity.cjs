@@ -21,7 +21,8 @@ ok(meds.includes('data-vault-compact-medication-meta')&&meds.includes('activeIng
 ok(modal.includes('data-vault-dose-primary-action="scheduled"')&&modal.includes('data-vault-dose-secondary-action="custom-time"')&&modal.includes('safe-area-inset-bottom'),'modal distingue caminho padrão, exceção e safe area');
 ok(home.includes('data-vault-withdrawal-relational-card')&&home.includes('data-vault-withdrawal-treatment')&&home.includes('isSusWithdrawal')&&home.includes('isPurchasedWithdrawal'),'retirada combina medicamento, origem e tratamento explícito');
 ok(home.includes('retiradasAgendaM147.slice(0, 3)')&&home.includes('quantityFollowUpChecked'),'Home mostra agenda rica sem Brain reconhecido persistente');
-ok(today.includes('filtersHydrated')&&today.includes('hasExplicitFilter')&&today.includes('setFiltroStatus("todos")'),'Hoje abre limpo sem apagar filtro explicitamente recebido por URL');
+const persisted=read('hooks/useTodayPersistedFilters.ts');
+ok(today.includes('filtersHydrated')&&today.includes('periodFromLinkM120')&&today.includes('setFiltroStatus(commandDoseStatus)')&&persisted.includes('if(!hydrated)return')&&persisted.includes('window.localStorage.setItem(APPOINTMENT_KEY'),'Hoje preserva preferências e aplica filtros explicitamente recebidos por URL');
 ok(dates.includes('year:')&&dates.includes('"numeric"'),'data fora de hoje expõe ano real');
 ok(filters.includes('closeOnSelect')&&filters.includes('closePanel()'),'filtro simples aplica e fecha');
 ok(old.includes('railSize="label"')&&old.includes('[writing-mode:vertical-rl]'),'contrato M136 evoluiu sem remover interatividade');

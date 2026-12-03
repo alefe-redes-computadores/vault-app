@@ -20,7 +20,7 @@ ok("modal distingue caminho padrão da exceção", () => {
 });
 ok("modal preserva safe area e contraste", () => {
   assert.match(pending, /pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/);
-  assert.match(pending, /text-\[10px\] leading-relaxed text-ink-muted">Cada medicamento é revisado individualmente/);
+  assert.match(pending, /text-\[10px\] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro/);
   assert.match(pending, /min-h-11 text-xs text-ice[^\n]*handleSelectDose\(live\)[^\n]*Revisar individualmente/);
 });
 ok("tarja regulatória é lateral, textual e clicável", () => {

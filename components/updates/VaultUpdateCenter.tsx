@@ -17,7 +17,8 @@ import {
 import { getVaultTemporaryArtifactStatus } from "@/lib/updates/artifacts";
 import { APP_VERSION } from "@/lib/app-version";
 import { VaultNativeUpdateFlow } from "@/components/updates/VaultNativeUpdateFlow";
-import { VAULT_UPDATE_FRAGMENT_M117 } from "@/lib/updates/update-navigation-m117";
+import { revealMoreTarget } from "@/components/MoreSectionIndex";
+import { VAULT_UPDATE_FRAGMENT_M117, VAULT_UPDATE_REVEAL_EVENT_M117 } from "@/lib/updates/update-navigation-m117";
 import { VaultUpdateHistory } from "@/components/updates/VaultUpdateHistory";
 import { getVaultReleaseRunGapMessage } from "@/lib/updates/release-registry";
 
@@ -41,17 +42,25 @@ export function VaultUpdateCenter() {
   }, []);
   // M117: only the fixed updates fragment expands the existing preferences group.
   useEffect(() => {
+    let frame = 0;
+    const showUpdates = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => revealMoreTarget("vault-updates", true));
+    };
     const reveal = () => {
       if (window.location.hash !== VAULT_UPDATE_FRAGMENT_M117) return;
-      const target = document.getElementById("vault-updates");
-      if (!target) return;
-      const disclosure = target.closest("details");
-      if (disclosure && !disclosure.open) disclosure.open = true;
-      window.requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: "auto" }));
+      showUpdates();
     };
     reveal();
     window.addEventListener("hashchange", reveal);
-    return () => window.removeEventListener("hashchange", reveal);
+    window.addEventListener("popstate", reveal);
+    window.addEventListener(VAULT_UPDATE_REVEAL_EVENT_M117, showUpdates);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", reveal);
+      window.removeEventListener("popstate", reveal);
+      window.removeEventListener(VAULT_UPDATE_REVEAL_EVENT_M117, showUpdates);
+    };
   }, []);
   const native = state.runtime === "android";
   const release = state.release;

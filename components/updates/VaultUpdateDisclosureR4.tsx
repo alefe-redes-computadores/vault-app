@@ -1,26 +1,14 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { ChevronDown, DownloadCloud, CheckCircle2, AlertTriangle } from "lucide-react";
 import { getVaultUpdateServerSnapshot, getVaultUpdateSnapshot, subscribeVaultUpdates } from "@/lib/updates/client";
 import { APP_VERSION } from "@/lib/app-version";
-import { VAULT_UPDATE_FRAGMENT_M117 } from "@/lib/updates/update-navigation-m117";
 
 /** R4: header of the native disclosure. Installed version/status are sourced from the
  * update runtime. No claim of APK currency is made while the version is unknown. */
 export function VaultUpdateDisclosureR4() {
   const state = useSyncExternalStore(subscribeVaultUpdates, getVaultUpdateSnapshot, getVaultUpdateServerSnapshot);
-  useEffect(() => {
-    const reveal = () => {
-      if(window.location.hash !== VAULT_UPDATE_FRAGMENT_M117) return;
-      const disclosure=document.getElementById("vault-updates-r4") as HTMLDetailsElement|null;
-      if (!disclosure) return;
-      disclosure.open=true;
-      window.requestAnimationFrame(()=>disclosure.scrollIntoView({block:"start",behavior:"auto"}));
-    };
-    reveal();window.addEventListener("hashchange",reveal);
-    return () => window.removeEventListener("hashchange",reveal);
-  },[]);
   const native = state.runtime === "android";
   const needsUpdate = native && state.phase === "ready" && state.decision === "available";
   const status = state.phase === "checking" ? "Verificando atualização"

@@ -414,54 +414,32 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     setFiltroStatus,
     filtroPeriodo,
     setFiltroPeriodo,
+    filtroCompromisso, setFiltroCompromisso, mostrarConcluidas, setMostrarConcluidas,
     hydrated: filtersHydrated,
   } = useTodayPersistedFilters();
   // M44: link da busca aplica o filtro, sem mexer em registros clínicos.
   const commandDoseStatus = searchParams.get("status");
   useEffect(() => {
-    if (commandDoseStatus !== "pendentes") return;
+    if (!filtersHydrated || commandDoseStatus !== "pendentes") return;
     setFiltroStatus("pendentes");
     setFiltroPeriodo("todos");
-  }, [commandDoseStatus, setFiltroStatus, setFiltroPeriodo]);
+  }, [filtersHydrated, commandDoseStatus, setFiltroStatus, setFiltroPeriodo]);
   // M110: links para doses já tomadas/ignoradas preservam o filtro explícito.
   useEffect(() => {
-    if (commandDoseStatus !== "tomados" && commandDoseStatus !== "ignorados")
+    if (!filtersHydrated || (commandDoseStatus !== "tomados" && commandDoseStatus !== "ignorados"))
       return;
     setFiltroStatus(commandDoseStatus);
     setFiltroPeriodo("todos");
-  }, [commandDoseStatus, setFiltroStatus, setFiltroPeriodo]);
-  const [mostrarConcluidas, setMostrarConcluidas] = useState(false);
+  }, [filtersHydrated, commandDoseStatus, setFiltroStatus, setFiltroPeriodo]);
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const [mostrarTodosCompromissos, setMostrarTodosCompromissos] =
     useState(false);
-  const [filtroCompromisso, setFiltroCompromisso] =
-    useState<FiltroCompromisso>("todos");
   // M120: um link explícito prevalece sobre a preferência persistida.
   const periodFromLinkM120 = searchParams.get("periodo");
   const appointmentFromLinkM120 = searchParams.get("compromisso");
   const resolvedFromLinkM120 = searchParams.get("concluidas");
-  // M153 visual: a entrada comum em Hoje sempre começa limpa. Persistência só
-  // restaura filtros quando a própria URL declara um contexto de visualização.
   useEffect(() => {
     if (!filtersHydrated) return;
-    const hasExplicitFilter = Boolean(
-      commandDoseStatus ||
-        periodFromLinkM120 ||
-        appointmentFromLinkM120 ||
-        resolvedFromLinkM120
-    );
-    if (hasExplicitFilter) return;
-    setFiltroStatus("todos");
-    setFiltroPeriodo("todos");
-  }, [
-    filtersHydrated,
-    commandDoseStatus,
-    periodFromLinkM120,
-    appointmentFromLinkM120,
-    resolvedFromLinkM120,
-    setFiltroStatus,
-    setFiltroPeriodo,
-  ]);
-  useEffect(() => {
     if (
       periodFromLinkM120 === "manha" ||
       periodFromLinkM120 === "tarde" ||
@@ -469,8 +447,9 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     ) {
       setFiltroPeriodo(periodFromLinkM120);
     }
-  }, [periodFromLinkM120, setFiltroPeriodo]);
+  }, [filtersHydrated, periodFromLinkM120, setFiltroPeriodo]);
   useEffect(() => {
+    if (!filtersHydrated) return;
     if (
       appointmentFromLinkM120 === "consultas" ||
       appointmentFromLinkM120 === "cirurgias" ||
@@ -479,10 +458,10 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     ) {
       setFiltroCompromisso(appointmentFromLinkM120);
     }
-  }, [appointmentFromLinkM120]);
+  }, [filtersHydrated, appointmentFromLinkM120, setFiltroCompromisso]);
   useEffect(() => {
-    if (resolvedFromLinkM120 === "1") setMostrarConcluidas(true);
-  }, [resolvedFromLinkM120]);
+    if (filtersHydrated && resolvedFromLinkM120 === "1") setMostrarConcluidas(true);
+  }, [filtersHydrated, resolvedFromLinkM120, setMostrarConcluidas]);
 
   const [pendingIndividual,setPendingIndividual]=useState<{context:string;dose:PendingDose;intent:'taken'|'ignored'}|null>(null);
   const individualLock=useRef(false);
@@ -1369,7 +1348,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     Number(filtroStatus !== "todos") +
     Number(filtroPeriodo !== "todos") +
     Number(filtroCompromisso !== "todos") +
-    Number(isHoje && mostrarConcluidas);
+    Number(isHoje && filtroStatus === "todos" && mostrarConcluidas);
   const hasFiltrosAtivos = filtrosAtivosCount > 0;
 
   // Pure empty-state copy never writes a clinical or dose event.
@@ -1452,6 +1431,35 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                 {isPassado ? "Histórico" : "Planejado"}
               </span>
             )}
+              <TodayFilterPanel
+                status={filtroStatus}
+                open={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                period={filtroPeriodo}
+                appointment={filtroCompromisso}
+                showResolved={mostrarConcluidas}
+                isToday={isHoje}
+                isPast={isPassado}
+                activeCount={filtrosAtivosCount}
+                onStatus={(value) => {
+                  trigger("vibrate");
+                  setFiltroStatus(value);
+                  if (value !== "todos") setMostrarConcluidas(false);
+                }}
+                onPeriod={(value) => {
+                  trigger("vibrate");
+                  setFiltroPeriodo(value);
+                }}
+                onAppointment={(value) => {
+                  trigger("vibrate");
+                  setFiltroCompromisso(value);
+                }}
+                onShowResolved={(value) => {
+                  trigger("vibrate");
+                  setMostrarConcluidas(value);
+                }}
+                onReset={limparFiltros}
+              />
           </div>
           <TodayDateNavigation
             label="Escolher data da linha do tempo"
@@ -1497,15 +1505,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
             onBack={() => {
               if (originM120) router.push(originM120);
             }}
-            onOpenFilters={() => {
-              const panel = openTodayArea("hoje-doses")?.querySelector<HTMLDetailsElement>(
-                "[data-vault-today-filters]"
-              );
-              if (panel) {
-                panel.open = true;
-                panel.querySelector("summary")?.focus();
-              }
-            }}
+            onOpenFilters={() => setFiltersOpen(true)}
           />
           <span className="sr-only">
             Doses futuras não estão atrasadas antes do horário. Registros
@@ -1531,42 +1531,6 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
             className="block scroll-mt-24"
             aria-hidden="true"
           />
-          <div className="flex min-w-0 items-center justify-end gap-2">
-            <div className="flex shrink-0 items-center gap-1.5">
-              <TodayTimelineGuide
-                isHoje={isHoje}
-                isPassado={isPassado}
-                isFuturo={isFuturo}
-              />
-              <TodayFilterPanel
-                status={filtroStatus}
-                period={filtroPeriodo}
-                appointment={filtroCompromisso}
-                showResolved={mostrarConcluidas}
-                isToday={isHoje}
-                isPast={isPassado}
-                activeCount={filtrosAtivosCount}
-                onStatus={(value) => {
-                  trigger("vibrate");
-                  setFiltroStatus(value);
-                  if (value !== "todos") setMostrarConcluidas(false);
-                }}
-                onPeriod={(value) => {
-                  trigger("vibrate");
-                  setFiltroPeriodo(value);
-                }}
-                onAppointment={(value) => {
-                  trigger("vibrate");
-                  setFiltroCompromisso(value);
-                }}
-                onShowResolved={(value) => {
-                  trigger("vibrate");
-                  setMostrarConcluidas(value);
-                }}
-                onReset={limparFiltros}
-              />
-            </div>
-          </div>
           {isHoje && filtroStatus !== "todos" && (
             <div
               role="status"
@@ -1611,7 +1575,9 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           {/* =======================================================
               TIMELINE / DOSES
           ======================================================= */}
-          <DosePremiumCenter view={premiumView} history={premiumHistory} medicationIdentities={premiumHistoryMedications} selection={premiumSelection}
+          <DosePremiumCenter guide={<TodayTimelineGuide
+              isHoje={isHoje} isPassado={isPassado} isFuturo={isFuturo}/>}
+            dayFilter={{status:filtroStatus,period:filtroPeriodo}} view={premiumView} history={premiumHistory} medicationIdentities={premiumHistoryMedications} selection={premiumSelection}
             onSelectionChange={selection=>setPremiumNavigation({context:doseIdentityContext,selection})}
             brain={{...premiumBrain,stockCoverage:premiumStockCoverage,loading:!historyReady||medicationsLoading,periodLabel:premiumBrain.start?`${premiumBrain.start.split('-').reverse().join('/')} – ${hoje.split('-').reverse().join('/')}`:'Últimos 30 dias'}}
             busy={Boolean(processandoTodos||processandoDoseId||isHistoricalProcessing)}

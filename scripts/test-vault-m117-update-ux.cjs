@@ -23,8 +23,8 @@ assert.equal(nav.readIgnoredUpdateBuildM117({getItem(){throw Error('storage bloc
 nav.ignoreUpdateBuildM117({setItem(){throw Error('storage blocked')}},2100);
 const home=read('app/page.tsx'),providers=read('components/Providers.tsx'),center=read('components/updates/VaultUpdateCenter.tsx'),flow=read('components/updates/VaultNativeUpdateFlow.tsx'),core=read('lib/updates/native-apk-updater.ts'),java=read('native/updates/VaultApkUpdaterPlugin.java'),notif=read('lib/updates/notifications.ts');
 assert(home.includes('<VaultUpdateHomePromptM117 />'));
-assert(providers.includes('router.push(VAULT_UPDATE_DESTINATION_M117)'));
-assert(center.includes('window.location.hash !== VAULT_UPDATE_FRAGMENT_M117')&&center.includes('target.closest("details")')&&center.includes('disclosure.open = true')&&center.includes('scrollIntoView'));
+assert(providers.includes('openVaultUpdateDestinationM117(router.push)'));
+assert(center.includes('window.location.hash !== VAULT_UPDATE_FRAGMENT_M117')&&center.includes('revealMoreTarget("vault-updates", true)')&&read('components/MoreSectionIndex.tsx').includes('node = node.parentElement')&&read('components/MoreSectionIndex.tsx').includes('node.open = true')&&read('components/MoreSectionIndex.tsx').includes('target.scrollIntoView'));
 assert(notif.includes('Toque para abrir a Central de Atualizações'));
 assert(core.includes('checkInstallPermission(): Promise<{ granted: boolean }>'));
 assert(java.includes('public void checkInstallPermission(PluginCall call)')&&java.includes('canRequestPackageInstalls()'));
