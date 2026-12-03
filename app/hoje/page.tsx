@@ -1081,7 +1081,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       if((action==='scheduled'||action==='custom')&&unit===undefined)throw Error("Declare a unidade administrada ou indique que não foi informada.");
       const quantity=historicalQuantity.trim();
       if((action==='scheduled'||action==='custom')&&(!/^\d+(?:[.,]\d+)?$/.test(quantity)||!Number.isFinite(Number(quantity.replace(',','.')))||Number(quantity.replace(',','.'))<=0))throw Error('Informe a quantidade realmente administrada.');
-      const writeHistorical=(status:'taken'|'ignored'|'clear',actualAt?:string)=>doseLogsRepository.setStatus({personId:premiumScope.person_id,medicamentoId:item.medicamentoId!,data:dataSelecionada,horario:item.horario,status,quantidade:status==='taken'?Number(quantity.replace(',','.')):undefined,tomadoEm:actualAt,unit,expected,adjustStock:false});
+      const writeHistorical=(status:'taken'|'ignored'|'clear',actualAt?:string)=>doseLogsRepository.setStatus({personId:premiumScope.person_id,medicamentoId:item.medicamentoId!,data:dataSelecionada,horario:item.horario,status,quantidade:status==='taken'?Number(quantity.replace(',','.')):undefined,tomadoEm:actualAt,unit,expected,adjustStock:false,automaticStock:status==='taken'});
       if (action === "scheduled") {
         const scheduledLocal = `${dataSelecionada}T${
           item.horario || "00:00"
@@ -1093,11 +1093,13 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           throw new Error("Horário histórico inválido.");
         }
 
-        await writeHistorical("taken",civilDoseInstant(dataSelecionada,item.horario,new Date().toISOString()));
+        const savedId=await writeHistorical("taken",civilDoseInstant(dataSelecionada,item.horario,new Date().toISOString()));
+        const saved=await doseLogsRepository.getById(savedId,premiumScope.person_id);
+        if(!saved||saved.person_id!==premiumScope.person_id||saved.user_id!==premiumScope.user_id||saved.medicamento_id!==item.medicamentoId||!saved.tomado_em)throw Error('Confira o histórico antes de repetir a tomada.');
 
         trigger("success");
 
-        showToast("Dose histórica confirmada", "success");
+        showToast(saved.estoque_movimento?.state==='applied'?'Tomada salva neste aparelho com movimentação registrada. Aguardando sincronização.':'Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.',saved.estoque_movimento?.state==='applied'?'success':'info');
       } else if (action === "custom") {
         if (!historicalCustomTakenAt) {
           showToast("Informe quando a dose foi tomada", "error");
@@ -1115,11 +1117,13 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           return;
         }
 
-        await writeHistorical("taken",civilDoseInstant(customDate,historicalCustomTakenAt.slice(11,16),new Date().toISOString()));
+        const savedId=await writeHistorical("taken",civilDoseInstant(customDate,historicalCustomTakenAt.slice(11,16),new Date().toISOString()));
+        const saved=await doseLogsRepository.getById(savedId,premiumScope.person_id);
+        if(!saved||saved.person_id!==premiumScope.person_id||saved.user_id!==premiumScope.user_id||saved.medicamento_id!==item.medicamentoId||!saved.tomado_em)throw Error('Confira o histórico antes de repetir a tomada.');
 
         trigger("success");
 
-        showToast("Horário histórico atualizado", "success");
+        showToast(saved.estoque_movimento?.state==='applied'?'Tomada salva neste aparelho com movimentação registrada. Aguardando sincronização.':'Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.',saved.estoque_movimento?.state==='applied'?'success':'info');
       } else if (action === "ignored") {
         await writeHistorical("ignored");
 
@@ -1277,7 +1281,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       if(!ignored&&!resolution.confirmation)throw Error('Confira a quantidade e a unidade antes de registrar.');
       const asOf=new Date().toISOString();
       const actualAt=resolution.kind==='ignored'?undefined:resolution.kind==='scheduled'?civilDoseInstant(dose.data,dose.horario,asOf):resolution.kind==='now'?(resolution.confirmedAt??asOf):civilDoseInstant(resolution.takenAtLocal.slice(0,10),resolution.takenAtLocal.slice(11),asOf);
-      const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:ignored?'ignored':'taken',motivo:resolution.kind==='ignored'?resolution.motivo:undefined,tomadoEm:actualAt,quantidade:ignored?undefined:resolution.confirmation?.quantity,unit:ignored?undefined:resolution.confirmation?.unit,expected:dose.review.expected,onlyIfPending:true,adjustStock:ignored?false:resolution.confirmation?.adjustStock,requireRegisteredStock:ignored?undefined:resolution.requireRegisteredStock,requireKnownEmptyStock:ignored?resolution.requireKnownEmptyStock:undefined});
+      const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:ignored?'ignored':'taken',motivo:resolution.kind==='ignored'?resolution.motivo:undefined,tomadoEm:actualAt,quantidade:ignored?undefined:resolution.confirmation?.quantity,unit:ignored?undefined:resolution.confirmation?.unit,expected:dose.review.expected,onlyIfPending:true,adjustStock:ignored?false:resolution.confirmation?.adjustStock,automaticStock:!ignored,requireRegisteredStock:ignored?undefined:resolution.requireRegisteredStock,requireKnownEmptyStock:ignored?resolution.requireKnownEmptyStock:undefined});
       const saved=await doseLogsRepository.getById(id,scope.person_id);
       if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario)throw Error('Registro local requer conferência antes de nova tentativa.');
       if(resolution.kind==='ignored'){
@@ -1285,6 +1289,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       }else{
         const unit=readDoseUnit(saved),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
         if(saved.ignorado_em||!actualAt||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||saved.quantidade!==resolution.confirmation?.quantity||unit.state!==expectedUnit.state||JSON.stringify(unit.fields)!==JSON.stringify(expectedUnit.fields))throw Error('Registro local requer conferência antes de nova tentativa.');
+        if(saved.estoque_movimento?.state!=='applied')showToast('Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.','info');
       }
       trigger('success');
     }finally{individualLock.current=false;setProcessandoDoseId(null);}
@@ -1311,7 +1316,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           const current=committedTimeline.current?.items.filter(x=>x.medicamentoId===item.medicamentoId&&x.horario===hour&&!x.isAvulsa&&!x.isSintoma&&x.doseKind!=='sos'&&x.doseKind!=='extra')??[];
           if(current.length!==1||current[0].tomada||current[0].ignorada||current[0].isDataConflict)throw Error('Ocorrência mudou. Confira individualmente.');
           const dose=confirmed.get(key)!;const scheduledAt=civilDoseInstant(dataSelecionada,hour,startedAt);const takenAt=actual??scheduledAt;
-          const id=await doseLogsRepository.setStatus({personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,status:'taken',tomadoEm:takenAt,quantidade:dose.quantity,unit:dose.unit,expected:review.expected,requireRegisteredStock:true,onlyIfPending:true});
+          const id=await doseLogsRepository.setStatus({personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,status:'taken',tomadoEm:takenAt,quantidade:dose.quantity,unit:dose.unit,expected:review.expected,automaticStock:true,requireRegisteredStock:true,onlyIfPending:true});
           const saved=await doseLogsRepository.getById(id,review.scope.person_id);
           const savedUnit=readDoseUnit(saved??{});
           if(!saved||saved.id!==id||saved.user_id!==review.scope.user_id||saved.person_id!==review.scope.person_id||saved.medicamento_id!==review.scope.medicamento_id||saved.data!==review.scope.data||saved.horario.slice(0,5)!==hour||saved.quantidade!==dose.quantity||Boolean(saved.ignorado_em)||savedUnit.state!=='known'||savedUnit.fields.unidade_dose!==dose.unit.unidade_dose||savedUnit.fields.unidade_dose_rotulo!==dose.unit.unidade_dose_rotulo||savedUnit.fields.fonte_unidade!==dose.unit.fonte_unidade||Date.parse(saved.tomado_em??'')!==Date.parse(takenAt))throw Error('Registro local requer conferência antes de nova tentativa.');

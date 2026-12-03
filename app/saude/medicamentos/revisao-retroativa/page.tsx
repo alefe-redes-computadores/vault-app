@@ -19,10 +19,9 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { db } from "@/lib/db";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { addDaysToLocalDate, getLocalTodayISO } from "@/lib/health-utils";
-import { buildRetroBatchSlots, mayDebitHistoricalStock, validRetroDate } from "@/lib/today/retro-batch-review";
+import { buildRetroBatchSlots, validRetroDate } from "@/lib/today/retro-batch-review";
 import { retroReviewExitAction } from "@/lib/today/retro-review-navigation";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
-import { cycleIdentity } from "@/lib/dose-premium/stock-cycle";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 
@@ -54,7 +53,6 @@ function RetroBatchReviewContent() {
   const preferred=preferredAdministrationDraft(review,typeof window==="undefined"?undefined:window.localStorage);
   const unitDraft=unitChoice??preferred;
   const unitReviewed=unitChoice!==null||preferred.unitReviewed;
-  const [stockAction, setStockAction] = useState<"preserve" | "debit">("preserve");
   const [confirmReal, setConfirmReal] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(stockMode === "manual");
   const [saving, setSaving] = useState(false);
@@ -72,7 +70,6 @@ function RetroBatchReviewContent() {
     setSelected([]);
     setAttestSchedule(false);
     setConfirmReal(false);
-    setStockAction("preserve");
     setUnitChoice(null);
     setReviewOpen(stockMode === "manual");
     setResult(null);
@@ -98,8 +95,7 @@ function RetroBatchReviewContent() {
   }), [plan.slots]);
   const quantity = Number(quantityText.trim().replace(",", "."));
   const quantityValid = quantityText.trim() !== "" && Number.isFinite(quantity) && quantity > 0;
-  const canDebit = Boolean(medication && cycleIdentity(medication.estoque_ciclo_id) && unitReviewed && unitDraft.code!==null && mayDebitHistoricalStock(medication) && stockMode !== "counted");
-  const debit = stockAction === "debit" && canDebit;
+
 
   // M67 HF1: fechar a revisão não pode empilhar outro detalhe no histórico.
   // Aberta pelos detalhes: voltar à entrada que já existia; após aquisição:
@@ -120,17 +116,13 @@ function RetroBatchReviewContent() {
   }
   async function commit() {
     if (lock.current || saving || setupBusy || !user?.id || !activePersonId || !medication?.id || !snapshotReady || !quantityValid || !unitReviewed || !confirmReal || !selectedSlots.length || plan.error) return;
-    if (stockAction === "debit" && !canDebit) {
-      showToast("Não é possível descontar do saldo atual sem uma contagem confiável.", "error");
-      return;
-    }
     let unit;try{unit=unitDraftSnapshot(unitDraft);}catch(e){showToast(e instanceof Error?e.message:"Confira a unidade.","error");return;}
     const startIdentity = identity;
     const confirmed = selectedSlots.map(slot => ({ ...slot }));
     lock.current = true;
     setSaving(true);
     setResult(null);
-    let saved = 0;
+    let saved = 0, movements=0, withoutMovement=0;
     let failed = 0;
     let failure = "";
     try {
@@ -143,13 +135,15 @@ function RetroBatchReviewContent() {
           if (!latestMed || latestMed.user_id !== user.id || latestMed.person_id !== activePersonId) throw new Error("Medicamento não pertence mais à pessoa ativa.");
           if (latestMed.tipo_uso === "sos" || latestMed.tipo_uso === "esporadico") throw new Error("O tipo de uso mudou. Revise individualmente.");
           if (attestSchedule && (latestMed.tipo_uso === "temporario" || latestMed.status === "descontinuado")) throw new Error("O tratamento mudou ou foi encerrado. A rotina atual não pode ser aplicada ao histórico.");
-          if (debit && (!cycleIdentity(latestMed.estoque_ciclo_id)||!mayDebitHistoricalStock(latestMed))) throw new Error("Saldo atualizado ou desconhecido. Confira antes de descontar.");
           const latest = await db.doseLogs.where("medicamento_id").equals(medication.id).filter(log => log.user_id === user.id && log.person_id === activePersonId && log.data === slot.date && log.horario === slot.time && log.dose_kind!=="sos" && log.dose_kind!=="extra").toArray();
           if (latest.length > 1 || latest.some(log => Boolean(log.tomado_em || log.ignorado_em) )) throw new Error("Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.");
           if (attestSchedule && !(latestMed.estoque_horarios ?? []).includes(slot.time) && latest.length === 0) throw new Error("A rotina mudou. Reabra a revisão.");
-          await doseLogsRepository.setStatus({ personId: activePersonId, medicamentoId: medication.id,
+          const savedId=await doseLogsRepository.setStatus({ personId: activePersonId, medicamentoId: medication.id,
             data: slot.date, horario: slot.time, status: "taken", tomadoEm: civilDoseInstant(slot.date,slot.time,new Date().toISOString()),
-            quantidade: quantity, unit, expected:latest[0]?.id&&latest[0].person_id?{...latest[0],id:latest[0].id,person_id:latest[0].person_id}:null, onlyIfPending: true, adjustStock: debit, requireRegisteredStock: debit });
+            quantidade: quantity, unit, expected:latest[0]?.id&&latest[0].person_id?{...latest[0],id:latest[0].id,person_id:latest[0].person_id}:null, onlyIfPending: true, adjustStock: true, automaticStock:true, requireRegisteredStock:false });
+          const fact=await doseLogsRepository.getById(savedId,activePersonId);
+          if(!fact||fact.user_id!==user.id||fact.person_id!==activePersonId||fact.medicamento_id!==medication.id||fact.data!==slot.date||fact.horario.slice(0,5)!==slot.time||!fact.tomado_em||fact.quantidade!==quantity)throw Error('Confira o histórico antes de tentar novamente.');
+          if(fact.estoque_movimento?.state==='applied')movements++;else withoutMovement++;
           saved++;
           setSelected(previous => previous.filter(key => key !== slot.key));
         } catch (err) {
@@ -161,7 +155,7 @@ function RetroBatchReviewContent() {
       if (alive.current && identityRef.current === startIdentity) {
         if (saved > 0) { trigger("success"); showToast(`${saved} dose${saved === 1 ? "" : "s"} registrada${saved === 1 ? "" : "s"} neste dispositivo`, "success"); }
         if (failed > 0) { trigger("error"); showToast("Revisão parcial. Confira os horários restantes.", "error"); }
-        setResult({ saved, failed, message: failure || (debit ? "Tomadas registradas com desconto do saldo conhecido." : "Tomadas registradas sem modificar o saldo atual.") });
+        setResult({ saved, failed, message: `${movements} com movimentação · ${withoutMovement} sem nova baixa. ${withoutMovement?'Confira se a contagem contempla estas tomadas. ':''}${failure}` });
         setConfirmReal(false);
       }
     } finally { lock.current = false; setSaving(false); }
@@ -180,7 +174,7 @@ function RetroBatchReviewContent() {
       </section> : <>
         <section className="rounded-3xl border border-surface-border bg-surface p-4">
           {!medication || !user?.id || !activePersonId ? <p role="alert" className="text-sm text-amber-300">Selecione um medicamento válido da pessoa ativa antes de revisar.</p> : <><h2 className="text-sm font-semibold">{medication.nome} · {medication.dosagem}</h2><p className="mt-1 text-xs leading-relaxed text-ink-muted">Este registro não comprova que a dose foi tomada. Você vai escolher cada dia e horário e confirmar somente o que lembra com segurança.</p></>}
-          {stockMode === "counted" ? <p className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3 text-xs text-emerald-200">Você informou o saldo contado atualmente na aquisição. Esta revisão preserva esse saldo: o consumo anterior já está refletido nele.</p> : null}
+          {stockMode === "counted" ? <p className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3 text-xs text-emerald-200">O fluxo veio de uma contagem na aquisição. O escritor conferirá o recibo e os horários; não haverá nova baixa de consumo comprovadamente anterior à contagem.</p> : null}
         </section>
         <section className="space-y-3 rounded-3xl border border-surface-border bg-surface p-4" aria-label="Período e horários da revisão">
           <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={17} className="text-ice"/>Período a conferir</h2>
@@ -210,9 +204,9 @@ function RetroBatchReviewContent() {
           <DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} onChange={v=>{setUnitChoice(v);setConfirmReal(false);}} disabled={saving||setupBusy}/>
           <AdministrationStockSetup key={identity} review={review} draft={unitDraft} reviewed={unitReviewed} disabled={saving} onBusy={setSetupBusy}/>
           <p className="text-xs text-ink-muted">{selectedSlots.length} horário(s) selecionado(s){quantityValid ? ` · ${Number((selectedSlots.length * quantity).toFixed(5))} na unidade declarada` : " · informe a quantidade real por tomada"}. Horário real presumido igual ao horário exibido apenas após sua confirmação; se foi diferente, abra o dia para ajustar individualmente.</p>
-          {stockMode !== "counted" ? <fieldset className="space-y-2"><legend className="text-xs font-semibold">Como o saldo atual deve reagir?</legend><label className="flex items-start gap-2 rounded-xl border border-surface-border p-3 text-xs"><input type="radio" name="retro-stock" checked={stockAction === "preserve"} disabled={saving} onChange={()=>{setStockAction("preserve");setConfirmReal(false);}} className="mt-0.5 size-4 accent-cyan-400"/><span>Preservar saldo atual. As tomadas já estavam refletidas na contagem, ou não sei se devem ser descontadas.</span></label><label className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${canDebit ? "border-surface-border" : "border-amber-400/20 text-ink-muted"}`}><input type="radio" name="retro-stock" checked={stockAction === "debit"} disabled={saving || !canDebit} onChange={()=>{setStockAction("debit");setConfirmReal(false);}} className="mt-0.5 size-4 accent-cyan-400"/><span>Descontar agora: confirmo que essas unidades ainda estão incluídas no estoque registrado. {canDebit ? "O repositório validará cada saldo antes de gravar." : "Indisponível: saldo desconhecido/negativo ou conversão de gotas não configurada."}</span></label></fieldset> : null}
+          <p className="text-xs text-ink-muted">A movimentação será decidida por tomada, conforme a contagem e a unidade. Quando a ordem não puder ser comprovada, o fato será preservado sem débito presumido.</p>
           <label className="flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/[.035] p-3 text-xs leading-relaxed"><input type="checkbox" checked={confirmReal} disabled={saving} onChange={e=>setConfirmReal(e.target.checked)} className="mt-0.5 size-5 accent-amber-400"/><span><strong>Confirmo que tomei cada dose selecionada na data e horário indicados, na quantidade informada.</strong> Não marque doses das quais não tem certeza.</span></label>
-          <button type="button" disabled={saving || setupBusy || !confirmReal || !quantityValid || !unitReviewed || !!plan.error || (stockAction === "debit" && !canDebit)} onClick={()=>void commit()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice px-4 text-sm font-bold text-void disabled:opacity-40"><ClipboardCheck size={18}/>{saving ? "Registrando, não feche a tela…" : `Registrar ${selectedSlots.length} tomada(s)`}</button>
+          <button type="button" disabled={saving || setupBusy || !confirmReal || !quantityValid || !unitReviewed || !!plan.error} onClick={()=>void commit()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice px-4 text-sm font-bold text-void disabled:opacity-40"><ClipboardCheck size={18}/>{saving ? "Registrando, não feche a tela…" : `Registrar ${selectedSlots.length} tomada(s)`}</button>
         </section>}
         {result && <div role="status" aria-live="polite" className={`rounded-2xl border p-4 text-xs ${result.failed ? "border-amber-400/25 bg-amber-400/5" : "border-emerald-400/25 bg-emerald-400/5"}`}><strong>{result.saved} concluída(s) · {result.failed} pendente(s)</strong><p className="mt-1 leading-relaxed">{result.message}</p><p className="mt-1 text-ink-muted">O histórico foi salvo localmente e entra na fila de sincronização. A confirmação entre dispositivos precisa ser verificada separadamente.</p></div>}
         <aside className="flex items-start gap-2 rounded-xl border border-surface-border bg-surface-raised/30 p-3 text-[11px] leading-relaxed text-ink-muted"><Info size={16} className="mt-0.5 shrink-0 text-ice"/>Selecionar um dia não confirma a retirada, uma compra ou uma prescrição. Aquisições anteriores permanecem salvas mesmo se você sair sem revisar doses.</aside>

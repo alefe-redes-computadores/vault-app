@@ -136,7 +136,7 @@ export function homeStockReviewIssue(review:HomeDoseReview,confirmation:HomeDose
  if(!row||row.id!==scope.medicamento_id||row.user_id!==scope.user_id||row.person_id!==scope.person_id)return 'Confira o cadastro do estoque.';
  const stock=observedStockContext(row,{user_id:scope.user_id,person_id:scope.person_id,medicationId:scope.medicamento_id});
  if(!stock.unit)return 'A unidade do estoque não está cadastrada ou não é reconhecida.';
- if(!stock.basis)return 'O saldo cadastrado ainda não tem uma contagem confirmada. Confira o estoque ou registre apenas no histórico.';
+ if(!stock.basis)return 'O saldo cadastrado ainda não tem uma contagem confirmada. Confira o estoque; nenhuma baixa será presumida.';
  if(stock.balance===null)return 'O saldo do estoque não está informado.';
  const debit=comparableDebit(confirmation.quantity,confirmation.unit,stock,observedStockConversion(row,stock));
  if(debit===null)return 'A unidade da tomada precisa ser conciliada com a unidade do estoque.';
