@@ -88,6 +88,7 @@ import { useLocalDay } from "@/hooks/useLocalDay";
 import { isOverdueWithdrawal, openWithdrawalsDueBy, withdrawalDaysOverdue } from "@/lib/withdrawal-agenda";
 
 import { useHapticFeedback } from "@/lib/haptics";
+import { useToast } from "@/components/ToastProvider";
 import { db } from "@/lib/db";
 
 import {
@@ -200,6 +201,7 @@ export default function HomePage() {
   const {
     trigger,
   } = useHapticFeedback();
+  const { showToast } = useToast();
 
   const {
     user,
