@@ -46,13 +46,16 @@ export function analyzePharmaLensDocumentTextCI360(text:string,origin:PharmaLens
   const manufacturer=capture(lines,[/(?:^|\b)(?:fabricante|fabricado por|laborat[oó]rio|ind[uú]stria)\s*[:\-]\s*(.{3,85})/i]);
   const batch=capture(lines,[/(?:^|\b)(?:lote|lot|batch|n[º°o.]\s*lote)\s*[:#\-]?\s*([A-Za-z0-9][A-Za-z0-9\-/]{2,32})/i]);
   const expiry=capture(lines,[/(?:validade|vencimento|venc|val\.)\s*[:\-]?\s*((?:[0-3]\d[\/-])?(?:0[1-9]|1[0-2])[\/-]20\d{2})/i]);
-  const registration=capture(lines,[/(?:reg(?:istro)?\s*(?:m\.?s\.?|anvisa)?|m\.?s\.?)\s*[:#\-]?\s*(\d[.\d\s-]{8,22}\d)/i]);
+  const registration=capture(lines,[/(?:reg(?:istro)?\s*(?:m\.?s\.?|anvisa)?|m\.?s\.?)\s*[:#\-]?\s*(\d[.\d\s-]{7,22}\d)/i]);
   const strength=capture(lines,[/\b(\d+(?:[,.]\d+)?\s*(?:mg\/mL|mg\/ml|mcg|µg|mg|g|mL|ml|UI|%)\b(?:\s*\/\s*\d+(?:[,.]\d+)?\s*(?:mL|ml|g))?)/i]);
   const named=capture(lines,[/(?:nome(?: comercial)?|medicamento|produto)\s*[:\-]\s*(.{3,85})/i]);
   for(const [key,match] of [['name',named],['strength',strength],['batch',batch],['expiry',expiry],['registration',registration],['manufacturer',manufacturer]] as const)if(match)evidence[key]=match.line;
+  // A nine-digit unformatted product registration is a valid OCR locator shape.
+  // Punctuation alone cannot satisfy the minimum digit count; still no identity verification.
+  const registrationDigits=registration?.value.replace(/\D/g,'').slice(0,20)||'';
   const candidate:PharmaLensCandidateCI360={
     origin, name:named?.value||'',strength:strength?.value||'',batch:batch?.value||'',
-    expiry:expiry?cleanDate(expiry.value):'',registration:registration?.value.replace(/\D/g,'').slice(0,20)||'',
+    expiry:expiry?cleanDate(expiry.value):'',registration:registrationDigits.length>=9?registrationDigits:'',
     manufacturer:manufacturer?.value||'',reviewedByPerson:false,capturedAt:at,rawText:safe,
   };
   const limitations=['O texto extraído pode conter erros de leitura; cada campo requer conferência visual.',

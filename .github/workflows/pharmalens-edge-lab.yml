@@ -1,7 +1,7 @@
 name: PharmaLens B2368 residual integration (HOLD)
 on:
   push:
-    branches: [vault-lab/pharmalens-final-integration-b2368]
+    branches: [vault-lab/pharmalens-final-integration-b2368-r2]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   integrated-lab:
-    if: github.ref == 'refs/heads/vault-lab/pharmalens-final-integration-b2368'
+    if: github.ref == 'refs/heads/vault-lab/pharmalens-final-integration-b2368-r2'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -31,11 +31,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^1)" = b3f573bf27250311ab174da30376aaba0043c866
-          test "$(git rev-parse HEAD^2)" = 3e45f5d43fa8495b12493d8e7937aa6df4b58968
-          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-final-integration-b2368"]!==false)process.exit(1)'
+          test "$(git rev-parse HEAD^1)" = 30b81f9420beab38adc0d55b02a035d8dc694b02
+          git merge-base --is-ancestor b3f573bf27250311ab174da30376aaba0043c866 HEAD
+          git merge-base --is-ancestor 3e45f5d43fa8495b12493d8e7937aa6df4b58968 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-final-integration-b2368-r2"]!==false)process.exit(1)'
           git diff --check b3f573bf27250311ab174da30376aaba0043c866 HEAD
-          git diff --name-only b3f573bf27250311ab174da30376aaba0043c866 HEAD | python3 -c 'import sys; p=sys.stdin.read().splitlines(); allowed=lambda x:x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-lab.yml") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/")); assert len(p)==28 and all(map(allowed,p)),p; print("28 paths in exact allowed boundary")'
+          git diff --name-only b3f573bf27250311ab174da30376aaba0043c866 HEAD | python3 -c 'import sys; p=sys.stdin.read().splitlines(); allowed=lambda x:x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-lab.yml","lib/health-intelligence/pharmalens-document-candidate-ci360.ts") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/")); assert len(p)==30 and all(map(allowed,p)),p; print("30 paths in exact allowed boundary")'
           mkdir -p artifacts/pharmalens
           git rev-parse HEAD HEAD^{tree} > artifacts/pharmalens/identity.txt
           git diff --stat b3f573bf27250311ab174da30376aaba0043c866 HEAD > artifacts/pharmalens/delta.txt
@@ -45,7 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/queue.test.mjs | tee artifacts/pharmalens/edge.log
+          node --test lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/queue.test.mjs lab/pharmalens-edge/ocr-candidate.test.cjs | tee artifacts/pharmalens/edge.log
       - name: Mandatory V63, V70, TypeScript and update regression
         shell: bash
         run: |
@@ -60,7 +61,8 @@ jobs:
           NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
         run: |
           set -euo pipefail
-          npm run build 2>&1 | tee artifacts/pharmalens/web.log
+          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" | tee artifacts/pharmalens/font.log
+          node -e 'const m=require("./scripts/ci-build-export-resilient.cjs");m.runWithFontRetry({execute:()=>m.executeBuild("build"),label:"exportacao Web"}).then(c=>process.exitCode=c).catch(e=>{console.error(e);process.exitCode=1})' 2>&1 | tee artifacts/pharmalens/web.log
           node scripts/verify-static-release-stability.cjs web
           test -f out/index.html
       - uses: actions/upload-artifact@v4
