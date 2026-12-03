@@ -1435,8 +1435,9 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   return (
     <PageTransition>
       <main className="min-h-screen bg-void pb-[calc(8rem+env(safe-area-inset-bottom,0px))] vault-adaptive-tail">
+        <div className="mx-auto max-w-3xl px-3 sm:px-4">
         {/* M40 — Cabeçalho compacto: data e progresso, sem filtros redundantes. */}
-        <header className="border-b border-surface-border/40 bg-void px-4 pb-3 pt-3 shadow-[0_10px_26px_-24px_rgba(47,227,201,0.4)]">
+        <header className="space-y-2 pt-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-mono text-xs uppercase tracking-[0.14em] text-ice/80">
@@ -1512,43 +1513,25 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           </span>
         </header>
         {/* P5: a navegação de seções é uma camada de apresentação sobre dados já selecionados. */}
-        <div className="mx-auto max-w-3xl px-4">
           <TodayJourneyRailP5
             isToday={isHoje}
             pendingCount={isHoje && premiumView.ready ? premiumPendingCount : 0}
             dailySections={isHoje && !retroReviewMode}
             onInteraction={() => trigger("vibrate")}
           />
-        </div>
 
         {/* =========================================================
             CONTEÚDO
         ========================================================= */}
-        <section aria-label="Áreas de Hoje" data-today-areas className="mx-auto max-w-3xl space-y-1.5 px-4 pt-2">
-          <TodayArea id="hoje-doses" area="doses" defaultOpen={focusDoseQueue || retroReviewMode} preview={isFuturo ? "Planejamento do dia selecionado" : isHoje && premiumView.ready && premiumPendingCount > 0 ? `${premiumPendingCount} ${premiumPendingCount === 1 ? "dose pendente" : "doses pendentes"}` : "Rotina e histórico do dia"}>
+        <section aria-label="Áreas de Hoje" data-today-areas className="space-y-2 pt-3">
+          <TodayArea id="hoje-doses" area="doses" defaultOpen preview={isFuturo ? "Planejamento do dia selecionado" : isHoje && premiumView.ready && premiumPendingCount > 0 ? `${premiumPendingCount} ${premiumPendingCount === 1 ? "dose pendente" : "doses pendentes"}` : "Rotina e histórico do dia"}>
           {/* M40 — O conteúdo clínico vem antes dos atalhos e painéis complementares. */}
           <span
             id="hoje-agora"
             className="block scroll-mt-24"
             aria-hidden="true"
           />
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="font-display text-lg font-semibold tracking-tight text-ink-primary">
-                {isFuturo
-                  ? "Doses previstas"
-                  : isPassado
-                  ? "Registros do dia"
-                  : "Sua rotina"}
-              </h2>
-              <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
-                {isFuturo
-                  ? "Planejamento, sem confirmar tomadas"
-                  : isPassado
-                  ? "Histórico e registros confirmados"
-                  : "Horários, registros e próximas doses"}
-              </p>
-            </div>
+          <div className="flex min-w-0 items-center justify-end gap-2">
             <div className="flex shrink-0 items-center gap-1.5">
               <TodayTimelineGuide
                 isHoje={isHoje}
@@ -1633,6 +1616,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
             brain={{...premiumBrain,stockCoverage:premiumStockCoverage,loading:!historyReady||medicationsLoading,periodLabel:premiumBrain.start?`${premiumBrain.start.split('-').reverse().join('/')} – ${hoje.split('-').reverse().join('/')}`:'Últimos 30 dias'}}
             busy={Boolean(processandoTodos||processandoDoseId||isHistoricalProcessing)}
             onOpenMedication={row=>{if(row.user_id!==premiumScope.user_id||row.person_id!==premiumScope.person_id||!premiumHistoryMedications.some(m=>m.id===row.medication_id)){showToast("Medicamento não disponível no contexto atual.","info");return;}trigger("vibrate");navigateWithReturnM120(`/saude/medicamentos/detalhes?id=${encodeURIComponent(row.medication_id)}`,premiumSelection);}}
+            onOpenHistory={()=>{trigger("vibrate");navigateWithReturnM120(`/saude/medicamentos/historico?day=${encodeURIComponent(dataSelecionada)}&month=${encodeURIComponent(dataSelecionada.slice(0,7))}`,premiumSelection);}}
             onNewRecord={()=>{setQuickDoseSlot(null);setIsDoseModalOpen(true);trigger("vibrate");}}
             onReview={row=>{if(row.user_id!==premiumScope.user_id||row.person_id!==premiumScope.person_id){showToast("O contexto mudou. Confira novamente.","info");return;}
               if(row.log_id&&["confirmed","ignored","conflict"].includes(row.status)){if(premiumHistoryMedications.some(m=>m.id===row.medication_id))navigateWithReturnM120(`/saude/medicamentos/historico?id=${encodeURIComponent(row.medication_id)}&month=${encodeURIComponent(row.day.slice(0,7))}&day=${encodeURIComponent(row.day)}`,premiumSelection);return;}
@@ -2110,6 +2094,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
             </section>
           )}
         </section>
+        </div>
 
         {/* =========================================================
             V46 — CONFIRMAÇÃO TEMPORAL DO LOTE
