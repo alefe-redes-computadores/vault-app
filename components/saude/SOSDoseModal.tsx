@@ -58,10 +58,9 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const [unitDraft,setUnitDraft]=useState<UnitDraft>({code:null,customLabel:''});
   const [unitReviewed,setUnitReviewed]=useState(false);
   const scopeKey=JSON.stringify([user?.id,activePersonId]);
-  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setAlertMessage(null);setObservacoes('');setQuantidade('1');setEstoqueZerado(false);},[scopeKey]);
+  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setAlertMessage(null);setObservacoes('');setQuantidade('1');},[scopeKey]);
   const [observacoes, setObservacoes] = useState("");
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
-  const [estoqueZerado, setEstoqueZerado] = useState(false);
 
   const sosMedicamentos = useMemo(() => {
     return (medicamentos || []).filter(
@@ -85,7 +84,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
     setObservacoes("");
     setAlertMessage(null);
-    setEstoqueZerado(false);
+    
     onClose();
   };
 
@@ -98,7 +97,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
     setIsSelectOpen(false);
     setAlertMessage(null);
-    setEstoqueZerado(false);
+    
   };
 
   const handleSubmit = async () => {
@@ -287,13 +286,13 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
               )}
 
               {/* Estoque zerado */}
-              {estoqueZerado && (
+              {selectedMed&&typeof selectedMed.estoque_quantidade==='number'&&selectedMed.estoque_quantidade<=0 && (
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="rounded-2xl border border-coral/30 bg-coral/10 p-4 text-sm text-coral"
                 >
-                  <p>Estoque zerado para este medicamento.</p>
+                  <p>Saldo cadastrado zerado. Se você realmente tomou, confirme o fato; o estoque precisará de conferência.</p>
                   <button
                     onClick={handleEstoqueRedirect}
                     className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-ice"

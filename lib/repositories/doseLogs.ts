@@ -6,8 +6,7 @@ import {capturePharmaceuticalSnapshot} from '@/lib/dose-premium/pharmaceutical-s
 import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, type AtomicIntent } from "@/lib/dose-premium/atomic-envelope";
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
-import {countChronologyFromPending,countChronologyFromReceipt,decideStockChronology,type CountChronology} from "@/lib/dose-premium/stock-chronology";
-import {comparableDebit} from "@/lib/dose-premium/stock-evidence";
+import {countChronologyFromPending,countChronologyFromReceipt,decideStockChronology,automaticAdministrationStock,type CountChronology} from "@/lib/dose-premium/stock-chronology";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
@@ -738,14 +737,10 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   const automatic=request.automaticStock===true&&request.status==='taken'&&!previous?.tomado_em;
   const conversion=observedStockConversion(medication,stock);
   const proof=automatic?(countChronologyFromPending(queuedBefore,stock,epoch)??request.countProof??null):null;
-  const chronology=automatic?decideStockChronology(stock,medication.updated_at,request.actualAt,request.asOf,proof):null;
-  const debit=automatic?comparableDebit(request.quantity,request.unit??{},stock,conversion):null;
-  const canDebit=chronology==='debit'&&debit!==null&&stock.balance!==null&&stock.balance>=debit;
-  if(automatic&&chronology!=='covered'&&!canDebit&&request.requireRegisteredStock)throw Error('A movimentação desta tomada não está comprovada. Revise individualmente; nenhum débito foi criado.');
-  // The existing historical_review wire value represents a clinical fact without
-  // a new stock debit, not a remote acknowledgement or an asserted count.
-  const adjust=automatic?canDebit:request.adjustStock;
-  const prepared=prepareClinicalWrite({...request,adjustStock:adjust,historicalReview:automatic?!adjust:request.historicalReview,requireRegisteredStock:automatic?canDebit:request.requireRegisteredStock,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,conversion);
+  const priorUnit=readDoseUnit(previous??{});
+  const policy=automatic?automaticAdministrationStock({stock,revision:medication.updated_at,actualAt:request.actualAt,asOf:request.asOf,proof,quantity:request.quantity,unit:priorUnit.state==='known'?priorUnit.fields:request.unit??{},conversion,strict:request.requireRegisteredStock}):{adjustStock:request.adjustStock,historicalReview:request.historicalReview,requireRegisteredStock:request.requireRegisteredStock};
+  const adjust=policy.adjustStock;
+  const prepared=prepareClinicalWrite({...request,...policy,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,conversion);
   // New administrations requesting movement cannot silently become no-movement facts.
   // Existing factual receipts are not rewritten by this guard.
   if(request.status==='taken'&&!previous?.tomado_em&&adjust&&prepared.stockEvidence.state!=='applied')throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');

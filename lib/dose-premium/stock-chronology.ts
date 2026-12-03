@@ -1,6 +1,7 @@
 import {assertAtomicAck,parseStockAtomicIntent,medicationPending,type PendingItem,type StockAtomicIntent} from './atomic-envelope';
 import {cycleIdentity} from './stock-cycle';
-import type {StockContext} from './stock-evidence';
+import {comparableDebit,type StockContext,type Conversion,type AutomaticNoMovementReason} from './stock-evidence';
+import {readDoseUnit,type DoseUnitFields} from './historical-unit';
 
 /** A cycle is not a timestamp. Only the count intention/receipt can establish
  * a count instant. The current revision is at most an upper bound on when
@@ -53,4 +54,19 @@ export function countChronologyFromPending(rows:readonly PendingItem[],stock:Sto
  const a=candidates[0];
  if(!rows.some(row=>row.payload.macro02_epoch===epoch&&(row.payload.macro02_atomic as {operationId?:string}|undefined)?.operationId===a.operationId))return null;
  return countChronology(a,stock);
+}
+
+/** The canonical writer uses this decision, not a client/UI stock switch.
+ * All reasons already belong to the deployed evidence wire contract. */
+export function automaticAdministrationStock(input:{stock:StockContext;revision?:string|null;actualAt?:string;asOf:string;proof:CountChronology|null;quantity?:number|null;unit:Partial<DoseUnitFields>;conversion?:Conversion;strict?:boolean}):{adjustStock:boolean;historicalReview:false;requireRegisteredStock:boolean;automaticNoMovement?:AutomaticNoMovementReason}{
+ const {stock,quantity,unit}=input;
+ const order=decideStockChronology(stock,input.revision,input.actualAt,input.asOf,input.proof);
+ if(order==='covered')return {adjustStock:false,historicalReview:false,requireRegisteredStock:false,automaticNoMovement:'historical_review'};
+ const amount=comparableDebit(quantity,unit,stock,input.conversion);
+ const reason:AutomaticNoMovementReason|null=!(typeof quantity==='number'&&Number.isFinite(quantity)&&quantity>0)?'unknown_quantity':
+  readDoseUnit(unit).state!=='known'?'unknown_unit':order!=='debit'?'unavailable_basis':
+  stock.balance===null||!Number.isFinite(stock.balance)?'unknown_balance':amount===null?'incompatible_unit':
+  stock.balance<amount?'unknown_balance':null;
+ if(reason){if(input.strict)throw Error('A movimentação desta tomada não está comprovada. Revise individualmente; nenhum débito foi criado.');return {adjustStock:false,historicalReview:false,requireRegisteredStock:false,automaticNoMovement:reason};}
+ return {adjustStock:true,historicalReview:false,requireRegisteredStock:true};
 }
