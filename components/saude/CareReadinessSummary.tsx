@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, HelpCircle } from "lucide-react";
@@ -28,7 +29,7 @@ export function CareReadinessSummary({ portfolio, limit = 6 }: { portfolio: Care
       {(["all","overdue","prepare","unknown","ready"] as const).map(key=><button key={key} type="button" aria-pressed={scope===key} onClick={()=>{setScope(key);setShowAll(false);}} className={`min-h-10 rounded-xl border px-2.5 text-[10px] font-semibold ${scope===key?"border-emerald-300/50 bg-emerald-300/10 text-emerald-200":"border-surface-border/70 text-ink-muted"}`}>{key==="all"?`Todos · ${portfolio.items.length}`:`${meta[key].label} · ${portfolio.counts[key]}`}</button>)}
     </div>
     <label htmlFor="vault-care-readiness-search" className="sr-only">Buscar medicamento ou etapa de cuidado</label>
-    <input id="vault-care-readiness-search" type="search" value={query} onChange={event=>{setQuery(event.target.value);setShowAll(false);}} placeholder="Buscar medicamento, rota ou pendência" className="mt-2 min-h-11 w-full rounded-xl border border-surface-border/70 bg-surface-raised px-3 text-xs text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"/>
+    <VaultSearchField containerClassName="mt-2" id="vault-care-readiness-search" value={query} onChange={event=>{setQuery(event.target.value);setShowAll(false);}} placeholder="Buscar medicamento, rota ou pendência" />
     <p role="status" className="mt-2 text-[9px] text-ink-faint">{matching.length} de {portfolio.items.length} medicamento(s) na seleção. Totais acima são gerais.</p>
     {matching.length===0?<p className="mt-2 rounded-xl bg-surface-raised p-3 text-xs text-ink-muted">Sem resultados nesta seleção. Altere o filtro ou a busca.</p>:null}
     <div className="mt-3 divide-y divide-surface-border/50">{visible.map(item=>{const row=meta[item.state],Icon=row.icon;return <Link key={item.medicationId} href={item.href} className="flex min-h-14 items-center gap-3 rounded-lg py-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${row.tone}`}><Icon size={16}/></span><span className="min-w-0 flex-1"><strong className="block text-xs text-ink-primary">{item.medicationName}</strong><span className="mt-0.5 block text-[9px] text-ink-muted">{item.headline} · {item.route.labels.join(" + ") || "rota não informada"}</span>{item.missing.length>0&&<span className="mt-0.5 block text-[8px] text-amber-300">Falta: {item.missing.join("; ")}</span>}</span><ChevronRight size={14} className="shrink-0 text-ink-faint"/></Link>})}</div>

@@ -278,6 +278,7 @@ export function BottomNav() {
 
   // IA 2.0: cinco raízes permanecem visíveis mesmo quando Compose está ativo.
   // O botão + é flutuante, acima da barra, e não oculta a aba Saúde.
+  const composeInTodayNav = showCompose && normalizeNavPathname(pathname) === "/hoje";
   const gridClass = "grid-cols-5";
 
   // UX360 P0: um único Compose, integrado ao rodapé na Home, flutuante onde necessário.
@@ -295,7 +296,7 @@ export function BottomNav() {
                     : composeOptions[0]
                         .label
                 }
-                className={`${embedded ? "relative z-10" : "absolute -top-12 right-2 z-10"} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-sm transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
+                className={`${composeInTodayNav ? "relative z-10 size-11 !px-0" : embedded ? "relative z-10" : "absolute -top-12 right-2 z-10"} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-sm transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
               >
                 <motion.div
                   animate={{
@@ -312,7 +313,7 @@ export function BottomNav() {
                 >
                   <ComposeIcon size={20} strokeWidth={2.4} aria-hidden="true"/>
                 </motion.div>
-                <span className="min-w-0 truncate">{createTitle}</span>
+                <span className={composeInTodayNav ? "sr-only" : "min-w-0 truncate"}>{createTitle}</span>
               </button>
   );
 
@@ -450,7 +451,7 @@ export function BottomNav() {
             </div>
           )}
           <div
-            className={`relative mx-auto grid max-w-md ${gridClass} items-end justify-items-center`}
+            className={`relative mx-auto grid max-w-md ${composeInTodayNav ? "grid-cols-6" : gridClass} items-end justify-items-center`}
           >
             {navItems.map(
               (

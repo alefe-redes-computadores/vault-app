@@ -60,7 +60,7 @@ export function LabelReviewEditor({capture:incoming,barcode,initial,onAdd,onSave
  <button type="button" disabled={action.busy} className={`${button} w-full text-sky-200`} onClick={()=>void action.run(()=>onSave(form),'Rascunho do rótulo guardado neste aparelho',onBack)}>Guardar rascunho e voltar</button>
  {initial&&<button type="button" disabled={action.busy} className={`${button} w-full text-coral`} onClick={()=>setDiscard(true)}>Descartar rótulo pendente</button>}
  <p className="text-xs text-ink-muted">O rascunho é local e só guarda alterações ao usar Guardar rascunho e voltar. Não registra consumo.</p>
- <ConfirmationModal isOpen={discard} onClose={()=>setDiscard(false)} onConfirm={async()=>{await action.run(onDiscard,'Rótulo pendente descartado',onBack);}} title="Descartar rótulo pendente?" message="A transcrição guardada será removida, mas os alimentos do prato permanecerão." type="danger" confirmLabel="Descartar" isLoading={action.busy}/>
- <ConfirmationModal isOpen={exit} onClose={()=>setExit(false)} onConfirm={onBack} title="Voltar da revisão?" message="As alterações que não foram guardadas serão descartadas. O rascunho guardado anteriormente e os alimentos já adicionados permanecem." type="warning" confirmLabel="Voltar"/>
+ <ConfirmationModal aboveSheet isOpen={discard} onClose={()=>setDiscard(false)} onConfirm={async()=>{await action.run(onDiscard,'Rótulo pendente descartado',onBack);}} title="Descartar rótulo pendente?" message="A transcrição guardada será removida, mas os alimentos do prato permanecerão." type="danger" confirmLabel="Descartar" isLoading={action.busy}/>
+ <ConfirmationModal aboveSheet isOpen={exit} onClose={()=>setExit(false)} onConfirm={onBack} title="Voltar da revisão?" message="As alterações que não foram guardadas serão descartadas. O rascunho guardado anteriormente e os alimentos já adicionados permanecem." type="warning" confirmLabel="Voltar"/>
  </section>;
 }

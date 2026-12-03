@@ -4,9 +4,10 @@ import {resolveWritableSlot,type ScheduledSlotScope} from './slot-write-guard';
 import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
 import {validDay,validHour} from './center-view';
+import {explicitStockUnit} from './stock-cycle';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
-export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; presentation?:readonly [string,string,string,string]};
+export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:{presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null; presentation?:readonly [string,string,string,string]};
 export type HomeDoseDraft={quantity:string;code:DoseUnitCode|null;customLabel:string;unitReviewed:boolean;noStock:boolean};
 export type HomeDoseConfirmation={quantity:number;unit:DoseUnitFields;adjustStock:boolean};
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>0;
@@ -42,10 +43,9 @@ export function initialHomeDoseDraft(review:HomeDoseReview):HomeDoseDraft{
  * only through the existing explicit confirmation and canonical writer. */
 export function preferredHomeDoseDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
  const draft=initialHomeDoseDraft(review);
- const preference=storage&&readHomeDoseDefault(review,storage);
- const known=readDoseUnit(review.expected??{}).state==='known';
- if(!known&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
- if((known||preference)&&review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
+ const preference=canonicalHomeDoseDefault(review)??(review.habitual===undefined?((storage?readHomeDoseDefault(review,storage):null)??suggestedAdministrationUnit(review)):null);
+ if(readDoseUnit(review.expected??{}).state==='unknown'&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
+ if(review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
  return draft;
 }
 export function prepareHomeDoseConfirmation(review:HomeDoseReview,draft:HomeDoseDraft,older:boolean,bulk:boolean):HomeDoseConfirmation{
@@ -58,17 +58,57 @@ export function prepareHomeDoseConfirmation(review:HomeDoseReview,draft:HomeDose
  if(previous.state!=='known'&&!draft.unitReviewed)throw Error('Confira a unidade administrada.');
  const unit=previous.state==='known'?previous.fields:draft.code===null?unknownDoseUnit():declareDoseUnit(draft.code,'declared',draft.code==='custom'?draft.customLabel:undefined);
  const adjustStock=!older&&!draft.noStock;
- if(bulk&&draft.noStock)throw Error('Revise individualmente uma tomada sem movimentação de estoque.');
+ // No-stock is an explicit per-event choice, including within a batch.
  if(readDoseUnit(unit).state!=='known'&&(bulk||adjustStock))throw Error('Sem unidade confirmada, registre somente o histórico individual.');
  return {quantity,unit,adjustStock};
 }
-function homeDoseDefaultKey(review:HomeDoseReview):string|null {
+export function homeDoseDefaultKey(review:HomeDoseReview):string|null {
  const {user_id,person_id,medicamento_id}=review.scope;
  const row=review.stockRow;
  const presentation=review.presentation;
  return presentation&&presentation[0]&&presentation[1]&&!review.blocked&&user_id&&person_id&&medicamento_id&&row?.id===medicamento_id&&row.user_id===user_id&&row.person_id===person_id
    ? `vault:home-dose-unit:v2:${JSON.stringify([user_id,person_id,medicamento_id,...presentation])}`
    : null;
+}
+/** A shared setup is safe only within the exact account/person/medication/presentation.
+ * Historical units are immutable; known and unknown histories cannot be merged. */
+export function homeReviewConfigurationKey(review:HomeDoseReview):string {
+ const base=homeDoseDefaultKey(review),unit=readDoseUnit(review.expected??{});
+ return base?JSON.stringify([base,unit.state==='known'?unit.fields:null]):homeReviewKey(review);
+}
+/** Explicit group action fills only selected, still-empty quantities from each slot's
+ * own planned amount. It never marks an event taken or chooses its inventory action. */
+export function applySelectedHomeQuantities(reviews:readonly HomeDoseReview[],selected:readonly string[],draftFor:(review:HomeDoseReview)=>HomeDoseDraft):Record<string,HomeDoseDraft>{
+ const result:Record<string,HomeDoseDraft>={},keys=new Set(selected);
+ for(const review of reviews){
+  const key=homeReviewKey(review);
+  if(review.blocked||!keys.has(key)||!positive(review.suggestedQuantity))continue;
+  const draft=draftFor(review);
+  if(!draft.quantity.trim())result[key]={...draft,quantity:String(review.suggestedQuantity)};
+ }
+ return result;
+}
+export function canonicalHomeDoseDefault(review:HomeDoseReview):DoseUnitFields|null{
+ const habit=review.habitual;
+ if(!homeDoseDefaultKey(review)||!habit||JSON.stringify(habit.presentation)!==JSON.stringify(review.presentation))return null;
+ const unit=readDoseUnit(habit.unit??{});
+ return unit.state==='known'?unit.fields:null;
+}
+// Only an explicitly configured countable oral presentation and matching stock
+// dimension can suggest a unit. No concentration, volume or mass conversions.
+export function suggestedAdministrationUnit(review:HomeDoseReview):DoseUnitFields|null{
+ const row=review.stockRow;
+ if(!homeDoseDefaultKey(review)||!row||review.habitual!==undefined||review.expected?.tomado_em||review.expected?.ignorado_em||!positive(row.estoque_unidade_por_dose))return null;
+ const form=explicitStockUnit(row.forma_farmaceutica);
+ return (form==='tablet'||form==='capsule')&&explicitStockUnit(row.estoque_unidade_medida)===form?declareDoseUnit(form,'declared'):null;
+}
+/** Retire the old device copy only after the canonical scoped medication is
+ * marked synced by its existing transport. A confirmed null is an intentional
+ * removal. An enqueued update is not a remote acknowledgement. */
+export function retireAcknowledgedHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'removeItem'>):boolean{
+ const key=homeDoseDefaultKey(review);
+ if(!key||review.stockRow?.synced!==true||(review.habitual!==null&&!canonicalHomeDoseDefault(review)))return false;
+ try{storage.removeItem(key);return true;}catch{return false;}
 }
 export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'getItem'>):DoseUnitFields|null {
  const key=homeDoseDefaultKey(review);
@@ -95,7 +135,9 @@ export function homeStockReviewIssue(review:HomeDoseReview,confirmation:HomeDose
  const scope=review.scope;
  if(!row||row.id!==scope.medicamento_id||row.user_id!==scope.user_id||row.person_id!==scope.person_id)return 'Confira o cadastro do estoque.';
  const stock=observedStockContext(row,{user_id:scope.user_id,person_id:scope.person_id,medicationId:scope.medicamento_id});
- if(!stock.unit||!stock.basis||stock.balance===null)return 'Confirme a unidade e a contagem no estoque.';
+ if(!stock.unit)return 'A unidade do estoque não está cadastrada ou não é reconhecida.';
+ if(!stock.basis)return 'O saldo cadastrado ainda não tem uma contagem confirmada. Confira o estoque; nenhuma baixa será presumida.';
+ if(stock.balance===null)return 'O saldo do estoque não está informado.';
  const debit=comparableDebit(confirmation.quantity,confirmation.unit,stock,observedStockConversion(row,stock));
  if(debit===null)return 'A unidade da tomada precisa ser conciliada com a unidade do estoque.';
  if(debit>stock.balance)return 'O saldo registrado é insuficiente.';
@@ -104,4 +146,26 @@ export function homeStockReviewIssue(review:HomeDoseReview,confirmation:HomeDose
 export function assertHomeReviewScope(review:HomeDoseReview,current:{user_id:string;person_id:string},slot:{medicamentoId:string;data:string;horario:string}):void{
  const s=review.scope;if(review.blocked)throw Error(review.blocked);
  if(!current.user_id||!current.person_id||s.user_id!==current.user_id||s.person_id!==current.person_id||s.medicamento_id!==slot.medicamentoId||s.data!==slot.data||s.horario!==slot.horario)throw Error('Pessoa ou dose mudou. Abra uma nova revisão.');
+}
+
+/** Same durable medication preference for every administration surface. Scope and
+ * exact presentation must match; stock unit/concentration alone are NOT dose evidence. */
+export type AdministrationMedication=ScopedStockRow&{forma_farmaceutica?:string|null;formato?:string|null;dosagem?:string|null;catalog_snapshot?:{lookup_key?:string|null}|null;contexto_clinico_m1?:{dose_habitual_r02?:HomeDoseReview['habitual']}|null};
+export function administrationPresentation(med:AdministrationMedication):readonly [string,string,string,string]{
+ return [med.forma_farmaceutica?.trim()||med.formato?.trim()||'',med.dosagem?.trim()||'',med.formato?.trim()||'',med.catalog_snapshot?.lookup_key??''];
+}
+export function administrationReview(med:AdministrationMedication|null|undefined,owner:{user_id:string;person_id:string},expected:DoseSnapshot|null=null,planned:unknown=null):HomeDoseReview{
+ const scope={...owner,medicamento_id:med?.id??'',data:expected?.data??'',horario:expected?.horario??''};
+ const matches=Boolean(med?.id&&owner.user_id&&owner.person_id&&med.user_id===owner.user_id&&med.person_id===owner.person_id&&(!expected||(expected.user_id===owner.user_id&&expected.person_id===owner.person_id&&expected.medicamento_id===med.id)));
+ return {scope,expected:matches?expected:null,blocked:matches?null:'Medicamento fora da pessoa ativa.',suggestedQuantity:expected?positive(expected.quantidade)?expected.quantidade:null:positive(planned)?planned:null,stockRow:matches?med??undefined:undefined,presentation:matches&&med?administrationPresentation(med):undefined,habitual:matches?med?.contexto_clinico_m1?.dose_habitual_r02:undefined};
+}
+export function preferredAdministrationDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
+ if(review.blocked)return {quantity:'',code:null,customLabel:'',unitReviewed:false,noStock:false};
+ // A current preference can suggest a new event, but cannot backfill an old fact.
+ if(review.expected?.tomado_em||review.expected?.ignorado_em){
+  const draft=initialHomeDoseDraft(review);
+  if(review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
+  return draft;
+ }
+ return preferredHomeDoseDraft(review,storage);
 }

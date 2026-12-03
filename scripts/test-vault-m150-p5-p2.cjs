@@ -154,7 +154,7 @@ ok('A32: modal mantém todos os hooks antes do retorno por isOpen',()=>{
  assert(idx>0,'modal precisa manter retorno guardado visível');
  const wrapper=s.indexOf('export function PendingDosesModal(');assert(wrapper>idx);
  const prefix=s.slice(0,idx),after=s.slice(idx,wrapper);
- const wrapperSource=s.slice(wrapper);const closed=wrapperSource.indexOf('if(!props.isOpen)');assert(closed>0);assert(wrapperSource.slice(0,closed).includes('useRef(false)'));assert(!wrapperSource.slice(closed).includes('useRef('));
+ const wrapperSource=s.slice(wrapper);const closed=wrapperSource.indexOf('if(!props.isOpen)');assert(closed>0);assert(wrapperSource.slice(0,closed).includes('useRef<string|null>(null)'));assert(wrapperSource.includes('premiumOwner.current===scope')&&wrapperSource.includes('key={scope}'));assert(!wrapperSource.slice(closed).includes('useRef('));
  for(const hook of ['useState(', 'useEffect(', 'useMemo(', 'useRef(']){
   assert(prefix.includes(hook));assert(!after.includes(hook),'hook após retorno condicional: '+hook);
  }

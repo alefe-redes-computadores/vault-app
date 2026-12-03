@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarCheck2, ChevronRight, HeartPulse, ShieldCheck, Stethoscope, type LucideIcon } from "lucide-react";
+import { ExperienceContextPanel } from "@/components/saude/ExperienceContextPanel";
 import { useHapticFeedback } from "@/lib/haptics";
 import { buildHomeVivaFrontsP4, type HomeVivaInputP4, type HomeVivaFrontP4 } from "@/lib/home/home-viva-p4";
 
@@ -32,5 +33,6 @@ export function HomeVivaP4({data,onNavigate}:Props){
       </button>
       {active.id==="routine"?<button type="button" onClick={()=>onNavigate("/saude/careflow/pressao?novo=1")} className="flex min-h-11 min-w-0 items-center justify-between gap-1 rounded-xl border border-current/20 bg-black/5 px-2.5 text-left text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-current active:opacity-80 motion-reduce:transition-none"><span>Registrar pressão</span><ChevronRight size={15} className="shrink-0" aria-hidden="true"/></button>:null}
     </div>
+    <div className="mt-3 border-t border-surface-border pt-2"><ExperienceContextPanel key={`${data.userId}:${data.personId}`} showSummary={false} origin="/" onNavigate={onNavigate}/></div>
   </section>;
 }

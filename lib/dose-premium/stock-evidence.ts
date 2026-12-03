@@ -5,6 +5,7 @@ export type StockUnit=Exclude<DoseUnitCode,'custom'>;
 export type StockContext=Scope&{medicationId:string;unit:StockUnit|null;basis:string;balance:number|null};
 export type StockReceipt=Scope&{medicationId:string;doseId:string;basis:string;unit:StockUnit;amount:number;appliedAt:string};
 export type StockEvidence={state:'unknown'}|{state:'not_applied';reason:'historical_review'|'unknown_quantity'|'unknown_unit'|'unknown_balance'|'incompatible_unit'|'unavailable_basis'|'explicit_no_adjustment'}|{state:'applied';receipt:StockReceipt};
+export type AutomaticNoMovementReason=Exclude<Extract<StockEvidence,{state:'not_applied'}>['reason'],'explicit_no_adjustment'>;
 export type DoseIdentity=Scope&{medicationId:string;doseId:string};
 export type Conversion={kind:'drops_per_ml';factor:number;source:'documented'|'declared';medicationId:string;basis:string};
 export type Decision={kind:'ready';delta:number;next:StockEvidence;message:string}|{kind:'blocked';reason:string};
@@ -38,12 +39,18 @@ export function comparableDebit(quantity:unknown,fields:Partial<DoseUnitFields>,
   return null;
 }
 /** Basis is the canonical stock lifecycle identity, NOT updated_at or today's date. A reset/reconciliation must invalidate it. */
-export function planStockChange(input:{identity:DoseIdentity;stock:StockContext;previous:unknown;wasTaken:boolean;willBeTaken:boolean;quantity?:number|null;unit:Partial<DoseUnitFields>;conversion?:Conversion;adjustStock:boolean;historicalReview?:boolean;requireRegisteredStock?:boolean;asOf:string;factUnchanged?:boolean}):Decision {
+export function planStockChange(input:{identity:DoseIdentity;stock:StockContext;previous:unknown;wasTaken:boolean;willBeTaken:boolean;quantity?:number|null;unit:Partial<DoseUnitFields>;conversion?:Conversion;adjustStock:boolean;historicalReview?:boolean;automaticNoMovement?:AutomaticNoMovementReason;requireRegisteredStock?:boolean;asOf:string;factUnchanged?:boolean}):Decision {
   const {identity,stock,wasTaken,willBeTaken,asOf}=input;
   if(!validIdentity(identity)||!sameScope(identity,stock)||identity.medicationId!==stock.medicationId||!validInstant(asOf))return blocked('Escopo ou instante inválido.');
   let prior:StockEvidence;try{prior=readStockEvidence(input.previous)}catch{return blocked('Evidência de estoque inconsistente.');}
   if(prior.state==='applied'&&(!wasTaken||!sameIdentity(prior.receipt,identity)||Date.parse(prior.receipt.appliedAt)>Date.parse(asOf)))return blocked('Recibo de movimentação não corresponde à tomada.');
   if(input.factUnchanged&&wasTaken&&willBeTaken){return {kind:'ready',delta:0,next:prior,message:'Movimentação anterior preservada.'};}
+  // A new factual administration can be preserved without a debit only with
+  // the canonical automatic disposition. Never overwrite existing receipts.
+  if(input.automaticNoMovement!==undefined){
+    if(wasTaken||!willBeTaken||input.adjustStock||input.requireRegisteredStock)return blocked('Resolução automática fora do contexto da tomada.');
+    return noMovement(input.automaticNoMovement);
+  }
   // Historical corrections never silently debit or restore inventory. If a real debit existed, require explicit reconciliation before clearing the event.
   if(!input.adjustStock||input.historicalReview){
     if(wasTaken&&prior.state==='applied')return blocked('Tomada possui movimentação registrada; revise a relação com o estoque antes da retificação.');

@@ -14,6 +14,7 @@ import { MedicationProvenanceLineM150P3 } from "@/components/saude/MedicationPro
 import { medicationListDisplayNameM150P3 } from "@/lib/medications/medication-list-provenance-m150-p3";
 import { reconcileMedicationP6,medicationListEvidenceLabelP6 } from "@/lib/health-intelligence/pharmalens-reconciliation-p6";
 import {regulatoryCopyUX360} from "@/lib/medications/regulatory-copy-ux360";
+import { VaultSearchField } from "@/components/ui/VaultSearchField";
 import { medicationCardActionLayoutM150P3 } from "@/lib/medications/medication-card-action-layout-m150-p3";
 import { createMedicationDayComparatorM149 } from "@/lib/health-intelligence/medication-day-sort-m149";
 import { medicationStockLabelM149 } from "@/lib/health-intelligence/medication-stock-display-m149";
@@ -122,7 +123,6 @@ import type {
 import {
   ListCard,
   ListPageHeader,
-  ListSearch,
 } from "@/components/list";
 
 import {
@@ -1917,34 +1917,16 @@ export default function MedicamentosListPage() {
           }
         >
           {isSearchOpen && (
-            <div className="flex w-full items-center gap-2">
-              <div className="relative min-w-0 flex-1">
-                <Search
-                  size={16}
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint"
-                />
-
-                <input
-                  ref={
-                    searchInputRef
-                  }
-                  type="search"
-                  value={
-                    searchQuery
-                  }
-                  onChange={
-                    (
-                      event
-                    ) =>
-                      setSearchQuery(
-                        event.target.value
-                      )
-                  }
-                  placeholder="Nome, princípio ativo, dose ou médico..."
-                  aria-label="Buscar medicamento"
-                  className="h-11 w-full rounded-2xl border border-emerald-300/20 bg-surface-raised pl-10 pr-10 text-sm text-ink-primary outline-none transition-colors placeholder:text-ink-faint focus:border-emerald-300/45"
-                />
-
+            <div className="relative flex w-full items-center">
+              <VaultSearchField
+                reserveTrailing
+                inputRef={searchInputRef}
+                value={searchQuery}
+                onChange={event=>setSearchQuery(event.target.value)}
+                placeholder="Nome, princípio ativo, dose ou médico..."
+                aria-label="Buscar medicamento"
+                enterKeyHint="search"
+              />
                 <button
                   type="button"
                   onClick={() => {
@@ -1961,11 +1943,10 @@ export default function MedicamentosListPage() {
                     );
                   }}
                   aria-label="Fechar pesquisa"
-                  className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-ink-muted active:scale-95"
+                  className="absolute right-0.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-ink-muted active:scale-95"
                 >
                   <X size={16} />
                 </button>
-              </div>
             </div>
           )}
         </ListPageHeader>

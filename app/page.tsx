@@ -14,7 +14,6 @@ import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "
 import { contextualWithdrawalHrefM2 } from "@/lib/careflow-m2/withdrawal-coherence";
 import { CareFlowSummaryM2 } from "@/components/saude/CareFlowSummaryM2";
 import { ExamAgendaM2 } from "@/components/saude/ExamAgendaM2";
-import { ExperienceContextPanel } from "@/components/saude/ExperienceContextPanel";
 import { ClinicalEpisodePulseP4 } from "@/components/home/ClinicalEpisodePulseP4";
 import { TreatmentContinuityA4 } from "@/components/saude/TreatmentContinuityA4";
 import { VaccinationAccessA8 } from "@/components/saude/VaccinationAccessA8";
@@ -79,7 +78,7 @@ import { useDoseLogs } from "@/hooks/useDoseLogs";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { captureHomeDoseReview, assertHomeReviewScope, indexHomeReviewRows, rowsForHomeReview } from "@/lib/dose-premium/home-review";
+import { captureHomeDoseReview, assertHomeReviewScope, indexHomeReviewRows, rowsForHomeReview, administrationPresentation } from "@/lib/dose-premium/home-review";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { useBrainV5Pulse } from "@/hooks/useBrainV5Pulse";
@@ -89,6 +88,7 @@ import { useLocalDay } from "@/hooks/useLocalDay";
 import { isOverdueWithdrawal, openWithdrawalsDueBy, withdrawalDaysOverdue } from "@/lib/withdrawal-agenda";
 
 import { useHapticFeedback } from "@/lib/haptics";
+import { useToast } from "@/components/ToastProvider";
 import { db } from "@/lib/db";
 
 import {
@@ -201,6 +201,7 @@ export default function HomePage() {
   const {
     trigger,
   } = useHapticFeedback();
+  const { showToast } = useToast();
 
   const {
     user,
@@ -611,7 +612,7 @@ export default function HomePage() {
       stockUnavailable:Boolean(medicamentosById.get(row.medication_id)&&hasKnownEmptyMedicationStock(medicamentosById.get(row.medication_id))),
     })):null;
     const reviewRows=current?[...backlog.filter(row=>row.data!==hoje),...current]:backlog;
-    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};const medication=medicamentosById.get(dose.medicamentoId);return {...dose,review:{...captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medication?.estoque_unidade_por_dose),presentation:medication&&[medication.forma_farmaceutica?.trim()||medication.formato?.trim()||"",medication.dosagem?.trim()||"",medication.formato?.trim()||"",medication.catalog_snapshot?.lookup_key??""],stockRow:medication&&{id:medication.id,user_id:medication.user_id,person_id:medication.person_id,estoque_ciclo_id:medication.estoque_ciclo_id,estoque_quantidade:medication.estoque_quantidade,estoque_unidade_medida:medication.estoque_unidade_medida,estoque_gotas_por_ml:medication.estoque_gotas_por_ml}}};});
+    return reviewRows.map(dose=>{const scope={user_id:user?.id??"",person_id:activePersonId??"",medicamento_id:dose.medicamentoId,data:dose.data,horario:dose.horario};const medication=medicamentosById.get(dose.medicamentoId);return {...dose,review:{...captureHomeDoseReview(scope,rowsForHomeReview(reviewIndex,scope),medication?.estoque_unidade_por_dose),habitual:medication?.contexto_clinico_m1?.dose_habitual_r02,presentation:medication&&administrationPresentation(medication),stockRow:medication}};});
   }, [
     medicamentosById,
     doseProjectionReady,
@@ -1115,7 +1116,9 @@ export default function HomePage() {
         const scope=homeDoseScopeRef.current;
         assertHomeReviewScope(dose.review,scope,dose);
         if(macro02Mode==='checking')throw Error('Aguarde a confirmação da autoridade deste aparelho.');
+        if(macro02Mode==='unavailable')throw Error('Não foi possível validar a sessão. Tente novamente antes de registrar.');
         if(macro02Mode==='hold')throw Error('Confira a autoridade deste aparelho na Central de segurança.');
+        if(macro02Mode!=='legacy'&&macro02Mode!=='premium')throw Error('Autoridade de gravação indisponível.');
         if(resolution.kind==='ignored'){
           const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false});
           const saved=await doseLogsRepository.getById(id,scope.person_id);
@@ -1125,10 +1128,11 @@ export default function HomePage() {
           if(macro02Mode==='legacy'&&resolution.confirmation)throw Error('A declaração explícita pertence à experiência Premium ainda não confirmada neste aparelho. Nenhum registro foi alterado.');
           const asOf=new Date().toISOString();
           const actualAt=resolution.kind==='scheduled'?civilDoseInstant(dose.data,dose.horario,asOf):resolution.kind==='now'?(resolution.confirmedAt??asOf):civilDoseInstant(resolution.takenAtLocal.slice(0,10),resolution.takenAtLocal.slice(11),asOf);
-          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'taken',tomadoEm:actualAt,quantidade:resolution.confirmation?.quantity,unit:resolution.confirmation?.unit,expected:dose.review.expected,onlyIfPending:true,adjustStock:resolution.confirmation?.adjustStock??dose.data===hoje,requireRegisteredStock:resolution.requireRegisteredStock});
+          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'taken',tomadoEm:actualAt,quantidade:resolution.confirmation?.quantity,unit:resolution.confirmation?.unit,expected:dose.review.expected,onlyIfPending:true,adjustStock:resolution.confirmation?.adjustStock??dose.data===hoje,automaticStock:macro02Mode==='premium',requireRegisteredStock:resolution.requireRegisteredStock});
           const saved=await doseLogsRepository.getById(id,scope.person_id);
           const actualUnit=readDoseUnit(saved??{}),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
           if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario||saved.ignorado_em||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||(resolution.confirmation!==undefined&&saved.quantidade!==resolution.confirmation.quantity)||actualUnit.state!==expectedUnit.state||JSON.stringify(actualUnit.fields)!==JSON.stringify(expectedUnit.fields))throw Error("Registro local requer conferência antes de nova tentativa.");
+          if(macro02Mode==='premium'&&saved.estoque_movimento?.state!=='applied')showToast('Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.','info');
         }
 
         trigger(
@@ -1617,7 +1621,7 @@ export default function HomePage() {
           <CareFlowSummaryM2 />
           {/* P6 P4-A: somente um acompanhamento opcional, evidência de consulta, sem mexer em Ação Agora. */}
           <ClinicalEpisodePulseP4 />
-          <ExperienceContextPanel origin="/" />
+
           {/* M145: Compromissos reais primeiro; análises e cards de evidência vêm depois. */}
           {/* ===================================================
               COMPROMISSOS DE HOJE
@@ -2338,6 +2342,8 @@ export default function HomePage() {
         ===================================================== */}
 
         <PendingDosesModal
+          authorityPending={macro02Mode!=='premium'&&macro02Mode!=='legacy'}
+          authorityUnavailable={macro02Mode==='unavailable'}
           key={JSON.stringify([user?.id,activePersonId])}
           isOpen={
             modalPendenciasAberto

@@ -56,7 +56,7 @@ for (const [tipo_uso, expected] of [
 const doseRepo = read("lib/repositories/doseLogs.ts");
 ok(doseRepo.includes("async registrarTomadaAvulsa(") &&
    doseRepo.includes('doseKind = "sos"') &&
-   doseRepo.includes("dose_kind:") && doseRepo.includes("doseKind,"),
+   doseRepo.includes("dose_kind:") && (doseRepo.match(/origin:doseKind(?=[},])/g)||[]).length===2,
    "Repositório persiste o tipo declarado sem reclassificar o fato");
 
 ok(

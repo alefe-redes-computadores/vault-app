@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useState } from "react";
 import { TreatmentLinkedMetrics } from "@/components/saude/TreatmentLinkedMetrics";
 import { Building2, CalendarClock, ChevronDown, ChevronRight, FileStack, Link2, Receipt } from "lucide-react";
@@ -66,7 +67,7 @@ export function TreatmentCareLinks({context,color,onNavigate,loading=false}:{con
     <TreatmentLinkedMetrics items={counts}/>
     <div className="p-3">
       {withdrawals.length>0?<p className="mb-2 rounded-xl border border-surface-border/60 p-2 text-[10px] leading-relaxed text-ink-muted">Retiradas: {withdrawalProgress.overdue} atrasada(s) · {withdrawalProgress.scheduled} futura(s)/sem data vencida · {withdrawalProgress.realized} realizada(s) · {withdrawalProgress.notRealized+withdrawalProgress.cancelled} encerrada(s) sem realização. Vínculo não equivale a conclusão.</p>:null}
-      {hasRelations?<div className="mb-3 flex items-center gap-2"><label htmlFor="vault-treatment-links-search" className="sr-only">Buscar vínculos deste tratamento</label><input id="vault-treatment-links-search" type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar medicamentos, documentos e eventos" className="min-h-11 min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-raised px-3 text-xs text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"/>{query?<button type="button" onClick={()=>setQuery("")} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ink-primary">Limpar</button>:null}</div>:null}
+      {hasRelations?<div className="mb-3 flex items-center gap-2"><label htmlFor="vault-treatment-links-search" className="sr-only">Buscar vínculos deste tratamento</label><VaultSearchField containerClassName="min-w-0 flex-1" id="vault-treatment-links-search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar medicamentos, documentos e eventos" />{query?<button type="button" onClick={()=>setQuery("")} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ink-primary">Limpar</button>:null}</div>:null}
       {availableKinds.length>1?<div className="mb-3" role="group" aria-label="Filtrar vínculos por categoria">
         <p className="mb-1.5 text-[10px] font-semibold text-ink-muted">Tipo de vínculo · {linkedTotal} registro(s)</p>
         <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1" style={{scrollbarWidth:"thin"}}>

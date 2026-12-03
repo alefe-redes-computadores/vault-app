@@ -4,7 +4,7 @@ export type StockCycleFields={estoque_ciclo_id?:string|null;estoque_quantidade?:
 export type StockCountSnapshot=StockCycleFields&{updated_at?:string|null};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
-const units:Record<string,StockUnit>={comprimido:'tablet',comprimidos:'tablet','comprimido(s)':'tablet',capsula:'capsule',capsulas:'capsule','capsula(s)':'capsule',gota:'drop',gotas:'drop','gota(s)':'drop',ml:'ml',unidade:'unit',unidades:'unit','unidade(s)':'unit',aplicacao:'application',aplicacoes:'application','aplicacao(oes)':'application',inalacao:'inhalation',inalacoes:'inhalation',mg:'mg',mcg:'mcg',g:'g',ui:'iu',jato:'spray',jatos:'spray',adesivo:'patch',adesivos:'patch',sache:'sachet',saches:'sachet'};
+const units:Record<string,StockUnit>={'comp.':'tablet',comp:'tablet',comprimido:'tablet',comprimidos:'tablet','comprimido(s)':'tablet','caps.':'capsule',caps:'capsule',capsula:'capsule',capsulas:'capsule','capsula(s)':'capsule',gota:'drop',gotas:'drop','gota(s)':'drop',ml:'ml','un.':'unit',un:'unit',unidade:'unit',unidades:'unit','unidade(s)':'unit',aplicacao:'application',aplicacoes:'application','aplicacao(oes)':'application',inalacao:'inhalation',inalacoes:'inhalation',mg:'mg',mcg:'mcg',g:'g',ui:'iu',jato:'spray',jatos:'spray',adesivo:'patch',adesivos:'patch',sache:'sachet',saches:'sachet'};
 export function explicitStockUnit(value:unknown):StockUnit|null {
  if(typeof value!=='string')return null;
  const key=value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const {apkArtifactUploadIndex}=require('./ci-apk-artifact-contract.cjs');
 /** M67: audit/behavior contracts. No remote calls, no clinical writes. */
 const fs=require('node:fs');
 const path=require('node:path');
@@ -55,7 +56,7 @@ function load(rel,stubs={}){
   ok(gate.includes('spawnSync(process.execPath')&&gate.includes('if (result.status !== 0) process.exit'),'gate interrompe no primeiro erro');
   ok(gate.includes('test-v70-final-completeness-contract.mjs'),'gate preserva V70 final');
   const workflow=read('.github/workflows/build-android.yml');
-  for(const label of ['branches: [main, master]','workflow_dispatch:','npm ci','npm run test:release','node scripts/ci-build-export-resilient.cjs','test -f out/index.html','npx cap sync android','validate-android-bridge-v29.mjs','vault-debug.keystore','APKSIGNER','VAULT_VERSION_CODE','upload-artifact@v4','Vault-App-debug','GITHUB_STEP_SUMMARY']){
+  for(const label of ['branches: [main, master, vault-lab/one-vault-gold-b2254-fix]','workflow_dispatch:','npm ci','npm run test:release','node scripts/ci-build-export-resilient.cjs','test -f out/index.html','npx cap sync android','validate-android-bridge-v29.mjs','vault-debug.keystore','APKSIGNER','VAULT_VERSION_CODE','upload-artifact@v4','Vault-App-debug','GITHUB_STEP_SUMMARY']){
     ok(workflow.includes(label),`CI Android: ${label}`);
   }
   const strictIndex=workflow.indexOf('npm run test:release');
@@ -70,9 +71,19 @@ function load(rel,stubs={}){
      publisher.includes('VAULT_EXPECTED_SHA')&&
      !workflow.includes('gh release create'),
      'publicação estrita somente com opt-in expresso');
-  ok(workflow.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')<workflow.indexOf('GITHUB_STEP_SUMMARY'),'resumo só após verificar assinatura/versão');
-  ok(workflow.indexOf('GITHUB_STEP_SUMMARY')<workflow.indexOf('upload-artifact@v4'),'resumo anterior ao artefato APK');
-  ok(workflow.includes('if-no-files-found: error'),'ausência do APK bloqueia build');
+  ok(workflow.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')>=0&&workflow.indexOf('GITHUB_STEP_SUMMARY')>=0&&workflow.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')<workflow.indexOf('GITHUB_STEP_SUMMARY'),'resumo só após verificar assinatura/versão');
+  ok(workflow.indexOf('GITHUB_STEP_SUMMARY')<apkArtifactUploadIndex(workflow),'resumo anterior ao artefato APK');
+  ok(apkArtifactUploadIndex(workflow)>=0,'ausência do APK bloqueia build, no próprio passo APK');
+  // Negative controls: other artifact uploads cannot satisfy the APK contract.
+  const apkStep=workflow.match(/^      - name: Disponibilizar APK\r?\n(?:[ \t]+[^\r\n]+\r?\n)*/m)?.[0];
+  ok(Boolean(apkStep),'passo APK explícito');
+  assert.throws(()=>apkArtifactUploadIndex(workflow.replace(apkStep,'')),/exactly one/);
+  assert.throws(()=>apkArtifactUploadIndex(workflow.replace('name: Vault-App-debug','name: Vault-App-debug-other')),/exactly one/);
+  assert.throws(()=>apkArtifactUploadIndex(workflow+'\n'+apkStep),/exactly one/);
+  assert.throws(()=>apkArtifactUploadIndex(workflow.replace(apkStep,apkStep.replace('if-no-files-found: error','if-no-files-found: ignore'))));
+  assert.throws(()=>apkArtifactUploadIndex(workflow.replace(apkStep,apkStep.replace('        uses:','        if: always()\n        uses:'))));
+  const early=workflow.replace(apkStep,'').replace('      - name: Clonar repositório',apkStep+'\n      - name: Clonar repositório');
+  ok(apkArtifactUploadIndex(early)<early.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.'),'controle negativo detecta APK antecipado apesar dos outros artefatos');
   const queue=load('lib/sync/queue-health.ts');
   const now=Date.parse('2026-11-04T12:00:00Z');
   ok(queue.SYNC_MAX_RETRIES===5 && queue.SYNC_MAX_BACKOFF_MS===60_000,'backoff e tentativas com limite');

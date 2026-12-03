@@ -1,6 +1,7 @@
 // components/saude/SeletorCidModal.tsx
 "use client";
 
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Search, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -60,15 +61,8 @@ export function SeletorCidModal({ isOpen, onClose, onSelect }: SeletorCidModalPr
             </div>
 
             <div className="relative mb-4">
-              <Search className="absolute left-3 top-3 text-ink-muted" size={18} />
-              <input 
-                ref={searchRef}
-                className="w-full min-h-11 bg-surface-raised rounded-xl py-2.5 pl-10 pr-12 outline-none border border-surface-border text-sm text-ink-primary"
-                placeholder="Buscar código ou descrição..."
-                aria-label="Buscar CID por código ou descrição"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-              />
+
+              <VaultSearchField reserveTrailing inputRef={searchRef} placeholder="Buscar código ou descrição..." aria-label="Buscar CID por código ou descrição" value={busca} onChange={(e) => setBusca(e.target.value)} />
               {busca && <button type="button" aria-label="Limpar busca CID" onClick={() => { setBusca(""); searchRef.current?.focus(); }} className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><X size={16}/></button>}
             </div>
 

@@ -6,6 +6,7 @@ import {
   useId,
   useRef,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   AnimatePresence,
   motion,
@@ -53,6 +54,8 @@ interface ConfirmationModalProps {
   showActions?: boolean;
 
   closeOnBackdrop?: boolean;
+  /** Opt-in for confirmation of an editor presented in a body-level sheet. */
+  aboveSheet?: boolean;
 }
 
 // ============================================================
@@ -102,6 +105,7 @@ export function ConfirmationModal({
   type = "danger",
   showActions = true,
   closeOnBackdrop = true,
+  aboveSheet = false,
 }: ConfirmationModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalGuard({ open: isOpen, dialogRef, onClose, canDismiss: !isLoading });
@@ -149,11 +153,11 @@ export function ConfirmationModal({
   // RENDER
   // ==========================================================
 
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md"
+          className={`fixed inset-0 ${aboveSheet?"z-[120]":"z-50"} flex items-center justify-center bg-black/65 p-4 backdrop-blur-md`}
           initial={{
             opacity: 0,
           }}
@@ -316,4 +320,5 @@ export function ConfirmationModal({
       )}
     </AnimatePresence>
   );
+  return aboveSheet && typeof document!=="undefined" ? createPortal(content,document.body) : content;
 }

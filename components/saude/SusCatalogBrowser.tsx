@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { HealthRelationPicker } from "./HealthRelationPicker";
 import { useDeferredValue, useState } from "react";
 import {
@@ -55,15 +56,9 @@ export function SusCatalogBrowser({compact=false}:{compact?:boolean}={}) {
       </button>
       {open ? (
         <div className="space-y-3 border-t border-surface-border/50 p-4">
-          <label className="flex items-center gap-2 rounded-xl border border-surface-border bg-surface-raised px-3">
-            <Search size={17} className="shrink-0 text-ink-primary" />
-            <input
-              aria-label="Buscar medicamento, indicação ou CID"
-              className="min-w-0 flex-1 bg-transparent py-3 text-sm text-ink-primary outline-none"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Medicamento, indicação ou CID"
-            />
+          <label className="relative flex min-w-0 flex-1 items-center gap-2">
+
+            <VaultSearchField containerClassName="min-w-0 flex-1" aria-label="Buscar medicamento, indicação ou CID" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Medicamento, indicação ou CID" />
           </label>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <HealthRelationPicker title="Programa SUS"

@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Bell, ChevronDown, CircleHelp, Database, Heart, Search, Settings, Shield, Users } from "lucide-react";
@@ -84,12 +85,7 @@ export function MoreSectionIndex() {
   const visible = !words.length || renderedActions.length ? [] : groups;
   return (
     <nav aria-label="Seções de Mais" className="space-y-2">
-      <label className="flex min-h-11 items-center gap-2 rounded-xl border border-surface-border px-3 focus-within:border-ice">
-        <Search size={17} className="shrink-0 text-ink-muted" aria-hidden="true"/>
-        <span className="sr-only">Buscar seção de Mais</span>
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-          placeholder="Buscar recurso ou seção" className="min-w-0 flex-1 bg-transparent text-base text-ink-primary outline-none"/>
-      </label>
+      <VaultSearchField aria-label="Buscar seção de Mais" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar recurso ou seção"/>
       {renderedActions.length > 0 && <ul aria-label="Recursos encontrados" className="grid gap-1.5">
         {renderedActions.map(target => {
           const area = sections.find(section => `mais-${section.id}` === target.area);

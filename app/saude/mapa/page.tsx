@@ -1,5 +1,6 @@
 'use client';
 
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
@@ -131,10 +132,8 @@ export default function ClinicalMapM150Page() {
       </header>
 
       <div className="relative">
-        <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" aria-hidden="true"/>
-        <input type="search" value={query} disabled={!mapReady} onChange={event=>setQuery(event.target.value.slice(0,120))}
-          placeholder="Medicamento, internação, fisioterapia…" aria-label="Buscar áreas de saúde"
-          className="min-h-12 w-full rounded-2xl border border-violet-400/20 bg-surface-raised/70 pl-11 pr-11 text-sm text-ink-primary outline-none placeholder:text-ink-faint focus:border-violet-300/55"/>
+
+        <VaultSearchField reserveTrailing value={query} disabled={!mapReady} onChange={event=>setQuery(event.target.value.slice(0,120))} placeholder="Medicamento, internação, fisioterapia…" aria-label="Buscar áreas de saúde" />
         {query && <button type="button" onClick={()=>setQuery('')} aria-label="Limpar busca de áreas" className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center text-ink-muted"><X size={17}/></button>}
       </div>
       <p role="status" className="text-xs text-ink-muted" aria-live="polite">{searching ? `${entriesCount} resultado${entriesCount===1?'':'s'}` : `${total} acessos clínicos disponíveis · por área`}</p>

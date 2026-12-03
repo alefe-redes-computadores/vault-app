@@ -6,7 +6,11 @@ const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const files=['lib/clinical/episode-m1.ts','components/saude/MedicationRegimeM1.tsx','components/saude/ConsultationOutcomeM1.tsx','components/saude/CourseReviewM1.tsx','app/saude/medicamentos/detalhes/page.tsx','components/saude/TemporaryCourseMedicationCard.tsx','components/saude/QuickDoseModal.tsx','components/saude/ConsultationRelationsViewP6.tsx','lib/types.ts','lib/repositories/medicamentos.ts','hooks/useSyncQueue.ts'];
 for(const file of files){const s=read(file);const ast=ts.createSourceFile(file,s,ts.ScriptTarget.Latest,true,file.endsWith('tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS);ck(ast.parseDiagnostics.length===0,'parser '+file);}
-const target='lib/clinical/episode-m1.ts',m=new Module(path.join(root,target),module);m._compile(ts.transpileModule(read(target),{fileName:target,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,path.join(root,target));
+const target='lib/clinical/episode-m1.ts',m=new Module(path.join(root,target),module);// Resolve the real TypeScript dependency used by the clinical context; no mock.
+const unitFile=path.join(root,'lib/dose-premium/historical-unit.ts'),unitModule=new Module(unitFile,m);
+unitModule._compile(ts.transpileModule(fs.readFileSync(unitFile,'utf8'),{fileName:unitFile,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,unitFile);
+const originalRequire=m.require.bind(m);m.require=id=>id==='../dose-premium/historical-unit'?unitModule.exports:originalRequire(id);
+m._compile(ts.transpileModule(read(target),{fileName:target,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,path.join(root,target));
 const e=m.exports,now='2026-11-17T16:00:00.000Z';
 const dose={id:'r-1',via:'otologica',local:'ouvido direito',lado:'direito',inicio:'2026-11-17',fim:'2026-11-24',fonte:'relato_usuario',registrado_em:now};
 const base=e.appendRouteEpisodeM1(null,dose);

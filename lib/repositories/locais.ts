@@ -137,7 +137,8 @@ export const locaisRepository = {
 
   async create(
     data:
-      CreateLocalInput
+      CreateLocalInput,
+    expectedUserId?: string
   ) {
     const medicoIds =
       normalizeIds(
@@ -162,6 +163,8 @@ export const locaisRepository = {
         "Usuário não autenticado."
       );
     }
+
+    if(expectedUserId!==undefined&&user.id!==expectedUserId)throw Error("A conta ativa mudou. Abra novamente o cadastro.");
 
     const now =
       new Date().toISOString();

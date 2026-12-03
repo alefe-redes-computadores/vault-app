@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { withReturnTarget } from "@/lib/navigation/return-context";
@@ -241,23 +242,14 @@ export default function CareFlowDossierM3() {
             className="space-y-3 rounded-2xl border border-surface-border bg-surface p-3"
           >
             <label className="relative block">
-              <Search
-                size={16}
-                className="pointer-events-none absolute left-3 top-3.5 text-ink-muted"
-              />
+
               <span className="sr-only">
                 Buscar fato, exame, medição ou data
               </span>
-              <input
-                type="search"
-                value={q}
-                onChange={(e) => {
+              <VaultSearchField value={q} onChange={(e) => {
                   setQ(e.target.value);
                   setLimit(40);
-                }}
-                placeholder="Buscar no histórico completo…"
-                className="min-h-11 w-full rounded-xl border border-surface-border bg-surface-raised py-2 pl-10 pr-3 text-sm text-ink-primary"
-              />
+                }} placeholder="Buscar no histórico completo…" />
             </label>
             <div className="flex flex-wrap gap-2">
               {(

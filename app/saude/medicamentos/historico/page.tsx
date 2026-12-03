@@ -1,5 +1,6 @@
 // app/saude/medicamentos/historico/page.tsx
 "use client";
+import { readStockEvidence } from "@/lib/dose-premium/stock-evidence";
 import { validDay } from "@/lib/dose-premium/center-view";
 import { describeHistoricalDose, summarizeHistoricalQuantities } from "@/lib/dose-premium/historical-unit";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
@@ -144,38 +145,52 @@ function HistoryContent() {
   const searchParams = useSearchParams();
   const { activePersonId } = useActivePersonId();
   const { trigger } = useHapticFeedback();
-  const medicationId = searchParams.get("id") || "";
+  const [medicationId, setMedicationId] = useState(searchParams.get("id") || "");
   const review28 = searchParams.get("review") === "28";
   const today = getLocalTodayISO();
   const requestedDay=searchParams.get('day');
   const requestedMonth=searchParams.get('month');
-  const initialDay=requestedDay&&validDay(requestedDay)&&requestedDay<=today?requestedDay:today;
-  const initialMonth=requestedMonth&&/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)&&requestedMonth<=currentMonthKey()?requestedMonth:initialDay.slice(0,7);
+  const initialDay=requestedDay&&validDay(requestedDay)?requestedDay:today;
+  const initialMonth=requestedMonth&&/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)?requestedMonth:initialDay.slice(0,7);
   const [monthKey, setMonthKey] = useState(initialMonth);
   const [selectedDate, setSelectedDate] = useState(initialDay);
   const { user } = useAuth();
   const { records: brainEpisodes } = useBrainV5Pulse();
 
-  const medication = useLiveQuery(
-    async () => {
-      if (!medicationId || !activePersonId || !user?.id) return null;
-      const row = await db.medicamentos.get(medicationId);
-      return row?.person_id === activePersonId && row.user_id===user.id ? row : null;
-    },
-    [medicationId, activePersonId,user?.id]
-  );
-
-  const logs = useLiveQuery(
-    async () => {
-      if (!medicationId || !activePersonId || !user?.id) return [];
-      const rows = await db.doseLogs
-        .where("medicamento_id")
-        .equals(medicationId)
-        .toArray();
-      return rows.filter((row) => row.person_id === activePersonId&&row.user_id===user.id&&row.medicamento_id===medicationId);
-    },
-    [medicationId, activePersonId,user?.id]
-  );
+  const scopeKey = JSON.stringify([user?.id, activePersonId]);
+  const scopedHistory = useLiveQuery(async () => {
+    if (!activePersonId || !user?.id) return { scopeKey, medications: [], logs: [] };
+    const [medications, logs] = await Promise.all([
+      db.medicamentos.where("person_id").equals(activePersonId).toArray(),
+      db.doseLogs.where("person_id").equals(activePersonId).toArray(),
+    ]);
+    return {
+      scopeKey,
+      medications: medications.filter(row => row.user_id === user.id && row.person_id === activePersonId),
+      logs: logs.filter(row => row.user_id === user.id && row.person_id === activePersonId),
+    };
+  }, [scopeKey]);
+  const scoped = scopedHistory?.scopeKey === scopeKey ? scopedHistory : undefined;
+  const medication = scoped?.medications.find(row => row.id === medicationId);
+  const logs = useMemo(() => scoped?.logs.filter(row => !medicationId || row.medicamento_id === medicationId), [scoped, medicationId]);
+  const medicationNames = useMemo(() => new Map(scoped?.medications.map(row => [row.id, row.nome])), [scoped]);
+  const logsById = useMemo(() => new Map(scoped?.logs.filter(row => row.id).map(row => [row.id!, row])), [scoped]);
+  const stockEvidenceLabel = (id?: string) => {
+    const record = id ? logsById.get(id) : undefined;
+    if (!record?.estoque_movimento) return null;
+    try {
+      const evidence = readStockEvidence(record.estoque_movimento);
+      if (evidence.state === "not_applied") return "Sem movimentação de estoque registrada";
+      if (evidence.state !== "applied") return null;
+      const receipt = evidence.receipt;
+      if (receipt.doseId !== id || receipt.medicationId !== record.medicamento_id || receipt.user_id !== record.user_id || receipt.person_id !== record.person_id) return null;
+      return `Baixa registrada · ${describeHistoricalDose({ quantidade: receipt.amount, unidade_dose: receipt.unit, fonte_unidade: "declared" })}`;
+    } catch {
+      return "Evidência de estoque indisponível";
+    }
+  };
+  const [visibleEvents, setVisibleEvents] = useState(40);
+  const [nature, setNature] = useState<"all" | "scheduled" | "sos" | "extra" | "unknown">("all");
 
   // M118: review only recorded administrations for this person's medication, no inference from missing slots.
   const reviewDays = useMemo(() => {
@@ -200,17 +215,49 @@ function HistoryContent() {
   ) : new Map(), [logs, brainEpisodes, user?.id, activePersonId]);
   const safetyDates = useMemo(() => new Set([...doseSafety.values()].map(item => item.date)), [doseSafety]);
 
-  const model = useMemo(
-    () => medication&&medication.id===medicationId&&medication.person_id===activePersonId&&medication.user_id===user?.id
-      ? buildMedicationDoseHistoryMonth({
-          medication,
-          logs: logs || [],
-          monthKey,
-          today,
-        })
-      : null,
-    [medication, logs, monthKey, today,medicationId,activePersonId,user?.id]
-  );
+  const model = useMemo(() => {
+    if (!logs || (medicationId && !medication)) return null;
+    if (medication) return buildMedicationDoseHistoryMonth({ medication, logs, monthKey, today });
+    // Reuse each medication's calendar projection. Match occurrences before combining days,
+    // keeping coincident times on different medications independent.
+    const byMedication = new Map<string, typeof logs>();
+    for (const log of logs) {
+      const entries = byMedication.get(log.medicamento_id) ?? [];
+      entries.push(log);
+      byMedication.set(log.medicamento_id, entries);
+    }
+    const inputs = new Map(scoped?.medications.map(row => [row.id, row]));
+    for (const id of byMedication.keys()) {
+      if (!inputs.has(id)) inputs.set(id, { id, user_id: user!.id, person_id: activePersonId! } as NonNullable<typeof medication>);
+    }
+    const empty = buildMedicationDoseHistoryMonth({
+      medication: { id: "", user_id: user?.id, person_id: activePersonId } as NonNullable<typeof medication>,
+      logs: [], monthKey, today,
+    });
+    const calendars = [...inputs].map(([id, entry]) =>
+      buildMedicationDoseHistoryMonth({ medication: entry, logs: byMedication.get(id ?? "") ?? [], monthKey, today }));
+    const days = empty.days.map((day, index) => {
+      const entries = calendars.map(calendar => calendar.days[index]);
+      return {
+        ...day,
+        events: entries.flatMap(entry => entry.events).sort((a,b) => b.horario.localeCompare(a.horario)),
+        takenScheduled: entries.reduce((total, entry) => total + entry.takenScheduled, 0),
+        ignoredScheduled: entries.reduce((total, entry) => total + entry.ignoredScheduled, 0),
+        unconfirmed: entries.reduce((total, entry) => total + entry.unconfirmed, 0),
+        avulsas: entries.reduce((total, entry) => total + entry.avulsas, 0),
+      };
+    });
+    const sum = (key: "expected" | "taken" | "ignored" | "unconfirmed" | "avulsas") =>
+      calendars.reduce((total, calendar) => total + calendar.summary[key], 0);
+    const quantities = summarizeHistoricalQuantities(days.filter(day => day.inMonth).flatMap(day => day.events)
+      .filter(event => event.kind !== "conflict" && event.tomadoEm && !event.ignoradoEm));
+    const expected = sum("expected");
+    return { ...empty, days, summary: {
+      ...empty.summary, expected, taken: sum("taken"), ignored: sum("ignored"), unconfirmed: sum("unconfirmed"),
+      avulsas: sum("avulsas"), quantityGroups: quantities.groups, logsWithoutComparableQuantity: quantities.unknown,
+      recordCoveragePercent: expected ? Math.min(100, Math.round(100 * (sum("taken") + sum("ignored")) / expected)) : null,
+    } };
+  }, [medication, logs, monthKey, today, medicationId, scoped, user?.id, activePersonId]);
 
   useEffect(() => {
     if (!model) return;
@@ -223,11 +270,11 @@ function HistoryContent() {
     }
   }, [model, selectedDate]);
 
-  if (medication === undefined || logs === undefined) {
+  if (!scoped || logs === undefined) {
     return <DetailSkeleton />;
   }
 
-  if (!activePersonId || !medication || !model) {
+  if (!activePersonId || !model) {
     return (
       <main className="min-h-screen bg-void px-5 py-12 text-center">
         <AlertCircle size={30} className="mx-auto text-coral" />
@@ -253,17 +300,24 @@ function HistoryContent() {
   const daySafety = [...doseSafety.values()].filter(item => item.date === selectedDay.date);
   // M136: consumption is a confirmed event, never inferred from an empty slot.
   const recordedDailyEvents = selectedDay.events.filter(event => event.kind !== "planned");
+  const matchesNature = (event: DoseHistoryDay["events"][number]) =>
+    nature === "all" || (nature === "unknown" ? !event.origin
+      : nature === "scheduled" ? event.origin === "scheduled" || event.origin === "planned" : event.origin === nature);
+  const extraEvents = selectedDay.events.filter(event => matchesNature(event) && (
+    event.kind === "avulsa" || event.kind === "unknown_origin" || event.kind === "conflict" ||
+    !selectedDay.expectedSlots.includes(event.horario)));
   const dailyTakenEvents = recordedDailyEvents.filter(event => event.kind!=="conflict"&&Boolean(event.tomadoEm)&&!event.ignoradoEm);
   const dailyQuantitySummary=summarizeHistoricalQuantities(dailyTakenEvents);
   const monthlyDays = model.days.filter(day => day.inMonth);
   const monthlyEvents = monthlyDays.flatMap(day => day.events).filter(event => event.kind !== "planned");
   const monthlyDaysWithRecords = monthlyDays.filter(day => day.events.some(event => event.kind !== "planned")).length;
   const monthlyDaysUnconfirmed = monthlyDays.filter(day => day.unconfirmed > 0).length;
-  const canGoNext = monthKey < currentMonthKey();
+  const canGoNext = monthKey < (initialMonth > currentMonthKey() ? initialMonth : currentMonthKey());
 
 
   const navigateMonth = (delta: number) => {
     trigger("vibrate");
+    setVisibleEvents(40);
     setMonthKey((current) => shiftMonthKey(current, delta));
   };
 
@@ -274,7 +328,7 @@ function HistoryContent() {
           <div className="flex items-center gap-3 pt-3">
             <button
               type="button"
-              onClick={() => router.replace(safeClinicalReturnM150(searchParams.get("return_to"),"/saude/medicamentos/historico","/saude/medicamentos/detalhes?id=" + encodeURIComponent(medicationId)))}
+              onClick={() => router.replace(safeClinicalReturnM150(searchParams.get("return_to"),"/saude/medicamentos/historico","/saude/medicamentos/detalhes?id=" + encodeURIComponent((searchParams.get("id") || ""))))}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border/50 bg-surface-raised text-ink-secondary active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
               aria-label="Voltar à origem do histórico de medicamentos"
             >
@@ -285,9 +339,9 @@ function HistoryContent() {
                 Histórico de doses
               </p>
               <h1 className="mt-1 truncate font-display text-lg font-bold text-ink-primary">
-                {medication.nome}
+                {medication?.nome ?? "Todos os medicamentos"}
               </h1>
-              {medication.dosagem && (
+              {medication?.dosagem && (
                 <p className="mt-0.5 break-words text-[11px] leading-snug text-ink-muted">
                   {medication.dosagem}
                 </p>
@@ -297,6 +351,29 @@ function HistoryContent() {
         </header>
 
         <div className="space-y-4 px-4 pt-4">
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="mb-2 text-xs font-semibold text-ink-muted">Medicamento</legend>
+            <button type="button" aria-pressed={!medicationId} onClick={() => {trigger("vibrate");setMedicationId("");setVisibleEvents(40);}} className="min-h-11 rounded-xl border border-surface-border px-3 text-sm aria-pressed:bg-ice/15">Todos os medicamentos</button>
+            <details className="group w-full rounded-xl border border-surface-border bg-surface">
+              <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm">Escolher medicamento</summary>
+              <div className="max-h-64 overflow-y-auto px-2 pb-2">
+                {scoped.medications.filter(row => row.id).map(row => <button key={row.id} type="button" aria-pressed={medicationId === row.id} onClick={event => {
+                  trigger("vibrate");
+                  setMedicationId(row.id!);
+                  setVisibleEvents(40);
+                  event.currentTarget.closest("details")?.removeAttribute("open");
+                }} className="block min-h-11 w-full break-words rounded-lg px-2 text-left text-sm aria-pressed:bg-ice/15">{row.nome}</button>)}
+              </div>
+            </details>
+          </fieldset>
+          <fieldset className="flex flex-wrap gap-1.5">
+            <legend className="mb-2 text-xs font-semibold text-ink-muted">Filtrar registros do dia</legend>
+            {([
+              ["all", "Todas"], ["scheduled", "Programadas"], ["sos", "SOS"], ["extra", "Extras"], ["unknown", "Origem não informada"],
+            ] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={nature === value}
+              onClick={() => {setNature(value);setVisibleEvents(40);trigger("vibrate");}}
+              className="min-h-11 rounded-xl border border-surface-border px-2 text-xs aria-pressed:border-ice/45 aria-pressed:bg-ice/15">{label}</button>)}
+          </fieldset>
           {review28 && <section aria-label="Revisão dos registros da análise" className="rounded-[22px] border border-violet-400/25 bg-violet-400/[.04] p-3.5">
             <h2 className="text-sm font-bold text-violet-200">Revisar registros · últimos 28 dias</h2>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Lançamentos confirmados para este medicamento e pessoa. As datas sem registros não provam que a dose não foi tomada. Se houver erro, revise o dia pelo fluxo existente.</p>
@@ -351,6 +428,7 @@ function HistoryContent() {
                   hasSafety={safetyDates.has(day.date)}
                   onSelect={() => {
                     trigger("vibrate");
+                    setVisibleEvents(40);
                     setSelectedDate(day.date);
                   }}
                 />
@@ -447,11 +525,12 @@ function HistoryContent() {
             <p className="mt-2 text-[10px] leading-snug text-ink-muted">{selectedDay.takenScheduled} tomada(s) da rotina · {selectedDay.ignoredScheduled} ignorada(s) · {selectedDay.avulsas} SOS/avulsa(s) · {selectedDay.unconfirmed} horário(s) sem confirmação. Registro ausente não comprova dose não tomada.</p>
 
             <div className="mt-4 space-y-2">
-              {selectedDay.expectedSlots.map((slot) => {
+              {(nature === "all" || nature === "scheduled") && selectedDay.expectedSlots.map((slot) => {
                 const event = selectedDay.events.find((item) =>
                   item.horario === slot && (item.kind === "scheduled_taken" || item.kind === "scheduled_ignored" || item.kind === "planned")
                 );
                 const takenTime = actualTime(event?.tomadoEm);
+                const stock = stockEvidenceLabel(event?.id);
                 return (
                   <div key={slot} className="flex items-center gap-3 rounded-2xl border border-surface-border/50 bg-surface-raised p-3">
                     <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " +
@@ -474,6 +553,7 @@ function HistoryContent() {
                             ? "Marcada como ignorada"
                             : "Sem registro"}
                       </p>
+                      {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
                       {event?.pharmaceuticalSnapshot && <p className="mt-1 break-words text-[11px] text-ink-muted">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</p>}
                     </div>
                     {event?.quantidade !== undefined && (
@@ -485,25 +565,25 @@ function HistoryContent() {
                 );
               })}
 
-              {selectedDay.events
-                .filter((event) =>
-                  event.kind === "avulsa" || event.kind === "unknown_origin" || event.kind === "conflict" ||
-                  !selectedDay.expectedSlots.includes(event.horario)
-                )
-                .map((event, index) => (
+              {extraEvents.slice(0, visibleEvents)
+                .map((event, index) => {
+                  const stock = stockEvidenceLabel(event.id);
+                  return (
                   <div key={event.id || event.horario + index} className="flex items-center gap-3 rounded-2xl border border-violet-400/20 bg-violet-400/5 p-3">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-400">
                       <Zap size={16} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-bold text-ink-primary">{event.horario}</p>
+                      {!medication && <p className="break-words text-sm font-semibold">{medicationNames.get(logsById.get(event.id ?? "")?.medicamento_id ?? "") ?? event.pharmaceuticalSnapshot?.nome ?? "Medicamento indisponível"}</p>}
+                      <p className="font-mono text-xs font-bold text-ink-primary">{event.horario}{actualTime(event.tomadoEm) && ` · Tomada às ${actualTime(event.tomadoEm)}`}</p>
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {event.kind === "avulsa"
                           ? event.origin === "extra"
                             ? "Dose extra registrada"
                             : "Dose SOS / avulsa registrada"
-                          : event.kind==='unknown_origin' ? (event.tomadoEm ? 'Tomada registrada · origem não informada' : event.ignoradoEm ? 'Não tomada registrada · origem não informada' : 'Registro com origem não informada') : event.kind==='conflict' ? 'Registros conflitantes · revisão necessária' : event.kind==='planned' ? (event.origin==='scheduled'?'Pendência da rotina, sem confirmação':'Planejada, sem confirmação') : 'Registro fora da rotina atual' }
+                          : event.kind==='unknown_origin' ? (event.tomadoEm ? 'Tomada registrada · origem não informada' : event.ignoradoEm ? 'Não tomada registrada · origem não informada' : 'Registro com origem não informada') : event.kind==='conflict' ? 'Registros conflitantes · revisão necessária' : event.kind==='scheduled_taken' ? 'Tomada programada registrada' : event.kind==='scheduled_ignored' ? 'Marcada como ignorada' : event.kind==='planned' ? (event.origin==='scheduled'?'Pendência da rotina, sem confirmação':'Planejada, sem confirmação') : 'Registro fora da rotina atual' }
                       </p>
+                      {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
                       {event.pharmaceuticalSnapshot && <p className="mt-1 break-words text-[11px] text-ink-muted">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</p>}
                     </div>
                     {event.quantidade !== undefined && (
@@ -512,14 +592,17 @@ function HistoryContent() {
                       </span>
                     )}
                   </div>
-                ))}
+                );})}
 
+              {nature !== "all" && extraEvents.length === 0 && !(nature === "scheduled" && selectedDay.expectedSlots.length) &&
+                <p className="py-3 text-xs text-ink-muted">Nenhum registro com este filtro.</p>}
+              {extraEvents.length>visibleEvents && <button type="button" onClick={()=>setVisibleEvents(count=>count+40)} className="min-h-11 w-full rounded-xl border border-surface-border text-sm">Mostrar mais registros ({visibleEvents} de {extraEvents.length})</button>}
               {selectedDay.expectedSlots.length === 0 && selectedDay.events.length === 0 && (
                 <div className="py-6 text-center">
                   <Pill size={22} className="mx-auto text-ink-faint" />
                   <p className="mt-2 text-xs font-semibold text-ink-muted">Nenhuma dose registrada neste dia</p>
                   <p className="mt-1 text-[11px] text-ink-faint">
-                    {medication.tipo_uso === "sos"
+                    {medication?.tipo_uso === "sos"
                       ? "Medicamentos SOS não possuem rotina diária presumida."
                       : selectedDay.future
                         ? "Este dia ainda não chegou."

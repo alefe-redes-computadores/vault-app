@@ -16,7 +16,12 @@ export async function sendMacro02MetadataR5(item:SyncQueueItem,uid:string):Promi
  const intent=metadataIntentFromQueue(item);if(!intent||intent.account_id!==uid)throw Error('M02_METADATA_SCOPE');
  return withSession(uid,async(guard,account)=>{
   const {data,error}=await supabase.rpc('vault_macro02_commit_metadata_r5',{p_intent:intent});guard();
-  if(error)throw Error('M02_METADATA_REMOTE_UNAVAILABLE');
+  if(error){
+   // Preserve a safe server classification, not raw details or clinical payloads.
+   const code=String(error.message??'');
+   if(/^M02_R5_[A-Z_]+$/.test(code))throw Error(code);
+   throw Error('M02_METADATA_REMOTE_UNAVAILABLE');
+  }
   if(await account()!==uid)throw Error('M02_METADATA_ACCOUNT_CHANGED');guard();
   return assertMacro02MetadataAck(intent,data);
  });

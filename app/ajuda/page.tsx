@@ -1,5 +1,6 @@
 "use client";
 
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -54,10 +55,10 @@ export default function HelpPage() {
         <button type="button" onClick={() => router.push(returnTo)} aria-label="Voltar à origem da ajuda" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><ArrowLeft size={20} /></button>
         <div><h1 className="text-xl font-semibold">Ajuda e guias</h1><p className="mt-1 text-xs text-ink-muted">Descubra como organizar seu cuidado no Vault.</p></div>
       </header>
-      <label className="flex min-h-12 items-center gap-2 rounded-2xl border border-surface-border bg-surface px-3 focus-within:border-emerald-400/50">
-        <Search size={18} className="shrink-0 text-emerald-300" aria-hidden="true" />
+      <label className="block min-w-0 ">
+
         <span className="sr-only">Buscar nos guias</span>
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Medicamentos, receita, doses, sincronização…" className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-ink-faint" />
+        <VaultSearchField containerClassName="min-w-0 flex-1" value={query} onChange={event => setQuery(event.target.value)} placeholder="Medicamentos, receita, doses, sincronização…" />
       </label>
       <p role="status" className="text-xs text-ink-muted">{topics.length} guia{topics.length === 1 ? "" : "s"} disponíve{topics.length === 1 ? "l" : "is"}</p>
       <div className="space-y-4">

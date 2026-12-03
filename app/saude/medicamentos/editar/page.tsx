@@ -93,6 +93,8 @@ import {
 
 } from "lucide-react";
 
+import {MedicationHabitualUnitEditor} from "@/components/hoje/AdministrationStockSetup";
+import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import { useMedicationFormDossier } from "@/hooks/useMedicationFormDossier";
 
 
@@ -345,7 +347,9 @@ function EditarMedicamentoContent() {
     addLocal,
     cids,
     medicamentosAtivos,
+    currentMedication,
   } = useMedicationFormDossier(id);
+  const medicationUnitMode=useMacro02ModeR5();
 
   const fileInputRef =
     useRef<HTMLInputElement>(
@@ -4144,6 +4148,7 @@ function EditarMedicamentoContent() {
                 <p className="mb-2 text-sm font-medium text-ink-muted">
                   O que você deseja atualizar?
                 </p>
+                {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
 
                 <button
                   onClick={
