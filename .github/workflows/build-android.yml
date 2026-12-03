@@ -1,7 +1,7 @@
 name: PharmaLens Catalog Android laboratory (NO PROMOTION)
 on:
   push:
-    branches: [vault-lab/pharmalens-catalog-android-b2368-r2]
+    branches: [vault-lab/pharmalens-catalog-create-residual-20261203]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build:
     # Only this same-repository lab PR may use the signing workflow. Never pull_request_target.
-    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/pharmalens-catalog-android-b2368-r2'
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/pharmalens-catalog-create-residual-20261203'
     name: Validar e gerar APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -31,13 +31,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^1)" = eb5be332bd953a65e72d31d966ed2b8622332a17
-          git merge-base --is-ancestor 8f628cfe74b3ef0539866806a5f6fb6bcb592f92 HEAD
-          git diff --check 8f628cfe74b3ef0539866806a5f6fb6bcb592f92 HEAD
-          git diff --name-only 8f628cfe74b3ef0539866806a5f6fb6bcb592f92 HEAD | python3 -c 'import sys; assert set(sys.stdin.read().splitlines())=={".github/workflows/build-android.yml","vercel.json","scripts/test-vault-m67-final-certification.cjs"}'
+          test "$(git rev-parse HEAD^1)" = 4477f4429014a0d15fbc0f78e601456641c1fdc7
+          git merge-base --is-ancestor 8ea6f14b0d45c1a921efbb0ead465dc5539e4d28 HEAD
+          git diff --check 8ea6f14b0d45c1a921efbb0ead465dc5539e4d28 HEAD
+          git diff --name-only 8ea6f14b0d45c1a921efbb0ead465dc5539e4d28 HEAD | python3 -c 'import sys; assert set(sys.stdin.read().splitlines())=={".github/workflows/build-android.yml","vercel.json","scripts/test-vault-m67-final-certification.cjs","app/saude/medicamentos/novo/page.tsx","app/saude/medicamentos/editar/page.tsx","app/saude/medicamentos/detalhes/page.tsx","lib/repositories/medicamentos.ts","hooks/useMedicamentos.ts"}'
           test ! -d lab/pharmalens-edge
           test ! -f lib/sync/edge-attachment-lab.mjs
-          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-catalog-android-b2368-r2"]!==false)process.exit(1)'
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-catalog-create-residual-20261203"]!==false)process.exit(1)'
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -60,7 +60,7 @@ jobs:
           const previous = parseRelease(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
           const build = Number(process.env.GITHUB_RUN_NUMBER);
           if (!Number.isSafeInteger(build) || build < 1 || build > 2147483647) throw Error('VersionCode inválido');
-          if (build <= Math.max(2369, previous.build)) {
+          if (build <= Math.max(2370, previous.build)) {
             console.error('VAULT_VERSIONCODE_RESERVED_NO_BUILD: ' + build + '; release=' + previous.build);
             process.exit(1);
           }
@@ -337,7 +337,7 @@ jobs:
           test "$ACTUAL_PACKAGE" = "com.alefejohsefe.vault"
           # Compare the lab candidate to the actual B2254 signer (Actions run 46891027894).
           test "$ACTUAL_SHA256" = "0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1"
-          test "$ACTUAL_VERSION_CODE" -gt 2369
+          test "$ACTUAL_VERSION_CODE" -gt 2370
           mkdir -p artifacts
           {
             echo "commit=$(git rev-parse HEAD)"
