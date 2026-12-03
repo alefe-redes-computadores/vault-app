@@ -864,7 +864,17 @@ export type MedicationCatalogQuickSearchResult = {
   canonicalName: string;
   matchedText: string;
   score: number;
+  /** Candidate locator, never a confirmed personal or presentation identity. */
+  registrationLocator?: string;
 };
+
+/** Only the actual nine-digit product registry namespace. No GTIN/presentation truncation. */
+function exactProductRegistrationLocator(query: string): string | null {
+  const value = query.trim();
+  if (/^\d{9}$/.test(value)) return value;
+  if (/^\d\.\d{4}\.\d{4}$/.test(value)) return value.replace(/\./g, "");
+  return null;
+}
 
 type CachedQuickSearch = {
   expiresAt: number;
@@ -895,6 +905,11 @@ export class SupabaseMedicationCatalogProvider
     query: string,
     options: MedicationCatalogSearchOptions = {}
   ): Promise<MedicationCatalogQuickSearchResult[]> {
+    const registration = exactProductRegistrationLocator(query);
+    // Long numeric identifiers in other namespaces are not fuzzy drug names.
+    // Keep name/ingredient discovery unchanged and do not infer product from GTIN.
+    if (!registration && /^[\d.\s-]+$/.test(query.trim()) &&
+        query.replace(/\D/g, "").length >= 9) return [];
     const normalized =
       normalizeMedicationText(query);
 
@@ -923,7 +938,7 @@ export class SupabaseMedicationCatalogProvider
 
     const cacheKey =
       [
-        normalized,
+        registration ? `registration:${registration}` : `name:${normalized}`,
         limit,
         minimumScore,
       ].join("|");
@@ -938,12 +953,9 @@ export class SupabaseMedicationCatalogProvider
       return cached.value;
     }
 
-    const promise =
-      this.executeLightSearch(
-        normalized,
-        limit,
-        minimumScore
-      );
+    const promise = registration
+      ? this.lookupRegistrationLight(registration, minimumScore)
+      : this.executeLightSearch(normalized, limit, minimumScore);
 
     this.quickSearchCache.set(
       cacheKey,
@@ -963,6 +975,25 @@ export class SupabaseMedicationCatalogProvider
       );
       throw error;
     }
+  }
+
+  /** Explicit autocomplete only. Existing background name search/clinical resolver is unchanged. */
+  private async lookupRegistrationLight(
+    registration: string, minimumScore: number
+  ): Promise<MedicationCatalogQuickSearchResult[]> {
+    if (minimumScore > 1) return [];
+    const { data, error } = await supabase
+      .from("medication_products")
+      .select("id, product_name, registration_number, active")
+      .eq("registration_number", registration)
+      .eq("active", true)
+      .maybeSingle();
+    if (error) throw new Error("Falha ao consultar registro no catálogo de medicamentos: " + error.message);
+    const row = data as Pick<ProductRow,"id"|"product_name"|"registration_number"|"active"> | null;
+    if (!row || row.active !== true || row.registration_number !== registration ||
+        typeof row.id !== "string" || !row.id || typeof row.product_name !== "string" || !row.product_name.trim()) return [];
+    return [{ referenceId: row.id, referenceType: "product", canonicalName: row.product_name,
+      matchedText: row.product_name, score: 1, registrationLocator: registration }];
   }
 
   private async executeLightSearch(
@@ -1083,6 +1114,12 @@ export class SupabaseMedicationCatalogProvider
 
     if (!reference) {
       return null;
+    }
+    if (result.registrationLocator !== undefined) {
+      const identity = reference.regulatoryIdentity;
+      if (result.referenceType !== "product" || identity?.referenceType !== "product" ||
+          identity.productId !== result.referenceId ||
+          identity.registrationNumber !== result.registrationLocator) return null;
     }
 
     return {

@@ -1,0 +1,75 @@
+name: PharmaLens Catalog independent B2368 (HOLD)
+on:
+  push:
+    branches: [vault-lab/pharmalens-catalog-gold-b2368]
+permissions:
+  contents: read
+concurrency:
+  group: pharmalens-catalog-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  catalog-only:
+    if: github.ref == 'refs/heads/vault-lab/pharmalens-catalog-gold-b2368'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      VAULT_V63_COLLECT_ALL: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Prove exact separation and storage authority
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = b3f573bf27250311ab174da30376aaba0043c866
+          git diff --check b3f573bf27250311ab174da30376aaba0043c866 HEAD
+          git diff --name-only b3f573bf27250311ab174da30376aaba0043c866 HEAD | python3 -c 'import sys;p=set(sys.stdin.read().splitlines());assert p=={"lib/medication-catalog/supabase-provider.ts","lib/health-intelligence/pharmalens-document-candidate-ci360.ts","scripts/test-pharmalens-registry-locator.cjs","scripts/test-pharmalens-ocr-candidate.cjs","vercel.json",".github/workflows/pharmalens-catalog-independent.yml"},p'
+          test ! -d lab/pharmalens-edge
+          test ! -d app/lab/edge-attachment
+          test ! -f lib/sync/edge-attachment-lab.mjs
+          test ! -f .github/workflows/pharmalens-edge-lab.yml
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-catalog-gold-b2368"]!==false)process.exit(1)'
+          mkdir -p artifacts/pharmalens-catalog
+          git rev-parse HEAD HEAD^{tree} > artifacts/pharmalens-catalog/identity.txt
+          git diff --stat b3f573bf27250311ab174da30376aaba0043c866 HEAD > artifacts/pharmalens-catalog/delta.txt
+      - name: Install exact dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Independent catalog and OCR functional gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test scripts/test-pharmalens-registry-locator.cjs scripts/test-pharmalens-ocr-candidate.cjs | tee artifacts/pharmalens-catalog/functional.log
+      - name: Mandatory V63, V70, TypeScript and update regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run test:release 2>&1 | tee artifacts/pharmalens-catalog/V63-STRICT.log
+          node scripts/test-vault-update360-v34.cjs | tee artifacts/pharmalens-catalog/update.log
+      - name: Web export with no Edge implementation and no deploy
+        shell: bash
+        env:
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+        run: |
+          set -euo pipefail
+          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" | tee artifacts/pharmalens-catalog/font.log
+          node -e 'const m=require("./scripts/ci-build-export-resilient.cjs");m.runWithFontRetry({execute:()=>m.executeBuild("build"),label:"exportacao Web"}).then(c=>process.exitCode=c).catch(e=>{console.error(e);process.exitCode=1})' 2>&1 | tee artifacts/pharmalens-catalog/web.log
+          node scripts/verify-static-release-stability.cjs web
+          test -f out/index.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pharmalens-catalog-independent-evidence
+          path: artifacts/pharmalens-catalog
+          if-no-files-found: error
+          retention-days: 7
