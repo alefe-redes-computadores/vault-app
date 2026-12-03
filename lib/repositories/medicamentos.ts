@@ -6,9 +6,12 @@ import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {atomicQueueKey,nextAtomicPosition,parseStockAtomicIntent,medicationPending} from '@/lib/dose-premium/atomic-envelope';
 import {observedStockContext} from '@/lib/dose-premium/stock-context';
-import {captureStockCount,assertCountSnapshot,stockFieldsChanged,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
+import {countOperationIdentity} from '@/lib/dose-premium/stock-chronology';
+import {captureStockCount,assertCountSnapshot,stockFieldsChanged,explicitStockUnit,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import {getLocalTodayISO} from "@/lib/health-utils";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
+import {administrationPresentation} from "@/lib/dose-premium/home-review";
+import {readDoseUnit,type DoseUnitFields} from "@/lib/dose-premium/historical-unit";
 import { normalizeMedicationClinicalContextM1 } from "@/lib/clinical/episode-m1";
 import { getMedicationAlertPrefs } from "@/lib/health-intelligence/medication-alert-policy";
 // lib/repositories/medicamentos.ts
@@ -537,7 +540,7 @@ export const medicamentosRepository = {
       await db.medicamentos.update(id,{macro02_stock_managed:true});
       const saved=await db.medicamentos.get(id);
       if(!saved||saved.user_id!==userId||saved.person_id!==personId||saved.estoque_quantidade!==count)throw Error('Contagem não confirmada.');
-      const atomic=parseStockAtomicIntent({version:2,mode:'count',operationId:crypto.randomUUID(),previous:null,after:null,stockBefore:before,stockAfter:observedStockContext(saved,scope),stockRevisionBefore:previous.updated_at??null,stockRevisionAfter:saved.updated_at??null,stockReferenceAfter:saved.estoque_data_referencia??null,beforeCount:captureStockCount(previous),afterCount:captureStockCount(saved),acquisition:null,countedCurrentStock:count,initialStockQuantity:null,...position});
+      const atomic=parseStockAtomicIntent({version:2,mode:'count',operationId:countOperationIdentity(before.basis,observedStockContext(saved,scope).basis,()=>crypto.randomUUID()),previous:null,after:null,stockBefore:before,stockAfter:observedStockContext(saved,scope),stockRevisionBefore:previous.updated_at??null,stockRevisionAfter:saved.updated_at??null,stockReferenceAfter:saved.estoque_data_referencia??null,beforeCount:captureStockCount(previous),afterCount:captureStockCount(saved),acquisition:null,countedCurrentStock:count,initialStockQuantity:null,...position});
       await enfileirarOperacao('medicamentos','update',{...saved,macro02_atomic:atomic,macro02_epoch:requireMacro02AtomicEpoch(authority.epoch)},{dispatchSync:false});
       const pending=await db.syncQueue.where('chave').equals(atomicQueueKey(atomic)).first();
       if(!pending||pending.table!=='medicamentos'||pending.operation!=='update'||pending.payload.id!==id||pending.payload.user_id!==userId||pending.payload.person_id!==personId||pending.payload.estoque_quantidade!==count||pending.payload.estoque_ciclo_id!==saved.estoque_ciclo_id||pending.payload.updated_at!==saved.updated_at||pending.payload.macro02_epoch!==authority.epoch||JSON.stringify(pending.payload.macro02_atomic)!==JSON.stringify(atomic))throw Error('Contagem sem confirmação na fila local; operação cancelada.');
@@ -547,10 +550,23 @@ export const medicamentosRepository = {
     return id;
   },
 
+  async saveHabitualDoseUnit(id:string,personId:string,presentation:readonly [string,string,string,string],unit:DoseUnitFields|null,onlyIfAbsent=false){
+    const current=await db.medicamentos.get(id),auth=await getLocalFirstAuthUser();
+    if(!current||current.person_id!==personId||current.user_id!==auth.data.user?.id)throw Error('Medicamento fora da pessoa ativa.');
+    const live=administrationPresentation(current);
+    if(!live[0]||!live[1]||JSON.stringify(live)!==JSON.stringify(presentation))throw Error('Apresentação mudou. Reabra a revisão.');
+    if(unit&&readDoseUnit(unit).state!=='known')throw Error('Confirme uma unidade válida.');
+    const context=normalizeMedicationClinicalContextM1(current.contexto_clinico_m1);
+    if(onlyIfAbsent&&context.dose_habitual_r02!==undefined)return id;
+    const habit=unit?{presentation,unit:readDoseUnit(unit).fields}:null;
+    if(JSON.stringify(context.dose_habitual_r02)===JSON.stringify(habit))return id;
+    return this.update(id,personId,{contexto_clinico_m1:{...context,dose_habitual_r02:habit}},{expectedRevision:current.updated_at??null});
+  },
   async update(
     id: string,
     personId: string,
-    data: UpdateMedicamentoInput
+    data: UpdateMedicamentoInput,
+    options?:{expectedRevision:string|null}
   ) {
     const current =
       await db.medicamentos.get(
@@ -567,14 +583,26 @@ export const medicamentosRepository = {
       );
     }
 
+    if(options&&(current.updated_at??null)!==options.expectedRevision)throw Error('Cadastro mudou. Reabra a revisão.');
     // CI360 M1: writes of clinical regimen/history MUST match both account and person.
     if (data.contexto_clinico_m1 !== undefined) {
       const auth = await getLocalFirstAuthUser();
       if (!auth.data.user || auth.data.user.id !== current.user_id)
         throw new Error("Conta autenticada não corresponde ao medicamento.");
-      normalizeMedicationClinicalContextM1(data.contexto_clinico_m1);
+      const normalized=normalizeMedicationClinicalContextM1(data.contexto_clinico_m1);
+      const previous=current.contexto_clinico_m1?.dose_habitual_r02;
+      // Existing clinical-context editors must not accidentally drop the preference.
+      data={...data,contexto_clinico_m1:{...normalized,...(normalized.dose_habitual_r02===undefined&&previous!==undefined?{dose_habitual_r02:previous}:{})}};
     }
 
+    // An ordinary metadata form may round-trip plural or abbreviated spelling.
+    // Preserve the exact stored unit if the dimension is unchanged; all other
+    // stock changes still use the existing adjustment/count protocol.
+    if(data.estoque_unidade_medida!==undefined && current.estoque_unidade_medida &&
+       explicitStockUnit(current.estoque_unidade_medida)!==null &&
+       explicitStockUnit(data.estoque_unidade_medida)===explicitStockUnit(current.estoque_unidade_medida)){
+      data={...data,estoque_unidade_medida:current.estoque_unidade_medida};
+    }
     const tratamentoIds =
       data.tratamento_ids !==
       undefined

@@ -1,5 +1,6 @@
 // app/saude/locais/detalhes/page.tsx
 "use client";
+import {LOCAL_TYPE_STYLE} from "@/lib/ui/health-location-identity";
 // VAULT_LOCATION_MEDICATION_ICON_V70
 import { RehabM5ReverseLinks } from "@/components/saude/RehabM5ReverseLinks";
 import { ClinicalReverseA8A9 } from "@/components/saude/ClinicalReverseA8A9";
@@ -138,54 +139,7 @@ interface LastActivity {
 // CONFIG
 // ============================================================
 
-const LOCAL_TYPE_STYLE: Record<
-  string,
-  LocalTypeStyle
-> = {
-  posto_saude: {
-    label:
-      "Posto de Saúde / UBS",
-    shortLabel:
-      "Posto / UBS",
-    color:
-      "#34D399",
-    icon:
-      PlusCircle,
-  },
 
-  laboratorio: {
-    label:
-      "Laboratório",
-    shortLabel:
-      "Laboratório",
-    color:
-      "#A78BFA",
-    icon:
-      FlaskConical,
-  },
-
-  clinica: {
-    label:
-      "Clínica",
-    shortLabel:
-      "Clínica",
-    color:
-      "#38BDF8",
-    icon:
-      Building2,
-  },
-
-  outro: {
-    label:
-      "Outro Local de Saúde",
-    shortLabel:
-      "Outro",
-    color:
-      "#F59E0B",
-    icon:
-      MapPin,
-  },
-};
 
 const fadeUp = {
   initial: {

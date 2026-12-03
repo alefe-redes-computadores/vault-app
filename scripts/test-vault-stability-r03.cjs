@@ -17,13 +17,13 @@ function load(file){if(cache.has(file))return cache.get(file);const full=path.jo
  if(id==='@/hooks/useAuth')return {useAuth:()=>({user:{id:uid},loading:authLoading})};if(id==='@/hooks/useActivePersonId')return {useActivePersonId:()=>({activePersonId:'person',persons,loading:personLoading})};if(id==='@/lib/db')return {db};if(id==='@/lib/supabase/client')return {supabase:{}};
  if(id==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:uid?{id:uid}:null}})};
  if(id==='@/lib/sync/enfileirarOperacao')return {enfileirarOperacao:async(table,op,row,options)=>{if(failQueue)throw Error('queue failure');queue.push({table,op,row:copy(row),options})},solicitarProcessamentoSync:()=>{dispatches++}};
- if(id.startsWith('@/lib/'))return load(id.slice(2)+'.ts');if(id.startsWith('.'))return load(path.relative(root,path.resolve(path.dirname(full),id+'.ts')));throw Error('Unexpected dependency '+id);
+ if(id==='@/components/ui/VaultSearchField')return load('components/ui/VaultSearchField.tsx');if(id.startsWith('@/lib/'))return load(id.slice(2)+'.ts');if(id.startsWith('.'))return load(path.relative(root,path.resolve(path.dirname(full),id+'.ts')));throw Error('Unexpected dependency '+id);
 };m._compile(result.outputText,full);cache.set(file,m.exports);return m.exports;}
 const p=load('lib/health-profile/treatment-preferences-r03.ts'),r=load('lib/health-profile/treatment-icon.ts'),ui=load('components/saude/TreatmentIdentityR03.tsx'),repo=load('lib/repositories/tratamentos.ts').tratamentosRepository;
 const names=['TDAH','Ansiedade','Dor Crônica','Depressão'];const keys=['brain','activity','target','heart'];const colors=['#2563EB','#F59E0B','#8B5CF6','#EF4444'];
 const records=names.map((nome,i)=>({nome,id:'t'+i,user_id:'account',person_id:'person',cor:colors[i],status:'ativo',visual_icon:keys[i],visual_icon_revision:7,visual_icon_operation_id:`00000000-0000-4000-8000-00000000000${i}`,visual_icon_updated_at:'2026-11-25T10:00:00.000Z',updated_at:'2026-11-25T10:00:00.000Z',created_at:'2026-11-25T10:00:00.000Z',synced:true}));
 const reset=()=>{rows=new Map(records.map(t=>[t.id,copy(t)]));context={scope:{userId:'account',personId:'person'},records:[...rows.values()]};queue=[];dispatches=0;failQueue=false;uid='account';medicationReads=0;states=[];stateIndex=0;};
-function walk(x){if(Array.isArray(x))return x.flatMap(walk);if(x&&typeof x==='object'&&x.props)return [x,...walk(x.props.children)];return []}
+function walk(x){if(Array.isArray(x))return x.flatMap(walk);if(x&&typeof x==='object'&&x.props){if(x.type===load('components/ui/VaultSearchField.tsx').VaultSearchField)return walk(x.type(x.props));return [x,...walk(x.props.children)];}return []}
 const rendered=entity=>ui.TreatmentIdentityIconR03({entity,size:18});
 function refresh(){context.records=[...rows.values()]}
 function picker(value,color,onChange,disabled=false,title=''){stateIndex=0;return ui.TreatmentIdentityPickerR03({value,color,onChange,disabled,title});}

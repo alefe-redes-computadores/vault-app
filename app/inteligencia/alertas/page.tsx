@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { BRAIN_NAME } from "@/lib/health-intelligence/version";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { useRouter } from "next/navigation";
@@ -82,7 +83,7 @@ export default function BrainV5Central(){
   {/* VAULT_INTELLIGENCE_EXPERIENCE_V97_R1 */}
   <section className="mx-auto mt-4 max-w-2xl space-y-2">
    <div className="flex items-center gap-2">
-    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-surface-border bg-surface px-3"><Search size={15}/><input aria-label="Pesquisar na Central de Inteligência" value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar insight, medicamento ou evidência" className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none"/>{q&&<button aria-label="Limpar pesquisa" onClick={()=>setQ("")}><X size={14}/></button>}</div>
+    <div className="relative flex min-w-0 flex-1 items-center gap-2"><VaultSearchField containerClassName="min-w-0 flex-1" aria-label="Pesquisar na Central de Inteligência" value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar insight, medicamento ou evidência" />{q&&<button aria-label="Limpar pesquisa" onClick={()=>setQ("")}><X size={14}/></button>}</div>
     <button type="button" aria-expanded={filtersOpen} aria-haspopup="dialog" onClick={()=>setFiltersOpen(true)} className={"relative flex h-[46px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-bold "+(activeFilterCount?"border-violet-400/40 bg-violet-400/10 text-violet-300":"border-surface-border bg-surface text-ink-muted")}><Filter size={16}/><span className="inline">Filtros</span>{activeFilterCount>0&&<span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-400 px-1.5 text-[9px] font-black text-void">{activeFilterCount}</span>}</button>
    </div>
    <div className="flex items-center justify-between px-1"><p className="text-xs text-ink-faint">{list.length} insight{list.length===1?"":"s"} nesta visão</p>{activeFilterCount>0&&<button onClick={clearFilters} className="text-[10px] font-semibold text-violet-300">Limpar filtros</button>}</div>

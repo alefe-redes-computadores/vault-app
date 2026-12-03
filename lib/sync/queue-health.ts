@@ -49,7 +49,7 @@ export function buildSyncFailureUpdate(
   now = Date.now()
 ): Partial<SyncQueueItem> {
   const normalized = Math.max(1, Math.floor(Number(retryCount) || 1));
-  const failed = normalized >= SYNC_MAX_RETRIES;
+  const failed = normalized >= SYNC_MAX_RETRIES || error === "M02_R5_PREIMAGE_CAS";
   return {
     retry_count: normalized,
     failed,

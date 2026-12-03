@@ -20,3 +20,7 @@ assert(queue.includes('buildSyncFailureUpdate(nextRetryCount, errorMessage)'),'f
 const recovery=fs.readFileSync(path.join(root,'app/recuperacao/page.tsx'),'utf8');
 assert(recovery.includes('summarizeSyncQueue')&&recovery.includes('em espera')&&recovery.includes('para revisar'),'recovery explains ready, deferred and failed states');
 console.log('VAULT V310 — shared pull, persisted backoff, offline queue preservation and explainable recovery OK');
+
+const casFailure=buildSyncFailureUpdate(1,'M02_R5_PREIMAGE_CAS',now);
+assert.equal(casFailure.failed,true,'CAS must require review immediately');
+assert.equal(casFailure.next_retry_at,null,'CAS never enters automatic retry backoff');

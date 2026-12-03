@@ -1,5 +1,6 @@
 // app/saude/lembretes/page.tsx
 "use client";
+import { openVaultUpdateDestinationM117 } from "@/lib/updates/update-navigation-m117";
 import {HealthTimePicker} from "@/components/saude/HealthTimePicker";
 import {QuietHoursSettingsM115} from "@/components/saude/QuietHoursSettingsM115";
 import {NotificationLabM123} from "@/components/notifications/NotificationLabM123";
@@ -260,7 +261,7 @@ export default function HealthRemindersPage() {
         totalCustomCount={reminders.length}
         permission={permission}
         onConfigure={() => { trigger("vibrate"); setAdvancedOpen(true); }}
-        onUpdates={() => { trigger("vibrate"); router.push("/mais#vault-updates"); }}
+        onUpdates={() => { trigger("vibrate"); openVaultUpdateDestinationM117(router.push); }}
       />
       <VaultDoseAlertPanelM99 />
       <section id="vault-notification-settings" className="mx-auto mt-3 max-w-xl overflow-hidden rounded-3xl border border-surface-border bg-surface">

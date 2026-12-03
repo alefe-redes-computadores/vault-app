@@ -160,13 +160,55 @@ def check(kind,g,mode,after,final=False):
     require(g['dose'] and g['stock'],'missing factual strip '+kind)
     require(g['stock']['x']>=g['dose']['right']-1 or g['stock']['y']>=g['dose']['bottom']-1,'dose/stock overlap '+kind)
 
-def check_modal(p,authority):
-    c=h.card(p,h.NAMES['normal']);b=c.locator('[data-vault-r4-main-action] > button');expect(b).to_be_visible();b.click()
+def modal_clinical_snapshot(p):
+    """Record factual dose and stock state without depending on sync metadata."""
+    return p.evaluate("""async () => {
+        const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('vault-db');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        try {
+            const tx = db.transaction(['doseLogs', 'medicamentos']);
+            const read = name => new Promise((resolve, reject) => {
+                const request = tx.objectStore(name).getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            const [logs, medications] = await Promise.all([read('doseLogs'), read('medicamentos')]);
+            return {
+                logs: logs.map(row => [row.id, row.medicamento_id, row.data, row.horario,
+                    row.tomado_em, row.ignorado_em, row.quantidade, row.unidade_dose, row.estoque_movimento]),
+                stock: medications.map(row => [row.id, row.estoque_quantidade, row.estoque_ciclo_id]),
+            };
+        } finally {
+            db.close();
+        }
+    }""")
+
+
+def check_modal(p,authority,automatic_stock=False):
+    c=h.card(p,h.NAMES['normal']);b=c.locator('[data-vault-r4-main-action] > button');expect(b).to_be_visible()
+    before=modal_clinical_snapshot(p) if automatic_stock else None
+    b.click()
     dialog=p.get_by_role('dialog',name='Registrar dose');expect(dialog).to_be_visible(timeout=30000)
-    premium=dialog.get_by_role('button',name='Registrar somente o histórico, sem alterar o estoque')
-    if authority=='premium':expect(premium).to_be_visible(timeout=30000)
-    else:expect(premium).to_have_count(0)
+    manual_override=dialog.get_by_role('button',name='Registrar somente o histórico, sem alterar o estoque')
+    if automatic_stock:
+        stock=dialog.get_by_role('region',name='Unidade e movimentação',exact=True)
+        if authority=='premium':
+            expect(stock).to_be_visible(timeout=30000)
+            expect(stock).to_contain_text('contagem física identificada')
+            expect(dialog.get_by_role('button',name='Aumentar quantidade',exact=True)).to_be_enabled()
+        else:
+            expect(stock).to_have_count(0)
+        expect(manual_override).to_have_count(0)
+    elif authority=='premium':
+        expect(manual_override).to_be_visible(timeout=30000)
+    else:
+        expect(manual_override).to_have_count(0)
     dialog.get_by_role('button',name='Fechar',exact=True).click();expect(dialog).not_to_be_visible(timeout=10000)
+    if automatic_stock:
+        require(modal_clinical_snapshot(p)==before,'opening and closing the dose modal changed facts or stock')
 
 def check_sheet(p,kind,row,linked,diagnostics,receipt_screenshot=None):
     # Date and document linkage are independent facts. Never infer one from the other.
@@ -224,7 +266,7 @@ def guardian_declared(p,authority,after,evidence,key):
     try:
         p.goto(q.ORIGIN+'/saude/medicamentos');q.wait_nav(p);h.seed_fixture(p);seed_device(p)
         expect(p.locator('[role="status"][aria-label="Abrindo o Vault"]')).to_have_count(0,timeout=20000)
-        check_modal(p,authority)
+        check_modal(p,authority,automatic_stock=after)
         results={}
         for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
             p.get_by_role('button',name=label,exact=True).click()
@@ -537,7 +579,7 @@ def main():
                     try:
                         n=len(ENROLL_READS);ctx=q.new_context(browser,width);p=ctx.new_page();p.on('pageerror',lambda e:errors.append(str(e)[:500]));p.clock.install(time=datetime.fromisoformat(args.day+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
                         q.login(p);h.seed_fixture(p);seed_device(p);p.goto(q.ORIGIN+'/saude/medicamentos');q.wait_nav(p);expect(h.card(p,h.NAMES['normal'])).to_be_visible(timeout=45000)
-                        p.get_by_role('button',name='Lista',exact=True).click();check_modal(p,authority);require(authority in ENROLL_READS[n:],'no actual authority RPC')
+                        p.get_by_role('button',name='Lista',exact=True).click();check_modal(p,authority,automatic_stock=after);require(authority in ENROLL_READS[n:],'no actual authority RPC')
                         for scale in (1,1.25):
                             k=str(scale);result={};report['cases'][key][k]=result
                             for mode,label in [('compact','Compactos'),('comfort','Conforto')]:

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const {apkArtifactUploadIndex}=require('./ci-apk-artifact-contract.cjs');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
@@ -33,7 +34,7 @@ ok(w.indexOf('patch-android-exact-alarms-m99.mjs')<w.indexOf('apply-android-nati
  const promotion=read('.github/workflows/promote-android-run.yml');
  const publisher=read('scripts/vault-publish-verified-action.sh');
  ok(w.includes('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')&&
-    w.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')<w.indexOf('upload-artifact@v4')&&
+    w.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.')<apkArtifactUploadIndex(w)&&
     !w.includes('gh release create')&&
     promotion.includes('environment: vault-android-release')&&
     publisher.indexOf('get_cert')<publisher.indexOf('gh release create')&&

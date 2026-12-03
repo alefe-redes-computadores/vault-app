@@ -10,7 +10,7 @@ function load(p){if(cache.has(p))return cache.get(p);const out=ts.transpileModul
  if(id==='react')return react;if(id==='react/jsx-runtime')return {jsx,jsxs:jsx};if(id==='lucide-react')return icons;
  if(id==='dexie-react-hooks'||id==='@/hooks/useAuth'||id==='@/hooks/useActivePersonId'||id==='@/lib/db')return {};
  if(id==='@/lib/repositories/tratamentos')return {tratamentosRepository:{}};
- if(id.startsWith('@/lib/'))return load(id.slice(2)+'.ts');if(id.startsWith('.'))return load(path.normalize(path.join(path.dirname(p),id+'.ts')));throw Error('Unexpected import '+id);
+ if(id==='@/components/ui/VaultSearchField')return load('components/ui/VaultSearchField.tsx');if(id.startsWith('@/lib/'))return load(id.slice(2)+'.ts');if(id.startsWith('.'))return load(path.normalize(path.join(path.dirname(p),id+'.ts')));throw Error('Unexpected import '+id);
 },m,m.exports);cache.set(p,m.exports);return m.exports;}
 const authority=load('lib/health-profile/treatment-preferences-r03.ts'),ui=load('components/saude/TreatmentIdentityR03.tsx');
 const a={id:'a',nome:'Mesmo nome',user_id:'account',person_id:'person',cor:'#112233',visual_icon:'brain',visual_icon_revision:2,visual_icon_operation_id:'10000000-0000-4000-8000-000000000001',visual_icon_updated_at:'2026-11-26T12:00:00Z'};

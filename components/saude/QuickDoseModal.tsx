@@ -1,5 +1,8 @@
 // components/saude/QuickDoseModal.tsx
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
+import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
+import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantQuickDoseModal} from "@/components/saude/DormantQuickDoseModal";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -8,13 +11,12 @@ import { CustomDatePicker } from "@/components/DatePicker";
 import { HealthDateTimePicker } from "@/components/saude/HealthDateTimePicker";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { readDoseUnit, describeHistoricalDose, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
+import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { buildDoseSlotIndex, resolveDoseSlot } from "@/lib/dose-slot-authority";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { cycleIdentity } from "@/lib/dose-premium/stock-cycle";
 import { useAuth } from "@/hooks/useAuth";
-import { comparableDebit, readStockEvidence } from "@/lib/dose-premium/stock-evidence";
-import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
 
 import {
   useEffect,
@@ -116,34 +118,7 @@ type DoseMode =
 // HELPERS — HORÁRIO
 // ============================================================
 
-function handleTimeMask(
-  value: string
-): string {
-  const clean =
-    value
-      .replace(
-        /\D/g,
-        ""
-      )
-      .slice(
-        0,
-        4
-      );
 
-  if (
-    clean.length >
-    2
-  ) {
-    return `${clean.slice(
-      0,
-      2
-    )}:${clean.slice(
-      2
-    )}`;
-  }
-
-  return clean;
-}
 
 function isValidTime(
   value: string
@@ -469,7 +444,7 @@ export function PremiumQuickDoseModal({
   const draftSessionSTB=useRef<QuickDoseDraftSessionSTB|null>(null);
   const extraReasonInputRef=useRef<HTMLInputElement>(null);
   const [portalReady, setPortalReady] = useState(false);
-  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;noStock:boolean;touched:boolean}|null>(null);
+  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;touched:boolean}|null>(null);
   const { layerStyle, keyboardOpen } = useAndroidModalViewport(isOpen && portalReady);
 
   useEffect(() => {
@@ -653,19 +628,24 @@ export function PremiumQuickDoseModal({
     isValidTime(doseHora)
       ? new Date(`${doseDate}T${doseHora}:00`).getTime()
       : Number.NaN;
+  const scheduledInFuture = doseMode==='scheduled'&&chosenDoseTime>Date.now();
   const willScheduleAdHoc =
     doseMode === "ad-hoc" &&
     Number.isFinite(chosenDoseTime) &&
     chosenDoseTime > Date.now() + 30_000;
 
-  const unitContext=JSON.stringify([selectedMed?.user_id,activePersonId,selectedMed?.id]);
+  const [setupBusy,setSetupBusy]=useState(false);
+  const review=administrationReview(selectedMed,{user_id:user?.id??'',person_id:activePersonId??''},doseMode==='scheduled'&&existingScheduledLog?.id&&existingScheduledLog.person_id?{...existingScheduledLog,id:existingScheduledLog.id,person_id:existingScheduledLog.person_id}:null);
+  const preferred=preferredAdministrationDraft(review,typeof window==='undefined'?undefined:window.localStorage);
+  const unitContext=JSON.stringify([selectedMed?.user_id,activePersonId,selectedMed?.id,review.presentation,doseDate,doseHora,doseMode]);
   const actualContext=JSON.stringify([unitContext,doseDate,doseHora,doseMode]);
   const existingActual=existingScheduledLog?.tomado_em?new Date(existingScheduledLog.tomado_em):null;
   const actualDefault=existingActual&&Number.isFinite(existingActual.valueOf())?`${existingActual.getFullYear()}-${String(existingActual.getMonth()+1).padStart(2,'0')}-${String(existingActual.getDate()).padStart(2,'0')}T${String(existingActual.getHours()).padStart(2,'0')}:${String(existingActual.getMinutes()).padStart(2,'0')}`:`${doseDate}T${doseHora}`;
   const actualValue=actualDraft?.context===actualContext?actualDraft.value:actualDefault;
   const currentUnitChoice=unitChoice?.key===unitContext?unitChoice:null;
   const historicalUnit=doseMode==='scheduled'?readDoseUnit(existingScheduledLog??{}):readDoseUnit({});
-  const unitDraft:UnitDraft=currentUnitChoice?.draft??{code:null,customLabel:''};
+  const unitDraft:UnitDraft=currentUnitChoice?.draft??preferred;
+  const unitReviewed=currentUnitChoice?.touched??preferred.unitReviewed;
   const scheduledAlreadyTaken =
     doseMode ===
       "scheduled" &&
@@ -1231,7 +1211,9 @@ export function PremiumQuickDoseModal({
       let expected:DoseSnapshot|null=null;
       if(doseMode==='scheduled'){
         if(doseScopeLoading||!user?.id||existingSlot.state==='conflict'||existingSlot.records.length>1){showToast('Confira os registros deste horário antes de alterar.','info');return;}
-        if(!Number.isFinite(chosenDoseTime)||chosenDoseTime>Date.now()){showToast('O horário programado ainda não chegou. Nenhum registro foi alterado.','info');return;}
+        if(!Number.isFinite(chosenDoseTime)){showToast('Confira o horário programado.','info');return;}
+        if(requestedStatus==='ignored'&&chosenDoseTime>Date.now()){showToast('O horário programado ainda não chegou. Não confirme uma falta futura.','info');return;}
+        if(requestedStatus==='taken'&&options?.skipLatePrompt&&(!options.tomadoEm||!Number.isFinite(Date.parse(options.tomadoEm))||Date.parse(options.tomadoEm)>Date.now())){showToast('Informe o instante real da tomada, não futuro.','info');return;}
         if(existingScheduledLog){if(!existingScheduledLog.id||!existingScheduledLog.person_id||existingScheduledLog.user_id!==user.id||existingScheduledLog.person_id!==activePersonId){showToast('Registro fora do contexto ativo.','error');return;}expected={...existingScheduledLog,id:existingScheduledLog.id,person_id:existingScheduledLog.person_id};}
         if(requestedStatus==='taken'&&!options?.skipLatePrompt){reviewedSlotRef.current={context:actualContext,expected};trigger('vibrate');setLateDoseDecisionOpen(true);return;}
         const reviewed=reviewedSlotRef.current;
@@ -1240,25 +1222,16 @@ export function PremiumQuickDoseModal({
       }
 
       let explicitUnit:DoseUnitFields|undefined;
-      let adjustDoseStock=true;
       if(doseScopeLoading||!user?.id||selectedMed.user_id!==user.id){showToast("Aguarde a confirmação dos registros da pessoa ativa.","info");return;}
+      if(setupBusy){showToast('Aguarde a gravação do cadastro.','info');return;}
       if(!willScheduleAdHoc&&requestedStatus==='taken'){
         if(historicalUnit.state==='invalid'){showToast('Unidade histórica inconsistente. Revise antes de alterar.','error');return;}
         if(historicalUnit.state==='known'){explicitUnit=historicalUnit.fields;}
         else{
-          if(!currentUnitChoice?.touched){showToast('Confira e declare a unidade realmente administrada.','info');return;}
+          if(!unitReviewed){showToast('Confira e declare a unidade realmente administrada.','info');return;}
           try{explicitUnit=unitDraftSnapshot(unitDraft);}catch(error){showToast(error instanceof Error?error.message:'Unidade inválida.','error');return;}
         }
-        adjustDoseStock=!currentUnitChoice?.noStock;
-        if(!cycleIdentity(selectedMed.estoque_ciclo_id)&&adjustDoseStock){showToast('Confirme uma contagem física do estoque ou escolha registrar somente o histórico.','info');return;}
-        if(readDoseUnit(explicitUnit??{}).state!=='known'&&adjustDoseStock){showToast('Sem unidade confirmada, registre somente o histórico.','info');return;}
-        if(adjustDoseStock){
-          try{const context=observedStockContext(selectedMed,{user_id:user.id,person_id:activePersonId,medicationId:selectedMed.id});
-            const receipt=readStockEvidence(existingScheduledLog?.estoque_movimento);
-            const sameQuantity=Boolean(existingScheduledLog?.tomado_em&&existingScheduledLog.quantidade===doseQtd&&receipt.state==='applied');
-            if(!sameQuantity&&(context.balance===null||comparableDebit(doseQtd,explicitUnit??{},context,observedStockConversion(selectedMed,context))===null)){showToast('Unidade e saldo não comparáveis. Revise o estoque ou escolha somente histórico.','info');return;}
-          }catch(error){showToast(error instanceof Error?error.message:'Estoque requer revisão.','error');return;}
-        }
+
       }
       const savingSessionSTB=draftSessionSTB.current;
       saveLock.current=true;
@@ -1313,7 +1286,7 @@ export function PremiumQuickDoseModal({
           "scheduled"
         ) {
           savedDoseId=await doseLogsRepository.setStatus({
-            unit:explicitUnit,adjustStock:requestedStatus==='taken'?adjustDoseStock:!currentUnitChoice?.noStock,
+            unit:explicitUnit,adjustStock:true,automaticStock:requestedStatus==='taken',
             expected,
             personId:
               activePersonId,
@@ -1354,7 +1327,7 @@ export function PremiumQuickDoseModal({
            * cada confirmação representa um evento independente.
            */
           savedDoseId=await doseLogsRepository.registrarTomadaAvulsa({
-            unit:explicitUnit,adjustStock:adjustDoseStock,
+            unit:explicitUnit,adjustStock:true,automaticStock:true,
             tomadoEm:buildLocalTakenAtIso(doseDate,doseHora),
             personId:
               activePersonId,
@@ -1400,7 +1373,7 @@ export function PremiumQuickDoseModal({
         if(!savedEvidence||savedEvidence.user_id!==user.id||savedEvidence.person_id!==activePersonId||savedEvidence.medicamento_id!==selectedMed.id||savedEvidence.data!==doseDate||savedEvidence.horario.slice(0,5)!==doseHora||(requestedStatus==='taken'&&(!savedEvidence.tomado_em||Boolean(savedEvidence.ignorado_em)||savedEvidence.quantidade!==doseQtd||savedUnit.state==='invalid'||savedUnit.fields.unidade_dose!==(explicitUnit?.unidade_dose??null)||savedUnit.fields.unidade_dose_rotulo!==(explicitUnit?.unidade_dose_rotulo??null)||savedUnit.fields.fonte_unidade!==(explicitUnit?.fonte_unidade??null)||Boolean(expectedTakenAt&&Date.parse(savedEvidence.tomado_em)!==Date.parse(expectedTakenAt))))||(requestedStatus==='ignored'&&(!savedEvidence.ignorado_em||Boolean(savedEvidence.tomado_em)))){showToast('O registro local requer conferência. Consulte o histórico antes de tentar novamente.','info');return;}
         trigger("success");
         if(savedEvidence?.estoque_movimento?.state==='not_applied'&&requestedStatus==='taken'){
-          showToast('Tomada salva neste aparelho, sem movimentar estoque. Aguardando sincronização.','info');
+          showToast('Tomada salva neste aparelho. Não houve nova baixa de estoque; confira a contagem se necessário. Aguardando sincronização.','info');
           onSuccess?.();onClose();return;
         }
 
@@ -1864,7 +1837,8 @@ export function PremiumQuickDoseModal({
                   </div>
 
                   <div className="mt-5 space-y-2">
-                    <button
+                    {scheduledInFuture&&<p className="rounded-xl border border-ice/20 bg-ice/5 p-3 text-xs text-ice">Horário programado ainda não chegou. Registre somente uma administração que já aconteceu; o horário original será mantido.</p>}
+                    {!scheduledInFuture&&<button
                       type="button"
                       disabled={
                         isSaving
@@ -1893,7 +1867,7 @@ export function PremiumQuickDoseModal({
                           Só esqueci de registrar no Vault.
                         </span>
                       </span>
-                    </button>
+                    </button>}
 
                     <button
                       type="button"
@@ -1942,7 +1916,7 @@ export function PremiumQuickDoseModal({
                       <HealthDateTimePicker value={actualValue} onChange={value=>setActualDraft({context:actualContext,value})} max={`${today}T23:59`} disabled={isSaving}/>
                       <button type="button" disabled={isSaving} onClick={()=>{try{const [day,hour]=actualValue.split('T');const at=civilDoseInstant(day,hour,new Date().toISOString());void handleSalvar({tomadoEm:at,status:'taken',skipLatePrompt:true});}catch(error){showToast(error instanceof Error?error.message:'Confira a data e hora reais.','error');}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 text-sm font-semibold text-ice disabled:opacity-50">Registrar neste instante</button>
                     </section>
-                    <button
+                    {!scheduledInFuture&&<button
                       type="button"
                       disabled={
                         isSaving
@@ -1975,7 +1949,7 @@ export function PremiumQuickDoseModal({
                           Marcar esta dose programada como não tomada.
                         </span>
                       </span>
-                    </button>
+                    </button>}
                   </div>
 
                   <button
@@ -2101,32 +2075,20 @@ export function PremiumQuickDoseModal({
               </div>
 
               <div className="relative">
-                <Search
-                  size={
-                    16
-                  }
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-                />
 
-                <input
-                  type="text"
-                  placeholder="Buscar medicamento ou dosagem..."
-                  value={
+
+                <VaultSearchField placeholder="Buscar medicamento ou dosagem..." value={
                     searchQuery
-                  }
-                  disabled={
+                  } disabled={
                     isSaving
-                  }
-                  onChange={
+                  } onChange={
                     (
                       event
                     ) =>
                       setSearchQuery(
                         event.target.value
                       )
-                  }
-                  className="w-full rounded-2xl border border-surface-border/50 bg-surface-raised py-3 pl-9 pr-4 text-sm text-ink-primary outline-none transition-colors focus:border-emerald-400/50 disabled:opacity-50"
-                />
+                  } />
               </div>
 
               {filteredMedicamentos.length >
@@ -2502,9 +2464,9 @@ export function PremiumQuickDoseModal({
             </div>
 
           {selectedMed&&!willScheduleAdHoc&&<section className="space-y-2 border-t border-surface-border pt-2" aria-label="Unidade e movimentação">
-            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={currentUnitChoice?.touched??false} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true,noStock:currentUnitChoice?.noStock??false})}/>}
-            <div className="rounded-xl border border-surface-border bg-void/40 p-3 text-xs leading-relaxed text-ink-muted">{cycleIdentity(selectedMed.estoque_ciclo_id)?'Movimentação somente com unidade e ciclo comprovados.':'O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.'}</div>
-            <button type="button" aria-pressed={Boolean(currentUnitChoice?.noStock)} disabled={isSaving} onClick={()=>setUnitChoice({key:unitContext,draft:unitDraft,touched:currentUnitChoice?.touched??false,noStock:!currentUnitChoice?.noStock})} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm ${currentUnitChoice?.noStock?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-primary'}`}><CheckCircle2 size={17} aria-hidden="true"/>Registrar somente o histórico, sem alterar o estoque</button>
+            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p><p className="text-xs text-ink-muted">O registro conserva a unidade original.</p></div>:<DoseHistoricalUnitField compact reviewed={unitReviewed} value={unitDraft} disabled={isSaving} onChange={draft=>setUnitChoice({key:unitContext,draft,touched:true})}/>}
+            <AdministrationStockSetup key={unitContext} review={review} draft={historicalUnit.state==='known'?{code:historicalUnit.fields.unidade_dose,customLabel:historicalUnit.fields.unidade_dose_rotulo??''}:unitDraft} reviewed={historicalUnit.state==='known'||unitReviewed} disabled={isSaving} onBusy={setSetupBusy}/>
+            {!cycleIdentity(selectedMed.estoque_ciclo_id)&&<div className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs leading-relaxed text-ink-muted">O saldo ainda não tem uma contagem física identificada. Uma tomada pode ser registrada sem alterar o saldo; confira o estoque separadamente.</div>}
           </section>}
 
           </section>
@@ -2515,66 +2477,9 @@ export function PremiumQuickDoseModal({
                 Horário do registro
               </label>
 
-              <div className="relative">
-                <Clock
-                  size={
-                    16
-                  }
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-                />
+              <HealthTimePicker ariaLabel="Horário da dose" clearable={false} value={doseHora} disabled={isSaving} onChange={value=>{setAcceptedUnusualQuantity(null);setDoseHora(value);}}/>
 
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={
-                    5
-                  }
-                  disabled={
-                    isSaving
-                  }
-                  value={
-                    doseHora
-                  }
-                  onChange={
-                    (
-                      event
-                    ) => {
-                      setAcceptedUnusualQuantity(null);
-                      setDoseHora(
-                        handleTimeMask(
-                          event.target.value
-                        )
-                      );
-                    }
-                  }
-                  onBlur={
-                    () => {
-                      if (
-                        doseHora &&
-                        !isValidTime(
-                          doseHora
-                        )
-                      ) {
-                        trigger(
-                          "error"
-                        );
-                      }
-                    }
-                  }
-                  className={`h-[52px] w-full rounded-2xl border bg-surface-raised py-3 pl-9 pr-4 font-mono text-sm font-bold text-ink-primary outline-none transition-colors disabled:opacity-50 ${
-                    doseHora &&
-                    !isValidTime(
-                      doseHora
-                    )
-                      ? "border-coral/60 focus:border-coral"
-                      : "border-surface-border/50 focus:border-emerald-400/50"
-                  }`}
-                  aria-label="Horário da dose"
-                  placeholder="00:00"
-                />
-              </div>
-
-              <label className="block px-1 pt-1"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-ink-faint">Data</span><CustomDatePicker className="[&_input]:text-xs [&_input]:pl-2 [&_input]:pr-8" value={doseDate} maxDate={maxScheduleDate} disabled={isSaving} onChange={next=>{if(isValidQuickDoseDateSTB(next)&&next<=maxScheduleDate){setAcceptedUnusualQuantity(null);setDoseDate(next);}}} /><span className="mt-1 block text-[9px] text-ink-faint">Horário passado registra a tomada; horário futuro agenda sem baixar o estoque.</span></label>
+              <label className="block px-1 pt-1"><span className="mb-1 block text-[9px] font-semibold uppercase tracking-wider text-ink-faint">Data</span><CustomDatePicker className="[&_input]:text-xs [&_input]:pl-2 [&_input]:pr-8" value={doseDate} maxDate={maxScheduleDate} disabled={isSaving} onChange={next=>{if(isValidQuickDoseDateSTB(next)&&next<=maxScheduleDate){setAcceptedUnusualQuantity(null);setDoseDate(next);}}} /><span className="mt-1 block text-[9px] text-ink-faint">Dose programada conserva o horário original; dose avulsa futura é apenas agendada.</span></label>
             </div>
           </div>
 
@@ -2678,7 +2583,7 @@ export function PremiumQuickDoseModal({
                 handleSalvar()
             }
             disabled={
-              isSaving ||
+              isSaving || setupBusy ||
               !activePersonId ||
               !selectedMed ||
               !isValidTime(
@@ -2738,4 +2643,4 @@ export function PremiumQuickDoseModal({
   );
 }
 
-export function QuickDoseModal(props:QuickDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumQuickDoseModal {...props}/>:mode==='legacy'?<DormantQuickDoseModal {...props}/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} onClose={props.onClose}/>;}
+export function QuickDoseModal(props:QuickDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumQuickDoseModal {...props}/>:mode==='legacy'?<DormantQuickDoseModal {...props}/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'} onClose={props.onClose}/>;}

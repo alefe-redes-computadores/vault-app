@@ -1,5 +1,6 @@
 "use client";
 
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Building2, Check, ChevronDown, Landmark, Search, X } from "lucide-react";
@@ -97,9 +98,9 @@ export function BankInstitutionPicker({
               </div>
               <button type="button" aria-label="Fechar seleção" onClick={dismiss} className="grid size-10 place-items-center rounded-xl border border-surface-border text-ink-muted"><X size={19}/></button>
             </div>
-            <label className="mx-4 mt-3 flex min-h-12 items-center gap-2 rounded-xl border border-surface-border bg-void px-3 focus-within:border-emerald-300/50">
-              <Search size={17} className="shrink-0 text-ink-muted"/>
-              <input ref={searchRef} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nome, sigla ou código do banco" aria-label="Pesquisar instituições" className="min-w-0 flex-1 bg-transparent py-3 text-sm text-ink-primary outline-none placeholder:text-ink-muted"/>
+            <label className="block min-w-0 mx-4 mt-3">
+
+              <VaultSearchField containerClassName="min-w-0 flex-1" inputRef={searchRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Nome, sigla ou código do banco" aria-label="Pesquisar instituições" />
             </label>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
               <p className="mb-2 px-1 text-[10px] uppercase tracking-widest text-ink-muted">{query ? "Resultados da busca" : "Instituições disponíveis"}</p>

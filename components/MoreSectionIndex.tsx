@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Bell, ChevronDown, CircleHelp, Database, Heart, Search, Settings, Shield, Users } from "lucide-react";
@@ -42,11 +43,14 @@ function readMoreTargets(): MoreSearchTarget[] {
     return area && label ? [{id:target.id, label, terms:target.dataset.moreTerms ?? "", area:area.id}] : [];
   });
 }
-function revealMoreTarget(id: string) {
+export function revealMoreTarget(id: string, contextual = false) {
   const target = document.getElementById(id);
   if (!target) return;
   for (let node: HTMLElement | null = target; node; node = node.parentElement) {
-    if (node instanceof HTMLDetailsElement) node.open = true;
+    if (node instanceof HTMLDetailsElement) {
+      if (contextual) node.dataset.vaultContextOpen = "1";
+      node.open = true;
+    }
   }
   if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) target.tabIndex = -1;
   target.focus({preventScroll:true});
@@ -84,12 +88,7 @@ export function MoreSectionIndex() {
   const visible = !words.length || renderedActions.length ? [] : groups;
   return (
     <nav aria-label="Seções de Mais" className="space-y-2">
-      <label className="flex min-h-14 items-center gap-3 rounded-2xl border border-surface-border bg-surface-raised px-4 focus-within:border-ice focus-within:ring-2 focus-within:ring-ice/20">
-        <Search size={20} className="shrink-0 text-ink-muted" aria-hidden="true"/>
-        <span className="sr-only">Buscar seção de Mais</span>
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-          placeholder="Buscar recurso ou seção" className="min-w-0 flex-1 bg-transparent text-base text-ink-primary outline-none"/>
-      </label>
+      <VaultSearchField aria-label="Buscar seção de Mais" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar recurso ou seção"/>
       {renderedActions.length > 0 && <ul aria-label="Recursos encontrados" className="grid gap-1.5">
         {renderedActions.map(target => {
           const area = sections.find(section => `mais-${section.id}` === target.area);

@@ -44,7 +44,7 @@ ok(["doses","consultas","exames","retiradas","renovacoes","documentos","lembrete
 ok(brain.includes("setVaultNotificationBrainSettings") && brain.includes("doseOverdueOffsets") && brain.includes("eventOffsets"),"antecedência e escalonamento mantidos");
 ok(more.includes("handleNotificationsToggle") && more.includes("cancelAllNotifications()") && more.includes("reconcileScheduledDoseNotifications"),"botão legado da aba Mais mantém agendamento e cancelamento");
 ok(more.includes('router.push("/saude/lembretes")') && more.includes("<VaultUpdateCenter />"),"Mais navega para central sem duplicar Update Center");
-ok(update.includes('id="vault-updates"') && page.includes('router.push("/mais#vault-updates")'),"atalho da central aponta para o painel oficial");
+ok(update.includes('id="vault-updates"') && page.includes('openVaultUpdateDestinationM117(router.push)'),"atalho da central aponta para o painel oficial");
 ok(update.includes("Situação da compilação no GitHub") && update.includes("state.run.status") && update.includes("openTrusted(state.run!.url)"),"Action pode ser acompanhada mesmo sem APK novo");
 ok(update.includes('state.decision === "available"') && update.includes('const hasUpdate = native && state.phase === "ready"'),"APK disponível exige decisão da release certificada");
 ok(update.includes('failureCode') && update.includes('copyDiagnostic()') && update.includes('getVaultTemporaryArtifactStatus'),"diagnóstico e validade do artefato preservados");

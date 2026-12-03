@@ -16,7 +16,7 @@ type Props = {
   recorded: number;
   projected: number;
   percentage: number;
-  canonicalToday?: { ready: boolean; conflict: boolean; adherencePercent: number | null; resolutionPercent: number | null };
+  canonicalToday?: { ready: boolean; conflict: boolean; adherencePercent: number | null; resolutionPercent: number | null; total: number; taken: number; ignored: number };
 };
 
 /** P14 R3 — Resumo visual puro. Nenhuma mutação de doses, estoque ou sync. */
@@ -56,7 +56,7 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
         {isHoje && <span className="inline-flex items-center gap-1 text-sky-300"><CalendarDays size={12} aria-hidden="true" />{upcoming} próxima{upcoming === 1 ? "" : "s"}</span>}
         {!isFuturo && ignored > 0 && <span className="inline-flex items-center gap-1 text-ink-secondary"><XCircle size={12} aria-hidden="true" />{ignored} ignorada{ignored === 1 ? "" : "s"}</span>}
       </div>
-      {canonicalToday?.resolutionPercent != null && <p className="mt-1 text-[11px] text-ink-muted">Resolução operacional: {canonicalToday.resolutionPercent}% · inclui doses ignoradas.</p>}
+      {canonicalToday?.resolutionPercent != null && <p className="mt-1 text-[11px] text-ink-muted">{canonicalToday.taken + canonicalToday.ignored} de {canonicalToday.total} ocorrências programadas resolvidas ({canonicalToday.resolutionPercent}%).</p>}
       <span className="sr-only">{isFuturo ? "Planejamento futuro não significa dose tomada." : isPassado ? "Sem confirmação histórica não significa dose ignorada." : "Doses ignoradas e pendentes não contam como tomadas."}</span>
       {isHoje && <details className="relative mt-1 w-fit text-[11px] text-ink-muted">
         <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1 text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" aria-label="Entender por que os totais de Hoje e da Home podem diferir"><Info size={14} aria-hidden="true"/>Entender o progresso</summary>

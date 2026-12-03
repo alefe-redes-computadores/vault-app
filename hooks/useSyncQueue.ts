@@ -6015,10 +6015,6 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     retryCount +
                     1;
 
-                  const failed =
-                    nextRetryCount >=
-                    MAX_RETRIES;
-
                   const errorMessage =
                     error instanceof
                     Error
@@ -6027,6 +6023,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                           error
                         );
 
+                  const failureUpdate = buildSyncFailureUpdate(nextRetryCount, errorMessage);
+                  const failed = failureUpdate.failed === true;
                   const failedKey = syncEntityKey(item);
                   if (failedKey) failedEntities.add(failedKey);
 
@@ -6035,7 +6033,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   ) {
                     await db.syncQueue.update(
                       item.id,
-                      buildSyncFailureUpdate(nextRetryCount, errorMessage)
+                      failureUpdate
                     );
                   }
 

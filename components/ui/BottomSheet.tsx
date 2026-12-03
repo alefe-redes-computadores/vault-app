@@ -23,6 +23,7 @@ interface BottomSheetProps {
     React.ReactNode;
 
   title?: string;
+  footer?: React.ReactNode;
   /** Nested editors with an explicit save/discard flow may block outside dismissal. */
   dismissible?: boolean;
 
@@ -37,6 +38,7 @@ export function BottomSheet({
   onClose,
   children,
   title,
+  footer,
   height = "auto",
   dismissible = true,
 }: BottomSheetProps) {
@@ -153,11 +155,12 @@ export function BottomSheet({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] touch-pan-y">
+        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 touch-pan-y ${footer?"pb-4":"pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"}`}>
           {
             children
           }
         </div>
+        {footer&&<div data-vault-sheet-footer className="shrink-0 max-h-[40dvh] overflow-y-auto border-t border-surface-border bg-surface-raised px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">{footer}</div>}
       </div>
     </div>,
     document.body

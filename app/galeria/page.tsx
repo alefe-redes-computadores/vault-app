@@ -1,6 +1,7 @@
 // app/galeria/page.tsx
 "use client";
 
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import {
   Suspense,
   useEffect,
@@ -1397,20 +1398,11 @@ function GaleriaContent() {
               className="overflow-hidden px-5"
             >
               <div className="relative pb-3">
-                <Search
-                  size={
-                    15
-                  }
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-[calc(50%+6px)] text-ink-faint"
-                />
 
-                <input
-                  autoFocus
-                  type="search"
-                  value={
+
+                <VaultSearchField reserveTrailing autoFocus value={
                     searchTerm
-                  }
-                  onChange={(
+                  } onChange={(
                     event
                   ) =>
                     setSearchTerm(
@@ -1418,10 +1410,7 @@ function GaleriaContent() {
                         .target
                         .value
                     )
-                  }
-                  placeholder="Buscar por nome, tipo ou data"
-                  className="h-11 w-full rounded-2xl border border-surface-border/50 bg-surface pl-10 pr-10 text-[12px] text-ink-primary outline-none placeholder:text-ink-faint focus:border-ice/40"
-                />
+                  } placeholder="Buscar por nome, tipo ou data" />
 
                 {searchTerm && (
                   <button

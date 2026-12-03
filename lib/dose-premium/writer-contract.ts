@@ -1,9 +1,9 @@
 import {readPharmaceuticalSnapshot,type PharmaceuticalSnapshot} from './pharmaceutical-snapshot';
 import {readDoseUnit,preserveUnitForOrdinaryWrite,type DoseUnitFields} from './historical-unit';
-import {planStockChange,readStockEvidence,type StockContext,type StockEvidence,type Conversion} from './stock-evidence';
+import {planStockChange,readStockEvidence,type StockContext,type StockEvidence,type Conversion,type AutomaticNoMovementReason} from './stock-evidence';
 import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {validDay,validHour,validInstant} from './center-view';
-export type ClinicalWriteRequest={identity:Pick<DoseSnapshot,'id'|'user_id'|'person_id'|'medicamento_id'|'data'|'horario'>;status:'taken'|'ignored'|'clear';pharmaceuticalSnapshot?:PharmaceuticalSnapshot|null;actualAt?:string;ignoredReason?:string;note?:string;quantity?:number|null;unit?:DoseUnitFields;asOf:string;expected: DoseSnapshot|null;adjustStock:boolean;historicalReview?:boolean;requireRegisteredStock?:boolean;origin?:NonNullable<DoseSnapshot['dose_kind']>};
+export type ClinicalWriteRequest={identity:Pick<DoseSnapshot,'id'|'user_id'|'person_id'|'medicamento_id'|'data'|'horario'>;status:'taken'|'ignored'|'clear';pharmaceuticalSnapshot?:PharmaceuticalSnapshot|null;actualAt?:string;ignoredReason?:string;note?:string;quantity?:number|null;unit?:DoseUnitFields;asOf:string;expected: DoseSnapshot|null;adjustStock:boolean;historicalReview?:boolean;automaticNoMovement?:AutomaticNoMovementReason;requireRegisteredStock?:boolean;origin?:NonNullable<DoseSnapshot['dose_kind']>};
 export type PreparedWrite={previous:DoseSnapshot|null;next:DoseSnapshot|null;stockBefore:StockContext;delta:number;stockEvidence:StockEvidence;stockAfter:number|null};
 /** Called inside the existing transaction after authoritative slot, medication and stock reads. No I/O, no queue. */
 export function prepareClinicalWrite(req:ClinicalWriteRequest,current:DoseSnapshot|null,stock:StockContext,conversion?:Conversion):PreparedWrite{
@@ -26,7 +26,7 @@ export function prepareClinicalWrite(req:ClinicalWriteRequest,current:DoseSnapsh
   const kind=current?.dose_kind??req.origin??'scheduled';
   if(current?.dose_kind&&req.origin&&current.dose_kind!==req.origin)throw Error('Origem histórica não pode ser alterada.');
   const factUnchanged=wasTaken&&willBeTaken&&quantity===(current?.quantidade??null)&&unit.unidade_dose===previousUnit.unidade_dose&&unit.unidade_dose_rotulo===previousUnit.unidade_dose_rotulo&&unit.fonte_unidade===previousUnit.fonte_unidade;
-  const plan=planStockChange({identity:{user_id:id.user_id,person_id:id.person_id,medicationId:id.medicamento_id,doseId:id.id},stock,previous:current?.estoque_movimento,wasTaken,willBeTaken,quantity,unit,conversion,adjustStock:req.adjustStock,historicalReview:req.historicalReview,requireRegisteredStock:req.requireRegisteredStock,asOf:req.asOf,factUnchanged});
+  const plan=planStockChange({identity:{user_id:id.user_id,person_id:id.person_id,medicationId:id.medicamento_id,doseId:id.id},stock,previous:current?.estoque_movimento,wasTaken,willBeTaken,quantity,unit,conversion,adjustStock:req.adjustStock,historicalReview:req.historicalReview,automaticNoMovement:req.automaticNoMovement,requireRegisteredStock:req.requireRegisteredStock,asOf:req.asOf,factUnchanged});
   if(plan.kind==='blocked')throw Error(plan.reason);
   const pharma=current?.farmaco_snapshot??(!current?.tomado_em&&!current?.ignorado_em?readPharmaceuticalSnapshot(req.pharmaceuticalSnapshot,id):null);
   const next:DoseSnapshot|null=req.status==='clear'?null:{...id,...(pharma?{farmaco_snapshot:pharma}:{}),quantidade:quantity,...unit,dose_kind:kind,tomado_em:willBeTaken?req.actualAt!:null,ignorado_em:req.status==='ignored'?current?.ignorado_em??req.asOf:null,motivo:req.status==='ignored'?req.ignoredReason!.trim():req.note!==undefined?req.note.trim()||null:kind==='planned'||kind==='sos'||kind==='extra'?current?.motivo??null:null,estoque_movimento:plan.next};

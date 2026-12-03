@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { getIa20ShortcutTone } from "@/lib/navigation/bottom-nav-compose";
 import { isTrailingGridItemSTB } from "@/lib/ui/stability-grid-stb";
 
@@ -132,8 +133,8 @@ export function HealthHubLauncherR5({userId,personId,onOpenPersonalSection}:{use
     <section data-vault-zhf-vital aria-label="Acesso permanente ao Vital" className="grid grid-cols-2 gap-2">{VITAL_ROOT_STB.map(m=><HubModuleTileR5 key={m.id} module={m} pinned={pinned.has(m.id)} onOpen={open} onPin={togglePin} spanFull/>)}</section>
     <div className="rounded-[18px] border border-sky-300/15 bg-surface/65 p-3 shadow-sm">
       <div className="flex items-center gap-2 text-sky-200"><BrainCircuit size={16} aria-hidden="true"/><h2 className="text-xs font-semibold">Painel de saúde</h2><span className="ml-auto text-[10px] text-ink-muted">Buscar ou escolher</span></div>
-      <div className="relative mt-2"><Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"/>
-        <input type="search" value={search} onChange={e=>setSearch(e.target.value.slice(0,80))} aria-label="Buscar módulos de saúde e rede" placeholder="Exame, internação, fisioterapia…" className="min-h-11 w-full rounded-xl border border-surface-border/70 bg-void/65 pl-10 pr-10 text-sm text-ink-primary outline-none placeholder:text-ink-muted focus:border-sky-300/50"/>
+      <div className="relative mt-2">
+        <VaultSearchField reserveTrailing value={search} onChange={e=>setSearch(e.target.value.slice(0,80))} aria-label="Buscar módulos de saúde e rede" placeholder="Exame, internação, fisioterapia…" />
         {search?<button type="button" onClick={()=>setSearch("")} aria-label="Limpar busca" className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center text-ink-muted"><X size={17}/></button>:null}
       </div>
     </div>

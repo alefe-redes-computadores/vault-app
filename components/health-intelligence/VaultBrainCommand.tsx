@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -97,12 +98,10 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
           <button type="button" onClick={close} aria-label="Fechar Comandos" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><X size={18}/></button>
         </div>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <div className="relative min-w-0 flex-1">
-            <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-violet-200" aria-hidden="true" />
-            <input ref={inputRef} type="search" autoComplete="off" autoCorrect="off" spellCheck={false}
+          <VaultSearchField inputRef={inputRef}
               aria-label="Pesquisar ou escrever um comando"
               placeholder="Buscar saúde, senhas, cartões, cofres…"
-              className="h-12 w-full rounded-2xl border border-surface-border/70 bg-surface pl-10 pr-3 text-sm text-ink-primary outline-none placeholder:text-ink-muted focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/15"
+
               value={query} maxLength={160} onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {
                 if (e.key === "Escape") { e.preventDefault(); close(); }
@@ -110,7 +109,6 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
                 else if (e.key === "ArrowUp") { e.preventDefault(); setSelected(i => Math.max(0, i - 1)); }
                 else if (e.key === "Enter" && !queryBusy && results[selected]) { e.preventDefault(); navigate(results[selected].href); }
               }}/>
-          </div>
           <VaultBrainVoiceInput key={`${data.userId ?? ""}:${data.personId ?? ""}`} onTranscript={text => {
             setQuery(text);
             setSelected(0);

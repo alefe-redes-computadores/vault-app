@@ -1,4 +1,5 @@
 'use client';
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useMemo,useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check,ChevronDown,Link2,RefreshCw,X } from 'lucide-react';
@@ -43,7 +44,7 @@ export function ConsultationLinkReviewP6P2R2({consultation,medications}:Props){
       </div>:null})}
       {!candidate.length&&<p className="text-xs text-ink-muted">Sem sugestões novas baseadas em vínculos existentes. Nenhuma relação será inferida pelo nome ou pela data.</p>}
       <button type="button" onClick={()=>setManual(v=>!v)} className="min-h-11 text-xs font-semibold text-sky-300" aria-expanded={manual}>Escolher outro medicamento manualmente</button>
-      {manual&&<div className="space-y-2"><label className="block text-xs text-ink-secondary">Buscar nesta pessoa<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Medicamento" className="mt-1 min-h-11 w-full rounded-xl border border-surface-border bg-surface px-3 text-sm"/></label>
+      {manual&&<div className="space-y-2"><label className="block text-xs text-ink-secondary">Buscar nesta pessoa<VaultSearchField containerClassName="mt-1" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Medicamento" /></label>
         {manualOptions.map(m=><div key={m.id} className="flex items-center gap-2 rounded-xl border border-surface-border/40 bg-surface p-2"><span className="min-w-0 flex-1 break-words text-xs">{m.nome}</span><button disabled={busy} className="min-h-11 rounded-lg bg-sky-400/15 px-3 text-xs font-semibold text-sky-200" onClick={()=>void decide(m,'accept')}>Vincular</button><button disabled={busy} className="min-h-11 rounded-lg px-2 text-xs text-ink-muted" onClick={()=>void decide(m,'reject')}>Descartar</button></div>)}
         {!manualOptions.length&&<p className="text-[11px] text-ink-muted">Nenhum candidato manual disponível.</p>}
       </div>}

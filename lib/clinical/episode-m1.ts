@@ -1,3 +1,4 @@
+import {readDoseUnit,type DoseUnitFields} from '../dose-premium/historical-unit';
 /** CI360 M1 — fatos relatados, NUNCA instruções clínicas inferidas. */
 export const administrationRouteM1 = ["oral", "otologica", "oftalmica", "nasal", "topica", "transdermica", "inalatoria", "sublingual", "retal", "vaginal", "injetavel", "outra", "nao_informada"] as const;
 export type AdministrationRouteM1 = typeof administrationRouteM1[number];
@@ -33,6 +34,8 @@ export type MedicationClinicalContextM1 = {
   versao: 1; regimes: ClinicalRouteEpisodeM1[]; revisoes: CourseReviewM1[];
   /** Declarações do usuário: não mutam doses, prescrição ou agenda. */
   decisoes_d4?: CourseDecisionD4[];
+  /** Explicit reusable preference, not a historical dose or prescription. Null is a durable removal. */
+  dose_habitual_r02?: {presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null;
 };
 export type ConsultationDecisionKindM1 = "medicamento" | "exame" | "monitoramento" | "retorno" | "orientacao" | "outro";
 export type ConsultationDecisionStateM1 = "discutido" | "prescricao_relatada" | "solicitado_relato" | "pendente" | "realizado_confirmado";
@@ -60,7 +63,9 @@ export function normalizeMedicationClinicalContextM1(input?:MedicationClinicalCo
         !["conclusao_relatada","interrupcao_relatada"].includes(x.tipo)||x.fonte!=="relato_usuario"||!dateIsValidM1(x.data_evento))||
       new Set(input.decisoes_d4.map(x=>x.id)).size!==input.decisoes_d4.length)))
     throw Error("Contexto clínico antigo ou inválido: revisar antes de salvar.");
- return {versao:1,regimes:[...input.regimes],revisoes:[...input.revisoes],...(input.decisoes_d4!==undefined?{decisoes_d4:[...input.decisoes_d4]}:{})};
+ const habit=input.dose_habitual_r02;
+ if(habit!==undefined&&habit!==null&&(!Array.isArray(habit.presentation)||habit.presentation.length!==4||habit.presentation.some(x=>typeof x!=='string'||x.length>500)||readDoseUnit(habit.unit??{}).state!=='known'))throw Error('Preferência habitual inválida.');
+ return { ...(habit!==undefined?{dose_habitual_r02:habit}:{}),versao:1,regimes:[...input.regimes],revisoes:[...input.revisoes],...(input.decisoes_d4!==undefined?{decisoes_d4:[...input.decisoes_d4]}:{})};
 }
 export function appendRouteEpisodeM1(context:MedicationClinicalContextM1|null|undefined,item:ClinicalRouteEpisodeM1):MedicationClinicalContextM1{
  const previous=normalizeMedicationClinicalContextM1(context);

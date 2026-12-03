@@ -6,7 +6,7 @@ import {macro02DeviceAuthorityR5} from '@/lib/sync/macro02-device-r5';
 import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 
 // UI lifecycle only. A pending check is never a writer or a confirmed hold.
-export type Macro02UIModeR5=DeviceModeR5|'checking';
+export type Macro02UIModeR5=DeviceModeR5|'checking'|'unavailable';
 export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
  const {user,loading}=useAuth(),uid=user?.id;
  const [mode,setMode]=useState<{uid:string;mode:Macro02UIModeR5}|null>(null);
@@ -19,12 +19,15 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
    if(!live||own!==seq)return;
    void host.resolve(uid).then(r=>{
     if(live&&own===seq)setMode({uid,mode:r.mode});
-   },()=>{
+   },(error:unknown)=>{
     if(!live||own!==seq)return;
+    // A rejected device marker or enrollment identity is a real integrity hold,
+    // not a connectivity problem. All other rejected checks remain fail-closed.
+    if(error instanceof Error&&['M02_R5_DEVICE_SCOPE','M02_ENROLLMENT_SCOPE','M02_ENROLLMENT_EPOCH'].includes(error.message)){setMode({uid,mode:'hold'});return;}
     // A concurrent auth/network invalidation can abort an otherwise valid read.
     // Retry once through the same authority; never retry a resolved clinical hold.
     if(retry)timer=window.setTimeout(()=>run(own,false),250);
-    else setMode({uid,mode:'hold'});
+    else setMode({uid,mode:'unavailable'});
    });
   };
   const refresh=()=>{
