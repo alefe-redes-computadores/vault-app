@@ -6,6 +6,8 @@ import {capturePharmaceuticalSnapshot} from '@/lib/dose-premium/pharmaceutical-s
 import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, type AtomicIntent } from "@/lib/dose-premium/atomic-envelope";
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
+import {countChronologyFromPending,countChronologyFromReceipt,decideStockChronology,type CountChronology} from "@/lib/dose-premium/stock-chronology";
+import {comparableDebit} from "@/lib/dose-premium/stock-evidence";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
@@ -46,6 +48,7 @@ type DoseStatus =
   | "clear";
 
 interface SetDoseStatusInput {
+  automaticStock?:boolean;
   unit?: DoseUnitFields;
   expected?: DoseSnapshot | null;
   requireRegisteredStock?: boolean;
@@ -95,6 +98,7 @@ interface SetDoseStatusInput {
 }
 
 interface RegistrarTomadaAvulsaInput {
+  automaticStock?:boolean;
   unit?: DoseUnitFields;
   tomadoEm?: string;
   adjustStock?: boolean;
@@ -708,7 +712,22 @@ async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:stri
   )))throw Error('Há uma alteração antiga de dose ou estoque aguardando sincronização. Preserve a fila antes de alterar novamente.');
   return rows;
 }
-async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'expected'> & {identity:ClinicalWriteRequest['identity'];expected?:DoseSnapshot|null},existing:DoseLog|undefined,medication:Medicamento,authorityEpoch:unknown):Promise<string>{
+/** Read-only proof, outside Dexie. The writer checks the returned scope
+ * and cycle again inside its transaction. Missing proof is never a debit. */
+async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown):Promise<CountChronology|null>{
+ try{
+  const med=await db.medicamentos.get(medicationId);
+  if(!med||med.user_id!==userId||med.person_id!==personId||!actualAt)return null;
+  const stock=observedStockContext(med,{user_id:userId,person_id:personId,medicationId});
+  if(!stock.basis||decideStockChronology(stock,med.updated_at,actualAt,new Date().toISOString(),null)==='debit')return null;
+  const activeEpoch=requireMacro02AtomicEpoch(epoch);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
+  try{const {data,error}=await supabase.rpc('vault_macro02_read_active_receipts_r7',{p_epoch:activeEpoch,p_ids:[stock.basis]}).abortSignal(controller.signal);
+   return error?null:countChronologyFromReceipt(data,stock,activeEpoch);
+  }finally{clearTimeout(timer);}
+ }catch{return null;}
+}
+async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'expected'> & {identity:ClinicalWriteRequest['identity'];expected?:DoseSnapshot|null;automaticStock?:boolean;countProof?:CountChronology|null},existing:DoseLog|undefined,medication:Medicamento,authorityEpoch:unknown):Promise<string>{
   const epoch=requireMacro02AtomicEpoch(authorityEpoch);
   const id=request.identity;
   const previous=premiumSnapshot(existing);
@@ -716,10 +735,20 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   const queuedBefore=await verifyPendingPremiumQueue(id.medicamento_id,id);
   const position=nextAtomicPosition(queuedBefore,stock,medication.updated_at??null);
   const pharmaceuticalSnapshot=request.status!=='clear'&&!previous?.tomado_em&&!previous?.ignorado_em?capturePharmaceuticalSnapshot(medication,id,request.asOf):null;
-  const prepared=prepareClinicalWrite({...request,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,observedStockConversion(medication,stock));
+  const automatic=request.automaticStock===true&&request.status==='taken'&&!previous?.tomado_em;
+  const conversion=observedStockConversion(medication,stock);
+  const proof=automatic?(countChronologyFromPending(queuedBefore,stock,epoch)??request.countProof??null):null;
+  const chronology=automatic?decideStockChronology(stock,medication.updated_at,request.actualAt,request.asOf,proof):null;
+  const debit=automatic?comparableDebit(request.quantity,request.unit??{},stock,conversion):null;
+  const canDebit=chronology==='debit'&&debit!==null&&stock.balance!==null&&stock.balance>=debit;
+  if(automatic&&chronology!=='covered'&&!canDebit&&request.requireRegisteredStock)throw Error('A movimentação desta tomada não está comprovada. Revise individualmente; nenhum débito foi criado.');
+  // The existing historical_review wire value represents a clinical fact without
+  // a new stock debit, not a remote acknowledgement or an asserted count.
+  const adjust=automatic?canDebit:request.adjustStock;
+  const prepared=prepareClinicalWrite({...request,adjustStock:adjust,historicalReview:automatic?!adjust:request.historicalReview,requireRegisteredStock:automatic?canDebit:request.requireRegisteredStock,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,conversion);
   // New administrations requesting movement cannot silently become no-movement facts.
   // Existing factual receipts are not rewritten by this guard.
-  if(request.status==='taken'&&!previous?.tomado_em&&request.adjustStock&&prepared.stockEvidence.state!=='applied')throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
+  if(request.status==='taken'&&!previous?.tomado_em&&adjust&&prepared.stockEvidence.state!=='applied')throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
   const timestamp=request.asOf;
   let saved:DoseLog|undefined;
   if(prepared.next){
@@ -958,6 +987,7 @@ export const doseLogsRepository = {
     requireKnownEmptyStock = false,
     onlyIfPending = false,
     adjustStock = true,
+    automaticStock = false,
     motivo,
     unit, expected,
   }: SetDoseStatusInput): Promise<string> {
@@ -993,6 +1023,7 @@ export const doseLogsRepository = {
       await requireAuthenticatedUser();
 
     const authority=await prepareMacro02ClinicalWrite(user.id);
+    const countProof=automaticStock&&status==='taken'&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,safeTakenAt,authority.epoch):null;
     const result = await db.transaction(
       "rw",
       [
@@ -1055,13 +1086,13 @@ export const doseLogsRepository = {
         // Premium facts never use the legacy split stock writer. The old
         // quantity configured in the prescription is a suggestion, not evidence.
         if(status==='clear'&&!existing?.id)throw Error('Não existe registro de dose para desmarcar.');
-        if(status==='taken'&&!existing?.tomado_em&&adjustStock&&readDoseUnit(unit??{}).state!=='known'&&readDoseUnit(existing??{}).state!=='known')throw Error('Confira a unidade administrada no registro individual antes de movimentar o estoque.');
+        if(status==='taken'&&!existing?.tomado_em&&adjustStock&&!automaticStock&&readDoseUnit(unit??{}).state!=='known'&&readDoseUnit(existing??{}).state!=='known')throw Error('Confira a unidade administrada no registro individual antes de movimentar o estoque.');
         const timestamp=new Date().toISOString();
         if(status==='taken'&&!existing?.tomado_em&&targetDate!==getLocalTodayISO()&&!safeTakenAt)throw Error('Informe o instante real da tomada histórica.');
         const quantity=quantidade!==undefined?normalizePositiveQuantity(quantidade):existing?.tomado_em?getExistingDoseQuantity(existing):status==='taken'?null:existing?.quantidade??undefined;
         return commitPremiumDose({identity:{id:existing?.id??crypto.randomUUID(),user_id:user.id,person_id:safePersonId,medicamento_id:safeMedicamentoId,data:targetDate,horario:existing?.horario??safeHorario},
           expected,status,actualAt:status==='taken'?(safeTakenAt??existing?.tomado_em??timestamp):undefined,
-          ignoredReason:motivo?.trim()||existing?.motivo||'nao_realizada',quantity,unit,asOf:timestamp,adjustStock,historicalReview:!adjustStock,requireRegisteredStock,origin:existing?.dose_kind??'scheduled'},existing,medicamento,authority.epoch);
+          ignoredReason:motivo?.trim()||existing?.motivo||'nao_realizada',quantity,unit,asOf:timestamp,adjustStock,historicalReview:!adjustStock,automaticStock,countProof,requireRegisteredStock,origin:existing?.dose_kind??'scheduled'},existing,medicamento,authority.epoch);
         };
         const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();return saved;
       }
@@ -1222,7 +1253,7 @@ export const doseLogsRepository = {
     horario,
     quantidade,
     doseKind = "sos",
-    motivo, unit, tomadoEm, adjustStock=true,
+    motivo, unit, tomadoEm, adjustStock=true, automaticStock=false,
   }: RegistrarTomadaAvulsaInput): Promise<string> {
     const safePersonId =
       requirePersonId(
@@ -1248,6 +1279,7 @@ export const doseLogsRepository = {
       await requireAuthenticatedUser();
 
     const authority=await prepareMacro02ClinicalWrite(user.id);
+    const countProof=automaticStock&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,normalizeTakenAt(tomadoEm),authority.epoch):null;
     const result = await db.transaction(
       "rw",
       [
@@ -1268,10 +1300,10 @@ export const doseLogsRepository = {
         if(targetDate!==getLocalTodayISO()&&!tomadoEm)throw Error('Informe o instante real da tomada avulsa histórica.');
         if(authority.writer==='legacy')return commitDormantLegacyDose({identity:{id:crypto.randomUUID(),user_id:user.id,person_id:safePersonId,medicamento_id:safeMedicamentoId,data:targetDate,horario:safeHorario},expected:null,status:'taken',actualAt:normalizeTakenAt(tomadoEm)??new Date().toISOString(),quantity:quantidade,unit,note:motivo,asOf:new Date().toISOString(),adjustStock,origin:doseKind},undefined,medicamento);
         const doseQuantity=quantidade===undefined?undefined:normalizePositiveQuantity(quantidade);
-        if(adjustStock&&readDoseUnit(unit??{}).state!=='known')throw Error('Confira a unidade administrada antes de movimentar o estoque.');
+        if(adjustStock&&!automaticStock&&readDoseUnit(unit??{}).state!=='known')throw Error('Confira a unidade administrada antes de movimentar o estoque.');
         const timestamp=new Date().toISOString();
         if(targetDate!==getLocalTodayISO()&&!tomadoEm)throw Error('Informe o instante real da tomada avulsa histórica.');
-        return commitPremiumDose({identity:{id:crypto.randomUUID(),user_id:user.id,person_id:safePersonId,medicamento_id:safeMedicamentoId,data:targetDate,horario:safeHorario},expected:null,status:'taken',actualAt:normalizeTakenAt(tomadoEm)??timestamp,quantity:doseQuantity,unit,note:motivo,asOf:timestamp,adjustStock,historicalReview:!adjustStock,origin:doseKind},undefined,medicamento,authority.epoch);
+        return commitPremiumDose({identity:{id:crypto.randomUUID(),user_id:user.id,person_id:safePersonId,medicamento_id:safeMedicamentoId,data:targetDate,horario:safeHorario},expected:null,status:'taken',actualAt:normalizeTakenAt(tomadoEm)??timestamp,quantity:doseQuantity,unit,note:motivo,asOf:timestamp,adjustStock,historicalReview:!adjustStock,automaticStock,countProof,origin:doseKind},undefined,medicamento,authority.epoch);
         };
         const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();return saved;
       }
