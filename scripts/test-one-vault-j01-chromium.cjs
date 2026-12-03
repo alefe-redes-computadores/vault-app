@@ -17,6 +17,11 @@ const fixture=[
 "import Dexie from 'dexie';",
 "import {useLiveQuery} from 'dexie-react-hooks';",
 "import {createMacro02DeviceAuthorityR5} from '@/lib/dose-premium/cutover-device-authority-r5';",
+"import {parseStockAtomicIntent} from '@/lib/dose-premium/atomic-envelope';",
+"import {captureStockCount} from '@/lib/dose-premium/stock-cycle';",
+"export const basisFor=id=>'40000000-0000-4000-8000-'+id.slice(-12);",
+"export const countAt=id=>id.endsWith('002')?'2026-11-25T10:30:00Z':'2026-11-24T00:00:00Z';",
+"function fixtureReceipt(id,balance,unit){const basis=basisFor(id),at=countAt(id),beforeAt='2026-11-23T00:00:00Z';const stock={user_id:USER,person_id:PERSON,medicationId:id,basis,unit,balance},before={...stock,basis:''};const snap=(ctx,updated_at)=>captureStockCount({estoque_quantidade:ctx.balance,estoque_unidade_medida:unit==='capsule'?'cápsulas':'comprimidos',estoque_data_referencia:'2026-11-24',estoque_ciclo_id:ctx.basis||null,updated_at});const request=parseStockAtomicIntent({version:2,operationId:basis,mode:'count',previous:null,after:null,stockBefore:before,stockAfter:stock,stockRevisionBefore:beforeAt,stockRevisionAfter:at,stockReferenceAfter:'2026-11-24',predecessor:null,sequence:1,beforeCount:snap(before,beforeAt),afterCount:snap(stock,at),acquisition:null,countedCurrentStock:balance,initialStockQuantity:null});return {operation_id:basis,status:'committed',request,ack:{version:2,operationId:basis,stock,stockRevision:at,stockReference:'2026-11-24',stockSnapshot:request.afterCount,acquisition:null}};}",
 "export const USER='10000000-0000-4000-8000-000000000001', PERSON='20000000-0000-4000-8000-000000000001', EPOCH='11111111-1111-4111-8111-111111111111';",
 "export const db=new Dexie('one-vault-j01-synthetic');",
 "db.version(1).stores({medicamentos:'id,user_id,person_id',doseLogs:'id,user_id,person_id,medicamento_id,data,horario,[user_id+person_id],[user_id+person_id+data]',syncQueue:'id,chave'});",
@@ -29,7 +34,7 @@ const fixture=[
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
 "export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});",
-"export const supabase={auth:{getUser:getLocalFirstAuthUser,onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})} };",
+"export const supabase={auth:{getUser:getLocalFirstAuthUser,onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>({abortSignal:async()=>{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1)throw Error('fixture RPC scope');const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0])return {data:null,error:'unknown count'};return {error:null,data:{account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule')]}};}})};",
 "let scenario='premium';const enrollment={format:'macro02-enrollment-r3',account_id:USER,state:'premium',epoch:EPOCH,minimum_protocol:3,generation:2};const marker={format:'macro02-device-r5',account_id:USER,epoch:EPOCH,generation:2,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)};",
 "const core=createMacro02DeviceAuthorityR5({localAccount:async()=>USER,online:()=>true,readRemote:async()=>{await new Promise(r=>setTimeout(r,100));if(scenario==='unavailable')throw Error('fixture transport offline');return enrollment;},readDevice:async()=>scenario==='hold'?null:scenario==='invalid-marker'?{...marker,account_id:PERSON}:marker,queue:()=>db.table('syncQueue').toArray()});export const macro02DeviceAuthorityR5=()=>core;",
 "for(const e of ['online','offline','pageshow','pagehide','vault:macro02-device'])window.addEventListener(e,()=>core.invalidate());document.addEventListener('visibilitychange',()=>core.invalidate());",
@@ -48,16 +53,16 @@ const entry=[
 "import {QuickDoseModal} from '@/components/saude/QuickDoseModal';",
 "import {doseLogsRepository} from '@/lib/repositories/doseLogs';",
 "import {captureHomeDoseReview} from '@/lib/dose-premium/home-review';",
-"import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe} from './fixture';",
+"import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe,basisFor,countAt} from './fixture';",
 "const day=getLocalTodayISO();",
 "const ids=['30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000003'];",
 "const slots=Array.from({length:14},(_,i)=>({id:ids[i<10?0:i<12?1:2],hour:String(i).padStart(2,'0')+':00'}));",
-"async function init(){if(await db.table('medicamentos').count())return;for(let i=0;i<3;i++)await db.table('medicamentos').add({id:ids[i],user_id:USER,person_id:PERSON,nome:'QA '+['A','B','C'][i],dosagem:'1 mg',forma_farmaceutica:'capsula',formato:'capsula',contexto_clinico_m1:i===0?{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['capsula','1 mg','capsula',''],unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'}}}:undefined,tipo_uso:'continuo',status:'ativo',estoque_quantidade:[16,16,0][i],estoque_ciclo_id:i===1?null:EPOCH,estoque_unidade_medida:'cápsulas',updated_at:'2026-11-24T00:00:00Z',synced:true});}",
+"async function init(){if(await db.table('medicamentos').count())return;for(let i=0;i<3;i++)await db.table('medicamentos').add({id:ids[i],user_id:USER,person_id:PERSON,nome:'QA '+['A','B','C'][i],dosagem:'1 mg',forma_farmaceutica:'capsula',formato:'capsula',contexto_clinico_m1:i===0?{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['capsula','1 mg','capsula',''],unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'}}}:undefined,tipo_uso:'continuo',status:'ativo',estoque_quantidade:[16,16,0][i],estoque_ciclo_id:basisFor(ids[i]),estoque_unidade_medida:'cápsulas',updated_at:countAt(ids[i]),synced:true});}",
 "async function load(){const meds=await db.table('medicamentos').toArray(),logs=await db.table('doseLogs').toArray();return slots.flatMap(s=>{if(logs.some(x=>x.medicamento_id===s.id&&x.horario===s.hour&&(x.tomado_em||x.ignorado_em)))return [];const med=meds.find(x=>x.id===s.id);return [{medicamentoId:s.id,nome:med.nome,formato:'capsula',data:day,horario:s.hour,diaLabel:'Hoje',stockUnavailable:med.estoque_quantidade===0,review:{...captureHomeDoseReview({user_id:USER,person_id:PERSON,medicamento_id:s.id,data:day,horario:s.hour},logs,1),stockRow:med,habitual:med.contexto_clinico_m1?.dose_habitual_r02,presentation:['capsula','1 mg','capsula','']}}];});}",
-"async function resolve(d,r){const at=r.kind==='scheduled'?new Date(d.data+'T'+d.horario+':00Z').toISOString():r.kind==='custom'?new Date(r.takenAtLocal).toISOString():new Date().toISOString();const id=await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:d.medicamentoId,data:d.data,horario:d.horario,status:r.kind==='ignored'?'ignored':'taken',motivo:r.kind==='ignored'?r.motivo:undefined,tomadoEm:r.kind==='ignored'?undefined:at,quantidade:r.confirmation?.quantity,unit:r.confirmation?.unit,expected:d.review.expected,onlyIfPending:true,adjustStock:r.confirmation?.adjustStock??false,requireRegisteredStock:r.requireRegisteredStock,requireKnownEmptyStock:r.requireKnownEmptyStock});const row=await db.table('doseLogs').get(id);if(!row||row.person_id!==PERSON||row.medicamento_id!==d.medicamentoId)throw Error('fixture readback failed');}",
+"async function resolve(d,r){const at=r.kind==='scheduled'?new Date(d.data+'T'+d.horario+':00Z').toISOString():r.kind==='custom'?new Date(r.takenAtLocal).toISOString():new Date().toISOString();const id=await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:d.medicamentoId,data:d.data,horario:d.horario,status:r.kind==='ignored'?'ignored':'taken',motivo:r.kind==='ignored'?r.motivo:undefined,tomadoEm:r.kind==='ignored'?undefined:at,quantidade:r.confirmation?.quantity,unit:r.confirmation?.unit,expected:d.review.expected,onlyIfPending:true,adjustStock:r.confirmation?.adjustStock??false,automaticStock:r.kind!=='ignored',requireRegisteredStock:r.requireRegisteredStock,requireKnownEmptyStock:r.requireKnownEmptyStock});const row=await db.table('doseLogs').get(id);if(!row||row.person_id!==PERSON||row.medicamento_id!==d.medicamentoId)throw Error('fixture readback failed');}",
 "window.qa={authorityScenario,authorityProbe,state:async()=>({meds:await db.table('medicamentos').toArray(),logs:await db.table('doseLogs').toArray(),queue:await db.table('syncQueue').toArray()}),duplicate:async()=>{const s=slots[0];try{await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:s.id,data:day,horario:s.hour,status:'taken',tomadoEm:day+'T00:00:00Z',quantidade:1,unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'},expected:null,onlyIfPending:true,adjustStock:true,requireRegisteredStock:true});return false}catch{return true}}};",
 "const sosId='30000000-0000-4000-8000-000000000004';",
-"window.qa.seedSOS=async()=>{const med={id:sosId,user_id:USER,person_id:PERSON,nome:'QA SOS',tipo_uso:'sos',status:'ativo',dosagem:'5 mg',formato:'comprimido',forma_farmaceutica:'comprimido',estoque_quantidade:8,estoque_ciclo_id:EPOCH,estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['comprimido','5 mg','comprimido',''],unit:{unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'}}},updated_at:'2026-11-24T00:00:00Z',synced:true};await db.table('medicamentos').put(med);};",
+"window.qa.seedSOS=async()=>{const med={id:sosId,user_id:USER,person_id:PERSON,nome:'QA SOS',tipo_uso:'sos',status:'ativo',dosagem:'5 mg',formato:'comprimido',forma_farmaceutica:'comprimido',estoque_quantidade:8,estoque_ciclo_id:basisFor(sosId),estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['comprimido','5 mg','comprimido',''],unit:{unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'}}},updated_at:'2026-11-24T00:00:00Z',synced:true};await db.table('medicamentos').put(med);};",
 "window.qa.removeSOSCycle=async()=>db.table('medicamentos').update(sosId,{estoque_ciclo_id:null});",
 "function AdminApp({surface}){const [open,setOpen]=useState(true);return <><output id='remaining'>0</output>{open&&(surface==='sos'?<SOSDoseModal isOpen onClose={()=>setOpen(false)}/>:<QuickDoseModal isOpen preselectedMedicamentoId={sosId} initialSlot={{day,hour:'08:00'}} onClose={()=>setOpen(false)}/>)}</>};",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
@@ -119,16 +124,18 @@ const entry=[
   await p.getByText(/Unidade salva no cadastro/).waitFor();
   assert.equal((await state()).meds[1].contexto_clinico_m1.dose_habitual_r02.unit.unidade_dose,'capsule');
   await button('Marcar todas como tomadas').click();
-  await p.getByRole('checkbox').first().check();
+  await button('Alterar quantidade, unidade ou horário').last().click();
+  await p.getByRole('textbox',{name:'Quantidade real',exact:true}).fill('17');
   await p.getByRole('button',{name:/Salvar e revisar próximo medicamento/}).click();
   await remaining(3);
   await p.getByText(/1 registradas · 1 recusadas/).waitFor();
   assert.equal((await state()).logs.length,11);
+  assert.equal((await state()).logs.find(l=>l.medicamento_id.endsWith('002')).estoque_movimento.reason,'historical_review');
   assert.deepEqual(balances(await state()),[6,16,0]);
   const failure=p.locator('[data-occurrence-error]');await failure.waitFor();
   assert(await failure.evaluate(el=>{const r=el.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}));
   await p.screenshot({path:path.join(evidence,'r04-partial.png')});
-  await p.getByRole('checkbox').first().check();
+  await p.getByRole('textbox',{name:'Quantidade real',exact:true}).fill('1');
   await p.getByRole('button',{name:/Salvar e revisar próximo medicamento/}).click();
   await remaining(2);
   await p.getByRole('heading',{name:'Faltas de medicamento — Revisar e concluir'}).waitFor();
@@ -137,7 +144,7 @@ const entry=[
   await button('Marcar todas como não tomadas por falta').click();
   await button('Confirmar faltas (2)').click();await remaining(0);
   await p.reload();await remaining(0);await p.waitForFunction(()=>!!window.qa);
-  s=await state();assert.equal(s.logs.length,14);assert.equal(s.logs.filter(l=>l.tomado_em).length,11);assert.equal(s.logs.filter(l=>l.ignorado_em).length,3);assert.equal(s.queue.length,14);assert.deepEqual(balances(s),[6,16,0]);
+  s=await state();assert.equal(s.logs.length,14);assert.equal(s.logs.filter(l=>l.tomado_em).length,11);assert.equal(s.logs.filter(l=>l.ignorado_em).length,3);assert.equal(s.queue.length,14);assert.deepEqual(balances(s),[6,15,0]);
   assert.equal(await p.evaluate(()=>window.qa.duplicate()),true);assert.deepEqual(await state(),s);assert.deepEqual(errors,[]);
   console.log('RESIDUAL_R01_R04_CHROMIUM_PASS: 10 in one stage, explicit taken/ignored, exception qty, partial failure, zero stock separated, 14 facts, balances and idempotence. Metadata/count ports synthetic, not remote certification.');
   // Transverse consumers use their actual production components and the same
@@ -147,7 +154,7 @@ const entry=[
   await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
   await p.getByRole('button',{name:'comprimido',exact:true}).waitFor();
   assert.equal(await p.locator('input[type="number"]').inputValue(),'1');
-  assert.equal(await p.getByRole('checkbox').isChecked(),false);
+  assert.equal(await p.getByRole('checkbox',{name:/somente.*histórico/i}).count(),0);
   await p.screenshot({path:path.join(evidence,'r02-sos-prefill.png')});
   await button('Registrar Dose').click();
   await p.waitForFunction(async()=>{const s=await window.qa.state();return s.logs.length===15});
@@ -163,7 +170,7 @@ const entry=[
   await p.evaluate(()=>window.qa.removeSOSCycle());await p.goto(origin+'?surface=sos');
   await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
   await button('Regularizar estoque').waitFor();
-  const before=await state();await button('Registrar Dose').click();await p.getByText('Confira o estoque ou escolha explicitamente registrar sem movimentá-lo.',{exact:true}).waitFor();assert.deepEqual(await state(),before);
+  const before=await state();await button('Registrar Dose').click();await p.getByText(/Saldo mudou durante uma intenção pendente/).waitFor();assert.deepEqual(await state(),before);
   await p.screenshot({path:path.join(evidence,'r02-sos-missing-cycle.png')});
   // The artificial missing-cycle mutation would conflict with the existing
   // stock outbox chain; do not bypass it. History-only path is proved separately
