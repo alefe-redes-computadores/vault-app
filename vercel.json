@@ -21,7 +21,10 @@
       "vault-lab/dose-review-presentation-residual": false,
       "vault-lab/privacy-residual": false,
       "vault-lab/recovery-residual": false,
-      "vault-lab/guardian-final-integration-b2253": false
+      "vault-lab/guardian-final-integration-b2253": false,
+      "vault-lab/pharmalens-cloudflare-edge-01": false,
+      "vault-lab/pharmalens-preintegration-20261203": false,
+      "vault-lab/pharmalens-final-integration-b2368": false
     }
   },
   "installCommand": "npm ci",
