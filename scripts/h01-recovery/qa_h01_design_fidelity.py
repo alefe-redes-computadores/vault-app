@@ -121,7 +121,7 @@ def main():
             try:
               n=len(x.ENROLL_READS);p.clock.install(time=datetime.fromisoformat(DAY+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
               x.q.login(p);x.h.seed_fixture(p);x.seed_device(p);p.goto(x.q.ORIGIN+'/saude/medicamentos');x.q.wait_nav(p);expect(x.h.card(p,x.h.NAMES['normal'])).to_be_visible(timeout=45000)
-              p.get_by_role('button',name='Lista',exact=True).click();x.check_modal(p,auth);x.require(auth in x.ENROLL_READS[n:],'authority RPC not observed')
+              p.get_by_role('button',name='Lista',exact=True).click();x.check_modal(p,auth,automatic_stock=True);x.require(auth in x.ENROLL_READS[n:],'authority RPC not observed')
               for scale in ([1] if args.probe else (1,1.25)):
                 for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
                   x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale)
