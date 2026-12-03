@@ -11,7 +11,7 @@ export function normalizeHealthTimeDraft(raw: string): string | null {
 
 /** Keep digit order and caret while formatting complete HH:mm during editing. */
 export function formatHealthTimeEdit(raw:string):string{
-  if(!/^[0-9:]*$/.test(raw))return raw;
+  if(!/^[0-9]*$/.test(raw))return raw;
   const digits=raw.replace(/:/g,'');
   if(digits.length===4)return digits.slice(0,2)+':'+digits.slice(2);
   return raw;
@@ -41,7 +41,7 @@ export function HealthTimePicker({ value, onChange, className = "", disabled = f
       setInvalid(complete&&normalizeHealthTimeDraft(next)===null);
       setDraft(next);onChange(next);
       if(next!==raw){const digits=raw.slice(0,pos).replace(/:/g,'').length;const caret=Math.min(next.length,digits+(digits>2?1:0));requestAnimationFrame(()=>{if(inputRef.current===document.activeElement)inputRef.current?.setSelectionRange(caret,caret);});}
-    }} onBlur={commit} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}}}/>
+    }} onBlur={commit} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}else if(event.key==="Backspace"){const el=event.currentTarget;if(el.selectionStart===3&&el.selectionEnd===3&&draft[2]===":"){event.preventDefault();const next=draft.slice(0,1)+draft.slice(2);setDraft(next);onChange(next);requestAnimationFrame(()=>inputRef.current?.setSelectionRange(1,1));}}}}/>
     {clearable&&(draft||value)?<button type="button" aria-label="Limpar horário" onClick={()=>{setDraft("");setInvalid(false);onChange("");trigger("vibrate");}} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted focus-visible:ring-2 focus-visible:ring-ice"><X size={15}/></button>:null}
   </fieldset>{invalid&&<p id={errorId} role="alert" className="mt-1 text-xs text-coral">Informe um horário válido entre 00:00 e 23:59.</p>}</div>;
 }
