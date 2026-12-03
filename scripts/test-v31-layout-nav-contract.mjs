@@ -38,7 +38,11 @@ for (const conflicting of [
   catch { rejected = true; }
   ok(rejected, "V31 aceita duplicacao real de inset no fixture negativo");
 }
-ok(hoje.includes("bg-void px-4 pb-3 pt-3"),"Hoje ainda usa inset duplicado");
+assertInternalHeaderWithoutDuplicateInset(hoje, "Hoje");
+const todayHeader = hoje.match(/<header\b[^>]*className="([^"]+)"/)?.[1].split(/\s+/) ?? [];
+ok(todayHeader.includes("pt-3"), "Hoje perdeu o espaçamento interno do cabeçalho");
+ok(!todayHeader.some(token => /^(?:px|pl|pr)-/.test(token)), "Hoje duplica a margem estrutural no cabeçalho");
+ok(hoje.includes('<div className="mx-auto max-w-3xl px-3 sm:px-4">'), "Hoje perdeu a margem estrutural compartilhada");
 ok(nav.includes("fixed inset-x-0 bottom-0 z-50 bg-surface"),"BottomNav wrapper incorreto");
 ok(nav.includes("pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"),"BottomNav sem safe bottom explicito");
 ok(providers.includes("<BottomNav />"),"BottomNav global perdido");
