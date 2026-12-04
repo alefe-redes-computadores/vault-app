@@ -132,7 +132,7 @@ async function catalogSelect(p,search,registration,canonical,strength,edit){
  if(await label.first().isVisible())await label.first().click();
  const dosage=p.getByLabel(/^Dosagem/i).first();await dosage.fill(strength+' mg');
 }
-async function createMedication(c,name,{catalog=false,double=false}={}){
+async function createMedication(c,name,{catalog=false,double=false,offlineBeforeSave=false}={}){
  await go(c,'/saude/medicamentos/novo/');const p=c.page;
  await p.getByRole('heading',{name:'Novo medicamento'}).waitFor({timeout:45000});
  if(catalog)await catalogSelect(p,'101180130','101180130','DONAREN','50',false);
@@ -140,7 +140,7 @@ async function createMedication(c,name,{catalog=false,double=false}={}){
  await p.getByRole('button',{name:'SOS',exact:true}).click();
  const progress=p.getByRole('progressbar',{name:'Progresso do cadastro do medicamento'});
  for(let i=1;i<=2;i++){await p.getByRole('button',{name:/^Avançar/}).click();await eventually('wizard step '+(i+1),async()=>await progress.getAttribute('aria-valuenow')===String(i+1),20000)}
- const save=p.getByRole('button',{name:'Concluir Cadastro',exact:true});await save.click({clickCount:double?2:1});
+ const save=p.getByRole('button',{name:'Concluir Cadastro',exact:true});if(offlineBeforeSave)await c.ctx.setOffline(true);await save.click({clickCount:double?2:1});
 }
 async function editReference(c,r,toRetard){
  await go(c,'/saude/medicamentos/editar/?id='+encodeURIComponent(r.id));const p=c.page;
@@ -190,8 +190,8 @@ async function cleanup(){
   stage='F04_EDIT_PWA';await editReference(web,chosen,true);edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);a.notEqual(hash(edited.catalog_snapshot),hash(chosen.catalog_snapshot));await syncNow(android);await peer(android,A,edited);record('F04_REVERSE_SYNC_SAME_ID',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot),revision:edited.updated_at});
   stage='F05_RESTART';await closeClient(web);web=await launchWeb(path.join(temp,'vault-qa-profile-A'));await go(web,'/');await peer(web,A,edited);
   adb('shell','am','force-stop','com.alefejohsefe.vault');adb('shell','monkey','-p','com.alefejohsefe.vault','-c','android.intent.category.LAUNCHER','1');android=await attachAndroid();await go(android,'/');await peer(android,A,edited);await openDetails(android,edited);await openDetails(web,edited);record('F05_BOTH_CLIENTS_REOPEN_EXACT',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});
-  stage='F06_OFFLINE';await go(web,'/saude/medicamentos/novo/');await web.ctx.setOffline(true);
-  try{await createMedication(web,'QA OFFLINE '+run);await pause(2000);const d=await idb(web,A),local=d?.meds.find(m=>m.nome==='QA OFFLINE '+run);
+  stage='F06_OFFLINE';
+  try{await createMedication(web,'QA OFFLINE '+run,{offlineBeforeSave:true});await pause(2000);const d=await idb(web,A),local=d?.meds.find(m=>m.nome==='QA OFFLINE '+run);
    a.equal((await remoteName(A,A1.id,'QA OFFLINE '+run)).length,0);
    if(local){a.equal(local.synced,false);a.ok(rowsFor(d,local.id).length>0);await web.page.reload({waitUntil:'domcontentloaded'});const d2=await idb(web,A);a.ok(d2.meds.some(m=>m.id===local.id)&&rowsFor(d2,local.id).length>0);await web.ctx.setOffline(false);await syncNow(web);const off=await ack(web,A,A1.id,'QA OFFLINE '+run,null);a.equal(off.id,local.id);await syncNow(android);await peer(android,A,off);record('F06_OFFLINE_DURABLE_ACK',{id:hash(off.id)})}
    else{const text=(await web.page.locator('body').innerText()).toLowerCase();a.match(text,/sem conexão|offline|não foi possível|conexão|autoridade/);record('F06_EXPLICIT_OFFLINE_BLOCK')}

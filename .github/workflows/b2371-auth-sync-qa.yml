@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 32
           persist-credentials: false
       - name: Validate isolated source and download original APK
         shell: bash
