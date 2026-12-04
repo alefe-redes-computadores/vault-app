@@ -2,7 +2,7 @@ name: CORE Sweep — isolated Android and web runtime (NO PROMOTION)
 on:
   push:
     branches: [vault-lab/core-health-android-runtime-20261204]
-    paths: ['.github/workflows/core-health-android-runtime-lab.yml']
+    paths: ['.github/workflows/core-health-android-runtime-lab.yml', 'lab/core-health-runtime-test.cjs']
 permissions:
   contents: read
 concurrency:
