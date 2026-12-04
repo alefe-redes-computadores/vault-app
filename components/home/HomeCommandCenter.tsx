@@ -26,6 +26,7 @@ import { HomeClinicalAreaTile } from "@/components/home/HomeClinicalAreaTile";
 import { HomeSupplyAccessTiles } from "@/components/home/HomeSupplyAccessTiles";
 import { HomeCareOrganizationTiles } from "@/components/home/HomeCareOrganizationTiles";
 import { HomeVivaP4 } from "@/components/home/HomeVivaP4";
+import { learnHomeNavigation } from "@/lib/home/context-preferences";
 import type { HomeVivaInputP4 } from "@/lib/home/home-viva-p4";
 
 type Props = {
@@ -86,6 +87,7 @@ export function HomeCommandCenter({
   const router = useRouter();
   const { trigger } = useHapticFeedback();
   const go = (path: string) => {
+    if(viva)learnHomeNavigation(viva.userId,viva.personId,viva.today,path);
     trigger("vibrate");
     router.push(path);
   };

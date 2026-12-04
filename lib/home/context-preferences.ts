@@ -11,7 +11,7 @@ export type HomeShortcut=keyof typeof HOME_SHORTCUTS;
 export type HomeMode="auto"|"hybrid"|"fixed";
 export type HomeContextChoice={mode:HomeMode;primary:HomeShortcut;secondary:HomeShortcut};
 export type HomeContextPreference=HomeContextChoice&{person_id:string;revision:string};
-export const HOME_DEFAULT:HomeContextChoice={mode:"auto",primary:"routine",secondary:"prescriptions"};
+export const HOME_DEFAULT:HomeContextChoice={mode:"auto",primary:"symptoms",secondary:"pressure"};
 export const isShortcut=(x:unknown):x is HomeShortcut=>typeof x==="string"&&Object.prototype.hasOwnProperty.call(HOME_SHORTCUTS,x);
 export function validHomeChoice(x:unknown):x is HomeContextChoice{
   if(!x||typeof x!=="object")return false;
@@ -54,7 +54,47 @@ export function homeShortcutPair(choice:HomeContextChoice,usage:HomeUse,today:st
   const p=validHomeChoice(choice)?choice:HOME_DEFAULT;if(p.mode==="fixed")return [p.primary,p.secondary];
   const history=pruneHomeUse(usage,today);const count=(k:HomeShortcut)=>history[k]?.days.length??0;
   const rank=(Object.keys(HOME_SHORTCUTS) as HomeShortcut[]).sort((a,b)=>count(b)-count(a)||a.localeCompare(b));
-  const pick=(fallback:HomeShortcut,exclude?:HomeShortcut)=>rank.find(k=>k!==exclude&&count(k)>=3&&count(k)>=count(fallback)+2)??(fallback!==exclude?fallback:rank.find(k=>k!==exclude)!);
+  const pick=(fallback:HomeShortcut,exclude?:HomeShortcut)=>{
+    const base=fallback!==exclude?fallback:([HOME_DEFAULT.primary,HOME_DEFAULT.secondary,...rank].find(k=>k!==exclude)!);
+    return rank.find(k=>k!==exclude&&count(k)>=3&&count(k)>=count(base)+2)??base;
+  };
   const first=p.mode==="hybrid"?p.primary:pick(HOME_DEFAULT.primary);
   return [first,pick(p.mode==="hybrid"?p.secondary:HOME_DEFAULT.secondary,first)];
+}
+
+/** Only whitelisted navigation categories, never URLs with clinical IDs. */
+export function homeShortcutFromHref(href:string):HomeShortcut|null{
+  const path=href.split("?")[0];
+  if(path==="/hoje")return "routine";
+  if(path.startsWith("/saude/renovacao"))return "prescriptions";
+  if(path.startsWith("/saude/retiradas")||path.startsWith("/saude/fornecimento"))return "supply";
+  if(path==="/saude/registros/novo"&&new URLSearchParams(href.split("?")[1]??"").get("preset")==="sintoma"||path.startsWith("/saude/careflow/sintomas"))return "symptoms";
+  if(path.startsWith("/saude/careflow/pressao")||href==="/saude/registros?foco=pressao")return "pressure";
+  if(path.startsWith("/saude/consultas"))return "consultations";
+  return null;
+}
+export const HOME_USE_EVENT="vault:home-use-changed";
+const usageKey=(u:string,p:string)=>u&&p?"vault:home-use:v1:"+JSON.stringify([u,p]):null;
+export function readHomeUse(user:string,person:string,today:string):HomeUse{
+  const key=usageKey(user,person);if(!key||typeof window==="undefined")return {};
+  try{return pruneHomeUse(JSON.parse(window.localStorage.getItem(key)??"null"),today)}catch{return {}}
+}
+export function learnHomeNavigation(user:string,person:string,today:string,href:string):void{
+  const key=usageKey(user,person),shortcut=homeShortcutFromHref(href);if(!key||!shortcut||typeof window==="undefined")return;
+  try{const old=readHomeUse(user,person,today);const next=recordHomeUse(old,shortcut,today);if(JSON.stringify(old)===JSON.stringify(next))return;
+    window.localStorage.setItem(key,JSON.stringify(next));window.dispatchEvent(new Event(HOME_USE_EVENT));}catch{/* preference learning must not block navigation */}
+}
+export function clearHomeUse(user:string,person:string):boolean{
+  const key=usageKey(user,person);if(!key||typeof window==="undefined")return false;
+  try{window.localStorage.removeItem(key);window.dispatchEvent(new Event(HOME_USE_EVENT));return true}catch{return false}
+}
+export type HomeActionChoice={key:string;label:string;href:string;shortcut?:HomeShortcut};
+export function selectHomeActions(choice:HomeContextChoice,usage:HomeUse,today:string,contextual:HomeActionChoice|null):[HomeActionChoice,HomeActionChoice]{
+  const [primary,secondary]=homeShortcutPair(choice,usage,today);
+  const action=(key:HomeShortcut):HomeActionChoice=>({key,...HOME_SHORTCUTS[key],shortcut:key});
+  if(choice.mode==="fixed"||!contextual)return [action(primary),action(secondary)];
+  const same=(key:HomeShortcut)=>homeShortcutFromHref(contextual.href)===key||HOME_SHORTCUTS[key].href===contextual.href;
+  const alternate=([secondary,primary,HOME_DEFAULT.primary,HOME_DEFAULT.secondary,...Object.keys(HOME_SHORTCUTS)] as HomeShortcut[]).find(k=>!same(k))!;
+  if(choice.mode==="hybrid")return [action(primary),same(primary)?action(secondary):contextual];
+  return [contextual,action(alternate)];
 }
