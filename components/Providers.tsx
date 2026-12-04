@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { normalizeIa20Route, isVaultAuthEntryRoute } from "@/lib/navigation/ia20-root-navigation";
 import {TreatmentIdentityProviderR03} from "@/components/saude/TreatmentIdentityR03";
 import {VaultAdaptiveFooterR03} from "@/components/VaultAdaptiveFooterR03";
 const ContextualHelp = dynamic(() => import("@/components/help/ContextualHelp").then(module => module.ContextualHelp));
@@ -250,8 +251,9 @@ export function Providers({
   children:
     React.ReactNode;
 }) {
-  const pathname =
-    usePathname();
+  const pathname = normalizeIa20Route(usePathname());
+  const isAuthEntry = isVaultAuthEntryRoute(pathname);
+  const isOnboarding = pathname === "/onboarding";
 
   const router =
     useRouter();
@@ -1175,16 +1177,7 @@ export function Providers({
         return;
       }
 
-      if (
-        pathname ===
-          "/login" ||
-        pathname ===
-          "/auth/callback" ||
-        pathname ===
-          "/onboarding"
-      ) {
-        return;
-      }
+      if (isAuthEntry) return;
 
       if (
         !user
@@ -1198,6 +1191,7 @@ export function Providers({
       loading,
       user,
       pathname,
+      isAuthEntry,
       router,
     ]
   );
@@ -1205,13 +1199,13 @@ export function Providers({
   // Só decide onboarding depois do pull remoto. Assim um segundo aparelho
   // não fabrica uma pessoa duplicada antes de conhecer a nuvem.
   useEffect(() => {
-    if (!loading && user && (isPullDone || !isOnline) && ownedPersonCount === 0 && pathname !== "/onboarding") {
+    if (!loading && user && (isPullDone || !isOnline) && ownedPersonCount === 0 && !isOnboarding && pathname !== "/auth/callback") {
       router.replace("/onboarding");
     }
-    if (!loading && user && ownedPersonCount && ownedPersonCount > 0 && pathname === "/onboarding") {
+    if (!loading && user && ownedPersonCount && ownedPersonCount > 0 && isOnboarding) {
       router.replace("/");
     }
-  }, [loading, user, isOnline, isPullDone, ownedPersonCount, pathname, router]);
+  }, [loading, user, isOnline, isPullDone, ownedPersonCount, pathname, isOnboarding, router]);
 
   // ==========================================================
   // LOADING
@@ -1255,14 +1249,9 @@ export function Providers({
   // PUBLIC AUTH ROUTES
   // ==========================================================
 
-  if (
-    pathname ===
-      "/login" ||
-    pathname ===
-      "/auth/callback" ||
-    pathname ===
-      "/onboarding"
-  ) {
+  // Onboarding is not a public route: the direct URL must respect the same
+  // owner-scoped local count and initial cloud pull as navigation from Home.
+  if (isAuthEntry) {
     return (
         <ErrorBoundary>
           <Suspense
@@ -1285,21 +1274,7 @@ export function Providers({
   if (
     !user
   ) {
-    return (
-        <ErrorBoundary>
-          <Suspense
-            fallback={
-              <div className="min-h-screen bg-void" />
-            }
-          >
-            <div className="min-h-screen">
-              {
-                children
-              }
-            </div>
-          </Suspense>
-        </ErrorBoundary>
-    );
+    return <main className="flex min-h-[100dvh] items-center justify-center bg-void text-sm text-ink-muted" role="status">Abrindo a entrada segura…</main>;
   }
 
   // Não libera o app normal enquanto o perfil principal ainda não existe.
@@ -1325,8 +1300,11 @@ export function Providers({
     );
   }
 
-  if (ownedPersonCount === 0) {
-    return <div className="min-h-screen bg-void" role="status" aria-label="Abrindo configuração de perfil" />;
+  if (isOnboarding && ownedPersonCount === 0) {
+    return <ErrorBoundary><Suspense fallback={<div className="min-h-screen bg-void" role="status">Preparando seu perfil…</div>}>{children}</Suspense></ErrorBoundary>;
+  }
+  if (ownedPersonCount === 0 || isOnboarding) {
+    return <main className="flex min-h-[100dvh] items-center justify-center bg-void text-sm text-ink-muted" role="status">Abrindo configuração de perfil…</main>;
   }
 
   if (user && (!profileGateReady || (ownedPersonCount !== undefined && ownedPersonCount > 0 && activePersonLoading))) {
