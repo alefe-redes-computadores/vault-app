@@ -117,7 +117,7 @@ const entry=[
   await p.getByRole('button',{name:/Salvar e revisar próximo medicamento/}).click();
   await remaining(4);
   await p.getByText('2 ocorrências pendentes',{exact:true}).waitFor();
-  assert.equal(await p.getByText(/10 registradas.*recusadas/).count(),0);
+  assert.equal(await p.getByText(/10 registradas.*sem confirmação/).count(),0);
   let s=await state();assert.equal(s.logs.length,10);assert.equal(s.logs.filter(l=>l.tomado_em).length,9);assert.equal(s.logs.filter(l=>l.ignorado_em).length,1);assert.deepEqual(balances(s),[6,16,0]);assert.equal(s.queue.length,10);
   await button('Editar dose habitual').click();
   await button('cápsula').click();
@@ -129,7 +129,7 @@ const entry=[
   await p.getByRole('textbox',{name:'Quantidade real',exact:true}).fill('17');
   await button('Salvar e concluir').click();
   await remaining(3);
-  await p.getByText(/1 registradas · 1 recusadas/).waitFor();
+  await p.getByText(/1 registradas · 1 sem confirmação/).waitFor();
   assert.equal((await state()).logs.length,11);
   assert.equal((await state()).logs.find(l=>l.medicamento_id.endsWith('002')).estoque_movimento.reason,'historical_review');
   assert.deepEqual(balances(await state()),[6,16,0]);
