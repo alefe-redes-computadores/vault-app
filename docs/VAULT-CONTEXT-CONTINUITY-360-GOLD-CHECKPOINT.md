@@ -28,7 +28,7 @@ Data: 2026-12-04. Autoridade: mandato de engenharia do proprietário e adendo co
 - Run [47353818441](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47353818441), SHA `d47cbba81abeb9ec0335a2f7f8df383392b24645`: três jobs PASS. Contratos dirigidos (42 asserções, compatibilidade de settings, harmonia Home e contratos V281/IA20), Chromium real da Home/BottomSheet/IndexedDB/outbox local, persistência após reload, isolamento, rotas, decaimento e geometria em 320/360/390; PostgreSQL 16 real com papéis sintéticos, RLS, CAS e revisões; exportação web real com 157 páginas de origem, 159 HTML e matriz H01 canônica 32/32 em 320/360/390/430, Legacy/Premium, escala 1/1,25, compact/comfort.
 - Run [47353818322](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47353818322), mesmo SHA: TypeScript PASS, V63 593 executados/3 falhas. As falhas eram expectativa histórica de transformação temporal de compra e marcadores estáticos do helper anterior. Foram mantidos os três scripts, adaptados os marcadores e ampliado V222 com dia planejado, dia posterior e recebimento explícito separado, incluindo valor zero do plano.
 - A comparação entre `d47cbba8...` e a candidata `8a89cb10f6ac0ad3e429ba463787f5feab2a5a01` confirma alteração exclusiva dos três scripts de testes: `test-p15-r9-r4-evidence-home-fenix.cjs`, `test-v222-continuity-avatar-experience.cjs`, `test-v286-planned-purchase-native-agenda.cjs`. Não há delta de produto nesse commit.
-- Reexecução candidata: [gate 47354989106](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47354989106), [laboratório 47354989127](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47354989127). Estado verificado na criação deste registro: targeted e postgres PASS; gate e H01 em execução. **Não declarar aprovação integral antes da conclusão.**
+- Reexecução candidata: [gate 47354989106](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47354989106), [laboratório 47354989127](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47354989127). Laboratório concluído: targeted, postgres e H01 PASS, 32/32. Exportação web SHA-256 5468d74daa3dd9988a1aa91571c9310bad5be0f68a25b6a1a7e975103a6cb7b0. Artefatos [geometria 15853155003](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47354989127/artifacts/15853155003) e [H01 15852612083](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47354989127/artifacts/15852612083). Gate integral ainda em execução na última leitura. **Não declarar aprovação integral antes da conclusão.**
 - Build Android isolado: [47355361768](https://github.com/alefe-redes-computadores/vault-app/actions/runs/47355361768), em execução na criação do registro. Não é APK oficial; não comprova sincronização com produção nem atualização sobre versão instalada.
 
 ## Limites de certificação e decisões explícitas
@@ -40,6 +40,14 @@ Data: 2026-12-04. Autoridade: mandato de engenharia do proprietário e adendo co
 5. A compilação sintética separada é decisão de contenção: identidade distinta e assinatura debug efêmera, sem caminho de promoção. A ferramenta disponível não oferece workflow_dispatch para o build oficial. Nenhum segredo deve ser extraído ou mecanismo de revisão contornado.
 6. Esta certificação não substitui homologação física de teclado/IME, safe area nativa, alarmes, sincronização APK/PWA e testes das jornadas reais completas.
 7. Reconciliar por diff os arquivos compartilhados com CORE Sweep, PharmaLens e Cloudflare Edge antes de qualquer integração. Não assumir compatibilidade com branches não integradas ou ainda em evolução.
+
+## Sobreposições verificadas no repositório, sem alteração das outras branches
+
+Comparações contra a base comum em 2026-12-04:
+
+- CORE Sweep SHA `02026a1f313a03a723811212e7c896606d576361`: 28 arquivos, sobreposição com Hoje (`app/hoje/page.tsx`) e `hooks/useSyncQueue.ts`. Conservar revisão/autoridade de doses e ack/CAS por pessoa; revisar as duas intenções, não escolher automaticamente o arquivo inteiro de uma branch.
+- PharmaLens F06 SHA `605ccd315d64241f02a36e7aff3cca16d8dc040a`: dois arquivos, nenhuma sobreposição de caminho na comparação. Isso não certifica compatibilidade indireta.
+- Edge R5 SHA `d7b8322ddd68bf8c33130a237b6c48a5980ac55c`: história divergente da base (3 ahead, 4 behind), sobreposição em lista/detalhe de medicamentos, `hooks/useSyncQueue.ts` e `lib/types.ts`. Não confundir diff contra a base com conflito textual; exigir revisão de contratos semânticos e de origem antes da integração.
 
 ## Retomada, integração e rollback
 
