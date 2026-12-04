@@ -9,14 +9,12 @@ const parse=p=>ts.createSourceFile(p,read(p),ts.ScriptTarget.Latest,true,p.endsW
 let checks=0;const ok=(x,label)=>{assert.ok(x,'M18 '+label);checks++;console.log('✓ M18 '+label)};
 for(const file of ['lib/today/timeline-summary.ts','app/hoje/page.tsx','hooks/useTodayOwnerData.ts'])ok(parse(file).length===0,`typescript syntax ${file}`);
 const today=read('app/hoje/page.tsx'),timeline=read('lib/today/timeline-summary.ts'),owner=read('hooks/useTodayOwnerData.ts'),gate=read('scripts/test-v63-release-gate.mjs'),card=read('components/hoje/TodayDoseTimelineCard.tsx');
-const v98=read('scripts/test-v98-final-medication-intelligence-contract.mjs');
 
 ok(timeline.includes('bucket.push(item)')&&!timeline.includes('[...(groups.get(key) || []), item]'),'group append is linear');
 ok(timeline.includes('for (const item of items)')&&timeline.includes('if (item.isExpectedUnconfirmed) totalEsperadasSemConfirmacao++'),'metrics preserve temporal evidence');
-ok(v98.includes("summary.includes('if (item.isExpectedUnconfirmed) totalEsperadasSemConfirmacao++')") &&
-   v98.includes("summary.includes('if (item.isExpectedUnconfirmed || item.isDataConflict || item.isAvulsa || item.isSintoma) continue;')") &&
-   !v98.includes("summary.includes('!item.isAvulsa && !item.isSintoma')"),
-   'V98 validates the optimized SOS/extra, symptoms, conflict and historical exclusions');
+ok(timeline.includes('if (item.isExpectedUnconfirmed) totalEsperadasSemConfirmacao++') &&
+   timeline.includes('if (!isScheduledRoutineEvidence(item)) continue;'),
+   'optimized metrics keep historical evidence and the canonical routine predicate');
 ok(today.includes('const operationalMinute = isHoje ? horaAtual : "00:00"'),'clock only groups today');
 ok(today.includes('nowTime: operationalMinute')&&
    today.includes('[dosesParaExibir, operationalMinute, isHoje, hoje, dataSelecionada, filtroStatus, mostrarConcluidas]')&&
@@ -41,7 +39,7 @@ timeMod._compile(compile('lib/health-intelligence/clinical-time.ts'),'lib/health
 const mod=new Module('lib/today/timeline-summary.ts',module);
 mod.require=id=>{if(id==='@/lib/health-intelligence/clinical-time')return timeMod.exports;throw Error('M18 unexpected timeline import '+id)};
 mod._compile(compile('lib/today/timeline-summary.ts'),'lib/today/timeline-summary.ts');
-const {groupTimelineItems, summarizeTimeline, filterTimelineItems, visibleTimelineItems}=mod.exports;
+const {groupTimelineItems, summarizeTimeline, filterTimelineItems, visibleTimelineItems, isScheduledRoutineEvidence}=mod.exports;
 const originalSummary=items=>{const routine=items.filter(x=>!x.isExpectedUnconfirmed&&!x.isDataConflict&&!x.isAvulsa&&!x.isSintoma);return {totalTomadas:routine.filter(x=>x.tomada).length,totalPendentes:routine.filter(x=>!x.tomada&&!x.ignorada).length,totalEsperadasSemConfirmacao:items.filter(x=>x.isExpectedUnconfirmed).length,totalIgnoradas:routine.filter(x=>x.ignorada).length}};
 const originalGroup=(items,c)=>{const groups=new Map();const add=(k,x)=>groups.set(k,[...(groups.get(k)||[]),x]);for(const x of items){if(!c.isToday){add(mod.exports.timelinePeriod(x.horario),x);continue}if(x.isDataConflict){add('revisao',x);continue}if(x.tomada){add('concluidas',x);continue}if(x.ignorada){add('ignoradas',x);continue}if(x.isAvulsa&&x.doseKind!=='planned'){add('avulsas',x);continue}const b=timeMod.exports.classifyClinicalSchedule({eventDate:c.selectedDate,scheduledTime:x.horario,today:c.today,nowTime:c.nowTime,nowWindowMinutes:15});add(b==='now'?'agora':b==='past'||b==='past-day'?'atrasadas':'depois',x)}return (c.isToday?['agora','atrasadas','depois','avulsas','revisao','concluidas','ignoradas']:['manha','tarde','noite']).flatMap(key=>{const rows=groups.get(key);return rows?.length?[[key,rows.sort((a,b)=>a.horario.localeCompare(b.horario))]]:[]})};
 const day='2026-11-02';
@@ -66,6 +64,27 @@ for(const items of [fixture,[],[fixture[0]],[fixture[3]],[fixture[7]],Array.from
   assert.deepEqual(summarizeTimeline(items),originalSummary(items));
   checks++;
 }
+// Direct runtime proof replaces the obsolete assertion about V98 source wording.
+const baseEvidence=[fixture[0],fixture[1],fixture[2],fixture[7]];
+const expectedEvidence={totalTomadas:1,totalPendentes:1,totalEsperadasSemConfirmacao:1,totalIgnoradas:1};
+assert.deepEqual(summarizeTimeline(baseEvidence),expectedEvidence);
+for(const kind of ['sos','extra','planned']){
+ for(const flag of [undefined,false,true]){
+  for(const state of [{},{tomada:true},{ignorada:true},{isExpectedUnconfirmed:true}]){
+   const candidate={horario:'12:00',tomada:false,ignorada:false,doseKind:kind,...state,...(flag===undefined?{}:{isAvulsa:flag})};
+   assert.equal(isScheduledRoutineEvidence(candidate),false,kind);
+   assert.deepEqual(summarizeTimeline([...baseEvidence,candidate]),expectedEvidence,kind);
+   checks++;
+  }
+ }
+}
+for(const flag of ['isAvulsa','isDataConflict','isSintoma']){
+ const candidate={horario:'12:00',tomada:true,ignorada:false,[flag]:true};
+ assert.equal(isScheduledRoutineEvidence(candidate),false,flag);
+ assert.deepEqual(summarizeTimeline([...baseEvidence,candidate]),expectedEvidence,flag);
+ checks++;
+}
+ok(true,'direct reducer controls preserve SOS/extra, planned, symptoms, conflict and historical exclusions even without legacy avulsa flag');
 ok(summarizeTimeline(fixture).totalEsperadasSemConfirmacao===1,'missing historical confirmation stays separate from nonadherence');
 ok(summarizeTimeline(fixture).totalPendentes===1,'SOS, planned, conflict and symptoms do not count as routine pending');
 for(const opts of [{isToday:true,status:'todos',showResolved:false},{isToday:true,status:'pendentes',showResolved:false},{isToday:true,status:'todos',showResolved:true},{isToday:false,status:'todos',showResolved:false}]){
