@@ -9,6 +9,6 @@ ok(/if\s*\(\s*!shouldShowNav\s*\(\s*pathname\s*\)\s*\|\|\s*isFocusedClinicalEdit
 ok(nav.includes("vault-bottom-nav"),"marcador BottomNav ausente");
 ok(!nav.includes("isBiometricLocked")&&!nav.includes("biometric-locked"),"BottomNav ainda depende de lock biométrico global");
 ok(css.includes("VAULT_MODAL_LAYER_V34_1"),"CSS V34.1 ausente");
-ok(quick.includes("vault-modal-layer"),"QuickDose layer ausente");
+ok(quick.includes('from "@/components/ui/BottomSheet"')&&/<BottomSheet\b/.test(quick),"QuickDose layer ausente");
 ok(sheet.includes("vault-modal-layer"),"BottomSheet layer ausente");
 console.log("V34.1 MODAL LAYER CONTRACT: OK");

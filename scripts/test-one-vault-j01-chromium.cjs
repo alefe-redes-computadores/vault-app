@@ -67,7 +67,7 @@ const entry=[
 "const sosId='30000000-0000-4000-8000-000000000004';",
 "window.qa.seedSOS=async(revision)=>{const med={id:sosId,user_id:USER,person_id:PERSON,nome:'QA SOS',tipo_uso:'sos',status:'ativo',dosagem:'5 mg',formato:'comprimido',forma_farmaceutica:'comprimido',estoque_quantidade:8,estoque_ciclo_id:basisFor(sosId),estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['comprimido','5 mg','comprimido',''],unit:{unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'}}},updated_at:revision??'2026-11-24T00:00:00Z',synced:true};await db.table('medicamentos').put(med);};",
 "window.qa.removeSOSCycle=async()=>db.table('medicamentos').update(sosId,{estoque_ciclo_id:null});",
-"function AdminApp({surface}){const [open,setOpen]=useState(true);return <><output id='remaining'>0</output>{open&&(surface==='sos'?<SOSDoseModal isOpen onClose={()=>setOpen(false)}/>:<QuickDoseModal isOpen preselectedMedicamentoId={sosId} initialSlot={{day,hour:'08:00'}} onClose={()=>setOpen(false)}/>)}</>};",
+"function AdminApp({surface}){const [open,setOpen]=useState(true);return <><output id='remaining'>0</output>{open&&(surface==='sos'?<SOSDoseModal isOpen onClose={()=>setOpen(false)}/>:<QuickDoseModal isOpen preselectedMedicamentoId={sosId} initialSlot={{day:surface==='prior'?'2026-11-24':day,hour:'08:00'}} onClose={()=>setOpen(false)}/>)}</>};",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
 "function DropEditor(){const [balance,setBalance]=useState(37),[bottles,setBottles]=useState('1'),[volume,setVolume]=useState('10'),[factor,setFactor]=useState('20');return <><output id='stock-draft'>{balance}</output><CalculadoraGotas applyMode='explicit' isAtivo onToggle={()=>{}} frascos={bottles} setFrascos={setBottles} mlTotal={volume} setMlTotal={setVolume} gotasPorMl={factor} setGotasPorMl={setFactor} onEstoqueCalculado={setBalance}/></>}",
 "function StockConsumers(){const [med,setMed]=useState({id:'a',user_id:USER,person_id:PERSON,estoque_unidade_medida:'comprimidos'}),[draft,setDraft]=useState(null);return <><button onClick={()=>{setMed({...med,id:'b',estoque_unidade_medida:'cápsulas'});setDraft(null)}}>Trocar medicamento</button><output id='package-draft'>{draft?JSON.stringify(draft):'nenhum'}</output><MedicationPackageConversionSS7 key={JSON.stringify([med.user_id,med.person_id,med.id,med.estoque_unidade_medida])} medication={med} onApply={setDraft}/><MedicationStockOverview statusLabel='Informado' statusColor='text-ice' statusBackground='bg-surface' statusIcon={null} quantity={10} unit='ml' equivalentMl={null} negative={false} registeredBalance={10} sos={false} daysRemaining={40} dosesAvailable={40} hasStockProjection doseEstimatePossible doseQuantity={5} doseUnit='gotas' referenceDay='25/11/2026' dropsConversionMissing={false} formatQuantity={String}/></>}",
@@ -220,7 +220,7 @@ const entry=[
   console.log('PENDING_COLLECTIVE_CHROMIUM_PASS: multi-medication scheduled and now, no implicit selection, accumulated stock rejection and durable receipts.');
   // Fresh browser contexts cover a single two-tablet write and the current
   // minute with a stock revision newer than the minute's displayed start.
-  for(const surface of ['quick','sos']){
+  for(const surface of ['quick','prior','sos']){
     const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true,timezoneId:'UTC'});
     await page.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
     await page.goto(origin+'?surface='+surface+(surface==='sos'?'&without-receipt':''));
@@ -244,12 +244,33 @@ const entry=[
       assert.equal(await time.inputValue(),'15:00');
       await time.press('Home');await time.press('ArrowRight');await time.press('Shift+ArrowRight');await time.press('4');
       assert.equal(await time.inputValue(),'14:00');
+      await time.press('ControlOrMeta+a');await page.keyboard.insertText('23:59');
+      assert.equal(await time.inputValue(),'23:59');
       await time.press('ControlOrMeta+a');await time.pressSequentially('1500');
       const increase=page.getByRole('button',{name:/Aumentar quantidade/});
       await increase.click();await increase.click();
       const submit=page.getByRole('button',{name:'Registrar tomada retroativa',exact:true});
+      const dialog=page.getByRole('dialog',{name:'Registrar dose'});
+      assert(await dialog.evaluate(node=>node.parentElement?.parentElement===document.body));
+      const footer=dialog.locator('[data-vault-sheet-footer]');
+      assert.equal(await footer.getByRole('button',{name:'Registrar tomada retroativa'}).count(),1);
       const box=await submit.boundingBox();assert(box&&box.y+box.height<=740);
-      await page.screenshot({path:path.join(evidence,'quick-dose-compact.png')});
+      await page.evaluate(()=>{
+        Object.defineProperty(window.visualViewport,'height',{configurable:true,value:425});
+        window.visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await page.waitForFunction(()=>document.querySelector('.vault-modal-layer')?.getAttribute('data-keyboard-open')==='true');
+      const keyboardBox=await submit.boundingBox();
+      assert(keyboardBox&&keyboardBox.y>=0&&keyboardBox.y+keyboardBox.height<=426);
+      await page.evaluate(()=>{
+        Reflect.deleteProperty(window.visualViewport,'height');
+        window.visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await page.waitForFunction(()=>document.querySelector('.vault-modal-layer')?.getAttribute('data-keyboard-open')==='false');
+      if(surface==='quick'){
+        await dialog.evaluate(node=>{const body=node.querySelector('.touch-pan-y');if(body)body.scrollTop=0;});
+        await page.screenshot({path:path.join(evidence,'quick-dose-compact.png')});
+      }
       await submit.click();
       const confirm=page.getByRole('button',{name:/Confirmar 2/});
       if(await confirm.isVisible())await confirm.click();
@@ -260,7 +281,7 @@ const entry=[
     assert.equal(saved.meds[0].estoque_quantidade,6);
     assert.equal(saved.logs[0].quantidade,2);
     assert.equal(saved.logs[0].estoque_movimento.receipt.amount,2);
-    assert.equal(saved.logs[0].tomado_em,surface==='sos'?'2026-11-25T16:05:48.000Z':'2026-11-25T15:00:00.000Z');
+    assert.equal(saved.logs[0].tomado_em,surface==='sos'?'2026-11-25T16:05:48.000Z':surface==='prior'?'2026-11-24T15:00:00.000Z':'2026-11-25T15:00:00.000Z');
     assert.equal(saved.queue.length,1);
     assert.equal(saved.queue[0].payload.macro02_atomic.delta,2);
     await page.reload();await page.waitForFunction(()=>!!window.qa);
