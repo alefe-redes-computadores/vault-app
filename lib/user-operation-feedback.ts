@@ -15,6 +15,8 @@ export function operationFeedback(error: unknown, fallback: string, formPreserve
   if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
   if (/User already registered/i.test(message)) return "Já existe uma conta com este e-mail. Entre ou recupere a senha.";
   const draft = formPreserved ? " O formulário continua preenchido." : "";
+  if (message === "M02_R5_DEVICE_REVIEW_REQUIRED")
+    return `${fallback}. A gravação foi bloqueada antes de iniciar porque a autorização deste aparelho precisa ser conferida.${draft} Conecte-se à internet e confira a autorização do aparelho antes de tentar novamente.`;
   if (/MACRO02_CUTOVER_NON_JSON|M02_CUTOVER_STORAGE_JSONB_WRITE/.test(message))
     return `${fallback}. O registro não foi concluído neste aparelho.${draft} Tente novamente com o aplicativo atualizado.`;
   if (isRemoteConfirmationPending(message))
