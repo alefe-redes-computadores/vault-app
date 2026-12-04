@@ -73,10 +73,21 @@ jobs:
           test -x "$ANDROID_HOME/platform-tools/adb"
           printf "%s\n" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           adb version
-          printf 'no\n' | "$AVDMANAGER" create avd -n vault-b2371-qa -k 'system-images;android-35;google_apis;x86_64' --force
+          export ANDROID_USER_HOME="$RUNNER_TEMP/vault-android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd -n vault-b2371-qa -k 'system-images;android-35;google_apis;x86_64' -p "$ANDROID_AVD_HOME/vault-b2371-qa.avd" --force
+          test -s "$ANDROID_AVD_HOME/vault-b2371-qa.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/vault-b2371-qa.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/vault-b2371-qa.avd" > "$ANDROID_AVD_HOME/vault-b2371-qa.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx vault-b2371-qa
+          "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd vault-b2371-qa -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 3072 > "$RUNNER_TEMP/vault-emulator.log" 2>&1 &
           timeout 120 adb wait-for-device || { tail -80 "$RUNNER_TEMP/vault-emulator.log"; exit 1; }
-          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -80 "$RUNNER_TEMP/vault-emulator.log"; exit 1; }
           adb shell input keyevent 82
           adb install -g "$RUNNER_TEMP/b2371.apk"
           adb shell monkey -p com.alefejohsefe.vault -c android.intent.category.LAUNCHER 1 >/dev/null
