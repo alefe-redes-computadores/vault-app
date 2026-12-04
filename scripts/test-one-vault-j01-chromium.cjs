@@ -51,6 +51,7 @@ const entry=[
 "import {PendingDosesModal} from '@/components/PendingDosesModal';",
 "import {SOSDoseModal} from '@/components/saude/SOSDoseModal';",
 "import {QuickDoseModal} from '@/components/saude/QuickDoseModal';",
+"import {CalculadoraGotas} from '@/components/saude/CalculadoraGotas';",
 "import {doseLogsRepository} from '@/lib/repositories/doseLogs';",
 "import {captureHomeDoseReview} from '@/lib/dose-premium/home-review';",
 "import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe,basisFor,countAt} from './fixture';",
@@ -66,7 +67,8 @@ const entry=[
 "window.qa.removeSOSCycle=async()=>db.table('medicamentos').update(sosId,{estoque_ciclo_id:null});",
 "function AdminApp({surface}){const [open,setOpen]=useState(true);return <><output id='remaining'>0</output>{open&&(surface==='sos'?<SOSDoseModal isOpen onClose={()=>setOpen(false)}/>:<QuickDoseModal isOpen preselectedMedicamentoId={sosId} initialSlot={{day,hour:'08:00'}} onClose={()=>setOpen(false)}/>)}</>};",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
-"const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render(surface?<AdminApp surface={surface}/>:<App/>);"
+"function DropEditor(){const [balance,setBalance]=useState(37),[bottles,setBottles]=useState('1'),[volume,setVolume]=useState('10'),[factor,setFactor]=useState('20');return <><output id='stock-draft'>{balance}</output><CalculadoraGotas applyMode='explicit' isAtivo onToggle={()=>{}} frascos={bottles} setFrascos={setBottles} mlTotal={volume} setMlTotal={setVolume} gotasPorMl={factor} setGotasPorMl={setFactor} onEstoqueCalculado={setBalance}/></>}",
+"const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render(surface==='drops'?<DropEditor/>:surface?<AdminApp surface={surface}/>:<App/>);"
 ].join('\n');
 (async()=>{
  let server,browser;
@@ -241,6 +243,21 @@ const entry=[
   // The artificial missing-cycle mutation would conflict with the existing
   // stock outbox chain; do not bypass it. History-only path is proved separately
   // on an independent synthetic medication by the canonical writer contract.
+  const beforeCalculator=await state();
+  await p.goto(origin+'?surface=drops');
+  const apply=button('Usar quantidade calculada no saldo');
+  await apply.waitFor();
+  assert.equal(await p.locator('#stock-draft').textContent(),'37','editing an existing bottle setup must not overwrite physical balance');
+  await p.getByRole('spinbutton',{name:'Frascos adquiridos'}).fill('2');
+  assert.equal(await p.locator('#stock-draft').textContent(),'37','editing conversion inputs alone does not replace balance');
+  await apply.click();
+  assert.equal(await p.locator('#stock-draft').textContent(),'400','explicit confirmation uses the complete bottle calculation');
+  await p.getByRole('spinbutton',{name:'Frascos adquiridos'}).fill('');
+  assert(await apply.isDisabled());
+  assert.equal(await p.locator('#stock-draft').textContent(),'400','invalid draft does not overwrite previous balance');
+  assert.deepEqual(await state(),beforeCalculator,'calculator does not directly write stock, facts or queue');
+  await p.screenshot({path:path.join(evidence,'stock-bottle-explicit.png')});
+  console.log('CORE_J02_J03_CALCULATOR_CHROMIUM_PASS');
   assert.deepEqual(errors,[]);
   console.log('R02_TRANSVERSE_CHROMIUM_PASS: real SOS and QuickDose, durable unit from medication, quantity prefill, two distinct debit receipts, exact balance 8→6; missing-cycle refused without any new writes.');
  }finally{await browser?.close();await new Promise(r=>server?server.close(r):r());fs.rmSync(dir,{recursive:true,force:true});}

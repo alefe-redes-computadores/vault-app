@@ -59,6 +59,7 @@ interface Props {
    *
    * O valor enviado é TOTAL DE GOTAS, não número de doses.
    */
+  applyMode?: 'automatic' | 'explicit';
   onEstoqueCalculado?:
     (
       totalGotas:
@@ -80,6 +81,7 @@ export function CalculadoraGotas({
   frascos,
   setFrascos,
   onEstoqueCalculado,
+  applyMode = 'automatic',
 }: Props) {
   const {
     trigger,
@@ -133,6 +135,7 @@ export function CalculadoraGotas({
   const recipientesValidos = Number.isInteger(recipientes) && recipientes > 0 && recipientes <= 1000;
   const totalGotas = possuiVolumeValido && possuiConversaoValida && recipientesValidos
     ? recipientes * ml * gotasMl : 0;
+  const calculoValido = Number.isFinite(totalGotas) && totalGotas > 0;
 
   // ==========================================================
   // ATUALIZA ESTOQUE CALCULADO
@@ -141,7 +144,7 @@ export function CalculadoraGotas({
   useEffect(
     () => {
       if (
-        !isAtivo ||
+        !isAtivo || applyMode !== 'automatic' ||
         !callbackRef.current
       ) {
         return;
@@ -156,7 +159,7 @@ export function CalculadoraGotas({
       if (
         !possuiVolumeValido ||
         !possuiConversaoValida ||
-        !recipientesValidos
+        !recipientesValidos || !calculoValido
       ) {
         return;
       }
@@ -171,6 +174,8 @@ export function CalculadoraGotas({
       possuiConversaoValida,
       recipientesValidos,
       totalGotas,
+      calculoValido,
+      applyMode,
     ]
   );
 
@@ -283,17 +288,20 @@ export function CalculadoraGotas({
                 className="text-ice"
               />
 
-              Saldo operacional calculado
+              {applyMode === "explicit" ? "Quantidade calculada" : "Saldo operacional calculado"}
             </span>
 
             <span className="text-right font-mono font-bold text-ice">
-              {totalGotas >
-              0
+              {calculoValido
                 ? `${totalGotas} gotas`
                 : "Dados incompletos"}
             </span>
           </div>
 
+          {applyMode === 'explicit' && <div className="space-y-2">
+            <p className="text-xs text-ink-muted">A quantidade calculada não altera o saldo atual até você confirmar. Use somente para representar o saldo físico que conferiu.</p>
+            <button type="button" disabled={!calculoValido || !onEstoqueCalculado} onClick={()=>{if(calculoValido){onEstoqueCalculado?.(totalGotas);trigger("vibrate");}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 px-3 text-xs font-semibold text-ice disabled:opacity-40">Usar quantidade calculada no saldo</button>
+          </div>}
           <div className="flex items-start gap-2 rounded-xl border border-ice/15 bg-ice/5 p-3">
             <Info
               size={
