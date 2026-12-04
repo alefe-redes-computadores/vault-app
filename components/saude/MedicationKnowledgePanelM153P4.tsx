@@ -18,7 +18,7 @@ export function MedicationKnowledgePanelM153P4({
     medication,
     medication.data_receita || undefined
   );
-  const reference=medicationReference360(medication);
+  const reference=resolution.catalogMatched?medicationReference360(medication):null;
   if (!resolution.facts.length && !reference)
     return <MedicationOfficialGuidanceMacro1 medication={medication} />;
   return (
@@ -40,7 +40,7 @@ export function MedicationKnowledgePanelM153P4({
           </p>
         </div>
       </div>
-      {reference && <details className="mt-3 min-w-0 rounded-xl border border-surface-border/60 bg-surface/45 p-3"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-primary">Identidade da referência · {reference.canonicalName}</summary><div className="space-y-1 text-xs text-ink-secondary"><p>Escopo: {reference.regulatoryIdentity?.referenceType==="product"?"Produto da referência":reference.regulatoryIdentity?.referenceType==="substance"?"Substância":"Escopo não documentado"}. Não confirma por si só a apresentação cadastrada.</p>{reference.regulatoryIdentity?.referenceType==="product"&&reference.regulatoryIdentity.registrationNumber&&<p>Registro regulatório da referência: <span className="select-all">{reference.regulatoryIdentity.registrationNumber}</span></p>}{reference.commercialIdentity?.currentProduct?.manufacturer&&<p>Fabricante informado na identidade comercial: {reference.commercialIdentity.currentProduct.manufacturer}. Não comprova a aquisição pessoal.</p>}{Boolean(reference.pharmaceuticalForms?.length)&&<p>Formas documentadas: {reference.pharmaceuticalForms?.join(" · ")}</p>}{Boolean(reference.aliases?.length)&&<details className="mt-2"><summary className="min-h-11 cursor-pointer py-2">Outros nomes registrados ({reference.aliases?.length})</summary><p>{reference.aliases?.join(" · ")}</p></details>}</div></details>}
+      {reference && <details className="mt-3 min-w-0 rounded-xl border border-surface-border/60 bg-surface/45 p-3"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-primary">Identidade da referência · {reference.canonicalName}</summary><div className="space-y-1 text-xs text-ink-secondary"><p>Escopo: {reference.regulatoryIdentity?.referenceType==="product"?"Produto da referência":reference.regulatoryIdentity?.referenceType==="substance"?"Substância":"Escopo não documentado"}. Não confirma por si só a apresentação cadastrada.</p>{reference.regulatoryIdentity?.referenceType==="product"&&reference.regulatoryIdentity.registrationNumber&&<p>Registro regulatório da referência: <span className="select-all">{reference.regulatoryIdentity.registrationNumber}</span></p>}{Boolean(reference.pharmaceuticalForms?.length)&&<p>Formas documentadas: {reference.pharmaceuticalForms?.join(" · ")}</p>}{Boolean(reference.aliases?.length)&&<details className="mt-2"><summary className="min-h-11 cursor-pointer py-2">Outros nomes registrados ({reference.aliases?.length})</summary><p>{reference.aliases?.join(" · ")}</p></details>}</div></details>}
       <div className="mt-3 space-y-2">
         {resolution.facts.map((fact, index) => (
           <details
@@ -84,6 +84,9 @@ export function MedicationKnowledgePanelM153P4({
                   <p className="break-words font-mono text-[10px]">{fact.value}</p>
                 </details>
               ) : null}
+              {fact.scope && <p>Escopo: {({personal:"Cadastro pessoal",product:"Produto da referência",substance:"Substância",reference:"Referência"})[fact.scope]}.</p>}
+              {fact.actuality==="historical"&&<p>Fonte histórica; vigência atual não confirmada.</p>}
+              {fact.sources&&fact.sources.length>1&&<details className="mt-2"><summary className="min-h-9 cursor-pointer text-ink-secondary">Fontes por vínculo</summary>{Array.from(new Map(fact.sources.map(source=>[source.id,source])).values()).map(source=><p key={source.id}>{source.label} · {source.version||"Versão não informada"}</p>)}</details>}
               {fact.source ? (
                 <p className="mt-1">
                   Origem: {fact.source.label}
@@ -115,6 +118,7 @@ export function MedicationKnowledgePanelM153P4({
           </details>
         ))}
       </div>
+      {Boolean(resolution.unavailable?.length) && <details className="mt-3 min-w-0 rounded-xl border border-surface-border/60 bg-surface/45 p-3"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Informações ainda indisponíveis ({resolution.unavailable?.length})</summary><div className="space-y-1 text-xs text-ink-muted">{resolution.unavailable?.map(item=><p key={item}>{item}</p>)}</div></details>}
       <div className="mt-3"><MedicationCatalogPresentations360 reference={reference}/></div>
       <p className="mt-3 text-[11px] leading-relaxed text-ink-muted">
         O VAULT organiza fatos regulatórios e registros pessoais. Não

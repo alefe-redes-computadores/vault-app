@@ -1150,7 +1150,7 @@ export default function MedicamentosListPage() {
             ? ({comum:"Receita comum", branca:"Controle especial", azul:"Notificação B", amarela:"Notificação A"} as Record<string,string>)[reconciliationP6.declaredType || ""] || previousRailIdentityH01
             : regulatoryCopy.listRailOrigin === "catalog-identity" ? "Classe não confirmada" : "Em revisão";
       const railProvenanceH01 = regulatoryCopy.listRailOrigin === "declared" ? "Classificação informada no cadastro; não confirmada oficialmente."
-        : regulatoryCopy.listRailOrigin === "catalog-review" ? "Classe conhecida no catálogo; apresentação e receita pessoal não confirmadas."
+        : regulatoryCopy.listRailOrigin === "catalog-review" ? "Classe documentada no catálogo; aplicabilidade ao cadastro não confirmada."
         : regulatoryCopy.listRailOrigin === "official" ? "Referência regulatória oficial; não confirma validade pessoal."
         : "Classificação regulatória não comprovada.";
       const prescriptionReview360 = medicationKnowledge360.conflicts.some(f => f.kind === "prescription_type") && regulatoryProfile?.verified === true && catalogIdentity?.authorityState === "confirmed";
@@ -2175,7 +2175,7 @@ export default function MedicamentosListPage() {
 
                   <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                     {
-                      selectedRegulatoryNeedsReview ? regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,undefined,selectedRegulatoryAuthority).knowledgeDetail || "Referência em conferência; classificação não confirmada." : selectedRegulatory.detail
+                      selectedRegulatoryNeedsReview ? regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,undefined,selectedRegulatoryAuthority).knowledgeDetail || "Aplicabilidade ao cadastro não confirmada." : selectedRegulatory.detail
                     }
                   </p>
                 </div>

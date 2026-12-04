@@ -115,3 +115,10 @@ export function chooseUnambiguousCatalogReferenceSTB<T extends {reference:Medica
  }
  return best;
 }
+
+/** Descriptive identity only. The clinical/presentation authority remains catalogAuthorityForMedicationSTB.
+ * A selected product can have documented facts even if the declared package has not been confirmed. */
+export function catalogDescriptiveAuthoritySTB(m:Pick<CatalogMedicationSTB,'nome'|'dosagem'>,r:MedicationReference|null|undefined) {
+ const direct=getMedicationCatalogAuthority(m.nome,r);
+ return direct.state==='confirmed'||direct.state==='compatible'?direct:getMedicationCatalogAuthority(catalogLookupNameSTB(m),r);
+}

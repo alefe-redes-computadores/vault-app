@@ -46,3 +46,24 @@ export function selectedMedicationCatalogSnapshot(medication:Medicamento,selecti
  const ranked=referenceQuality(medication,reference,selection.matchedText,Number.isFinite(selection.score)?selection.score:0);
  return {schema:1,lookup_key:normalizeMedicationText(medication.nome),catalog_signature:null,resolved_at:now,quality:ranked.quality,match_kind:ranked.matchKind,selection:"user_confirmed",reference};
 }
+
+/** Same concrete identity only; additions must not erase or replace a previously recorded fact.
+ * Source metadata may be enriched without using ranking as proof of a new identity. */
+export function canRefreshSavedCatalogReference(previous:MedicationReference,next:MedicationReference):boolean{
+ const a=previous.regulatoryIdentity,b=next.regulatoryIdentity;
+ if(!a||!b||a.referenceType!==b.referenceType||previous.id!==next.id)return false;
+ if(a.referenceType==='product'&&(b.referenceType!=='product'||a.productId!==b.productId||a.productId!==previous.id||b.productId!==next.id||Boolean(a.registrationNumber&&a.registrationNumber!==b.registrationNumber)||!b.registrationNumber))return false;
+ if(normalizeMedicationText(previous.canonicalName)!==normalizeMedicationText(next.canonicalName))return false;
+ const ingredients=(r:MedicationReference)=>new Set([...(r.activeIngredients||[]),r.activeIngredient||''].map(normalizeMedicationText).filter(Boolean));
+ const fresh=ingredients(next);if([...ingredients(previous)].some(x=>!fresh.has(x)))return false;
+ const key=(x:NonNullable<MedicationReference['presentations']>[number])=>JSON.stringify([x.label,x.value??null,x.unit??null,x.pharmaceuticalForm??null,x.packageDescription??null]);
+ const rows=new Set((next.presentations||[]).map(key));
+ if((previous.presentations||[]).some(x=>!rows.has(key(x))))return false;
+ if(previous.registeredManufacturer&&previous.registeredManufacturer!==next.registeredManufacturer)return false;
+ if(previous.ingredientEvidence?.some(old=>!next.ingredientEvidence?.some(fresh=>fresh.substanceId===old.substanceId&&fresh.name===old.name)))return false;
+ // Do not silently overwrite conflicting regulatory facts or lose conditions.
+ const ruleKey=(r:NonNullable<MedicationReference['regulatoryRules']>[number])=>JSON.stringify([r.regulatoryClass??null,r.prescriptionModelCode??null,r.prescriptionModel??null,r.vaultPrescriptionType??null,r.effectiveFrom??null,r.effectiveUntil??null,Boolean(r.hasMalformedExceptions),r.exceptions??[]]);
+ const freshRules=new Set((next.regulatoryRules||[]).map(ruleKey));
+ if((previous.regulatoryRules||[]).some(r=>!freshRules.has(ruleKey(r))))return false;
+ return true;
+}

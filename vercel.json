@@ -26,7 +26,8 @@
       "vault-lab/pharmalens-edge-after-catalog-b2368": false,
       "vault-lab/pharmalens-catalog-android-b2368": false,
       "vault-lab/pharmalens-catalog-android-b2368-r2": false,
-      "vault-lab/pharmalens-catalog-create-residual-20261203": false
+      "vault-lab/pharmalens-catalog-create-residual-20261203": false,
+      "vault-lab/pharmalens-attribute-r1-20261203": false
     }
   },
   "installCommand": "npm ci",
