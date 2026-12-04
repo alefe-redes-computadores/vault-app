@@ -22,7 +22,8 @@
       "vault-lab/privacy-residual": false,
       "vault-lab/recovery-residual": false,
       "vault-lab/guardian-final-integration-b2253": false,
-      "vault-lab/context-b2377-final-integration-20261204": false
+      "vault-lab/context-b2377-final-integration-20261204": false,
+      "vault-lab/context-b2377-official-apk-20261204": false
     }
   },
   "installCommand": "npm ci",

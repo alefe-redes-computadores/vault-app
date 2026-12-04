@@ -1,15 +1,12 @@
-name: Compilar APK Vault
+name: Context B2377 — private official-signed APK (NO PROMOTION)
 
 on:
   push:
-    branches: [main, master, vault-lab/one-vault-gold-b2254-fix]
-  workflow_dispatch:
-  pull_request:
-    branches: [vault-lab/one-vault-gold-b2254-ci-base]
-    types: [opened, synchronize, reopened]
+    branches: [vault-lab/context-b2377-official-apk-20261204]
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: vault-android-${{ github.ref }}
@@ -18,7 +15,7 @@ concurrency:
 jobs:
   build:
     # Only this same-repository lab PR may use the signing workflow. Never pull_request_target.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault-lab/one-vault-gold-b2254-fix' && github.event.pull_request.base.ref == 'vault-lab/one-vault-gold-b2254-ci-base')
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/context-b2377-official-apk-20261204'
     name: Validar e gerar APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -28,8 +25,40 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0  # Historical audit optional; strict V63 executes the current tree
+          fetch-depth: 0
+          persist-credentials: false
 
+      - name: Exact integrated tree and approved gate before signing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 8f3f2884810f31983b4a62ed29c2c046505b3e47^{tree})" = "42986d3e1d8cd5da30a0a6f0938a4bd07173f0da"
+          git merge-base --is-ancestor 8f3f2884810f31983b4a62ed29c2c046505b3e47 HEAD
+          git diff --check 8f3f2884810f31983b4a62ed29c2c046505b3e47 HEAD
+          test "$(git diff --name-only 8f3f2884810f31983b4a62ed29c2c046505b3e47 HEAD | sort | paste -sd, -)" = ".github/workflows/build-android.yml,vercel.json"
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/context-b2377-official-apk-20261204"]!==false)process.exit(1)'
+          # Wait for this exact isolated integration gate, not an unrelated green run.
+          deadline=$((SECONDS+1800))
+          while :; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/47410042420" > "$RUNNER_TEMP/context-integrated-run.json"
+            test "$(jq -r .head_sha "$RUNNER_TEMP/context-integrated-run.json")" = e3bca0735032192adb81c78c958d65ad03b06a9f
+            state="$(jq -r .status "$RUNNER_TEMP/context-integrated-run.json")"
+            if [ "$state" = completed ]; then
+              test "$(jq -r .conclusion "$RUNNER_TEMP/context-integrated-run.json")" = success
+              break
+            fi
+            test "$SECONDS" -lt "$deadline"
+            sleep 15
+          done
+          mkdir -p "$RUNNER_TEMP/context-gate"
+          gh run download 47410042420 --repo "$GITHUB_REPOSITORY" --name context-b2377-final-evidence --dir "$RUNNER_TEMP/context-gate"
+          grep -Fx "8f3f2884810f31983b4a62ed29c2c046505b3e47" "$RUNNER_TEMP/context-gate/identity.txt"
+          grep -Fx "42986d3e1d8cd5da30a0a6f0938a4bd07173f0da" "$RUNNER_TEMP/context-gate/identity.txt"
+          grep -F 'V63_COLETA_INTEGRAL_APROVADA | executadas=593 | falhas=0' "$RUNNER_TEMP/context-gate/gate.log"
+          grep -F 'RESULTADO=GATE_INTEGRAL_APROVADO' "$RUNNER_TEMP/context-gate/gate.log"
+          echo "CONTEXT_EXACT_INTEGRATED_GATE_PASS — private signing only"
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
@@ -51,7 +80,7 @@ jobs:
           const previous = parseRelease(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
           const build = Number(process.env.GITHUB_RUN_NUMBER);
           if (!Number.isSafeInteger(build) || build < 1 || build > 2147483647) throw Error('VersionCode inválido');
-          if (build <= Math.max(2254, previous.build)) {
+          if (build <= Math.max(2377, previous.build)) {
             console.error('VAULT_VERSIONCODE_RESERVED_NO_BUILD: ' + build + '; release=' + previous.build);
             process.exit(1);
           }
@@ -325,9 +354,9 @@ jobs:
           ACTUAL_PACKAGE="$(printf '%s\n' "$BADGING" | sed -nE "s/^package: name='([^']+)'.*/\1/p" | head -n 1)"
           test "$ACTUAL_PACKAGE" = "com.alefejohsefe.vault"
           # Compare the lab candidate to the actual B2254 signer (Actions run 46891027894).
-          if [ "${GITHUB_REF_NAME}" = "vault-lab/one-vault-gold-b2254-fix" ] || [ "${GITHUB_HEAD_REF:-}" = "vault-lab/one-vault-gold-b2254-fix" ]; then
+          if true; then
             test "$ACTUAL_SHA256" = "0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1"
-            test "$ACTUAL_VERSION_CODE" -gt 2277
+            test "$ACTUAL_VERSION_CODE" -gt 2377
           fi
           mkdir -p artifacts
           {
