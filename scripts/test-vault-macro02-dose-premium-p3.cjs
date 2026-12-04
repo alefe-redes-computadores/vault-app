@@ -35,6 +35,18 @@ test('chronology: a later revision does not prove a physical count',()=>{
  assert.equal(Chronology.countOperationIdentity('',s.basis,()=>{throw Error('unexpected random')}),s.basis);
  assert.equal(Chronology.countOperationIdentity(s.basis,s.basis,()=>'new'),'new');
 });
+test('current confirmation preserves seconds after a stock revision within the same minute',()=>{
+ const {civilDoseInstant,quickAdministrationInstant}=load('review-intent');
+ const instant=new Date(2026,10,25,15,0,48);
+ const revision=new Date(2026,10,25,15,0,30).toISOString();
+ const validStock={...stock,basis:'10000000-0000-4000-8000-000000000001'};
+ const localDay='2026-11-25',now=instant.toISOString();
+ const truncated=civilDoseInstant(localDay,'15:00',now);
+ assert.equal(Chronology.decideStockChronology(validStock,revision,truncated,now,null),'unresolved');
+ assert.equal(quickAdministrationInstant(localDay,'15:00',false,instant),truncated);
+ assert.equal(quickAdministrationInstant(localDay,'14:00',true,instant),civilDoseInstant(localDay,'14:00',now));
+ assert.equal(Chronology.decideStockChronology(validStock,revision,quickAdministrationInstant(localDay,'15:00',true,instant),now,null),'debit');
+});
 test('automatic stock uses validated pending/remote count and exact clinical writer',()=>{
  const A=load('atomic-envelope'),Cycle=load('stock-cycle');
  const basis='10000000-0000-4000-8000-000000000001',epoch='20000000-0000-4000-8000-000000000001';

@@ -1,6 +1,6 @@
 // components/saude/SOSDoseModal.tsx
 "use client";
-import {operationFeedback} from "@/lib/user-operation-feedback";
+import {administrationFeedback,operationFeedback} from "@/lib/user-operation-feedback";
 import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantSOSDoseModal} from "@/components/saude/DormantSOSDoseModal";
@@ -8,7 +8,7 @@ import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
 import { useAuth } from "@/hooks/useAuth";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
-import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
+import { quickAdministrationInstant } from "@/lib/dose-premium/review-intent";
 import { readDoseUnit } from "@/lib/dose-premium/historical-unit";
 import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
 
@@ -27,7 +27,6 @@ import {
 import { useMedicamentos } from "@/hooks/useMedicamentos";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useHapticFeedback } from "@/lib/haptics";
-import { useSubmitAction } from "@/hooks/useSubmitAction";
 import { useToast } from "@/components/ToastProvider";
 import {doseLogsRepository} from "@/lib/repositories/doseLogs";
 import {getLocalTodayISO} from "@/lib/health-utils";
@@ -44,11 +43,12 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const router = useRouter();
   const {user}=useAuth();
   const saveLock=useRef(false);
+  const timeEdited=useRef(false);
   const { trigger } = useHapticFeedback();
   const { showToast } = useToast();
   const { medicamentos } = useMedicamentos();
   const { activePersonId } = useActivePersonId();
-  const { run, isSubmitting } = useSubmitAction();
+  const [isSubmitting,setIsSubmitting] = useState(false);
 
   const [selectedMedId, setSelectedMedId] = useState<string | null>(null);
   const [isSelectOpen, setIsSelectOpen] = useState(false);
@@ -76,10 +76,10 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const effectiveUnit=unitReviewed?unitDraft:preferred;
   const effectiveReviewed=unitReviewed||preferred.unitReviewed;
 
-  const handleClose = () => {
-    if (isSubmitting||setupBusy) return;
+  const resetAndClose = () => {
     setSelectedMedId(null);
     setIsSelectOpen(false);
+    timeEdited.current=false;
     setHora(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false }));
     setQuantidade("1");
     setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
@@ -88,6 +88,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     
     onClose();
   };
+
+  const handleClose = () => { if (!saveLock.current&&!setupBusy) resetAndClose(); };
 
   const handleMedSelect = (medId: string) => {
     trigger("vibrate");
@@ -115,7 +117,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     if(!effectiveReviewed){showToast("Confira a unidade realmente administrada.","error");return;}
     let unit,actualAt;
     const date=getLocalTodayISO();
-    try{unit=unitDraftSnapshot(effectiveUnit);actualAt=civilDoseInstant(date,hora,new Date().toISOString());}catch(e){showToast(operationFeedback(e,"Confira a dose"),"error");return;}
+    try{unit=unitDraftSnapshot(effectiveUnit);actualAt=quickAdministrationInstant(date,hora,!timeEdited.current);}catch(e){showToast(operationFeedback(e,"Confira a dose"),"error");return;}
     const doseUsual = Number(selectedMed.estoque_unidade_por_dose) || 1;
 
     // Alerta de saúde
@@ -128,17 +130,31 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     }
 
     saveLock.current=true;
-    try { await run(
-      async () => {
-        try{const id=await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:true,automaticStock:true});const saved=await doseLogsRepository.getById(id,activePersonId);if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==hora||saved.quantidade!==qtd||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields))throw Error('Confira o histórico antes de repetir a tomada.');if(saved.estoque_movimento?.state!=='applied')showToast('Sem nova baixa de estoque. Confira a contagem se necessário.','info');}catch(error){setAlertMessage(operationFeedback(error,"Não foi possível confirmar a dose",true));throw error;}
-        handleClose();
-      },
-      {
-        successMessage: "Tomada registrada neste aparelho. Aguardando sincronização.",
-        errorMessage: "Erro ao registrar dose",
-        goBackOnSuccess: false,
+    setIsSubmitting(true);
+    try {
+      const id=await doseLogsRepository.registrarTomadaAvulsa({
+        personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,
+        quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,
+        tomadoEm:actualAt,unit,adjustStock:true,automaticStock:true,
+      });
+      const saved=await doseLogsRepository.getById(id,activePersonId);
+      if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||
+        saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==hora||
+        saved.quantidade!==qtd||Date.parse(saved.tomado_em??"")!==Date.parse(actualAt)||
+        JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields)){
+        throw Error("Confira o histórico antes de repetir a tomada.");
       }
-    ); } finally {saveLock.current=false;}
+      const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
+      trigger(feedback.tone==="success"?"success":"vibrate");
+      showToast(feedback.message,feedback.tone);
+      resetAndClose();
+    } catch(error){
+      trigger("error");
+      setAlertMessage(operationFeedback(error,"Não foi possível confirmar a dose",true));
+    } finally {
+      saveLock.current=false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleEstoqueRedirect = () => {
@@ -228,7 +244,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                   Hora
                 </label>
                 <div className="relative">
-                  <HealthTimePicker value={hora} onChange={setHora} />
+                  <HealthTimePicker value={hora} onChange={value=>{timeEdited.current=true;setHora(value);}} />
                 </div>
               </div>
 

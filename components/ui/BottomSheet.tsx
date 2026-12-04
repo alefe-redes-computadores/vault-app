@@ -24,6 +24,7 @@ interface BottomSheetProps {
 
   title?: string;
   footer?: React.ReactNode;
+  compact?: boolean;
   /** Nested editors with an explicit save/discard flow may block outside dismissal. */
   dismissible?: boolean;
 
@@ -39,6 +40,7 @@ export function BottomSheet({
   children,
   title,
   footer,
+  compact = false,
   height = "auto",
   dismissible = true,
 }: BottomSheetProps) {
@@ -120,7 +122,7 @@ export function BottomSheet({
           ${heights[height]}
         `}
       >
-        <div className="relative flex items-center justify-between border-b border-surface-border p-4">
+        <div className={`relative flex items-center justify-between border-b border-surface-border px-4 ${compact?"py-2":"py-4"}`}>
           <div aria-hidden="true" className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-surface-border" />
 
           {title && (
@@ -155,7 +157,7 @@ export function BottomSheet({
           </button>
         </div>
 
-        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 touch-pan-y ${footer?"pb-4":"pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"}`}>
+        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 touch-pan-y ${compact?"pt-2":"pt-4"} ${footer?(compact?"pb-2":"pb-4"):"pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"}`}>
           {
             children
           }
