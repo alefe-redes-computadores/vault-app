@@ -1,3 +1,4 @@
+import { isFutureAcquisition, isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
 import {captureCompoundLocalR6,stageCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {makeMacro02CompoundR6} from '@/lib/dose-premium/cutover-compound-r6';
 import {metadataPendingProtection} from '@/lib/dose-premium/cutover-metadata-pending';
@@ -1608,6 +1609,16 @@ export const renovacoesRepository = {
         await authority.assertCurrent();
         const fresh=await db.renovacoes.get(safeId);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==atual.updated_at)throw Error('Aquisição alterada. Revise novamente.');
+        const nextEvent={...fresh,...payload};
+        const today=getLocalTodayISO();
+        const wasPlan=isFutureAcquisition(fresh,today), willBePlan=isFutureAcquisition(nextEvent,today);
+        if(wasPlan!==willBePlan || isPrescriptionOnly(fresh)!==isPrescriptionOnly(nextEvent))
+          throw Error("Planejamento, receita e aquisição são registros diferentes. Use o compromisso para registrar um recebimento real.");
+        const originPlans=await db.retiradas.where("renovacao_origem_id").equals(safeId).toArray();
+        if(originPlans.some(w=>w.user_id===userId&&w.person_id===safePersonId)&&(wasPlan||isPrescriptionOnly(fresh))){
+          for(const key of ["medicamento_id","data","data_aquisicao","tipo_aquisicao","quantidade"] as const)
+            if(nextEvent[key]!==fresh[key])throw Error("Este registro está vinculado a um compromisso. Preserve o histórico e reagende pelo compromisso.");
+        }
         const source=await db.medicamentos.get(fresh.medicamento_id);
         if(!source||source.user_id!==userId||source.person_id!==safePersonId||(authority.writer==='legacy'&&(source.estoque_ciclo_id!=null||('macro02_stock_managed' in source&&source.macro02_stock_managed===true))))throw Error('Aquisição vinculada a estoque incompatível.');
         // A1 is the single prescription-version ledger: do not mutate a linked

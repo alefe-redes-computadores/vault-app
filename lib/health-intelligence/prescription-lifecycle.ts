@@ -18,6 +18,7 @@ export type PrescriptionLifecycle = {
   declaredDispensing: "partial" | "used" | "unknown";
   reuse: "not_reusable" | "unknown";
   planned: readonly Retirada[];
+  commitment: Retirada | null;
   acquisitionIds: readonly string[];
   href: string; planHref: string | null;
 };
@@ -54,16 +55,16 @@ export function buildPrescriptionLifecycle(input: {
       Boolean(prescriptionDay(renewalEventDate(r).slice(0,10))) &&
       (related.some(w=>w.status==="realizada" && w.renovacao_realizada_id===r.id)));
     const id = JSON.stringify([med.user_id,med.person_id,med.id,rx?.id ?? null,doc?.id ?? null]);
-    const href = doc?.id ? "/documentos/detalhes?id="+encodeURIComponent(doc.id) :
+    const href = doc?.id ? "/saude/documentos/detalhes?id="+encodeURIComponent(doc.id) :
       "/saude/renovacao/detalhes?id="+encodeURIComponent(rx?.id ?? "");
     const version: PrescriptionLifecycle["version"] = doc?.metadata?.prescription_state==="Cancelada" ? "cancelled" : rx?.id && superseded.has(rx.id) ? "superseded" : "not_superseded";
     const declaredDispensing: PrescriptionLifecycle["declaredDispensing"] = doc?.metadata?.dispensing_state==="Parcial informada"?"partial":doc?.metadata?.dispensing_state==="Utilizada informada"?"used":"unknown";
     const reuse: PrescriptionLifecycle["reuse"] = doc?.metadata?.reuse_state==="Não reutilizável"?"not_reusable":"unknown";
-    const planHref = rx?.id && version==="not_superseded" && declaredDispensing!=="used" && reuse!=="not_reusable" ? "/saude/retiradas/nova?"+new URLSearchParams({medicamento_id:med.id!,tipo:med.tipo_aquisicao==="sus"?"sus":"farmacia",prescription_id:rx.id,return_to:"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id!)}).toString() : null;
+    const planHref = rx?.id && !related.length && version==="not_superseded" && declaredDispensing!=="used" && reuse!=="not_reusable" ? "/saude/retiradas/nova?"+new URLSearchParams({medicamento_id:med.id!,tipo:med.tipo_aquisicao==="sus"?"sus":"farmacia",prescription_id:rx.id,return_to:"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id!)}).toString() : null;
     return {id,documentId:doc?.id ?? null,prescriptionId:rx?.id ?? null,issued,expires,
       validity:days===null?"unknown":days<0?"expired":days<=7?"near_expiry":"current",
       validityOrigin:expires?"document_record":"unknown",
-      dispensing:acquired.length?"recorded":"unknown",version,declaredDispensing,reuse,planned:related.filter(w=>w.status==="agendada"),
+      dispensing:acquired.length?"recorded":"unknown",version,declaredDispensing,reuse,planned:related.filter(w=>w.status==="agendada"&&!w.renovacao_realizada_id&&!w.realizada_em),commitment:related.length===1?related[0]:null,
       acquisitionIds:acquired.map(r=>r.id!),href,planHref};
   };
   const used = new Set<string>();

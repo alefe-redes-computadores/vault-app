@@ -3,6 +3,7 @@
 import { useOptionalHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { useRenovacoes } from "@/hooks/useRenovacoes";
 import { useDocuments } from "@/hooks/useDocuments";
+import { isFutureAcquisition, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
@@ -199,6 +200,7 @@ function NovaRetiradaContent() {
       "medicamento_id"
     );
   const prescriptionIdContinuity = params.get("prescription_id");
+  const legacyPlanIdContinuity = params.get("legacy_plan_id");
   const {renovacoes: prescriptionRowsContinuity, isLoading: prescriptionLoadingContinuity} = useRenovacoes();
   const documentsContinuity = useDocuments();
   const prescriptionLinksContinuity=useOptionalHealthIntelligence()?.context?.prescriptionLinks;
@@ -234,6 +236,14 @@ function NovaRetiradaContent() {
         medicamentoId
     );
 
+  const legacyPlanContinuity=selected&&legacyPlanIdContinuity?prescriptionRowsContinuity.find(r=>r.id===legacyPlanIdContinuity&&r.user_id===selected.user_id&&r.person_id===selected.person_id&&r.medicamento_id===selected.id&&isFutureAcquisition(r,getLocalTodayISO())):null;
+  const [initializedLegacyPlan,setInitializedLegacyPlan]=useState("");
+  useEffect(()=>{
+    if(!legacyPlanContinuity?.id||initializedLegacyPlan===legacyPlanContinuity.id)return;
+    const day=renewalEventDate(legacyPlanContinuity).slice(0,10);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(day))setData(day);
+    setInitializedLegacyPlan(legacyPlanContinuity.id);
+  },[legacyPlanContinuity,initializedLegacyPlan]);
   const selectedPrescriptionContinuity = selected && prescriptionIdContinuity ? buildPrescriptionLifecycle({medication:selected,renewals:prescriptionRowsContinuity,documents:documentsContinuity,links:prescriptionLinksContinuity,today:getLocalTodayISO()}).find(r=>r.prescriptionId===prescriptionIdContinuity) : null;
 
   useEffect(() => {
@@ -309,6 +319,7 @@ function NovaRetiradaContent() {
         showToast("Confira o ano e confirme a data distante antes de agendar.", "error");
         return;
       }
+      if(legacyPlanIdContinuity && (!legacyPlanContinuity || prescriptionIdContinuity || prescriptionLoadingContinuity)){showToast("Confira o planejamento de origem antes de agendar.","error");return;}
       if(prescriptionIdContinuity && (!selectedPrescriptionContinuity?.planHref || prescriptionLoadingContinuity)) { showToast("Confira a receita vinculada antes de agendar.", "error"); return; }
       setSaving(
         true
@@ -385,7 +396,7 @@ function NovaRetiradaContent() {
             null,
 
           renovacao_origem_id:
-            selectedPrescriptionContinuity?.prescriptionId ?? null,
+            selectedPrescriptionContinuity?.prescriptionId ?? legacyPlanContinuity?.id ?? null,
 
           renovacao_realizada_id:
             null,
@@ -569,6 +580,7 @@ function NovaRetiradaContent() {
               </label>
             </div>
 
+            {legacyPlanContinuity&&<p role="status" className="mt-3 rounded-xl border border-surface-border p-3 text-xs text-ink-secondary">O planejamento original será vinculado a este compromisso. Nenhum recebimento ou estoque será criado.</p>}
             {selectedPrescriptionContinuity && <p role="status" className="mt-3 rounded-xl border border-surface-border bg-surface-raised/40 p-3 text-xs text-ink-secondary">{selectedPrescriptionContinuity.expires ? "Validade informada: "+selectedPrescriptionContinuity.expires.split("-").reverse().join("/")+". " : "Validade não confirmada. "}{selectedPrescriptionContinuity.expires && data>selectedPrescriptionContinuity.expires ? "A data pretendida está após a validade informada; confira o documento com a farmácia. " : ""}Agendamento não confirma aquisição ou autorização.</p>}
             {distantDateUX360 && <label className="mt-3 flex min-h-11 items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-200"><input type="checkbox" className="size-5 shrink-0 accent-amber-400" checked={reviewedDateKeyUX360 === dateReviewKeyUX360} onChange={event => setReviewedDateKeyUX360(event.target.checked ? dateReviewKeyUX360 : "")}/>Conferi a data {data.split("-").reverse().join("/")} (mais de 365 dias à frente). Quero manter este planejamento.</label>}
             <label className="mt-4 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">

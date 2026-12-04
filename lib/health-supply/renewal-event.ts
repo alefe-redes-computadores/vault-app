@@ -1,4 +1,4 @@
-import type { Renovacao } from "@/lib/types";
+import type { Renovacao, Retirada } from "@/lib/types";
 
 /** Events without acquisition evidence represent a prescription on file. */
 export function isPrescriptionOnly(event: Renovacao): boolean {
@@ -24,7 +24,12 @@ export function isFutureAcquisition(event: Renovacao, todayISO: string): boolean
   // A legacy event created before its acquisition date has no confirmation.
   // Arrival of that date is not evidence of execution. Keep it in planning
   // until an independently confirmed receipt is registered.
-  const created = event.created_at?.slice(0, 10);
+  // A civil event date is local; an ISO timestamp may be on another UTC day.
+  const stamp=event.created_at;
+  const instant=stamp&&/T/.test(stamp)?new Date(stamp):null;
+  const created=instant&&Number.isFinite(instant.getTime())
+    ? [instant.getFullYear(),String(instant.getMonth()+1).padStart(2,"0"),String(instant.getDate()).padStart(2,"0")].join("-")
+    : stamp?.slice(0,10);
   const explicitlyFutureAtCreation = Boolean(created && /^\d{4}-\d{2}-\d{2}$/.test(created) && match[1] > created);
   return match[1] > todayISO || explicitlyFutureAtCreation;
 }
@@ -35,4 +40,15 @@ export function realizedAcquisitionExpense(event: Renovacao, todayISO: string): 
   if (event.tipo_aquisicao === "sus" || event.tipo_aquisicao === "gratuito") return 0;
   const total = event.preco;
   return typeof total === "number" && Number.isFinite(total) && total > 0 ? total : 0;
+}
+
+/** A legacy plan stays a planning record. An explicit, scoped commitment can
+ * take over its operational lifecycle; neither relation nor elapsed time is a receipt. */
+export function linkedAcquisitionCommitment(event:Renovacao,withdrawals:readonly Retirada[]=[]):Retirada|null{
+  if(!event.id||!event.user_id||!event.person_id)return null;
+  const rows=withdrawals.filter(w=>w.id&&w.renovacao_origem_id===event.id&&w.user_id===event.user_id&&w.person_id===event.person_id&&w.medicamento_id===event.medicamento_id);
+  return rows.length===1?rows[0]:null;
+}
+export function isOpenLegacyAcquisitionPlan(event:Renovacao,today:string,withdrawals:readonly Retirada[]=[]):boolean{
+  return isFutureAcquisition(event,today)&&!linkedAcquisitionCommitment(event,withdrawals);
 }

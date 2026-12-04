@@ -489,7 +489,7 @@ export function buildMedicationCareOpportunities({
 
     // V222: um agendamento futuro não vira última compra nem estoque confirmado.
     // Escopo por usuário/pessoa também é aplicado ao resumo de continuidade.
-    const continuity = summarizeMedicationContinuity(medicamento, medRenewals, today);
+    const continuity = summarizeMedicationContinuity(medicamento, medRenewals, today,retiradas);
     const latestRenewal = continuity.latestRecorded;
     const latestRenewalDate = latestRenewal ? getEffectiveRenewalDate(latestRenewal) || null : null;
     const latestRenewalKind = latestRenewal

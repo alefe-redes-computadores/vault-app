@@ -21,7 +21,7 @@ import { projectExamWorkspaceM2, type ExamWorkspaceM2 } from "@/lib/clinical-exa
 import { reconcileExamSessionNotificationsM2 } from "@/lib/clinical-exams-m2/notifications";
 import {checkinInvitationsP2,dailyCheckinBudgetP2} from "@/lib/m3/checkins-p2";
 import type {EventPolicyRecordP2} from "@/lib/m3/policy-record-p2";
-import { isFutureAcquisition, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
+import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 
 export const HEALTH_REMINDERS_RECONCILE_EVENT =
   "vault:health-reminders-reconcile";
@@ -159,7 +159,7 @@ export function HealthReminderReconciler() {
       const today = getLocalTodayISO();
       for (const item of renovacoes) {
         const id=item.id?.trim(), personId=item.person_id?.trim(), eventUserId=item.user_id?.trim();
-        if(!id||!personId||!eventUserId||isPrescriptionOnly(item)||!isFutureAcquisition(item,today))continue;
+        if(!id||!personId||!eventUserId||isPrescriptionOnly(item)||!isOpenLegacyAcquisitionPlan(item,today,retiradas))continue;
         events.push({id,userId:eventUserId,personId,kind:"compra",title:item.medicamento_nome?.trim()||"Medicamento planejado",date:renewalEventDate(item).slice(0,10),status:"agendada",targetRoute:`/saude/renovacao/detalhes?id=${encodeURIComponent(id)}`});
       }
 

@@ -1,5 +1,5 @@
 import type { HealthInsightContext } from "@/lib/health-insights";
-import { isFutureAcquisition, isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
+import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
 import type { CareDocumentReadinessPortfolio } from "./care-document-readiness";
 
 export type AccessPortfolio = {
@@ -30,7 +30,7 @@ export function buildAccessPortfolio(context: HealthInsightContext, documents: C
     cycles:{preparing:cycles.filter(row=>row.status==="preparando").length,protocolled:cycles.filter(row=>row.status==="protocolado").length,authorized:cycles.filter(row=>row.status==="autorizado").length,closed:cycles.filter(row=>row.status==="encerrado").length},
     documents:{available:documents.counts.available,explicitMissing:documents.counts.missing,notInformed:documents.counts.not_informed},
     prescriptions,
-    acquisitions:{realized:acquisitions.filter(row=>!isFutureAcquisition(row,today)).length,planned:acquisitions.filter(row=>isFutureAcquisition(row,today)).length},
+    acquisitions:{realized:acquisitions.filter(row=>!isFutureAcquisition(row,today)).length,planned:acquisitions.filter(row=>isOpenLegacyAcquisitionPlan(row,today,withdrawals)).length},
     withdrawals:{scheduled:scheduled.length,overdue:scheduled.filter(row=>/^\d{4}-\d{2}-\d{2}$/.test(row.data)&&row.data<today).length,realized:withdrawals.filter(row=>row.status==="realizada").length,unresolved:withdrawals.filter(row=>row.status==="nao_realizada").length},
     note:"Receita, aquisição, retirada e documento de processo são evidências independentes; planejamento e ausência de informação não representam realização ou pendência clínica.",
   };

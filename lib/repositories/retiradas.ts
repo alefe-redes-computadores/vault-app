@@ -1,4 +1,5 @@
 import { getLocalTodayISO } from "@/lib/health-utils";
+import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
 import { isPrescriptionOnly, isFutureAcquisition } from "@/lib/health-supply/renewal-event";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
@@ -37,7 +38,7 @@ async function med(mid:string,pid:string){
 export async function reconcileScheduledRetiradaFromRenovacao(r:Renovacao,m:Medicamento,options:{preserveAtomicMedication?:boolean;residualMetadata?:boolean}={}){
   if(!r.id||!r.person_id||!r.user_id||m.user_id!==r.user_id||m.person_id!==r.person_id)throw new Error("Renovação incompleta para retirada.");
   // A prescription-linked manual plan is not an automatically generated SUS return.
-  if(isPrescriptionOnly(r))return;
+  if(isPrescriptionOnly(r)||isFutureAcquisition(r,getLocalTodayISO()))return;
   if(!options.preserveAtomicMedication&&!options.residualMetadata&&(m.estoque_ciclo_id!=null||('macro02_stock_managed' in m&&m.macro02_stock_managed===true)))throw Error('Retirada vinculada a estoque Premium.');
 
   const ex=await db.retiradas
@@ -171,7 +172,7 @@ export async function detachOrDeleteRetiradaFromRenovacao(r:Renovacao){
     throw new Error("Retirada automática não pertence à renovação informada.");
   }
 
-  if(ex.status==="agendada" && !isPrescriptionOnly(r)){
+  if(ex.status==="agendada" && !isPrescriptionOnly(r) && !isFutureAcquisition(r,getLocalTodayISO())){
     await db.retiradas.delete(ex.id);
 
     await enfileirarOperacao(
@@ -280,17 +281,26 @@ export const retiradasRepository={
     };
 
     const authority=await prepareMacro02ClinicalWrite(userId);
-    await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.renovacoes,db.medicamentos,db.syncQueue],
+    await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.renovacoes,db.medicamentos,db.documents,db.a1_prescription_links,db.syncQueue],
       async()=>{
         await authority.assertCurrent();
         const fresh=await db.medicamentos.get(medicamentoId);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==personId||(authority.writer==='legacy'&&(fresh.estoque_ciclo_id!=null||('macro02_stock_managed' in fresh&&fresh.macro02_stock_managed===true))))throw Error('Medicamento incompatível com a retirada.');
         if(retirada.renovacao_origem_id){
           const rx=await db.renovacoes.get(retirada.renovacao_origem_id);
-          if(!rx || rx.user_id!==userId || rx.person_id!==personId || rx.medicamento_id!==medicamentoId || !isPrescriptionOnly(rx) ||
-             (rx.medicamento_dosagem && rx.medicamento_dosagem!==fresh.dosagem))throw Error("Receita não pertence ao medicamento e à pessoa ativa.");
+          if(!rx || rx.user_id!==userId || rx.person_id!==personId || rx.medicamento_id!==medicamentoId ||
+             (!isPrescriptionOnly(rx)&&!isFutureAcquisition(rx,getLocalTodayISO())) ||
+             (rx.medicamento_dosagem && rx.medicamento_dosagem!==fresh.dosagem))throw Error("O registro de origem não pertence ao medicamento e à pessoa ativa.");
+          if(retirada.status!=="agendada"||retirada.renovacao_realizada_id||retirada.realizada_em||retirada.quantidade_retirada!=null)throw Error("O compromisso precisa ser agendado antes de registrar o recebimento.");
+          // The remote origin index is unique for every status, not just open rows.
           const existing=await db.retiradas.where("renovacao_origem_id").equals(rx.id!).toArray();
-          if(existing.some(w=>w.user_id===userId && w.person_id===personId && w.status==="agendada"))throw Error("Já existe um compromisso para esta receita. Abra o compromisso para reagendar.");
+          if(existing.length)throw Error("Já existe um compromisso vinculado. Abra o registro existente para conferir ou reagendar.");
+          if(isPrescriptionOnly(rx)){
+            const owner:[string,string]=[userId,personId];
+            const [renewals,documents,links]=await Promise.all([db.renovacoes.where("[user_id+person_id]").equals(owner).toArray(),db.documents.where("[user_id+person_id]").equals(owner).toArray(),db.a1_prescription_links.where("[user_id+person_id]").equals(owner).toArray()]);
+            const lifecycle=buildPrescriptionLifecycle({medication:fresh,renewals,documents,links,today:getLocalTodayISO()}).find(x=>x.prescriptionId===rx.id);
+            if(!lifecycle?.planHref)throw Error("Confira a situação da receita antes de vincular um compromisso.");
+          }
         }
         await db.retiradas.add(retirada);
 
