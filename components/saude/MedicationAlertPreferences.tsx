@@ -24,7 +24,7 @@ export function MedicationAlertPreferences({med,withdrawals=[],today}:{med:Medic
         } else {
           const effectiveDate=med.lembrete_receita_modo==='data_personalizada' && med.lembrete_receita_data ? med.lembrete_receita_data : med.proxima_renovacao;
           if (effectiveDate && decideMedicationAlerts({medication:med,withdrawals,today,prefs:next}).showPrescription)
-            void scheduleMedicationRenewalNotification(med.id,med.nome,effectiveDate,med.medico||'',med.lembrete_receita_modo==='data_personalizada'?0:7).catch(()=>setNotice('Preferência salva, mas não foi possível atualizar o alarme.'));
+            void scheduleMedicationRenewalNotification(med.id,med.nome,effectiveDate,med.medico||'',med.lembrete_receita_modo==='data_personalizada'?0:7,med).catch(()=>setNotice('Preferência salva, mas não foi possível atualizar o alarme.'));
         }
       }
     }

@@ -23,6 +23,8 @@ function load(file) {
     if (id === 'react/jsx-runtime') return jsx;
     if (id === 'lucide-react') return icons;
     if (id === 'next/navigation') return { useRouter: () => ({ push: href => routes.push(href) }) };
+    if (id === '@/hooks/useHomeContextPreference') return {useHomeContextPreference:()=>({choice:{mode:'auto',primary:'symptoms',secondary:'pressure'},usage:{},ready:true})};
+    if (id === './HomeShortcutPreferences' || id === '@/components/home/HomeShortcutPreferences') return {HomeShortcutPreferences:()=>null};
     if (id === '@/lib/haptics') return { useHapticFeedback: () => ({ trigger: kind => haptics.push(kind) }) };
     if (id === '@/components/saude/ExperienceContextPanel') return { ExperienceContextPanel: props => jsx.jsx('section', { ...props, children: 'Contexto do cuidado' }) };
     if (id === '@/hooks/useDismissibleDetails') return { useDismissibleDetails: () => ref };
@@ -31,6 +33,7 @@ function load(file) {
       const local = id.slice(2);
       return load(fs.existsSync(`${local}.tsx`) ? `${local}.tsx` : `${local}.ts`);
     }
+    if(id.startsWith('.')){const local=path.join(path.dirname(file),id);return load(fs.existsSync(`${local}.tsx`)?`${local}.tsx`:`${local}.ts`);}
     return require(id);
   };
   mod._compile(result.outputText, path.resolve(file));

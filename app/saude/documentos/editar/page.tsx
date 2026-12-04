@@ -65,7 +65,6 @@ import {
 
 import {
   cancelDocumentExpiryNotification,
-  scheduleDocumentExpiryNotification,
 } from "@/lib/notifications";
 
 import {
@@ -4054,13 +4053,7 @@ function EditarDocumentoSaudeContent() {
               expiryDate
             ) {
               try {
-                await scheduleDocumentExpiryNotification(
-                  documentId,
-                  formData.title.trim(),
-                  expiryDate,
-                  "Saúde",
-                  7
-                );
+                window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
               } catch (
                 error
               ) {

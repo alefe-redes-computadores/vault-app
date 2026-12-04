@@ -23,7 +23,7 @@ const checks = [
   [() => assert.match(pressure, /href="\/saude\/registros\?foco=pressao"/), "Linha de cuidado deve abrir já filtrada"],
   [() => assert.match(pressure, /pb-\[calc\(8rem\+env\(safe-area-inset-bottom,0px\)\)\]/), "rodapé deve respeitar Safe Area e navegação"],
   [() => assert.match(careflow, /group\.cards\.length%2===1&&index===group\.cards\.length-1/), "grade ímpar não pode deixar card órfão"],
-  [() => assert.match(homeViva, /\/saude\/registros\/novo\?preset=sintoma/), "Registrar sintoma deve abrir formulário direcionado"],
+  [() => { assert.match(read("lib/home/context-preferences.ts"), /\/saude\/registros\/novo\?preset=sintoma/); assert.match(homeViva,/selectHomeActions/); assert.match(homeViva,/onNavigate\(action\.href\)/); }, "Registrar sintoma deve abrir formulário direcionado"],
   [() => assert.match(homeProjection, /\/saude\/registros\?foco=pressao/), "Acompanhamento de pressão deve abrir o recorte real"],
   [() => assert.match(homeProjection, /\/saude\/consultas\/detalhes\?id=/), "consulta recente deve abrir o registro por ID"],
   [() => assert.doesNotMatch(careLine, /\+ Humor|\+ Ansiedade|\+ Fadiga/), "Linha de cuidado não deve restaurar chips fixos"],

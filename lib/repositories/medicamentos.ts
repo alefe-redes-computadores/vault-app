@@ -217,7 +217,8 @@ async function reconcileMedicationNotifications(
         current.nome,
         renewalDate,
         current.medico || "",
-        current.lembrete_receita_modo === "data_personalizada" ? 0 : 7
+        current.lembrete_receita_modo === "data_personalizada" ? 0 : 7,
+        current
       );
     }
   } catch (

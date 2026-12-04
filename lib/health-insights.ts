@@ -147,6 +147,7 @@ export interface HealthInsightContext {
   /** Optional, owner-scoped hydration reference. No diagnosis is inferred from missing logs. */
   hydration?: {goalMl:number|null; reference:HydrationReference|null};
   fornecimento?: SupplyData;
+  prescriptionLinks?: import("@/lib/clinical-a1/types").A1PrescriptionLink[];
   /** Canonical owner-scoped Vital snapshot. Missing store is not zero intake. */
   vitalMeals?: MealRow[];
 

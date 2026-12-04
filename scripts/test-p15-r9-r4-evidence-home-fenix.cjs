@@ -35,7 +35,7 @@ ok(ready.includes('describeMedicationSupplyEvidence(med, route)'),'prontidão us
 ok(ready.includes('(!context.userId || med.user_id === context.userId)'),'prontidão isola conta e person_id');
 ok(ready.includes('routeEvidence.declared === "private"')&&ready.includes('routeEvidence.declared === "public"')&&ready.includes('routeEvidence.declared === "free"'),'motor distingue particular, SUS e gratuidade');
 ok(ready.includes('route.mode === "hybrid"')&&ready.includes('Histórico público e particular; origem atual a conferir'),'híbrido sem declaração não vira compra atual');
-ok(ready.includes('isFutureAcquisition(row, today)')&&ready.includes('Aquisição planejada · não realizada'),'compra futura não vira compra concluída');
+ok(ready.includes('isOpenLegacyAcquisitionPlan(row,today,context.retiradas)')&&ready.includes('Aquisição planejada · não realizada'),'compra futura não vira compra concluída');
 ok(ready.includes('withdrawal?.overdue')&&ready.includes('Retirada pendente precisa de decisão'),'retirada vencida preserva autoridade');
 ok(ready.includes('prescription = events.find')&&ready.includes('isPrescriptionOnly(row)'),'receitas e compras continuam independentes');
 ok(ready.includes('routeIndex.get(id)')&&ready.includes('const routeIndex ='),'índice escopado compartilhado permanece O(n)');

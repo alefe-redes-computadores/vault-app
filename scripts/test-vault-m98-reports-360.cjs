@@ -14,6 +14,7 @@ function load(path,deps={}){
  const m={exports:{}};new Function("module","exports","require",transpile(path))(m,m.exports,key=>{
   if(Object.prototype.hasOwnProperty.call(deps,key))return deps[key];if(key==='./dose-slot-authority'||key==='@/lib/health-intelligence/brain-provenance')return loadMacro02Pure(key);
   if(['@/lib/dose-premium/historical-unit','@/lib/dose-premium/pharmaceutical-snapshot'].includes(key))return loadMacro02Pure(key);
+  if(key==='@/lib/home/context-preferences')return load('lib/home/context-preferences.ts');
   throw new Error(`Importação inesperada ${key}`);
  });return m.exports;
 }

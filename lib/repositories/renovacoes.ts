@@ -1,3 +1,4 @@
+import { isFutureAcquisition, isPrescriptionOnly, isExplicitPrescriptionDocument } from "@/lib/health-supply/renewal-event";
 import {captureCompoundLocalR6,stageCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {makeMacro02CompoundR6} from '@/lib/dose-premium/cutover-compound-r6';
 import {metadataPendingProtection} from '@/lib/dose-premium/cutover-metadata-pending';
@@ -100,6 +101,8 @@ type RenovacaoUpdateInput = Omit<
 export type RenovacaoCreateOptions = {
   proximaRenovacao?: string | null;
   retiradaId?: string;
+  /** Explicit receipt-document relation; never automatically inherited from the medication. */
+  prescriptionDocumentId?: string;
 
   /**
    * Registra apenas a nova prescrição/receita.
@@ -1218,6 +1221,7 @@ export const renovacoesRepository = {
       [
         db.renovacoes,
         db.retiradas,
+        ...(options.prescriptionDocumentId?[db.documents]:[]),
         db.a1_prescription_links,
         db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens,
         db.farmacias, db.locais,
@@ -1243,6 +1247,13 @@ export const renovacoesRepository = {
         }
         const currentMedication=await db.medicamentos.get(medicamentoId);
         if(!currentMedication || currentMedication.person_id!==personId || currentMedication.user_id!==userId) throw new Error("Medicamento não pertence à pessoa ativa.");
+        if(options.prescriptionDocumentId){
+          const doc=await db.documents.get(options.prescriptionDocumentId);
+          const rawIssued=doc?.metadata?.prescription_date;
+          const issued=requireDate(typeof rawIssued==="string"?rawIssued:null,"Emissão da receita");
+          if(!somenteAquisicao||options.retiradaId||documentId!==options.prescriptionDocumentId||!isExplicitPrescriptionDocument(doc,currentMedication)||!dataAquisicao||dataAquisicao<issued||typeof quantidade!=="number"||!Number.isFinite(quantidade)||quantidade<=0)throw Error("Confira a receita, a data e a quantidade da aquisição vinculada.");
+          if(currentMedication.dosagem!==medicamentoDosagem)throw Error("Dosagem alterada; confira novamente a receita vinculada.");
+        }
         const movesStock=!somenteReceita&&typeof quantidade==='number'&&quantidade>0&&Boolean(dataAquisicao);
         const scope={user_id:userId,person_id:personId,medicationId:medicamentoId};
         const beforeStock=observedStockContext(currentMedication,scope),pendingQueue=await db.syncQueue.toArray();
@@ -1608,6 +1619,16 @@ export const renovacoesRepository = {
         await authority.assertCurrent();
         const fresh=await db.renovacoes.get(safeId);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==atual.updated_at)throw Error('Aquisição alterada. Revise novamente.');
+        const nextEvent={...fresh,...payload};
+        const today=getLocalTodayISO();
+        const wasPlan=isFutureAcquisition(fresh,today), willBePlan=isFutureAcquisition(nextEvent,today);
+        if(wasPlan!==willBePlan || isPrescriptionOnly(fresh)!==isPrescriptionOnly(nextEvent))
+          throw Error("Planejamento, receita e aquisição são registros diferentes. Use o compromisso para registrar um recebimento real.");
+        const originPlans=await db.retiradas.where("renovacao_origem_id").equals(safeId).toArray();
+        if(originPlans.some(w=>w.user_id===userId&&w.person_id===safePersonId)&&(wasPlan||isPrescriptionOnly(fresh))){
+          for(const key of ["medicamento_id","data","data_aquisicao","tipo_aquisicao","quantidade"] as const)
+            if(nextEvent[key]!==fresh[key])throw Error("Este registro está vinculado a um compromisso. Preserve o histórico e reagende pelo compromisso.");
+        }
         const source=await db.medicamentos.get(fresh.medicamento_id);
         if(!source||source.user_id!==userId||source.person_id!==safePersonId||(authority.writer==='legacy'&&(source.estoque_ciclo_id!=null||('macro02_stock_managed' in source&&source.macro02_stock_managed===true))))throw Error('Aquisição vinculada a estoque incompatível.');
         // A1 is the single prescription-version ledger: do not mutate a linked

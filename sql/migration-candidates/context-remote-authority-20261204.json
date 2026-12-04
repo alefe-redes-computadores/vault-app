@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "project": "gqxqbfkcgfhsqtwjlhvz",
+  "scope": "Context continuity dependencies only",
+  "remoteRegistry": [
+    {
+      "version": "20261118010815",
+      "name": "vault_notification_policies_p2",
+      "sources": [
+        {
+          "path": "supabase/migrations/20261117221000_vault_notification_policies_p2.sql",
+          "blob": "d0e3328d5caa7060cf8044c0d28ee24952ffc67a",
+          "comparison": "exact text except surrounding whitespace"
+        }
+      ]
+    },
+    {
+      "version": "20261201172735",
+      "name": "vault_r19_settings_preference_revision_ledger_cas_pt409_atomic",
+      "sources": [
+        {
+          "path": "supabase/migrations/20261130201000_intelligence_settings_preference_revision.sql",
+          "blob": "f9166577b0d23f29e2fd59e45aca2f6d5e371c65",
+          "chunks": 7
+        },
+        {
+          "path": "supabase/migrations/20261130213000_intelligence_settings_ledger_cas_guard.sql",
+          "blob": "86e20df2a74575b1920231607401ae9bb2eca6e7",
+          "chunks": 6
+        },
+        {
+          "path": "supabase/migrations/20261201153000_intelligence_settings_ledger_cas_http_conflict.sql",
+          "blob": "07b90fd850db6f419e4993d975267502cb19eb07",
+          "chunks": 1
+        }
+      ],
+      "comparison": "ordered EXECUTE payloads equivalent to source after removal of standalone comments and outer transaction wrappers and whitespace normalization"
+    }
+  ],
+  "pending": [
+    {
+      "version": "20261204170000",
+      "path": "sql/migration-candidates/20261204170000_context_continuity_home_preferences.sql",
+      "blob": "59b90f39cb30527c61fa1c4295ca8e5edd1780c5"
+    },
+    {
+      "version": "20261204170100",
+      "path": "sql/migration-candidates/20261204170100_context_continuity_prescription_policies.sql",
+      "blob": "716be85005f6d2d10bbd3e0f27fa2ebcdc00a2ae"
+    }
+  ],
+  "productionSQL": "HOLD",
+  "repairHistoricalAliases": false
+}

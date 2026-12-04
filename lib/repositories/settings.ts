@@ -1,5 +1,6 @@
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
+import { mergeHomeContextPreferences, validHomeChoice, type HomeContextChoice } from "@/lib/home/context-preferences";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type { AppSettings, HealthIntelligenceDecision, SyncQueueItem } from "@/lib/types";
 
@@ -123,6 +124,7 @@ export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSett
     result.brain_v5_alert_ledger=mergeBrainV5SettingsLedger([local,remote],userId);
   if(Array.isArray(local.health_intelligence_decisions)||Array.isArray(remote.health_intelligence_decisions))
     result.health_intelligence_decisions=mergeHealthIntelligenceDecisions([local,remote],userId);
+  if(Array.isArray(local.home_context_preferences)||Array.isArray(remote.home_context_preferences)) result.home_context_preferences=mergeHomeContextPreferences([local,remote],userId);
   return result;
 }
 
@@ -137,6 +139,7 @@ export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSet
     patch.brain_v5_alert_ledger=mergeBrainV5SettingsLedger(candidates,queued.user_id);
   if(Object.prototype.hasOwnProperty.call(queued,"health_intelligence_decisions"))
     patch.health_intelligence_decisions=mergeHealthIntelligenceDecisions(candidates,queued.user_id);
+  if(Object.prototype.hasOwnProperty.call(queued,"home_context_preferences")) patch.home_context_preferences=mergeHomeContextPreferences(candidates,queued.user_id);
   // Even preference-only/no-op transport must prove the new writer: an old V4
   // queue can omit its decision from the request, and cannot receive a false ACK.
   patch.settings_ledger_cas=remote?(remote.updated_at||"null"):"insert";
@@ -153,6 +156,25 @@ export function canReplayObsoleteSettingsWriter(item:SyncQueueItem,userId:string
 }
 
 export const settingsRepository = {
+  async setHomeContextPreference(userId:string,personId:string,choice:HomeContextChoice):Promise<void>{
+    if(!userId||!personId||!validHomeChoice(choice))throw Error("Preferência inválida.");
+    await db.transaction("rw",[db.settings,db.persons,db.syncQueue],async()=>{
+      const person=await db.persons.get(personId);
+      if(!person||person.user_id!==userId)throw Error("Pessoa fora da conta.");
+      const rows=await db.settings.where("user_id").equals(userId).toArray();
+      const existing=selectSettingsWriteTarget(rows,userId);
+      const all=mergeHomeContextPreferences(rows,userId);
+      const previous=all.find(p=>p.person_id===personId);
+      const now=new Date().toISOString();
+      const revision=new Date(Math.max(Date.parse(now),previous?Date.parse(previous.revision.split("|")[0])+1:0)).toISOString()+"|"+crypto.randomUUID();
+      const home_context_preferences=[...all.filter(p=>p.person_id!==personId),{person_id:personId,revision,mode:choice.mode,primary:choice.primary,secondary:choice.secondary}];
+      const payload={id:existing?.id??crypto.randomUUID(),user_id:userId,home_context_preferences,updated_at:now,synced:false};
+      if(existing)await db.settings.update(existing.id,payload);
+      else await db.settings.add({...payload,created_at:now});
+      await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false});
+    });
+    solicitarProcessamentoSync();
+  },
   async getByUserId(userId: string): Promise<AppSettings | null> {
     if (!userId) return null;
     return selectSettingsWriteTarget(await db.settings.where("user_id").equals(userId).toArray(),userId);

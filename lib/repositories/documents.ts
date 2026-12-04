@@ -578,6 +578,11 @@ async function reconcileDocumentExpiryNotification(
       document.type ===
         "receita";
 
+    if(isHealthPrescription){
+      await cancelDocumentExpiryNotification(documentId);
+      if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+      return;
+    }
     const isPersonalDocument =
       document.category_id !==
         "saude";
