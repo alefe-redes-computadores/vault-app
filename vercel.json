@@ -21,7 +21,8 @@
       "vault-lab/dose-review-presentation-residual": false,
       "vault-lab/privacy-residual": false,
       "vault-lab/recovery-residual": false,
-      "vault-lab/guardian-final-integration-b2253": false
+      "vault-lab/guardian-final-integration-b2253": false,
+      "vault-lab/context-final-independent-qa-20261204": false
     }
   },
   "installCommand": "npm ci",

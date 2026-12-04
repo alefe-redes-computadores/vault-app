@@ -1,0 +1,104 @@
+name: Context — independent real transport and existing APK (HOLD)
+on:
+  push:
+    branches: ['vault-lab/context-final-independent-qa-20261204']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  postgrest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONTEXT_JWT_SECRET: context-lab-only-signing-material-not-production-2026
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Disposable PostgreSQL and real PostgREST with synthetic signed JWT
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          docker network create context-lab
+          docker run -d --name context-pg --network context-lab -e POSTGRES_PASSWORD=context-lab-only postgres:17.6
+          timeout 120 bash -c 'until docker exec context-pg pg_isready -U postgres; do sleep 2; done'
+          # Only fixture setup, no duplicate certification. Reuse exact migration blobs.
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('scripts/test-context-continuity-postgres.sql').read_text()
+          setup=s.split('\nbegin;')[0]
+          second=s.split('-- Replay the actual prior policy migration')[1].split('\nbegin;')[0]
+          second=second[second.index('create role anon'):]
+          Path('/tmp/context-fixture.sql').write_text(setup+'\n'+second+'\n')
+          PY
+          docker exec context-pg mkdir -p /work
+          docker cp supabase context-pg:/work/supabase
+          docker cp sql context-pg:/work/sql
+          docker cp /tmp/context-fixture.sql context-pg:/work/fixture.sql
+          docker exec -w /work context-pg psql -v ON_ERROR_STOP=1 -U postgres -f fixture.sql
+          docker exec -i context-pg psql -v ON_ERROR_STOP=1 -U postgres <<'SQL'
+          create role context_authenticator login noinherit password 'context-lab-only';
+          grant authenticated, anon to context_authenticator;
+          create or replace function auth.uid() returns uuid language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid$$;
+          SQL
+          docker run -d --name context-rest --network context-lab -p 127.0.0.1:3000:3000 -e PGRST_DB_URI=postgres://context_authenticator:context-lab-only@context-pg:5432/postgres -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET="$CONTEXT_JWT_SECRET" postgrest/postgrest:v12.2.3
+          timeout 120 bash -c 'until curl -s -o /dev/null http://127.0.0.1:3000/; do sleep 2; done'
+          node lab/context-final-postgrest.cjs | tee artifacts/context-postgrest.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-postgrest-evidence
+          path: artifacts/
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vault-Context-Continuity-APK-LAB
+          run-id: 47374514162
+          github-token: ${{ github.token }}
+          path: existing-apk
+      - name: Verify existing artifact identity and boot disposable emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          grep -F 'product_commit=d76af8b3cf476aa50446b4f51c065cd2d710ea06' existing-apk/identity.txt
+          grep -F 'product_tree=adfead9a8c0ba0d5753314846e5ead162b16eccb' existing-apk/identity.txt
+          test -s existing-apk/Vault-Context-LAB.apk
+          (cd existing-apk; sed -n 's/^[a-f0-9]\{64\}  .*app-debug.apk$/&/p' identity.txt | sed 's|  .*|  Vault-Context-LAB.apk|' > checksums.txt; test -s checksums.txt; sha256sum -c checksums.txt)
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/context-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n context-qa -k 'system-images;android-35;google_apis;x86_64' --force
+          emulator -avd context-qa -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 3072 > artifacts/emulator.log 2>&1 &
+          timeout 120 adb wait-for-device
+          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install existing-apk/Vault-Context-LAB.apk
+      - name: Observe actual OS delivery on existing APK
+        run: |
+          npm install --prefix "$RUNNER_TEMP/context-native-driver" --ignore-scripts --no-audit --no-fund playwright-core@1.65.2
+          node lab/context-final-native.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-native-os-evidence
+          path: artifacts/

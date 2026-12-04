@@ -1,0 +1,33 @@
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=require('node:fs'),ts=require('typescript');
+const {createClient}=require('@supabase/supabase-js');
+const origin='http://127.0.0.1:3000',secret=process.env.CONTEXT_JWT_SECRET;
+const u='10000000-0000-4000-8000-000000000001',v='10000000-0000-4000-8000-000000000099',a='20000000-0000-4000-8000-000000000001',b='20000000-0000-4000-8000-000000000002',foreign='20000000-0000-4000-8000-000000000099',id='30000000-0000-4000-8000-000000000001';
+const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+function jwt(sub){const h=encode({alg:'HS256',typ:'JWT'})+'.'+encode({sub,role:'authenticated',exp:Math.floor(Date.now()/1000)+900});return h+'.'+crypto.createHmac('sha256',secret).update(h).digest('base64url')}
+function client(token){return createClient(origin,'synthetic-local-api-key',{accessToken:async()=>token,auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>{const url=new URL(String(input));assert.equal(url.origin,origin);assert(url.pathname.startsWith('/rest/v1/'));return fetch(origin+url.pathname.slice(8)+url.search,init)}}})}
+const mod={exports:{}};new Function('exports','module','require',ts.transpileModule(fs.readFileSync('lib/home/context-preferences.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod.exports,mod,require);
+const {homePreferencesAcknowledged:ack}=mod.exports;
+const x=client(jwt(u)),y=client(jwt(u)),z=client(jwt(v));
+const read=async(c)=>{const q=await c.from('settings').select('*').eq('user_id',u);assert.ifError(q.error);assert.equal(q.data.length,1);return q.data[0]};
+const pref=(p,n,primary='supply')=>({person_id:p,revision:'2026-12-04T12:00:0'+n+'.000Z|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',mode:'fixed',primary,secondary:'routine'});
+const write=(c,prior,prefs)=>c.from('settings').update({settings_ledger_cas:prior.updated_at,home_context_preferences:prefs}).eq('id',id).eq('user_id',u).eq('updated_at',prior.updated_at).select('*');
+const checked=(res,expected)=>{assert.ifError(res.error);assert.equal(res.data.length,1);assert(ack(expected,res.data[0].home_context_preferences));assert.equal(res.data[0].settings_ledger_cas,null);return res.data[0]};
+(async()=>{const start=await read(x),p=pref(a,1),q=pref(b,1,'pressure'),newer=pref(a,2,'consultations');
+ checked(await write(x,start,[p]),[p]);
+ const stale=await write(y,start,[q]);assert(stale.error||stale.data.length===0,'stale ACK accepted');
+ const both=checked(await write(y,await read(y),[q]),[p,q]);
+ assert.equal(both.home_context_preferences.length,2);
+ const latest=checked(await write(x,both,[newer]),[newer,q]);
+ checked(await write(y,latest,[p]),[newer,q]);
+ const old=await read(y);const legacy=await y.from('settings').update({settings_ledger_cas:old.updated_at}).eq('id',id).eq('updated_at',old.updated_at).select('*');checked(legacy,[newer,q]);
+ const conflict=await write(x,await read(x),[{...newer,primary:'pressure'}]);assert.equal(conflict.error?.code,'PT409');
+ const crossPerson=await write(x,await read(x),[pref(foreign,3)]);assert.equal(crossPerson.error?.code,'42501');
+ const cross=await z.from('settings').select('id').eq('user_id',u);assert.ifError(cross.error);assert.deepEqual(cross.data,[]);
+ const invalid=await client(jwt(u).slice(0,-5)+'aaaaa').from('settings').select('id');assert(invalid.error,'invalid JWT accepted');
+ const policy={id:'40000000-0000-4000-8000-000000000001',user_id:u,person_id:a,event_kind:'receita',event_id:'synthetic-doc',enabled:true,offsets:[21600,1440]};
+ const created=await x.from('notification_policies_p2').insert(policy).select('*');assert.ifError(created.error);assert.equal(created.data[0].event_id,policy.event_id);
+ const other=await z.from('notification_policies_p2').select('id').eq('id',policy.id);assert.ifError(other.error);assert.deepEqual(other.data,[]);
+ const forbidden=await x.from('notification_policies_p2').insert({...policy,id:'40000000-0000-4000-8000-000000000002',person_id:foreign});assert.equal(forbidden.error?.code,'42501');
+ const edit=await y.from('notification_policies_p2').update({enabled:false}).eq('id',policy.id).select('*');assert.ifError(edit.error);assert.equal(edit.data[0].enabled,false);
+ console.log('CONTEXT_REAL_POSTGREST_PASS: signed synthetic JWT, real SDK, CAS, ACK, two clients, scopes, old writer, policy; not Supabase Auth login or production');
+})().catch(e=>{console.error(e);process.exitCode=1});
