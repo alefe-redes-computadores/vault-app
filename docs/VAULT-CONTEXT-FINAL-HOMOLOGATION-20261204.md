@@ -47,3 +47,8 @@ No intermediate new build. Existing lab APK is not installable over official pac
 ## Rollback and remaining gates
 
 Hold production. No merge main, no migrations, no new Vercel deployment, no cutover, no new infrastructure and no Edge dependency in this execution. Native QA receipt, final upstream pin, real authorized device/backend session and official signed APK remain separately recorded. Do not mark GOLD production until all mandatory conditions have evidence.
+
+### Native execution update
+- 47382785652 native: existing APK hash, emulator boot and installation passed; failed on unsupported Browser.setDownloadBehavior, before alarm delivery.
+- 47383233129 native: existing APK installed again, WebView connected, then timed out after permission revocation restarted process; no native delivery claimed. PostgREST intentionally skipped because previous success was preserved.
+- 47384011658 native: driver-only alternative e0ac90aba8ec75e9b274c293489a0c7eb36eab52 uses direct per-page CDP, clean denied permission before first launch, grants permission before any alarm and reconnects; no new APK build. Last observed job 145219397107: in_progress/not concluded. Do not mark OS delivery as PASS without final evidence.
