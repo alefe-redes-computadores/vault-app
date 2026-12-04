@@ -20,6 +20,7 @@ import {
 import {
   useActivePersonId,
 } from "./useActivePersonId";
+import {useAuth} from "./useAuth";
 
 import type {
   CreateMedicamentoInput,
@@ -44,6 +45,7 @@ export function useMedicamentos() {
     activePersonId,
   } =
     useActivePersonId();
+  const {user}=useAuth();
 
   // ==========================================================
   // LIST
@@ -64,6 +66,7 @@ export function useMedicamentos() {
       },
       [
         activePersonId,
+        user?.id,
       ]
     );
 
@@ -78,7 +81,7 @@ export function useMedicamentos() {
           activePersonId
         );
       },
-      [activePersonId]
+      [activePersonId,user?.id]
     );
 
   // ==========================================================
@@ -103,6 +106,7 @@ export function useMedicamentos() {
       },
       [
         activePersonId,
+        user?.id,
       ]
     );
 

@@ -40,6 +40,9 @@ export type MedicationReferenceSource = {
    * Data ISO da última verificação/importação.
    */
   verifiedAt?: string;
+  /** Estado da versão na fonte; ausência em snapshots antigos não comprova vigência. */
+  active?: boolean;
+  publishedAt?: string;
 };
 
 /**
@@ -64,6 +67,9 @@ export type MedicationRegulatoryPrescriptionModelCode =
  * Uma regra pode ter vigência histórica e fontes próprias.
  */
 export type MedicationRegulatoryReference = {
+  /** A regra do catálogo é vinculada à substância, não à receita pessoal. */
+  subjectId?: string;
+  subjectName?: string;
   vaultPrescriptionType?:
     TipoReceita;
 
@@ -122,6 +128,8 @@ export type MedicationRegulatoryReference = {
 };
 
 export type MedicationPresentation = {
+  productId?: string;
+  sources?: MedicationReferenceSource[];
   /**
    * Texto original da apresentação/concentração.
    * Ex.: "25 mg".
@@ -219,6 +227,12 @@ export type MedicationRegulatoryIdentity =
     };
 
 export type MedicationReference = {
+  /** Proveniência da identidade concreta, separada das outras fontes agregadas. */
+  identitySources?: MedicationReferenceSource[];
+  /** Fabricante tal como informado no registro concreto, não da embalagem pessoal. */
+  registeredManufacturer?: string;
+  /** Cada relação materializada tem sua própria origem. Não certifica completude. */
+  ingredientEvidence?: {substanceId:string; name:string; sources:MedicationReferenceSource[]; linkSources:MedicationReferenceSource[]}[];
   id: string;
 
   /**
