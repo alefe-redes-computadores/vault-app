@@ -86,11 +86,36 @@ async function enterRoute(c,route,target){
  record('ROUTE_HOLD',{client:c===android?'apk':'pwa',failures});throw Error('Expected route UI unavailable '+u.pathname);
 }
 async function login(c,acc){
- const p=c.page;if(!(await p.locator('input[type="email"][placeholder="seu@email.com"]').isVisible()))await go(c,'/');
- await p.locator('input[type="email"][placeholder="seu@email.com"]').fill(acc.email,{timeout:30000});
- await p.locator('input[type="password"]').fill(acc.password);
- await p.getByRole('button',{name:'Entrar',exact:true}).click();
- await eventually('actual app login',async()=>!new URL(p.url()).pathname.startsWith('/login')&&!(await p.getByRole('button',{name:'Entrar',exact:true}).isVisible()),60000);
+ const p=c.page,client=c===android?'apk':'pwa';
+ const email=p.locator('input[type="email"][placeholder="seu@email.com"]'),pass=p.locator('input[type="password"]'),submit=p.getByRole('button',{name:'Entrar',exact:true});
+ if(!(await email.isVisible()))await go(c,'/');
+ await email.waitFor({state:'visible',timeout:30000});
+ await p.getByRole('status',{name:'Abrindo o Vault'}).waitFor({state:'hidden',timeout:30000});
+ // No credentials or response bodies in receipts. Observe actual network
+ // submission, distinguish pre-submit hydration from server rejection.
+ let sent=0,results=[],failed=0;
+ const match=r=>{try{const u=new URL(r.url());return u.origin===apiOrigin&&u.pathname==='/auth/v1/token'&&u.searchParams.get('grant_type')==='password'&&r.method()==='POST'}catch{return false}};
+ const onReq=r=>{if(match(r))sent++},onRes=r=>{if(match(r.request()))results.push(r.status())},onFail=r=>{if(match(r))failed++};
+ p.on('request',onReq);p.on('response',onRes);p.on('requestfailed',onFail);
+ try{
+  for(let attempt=1;attempt<=2;attempt++){
+   await email.fill(acc.email);await pass.fill(acc.password);
+   a.equal(await email.inputValue(),acc.email);a.equal(await pass.inputValue(),acc.password);
+   a.equal(await p.locator('form').evaluate(x=>x.checkValidity()),true);
+   await submit.click();await pause(2500);
+   if(sent||!await submit.isVisible())break;
+   // Retry only when no password request was sent, no in-flight submit
+   // and the real login form remains. Never retry failed authentication.
+   a.equal(await p.locator('form').getAttribute('aria-busy'),'false');
+   record('QA_LOGIN_NO_REQUEST',{client,attempt});
+   await pause(2000);
+  }
+  await eventually('actual app login '+client,async()=>!new URL(p.url()).pathname.startsWith('/login')&&!(await submit.isVisible()),60000);
+  a.ok(sent>=1&&results.includes(200),'no observed password HTTP 200');
+ }finally{
+  record('QA_LOGIN_TRANSPORT',{client,sent,statuses:results,failed,path:new URL(p.url()).pathname});
+  p.off('request',onReq);p.off('response',onRes);p.off('requestfailed',onFail);
+ }
 }
 async function idb(c,acc){
  return c.page.evaluate(async uid=>{
@@ -145,7 +170,12 @@ async function catalogSelect(p,search,registration,canonical,strength,edit){
  const dosage=p.getByLabel(/^Dosagem/i).first();await dosage.fill(strength+' mg');
 }
 async function createMedication(c,name,{catalog=false,double=false,offlineBeforeSave=false}={}){
- const p=c.page;await enterRoute(c,'/saude/medicamentos/novo/',p.getByPlaceholder('Nome, princípio ativo ou registro'));
+ const p=c.page;
+ await enterRoute(c,'/saude/medicamentos/',p.getByRole('heading',{name:'Medicamentos',exact:true}));
+ const create=p.locator('[data-ia20-p2-create="novo-medicamento"],[data-ia20-p2-create="medicamento"]');
+ await create.waitFor({state:'visible',timeout:30000});a.equal(await create.count(),1);
+ await create.click();
+ await p.getByPlaceholder('Nome, princípio ativo ou registro').waitFor({state:'visible',timeout:45000});
  a.equal(await p.getByRole('progressbar',{name:'Progresso do cadastro do medicamento'}).count(),1);
  if(catalog)await catalogSelect(p,'101180130','101180130','DONAREN','50',false);
  else{await p.getByPlaceholder('Nome, princípio ativo ou registro').fill(name);await p.getByLabel(/^Dosagem/i).first().fill('1 mg')}
@@ -207,7 +237,7 @@ async function cleanup(){
   A=await createAccount('A');B=await createAccount('B');A1=await person(A,'QA A1 '+run);B1=await person(B,'QA B1 '+run);
   a.equal((await enrollment(A)).state,'legacy');a.equal((await enrollment(B)).state,'legacy');
   await login(android,A);await login(web,A);await waitPerson(android,A,A1.id);await waitPerson(web,A,A1.id);
-  record('F01_AUTHENTICATED_CLIENTS',{account:hash(A.id),person:hash(A1.id),authority:'legacy',runMarker:marker});
+  record('QA_F02_PREREQUISITE_SESSION',{account:hash(A.id),person:hash(A1.id),authority:'legacy',runMarker:marker});
   stage='F02_MANUAL_CREATE';const manualName='QA B2371 '+run;await createMedication(android,manualName,{double:true});manual=await ack(android,A,A1.id,manualName,null);await openDetails(android,manual);
   await syncNow(web);await peer(web,A,manual);record('F02_F07_MANUAL_REAL_ACK_NO_DUPLICATE',{id:hash(manual.id),snapshot:hash(projection(manual)),duplicates:(await remoteName(A,A1.id,manualName)).length});
   stage='F03_CATALOG_CREATE';await createMedication(android,'DONAREN',{catalog:true});chosen=await ack(android,A,A1.id,'DONAREN','101180130');await openDetails(android,chosen);await syncNow(web);await peer(web,A,chosen);record('F03_CATALOG_REAL_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
