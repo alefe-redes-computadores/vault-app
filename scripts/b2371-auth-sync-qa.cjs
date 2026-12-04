@@ -189,8 +189,13 @@ async function catalogSelect(p,search,registration,canonical,strength,edit){
   if(await b.isVisible()){await b.click();return true}return false
  },45000);
  const label=p.locator('button[title^="'+strength+' MG COM"]');
- if(await label.first().isVisible())await label.first().click();
- const dosage=p.getByLabel(/^Dosagem/i).first();await dosage.fill(strength+' mg');
+ if(edit){
+  // In Informações Básicas, official presentation cards update the dosage
+  // and format together; the separate dosage input is not mounted here.
+  await label.first().waitFor({state:'visible',timeout:45000});await label.first().click();
+  record('QA_EDIT_OFFICIAL_PRESENTATION',{registration,strength,title:await label.first().getAttribute('title')});
+ }else{if(await label.first().isVisible())await label.first().click();const dosage=p.getByLabel(/^Dosagem/i).first();await dosage.fill(strength+' mg')}
+
 }
 async function createMedication(c,name,{catalog=false,double=false,offlineBeforeSave=false}={}){
  const p=c.page;
