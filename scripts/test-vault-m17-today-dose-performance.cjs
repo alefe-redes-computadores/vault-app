@@ -64,7 +64,7 @@ ok(p15.includes('const doseCard=read("components/hoje/TodayDoseTimelineCard.tsx"
  'P15 R1 checks the actual consumer of urgency formatting and its visual tone');
 ok(v165.includes('assert.match(card, /doseKind === "planned"/)')&&v165.includes('assert.match(today, /<TodayDoseTimelineCard/)')&&v165.includes('assert.doesNotMatch(health'), 'V165 follows scheduled action into actual card without dropping treatment safeguards');
 ok(v167.includes('assert.match(card, /Cancelar agendamento/)')&&v167.includes('assert.match(card, /handleCancelPlannedDose')&&v167.includes('assert.match(today, /await doseLogsRepository'), 'V167 checks real cancel button and append-only stock-safe authority');
-ok(v98.includes('card.includes(\'item.doseKind === "planned" ? "Agendada" : "SOS / Avulsa"\')')&&v98.includes('today.includes(\'<TodayDoseTimelineCard'), 'V98 still distinguishes scheduled from SOS and extra');
+ok(card.includes('item.doseKind === "planned" ? "Agendada" : "SOS / Avulsa"')&&/<TodayDoseTimelineCard\s+item=\{item\}\s+scope=\{doseCardScope\}\s*\/>/.test(today)&&v98.includes('timelineMetrics.isScheduledRoutineEvidence(event)')&&v98.includes('assert.deepEqual(timelineMetrics.summarizeTimeline([...rows,event]),expected,kind)'), 'V98 preserves planned/SOS/extra rendering and direct routine-exclusion controls');
 ok(v60.includes('doseCard.includes("regulatorySurface.rail")')
  &&v60.includes('doseCard.includes("borderLeft: `4px solid ${regulatorySurface.rail}`")')
  &&v60.includes('/<TodayDoseTimelineCard')&&v60.includes('.test(h)'),
