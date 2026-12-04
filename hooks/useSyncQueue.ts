@@ -5902,6 +5902,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   );
 
                 try {
+                  if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
+                    result.processed--;
+                    continue;
+                  }
                   // The server fence is authoritative. No offline/legacy
                   // fallback, no adoption of a stale epoch or incompatible outbox.
                   if(['doseLogs','medicamentos','renovacoes','retiradas'].includes(item.table)){
@@ -5935,6 +5939,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   if(isMacro02Atomic(item)&&await pendingAtomicPredecessor(item)){result.processed--;addLog('Operação aguardando intenção anterior do mesmo estoque.','info');continue;}
                   // The visual CAS can finalize its own queue row. Clinical operations require their exact ACK.
                   const finalized=await (async()=>{
+                    if(item.table==='edge_attachment_lab'){
+                      const [{processEdgeFixture},{edgeCanaryConfig}]=await Promise.all([
+                        import('../lib/sync/edge-attachment-lab.mjs'),
+                        import('../lib/sync/edge-attachment-canary'),
+                      ]);
+                      return processEdgeFixture(db,item,authenticatedUser.id,edgeCanaryConfig,async()=>{
+                        const {data,error}=await supabase.auth.getSession();
+                        return error ? null : data.session;
+                      });
+                    }
                     if(item.payload.macro02_compound!==undefined){const ack=await sendCompoundR6(item,authenticatedUser.id);return finalizeCompoundR6(item,ack);}
                     if(isMacro02Metadata(item)){
                       const ack=await sendMacro02MetadataR5(item,authenticatedUser.id);

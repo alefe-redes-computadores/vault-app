@@ -744,6 +744,7 @@ export interface SyncQueueItem {
   id?: string;
   chave: string;
   table:
+    | "edge_attachment_lab"
     | "persons"
     | "documents"
     | "medicamentos"
