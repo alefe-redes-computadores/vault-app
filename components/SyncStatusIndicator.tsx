@@ -216,7 +216,7 @@ export function SyncStatusIndicator({
         title="Sincronização precisa de revisão; abrir diagnóstico"
       >
         <AlertTriangle size={14} />
-        <span className="text-[11px] font-medium">Ver sincronização</span>
+        <span className="text-[11px] font-medium">Conferir sincronização</span>
       </button>
     );
   }

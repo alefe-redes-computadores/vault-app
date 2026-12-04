@@ -26,7 +26,7 @@ export function safeOperationDiagnostic(message: string): string | null {
 function knownFeedback(message: string, fallback: string, draft: string): string | null {
   if (/Invalid login credentials/i.test(message)) return "E-mail ou senha incorretos. Confira os dados e tente de novo.";
   if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
-  if (/User already registered/i.test(message)) return "Já existe uma conta com este e-mail. Entre ou recupere a senha.";
+  if (/User already registered/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
   if (message === "M02_R5_DEVICE_REVIEW_REQUIRED")
     return `${fallback}. A gravação foi bloqueada antes de iniciar porque a autorização deste aparelho precisa ser conferida.${draft} Verifique a conexão com a internet e confira a autorização do aparelho antes de tentar novamente.`;
   if (/MACRO02_CUTOVER_NON_JSON|M02_CUTOVER_STORAGE_JSONB_WRITE/.test(message))
@@ -94,7 +94,13 @@ export function operationFeedback(error: unknown, fallback: string, formPreserve
   // Collective validation uses a scoped medication name in its exception. Do not echo the prefix.
   if (error instanceof Error && message.endsWith(": o saldo não cobre todas as doses selecionadas.")) return "O saldo não cobre todas as doses selecionadas. Confira as quantidades." + draft;
   if (error instanceof Error && message.endsWith(": estoque ou unidade mudou. Confira individualmente.")) return "O estoque ou a unidade mudou. Confira individualmente." + draft;
-  return knownFeedback(message, fallback, draft) ??
+  const known = knownFeedback(message, fallback, draft);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const connection = " Você está sem conexão. Reconecte-se e confira o histórico e a sincronização antes de repetir a operação.";
+    if (known && !known.includes("Consulte a Central de Diagnóstico")) return known + (known.includes("conexão") ? "" : connection);
+    return fallback + "." + draft + connection;
+  }
+  return known ??
     (fallback + "." + draft + (message ? " Confira os dados e consulte a Central de Diagnóstico se o problema persistir." : ""));
 }
 
@@ -109,7 +115,7 @@ export function authenticationFeedback(error: unknown): string {
   const message = errorMessage(error);
   if (/Invalid login credentials/i.test(message)) return "E-mail ou senha incorretos. Confira os dados e tente de novo.";
   if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
-  if (/User already registered/i.test(message)) return "Já existe uma conta com este e-mail. Entre ou recupere a senha.";
+  if (/User already registered/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
   if (isRemoteConfirmationPending(message)) return "Não foi possível confirmar a entrada. Confira a conexão e tente entrar novamente.";
   return "Não foi possível concluir a entrada. Volte ao login e tente novamente.";
 }

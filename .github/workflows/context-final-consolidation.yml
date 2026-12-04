@@ -1,0 +1,62 @@
+name: Context final consolidation — integrated gate (HOLD)
+on:
+  push:
+    branches: ['vault-lab/context-final-consolidation-20261204']
+permissions:
+  contents: read
+concurrency:
+  group: context-final-consolidation
+  cancel-in-progress: false
+jobs:
+  integrated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/context-final-consolidation-20261204'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Validate precise scope and immutable SQL blobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor a6dc15e4d1fa28a6cbd7b609d8a088365ae17f85 HEAD
+          git diff --check a6dc15e4d1fa28a6cbd7b609d8a088365ae17f85 HEAD
+          git rev-parse HEAD HEAD^{tree}
+          mkdir -p artifacts
+          git rev-parse HEAD HEAD^{tree} > artifacts/identity.txt
+          git diff --stat a6dc15e4d1fa28a6cbd7b609d8a088365ae17f85 HEAD > artifacts/delta.txt
+          node - <<'NODE'
+          const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
+          const m=require('./sql/migration-candidates/context-remote-authority-20261204.json');
+          for(const item of [...m.remoteRegistry.flatMap(r=>r.sources),...m.pending]) assert.equal(cp.execFileSync('git',['hash-object',item.path],{encoding:'utf8'}).trim(),item.blob);
+          assert.equal(m.productionSQL,'HOLD');assert.equal(m.repairHistoricalAliases,false);
+          const p=fs.readFileSync('app/saude/medicamentos/page.tsx','utf8');
+          for(const x of ['documents: prescriptionDocumentsP6','links: healthIntelligence.context?.prescriptionLinks','withdrawals: retiradas','alertPrefsRevision360, prescriptionDocumentsP6, healthIntelligence.context?.prescriptionLinks','syncRuntime.phase','data-vault-h01-control-grid'])assert(p.includes(x),x);
+          const config=require('./vercel.json');assert.equal(config.git.deploymentEnabled['vault-lab/context-final-consolidation-20261204'],false);
+          console.log('CONTEXT_FINAL_SCOPE_AND_MIGRATION_BLOBS_PASS');
+          NODE
+      - run: npm ci --no-audit --no-fund
+      - name: Mandatory cumulative gate on changed tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          VAULT_FASTLANE_REPORT="$PWD/artifacts/gate.txt" node scripts/fastlane-aggregate-release-m150-p3.cjs | tee artifacts/gate.log
+      - name: Directed integration contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in test-context-continuity-360.cjs test-vault-f06-device-feedback.cjs test-vault-ia20-p1.cjs test-vault-m128-manufacturer-edit.cjs test-vault-m141-stock-unit.cjs test-vault-pharmalens-attribute-r2.cjs test-vault-ia20-p4-home-viva.cjs; do
+            node "scripts/$f" | tee "artifacts/$f.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-final-consolidation-evidence
+          path: artifacts/
+          retention-days: 14

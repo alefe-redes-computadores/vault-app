@@ -1,5 +1,6 @@
 // app/saude/medicamentos/novo/page.tsx
 "use client";
+import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
 import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
 import { MedicationStableTimeInputM4P2 } from "@/components/saude/MedicationStableTimeInputM4P2";
@@ -3416,7 +3417,7 @@ export default function NovoMedicamentoPage() {
                                                 ? ` · ${source.version}`
                                                 : ""}
                                               {source.verifiedAt
-                                                ? ` · verificado em ${source.verifiedAt}`
+                                                ? ` · verificado em ${formatRegulatoryVerificationDate(source.verifiedAt)}`
                                                 : ""}
                                             </p>
                                           )

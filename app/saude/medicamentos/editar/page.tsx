@@ -1,5 +1,6 @@
 // app/saude/medicamentos/editar/page.tsx
 "use client";
+import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
 import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
@@ -6597,7 +6598,7 @@ function EditarMedicamentoContent() {
                                                 ? ` · ${source.version}`
                                                 : ""}
                                               {source.verifiedAt
-                                                ? ` · verificado em ${source.verifiedAt}`
+                                                ? ` · verificado em ${formatRegulatoryVerificationDate(source.verifiedAt)}`
                                                 : ""}
                                             </p>
                                           )
