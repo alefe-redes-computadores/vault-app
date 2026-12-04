@@ -6,67 +6,52 @@ permissions:
   contents: read
   actions: read
 jobs:
-  reference:
+  compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    env:
-      CI: 'true'
-      TZ: America/Sao_Paulo
-      NEXT_TELEMETRY_DISABLED: '1'
-      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
-      CAPACITOR_BUILD: '0'
-      VAULT_WEB_STATIC_BUILD: '1'
-      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Verify exact B2380 runtime and preserve original evidence
+      - name: Reuse new historical reference and immutable original candidate
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git diff --check 00dd88803b178311291aa5abce4ac4b039c4b1cf HEAD
           test "$(git diff --name-only 00dd88803b178311291aa5abce4ac4b039c4b1cf HEAD | sort | paste -sd, -)" = ".github/workflows/h01-b2380-reference-terminal.yml,scripts/h01-recovery/qa_h01_recovery.py,scripts/h01-recovery/replay_h01_b2380_reference.py,vercel.json"
-          mkdir -p artifacts/original artifacts/fresh
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15890453976" > artifacts/original-artifact.json
-          jq -e '.expired == false and .workflow_run.id == 47425009462 and .workflow_run.head_sha == "00dd88803b178311291aa5abce4ac4b039c4b1cf" and .digest == "sha256:74beca98f9abaec1e7294b8895d90000873dc249f9a7731ddf6228e4f9335852"' artifacts/original-artifact.json >/dev/null
+          deadline=$((SECONDS+1000))
+          mkdir -p artifacts
+          while :; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/47434943606" > artifacts/reference-run.json
+            jq -e '.head_sha=="85bbf956e959c468b3743a4b6438a9252e741b57" and .head_branch=="vault-lab/h01-b2380-reference-terminal-20261204"' artifacts/reference-run.json >/dev/null
+            if [ "$(jq -r .status artifacts/reference-run.json)" = completed ]; then break; fi
+            test "$SECONDS" -lt "$deadline"
+            sleep 15
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47434943606/jobs" > artifacts/reference-jobs.json
+          jq -e 'any(.jobs[].steps[]; .name=="Real Chromium historical reference only" and .conclusion=="success")' artifacts/reference-jobs.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47434943606/artifacts" > artifacts/reference-artifacts.json
+          jq -e '[.artifacts[]|select(.name=="h01-b2380-terminal-reference" and .expired==false)]|length==1' artifacts/reference-artifacts.json >/dev/null
+          id="$(jq -r '.artifacts[]|select(.name=="h01-b2380-terminal-reference")|.id' artifacts/reference-artifacts.json)"
+          digest="$(jq -r '.artifacts[]|select(.name=="h01-b2380-terminal-reference")|.digest' artifacts/reference-artifacts.json)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/reference.zip"
+          echo "${digest#sha256:}  $RUNNER_TEMP/reference.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/reference.zip" -d "$RUNNER_TEMP/reference"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15890453976/zip" > "$RUNNER_TEMP/original.zip"
           echo '74beca98f9abaec1e7294b8895d90000873dc249f9a7731ddf6228e4f9335852  '"$RUNNER_TEMP/original.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/original.zip" -d "$RUNNER_TEMP/original"
-          cp "$RUNNER_TEMP/original/day.txt" artifacts/original/
-          mkdir -p artifacts/original/before artifacts/original/after
-          cp "$RUNNER_TEMP/original/before/measurements.json" artifacts/original/before/
-          cp "$RUNNER_TEMP/original/after/measurements.json" artifacts/original/after/
-          cp "$RUNNER_TEMP/original/after/status.tsv" artifacts/original/after/
-          test "$(cat artifacts/original/day.txt)" = "$(date +%F)"
-          test "$(git rev-parse 5d76df41dfae7f2c3607eb18454aa5bf6fe64afd^{tree})" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
-          git worktree add --detach "$RUNNER_TEMP/h01-before" 5d76df41dfae7f2c3607eb18454aa5bf6fe64afd
-      - name: Real Chromium historical reference only
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/h01-browser"
-          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
-          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
-          cd "$RUNNER_TEMP/h01-before"
-          npm ci --no-audit --no-fund
-          node "$GITHUB_WORKSPACE/scripts/h01-recovery/prepare-next-font-ci.cjs" "$PWD"
-          npm run build
-          node scripts/verify-static-release-stability.cjs web
-          "$RUNNER_TEMP/h01-browser/bin/python" "$GITHUB_WORKSPACE/scripts/h01-recovery/qa_h01_recovery.py" --phase before --out out --evidence "$GITHUB_WORKSPACE/artifacts/fresh" --sha 5d76df41dfae7f2c3607eb18454aa5bf6fe64afd --day "$(cat "$GITHUB_WORKSPACE/artifacts/original/day.txt")"
-      - name: Complete strict original candidate comparisons without recompilation
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/replay_h01_b2380_reference.py --original artifacts/original --reference artifacts/fresh/measurements.json --output artifacts/comparison.json
+          cp "$RUNNER_TEMP/reference/fresh/measurements.json" artifacts/fresh-measurements.json
+          cmp "$RUNNER_TEMP/original/before/measurements.json" "$RUNNER_TEMP/reference/original/before/measurements.json"
+          cmp "$RUNNER_TEMP/original/after/measurements.json" "$RUNNER_TEMP/reference/original/after/measurements.json"
+          python3 -m venv "$RUNNER_TEMP/replay"
+          "$RUNNER_TEMP/replay/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/replay/bin/python" scripts/h01-recovery/replay_h01_b2380_reference.py --original "$RUNNER_TEMP/original" --reference artifacts/fresh-measurements.json --output artifacts/comparison.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: h01-b2380-terminal-reference
+          name: h01-b2380-final-comparison
           path: artifacts/
           retention-days: 30

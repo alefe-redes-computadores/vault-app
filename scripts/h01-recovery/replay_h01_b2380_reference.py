@@ -22,12 +22,14 @@ def main():
     diag=raw['cases']['390-legacy']['drawer_diagnostics']['390-legacy-compact-drawer-zero']
     req(diag['result']=='FAIL' and diag['selectedTabs']==['Ficha'] and diag['indexedDB']=={'matching':[]} and diag['realClockControl']['status']=='PASS','unexpected old failure signature')
     req(candidate['status']=='FAIL' and set(candidate['failures'])=={'baseline','comparisonCoverage'} and candidate['comparisonCells']==[],'candidate has independent failures or different coverage')
+    status=dict(line.split('\t') for line in (args.original/'after'/'status.tsv').read_text().splitlines())
+    req(status=={'npm':'0','m136':'0','directed':'0','macro02':'0','stability':'0','font-compat':'0','build':'0','static':'0','chromium':'1','design':'0'},'unexpected original step status')
     # The complete fresh historical execution must actually pass every drawer and all
     # other assertions. Do not classify a historical failure as a passing click.
     req(fresh['sha']==q.R4_SHA and fresh['phase']=='before' and fresh['status']=='PASS' and fresh['failures']=={},'fresh historical raw behavior not clean')
+    q.h.NAMES.update(review='QA MEDICAMENTO REVISAO',taken='QA MEDICAMENTO TOMADO')
     fresh_ref=q.baseline_geometry_reference(fresh)
     req(fresh_ref['status']=='PASS' and fresh_ref==fresh['geometryReference'] and fresh_ref['geometryCells']==32,'fresh reference incomplete')
-    q.h.NAMES.update(review='QA MEDICAMENTO REVISAO',taken='QA MEDICAMENTO TOMADO')
     cells=q.reference_cells()
     req(len(cells)==32,'coverage changed')
     result=[]
