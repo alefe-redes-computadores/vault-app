@@ -68,6 +68,10 @@ assert.deepEqual(h.mergeHomeUseFacts({},recordedFacts,"2026-12-04").supply.days,
 assert.deepEqual(h.mergeHomeUseFacts({resetAt:"2026-12-02T15:00:00Z"},recordedFacts,"2026-12-04").supply.days,["2026-12-03"]);
 assert.deepEqual(h.mergeHomeUseFacts({},recordedFacts,"2026-12-20"),{});
 assert.deepEqual(homeEvidenceFacts(baseFacts,[],"other","p","2026-12-04"),[]);
+const planned={...w,created_at:"2026-12-01T12:00:00Z"};
+const done={...planned,status:"realizada",realizada_em:"2026-12-04T12:00:00Z"};
+assert.deepEqual(h.mergeHomeUseFacts({},homeEvidenceFacts({...baseFacts,retiradas:[done]},[],"u","p","2026-12-04"),"2026-12-04").supply.days,["2026-12-01","2026-12-04"]);
+assert.equal(h.pruneHomeUse({resetAt:"2026-12-05T01:00:00Z"},"2026-12-04").resetAt,"2026-12-05T01:00:00Z");
 const alert={person_id:"p",state:"resolved",closure_reason:"not_reported",resolved_at:"2026-12-04T12:00:00Z",snapshot:{link:"/saude/consultas"}};
 assert.deepEqual(homeEvidenceFacts(baseFacts,[alert],"u","p","2026-12-04"),[]);
 assert.deepEqual(homeEvidenceFacts(baseFacts,[{...alert,closure_reason:"user_marked"}],"u","p","2026-12-04"),[{shortcut:"consultations",at:alert.resolved_at}]);

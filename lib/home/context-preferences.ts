@@ -42,7 +42,9 @@ export function pruneHomeUse(value:unknown,today:string):HomeUse{
   const out:HomeUse={};if(!value||typeof value!=="object"||!civil(today))return out;
   const start=new Date(Date.parse(today+"T12:00:00Z")-13*86400000).toISOString().slice(0,10);
   const reset=(value as HomeUse).resetAt;
-  if(typeof reset==="string"&&Number.isFinite(Date.parse(reset))&&civil(reset.slice(0,10))&&reset.slice(0,10)>=start&&reset.slice(0,10)<=today)out.resetAt=reset;
+  // UTC timestamps may be one civil day ahead of the device near midnight.
+  const next=new Date(Date.parse(today+"T12:00:00Z")+86400000).toISOString().slice(0,10);
+  if(typeof reset==="string"&&Number.isFinite(Date.parse(reset))&&civil(reset.slice(0,10))&&reset.slice(0,10)>=start&&reset.slice(0,10)<=next)out.resetAt=reset;
   for(const key of Object.keys(HOME_SHORTCUTS) as HomeShortcut[]){
     const days=(value as HomeUse)[key]?.days;
     if(Array.isArray(days)){const retained=[...new Set(days.filter(d=>typeof d==="string"&&civil(d)&&d>=start&&d<=today))].sort();if(retained.length)out[key]={days:retained};}

@@ -18,7 +18,7 @@ export function homeEvidenceFacts(context:HealthInsightContext|null|undefined,al
     else if(row.tipo_aquisicao&&row.data_aquisicao)add("supply",row.created_at);
   }
   for(const row of context.retiradas.filter(owned))if(row.id){
-    if(row.status==="agendada")add("supply",row.created_at);
+    if(["agendada","realizada","cancelada"].includes(row.status))add("supply",row.created_at);
     if(row.status==="realizada"&&row.realizada_em)add("supply",row.realizada_em);
     for(const change of row.reagendamentos??[])add("supply",change.reagendada_em);
   }
