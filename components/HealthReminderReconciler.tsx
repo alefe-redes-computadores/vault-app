@@ -41,7 +41,7 @@ type NotificationExtra = {
 
 export function HealthReminderReconciler() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user,loading:authLoading } = useAuth();
   const { activePersonId, changePerson } = useActivePersonId();
 
   const [projectionRevision,setProjectionRevision]=useState(0);
@@ -199,7 +199,7 @@ export function HealthReminderReconciler() {
   );
 
   const reconcile = useCallback(() => {
-    if (!notificationContext || notificationContext.ownerId !== (user?.id??null)) return;
+    if (authLoading || !notificationContext || notificationContext.ownerId !== (user?.id??null)) return;
 
     void Promise.all([
       reconcileHealthReminderNotifications(notificationContext.reminders),
@@ -209,7 +209,7 @@ export function HealthReminderReconciler() {
       window.dispatchEvent(new Event("vault:health-reminders-reconciled"));
       console.error("[Health notifications] Falha ao reconciliar:", error);
     });
-  }, [notificationContext,user?.id]);
+  }, [notificationContext,user?.id,authLoading]);
 
   useEffect(() => {
     reconcile();

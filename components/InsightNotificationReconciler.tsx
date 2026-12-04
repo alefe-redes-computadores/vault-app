@@ -47,7 +47,7 @@ function stableId(value: string) {
 // VAULT_INSIGHT_RECONCILER_V61
 export function InsightNotificationReconciler() {
   const { activePersonId } = useActivePersonId();
-  const { user } = useAuth();
+  const { user,loading:authLoading } = useAuth();
   const { insights, careCommand } = useHealthIntelligence();
   const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
   const schedulingRef = useRef<string | null>(null);
@@ -59,7 +59,7 @@ export function InsightNotificationReconciler() {
   },[]);
 
   useEffect(()=>{
-    if(!isVaultNative())return;
+    if(authLoading||!isVaultNative())return;
     let disposed=false;
     void LocalNotifications.getPending().then(p=>{
       if(disposed)return;
@@ -67,10 +67,10 @@ export function InsightNotificationReconciler() {
       if(obsolete.length)return LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});
     }).catch(()=>undefined);
     return()=>{disposed=true;};
-  },[user?.id,activePersonId]);
+  },[user?.id,activePersonId,authLoading]);
 
   useEffect(() => {
-    if (!isVaultNative() || !activePersonId || !user?.id || settings===undefined || settings?.user_id!==user.id) return;
+    if (authLoading || !isVaultNative() || !activePersonId || !user?.id || settings===undefined || settings?.user_id!==user.id) return;
     const ownerKey = `${user.id}:${activePersonId}`;
     const notificationsEnabled = isNotificationPreferenceEnabled() && isVaultNotificationCategoryEnabled("insights");
     if (!notificationsEnabled) {
@@ -202,7 +202,7 @@ export function InsightNotificationReconciler() {
       if (schedulingRef.current === signature) schedulingRef.current = null;
     });
     return () => { cancelled = true; };
-  }, [activePersonId, careCommand, insights, settings, user?.id, preferenceRevision]);
+  }, [activePersonId, careCommand, insights, settings, user?.id, preferenceRevision,authLoading]);
 
   return null;
 }
