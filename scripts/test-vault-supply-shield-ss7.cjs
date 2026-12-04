@@ -92,7 +92,7 @@ const acq=read('app/saude/renovacao/nova/page.tsx');
 ok(acq.includes('MedicationPackageConversionSS7'),'conversor presente no recebimento real');
 ok((acq.match(/<MedicationPackageConversionSS7/g)||[]).length===2,'conversão disponível para compra e SUS');
 ok(acq.includes('packageEvidenceMatchesSS7'),'formulário rejeita marcador obsoleto');
-ok(acq.includes('stripPackageEvidenceSS7'),'mudança manual limpa prova de embalagem');
+ok(/function updateQuantitySS7[\s\S]*?setPackageEvidence\(null\)/.test(acq) && acq.includes('writePackageEvidenceSS7(description, evidenceForMedication)'),'mudança manual limpa prova de embalagem');
 ok(acq.includes('writePackageEvidenceSS7'),'prova só gravada após confirmação');
 ok(acq.includes('<MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>'),'guia de unidade legado preservado');
 const detail=read('app/saude/medicamentos/detalhes/page.tsx');

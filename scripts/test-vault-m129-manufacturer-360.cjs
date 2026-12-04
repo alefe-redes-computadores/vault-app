@@ -94,7 +94,7 @@ ok(!panel.includes('updateMedicamento('),'não muda medicamento sem revisão exp
 ok(panel.includes('não é um alerta da Central do Brain'),'leitura contextual não passa por alerta clínico certificado');
 const newacq=read('app/saude/renovacao/nova/page.tsx');
 const editacq=read('app/saude/renovacao/editar/page.tsx');
-ok(newacq.includes('<ManufacturerFieldM129 label="Laboratório / fabricante" value={fabricante} onChange={setFabricante}') && newacq.includes('attachManufacturerMetadata')&&editacq.includes('ManufacturerFieldM129 label="Fabricante deste registro"'),'busca padronizada na criação e edição');
+ok(newacq.includes('<ManufacturerFieldM129 label="Laboratório fabricante (opcional)" value={fabricante} onChange={editManufacturer}') && newacq.includes('attachManufacturerMetadata')&&editacq.includes('ManufacturerFieldM129 label="Fabricante deste registro"'),'busca padronizada na criação e edição');
 ok(editacq.includes('mergeManufacturerAcquisitionEditM128('),'edição com preservação histórica M128');
 const custom=read('components/saude/ManufacturerFieldM129.tsx');
 ok(!custom.includes('<select')&&custom.includes('manufacturerSuggestionsM129'),'busca sem select nativo');

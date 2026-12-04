@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import Link from "next/link";
 import { CalendarClock, CheckCircle2, ChevronRight, ClipboardList, PackageCheck, ShoppingBag, Truck, TriangleAlert } from "lucide-react";
+import { readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import type { Farmacia, LocalSaude, Medicamento, Renovacao, Retirada } from "@/lib/types";
 import { projectSupplyContinuityA3, type SupplyContinuityEventA3 } from "@/lib/health-supply/a3-continuity";
 
@@ -18,13 +19,13 @@ const colors: Record<SupplyContinuityEventA3["kind"],string> = {
   withdrawal_cancelled:"text-ink-muted",withdrawal_not_realized:"text-amber-200",
 };
 const day = (value:string)=>value.split("-").reverse().join("/");
-function EventCard({event,today}:{event:SupplyContinuityEventA3;today:string}) {
+function EventCard({event,today,manufacturer}:{event:SupplyContinuityEventA3;today:string;manufacturer?:string}) {
   const late=event.kind==="withdrawal_scheduled"&&event.date<today;
   const Icon=event.kind==="prescription"?ClipboardList:event.kind==="acquisition"?ShoppingBag:
     event.kind==="withdrawal_realized"?CheckCircle2:event.kind==="legacy_uncertain"?TriangleAlert:Truck;
   return <Link href={event.href} className="flex min-h-14 min-w-0 items-center gap-3 rounded-xl border border-surface-border/65 bg-surface/60 p-3 text-left transition-colors hover:border-emerald-300/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300" aria-label={`${EVENT_LABELS[event.kind]}: ${event.medicationName}, ${day(event.date)}`}>
     <span className={`grid size-9 shrink-0 place-items-center rounded-lg border border-surface-border bg-surface-raised ${colors[event.kind]}`}><Icon size={17} aria-hidden="true"/></span>
-    <span className="min-w-0 flex-1"><strong className="block break-words text-xs text-ink-primary">{event.medicationName}</strong><span className={`mt-0.5 block text-[11px] font-semibold ${colors[event.kind]}`}>{late?"Retirada ainda agendada · data passada":EVENT_LABELS[event.kind]}{event.prescriptionRevision?` · versão ${event.prescriptionRevision}`:""}</span><span className="mt-0.5 block break-words text-[10px] leading-snug text-ink-muted">{day(event.date)}{event.pharmacyName?` · ${event.pharmacyName}`:event.locationName?` · ${event.locationName}`:""}{event.historicalLocation?" · local registrado no evento":""}{event.linkedWithdrawalId?" · vinculada à retirada":""}</span></span>
+    <span className="min-w-0 flex-1"><strong className="block break-words text-xs text-ink-primary">{event.medicationName}</strong><span className={`mt-0.5 block text-[11px] font-semibold ${colors[event.kind]}`}>{late?"Retirada ainda agendada · data passada":EVENT_LABELS[event.kind]}{event.prescriptionRevision?` · versão ${event.prescriptionRevision}`:""}</span><span className="mt-0.5 block break-words text-[10px] leading-snug text-ink-muted">{day(event.date)}{event.pharmacyName?` · ${event.pharmacyName}`:event.locationName?` · ${event.locationName}`:""}{event.historicalLocation?" · local registrado no evento":""}{event.linkedWithdrawalId?" · vinculada à retirada":""}</span>{manufacturer&&<span className="mt-0.5 block break-words text-[10px] text-ink-muted">Fabricante · {manufacturer}</span>}</span>
     <ChevronRight size={16} className="shrink-0 text-ink-muted" aria-hidden="true"/>
   </Link>;
 }
@@ -36,6 +37,20 @@ export function SupplyContinuityA3({userId,personId,medicationIds,medications,re
     .filter(row=>row.user_id===userId&&!row.deleted_at).toArray():[],[userId,personId])||[];
   const snapshot=useMemo(()=>projectSupplyContinuityA3({userId,personId,medicationIds,medications,renewals,a1Links,withdrawals,pharmacies,places,today}),
     [userId,personId,medicationIds,medications,renewals,a1Links,withdrawals,pharmacies,places,today]);
+  const eventManufacturers = useMemo(() => {
+    const receipts = new Map(renewals.filter(row => row.id && row.data_aquisicao &&
+      row.user_id === userId && row.person_id === personId && medicationIds.has(row.medicamento_id))
+      .map(row => [row.id!, row]));
+    const linked = new Map(withdrawals.filter(row => row.id && row.renovacao_realizada_id &&
+      row.user_id === userId && row.person_id === personId).map(row => [row.id!,row]));
+    return new Map(snapshot.events.map(event => {
+      const id = event.source === "renovacoes" && event.kind === "acquisition" ? event.id
+        : event.kind === "withdrawal_realized" ? linked.get(event.id)?.renovacao_realizada_id : null;
+      const receipt = id ? receipts.get(id) : undefined;
+      return [event.key, receipt?.medicamento_id === event.medicationId
+        ? readManufacturerMetadata(receipt.observacoes).manufacturer : undefined] as const;
+    }));
+  }, [renewals, withdrawals, userId, personId, medicationIds, snapshot.events]);
   if (!medicationIds.size) return null;
   const first=snapshot.events.slice(0,9),rest=snapshot.events.slice(9);
   const scopedMedications=medications.filter(m=>m.id && m.user_id===userId && m.person_id===personId && medicationIds.has(m.id));
@@ -61,8 +76,8 @@ export function SupplyContinuityA3({userId,personId,medicationIds,medications,re
     {snapshot.nextScheduled&&<p className="mt-2 flex items-center gap-2 text-[11px] text-cyan-200"><CalendarClock size={14} aria-hidden="true"/>Próxima retirada ainda agendada: {day(snapshot.nextScheduled.date)}</p>}
     {snapshot.overdueWithdrawals>0&&<p className="mt-2 flex items-center gap-2 text-[11px] text-amber-200"><TriangleAlert size={14} aria-hidden="true"/>{snapshot.overdueWithdrawals} retirada(s) ainda agendada(s) com data passada. Conferir, sem concluir automaticamente.</p>}
     <details className="group mt-3 rounded-xl border border-surface-border/65 bg-surface-raised/40 px-2.5 py-1"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 text-left text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span className="min-w-0 flex-1">Histórico registrado · {snapshot.events.length}</span><ChevronRight size={16} className="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"/></summary>
-      <div className="space-y-2 pb-2">{snapshot.events.length===0?<p className="px-1 py-2 text-xs text-ink-muted">Nenhum evento explícito localizado para esses medicamentos. Não é confirmação de ausência de receita cadastrada no medicamento.</p>:first.map(event=><EventCard key={event.key} event={event} today={today}/>)}
-        {rest.length>0&&<details className="rounded-xl border border-surface-border/50 p-2"><summary className="flex min-h-11 cursor-pointer items-center px-2 text-xs font-medium text-ink-secondary">Ver mais {rest.length} registros</summary><div className="space-y-2 py-2">{rest.map(event=><EventCard key={event.key} event={event} today={today}/>)}</div></details>}
+      <div className="space-y-2 pb-2">{snapshot.events.length===0?<p className="px-1 py-2 text-xs text-ink-muted">Nenhum evento explícito localizado para esses medicamentos. Não é confirmação de ausência de receita cadastrada no medicamento.</p>:first.map(event=><EventCard key={event.key} event={event} today={today} manufacturer={eventManufacturers.get(event.key)}/>)}
+        {rest.length>0&&<details className="rounded-xl border border-surface-border/50 p-2"><summary className="flex min-h-11 cursor-pointer items-center px-2 text-xs font-medium text-ink-secondary">Ver mais {rest.length} registros</summary><div className="space-y-2 py-2">{rest.map(event=><EventCard key={event.key} event={event} today={today} manufacturer={eventManufacturers.get(event.key)}/>)}</div></details>}
         {snapshot.uncertainLegacy>0&&<p className="text-[11px] leading-relaxed text-amber-200">{snapshot.uncertainLegacy} registro(s) anterior(es) sem evidência suficiente para distinguir receita e aquisição. Mantidos para conferência, sem inventar eventos.</p>}
         <p className="text-[10px] leading-relaxed text-ink-muted">Eventos novos podem guardar o nome e endereço informados quando foram registrados. Registros antigos sem snapshot mostram o nome cadastrado atualmente e não são apresentados como prova histórica de local. Nenhum estoque é recalculado aqui.</p>
       </div>

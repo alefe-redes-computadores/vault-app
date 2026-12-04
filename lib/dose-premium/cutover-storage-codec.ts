@@ -118,6 +118,11 @@ function comparisonValue(value:unknown,omitUndefinedObjectKeys:boolean,block:(ki
   return Object.fromEntries(entries);
  }finally{ancestors.delete(value);}
 }
+/** Project only known JSONB columns through the same omission rules as PostgREST. */
+export function projectLocalMacro02Jsonb(table:CutoverTable,field:string,value:unknown):unknown {
+ if(!(localJsonbFields[table]?.includes(field)))return value;
+ return comparisonValue(value,true,()=>fail('JSONB_WRITE_'+table.toUpperCase()+'_'+field.toUpperCase()));
+}
 /** Exact JSONB wire equality for an existing writer's read-back. Never
  * infer a missing snapshot; omit only undefined object properties as JSONB
  * transport does, not array elements or non-JSON values. */

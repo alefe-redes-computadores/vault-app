@@ -10,6 +10,7 @@ import {
   usePathname,
   useRouter,
 } from "next/navigation";
+import { operationFeedback, safeOperationDiagnostic } from "@/lib/user-operation-feedback";
 import { useToast } from "@/components/ToastProvider";
 import { useHapticFeedback } from "@/lib/haptics";
 
@@ -75,18 +76,11 @@ export function useSubmitAction() {
           );
         }
       } catch (err) {
-        console.error(err);
+        const diagnostic = safeOperationDiagnostic(err instanceof Error ? err.message : "");
+        if (diagnostic) console.error("[Vault] Formulário", diagnostic);
         trigger("error");
 
-        const errorDetail =
-          err instanceof Error
-            ? err.message
-            : String(err);
-
-        showToast(
-          `${opts.errorMessage}: ${errorDetail}`,
-          "error"
-        );
+        showToast(operationFeedback(err, opts.errorMessage, true), "error");
       } finally {
         submissionLock.current=false;
         setIsSubmitting(false);

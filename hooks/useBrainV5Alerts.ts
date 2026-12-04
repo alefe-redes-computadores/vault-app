@@ -1,4 +1,5 @@
 "use client";
+import { operationFeedback } from "@/lib/user-operation-feedback";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useAuth } from "@/hooks/useAuth";
@@ -29,12 +30,12 @@ export function useBrainV5Alerts() {
     let cancelled = false;
     repo.reconcile(user.id, activePersonId, health.insights)
       .then(() => { if (!cancelled) setError(null); })
-      .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : "Não foi possível atualizar a memória."); });
+      .catch((reason: unknown) => { if (!cancelled) setError(operationFeedback(reason, "Não foi possível atualizar a memória")); });
     return () => { cancelled = true; };
   }, [user?.id, activePersonId, health.isLoading, health.error, health.context?.personId, health.context?.userId, health.insights, stored]);
   const perform = useCallback(async (action: () => Promise<BrainV5Alert[]>) => {
     try { const result = await action(); setError(null); return result; }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível salvar sua resposta."); return []; }
+    catch (reason) { setError(operationFeedback(reason, "Não foi possível salvar sua resposta")); return []; }
   }, []);
   const contextTitle=useCallback((alert:BrainV5Alert)=>brainContextTitle(alert,health.context,user?.id,activePersonId),[health.context,user?.id,activePersonId]);
   // A re-evaluation is the actual computation of the shared engine, not a render

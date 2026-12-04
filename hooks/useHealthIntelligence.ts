@@ -1,6 +1,7 @@
 // hooks/useHealthIntelligence.ts
 "use client";
 
+import { operationFeedback } from "@/lib/user-operation-feedback";
 import {
   useMemo,
 } from "react";
@@ -87,7 +88,7 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
 
         return loadHealthInsightContext(activePersonId, hoje, user.id)
           .then(context => ({ userId: user.id, personId: activePersonId, context, error: null as string | null }))
-          .catch((error: unknown) => ({ userId: user.id, personId: activePersonId, context: null, error: error instanceof Error ? error.message : "Não foi possível carregar o contexto." }));
+          .catch((error: unknown) => ({ userId: user.id, personId: activePersonId, context: null, error: operationFeedback(error, "Não foi possível carregar o contexto") }));
       },
       [
         activePersonId,

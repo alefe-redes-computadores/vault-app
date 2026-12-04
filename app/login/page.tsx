@@ -1,4 +1,5 @@
 "use client";
+import { operationFeedback } from "@/lib/user-operation-feedback";
 import { isVaultNative } from "@/lib/native-runtime";
 
 import { useState } from "react";
@@ -44,7 +45,7 @@ export default function LoginPage() {
       if (isLogin) {
         const { error } = await login(email, password);
         if (error) {
-          setError(error.message);
+          setError(operationFeedback(error, "Não foi possível autenticar"));
           trigger("error");
         } else {
           trigger("success");
@@ -53,7 +54,7 @@ export default function LoginPage() {
       } else {
         const { error } = await register(email, password);
         if (error) {
-          setError(error.message);
+          setError(operationFeedback(error, "Não foi possível autenticar"));
           trigger("error");
         } else {
           trigger("success");

@@ -26,7 +26,23 @@ async function withSession<T>(uid:string,run:(guard:()=>void,account:()=>Promise
  const guard=()=>{if(invalid)throw Error('M02_COMPOUND_SESSION');};const account=async()=>{guard();const {data,error}=await supabase.auth.getUser();guard();return error?null:data.user?.id??null;};
  try{if(await account()!==uid)throw Error('M02_COMPOUND_AUTH');return await run(guard,account);}finally{invalid=true;subscription.unsubscribe();}
 }
-export async function sendCompoundR6(item:SyncQueueItem,uid:string){const c=compoundFromQueueR6(item);if(!c||c.account_id!==uid)throw Error('M02_COMPOUND_SCOPE');return withSession(uid,async(guard,account)=>{const {data,error}=await supabase.rpc('vault_macro02_commit_compound_r6',{p_intent:c});guard();if(error)throw Error('M02_COMPOUND_REMOTE_UNAVAILABLE');if(await account()!==uid)throw Error('M02_COMPOUND_ACCOUNT');return assertCompoundAckR6(c,data);});}
+export async function sendCompoundR6(item:SyncQueueItem,uid:string) {
+ const intent=compoundFromQueueR6(item);
+ if(!intent||intent.account_id!==uid)throw Error('M02_COMPOUND_SCOPE');
+ return withSession(uid,async(guard,account)=>{
+  const {data,error,status}=await supabase.rpc('vault_macro02_commit_compound_r6',{p_intent:intent});
+  guard();
+  // A failed HTTP response can follow a committed transaction. The caller keeps
+  // the same queued intent and operation ID until the exact ACK is verified.
+  if(error){
+   if(status===401||status===403)throw Error('M02_COMPOUND_AUTH_HTTP_'+status);
+   const code=Number.isInteger(status)&&status>=100&&status<=599?String(status):'UNKNOWN';
+   throw Error('M02_COMPOUND_REMOTE_UNAVAILABLE_HTTP_'+code);
+  }
+  if(await account()!==uid)throw Error('M02_COMPOUND_ACCOUNT');
+  return assertCompoundAckR6(intent,data);
+ });
+}
 /** The exact compound receipt is the only authority to clear this queue item.
  * Do not mark a single child as synced if another child's postimage changed. */
 export async function finalizeCompoundR6(item:SyncQueueItem,ack:unknown){
