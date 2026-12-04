@@ -28,7 +28,9 @@ export function projectPrescriptionReminderEvents(input:{userId:string;today:str
   const rows=buildPrescriptionLifecycle({medication:med,renewals:input.renewals,documents:related,withdrawals:input.withdrawals,links:input.links,today});
   const valid=rows.filter(r=>r.documentId&&r.expires&&r.expires>=today&&potentiallyRelevantPrescription(r));
   const manualDate=prescriptionDay(med.lembrete_receita_data);
-  if(valid.some(r=>med.lembrete_receita_modo!=="data_personalizada" || (manualDate && manualDate<=r.expires!)))suppressed.add(med.id!);
+  const legacyDate=med.lembrete_receita_modo==="data_personalizada"?manualDate:prescriptionDay(med.proxima_renovacao);
+  // A distinct future planning date after documentary validity is not the same obligation.
+  if(valid.some(r=>legacyDate?legacyDate<=r.expires!:med.lembrete_receita_modo!=="data_personalizada"))suppressed.add(med.id!);
   if(med.status==="descontinuado"||!getMedicationAlertPrefs(med).prescription)continue;
   for(const row of valid){
    if(row.planned.some(w=>w.data<=row.expires!))continue;

@@ -26,9 +26,14 @@ const policy={user_id:"u",person_id:"p",event_kind:"receita",event_id:"d",enable
  assert.equal(pending.has(123),false);assert.equal(pending.has(456),false);assert.equal(pending.has(789),true);
  const alarms=[...pending.values()].filter(n=>n.extra?.vaultHealthEvent);
  assert.equal(alarms.length,3);
- assert(alarms.every(n=>n.title==="Lembrete do Vault"&&!n.body.includes("Sensitive")&&n.extra.userId==="u"&&n.extra.personId==="p"&&n.extra.eventId==="d"));
+ assert(alarms.every(n=>n.title==="Lembrete do Vault"&&!n.body.includes("Sensitive")&&n.extra.userId==="u"&&n.extra.personId==="p"&&n.extra.eventId==="d"&&!JSON.stringify(n.extra).includes("Sensitive")));
  const oldSchedule=scheduled,oldCancel=cancelled;
  await reconcile([event],[],["d"],["m"]);assert.equal(scheduled,oldSchedule);assert.equal(cancelled,oldCancel);
+ assert.equal(await reconcile([event],[policy],["d"],["m"]),1);
+ const firstOwnerIds=[...pending.values()].filter(n=>n.extra?.vaultHealthEvent).map(n=>n.id);
+ assert.equal(await reconcile([{...event,userId:"other",personId:"other-person"}],[policy],["d"],[]),3);
+ assert(firstOwnerIds.every(id=>!pending.has(id)));
+ assert([...pending.values()].filter(n=>n.extra?.vaultHealthEvent).every(n=>n.extra.userId==="other"&&n.extra.personId==="other-person"));
  assert.equal(await reconcile([event],[policy],["d"],["m"]),1);
  assert.equal(await reconcile([{...event,date:civil(new Date(day.valueOf()+86400000))}],[policy],["d"],["m"]),1);
  assert.equal([...pending.values()].filter(n=>n.extra?.vaultHealthEvent).length,1);

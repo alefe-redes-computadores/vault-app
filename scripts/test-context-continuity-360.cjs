@@ -101,6 +101,9 @@ assert.equal(events({today:"2026-12-06",renewals:[direct],documents:[standalone,
 assert.equal(events().events[0].id,"d");
 assert.deepEqual(events().events[0].defaultOffsets,[10080,1440,0]);
 assert.deepEqual(events().suppressedRenewalIds,["m"]);
+assert.deepEqual(events({medications:[{...medication,proxima_renovacao:"2026-12-15"}]}).suppressedRenewalIds,[]);
+assert.equal(events({medications:[{...medication,proxima_renovacao:"2026-12-15"}]}).events.length,1);
+assert.deepEqual(events({medications:[{...medication,proxima_renovacao:"2026-12-10"}]}).suppressedRenewalIds,["m"]);
 assert.equal(events({today:"2026-12-11"}).events.length,0);
 assert.equal(events({withdrawals:[w]}).events.length,0);
 assert.equal(events({withdrawals:[{...w,data:"2026-12-15"}]}).events.length,1);

@@ -601,12 +601,29 @@ export async function cancelMedicationRenewalNotification(
   );
 }
 
+/** Documentary ownership is derived from the existing lifecycle, not native pending alarms. */
+async function renewalOwnedByPrescriptionDocument(id:string,scope:Pick<Medicamento,"user_id"|"person_id">):Promise<boolean>{
+  const {db}=await import("@/lib/db");
+  const {projectPrescriptionReminderEvents}=await import("@/lib/health-intelligence/prescription-reminder-events");
+  const current=await db.medicamentos.get(id);
+  if(!current||!scope.user_id||!scope.person_id||current.user_id!==scope.user_id||current.person_id!==scope.person_id)return true;
+  const [documents,renewals,withdrawals,links]=await Promise.all([
+    db.documents.where("user_id").equals(scope.user_id).toArray(),
+    db.renovacoes.where("user_id").equals(scope.user_id).toArray(),
+    db.retiradas.where("user_id").equals(scope.user_id).toArray(),
+    db.a1_prescription_links.where("user_id").equals(scope.user_id).toArray(),
+  ]);
+  const projection=projectPrescriptionReminderEvents({userId:scope.user_id,today:new Date().toLocaleDateString("sv-SE"),medications:[current],documents,renewals,withdrawals,links});
+  return projection.suppressedRenewalIds.includes(id);
+}
+
 export async function scheduleMedicationRenewalNotification(
   medicamentoId: string,
   nome: string,
   dataRenovacao: string,
   medico: string,
-  daysBefore: number = 7
+  daysBefore: number = 7,
+  scope?:Pick<Medicamento,"user_id"|"person_id">
 ): Promise<void> {
   if (!isNativePlatform()) return;
 
@@ -619,6 +636,11 @@ export async function scheduleMedicationRenewalNotification(
     return;
   }
 
+  if(scope&&await renewalOwnedByPrescriptionDocument(safeMedicamentoId,scope)){
+    // The canonical event reconciler owns this document. Never briefly recreate the legacy duplicate.
+    if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+    return;
+  }
   await cancelMedicationRenewalNotification(
     safeMedicamentoId
   );
@@ -677,7 +699,7 @@ export async function scheduleMedicationRenewalNotification(
           id,
 
           title:
-            "Renovação de receita",
+            "Lembrete do Vault",
 
           body:
             "Abra o Vault para conferir ou reagendar.",
@@ -983,7 +1005,8 @@ export async function reconcilePersistentNotifications(
             renewalDate,
             medicamento.medico ||
               "",
-            medicamento.lembrete_receita_modo === "data_personalizada" ? 0 : 7
+            medicamento.lembrete_receita_modo === "data_personalizada" ? 0 : 7,
+            medicamento
           ),
         ];
       }

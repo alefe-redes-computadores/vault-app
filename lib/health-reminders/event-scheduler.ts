@@ -257,7 +257,7 @@ export async function reconcileHealthEventNotifications(
           offsetMinutes,
           [VAULT_NOTIFICATION_FINGERPRINT]: vaultNotificationFingerprint([
             "discreet-v1", event.kind, ...eventIds, event.userId, event.personId,
-            ...group.members.map(item => item.event.title), targetRoute,
+            ...group.members.map(item => item.event.kind==="receita"?"private":item.event.title), targetRoute,
             notifyAt.getTime(), offsetMinutes,
           ]),
         },

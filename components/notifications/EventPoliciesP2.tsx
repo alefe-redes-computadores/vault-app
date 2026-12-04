@@ -148,7 +148,7 @@ export function EventPoliciesP2(){
               },'Preferência de aviso salva neste aparelho.')} className="min-h-11 rounded-xl bg-emerald-400 px-3 text-[11px] font-bold text-void disabled:opacity-40">Salvar aviso especial</button>
               <button type="button" disabled={busy||(!policy?.custom_at&&!matchingDraft)} onClick={()=>void run(async()=>{
                 if(!choice)return;
-                await notificationPoliciesRepositoryP2.update(pid,choice.kind,choice.id,{enabled:policy?.enabled!==false,offsets:policy?.offsets??null,custom_at:null});
+                await notificationPoliciesRepositoryP2.update(pid,choice.kind,choice.id,{enabled:policy?.enabled!==false,offsets:choice.kind==='receita'&&policy?.custom_at&&policy.offsets?.length===0?null:policy?.offsets??null,custom_at:null});
                 setSpecialDraft(null);
               },'Aviso especial removido; regras gerais preservadas.')} className="min-h-11 rounded-xl border border-surface-border px-3 text-[11px] text-ink-muted disabled:opacity-40">Limpar aviso especial</button>
             </div>

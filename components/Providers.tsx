@@ -920,7 +920,7 @@ export function Providers({
                     destination = resolveDoseNotificationDestination(data.type, data.horario)
                       ?? resolveDoseNotificationDestination(data.type) ?? destination;
                   } else if (data.type === "health_event" || data.vaultHealthEvent === true) {
-                    destination = resolveHealthEventDestination(data) ?? data.targetRoute;
+                    destination = data.eventKind==="receita"?resolveHealthEventDestination(data):resolveHealthEventDestination(data) ?? data.targetRoute;
                   } else if (data.vaultHealthInsight === true) {
                     destination = data.insightId
                       ? `/inteligencia?healthInsight=${encodeURIComponent(data.insightId)}`
