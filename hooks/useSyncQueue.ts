@@ -1,7 +1,8 @@
-import { homePreferencesAcknowledged } from "@/lib/home/context-preferences";
 // hooks/useSyncQueue.ts
 
 "use client";
+
+import { homePreferencesAcknowledged } from "@/lib/home/context-preferences";
 
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
