@@ -61,7 +61,7 @@ function load(rel,stubs={}){
   // Do not treat arbitrary branch names or modified production triggers as valid.
   const allowedLabs = {
     'vault-lab/pharmalens-catalog-create-residual-20261203': {name:'PharmaLens Catalog Android laboratory (NO PROMOTION)', reserved:2370},
-    'vault-lab/pharmalens-terminal-apk-20261204': {name:'PharmaLens terminal Android laboratory (NO PROMOTION)', reserved:2373}
+    'vault-lab/pharmalens-terminal-apk-20261204': {name:'PharmaLens terminal Android laboratory (NO PROMOTION)', reserved:2374}
   };
   const labBranch=String(process.env.GITHUB_REF||'').replace(/^refs\/heads\//,'');
   const lab=process.env.GITHUB_REF==='refs/heads/'+labBranch && Object.hasOwn(allowedLabs,labBranch) ? allowedLabs[labBranch] : null;
@@ -74,7 +74,7 @@ function load(rel,stubs={}){
     ok(workflow.includes('0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1'),'lab pins actual installed signer');
     if(labBranch==='vault-lab/pharmalens-terminal-apk-20261204'){
       ok(JSON.parse(read('vercel.json')).git.deploymentEnabled[labBranch]===false,'terminal lab deployment disabled');
-      ok(workflow.includes('git merge-base --is-ancestor 68153fd11fabfd3b842c4019563fe9c578ced3bc HEAD')&&workflow.includes('git diff --check 68153fd11fabfd3b842c4019563fe9c578ced3bc HEAD'),'terminal lab preserves certified base and clean diff');
+      ok(workflow.includes('git merge-base --is-ancestor 9f0842580c1d2dab3e6bfe5b178d9f732873e470 HEAD')&&workflow.includes('git diff --check 9f0842580c1d2dab3e6bfe5b178d9f732873e470 HEAD'),'terminal lab preserves certified base and clean diff');
     }
   }else ok(workflow.includes('branches: [main, master, vault-lab/one-vault-gold-b2254-fix]'),'canonical Android production triggers unchanged');
   for(const label of ['workflow_dispatch:','npm ci','npm run test:release','node scripts/ci-build-export-resilient.cjs','test -f out/index.html','npx cap sync android','validate-android-bridge-v29.mjs','vault-debug.keystore','APKSIGNER','VAULT_VERSION_CODE','upload-artifact@v4','Vault-App-debug','GITHUB_STEP_SUMMARY']){
