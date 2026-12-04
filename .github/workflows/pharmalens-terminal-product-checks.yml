@@ -1,4 +1,4 @@
-name: PharmaLens terminal integrated product checks (NO PROMOTION)
+name: PharmaLens integrated V63 and Chromium (NO PROMOTION)
 on:
   push:
     branches: [vault-lab/pharmalens-gold-terminal-20261204]
@@ -31,22 +31,22 @@ jobs:
           node-version: 22
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Affected catalog and authority feedback contracts
+      - name: Cumulative release contracts for the integrated tree
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/test-vault-f06-device-feedback.cjs | tee artifacts/pharmalens-terminal/f06.log
-          node --test scripts/test-pharmalens-registry-locator.cjs scripts/test-pharmalens-ocr-candidate.cjs | tee artifacts/pharmalens-terminal/catalog.log
-          node scripts/test-vault-pharmalens-attribute-r2.cjs | tee artifacts/pharmalens-terminal/r2.log
-          node scripts/test-v98-final-medication-intelligence-contract.mjs | tee artifacts/pharmalens-terminal/v98.log
-      - name: Integrated TypeScript
+          node scripts/test-v63-release-gate.mjs | tee artifacts/pharmalens-terminal/v63.log
+      - name: Chromium actual components and browser persistence (synthetic only)
         shell: bash
         run: |
           set -euo pipefail
-          node node_modules/typescript/bin/tsc --noEmit --incremental false | tee artifacts/pharmalens-terminal/typescript.log
+          mkdir -p "$RUNNER_TEMP/vault-browser"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          export VAULT_BROWSER_DEPS="$RUNNER_TEMP/vault-browser"
+          node scripts/test-vault-pharmalens-attribute-r2-chromium.cjs | tee artifacts/pharmalens-terminal/chromium.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: pharmalens-terminal-product-evidence
+          name: pharmalens-terminal-cumulative-evidence
           path: artifacts/pharmalens-terminal
           retention-days: 14
