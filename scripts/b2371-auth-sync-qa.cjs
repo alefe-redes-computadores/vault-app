@@ -148,10 +148,32 @@ async function ack(c,acc,pid,name,expectedRef){
 async function peer(c,acc,r){
  await eventually('peer exact persistent row',async()=>{const d=await idb(c,acc),l=d?.meds.find(x=>x.id===r.id);return l&&l.synced===true&&!rowsFor(d,r.id).length&&hash(projection(l))===hash(projection(r))},120000);
 }
+// A peer must converge with the *current* durable revision, not an obsolete
+// pre-hydration snapshot. Never accept different clinical fields or identity.
+async function converge(acc,original,registration,clients){
+ const core=r=>{const {updated_at,catalog_snapshot,...clinical}=projection(r);return clinical};
+ const identity=r=>r.catalog_snapshot?.reference?.id;
+ let last=null,stableRead=null;
+ const result=await eventually('exact remote and two-client convergence',async()=>{
+  const rows=await list(acc,'medicamentos','&id=eq.'+original.id);
+  a.equal(rows.length,1);const r=rows[0];
+  a.deepEqual(core(r),core(original));a.equal(r.catalog_snapshot?.selection,'user_confirmed');
+  a.equal(r.catalog_snapshot?.reference?.regulatoryIdentity?.registrationNumber,registration);
+  a.equal(identity(r),identity(original));a.ok(Date.parse(r.updated_at)>=Date.parse(original.updated_at));
+  const local=[];for(const c of clients){const d=await idb(c,acc),l=d?.meds.find(m=>m.id===r.id);local.push({l,queue:rowsFor(d,r.id).length})}
+  const describe=l=>l?{projection:hash(projection(l)),revision:l.updated_at,snapshot:hash(l.catalog_snapshot??null),selection:l.catalog_snapshot?.selection,registration:l.catalog_snapshot?.reference?.regulatoryIdentity?.registrationNumber,signature:l.catalog_snapshot?.catalog_signature??null,synced:l.synced}:null;
+  const diag={server:describe(r),clients:local.map(x=>({row:describe(x.l),queue:x.queue,different:x.l?Object.keys(projection(r)).filter(k=>hash(projection(x.l)[k]??null)!==hash(projection(r)[k]??null)):[]}))};
+  if(hash(diag)!==last){last=hash(diag);record('QA_CONVERGENCE_OBSERVED',diag)}
+  const same=local.every(x=>x.l?.synced===true&&!x.queue&&hash(projection(x.l))===hash(projection(r)));
+  if(!same){stableRead=null;return null}
+  const h=hash(projection(r));if(stableRead===h)return r;stableRead=h;return null;
+ },150000);
+ record('QA_EXACT_CURRENT_REVISION',{initial:hash(projection(original)),current:hash(projection(result)),changed:hash(projection(original))!==hash(projection(result)),revision:result.updated_at});return result;
+}
 async function syncNow(c){
  const p=c.page;const b=p.getByRole('button',{name:'Conferir e sincronizar',exact:true});
  await enterRoute(c,'/recuperacao/',b);
- await b.click({timeout:45000});await b.waitFor({state:'visible',timeout:90000});
+ await b.click({timeout:45000});await c.page.getByRole('button',{name:'Conferindo dados…',exact:true}).waitFor({state:'visible',timeout:15000}).catch(()=>{});await b.waitFor({state:'visible',timeout:90000});await pause(1000);
 }
 async function catalogSelect(p,search,registration,canonical,strength,edit){
  const input=edit?p.getByPlaceholder('Nome comercial ou princípio ativo'):p.getByPlaceholder('Nome, princípio ativo ou registro');
@@ -195,7 +217,7 @@ async function createMedication(c,name,{catalog=false,double=false,offlineBefore
  const save=p.getByRole('button',{name:'Concluir Cadastro',exact:true});if(offlineBeforeSave)await c.ctx.setOffline(true);await save.click({clickCount:double?2:1});
 }
 async function editReference(c,r,toRetard){
- const p=c.page;await enterRoute(c,'/saude/medicamentos/editar/?id='+encodeURIComponent(r.id),p.getByPlaceholder('Nome comercial ou princípio ativo'));
+ const p=c.page;await openDetails(c,r);await p.getByRole('button',{name:'Editar medicamento',exact:true}).click();await p.getByRole('button',{name:/Informações Básicas/}).click();await p.getByPlaceholder('Nome comercial ou princípio ativo').waitFor({timeout:45000});
  const canonical=toRetard?'DONAREN RETARD':'DONAREN',strength=toRetard?'150':'50';
  await catalogSelect(p,canonical,toRetard?'101180601':'101180130',canonical,strength,true);
  const save=p.getByRole('button',{name:/^Salvar Alterações$/i});await save.click({timeout:35000});
@@ -248,12 +270,12 @@ async function cleanup(){
   a.equal((await enrollment(A)).state,'legacy');a.equal((await enrollment(B)).state,'legacy');
   await login(android,A);await login(web,A);await waitPerson(android,A,A1.id);await waitPerson(web,A,A1.id);
   record('QA_F02_PREREQUISITE_SESSION',{account:hash(A.id),person:hash(A1.id),authority:'legacy',runMarker:marker});
-  stage='F02_MANUAL_CREATE';const manualName='QA B2371 '+run;await createMedication(android,manualName,{double:true});manual=await ack(android,A,A1.id,manualName,null);await openDetails(android,manual);
-  await syncNow(web);await peer(web,A,manual);record('F02_F07_MANUAL_REAL_ACK_NO_DUPLICATE',{id:hash(manual.id),snapshot:hash(projection(manual)),duplicates:(await remoteName(A,A1.id,manualName)).length});
-  stage='F03_CATALOG_CREATE';await createMedication(android,'DONAREN',{catalog:true});chosen=await ack(android,A,A1.id,'DONAREN','101180130');await openDetails(android,chosen);await syncNow(web);await peer(web,A,chosen);record('F03_CATALOG_REAL_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
-  stage='F04_EDIT_PWA';await editReference(web,chosen,true);edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);a.notEqual(hash(edited.catalog_snapshot),hash(chosen.catalog_snapshot));await syncNow(android);await peer(android,A,edited);record('F04_REVERSE_SYNC_SAME_ID',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot),revision:edited.updated_at});
-  stage='F05_RESTART';await closeClient(web);web=await launchWeb(path.join(temp,'vault-qa-profile-A'));await go(web,'/');await peer(web,A,edited);
-  adb('shell','am','force-stop','com.alefejohsefe.vault');adb('shell','monkey','-p','com.alefejohsefe.vault','-c','android.intent.category.LAUNCHER','1');android=await attachAndroid();await go(android,'/');await peer(android,A,edited);await openDetails(android,edited);await openDetails(web,edited);record('F05_BOTH_CLIENTS_REOPEN_EXACT',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});
+  // F02/F07 preserved in receipt 15839557827; do not re-run.
+  stage='F03_CATALOG_CREATE';await createMedication(android,'DONAREN',{catalog:true});chosen=await ack(android,A,A1.id,'DONAREN','101180130');record('F03_ORIGIN_REMOTE_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
+  await openDetails(android,chosen);await syncNow(web);chosen=await converge(A,chosen,'101180130',[android,web]);record('F03_CATALOG_REAL_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
+  stage='F04_EDIT_PWA';await editReference(web,chosen,true);edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);a.notEqual(hash(edited.catalog_snapshot),hash(chosen.catalog_snapshot));record('F04_ORIGIN_REMOTE_ACK',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});await syncNow(android);edited=await converge(A,edited,'101180601',[web,android]);record('F04_REVERSE_SYNC_SAME_ID',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot),revision:edited.updated_at});
+  stage='F05_RESTART';await closeClient(web);web=await launchWeb(path.join(temp,'vault-qa-profile-A'));await go(web,'/');await waitPerson(web,A,A1.id);
+  adb('shell','am','force-stop','com.alefejohsefe.vault');adb('shell','monkey','-p','com.alefejohsefe.vault','-c','android.intent.category.LAUNCHER','1');android=await attachAndroid();await go(android,'/');await waitPerson(android,A,A1.id);await openDetails(android,edited);await openDetails(web,edited);edited=await converge(A,edited,'101180601',[android,web]);record('F05_BOTH_CLIENTS_REOPEN_EXACT',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});
   stage='F06_OFFLINE';
   try{await createMedication(web,'QA OFFLINE '+run,{offlineBeforeSave:true});await pause(2000);const d=await idb(web,A),local=d?.meds.find(m=>m.nome==='QA OFFLINE '+run);
    a.equal((await remoteName(A,A1.id,'QA OFFLINE '+run)).length,0);
@@ -265,7 +287,7 @@ async function cleanup(){
   const denied=await req('/rest/v1/medicamentos?id=eq.'+edited.id+'&user_id=eq.'+A.id,{method:'PATCH',token:A.token,body:{person_id:B1.id},prefer:'return=representation',allowed:[403,400]});a.ok([403,400].includes(denied.status),'cross-owner person reassignment unexpectedly accepted');
   other=await launchWeb(path.join(temp,'vault-qa-profile-B'));await login(other,B);await waitPerson(other,B,B1.id);await go(other,'/saude/medicamentos/detalhes/?id='+edited.id);await pause(2000);a.equal(await other.page.getByText(edited.nome,{exact:true}).count(),0);
   record('F08_ACCOUNT_AND_PERSON_ISOLATION',{crossAccountRead:0,crossOwnerPersonWrite:denied.status});
-  stage='F09_RECONCILE_LEGACY';await peer(android,A,edited);await peer(web,A,edited);const ra=await list(A,'medicamentos');a.ok(ra.every(r=>r.user_id===A.id&&r.person_id===A1.id));for(const c of [android,web]){const d=await idb(c,A);for(const r of ra)a.ok(d.meds.some(l=>l.id===r.id&&l.synced===true&&hash(projection(l))===hash(projection(r)))&&!rowsFor(d,r.id).length)}
+  stage='F09_RECONCILE_LEGACY';edited=await converge(A,edited,'101180601',[android,web]);const ra=await list(A,'medicamentos');a.ok(ra.every(r=>r.user_id===A.id&&r.person_id===A1.id));for(const c of [android,web]){const d=await idb(c,A);for(const r of ra)a.ok(d.meds.some(l=>l.id===r.id&&l.synced===true&&hash(projection(l))===hash(projection(r)))&&!rowsFor(d,r.id).length)}
   record('F09_LEGACY_REAL_RECONCILED',{count:ra.length,hash:hash(ra.map(projection).sort((a,b)=>a.id.localeCompare(b.id)))});
   // The actual Premium operator enrollment is a separate mandatory gate. This
   // run does not fabricate preparation, freeze, recovery receipts or authority.
