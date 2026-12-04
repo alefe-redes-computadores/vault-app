@@ -19,7 +19,7 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { db } from "@/lib/db";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { addDaysToLocalDate, getLocalTodayISO } from "@/lib/health-utils";
-import { buildRetroBatchSlots, validRetroDate } from "@/lib/today/retro-batch-review";
+import { buildRetroBatchSlots, validRetroDate, retroBatchFailureFeedback, retroBatchResultNote } from "@/lib/today/retro-batch-review";
 import { retroReviewExitAction } from "@/lib/today/retro-review-navigation";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
@@ -116,7 +116,7 @@ function RetroBatchReviewContent() {
   }
   async function commit() {
     if (lock.current || saving || setupBusy || !user?.id || !activePersonId || !medication?.id || !snapshotReady || !quantityValid || !unitReviewed || !confirmReal || !selectedSlots.length || plan.error) return;
-    let unit;try{unit=unitDraftSnapshot(unitDraft);}catch(e){showToast(e instanceof Error?e.message:"Confira a unidade.","error");return;}
+    let unit;try{unit=unitDraftSnapshot(unitDraft);}catch(e){showToast("Confira a unidade administrada antes de continuar.","error");return;}
     const startIdentity = identity;
     const confirmed = selectedSlots.map(slot => ({ ...slot }));
     lock.current = true;
@@ -135,7 +135,7 @@ function RetroBatchReviewContent() {
           if (!latestMed || latestMed.user_id !== user.id || latestMed.person_id !== activePersonId) throw new Error("Medicamento não pertence mais à pessoa ativa.");
           if (latestMed.tipo_uso === "sos" || latestMed.tipo_uso === "esporadico") throw new Error("O tipo de uso mudou. Revise individualmente.");
           if (attestSchedule && (latestMed.tipo_uso === "temporario" || latestMed.status === "descontinuado")) throw new Error("O tratamento mudou ou foi encerrado. A rotina atual não pode ser aplicada ao histórico.");
-          const latest = await db.doseLogs.where("medicamento_id").equals(medication.id).filter(log => log.user_id === user.id && log.person_id === activePersonId && log.data === slot.date && log.horario === slot.time && log.dose_kind!=="sos" && log.dose_kind!=="extra").toArray();
+          const latest = await db.doseLogs.where("medicamento_id").equals(medication.id).filter(log => log.user_id === user.id && log.person_id === activePersonId && log.data === slot.date && log.horario.slice(0, 5) === slot.time && log.dose_kind!=="sos" && log.dose_kind!=="extra").toArray();
           if (latest.length > 1 || latest.some(log => Boolean(log.tomado_em || log.ignorado_em) )) throw new Error("Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.");
           if (attestSchedule && !(latestMed.estoque_horarios ?? []).includes(slot.time) && latest.length === 0) throw new Error("A rotina mudou. Reabra a revisão.");
           const savedId=await doseLogsRepository.setStatus({ personId: activePersonId, medicamentoId: medication.id,
@@ -148,13 +148,13 @@ function RetroBatchReviewContent() {
           setSelected(previous => previous.filter(key => key !== slot.key));
         } catch (err) {
           failed = confirmed.length - saved;
-          failure = err instanceof Error ? err.message : "Falha desconhecida na revisão.";
+          failure = retroBatchFailureFeedback(err);
           break;
         }
       }
       if (alive.current && identityRef.current === startIdentity) {
         if (saved > 0) { trigger("success"); showToast(`${saved} dose${saved === 1 ? "" : "s"} registrada${saved === 1 ? "" : "s"} neste dispositivo`, "success"); }
-        if (failed > 0) { trigger("error"); showToast("Revisão parcial. Confira os horários restantes.", "error"); }
+        if (failed > 0) { trigger("error"); showToast(saved > 0 ? "Revisão parcial. Confira o histórico dos horários restantes." : "Nenhuma tomada confirmada nesta revisão. Confira o histórico.", "error"); }
         setResult({ saved, failed, message: `${movements} com movimentação · ${withoutMovement} sem nova baixa. ${withoutMovement?'Confira se a contagem contempla estas tomadas. ':''}${failure}` });
         setConfirmReal(false);
       }
@@ -208,7 +208,7 @@ function RetroBatchReviewContent() {
           <label className="flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/[.035] p-3 text-xs leading-relaxed"><input type="checkbox" checked={confirmReal} disabled={saving} onChange={e=>setConfirmReal(e.target.checked)} className="mt-0.5 size-5 accent-amber-400"/><span><strong>Confirmo que tomei cada dose selecionada na data e horário indicados, na quantidade informada.</strong> Não marque doses das quais não tem certeza.</span></label>
           <button type="button" disabled={saving || setupBusy || !confirmReal || !quantityValid || !unitReviewed || !!plan.error} onClick={()=>void commit()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice px-4 text-sm font-bold text-void disabled:opacity-40"><ClipboardCheck size={18}/>{saving ? "Registrando, não feche a tela…" : `Registrar ${selectedSlots.length} tomada(s)`}</button>
         </section>}
-        {result && <div role="status" aria-live="polite" className={`rounded-2xl border p-4 text-xs ${result.failed ? "border-amber-400/25 bg-amber-400/5" : "border-emerald-400/25 bg-emerald-400/5"}`}><strong>{result.saved} concluída(s) · {result.failed} pendente(s)</strong><p className="mt-1 leading-relaxed">{result.message}</p><p className="mt-1 text-ink-muted">O histórico foi salvo localmente e entra na fila de sincronização. A confirmação entre dispositivos precisa ser verificada separadamente.</p></div>}
+        {result && <div role="status" aria-live="polite" className={`rounded-2xl border p-4 text-xs ${result.failed ? "border-amber-400/25 bg-amber-400/5" : "border-emerald-400/25 bg-emerald-400/5"}`}><strong>{result.saved} confirmada(s) neste aparelho · {result.failed} sem confirmação nesta revisão</strong><p className="mt-1 leading-relaxed">{result.message}</p><p className="mt-1 text-ink-muted">{retroBatchResultNote(result.saved, result.failed)}</p></div>}
         <aside className="flex items-start gap-2 rounded-xl border border-surface-border bg-surface-raised/30 p-3 text-[11px] leading-relaxed text-ink-muted"><Info size={16} className="mt-0.5 shrink-0 text-ice"/>Selecionar um dia não confirma a retirada, uma compra ou uma prescrição. Aquisições anteriores permanecem salvas mesmo se você sair sem revisar doses.</aside>
         <div className="flex flex-wrap gap-2"><button type="button" onClick={goBack} disabled={saving} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-surface-border px-4 text-xs font-semibold">Concluir ou revisar depois <ChevronRight size={15}/></button><button type="button" onClick={() => router.replace("/saude/medicamentos")} disabled={saving} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs font-semibold">Outro medicamento</button></div>
       </>}
