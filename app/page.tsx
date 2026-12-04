@@ -23,6 +23,7 @@ import { RehabM5AgendaStrip } from "@/components/saude/RehabM5AgendaStrip";
 import { HospitalizationA5AgendaStrip } from "@/components/saude/HospitalizationA5AgendaStrip";
 import {WithdrawalPreparationView} from "@/components/saude/WithdrawalPreparationSummary";
 import {homeOperationalShortcut} from "@/lib/home/home-viva-p4";
+import {homeEvidenceFacts} from "@/lib/home/context-evidence";
 import {useSupplyOverview} from "@/hooks/useSupplyOverview";
 import {brainV5PriorityReason} from "@/lib/health-intelligence/brain-v5";
 import {activeHomeBrainPriority,continuityAlreadyPresented} from "@/lib/home/experience-brain-priority";
@@ -228,6 +229,7 @@ export default function HomePage() {
   const brainV5Pulse = useBrainV5Pulse();
 
   const hoje = useLocalDay();
+  const homeContextFacts=useMemo(()=>homeEvidenceFacts(healthIntelligence.context,brainV5Pulse.records,user?.id||"",activePersonId||"",hoje),[healthIntelligence.context,brainV5Pulse.records,user?.id,activePersonId,hoje]);
 
   const ontem =
     addDaysToLocalDate(
@@ -1622,7 +1624,7 @@ export default function HomePage() {
           <HomeCommandCenter gastoMes={metricasFinanceiras.gastoMesAtual}
             diferencaMes={metricasFinanceiras.diff}
             totalRede={medicos.length + farmacias.length + hospitais.length + locais.length} mode="primary"
-            viva={{userId:user?.id||"",personId:activePersonId||"",today:hoje,medications:medicamentosAtivos,consultations:consultas,events:homeCareFlowEvents,operationalContext:homeOperationalShortcut(primaryCareCommand,healthIntelligence.careCommand?.plan.ownerKey,user?.id||"",activePersonId||"")}} />
+            viva={{userId:user?.id||"",personId:activePersonId||"",today:hoje,medications:medicamentosAtivos,consultations:consultas,events:homeCareFlowEvents,evidenceFacts:homeContextFacts,operationalContext:homeOperationalShortcut(primaryCareCommand,healthIntelligence.careCommand?.plan.ownerKey,user?.id||"",activePersonId||"")}} />
           <CareFlowSummaryM2 />
           {/* P6 P4-A: somente um acompanhamento opcional, evidência de consulta, sem mexer em Ação Agora. */}
           <ClinicalEpisodePulseP4 />

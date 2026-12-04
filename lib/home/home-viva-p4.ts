@@ -1,7 +1,7 @@
 /** IA 2.0 P4: projection only. No records, alarms, treatment decisions or stock mutations. */
 import { parseTemporaryCourseNote, temporaryCourseEnd } from "@/lib/health-supply/temporary-course";
 import type { Medicamento, Consulta } from "@/lib/types";
-import type { HomeActionChoice } from "@/lib/home/context-preferences";
+import type { HomeActionChoice, HomeUseFact } from "@/lib/home/context-preferences";
 import type { BrainCarePlanItem } from "@/lib/health-intelligence/care-plan";
 import type { CareFlowEventM2 } from "@/lib/careflow-m2/domain";
 
@@ -13,6 +13,7 @@ export type HomeVivaInputP4 = {
   consultations: readonly Consulta[];
   events: readonly CareFlowEventM2[];
   operationalContext?: HomeActionChoice|null;
+  evidenceFacts?: readonly HomeUseFact[];
 };
 export type HomeVivaFrontP4 = {
   id: "temporary" | "monitor" | "consultation" | "routine";

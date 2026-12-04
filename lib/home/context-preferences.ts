@@ -34,11 +34,15 @@ export function mergeHomeContextPreferences(rows:readonly SettingsRow[],userId:s
   }
   return [...result.values()].sort((a,b)=>a.person_id.localeCompare(b.person_id));
 }
-export type HomeUse = Partial<Record<HomeShortcut,{days:string[]}>>;
+export type HomeUse = Partial<Record<HomeShortcut,{days:string[]}>> & {resetAt?:string};
+/** Presentation evidence only; contains no clinical record IDs or content. */
+export type HomeUseFact={shortcut:HomeShortcut;at:string};
 const civil=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+"T12:00:00Z").toISOString().slice(0,10)===d;
 export function pruneHomeUse(value:unknown,today:string):HomeUse{
   const out:HomeUse={};if(!value||typeof value!=="object"||!civil(today))return out;
   const start=new Date(Date.parse(today+"T12:00:00Z")-13*86400000).toISOString().slice(0,10);
+  const reset=(value as HomeUse).resetAt;
+  if(typeof reset==="string"&&Number.isFinite(Date.parse(reset))&&civil(reset.slice(0,10))&&reset.slice(0,10)>=start&&reset.slice(0,10)<=today)out.resetAt=reset;
   for(const key of Object.keys(HOME_SHORTCUTS) as HomeShortcut[]){
     const days=(value as HomeUse)[key]?.days;
     if(Array.isArray(days)){const retained=[...new Set(days.filter(d=>typeof d==="string"&&civil(d)&&d>=start&&d<=today))].sort();if(retained.length)out[key]={days:retained};}
@@ -47,6 +51,18 @@ export function pruneHomeUse(value:unknown,today:string):HomeUse{
 export function recordHomeUse(value:unknown,key:HomeShortcut,today:string):HomeUse{
   const out=pruneHomeUse(value,today);if(!civil(today)||!isShortcut(key))return out;
   out[key]={days:[...new Set([...(out[key]?.days??[]),today])].sort()};return out;
+}
+/** Combine existing owner-scoped facts with local access days, without persisting clinical events. */
+export function mergeHomeUseFacts(usage:HomeUse,facts:readonly HomeUseFact[],today:string):HomeUse{
+  const out=pruneHomeUse(usage,today);
+  for(const fact of facts){
+    if(!isShortcut(fact.shortcut)||typeof fact.at!=="string")continue;
+    const day=fact.at.slice(0,10);if(!civil(day)||day>today)continue;
+    if(fact.at.length!==10&&!Number.isFinite(Date.parse(fact.at)))continue;
+    if(out.resetAt&&(fact.at.length===10?day<=out.resetAt.slice(0,10):Date.parse(fact.at)<=Date.parse(out.resetAt)))continue;
+    const days=out[fact.shortcut]?.days??[];if(!days.includes(day))out[fact.shortcut]={days:[...days,day]};
+  }
+  return pruneHomeUse(out,today);
 }
 /** Require repeated use on distinct days and a two-day advantage over default.
  * A click cannot promote a clinical episode, nor influence urgent actions. */
@@ -87,7 +103,7 @@ export function learnHomeNavigation(user:string,person:string,today:string,href:
 }
 export function clearHomeUse(user:string,person:string):boolean{
   const key=usageKey(user,person);if(!key||typeof window==="undefined")return false;
-  try{window.localStorage.removeItem(key);window.dispatchEvent(new Event(HOME_USE_EVENT));return true}catch{return false}
+  try{window.localStorage.setItem(key,JSON.stringify({resetAt:new Date().toISOString()}));window.dispatchEvent(new Event(HOME_USE_EVENT));return true}catch{return false}
 }
 export type HomeActionChoice={key:string;label:string;href:string;shortcut?:HomeShortcut};
 export function selectHomeActions(choice:HomeContextChoice,usage:HomeUse,today:string,contextual:HomeActionChoice|null):[HomeActionChoice,HomeActionChoice]{
@@ -97,6 +113,8 @@ export function selectHomeActions(choice:HomeContextChoice,usage:HomeUse,today:s
   const same=(key:HomeShortcut)=>contextual.shortcut===key||homeShortcutFromHref(contextual.href)===key||HOME_SHORTCUTS[key].href===contextual.href;
   const alternate=([secondary,primary,HOME_DEFAULT.primary,HOME_DEFAULT.secondary,...Object.keys(HOME_SHORTCUTS)] as HomeShortcut[]).find(k=>!same(k))!;
   if(choice.mode==="hybrid")return [action(primary),same(primary)?action(secondary):contextual];
+  // A contextual promotion of an already visible secondary category keeps the first slot stable.
+  if(same(secondary)&&!same(primary))return [action(primary),contextual];
   return [contextual,action(alternate)];
 }
 
