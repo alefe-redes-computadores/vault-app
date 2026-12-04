@@ -1,4 +1,4 @@
-import {catalogExactPresentationSTB,catalogDescriptiveAuthoritySTB} from '@/lib/health/medication-reference-fit-stb';
+import {catalogExactPresentationSTB,catalogDescriptiveAuthoritySTB,catalogDocumentaryPresentationPartsSTB} from '@/lib/health/medication-reference-fit-stb';
 import type { MedicationCatalogSnapshot, Medicamento, TipoReceita } from "@/lib/types";
 import type { MedicationReference, MedicationReferenceSource, MedicationRegulatoryReference } from "@/lib/medication-intelligence/types";
 
@@ -125,9 +125,19 @@ export function resolveMedicationKnowledgeM153P4(medication:Pick<Medicamento,"ti
   const forms=strings(rows.map(p=>p.pharmaceuticalForm)),labels=strings(rows.map(p=>p.label));
   if(strengths.length){strengthCount+=strengths.length;add("concentration","Concentrações documentadas",strengths.join(" · "),sources,limit);}
   if(forms.length){formCount+=forms.length;add("pharmaceutical_form","Formas no catálogo",forms.join(" · "),sources,limit);}
+  // Recover documentary data already in the original materialized label. This is
+  // not a structured concentration, a new relation, or a personal package match.
+  const lexicalSources=key==="legacy"?(sources||[]).filter(s=>s.url==="https://dados.anvisa.gov.br/dados/TA_PRECOS_MEDICAMENTOS.csv"):sources;
+  if(lexicalSources?.some(officialSource)){
+   const literalStrengths=strings(rows.filter(p=>p.value===undefined||!p.unit).map(p=>catalogDocumentaryPresentationPartsSTB(p.label).strength));
+   const literalForms=strings(rows.filter(p=>!p.pharmaceuticalForm).map(p=>catalogDocumentaryPresentationPartsSTB(p.label).form));
+   const documentaryLimit=joinLimit(limit,"Extraído da descrição original já vinculada; não associa concentrações a substâncias nem determina dose ou apresentação pessoal.");
+   if(literalStrengths.length){strengthCount+=literalStrengths.length;add("concentration","Concentrações na descrição catalogada",literalStrengths.join(" · "),lexicalSources,documentaryLimit);}
+   if(literalForms.length){formCount+=literalForms.length;add("pharmaceutical_form","Formas na descrição catalogada",literalForms.join(" · "),lexicalSources,documentaryLimit);}
+  }
   if(labels.length)add("presentation","Apresentações vinculadas",labels.slice(0,4).join(" · "),sources,joinLimit(limit,labels.length>4?"Mais "+(labels.length-4)+" apresentações na fonte.":undefined));
  }
- if(!strengthCount)unavailable.push("Concentração estruturada da referência");
+ if(!strengthCount)unavailable.push("Concentração da referência");
  if(!formCount)unavailable.push("Forma farmacêutica no catálogo");
  if(!presentations.length)unavailable.push("Apresentações — nenhuma vinculada");
  const concrete=reference.commercialIdentity?.currentProduct;
