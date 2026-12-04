@@ -78,6 +78,10 @@ for(const raw of ['{"private":"fixture"}','<html>fixture</html>','HTTP 502 fixtu
 
 ok(feedback.operationFeedback(new Error('Saldo mudou durante uma intenção pendente. Revise antes de continuar.'),'Não foi possível confirmar a dose').includes('Saldo mudou durante uma intenção pendente'),'J13 bloqueio legítimo mantém orientação de estoque');
 ok(feedback.operationFeedback(new Error('Confira a unidade administrada.'),'Não foi possível confirmar a dose')==='Confira a unidade administrada.','J13 instrução de unidade preservada');
+const collective=feedback.operationFeedback(new Error('fixture-private-prefix: o saldo não cobre todas as doses selecionadas.'),'Não foi possível conferir a seleção');
+ok(collective.includes('saldo não cobre todas')&&!collective.includes('fixture-private-prefix'),'J05 conserva motivo comprovado do bloqueio sem copiar prefixo bruto');
+const changed=feedback.operationFeedback(new Error('fixture-private-prefix: estoque ou unidade mudou. Confira individualmente.'),'Não foi possível conferir a seleção');
+ok(changed.includes('estoque ou a unidade mudou')&&!changed.includes('fixture-private-prefix'),'J05 divergência conserva próxima ação');
 for(const raw of ['M02_METADATA_SESSION_CHANGED','M02_COMPOUND_SESSION','M02_R5_ATOMIC_ACK']) {
  ok(feedback.isRemoteConfirmationPending(raw),'J08 perda de confirmação após envio');
  ok(!feedback.operationFeedback(raw,'Não foi possível confirmar').includes(raw),'J13 código não vaza');
