@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
@@ -26,7 +26,6 @@ import {
   shouldDeliverHealthInsight,
 } from "@/lib/health-intelligence/insight-memory";
 import {
-  carePlanNotificationBody,
   carePlanNotificationId,
   clearCarePlanNotificationMemory,
   decideCarePlanNotification,
@@ -52,19 +51,26 @@ export function InsightNotificationReconciler() {
   const { insights, careCommand } = useHealthIntelligence();
   const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
   const schedulingRef = useRef<string | null>(null);
+  const [preferenceRevision,setPreferenceRevision]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>setPreferenceRevision(n=>n+1);
+    window.addEventListener("vault:notification-preferences-changed",refresh);
+    return()=>window.removeEventListener("vault:notification-preferences-changed",refresh);
+  },[]);
 
   useEffect(() => {
     if (!isVaultNative() || !activePersonId || !user?.id || settings===undefined || settings?.user_id!==user.id) return;
     const ownerKey = `${user.id}:${activePersonId}`;
     const notificationsEnabled = isNotificationPreferenceEnabled() && isVaultNotificationCategoryEnabled("insights");
     if (!notificationsEnabled) {
+      void LocalNotifications.getPending().then(p=>LocalNotifications.cancel({notifications:p.notifications.filter(n=>n.extra?.vaultCarePlan===true||n.extra?.vaultHealthInsight===true).map(n=>({id:n.id}))})).catch(()=>undefined);
       const previous = clearCarePlanNotificationMemory(ownerKey);
       if (previous) void LocalNotifications.cancel({ notifications: [{ id: previous.notificationId }] }).catch(() => undefined);
       return;
     }
     pruneHealthInsightMemory(activePersonId);
 
-    const plan = careCommand?.plan ?? null;
+    const plan = careCommand?.plan?.ownerKey===ownerKey ? careCommand.plan : null;
     if (!plan) {
       const previous = clearCarePlanNotificationMemory(ownerKey);
       if (previous) void LocalNotifications.cancel({ notifications: [{ id: previous.notificationId }] }).catch(() => undefined);
@@ -111,11 +117,12 @@ export function InsightNotificationReconciler() {
           await LocalNotifications.cancel({ notifications: [{ id: planMemory.notificationId }] }).catch(() => undefined);
         }
         await LocalNotifications.schedule({ notifications: [{
-          id: nextId, title: item.title || "Ação de cuidado pendente",
-          body: carePlanNotificationBody(item), schedule: { at: new Date(scheduledAt), allowWhileIdle: true },
+          id: nextId, title: "Lembrete do Vault",
+          body: "Abra o aplicativo para conferir seus próximos passos.", schedule: { at: new Date(scheduledAt), allowWhileIdle: true },
           channelId: VAULT_NOTIFICATION_CHANNEL_ID,
-          extra: { type: "care_plan", vaultCarePlan: true, personId: activePersonId, carePlanItemId: item.id, targetRoute: item.href, memoryReason: planDecision.reason },
+          extra: { type: "care_plan", vaultCarePlan: true, userId: user.id, personId: activePersonId, carePlanItemId: item.id, targetRoute: item.href, memoryReason: planDecision.reason },
         }] });
+        if(cancelled){await LocalNotifications.cancel({notifications:[{id:nextId}]});return;}
         recordCarePlanNotification(plan, item, scheduledAt);
       })().catch(error => console.error("[Care plan notifications V270]", error)).finally(() => {
         if (schedulingRef.current === signature) schedulingRef.current = null;
@@ -148,12 +155,8 @@ export function InsightNotificationReconciler() {
             id: stableId(
               `${activePersonId}:${candidate.id}`
             ),
-            title:
-              candidate.titulo ||
-              "Insight importante do Vault",
-            body:
-              candidate.mensagem ||
-              "Há um sinal de saúde que merece sua atenção.",
+            title: "Lembrete do Vault",
+            body: "Abra o aplicativo para conferir seus próximos passos.",
             schedule: {
               at: new Date(scheduledAt),
               allowWhileIdle: true,
@@ -163,6 +166,7 @@ export function InsightNotificationReconciler() {
             extra: {
               type: "health_insight",
               vaultHealthInsight: true,
+              userId: user.id,
               personId: activePersonId,
               insightId: candidate.id,
               targetRoute:
@@ -175,6 +179,7 @@ export function InsightNotificationReconciler() {
         ],
       });
 
+      if(cancelled){await LocalNotifications.cancel({notifications:[{id:stableId(`${activePersonId}:${candidate.id}`)}]});return;}
       // Só grava memória depois que o SO aceitou o agendamento.
       recordHealthInsightDelivery(
         activePersonId,
@@ -185,7 +190,7 @@ export function InsightNotificationReconciler() {
       if (schedulingRef.current === signature) schedulingRef.current = null;
     });
     return () => { cancelled = true; };
-  }, [activePersonId, careCommand, insights, settings, user?.id]);
+  }, [activePersonId, careCommand, insights, settings, user?.id, preferenceRevision]);
 
   return null;
 }

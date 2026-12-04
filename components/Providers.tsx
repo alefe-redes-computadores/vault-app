@@ -894,6 +894,7 @@ export function Providers({
                   // Never navigate into clinical records for a different or unknown owner.
                   if (!user?.id) return;
                   if (data.userId && data.userId !== user.id) return;
+                  if ((data.type === "care_plan" || data.type === "health_insight" || data.vaultCarePlan || data.vaultHealthInsight) && (data.userId !== user.id || !data.personId || data.personId !== activePersonId)) return;
                   if (data.personId) {
                     const person = await db.persons.get(data.personId);
                     if (!person || person.user_id !== user.id) return;

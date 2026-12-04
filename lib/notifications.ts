@@ -42,7 +42,7 @@ export async function ensureVaultNotificationChannel(): Promise<void> {
     name: "Lembretes do Vault",
     description: "Doses, receitas e documentos importantes",
     importance: 4,
-    visibility: 1,
+    visibility: 0,
     vibration: true,
     lights: true,
   });
@@ -444,7 +444,6 @@ export async function scheduleDocumentExpiryNotification(
   if (
     !isNativePlatform()
   ) {
-  if (!isVaultNotificationCategoryEnabled("documentos")) return;
     return;
   }
 
@@ -477,11 +476,7 @@ export async function scheduleDocumentExpiryNotification(
     notificationId
   );
 
-  if (
-    !isNotificationPreferenceEnabled()
-  ) {
-    return;
-  }
+  if (!isVaultNotificationCategoryEnabled("documentos") || !isNotificationPreferenceEnabled()) return;
 
   const expiry =
     parseLocalDate(
@@ -529,7 +524,7 @@ export async function scheduleDocumentExpiryNotification(
             "Documento vencendo em breve",
 
           body:
-            `${title} (${categoryName}) vence em ${expiryDate}`,
+            "Abra o Vault para conferir o documento.",
 
           schedule: {
             at:
@@ -613,7 +608,6 @@ export async function scheduleMedicationRenewalNotification(
   daysBefore: number = 7
 ): Promise<void> {
   if (!isNativePlatform()) return;
-  if (!isVaultNotificationCategoryEnabled("renovacoes")) return;
 
   const safeMedicamentoId =
     medicamentoId.trim();
@@ -627,6 +621,7 @@ export async function scheduleMedicationRenewalNotification(
   await cancelMedicationRenewalNotification(
     safeMedicamentoId
   );
+  if (!isVaultNotificationCategoryEnabled("renovacoes")) return;
 
   if (
     !isNotificationPreferenceEnabled()
@@ -684,9 +679,7 @@ export async function scheduleMedicationRenewalNotification(
             "Renovação de receita",
 
           body:
-            medico.trim()
-              ? `${nome} · Dr(a). ${medico.trim()} · abra o Vault para registrar ou reagendar`
-              : `${nome} · abra o Vault para registrar ou reagendar`,
+            "Abra o Vault para conferir ou reagendar.",
 
           schedule: {
             at:

@@ -46,10 +46,12 @@ assert.equal(renewal.realizedAcquisitionExpense({...legacy,preco:50},"2026-12-09
 const h=load("lib/home/context-preferences.ts");
 const usage={consultations:{days:["2026-12-01","2026-12-02","2026-12-03"]}};
 assert.equal(h.homeShortcutPair(h.HOME_DEFAULT,usage,"2026-12-04")[0],"consultations");
-assert.deepEqual(h.homeShortcutPair(h.HOME_DEFAULT,usage,"2026-12-20"),["symptoms","pressure"]);
+assert.deepEqual(h.homeShortcutPair(h.HOME_DEFAULT,usage,"2026-12-20"),["routine","supply"]);
 assert.deepEqual(h.recordHomeUse({consultations:{days:["2026-12-04"]}},"consultations","2026-12-04").consultations.days,["2026-12-04"]);
 assert.deepEqual(h.homeShortcutPair({mode:"fixed",primary:"supply",secondary:"routine"},usage,"2026-12-04"),["supply","routine"]);
 assert.equal(h.homeShortcutPair({mode:"hybrid",primary:"supply",secondary:"routine"},usage,"2026-12-04")[0],"supply");
+assert.deepEqual(h.homeShortcutPair(h.HOME_DEFAULT,{symptoms:usage.consultations,pressure:usage.consultations},"2026-12-04"),["routine","supply"]);
+assert.deepEqual(h.homeShortcutPair({mode:"fixed",primary:"symptoms",secondary:"pressure"},{},"2026-12-04"),["symptoms","pressure"]);
 const ctx={key:"consultation",label:"Conferir consulta",href:"/saude/consultas/detalhes?id=c"};
 const actions=h.selectHomeActions(h.HOME_DEFAULT,usage,"2026-12-04",ctx);
 assert.equal(actions[0],ctx);
@@ -65,4 +67,4 @@ assert.equal(h.homePreferencesAcknowledged([p],[{...newer,person_id:"other"}]),f
 assert.equal(h.homePreferencesAcknowledged([p],[{...newer,mode:"bad"}]),false);
 assert.equal(h.homePreferencesAcknowledged([p],[p,p]),false);
 assert.equal(h.homePreferencesAcknowledged([p],[]),false);
-console.log("Context continuity — 42 assertions passed");
+console.log("Context continuity — 44 assertions passed");

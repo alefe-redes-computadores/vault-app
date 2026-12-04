@@ -164,13 +164,13 @@ function bodyFor(event: HealthEventNotificationInput, offsetMinutes: number): st
   if (!event.time && (event.kind === "consulta" || event.kind === "exame" || event.kind === "cirurgia"))
     return `${label} cadastrada para ${event.date.split("-").reverse().join("/")}, sem horário confirmado. Confira os detalhes.`;
   if ((event.kind === "retirada" || event.kind === "compra" || event.kind === "retorno") && !event.time) {
-    if (offsetMinutes >= 0 && offsetMinutes < 1440) return `${label} prevista para hoje. ${event.title}`;
-    if (offsetMinutes === 1440) return `${label} prevista para amanhã. ${event.title}`;
-    return `${label} prevista em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. ${event.title}`;
+    if (offsetMinutes >= 0 && offsetMinutes < 1440) return `${label} prevista para hoje. Abra o Vault para conferir.`;
+    if (offsetMinutes === 1440) return `${label} prevista para amanhã. Abra o Vault para conferir.`;
+    return `${label} prevista em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. Abra o Vault para conferir.`;
   }
-  if (offsetMinutes === -1) return `Aviso personalizado de ${label.toLowerCase()}. ${event.title}`;
-  if (offsetMinutes === 0) return `${label} agora às ${event.time}. ${event.title}`;
-  return `${label} em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. ${event.title}`;
+  if (offsetMinutes === -1) return `Aviso personalizado de ${label.toLowerCase()}. Abra o Vault para conferir.`;
+  if (offsetMinutes === 0) return `${label} agora às ${event.time}. Abra o Vault para conferir.`;
+  return `${label} em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. Abra o Vault para conferir.`;
 }
 
 export async function reconcileHealthEventNotifications(
@@ -248,7 +248,7 @@ export async function reconcileHealthEventNotifications(
           targetRoute,
           offsetMinutes,
           [VAULT_NOTIFICATION_FINGERPRINT]: vaultNotificationFingerprint([
-            event.kind, ...eventIds, event.userId, event.personId,
+            "discreet-v1", event.kind, ...eventIds, event.userId, event.personId,
             ...group.members.map(item => item.event.title), targetRoute,
             notifyAt.getTime(), offsetMinutes,
           ]),

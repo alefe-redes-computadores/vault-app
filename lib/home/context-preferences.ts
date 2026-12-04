@@ -11,7 +11,7 @@ export type HomeShortcut=keyof typeof HOME_SHORTCUTS;
 export type HomeMode="auto"|"hybrid"|"fixed";
 export type HomeContextChoice={mode:HomeMode;primary:HomeShortcut;secondary:HomeShortcut};
 export type HomeContextPreference=HomeContextChoice&{person_id:string;revision:string};
-export const HOME_DEFAULT:HomeContextChoice={mode:"auto",primary:"symptoms",secondary:"pressure"};
+export const HOME_DEFAULT:HomeContextChoice={mode:"auto",primary:"routine",secondary:"supply"};
 export const isShortcut=(x:unknown):x is HomeShortcut=>typeof x==="string"&&Object.prototype.hasOwnProperty.call(HOME_SHORTCUTS,x);
 export function validHomeChoice(x:unknown):x is HomeContextChoice{
   if(!x||typeof x!=="object")return false;
@@ -56,7 +56,8 @@ export function homeShortcutPair(choice:HomeContextChoice,usage:HomeUse,today:st
   const rank=(Object.keys(HOME_SHORTCUTS) as HomeShortcut[]).sort((a,b)=>count(b)-count(a)||a.localeCompare(b));
   const pick=(fallback:HomeShortcut,exclude?:HomeShortcut)=>{
     const base=fallback!==exclude?fallback:([HOME_DEFAULT.primary,HOME_DEFAULT.secondary,...rank].find(k=>k!==exclude)!);
-    return rank.find(k=>k!==exclude&&count(k)>=3&&count(k)>=count(base)+2)??base;
+    // Acute-entry shortcuts must not become a permanent routine through clicks alone.
+    return rank.find(k=>k!==exclude&&k!=="symptoms"&&k!=="pressure"&&count(k)>=3&&count(k)>=count(base)+2)??base;
   };
   const first=p.mode==="hybrid"?p.primary:pick(HOME_DEFAULT.primary);
   return [first,pick(p.mode==="hybrid"?p.secondary:HOME_DEFAULT.secondary,first)];

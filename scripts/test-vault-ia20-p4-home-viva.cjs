@@ -47,7 +47,7 @@ ok(/viva\s*\?\s*\(\s*<HomeVivaP4\s+data=\{viva\}/.test(home)&&page.includes('mod
 ok(viva.includes('fronts.length>=2')&&viva.includes('aria-pressed={active.id===front.id}'),'selecao interna so com duas frentes');
 const shortcut=compile('lib/home/context-preferences.ts');
 const baseActions=shortcut.selectHomeActions(shortcut.HOME_DEFAULT,{},input.today,null);
-ok(baseActions.map(x=>x.href).join('|')==='/saude/registros/novo?preset=sintoma|/saude/careflow/pressao?novo=1'&&viva.includes('selectHomeActions(choice,usage,data.today')&&viva.includes('onNavigate(action.href)')&&!viva.includes('onNavigate("/saude/minha-saude")')&&fs.existsSync('app/saude/careflow/sintomas/page.tsx')&&fs.existsSync('app/saude/careflow/pressao/page.tsx'),'rotina neutra oferece formulários reais, sem duplicar Hoje e Saúde');
+ok(baseActions.map(x=>x.href).join('|')==='/hoje|/saude/fornecimento'&&viva.includes('selectHomeActions(choice,usage,data.today')&&viva.includes('onNavigate(action.href)')&&!viva.includes('onNavigate("/saude/minha-saude")')&&fs.existsSync('app/saude/careflow/sintomas/page.tsx')&&fs.existsSync('app/saude/careflow/pressao/page.tsx'),'rotina neutra retorna à rotina e fornecimento; formulários agudos continuam disponíveis');
 ok(viva.includes('min-h-11')&&viva.includes('focus-visible:outline')&&viva.includes('motion-reduce:transition-none')&&viva.includes('trigger("light")'),'CTA, toque e haptics intactos');
 ok(!/setInterval|\.insert\(|\.update\(|supabase|fetch\(/.test(read('lib/home/home-viva-p4.ts')),'modelo nao grava nem busca dados');
 const nav=read('components/BottomNav.tsx');ok(nav.includes('"/saude/fenix"')&&nav.includes('shouldShowNav(pathname)'),'Fênix mantém BottomNav e aba Saúde');
