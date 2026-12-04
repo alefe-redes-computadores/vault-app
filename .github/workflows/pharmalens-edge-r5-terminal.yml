@@ -1,0 +1,56 @@
+name: Edge R5 terminal integration (HOLD)
+on:
+  push:
+    branches: [vault-lab/edge-r5-b2377-terminal-20261204]
+permissions:
+  contents: read
+concurrency:
+  group: edge-r5-terminal-integration
+  cancel-in-progress: false
+jobs:
+  affected:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/edge-r5-b2377-terminal-20261204'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact independent delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 53686cbf7cafa26284fbd65b13019ddf3582dcdd
+          test "$(git hash-object lab/pharmalens-edge/worker.mjs)" = 1f2b9ad13cc91fb5bedf27cb93b12cbc2b340f14
+          test "$(git hash-object lab/pharmalens-edge/client.mjs)" = 6721c1e180be1da539ac24e006058a71273baeb9
+          git diff HEAD^ HEAD --check
+          git diff --name-only HEAD^ HEAD | python3 -c 'import sys;p=sys.stdin.read().splitlines(); assert len(p)==28 and all(x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-r5-terminal.yml") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/")) for x in p),p'
+          git diff --exit-code HEAD^ HEAD -- lib/medication-catalog lib/medication-intelligence lib/health-intelligence app/saude/medicamentos
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/edge-r5-b2377-terminal-20261204"]!==false)process.exit(1)'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript and affected application transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/edge-r5-integration
+          git rev-parse HEAD HEAD^{tree} > artifacts/edge-r5-integration/identity.txt
+          node node_modules/typescript/bin/tsc --noEmit --incremental false
+          node --test lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/queue.test.mjs | tee artifacts/edge-r5-integration/edge.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-r5-integration-evidence
+          path: artifacts/edge-r5-integration
+          if-no-files-found: error
+          retention-days: 7
