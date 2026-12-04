@@ -258,6 +258,23 @@ const entry=[
   assert.deepEqual(await state(),beforeCalculator,'calculator does not directly write stock, facts or queue');
   await p.screenshot({path:path.join(evidence,'stock-bottle-explicit.png')});
   console.log('CORE_J02_J03_CALCULATOR_CHROMIUM_PASS');
+  // Independent disk-backed browser profile, not a page reload or storageState copy.
+  const profile=path.join(dir,'cold-profile');
+  const launch=async()=>pw.launchPersistentContext(profile,{...(process.env.PLAYWRIGHT_BROWSERS_PATH?{}:{executablePath:await chromium.executablePath(),args:chromium.args}),headless:true,viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+  let cold=null,checkpoint=null;
+  try{
+   cold=await launch();await cold.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+   const first=cold.pages()[0]||await cold.newPage();await first.goto(origin+'?slots=1');await first.getByRole('heading',{name:'Dose pendente',exact:true}).waitFor();
+   await first.getByRole('button',{name:'Não tomei',exact:true}).click();await first.getByRole('button',{name:'Salvar e concluir',exact:true}).click();await first.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
+   checkpoint=await first.evaluate(()=>window.qa.state());assert.equal(checkpoint.logs.length,1);assert.equal(checkpoint.queue.length,1);assert(checkpoint.logs[0].ignorado_em);
+   await cold.close();cold=null;
+   cold=await launch();await cold.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+   const restarted=cold.pages()[0]||await cold.newPage();await restarted.goto(origin+'?slots=1');await restarted.waitForFunction(()=>!!window.qa);await restarted.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
+   assert.deepEqual(await restarted.evaluate(()=>window.qa.state()),checkpoint);assert.equal(await restarted.evaluate(()=>window.qa.duplicate()),true);assert.deepEqual(await restarted.evaluate(()=>window.qa.state()),checkpoint);
+   await restarted.screenshot({path:path.join(evidence,'cold-restart-persisted.png')});
+   console.log('CORE_J10_COLD_BROWSER_PASS: disk-backed IndexedDB, actual process close and relaunch, exact clinical fact, stock and immutable outbox preserved; duplicate refused; synthetic authority.');
+  }finally{await cold?.close();}
+
   assert.deepEqual(errors,[]);
   console.log('R02_TRANSVERSE_CHROMIUM_PASS: real SOS and QuickDose, durable unit from medication, quantity prefill, two distinct debit receipts, exact balance 8→6; missing-cycle refused without any new writes.');
  }finally{await browser?.close();await new Promise(r=>server?server.close(r):r());fs.rmSync(dir,{recursive:true,force:true});}

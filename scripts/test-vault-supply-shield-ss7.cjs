@@ -72,6 +72,10 @@ ok(project({estoque_unidade_medida:'cápsulas'})===null,'unidade divergente não
 ok(project({estoque_horarios:['08:00','20:00']})===5,'dois horários reduzem estimativa');
 ok(project({estoque_horarios:['08:00','08:00']})===10,'horário duplicado não é dupla dose');
 ok(project({status:'descontinuado'})===null,'descontinuado não prevê consumo');
+ok(project({estoque_horarios:['08:00','08:00:00']})===10,'SQL e horário civil equivalem ao mesmo slot');
+for(const slots of [['24:00'],['08:00','25:00'],['08:00:99'],['08:00-extra']]){
+ const m={...med,estoque_horarios:slots};ok(health.computeEstoqueInfo(m).diasRestantes===null&&shield.projectStockDaysSS7(m)===null,'frequência inválida não projeta consumo');
+}
 const drops={...med,formato:'gota',forma_farmaceutica:'gota',estoque_unidade_medida:'ml',estoque_quantidade:10,estoque_unidade_por_dose:5,estoque_gotas_por_ml:20,estoque_ml_total:10};
 ok(health.computeEstoqueInfo(drops).diasRestantes===40&&shield.projectStockDaysSS7(drops)===40,'J02 fornecimento e estoque usam a mesma conversao documentada');
 for(const patch of [{estoque_unidade_medida:'frasco',estoque_quantidade:0},{estoque_unidade_medida:'frasco',estoque_quantidade:2},{estoque_unidade_medida:'ml',estoque_gotas_por_ml:null},{estoque_unidade_medida:'meio comprimido'}]){

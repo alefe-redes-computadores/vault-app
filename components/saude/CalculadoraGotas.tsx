@@ -299,7 +299,7 @@ export function CalculadoraGotas({
           </div>
 
           {applyMode === 'explicit' && <div className="space-y-2">
-            <p className="text-xs text-ink-muted">A quantidade calculada não altera o saldo atual até você confirmar. Use somente para representar o saldo físico que conferiu.</p>
+            <p className="text-xs text-ink-muted">{onEstoqueCalculado ? 'A quantidade calculada não altera o saldo atual até você confirmar. Use somente para representar o saldo físico que conferiu.' : 'Ative o controle de estoque para usar a quantidade calculada no saldo.'}</p>
             <button type="button" disabled={!calculoValido || !onEstoqueCalculado} onClick={()=>{if(calculoValido){onEstoqueCalculado?.(totalGotas);trigger("vibrate");}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 px-3 text-xs font-semibold text-ice disabled:opacity-40">Usar quantidade calculada no saldo</button>
           </div>}
           <div className="flex items-start gap-2 rounded-xl border border-ice/15 bg-ice/5 p-3">

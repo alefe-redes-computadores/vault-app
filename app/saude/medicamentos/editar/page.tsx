@@ -5081,21 +5081,11 @@ function EditarMedicamentoContent() {
                         markChanged();
                       }
                     }
-                    onEstoqueCalculado={
-                      (
-                        value
-                      ) => {
-                        if (
-                          isGotasCalcAtivo &&
-                          estoqueAtivo
-                        ) {
-                          setEstoqueQuantidade(String(value));
-                          setEstoqueUnidade("gota(s)");
-                        }
-
-                        markChanged();
-                      }
-                    }
+                    onEstoqueCalculado={estoqueAtivo ? value => {
+                      setEstoqueQuantidade(String(value));
+                      setEstoqueUnidade("gota(s)");
+                      markChanged();
+                    } : undefined}
                   />
                 )}
 

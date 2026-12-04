@@ -238,7 +238,7 @@ export default function DiagnosticoPage() {
       });
       const result = operation.queue;
       if (operation.phase === "error") {
-        showToast(operation.error || "Há itens que precisam de revisão", "error");
+        showToast(operationFeedback(operation.error, "Há itens que precisam de revisão"), "error");
       } else {
         showToast(
           operation.phase === "synced" ? "Sincronização concluída" : result.offline ? "Sem conexão; alterações locais preservadas" : `${result.remaining} item(ns) continuam pendentes`,

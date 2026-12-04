@@ -845,30 +845,12 @@ export function formatMedicamentoDose(
   )}`;
 }
 
-function normalizeHorarios(
-  horarios:
-    string[] | undefined
-): string[] {
-  return Array.from(
-    new Set(
-      (
-        horarios ||
-        []
-      )
-        .map(
-          (
-            horario
-          ) =>
-            String(
-              horario ||
-                ""
-            ).trim()
-        )
-        .filter(
-          Boolean
-        )
-    )
-  );
+function normalizeHorarios(horarios: string[] | undefined): string[] {
+  const values = (horarios || []).map(value => String(value || "").trim()).filter(Boolean);
+  // An invalid nonempty slot makes the daily frequency unproven. Do not silently
+  // discard it or invent consumption. SQL seconds share the same minute slot.
+  if (values.some(value => !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value))) return [];
+  return [...new Set(values.map(value => value.slice(0, 5)))];
 }
 
 export function computeEstoqueInfo(
