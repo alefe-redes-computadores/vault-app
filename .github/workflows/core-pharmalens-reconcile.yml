@@ -28,7 +28,7 @@ jobs:
           git config user.name "Vault isolated integration lab"
           git config user.email "lab@example.invalid"
           git switch --detach 68153fd11fabfd3b842c4019563fe9c578ced3bc
-          if ! git merge --no-commit --no-ff 7f695b386e0248000d0b21d1bc28c84604341d02; then
+          if ! git merge --no-commit --no-ff 1052156b454cd9d5e1c628d8fa830aa83afcb97e; then
             test "$(git diff --name-only --diff-filter=U)" = lib/user-operation-feedback.ts
           fi
           node "$RUNNER_TEMP/reconcile.cjs"
@@ -48,6 +48,8 @@ jobs:
           node scripts/test-vault-m128-manufacturer-edit.cjs | tee "$E/m128.log"
           node scripts/test-vault-m141-stock-unit.cjs | tee "$E/m141.log"
           node scripts/test-vault-pharmalens-attribute-r2.cjs | tee "$E/attribute.log"
+          node scripts/test-vault-ia20-p1.cjs | tee "$E/p4-navigation.log"
+          node scripts/test-vault-static-offline-guard.cjs | tee "$E/static-offline.log"
           node node_modules/typescript/bin/tsc --noEmit
           echo CORE_PHARMALENS_REHEARSAL_PASS | tee "$E/result.txt"
       - uses: actions/upload-artifact@v4

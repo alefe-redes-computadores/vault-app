@@ -1,5 +1,5 @@
 const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
-const core='7f695b386e0248000d0b21d1bc28c84604341d02',ph='68153fd11fabfd3b842c4019563fe9c578ced3bc',p='lib/user-operation-feedback.ts';
+const core='1052156b454cd9d5e1c628d8fa830aa83afcb97e',ph='68153fd11fabfd3b842c4019563fe9c578ced3bc',p='lib/user-operation-feedback.ts';
 const read=(ref,p)=>cp.execFileSync('git',['show',ref+':'+p],{encoding:'utf8'});
 let feedback=read(core,p),phFeedback=read(ph,p);
 const phRule=phFeedback.match(/  if \(message === "M02_R5_DEVICE_REVIEW_REQUIRED"\)\n    return [^\n]+;\n/);
@@ -15,4 +15,4 @@ const edit=fs.readFileSync('app/saude/medicamentos/editar/page.tsx','utf8'),deta
 for(const marker of ['catalogEditScopeRef','loadedCatalogScope','selectionCurrent()','applyMode="explicit"','estoqueUnidade.trim() || null','item.estoque_unidade_medida ?? ""'])assert(edit.includes(marker),marker);
 for(const marker of ['scopedMedication.user_id === user?.id','scopedMedication.person_id === activePersonId','doseUnit={estoqueInfo?.doseUnidade ?? null}'])assert(detail.includes(marker),marker);
 assert(feedback.includes('technicalMessage')&&feedback.includes('authenticationFeedback')&&feedback.includes('safeOperationDiagnostic')&&feedback.includes('M02_R5_DEVICE_REVIEW_REQUIRED'));
-console.log('CORE_PHARMALENS_CONTRACTS_PRESERVED');
+const providers=fs.readFileSync('components/Providers.tsx','utf8');assert(providers.includes('normalizeIa20Route(usePathname())')&&providers.includes('confirmedOwnerLookup')&&providers.includes('ownedPersonResult?.pullOwner === profileOwner'));const pull=fs.readFileSync('lib/sync/pull.ts','utf8');assert(pull.includes('remoteTable === "persons" && (!Array.isArray(data)'));console.log('CORE_PHARMALENS_CONTRACTS_PRESERVED');
