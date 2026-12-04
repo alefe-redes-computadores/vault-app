@@ -23,7 +23,10 @@ assert.equal(review({...capsule,estoque_unidade_medida:'capsulas'}),null,'unidad
 assert.ok(edit.includes('id="unidade-estoque-m141"')&&edit.includes('label className="block text-xs font-semibold text-ink-primary" htmlFor="estoque-unidade-m141"'),'campo da unidade realmente visivel');
 assert.ok(edit.includes('value={estoqueUnidade} onChange={event => { setEstoqueUnidade(event.target.value); markChanged(); }}'),'usuario pode corrigir sem gravar automatico');
 assert.ok(edit.includes('Usar unidade do formato')&&edit.includes('setEstoqueUnidade(getEstoqueUnidadePorFormato(formato)); markChanged();'),'um toque escolhe unidade coerente com formato');
-assert.ok(edit.includes('item.estoque_unidade_medida ||\n                getEstoqueUnidadePorFormato(item.formato || "comprimido")'),'sem unidade gravada, fallback segue formato real');
+assert.ok(edit.includes('item.estoque_unidade_medida ?? ""')&&edit.includes('estoqueUnidade.trim() || null'),'sem unidade gravada, edicao nao inventa unidade nem persiste fallback');
+const formatHandler=edit.slice(edit.indexOf('const toggleFormato ='),edit.indexOf('const toggleCor ='));
+assert.ok(!formatHandler.includes('setEstoqueUnidade('),'formato e unidade de estoque permanecem independentes');
+assert.ok(edit.includes('applyMode="explicit"')&&edit.includes('useState("");')&&edit.includes('setEstoqueUnidade("gota(s)")'),'edicao exige aplicacao explicita de conversao em gotas');
 assert.ok(edit.includes('estoque_unidade_medida:')&&edit.includes('estoqueAtivo')&&edit.includes('estoque_quantidade:'),'campos existentes preservados');
 assert.ok(!/\b(?:db\.|supabase\.|\.put\(|\.add\(|\.delete\(|\.update\(|fetch\()/.test(source),'analise pura sem mutacao');
 const gate=fs.readFileSync('scripts/test-v63-release-gate.mjs','utf8');

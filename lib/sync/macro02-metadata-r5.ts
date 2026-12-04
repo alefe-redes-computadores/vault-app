@@ -1,3 +1,4 @@
+import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 import {db} from '@/lib/db';
 import {supabase} from '@/lib/supabase/client';
 import type {SyncQueueItem} from '@/lib/types';
@@ -15,15 +16,15 @@ export async function sendMacro02MetadataR5(item:SyncQueueItem,uid:string):Promi
  if(item.payload.macro02_compound!==undefined)throw Error("M02_COMPOUND_TRANSPORT_REQUIRED");
  const intent=metadataIntentFromQueue(item);if(!intent||intent.account_id!==uid)throw Error('M02_METADATA_SCOPE');
  return withSession(uid,async(guard,account)=>{
-  const {data,error}=await supabase.rpc('vault_macro02_commit_metadata_r5',{p_intent:intent});guard();
+  const {data,error}=await (async()=>{try{return await runSyncWriteWithDeadline(signal=>supabase.rpc('vault_macro02_commit_metadata_r5',{p_intent:intent}).abortSignal(signal));}catch{throw Error('M02_METADATA_REMOTE_UNAVAILABLE');}})();guard();
   if(error){
    // Preserve a safe server classification, not raw details or clinical payloads.
    const code=String(error.message??'');
    if(/^M02_R5_[A-Z_]+$/.test(code))throw Error(code);
    throw Error('M02_METADATA_REMOTE_UNAVAILABLE');
   }
-  if(await account()!==uid)throw Error('M02_METADATA_ACCOUNT_CHANGED');guard();
-  return assertMacro02MetadataAck(intent,data);
+  const current=await account().catch(()=>null);if(current!==uid)throw Error('M02_METADATA_ACCOUNT_CHANGED');guard();
+  try{return assertMacro02MetadataAck(intent,data);}catch{throw Error('M02_METADATA_TRANSPORT_ACK');}
  });
 }
 export async function finalizeMacro02MetadataR5(item:SyncQueueItem,ack:unknown):Promise<boolean>{

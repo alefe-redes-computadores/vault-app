@@ -587,7 +587,7 @@ function EditarMedicamentoContent() {
       "continuo"
     );
   const [temporaryCourse, setTemporaryCourse] = useState<TemporaryCourseDraft>(emptyTemporaryCourseDraft);
-  const [frascosEdicao, setFrascosEdicao] = useState("1");
+  const [frascosEdicao, setFrascosEdicao] = useState("");
   const [hasExistingTemporaryCourse, setHasExistingTemporaryCourse] = useState(false);
   // D4 P5: cópia somente para prévia; o repositório permanece a autoridade de escrita.
   const [temporaryCourseExistingLogs, setTemporaryCourseExistingLogs] = useState<TemporaryCourseRevisionLog[]>([]);
@@ -1623,8 +1623,7 @@ function EditarMedicamentoContent() {
             }
 
             setEstoqueUnidade(
-              item.estoque_unidade_medida ||
-                getEstoqueUnidadePorFormato(item.formato || "comprimido")
+              item.estoque_unidade_medida ?? ""
             );
 
             setEstoqueUnidadePorDose(
@@ -1981,11 +1980,8 @@ function EditarMedicamentoContent() {
         novoFormato
       );
 
-      setEstoqueUnidade(
-        getEstoqueUnidadePorFormato(
-          novoFormato
-        )
-      );
+      // A presentation edit must not relabel the previously counted stock.
+      // The visible stock-unit field remains the explicit confirmation path.
 
       if (
         novoFormato ===
@@ -2856,9 +2852,7 @@ function EditarMedicamentoContent() {
 
           const quantidadeEstoqueFinal =
             estoqueAtivo
-              ? Number(
-                  estoqueQuantidade
-                )
+              ? (estoqueQuantidade.trim() !== "" && Number.isFinite(Number(estoqueQuantidade)) ? Number(estoqueQuantidade) : null)
               : null;
 
           const estoqueDataReferenciaISO =
@@ -3335,12 +3329,7 @@ function EditarMedicamentoContent() {
 
               estoque_unidade_medida:
                 estoqueAtivo
-                  ? estoqueUnidade ||
-                    (
-                      isGotas
-                        ? "gota(s)"
-                        : "unidade(s)"
-                    )
+                  ? estoqueUnidade.trim() || null
                   : null,
 
               estoque_ml_total:
@@ -5062,6 +5051,7 @@ function EditarMedicamentoContent() {
 
                 {isGotas && (
                   <CalculadoraGotas
+                    applyMode="explicit"
                     frascos={frascosEdicao}
                     setFrascos={value => { setFrascosEdicao(value); markChanged(); }}
                     isAtivo={
@@ -5106,24 +5096,11 @@ function EditarMedicamentoContent() {
                         markChanged();
                       }
                     }
-                    onEstoqueCalculado={
-                      (
-                        value
-                      ) => {
-                        if (
-                          isGotasCalcAtivo &&
-                          estoqueAtivo
-                        ) {
-                          setEstoqueQuantidade(
-                            String(
-                              value
-                            )
-                          );
-                        }
-
-                        markChanged();
-                      }
-                    }
+                    onEstoqueCalculado={estoqueAtivo ? value => {
+                      setEstoqueQuantidade(String(value));
+                      setEstoqueUnidade("gota(s)");
+                      markChanged();
+                    } : undefined}
                   />
                 )}
 

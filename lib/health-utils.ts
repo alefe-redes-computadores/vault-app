@@ -1,5 +1,7 @@
 // lib/health-utils.ts
 
+import { explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
+import { medicationStockUnitReview } from "@/lib/health-intelligence/medication-presentation-review";
 import type {
   Document,
   Exame,
@@ -843,30 +845,12 @@ export function formatMedicamentoDose(
   )}`;
 }
 
-function normalizeHorarios(
-  horarios:
-    string[] | undefined
-): string[] {
-  return Array.from(
-    new Set(
-      (
-        horarios ||
-        []
-      )
-        .map(
-          (
-            horario
-          ) =>
-            String(
-              horario ||
-                ""
-            ).trim()
-        )
-        .filter(
-          Boolean
-        )
-    )
-  );
+function normalizeHorarios(horarios: string[] | undefined): string[] {
+  const values = (horarios || []).map(value => String(value || "").trim()).filter(Boolean);
+  // An invalid nonempty slot makes the daily frequency unproven. Do not silently
+  // discard it or invent consumption. SQL seconds share the same minute slot.
+  if (values.some(value => !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value))) return [];
+  return [...new Set(values.map(value => value.slice(0, 5)))];
 }
 
 export function computeEstoqueInfo(
@@ -919,13 +903,13 @@ export function computeEstoqueInfo(
     );
 
   const unidadeOriginal =
-    med.estoque_unidade_medida ||
-    "unidade(s)";
+    med.estoque_unidade_medida?.trim() ||
+    "unidade não informada";
 
-  const unidadeNormalizada =
-    unidadeOriginal
-      .trim()
-      .toLowerCase();
+  const unidadeEstoque = explicitStockUnit(med.estoque_unidade_medida);
+  const formatUnit = explicitStockUnit(med.formato || med.forma_farmaceutica);
+  const comparavel = unidadeEstoque !== null && !medicationStockUnitReview(med) &&
+    (!formatUnit || formatUnit === unidadeEstoque || (formatUnit === "drop" && unidadeEstoque === "ml"));
 
   const isGotas =
     isMedicamentoGotas(
@@ -963,7 +947,7 @@ export function computeEstoqueInfo(
     0;
 
   let estimativaDosesDisponivel =
-    temUnidadePorDoseConfigurada;
+    temUnidadePorDoseConfigurada && comparavel && !estoqueNegativo;
 
   let gotasDisponiveis:
     number | null =
@@ -984,9 +968,7 @@ export function computeEstoqueInfo(
 
   if (
     isGotas &&
-    unidadeNormalizada.includes(
-      "ml"
-    )
+    unidadeEstoque === "ml"
   ) {
     mlDisponiveis =
       quantidadeRestante;
@@ -995,47 +977,16 @@ export function computeEstoqueInfo(
       gotasPorMl !==
       null
     ) {
-      gotasDisponiveis =
-        quantidadeRestante *
-        gotasPorMl;
+      const total = quantidadeRestante * gotasPorMl;
+      gotasDisponiveis = Number.isFinite(total) ? total : null;
     }
   }
 
-  if (
-    isGotas &&
-    unidadeNormalizada.includes(
-      "frasco"
-    )
-  ) {
-    const mlTotal =
-      Number(
-        med.estoque_ml_total
-      );
-
-    if (
-      Number.isFinite(
-        mlTotal
-      ) &&
-      mlTotal >
-        0
-    ) {
-      mlDisponiveis =
-        mlTotal;
-
-      if (
-        gotasPorMl !==
-        null
-      ) {
-        gotasDisponiveis =
-          mlTotal *
-          gotasPorMl;
-      }
-    }
-  }
+  // Volume per bottle is capacity, never evidence of the remaining volume.
+  // A bottle count is not a count of full bottles or a confirmed ml balance.
 
   if (
-    unidadePorDose ===
-    null
+    unidadePorDose === null || !estimativaDosesDisponivel
   ) {
     estimativaDosesDisponivel =
       false;
@@ -1093,13 +1044,12 @@ export function computeEstoqueInfo(
       estimativaDosesDisponivel:
         false,
 
-      temUnidadePorDoseConfigurada:
-        false,
+      temUnidadePorDoseConfigurada,
 
       textoDose,
 
       doseQuantidade:
-        null,
+        unidadePorDose,
 
       doseUnidade,
 
@@ -1157,9 +1107,7 @@ export function computeEstoqueInfo(
             : "s"
         }`;
     } else if (
-      unidadeNormalizada.includes(
-        "gota"
-      )
+      unidadeEstoque === "drop"
     ) {
       gotasDisponiveis =
         quantidadeRestante;

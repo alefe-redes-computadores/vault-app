@@ -194,6 +194,9 @@ export function ToastProvider({
             ? {
                 ...toast,
                 ...data,
+                message: (data.type ?? toast.type) === "error"
+                  ? presentErrorToast(data.message ?? toast.message)
+                  : data.message ?? toast.message,
                 duration: resolveToastDuration(toast.type, toast.duration, data.type ?? toast.type, data.duration),
               }
             : toast
