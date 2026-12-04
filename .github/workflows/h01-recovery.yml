@@ -1,7 +1,7 @@
 name: VAULT H01 — geometria real de Medicamentos
 on:
   push:
-    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128, guardian/h01-physical-fidelity-20261128]
+    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128, guardian/h01-physical-fidelity-20261128, vault-lab/edge-r5-b2377-terminal-20261204]
     paths:
       - 'app/saude/medicamentos/page.tsx'
       - 'app/globals.css'
@@ -10,6 +10,10 @@ on:
       - 'components/BottomNav.tsx'
       - 'components/saude/MedicationOperationalStrip.tsx'
       - 'scripts/h01-recovery/**'
+      - 'lab/h01-drawer-causal-control.cjs'
+      - 'components/saude/MedicationSheet360R3.tsx'
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/test-vault-m64-premium-performance.cjs'
       - '.github/workflows/h01-recovery.yml'
   workflow_dispatch:
@@ -20,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   geometry:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128' || github.ref == 'refs/heads/vault-lab/edge-r5-b2377-terminal-20261204'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -59,6 +63,14 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/h01-browser"
           "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
           "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
+      - name: H01 deterministic historical and current drawer causal control
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/context-browser" artifacts
+          npm install --prefix "$RUNNER_TEMP/context-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/context-browser" node lab/h01-drawer-causal-control.cjs
+          cp artifacts/causal-control.json "$RUNNER_TEMP/h01-evidence/causal-control.json"
       - name: Baseline — actual Web export and geometry
         id: baseline
         shell: bash

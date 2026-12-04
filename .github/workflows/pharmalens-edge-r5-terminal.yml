@@ -20,19 +20,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify exact independent delta
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^1)" = 00dd88803b178311291aa5abce4ac4b039c4b1cf
-          test "$(git rev-parse HEAD^2)" = b9bb765e494253aae9ad006f489c2c83e87ab644
+          ORIGINAL=25022f3d4f260ccd5fde056997418a82eaaaf343
+          git merge-base --is-ancestor "$ORIGINAL" HEAD
+          test "$(git rev-parse "$ORIGINAL^1")" = 00dd88803b178311291aa5abce4ac4b039c4b1cf
+          test "$(git rev-parse "$ORIGINAL^2")" = b9bb765e494253aae9ad006f489c2c83e87ab644
           test "$(git hash-object lab/pharmalens-edge/worker.mjs)" = 1f2b9ad13cc91fb5bedf27cb93b12cbc2b340f14
           test "$(git hash-object lab/pharmalens-edge/client.mjs)" = 6721c1e180be1da539ac24e006058a71273baeb9
-          git diff HEAD^ HEAD --check
-          git diff --name-only HEAD^ HEAD | python3 -c 'import sys;p=sys.stdin.read().splitlines(); assert len(p)==28 and all(x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-r5-terminal.yml") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/")) for x in p),p'
-          git diff --exit-code HEAD^ HEAD -- lib/medication-catalog lib/medication-intelligence lib/health-intelligence app/saude/medicamentos
+          git diff "$ORIGINAL^1" "$ORIGINAL" --check
+          git diff --name-only "$ORIGINAL^1" "$ORIGINAL" | python3 -c 'import sys;p=sys.stdin.read().splitlines(); assert len(p)==28 and all(x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-r5-terminal.yml") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/")) for x in p),p'
+          git diff --exit-code "$ORIGINAL^1" "$ORIGINAL" -- lib/medication-catalog lib/medication-intelligence lib/health-intelligence app/saude/medicamentos
+          git diff "$ORIGINAL" HEAD --check
+          test "$(git diff --name-only "$ORIGINAL" HEAD | sort | paste -sd, -)" = ".github/workflows/h01-recovery.yml,.github/workflows/pharmalens-edge-r5-terminal.yml,lab/h01-drawer-causal-control.cjs,scripts/h01-recovery/qa_h01_recovery.py"
           node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/edge-r5-b2377-terminal-20261204"]!==false)process.exit(1)'
       - uses: actions/setup-node@v4
         with:

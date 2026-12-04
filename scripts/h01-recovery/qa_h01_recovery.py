@@ -577,7 +577,15 @@ def main():
                 for authority in ('legacy','premium'):
                     AUTH_MODE=authority;ctx=None;key=f'{width}-{authority}';errors=[];report['cases'][key]={}
                     try:
-                        n=len(ENROLL_READS);ctx=q.new_context(browser,width);p=ctx.new_page();p.on('pageerror',lambda e:errors.append(str(e)[:500]));p.clock.install(time=datetime.fromisoformat(args.day+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
+                        n=len(ENROLL_READS);ctx=q.new_context(browser,width);p=ctx.new_page();p.on('pageerror',lambda e:errors.append(str(e)[:500]))
+                        if after:
+                            p.clock.install(time=datetime.fromisoformat(args.day+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
+                        else:
+                            # R4 has an unstable close callback; do not amplify its historical
+                            # tab reset with virtual timers. Run all baseline assertions once
+                            # under real timers, on the same civil fixture day; no click waiver.
+                            require(datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat()==args.day,'R4 real-clock fixture day mismatch')
+                            require(p.evaluate("new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())")==args.day,'R4 browser fixture day mismatch')
                         q.login(p);h.seed_fixture(p);seed_device(p);p.goto(q.ORIGIN+'/saude/medicamentos');q.wait_nav(p);expect(h.card(p,h.NAMES['normal'])).to_be_visible(timeout=45000)
                         p.get_by_role('button',name='Lista',exact=True).click();check_modal(p,authority,automatic_stock=after);require(authority in ENROLL_READS[n:],'no actual authority RPC')
                         for scale in (1,1.25):
@@ -660,6 +668,7 @@ def main():
             print('H01_R4_COMPARISON',len(comparisons),'/',len(reference_cells()),flush=True)
         report['status']='FAIL' if report['failures'] else 'PASS'
         if not after:
+            require(datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat()==args.day,'R4 real-clock run crossed fixture day')
             report['geometryReference']=baseline_geometry_reference(report)
             print('H01_R4_RAW_BEHAVIOR',report['status'],flush=True)
             print('H01_R4_GEOMETRY_REFERENCE',json.dumps(report['geometryReference'],ensure_ascii=False),flush=True)
