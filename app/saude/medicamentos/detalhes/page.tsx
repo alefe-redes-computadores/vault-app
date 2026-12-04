@@ -3094,6 +3094,7 @@ function MedicamentoDetalhesContent() {
                   hasStockProjection={Boolean(estoqueInfo)}
                   doseEstimatePossible={Boolean(estoqueInfo?.estimativaDosesDisponivel)}
                   doseQuantity={unidadePorDose}
+                  doseUnit={estoqueInfo?.doseUnidade ?? null}
                   referenceDay={formatDate(med.estoque_data_referencia)}
                   dropsConversionMissing={isGota && (unidadeEstoque.includes("ml") || unidadeEstoque.includes("frasco")) && gotasPorMl === null}
                   formatWarning={medicationStockUnitReview(med)}

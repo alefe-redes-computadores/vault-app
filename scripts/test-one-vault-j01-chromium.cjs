@@ -52,6 +52,8 @@ const entry=[
 "import {SOSDoseModal} from '@/components/saude/SOSDoseModal';",
 "import {QuickDoseModal} from '@/components/saude/QuickDoseModal';",
 "import {CalculadoraGotas} from '@/components/saude/CalculadoraGotas';",
+"import {MedicationPackageConversionSS7} from '@/components/saude/MedicationPackageConversionSS7';",
+"import {MedicationStockOverview} from '@/components/saude/MedicationStockOverview';",
 "import {doseLogsRepository} from '@/lib/repositories/doseLogs';",
 "import {captureHomeDoseReview} from '@/lib/dose-premium/home-review';",
 "import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe,basisFor,countAt} from './fixture';",
@@ -68,7 +70,8 @@ const entry=[
 "function AdminApp({surface}){const [open,setOpen]=useState(true);return <><output id='remaining'>0</output>{open&&(surface==='sos'?<SOSDoseModal isOpen onClose={()=>setOpen(false)}/>:<QuickDoseModal isOpen preselectedMedicamentoId={sosId} initialSlot={{day,hour:'08:00'}} onClose={()=>setOpen(false)}/>)}</>};",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
 "function DropEditor(){const [balance,setBalance]=useState(37),[bottles,setBottles]=useState('1'),[volume,setVolume]=useState('10'),[factor,setFactor]=useState('20');return <><output id='stock-draft'>{balance}</output><CalculadoraGotas applyMode='explicit' isAtivo onToggle={()=>{}} frascos={bottles} setFrascos={setBottles} mlTotal={volume} setMlTotal={setVolume} gotasPorMl={factor} setGotasPorMl={setFactor} onEstoqueCalculado={setBalance}/></>}",
-"const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render(surface==='drops'?<DropEditor/>:surface?<AdminApp surface={surface}/>:<App/>);"
+"function StockConsumers(){const [med,setMed]=useState({id:'a',user_id:USER,person_id:PERSON,estoque_unidade_medida:'comprimidos'}),[draft,setDraft]=useState(null);return <><button onClick={()=>{setMed({...med,id:'b',estoque_unidade_medida:'cápsulas'});setDraft(null)}}>Trocar medicamento</button><output id='package-draft'>{draft?JSON.stringify(draft):'nenhum'}</output><MedicationPackageConversionSS7 key={JSON.stringify([med.user_id,med.person_id,med.id,med.estoque_unidade_medida])} medication={med} onApply={setDraft}/><MedicationStockOverview statusLabel='Informado' statusColor='text-ice' statusBackground='bg-surface' statusIcon={null} quantity={10} unit='ml' equivalentMl={null} negative={false} registeredBalance={10} sos={false} daysRemaining={40} dosesAvailable={40} hasStockProjection doseEstimatePossible doseQuantity={5} doseUnit='gotas' referenceDay='25/11/2026' dropsConversionMissing={false} formatQuantity={String}/></>}",
+"const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render(surface==='stock-consumers'?<StockConsumers/>:surface==='drops'?<DropEditor/>:surface?<AdminApp surface={surface}/>:<App/>);"
 ].join('\n');
 (async()=>{
  let server,browser;
@@ -258,6 +261,14 @@ const entry=[
   assert.deepEqual(await state(),beforeCalculator,'calculator does not directly write stock, facts or queue');
   await p.screenshot({path:path.join(evidence,'stock-bottle-explicit.png')});
   console.log('CORE_J02_J03_CALCULATOR_CHROMIUM_PASS');
+  await p.goto(origin+'?surface=stock-consumers');
+  await p.getByText('Informar por caixas fechadas (opcional)',{exact:true}).click();
+  const apply=p.getByRole('button',{name:'Aplicar total conferido'});assert(await apply.isDisabled());
+  await p.getByLabel('Caixas recebidas').fill('2');await p.getByLabel('Unidades por caixa').fill('30');assert(await apply.isDisabled());
+  await p.getByRole('checkbox').check();await apply.click();const packageDraft=JSON.parse(await p.locator('#package-draft').innerText());assert.equal(packageDraft.medicationId,'a');assert.equal(packageDraft.totalUnits,60);
+  await p.getByRole('button',{name:'Trocar medicamento'}).click();await p.getByText('Informar por caixas fechadas (opcional)',{exact:true}).click();assert(await apply.isDisabled());assert.equal(await p.locator('#package-draft').innerText(),'nenhum');assert.equal(await p.getByLabel('Caixas recebidas').inputValue(),'');
+  await p.getByText('Origem do saldo e cálculo',{exact:true}).click();assert(await p.getByText('5 gotas',{exact:true}).isVisible());assert.equal(await p.getByText('5 ml',{exact:true}).count(),0);
+  console.log('CORE_J01_J16_STOCK_CONSUMERS_PASS: real package confirmation and medication scope reset; dose unit distinct from inventory unit.');
   // Independent disk-backed browser profile, not a page reload or storageState copy.
   const profile=path.join(dir,'cold-profile');
   const launch=async()=>pw.launchPersistentContext(profile,{...(process.env.PLAYWRIGHT_BROWSERS_PATH?{}:{executablePath:await chromium.executablePath(),args:chromium.args}),headless:true,viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
