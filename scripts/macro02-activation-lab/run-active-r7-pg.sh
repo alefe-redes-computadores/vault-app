@@ -44,6 +44,11 @@ psql_admin(){ docker exec -i "$cid" psql -X -h /tmp -v ON_ERROR_STOP=1 -U vault_
 psql_lab(){ docker exec -i "$cid" psql -X -h /tmp -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 psql_admin -Atqc 'SHOW server_version_num' | grep -x '170006'
 psql_admin < "$p/active-fixture-r7.sql"
+# M03 is cumulative and verifies the original visual CAS authority by exact hash.
+# Restore the historical A0 guard and execute the original migrations unchanged.
+psql_lab < "$p/cas-r04-m03-fixture.sql"
+psql_lab < supabase/migrations/20261126161012_vault_stb11_visual_cas_r03.sql
+psql_lab < supabase/migrations/20261127152804_vault_stb11_visual_cas_r04.sql
 for m in supabase/migrations/20261126184838_vault_evolution_macro02_r6_expand_inactive.sql supabase/migrations/20261126184907_vault_evolution_macro02_r6_writers_inactive.sql supabase/migrations/20261126212304_vault_evolution_macro02_r2_dormant_capability_receipts.sql; do psql_lab -1 < "$m"; done
 psql_lab < "$out/seed.sql"
 psql_lab < "$p/migration-03-r6-candidate.sql"

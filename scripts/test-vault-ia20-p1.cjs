@@ -27,6 +27,17 @@ for(const [url,expected] of [
  ['/auth/login',null],['/login',null],['/pessoas',null],['/inteligencia/alertas',null],
  ]) check(ia20ActiveRoot(url)===expected,'aba para '+url);
 check(normalizeIa20Route('/saude/careflow/?n=1')==='/saude/careflow','normalização sem query');
+for(const route of ['/login','/auth/callback'])for(const suffix of ['', '/', '/?code=fixture'])check(ex.isVaultAuthEntryRoute(route+suffix),'entrada pública normalizada '+route+suffix);
+for(const route of ['/onboarding','/onboarding/','/recuperacao','/recuperacao/','/login/privado','/auth/callback/privado','//login','/LOGIN','/auth/%63allback'])check(!ex.isVaultAuthEntryRoute(route),'rota não ganha exceção pública '+route);
+const providers=read('components/Providers.tsx');
+check(providers.includes('normalizeIa20Route(usePathname())')&&providers.includes('isVaultAuthEntryRoute(pathname)'),'Providers usa normalização canônica em todos os guards');
+check(providers.indexOf('if (ownedPersonCount === 0 && !confirmedOwnerLookup)')<providers.indexOf('if (isOnboarding && ownedPersonCount === 0)'),'onboarding direto aguarda pull antes de montar formulário');
+check(providers.includes('ownedPersonResult?.owner === profileOwner'),'contagem continua isolada por titular');
+check(!providers.includes('(isPullDone || !isOnline) && ownedPersonCount === 0'),'novo dispositivo offline não assume conta vazia');
+check(providers.includes('}, [profileOwner, pullDoneOwner])')&&providers.includes('ownedPersonResult?.pullOwner === profileOwner')&&providers.includes('confirmedOwnerLookup && ownedPersonCount === 0'),'zero anterior ao pull não autoriza criação no segundo aparelho');
+const pull=read('lib/sync/pull.ts');
+check((pull.match(/remoteTable === "persons"\) criticalPullErrors\.push/g)||[]).length===2,'falha de consulta ou persistência de titular impede conclusão do pull');
+check(pull.includes('remoteTable === "persons" && (!Array.isArray(data)')&&pull.includes('row.user_id !== userId'),'resposta vazia inválida ou de outra conta não autoriza onboarding');
 for(const p of ['episodios','linha-do-tempo','dossie','exames','pressao','sintomas','relatorios'])
  check(ia20IsCareflowOverview('/saude/careflow/'+p),'barra para lista CareFlow '+p);
 for(const p of ['/saude/careflow/pressao/novo','/saude/careflow/sintomas/nova','/saude/careflow/modo-medico',

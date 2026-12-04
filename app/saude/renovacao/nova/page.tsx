@@ -2408,7 +2408,7 @@ function NovaRenovacaoContent() {
                 />
 
                 <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={selectedMedicamento?.id || "none"} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+                <MedicationPackageConversionSS7 key={JSON.stringify([selectedMedicamento?.user_id, selectedMedicamento?.person_id, selectedMedicamento?.id, selectedMedicamento?.estoque_unidade_medida])} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
                 {manufacturerField}
                 <p className="mt-1.5 text-xs text-ink-muted">
                   A quantidade recebida será somada ao saldo confirmado depois de salvar.
@@ -2583,7 +2583,7 @@ function NovaRenovacaoContent() {
                 />
 
                 <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={selectedMedicamento?.id || "none"} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+                <MedicationPackageConversionSS7 key={JSON.stringify([selectedMedicamento?.user_id, selectedMedicamento?.person_id, selectedMedicamento?.id, selectedMedicamento?.estoque_unidade_medida])} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
                 {manufacturerField}
                 <p className="mt-1.5 text-xs text-ink-muted">
                   A quantidade recebida será somada ao saldo confirmado depois de salvar.

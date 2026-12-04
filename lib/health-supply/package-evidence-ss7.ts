@@ -15,7 +15,7 @@ export function calculatePackageUnitsSS7(packages: number, unitsPerPackage: numb
   if (!positiveInteger(packages, 500) || !positiveInteger(unitsPerPackage, 1000) || !trimmed || packages * unitsPerPackage > 100000) return null;
   const normalized = trimmed.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   // Only discrete units. ML, drops, vials, containers and packages require another conversion workflow.
-  if (!/(comprimid|capsul)/.test(normalized) || /(caixa|frasco|gota|ampol|ml\b|mililit)/.test(normalized)) return null;
+  if (!/^(?:comprimidos?|comprimido\(s\)|comp\.?|capsulas?|capsula\(s\)|caps\.?)$/.test(normalized)) return null;
   return { packages, unitsPerPackage, totalUnits: packages * unitsPerPackage, stockUnit: trimmed };
 }
 
@@ -48,7 +48,8 @@ export function writePackageEvidenceSS7(source: string | null | undefined, item:
 /** Marker becomes invalid if the medication, unit or quantity changes. No stale stock proof. */
 export function packageEvidenceMatchesSS7(source: string | null | undefined, medicationId: string, quantity: number, stockUnit: string): boolean {
   const evidence = readPackageEvidenceSS7(source);
-  return !evidence || (evidence.medicationId === medicationId && evidence.totalUnits === quantity && evidence.stockUnit === stockUnit.trim());
+  const hasMarker = String(source ?? '').split(/\r?\n/).some(line => line.startsWith(PACKAGE_EVIDENCE_SS7));
+  return !hasMarker || (!!evidence && evidence.medicationId === medicationId && evidence.totalUnits === quantity && evidence.stockUnit === stockUnit.trim());
 }
 
 /** Human copy is independent of the receipt proof serialized at submission. */
@@ -58,7 +59,7 @@ export function describePackageEvidenceSS7(
   manufacturer?: string,
   presentation?: string,
 ): string {
-  const unit = /capsul/.test(evidence.stockUnit.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())
+  const unit = /^caps/.test(evidence.stockUnit.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())
     ? 'cápsula' : 'comprimido';
   const units = (count: number) => `${count} ${unit}${count === 1 ? '' : 's'}`;
   const action = withdrawal ? 'Retirada' : 'Compra';

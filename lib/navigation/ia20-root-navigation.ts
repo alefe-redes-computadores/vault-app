@@ -17,6 +17,12 @@ export function normalizeIa20Route(raw: string): string {
   return path.startsWith("/") && !path.startsWith("//") ? path || "/" : "/";
 }
 
+/** Exact public entry routes only; onboarding still requires the owner gate. */
+export function isVaultAuthEntryRoute(pathname: string): boolean {
+  const route = normalizeIa20Route(pathname);
+  return route === "/login" || route === "/auth/callback";
+}
+
 /** An active tab is a signpost, not a redirect or authorization boundary. */
 export function ia20ActiveRoot(pathname: string): Ia20RootId | null {
   const path = normalizeIa20Route(pathname);

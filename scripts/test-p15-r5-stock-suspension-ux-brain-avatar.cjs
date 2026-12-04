@@ -22,6 +22,7 @@ ok(detail.includes('<MedicationStockOverview')&&detail.includes('estoqueStatus.l
 ok(detail.includes('quantity={quantidadeDisponivel}')&&detail.includes('registeredBalance={saldoRegistrado}')&&detail.includes('negative={estoqueNegativo}'),'Saldo físico e reconciliação vêm da autoridade original');
 ok(detail.includes('dropsConversionMissing={isGota && (unidadeEstoque.includes("ml") || unidadeEstoque.includes("frasco")) && gotasPorMl === null}'),'Conversão de gotas só com configuração real');
 ok(detail.includes('hasStockProjection={Boolean(estoqueInfo)}')&&detail.includes('doseEstimatePossible={Boolean(estoqueInfo?.estimativaDosesDisponivel)}'),'Projeção desconhecida não vira quantidade estimada');
+ok(detail.includes('doseUnit={estoqueInfo?.doseUnidade ?? null}')&&stock.includes("doseUnit || '— unidade não informada'")&&!stock.includes('medicationStockUnitLabelM143(doseQuantity,unit)'),'Quantidade por dose nunca recebe unidade de saldo por atalho');
 ok(detail.includes('formatQuantity={formatQuantidade}')&&detail.includes('referenceDay={formatDate(med.estoque_data_referencia)}'),'Formatadores de unidade e data permanecem canônicos');
 ok(detail.includes('<MedicationSuspensionSummary')&&detail.includes('med.status ===')&&detail.includes('med.motivo_descontinuacao'),'Suspensão continua dependente do status real');
 ok(detail.includes('medicoDescontinuacao?.nome || med.medico_descontinuacao_nome')&&detail.includes('medicamentoSubstituto.nome'),'Médico e substituto vêm do dossiê da pessoa');

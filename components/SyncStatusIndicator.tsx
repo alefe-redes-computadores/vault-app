@@ -213,7 +213,7 @@ export function SyncStatusIndicator({
         onClick={() => router.push("/diagnostico")}
         className="flex items-center gap-1.5 text-coral transition-opacity hover:opacity-80"
         role="status"
-        title={syncRuntime.error || "Erro de sincronização"}
+        title="Sincronização precisa de revisão; abrir diagnóstico"
       >
         <AlertTriangle size={14} />
         <span className="text-[11px] font-medium">Ver sincronização</span>

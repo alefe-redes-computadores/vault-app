@@ -9,6 +9,7 @@ import {observedStockContext} from '@/lib/dose-premium/stock-context';
 import {countOperationIdentity} from '@/lib/dose-premium/stock-chronology';
 import {captureStockCount,assertCountSnapshot,stockFieldsChanged,explicitStockUnit,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import {getLocalTodayISO} from "@/lib/health-utils";
+import {sameMacro02JsonbWire} from "@/lib/dose-premium/cutover-storage-codec";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import {administrationPresentation} from "@/lib/dose-premium/home-review";
 import {readDoseUnit,type DoseUnitFields} from "@/lib/dose-premium/historical-unit";
@@ -251,15 +252,17 @@ export const medicamentosRepository = {
       return [];
     }
 
+    const uid = (await getLocalFirstAuthUser()).data.user?.id;
+    if (!uid) return [];
     const medicamentos =
       await db.medicamentos
         .where("person_id")
         .equals(personId)
         .filter(
           (medicamento) =>
-            medicamento.status !== "descontinuado" ||
+            medicamento.user_id === uid && (medicamento.status !== "descontinuado" ||
             medicamento.tipo_uso === "sos" ||
-            medicamento.tipo_uso === "esporadico"
+            medicamento.tipo_uso === "esporadico")
         )
         .toArray();
 
@@ -274,10 +277,13 @@ export const medicamentosRepository = {
       return [];
     }
 
+    const uid = (await getLocalFirstAuthUser()).data.user?.id;
+    if (!uid) return [];
     const medicamentos =
       await db.medicamentos
         .where("person_id")
         .equals(personId)
+        .filter(m => m.user_id === uid)
         .toArray();
 
     return medicamentos.map(withCanonicalVisualIdentity);
@@ -298,6 +304,8 @@ export const medicamentosRepository = {
       return undefined;
     }
 
+    const uid = (await getLocalFirstAuthUser()).data.user?.id;
+    if (!uid) return undefined;
     const medicamento =
       await db.medicamentos.get(
         id
@@ -305,6 +313,7 @@ export const medicamentosRepository = {
 
     if (
       !medicamento ||
+      medicamento.user_id !== uid ||
       medicamento.person_id !==
         personId
     ) {
@@ -351,67 +360,6 @@ export const medicamentosRepository = {
       uniqueIds(
         data.cid_ids
       );
-
-    // ========================================================
-    // ANTI-DUPLICAÇÃO
-    // ========================================================
-
-    if (data.nome) {
-      const nomeNormalizado =
-        data.nome
-          .trim()
-          .toLowerCase();
-
-      const duplicadoRecente =
-        await db.medicamentos
-          .where(
-            "person_id"
-          )
-          .equals(
-            data.person_id
-          )
-          .filter(
-            (
-              medicamento
-            ) =>
-              medicamento.user_id===user.id && medicamento.nome
-                .trim()
-                .toLowerCase() ===
-              nomeNormalizado
-          )
-          .first();
-
-      if (
-        duplicadoRecente?.created_at
-      ) {
-        const criadoEm =
-          new Date(
-            duplicadoRecente.created_at
-          ).getTime();
-
-        const diffEmSegundos =
-          (
-            Date.now() -
-            criadoEm
-          ) /
-          1000;
-
-        if (
-          Number.isFinite(
-            diffEmSegundos
-          ) &&
-          diffEmSegundos <
-            5
-        ) {
-          console.warn(
-            "⚠️ Tentativa de duplicação bloqueada pelo repositório:",
-            data.nome
-          );
-
-          return duplicadoRecente.id!;
-        }
-      }
-    }
 
     // ========================================================
     // PAYLOAD
@@ -469,6 +417,16 @@ export const medicamentosRepository = {
     await authority.assertCurrent();
     const person=await db.persons.get(data.person_id);
     if(!person||person.user_id!==user.id||(authority.writer==='legacy'&&(payload.estoque_ciclo_id!=null||('macro02_stock_managed' in payload&&payload.macro02_stock_managed===true))))throw Error('Pessoa ou estoque incompatível com a release dormente.');
+    // Check the recent duplicate in the SAME transaction as insert and outbox.
+    // Do not return an earlier ID to a caller that may roll back its creation.
+    const nameKey = data.nome.trim().toLowerCase();
+    if (nameKey) {
+      const recent = await db.medicamentos.where("person_id").equals(data.person_id).filter(m => {
+        const age = Date.now() - Date.parse(m.created_at || "");
+        return m.user_id === user.id && m.nome.trim().toLowerCase() === nameKey && Number.isFinite(age) && age >= 0 && age < 5000;
+      }).first();
+      if (recent) throw Error("Um cadastro recente deste medicamento já existe. Confira a lista antes de repetir.");
+    }
     const createdId =
       await safeAddMedicamento(
         payload
@@ -486,7 +444,7 @@ export const medicamentosRepository = {
     }
 
     if (
-      registroCriado.person_id !==
+      registroCriado.user_id !== user.id || registroCriado.person_id !==
         data.person_id
     ) {
       throw new Error(
@@ -503,6 +461,11 @@ export const medicamentosRepository = {
       "add",
       registroCriado,{dispatchSync:false}
     );
+    const queued = await db.syncQueue.where("chave").equals(`medicamentos:${createdId}`).first();
+    if (!queued || queued.operation !== "add" || queued.payload.id !== createdId || queued.payload.user_id !== user.id || queued.payload.person_id !== data.person_id ||
+        (payload.catalog_snapshot && (!sameMacro02JsonbWire(payload.catalog_snapshot, registroCriado.catalog_snapshot) || !sameMacro02JsonbWire(payload.catalog_snapshot, queued.payload.catalog_snapshot)))) {
+      throw Error("Cadastro ou referência sem confirmação na fila local.");
+    }
     await authority.assertCurrent();return createdId;
     },'medication-create');
     solicitarProcessamentoSync();

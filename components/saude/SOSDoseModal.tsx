@@ -1,5 +1,6 @@
 // components/saude/SOSDoseModal.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantSOSDoseModal} from "@/components/saude/DormantSOSDoseModal";
@@ -114,7 +115,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     if(!effectiveReviewed){showToast("Confira a unidade realmente administrada.","error");return;}
     let unit,actualAt;
     const date=getLocalTodayISO();
-    try{unit=unitDraftSnapshot(effectiveUnit);actualAt=civilDoseInstant(date,hora,new Date().toISOString());}catch(e){showToast(e instanceof Error?e.message:"Confira a dose.","error");return;}
+    try{unit=unitDraftSnapshot(effectiveUnit);actualAt=civilDoseInstant(date,hora,new Date().toISOString());}catch(e){showToast(operationFeedback(e,"Confira a dose"),"error");return;}
     const doseUsual = Number(selectedMed.estoque_unidade_por_dose) || 1;
 
     // Alerta de saúde
@@ -129,7 +130,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     saveLock.current=true;
     try { await run(
       async () => {
-        try{const id=await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:true,automaticStock:true});const saved=await doseLogsRepository.getById(id,activePersonId);if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==hora||saved.quantidade!==qtd||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields))throw Error('Confira o histórico antes de repetir a tomada.');if(saved.estoque_movimento?.state!=='applied')showToast('Sem nova baixa de estoque. Confira a contagem se necessário.','info');}catch(error){setAlertMessage(error instanceof Error?error.message:"Não foi possível registrar a dose.");throw error;}
+        try{const id=await doseLogsRepository.registrarTomadaAvulsa({personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,tomadoEm:actualAt,unit,adjustStock:true,automaticStock:true});const saved=await doseLogsRepository.getById(id,activePersonId);if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==hora||saved.quantidade!==qtd||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields))throw Error('Confira o histórico antes de repetir a tomada.');if(saved.estoque_movimento?.state!=='applied')showToast('Sem nova baixa de estoque. Confira a contagem se necessário.','info');}catch(error){setAlertMessage(operationFeedback(error,"Não foi possível confirmar a dose",true));throw error;}
         handleClose();
       },
       {

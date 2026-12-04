@@ -326,6 +326,7 @@ async function performPullAllData(userId: string): Promise<void> {
             // Erro retornado pela consulta também é falha da tabela,
             // mesmo quando não lança exception.
             tableOk = false;
+            if (remoteTable === "persons") criticalPullErrors.push("Não foi possível conferir os perfis da conta.");
             if (remoteTable === "dose_logs") criticalPullErrors.push(error.message || "Consulta de doses falhou");
             if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: consulta indisponível");
             if (remoteTable === "surgery_consultation_links_m4") criticalPullErrors.push(error.message || "M4 P2: vínculos de cirurgia indisponíveis");
@@ -339,6 +340,10 @@ async function performPullAllData(userId: string): Promise<void> {
             return;
           }
 
+          // A failed or malformed owner lookup is not evidence of an empty account.
+          if (remoteTable === "persons" && (!Array.isArray(data) || data.some(row => !row || typeof row.id !== "string" || !row.id || row.user_id !== userId))) {
+            throw new Error("Não foi possível conferir os perfis da conta.");
+          }
           if (
             !data ||
             data.length === 0
@@ -505,6 +510,7 @@ async function performPullAllData(userId: string): Promise<void> {
                 );
 
           tableOk = false;
+          if (remoteTable === "persons") criticalPullErrors.push("Não foi possível conferir os perfis da conta.");
           if (remoteTable === "dose_logs" || remoteTable === 'registros_saude') criticalPullErrors.push(message);
           if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: revisão ou persistência requer conferência");
           if (isClinicalExamTableM1(remoteTable)) clinicalM1PullErrors.push(`${remoteTable}: ${message}`);

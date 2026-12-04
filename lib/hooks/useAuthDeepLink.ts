@@ -6,10 +6,12 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
+import { authenticationFeedback } from '@/lib/user-operation-feedback'
 
 export function useAuthDeepLink() {
   const router = useRouter()
   const [isProcessing, setIsProcessing] = useState(false)
+  const [callbackError, setCallbackError] = useState('')
 
   useEffect(() => {
     if (!isVaultNative()) return
@@ -17,6 +19,7 @@ export function useAuthDeepLink() {
     const listener = App.addListener('appUrlOpen', async ({ url }) => {
       if (!url.includes('callback')) return
 
+      setCallbackError('')
       setIsProcessing(true)
       await Browser.close().catch(() => {})
 
@@ -30,9 +33,8 @@ export function useAuthDeepLink() {
           const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
           if (error) {
-            console.error('Erro no exchangeCodeForSession:', error.message)
+            setCallbackError(authenticationFeedback(error))
             setIsProcessing(false)
-            router.replace(`/login?error=${encodeURIComponent(error.message)}`)
             return
           }
 
@@ -57,9 +59,8 @@ export function useAuthDeepLink() {
             })
 
             if (error) {
-              console.error('Erro no setSession:', error.message)
+              setCallbackError(authenticationFeedback(error))
               setIsProcessing(false)
-              router.replace(`/login?error=${encodeURIComponent(error.message)}`)
               return
             }
 
@@ -73,10 +74,10 @@ export function useAuthDeepLink() {
 
         const errorParam = urlObj.searchParams.get('error_description') || urlObj.searchParams.get('error')
         setIsProcessing(false)
-        router.replace(`/login${errorParam ? `?error=${encodeURIComponent(errorParam)}` : ''}`)
+        setCallbackError(authenticationFeedback(errorParam))
       } catch (err) {
         setIsProcessing(false)
-        router.replace('/login?error=callback_parse_failed')
+        setCallbackError(authenticationFeedback(err))
       }
     })
 
@@ -85,5 +86,5 @@ export function useAuthDeepLink() {
     }
   }, [router])
 
-  return { isProcessing }
+  return { isProcessing, callbackError, clearCallbackError: () => setCallbackError('') }
 }
