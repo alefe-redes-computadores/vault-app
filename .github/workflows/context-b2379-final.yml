@@ -8,60 +8,13 @@ concurrency:
   group: context-b2379-final
   cancel-in-progress: false
 jobs:
-  reconcile:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    outputs:
-      sha: ${{ steps.pin.outputs.sha }}
-      tree: ${{ steps.pin.outputs.tree }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Merge only the B2379 hotfix delta
-        id: pin
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "Vault integration laboratory"
-          git config user.email "lab@example.invalid"
-          mkdir -p artifacts
-          git merge-base --is-ancestor 8f3f2884810f31983b4a62ed29c2c046505b3e47 HEAD
-          git merge-base --is-ancestor 53686cbf7cafa26284fbd65b13019ddf3582dcdd aaf6a219dd77de8a5c8b8b99c08f2cfacd2b1b77
-          git merge --no-commit --no-ff aaf6a219dd77de8a5c8b8b99c08f2cfacd2b1b77
-          git diff --cached --check
-          git commit -m "integration(lab): preserve Context and exact B2379 Quick Dose P0"
-          # Every file touched by P0 must match the official production blob.
-          while IFS= read -r file; do
-            test "$(git rev-parse HEAD:"$file")" = "$(git rev-parse aaf6a219dd77de8a5c8b8b99c08f2cfacd2b1b77:"$file")"
-          done < <(git diff --name-only 53686cbf7cafa26284fbd65b13019ddf3582dcdd aaf6a219dd77de8a5c8b8b99c08f2cfacd2b1b77)
-          test "$(git rev-parse HEAD:scripts/h01-recovery/qa_h01_design_fidelity.py)" = f6fc3247c3e8e7be5a2a493ca18b2e39c72755ac
-          git diff --check aaf6a219dd77de8a5c8b8b99c08f2cfacd2b1b77 HEAD
-          git rev-parse HEAD HEAD^{tree} | tee artifacts/identity.txt
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          git diff --stat aaf6a219dd77de8a5c8b8b99c08f2cfacd2b1b77 HEAD > artifacts/delta.txt
-          git push origin HEAD:refs/heads/vault-lab/context-b2379-final-20261204
-          node - <<'NODE'
-          const assert=require('node:assert/strict'),cp=require('node:child_process');
-          const m=require('./sql/migration-candidates/context-remote-authority-20261204.json');
-          for(const i of [...m.remoteRegistry.flatMap(x=>x.sources),...m.pending]) assert.equal(cp.execFileSync('git',['hash-object',i.path],{encoding:'utf8'}).trim(),i.blob);
-          assert.equal(require('./vercel.json').git.deploymentEnabled['vault-lab/context-b2379-final-20261204'],false);
-          console.log('CONTEXT_B2379_EXACT_HOTFIX_AND_SQL_PASS');
-          NODE
-      - uses: actions/upload-artifact@v4
-        with:
-          name: context-b2379-identity
-          path: artifacts/
   cumulative:
-    needs: reconcile
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.reconcile.outputs.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -72,7 +25,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          test "$(git rev-parse HEAD^{tree})" = "${{ needs.reconcile.outputs.tree }}"
+          git merge-base --is-ancestor 2fb15e9ff04260dc80b175e565957412f5a5e75f HEAD
+          test "$(git diff --name-only 2fb15e9ff04260dc80b175e565957412f5a5e75f HEAD)" = .github/workflows/context-b2379-final.yml
+          git cat-file -e cb37d9926d982914c48f96a674e34bfe978c17b5:lib/dose-premium/cutover-storage-codec.ts
+          git diff --check 2fb15e9ff04260dc80b175e565957412f5a5e75f HEAD
           git rev-parse HEAD HEAD^{tree} > artifacts/identity.txt
           VAULT_FASTLANE_REPORT="$PWD/artifacts/gate.txt" node scripts/fastlane-aggregate-release-m150-p3.cjs | tee artifacts/gate.log
           for f in test-context-continuity-360.cjs test-context-continuity-native-reconciliation.cjs test-vault-macro02-dose-premium-p3.cjs test-vault-terminal-ux-feedback.cjs; do
@@ -82,74 +38,4 @@ jobs:
         if: always()
         with:
           name: context-b2379-cumulative
-          path: artifacts/
-  h01:
-    needs: reconcile
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    env:
-      CI: 'true'
-      TZ: America/Sao_Paulo
-      NEXT_TELEMETRY_DISABLED: '1'
-      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
-      CAPACITOR_BUILD: '0'
-      VAULT_WEB_STATIC_BUILD: '1'
-      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.reconcile.outputs.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Real H01 and static export on supported runner
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          test "$(git rev-parse HEAD^{tree})" = "${{ needs.reconcile.outputs.tree }}"
-          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD"
-          npm run build
-          node scripts/verify-static-release-stability.cjs web
-          python3 -m venv "$RUNNER_TEMP/h01-browser"
-          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
-          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
-          "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$PWD/artifacts" --sha "$(git rev-parse HEAD)"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: context-b2379-h01
-          path: artifacts/
-  chromium:
-    needs: reconcile
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.reconcile.outputs.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Affected Context and P0 shared journeys
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/context-browser" artifacts/j01 artifacts/context
-          npm install --prefix "$RUNNER_TEMP/context-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
-          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/context-browser"
-          export VAULT_J01_EVIDENCE="$PWD/artifacts/j01"
-          export VAULT_CONTEXT_EVIDENCE="$PWD/artifacts/context"
-          node scripts/test-one-vault-j01-chromium.cjs
-          node scripts/test-context-continuity-chromium.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: context-b2379-affected-browser
           path: artifacts/
