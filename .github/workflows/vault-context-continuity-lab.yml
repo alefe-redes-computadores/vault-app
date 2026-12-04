@@ -67,3 +67,42 @@ jobs:
         env:
           PGPASSWORD: synthetic-lab-only
         run: psql -h 127.0.0.1 -U postgres -d vault_context_lab -v ON_ERROR_STOP=1 -f scripts/test-context-continuity-postgres.sql
+
+  h01:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Exportação web real e fidelidade H01 canônica
+        run: |
+          mkdir -p "$RUNNER_TEMP/h01-evidence"
+          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD"
+          npm run build
+          node scripts/verify-static-release-stability.cjs web
+          python3 -m venv "$RUNNER_TEMP/h01-browser"
+          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$RUNNER_TEMP/h01-evidence" --sha "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-continuity-h01
+          path: ${{ runner.temp }}/h01-evidence
+          retention-days: 7
+          if-no-files-found: ignore
