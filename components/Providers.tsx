@@ -1199,7 +1199,7 @@ export function Providers({
   // Só decide onboarding depois do pull remoto. Assim um segundo aparelho
   // não fabrica uma pessoa duplicada antes de conhecer a nuvem.
   useEffect(() => {
-    if (!loading && user && (isPullDone || !isOnline) && ownedPersonCount === 0 && !isOnboarding && pathname !== "/auth/callback") {
+    if (!loading && user && isPullDone && ownedPersonCount === 0 && !isOnboarding && pathname !== "/auth/callback") {
       router.replace("/onboarding");
     }
     if (!loading && user && ownedPersonCount && ownedPersonCount > 0 && isOnboarding) {
@@ -1282,15 +1282,15 @@ export function Providers({
     return <div className="flex min-h-screen items-center justify-center bg-void text-sm text-ink-muted" role="status">Carregando seus dados locais…</div>;
   }
 
-  if (ownedPersonCount === 0 && isOnline && !isPullDone) {
+  if (ownedPersonCount === 0 && !isPullDone) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-void p-5 text-ink-primary">
         <section className="w-full max-w-sm rounded-3xl border border-surface-border bg-surface p-5 text-center shadow-vault" aria-live="polite">
           <h1 className="font-display text-lg font-semibold">Preparando seu Vault</h1>
           <p className="mt-2 text-sm text-ink-muted">
-            {pullError || "Buscando seu perfil antes de liberar o aplicativo neste aparelho."}
+            {!isOnline ? "Conecte-se à internet para conferir se sua conta já possui um perfil. Seus dados locais não serão alterados." : pullError ? "Não foi possível conferir seus dados na nuvem. Tente novamente antes de criar um perfil." : "Buscando seu perfil antes de liberar o aplicativo neste aparelho."}
           </p>
-          {pullError && (
+          {pullError && isOnline && (
             <button onClick={() => setPullAttempt((value) => value + 1)} className="mt-4 w-full rounded-2xl bg-ice px-4 py-3 text-sm font-semibold text-void">
               Tentar novamente
             </button>
