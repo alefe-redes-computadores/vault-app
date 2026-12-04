@@ -1,4 +1,5 @@
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -216,7 +217,7 @@ export default function DiagnosticoPage() {
       setRepairArmed(false);
       return report;
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Não foi possível reconciliar as doses", "error");
+      showToast(operationFeedback(error, "Não foi possível reconciliar as doses"), "error");
       return null;
     } finally {
       setAuditingDoses(false);
@@ -237,7 +238,7 @@ export default function DiagnosticoPage() {
       });
       const result = operation.queue;
       if (operation.phase === "error") {
-        showToast(operation.error || "Há itens que precisam de revisão", "error");
+        showToast(operationFeedback(operation.error, "Há itens que precisam de revisão"), "error");
       } else {
         showToast(
           operation.phase === "synced" ? "Sincronização concluída" : result.offline ? "Sem conexão; alterações locais preservadas" : `${result.remaining} item(ns) continuam pendentes`,
@@ -245,7 +246,7 @@ export default function DiagnosticoPage() {
         );
       }
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Não foi possível sincronizar", "error");
+      showToast(operationFeedback(error, "Não foi possível sincronizar"), "error");
     } finally {
       setSyncing(false);
     }
@@ -271,14 +272,14 @@ export default function DiagnosticoPage() {
             ? await table.where("user_id").equals(user.id).count()
             : await table.toCollection().filter((row: {user_id?: string}) => row.user_id === user.id).count();
         } catch (error) {
-          problems.push(`Aparelho: ${error instanceof Error ? error.message : "falha na leitura"}`);
+          problems.push(operationFeedback(error, "Não foi possível conferir o aparelho"));
         }
         try {
           const response = await supabase.from(remoteKey).select("id", {count: "exact", head: true}).eq("user_id", user.id);
           if (response.error) throw response.error;
           remote = response.count ?? 0;
         } catch (error) {
-          problems.push(`Nuvem: ${error instanceof Error ? error.message : "falha na leitura"}`);
+          problems.push(operationFeedback(error, "Não foi possível conferir a nuvem"));
         }
         return {key: localKey, label, local, remote, error: problems.join(" · ") || undefined};
       };
@@ -350,7 +351,7 @@ export default function DiagnosticoPage() {
       );
       trigger("vibrate");
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Falha ao reparar doses", "error");
+      showToast(operationFeedback(error, "Não foi possível concluir a reparação das doses"), "error");
     } finally {
       setRepairingDoses(false);
     }

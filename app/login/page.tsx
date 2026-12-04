@@ -1,5 +1,5 @@
 "use client";
-import { operationFeedback } from "@/lib/user-operation-feedback";
+import { authenticationFeedback } from "@/lib/user-operation-feedback";
 import { isVaultNative } from "@/lib/native-runtime";
 
 import { useState } from "react";
@@ -28,7 +28,7 @@ export default function LoginPage() {
   const { trigger } = useHapticFeedback();
   const router = useRouter();
   const { login, register } = useAuth();
-  const { isProcessing } = useAuthDeepLink();
+  const { isProcessing, callbackError, clearCallbackError } = useAuthDeepLink();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,13 +39,14 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    clearCallbackError();
     setLoading(true);
 
     try {
       if (isLogin) {
         const { error } = await login(email, password);
         if (error) {
-          setError(operationFeedback(error, "Não foi possível autenticar"));
+          setError(authenticationFeedback(error));
           trigger("error");
         } else {
           trigger("success");
@@ -54,7 +55,7 @@ export default function LoginPage() {
       } else {
         const { error } = await register(email, password);
         if (error) {
-          setError(operationFeedback(error, "Não foi possível autenticar"));
+          setError(authenticationFeedback(error));
           trigger("error");
         } else {
           trigger("success");
@@ -71,6 +72,7 @@ export default function LoginPage() {
 
   const handleGoogleLogin = async () => {
     setError("");
+    clearCallbackError();
     setLoading(true);
 
     try {
@@ -163,7 +165,7 @@ export default function LoginPage() {
               required
             />
 
-            {error && (
+            {(error || callbackError) && (
               <motion.p
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -171,7 +173,7 @@ export default function LoginPage() {
                 aria-live="assertive"
                 className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral"
               >
-                {error}
+                {error || callbackError}
               </motion.p>
             )}
 
@@ -225,6 +227,7 @@ export default function LoginPage() {
               onClick={() => {
                 setIsLogin(!isLogin);
                 setError("");
+    clearCallbackError();
               }}
               className="ml-2 font-medium text-ice transition-colors hover:text-ice/80"
             >

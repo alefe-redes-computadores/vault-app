@@ -1,0 +1,131 @@
+name: CORE Sweep — isolated cumulative evidence
+
+on:
+  push:
+    branches: [vault/core-health-zero-regression-gold-20261204]
+    paths:
+      - '.github/workflows/core-health-sweep-lab.yml'
+      - 'app/**'
+      - 'components/**'
+      - 'lib/**'
+      - 'hooks/**'
+      - 'scripts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-health-sweep-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  TZ: America/Sao_Paulo
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+
+jobs:
+  cumulative:
+    if: github.ref == 'refs/heads/vault/core-health-zero-regression-gold-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Pin and verify exact change set
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/core-evidence"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/core-evidence/pin.txt"
+          git merge-base --is-ancestor f5685e4999cecd8917e8c268e40d9b9b9c1c607e HEAD
+          git diff --check f5685e4999cecd8917e8c268e40d9b9b9c1c607e HEAD
+          git diff --name-status f5685e4999cecd8917e8c268e40d9b9b9c1c607e HEAD | tee "$RUNNER_TEMP/core-evidence/scope.txt"
+      - name: Existing strict cumulative gate and TypeScript
+        env:
+          VAULT_FASTLANE_REPORT: ${{ runner.temp }}/core-evidence/gate.txt
+        run: node scripts/fastlane-aggregate-release-m150-p3.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-sweep-gates
+          path: ${{ runner.temp }}/core-evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  chromium:
+    if: github.ref == 'refs/heads/vault/core-health-zero-regression-gold-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Real Chromium with existing isolated fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/core-chromium";mkdir -p "$E"
+          git rev-parse HEAD HEAD^{tree} > "$E/pin.txt"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright"
+          "$VAULT_BROWSER_MODULES/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+          result=0
+          export VAULT_J01_EVIDENCE="$E/j01";mkdir -p "$VAULT_J01_EVIDENCE"
+          node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$E/j01.log" || result=1
+          export VAULT_J01_EVIDENCE="$E/authority";mkdir -p "$VAULT_J01_EVIDENCE"
+          VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$E/authority.log" || result=1
+          export VAULT_J02_EVIDENCE="$E/j02-j05";mkdir -p "$VAULT_J02_EVIDENCE"
+          node scripts/test-one-vault-j02-j05-chromium.cjs 2>&1 | tee "$E/j02-j05.log" || result=1
+          node scripts/test-one-vault-r06-identity.cjs 2>&1 | tee "$E/r06-identity.log" || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-sweep-real-chromium-synthetic
+          path: ${{ runner.temp }}/core-chromium/
+          retention-days: 30
+          if-no-files-found: error
+
+  postgres:
+    if: github.ref == 'refs/heads/vault/core-health-zero-regression-gold-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: PostgreSQL 17.6 in disposable network-isolated container
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/core-pg"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/core-pg/pin.txt"
+          bash scripts/macro02-activation-lab/run-active-r7-pg.sh 2>&1 | tee "$RUNNER_TEMP/core-pg/pg.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-sweep-pg17-synthetic
+          path: ${{ runner.temp }}/core-pg/
+          retention-days: 30
+          if-no-files-found: error
