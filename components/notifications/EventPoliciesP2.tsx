@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
+import {isVaultNative} from '@/lib/native-runtime';
 import {useLiveQuery} from 'dexie-react-hooks';
 import {BellRing,CalendarDays,Clock3,HeartHandshake,RotateCcw,ShieldCheck,ShieldAlert,ChevronRight} from 'lucide-react';
 import {useAuth} from '@/hooks/useAuth';
@@ -31,11 +32,11 @@ const fallbackFor=(kind:EventKindP2,settings:ReturnType<typeof getVaultNotificat
 export function EventPoliciesP2(){
   const {user}=useAuth(),{activePersonId}=useActivePersonId();
   const uid=user?.id||'',pid=activePersonId||'';
-  const [selected,setSelected]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[,setRevision]=useState(0);
+  const [selected,setSelected]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
   // Rascunho somente visual; não sincronizar data e hora pela metade.
   const [specialDraft,setSpecialDraft]=useState<{key:string;date:string;time:string}|null>(null);
-  useEffect(()=>{setSelected('');setSpecialDraft(null);setMessage('');},[uid,pid]);
-  useEffect(()=>{const refresh=()=>setRevision(v=>v+1);window.addEventListener(EVENT_POLICY_CHANGED_P2,refresh);return()=>window.removeEventListener(EVENT_POLICY_CHANGED_P2,refresh);},[]);
+  useEffect(()=>{setSelected(typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('receita')?'receita:'+new URLSearchParams(window.location.search).get('receita'):'');setSpecialDraft(null);setMessage('');},[uid,pid]);
+  useEffect(()=>{const refresh=()=>setRevision(v=>v+1);window.addEventListener(EVENT_POLICY_CHANGED_P2,refresh);window.addEventListener('vault:notification-preferences-changed',refresh);return()=>{window.removeEventListener(EVENT_POLICY_CHANGED_P2,refresh);window.removeEventListener('vault:notification-preferences-changed',refresh);};},[]);
   const snapshot=useLiveQuery(async()=>{
     if(!uid||!pid)return {uid,pid,consultas:[],exames:[],cirurgias:[],retiradas:[],renovacoes:[],policies:[],medications:[],documents:[],links:[]} as const;
     const [consultas,exames,cirurgias,retiradas,renovacoes,policies,medications,documents,links]=await Promise.all([
@@ -63,7 +64,7 @@ export function EventPoliciesP2(){
     for(const r of data.renovacoes)if(!isPrescriptionOnly(r)&&isFutureAcquisition(r,today)&&isOpenLegacyAcquisitionPlan(r,today,data.retiradas))add('compra',r.id,renewalEventDate(r).slice(0,10),null,r.medicamento_nome||'Aquisição planejada','agendada');
     rows.push(...projectPrescriptionReminderEvents({userId:uid,today,medications:data.medications,documents:data.documents,renewals:data.renovacoes,withdrawals:data.retiradas,links:data.links}).events.map(e=>({kind:e.kind,id:e.id,date:e.date,time:e.time??null,title:e.title,status:e.status,defaultOffsets:e.defaultOffsets,defaultCustomAt:e.defaultCustomAt})));
     return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)).slice(0,80);
-  },[data,today,uid]);
+  },[data,today,uid,revision]);
   const choice=events.find(row=>`${row.kind}:${row.id}`===selected)??events[0]??null;
   const choiceKey=choice?`${choice.kind}:${choice.id}`:'';
   const policy=choice?data?.policies.find(p=>p.event_kind===choice.kind&&p.event_id===choice.id)??null:null;
@@ -81,13 +82,13 @@ export function EventPoliciesP2(){
   const specialTooLate=Boolean(choice&&specialValue&&(specialDate>choice.date||(specialDate===choice.date&&specialTime>eventClock)));
   const specialValid=Boolean(specialValue&&validLocalDateTimeP2(specialValue)&&!specialTooLate);
   async function run(work:()=>Promise<unknown>,ok:string){if(busy)return;setBusy(true);try{await work();setMessage(ok);}catch(err){setMessage(err instanceof Error?err.message:'Não foi possível salvar.');}finally{setBusy(false);}}
-  const savePolicy=(value:EventPolicyValueP2)=>choice&&run(()=>notificationPoliciesRepositoryP2.update(pid,choice.kind,choice.id,value),'Preferência salva na fila segura de sincronização. A entrega depende do Android.');
+  const savePolicy=(value:EventPolicyValueP2)=>choice&&run(()=>notificationPoliciesRepositoryP2.update(pid,choice.kind,choice.id,value),isVaultNative()?'Preferência salva neste aparelho. A sincronização e o agendamento serão confirmados separadamente.':'Preferência salva. Neste navegador, avisos nativos em segundo plano não estão disponíveis.');
   const completed=(data?.consultas||[]).filter(c=>c.id&&c.status==='realizada').sort((a,b)=>b.data.localeCompare(a.data)).slice(0,10);
   const now=new Date();
   return <div className="mx-auto mt-4 max-w-xl space-y-3" aria-label="Notificações inteligentes por compromisso">
     <section className="rounded-[24px] border border-emerald-400/20 bg-surface p-4">
       <header className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-emerald-400/10 text-emerald-300"><BellRing size={19}/></span><div className="min-w-0"><h2 className="text-sm font-bold text-ink-primary">Notificações por compromisso</h2>
-        <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Regras por ID, conta e pessoa; a configuração entra na fila de sincronização offline. Não altera eventos, horários clínicos ou estado de conclusão.</p></div></header>
+        <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Escolha os avisos de cada compromisso. Suas escolhas não alteram a receita, a aquisição ou os horários do tratamento.</p></div></header>
       {!uid||!pid?<p className="mt-3 text-xs text-amber-200">Entre na conta e selecione uma pessoa para configurar.</p>:null}
       {events.length===0?<p className="mt-3 text-xs text-ink-muted">Nenhum compromisso futuro elegível nesta pessoa. As categorias gerais continuam funcionando.</p>:<>
         <div className="mt-4 grid gap-1.5"><p className="text-xs font-medium text-ink-muted">Compromisso</p>

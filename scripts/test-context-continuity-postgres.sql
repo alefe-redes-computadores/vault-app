@@ -78,3 +78,29 @@ begin
   raise notice 'CONTEXT_POSTGRES_PASS: scoped CAS, stale proof, independent revisions, missing field, conflict, foreign person, duplicate, private shape and account RLS';
 end $$;
 rollback;
+
+-- Replay the actual prior policy migration, then the additive candidate.
+create role anon nologin;
+create table auth.users(id uuid primary key);
+insert into auth.users values ('10000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000099');
+\i supabase/migrations/20261117221000_vault_notification_policies_p2.sql
+\i sql/context-continuity-prescription-policies.lab.sql
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+insert into public.notification_policies_p2(id,user_id,person_id,event_kind,event_id,offsets) values
+('40000000-0000-4000-8000-000000000001',auth.uid(),'20000000-0000-4000-8000-000000000001','consulta','legacy',array[1440]),
+('40000000-0000-4000-8000-000000000002',auth.uid(),'20000000-0000-4000-8000-000000000002','receita','synthetic-document',array[21600,10080,0]);
+do $$begin
+ if (select count(*) from public.notification_policies_p2)<>2 then raise exception 'existing and new event policies incompatible';end if;
+ begin
+ insert into public.notification_policies_p2(id,user_id,person_id,event_kind,event_id,offsets) values ('40000000-0000-4000-8000-000000000003',auth.uid(),'20000000-0000-4000-8000-000000000099','receita','foreign',array[0]);
+ raise exception 'foreign write accepted';
+ exception when insufficient_privilege then null;end;
+ begin
+ update public.notification_policies_p2 set offsets=array[2] where event_kind='receita';
+ raise exception 'unsupported offset accepted';
+ exception when check_violation then null;end;
+ raise notice 'CONTEXT_RX_POLICY_POSTGRES_PASS: legacy + new policy, foreign person, offset constraints';
+end$$;
+rollback;

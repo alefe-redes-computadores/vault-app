@@ -89,6 +89,7 @@ function NovaRetiradaContent() {
 
   const {
     addRetirada,
+    retiradas,
   } =
     useRetiradas();
 
@@ -244,7 +245,7 @@ function NovaRetiradaContent() {
     if(/^\d{4}-\d{2}-\d{2}$/.test(day))setData(day);
     setInitializedLegacyPlan(legacyPlanContinuity.id);
   },[legacyPlanContinuity,initializedLegacyPlan]);
-  const selectedPrescriptionContinuity = selected && prescriptionIdContinuity ? buildPrescriptionLifecycle({medication:selected,renewals:prescriptionRowsContinuity,documents:documentsContinuity,links:prescriptionLinksContinuity,today:getLocalTodayISO()}).find(r=>r.prescriptionId===prescriptionIdContinuity) : null;
+  const selectedPrescriptionContinuity = selected && prescriptionIdContinuity ? buildPrescriptionLifecycle({medication:selected,renewals:prescriptionRowsContinuity,documents:documentsContinuity,withdrawals:retiradas,links:prescriptionLinksContinuity,today:getLocalTodayISO()}).find(r=>r.prescriptionId===prescriptionIdContinuity) : null;
 
   useEffect(() => {
     if (

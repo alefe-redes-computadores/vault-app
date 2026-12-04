@@ -21,7 +21,7 @@ assert(renewalCard.includes('const overdue=event.atrasada;')&&renewalCard.includ
 assert(renewalCard.includes('onClick={onOpen}')&&today.includes('router.push(evento.actionHref)'),'Hoje: ação original de renovação continua navegável');
 const notifications=read('lib/notifications.ts');
 assert(notifications.includes('"Renovação de receita"'));
-assert(notifications.includes('abra o Vault para registrar ou reagendar'));
+assert(notifications.includes('Abra o Vault para conferir ou reagendar.'),'ação preservada com texto discreto na tela bloqueada');
 const avatar=read('components/saude/HealthAvatar3D.tsx');
 assert(avatar.includes('V242: volume labial curto'));
 assert(avatar.includes('const lipTint=oval('));

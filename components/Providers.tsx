@@ -285,6 +285,8 @@ export function Providers({
     persons,
   } =
     useActivePersonId();
+  const notificationScopeRef=useRef({userId:user?.id,personId:activePersonId});
+  notificationScopeRef.current={userId:user?.id,personId:activePersonId};
 
   const {
     handleNotificationAction,
@@ -895,9 +897,16 @@ export function Providers({
                   if (!user?.id) return;
                   if (data.userId && data.userId !== user.id) return;
                   if ((data.type === "care_plan" || data.type === "health_insight" || data.vaultCarePlan || data.vaultHealthInsight) && (data.userId !== user.id || !data.personId || data.personId !== activePersonId)) return;
+                  if(notificationScopeRef.current.userId!==user.id)return;
+                    if(data.eventKind==="receita"){
+                      if(data.userId!==user.id||!data.personId||!data.eventId)return;
+                      const doc=await db.documents.get(data.eventId);
+                      if(!doc||doc.type!=="receita"||doc.user_id!==user.id||doc.person_id!==data.personId)return;
+                    }
                   if (data.personId) {
                     const person = await db.persons.get(data.personId);
                     if (!person || person.user_id !== user.id) return;
+                    if(notificationScopeRef.current.userId!==user.id)return;
                     if (data.personId !== activePersonId) await changePerson(data.personId);
                   }
 
@@ -911,11 +920,6 @@ export function Providers({
                     destination = resolveDoseNotificationDestination(data.type, data.horario)
                       ?? resolveDoseNotificationDestination(data.type) ?? destination;
                   } else if (data.type === "health_event" || data.vaultHealthEvent === true) {
-                    if(data.eventKind==="receita"){
-                      if(data.userId!==user.id||!data.personId||!data.eventId)return;
-                      const doc=await db.documents.get(data.eventId);
-                      if(!doc||doc.type!=="receita"||doc.user_id!==user.id||doc.person_id!==data.personId)return;
-                    }
                     destination = resolveHealthEventDestination(data) ?? data.targetRoute;
                   } else if (data.vaultHealthInsight === true) {
                     destination = data.insightId
@@ -926,6 +930,7 @@ export function Providers({
                   if (!isSafeVaultNotificationRoute(destination)) return;
 
                   runAfterVaultBiometricUnlock(() => {
+                    if(notificationScopeRef.current.userId!==user.id || (data.personId && notificationScopeRef.current.personId!==data.personId))return;
                     if (shouldSignalPendingDosesInPlace(destination, window.location.pathname)) {
                       window.dispatchEvent(new Event("vault:open-pending-doses"));
                     }
