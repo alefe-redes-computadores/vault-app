@@ -1,4 +1,5 @@
 "use client";
+import { stripManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import Link from "next/link";
 import { ClipboardCheck, FileText, ArrowUpRight } from "lucide-react";
 import { useSupplyOverview } from "@/hooks/useSupplyOverview";
@@ -38,8 +39,8 @@ export function WithdrawalPreparationView({
   if (!overview) return null;
   const r = overview.withdrawals.find((x) => x.id === withdrawalId);
   if (!r) return null;
-  const source = withdrawalSourceNote(r, overview.renewals, sourceNotesById),
-    own = r.observacoes?.trim();
+  const source = stripManufacturerMetadata(withdrawalSourceNote(r, overview.renewals, sourceNotesById)),
+    own = stripManufacturerMetadata(r.observacoes);
   const isPublicSupply = r.tipo === "sus";
   const prep = withdrawalPreparation(
     r,

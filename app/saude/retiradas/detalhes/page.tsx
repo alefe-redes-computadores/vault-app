@@ -815,7 +815,7 @@ function DetalhesRetiradaContent() {
             retirada.quantidade_prevista !==
               undefined) ||
           retirada.exige_nova_receita ||
-          retirada.observacoes ? (
+          stripManufacturerMetadata(retirada.observacoes) ? (
             <div className="rounded-[24px] border border-surface-border/50 bg-surface p-4">
               <p className="text-[10px] font-bold uppercase tracking-wider text-ink-primary">
                 Planejamento
@@ -841,10 +841,10 @@ function DetalhesRetiradaContent() {
                 </p>
               )}
 
-              {retirada.observacoes && (
+              {stripManufacturerMetadata(retirada.observacoes) && (
                 <p className="mt-3 whitespace-pre-wrap text-xs leading-relaxed text-ink-muted">
                   {
-                    retirada.observacoes
+                    stripManufacturerMetadata(retirada.observacoes)
                   }
                 </p>
               )}
