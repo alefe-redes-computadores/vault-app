@@ -88,6 +88,9 @@ export function operationFeedback(error: unknown, fallback: string, formPreserve
   const message = errorMessage(error);
   const draft = formPreserved ? " O formulário continua preenchido." : "";
   if (error instanceof Error && clinicalValidationCopy.has(message)) return message + draft;
+  // Collective validation uses a scoped medication name in its exception. Do not echo the prefix.
+  if (error instanceof Error && message.endsWith(": o saldo não cobre todas as doses selecionadas.")) return "O saldo não cobre todas as doses selecionadas. Confira as quantidades." + draft;
+  if (error instanceof Error && message.endsWith(": estoque ou unidade mudou. Confira individualmente.")) return "O estoque ou a unidade mudou. Confira individualmente." + draft;
   return knownFeedback(message, fallback, draft) ??
     (fallback + "." + draft + (message ? " Confira os dados e consulte a Central de Diagnóstico se o problema persistir." : ""));
 }
