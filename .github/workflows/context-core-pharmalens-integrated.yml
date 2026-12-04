@@ -34,7 +34,7 @@ jobs:
             git diff --name-only --diff-filter=U | tee "$E/conflicts.txt"
             # Only an adjacent independent import insertion is pre-authorized.
             # Any additional conflict requires explicit semantic review.
-            if test "$(git diff --name-only --diff-filter=U)" != app/hoje/page.tsx; then exit 1; fi
+            if test "$(git diff --name-only --diff-filter=U | grep -v -x -e vercel.json || true)" != app/hoje/page.tsx; then exit 1; fi
             python3 - <<'PY'
           from pathlib import Path
           p=Path('app/hoje/page.tsx')
@@ -51,9 +51,11 @@ jobs:
           PY
             git add -- app/hoje/page.tsx
           fi
+          git show "$GITHUB_SHA:vercel.json" > vercel.json
+          git add -- vercel.json
           test -z "$(git diff --name-only --diff-filter=U)"
           # Retain only product changes and tests; omit upstream lab workflow adapters.
-          git rm --ignore-unmatch -- .github/workflows/core-health-sweep-lab.yml .github/workflows/pharmalens-terminal-product-checks.yml
+          git rm -f --ignore-unmatch -- .github/workflows/core-health-sweep-lab.yml .github/workflows/pharmalens-terminal-product-checks.yml
           # Preserve deployment inhibition only on this isolated branch.
           git show "$GITHUB_SHA:vercel.json" > vercel.json
           git add -- vercel.json
@@ -64,7 +66,7 @@ jobs:
           git rev-parse HEAD | tee "$E/commit.txt"
           git diff --check 7daacbbac27ea21162e7f79dc73511066cb49da3 HEAD
           git diff --check fb203db5748f965fc72f5cd378ebe878b4cad182 HEAD
-          git bundle create "$E/integrated.bundle" HEAD
+          git bundle create "$E/integrated.bundle" HEAD ^7daacbbac27ea21162e7f79dc73511066cb49da3 ^fb203db5748f965fc72f5cd378ebe878b4cad182
           # Token is scoped to GitHub Actions; explicit lab branch only; no force.
           git push origin HEAD:refs/heads/vault-lab/context-core-pharmalens-final-20261204
       - run: npm ci --no-audit --no-fund
