@@ -1,3 +1,4 @@
+import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "./prescription-lifecycle";
 import type { HealthInsightContext } from "@/lib/health-insights";
 import { buildCautiousAssociations } from "./cautious-associations";
 import { buildCareForecast, type CareForecast } from "./care-forecast";
@@ -151,18 +152,34 @@ export function buildBrainCarePlan(
     }));
   }
 
+  // One Brain: documentary review is an operational concern, never clinical severity.
+  const lifecycleByMed=new Map(context.medicamentos.filter(m=>m.id&&m.user_id===context.userId&&m.person_id===context.personId&&m.status!=="descontinuado").map(m=>[m.id!,buildPrescriptionLifecycle({medication:m,renewals:context.renovacoes,documents:context.documentos,withdrawals:context.retiradas,links:context.prescriptionLinks,today:forecast.generatedFor})]));
+  for(const medication of context.medicamentos) {
+    const rows=lifecycleByMed.get(medication.id??"");
+    if(!rows||medication.user_id!==context.userId||medication.person_id!==context.personId)continue;
+    if(medication.lembrete_receita_modo==="desativado")continue;
+    if(medication.lembrete_receita_modo==="data_personalizada")continue;
+    const rx=rows.filter(potentiallyRelevantPrescription).filter(r=>r.validity==="near_expiry").sort((a,b)=>(a.expires??"").localeCompare(b.expires??""))[0];
+    if(!rx||rx.planned.length)continue;
+    items.push(explain({id:"prescription-expiry:"+(rx.prescriptionId??rx.documentId),lane:"prepare",evidenceKind:"recorded",phenomenon:"prescription",
+      occurrenceKey:rx.prescriptionId??rx.documentId??undefined,title:medication.nome+": conferir validade informada",
+      reason:"Prazo documental informado até "+rx.expires!.split("-").reverse().join("/")+". Não confirma possibilidade de dispensação.",
+      evidence:["Data informada no documento","Dispensação não confirmada"],href:rx.href,medicationId:medication.id,medicationName:medication.nome,dueDate:rx.expires,relatedCount:1,relatedSteps:["Conferir receita"]}));
+  }
+
   const prescriptionPlans = buildPrescriptionPlanningPortfolio(context);
   for (const entry of prescriptionPlans.items) {
+    const existing=lifecycleByMed.get(entry.medicationId)?.find(r=>potentiallyRelevantPrescription(r)&&(r.validity==="current"||r.validity==="near_expiry"));
     items.push(explain({
       id: `prescription-plan:${entry.medicationId}`,
       lane: entry.due ? "now" : "prepare",
       evidenceKind: "projected",
       phenomenon: "prescription",
       occurrenceKey: entry.date,
-      title: `${entry.medicationName}: ${entry.due ? "solicitar nova receita" : "receita planejada"}`,
+      title: `${entry.medicationName}: ${existing ? "conferir receita registrada" : entry.due ? "solicitar nova receita" : "receita planejada"}`,
       reason: `Data de solicitação escolhida: ${entry.date}. O planejamento não representa receita recebida e será concluído somente quando a nova prescrição for registrada.`,
       evidence: ["Data escolhida pelo usuário", `Solicitação: ${entry.date}`],
-      href: entry.href,
+      href: existing?.href ?? entry.href,
       medicationId: entry.medicationId,
       medicationName: entry.medicationName,
       dueDate: entry.date,

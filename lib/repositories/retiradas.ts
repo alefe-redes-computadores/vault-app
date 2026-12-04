@@ -1,4 +1,5 @@
-import { isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
+import { getLocalTodayISO } from "@/lib/health-utils";
+import { isPrescriptionOnly, isFutureAcquisition } from "@/lib/health-supply/renewal-event";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import { withdrawalHistory } from "@/lib/withdrawal-reschedule";
@@ -318,7 +319,7 @@ export const retiradasRepository={
       const fresh=await db.medicamentos.get(r.medicamento_id);
       if(!fresh||fresh.user_id!==userId||fresh.person_id!==personId||(authority.writer==='legacy'&&(fresh.estoque_ciclo_id!=null||('macro02_stock_managed' in fresh&&fresh.macro02_stock_managed===true))))throw Error('Medicamento incompatível com o recebimento.');
       if(r.renovacao_realizada_id){if(r.renovacao_realizada_id===receiptId)return;throw new Error("Esta retirada já tem um recebimento vinculado.");}
-      if(!["agendada","realizada"].includes(r.status) || !receipt.data_aquisicao || !receipt.quantidade || receipt.quantidade<=0) throw new Error("Selecione uma aquisição real com quantidade recebida.");
+      if(!["agendada","realizada"].includes(r.status) || !receipt.data_aquisicao || isFutureAcquisition(receipt,getLocalTodayISO()) || !receipt.quantidade || receipt.quantidade<=0) throw new Error("Selecione uma aquisição real com quantidade recebida.");
       if(r.tipo==="sus" && receipt.tipo_aquisicao!=="sus") throw new Error("Selecione uma aquisição SUS.");
       const used=await db.retiradas.where("renovacao_realizada_id").equals(receiptId).toArray();
       if(used.some(x=>x.id!==r.id&&x.person_id===personId&&x.user_id===userId))throw new Error("Esta aquisição já está vinculada a outra retirada.");

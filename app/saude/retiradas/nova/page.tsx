@@ -1,5 +1,6 @@
 // app/saude/retiradas/nova/page.tsx
 "use client";
+import { useOptionalHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { useRenovacoes } from "@/hooks/useRenovacoes";
 import { useDocuments } from "@/hooks/useDocuments";
 import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
@@ -200,6 +201,7 @@ function NovaRetiradaContent() {
   const prescriptionIdContinuity = params.get("prescription_id");
   const {renovacoes: prescriptionRowsContinuity, isLoading: prescriptionLoadingContinuity} = useRenovacoes();
   const documentsContinuity = useDocuments();
+  const prescriptionLinksContinuity=useOptionalHealthIntelligence()?.context?.prescriptionLinks;
   const rawReturnTo = params.get("return_to");
   const returnTo = safeReturnTarget(rawReturnTo, "/saude/retiradas");
 
@@ -232,7 +234,7 @@ function NovaRetiradaContent() {
         medicamentoId
     );
 
-  const selectedPrescriptionContinuity = selected && prescriptionIdContinuity ? buildPrescriptionLifecycle({medication:selected,renewals:prescriptionRowsContinuity,documents:documentsContinuity,today:getLocalTodayISO()}).find(r=>r.prescriptionId===prescriptionIdContinuity) : null;
+  const selectedPrescriptionContinuity = selected && prescriptionIdContinuity ? buildPrescriptionLifecycle({medication:selected,renewals:prescriptionRowsContinuity,documents:documentsContinuity,links:prescriptionLinksContinuity,today:getLocalTodayISO()}).find(r=>r.prescriptionId===prescriptionIdContinuity) : null;
 
   useEffect(() => {
     if (
@@ -307,7 +309,7 @@ function NovaRetiradaContent() {
         showToast("Confira o ano e confirme a data distante antes de agendar.", "error");
         return;
       }
-      if(prescriptionIdContinuity && (!selectedPrescriptionContinuity || prescriptionLoadingContinuity)) { showToast("Confira a receita vinculada antes de agendar.", "error"); return; }
+      if(prescriptionIdContinuity && (!selectedPrescriptionContinuity?.planHref || prescriptionLoadingContinuity)) { showToast("Confira a receita vinculada antes de agendar.", "error"); return; }
       setSaving(
         true
       );

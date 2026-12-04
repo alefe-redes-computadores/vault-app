@@ -28,4 +28,12 @@ assert.equal(run(undefined,{documents:[{...doc,metadata:{...doc.metadata,renewal
 assert.equal(run(undefined,{renewals:[rx,{...rx,id:"r2",document_id:null}]}).length,2);
 assert.equal(prescriptionDay("2026-02-29"),null);
 assert.equal(renewal.realizedAcquisitionExpense({...receipt,preco:20,created_at:"2026-12-01T12:00:00Z"},"2026-12-06"),0);
-console.log("Context continuity — 16 assertions passed");
+const rx2={...rx,id:"r2",data:"2026-12-01",document_id:null};
+const link={...scope,id:"v",medicamento_id:"m",renovacao_anterior_id:"r",renovacao_atual_id:"r2",tipo:"substituicao",deleted_at:null};
+const versioned=run(undefined,{renewals:[rx,rx2],links:[link]});
+assert.equal(versioned.find(x=>x.prescriptionId==="r").version,"superseded");
+assert.equal(versioned.find(x=>x.prescriptionId==="r").planHref,null);
+assert.equal(run(undefined,{documents:[{...doc,metadata:{...doc.metadata,prescription_state:"Cancelada"}}]})[0].version,"cancelled");
+assert.equal(run(undefined,{documents:[{...doc,metadata:{...doc.metadata,dispensing_state:"Parcial informada"}}]})[0].declaredDispensing,"partial");
+assert.equal(run(undefined,{documents:[{...doc,metadata:{...doc.metadata,reuse_state:"Não reutilizável"}}]})[0].planHref,null);
+console.log("Context continuity — 21 assertions passed");

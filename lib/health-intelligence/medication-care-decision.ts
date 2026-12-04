@@ -1,4 +1,5 @@
-import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
+import type { A1PrescriptionLink } from "@/lib/clinical-a1/types";
+import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
 import type { Document, Medicamento, Renovacao, Retirada } from "@/lib/types";
 import { isFutureAcquisition, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { buildMedicationJourneySnapshot, medicationJourneyEvidence } from "@/lib/health-intelligence/medication-workspace";
@@ -92,6 +93,7 @@ export function decideMedicationCarePath(input: {
   renewals: readonly Renovacao[];
   withdrawal?: Retirada | null;
   documents?: readonly Document[];
+  links?: readonly A1PrescriptionLink[];
   withdrawals?: readonly Retirada[];
   today: string;
   needsPrescription: boolean;
@@ -179,8 +181,8 @@ export function decideMedicationCarePath(input: {
   }
 
   const lifecycle = buildPrescriptionLifecycle({medication,renewals:input.renewals,documents:input.documents,
-    withdrawals:input.withdrawals ?? (input.withdrawal?[input.withdrawal]:[]),today});
-  const usable = lifecycle.find(r => (r.validity==="current" || r.validity==="near_expiry") && r.dispensing==="unknown");
+    withdrawals:input.withdrawals ?? (input.withdrawal?[input.withdrawal]:[]),links:input.links,today});
+  const usable = lifecycle.find(r => (r.validity==="current" || r.validity==="near_expiry") && potentiallyRelevantPrescription(r));
   if (usable && (input.needsStock || (input.needsPrescription && usable.validity==="near_expiry"))) {
     const date = usable.expires!.split("-").reverse().join("/");
     return {
@@ -193,10 +195,10 @@ export function decideMedicationCarePath(input: {
       prescriptionOnFile:true,plannedAcquisition:false,
     };
   }
-  if (input.needsPrescription && lifecycle.length && lifecycle.every(r=>r.validity==="expired")) {
-    return {stage:"stock_review",label:"Receita com validade informada vencida",
+  if (input.needsPrescription && lifecycle.length && lifecycle.every(r=>r.validity==="expired" || r.version!=="not_superseded")) {
+    return {stage:"stock_review",label:"Receita a conferir",
       explanation:"Confira a necessidade de nova prescrição com o profissional responsável. O vencimento documental não confirma interrupção do tratamento.",
-      actionLabel:"Conferir receita",actionHref:lifecycle[0].href,evidence:[...evidence,"Validade documental informada vencida"],
+      actionLabel:"Conferir receita",actionHref:lifecycle[0].href,evidence:[...evidence,"Receita vencida ou versão encerrada nos registros"],
       prescriptionOnFile:false,plannedAcquisition:false};
   }
 

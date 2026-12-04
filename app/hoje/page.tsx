@@ -373,6 +373,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         medication: medicamento,
         renewals: renewalsByMedication.get(medicamento.id!) ?? [],
         documents: prescriptionDocumentsContinuity,
+        links: healthIntelligence.context?.prescriptionLinks,
         withdrawals: retiradas,
         today: getLocalTodayISO(),
         needsPrescription: true,
@@ -406,7 +407,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         ];
       return [];
     });
-  }, [medicamentos, renovacoes, activePersonId, dataSelecionada, hoje, prescriptionDocumentsContinuity, retiradas]);
+  }, [medicamentos, renovacoes, activePersonId, dataSelecionada, hoje, prescriptionDocumentsContinuity, retiradas, healthIntelligence.context?.prescriptionLinks]);
 
   const retiradasHoje = useMemo(
     () => withdrawalsForAgendaDate(retiradas, dataSelecionada, hoje),

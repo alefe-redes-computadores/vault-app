@@ -66,9 +66,9 @@ export async function loadHealthInsightContext(
     cids,
     documentos,
     retiradas,
-    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,
+    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,prescriptionLinks,
   ] =
-    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals")], async () => {
+    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals" || table.name === "a1_prescription_links")], async () => {
   if (userId) {
     const person = await db.persons.get(safePersonId);
     if (person?.user_id !== userId) throw new Error("Pessoa não pertence à conta atual.");
@@ -139,6 +139,7 @@ export async function loadHealthInsightContext(
         ? db.health_profiles.where("user_id").equals(userId).filter(row => row.person_id === safePersonId).toArray()
         : Promise.resolve([]),
       db.tables.some(table=>table.name==="vital_meals")?db.table<MealRow,string>("vital_meals").where("[user_id+person_id]").equals(owner).toArray():Promise.resolve([] as MealRow[]),
+      db.tables.some(table=>table.name==="a1_prescription_links")?db.a1_prescription_links.where("person_id").equals(safePersonId).filter(row=>row.user_id===userId&&!row.deleted_at).toArray():Promise.resolve([]),
     ]);
     });
 
@@ -156,6 +157,7 @@ export async function loadHealthInsightContext(
     userId,
 
     hoje,
+    prescriptionLinks,
     vitalMeals:vitalMeals.filter(row=>row.user_id===userId&&row.person_id===safePersonId),
     fornecimento:{processos:scopeToPerson(processos,safePersonId,userId),ciclos:scopeToPerson(ciclos,safePersonId,userId),itens:scopeToPerson(itens,safePersonId,userId),documentos:scopeToPerson(vinculos,safePersonId,userId)},
 

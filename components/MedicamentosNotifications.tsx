@@ -1,4 +1,5 @@
 "use client";
+import { useOptionalHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { useDocuments } from "@/hooks/useDocuments";
 
 import { useMemo, useEffect, useState } from "react";
@@ -32,6 +33,7 @@ export function MedicamentosNotifications() {
   const { retiradas } = useRetiradas();
   const { renovacoes = [] } = useRenovacoes();
   const prescriptionDocumentsContinuity = useDocuments();
+  const prescriptionLinksContinuity=useOptionalHealthIntelligence()?.context?.prescriptionLinks;
   const scheduledWithdrawals = useMemo(() => indexScheduledWithdrawals(retiradas), [retiradas]);
   const renewalsByMedication = useMemo(() => {
     const index = new Map<string, typeof renovacoes>();
@@ -100,6 +102,7 @@ export function MedicamentosNotifications() {
         medication: med,
         renewals: renewalsByMedication.get(med.id) ?? [],
         documents: prescriptionDocumentsContinuity,
+        links: prescriptionLinksContinuity,
         withdrawals: retiradas,
         withdrawal: pendingWithdrawal ?? null,
         today,
@@ -224,7 +227,7 @@ export function MedicamentosNotifications() {
     });
 
     return { alertas: itensAlerta };
-  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision, prescriptionDocumentsContinuity, retiradas]);
+  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision, prescriptionDocumentsContinuity, retiradas, prescriptionLinksContinuity]);
 
   if (alertas.length === 0) return null;
 

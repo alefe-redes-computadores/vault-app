@@ -738,6 +738,7 @@ export default function HomePage() {
 
           retiradas,
           documents,
+          links: healthIntelligence.context?.prescriptionLinks,
 
           limit:
             8,
@@ -748,6 +749,7 @@ export default function HomePage() {
         renovacoes,
         retiradas,
         documents,
+        healthIntelligence.context?.prescriptionLinks,
         medAlertRevision,
       ]
     );

@@ -1,4 +1,5 @@
-import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
+import type { A1PrescriptionLink } from "@/lib/clinical-a1/types";
+import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
 import type { Document } from "@/lib/types";
 // lib/health-intelligence/medication-care-opportunities.ts
 
@@ -116,6 +117,7 @@ interface MedicationCareInput {
     Retirada[];
 
   documents?: readonly Document[];
+  links?: readonly A1PrescriptionLink[];
   limit?:
     number;
 }
@@ -367,6 +369,7 @@ export function buildMedicationCareOpportunities({
   renovacoes,
   retiradas = [],
   documents = [],
+  links = [],
   limit = 3,
 }: MedicationCareInput): MedicationCareOpportunity[] {
   const opportunities:
@@ -452,8 +455,8 @@ export function buildMedicationCareOpportunities({
     const overdueWithdrawal = decision.withdrawalOverdue;
     const dueWithdrawal = Boolean(scheduledWithdrawal && scheduledWithdrawal.data === today);
     const visibleStockSignal = hasStockSignal && decision.showStock;
-    const lifecycle = buildPrescriptionLifecycle({medication:medicamento,renewals:renewalsByMedication.get(medicamento.id)??[],documents,withdrawals:retiradas,today});
-    const expirySignal = lifecycle.some(row=>row.validity==="near_expiry" && row.dispensing==="unknown");
+    const lifecycle = buildPrescriptionLifecycle({medication:medicamento,renewals:renewalsByMedication.get(medicamento.id)??[],documents,withdrawals:retiradas,links,today});
+    const expirySignal = lifecycle.some(row=>row.validity==="near_expiry" && potentiallyRelevantPrescription(row));
     const visibleRenewalSignal = (insight.deveRenovar || expirySignal) && decision.showPrescription && !decision.withdrawal;
 
     if (!visibleRenewalSignal && !visibleStockSignal && !overdueWithdrawal && !dueWithdrawal) continue;
@@ -495,6 +498,7 @@ export function buildMedicationCareOpportunities({
       medication: medicamento,
       renewals: medRenewals,
       documents,
+      links,
       withdrawals: retiradas,
       withdrawal: scheduledWithdrawal,
       today,

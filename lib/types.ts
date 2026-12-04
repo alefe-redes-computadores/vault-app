@@ -496,6 +496,24 @@ export const DOCUMENT_FIELDS: Record<DocumentType, DocumentField[]> = {
       type: "date",
     },
     {
+      key: "prescription_state",
+      label: "Situação documental informada",
+      type: "select",
+      options: ["Não informada", "Cancelada"],
+    },
+    {
+      key: "dispensing_state",
+      label: "Dispensação informada",
+      type: "select",
+      options: ["Não informada", "Parcial informada", "Utilizada informada"],
+    },
+    {
+      key: "reuse_state",
+      label: "Reutilização informada",
+      type: "select",
+      options: ["Não informada", "Não reutilizável"],
+    },
+    {
       key: "renewal_date",
       label: "Próxima renovação",
       type: "date",

@@ -1,3 +1,4 @@
+import type { A1PrescriptionLink } from "@/lib/clinical-a1/types";
 import type { Document, Medicamento, Renovacao, Retirada } from "@/lib/types";
 import { isPrescriptionOnly, isFutureAcquisition, renewalEventDate } from "@/lib/health-supply/renewal-event";
 
@@ -13,6 +14,9 @@ export type PrescriptionLifecycle = {
   validity: "current" | "near_expiry" | "expired" | "unknown";
   validityOrigin: "document_record" | "unknown";
   dispensing: "recorded" | "unknown";
+  version: "not_superseded" | "superseded" | "cancelled";
+  declaredDispensing: "partial" | "used" | "unknown";
+  reuse: "not_reusable" | "unknown";
   planned: readonly Retirada[];
   acquisitionIds: readonly string[];
   href: string; planHref: string | null;
@@ -21,7 +25,7 @@ export type PrescriptionLifecycle = {
  * No class, quantity, current prescription, or actual dispensing is inferred by chronology. */
 export function buildPrescriptionLifecycle(input: {
   medication: Medicamento; renewals: readonly Renovacao[];
-  documents?: readonly Document[]; withdrawals?: readonly Retirada[]; today: string;
+  documents?: readonly Document[]; withdrawals?: readonly Retirada[]; links?: readonly A1PrescriptionLink[]; today: string;
 }): PrescriptionLifecycle[] {
   const {medication: med, today} = input;
   if (!med.id || !med.user_id || !med.person_id || !prescriptionDay(today)) return [];
@@ -35,6 +39,8 @@ export function buildPrescriptionLifecycle(input: {
     (!d.metadata?.medicamento_id || d.metadata.medicamento_id === med.id) &&
     (!d.metadata?.dosage || d.metadata.dosage === med.dosagem));
   const byDocument = new Map(documents.map(d => [d.id!, d]));
+  const rxIds=new Set(prescriptions.map(r=>r.id));
+  const superseded=new Set((input.links??[]).filter(l=>owned(l)&&!l.deleted_at&&l.medicamento_id===med.id&&rxIds.has(l.renovacao_anterior_id)&&rxIds.has(l.renovacao_atual_id)&&l.renovacao_anterior_id!==l.renovacao_atual_id&&(l.tipo==="substituicao"||l.tipo==="renovacao")).map(l=>l.renovacao_anterior_id));
   const withdrawals = (input.withdrawals ?? []).filter(r=>r.id && owned(r) && r.medicamento_id===med.id &&
     (!r.medicamento_dosagem || r.medicamento_dosagem===med.dosagem));
   const build = (rx: Renovacao | null, doc: Document | null): PrescriptionLifecycle => {
@@ -50,11 +56,14 @@ export function buildPrescriptionLifecycle(input: {
     const id = JSON.stringify([med.user_id,med.person_id,med.id,rx?.id ?? null,doc?.id ?? null]);
     const href = doc?.id ? "/documentos/detalhes?id="+encodeURIComponent(doc.id) :
       "/saude/renovacao/detalhes?id="+encodeURIComponent(rx?.id ?? "");
-    const planHref = rx?.id ? "/saude/retiradas/nova?"+new URLSearchParams({medicamento_id:med.id!,tipo:med.tipo_aquisicao==="sus"?"sus":"farmacia",prescription_id:rx.id,return_to:"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id!)}).toString() : null;
+    const version: PrescriptionLifecycle["version"] = doc?.metadata?.prescription_state==="Cancelada" ? "cancelled" : rx?.id && superseded.has(rx.id) ? "superseded" : "not_superseded";
+    const declaredDispensing: PrescriptionLifecycle["declaredDispensing"] = doc?.metadata?.dispensing_state==="Parcial informada"?"partial":doc?.metadata?.dispensing_state==="Utilizada informada"?"used":"unknown";
+    const reuse: PrescriptionLifecycle["reuse"] = doc?.metadata?.reuse_state==="Não reutilizável"?"not_reusable":"unknown";
+    const planHref = rx?.id && version==="not_superseded" && declaredDispensing!=="used" && reuse!=="not_reusable" ? "/saude/retiradas/nova?"+new URLSearchParams({medicamento_id:med.id!,tipo:med.tipo_aquisicao==="sus"?"sus":"farmacia",prescription_id:rx.id,return_to:"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id!)}).toString() : null;
     return {id,documentId:doc?.id ?? null,prescriptionId:rx?.id ?? null,issued,expires,
       validity:days===null?"unknown":days<0?"expired":days<=7?"near_expiry":"current",
       validityOrigin:expires?"document_record":"unknown",
-      dispensing:acquired.length?"recorded":"unknown",planned:related.filter(w=>w.status==="agendada"),
+      dispensing:acquired.length?"recorded":"unknown",version,declaredDispensing,reuse,planned:related.filter(w=>w.status==="agendada"),
       acquisitionIds:acquired.map(r=>r.id!),href,planHref};
   };
   const used = new Set<string>();
@@ -65,4 +74,8 @@ export function buildPrescriptionLifecycle(input: {
   });
   for(const doc of documents) if(!used.has(doc.id!))result.push(build(null,doc));
   return result.sort((a,b)=>(b.issued??"").localeCompare(a.issued??"")||a.id.localeCompare(b.id));
+}
+
+export function potentiallyRelevantPrescription(row: PrescriptionLifecycle): boolean {
+  return row.version==="not_superseded" && row.dispensing==="unknown" && row.declaredDispensing!=="used" && row.reuse!=="not_reusable";
 }
