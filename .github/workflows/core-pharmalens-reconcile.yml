@@ -1,0 +1,57 @@
+name: CORE PharmaLens — selective merge rehearsal (NO PROMOTION)
+on:
+  push:
+    branches: [vault-lab/core-pharmalens-reconcile-20261204]
+    paths: ['.github/workflows/core-pharmalens-reconcile.yml','lab/core-pharmalens-reconcile.cjs']
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/core-pharmalens-reconcile-20261204'
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Rehearse PharmaLens then CORE on exact pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp lab/core-pharmalens-reconcile.cjs "$RUNNER_TEMP/reconcile.cjs"
+          mkdir -p "$RUNNER_TEMP/reconcile-evidence"
+          git config user.name "Vault isolated integration lab"
+          git config user.email "lab@example.invalid"
+          git switch --detach 68153fd11fabfd3b842c4019563fe9c578ced3bc
+          if ! git merge --no-commit --no-ff 7f695b386e0248000d0b21d1bc28c84604341d02; then
+            test "$(git diff --name-only --diff-filter=U)" = lib/user-operation-feedback.ts
+          fi
+          node "$RUNNER_TEMP/reconcile.cjs"
+          git add -- lib/user-operation-feedback.ts
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --check
+          git write-tree | tee "$RUNNER_TEMP/reconcile-evidence/tree.txt"
+          git diff --cached --stat > "$RUNNER_TEMP/reconcile-evidence/scope.txt"
+          git diff --cached --binary > "$RUNNER_TEMP/reconcile-evidence/core-on-pharmalens.patch"
+      - run: npm ci --no-audit --no-fund
+      - name: Affected contracts, no repeated unrelated release gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/reconcile-evidence"
+          node scripts/test-vault-f06-device-feedback.cjs | tee "$E/f06.log"
+          node scripts/test-vault-m128-manufacturer-edit.cjs | tee "$E/m128.log"
+          node scripts/test-vault-m141-stock-unit.cjs | tee "$E/m141.log"
+          node scripts/test-vault-pharmalens-attribute-r2.cjs | tee "$E/attribute.log"
+          node node_modules/typescript/bin/tsc --noEmit
+          echo CORE_PHARMALENS_REHEARSAL_PASS | tee "$E/result.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-pharmalens-reconciliation
+          path: ${{ runner.temp }}/reconcile-evidence/
