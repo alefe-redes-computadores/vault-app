@@ -59,15 +59,23 @@ function load(rel,stubs={}){
   // The canonical production trigger remains mandatory. This isolated branch uses a
   // separately named artifact-only workflow at the same path to reserve a unique VersionCode.
   // Do not treat arbitrary branch names or modified production triggers as valid.
-  const labBranch='vault-lab/pharmalens-catalog-create-residual-20261203';
-  const isCatalogLab=process.env.GITHUB_REF==='refs/heads/'+labBranch;
-  if(isCatalogLab){
+  const allowedLabs = {
+    'vault-lab/pharmalens-catalog-create-residual-20261203': {name:'PharmaLens Catalog Android laboratory (NO PROMOTION)', reserved:2370},
+    'vault-lab/pharmalens-terminal-apk-20261204': {name:'PharmaLens terminal Android laboratory (NO PROMOTION)', reserved:2373}
+  };
+  const labBranch=String(process.env.GITHUB_REF||'').replace(/^refs\/heads\//,'');
+  const lab=process.env.GITHUB_REF==='refs/heads/'+labBranch && Object.hasOwn(allowedLabs,labBranch) ? allowedLabs[labBranch] : null;
+  if(lab){
     const actualTrigger=workflow.slice(0,workflow.indexOf('permissions:'));
-    ok(actualTrigger===`name: PharmaLens Catalog Android laboratory (NO PROMOTION)\non:\n  push:\n    branches: [${labBranch}]\n  workflow_dispatch:\n\n`,'isolated Catalog workflow has only exact lab triggers and distinct promotion name');
+    ok(actualTrigger===`name: ${lab.name}\non:\n  push:\n    branches: [${labBranch}]\n  workflow_dispatch:\n\n`,'isolated Catalog workflow has only exact lab triggers and distinct promotion name');
     ok(workflow.includes("if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/"+labBranch+"'"),'lab build refuses every other ref');
     ok(workflow.includes('permissions:\n  contents: read')&&!workflow.includes('contents: write'),'lab build has read-only contents');
-    ok(workflow.includes('Math.max(2370, previous.build)')&&workflow.includes('test "$ACTUAL_VERSION_CODE" -gt 2370'),'lab preserves unique version allocation and historical B2370 reservation');
+    ok(workflow.includes('Math.max('+lab.reserved+', previous.build)')&&workflow.includes('test "$ACTUAL_VERSION_CODE" -gt '+lab.reserved),'lab preserves unique version allocation and historical reservations');
     ok(workflow.includes('0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1'),'lab pins actual installed signer');
+    if(labBranch==='vault-lab/pharmalens-terminal-apk-20261204'){
+      ok(JSON.parse(read('vercel.json')).git.deploymentEnabled[labBranch]===false,'terminal lab deployment disabled');
+      ok(workflow.includes('git merge-base --is-ancestor 68153fd11fabfd3b842c4019563fe9c578ced3bc HEAD')&&workflow.includes('git diff --check 68153fd11fabfd3b842c4019563fe9c578ced3bc HEAD'),'terminal lab preserves certified base and clean diff');
+    }
   }else ok(workflow.includes('branches: [main, master, vault-lab/one-vault-gold-b2254-fix]'),'canonical Android production triggers unchanged');
   for(const label of ['workflow_dispatch:','npm ci','npm run test:release','node scripts/ci-build-export-resilient.cjs','test -f out/index.html','npx cap sync android','validate-android-bridge-v29.mjs','vault-debug.keystore','APKSIGNER','VAULT_VERSION_CODE','upload-artifact@v4','Vault-App-debug','GITHUB_STEP_SUMMARY']){
     ok(workflow.includes(label),`CI Android: ${label}`);
