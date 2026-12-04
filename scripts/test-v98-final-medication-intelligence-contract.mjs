@@ -29,7 +29,7 @@ ok(identityOnly.listRailOrigin==="catalog-identity"&&!identityOnly.official&&/s\
 ok(list.includes('authorityState === "possible_divergence"')&&!list.includes("catalogIdentity.authorityLabel}"),"identidade normal não compete com o regime; divergência continua visível");
 ok(
   list.includes('className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border') &&
-  list.includes('aria-label={`${quickDoseLabel} ${med.nome}') &&
+  list.includes('aria-label={`${quickDoseLabel} ${med.nome}${isSOS && isEstoqueZerado ?')&&list.includes('data-vault-h01-dose-cta={isSOS ? "sos" : "scheduled"}')&&list.includes('!isSuspenso && canQuickDose && quickDoseLabel') &&
   list.includes('setQuickDoseMedId(med.id!)') &&
   list.includes('event.stopPropagation();') &&
   list.includes('isSOS ? "border-amber-400/20'),

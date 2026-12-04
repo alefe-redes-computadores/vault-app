@@ -75,4 +75,3 @@ check('documentary compound concentration exposed, never mapped to individual in
 check('missing or foreign provenance does not generate lexical facts',()=>{const result=resolve({...med,catalog_snapshot:{...med.catalog_snapshot,reference:{...ref,presentations:[{label:'10 MG COM CT 10',sources:[],productId:id}]}}});assert(!result.facts.some(f=>f.kind==='concentration'));});
 check('foreign product label cannot enrich this reference',()=>{const result=resolve({...med,catalog_snapshot:{...med.catalog_snapshot,reference:{...ref,presentations:[{label:'10 MG COM CT 10',sources:[prices],productId:'other'}]}}});assert(!result.facts.some(f=>f.kind==='concentration'));});
 console.log('ATTRIBUTE_R2_TOTAL='+n);
-
