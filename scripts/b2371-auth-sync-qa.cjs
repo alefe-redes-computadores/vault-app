@@ -149,8 +149,9 @@ async function peer(c,acc,r){
  await eventually('peer exact persistent row',async()=>{const d=await idb(c,acc),l=d?.meds.find(x=>x.id===r.id);return l&&l.synced===true&&!rowsFor(d,r.id).length&&hash(projection(l))===hash(projection(r))},120000);
 }
 async function syncNow(c){
- await go(c,'/recuperacao/');const b=c.page.getByRole('button',{name:/Sincronizar agora|Sincronizar e conferir|Tentar recuperar|Iniciar recuperação/i}).first();
- if(await b.isVisible())await b.click();await pause(1000);
+ const p=c.page;const b=p.getByRole('button',{name:'Conferir e sincronizar',exact:true});
+ await enterRoute(c,'/recuperacao/',b);
+ await b.click({timeout:45000});await b.waitFor({state:'visible',timeout:90000});
 }
 async function catalogSelect(p,search,registration,canonical,strength,edit){
  const input=edit?p.getByPlaceholder('Nome comercial ou princípio ativo'):p.getByPlaceholder('Nome, princípio ativo ou registro');
@@ -171,11 +172,20 @@ async function catalogSelect(p,search,registration,canonical,strength,edit){
 }
 async function createMedication(c,name,{catalog=false,double=false,offlineBeforeSave=false}={}){
  const p=c.page;
- await enterRoute(c,'/saude/medicamentos/',p.getByRole('heading',{name:'Medicamentos',exact:true}));
- const create=p.locator('[data-ia20-p2-create="novo-medicamento"],[data-ia20-p2-create="medicamento"]');
- await create.waitFor({state:'visible',timeout:30000});a.equal(await create.count(),1);
- await create.click();
- await p.getByPlaceholder('Nome, princípio ativo ou registro').waitFor({state:'visible',timeout:45000});
+ // Use the genuine app router from the Home Compose control. Loading an
+ // export's index.html directly may render markup without canonical pathname.
+ const nav=p.getByRole('navigation',{name:'Navegação principal'});
+ if(await nav.isVisible())await nav.getByRole('button',{name:'Início',exact:true}).click();
+ else await go(c,'/');
+ const add=p.getByRole('button',{name:'Adicionar',exact:true});
+ await add.waitFor({state:'visible',timeout:45000});await add.click();
+ const dialog=p.getByRole('dialog',{name:'Adicionar novo registro'});
+ await dialog.getByRole('button',{name:/^Medicamentos e tratamentos/}).click();
+ await dialog.getByRole('button',{name:'Medicamento',exact:true}).click();
+ const field=p.getByPlaceholder('Nome, princípio ativo ou registro');
+ try{await field.waitFor({state:'visible',timeout:45000})}catch(e){
+  record('QA_CREATE_NAV_HOLD',{client:c===android?'apk':'pwa',path:new URL(p.url()).pathname,headings:await p.locator('h1,h2').allTextContents()});throw e
+ }
  a.equal(await p.getByRole('progressbar',{name:'Progresso do cadastro do medicamento'}).count(),1);
  if(catalog)await catalogSelect(p,'101180130','101180130','DONAREN','50',false);
  else{await p.getByPlaceholder('Nome, princípio ativo ou registro').fill(name);await p.getByLabel(/^Dosagem/i).first().fill('1 mg')}
@@ -232,7 +242,7 @@ async function cleanup(){
    a.equal(await email.count(),1,name+' login email control absent');a.equal(await email.isVisible(),true,name+' login email control hidden');
    a.equal(await p.locator('input[type="password"]').isVisible(),true,name+' login password control absent');
   }
-  record('F01_ORIGINAL_APK_AND_WEB_RUNNING',{androidOrigin:android.origin,webOrigin:web.origin,androidVersion:adb('shell','getprop','ro.build.version.sdk')});
+  record('QA_EXACT_RUNTIME_PREREQUISITE',{androidOrigin:android.origin,webOrigin:web.origin,androidVersion:adb('shell','getprop','ro.build.version.sdk')});
   const settings=(await req('/auth/v1/settings')).data;a.equal(settings.disable_signup,false);a.equal(settings.mailer_autoconfirm,true);
   A=await createAccount('A');B=await createAccount('B');A1=await person(A,'QA A1 '+run);B1=await person(B,'QA B1 '+run);
   a.equal((await enrollment(A)).state,'legacy');a.equal((await enrollment(B)).state,'legacy');
