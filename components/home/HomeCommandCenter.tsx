@@ -87,7 +87,6 @@ export function HomeCommandCenter({
   const router = useRouter();
   const { trigger } = useHapticFeedback();
   const go = (path: string) => {
-    if(viva)learnHomeNavigation(viva.userId,viva.personId,viva.today,path);
     trigger("vibrate");
     router.push(path);
   };
@@ -177,7 +176,7 @@ export function HomeCommandCenter({
                 />
               </button>
               {viva ? (
-                <HomeVivaP4 data={viva} onNavigate={go} />
+                <HomeVivaP4 key={viva.userId+':'+viva.personId} data={viva} onNavigate={path=>{learnHomeNavigation(viva.userId,viva.personId,viva.today,path);go(path);}} />
               ) : (
                 <HomeClinicalAreaTile
                   label="Minha saúde"

@@ -81,7 +81,7 @@ export function buildBrainCarePlan(
     return explain({
     id: `action:${action.id}`,
     lane: action.lane === "now" ? "now" : action.lane === "review_data" ? "observe" : "prepare",
-    evidenceKind: action.lane === "review_data" ? "missing_data" : action.kind === "stock_projection" ? "projected" : "recorded",
+    evidenceKind: action.lane === "review_data" ? "missing_data" : (action.kind === "stock_projection" || action.kind === "planned_acquisition") ? "projected" : "recorded",
     phenomenon: action.kind === "overdue_withdrawal" || action.kind === "upcoming_withdrawal" ? "withdrawal"
       : action.kind === "planned_acquisition" ? "acquisition"
       : action.kind === "review_schedule_data" ? "schedule" : "stock",
