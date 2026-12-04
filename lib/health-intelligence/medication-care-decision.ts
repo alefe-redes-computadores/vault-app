@@ -1,4 +1,5 @@
-import type { Medicamento, Renovacao, Retirada } from "@/lib/types";
+import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
+import type { Document, Medicamento, Renovacao, Retirada } from "@/lib/types";
 import { isFutureAcquisition, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { buildMedicationJourneySnapshot, medicationJourneyEvidence } from "@/lib/health-intelligence/medication-workspace";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
@@ -90,6 +91,8 @@ export function decideMedicationCarePath(input: {
   medication: Medicamento;
   renewals: readonly Renovacao[];
   withdrawal?: Retirada | null;
+  documents?: readonly Document[];
+  withdrawals?: readonly Retirada[];
   today: string;
   needsPrescription: boolean;
   needsStock: boolean;
@@ -183,6 +186,28 @@ export function decideMedicationCarePath(input: {
       actionLabel: "Ver estoque", actionHref: detail, evidence,
       prescriptionOnFile, plannedAcquisition: false,
     };
+  }
+
+  const lifecycle = buildPrescriptionLifecycle({medication,renewals:input.renewals,documents:input.documents,
+    withdrawals:input.withdrawals ?? (input.withdrawal?[input.withdrawal]:[]),today});
+  const usable = lifecycle.find(r => (r.validity==="current" || r.validity==="near_expiry") && r.dispensing==="unknown");
+  if (usable && (input.needsStock || usable.validity==="near_expiry" || input.needsPrescription)) {
+    const date = usable.expires!.split("-").reverse().join("/");
+    return {
+      stage: input.needsStock ? "acquisition_needed" : "stock_review",
+      label: input.needsStock ? "Receita registrada · planejar reposição" : "Conferir receita registrada",
+      explanation: `Validade informada: ${date}. Confira o documento e a possibilidade de dispensação com a farmácia; não há confirmação de saldo reutilizável.`,
+      actionLabel: input.needsStock && usable.planHref ? "Planejar aquisição" : "Ver receita",
+      actionHref: input.needsStock && usable.planHref ? usable.planHref : usable.href,
+      evidence:[...evidence,`Validade informada no documento: ${date}`],
+      prescriptionOnFile:true,plannedAcquisition:false,
+    };
+  }
+  if (input.needsPrescription && lifecycle.length && lifecycle.every(r=>r.validity==="expired")) {
+    return {stage:"stock_review",label:"Receita com validade informada vencida",
+      explanation:"Confira a necessidade de nova prescrição com o profissional responsável. O vencimento documental não confirma interrupção do tratamento.",
+      actionLabel:"Conferir receita",actionHref:lifecycle[0].href,evidence:[...evidence,"Validade documental informada vencida"],
+      prescriptionOnFile:false,plannedAcquisition:false};
   }
 
   if (input.needsStock && hasRegisteredPrescription) {

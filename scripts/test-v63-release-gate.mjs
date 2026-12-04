@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 const vaultM2TestPreload = resolve("scripts/vault-m2-test-alias-preload.cjs");
 
 const contracts = [
+  "scripts/test-context-continuity-360.cjs",
   "scripts/test-vault-m92-medication-premium-2.cjs",
   "scripts/test-vault-m93-home-brain-documents.cjs",
   "scripts/test-vault-m94-notifications-update.cjs",

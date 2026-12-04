@@ -1,0 +1,31 @@
+const assert=require("node:assert/strict"), fs=require("node:fs"), ts=require("typescript");
+function load(file, deps={}) {
+ const mod={exports:{}};
+ new Function("exports","module","require",ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(mod.exports,mod,id=>{if(id in deps)return deps[id];throw Error(id)});
+ return mod.exports;
+}
+const renewal=load("lib/health-supply/renewal-event.ts");
+const {buildPrescriptionLifecycle,prescriptionDay}=load("lib/health-intelligence/prescription-lifecycle.ts",{"@/lib/health-supply/renewal-event":renewal});
+const scope={user_id:"u",person_id:"p"},medication={...scope,id:"m",dosagem:"10 mg",tipo_aquisicao:"comprado"};
+const rx={...scope,id:"r",medicamento_id:"m",data:"2026-11-01",document_id:"d"};
+const doc={...scope,id:"d",type:"receita",metadata:{prescription_date:"2026-11-01",expiry_date:"2026-12-10",medicamento_id:"m",dosage:"10 mg"}};
+const w={...scope,id:"w",medicamento_id:"m",renovacao_origem_id:"r",status:"agendada",data:"2026-12-05"};
+const receipt={...scope,id:"a",medicamento_id:"m",data:"2026-11-01",data_aquisicao:"2026-12-05",created_at:"2026-12-05T12:00:00Z",quantidade:1,tipo_aquisicao:"comprado"};
+const run=(today="2026-12-04",extra={})=>buildPrescriptionLifecycle({medication,renewals:[rx],documents:[doc],withdrawals:[w],today,...extra});
+assert.equal(run()[0].validity,"near_expiry");
+assert.equal(run("2026-11-20")[0].validity,"current");
+assert.equal(run("2026-12-11")[0].validity,"expired");
+assert.equal(run()[0].dispensing,"unknown");
+assert.equal(run()[0].planned.length,1);
+assert.equal(run("2026-12-06")[0].planned.length,1);
+assert.equal(run("2026-12-06",{renewals:[rx,receipt]})[0].dispensing,"unknown");
+assert.equal(run("2026-12-06",{renewals:[rx,receipt],withdrawals:[{...w,status:"realizada",renovacao_realizada_id:"a"}]})[0].dispensing,"recorded");
+assert.equal(run("2026-12-06",{renewals:[rx,{...receipt,created_at:"2026-12-01T12:00:00Z"}],withdrawals:[{...w,status:"realizada",renovacao_realizada_id:"a"}]})[0].dispensing,"unknown");
+assert.equal(run(undefined,{documents:[{...doc,person_id:"other"}]})[0].validity,"unknown");
+assert.equal(run(undefined,{documents:[{...doc,metadata:{...doc.metadata,dosage:"20 mg"}}]})[0].validity,"unknown");
+assert.equal(run(undefined,{documents:[{...doc,metadata:{...doc.metadata,expiry_date:"2026-02-31"}}]})[0].validity,"unknown");
+assert.equal(run(undefined,{documents:[{...doc,metadata:{...doc.metadata,renewal_date:"2026-12-11",expiry_date:null}}]})[0].validity,"unknown");
+assert.equal(run(undefined,{renewals:[rx,{...rx,id:"r2",document_id:null}]}).length,2);
+assert.equal(prescriptionDay("2026-02-29"),null);
+assert.equal(renewal.realizedAcquisitionExpense({...receipt,preco:20,created_at:"2026-12-01T12:00:00Z"},"2026-12-06"),0);
+console.log("Context continuity — 16 assertions passed");

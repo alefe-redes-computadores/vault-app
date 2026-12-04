@@ -1,0 +1,68 @@
+import type { Document, Medicamento, Renovacao, Retirada } from "@/lib/types";
+import { isPrescriptionOnly, isFutureAcquisition, renewalEventDate } from "@/lib/health-supply/renewal-event";
+
+export function prescriptionDay(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value + "T12:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
+}
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(a+"T12:00:00Z")-Date.parse(b+"T12:00:00Z"))/86400000);
+export type PrescriptionLifecycle = {
+  id: string; documentId: string | null; prescriptionId: string | null;
+  issued: string | null; expires: string | null;
+  validity: "current" | "near_expiry" | "expired" | "unknown";
+  validityOrigin: "document_record" | "unknown";
+  dispensing: "recorded" | "unknown";
+  planned: readonly Retirada[];
+  acquisitionIds: readonly string[];
+  href: string; planHref: string | null;
+};
+/** Document date is declared evidence, not proof of legal validity or reusable balance.
+ * No class, quantity, current prescription, or actual dispensing is inferred by chronology. */
+export function buildPrescriptionLifecycle(input: {
+  medication: Medicamento; renewals: readonly Renovacao[];
+  documents?: readonly Document[]; withdrawals?: readonly Retirada[]; today: string;
+}): PrescriptionLifecycle[] {
+  const {medication: med, today} = input;
+  if (!med.id || !med.user_id || !med.person_id || !prescriptionDay(today)) return [];
+  const owned = (r: {user_id:string; person_id?:string}) => r.user_id === med.user_id && r.person_id === med.person_id;
+  const rows = input.renewals.filter(r => r.id && owned(r) && r.medicamento_id === med.id &&
+    (!r.medicamento_dosagem || r.medicamento_dosagem === med.dosagem));
+  const prescriptions = rows.filter(r => isPrescriptionOnly(r) && prescriptionDay(r.data) && r.data <= today);
+  const linkedIds = new Set([med.document_id, ...prescriptions.map(r=>r.document_id)].filter(Boolean));
+  const documents = (input.documents ?? []).filter(d => d.id && owned(d) && d.type === "receita" &&
+    (linkedIds.has(d.id) || (d.entidade_tipo === "medicamento" && d.entidade_id === med.id)) &&
+    (!d.metadata?.medicamento_id || d.metadata.medicamento_id === med.id) &&
+    (!d.metadata?.dosage || d.metadata.dosage === med.dosagem));
+  const byDocument = new Map(documents.map(d => [d.id!, d]));
+  const withdrawals = (input.withdrawals ?? []).filter(r=>r.id && owned(r) && r.medicamento_id===med.id &&
+    (!r.medicamento_dosagem || r.medicamento_dosagem===med.dosagem));
+  const build = (rx: Renovacao | null, doc: Document | null): PrescriptionLifecycle => {
+    const issued = prescriptionDay(doc?.metadata?.prescription_date) ?? prescriptionDay(rx?.data);
+    const explicit = prescriptionDay(doc?.metadata?.expiry_date);
+    const conflict = Boolean(rx && doc?.metadata?.prescription_date && prescriptionDay(doc.metadata.prescription_date) !== prescriptionDay(rx.data));
+    const expires = explicit && issued && issued <= today && explicit >= issued && !conflict ? explicit : null;
+    const days = expires ? dayDiff(expires,today) : null;
+    const related = withdrawals.filter(r => rx?.id && r.renovacao_origem_id === rx.id);
+    const acquired = rows.filter(r => !isPrescriptionOnly(r) && !isFutureAcquisition(r,today) &&
+      Boolean(prescriptionDay(renewalEventDate(r).slice(0,10))) &&
+      (related.some(w=>w.status==="realizada" && w.renovacao_realizada_id===r.id)));
+    const id = JSON.stringify([med.user_id,med.person_id,med.id,rx?.id ?? null,doc?.id ?? null]);
+    const href = doc?.id ? "/documentos/detalhes?id="+encodeURIComponent(doc.id) :
+      "/saude/renovacao/detalhes?id="+encodeURIComponent(rx?.id ?? "");
+    const planHref = rx?.id ? "/saude/retiradas/nova?"+new URLSearchParams({medicamento_id:med.id!,tipo:med.tipo_aquisicao==="sus"?"sus":"farmacia",prescription_id:rx.id,return_to:"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id!)}).toString() : null;
+    return {id,documentId:doc?.id ?? null,prescriptionId:rx?.id ?? null,issued,expires,
+      validity:days===null?"unknown":days<0?"expired":days<=7?"near_expiry":"current",
+      validityOrigin:expires?"document_record":"unknown",
+      dispensing:acquired.length?"recorded":"unknown",planned:related.filter(w=>w.status==="agendada"),
+      acquisitionIds:acquired.map(r=>r.id!),href,planHref};
+  };
+  const used = new Set<string>();
+  const result = prescriptions.map(rx=>{
+    const doc=rx.document_id ? byDocument.get(rx.document_id) ?? null:null;
+    if(doc?.id)used.add(doc.id);
+    return build(rx,doc);
+  });
+  for(const doc of documents) if(!used.has(doc.id!))result.push(build(null,doc));
+  return result.sort((a,b)=>(b.issued??"").localeCompare(a.issued??"")||a.id.localeCompare(b.id));
+}

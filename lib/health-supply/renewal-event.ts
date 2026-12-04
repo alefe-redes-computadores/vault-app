@@ -20,7 +20,13 @@ export function isFutureAcquisition(event: Renovacao, todayISO: string): boolean
   const raw = renewalEventDate(event);
   // Datas legadas sem formato ISO continuam visiveis, mas nao sao reinterpretadas.
   const match = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(raw);
-  return Boolean(match && /^\d{4}-\d{2}-\d{2}$/.test(todayISO) && match[1] > todayISO);
+  if (!match || !/^\d{4}-\d{2}-\d{2}$/.test(todayISO)) return false;
+  // A legacy event created before its acquisition date has no confirmation.
+  // Arrival of that date is not evidence of execution. Keep it in planning
+  // until an independently confirmed receipt is registered.
+  const created = event.created_at?.slice(0, 10);
+  const explicitlyFutureAtCreation = Boolean(created && /^\d{4}-\d{2}-\d{2}$/.test(created) && match[1] > created);
+  return match[1] > todayISO || explicitlyFutureAtCreation;
 }
 
 /** Total REALIZADO; nao considera receita, compra futura, SUS nem valor invalido. */
