@@ -1,6 +1,8 @@
 /** M62 — Revisão voluntária e auditável. Não escreve dados nem infere tomadas. */
 import type { DoseLog, Medicamento } from "@/lib/types";
 import { addDaysToLocalDate } from "@/lib/health-utils";
+import { classifyDoseRealization } from "@/lib/dose-slot-authority";
+import { operationFeedback } from "@/lib/user-operation-feedback";
 
 export type RetroSlotStatus = "unconfirmed" | "taken" | "ignored" | "conflict";
 export type RetroSlot = {
@@ -70,8 +72,10 @@ export function buildRetroBatchSlots(input: {
   for (const log of input.logs) {
     if (log.user_id !== userId || log.person_id !== personId || log.medicamento_id !== medication.id || log.data < from || log.data > to) continue;
     if (log.dose_kind === "sos" || log.dose_kind === "extra") continue;
-    if (!retroScheduledTime(log.horario)) continue;
-    const key = retroSlotKey(log.data, log.horario);
+    // Match the canonical minute slot used by resolveWritableSlot; persisted SQL times may have seconds.
+    const time = log.horario.slice(0, 5);
+    if (!retroScheduledTime(time)) continue;
+    const key = retroSlotKey(log.data, time);
     const existing = bySlot.get(key);
     if (existing) existing.push(log); else bySlot.set(key, [log]);
   }
@@ -87,10 +91,9 @@ export function buildRetroBatchSlots(input: {
   if (bySlot.size > MAX_RETRO_SLOTS) return empty(`Há mais de ${MAX_RETRO_SLOTS} horários. Divida a revisão em períodos menores.`);
   const slots: RetroSlot[] = [...bySlot.entries()].map(([key, logs]) => {
     const [date, time] = key.split("|");
-    const taken = logs.some(log => Boolean(log.tomado_em));
-    const ignored = logs.some(log => Boolean(log.ignorado_em));
-    const status: RetroSlotStatus = logs.length > 1 || (taken && ignored)
-      ? "conflict" : taken ? "taken" : ignored ? "ignored" : "unconfirmed";
+    const realization = logs.length === 1 ? classifyDoseRealization(logs[0]).state : "pending";
+    const status: RetroSlotStatus = logs.length > 1 || realization === "conflict" || realization === "unknown"
+      ? "conflict" : realization === "taken" ? "taken" : realization === "ignored" ? "ignored" : "unconfirmed";
     return { key, date, time, status, persisted: logs.length > 0 };
   });
   slots.sort((a, b) => a.key.localeCompare(b.key));
@@ -116,4 +119,26 @@ export function retroReviewHref(medicationId: string, from?: string, stockMode: 
   const params = new URLSearchParams({ medicamento_id: medicationId, stock_mode: stockMode });
   if (from && validRetroDate(from)) params.set("data_aquisicao", from);
   return `/saude/medicamentos/revisao-retroativa?${params.toString()}`;
+}
+
+// Only exact authored preflight messages may bypass the generic exception presenter.
+const retroPreflightMessages = new Set([
+  "A pessoa ou conta foi alterada, ou a revisão foi fechada. Operação interrompida.",
+  "Identidade ou slot de revisão inválido.",
+  "Medicamento não pertence mais à pessoa ativa.",
+  "O tipo de uso mudou. Revise individualmente.",
+  "O tratamento mudou ou foi encerrado. A rotina atual não pode ser aplicada ao histórico.",
+  "Saldo atualizado ou desconhecido. Confira antes de descontar.",
+  "Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.",
+  "A rotina mudou. Reabra a revisão.",
+  "Confira o histórico antes de tentar novamente.",
+]);
+export function retroBatchFailureFeedback(error: unknown): string {
+  if (error instanceof Error && retroPreflightMessages.has(error.message)) return error.message;
+  return operationFeedback(error, "Não foi possível confirmar esta tomada") + " Confira o histórico antes de repetir qualquer registro não confirmado.";
+}
+export function retroBatchResultNote(saved: number, remaining: number): string {
+  if (saved === 0) return "Nenhuma tomada teve confirmação nesta revisão. Confira o histórico antes de tentar novamente.";
+  const local = "As tomadas confirmadas nesta revisão foram registradas neste aparelho. A confirmação entre dispositivos precisa ser verificada separadamente.";
+  return remaining > 0 ? local + " Confira o histórico das demais antes de repetir." : local;
 }
