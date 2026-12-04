@@ -1,3 +1,4 @@
+import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 /** Adapter for the existing SyncQueue processor. It does not own a timer, database or session. */
 import { assertAtomicAck,intentFromQueue,medicationPending,sameStock,sameCount,sameAcquisition,type AtomicAck,type PendingItem } from '@/lib/dose-premium/atomic-envelope';
 import {acquisitionWire,withdrawalReceiptWire} from '@/lib/dose-premium/acquisition-wire';
@@ -35,7 +36,7 @@ export async function sendMacro02AtomicR5(item:SyncQueueItem,uid:string):Promise
  let invalid=false;const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION')invalid=true;});
  try{
   const before=await supabase.auth.getUser();if(invalid||before.error||before.data.user?.id!==uid)throw Error('M02_R5_ATOMIC_AUTH');
-  const result=await (async()=>{try{return await supabase.rpc('vault_macro02_commit_atomic_r5',{p_epoch:epoch,p_intent:intent});}catch{throw Error('M02_R5_ATOMIC_REMOTE_UNAVAILABLE');}})();
+  const result=await (async()=>{try{return await runSyncWriteWithDeadline(signal=>supabase.rpc('vault_macro02_commit_atomic_r5',{p_epoch:epoch,p_intent:intent}).abortSignal(signal));}catch{throw Error('M02_R5_ATOMIC_REMOTE_UNAVAILABLE');}})();
   if(invalid)throw Error('M02_R5_ATOMIC_ACCOUNT_CHANGED');
   if(result.error)throw Error('M02_R5_ATOMIC_REMOTE_UNAVAILABLE');
   const after=await (async()=>{try{return await supabase.auth.getUser();}catch{throw Error('M02_R5_ATOMIC_ACCOUNT_CHANGED');}})();if(invalid||after.error||after.data.user?.id!==uid)throw Error('M02_R5_ATOMIC_ACCOUNT_CHANGED');

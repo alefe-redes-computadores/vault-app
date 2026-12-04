@@ -1,3 +1,4 @@
+import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 import {db} from '@/lib/db';
 import {supabase} from '@/lib/supabase/client';
 import type {SyncQueueItem} from '@/lib/types';
@@ -30,7 +31,7 @@ export async function sendCompoundR6(item:SyncQueueItem,uid:string) {
  const intent=compoundFromQueueR6(item);
  if(!intent||intent.account_id!==uid)throw Error('M02_COMPOUND_SCOPE');
  return withSession(uid,async(guard,account)=>{
-  const {data,error,status}=await supabase.rpc('vault_macro02_commit_compound_r6',{p_intent:intent});
+  const {data,error,status}=await (async()=>{try{return await runSyncWriteWithDeadline(signal=>supabase.rpc('vault_macro02_commit_compound_r6',{p_intent:intent}).abortSignal(signal));}catch{throw Error('M02_COMPOUND_REMOTE_UNAVAILABLE');}})();
   guard();
   // A failed HTTP response can follow a committed transaction. The caller keeps
   // the same queued intent and operation ID until the exact ACK is verified.
@@ -39,8 +40,8 @@ export async function sendCompoundR6(item:SyncQueueItem,uid:string) {
    const code=Number.isInteger(status)&&status>=100&&status<=599?String(status):'UNKNOWN';
    throw Error('M02_COMPOUND_REMOTE_UNAVAILABLE_HTTP_'+code);
   }
-  if(await account()!==uid)throw Error('M02_COMPOUND_ACCOUNT');
-  return assertCompoundAckR6(intent,data);
+  const current=await account().catch(()=>null);if(current!==uid)throw Error('M02_COMPOUND_ACCOUNT');guard();
+  try{return assertCompoundAckR6(intent,data);}catch{throw Error('M02_COMPOUND_ACK');}
  });
 }
 /** The exact compound receipt is the only authority to clear this queue item.
