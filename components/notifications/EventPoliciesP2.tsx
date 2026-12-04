@@ -12,7 +12,7 @@ import {db} from '@/lib/db';
 import {getLocalTodayISO} from '@/lib/health-utils';
 import {getEventOffsetsM3,type CommitmentKindM3} from '@/lib/m3/notification-overrides';
 import {getVaultNotificationBrainSettings,formatReminderOffset} from '@/lib/notification-brain';
-import {isFutureAcquisition,isPrescriptionOnly,renewalEventDate} from '@/lib/health-supply/renewal-event';
+import {isFutureAcquisition,isOpenLegacyAcquisitionPlan,isPrescriptionOnly,renewalEventDate} from '@/lib/health-supply/renewal-event';
 import {notificationPoliciesRepositoryP2} from '@/lib/repositories/notificationPoliciesP2';
 import {CHECKIN_DAYS_P2,EVENT_KINDS_P2,EVENT_PRESETS_P2,EVENT_POLICY_CHANGED_P2,readEventQuietP2,writeEventQuietP2,
  type EventKindP2,type EventPolicyValueP2,validLocalDateTimeP2} from '@/lib/m3/policy-record-p2';
@@ -58,7 +58,7 @@ export function EventPoliciesP2(){
       if(e.data_retorno)add('retorno',e.id,e.data_retorno,null,`Retorno · ${e.nome}`,'agendada');}
     for(const s of data.cirurgias)add('cirurgia',s.id,s.data,s.horario,s.procedimento,s.status);
     for(const w of data.retiradas)if(!w.renovacao_realizada_id&&!w.realizada_em)add('retirada',w.id,w.data,w.horario,w.medicamento_nome||'Retirada de medicamento',w.status);
-    for(const r of data.renovacoes)if(!isPrescriptionOnly(r)&&isFutureAcquisition(r,today))add('compra',r.id,renewalEventDate(r).slice(0,10),null,r.medicamento_nome||'Aquisição planejada','agendada');
+    for(const r of data.renovacoes)if(!isPrescriptionOnly(r)&&isFutureAcquisition(r,today)&&isOpenLegacyAcquisitionPlan(r,today,data.retiradas))add('compra',r.id,renewalEventDate(r).slice(0,10),null,r.medicamento_nome||'Aquisição planejada','agendada');
     return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)).slice(0,80);
   },[data,today]);
   const choice=events.find(row=>`${row.kind}:${row.id}`===selected)??events[0]??null;

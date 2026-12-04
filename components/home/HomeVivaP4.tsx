@@ -4,7 +4,7 @@ import { CalendarCheck2, ChevronRight, HeartPulse, ShieldCheck, Stethoscope, Sli
 import { ExperienceContextPanel } from "@/components/saude/ExperienceContextPanel";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useHomeContextPreference } from "@/hooks/useHomeContextPreference";
-import { selectHomeActions, type HomeShortcut } from "@/lib/home/context-preferences";
+import { selectHomeActions, learnHomeNavigation, type HomeShortcut } from "@/lib/home/context-preferences";
 import { HomeShortcutPreferences } from "./HomeShortcutPreferences";
 import { buildHomeVivaFrontsP4, type HomeVivaInputP4, type HomeVivaFrontP4 } from "@/lib/home/home-viva-p4";
 
@@ -36,7 +36,7 @@ export function HomeVivaP4({data,onNavigate}:Props){
     <p className="mt-2 break-words text-[11px] leading-snug text-ink-secondary">{active.description}</p>
     <p className="mt-1 text-[10px] leading-snug text-ink-muted">{active.detail}</p>
     <div className="mt-2 grid min-w-0 grid-cols-2 gap-2" aria-label="Acessos rápidos">
-      {actions.map((action,index)=>{const ActionIcon=action.shortcut?SHORTCUT_ICON[action.shortcut]:Icon;return <button key={index} type="button" onClick={()=>onNavigate(action.href)} className="flex min-h-11 min-w-0 items-center justify-between gap-1 rounded-xl border border-current/20 bg-black/10 px-2 text-left text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-current active:opacity-80 motion-reduce:transition-none"><ActionIcon size={15} className="shrink-0" aria-hidden="true"/><span className="min-w-0 flex-1 break-words">{action.label}</span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>})}
+      {actions.map((action,index)=>{const ActionIcon=action.shortcut?SHORTCUT_ICON[action.shortcut]:Icon;return <button key={index} type="button" onClick={()=>{if(allowed&&ready)learnHomeNavigation(data.userId,data.personId,data.today,action.href);onNavigate(action.href);}} className="flex min-h-11 min-w-0 items-center justify-between gap-1 rounded-xl border border-current/20 bg-black/10 px-2 text-left text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-current active:opacity-80 motion-reduce:transition-none"><ActionIcon size={15} className="shrink-0" aria-hidden="true"/><span className="min-w-0 flex-1 break-words">{action.label}</span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>})}
     </div>
     {active.id!=="routine"&&!actions.some(action=>action.href===active.href)&&<button type="button" onClick={()=>onNavigate(active.href)} className="mt-1 min-h-11 text-left text-[11px] font-semibold text-ice focus-visible:outline">Conferir acompanhamento <ChevronRight className="inline" size={13}/></button>}
     {preferencesOpen&&allowed&&<HomeShortcutPreferences key={JSON.stringify([data.userId,data.personId])} userId={data.userId} personId={data.personId} choice={choice} onClose={()=>setPreferencesOpen(false)}/>}

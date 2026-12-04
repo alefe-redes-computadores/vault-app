@@ -456,7 +456,7 @@ export function buildMedicationCareOpportunities({
     const dueWithdrawal = Boolean(scheduledWithdrawal && scheduledWithdrawal.data === today);
     const visibleStockSignal = hasStockSignal && decision.showStock;
     const lifecycle = buildPrescriptionLifecycle({medication:medicamento,renewals:renewalsByMedication.get(medicamento.id)??[],documents,withdrawals:retiradas,links,today});
-    const expirySignal = lifecycle.some(row=>row.validity==="near_expiry" && potentiallyRelevantPrescription(row));
+    const expirySignal = medicamento.lembrete_receita_modo!=="data_personalizada" && lifecycle.some(row=>row.expires && row.validity!=="expired" && row.validity!=="unknown" && potentiallyRelevantPrescription(row) && (Date.parse(row.expires+"T12:00:00Z")-Date.parse(today+"T12:00:00Z"))/86400000 <= (medicamento.lembrete_receita_modo==="15_dias"?15:7));
     const visibleRenewalSignal = insight.deveRenovar && decision.showPrescription && !decision.withdrawal;
     const visibleExpirySignal = expirySignal && decision.showPrescription && !decision.withdrawal;
     const needsPrescription = visibleRenewalSignal || visibleExpirySignal;

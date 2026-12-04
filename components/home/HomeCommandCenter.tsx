@@ -26,7 +26,6 @@ import { HomeClinicalAreaTile } from "@/components/home/HomeClinicalAreaTile";
 import { HomeSupplyAccessTiles } from "@/components/home/HomeSupplyAccessTiles";
 import { HomeCareOrganizationTiles } from "@/components/home/HomeCareOrganizationTiles";
 import { HomeVivaP4 } from "@/components/home/HomeVivaP4";
-import { learnHomeNavigation } from "@/lib/home/context-preferences";
 import type { HomeVivaInputP4 } from "@/lib/home/home-viva-p4";
 
 type Props = {
@@ -176,7 +175,7 @@ export function HomeCommandCenter({
                 />
               </button>
               {viva ? (
-                <HomeVivaP4 data={viva} key={viva.userId+':'+viva.personId} onNavigate={path=>{learnHomeNavigation(viva.userId,viva.personId,viva.today,path);go(path);}} />
+                <HomeVivaP4 data={viva} key={viva.userId+':'+viva.personId} onNavigate={go} />
               ) : (
                 <HomeClinicalAreaTile
                   label="Minha saúde"
