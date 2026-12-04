@@ -42,17 +42,40 @@ ok(
   today.includes('med.tipo_uso !== "continuo"'),
   "V98: agenda exclui SOS/esporádicos pela autoridade extraída, e Hoje preserva filtro contínuo"
 );
+// V98 historical text predicates were superseded by the canonical routine
+// predicate and responsive JSX formatting. Certify the actual reducer and
+// wiring, including negative controls that cannot hide an extra as routine.
+const time=loadModule("lib/health-intelligence/clinical-time.ts");
+const timelineMetrics=loadModule("lib/today/timeline-summary.ts",{"@/lib/health-intelligence/clinical-time":time});
+const baseline={horario:"08:00",tomada:false,ignorada:false};
+const rows=[{...baseline,tomada:true},{...baseline,ignorada:true},baseline,{...baseline,isExpectedUnconfirmed:true}];
+const expected={totalTomadas:1,totalPendentes:1,totalEsperadasSemConfirmacao:1,totalIgnoradas:1};
+assert.deepEqual(timelineMetrics.summarizeTimeline(rows),expected);
+for(const kind of ["sos","extra","planned"]){
+  for(const flags of [{tomada:true},{ignorada:true},{},{isExpectedUnconfirmed:true}]){
+    for(const isAvulsa of [true,false]){
+      const event={...baseline,...flags,doseKind:kind,isAvulsa};
+      assert.equal(timelineMetrics.isScheduledRoutineEvidence(event),false,kind);
+      assert.deepEqual(timelineMetrics.summarizeTimeline([...rows,event]),expected,kind);
+    }
+  }
+}
+for(const flag of ["isAvulsa","isDataConflict","isSintoma"]){
+  const event={...baseline,tomada:true,[flag]:true};
+  assert.equal(timelineMetrics.isScheduledRoutineEvidence(event),false,flag);
+  assert.deepEqual(timelineMetrics.summarizeTimeline([...rows,event]),expected,flag);
+}
+assert.equal(timelineMetrics.filterTimelineItems([{...baseline,doseKind:"sos"},{...baseline,doseKind:"extra"},{...baseline,doseKind:"planned"},baseline],"pendentes","todos",true).length,1);
 ok(
   timeline.includes('log.dose_kind === "extra"') &&
   timeline.includes('log.dose_kind === "sos"') &&
   timeline.includes('isAvulsa: true') &&
-  summary.includes('item.isAvulsa && item.doseKind !== "planned"') &&
   summary.includes('if (item.isExpectedUnconfirmed) totalEsperadasSemConfirmacao++') &&
-  summary.includes('if (item.isExpectedUnconfirmed || item.isDataConflict || item.isAvulsa || item.isSintoma) continue;') &&
-  today.includes('<TodayDoseTimelineCard item={item} scope={doseCardScope} />') &&
+  summary.includes('if (!isScheduledRoutineEvidence(item)) continue;') &&
+  /<TodayDoseTimelineCard\s+item=\{item\}\s+scope=\{doseCardScope\}\s*\/>/.test(today) &&
   card.includes('item.doseKind === "planned" ? "Agendada" : "SOS / Avulsa"') &&
   today.includes('!dose.isAvulsa'),
-  "V98: SOS/extra são avulsos e permanecem fora do progresso programado"
+  "V98: SOS/extra e agendadas avulsas permanecem fora do progresso de rotina (redutor real, controles negativos e consumidor existente)"
 );
 ok(
   home.includes("healthSignalSemanticKey") &&
