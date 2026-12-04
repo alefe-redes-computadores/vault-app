@@ -922,6 +922,7 @@ export async function reconcilePersistentNotifications(
           );
 
         if (
+          document.type === "receita" ||
           !id ||
           !expiryDate
         ) {

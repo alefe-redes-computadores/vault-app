@@ -16,6 +16,7 @@ import {
   reconcileHealthEventNotifications,
   type HealthEventNotificationInput,
 } from "@/lib/health-reminders/event-scheduler";
+import { projectPrescriptionReminderEvents } from "@/lib/health-intelligence/prescription-reminder-events";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { projectExamWorkspaceM2, type ExamWorkspaceM2 } from "@/lib/clinical-exams-m2/domain";
 import { reconcileExamSessionNotificationsM2 } from "@/lib/clinical-exams-m2/notifications";
@@ -50,11 +51,12 @@ export function HealthReminderReconciler() {
           reminders: [],
           events: [] as HealthEventNotificationInput[],
           policies: [] as EventPolicyRecordP2[],
+          prescriptionDocumentIds: [] as string[], suppressedRenewalIds: [] as string[], ownerId: null,
           examWorkspacesM2: [] as ExamWorkspaceM2[],
         };
       }
 
-      const [reminders, consultas, exames, retiradas, renovacoes, cirurgias, policies] = await Promise.all([
+      const [reminders, consultas, exames, retiradas, renovacoes, cirurgias, policies, medications, documents, links] = await Promise.all([
         db.health_reminders.where("user_id").equals(user.id).toArray(),
         db.consultas.where("user_id").equals(user.id).toArray(),
         db.exames.where("user_id").equals(user.id).toArray(),
@@ -62,6 +64,9 @@ export function HealthReminderReconciler() {
         db.renovacoes.where("user_id").equals(user.id).toArray(),
         db.cirurgias.where("user_id").equals(user.id).toArray(),
         db.notification_policies_p2.where("user_id").equals(user.id).toArray(),
+        db.medicamentos.where("user_id").equals(user.id).toArray(),
+        db.documents.where("user_id").equals(user.id).toArray(),
+        db.a1_prescription_links.where("user_id").equals(user.id).toArray(),
       ]);
 
       // M2 projection reads canonical rows; legacy exams are never copied or overwritten.
@@ -163,6 +168,8 @@ export function HealthReminderReconciler() {
         events.push({id,userId:eventUserId,personId,kind:"compra",title:item.medicamento_nome?.trim()||"Medicamento planejado",date:renewalEventDate(item).slice(0,10),status:"agendada",targetRoute:`/saude/renovacao/detalhes?id=${encodeURIComponent(id)}`});
       }
 
+      const prescriptionProjection=projectPrescriptionReminderEvents({userId:user.id,today,medications,documents,renewals:renovacoes,withdrawals:retiradas,links});
+      events.push(...prescriptionProjection.events);
       // Convites opcionais: jamais importar notificações retroativas nem inferir consulta concluída.
       const rawCheckins = [] as ReturnType<typeof checkinInvitationsP2>;
       for(const consultation of consultas){
@@ -185,22 +192,22 @@ export function HealthReminderReconciler() {
           kind:"checkin",title:"Acompanhamento voluntário do Vault",date:row.date,time:row.time,status:"agendada",
           targetRoute:`/saude/lembretes?checkin=${encodeURIComponent(row.appointmentId)}&dia=${row.day}`});
       }
-      return { reminders, events, policies:policies.filter(p=>p.user_id===user.id), examWorkspacesM2 };
+      return { reminders, events, policies:policies.filter(p=>p.user_id===user.id), examWorkspacesM2, ownerId:user.id, prescriptionDocumentIds:prescriptionProjection.documentIds, suppressedRenewalIds:prescriptionProjection.suppressedRenewalIds };
     },
     [user?.id]
   );
 
   const reconcile = useCallback(() => {
-    if (!notificationContext) return;
+    if (!notificationContext || notificationContext.ownerId !== (user?.id??null)) return;
 
     void Promise.all([
       reconcileHealthReminderNotifications(notificationContext.reminders),
-      reconcileHealthEventNotifications(notificationContext.events,notificationContext.policies),
+      reconcileHealthEventNotifications(notificationContext.events,notificationContext.policies,notificationContext.prescriptionDocumentIds,notificationContext.suppressedRenewalIds),
       reconcileExamSessionNotificationsM2(notificationContext.examWorkspacesM2),
     ]).catch((error) =>
       console.error("[Health notifications] Falha ao reconciliar:", error)
     );
-  }, [notificationContext]);
+  }, [notificationContext,user?.id]);
 
   useEffect(() => {
     reconcile();
@@ -210,6 +217,7 @@ export function HealthReminderReconciler() {
     if (!isVaultNative()) return;
 
     const handleManualReconcile = () => reconcile();
+    window.addEventListener("vault:notification-preferences-changed",handleManualReconcile);
     window.addEventListener(
       HEALTH_REMINDERS_RECONCILE_EVENT,
       handleManualReconcile
@@ -226,6 +234,7 @@ export function HealthReminderReconciler() {
         HEALTH_REMINDERS_RECONCILE_EVENT,
         handleManualReconcile
       );
+      window.removeEventListener("vault:notification-preferences-changed",handleManualReconcile);
       removeResume?.();
     };
   }, [reconcile]);

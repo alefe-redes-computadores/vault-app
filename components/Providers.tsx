@@ -911,6 +911,11 @@ export function Providers({
                     destination = resolveDoseNotificationDestination(data.type, data.horario)
                       ?? resolveDoseNotificationDestination(data.type) ?? destination;
                   } else if (data.type === "health_event" || data.vaultHealthEvent === true) {
+                    if(data.eventKind==="receita"){
+                      if(data.userId!==user.id||!data.personId||!data.eventId)return;
+                      const doc=await db.documents.get(data.eventId);
+                      if(!doc||doc.type!=="receita"||doc.user_id!==user.id||doc.person_id!==data.personId)return;
+                    }
                     destination = resolveHealthEventDestination(data) ?? data.targetRoute;
                   } else if (data.vaultHealthInsight === true) {
                     destination = data.insightId
@@ -953,6 +958,7 @@ export function Providers({
                         documentId
                       );
 
+                    if(!user?.id || (document && document.user_id!==user.id))return;
                     if (
                       !document
                     ) {
@@ -1028,6 +1034,7 @@ export function Providers({
                         medicamentoId
                       );
 
+                    if(!user?.id || (medicamento && medicamento.user_id!==user.id))return;
                     if (
                       !medicamento
                     ) {

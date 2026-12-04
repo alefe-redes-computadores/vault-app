@@ -1,9 +1,9 @@
 /** M3 P2 — política sincronizável por objeto clínico, distinta do evento e do aviso nativo.
  * Não contém dados de diagnóstico, prescrições, doses ou estoque.
  */
-export type EventKindP2 = 'consulta'|'cirurgia'|'exame'|'retirada'|'compra'|'retorno'|'checkin';
-export const EVENT_KINDS_P2:readonly EventKindP2[] = ['consulta','cirurgia','exame','retirada','compra','retorno','checkin'];
-export const EVENT_PRESETS_P2 = [10080,2880,1440,180,60,30,15,0] as const;
+export type EventKindP2 = 'consulta'|'cirurgia'|'exame'|'retirada'|'compra'|'retorno'|'checkin'|'receita';
+export const EVENT_KINDS_P2:readonly EventKindP2[] = ['consulta','cirurgia','exame','retirada','compra','retorno','checkin','receita'];
+export const EVENT_PRESETS_P2 = [21600,10080,2880,1440,180,60,30,15,0] as const;
 export const EVENT_POLICY_CHANGED_P2='vault:m3:p2:event-policies-changed';
 export const CHECKIN_DAYS_P2=[1,3,10] as const;
 export type CheckinDayP2=typeof CHECKIN_DAYS_P2[number];

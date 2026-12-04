@@ -16,13 +16,15 @@ import {isFutureAcquisition,isOpenLegacyAcquisitionPlan,isPrescriptionOnly,renew
 import {notificationPoliciesRepositoryP2} from '@/lib/repositories/notificationPoliciesP2';
 import {CHECKIN_DAYS_P2,EVENT_KINDS_P2,EVENT_PRESETS_P2,EVENT_POLICY_CHANGED_P2,readEventQuietP2,writeEventQuietP2,
  type EventKindP2,type EventPolicyValueP2,validLocalDateTimeP2} from '@/lib/m3/policy-record-p2';
+import {projectPrescriptionReminderEvents} from '@/lib/health-intelligence/prescription-reminder-events';
 import {checkinInvitationsP2,checkinCanAnswerP2} from '@/lib/m3/checkins-p2';
 
-type SourceEvent={kind:EventKindP2;id:string;date:string;time:string|null;title:string;status:string};
-const names:Record<EventKindP2,string>={consulta:'Consulta',cirurgia:'Cirurgia',exame:'Exame',retirada:'Retirada',compra:'Compra planejada',retorno:'Retorno de exame',checkin:'Acompanhamento'};
+type SourceEvent={kind:EventKindP2;id:string;date:string;time:string|null;title:string;status:string;defaultOffsets?:number[];defaultCustomAt?:string|null};
+const names:Record<EventKindP2,string>={consulta:'Consulta',cirurgia:'Cirurgia',exame:'Exame',retirada:'Retirada',compra:'Compra planejada',retorno:'Retorno de exame',checkin:'Acompanhamento',receita:'Validade da receita'};
 const day=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'): 'Data a conferir';
 const clock=/^([01]\d|2[0-3]):[0-5]\d$/;
 const fallbackFor=(kind:EventKindP2,settings:ReturnType<typeof getVaultNotificationBrainSettings>):number[]=>{
+  if(kind==='receita')return [10080,1440,0];
   if(kind==='cirurgia'||kind==='retorno'||kind==='checkin')return settings.eventOffsets.consulta;
   return settings.eventOffsets[kind];
 };
@@ -35,14 +37,14 @@ export function EventPoliciesP2(){
   useEffect(()=>{setSelected('');setSpecialDraft(null);setMessage('');},[uid,pid]);
   useEffect(()=>{const refresh=()=>setRevision(v=>v+1);window.addEventListener(EVENT_POLICY_CHANGED_P2,refresh);return()=>window.removeEventListener(EVENT_POLICY_CHANGED_P2,refresh);},[]);
   const snapshot=useLiveQuery(async()=>{
-    if(!uid||!pid)return {uid,pid,consultas:[],exames:[],cirurgias:[],retiradas:[],renovacoes:[],policies:[]} as const;
-    const [consultas,exames,cirurgias,retiradas,renovacoes,policies]=await Promise.all([
+    if(!uid||!pid)return {uid,pid,consultas:[],exames:[],cirurgias:[],retiradas:[],renovacoes:[],policies:[],medications:[],documents:[],links:[]} as const;
+    const [consultas,exames,cirurgias,retiradas,renovacoes,policies,medications,documents,links]=await Promise.all([
       db.consultas.where('user_id').equals(uid).toArray(),db.exames.where('user_id').equals(uid).toArray(),
       db.cirurgias.where('user_id').equals(uid).toArray(),db.retiradas.where('user_id').equals(uid).toArray(),
-      db.renovacoes.where('user_id').equals(uid).toArray(),db.notification_policies_p2.where('[user_id+person_id]').equals([uid,pid]).toArray()]);
+      db.renovacoes.where('user_id').equals(uid).toArray(),db.notification_policies_p2.where('[user_id+person_id]').equals([uid,pid]).toArray(),db.medicamentos.where('user_id').equals(uid).toArray(),db.documents.where('user_id').equals(uid).toArray(),db.a1_prescription_links.where('user_id').equals(uid).toArray()]);
     return {uid,pid,consultas:consultas.filter(r=>r.person_id===pid),exames:exames.filter(r=>r.person_id===pid),
       cirurgias:cirurgias.filter(r=>r.person_id===pid),retiradas:retiradas.filter(r=>r.person_id===pid),
-      renovacoes:renovacoes.filter(r=>r.person_id===pid),policies:policies.filter(r=>r.user_id===uid&&r.person_id===pid)};
+      renovacoes:renovacoes.filter(r=>r.person_id===pid),policies:policies.filter(r=>r.user_id===uid&&r.person_id===pid),medications:medications.filter(r=>r.person_id===pid),documents:documents.filter(r=>r.person_id===pid),links:links.filter(r=>r.person_id===pid)};
   },[uid,pid]);
   const data=snapshot?.uid===uid&&snapshot?.pid===pid?snapshot:undefined;
   const today=getLocalTodayISO();
@@ -59,17 +61,18 @@ export function EventPoliciesP2(){
     for(const s of data.cirurgias)add('cirurgia',s.id,s.data,s.horario,s.procedimento,s.status);
     for(const w of data.retiradas)if(!w.renovacao_realizada_id&&!w.realizada_em)add('retirada',w.id,w.data,w.horario,w.medicamento_nome||'Retirada de medicamento',w.status);
     for(const r of data.renovacoes)if(!isPrescriptionOnly(r)&&isFutureAcquisition(r,today)&&isOpenLegacyAcquisitionPlan(r,today,data.retiradas))add('compra',r.id,renewalEventDate(r).slice(0,10),null,r.medicamento_nome||'Aquisição planejada','agendada');
+    rows.push(...projectPrescriptionReminderEvents({userId:uid,today,medications:data.medications,documents:data.documents,renewals:data.renovacoes,withdrawals:data.retiradas,links:data.links}).events.map(e=>({kind:e.kind,id:e.id,date:e.date,time:e.time??null,title:e.title,status:e.status,defaultOffsets:e.defaultOffsets,defaultCustomAt:e.defaultCustomAt})));
     return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id)).slice(0,80);
-  },[data,today]);
+  },[data,today,uid]);
   const choice=events.find(row=>`${row.kind}:${row.id}`===selected)??events[0]??null;
   const choiceKey=choice?`${choice.kind}:${choice.id}`:'';
   const policy=choice?data?.policies.find(p=>p.event_kind===choice.kind&&p.event_id===choice.id)??null:null;
   const global=getVaultNotificationBrainSettings();
-  const legacy:CommitmentKindM3|undefined=choice?(choice.kind==='cirurgia'||choice.kind==='retorno'||choice.kind==='checkin'?'consulta':choice.kind):undefined;
-  const defaults=choice&&legacy?getEventOffsetsM3({userId:uid,personId:pid,kind:legacy,fallback:fallbackFor(choice.kind,global)}):[];
+  const legacy:CommitmentKindM3|undefined=choice&&choice.kind!=='receita'?(choice.kind==='cirurgia'||choice.kind==='retorno'||choice.kind==='checkin'?'consulta':choice.kind):undefined;
+  const defaults=choice?.kind==='receita'?(choice.defaultOffsets??[10080,1440,0]):choice&&legacy?getEventOffsetsM3({userId:uid,personId:pid,kind:legacy,fallback:fallbackFor(choice.kind,global)}):[];
   const offsets=policy?.offsets??defaults;
   const quiet=readEventQuietP2(uid,pid);
-  const savedSpecial=policy?.custom_at??'';
+  const savedSpecial=policy?policy.custom_at??'':choice?.defaultCustomAt??'';
   const matchingDraft=specialDraft?.key===choiceKey?specialDraft:null;
   const specialDate=matchingDraft?.date??savedSpecial.slice(0,10);
   const specialTime=matchingDraft?.time??savedSpecial.slice(11,16);
@@ -116,7 +119,7 @@ export function EventPoliciesP2(){
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" disabled={busy||!specialValid||!matchingDraft} onClick={()=>void run(async()=>{
                 if(!choice||!specialValid)return;
-                await notificationPoliciesRepositoryP2.update(pid,choice.kind,choice.id,{enabled:policy?.enabled!==false,offsets:policy?.offsets??null,custom_at:specialValue});
+                await notificationPoliciesRepositoryP2.update(pid,choice.kind,choice.id,{enabled:policy?.enabled!==false,offsets:choice.kind==='receita'?[]:policy?.offsets??null,custom_at:specialValue});
                 setSpecialDraft(null);
               },'Aviso especial salvo na fila de sincronização.')} className="min-h-11 rounded-xl bg-emerald-400 px-3 text-[11px] font-bold text-void disabled:opacity-40">Salvar aviso especial</button>
               <button type="button" disabled={busy||(!policy?.custom_at&&!matchingDraft)} onClick={()=>void run(async()=>{

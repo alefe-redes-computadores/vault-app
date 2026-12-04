@@ -2,6 +2,7 @@
 import { withdrawalGroupHref } from "./event-grouping";
 
 const EVENT_ROUTES: Record<string, string> = {
+  receita: "/saude/documentos/detalhes",
   consulta: "/saude/consultas/detalhes",
   exame: "/saude/exames/detalhes",
   retirada: "/saude/retiradas/detalhes",

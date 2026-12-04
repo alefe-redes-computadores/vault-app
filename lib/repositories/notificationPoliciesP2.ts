@@ -16,12 +16,12 @@ async function assertOwner(personId:string):Promise<string>{
 }
 /** Auth + titular + identidade CANÔNICA: não registrar preferências para IDs inexistentes/estrangeiros. */
 async function assertEventForOwner(uid:string,pid:string,kind:EventKindP2,id:string){
-  const table=kind==='consulta'||kind==='checkin'?db.consultas:
+  const table=kind==='receita'?db.documents:kind==='consulta'||kind==='checkin'?db.consultas:
     kind==='cirurgia'?db.cirurgias:
     kind==='exame'||kind==='retorno'?db.exames:
     kind==='retirada'?db.retiradas:db.renovacoes;
-  const row=await table.get(id) as {user_id?:string;person_id?:string;status?:string;data:string}|undefined;
-  if(!row||row.user_id!==uid||row.person_id!==pid)throw Error('Compromisso não pertence à pessoa autenticada.');
+  const row=await table.get(id) as {user_id?:string;person_id?:string;status?:string;type?:string;data:string}|undefined;
+  if(!row||row.user_id!==uid||row.person_id!==pid||(kind==='receita'&&row.type!=='receita'))throw Error('Compromisso não pertence à pessoa autenticada.');
   return row;
 }
 function changed():void{

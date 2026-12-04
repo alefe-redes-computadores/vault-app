@@ -66,7 +66,6 @@ import {
 } from "@/lib/supabase/storage";
 
 import {
-  scheduleDocumentExpiryNotification,
 } from "@/lib/notifications";
 
 import {
@@ -3036,13 +3035,7 @@ export default function NovoDocumentoSaudePage() {
                 expiryDate
               ) {
                 try {
-                  await scheduleDocumentExpiryNotification(
-                    documentId,
-                    formData.title.trim(),
-                    expiryDate,
-                    "Saúde",
-                    7
-                  );
+                  window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
                 } catch (
                   error
                 ) {
