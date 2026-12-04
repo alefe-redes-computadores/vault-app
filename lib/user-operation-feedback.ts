@@ -1,5 +1,5 @@
 // Preserve the operation context; never interpolate an untrusted exception into it.
-const uncertainConfirmation = /M02_COMPOUND_(?:REMOTE_UNAVAILABLE|ACK|ACCOUNT)|M02_R5_ATOMIC_(?:REMOTE_UNAVAILABLE|ACCOUNT_CHANGED)|M02_METADATA_(?:REMOTE_UNAVAILABLE|ACCOUNT_CHANGED|TRANSPORT_ACK)|LEDGER_NON_JSON|Failed to fetch|NetworkError|ETIMEDOUT|FetchError|AbortError|timed?\s*out/i;
+const uncertainConfirmation = /M02_COMPOUND_(?:REMOTE_UNAVAILABLE|ACK|ACCOUNT)|M02_R5_ATOMIC_(?:REMOTE_UNAVAILABLE|ACCOUNT_CHANGED)|M02_METADATA_(?:REMOTE_UNAVAILABLE|ACCOUNT_CHANGED|SESSION_CHANGED|TRANSPORT_ACK)|M02_R5_ATOMIC_ACK|M02_COMPOUND_SESSION|LEDGER_NON_JSON|Failed to fetch|NetworkError|ETIMEDOUT|FetchError|AbortError|timed?\s*out/i;
 const technicalMessage = /(?:MACRO\d+|M\d{2,}|VAULT|PT\d{3})[_:-][A-Z0-9_-]*|\b(?:PGRST\d+|SQLSTATE|RPC|PostgREST|SyntaxError|TypeError|ReferenceError|AbortError)\b|Unexpected token|violates .*constraint|(?:^|\s)(?:https?:\/\/|Bearer\s|eyJ[A-Za-z0-9_-]+\.)|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|(?:^|\s)<(?:!DOCTYPE|html|head|body)\b|^\s*[\[{]|\n\s*at\s+|\b(?:HTTP\s*[45]\d\d|permission denied|row-level security|foreign key constraint|duplicate key|invalid input syntax)\b/i;
 
 function errorMessage(error: unknown): string {
@@ -40,9 +40,54 @@ function knownFeedback(message: string, fallback: string, draft: string): string
   return null;
 }
 
+// Explicit authored validation copy, not an acceptance of arbitrary exception strings.
+const clinicalValidationCopy = new Set<string>([
+  "Saldo mudou durante uma intenção pendente. Revise antes de continuar.",
+  "O estoque mudou. Confira novamente a contagem antes de confirmar.",
+  "Intenção clínica anterior aguarda confirmação.",
+  "Alteração anterior de estoque aguarda sincronização.",
+  "Há uma alteração antiga de dose ou estoque aguardando sincronização. Preserve a fila antes de alterar novamente.",
+  "Esta dose já foi tomada. Atualize as pendências antes de confirmar o motivo.",
+  "Esta dose já foi revisada. Atualize as pendências antes de alterar o motivo.",
+  "Esta dose já foi revisada.",
+  "Confira a unidade administrada.",
+  "Confira a unidade.",
+  "Confirme uma unidade válida.",
+  "Informe a quantidade efetivamente administrada.",
+  "Quantidade inválida.",
+  "Unidade histórica inconsistente.",
+  "Unidade histórica inconsistente. Revise no histórico.",
+  "Sem unidade confirmada, registre somente o histórico individual.",
+  "Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.",
+  "Estoque registrado insuficiente. Confira a dose individualmente.",
+  "Confira o histórico antes de repetir a tomada.",
+  "Registro local requer conferência antes de nova tentativa.",
+  "A não tomada não foi confirmada. Confira o histórico.",
+  "A pendência mudou. Atualize a revisão.",
+  "A pendência mudou. Abra a revisão atual.",
+  "A pendência mudou. Volte à lista e abra a revisão atual.",
+  "A ocorrência mudou. Atualize a revisão.",
+  "Ocorrência mudou. Confira individualmente.",
+  "As pendências mudaram. Confira a seleção.",
+  "O contexto mudou. Abra novamente a revisão.",
+  "Revise individualmente as ocorrências que mudaram.",
+  "Pessoa ou dose mudou. Abra uma nova revisão.",
+  "O saldo mudou ou não está comprovado. Revise individualmente.",
+  "O estoque já possui uma contagem confirmada neste aparelho.",
+  "A contagem anterior aguarda confirmação da sincronização.",
+  "Confira a unidade do estoque no cadastro.",
+  "Apresentação mudou. Reabra a revisão.",
+  "Data ou horário inválido.",
+  "Informe o instante real da tomada histórica.",
+  "Informe o instante real da tomada.",
+  "Registro mudou. Confira o histórico.",
+  "Dados da dose mudaram durante a leitura. Atualize as pendências."
+]);
+
 export function operationFeedback(error: unknown, fallback: string, formPreserved = false): string {
   const message = errorMessage(error);
   const draft = formPreserved ? " O formulário continua preenchido." : "";
+  if (error instanceof Error && clinicalValidationCopy.has(message)) return message + draft;
   return knownFeedback(message, fallback, draft) ??
     (fallback + "." + draft + (message ? " Confira os dados e consulte a Central de Diagnóstico se o problema persistir." : ""));
 }
@@ -51,4 +96,14 @@ export function operationFeedback(error: unknown, fallback: string, formPreserve
  * raw exceptions must use operationFeedback at the source. */
 export function presentErrorToast(message: string): string {
   return knownFeedback(message, "Não foi possível concluir a operação", "") ?? message;
+}
+
+/** Authentication is not a clinical write; never put raw OAuth details in visible copy. */
+export function authenticationFeedback(error: unknown): string {
+  const message = errorMessage(error);
+  if (/Invalid login credentials/i.test(message)) return "E-mail ou senha incorretos. Confira os dados e tente de novo.";
+  if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
+  if (/User already registered/i.test(message)) return "Já existe uma conta com este e-mail. Entre ou recupere a senha.";
+  if (isRemoteConfirmationPending(message)) return "Não foi possível confirmar a entrada. Confira a conexão e tente entrar novamente.";
+  return "Não foi possível concluir a entrada. Volte ao login e tente novamente.";
 }
