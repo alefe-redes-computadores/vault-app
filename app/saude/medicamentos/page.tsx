@@ -1,5 +1,6 @@
 // app/saude/medicamentos/page.tsx
 "use client";
+import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { formatQuantidade } from "@/lib/health-intelligence/medication-detail-presenters";
 import { OblongPillIcon, ScoredOblongPillIcon } from "@/lib/medications/form-presentation";
 
@@ -305,6 +306,7 @@ export default function MedicamentosListPage() {
   const resolveTreatmentColor = useTreatmentIdentityColorResolverR03();
   const healthIntelligence = useSharedHealthIntelligence();
   const { user: treatmentOwner } = useAuth();
+  const syncRuntime = useVaultSyncRuntime();
   const { retiradas, isLoading: withdrawalsLoading } = useRetiradas();
   const { renovacoes = [], isLoading: renewalsLoading } = useRenovacoes();
   // P14 R5: conta + pessoa + medicamento — nunca por ID isolado.
@@ -1960,7 +1962,7 @@ export default function MedicamentosListPage() {
           <div role="progressbar" aria-label="Doses programadas confirmadas hoje" aria-valuemin={0} aria-valuemax={100} aria-valuenow={statsProgresso.total>0?Math.min(100,Math.round(statsProgresso.completados/statsProgresso.total*100)):0} className="mx-1 mt-1.5 h-1 overflow-hidden rounded-full bg-surface-raised">
             <div className="h-full bg-emerald-400" style={{width:`${statsProgresso.total>0?Math.min(100,Math.round(statsProgresso.completados/statsProgresso.total*100)):0}%`}}/>
           </div>
-          <div data-vault-h01-control-grid className="sticky top-20 z-30 mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-surface-border/40 bg-void/95 p-1.5 shadow-lg backdrop-blur-xl">
+          <div data-vault-h01-control-grid className="relative mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-surface-border/40 bg-void/95 p-1.5 shadow-lg backdrop-blur-xl">
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Exibição dos medicamentos">
               <button type="button" aria-pressed={unifiedList} onClick={()=>setUnifiedList(true)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Lista</button>
               <button type="button" aria-pressed={!unifiedList} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Grupos</button>
@@ -2029,7 +2031,11 @@ export default function MedicamentosListPage() {
 
           {listaProcessada.length ===
           0 ? (
-            <EmptyState
+            syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing" ? (
+              <p role="status" className="rounded-xl border border-surface-border bg-surface p-4 text-sm text-ink-muted">Sincronizando seus registros… A lista será atualizada conforme os dados chegarem.</p>
+            ) : syncRuntime.phase === "error" ? (
+              <p role="status" className="rounded-xl border border-surface-border bg-surface p-4 text-sm text-ink-muted">Não foi possível conferir todos os registros. Confira a sincronização antes de concluir que a lista está vazia.</p>
+            ) : <EmptyState
               icon={
                 Pill
               }

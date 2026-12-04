@@ -3,8 +3,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, Check, Users, User } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { ChevronDown, Check, Users, UserPlus } from "lucide-react";
 import { db } from "@/lib/db";
 import { useAuth } from "@/hooks/useAuth";
 import type { Person } from "@/lib/types";
@@ -29,7 +30,8 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
   }, []);
   const { activePersonId, changePerson } = useActivePersonId();
   const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const selecting = useRef(false);
 
   // M100: perfis de outras contas não entram no seletor global.
   const persons = useLiveQuery(
@@ -38,40 +40,24 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
     [] as Person[]
   );
 
-  const activePerson = persons.find((p) => p.id === activePersonId);
+  const scopedPersons = persons.filter(p=>p.user_id===user?.id);
+  const activePerson = scopedPersons.find((p) => p.id === activePersonId);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node;
-
-      if (containerRef.current && !containerRef.current.contains(target)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("touchstart", handleClickOutside);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("touchstart", handleClickOutside);
-    };
-  }, [isOpen]);
-
+  useEffect(() => { setIsOpen(false); }, [user?.id]);
   const handleSelect = async (personId: string) => {
-    trigger("vibrate");
-    await changePerson(personId);
-    setIsOpen(false);
+    if (selecting.current || !scopedPersons.some(p=>p.id===personId)) return;
+    selecting.current=true;
+    try { trigger("vibrate"); await changePerson(personId); setIsOpen(false); }
+    finally { selecting.current=false; }
   };
-
-  if (persons.length === 0) return null;
+  if (scopedPersons.length === 0) return null;
 
   return (
-    <div ref={containerRef} className={`relative ${className}`}>
+    <div className={`relative ${className}`}>
       <button
         type="button"
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
         onClick={() => {
           trigger("vibrate");
           setIsOpen((prev) => !prev);
@@ -108,39 +94,17 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
         />
       </button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[60]"
-              onClick={() => setIsOpen(false)}
-            />
-
-            <motion.div
-              initial={{ opacity: 0, y: -8, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.95 }}
-              transition={{ duration: 0.15 }}
-              className="absolute right-0 top-12 z-[70] min-w-[220px] overflow-hidden rounded-2xl border border-surface-border/60 bg-surface shadow-2xl"
-            >
-              <div className="px-3 pb-2 pt-3">
-                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-ink-faint flex items-center gap-1">
-                  <Users size={12} className="inline" />
-                  Pessoas
-                </p>
-              </div>
-              <div className="px-1.5 pb-2 max-h-[300px] overflow-y-auto">
-                {persons.map((person) => {
+      <BottomSheet isOpen={isOpen} onClose={()=>setIsOpen(false)} title="Pessoas" height="auto">
+        <p className="mb-3 text-xs text-ink-muted">Selecione a pessoa para consultar os registros dela.</p>
+        <div className="space-y-1">                {scopedPersons.map((person) => {
                   const isActive = activePersonId === person.id;
                   return (
                     <button
                       type="button"
                       key={person.id}
-                      onClick={() => handleSelect(person.id!)}
-                      className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors active:scale-[0.98] hover:bg-ice/8"
+                      onClick={() => void handleSelect(person.id!)}
+                      aria-pressed={isActive}
+                      className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors active:scale-[0.98] hover:bg-ice/8"
                     >
                       {person.avatar_url ? (
                         <img
@@ -175,11 +139,9 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
                     </button>
                   );
                 })}
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+</div>
+        <button type="button" onClick={()=>{setIsOpen(false);router.push("/pessoas/novo");}} className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-3 text-sm font-semibold text-ice"><UserPlus size={17}/>Cadastrar outra pessoa</button>
+      </BottomSheet>
     </div>
   );
 }
