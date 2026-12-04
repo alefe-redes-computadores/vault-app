@@ -19,7 +19,7 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { db } from "@/lib/db";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { addDaysToLocalDate, getLocalTodayISO } from "@/lib/health-utils";
-import { buildRetroBatchSlots, validRetroDate, retroBatchFailureFeedback, retroBatchResultNote } from "@/lib/today/retro-batch-review";
+import { buildRetroBatchSlots, validRetroDate, retroBatchFailureFeedback, retroBatchResultNote, retroBatchReadbackMatches } from "@/lib/today/retro-batch-review";
 import { retroReviewExitAction } from "@/lib/today/retro-review-navigation";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
@@ -138,11 +138,12 @@ function RetroBatchReviewContent() {
           const latest = await db.doseLogs.where("medicamento_id").equals(medication.id).filter(log => log.user_id === user.id && log.person_id === activePersonId && log.data === slot.date && log.horario.slice(0, 5) === slot.time && log.dose_kind!=="sos" && log.dose_kind!=="extra").toArray();
           if (latest.length > 1 || latest.some(log => Boolean(log.tomado_em || log.ignorado_em) )) throw new Error("Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.");
           if (attestSchedule && !(latestMed.estoque_horarios ?? []).includes(slot.time) && latest.length === 0) throw new Error("A rotina mudou. Reabra a revisão.");
+          const actualAt = civilDoseInstant(slot.date,slot.time,new Date().toISOString());
           const savedId=await doseLogsRepository.setStatus({ personId: activePersonId, medicamentoId: medication.id,
-            data: slot.date, horario: slot.time, status: "taken", tomadoEm: civilDoseInstant(slot.date,slot.time,new Date().toISOString()),
+            data: slot.date, horario: slot.time, status: "taken", tomadoEm: actualAt,
             quantidade: quantity, unit, expected:latest[0]?.id&&latest[0].person_id?{...latest[0],id:latest[0].id,person_id:latest[0].person_id}:null, onlyIfPending: true, adjustStock: true, automaticStock:true, requireRegisteredStock:false });
           const fact=await doseLogsRepository.getById(savedId,activePersonId);
-          if(!fact||fact.user_id!==user.id||fact.person_id!==activePersonId||fact.medicamento_id!==medication.id||fact.data!==slot.date||fact.horario.slice(0,5)!==slot.time||!fact.tomado_em||fact.quantidade!==quantity)throw Error('Confira o histórico antes de tentar novamente.');
+          if(!fact||!retroBatchReadbackMatches(fact,{id:savedId,userId:user.id,personId:activePersonId,medicationId:medication.id,date:slot.date,time:slot.time,quantity,actualAt,unit}))throw Error('Confira o histórico antes de tentar novamente.');
           if(fact.estoque_movimento?.state==='applied')movements++;else withoutMovement++;
           saved++;
           setSelected(previous => previous.filter(key => key !== slot.key));
