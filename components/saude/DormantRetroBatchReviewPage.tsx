@@ -14,7 +14,7 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { db } from "@/lib/db";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { addDaysToLocalDate, getLocalTodayISO } from "@/lib/health-utils";
-import { buildRetroBatchSlots, mayDebitHistoricalStock, retroDateTimeISO, validRetroDate, retroBatchFailureFeedback, retroBatchResultNote } from "@/lib/today/retro-batch-review";
+import { buildRetroBatchSlots, mayDebitHistoricalStock, retroDateTimeISO, validRetroDate, retroBatchFailureFeedback, retroBatchResultNote, retroBatchReadbackMatches } from "@/lib/today/retro-batch-review";
 import { retroReviewExitAction } from "@/lib/today/retro-review-navigation";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 
@@ -131,9 +131,12 @@ function RetroBatchReviewContent() {
           const latest = await db.doseLogs.where("medicamento_id").equals(medication.id).filter(log => log.user_id === user.id && log.person_id === activePersonId && log.data === slot.date && log.horario.slice(0, 5) === slot.time).toArray();
           if (latest.length > 1 || latest.some(log => Boolean(log.tomado_em || log.ignorado_em) || log.dose_kind === "sos" || log.dose_kind === "extra")) throw new Error("Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.");
           if (attestSchedule && !(latestMed.estoque_horarios ?? []).includes(slot.time) && latest.length === 0) throw new Error("A rotina mudou. Reabra a revisão.");
-          await doseLogsRepository.setStatus({ personId: activePersonId, medicamentoId: medication.id,
-            data: slot.date, horario: slot.time, status: "taken", tomadoEm: retroDateTimeISO(slot.date, slot.time),
+          const actualAt = retroDateTimeISO(slot.date, slot.time);
+          const savedId = await doseLogsRepository.setStatus({ personId: activePersonId, medicamentoId: medication.id,
+            data: slot.date, horario: slot.time, status: "taken", tomadoEm: actualAt,
             quantidade: quantity, onlyIfPending: true, adjustStock: debit, requireRegisteredStock: debit });
+          const fact = await doseLogsRepository.getById(savedId,activePersonId);
+          if(!retroBatchReadbackMatches(fact,{id:savedId,userId:user.id,personId:activePersonId,medicationId:medication.id,date:slot.date,time:slot.time,quantity,actualAt})) throw Error('Confira o histórico antes de tentar novamente.');
           saved++;
           setSelected(previous => previous.filter(key => key !== slot.key));
         } catch (err) {
@@ -145,7 +148,7 @@ function RetroBatchReviewContent() {
       if (alive.current && identityRef.current === startIdentity) {
         if (saved > 0) { trigger("success"); showToast(`${saved} dose${saved === 1 ? "" : "s"} registrada${saved === 1 ? "" : "s"} neste dispositivo`, "success"); }
         if (failed > 0) { trigger("error"); showToast(saved > 0 ? "Revisão parcial. Confira o histórico dos horários restantes." : "Nenhuma tomada confirmada nesta revisão. Confira o histórico.", "error"); }
-        setResult({ saved, failed, message: failure || (debit ? "Tomadas registradas com desconto do saldo conhecido." : "Tomadas registradas sem modificar o saldo atual.") });
+        setResult({ saved, failed, message: failure || (debit ? "Tomadas confirmadas neste aparelho. Confira a movimentação e o saldo no histórico." : "Tomadas registradas sem modificar o saldo atual.") });
         setConfirmReal(false);
       }
     } finally { lock.current = false; setSaving(false); }
