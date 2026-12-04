@@ -327,10 +327,14 @@ export function Providers({
   const ownedPersonResult = useLiveQuery(async () => {
     if (!profileOwner) return undefined;
     const count = await db.persons.where("user_id").equals(profileOwner).count();
-    return { owner: profileOwner, count };
-  }, [profileOwner]);
+    return { owner: profileOwner, count, pullOwner: pullDoneOwner };
+  }, [profileOwner, pullDoneOwner]);
   const ownedPersonCount = profileOwner && ownedPersonResult?.owner === profileOwner
     ? ownedPersonResult.count : undefined;
+  // Dexie may still expose the pre-pull zero until the next live query settles.
+  // Require a count observed after the same owner's completed pull before
+  // opening first-profile creation; existing local profiles stay usable.
+  const confirmedOwnerLookup = isPullDone && ownedPersonResult?.owner === profileOwner && ownedPersonResult?.pullOwner === profileOwner;
 
   const [profileGateReady, setProfileGateReady] = useState(false);
   const [profileGateOpen, setProfileGateOpen] = useState(false);
@@ -1199,13 +1203,13 @@ export function Providers({
   // Só decide onboarding depois do pull remoto. Assim um segundo aparelho
   // não fabrica uma pessoa duplicada antes de conhecer a nuvem.
   useEffect(() => {
-    if (!loading && user && isPullDone && ownedPersonCount === 0 && !isOnboarding && pathname !== "/auth/callback") {
+    if (!loading && user && confirmedOwnerLookup && ownedPersonCount === 0 && !isOnboarding && pathname !== "/auth/callback") {
       router.replace("/onboarding");
     }
     if (!loading && user && ownedPersonCount && ownedPersonCount > 0 && isOnboarding) {
       router.replace("/");
     }
-  }, [loading, user, isOnline, isPullDone, ownedPersonCount, pathname, isOnboarding, router]);
+  }, [loading, user, confirmedOwnerLookup, ownedPersonCount, pathname, isOnboarding, router]);
 
   // ==========================================================
   // LOADING
@@ -1282,7 +1286,7 @@ export function Providers({
     return <div className="flex min-h-screen items-center justify-center bg-void text-sm text-ink-muted" role="status">Carregando seus dados locais…</div>;
   }
 
-  if (ownedPersonCount === 0 && !isPullDone) {
+  if (ownedPersonCount === 0 && !confirmedOwnerLookup) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-void p-5 text-ink-primary">
         <section className="w-full max-w-sm rounded-3xl border border-surface-border bg-surface p-5 text-center shadow-vault" aria-live="polite">

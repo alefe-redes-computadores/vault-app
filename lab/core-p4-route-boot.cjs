@@ -40,9 +40,10 @@ const login=()=>page.locator('input[type=email]');
 const prepare=()=>page.getByRole('heading',{name:'Preparando seu Vault',exact:true});
 const retry=()=>page.getByRole('button',{name:'Tentar novamente',exact:true});
 async function loginUI(){
+ const before=authCalls;
  await login().waitFor({state:'visible',timeout:60000});await page.getByRole('status',{name:'Abrindo o Vault'}).waitFor({state:'hidden',timeout:60000});
  await login().fill(user.email);await page.locator('input[type=password]').fill('synthetic-only-password');await page.getByRole('button',{name:'Entrar',exact:true}).click();
- await until('SDK login request',()=>authCalls>0,20000);
+ await until('SDK login request',()=>authCalls>before,20000);
 }
 async function state(){return page.evaluate(async uid=>{if(!window.db)return null;return {persons:await window.db.persons.where('user_id').equals(uid).toArray(),queue:await window.db.syncQueue.toArray()}},uid)}
 async function geometry(label){const g=await page.evaluate(()=>({vw:innerWidth,sw:document.documentElement.scrollWidth,text:document.body.innerText.trim().length}));assert(g.sw<=g.vw+1,label+' overflow');assert(g.text>10,label+' blank screen');await page.screenshot({path:'artifacts/'+runtime+'-'+label+'.png'});}
@@ -73,6 +74,7 @@ async function expectExisting(label){
  await prepare().waitFor({state:'visible',timeout:60000});
  for(const route of ['/onboarding','/onboarding/']){await go(route);await retry().waitFor({state:'visible',timeout:90000});assert(!(await onboarding().isVisible()));assert.equal((await state()).persons.length,0);}
  assert.equal(personWrites,0);await geometry('blocked-owner-read');
+ for(const bad of ['invalid','foreign']){mode=bad;await go('/onboarding/');await retry().waitFor({state:'visible',timeout:90000});assert(!(await onboarding().isVisible()));assert.equal((await state()).persons.length,0);assert.equal(personWrites,0);await geometry('blocked-'+bad);}
  // Recover the exact same signed-in client; no fresh authentication or local data injection.
  mode='empty';await retry().click();await onboarding().waitFor({state:'visible',timeout:90000});
  for(const route of ['/onboarding','/onboarding/']){await go(route);await onboarding().waitFor({state:'visible',timeout:90000});assert.equal((await state()).persons.length,0);await geometry('new-'+(route.endsWith('/')?'slash':'plain'));}
@@ -85,11 +87,11 @@ async function expectExisting(label){
  await go('/onboarding/');await expectExisting('existing-onboarding-slash');
  await go('/onboarding');await expectExisting('existing-onboarding-plain');
  for(const route of ['/auth/callback','/auth/callback/']){await go(route);await expectExisting('callback-'+(route.endsWith('/')?'slash':'plain'));}
- report.push('owner lookup failure blocks onboarding; retry empty account creates one local owner; existing owner and callback redirect correctly');
+ report.push('owner lookup HTTP failure, malformed response and foreign owner block onboarding; retry empty account creates one local owner; existing owner and callback redirect correctly');
  if(runtime==='android'){await closeClient();adb('shell','am','force-stop','com.alefejohsefe.vault');adb('shell','monkey','-p','com.alefejohsefe.vault','-c','android.intent.category.LAUNCHER','1');await openClient();}
  else{await closeClient();await openClient();await go('/');}
  await expectExisting('restart');assert.equal((await state()).persons[0].id,created.id);
- await closeClient();await openClient(true);await go('/');await loginUI();await expectExisting('second-device');assert.equal((await state()).persons[0].id,created.id);
+ await closeClient();await openClient(true);const secondRoutes=[];page.on('framenavigated',frame=>{if(frame===page.mainFrame())secondRoutes.push(new URL(frame.url()).pathname)});await go('/');await loginUI();await expectExisting('second-device');assert(!secondRoutes.some(x=>x.replace(/\/+$/,'')==='/onboarding'),'second device must not navigate to onboarding after owner pull');assert.equal((await state()).persons[0].id,created.id);
  await go('/onboarding/');await expectExisting('second-device-direct');assert.equal(remote.length,1);
  report.push('actual process restart and fresh client recover the same owner without duplicate');
  fs.writeFileSync('artifacts/'+runtime+'-receipt.json',JSON.stringify({runtime,report,ownerReads,personWrites,backend:'synthetic HTTP fixture',production:false,physical:false,actualApp:true,realGoTrue:false},null,2));console.log('CORE_P4_'+runtime.toUpperCase()+'_PASS');

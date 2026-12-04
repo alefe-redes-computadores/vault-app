@@ -26,11 +26,11 @@ jobs:
       - name: Verify exact product and no deployment
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor bc7a175a834e8cdc2277084253c8881547e403a7 HEAD
-          git diff --exit-code bc7a175a834e8cdc2277084253c8881547e403a7 HEAD -- app components hooks lib scripts package.json package-lock.json capacitor.config.json
+          git merge-base --is-ancestor 1052156b454cd9d5e1c628d8fa830aa83afcb97e HEAD
+          git diff --exit-code 1052156b454cd9d5e1c628d8fa830aa83afcb97e HEAD -- app components hooks lib scripts package.json package-lock.json capacitor.config.json
           node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/core-p4-route-boot-20261204"]!==false)process.exit(1)'
           mkdir -p artifacts
-          printf 'product=%s\n' 'bc7a175a834e8cdc2277084253c8881547e403a7' > artifacts/identity.txt
+          printf 'product=%s\n' '1052156b454cd9d5e1c628d8fa830aa83afcb97e' > artifacts/identity.txt
           git rev-parse HEAD HEAD^{tree} >> artifacts/identity.txt
       - uses: actions/setup-node@v4
         with:
@@ -199,10 +199,10 @@ jobs:
       - name: Verify exact product and no deployment
         run: |
           set -euo pipefail
-          git diff --exit-code bc7a175a834e8cdc2277084253c8881547e403a7 HEAD -- app components hooks lib scripts package.json package-lock.json capacitor.config.json
+          git diff --exit-code 1052156b454cd9d5e1c628d8fa830aa83afcb97e HEAD -- app components hooks lib scripts package.json package-lock.json capacitor.config.json
           node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/core-p4-route-boot-20261204"]!==false)process.exit(1)'
           mkdir -p artifacts
-          printf 'product=%s\n' 'bc7a175a834e8cdc2277084253c8881547e403a7' > artifacts/identity.txt
+          printf 'product=%s\n' '1052156b454cd9d5e1c628d8fa830aa83afcb97e' > artifacts/identity.txt
           git rev-parse HEAD HEAD^{tree} >> artifacts/identity.txt
       - run: npm ci --no-audit --no-fund
       - name: Build actual web runtime, not native assets served over HTTP
