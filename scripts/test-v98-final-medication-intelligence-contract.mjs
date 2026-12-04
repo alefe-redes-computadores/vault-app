@@ -28,7 +28,7 @@ const documented=copy.regulatoryCopyUX360({verified:false,label:"Notificação A
 ok(identityOnly.listRailOrigin==="catalog-identity"&&!identityOnly.official&&/s\/ classe/.test(identityOnly.listRail)&&documented.listRailOrigin==="catalog-review"&&!documented.official&&documented.declared==="Notificação amarela"&&/não comprova/.test(documented.validity)&&list.includes("regulatoryCopy.listRail")&&list.includes("regulatoryReviewNoticeUX360(selectedRegulatory,selectedRegulatoryNeedsReview"),"rail e explicação distinguem identidade farmacêutica, classe documental e receita não confirmada (comportamento real)");
 ok(list.includes('authorityState === "possible_divergence"')&&!list.includes("catalogIdentity.authorityLabel}"),"identidade normal não compete com o regime; divergência continua visível");
 ok(
-  list.includes('className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border') &&
+  list.includes('className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border') &&
   list.includes('aria-label={`${quickDoseLabel} ${med.nome}${isSOS && isEstoqueZerado ?')&&list.includes('data-vault-h01-dose-cta={isSOS ? "sos" : "scheduled"}')&&list.includes('!isSuspenso && canQuickDose && quickDoseLabel') &&
   list.includes('setQuickDoseMedId(med.id!)') &&
   list.includes('event.stopPropagation();') &&

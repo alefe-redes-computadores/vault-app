@@ -2197,7 +2197,8 @@ export default function MedicamentosListPage() {
                 const notice=regulatoryReviewNoticeUX360(selectedRegulatory,selectedRegulatoryNeedsReview,evidence,selectedRegulatoryAuthority);
                 return <div data-vault-ux360-prescription-sources className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-secondary">
                   <p><strong className="text-ink-primary">Identidade:</strong> {copy.identity}</p>
-                  {copy.catalogClass && <p><strong className="text-ink-primary">Classe do catálogo:</strong> {copy.catalogClass.label} · {copy.catalogClass.sourceLabel}</p>}
+                  {selectedRegulatory.verified && !selectedRegulatoryNeedsReview && copy.official && <p><strong className="text-ink-primary">Classificação aplicável confirmada:</strong> {copy.label}{!copy.catalogClass&&selectedRegulatory.sourceLabel?` · ${selectedRegulatory.sourceLabel}`:""}</p>}
+                  {copy.catalogClass && !copy.official && <p><strong className="text-ink-primary">Classe do catálogo:</strong> {copy.catalogClass.label} · {copy.catalogClass.sourceLabel}</p>}
                   {!copy.catalogClass && selectedRegulatory.classEvidence && <p className="[overflow-wrap:anywhere]"><strong className="text-ink-primary">Classe da referência (vínculo não confirmado):</strong> {selectedRegulatory.classEvidence.label} · {selectedRegulatory.classEvidence.sourceLabel}</p>}
                   <p><strong className="text-ink-primary">Tipo informado:</strong> {copy.declared||"Não informado"}</p>
                   <p><strong className="text-ink-primary">Receita pessoal:</strong> {copy.document}</p>
