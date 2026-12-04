@@ -74,9 +74,9 @@ function startServer(){
 }
 async function go(c,route){await c.page.goto(c.origin+route,{waitUntil:'domcontentloaded',timeout:35000})}
 async function login(c,acc){
- await go(c,'/login/');
- const p=c.page;await p.getByLabel('E-mail',{exact:true}).fill(acc.email,{timeout:30000});
- await p.getByLabel('Senha',{exact:true}).fill(acc.password);
+ const p=c.page;if(!(await p.locator('input[type="email"][placeholder="seu@email.com"]').isVisible()))await go(c,'/');
+ await p.locator('input[type="email"][placeholder="seu@email.com"]').fill(acc.email,{timeout:30000});
+ await p.locator('input[type="password"]').fill(acc.password);
  await p.getByRole('button',{name:'Entrar',exact:true}).click();
  await eventually('actual app login',async()=>!new URL(p.url()).pathname.startsWith('/login')&&!(await p.getByRole('button',{name:'Entrar',exact:true}).isVisible()),60000);
 }
@@ -177,7 +177,19 @@ async function cleanup(){
  try{
   server=startServer();await new Promise((res,rej)=>server.listen(8371,'127.0.0.1',res).on('error',rej));
   android=await attachAndroid();web=await launchWeb(path.join(temp,'vault-qa-profile-A'));
-  await go(android,'/login/');await go(web,'/login/');for(const c of [android,web])await c.page.getByLabel('E-mail',{exact:true}).waitFor({timeout:35000});
+  // First let each untouched app perform its own startup/auth redirect.
+  for(const [name,client] of [['apk',android],['pwa',web]]){
+   const p=client.page;const errors=[];p.on('pageerror',e=>{if(errors.length<4)errors.push(scrub(e.message))});
+   const email=p.locator('input[type="email"][placeholder="seu@email.com"]');
+   for(const route of ['/','/login','/login/','/login/index.html']){
+    if(await email.isVisible().catch(()=>false))break;
+    try{await go(client,route);await email.waitFor({timeout:18000})}catch{}
+   }
+   const diag=await p.evaluate(()=>({path:location.pathname,title:document.title,body:(document.body?.innerText||'').slice(0,350),inputs:[...document.querySelectorAll('input')].map(x=>({type:x.type,placeholder:x.placeholder})).slice(0,8)}));
+   record('F01_PREAUTH_'+name.toUpperCase(),{...diag,errors});
+   a.equal(await email.count(),1,name+' login email control absent');a.equal(await email.isVisible(),true,name+' login email control hidden');
+   a.equal(await p.locator('input[type="password"]').isVisible(),true,name+' login password control absent');
+  }
   record('F01_ORIGINAL_APK_AND_WEB_RUNNING',{androidOrigin:android.origin,webOrigin:web.origin,androidVersion:adb('shell','getprop','ro.build.version.sdk')});
   const settings=(await req('/auth/v1/settings')).data;a.equal(settings.disable_signup,false);a.equal(settings.mailer_autoconfirm,true);
   A=await createAccount('A');B=await createAccount('B');A1=await person(A,'QA A1 '+run);B1=await person(B,'QA B1 '+run);
