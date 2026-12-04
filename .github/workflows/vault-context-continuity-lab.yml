@@ -1,0 +1,49 @@
+name: Context Continuity — laboratório isolado
+on:
+  push:
+    branches: ['vault/fastlane/context-continuity-360-gold']
+permissions:
+  contents: read
+concurrency:
+  group: vault-context-continuity-lab
+  cancel-in-progress: true
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Diff e contratos dirigidos
+        run: |
+          git diff --check f5685e4999cecd8917e8c268e40d9b9b9c1c607e HEAD
+          node scripts/test-context-continuity-360.cjs
+          node scripts/test-settings-ledger-compatibility.cjs
+          node scripts/test-vault-home-harmony.cjs
+          node scripts/test-vault-v281-guided-close.cjs
+          node scripts/test-vault-ia20-p4-home-viva.cjs
+      - name: Instalação isolada do Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/context-browser"
+          cd "$RUNNER_TEMP/context-browser"
+          npm init -y
+          npm install --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+      - name: Chromium real e geometria móvel
+        env:
+          VAULT_BROWSER_MODULES: ${{ runner.temp }}/context-browser
+          VAULT_CONTEXT_EVIDENCE: ${{ runner.temp }}/context-evidence
+        run: node scripts/test-context-continuity-chromium.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-continuity-geometry
+          path: ${{ runner.temp }}/context-evidence
+          retention-days: 7
+          if-no-files-found: ignore
