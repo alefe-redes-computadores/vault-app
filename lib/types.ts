@@ -491,6 +491,11 @@ export const DOCUMENT_FIELDS: Record<DocumentType, DocumentField[]> = {
       required: true,
     },
     {
+      key: "expiry_date",
+      label: "Validade informada no documento",
+      type: "date",
+    },
+    {
       key: "renewal_date",
       label: "Próxima renovação",
       type: "date",

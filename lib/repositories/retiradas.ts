@@ -1,3 +1,4 @@
+import { isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import { withdrawalHistory } from "@/lib/withdrawal-reschedule";
@@ -34,6 +35,8 @@ async function med(mid:string,pid:string){
 
 export async function reconcileScheduledRetiradaFromRenovacao(r:Renovacao,m:Medicamento,options:{preserveAtomicMedication?:boolean;residualMetadata?:boolean}={}){
   if(!r.id||!r.person_id||!r.user_id||m.user_id!==r.user_id||m.person_id!==r.person_id)throw new Error("Renovação incompleta para retirada.");
+  // A prescription-linked manual plan is not an automatically generated SUS return.
+  if(isPrescriptionOnly(r))return;
   if(!options.preserveAtomicMedication&&!options.residualMetadata&&(m.estoque_ciclo_id!=null||('macro02_stock_managed' in m&&m.macro02_stock_managed===true)))throw Error('Retirada vinculada a estoque Premium.');
 
   const ex=await db.retiradas
@@ -167,7 +170,7 @@ export async function detachOrDeleteRetiradaFromRenovacao(r:Renovacao){
     throw new Error("Retirada automática não pertence à renovação informada.");
   }
 
-  if(ex.status==="agendada"){
+  if(ex.status==="agendada" && !isPrescriptionOnly(r)){
     await db.retiradas.delete(ex.id);
 
     await enfileirarOperacao(
@@ -276,11 +279,18 @@ export const retiradasRepository={
     };
 
     const authority=await prepareMacro02ClinicalWrite(userId);
-    await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.medicamentos,db.syncQueue],
+    await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.renovacoes,db.medicamentos,db.syncQueue],
       async()=>{
         await authority.assertCurrent();
         const fresh=await db.medicamentos.get(medicamentoId);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==personId||(authority.writer==='legacy'&&(fresh.estoque_ciclo_id!=null||('macro02_stock_managed' in fresh&&fresh.macro02_stock_managed===true))))throw Error('Medicamento incompatível com a retirada.');
+        if(retirada.renovacao_origem_id){
+          const rx=await db.renovacoes.get(retirada.renovacao_origem_id);
+          if(!rx || rx.user_id!==userId || rx.person_id!==personId || rx.medicamento_id!==medicamentoId || !isPrescriptionOnly(rx) ||
+             (rx.medicamento_dosagem && rx.medicamento_dosagem!==fresh.dosagem))throw Error("Receita não pertence ao medicamento e à pessoa ativa.");
+          const existing=await db.retiradas.where("renovacao_origem_id").equals(rx.id!).toArray();
+          if(existing.some(w=>w.user_id===userId && w.person_id===personId && w.status==="agendada"))throw Error("Já existe um compromisso para esta receita. Abra o compromisso para reagendar.");
+        }
         await db.retiradas.add(retirada);
 
         await enfileirarOperacao(

@@ -1,5 +1,6 @@
 // app/saude/renovacao/nova-receita/page.tsx
 "use client";
+import { prescriptionDay } from "@/lib/health-intelligence/prescription-lifecycle";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
 import { CustomDatePicker } from "@/components/DatePicker";
 import { MedicationEventBoundary } from "@/components/saude/MedicationEventBoundary";
@@ -202,6 +203,7 @@ function NovaReceitaContent() {
       getLocalTodayISO()
     );
 
+  const [expiryDateContinuity, setExpiryDateContinuity] = useState("");
   const [
     proximaRenovacao,
     setProximaRenovacao,
@@ -363,6 +365,10 @@ function NovaReceitaContent() {
         setFormError("Informe uma data válida para a receita recebida.");
         return;
       }
+      if (!planOnly && expiryDateContinuity && (!prescriptionDay(expiryDateContinuity) || expiryDateContinuity < dataReceita)) {
+        setFormError("Confira a validade informada no documento; ela não pode ser anterior à emissão.");
+        trigger("error"); return;
+      }
       if (!planOnly && proximaRenovacao && proximaRenovacao < dataReceita) {
         trigger("error");
         setFormError("A próxima revisão da receita não pode ficar antes da data da receita recebida.");
@@ -402,6 +408,8 @@ function NovaReceitaContent() {
           description: observacoes.trim() || undefined,
           metadata: {
             prescription_date: dataReceita,
+            ...(expiryDateContinuity ? {expiry_date:expiryDateContinuity}:{}),
+            dosage:selectedMedicamento.dosagem,
             ...(proximaRenovacao ? { renewal_date: proximaRenovacao } : {}),
             medicamento_id: selectedMedicamento.id,
           },
@@ -725,6 +733,11 @@ function NovaReceitaContent() {
               />
             </div>
 
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-ink-primary">Validade indicada no documento (opcional)</label>
+              <CustomDatePicker value={expiryDateContinuity} onChange={setExpiryDateContinuity} className="w-full rounded-2xl border border-surface-border/50 bg-surface-raised px-3 py-3 text-sm text-ink-primary"/>
+              <p className="mt-1 text-xs text-ink-muted">Informe apenas se conhecida. Não é a data de revisão nem autorização de dispensação.</p>
+            </div>
             <div>
               <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-ink-primary">
                 <Calendar size={13} className="text-violet-300" />

@@ -178,20 +178,10 @@ export function decideMedicationCarePath(input: {
     };
   }
 
-  // Saldo ainda positivo exige planejamento/revisão, não um formulário de compra realizada.
-  if (input.needsStock && !noStockConfirmed) {
-    return {
-      stage: "stock_review", label: "Estoque a acompanhar",
-      explanation: "Ainda existe saldo registrado. Confira a rotina e planeje uma próxima compra ou retirada sem criar aquisição antecipada.",
-      actionLabel: "Ver estoque", actionHref: detail, evidence,
-      prescriptionOnFile, plannedAcquisition: false,
-    };
-  }
-
   const lifecycle = buildPrescriptionLifecycle({medication,renewals:input.renewals,documents:input.documents,
     withdrawals:input.withdrawals ?? (input.withdrawal?[input.withdrawal]:[]),today});
   const usable = lifecycle.find(r => (r.validity==="current" || r.validity==="near_expiry") && r.dispensing==="unknown");
-  if (usable && (input.needsStock || usable.validity==="near_expiry" || input.needsPrescription)) {
+  if (usable && (input.needsStock || (input.needsPrescription && usable.validity==="near_expiry"))) {
     const date = usable.expires!.split("-").reverse().join("/");
     return {
       stage: input.needsStock ? "acquisition_needed" : "stock_review",
@@ -208,6 +198,16 @@ export function decideMedicationCarePath(input: {
       explanation:"Confira a necessidade de nova prescrição com o profissional responsável. O vencimento documental não confirma interrupção do tratamento.",
       actionLabel:"Conferir receita",actionHref:lifecycle[0].href,evidence:[...evidence,"Validade documental informada vencida"],
       prescriptionOnFile:false,plannedAcquisition:false};
+  }
+
+  // Saldo ainda positivo exige planejamento/revisão, não um formulário de compra realizada.
+  if (input.needsStock && !noStockConfirmed) {
+    return {
+      stage: "stock_review", label: "Estoque a acompanhar",
+      explanation: "Ainda existe saldo registrado. Confira a rotina e planeje uma próxima compra ou retirada sem criar aquisição antecipada.",
+      actionLabel: "Ver estoque", actionHref: detail, evidence,
+      prescriptionOnFile, plannedAcquisition: false,
+    };
   }
 
   if (input.needsStock && hasRegisteredPrescription) {

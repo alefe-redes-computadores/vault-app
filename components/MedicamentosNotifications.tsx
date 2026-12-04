@@ -1,4 +1,5 @@
 "use client";
+import { useDocuments } from "@/hooks/useDocuments";
 
 import { useMemo, useEffect, useState } from "react";
 import { decideMedicationAlerts, MEDICATION_ALERT_PREF_EVENT } from "@/lib/health-intelligence/medication-alert-policy";
@@ -30,6 +31,7 @@ export function MedicamentosNotifications() {
   const { medicamentos } = useMedicamentos();
   const { retiradas } = useRetiradas();
   const { renovacoes = [] } = useRenovacoes();
+  const prescriptionDocumentsContinuity = useDocuments();
   const scheduledWithdrawals = useMemo(() => indexScheduledWithdrawals(retiradas), [retiradas]);
   const renewalsByMedication = useMemo(() => {
     const index = new Map<string, typeof renovacoes>();
@@ -97,6 +99,8 @@ export function MedicamentosNotifications() {
       const careDecision = decideMedicationCarePath({
         medication: med,
         renewals: renewalsByMedication.get(med.id) ?? [],
+        documents: prescriptionDocumentsContinuity,
+        withdrawals: retiradas,
         withdrawal: pendingWithdrawal ?? null,
         today,
         needsPrescription: Boolean(renovacaoInsight.deveRenovar && renovacaoInsight.motivo === "receita"),
@@ -220,7 +224,7 @@ export function MedicamentosNotifications() {
     });
 
     return { alertas: itensAlerta };
-  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision]);
+  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision, prescriptionDocumentsContinuity, retiradas]);
 
   if (alertas.length === 0) return null;
 

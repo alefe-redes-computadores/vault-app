@@ -737,6 +737,7 @@ export default function HomePage() {
           renovacoes,
 
           retiradas,
+          documents,
 
           limit:
             8,
@@ -746,6 +747,7 @@ export default function HomePage() {
         tratamentos,
         renovacoes,
         retiradas,
+        documents,
         medAlertRevision,
       ]
     );

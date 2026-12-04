@@ -616,6 +616,8 @@ export default function MedicamentosListPage() {
       decisions.set(id, decideMedicationCarePath({
         medication: item.med,
         renewals: ownedMedicationRenewals(renewalsByMedication.get(id) ?? [], item.med),
+        documents: prescriptionDocumentsP6,
+        withdrawals: retiradas,
         withdrawal: scheduledWithdrawals.get(medicationWithdrawalKey(item.med) ?? "") ?? null,
         today: hojeString,
         needsPrescription: (!item.isSOS || alerts.showPrescription) && Boolean(item.insight?.deveRenovar && item.insight.motivo === "receita"),
@@ -623,7 +625,7 @@ export default function MedicamentosListPage() {
       }));
     }
     return decisions;
-  }, [listaBase, renewalsByMedication, scheduledWithdrawals, retiradas, hojeString, alertPrefsRevision360]);
+  }, [listaBase, renewalsByMedication, scheduledWithdrawals, retiradas, hojeString, alertPrefsRevision360, prescriptionDocumentsP6]);
   const withdrawalEvidenceByMedicationP6 = useMemo(() => new Map(
     listaBase.filter(item=>Boolean(item.med.id)).map(item=>[item.med.id!,withdrawalEvidenceForMedicationP6(item.med,retiradas)] as const)
   ),[listaBase,retiradas]);

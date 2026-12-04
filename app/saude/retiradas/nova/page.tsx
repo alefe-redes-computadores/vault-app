@@ -1,5 +1,8 @@
 // app/saude/retiradas/nova/page.tsx
 "use client";
+import { useRenovacoes } from "@/hooks/useRenovacoes";
+import { useDocuments } from "@/hooks/useDocuments";
+import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
 import { CustomDatePicker } from "@/components/DatePicker";
@@ -194,6 +197,9 @@ function NovaRetiradaContent() {
     params.get(
       "medicamento_id"
     );
+  const prescriptionIdContinuity = params.get("prescription_id");
+  const {renovacoes: prescriptionRowsContinuity, isLoading: prescriptionLoadingContinuity} = useRenovacoes();
+  const documentsContinuity = useDocuments();
   const rawReturnTo = params.get("return_to");
   const returnTo = safeReturnTarget(rawReturnTo, "/saude/retiradas");
 
@@ -225,6 +231,8 @@ function NovaRetiradaContent() {
         medicamento.id ===
         medicamentoId
     );
+
+  const selectedPrescriptionContinuity = selected && prescriptionIdContinuity ? buildPrescriptionLifecycle({medication:selected,renewals:prescriptionRowsContinuity,documents:documentsContinuity,today:getLocalTodayISO()}).find(r=>r.prescriptionId===prescriptionIdContinuity) : null;
 
   useEffect(() => {
     if (
@@ -299,6 +307,7 @@ function NovaRetiradaContent() {
         showToast("Confira o ano e confirme a data distante antes de agendar.", "error");
         return;
       }
+      if(prescriptionIdContinuity && (!selectedPrescriptionContinuity || prescriptionLoadingContinuity)) { showToast("Confira a receita vinculada antes de agendar.", "error"); return; }
       setSaving(
         true
       );
@@ -374,7 +383,7 @@ function NovaRetiradaContent() {
             null,
 
           renovacao_origem_id:
-            null,
+            selectedPrescriptionContinuity?.prescriptionId ?? null,
 
           renovacao_realizada_id:
             null,
@@ -558,6 +567,7 @@ function NovaRetiradaContent() {
               </label>
             </div>
 
+            {selectedPrescriptionContinuity && <p role="status" className="mt-3 rounded-xl border border-surface-border bg-surface-raised/40 p-3 text-xs text-ink-secondary">{selectedPrescriptionContinuity.expires ? "Validade informada: "+selectedPrescriptionContinuity.expires.split("-").reverse().join("/")+". " : "Validade não confirmada. "}{selectedPrescriptionContinuity.expires && data>selectedPrescriptionContinuity.expires ? "A data pretendida está após a validade informada; confira o documento com a farmácia. " : ""}Agendamento não confirma aquisição ou autorização.</p>}
             {distantDateUX360 && <label className="mt-3 flex min-h-11 items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-200"><input type="checkbox" className="size-5 shrink-0 accent-amber-400" checked={reviewedDateKeyUX360 === dateReviewKeyUX360} onChange={event => setReviewedDateKeyUX360(event.target.checked ? dateReviewKeyUX360 : "")}/>Conferi a data {data.split("-").reverse().join("/")} (mais de 365 dias à frente). Quero manter este planejamento.</label>}
             <label className="mt-4 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
               Tipo

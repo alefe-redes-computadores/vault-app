@@ -1,5 +1,6 @@
 // app/hoje/page.tsx
 "use client";
+import { useDocuments } from "@/hooks/useDocuments";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -200,6 +201,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   const { showToast } = useToast();
   const { user } = useAuth();
   const { activePersonId } = useActivePersonId();
+  const prescriptionDocumentsContinuity = useDocuments(activePersonId || undefined);
 
   const presentationNow = new Date();
   const hoje = formatLocalDateISO(presentationNow);
@@ -370,6 +372,8 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       const decision = decideMedicationCarePath({
         medication: medicamento,
         renewals: renewalsByMedication.get(medicamento.id!) ?? [],
+        documents: prescriptionDocumentsContinuity,
+        withdrawals: retiradas,
         today: getLocalTodayISO(),
         needsPrescription: true,
         needsStock: false,
@@ -402,7 +406,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         ];
       return [];
     });
-  }, [medicamentos, renovacoes, activePersonId, dataSelecionada, hoje]);
+  }, [medicamentos, renovacoes, activePersonId, dataSelecionada, hoje, prescriptionDocumentsContinuity, retiradas]);
 
   const retiradasHoje = useMemo(
     () => withdrawalsForAgendaDate(retiradas, dataSelecionada, hoje),

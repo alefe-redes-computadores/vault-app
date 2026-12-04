@@ -1,5 +1,7 @@
 // app/saude/medicamentos/detalhes/page.tsx
 "use client";
+import { useDocuments } from "@/hooks/useDocuments";
+import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
 
 import {ClinicalReverseSensitivityA9} from "@/components/saude/ClinicalReverseSensitivityA9";
 import { MedicationRestockAction } from "@/components/saude/MedicationRestockAction";
@@ -467,6 +469,7 @@ function MedicamentoDetalhesContent() {
         undefined
     );
   const { retiradas } = useRetiradas(id || undefined);
+  const prescriptionDocumentsContinuity = useDocuments(activePersonId || undefined);
 
   // ==========================================================
   // ESTADO
@@ -1248,11 +1251,14 @@ function MedicamentoDetalhesContent() {
   const careDecision = decideMedicationCarePath({
     medication: med,
     renewals: renovacoes,
+    documents: prescriptionDocumentsContinuity,
+    withdrawals: retiradas,
     withdrawal: scheduledWithdrawalForOwnedMedication(retiradas, med),
     today: hoje,
     needsPrescription: Boolean(alertaInteligente.deveRenovar && alertaInteligente.motivo === "receita"),
     needsStock: saldoRegistrado !== null && saldoRegistrado <= 5,
   });
+  const lifecycleContinuity = buildPrescriptionLifecycle({medication:med,renewals:renovacoes,documents:prescriptionDocumentsContinuity,withdrawals:retiradas,today:hoje});
   const carePresentation = medicationCarePresentation(careDecision, alertaInteligente.urgencia);
   const brainCareItem = healthIntelligence.careCommand?.plan.items.find(item => item.medicationId === med.id) ?? null;
   const supplyRoute = healthIntelligence.careCommand?.readiness.items.find(item => item.medicationId === med.id)?.route ?? null;
@@ -2985,6 +2991,15 @@ function MedicamentoDetalhesContent() {
                   </details>
                 </div>
               </div>
+              {lifecycleContinuity.length>0 && <details className="mt-2 rounded-xl border border-surface-border/50 p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-ink-primary">Receitas e continuidade</summary>
+                <div className="mt-2 space-y-2">{lifecycleContinuity.map(rx=><div key={rx.id} className="rounded-xl bg-surface-raised/40 p-2.5 text-xs">
+                  <p className="font-semibold text-ink-primary">{rx.issued ? "Emissão: "+rx.issued.split("-").reverse().join("/") : "Emissão não informada"}</p>
+                  <p className="mt-1 text-ink-muted">{rx.expires ? "Validade informada: "+rx.expires.split("-").reverse().join("/") : "Validade não confirmada"} · {rx.dispensing==="recorded"?"Aquisição vinculada registrada":"Dispensação não confirmada"}</p>
+                  <div className="mt-2 flex flex-wrap gap-2"><button type="button" className="min-h-11 rounded-lg border border-surface-border px-3 text-ice" onClick={()=>router.push(rx.href)}>Ver receita</button>{rx.planHref && rx.dispensing==="unknown" && !rx.planned.length && <button type="button" className="min-h-11 rounded-lg border border-surface-border px-3 text-ice" onClick={()=>router.push(rx.planHref!)}>Planejar aquisição</button>}</div>
+                </div>)}</div>
+                <p className="mt-2 text-[11px] text-ink-muted">Os registros não comprovam autorização legal de dispensação nem saldo reutilizável.</p>
+              </details>}
               <button type="button" onClick={() => navigateCareAction(brainCareAction?.href || careDecision.actionHref, brainCareAction?.title || careDecision.label, brainCareAction?.reason || careDecision.explanation)} className={`mt-2 min-h-11 w-full rounded-xl border px-3 text-[11px] font-bold active:scale-[0.98] ${brainCareAction?.lane === "now" ? "border-amber-400/25 bg-amber-400/[0.08] text-amber-400" : carePresentation.actionClass}`}>
                 {brainCareAction ? "Abrir próxima etapa" : careDecision.actionLabel}
               </button>

@@ -1,3 +1,5 @@
+import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
+import type { Document } from "@/lib/types";
 // lib/health-intelligence/medication-care-opportunities.ts
 
 import type {
@@ -113,6 +115,7 @@ interface MedicationCareInput {
   retiradas?:
     Retirada[];
 
+  documents?: readonly Document[];
   limit?:
     number;
 }
@@ -363,6 +366,7 @@ export function buildMedicationCareOpportunities({
   tratamentos,
   renovacoes,
   retiradas = [],
+  documents = [],
   limit = 3,
 }: MedicationCareInput): MedicationCareOpportunity[] {
   const opportunities:
@@ -448,7 +452,9 @@ export function buildMedicationCareOpportunities({
     const overdueWithdrawal = decision.withdrawalOverdue;
     const dueWithdrawal = Boolean(scheduledWithdrawal && scheduledWithdrawal.data === today);
     const visibleStockSignal = hasStockSignal && decision.showStock;
-    const visibleRenewalSignal = insight.deveRenovar && decision.showPrescription && !decision.withdrawal;
+    const lifecycle = buildPrescriptionLifecycle({medication:medicamento,renewals:renewalsByMedication.get(medicamento.id)??[],documents,withdrawals:retiradas,today});
+    const expirySignal = lifecycle.some(row=>row.validity==="near_expiry" && row.dispensing==="unknown");
+    const visibleRenewalSignal = (insight.deveRenovar || expirySignal) && decision.showPrescription && !decision.withdrawal;
 
     if (!visibleRenewalSignal && !visibleStockSignal && !overdueWithdrawal && !dueWithdrawal) continue;
 
@@ -488,6 +494,8 @@ export function buildMedicationCareOpportunities({
     const careDecision = decideMedicationCarePath({
       medication: medicamento,
       renewals: medRenewals,
+      documents,
+      withdrawals: retiradas,
       withdrawal: scheduledWithdrawal,
       today,
       needsPrescription: visibleRenewalSignal,
