@@ -97,6 +97,89 @@ const entry=[
   const state=()=>p.evaluate(()=>window.qa.state());
   const balances=s=>s.meds.map(m=>m.estoque_quantidade);
   const button=name=>p.getByRole('button',{name,exact:true});
+  const verifyQuickDose=async()=>{
+  // Fresh browser contexts cover a single two-tablet write and the current
+  // minute with a stock revision newer than the minute's displayed start.
+  for(const surface of ['quick','prior','sos']){
+    const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+    await page.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
+    await page.goto(origin+'?surface='+surface+(surface==='sos'?'&without-receipt':''));
+    await page.evaluate(revision=>window.qa.seedSOS(revision),'2026-11-25T16:05:30Z');
+    if(surface==='sos'){
+      await page.getByRole('button',{name:'Selecionar medicamento...',exact:true}).click();
+      await page.getByRole('button',{name:/QA SOS/}).click();
+      await page.locator('input[type=number]').fill('2');
+      await page.getByRole('button',{name:'Registrar Dose',exact:true}).click();
+    }else{
+      const time=page.getByRole('textbox',{name:'Horário da dose'});
+      assert.equal(await time.getAttribute('inputmode'),'numeric');
+      for(const [digits,expected] of [['0000','00:00'],['0800','08:00'],['0930','09:30'],['1500','15:00'],['1605','16:05'],['2359','23:59']]){
+        await time.press('ControlOrMeta+a');await time.pressSequentially(digits);
+        assert.equal(await time.inputValue(),expected);
+      }
+      await time.press('ControlOrMeta+a');await time.pressSequentially(':');
+      await time.press('Home');await time.pressSequentially('1500');
+      assert.equal(await time.inputValue(),'15:00');
+      await time.press('Backspace');await time.pressSequentially('0');
+      assert.equal(await time.inputValue(),'15:00');
+      await time.press('Home');await time.press('ArrowRight');await time.press('Shift+ArrowRight');await time.press('4');
+      assert.equal(await time.inputValue(),'14:00');
+      await time.press('ControlOrMeta+a');await page.keyboard.insertText('23:59');
+      assert.equal(await time.inputValue(),'23:59');
+      await time.press('ControlOrMeta+a');await time.pressSequentially('1500');
+      const increase=page.getByRole('button',{name:/Aumentar quantidade/});
+      await increase.click();await increase.click();
+      const submit=page.getByRole('button',{name:'Registrar tomada retroativa',exact:true});
+      const dialog=page.getByRole('dialog',{name:'Registrar dose'});
+      assert(await dialog.evaluate(node=>node.parentElement?.parentElement===document.body));
+      const footer=dialog.locator('[data-vault-sheet-footer]');
+      assert.equal(await footer.getByRole('button',{name:'Registrar tomada retroativa'}).count(),1);
+      const box=await submit.boundingBox();assert(box&&box.y+box.height<=740);
+      await page.evaluate(()=>{
+        Object.defineProperty(window.visualViewport,'height',{configurable:true,value:425});
+        window.visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await page.waitForFunction(()=>document.querySelector('.vault-modal-layer')?.getAttribute('data-keyboard-open')==='true');
+      await page.waitForFunction(()=>{
+        const target=document.querySelector('[data-vault-sheet-footer] button');
+        const rect=target?.getBoundingClientRect();
+        return !!rect&&rect.top>=0&&rect.bottom<=426;
+      },null,{timeout:5000}).catch(async error=>{
+        console.error('Quick Dose keyboard geometry',await page.evaluate(()=>[...document.querySelectorAll('.vault-modal-layer, [role="dialog"], [data-vault-sheet-footer] button')].map(el=>({name:el.className,rect:el.getBoundingClientRect().toJSON()}))));
+        throw error;
+      });
+      await page.evaluate(()=>{
+        Reflect.deleteProperty(window.visualViewport,'height');
+        window.visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await page.waitForFunction(()=>document.querySelector('.vault-modal-layer')?.getAttribute('data-keyboard-open')==='false');
+      if(surface==='quick'){
+        await dialog.evaluate(node=>{const body=node.querySelector('.touch-pan-y');if(body)body.scrollTop=0;});
+        await page.screenshot({path:path.join(evidence,'quick-dose-compact.png')});
+      }
+      await submit.click();
+      const confirm=page.getByRole('button',{name:/Confirmar 2/});
+      if(await confirm.isVisible())await confirm.click();
+    }
+    await page.waitForFunction(async()=> (await window.qa.state()).logs.length===1);
+    const read=()=>page.evaluate(()=>window.qa.state());
+    const saved=await read();
+    assert.equal(saved.meds[0].estoque_quantidade,6);
+    assert.equal(saved.logs[0].quantidade,2);
+    assert.equal(saved.logs[0].estoque_movimento.receipt.amount,2);
+    assert.equal(saved.logs[0].tomado_em,surface==='sos'?'2026-11-25T16:05:48.000Z':surface==='prior'?'2026-11-24T15:00:00.000Z':'2026-11-25T15:00:00.000Z');
+    assert.equal(saved.queue.length,1);
+    assert.equal(saved.queue[0].payload.macro02_atomic.delta,2);
+    await page.reload();await page.waitForFunction(()=>!!window.qa);
+    assert.deepEqual(await read(),saved);
+    await page.close();
+  }
+  console.log('QUICK_DOSE_CHROMIUM_PASS: mobile typing and caret, retroactive 8→6 using count receipt, actual current instant, durable facts and outbox.');
+  };
+  if(process.env.VAULT_J01_QUICK_ONLY==='1'){
+    await verifyQuickDose();
+    return;
+  }
   await p.goto(origin);await remaining(14);
   if(authorityOnly){
    await button('Iniciar revisão').click();await button('Tomei').first().click();await button('Alterar quantidade, unidade ou horário').first().click();const qty=p.getByRole('textbox',{name:'Quantidade real',exact:true}).first();await qty.fill('2');
@@ -218,77 +301,7 @@ const entry=[
     await page.close();
   }
   console.log('PENDING_COLLECTIVE_CHROMIUM_PASS: multi-medication scheduled and now, no implicit selection, accumulated stock rejection and durable receipts.');
-  // Fresh browser contexts cover a single two-tablet write and the current
-  // minute with a stock revision newer than the minute's displayed start.
-  for(const surface of ['quick','prior','sos']){
-    const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true,timezoneId:'UTC'});
-    await page.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
-    await page.goto(origin+'?surface='+surface+(surface==='sos'?'&without-receipt':''));
-    await page.evaluate(revision=>window.qa.seedSOS(revision),'2026-11-25T16:05:30Z');
-    if(surface==='sos'){
-      await page.getByRole('button',{name:'Selecionar medicamento...',exact:true}).click();
-      await page.getByRole('button',{name:/QA SOS/}).click();
-      await page.locator('input[type=number]').fill('2');
-      await page.getByRole('button',{name:'Registrar Dose',exact:true}).click();
-    }else{
-      const time=page.getByRole('textbox',{name:'Horário da dose'});
-      assert.equal(await time.getAttribute('inputmode'),'numeric');
-      for(const [digits,expected] of [['0000','00:00'],['0800','08:00'],['0930','09:30'],['1500','15:00'],['1605','16:05'],['2359','23:59']]){
-        await time.press('ControlOrMeta+a');await time.pressSequentially(digits);
-        assert.equal(await time.inputValue(),expected);
-      }
-      await time.press('ControlOrMeta+a');await time.pressSequentially(':');
-      await time.press('Home');await time.pressSequentially('1500');
-      assert.equal(await time.inputValue(),'15:00');
-      await time.press('Backspace');await time.pressSequentially('0');
-      assert.equal(await time.inputValue(),'15:00');
-      await time.press('Home');await time.press('ArrowRight');await time.press('Shift+ArrowRight');await time.press('4');
-      assert.equal(await time.inputValue(),'14:00');
-      await time.press('ControlOrMeta+a');await page.keyboard.insertText('23:59');
-      assert.equal(await time.inputValue(),'23:59');
-      await time.press('ControlOrMeta+a');await time.pressSequentially('1500');
-      const increase=page.getByRole('button',{name:/Aumentar quantidade/});
-      await increase.click();await increase.click();
-      const submit=page.getByRole('button',{name:'Registrar tomada retroativa',exact:true});
-      const dialog=page.getByRole('dialog',{name:'Registrar dose'});
-      assert(await dialog.evaluate(node=>node.parentElement?.parentElement===document.body));
-      const footer=dialog.locator('[data-vault-sheet-footer]');
-      assert.equal(await footer.getByRole('button',{name:'Registrar tomada retroativa'}).count(),1);
-      const box=await submit.boundingBox();assert(box&&box.y+box.height<=740);
-      await page.evaluate(()=>{
-        Object.defineProperty(window.visualViewport,'height',{configurable:true,value:425});
-        window.visualViewport.dispatchEvent(new Event('resize'));
-      });
-      await page.waitForFunction(()=>document.querySelector('.vault-modal-layer')?.getAttribute('data-keyboard-open')==='true');
-      const keyboardBox=await submit.boundingBox();
-      assert(keyboardBox&&keyboardBox.y>=0&&keyboardBox.y+keyboardBox.height<=426);
-      await page.evaluate(()=>{
-        Reflect.deleteProperty(window.visualViewport,'height');
-        window.visualViewport.dispatchEvent(new Event('resize'));
-      });
-      await page.waitForFunction(()=>document.querySelector('.vault-modal-layer')?.getAttribute('data-keyboard-open')==='false');
-      if(surface==='quick'){
-        await dialog.evaluate(node=>{const body=node.querySelector('.touch-pan-y');if(body)body.scrollTop=0;});
-        await page.screenshot({path:path.join(evidence,'quick-dose-compact.png')});
-      }
-      await submit.click();
-      const confirm=page.getByRole('button',{name:/Confirmar 2/});
-      if(await confirm.isVisible())await confirm.click();
-    }
-    await page.waitForFunction(async()=> (await window.qa.state()).logs.length===1);
-    const read=()=>page.evaluate(()=>window.qa.state());
-    const saved=await read();
-    assert.equal(saved.meds[0].estoque_quantidade,6);
-    assert.equal(saved.logs[0].quantidade,2);
-    assert.equal(saved.logs[0].estoque_movimento.receipt.amount,2);
-    assert.equal(saved.logs[0].tomado_em,surface==='sos'?'2026-11-25T16:05:48.000Z':surface==='prior'?'2026-11-24T15:00:00.000Z':'2026-11-25T15:00:00.000Z');
-    assert.equal(saved.queue.length,1);
-    assert.equal(saved.queue[0].payload.macro02_atomic.delta,2);
-    await page.reload();await page.waitForFunction(()=>!!window.qa);
-    assert.deepEqual(await read(),saved);
-    await page.close();
-  }
-  console.log('QUICK_DOSE_CHROMIUM_PASS: mobile typing and caret, retroactive 8→6 using count receipt, actual current instant, durable facts and outbox.');
+  await verifyQuickDose();
   // Transverse consumers use their actual production components and the same
   // real repository / IndexedDB. Only auth and medication metadata ports are fixture substitutes.
   await p.evaluate(()=>window.qa.seedSOS());
