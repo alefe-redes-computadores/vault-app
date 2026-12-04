@@ -39,6 +39,23 @@ const route=(s:string):string|null=>{
  const t=normalizeMedicationText(s);for(const [key,pattern] of [['sublingual',/\bsub(?:\s+)?ling(?:ual)?\b/],['oftalmica',/\b(?:sol|sus|susp) oft\b|\boftalmic[ao]\b|\bcolirio\b/],['otologica',/\b(?:sol|sus|susp) oto\b|\botologic[ao]\b/],['injetavel',/\b(?:sol inj|injecao|injetavel)\b/],['transdermica',/\btransdermic[ao]\b/],['nasal',/\bnasal\b/],['inalatoria',/\binalatori[ao]\b/],['vaginal',/\bvaginal\b/],['retal',/\bretal\b/],['topica',/\btopic[ao]\b/],['oral',/\b(?:oral|sol or|susp or|sus or)\b/]] as const)if(pattern.test(t))return key;return null;
 };
 const officialStrength=(label:string):string|null=>{const m=strengthPrefix.exec(label.trim());if(!m)return null;const rest=label.trim().slice(m[0].length).trimStart();return /^[+/]/.test(rest)?null:strengthKey(m[1]);};
+/** R2: recover only literal, leading strength and a recognized form from an
+ * already materialized presentation label. No component-to-ingredient mapping,
+ * package volume, prescription, numeric conversion or authority promotion. */
+export function catalogDocumentaryPresentationPartsSTB(label:string):{strength:string|null;form:string|null}{
+ const text=label.trim(), match=strengthPrefix.exec(text);
+ const normalized=match?officialStrength(text):null;
+ const rest=(match?text.slice(match[0].length):text).trim();
+ const parts=normalized?.split('+')||[];
+ const safeStrength=Boolean(match&&parts.length&&parts.every(part=>Number.isFinite(parseFloat(part))&&parseFloat(part)>0&&/^\d+(?:\.\d+)?(?:mcg|mg|g|ui|%)(?:\/(?:\d+(?:\.\d+)?)?(?:ml|g))?$/.test(part)));
+ // Same explicit prefixes as the existing canonical catalogue lexical parser.
+ const forms=[['SOL OTO','solução otológica'],['SUS OTO','suspensão otológica'],['SOL OFT','solução oftálmica'],['SUS OFT','suspensão oftálmica'],['SOL OR','solução oral'],['SUS OR','suspensão oral'],['COM REV','comprimido revestido'],['COM','comprimido'],['CAP','cápsula'],['SOL INJ','solução injetável']] as const;
+ const normalizedRest=rest.toUpperCase().replace(/\s+/g,' ');
+ const found=forms.find(([prefix])=>normalizedRest===prefix||normalizedRest.startsWith(prefix+' '));
+ const routes=new Set(normalizedRest.split(' ').filter(word=>['OTO','OFT','OR','INJ'].includes(word)));
+ if(!found||routes.size>1||match&&!safeStrength||/^[+/\d.,]/.test(rest))return {strength:null,form:null};
+ return {strength:safeStrength?match![1]:null,form:found[1]};
+}
 const presentationStrength=(p:NonNullable<MedicationReference['presentations']>[number]):string|null=>{const label=String(p.label||'').trim();const strength=officialStrength(label);if(strength)return strength;if(strengthPrefix.test(label)||/\+\s*\d/.test(label))return null;return typeof p.value==='number'&&Number.isFinite(p.value)&&p.unit?declaredStrengthSTB(`${p.value} ${p.unit}`):null;};
 const visualForm=(v:string):string|null=>{
  const t=normalizeMedicationText(v);
@@ -114,4 +131,11 @@ export function chooseUnambiguousCatalogReferenceSTB<T extends {reference:Medica
   return new Set(matching.map(x=>identity(x.reference))).size===1?matching[0]:null;
  }
  return best;
+}
+
+/** Descriptive identity only. The clinical/presentation authority remains catalogAuthorityForMedicationSTB.
+ * A selected product can have documented facts even if the declared package has not been confirmed. */
+export function catalogDescriptiveAuthoritySTB(m:Pick<CatalogMedicationSTB,'nome'|'dosagem'>,r:MedicationReference|null|undefined) {
+ const direct=getMedicationCatalogAuthority(m.nome,r);
+ return direct.state==='confirmed'||direct.state==='compatible'?direct:getMedicationCatalogAuthority(catalogLookupNameSTB(m),r);
 }

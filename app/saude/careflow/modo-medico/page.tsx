@@ -2,6 +2,7 @@
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import {useMedicationCatalogProfiles} from '@/hooks/useMedicationRegulatoryProfiles';
 import {medicationRegulatoryKnowledgeText} from '@/lib/medications/regulatory-copy-ux360';
+import { medicationDocumentarySummaryM153P4 } from '@/lib/medication-intelligence/knowledge-resolver-m153p4';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
@@ -141,7 +142,7 @@ export default function MedicalModeP3Page(){
   const regulatoryMeds=useMemo(()=>health.context?.userId===user?.id&&health.context?.personId===activePersonId
     ? health.context.medicamentos.filter(m=>m.user_id===user?.id&&m.person_id===activePersonId) : [],[health.context,user?.id,activePersonId]);
   const {regulatoryProfiles:medicalRegulatory}=useMedicationCatalogProfiles(regulatoryMeds,false);
-  const regulatoryDescriptions=useMemo(()=>Object.fromEntries(regulatoryMeds.filter(m=>m.id).map(m=>[m.id!,medicationRegulatoryKnowledgeText(medicalRegulatory[m.id!],m.tipo_receita)])),[regulatoryMeds,medicalRegulatory]);
+  const regulatoryDescriptions=useMemo(()=>Object.fromEntries(regulatoryMeds.filter(m=>m.id).map(m=>[m.id!,[medicationRegulatoryKnowledgeText(medicalRegulatory[m.id!],m.tipo_receita),medicationDocumentarySummaryM153P4(m)].filter(Boolean).join(' · ')])),[regulatoryMeds,medicalRegulatory]);
   const a4Facts=useMemo(()=>user?.id&&activePersonId&&health.context&&a4Phases?.scope===scopeKey?
     projectA4ClinicalFacts({userId:user.id,personId:activePersonId,phases:a4Phases.rows,
       treatments:health.context.tratamentos,medications:health.context.medicamentos,from:start,through:end,max:2000}):[],

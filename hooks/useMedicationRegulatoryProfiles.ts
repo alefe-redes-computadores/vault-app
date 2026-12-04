@@ -11,7 +11,7 @@ import {
 } from "@/lib/medication-catalog/authority";
 import { isPharmaceuticallyEquivalentName } from "@/lib/medication-catalog/pharmaceutical-equivalence";
 import { persistMedicationCatalogSnapshot } from "@/lib/medication-catalog/persisted-snapshot";
-import { referenceQuality } from "@/lib/medication-catalog/selected-reference";
+import { referenceQuality, canRefreshSavedCatalogReference } from "@/lib/medication-catalog/selected-reference";
 import { medicationCatalogSnapshotFingerprint } from "@/lib/medication-catalog/snapshot-fingerprint";
 import {
   resolveMedicationRegulatoryVisual,
@@ -174,9 +174,12 @@ function knownReference(medication: Medicamento): PersistedReference | null {
   const cached = current.entries[catalogCacheKeyFor(medication)] || current.entries[legacyCatalogCacheKeyForSTB(medication)];
   const local = cached && catalogReferenceUsableSTB(medication,cached.reference) ? cached : null;
   const persisted = snapshotReference(medication);
+  if(medication.catalog_snapshot?.selection==="user_confirmed"&&!persisted)return null;
   if (!local) return persisted;
   if (!persisted) return local;
   if(medication.catalog_snapshot?.selection==='user_confirmed'&&local.reference.id!==persisted.reference.id)return persisted;
+  // R2: no ranking, recency or regulatory class may bypass preservation of independent facts.
+  if(!canRefreshSavedCatalogReference(persisted.reference,local.reference))return persisted;
   // An official exact snapshot must not lose to an unrelated, unverified cache candidate.
   const savedOfficial = resolveMedicationRegulatoryVisual(
     medication, persisted.reference
@@ -192,7 +195,8 @@ function knownReference(medication: Medicamento): PersistedReference | null {
   }
   if (catalogPreserveIngredientEvidenceSTB(persisted.reference,local.reference)) return persisted;
   if (catalogPreserveIngredientEvidenceSTB(local.reference,persisted.reference)) return local;
-  return local.quality >= persisted.quality ? local : persisted;
+  if(persisted.reference.identitySources===undefined&&local.reference.identitySources!==undefined)return local;
+  return local.resolvedAt >= persisted.resolvedAt ? local : persisted;
 }
 
 function medicationFingerprint(medication: Medicamento): string {
@@ -278,6 +282,12 @@ async function resolveBestReference(
   medication: Medicamento
 ): Promise<ResolvedReference | null> {
   const persisted = snapshotReference(medication)?.reference;
+  if(medication.catalog_snapshot?.selection==="user_confirmed"&&!persisted?.regulatoryIdentity)return null;
+  if(persisted?.regulatoryIdentity){
+    const refreshed=await supabaseMedicationCatalogProvider.getByScopedId(persisted.id,persisted.regulatoryIdentity.referenceType);
+    if(!refreshed||!catalogReferenceUsableSTB(medication,refreshed)||!canRefreshSavedCatalogReference(persisted,refreshed))return null;
+    return {reference:refreshed,...referenceQuality(medication,refreshed,refreshed.canonicalName,1)};
+  }
   const queries = Array.from(new Set([
     medication.nome,
     catalogLookupNameSTB(medication),
@@ -330,7 +340,7 @@ function referenceIsFresh(entry: PersistedReference, signature: string | null): 
   // Quando o manifesto está disponível, snapshots sem assinatura também precisam revalidar.
   const sameCatalog = !signature || entry.catalogSignature === signature;
   // Missing class evidence is a data/retrieval gap, not a thirty-day negative cache.
-  const ttl = entry.reference.regulatoryRules?.length ? REFERENCE_TTL_MS : MANIFEST_TTL_MS;
+  const ttl = entry.reference.identitySources===undefined || entry.reference.ingredientEvidence===undefined ? 0 : entry.reference.regulatoryRules?.length&&entry.reference.activeIngredients?.length&&entry.reference.presentations?.length ? REFERENCE_TTL_MS : MANIFEST_TTL_MS;
   return sameCatalog && Date.now() - entry.resolvedAt < ttl;
 }
 
@@ -339,7 +349,8 @@ function persistKnownReference(
   entry: PersistedReference
 ): void {
   const current = snapshotReference(medication);
-  if (current && current.quality >= entry.quality && current.catalogSignature === entry.catalogSignature) return;
+  if (current && current.catalogSignature === entry.catalogSignature && JSON.stringify(current.reference)===JSON.stringify(entry.reference)) return;
+  if(current&&!canRefreshSavedCatalogReference(current.reference,entry.reference))return;
   if(medication.catalog_snapshot?.selection==='user_confirmed'&&current?.reference.id!==entry.reference.id)return;
   void persistMedicationCatalogSnapshot(
     medication.id || "",
@@ -355,7 +366,7 @@ function persistKnownReference(
       reference: entry.reference,
     },
     catalogScopeSTB(medication), medication.catalog_snapshot ? JSON.stringify(medication.catalog_snapshot) : ""
-  );
+  ).catch(()=>{ /* keep the durable original; retry on the existing refresh cycle */ });
 }
 
 async function ensureReference(
@@ -403,8 +414,8 @@ async function ensureReference(
       const catalogChanged = previous?.catalogSignature !== signature;
       const preservesAuthority = (!previousVerified || resolvedVerified) && (!previous || !catalogPreserveIngredientEvidenceSTB(previous.reference,resolved.reference));
       const pinned=medication.catalog_snapshot?.selection==='user_confirmed'?snapshotReference(medication):null;
-      const mayReplace = (!pinned||pinned.reference.id===resolved.reference.id) &&
-        (!previous || (preservesAuthority && (catalogChanged || resolved.quality >= previous.quality)));
+      const mayReplace = (medication.catalog_snapshot?.selection!=="user_confirmed"||Boolean(pinned&&canRefreshSavedCatalogReference(pinned.reference,resolved.reference))) && (!previous||canRefreshSavedCatalogReference(previous.reference,resolved.reference)) &&
+        (!previous || (preservesAuthority && (catalogChanged || resolved.quality >= previous.quality || (previous.reference.identitySources===undefined&&resolved.reference.identitySources!==undefined))));
 
       if (mayReplace) {
         const next: PersistedReference = {
@@ -434,7 +445,7 @@ async function ensureReference(
           medication.person_id,
           snapshot,
           catalogScopeSTB(medication), medication.catalog_snapshot ? JSON.stringify(medication.catalog_snapshot) : ""
-        );
+        ).catch(()=>{ /* no ACK is inferred from a cache update */ });
         return resolved.reference;
       }
       loadCache().retryAfter[cacheKey] = Date.now() + RETRY_TTL_MS;
