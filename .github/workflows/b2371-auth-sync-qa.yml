@@ -1,0 +1,99 @@
+name: B2371 authenticated sync QA (NO PROMOTION)
+on:
+  push:
+    branches: [vault-lab/b2371-auth-sync-qa-20261204]
+    paths:
+      - '.github/workflows/b2371-auth-sync-qa.yml'
+      - 'scripts/b2371-auth-sync-qa.cjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: vault-b2371-auth-sync-qa
+  cancel-in-progress: false
+jobs:
+  qa:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/b2371-auth-sync-qa-20261204' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate isolated source and download original APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          git merge-base --is-ancestor 0eb088bb74f736a5eab8496b68ae536fb9005633 HEAD
+          git diff --name-only 0eb088bb74f736a5eab8496b68ae536fb9005633 HEAD | python3 -c 'import sys; assert set(sys.stdin.read().splitlines())=={".github/workflows/b2371-auth-sync-qa.yml","scripts/b2371-auth-sync-qa.cjs","vercel.json"}'
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/b2371-auth-sync-qa-20261204"]!==false)process.exit(1)'
+          gh api repos/alefe-redes-computadores/vault-app/actions/artifacts/15779742744/zip > "$RUNNER_TEMP/b2371.zip"
+          printf '%s  %s\n' 1e700a02213237b779e053a9fcdda8a47e71e4a2c3bcf1fcf393122f49423927 "$RUNNER_TEMP/b2371.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/b2371.zip" app-debug.apk > "$RUNNER_TEMP/b2371.apk"
+          printf '%s  %s\n' 66fc37377e2b7f749d3bed9a50bc8f0bbecbdae6c48d1b48bc43088994052b99 "$RUNNER_TEMP/b2371.apk" | sha256sum -c -
+          buildtools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$buildtools" verify --print-certs "$RUNNER_TEMP/b2371.apk" | grep -i '0ab0832dc5848fed53aef27a9a58259225d549b9488c20c998ba51ade2d5bed1'
+          "$(dirname "$buildtools")/aapt" dump badging "$RUNNER_TEMP/b2371.apk" | head -1 | grep "name='com.alefejohsefe.vault' versionCode='2371'"
+          python3 - <<'PY'
+          import zipfile,pathlib,os,re,base64,json,hashlib
+          temp=pathlib.Path(os.environ['RUNNER_TEMP']); root=temp/'b2371-web'; root.mkdir()
+          keys=set(); manifest={}
+          with zipfile.ZipFile(temp/'b2371.apk') as z:
+            for item in z.infolist():
+              if not item.filename.startswith('assets/public/') or item.is_dir(): continue
+              rel=item.filename[len('assets/public/'):]; p=pathlib.PurePosixPath(rel)
+              assert p.parts and not p.is_absolute() and '..' not in p.parts and '\\' not in rel and rel not in manifest
+              data=z.read(item); dest=root.joinpath(*p.parts); dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(data);manifest[rel]=hashlib.sha256(data).hexdigest()
+              if rel.endswith('.js'):
+                for m in re.finditer(rb'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',data):
+                  token=m.group().decode(); s=token.split('.')[1]
+                  try: payload=json.loads(base64.urlsafe_b64decode(s+'='*(-len(s)%4)))
+                  except Exception: continue
+                  if payload.get('role')=='anon' and payload.get('ref')=='gqxqbfkcgfhsqtwjlhvz':keys.add(token)
+          assert len(keys)==1 and len(manifest)==745
+          assert {'index.html','login/index.html','saude/medicamentos/novo/index.html','saude/medicamentos/editar/index.html'}.issubset(manifest)
+          (temp/'b2371-public-key').write_text(next(iter(keys)))
+          print('B2371_WEB_EXACT_FILES='+str(len(manifest)))
+          print('B2371_WEB_SHA256='+hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()).hexdigest())
+          PY
+      - name: Start free standard runner Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          "$SDKMANAGER" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" >/dev/null
+          printf 'no\n' | "$AVDMANAGER" create avd -n vault-b2371-qa -k 'system-images;android-35;google_apis;x86_64' --force
+          "$ANDROID_HOME/emulator/emulator" -avd vault-b2371-qa -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 3072 > "$RUNNER_TEMP/vault-emulator.log" 2>&1 &
+          adb wait-for-device
+          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install -g "$RUNNER_TEMP/b2371.apk"
+          adb shell monkey -p com.alefejohsefe.vault -c android.intent.category.LAUNCHER 1 >/dev/null
+          echo APK_RUNTIME_STARTED
+      - name: Install pinned browser driver
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/b2371-driver" --ignore-scripts --no-audit --no-fund playwright-core@1.65.2
+          command -v google-chrome || "$RUNNER_TEMP/b2371-driver/node_modules/.bin/playwright-core" install chromium --only-shell
+      - name: Actual authenticated app and APK QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/b2371-auth-sync-qa.cjs
+      - name: Preserve sanitized QA receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: B2371-auth-sync-qa-receipt
+          path: ${{ runner.temp }}/b2371-qa-receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
