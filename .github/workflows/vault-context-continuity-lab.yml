@@ -47,3 +47,23 @@ jobs:
           path: ${{ runner.temp }}/context-evidence
           retention-days: 7
           if-no-files-found: ignore
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: vault_context_lab
+          POSTGRES_PASSWORD: synthetic-lab-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: CAS e RLS em PostgreSQL descartável
+        env:
+          PGPASSWORD: synthetic-lab-only
+        run: psql -h 127.0.0.1 -U postgres -d vault_context_lab -v ON_ERROR_STOP=1 -f scripts/test-context-continuity-postgres.sql
