@@ -20,7 +20,7 @@ jobs:
           set -euo pipefail
           git merge-base --is-ancestor 1d04f39d777891372e935776670e7a7fc6e650a9 HEAD
           git diff --exit-code 1d04f39d777891372e935776670e7a7fc6e650a9 HEAD -- app components hooks lib scripts package.json package-lock.json vercel.json
-          git diff --check f5685e4999cecd8917e8c268e40d9b9c1c607e HEAD
+          git diff --check f5685e4999cecd8917e8c268e40d9b9b9c1c607e HEAD
           node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-gold-terminal-20261204"]!==false)process.exit(1)'
           test ! -d lab/pharmalens-edge
           test ! -f lib/sync/edge-attachment-lab.mjs
