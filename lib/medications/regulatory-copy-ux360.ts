@@ -8,7 +8,7 @@ export function regulatoryCopyUX360(profile:RegulatoryUX360Profile,needsReview=f
  const review=needsReview||Boolean(profile?.reviewReasons?.length)||identity==='possible_divergence'||profile?.label==='Classificação em revisão';
  const official=profile?.verified===true&&!review&&identity!=='possible_divergence'&&identity!=='unvalidated';
  const recordedConflict=summary?.hasRegulatoryConflict===true;
- const label=review?'Classificação regulatória em revisão':official?(profile?.label||'Classificação regulatória confirmada'):'Classificação regulatória não confirmada';
+ let label=review?'Classificação regulatória em revisão':official?(profile?.label||'Classificação regulatória confirmada'):'Classificação regulatória não confirmada';
  const officialShort=official&&profile?.label?medicationRegulatoryShortLabel({verified:true,label:profile.label}):null;
  const rail=review?'REG. REVISÃO':official?(officialShort&&officialShort!=='Receita'?officialShort:'REG. OFICIAL'):'REG. PENDENTE';
  const declared=summary?.declaredType&&Object.prototype.hasOwnProperty.call(DECLARED,summary.declaredType)?DECLARED[summary.declaredType]:null;
@@ -24,8 +24,10 @@ export function regulatoryCopyUX360(profile:RegulatoryUX360Profile,needsReview=f
  // is descriptive only; it never changes the recorded prescription or validity.
  const catalogueType=independentlyKnown?profile?.classEvidence?.declaredType:undefined;
  const declarationConflict=recordedConflict||Boolean(declared&&catalogueType&&catalogueType!==summary?.declaredType);
+ const specificReview=Boolean(summary?.hasRegulatoryConflict||profile?.reviewReasons?.some(reason=>['identity-divergence','strength-review','source-review','applicability-review'].includes(reason)));
+ if(listRailOrigin==='catalog-review'&&!specificReview)label='Aplicabilidade ao cadastro não confirmada';
  const knowledgeLabel=listRailOrigin==='catalog-review'?profile!.classEvidence!.label+' · catálogo':label;
- const knowledgeDetail=listRailOrigin==='catalog-review'?profile!.classEvidence!.sourceLabel+' · Classe conhecida; apresentação/receita pessoal não confirmadas.':null;
+ const knowledgeDetail=listRailOrigin==='catalog-review'?profile!.classEvidence!.sourceLabel+' · Classe documentada na referência. Aplicabilidade e validade da receita pessoal são avaliações separadas.':null;
  const listRail=listRailOrigin==='official'?classIdentity!.label:listRailOrigin==='declared'?declaredRail[summary?.declaredType||'']:listRailOrigin==='catalog-review'?`${classIdentity!.label} · cat.`:listRailOrigin==='catalog-identity'?'Cat. · s/ classe':'REG. REVISÃO';
  // GUARDIAN R2: declared pigment is visual identity, never authority. Keep
  // the review wording when applicable, even when the recorded color is shown.
@@ -51,5 +53,21 @@ export function medicationRegulatoryKnowledgeText(profile:RegulatoryUX360Profile
  if(copy.listRailOrigin==='catalog-identity')return ingredient+'Identidade farmacêutica conhecida; classificação regulatória não comprovada. Não comprova validade da receita pessoal.';
  const source=copy.listRailOrigin==='declared'?'Cadastro pessoal':profile?.classEvidence?.sourceLabel||copy.source||'Catálogo regulatório';
  const independent=copy.declared&&copy.listRailOrigin!=='declared'?' · Tipo informado no cadastro: '+copy.declared+(copy.declarationConflict?' · divergência a conferir':''):'';
- return ingredient+'Classificação: '+copy.listRail+' · Origem: '+source+independent+(copy.review?' · Conferência técnica pendente':'')+' · Não comprova validade da receita pessoal.';
+ return ingredient+'Classificação: '+copy.listRail+' · Origem: '+source+independent+(copy.review&&copy.listRailOrigin!=='catalog-review'?' · Conferência técnica pendente':'')+' · Não comprova validade da receita pessoal.';
+}
+
+/** R2: explain each reason once; absence of evidence is not itself a clinical conflict. */
+export function regulatoryReviewNoticeUX360(profile:RegulatoryUX360Profile,needsReview=false,summary?:RegulatoryUX360Summary,identityState?:string|null){
+ const projection=regulatoryCopyUX360(profile,needsReview,summary,identityState);
+ const reasons=new Set(profile?.reviewReasons||[]);
+ const actions:string[]=[],limitations:string[]=[];
+ if((identityState??profile?.referenceIdentity)==='possible_divergence'||reasons.has('identity-divergence'))actions.push('Identidade divergente: confira o produto selecionado.');
+ if(reasons.has('strength-review'))actions.push('Concentração divergente: confira a apresentação cadastrada.');
+ if(projection.declarationConflict)actions.push('Tipo informado diverge da referência: confira a receita.');
+ if(reasons.has('source-review'))limitations.push('Proveniência da regra requer verificação.');
+ if(reasons.has('applicability-review'))limitations.push('Condições da regra ainda não avaliadas.');
+ if(reasons.has('substance-scope'))limitations.push('Evidência limitada à substância.');
+ if(reasons.has('presentation-review'))limitations.push('Apresentação pessoal não confirmada.');
+ if(!projection.official&&!projection.catalogClass&&!limitations.length&&!actions.length)limitations.push('Classificação aplicável não disponível.');
+ return {actions,limitations};
 }

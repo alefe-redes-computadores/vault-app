@@ -1,18 +1,16 @@
 "use client";
-import { operationFeedback } from "@/lib/user-operation-feedback";
+import { authenticationFeedback } from "@/lib/user-operation-feedback";
 import { isVaultNative } from "@/lib/native-runtime";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { Loader2, ArrowRight } from "lucide-react";
+import { Loader2, ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthDeepLink } from "@/lib/hooks/useAuthDeepLink";
 import { useHapticFeedback } from "@/lib/haptics";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { supabase } from "@/lib/supabase/client";
-import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
 
 const GoogleIcon = () => (
@@ -28,215 +26,118 @@ export default function LoginPage() {
   const { trigger } = useHapticFeedback();
   const router = useRouter();
   const { login, register } = useAuth();
-  const { isProcessing } = useAuthDeepLink();
-
+  const { isProcessing, callbackError, clearCallbackError } = useAuthDeepLink();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [isLogin, setIsLogin] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
-
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const lock = useRef(false);
+  const busy = loading || googleLoading || isProcessing;
+  const mismatch = !isLogin && confirmation.length > 0 && confirmation !== password;
+  const strength = password.length < 8 ? 1 : password.length >= 12 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^a-zA-Z0-9]/.test(password) ? 3 : 2;
+  const switchMode = (next: boolean) => {
+    if (busy || lock.current || next === isLogin) return;
+    setIsLogin(next); setPassword(""); setConfirmation(""); setShowPassword(false);
+    setShowConfirmation(false); setError(""); setNotice(""); clearCallbackError();
+  };
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
-    setLoading(true);
-
+    if (busy || lock.current) return;
+    setError(""); setNotice(""); clearCallbackError();
+    if (!isLogin && password !== confirmation) { setError("As senhas precisam ser iguais."); return; }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { setError("Você está sem conexão. Reconecte-se para continuar."); return; }
+    lock.current = true; setLoading(true);
     try {
-      if (isLogin) {
-        const { error } = await login(email, password);
-        if (error) {
-          setError(operationFeedback(error, "Não foi possível autenticar"));
-          trigger("error");
-        } else {
-          trigger("success");
-          router.push("/");
-        }
+      const result = isLogin ? await login(email, password) : await register(email, password);
+      if (result.error) {
+        setError(authenticationFeedback(result.error));
+        trigger("error");
+      } else if (result.data?.session) {
+        setPassword(""); setConfirmation("");
+        setNotice("Sessão estabelecida. Preparando seu Vault…");
+        trigger("success"); router.push("/");
+      } else if (!isLogin) {
+        setPassword(""); setConfirmation("");
+        setNotice("Confira sua caixa de entrada. Se houver uma confirmação disponível, siga as instruções do e-mail para continuar.");
       } else {
-        const { error } = await register(email, password);
-        if (error) {
-          setError(operationFeedback(error, "Não foi possível autenticar"));
-          trigger("error");
-        } else {
-          trigger("success");
-          router.push("/");
-        }
-      }
-    } catch {
-      setError("Erro ao autenticar");
-      trigger("error");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setError("");
-    setLoading(true);
-
-    try {
-      const isNative = isVaultNative();
-
-      const redirectUrl = isNative
-        ? "vault://callback"
-        : `${window.location.origin}/auth/callback`;
-
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: redirectUrl,
-          skipBrowserRedirect: isNative,
-        },
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      if (isNative && data?.url) {
-        await Browser.open({ url: data.url, presentationStyle: "popover" });
-        setLoading(false);
+        setError("Não foi possível confirmar a sessão. Tente entrar novamente.");
       }
     } catch (err) {
-      setError("Erro ao entrar com Google.");
-      setLoading(false);
-      trigger("error");
-    }
+      setError(authenticationFeedback(err)); trigger("error");
+    } finally { lock.current = false; setLoading(false); }
   };
-
+  const handleGoogleLogin = async () => {
+    if (busy || lock.current) return;
+    setError(""); setNotice(""); clearCallbackError();
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { setError("Você está sem conexão. Reconecte-se para continuar."); return; }
+    lock.current = true; setGoogleLoading(true);
+    try {
+      const isNative = isVaultNative();
+      const redirectUrl = isNative ? "vault://callback" : `${window.location.origin}/auth/callback`;
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google", options: { redirectTo: redirectUrl, skipBrowserRedirect: isNative },
+      });
+      if (error) throw error;
+      if (isNative && data?.url) await Browser.open({ url: data.url, presentationStyle: "popover" });
+      else if (isNative) throw Error("Google indisponível");
+    } catch (err) {
+      setError(authenticationFeedback(err)); trigger("error");
+    } finally { lock.current = false; setGoogleLoading(false); }
+  };
   return (
-    <div className="bg-aurora relative flex min-h-screen items-center justify-center overflow-hidden bg-void p-4">
-      {/* Halo decorativo de fundo, puramente visual */}
-      <div
-        className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full opacity-40 blur-3xl"
-        style={{
-          background:
-            "radial-gradient(circle, rgb(var(--ice-rgb) / 0.35), transparent 70%)",
-        }}
-      />
-
-      <div className="relative w-full max-w-md">
-        {/* Logo */}
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="mb-8 text-center"
-        >
-          <img
-            src="/icon-v2-192x192.png"
-            alt="Vault"
-            width={80}
-            height={80}
-            className="mb-4 inline-block h-20 w-20 object-contain"
-          />
-          <h1 className="text-gradient font-display text-3xl font-bold">Vault</h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            Seus documentos, sempre à mão
-          </p>
-        </motion.div>
-
-        {/* Card de Login */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.1 }}
-          className="shadow-vault rounded-[28px] border border-surface-border/50 bg-surface/90 p-6 backdrop-blur-xl"
-        >
-          <form onSubmit={handleSubmit} aria-busy={loading} className="space-y-4">
-            <Input
-              label="E-mail"
-              type="email"
-              autoComplete="email"
-              placeholder="seu@email.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-
-            <Input
-              label="Senha"
-              type="password"
-              autoComplete={isLogin ? "current-password" : "new-password"}
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-
-            {error && (
-              <motion.p
-                initial={{ opacity: 0, y: -5 }}
-                animate={{ opacity: 1, y: 0 }}
-                role="alert"
-                aria-live="assertive"
-                className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral"
-              >
-                {error}
-              </motion.p>
-            )}
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              fullWidth
-              disabled={loading}
-              className="glow-ice flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <Loader2 size={18} className="animate-spin" />
-              ) : (
-                <>
-                  {isLogin ? "Entrar" : "Criar conta"}
-                  <ArrowRight size={16} />
-                </>
-              )}
+    <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-5 pb-6">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-ice/10 to-transparent" />
+      <div className="relative mx-auto w-full max-w-md">
+        <header className="mb-5 text-center">
+          <img src="/icon-v2-192x192.png" alt="Vault" width={72} height={72} className="mx-auto mb-2 h-[72px] w-[72px] object-contain" />
+          <h1 className="text-gradient font-display text-3xl font-semibold tracking-tight">Vault</h1>
+          <p className="mt-3 font-display text-lg font-semibold text-ink-primary">Sua saúde. Sua história. Sua vida.</p>
+          <p className="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-ink-muted">Tudo o que importa, protegido e conectado em um só lugar.</p>
+        </header>
+        <div role="group" aria-label="Modo de autenticação" className="mb-3 grid grid-cols-2 gap-1 rounded-2xl border border-surface-border bg-surface p-1">
+          <button type="button" disabled={busy} aria-label="Selecionar modo Entrar" aria-pressed={isLogin} onClick={()=>switchMode(true)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${isLogin?"bg-ice/15 text-ice":"text-ink-muted"}`}>Entrar</button>
+          <button type="button" disabled={busy} aria-label="Selecionar modo Criar conta" aria-pressed={!isLogin} onClick={()=>switchMode(false)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${!isLogin?"bg-ice/15 text-ice":"text-ink-muted"}`}>Criar conta</button>
+        </div>
+        <section className="shadow-vault rounded-[28px] border border-surface-border/70 bg-surface/95 p-5 sm:p-6">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-ink-primary">{isLogin?"Bem-vindo de volta":"Crie seu Vault"}</h2>
+          <p className="mt-1 mb-5 text-sm leading-relaxed text-ink-muted">{isLogin?"Acesse seu espaço pessoal.":"Comece a organizar sua saúde e sua história."}</p>
+          <form onSubmit={handleSubmit} aria-busy={busy} className="space-y-4">
+            <Input label="E-mail" type="email" name="email" autoComplete="email" autoCapitalize="none" spellCheck={false} enterKeyHint="next" placeholder="seu@email.com" value={email} onChange={e=>setEmail(e.target.value)} required disabled={busy}/>
+            <div className="relative">
+              <Input label="Senha" name="password" type={showPassword?"text":"password"} autoComplete={isLogin?"current-password":"new-password"} className="pr-14" placeholder="••••••••" value={password} onChange={e=>setPassword(e.target.value)} required disabled={busy} enterKeyHint={isLogin?"go":"next"}/>
+              <button type="button" aria-label={showPassword?"Ocultar senha":"Mostrar senha"} onClick={()=>setShowPassword(v=>!v)} className="absolute right-1 top-7 grid min-h-11 min-w-11 place-items-center rounded-xl text-ink-muted">{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button>
+            </div>
+            {!isLogin && <>
+              <div className="space-y-2" aria-live="polite">
+                <div className="flex justify-between gap-2 text-xs text-ink-muted"><span>Força estimada da senha</span><strong className="text-ink-primary">{!password?"Não informada":strength===1?"Fraca":strength===2?"Moderada":"Mais forte"}</strong></div>
+                <div aria-hidden="true" className="flex gap-1">{[1,2,3].map(n=><span key={n} className={`h-1.5 flex-1 rounded-full ${password&&n<=strength?(strength===1?"bg-coral":strength===2?"bg-amber-300":"bg-ice"):"bg-surface-border"}`}/>)}</div>
+                <p className="text-xs leading-relaxed text-ink-muted">Prefira uma senha exclusiva com 12 ou mais caracteres. A estimativa é local; as regras de aceitação são verificadas pelo serviço de autenticação.</p>
+              </div>
+              <div className="relative">
+                <Input label="Confirmar senha" name="confirmation" type={showConfirmation?"text":"password"} autoComplete="new-password" className="pr-14" value={confirmation} onChange={e=>setConfirmation(e.target.value)} required disabled={busy} error={mismatch?"As senhas ainda não coincidem.":undefined} enterKeyHint="go"/>
+                <button type="button" aria-label={showConfirmation?"Ocultar confirmação":"Mostrar confirmação"} onClick={()=>setShowConfirmation(v=>!v)} className="absolute right-1 top-7 grid min-h-11 min-w-11 place-items-center rounded-xl text-ink-muted">{showConfirmation?<EyeOff size={19}/>:<Eye size={19}/>}</button>
+              </div>
+            </>}
+            {(error || callbackError) && <p role="alert" className="rounded-xl bg-coral/10 px-3 py-3 text-sm text-coral">{error || callbackError}</p>}
+            {notice && <p role="status" className="rounded-xl border border-ice/20 bg-ice/5 px-3 py-3 text-sm text-ink-primary">{notice}</p>}
+            <Button type="submit" variant="primary" size="lg" fullWidth disabled={busy||mismatch} className="glow-ice flex items-center justify-center gap-2">
+              {loading?<><Loader2 size={18} className="animate-spin"/>{isLogin?"Autenticando…":"Criando conta…"}</>:<>{isLogin?"Entrar":"Criar conta"}<ArrowRight size={16}/></>}
             </Button>
           </form>
-
-          {/* Divisor */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-surface-border/50" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-surface px-3 text-ink-muted">ou</span>
-            </div>
-          </div>
-
-          {/* Google Login */}
-          <Button
-            variant="secondary"
-            size="lg"
-            fullWidth
-            onClick={handleGoogleLogin}
-            disabled={loading}
-            className="flex items-center justify-center gap-3"
-          >
-            <GoogleIcon />
-            Entrar com Google
+          <div className="my-5 flex items-center gap-3 text-xs text-ink-muted"><span className="h-px flex-1 bg-surface-border"/>ou<span className="h-px flex-1 bg-surface-border"/></div>
+          <Button variant="secondary" size="lg" fullWidth onClick={handleGoogleLogin} disabled={busy} className="flex items-center justify-center gap-3">
+            <GoogleIcon />{googleLoading||isProcessing?"Conectando com Google…":"Entrar com Google"}
           </Button>
-
-          {/* Alternar Login/Cadastro */}
-          <p className="mt-6 text-center text-sm text-ink-muted">
-            {isLogin ? "Não tem uma conta?" : "Já tem uma conta?"}
-            <button
-              type="button"
-              onClick={() => {
-                setIsLogin(!isLogin);
-                setError("");
-              }}
-              className="ml-2 font-medium text-ice transition-colors hover:text-ice/80"
-            >
-              {isLogin ? "Cadastre-se" : "Faça login"}
-            </button>
-          </p>
-        </motion.div>
-
-        <p className="mt-6 text-center text-xs text-ink-muted">
-          Seus dados ficam protegidos e sincronizados com segurança.
-        </p>
+          <p className="mt-4 text-center text-sm text-ink-muted">{isLogin?"Não tem uma conta?":"Já tem uma conta?"}<button type="button" disabled={busy} onClick={()=>switchMode(!isLogin)} className="ml-2 min-h-11 font-medium text-ice">{isLogin?"Cadastre-se":"Faça login"}</button></p>
+        </section>
+        <p className="mt-5 flex items-center justify-center gap-2 text-center text-xs text-ink-muted"><ShieldCheck size={15} className="shrink-0 text-ice"/>Seus dados ficam protegidos e sincronizados com segurança.</p>
       </div>
-    </div>
+    </main>
   );
 }

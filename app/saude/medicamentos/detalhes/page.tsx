@@ -157,6 +157,7 @@ import {
 import {
   useActivePersonId,
 } from "@/hooks/useActivePersonId";
+import {useAuth} from "@/hooks/useAuth";
 import { useBiometric } from "@/hooks/useBiometric";
 import { isVaultNative } from "@/lib/native-runtime";
 
@@ -460,6 +461,7 @@ function MedicamentoDetalhesContent() {
     activePersonId,
   } =
     useActivePersonId();
+  const {user}=useAuth();
 
   const {
     renovacoes,
@@ -597,7 +599,7 @@ function MedicamentoDetalhesContent() {
   // A leitura passa pelo hook/repository person-scoped.
   // ==========================================================
 
-  const med =
+  const scopedMedication =
     useLiveQuery(
       async () => {
         if (
@@ -620,9 +622,11 @@ function MedicamentoDetalhesContent() {
       [
         id,
         activePersonId,
+        user?.id,
         getMedicamento,
       ]
     );
+  const med = scopedMedication && scopedMedication.user_id === user?.id && scopedMedication.person_id === activePersonId && scopedMedication.id === id ? scopedMedication : scopedMedication === undefined ? undefined : null;
 
   // VAULT_MEDICATION_REGULATORY_STABILITY_V92_5
   // Nunca entregar [med] inline ao hook: a nova identidade a cada render
@@ -3110,6 +3114,7 @@ function MedicamentoDetalhesContent() {
                   hasStockProjection={Boolean(estoqueInfo)}
                   doseEstimatePossible={Boolean(estoqueInfo?.estimativaDosesDisponivel)}
                   doseQuantity={unidadePorDose}
+                  doseUnit={estoqueInfo?.doseUnidade ?? null}
                   referenceDay={formatDate(med.estoque_data_referencia)}
                   dropsConversionMissing={isGota && (unidadeEstoque.includes("ml") || unidadeEstoque.includes("frasco")) && gotasPorMl === null}
                   formatWarning={medicationStockUnitReview(med)}

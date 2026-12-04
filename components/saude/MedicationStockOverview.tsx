@@ -20,6 +20,7 @@ type Props = {
   hasStockProjection: boolean;
   doseEstimatePossible: boolean;
   doseQuantity: number | null;
+  doseUnit: string | null;
   referenceDay: string;
   dropsConversionMissing: boolean;
   formatWarning?: string | null;
@@ -42,7 +43,7 @@ export function medicationStockUnitLabelM143(quantity:number, unit:string):strin
 export function MedicationStockOverview({
   statusLabel, statusColor, statusBackground, statusIcon, quantity, unit,
   equivalentMl, negative, registeredBalance, sos, daysRemaining,
-  dosesAvailable, hasStockProjection, doseEstimatePossible, doseQuantity,
+  dosesAvailable, hasStockProjection, doseEstimatePossible, doseQuantity, doseUnit,
   referenceDay, dropsConversionMissing, formatWarning, formatQuantity,
 }: Props) {
   const detailsRef = useDismissibleDetails();
@@ -98,7 +99,7 @@ export function MedicationStockOverview({
           Origem do saldo e cálculo <span aria-hidden="true" className="text-ink-muted group-open:rotate-180">▾</span>
         </summary>
         <div className="flex flex-col gap-1.5 pb-2 sm:flex-row sm:justify-between">
-          <span>Quantidade por dose: <b className="text-ink-primary">{doseQuantity !== null ? `${formatQuantity(doseQuantity)} ${medicationStockUnitLabelM143(doseQuantity,unit)}` : "Não configurada"}</b></span>
+          <span>Quantidade por dose: <b className="text-ink-primary">{doseQuantity !== null ? `${formatQuantity(doseQuantity)} ${doseUnit || '— unidade não informada'}` : "Não configurada"}</b></span>
           <span>Saldo informado em: <b className="text-ink-primary">{referenceDay}</b></span>
         </div>
       </details>

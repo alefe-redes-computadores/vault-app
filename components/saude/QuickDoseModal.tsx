@@ -1,5 +1,6 @@
 // components/saude/QuickDoseModal.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
@@ -1229,7 +1230,7 @@ export function PremiumQuickDoseModal({
         if(historicalUnit.state==='known'){explicitUnit=historicalUnit.fields;}
         else{
           if(!unitReviewed){showToast('Confira e declare a unidade realmente administrada.','info');return;}
-          try{explicitUnit=unitDraftSnapshot(unitDraft);}catch(error){showToast(error instanceof Error?error.message:'Unidade inválida.','error');return;}
+          try{explicitUnit=unitDraftSnapshot(unitDraft);}catch(error){showToast(operationFeedback(error,'Confira a unidade'),'error');return;}
         }
 
       }
@@ -1400,10 +1401,7 @@ export function PremiumQuickDoseModal({
         );
 
         showToast(
-          error instanceof
-          Error
-            ? error.message
-            : "Erro ao registrar dose.",
+          operationFeedback(error,"Não foi possível confirmar a dose",true),
           "error"
         );
       } finally {
@@ -1844,7 +1842,7 @@ export function PremiumQuickDoseModal({
                         isSaving
                       }
                       onClick={
-                        () => {try{void handleSalvar({tomadoEm:buildLocalTakenAtIso(doseDate,doseHora),status:'taken',skipLatePrompt:true});}catch(error){showToast(error instanceof Error?error.message:'Confira o horário.','error');}}
+                        () => {try{void handleSalvar({tomadoEm:buildLocalTakenAtIso(doseDate,doseHora),status:'taken',skipLatePrompt:true});}catch(error){showToast(operationFeedback(error,'Confira o horário'),'error');}}
                       }
                       className="flex w-full items-center gap-3 rounded-2xl border border-emerald-400/25 bg-emerald-400/10 p-3.5 text-left transition-all active:scale-[0.99]"
                     >
@@ -1914,7 +1912,7 @@ export function PremiumQuickDoseModal({
                     <section className="space-y-2 rounded-2xl border border-surface-border bg-surface/70 p-3">
                       <p className="text-sm font-semibold text-ink-primary">Tomei em outra data e horário</p><p className="text-xs text-ink-muted">Informe o instante real. O dia e horário programados serão preservados.</p>
                       <HealthDateTimePicker value={actualValue} onChange={value=>setActualDraft({context:actualContext,value})} max={`${today}T23:59`} disabled={isSaving}/>
-                      <button type="button" disabled={isSaving} onClick={()=>{try{const [day,hour]=actualValue.split('T');const at=civilDoseInstant(day,hour,new Date().toISOString());void handleSalvar({tomadoEm:at,status:'taken',skipLatePrompt:true});}catch(error){showToast(error instanceof Error?error.message:'Confira a data e hora reais.','error');}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 text-sm font-semibold text-ice disabled:opacity-50">Registrar neste instante</button>
+                      <button type="button" disabled={isSaving} onClick={()=>{try{const [day,hour]=actualValue.split('T');const at=civilDoseInstant(day,hour,new Date().toISOString());void handleSalvar({tomadoEm:at,status:'taken',skipLatePrompt:true});}catch(error){showToast(operationFeedback(error,'Confira a data e hora reais'),'error');}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 text-sm font-semibold text-ice disabled:opacity-50">Registrar neste instante</button>
                     </section>
                     {!scheduledInFuture&&<button
                       type="button"

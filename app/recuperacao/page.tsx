@@ -1,4 +1,5 @@
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 // VAULT_RECOVERY_CENTER_V68
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -76,17 +77,17 @@ export default function RecoveryCenterPage() {
   async function stageFile(file:File){
     const uid=user?.id;if(!uid||backupBusy)return;setBackupBusy(true);setBackupResult(null);
     try{const staged=await stageMacro02Backup(file,uid);if(activeUid.current===uid){setStaged(staged);setBackupResult('Cópia isolada preservada. Nenhum fato foi inserido na base ativa, nenhuma dose foi recalculada e nenhuma operação foi reenviada.');}}
-    catch(e){if(activeUid.current===uid)setBackupResult(e instanceof Error?e.message:'Não foi possível preparar a cópia isolada.');}finally{setBackupBusy(false);}
+    catch(e){if(activeUid.current===uid)setBackupResult(operationFeedback(e,'Não foi possível preparar a cópia isolada'));}finally{setBackupBusy(false);}
   }
   async function clearStage(){
     const uid=user?.id;if(!uid||!confirmStageRemoval||backupBusy)return;setBackupBusy(true);
     try{await clearMacro02StagedBackup(uid);if(activeUid.current===uid){setStaged(null);setBackupResult('Somente a cópia isolada foi removida. A base ativa e o arquivo original não foram alterados.');}}
-    catch(e){if(activeUid.current===uid)setBackupResult(e instanceof Error?e.message:'Não foi possível remover a cópia isolada.');}finally{setConfirmStageRemoval(false);setBackupBusy(false);}
+    catch(e){if(activeUid.current===uid)setBackupResult(operationFeedback(e,'Não foi possível remover a cópia isolada'));}finally{setConfirmStageRemoval(false);setBackupBusy(false);}
   }
   async function reviewFile(file:File){
     const uid=user?.id;if(!uid||backupBusy)return;setBackupBusy(true);setBackupResult(null);
     try{const review=await inspectMacro02Backup(file,uid);if(activeUid.current!==uid)return;setBackupResult((review.pendingCount?`${review.pendingCount} intenção(ões) conferida(s): ${review.confirmed} com recibo íntegro e ${review.needsReview} precisam de revisão de estado remoto. Nenhuma operação foi reenviada nem restaurada.`:'Backup conferido: não contém intenções Premium pendentes. Nenhum dado foi restaurado.')+(review.outbox.complete?` Fila original preservada no arquivo: ${review.outbox.legacy} legada(s), ${review.outbox.premium} Premium, ${review.outbox.unclassified} ambígua(s), ${review.outbox.dependency} dependência(s).${review.outbox.scopeComplete?'':' Escopo integral da fila não comprovado.'}`:' Esta cópia não comprova a integralidade da fila legada.'));}
-    catch(e){if(activeUid.current===uid)setBackupResult(e instanceof Error?e.message:'Não foi possível conferir o backup.');}finally{setBackupBusy(false);}
+    catch(e){if(activeUid.current===uid)setBackupResult(operationFeedback(e,'Não foi possível conferir o backup'));}finally{setBackupBusy(false);}
   }
 
   useEffect(() => {
@@ -135,9 +136,7 @@ export default function RecoveryCenterPage() {
       return operation.phase === "synced" && !operation.error && failedPullTables.length === 0 && pushed.remaining === 0 && pushed.permanentlyFailed === 0;
     } catch (error) {
       setResult(
-        error instanceof Error
-          ? `Não foi possível concluir: ${error.message}`
-          : "Não foi possível concluir a recuperação."
+        operationFeedback(error, "Não foi possível concluir a recuperação")
       );
       return false;
     } finally {

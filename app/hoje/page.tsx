@@ -1,6 +1,7 @@
 // app/hoje/page.tsx
 "use client";
 import { useDocuments } from "@/hooks/useDocuments";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -1021,7 +1022,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     }
 
     let expected:DoseSnapshot|null;
-    try{expected=reviewSnapshot(item);setHistoricalExpected(expected);}catch(error){showToast(error instanceof Error?error.message:'Registro inconsistente.','info');return;}
+    try{expected=reviewSnapshot(item);setHistoricalExpected(expected);}catch(error){showToast(operationFeedback(error,'Não foi possível consultar o registro'),'info');return;}
     const review=administrationReview(medicamentosById.get(item.medicamentoId),premiumScope,expected,item.unidadePorDose);
     const draft=preferredAdministrationDraft(review,typeof window==='undefined'?undefined:window.localStorage);
     trigger("vibrate");setHistoricalQuantity(draft.quantity);
@@ -1132,7 +1133,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
 
       trigger("error");
 
-      showToast(error instanceof Error?error.message:"Erro ao atualizar histórico", "error");
+      showToast(operationFeedback(error,"Não foi possível confirmar a atualização do histórico"), "error");
     } finally {
       historicalLock.current=false;setIsHistoricalProcessing(false);
     }
@@ -1146,14 +1147,14 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       else expected=reviewSnapshot(item);
       if(!expected||action==='cancel'&&(expected.dose_kind!=='planned'||expected.tomado_em||expected.ignorado_em))throw Error('Registro mudou. Confira o histórico.');
       setPremiumReview(null);setDoseCorrection({context:doseIdentityContext,item,expected,action});trigger('vibrate');
-    }catch(error){showToast(error instanceof Error?error.message:'Registro indisponível.','info');}
+    }catch(error){showToast(operationFeedback(error,'Não foi possível consultar o registro'),'info');}
   };
   const handleCancelPlannedDose=async(item:DoseItemExt)=>openDoseCorrection(item,'cancel');
   const confirmDoseCorrection=async()=>{
     const target=doseCorrection;if(!target||target.context!==doseIdentityContext||correctionLock.current||processandoDoseId)return;
     const expected=target.expected;correctionLock.current=true;setProcessandoDoseId(`log-${expected.id}`);
     try{await doseLogsRepository.removeById({personId:expected.person_id,id:expected.id,expected,adjustStock:target.action!=='cancel'});if(committedTimeline.current?.scopeKey!==target.context)return;trigger('vibrate');showToast('Correção registrada neste aparelho. Aguardando sincronização.','info');setDoseCorrection(null);}
-    catch(error){showToast(error instanceof Error?error.message:'Não foi possível corrigir com segurança.','error');}
+    catch(error){showToast(operationFeedback(error,'Não foi possível confirmar a correção'),'error');}
     finally{correctionLock.current=false;setProcessandoDoseId(null);}
   };
 
@@ -1284,7 +1285,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     if(authorityPending||administrationSetupBusy||batchOperationLock.current||processandoTodos||processandoDoseId||!batchReviewReady||batchFrozen?.context!==doseIdentityContext)return;
     const startedAt=new Date().toISOString(),contextAtStart=doseIdentityContext,ownerAtStart=batchOwnerRef.current;
     let actual:string|null=null;
-    try{actual=mode==='now'?startedAt:mode==='custom'?civilDoseInstant(batchCustomTime.slice(0,10),batchCustomTime.slice(11,16),startedAt):null;}catch(error){showToast(error instanceof Error?error.message:'Horário inválido.','error');return;}
+    try{actual=mode==='now'?startedAt:mode==='custom'?civilDoseInstant(batchCustomTime.slice(0,10),batchCustomTime.slice(11,16),startedAt):null;}catch(error){showToast(operationFeedback(error,'Confira o horário'),'error');return;}
     const entries=[...frozenEntries];const rows:NonNullable<typeof batchResults>['rows']=[];
     const confirmed=new Map<string,ReturnType<typeof reviewUnitFor>>();
     for(const entry of batchConfirmableEntries)confirmed.set(entry.key,reviewUnitFor(entry));
@@ -1305,7 +1306,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           const savedUnit=readDoseUnit(saved??{});
           if(!saved||saved.id!==id||saved.user_id!==review.scope.user_id||saved.person_id!==review.scope.person_id||saved.medicamento_id!==review.scope.medicamento_id||saved.data!==review.scope.data||saved.horario.slice(0,5)!==hour||saved.quantidade!==dose.quantity||Boolean(saved.ignorado_em)||savedUnit.state!=='known'||savedUnit.fields.unidade_dose!==dose.unit.unidade_dose||savedUnit.fields.unidade_dose_rotulo!==dose.unit.unidade_dose_rotulo||savedUnit.fields.fonte_unidade!==dose.unit.fonte_unidade||Date.parse(saved.tomado_em??'')!==Date.parse(takenAt))throw Error('Registro local requer conferência antes de nova tentativa.');
           report('saved',`${new Date(takenAt).toLocaleString('pt-BR')} · ${describeHistoricalDose(saved)} · ${saved.estoque_movimento?.state==='applied'?'movimentação registrada':'estoque requer conferência'} · ${saved.synced?'sincronizado':'aguardando sincronização'}`);
-        }catch(error){report('failed',error instanceof Error?error.message:'Falha ao registrar. Confira o histórico antes de tentar novamente.');}
+        }catch(error){report('failed',operationFeedback(error,'Não foi possível confirmar o registro') + ' Confira o histórico antes de repetir.');}
       }
     }finally{batchOperationLock.current=false;setProcessandoTodos(false);}
     if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){setIsBatchTimeModalOpen(false);return;}
@@ -1335,7 +1336,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           const saved=await doseLogsRepository.getById(id,review.scope.person_id);
           if(!saved||saved.id!==id||saved.user_id!==review.scope.user_id||saved.person_id!==review.scope.person_id||saved.medicamento_id!==review.scope.medicamento_id||saved.data!==review.scope.data||saved.horario.slice(0,5)!==hour||!saved.ignorado_em||saved.tomado_em||saved.motivo!=='sem_estoque')throw Error('Registro local requer conferência antes de nova tentativa.');
           report('saved',`Não tomada por falta de estoque · sem débito · ${saved.synced?'sincronizado':'aguardando sincronização'}`);
-        }catch(error){report('failed',error instanceof Error?error.message:'Falha ao registrar. Confira o histórico.');}
+        }catch(error){report('failed',operationFeedback(error,'Não foi possível confirmar o registro') + ' Confira o histórico antes de repetir.');}
       }
     }finally{batchOperationLock.current=false;setProcessandoTodos(false);}
     if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){setIsBatchTimeModalOpen(false);return;}
