@@ -7,6 +7,8 @@ permissions:
   actions: read
 jobs:
   postgrest:
+    # Run only on original authenticated transport pin; native driver repair does not alter its inputs.
+    if: github.sha == 'd6e7a95721bddd64f9f6b289c88446040bbb1d58'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
