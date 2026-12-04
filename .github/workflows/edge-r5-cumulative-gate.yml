@@ -1,0 +1,44 @@
+name: Edge R5 cumulative strict gate (NO PROMOTION)
+on:
+  push:
+    branches: [vault-lab/edge-r5-cumulative-gate-20261204]
+permissions:
+  contents: read
+jobs:
+  strict:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VAULT_V63_COLLECT_ALL: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin exact cumulative candidate
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 643d110de56c4b12444b2dcd5dc48571543fa45e HEAD
+          git diff --exit-code 643d110de56c4b12444b2dcd5dc48571543fa45e HEAD -- app components hooks lib lab scripts package.json package-lock.json android
+          test "$(git diff --name-only 643d110de56c4b12444b2dcd5dc48571543fa45e HEAD | sort | paste -sd, -)" = ".github/workflows/edge-r5-cumulative-gate.yml,vercel.json"
+          git diff --check 643d110de56c4b12444b2dcd5dc48571543fa45e HEAD
+      - run: npm ci --no-audit --no-fund
+      - name: Official strict release contracts and update gate
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          npm run test:release 2>&1 | tee artifacts/V63-STRICT.log
+          node scripts/test-vault-update360-v34.cjs 2>&1 | tee artifacts/update360.log
+          git rev-parse HEAD 643d110de56c4b12444b2dcd5dc48571543fa45e > artifacts/identity.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-r5-cumulative-strict-proof
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7

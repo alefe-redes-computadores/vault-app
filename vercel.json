@@ -22,7 +22,8 @@
       "vault-lab/privacy-residual": false,
       "vault-lab/recovery-residual": false,
       "vault-lab/guardian-final-integration-b2253": false,
-      "vault-lab/edge-r5-b2377-terminal-20261204": false
+      "vault-lab/edge-r5-b2377-terminal-20261204": false,
+      "vault-lab/edge-r5-cumulative-gate-20261204": false
     }
   },
   "installCommand": "npm ci",
