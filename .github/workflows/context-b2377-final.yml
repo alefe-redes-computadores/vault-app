@@ -1,0 +1,108 @@
+name: Context final integration on B2377 (HOLD)
+on:
+  push:
+    branches: ['vault-lab/context-b2377-final-integration-20261204']
+permissions:
+  contents: write
+concurrency:
+  group: context-b2377-final
+  cancel-in-progress: false
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/context-b2377-final-integration-20261204'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Reconcile exact production and Context pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/final-evidence"
+          E="$RUNNER_TEMP/final-evidence"
+          git config user.name "Vault integration laboratory"
+          git config user.email "lab@example.invalid"
+          git merge-base --is-ancestor 7daacbbac27ea21162e7f79dc73511066cb49da3 HEAD
+          if ! git merge --no-commit --no-ff 53686cbf7cafa26284fbd65b13019ddf3582dcdd; then
+            git diff --name-only --diff-filter=U | tee "$E/conflicts.txt"
+            git diff --cc > "$E/conflicts.diff"
+            test "$(git diff --name-only --diff-filter=U | grep -v -x -e vercel.json || true)" = app/hoje/page.tsx
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('app/hoje/page.tsx')
+          def resolve(m):
+              a,b=m.group(1),m.group(2)
+              assert all(x.strip().startswith('import ') for x in (a+b).splitlines() if x.strip())
+              assert 'useDocuments' in a+b and 'operationFeedback' in a+b
+              return a+b
+          s,n=re.subn(r'^<<<<<<<[^\n]*\n(.*?)^=======\n(.*?)^>>>>>>>[^\n]*\n',resolve,p.read_text(),flags=re.M|re.S)
+          assert n==1
+          p.write_text(s)
+          PY
+            git add -- app/hoje/page.tsx
+          fi
+          git show "$GITHUB_SHA:vercel.json" > vercel.json
+          git add -- vercel.json
+          test -z "$(git diff --name-only --diff-filter=U)"
+          # The H01 patch is a permanent behavioral assertion, not a visual rollback.
+          git show bb7d2232963c42ba9f658ce73d36f5baaf6cf69a --format= -- scripts/h01-recovery/qa_h01_design_fidelity.py | git apply --index
+          git diff --cached --check
+          git commit -m "integration(lab): reconcile Context onto official B2377 and permanent H01 contract"
+          git merge-base --is-ancestor 53686cbf7cafa26284fbd65b13019ddf3582dcdd HEAD
+          git merge-base --is-ancestor 7daacbbac27ea21162e7f79dc73511066cb49da3 HEAD
+          git diff --check 53686cbf7cafa26284fbd65b13019ddf3582dcdd HEAD
+          git diff --stat 53686cbf7cafa26284fbd65b13019ddf3582dcdd HEAD > "$E/delta.txt"
+          git rev-parse HEAD HEAD^{tree} | tee "$E/identity.txt"
+          git push origin HEAD:refs/heads/vault-lab/context-b2377-final-integration-20261204
+          node - <<'NODE'
+          const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=require('node:fs');
+          const m=require('./sql/migration-candidates/context-remote-authority-20261204.json');
+          for(const i of [...m.remoteRegistry.flatMap(x=>x.sources),...m.pending])assert.equal(cp.execFileSync('git',['hash-object',i.path],{encoding:'utf8'}).trim(),i.blob);
+          assert.equal(m.productionSQL,'HOLD');
+          assert.equal(require('./vercel.json').git.deploymentEnabled['vault-lab/context-b2377-final-integration-20261204'],false);
+          NODE
+      - run: npm ci --no-audit --no-fund
+      - name: Mandatory cumulative gate
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/final-evidence"
+          VAULT_FASTLANE_REPORT="$E/gate.txt" node scripts/fastlane-aggregate-release-m150-p3.cjs | tee "$E/gate.log"
+      - name: Affected functional contracts
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/final-evidence"
+          for f in test-context-continuity-360.cjs test-settings-ledger-compatibility.cjs test-vault-terminal-ux-feedback.cjs test-vault-f06-device-feedback.cjs test-vault-ia20-p1.cjs test-vault-ia20-p4-home-viva.cjs; do
+            node "scripts/$f" | tee "$E/$f.log"
+          done
+      - name: H01 real web export and fidelity
+        env:
+          CI: 'true'
+          TZ: America/Sao_Paulo
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+        run: |
+          mkdir -p "$RUNNER_TEMP/final-evidence/h01"
+          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD"
+          npm run build
+          node scripts/verify-static-release-stability.cjs web
+          python3 -m venv "$RUNNER_TEMP/h01-browser"
+          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$RUNNER_TEMP/final-evidence/h01" --sha "$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-b2377-final-evidence
+          path: ${{ runner.temp }}/final-evidence/
+          retention-days: 14
