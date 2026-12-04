@@ -104,6 +104,15 @@ for(const p of ['components/PendingDosesModal.tsx','components/saude/QuickDoseMo
 const authLink=read('lib/hooks/useAuthDeepLink.ts');
 ok(authLink.includes('setCallbackError(authenticationFeedback(error))')&&!authLink.includes('encodeURIComponent(error.message)')&&!authLink.includes('encodeURIComponent(errorParam)'),'J13 retorno OAuth nativo sem detalhes em URL');
 ok(read('app/login/page.tsx').includes('{error || callbackError}')&&read('app/auth/callback/page.tsx').includes('setErrorMsg(authenticationFeedback(error))'),'J13 retorno OAuth humano em APK e PWA');
+const syncPresenter=load('lib/sync/error-presentation.ts');
+for(const raw of ['M02_R5_ATOMIC_ACK','M02_R5_PREIMAGE_CAS','duplicate key value violates unique constraint fixture-private','fixture-private-payload']){
+ const result=syncPresenter.presentSyncError(raw);
+ ok(!result.title.includes(raw)&&!result.explanation.includes('fixture-private'),'J13 diagnóstico não repete payload de transporte');
+}
+const queue=read('hooks/useSyncQueue.ts');
+ok(!queue.includes('addLog(error.message')&&!queue.includes('Erro ao processar fila: ${errorMessage}'),'J13 log visível não propaga exceção bruta');
+ok(queue.includes('buildSyncFailureUpdate(nextRetryCount, errorMessage)'),'J13 diagnóstico não altera contrato de retry persistido');
+ok(!read('components/SyncStatusIndicator.tsx').includes('title={syncRuntime.error'),'J13 indicador não expõe erro bruto no title');
 const toastProvider=read('components/ToastProvider.tsx');
 ok(toastProvider.includes('presentErrorToast(data.message ?? toast.message)'),'J13 atualização de toast também passa pela autoridade canônica');
 const second={...first,manufacturer:'Fabricante B',notes:'Relato privado B'};
