@@ -53,4 +53,26 @@ check('missing class explicitly unavailable without warning stack',()=>{const x=
 check('official exact and matching personal declaration has no warnings',()=>{const x=notice({...profile,verified:true,label:'Notificação A',reviewReasons:[]},false,{declaredType:'amarela'},'confirmed');assert.deepEqual(x.actions,[]);assert.deepEqual(x.limitations,[])});
 const page=fs.readFileSync('app/saude/medicamentos/page.tsx','utf8');
 check('modal is single notice with progressive disclosure',()=>{const p=page.slice(page.indexOf('id="vault-regulatory-dialog-title"'));assert.equal((p.match(/regulatoryReviewNoticeUX360\(/g)||[]).length,1);assert(!p.includes('Referência regulatória em conferência: fonte, identidade ou apresentação requer revisão.'));assert(!p.includes('Regulação em conferência'));assert(p.includes('notice.actions.length>0')&&p.includes('notice.limitations.length>0&&<details'))});
+
+const {catalogDocumentaryPresentationPartsSTB:parts}=load('lib/health/medication-reference-fit-stb.ts');
+for(const [label,strength,form] of [
+ ['10 MG COM CT BL 20','10 MG','comprimido'],
+ ['2 MG + 3 MG SOL OTO CT FR 10 ML','2 MG + 3 MG','solução otológica'],
+ ['2,5 MG/ML SOL OR CT FR 20 ML','2,5 MG/ML','solução oral'],
+ ['SOL OTO CT FR 10 ML',null,'solução otológica'],
+ ['10 ML SOL OTO',null,null],
+ ['0 MG COM CT 10',null,null],
+ ['10 MG / 5 CAP',null,null],
+ ['10 MG + 2 SOL OTO',null,null],
+ ['10 MG SOL OTO OFT CT FR',null,null],
+ ['20 MG COM REV CT 10','20 MG','comprimido revestido'],
+ ['10 MG CAPSULA desconhecida',null,null],
+ ['CAIXA 30 MG COM CT',null,null]
+])check('literal only '+label,()=>assert.deepEqual(parts(label),{strength,form}));
+const prices={...source,url:'https://dados.anvisa.gov.br/dados/TA_PRECOS_MEDICAMENTOS.csv'};
+const med={nome:'Fixture',dosagem:'10 mg',formato:'comprimido',tipo_receita:'amarela',catalog_snapshot:{match_kind:'exact',reference:{...ref,presentations:[{label:'10 MG + 2 MG COM CT 10',sources:[prices],productId:id}]}}};
+check('documentary compound concentration exposed, never mapped to individual ingredient',()=>{const result=resolve(med);assert(result.facts.some(f=>f.kind==='concentration'&&f.value==='10 MG + 2 MG'&&f.limitation.includes('não associa concentrações')));assert(result.facts.some(f=>f.kind==='pharmaceutical_form'&&f.value==='comprimido'));assert.equal(result.conflicts.length,0);assert.equal(med.dosagem,'10 mg')});
+check('missing or foreign provenance does not generate lexical facts',()=>{const result=resolve({...med,catalog_snapshot:{...med.catalog_snapshot,reference:{...ref,presentations:[{label:'10 MG COM CT 10',sources:[],productId:id}]}}});assert(!result.facts.some(f=>f.kind==='concentration'));});
+check('foreign product label cannot enrich this reference',()=>{const result=resolve({...med,catalog_snapshot:{...med.catalog_snapshot,reference:{...ref,presentations:[{label:'10 MG COM CT 10',sources:[prices],productId:'other'}]}}});assert(!result.facts.some(f=>f.kind==='concentration'));});
 console.log('ATTRIBUTE_R2_TOTAL='+n);
+

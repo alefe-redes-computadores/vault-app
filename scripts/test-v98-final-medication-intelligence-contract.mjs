@@ -1,4 +1,7 @@
 import fs from "node:fs";
+import {createRequire} from "node:module";
+const require=createRequire(import.meta.url),ts=require("typescript"),assert=require("node:assert/strict");
+function loadModule(p,imports={}){const m={exports:{}};const code=ts.transpileModule(fs.readFileSync(p,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function("require","module","exports",code)(id=>{assert(Object.hasOwn(imports,id),"unexpected dependency "+id);return imports[id]},m,m.exports);return m.exports;}
 const read=(p)=>fs.readFileSync(p,"utf8");
 const ok=(v,m)=>{if(!v)throw Error("V98 FINAL: "+m);console.log("OK:",m)};
 const hook=read("hooks/useMedicationRegulatoryProfiles.ts");
@@ -18,7 +21,11 @@ ok(hook.includes("preservesAuthority")&&hook.includes("resolved.quality >= previ
 ok(hook.includes("referenceIsFresh")&&hook.includes("retryAfter")&&hook.includes("inflight"),"SWR evita pesquisa por render e tempestade de retries");
 ok(hook.includes("collectionSignature")&&hook.includes("useSyncExternalStore"),"coleções instáveis não reintroduzem loop React 185");
 ok(list.includes("useMedicationCatalogProfiles")&&!list.includes("useMedicationCatalogIdentities("),"listagem consome identidade e regulatório por uma única assinatura");
-ok(list.includes('? "Receita n/c"')&&list.includes('regulatoryProfile?.label')&&list.includes("Medicamento identificado no catálogo"),"rail e explicação distinguem identidade farmacêutica de receita não confirmada");
+const regulatoryVisual=loadModule("lib/medication-regulatory-visual.ts",{"@/lib/medication-catalog/regulatory":{isMedicationRegulatoryRuleActive:()=>{throw Error("display-only")}}});
+const copy=loadModule("lib/medications/regulatory-copy-ux360.ts",{"../medication-regulatory-visual":regulatoryVisual});
+const identityOnly=copy.regulatoryCopyUX360({verified:false,referenceIdentity:"confirmed"},false,{},"confirmed");
+const documented=copy.regulatoryCopyUX360({verified:false,label:"Notificação A",referenceIdentity:"confirmed",reviewReasons:["presentation-review"],classEvidence:{label:"Notificação A",modelCode:"notificacao_a",declaredType:"amarela",sourceLabel:"QA",scope:"substance",railColor:"#eab308"}},true,{declaredType:"amarela",hasDocumentEvidence:true},"confirmed");
+ok(identityOnly.listRailOrigin==="catalog-identity"&&!identityOnly.official&&/s\/ classe/.test(identityOnly.listRail)&&documented.listRailOrigin==="catalog-review"&&!documented.official&&documented.declared==="Notificação amarela"&&/não comprova/.test(documented.validity)&&list.includes("regulatoryCopy.listRail")&&list.includes("regulatoryReviewNoticeUX360(selectedRegulatory,selectedRegulatoryNeedsReview"),"rail e explicação distinguem identidade farmacêutica, classe documental e receita não confirmada (comportamento real)");
 ok(list.includes('authorityState === "possible_divergence"')&&!list.includes("catalogIdentity.authorityLabel}"),"identidade normal não compete com o regime; divergência continua visível");
 ok(
   list.includes('className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border') &&
