@@ -155,7 +155,7 @@ function RetroBatchReviewContent() {
     <div className="mx-auto max-w-2xl space-y-4">
       <header className="flex items-center gap-3">
         <button type="button" onClick={goBack} aria-label="Voltar ao medicamento" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface"><ArrowLeft size={18}/></button>
-        <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-widest text-ice">M62 · Histórico de doses</p><h1 className="text-xl font-semibold">Revisão retroativa</h1></div>
+        <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-widest text-ice">Histórico de doses</p><h1 className="text-xl font-semibold">Revisão retroativa</h1></div>
       </header>
       {stockMode !== "manual" && !reviewOpen ? <section className="rounded-3xl border border-emerald-400/25 bg-surface p-5" aria-label="Aquisição salva, revisão opcional">
         <div className="flex items-center gap-2 text-emerald-300"><PackageCheck size={21}/><h2 className="text-base font-semibold">Recebimento registrado</h2></div>
