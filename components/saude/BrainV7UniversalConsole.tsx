@@ -13,6 +13,7 @@ import { useLocalDay } from '@/hooks/useLocalDay';
 import type { Medicamento } from '@/lib/types';
 import { useMedicationCatalogProfiles } from '@/hooks/useMedicationRegulatoryProfiles';
 import { medicationRegulatoryKnowledgeText } from '@/lib/medications/regulatory-copy-ux360';
+import { medicationDocumentarySummaryM153P4 } from '@/lib/medication-intelligence/knowledge-resolver-m153p4';
 import { projectBrainUniversalV7, shiftBrainDayV7 } from '@/lib/health-intelligence/brain-v7-universal';
 import { prepareBrainV7Dossier, type BrainV7Rationale } from '@/lib/health-intelligence/brain-v7-dossier';
 import { buildBrainClinicalReviewP6, brainClinicalReturnBriefP6 } from '@/lib/health-intelligence/brain-clinical-review-p6';
@@ -97,7 +98,7 @@ export function BrainV7UniversalConsole() {
   const ready=Boolean(uid&&pid&&loadedScope===scope&&snapshot&&!snapshot.error&&a4Ledger?.scope===scope);
   const medicines=useMemo(()=>(ready&&snapshot?snapshot.medications:[]).filter((m):m is Medicamento & {id:string}=>Boolean(m.id&&m.user_id===uid&&m.person_id===pid)),[snapshot,ready,uid,pid]);
   const {regulatoryProfiles:brainRegulatory}=useMedicationCatalogProfiles(medicines,false);
-  const regulatoryDescriptions=useMemo(()=>Object.fromEntries(medicines.map(m=>[m.id,medicationRegulatoryKnowledgeText(brainRegulatory[m.id],m.tipo_receita)])),[medicines,brainRegulatory]);
+  const regulatoryDescriptions=useMemo(()=>Object.fromEntries(medicines.map(m=>[m.id,[medicationRegulatoryKnowledgeText(brainRegulatory[m.id],m.tipo_receita),medicationDocumentarySummaryM153P4(m)].filter(Boolean).join(' · ')])),[medicines,brainRegulatory]);
   const a4Facts=useMemo(()=>ready&&a4Ledger?.scope===scope?
     projectA4ClinicalFacts({userId:uid,personId:pid,phases:a4Ledger.phases,treatments:a4Ledger.treatments,medications:medicines,max:30}):[],
     [ready,a4Ledger,scope,uid,pid,medicines]);

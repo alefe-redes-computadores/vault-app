@@ -159,3 +159,14 @@ export function resolveMedicationKnowledgeM153P4(medication:Pick<Medicamento,"ti
  return{facts,conflicts,catalogMatched:true,catalogMatchKind:snapshot?.match_kind,coverage:"partial",unavailable};
 }
 export function knowledgeAuthorityLabel(authority:KnowledgeAuthority){return({declared:"Declarado",official_exact:"Fonte oficial · correspondência exata",official_inferred:"Conhecimento documental",conflict:"Divergência para conferência",unknown:"Proveniência não confirmada"}as const)[authority]}
+
+/** Read-only documentary projection for the existing Brain and medical report.
+ * Never replaces personal dosage, prescription, validity or clinical applicability. */
+export function medicationDocumentarySummaryM153P4(medication:Medicamento):string {
+ const resolution=resolveMedicationKnowledgeM153P4(medication,medication.data_receita||undefined);
+ if(!resolution.catalogMatched)return "";
+ const facts=resolution.facts.filter(f=>f.scope!=="personal"&&f.kind!=="prescription_type"&&(f.authority==="official_exact"||f.authority==="official_inferred")&&f.source&&f.value);
+ if(!facts.length)return "";
+ const descriptions=[...new Set(facts.map(f=>[f.label+": "+f.value,"escopo: "+(f.scope==="product"?"produto":f.scope==="substance"?"substância":"referência"),f.source?.label,f.catalogVersion,f.actuality==="historical"?"fonte histórica":null,f.limitation].filter(Boolean).join(" · ")))];
+ return "Conhecimento documental da referência (não confirma dose, apresentação pessoal ou validade da receita): "+descriptions.join("; ");
+}
