@@ -22,7 +22,8 @@
       "vault-lab/privacy-residual": false,
       "vault-lab/recovery-residual": false,
       "vault-lab/guardian-final-integration-b2253": false,
-      "vault-lab/context-core-pharmalens-final-20261204": false
+      "vault-lab/context-core-pharmalens-final-20261204": false,
+      "vault-lab/context-release-handoff-20261204": false
     }
   },
   "installCommand": "npm ci",
