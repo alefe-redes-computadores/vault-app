@@ -1,6 +1,6 @@
 /** One catalog ranking/identity authority for background discovery and explicit editing. */
 import type { Medicamento, MedicationCatalogSnapshot } from '@/lib/types';
-import type { MedicationReference } from '@/lib/medication-intelligence/types';
+import type { MedicationReference, MedicationReferenceSource, MedicationPresentation, MedicationCommercialProduct, MedicationRegulatoryReference } from '@/lib/medication-intelligence/types';
 import type { MedicationCatalogSearchResult } from './types';
 import { normalizeMedicationText } from '@/lib/medication-intelligence/normalize';
 import { catalogLookupNameSTB,catalogReferenceUsableSTB,catalogPresentationFitSTB,catalogPreserveIngredientEvidenceSTB } from '@/lib/health/medication-reference-fit-stb';
@@ -56,14 +56,43 @@ export function canRefreshSavedCatalogReference(previous:MedicationReference,nex
  if(normalizeMedicationText(previous.canonicalName)!==normalizeMedicationText(next.canonicalName))return false;
  const ingredients=(r:MedicationReference)=>new Set([...(r.activeIngredients||[]),r.activeIngredient||''].map(normalizeMedicationText).filter(Boolean));
  const fresh=ingredients(next);if([...ingredients(previous)].some(x=>!fresh.has(x)))return false;
- const key=(x:NonNullable<MedicationReference['presentations']>[number])=>JSON.stringify([x.label,x.value??null,x.unit??null,x.pharmaceuticalForm??null,x.packageDescription??null]);
- const rows=new Set((next.presentations||[]).map(key));
- if((previous.presentations||[]).some(x=>!rows.has(key(x))))return false;
+ // A score is not provenance. For known evidence retain the exact version or
+ // a traceable, no-older revision of the same source, never another authority.
+ const preservesSources=(old?:MedicationReferenceSource[],fresh?:MedicationReferenceSource[]) =>
+  (old||[]).every(a=>(fresh||[]).some(b=>{
+   if(a.authority!==b.authority||a.label!==b.label||a.url&&a.url!==b.url)return false;
+   if(a.active===true&&b.active!==true)return false;
+   if(a.verifiedAt&&(!b.verifiedAt||!Number.isFinite(Date.parse(b.verifiedAt))||Date.parse(b.verifiedAt)<Date.parse(a.verifiedAt)))return false;
+   if(a.publishedAt&&(!b.publishedAt||!Number.isFinite(Date.parse(b.publishedAt))||Date.parse(b.publishedAt)<Date.parse(a.publishedAt)))return false;
+   return a.id===b.id&&(!a.version||a.version===b.version) ||
+    Boolean(a.url&&a.version&&b.version&&a.verifiedAt&&b.verifiedAt&&Date.parse(b.verifiedAt)>Date.parse(a.verifiedAt));
+  }));
+ const contains=(old?:readonly string[],fresh?:readonly string[]) => (old||[]).every(x=>(fresh||[]).includes(x));
+ const preservesPresentation=(a:MedicationPresentation,b:MedicationPresentation) =>
+  a.label===b.label&&(!a.productId||a.productId===b.productId)&&
+  (a.value===undefined||a.value===b.value)&&(!a.unit||a.unit===b.unit)&&
+  (!a.pharmaceuticalForm||a.pharmaceuticalForm===b.pharmaceuticalForm)&&
+  (!a.packageDescription||a.packageDescription===b.packageDescription)&&preservesSources(a.sources,b.sources);
+ const preservesPresentations=(old?:MedicationPresentation[],fresh?:MedicationPresentation[]) =>
+  (old||[]).every(a=>(fresh||[]).some(b=>preservesPresentation(a,b)));
+ if(!preservesSources(previous.sources,next.sources)||!preservesSources(previous.identitySources,next.identitySources))return false;
+ if(!preservesPresentations(previous.presentations,next.presentations))return false;
+ if(!contains(previous.aliases,next.aliases)||!contains(previous.pharmaceuticalForms,next.pharmaceuticalForms))return false;
  if(previous.registeredManufacturer&&previous.registeredManufacturer!==next.registeredManufacturer)return false;
- if(previous.ingredientEvidence?.some(old=>!next.ingredientEvidence?.some(fresh=>fresh.substanceId===old.substanceId&&fresh.name===old.name)))return false;
- // Do not silently overwrite conflicting regulatory facts or lose conditions.
- const ruleKey=(r:NonNullable<MedicationReference['regulatoryRules']>[number])=>JSON.stringify([r.regulatoryClass??null,r.prescriptionModelCode??null,r.prescriptionModel??null,r.vaultPrescriptionType??null,r.effectiveFrom??null,r.effectiveUntil??null,Boolean(r.hasMalformedExceptions),r.exceptions??[]]);
- const freshRules=new Set((next.regulatoryRules||[]).map(ruleKey));
- if((previous.regulatoryRules||[]).some(r=>!freshRules.has(ruleKey(r))))return false;
+ if(previous.ingredientEvidence?.some(a=>!next.ingredientEvidence?.some(b=>b.substanceId===a.substanceId&&b.name===a.name&&preservesSources(a.sources,b.sources)&&preservesSources(a.linkSources,b.linkSources))))return false;
+ const preservesRule=(a:MedicationRegulatoryReference,b:MedicationRegulatoryReference)=>
+  (!a.subjectId||a.subjectId===b.subjectId)&&(!a.subjectName||a.subjectName===b.subjectName)&&
+  JSON.stringify([a.regulatoryClass??null,a.prescriptionModelCode??null,a.prescriptionModel??null,a.vaultPrescriptionType??null,a.effectiveFrom??null,a.effectiveUntil??null,Boolean(a.hasMalformedExceptions),a.exceptions??[]])===
+  JSON.stringify([b.regulatoryClass??null,b.prescriptionModelCode??null,b.prescriptionModel??null,b.vaultPrescriptionType??null,b.effectiveFrom??null,b.effectiveUntil??null,Boolean(b.hasMalformedExceptions),b.exceptions??[]])&&preservesSources(a.sources,b.sources)&&
+  (!a.verifiedAt||Boolean(b.verifiedAt&&Date.parse(b.verifiedAt)>=Date.parse(a.verifiedAt)));
+ if((previous.regulatoryRules||[]).some(a=>!(next.regulatoryRules||[]).some(b=>preservesRule(a,b))))return false;
+ const commercial=previous.commercialIdentity;
+ if(commercial){
+  const freshCommercial=next.commercialIdentity;
+  if(!freshCommercial||freshCommercial.id!==commercial.id||freshCommercial.canonicalName!==commercial.canonicalName)return false;
+  const all=[freshCommercial.currentProduct,...freshCommercial.historicalProducts].filter((p):p is MedicationCommercialProduct=>Boolean(p));
+  const prior=[commercial.currentProduct,...commercial.historicalProducts].filter((p):p is MedicationCommercialProduct=>Boolean(p));
+  if(prior.some(a=>!all.some(b=>a.id===b.id&&a.name===b.name&&(!a.registrationNumber||a.registrationNumber===b.registrationNumber)&&(!a.manufacturer||a.manufacturer===b.manufacturer)&&(!a.evidence||a.evidence===b.evidence)&&(a.confidence!=='high'||b.confidence==='high')&&preservesPresentations(a.presentations,b.presentations))))return false;
+ }
  return true;
 }

@@ -55,3 +55,19 @@ export function medicationRegulatoryKnowledgeText(profile:RegulatoryUX360Profile
  const independent=copy.declared&&copy.listRailOrigin!=='declared'?' · Tipo informado no cadastro: '+copy.declared+(copy.declarationConflict?' · divergência a conferir':''):'';
  return ingredient+'Classificação: '+copy.listRail+' · Origem: '+source+independent+(copy.review&&copy.listRailOrigin!=='catalog-review'?' · Conferência técnica pendente':'')+' · Não comprova validade da receita pessoal.';
 }
+
+/** R2: explain each reason once; absence of evidence is not itself a clinical conflict. */
+export function regulatoryReviewNoticeUX360(profile:RegulatoryUX360Profile,needsReview=false,summary?:RegulatoryUX360Summary,identityState?:string|null){
+ const projection=regulatoryCopyUX360(profile,needsReview,summary,identityState);
+ const reasons=new Set(profile?.reviewReasons||[]);
+ const actions:string[]=[],limitations:string[]=[];
+ if((identityState??profile?.referenceIdentity)==='possible_divergence'||reasons.has('identity-divergence'))actions.push('Identidade divergente: confira o produto selecionado.');
+ if(reasons.has('strength-review'))actions.push('Concentração divergente: confira a apresentação cadastrada.');
+ if(projection.declarationConflict)actions.push('Tipo informado diverge da referência: confira a receita.');
+ if(reasons.has('source-review'))limitations.push('Proveniência da regra requer verificação.');
+ if(reasons.has('applicability-review'))limitations.push('Condições da regra ainda não avaliadas.');
+ if(reasons.has('substance-scope'))limitations.push('Evidência limitada à substância.');
+ if(reasons.has('presentation-review'))limitations.push('Apresentação pessoal não confirmada.');
+ if(!projection.official&&!projection.catalogClass&&!limitations.length&&!actions.length)limitations.push('Classificação aplicável não disponível.');
+ return {actions,limitations};
+}

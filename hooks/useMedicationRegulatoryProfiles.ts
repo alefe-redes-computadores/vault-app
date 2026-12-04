@@ -178,6 +178,8 @@ function knownReference(medication: Medicamento): PersistedReference | null {
   if (!local) return persisted;
   if (!persisted) return local;
   if(medication.catalog_snapshot?.selection==='user_confirmed'&&local.reference.id!==persisted.reference.id)return persisted;
+  // R2: no ranking, recency or regulatory class may bypass preservation of independent facts.
+  if(!canRefreshSavedCatalogReference(persisted.reference,local.reference))return persisted;
   // An official exact snapshot must not lose to an unrelated, unverified cache candidate.
   const savedOfficial = resolveMedicationRegulatoryVisual(
     medication, persisted.reference
@@ -186,7 +188,6 @@ function knownReference(medication: Medicamento): PersistedReference | null {
     medication, local.reference
   ).verified;
   if (savedOfficial !== localOfficial) return savedOfficial ? persisted : local;
-  if(!canRefreshSavedCatalogReference(persisted.reference,local.reference))return persisted;
   if (persisted.catalogSignature === local.catalogSignature && persisted.reference.id === local.reference.id) {
     const savedClass = resolveMedicationRegulatoryVisual(medication,persisted.reference).classEvidence;
     const localClass = resolveMedicationRegulatoryVisual(medication,local.reference).classEvidence;
@@ -194,8 +195,8 @@ function knownReference(medication: Medicamento): PersistedReference | null {
   }
   if (catalogPreserveIngredientEvidenceSTB(persisted.reference,local.reference)) return persisted;
   if (catalogPreserveIngredientEvidenceSTB(local.reference,persisted.reference)) return local;
-  if(persisted.reference.identitySources===undefined&&local.reference.identitySources!==undefined&&canRefreshSavedCatalogReference(persisted.reference,local.reference))return local;
-  return local.resolvedAt >= persisted.resolvedAt && canRefreshSavedCatalogReference(persisted.reference,local.reference) ? local : persisted;
+  if(persisted.reference.identitySources===undefined&&local.reference.identitySources!==undefined)return local;
+  return local.resolvedAt >= persisted.resolvedAt ? local : persisted;
 }
 
 function medicationFingerprint(medication: Medicamento): string {
