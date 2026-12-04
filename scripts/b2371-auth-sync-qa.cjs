@@ -193,8 +193,13 @@ async function catalogSelect(p,search,registration,canonical,strength,edit){
   if(await b.isVisible()){await b.click();return true}return false
  },45000);
  const label=p.locator('button[title^="'+strength+' MG COM"]');
- if(await label.first().isVisible())await label.first().click();
- const dosage=p.getByLabel(/^Dosagem/i).first();await dosage.fill(strength+' mg');
+ if(edit){
+  // In Informações Básicas, official presentation cards update the dosage
+  // and format together; the separate dosage input is not mounted here.
+  await label.first().waitFor({state:'visible',timeout:45000});await label.first().click();
+  record('QA_EDIT_OFFICIAL_PRESENTATION',{registration,strength,title:await label.first().getAttribute('title')});
+ }else{if(await label.first().isVisible())await label.first().click();const dosage=p.getByLabel(/^Dosagem/i).first();await dosage.fill(strength+' mg')}
+
 }
 async function createMedication(c,name,{catalog=false,double=false,offlineBeforeSave=false}={}){
  const p=c.page;
@@ -305,7 +310,7 @@ async function verifyDevice(c,acc,e){
    web=await launchWeb(path.join(temp,'vault-premium-profile'));await login(web,A);await waitPerson(web,A,A1.id);await syncNow(web);await verifyDevice(web,A,active);
    stage='PREMIUM_CATALOG_WRITE';await createMedication(android,'DONAREN',{catalog:true});let chosen=await ack(android,A,A1.id,'DONAREN','101180130');
    await syncNow(web);chosen=await converge(A,chosen,'101180130',[android,web]);record('PREMIUM_CATALOG_DURABLE_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot)});
-   stage='PREMIUM_REVERSE_EDIT';await editReference(web,chosen,true);let edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);
+   stage='PREMIUM_REVERSE_EDIT';await editReference(web,chosen,true);let edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);a.notEqual(hash(edited.catalog_snapshot),hash(chosen.catalog_snapshot));
    await syncNow(android);edited=await converge(A,edited,'101180601',[android,web]);record('PREMIUM_REVERSE_SYNC',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot),revision:edited.updated_at});
    a.equal((await enrollment(A)).generation,2);record('PREMIUM_ACTUAL_GATE',{generation:2,legacyDowngrade:false,protectedHistoryRetained:true});save({premiumCompleted:true,releaseAuthorized:false});
   }else throw Error('explicit phase required');
