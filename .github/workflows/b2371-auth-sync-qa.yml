@@ -1,7 +1,7 @@
-name: B2371 authenticated sync QA (NO PROMOTION)
+name: B2371 actual Premium authority QA (NO PROMOTION)
 on:
   push:
-    branches: [vault-lab/b2371-auth-sync-qa-20261204]
+    branches: [vault-lab/b2371-premium-authority-qa-20261204]
     paths:
       - '.github/workflows/b2371-auth-sync-qa.yml'
       - 'scripts/b2371-auth-sync-qa.cjs'
@@ -9,13 +9,13 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: vault-b2371-auth-sync-qa
+  group: vault-b2371-premium-qa
   cancel-in-progress: false
 jobs:
   qa:
-    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/b2371-auth-sync-qa-20261204' && github.event_name == 'push'
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/b2371-premium-authority-qa-20261204' && github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +30,7 @@ jobs:
           umask 077
           git merge-base --is-ancestor 0eb088bb74f736a5eab8496b68ae536fb9005633 HEAD
           git diff --name-only 0eb088bb74f736a5eab8496b68ae536fb9005633 HEAD | python3 -c 'import sys; assert set(sys.stdin.read().splitlines())=={".github/workflows/b2371-auth-sync-qa.yml","scripts/b2371-auth-sync-qa.cjs","vercel.json"}'
-          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/b2371-auth-sync-qa-20261204"]!==false)process.exit(1)'
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/b2371-premium-authority-qa-20261204"]!==false)process.exit(1)'
           gh api repos/alefe-redes-computadores/vault-app/actions/artifacts/15779742744/zip > "$RUNNER_TEMP/b2371.zip"
           printf '%s  %s\n' 1e700a02213237b779e053a9fcdda8a47e71e4a2c3bcf1fcf393122f49423927 "$RUNNER_TEMP/b2371.zip" | sha256sum -c -
           unzip -p "$RUNNER_TEMP/b2371.zip" app-debug.apk > "$RUNNER_TEMP/b2371.apk"
@@ -98,8 +98,23 @@ jobs:
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/b2371-driver" --ignore-scripts --no-audit --no-fund playwright-core@1.65.2
           command -v google-chrome || "$RUNNER_TEMP/b2371-driver/node_modules/.bin/playwright-core" install chromium --only-shell
-      - name: Actual authenticated app and APK QA
+      - name: Actual private preparation in original APK
         shell: bash
+        env:
+          VAULT_QA_PHASE: prepare
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/b2371-auth-sync-qa.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: B2371-premium-prepared-proof
+          path: ${{ runner.temp }}/premium-ready.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Wait for reviewed operator fence and receipt-based activation
+        env:
+          VAULT_QA_PHASE: finish
         run: |
           set -euo pipefail
           umask 077
@@ -108,7 +123,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: B2371-auth-sync-qa-receipt
+          name: B2371-premium-authority-receipt
           path: ${{ runner.temp }}/b2371-qa-receipt.json
           if-no-files-found: ignore
           retention-days: 7
+      - name: Remove local temporary authentication material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/premium-session.json"

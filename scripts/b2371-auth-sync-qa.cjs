@@ -7,7 +7,11 @@ const temp=process.env.RUNNER_TEMP,root=path.join(temp,'b2371-web'),receiptFile=
 const {chromium}=require(path.join(temp,'b2371-driver/node_modules/playwright-core'));
 const project='gqxqbfkcgfhsqtwjlhvz',apiOrigin='https://'+project+'.supabase.co',key=fs.readFileSync(path.join(temp,'b2371-public-key'),'utf8').trim();
 const keyClaims=JSON.parse(Buffer.from(key.split('.')[1],'base64url'));a.equal(keyClaims.role,'anon');a.equal(keyClaims.ref,project);
-const run=process.env.GITHUB_RUN_ID+'-'+process.env.GITHUB_RUN_ATTEMPT+'-'+crypto.randomBytes(5).toString('hex');
+const mode=process.env.VAULT_QA_PHASE;
+const sessionFile=path.join(temp,'premium-session.json');
+const persisted=mode==='finish'?JSON.parse(fs.readFileSync(sessionFile,'utf8')):null;
+const run=persisted?.run??(process.env.GITHUB_RUN_ID+'-'+process.env.GITHUB_RUN_ATTEMPT+'-'+crypto.randomBytes(5).toString('hex'));
+a.ok(run.startsWith(process.env.GITHUB_RUN_ID+'-'+process.env.GITHUB_RUN_ATTEMPT+'-'));
 a.match(run,/^\d+-\d+-[a-f0-9]{10}$/);const marker='vault-b2371-qa-'+run;
 const accounts=[],gates=[],sensitive=[key];let stage='F01_PRE_AUTH',server,browser,android,web,other;
 const pause=ms=>new Promise(r=>setTimeout(r,ms)),uuid=()=>crypto.randomUUID();
@@ -246,56 +250,70 @@ async function cleanup(){
   try{await req('/auth/v1/logout?scope=global',{method:'POST',token:acc.token});record('QA_SESSION_REVOKED_'+acc.label)}catch(e){record('QA_REVOKE_HOLD_'+acc.label,{reason:scrub(e.message)})}
  }
 }
+
+async function deviceProof(c,acc){
+ return c.page.evaluate(async uid=>{
+  for(const meta of await indexedDB.databases()){
+   if(!meta.name)continue;
+   const db=await new Promise((res,rej)=>{const q=indexedDB.open(meta.name);q.onupgradeneeded=()=>{q.transaction.abort();rej(Error('unexpected database upgrade'))};q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
+   try{if(!db.objectStoreNames.contains('macro02_device_enrollment'))continue;return await new Promise((res,rej)=>{const q=db.transaction('macro02_device_enrollment','readonly').objectStore('macro02_device_enrollment').get(uid);q.onsuccess=()=>res(q.result??null);q.onerror=()=>rej(q.error)})}finally{db.close()}
+  }return null;
+ },acc.id);
+}
+async function verifyDevice(c,acc,e){
+ const p=c.page;
+ await enterRoute(c,'/recuperacao/',p.getByRole('heading',{name:'Recuperação e Segurança'}).or(p.getByRole('button',{name:/Conferir e sincronizar|Conferindo dados/})).first());
+ let tried=false;const proof=await eventually('actual device authority proof',async()=>{
+  const v=await deviceProof(c,acc);if(v&&v.account_id===acc.id&&v.epoch===e.epoch&&v.generation===e.generation)return v;
+  const b=p.getByRole('button',{name:'Conferir aparelho',exact:true});if(!tried&&await b.isVisible()&&await b.isEnabled()){tried=true;await b.click()}
+  return null
+ },120000);
+ a.equal(proof.format,'macro02-device-r5');a.match(proof.local_sha256,/^[a-f0-9]{64}$/);a.match(proof.remote_sha256,/^[a-f0-9]{64}$/);
+ record('PREMIUM_DEVICE_VERIFIED',{client:c===android?'apk':'pwa',epochHash:hash(e.epoch),generation:e.generation,local:proof.local_sha256,remote:proof.remote_sha256});
+}
 (async()=>{
- let A,B,A1,B1,A2,manual,chosen,edited;let success=false;
+ let A,A1,keep=false;
  try{
   server=startServer();await new Promise((res,rej)=>server.listen(8371,'127.0.0.1',res).on('error',rej));
-  android=await attachAndroid();web=await launchWeb(path.join(temp,'vault-qa-profile-A'));
-  // First let each untouched app perform its own startup/auth redirect.
-  for(const [name,client] of [['apk',android],['pwa',web]]){
-   const p=client.page;const errors=[];p.on('pageerror',e=>{if(errors.length<4)errors.push(scrub(e.message))});
-   const email=p.locator('input[type="email"][placeholder="seu@email.com"]');
-   for(const route of ['/','/login','/login/','/login/index.html']){
-    if(await email.isVisible().catch(()=>false))break;
-    try{await go(client,route);await email.waitFor({timeout:18000})}catch{}
-   }
-   const diag=await p.evaluate(()=>({path:location.pathname,title:document.title,body:(document.body?.innerText||'').slice(0,350),inputs:[...document.querySelectorAll('input')].map(x=>({type:x.type,placeholder:x.placeholder})).slice(0,8)}));
-   record('F01_PREAUTH_'+name.toUpperCase(),{...diag,errors});
-   a.equal(await email.count(),1,name+' login email control absent');a.equal(await email.isVisible(),true,name+' login email control hidden');
-   a.equal(await p.locator('input[type="password"]').isVisible(),true,name+' login password control absent');
-  }
-  record('QA_EXACT_RUNTIME_PREREQUISITE',{androidOrigin:android.origin,webOrigin:web.origin,androidVersion:adb('shell','getprop','ro.build.version.sdk')});
-  const settings=(await req('/auth/v1/settings')).data;a.equal(settings.disable_signup,false);a.equal(settings.mailer_autoconfirm,true);
-  A=await createAccount('A');B=await createAccount('B');A1=await person(A,'QA A1 '+run);B1=await person(B,'QA B1 '+run);
-  a.equal((await enrollment(A)).state,'legacy');a.equal((await enrollment(B)).state,'legacy');
-  await login(android,A);await login(web,A);await waitPerson(android,A,A1.id);await waitPerson(web,A,A1.id);
-  record('QA_F02_PREREQUISITE_SESSION',{account:hash(A.id),person:hash(A1.id),authority:'legacy',runMarker:marker});
-  // F02/F07 preserved in receipt 15839557827; do not re-run.
-  stage='F03_CATALOG_CREATE';await createMedication(android,'DONAREN',{catalog:true});chosen=await ack(android,A,A1.id,'DONAREN','101180130');record('QA_F04_SOURCE_PREREQUISITE_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
-  await openDetails(android,chosen);await syncNow(web);chosen=await converge(A,chosen,'101180130',[android,web]);record('QA_F04_SOURCE_PREREQUISITE_CONVERGED',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
-  stage='F04_EDIT_PWA';await editReference(web,chosen,true);edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);a.notEqual(hash(edited.catalog_snapshot),hash(chosen.catalog_snapshot));record('F04_ORIGIN_REMOTE_ACK',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});await syncNow(android);edited=await converge(A,edited,'101180601',[web,android]);record('F04_REVERSE_SYNC_SAME_ID',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot),revision:edited.updated_at});
-  stage='F05_RESTART';await closeClient(web);web=await launchWeb(path.join(temp,'vault-qa-profile-A'));await go(web,'/');await waitPerson(web,A,A1.id);
-  adb('shell','am','force-stop','com.alefejohsefe.vault');adb('shell','monkey','-p','com.alefejohsefe.vault','-c','android.intent.category.LAUNCHER','1');android=await attachAndroid();await go(android,'/');await waitPerson(android,A,A1.id);await openDetails(android,edited);await openDetails(web,edited);edited=await converge(A,edited,'101180601',[android,web]);record('F05_BOTH_CLIENTS_REOPEN_EXACT',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});
-  stage='F06_OFFLINE';
-  try{await createMedication(web,'QA OFFLINE '+run,{offlineBeforeSave:true});await pause(2000);const d=await idb(web,A),local=d?.meds.find(m=>m.nome==='QA OFFLINE '+run);
-   a.equal((await remoteName(A,A1.id,'QA OFFLINE '+run)).length,0);
-   if(local){a.equal(local.synced,false);a.ok(rowsFor(d,local.id).length>0);await web.page.reload({waitUntil:'domcontentloaded'});const d2=await idb(web,A);a.ok(d2.meds.some(m=>m.id===local.id)&&rowsFor(d2,local.id).length>0);await web.ctx.setOffline(false);await syncNow(web);const off=await ack(web,A,A1.id,'QA OFFLINE '+run,null);a.equal(off.id,local.id);await syncNow(android);await peer(android,A,off);record('F06_OFFLINE_DURABLE_ACK',{id:hash(off.id)})}
-   else{const text=(await web.page.locator('body').innerText()).toLowerCase();a.match(text,/sem conexão|offline|não foi possível|conexão|autoridade/);record('F06_EXPLICIT_OFFLINE_BLOCK')}
-  }finally{await web.ctx.setOffline(false)}
-  stage='F08_SCOPE';A2=await person(A,'QA A2 '+run);await syncNow(web);await waitPerson(web,A,A2.id);await switchPerson(web,A1.name,A2.name);await go(web,'/saude/medicamentos/');await pause(1500);a.equal(await web.page.getByText(edited.nome,{exact:true}).count(),0);await switchPerson(web,A2.name,A1.name);await openDetails(web,edited);
-  const foreignRead=(await req('/rest/v1/medicamentos?select=id&id=eq.'+edited.id,{token:B.token})).data;a.deepEqual(foreignRead,[]);
-  const denied=await req('/rest/v1/medicamentos?id=eq.'+edited.id+'&user_id=eq.'+A.id,{method:'PATCH',token:A.token,body:{person_id:B1.id},prefer:'return=representation',allowed:[403,400]});a.ok([403,400].includes(denied.status),'cross-owner person reassignment unexpectedly accepted');
-  other=await launchWeb(path.join(temp,'vault-qa-profile-B'));await login(other,B);await waitPerson(other,B,B1.id);await go(other,'/saude/medicamentos/detalhes/?id='+edited.id);await pause(2000);a.equal(await other.page.getByText(edited.nome,{exact:true}).count(),0);
-  record('F08_ACCOUNT_AND_PERSON_ISOLATION',{crossAccountRead:0,crossOwnerPersonWrite:denied.status});
-  stage='F09_RECONCILE_LEGACY';edited=await converge(A,edited,'101180601',[android,web]);const ra=await list(A,'medicamentos');a.ok(ra.every(r=>r.user_id===A.id&&r.person_id===A1.id));for(const c of [android,web]){const d=await idb(c,A);for(const r of ra)a.ok(d.meds.some(l=>l.id===r.id&&l.synced===true&&hash(projection(l))===hash(projection(r)))&&!rowsFor(d,r.id).length)}
-  record('F09_LEGACY_REAL_RECONCILED',{count:ra.length,hash:hash(ra.map(projection).sort((a,b)=>a.id.localeCompare(b.id)))});
-  // The actual Premium operator enrollment is a separate mandatory gate. This
-  // run does not fabricate preparation, freeze, recovery receipts or authority.
-  record('HOLD_PREMIUM_ENROLLMENT_REQUIRED',{legacyActualSync:true});success=true;
+  android=await attachAndroid();
+  if(mode==='prepare'){
+   stage='PREMIUM_PREPARE';A=await createAccount('PREMIUM');A1=await person(A,'QA Premium '+run);
+   a.equal((await enrollment(A)).state,'legacy');await login(android,A);await waitPerson(android,A,A1.id);await syncNow(android);
+   const p=android.page;await p.getByRole('checkbox',{name:/Confirmei que os outros aparelhos conhecidos/}).check();
+   await p.getByRole('button',{name:'Preparar Central Premium',exact:true}).click();
+   try{await p.getByText(/Cópia privada persistida e conferida\. Preparação concluída/).waitFor({timeout:180000})}catch(e){const d=await p.locator('textarea[aria-label="Diagnóstico sanitizado"]').first().inputValue().catch(()=>null);record('PREMIUM_PREPARATION_HOLD',{diagnostic:d?scrub(d):null});throw e}
+   const opText=await p.getByText(/^Operação: /).innerText(),shaText=await p.getByText(/^SHA-256: /).innerText();
+   const operation=opText.slice('Operação: '.length).trim(),source=shaText.slice('SHA-256: '.length).trim();a.match(operation,/^[a-f0-9-]{36}$/);a.match(source,/^[a-f0-9]{64}$/);
+   a.equal((await enrollment(A)).state,'legacy');
+   const ready={run,marker,accountHash:hash(A.id),operation,source,prepared:true,scope:'synthetic'};
+   fs.writeFileSync(sessionFile,JSON.stringify({run,A,A1,ready}),{mode:0o600});fs.writeFileSync(path.join(temp,'premium-ready.json'),JSON.stringify(ready),{mode:0o600});
+   record('PREMIUM_ACTUAL_PRIVATE_PREPARATION',ready);keep=true;
+  }else if(mode==='finish'){
+   stage='PREMIUM_REAL_FENCE';A=persisted.A;A1=persisted.A1;accounts.push(A);sensitive.push(A.email,A.password,A.token);
+   a.equal(persisted.ready.marker,marker);a.equal((await req('/auth/v1/user',{token:A.token})).data.user_metadata.vault_qa_marker,marker);
+   const e=await eventually('operator real freeze after reviewed preparation',async()=>{const v=await enrollment(A);return v?.state==='frozen'&&v.epoch?v:null},240000);
+   record('PREMIUM_ACTUAL_FENCE',{epochHash:hash(e.epoch),generation:e.generation});
+   const p=android.page;await enterRoute(android,'/recuperacao/',p.getByText('Preparar Central Premium',{exact:true}).first());
+   const resumed=p.getByText(/Recibo já confirmado\.|Recibo confirmado pela recuperação autenticada/).first();const resume=p.getByRole('button',{name:'Retomar mesma operação',exact:true});
+   await eventually('actual recovery claim and receipt',async()=>{if(await resumed.isVisible())return true;if(await resume.isVisible()&&await resume.isEnabled())await resume.click();return null},150000);
+   a.equal((await p.getByText(/^Operação: /).innerText()).slice('Operação: '.length).trim(),persisted.ready.operation);
+   a.equal((await p.getByText(/^SHA-256: /).innerText()).slice('SHA-256: '.length).trim(),persisted.ready.source);
+   record('PREMIUM_ACTUAL_RECOVERY_RECEIPT',{operation:persisted.ready.operation,source:persisted.ready.source});
+   stage='PREMIUM_ACTIVATION';const active=await eventually('operator verified activation',async()=>{const v=await enrollment(A);return v?.state==='premium'&&v.epoch===e.epoch?v:null},240000);
+   a.equal(active.generation,2);record('PREMIUM_SERVER_GENERATION_2',{generation:active.generation,epochHash:hash(active.epoch)});
+   await verifyDevice(android,A,active);
+   web=await launchWeb(path.join(temp,'vault-premium-profile'));await login(web,A);await waitPerson(web,A,A1.id);await syncNow(web);await verifyDevice(web,A,active);
+   stage='PREMIUM_CATALOG_WRITE';await createMedication(android,'DONAREN',{catalog:true});let chosen=await ack(android,A,A1.id,'DONAREN','101180130');
+   await syncNow(web);chosen=await converge(A,chosen,'101180130',[android,web]);record('PREMIUM_CATALOG_DURABLE_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot)});
+   stage='PREMIUM_REVERSE_EDIT';await editReference(web,chosen,true);let edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);
+   await syncNow(android);edited=await converge(A,edited,'101180601',[android,web]);record('PREMIUM_REVERSE_SYNC',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot),revision:edited.updated_at});
+   a.equal((await enrollment(A)).generation,2);record('PREMIUM_ACTUAL_GATE',{generation:2,legacyDowngrade:false,protectedHistoryRetained:true});save({premiumCompleted:true,releaseAuthorized:false});
+  }else throw Error('explicit phase required');
  }catch(e){record('HOLD',{stage,reason:scrub(e.message)});process.exitCode=1}
  finally{
-  await closeClient(other);await closeClient(web);try{adb('shell','am','force-stop','com.alefejohsefe.vault')}catch{}
-  try{await cleanup()}catch(e){record('QA_CLEANUP_HOLD',{reason:scrub(e.message)});process.exitCode=1}
-  if(server)await new Promise(r=>server.close(r));save({legacyCompleted:success,premiumCompleted:false,releaseAuthorized:false});process.exitCode=success?2:(process.exitCode||1);
+  if(!keep){await closeClient(web);try{adb('shell','am','force-stop','com.alefejohsefe.vault')}catch{};await cleanup();if(fs.existsSync(sessionFile))fs.unlinkSync(sessionFile);}
+  if(server)await new Promise(r=>server.close(r));
+  // Disconnect the harness only; original APK remains on recovery UI between phases.
+  setTimeout(()=>process.exit(process.exitCode||0),500);
  }
 })().catch(e=>{console.error('HOLD '+stage+' '+scrub(e.message));process.exitCode=1});
