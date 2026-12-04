@@ -1,5 +1,6 @@
 // app/saude/retiradas/detalhes/page.tsx
 "use client";
+import { readManufacturerMetadata, stripManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import Link from "next/link";
 import { CustomDatePicker } from "@/components/DatePicker";
 import { getDaysUntil } from "@/lib/health-utils";
@@ -975,6 +976,12 @@ function DetalhesRetiradaContent() {
             </div>
           )}
 
+          {(() => {
+            const receipt = renovacoes.find(row => row.id === retirada.renovacao_realizada_id &&
+              row.user_id === retirada.user_id && row.person_id === retirada.person_id && row.medicamento_id === retirada.medicamento_id);
+            const manufacturer = receipt && readManufacturerMetadata(receipt.observacoes).manufacturer;
+            return manufacturer ? <p className="text-xs text-ink-secondary">Fabricante nesta retirada · {manufacturer}</p> : null;
+          })()}
           {retirada.renovacao_realizada_id ? <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/renovacao/detalhes?id=${encodeURIComponent(retirada.renovacao_realizada_id!)}`, `/saude/retiradas/detalhes?id=${encodeURIComponent(retirada.id!)}&return_to=${encodeURIComponent(backTarget)}`))} className="min-h-[44px] w-full rounded-2xl border border-emerald-400/25 bg-emerald-400/10 p-4 text-xs font-bold text-emerald-400">Recebimento registrado · ver aquisição</button> : retirada.status === "realizada" && (
             <button
               type="button"
@@ -988,7 +995,7 @@ function DetalhesRetiradaContent() {
               Registrar aquisição / estoque
             </button>
           )}
-          {!retirada.renovacao_realizada_id && ["agendada","realizada"].includes(retirada.status) ? <div className="rounded-2xl border border-surface-border bg-surface p-4"><label htmlFor="existing-receipt" className="block text-xs font-bold text-ink-primary">Já registrou o estoque? Vincule a aquisição</label><p className="mt-1 text-[10px] text-ink-muted">Este vínculo conclui a retirada sem adicionar estoque novamente.</p><HealthRelationPicker title="Vincular aquisição já registrada" medication={medicamento} id="existing-receipt" disabled={processing} defaultValue="" className="mt-3 min-h-[44px] w-full rounded-xl bg-surface-raised p-3 text-xs" onValueChange={async id=>{if(!id)return;setProcessing(true);try{await linkReceipt(retirada.id!,id);showToast("Aquisição vinculada sem alterar estoque","success");}catch(error){showToast(error instanceof Error?error.message:"Não foi possível vincular","error");}finally{setProcessing(false);}}}><option value="">Selecionar aquisição já registrada</option>{renovacoes.filter(a=>a.medicamento_id===retirada.medicamento_id&&a.data_aquisicao&&a.quantidade&&a.quantidade>0&&(retirada.tipo!=="sus"||a.tipo_aquisicao==="sus")).map(a=><option key={a.id} value={a.id}>{formatDate(a.data_aquisicao!)} · {a.quantidade} unidades · {a.observacoes||"Aquisição"}</option>)}</HealthRelationPicker></div> : null}
+          {!retirada.renovacao_realizada_id && ["agendada","realizada"].includes(retirada.status) ? <div className="rounded-2xl border border-surface-border bg-surface p-4"><label htmlFor="existing-receipt" className="block text-xs font-bold text-ink-primary">Já registrou o estoque? Vincule a aquisição</label><p className="mt-1 text-[10px] text-ink-muted">Este vínculo conclui a retirada sem adicionar estoque novamente.</p><HealthRelationPicker title="Vincular aquisição já registrada" medication={medicamento} id="existing-receipt" disabled={processing} defaultValue="" className="mt-3 min-h-[44px] w-full rounded-xl bg-surface-raised p-3 text-xs" onValueChange={async id=>{if(!id)return;setProcessing(true);try{await linkReceipt(retirada.id!,id);showToast("Aquisição vinculada sem alterar estoque","success");}catch(error){showToast(error instanceof Error?error.message:"Não foi possível vincular","error");}finally{setProcessing(false);}}}><option value="">Selecionar aquisição já registrada</option>{renovacoes.filter(a=>a.medicamento_id===retirada.medicamento_id&&a.data_aquisicao&&a.quantidade&&a.quantidade>0&&(retirada.tipo!=="sus"||a.tipo_aquisicao==="sus")).map(a=><option key={a.id} value={a.id}>{formatDate(a.data_aquisicao!)} · {a.quantidade} unidades · {stripManufacturerMetadata(a.observacoes)||"Aquisição"}</option>)}</HealthRelationPicker></div> : null}
 
         </section>
 

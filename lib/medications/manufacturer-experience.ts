@@ -1,8 +1,11 @@
+import { PACKAGE_EVIDENCE_SS7, stripPackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
 const META_PREFIX = "[VAULT:PRODUTO]";
 const TRANSITION_PREFIX_M129 = "[VAULT:TROCA-FABRICANTE]";
 
 export type ManufacturerMetadata = {
   manufacturer?: string;
+  manufacturerId?: string;
+  catalogProductId?: string;
   commercialName?: string;
 };
 
@@ -35,13 +38,14 @@ export function manufacturerIdentity(value?: string | null) {
 
 export function attachManufacturerMetadata(notes: string | null | undefined, metadata: ManufacturerMetadata) {
   const visible = stripManufacturerMetadata(notes);
+  const packages = String(notes ?? "").split(/\r?\n/).filter(line => line.startsWith(PACKAGE_EVIDENCE_SS7));
   // Check-ins pertencem ao histórico da aquisição e nunca são apagados
   // quando se edita somente o fabricante.
   const checkIns = String(notes ?? "").split(/\r?\n/).filter(line => line.startsWith("[VAULT:RELATO-FABRICANTE]"));
   const transition = String(notes ?? "").split(/\r?\n/).filter(line => line.startsWith(TRANSITION_PREFIX_M129));
   const clean = Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, normalized(value)]).filter(([, value]) => value));
-  if (!Object.keys(clean).length) return [visible, ...checkIns, ...transition].filter(Boolean).join("\n") || undefined;
-  return [visible, ...checkIns, ...transition, `${META_PREFIX}${JSON.stringify(clean)}`].filter(Boolean).join("\n");
+  if (!Object.keys(clean).length) return [visible, ...packages, ...checkIns, ...transition].filter(Boolean).join("\n") || undefined;
+  return [visible, ...packages, ...checkIns, ...transition, `${META_PREFIX}${JSON.stringify(clean)}`].filter(Boolean).join("\n");
 }
 
 export function readManufacturerMetadata(notes?: string | null): ManufacturerMetadata {
@@ -49,12 +53,12 @@ export function readManufacturerMetadata(notes?: string | null): ManufacturerMet
   if (!line) return {};
   try {
     const parsed = JSON.parse(line.slice(META_PREFIX.length));
-    return { manufacturer: normalized(parsed?.manufacturer) || undefined, commercialName: normalized(parsed?.commercialName) || undefined };
+    return { manufacturer: normalized(parsed?.manufacturer) || undefined, commercialName: normalized(parsed?.commercialName) || undefined, ...(typeof parsed?.manufacturerId === "string" ? { manufacturerId: parsed.manufacturerId } : {}), ...(typeof parsed?.catalogProductId === "string" ? { catalogProductId: parsed.catalogProductId } : {}) };
   } catch { return {}; }
 }
 
 export function stripManufacturerMetadata(notes?: string | null) {
-  return String(notes ?? "").split(/\r?\n/).filter(line => !line.startsWith(META_PREFIX) && !line.startsWith("[VAULT:RELATO-FABRICANTE]") && !line.startsWith(TRANSITION_PREFIX_M129)).join("\n").trim();
+  return stripPackageEvidenceSS7(notes).split(/\r?\n/).filter(line => !line.startsWith(META_PREFIX) && !line.startsWith("[VAULT:RELATO-FABRICANTE]") && !line.startsWith(TRANSITION_PREFIX_M129)).join("\n").trim();
 }
 
 /**
@@ -68,13 +72,13 @@ export function mergeManufacturerAcquisitionEditM128(
   manufacturer: string | undefined,
 ): string | null {
   const historical = String(originalNotes ?? "").split(/\r?\n/)
-    .filter(line => line.startsWith("[VAULT:RELATO-FABRICANTE]") || line.startsWith(TRANSITION_PREFIX_M129));
+    .filter(line => line.startsWith(PACKAGE_EVIDENCE_SS7) || line.startsWith("[VAULT:RELATO-FABRICANTE]") || line.startsWith(TRANSITION_PREFIX_M129));
   const originalMetadata = readManufacturerMetadata(originalNotes);
   const cleanHumanNotes = stripManufacturerMetadata(humanNotes);
   const complete = [cleanHumanNotes, ...historical].filter(Boolean).join("\n");
   const result = attachManufacturerMetadata(complete, {
     ...originalMetadata,
-    ...(manufacturer === undefined ? {} : { manufacturer: manufacturer.trim().slice(0, 120) }),
+    ...(manufacturer === undefined ? {} : { manufacturer: manufacturer.trim().slice(0, 120), ...(normalized(manufacturer) !== originalMetadata.manufacturer ? { manufacturerId: undefined, catalogProductId: undefined } : {}) }),
   });
   return result || null;
 }

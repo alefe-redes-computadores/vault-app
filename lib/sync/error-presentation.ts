@@ -1,3 +1,5 @@
+import { isRemoteConfirmationPending, safeOperationDiagnostic } from "@/lib/user-operation-feedback";
+
 export type SyncErrorPresentation = {
   title: string;
   explanation: string;
@@ -6,9 +8,16 @@ export type SyncErrorPresentation = {
 };
 
 export function presentSyncError(raw: unknown): SyncErrorPresentation {
-  const technical = String(raw || "O servidor não informou o motivo da falha.").trim();
-  const normalized = technical.toLowerCase();
-  if (technical === "M02_R5_PREIMAGE_CAS") return {
+  const message = String(raw ?? "").trim();
+  const technical = safeOperationDiagnostic(message) ?? "Sem código técnico disponível.";
+  const normalized = message.toLowerCase();
+  if (isRemoteConfirmationPending(message)) return {
+    title: "Confirmação da nuvem pendente",
+    explanation: "O registro está salvo neste aparelho. Ao sincronizar novamente, a fila confere o mesmo registro sem repetir a movimentação.",
+    technical,
+    permanent: false,
+  };
+  if (message === "M02_R5_PREIMAGE_CAS") return {
     title: "Cadastro diverge da versão na nuvem",
     explanation: "A alteração local continua protegida. A nuvem recusou uma versão anterior diferente; não recrie o medicamento nem repita a contagem. Revise a causa antes de liberar uma nova tentativa.",
     technical,

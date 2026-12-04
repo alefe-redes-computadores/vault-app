@@ -50,3 +50,20 @@ export function packageEvidenceMatchesSS7(source: string | null | undefined, med
   const evidence = readPackageEvidenceSS7(source);
   return !evidence || (evidence.medicationId === medicationId && evidence.totalUnits === quantity && evidence.stockUnit === stockUnit.trim());
 }
+
+/** Human copy is independent of the receipt proof serialized at submission. */
+export function describePackageEvidenceSS7(
+  evidence: PackageEvidenceSS7,
+  withdrawal: boolean,
+  manufacturer?: string,
+  presentation?: string,
+): string {
+  const unit = /capsul/.test(evidence.stockUnit.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())
+    ? 'cápsula' : 'comprimido';
+  const units = (count: number) => `${count} ${unit}${count === 1 ? '' : 's'}`;
+  const action = withdrawal ? 'Retirada' : 'Compra';
+  const summary = evidence.packages === 1
+    ? `${action} de 1 embalagem com ${units(evidence.unitsPerPackage)}.`
+    : `${action} de ${evidence.packages} embalagens com ${units(evidence.unitsPerPackage)} cada, totalizando ${units(evidence.totalUnits)}.`;
+  return [summary, presentation?.trim() && `Apresentação: ${presentation.trim()}.`, manufacturer?.trim() && `Fabricante: ${manufacturer.trim()}.`].filter(Boolean).join(' ');
+}

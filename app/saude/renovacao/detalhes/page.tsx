@@ -9,6 +9,7 @@ import { useLocalDay } from "@/hooks/useLocalDay";
 import { ManufacturerBadge } from "@/components/saude/ManufacturerBadge";
 import { ManufacturerExperiencePanelM127 } from "@/components/saude/ManufacturerExperiencePanelM127";
 import { ManufacturerTransitionPanelM129 } from "@/components/saude/ManufacturerTransitionPanelM129";
+import { describePackageEvidenceSS7, readPackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
 import { readManufacturerMetadata, stripManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 
 import {
@@ -1129,6 +1130,7 @@ function DetalhesRenovacaoContent() {
               ================================================== */}
 
           {(renovacao.lote ||
+            readPackageEvidenceSS7(renovacao.observacoes) ||
             readManufacturerMetadata(renovacao.observacoes).manufacturer ||
             renovacao.validade_produto) && (
             <motion.div id="renovacao-produto"
@@ -1155,6 +1157,14 @@ function DetalhesRenovacaoContent() {
               />
 
               <div className="space-y-3">
+                {(() => {
+                  const evidence = readPackageEvidenceSS7(renovacao.observacoes);
+                  return evidence?.medicationId === renovacao.medicamento_id && (
+                    <DetailInfoRow icon={<Package size={14}/>} iconClassName="bg-ice/10 text-ice" label="Conferência da embalagem">
+                      {describePackageEvidenceSS7(evidence, renovacao.tipo_aquisicao === "sus")}
+                    </DetailInfoRow>
+                  );
+                })()}
                 {readManufacturerMetadata(renovacao.observacoes).manufacturer && (
                   <DetailInfoRow icon={<Pill size={14}/>} iconClassName="bg-sky-400/10 text-sky-300" label="Laboratório / fabricante">
                     <ManufacturerBadge manufacturer={readManufacturerMetadata(renovacao.observacoes).manufacturer}/>

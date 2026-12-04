@@ -1,6 +1,7 @@
 // components/ToastProvider.tsx
 "use client";
 
+import { presentErrorToast } from "@/lib/user-operation-feedback";
 import {
   createContext,
   ReactNode,
@@ -219,7 +220,7 @@ export function ToastProvider({
 
       const newToast: ToastData = {
         id,
-        message,
+        message: type === "error" ? presentErrorToast(message) : message,
         type,
         duration,
         action,

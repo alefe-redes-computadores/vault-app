@@ -7,11 +7,14 @@ import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 import {MedicationEventBoundary} from "@/components/saude/MedicationEventBoundary";
 import { MedicationAcquisitionQuantityGuide } from "@/components/saude/MedicationAcquisitionQuantityGuide";
 import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
-import { stripPackageEvidenceSS7, writePackageEvidenceSS7, packageEvidenceMatchesSS7 } from "@/lib/health-supply/package-evidence-ss7";
+import { describePackageEvidenceSS7, writePackageEvidenceSS7, packageEvidenceMatchesSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
 import { medicationScheduleSupplyHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
 import { retroReviewHref } from "@/lib/today/retro-batch-review";
-import { attachManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
+import type { MedicationReference } from "@/lib/medication-intelligence/types";
+import { catalogPresentationFitSTB, catalogReferenceUsableSTB } from "@/lib/health/medication-reference-fit-stb";
+import { manufacturerKeyM129, recognizedManufacturerM129 } from "@/lib/medications/manufacturer-catalog-m129";
+import { attachManufacturerMetadata, readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 
@@ -484,6 +487,7 @@ function NovaRenovacaoContent() {
 
   const {
     addRenovacao,
+    renovacoes,
   } =
     useRenovacoes();
 
@@ -730,6 +734,15 @@ function NovaRenovacaoContent() {
     );
 
   const [fabricante, setFabricante] = useState("");
+  const [selectedManufacturerId, setSelectedManufacturerId] = useState<string | null>(null);
+  const [catalogManufacturerProduct, setCatalogManufacturerProduct] = useState<string | null>(null);
+  const editManufacturer = (value: string) => {
+    setFabricante(value);
+    setSelectedManufacturerId(null);
+    setCatalogManufacturerProduct(null);
+  };
+  const [packageEvidence, setPackageEvidence] = useState<PackageEvidenceSS7 | null>(null);
+  const [manualDescription, setManualDescription] = useState<string | null>(null);
 
   const [
     validadeProduto,
@@ -759,13 +772,6 @@ function NovaRenovacaoContent() {
   // OUTROS
   // ==========================================================
 
-  const [
-    observacoes,
-    setObservacoes,
-  ] =
-    useState(
-      ""
-    );
 
   const [
     attachment,
@@ -808,6 +814,50 @@ function NovaRenovacaoContent() {
         item.id ===
         medicamentoId
     );
+
+  const reference = selectedMedicamento?.catalog_snapshot?.reference as MedicationReference | undefined;
+  const product = reference?.commercialIdentity?.currentProduct;
+  const catalogManufacturer = selectedMedicamento && reference && product?.manufacturer?.trim() &&
+    product.active && product.relationship === "current" && product.confidence === "high" &&
+    reference.regulatoryIdentity?.referenceType === "product" &&
+    product.id === reference.regulatoryIdentity.productId &&
+    reference.sources?.some(source => source.authority === "anvisa" && Boolean(source.verifiedAt)) &&
+    catalogReferenceUsableSTB(selectedMedicamento, reference) &&
+    catalogPresentationFitSTB(selectedMedicamento, reference) === "match"
+      ? product : null;
+  const knownManufacturer = recognizedManufacturerM129(fabricante);
+  const previousManufacturers = Array.from(new Map(renovacoes
+    .filter(row => row.user_id === user?.id && row.person_id === activePersonId && row.data_aquisicao)
+    .map(row => readManufacturerMetadata(row.observacoes))
+    .filter(item => item.manufacturer && item.manufacturerId)
+    .map(item => [item.manufacturerId!, item.manufacturer!] as const)).entries()).slice(0, 6);
+  const manufacturerField = (
+    <div className="mt-3 space-y-2">
+      <ManufacturerFieldM129 label="Laboratório fabricante (opcional)" value={fabricante} onChange={editManufacturer} />
+      {catalogManufacturer && catalogManufacturerProduct !== catalogManufacturer.id && (
+        <button type="button" className="min-h-11 rounded-xl border border-surface-border px-3 text-left text-xs text-ice"
+          onClick={() => { editManufacturer(catalogManufacturer.manufacturer!); setCatalogManufacturerProduct(catalogManufacturer.id); }}>
+          Confirmar fabricante da referência após conferir a embalagem: {catalogManufacturer.manufacturer}
+        </button>
+      )}
+      {previousManufacturers.length > 0 && (
+        <details className="rounded-xl border border-surface-border p-2 text-xs">
+          <summary className="min-h-11 cursor-pointer py-3">Fabricantes registrados anteriormente</summary>
+          {previousManufacturers.map(([id, name]) => (
+            <button key={id} type="button" className="block min-h-11 w-full rounded-xl px-2 text-left text-ice"
+              aria-pressed={selectedManufacturerId === id}
+              onClick={() => { editManufacturer(name); setSelectedManufacturerId(id); }}>{name}</button>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+  const evidenceForMedication = packageEvidence?.medicationId === medicamentoId ? packageEvidence : null;
+  const automaticDescription = evidenceForMedication
+    ? describePackageEvidenceSS7(evidenceForMedication, tipoAquisicao === "sus", fabricante, selectedMedicamento?.dosagem)
+    : "";
+  const description = manualDescription ?? automaticDescription;
+  const observacoes = evidenceForMedication ? writePackageEvidenceSS7(description, evidenceForMedication) : description;
 
   const stockSnapshot = selectedMedicamento ? getClinicalStockSnapshot(selectedMedicamento) : null;
   const saldoAnteriorDesconhecido = stockSnapshot?.state === "unknown";
@@ -979,6 +1029,11 @@ function NovaRenovacaoContent() {
         "vibrate"
       );
 
+      if (medicamentoId && medicamentoId !== item.id) {
+        if (packageEvidence) setQuantidadeAdicionar("");
+        setPackageEvidence(null);
+        editManufacturer("");
+      }
       setMedicamentoId(
         item.id!
       );
@@ -1603,7 +1658,13 @@ function NovaRenovacaoContent() {
                 anexo_url:
                   uploadedStorageUrl,
 
-                observacoes: attachManufacturerMetadata(observacoes, { manufacturer: fabricante }),
+                observacoes: attachManufacturerMetadata(observacoes, {
+                  manufacturer: fabricante,
+                  manufacturerId: selectedManufacturerId ?? (knownManufacturer
+                    ? `catalogo:${manufacturerKeyM129(knownManufacturer.label)}`
+                    : fabricante.trim() ? `declarado:${crypto.randomUUID()}` : undefined),
+                  catalogProductId: catalogManufacturer?.id === catalogManufacturerProduct ? catalogManufacturerProduct ?? undefined : undefined,
+                }),
               },
               {
                 somenteAquisicao: true,
@@ -1665,7 +1726,7 @@ function NovaRenovacaoContent() {
         },
         {
           successMessage:
-            "Aquisição registrada com sucesso",
+            "Aquisição salva neste aparelho. A sincronização pode ser acompanhada em Mais.",
 
           errorMessage:
             "Erro ao registrar aquisição",
@@ -1716,7 +1777,7 @@ function NovaRenovacaoContent() {
   // SS7: manual quantity editing invalidates an earlier box confirmation.
   function updateQuantitySS7(value: string) {
     setQuantidadeAdicionar(value);
-    setObservacoes(previous => stripPackageEvidenceSS7(previous));
+    setPackageEvidence(null);
   }
 
   // ==========================================================
@@ -2335,14 +2396,14 @@ function NovaRenovacaoContent() {
                 />
 
                 <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={selectedMedicamento?.id || "none"} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setObservacoes(previous=>writePackageEvidenceSS7(previous,evidence));}}/>
+                <MedicationPackageConversionSS7 key={selectedMedicamento?.id || "none"} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+                {manufacturerField}
                 <p className="mt-1.5 text-xs text-ink-muted">
                   A quantidade recebida será somada ao saldo confirmado depois de salvar.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
-                <ManufacturerFieldM129 label="Laboratório / fabricante" value={fabricante} onChange={setFabricante} />
                 <Input
                   label="Lote (opcional)"
                   value={
@@ -2510,7 +2571,8 @@ function NovaRenovacaoContent() {
                 />
 
                 <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={selectedMedicamento?.id || "none"} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setObservacoes(previous=>writePackageEvidenceSS7(previous,evidence));}}/>
+                <MedicationPackageConversionSS7 key={selectedMedicamento?.id || "none"} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+                {manufacturerField}
                 <p className="mt-1.5 text-xs text-ink-muted">
                   A quantidade recebida será somada ao saldo confirmado depois de salvar.
                 </p>
@@ -2611,20 +2673,14 @@ function NovaRenovacaoContent() {
             className="rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm"
           >
             <TextArea
-              label="Observações (opcional)"
-              value={
-                observacoes
-              }
-              onChange={
-                (
-                  event
-                ) =>
-                  setObservacoes(
-                    event.target.value
-                  )
-              }
+              label="Descrição da aquisição"
+              value={description}
+              onChange={event => setManualDescription(event.target.value)}
               placeholder="Notas sobre esta aquisição..."
             />
+            {automaticDescription && manualDescription === null && (
+              <p className="mt-1.5 text-xs text-ink-muted">Descrição preenchida automaticamente. Você pode editar.</p>
+            )}
           </motion.div>
 
           <details className="group rounded-[22px] border border-surface-border/50 bg-surface/70 p-3">

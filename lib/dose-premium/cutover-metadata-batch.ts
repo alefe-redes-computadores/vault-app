@@ -1,5 +1,5 @@
 import {cutoverCanonical} from './cutover-recovery';
-import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02ValueIdentity} from './cutover-storage-codec';
+import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02ValueIdentity,projectLocalMacro02Jsonb} from './cutover-storage-codec';
 import {parseMacro02MetadataIntent,type MetadataChange,type MetadataIntent,type MetadataTable,type MetadataKind} from './cutover-metadata-intent';
 
 export const RESIDUAL_TABLES=['doseLogs','medicamentos','renovacoes','retiradas'] as const;
@@ -25,7 +25,7 @@ export function projectResidualMetadataRow(table:MetadataTable,r:Row):Row{
  // Only local-only known columns may be left outside the wire. The batch below
  // rejects changes to either of them; they are not silently lost on a write.
  const out:Row={};for(const k of fields){let v=r[k];if(v===undefined){const d=defaults[table];v=d&&Object.hasOwn(d,k)?d[k]:null;}
-  if(nullableDateFields.has(k)&&v==='')v=null;out[k]=v;
+  if(nullableDateFields.has(k)&&v==='')v=null;out[k]=projectLocalMacro02Jsonb(table,k,v);
  }
  cutoverCanonical(out);return out;
 }

@@ -7,7 +7,7 @@ const icons=read('lib/medications/form-presentation.tsx');
 const batch=read('app/saude/renovacao/lote/page.tsx');
 assert(utility.includes('[VAULT:PRODUTO]')&&utility.includes('stripManufacturerMetadata'),'fabricante precisa preservar notas humanas');
 assert(utility.includes('O Vault não conclui equivalência ou superioridade clínica.'),'comparação precisa ser relato não causal');
-assert(form.includes('Laboratório / fabricante')&&form.includes('attachManufacturerMetadata'),'aquisição registra fabricante no próprio evento');
+assert(form.includes('Laboratório fabricante (opcional)') && form.includes('manufacturerId:')&&form.includes('attachManufacturerMetadata'),'aquisição registra fabricante no próprio evento');
 assert(detail.includes('ManufacturerBadge')&&detail.includes('stripManufacturerMetadata'),'detalhe apresenta fabricante sem vazar metadado');
 assert(icons.includes('SublingualPillIcon')&&icons.includes('{ id: "sublingual", label: "Sublingual", icon: SublingualPillIcon }'),'sublingual possui ícone próprio');
 assert(batch.includes('Uma revisão, históricos separados')&&batch.includes('Cada item será auditável separadamente'),'lote múltiplo explicita autoridade independente');

@@ -14,7 +14,7 @@ function load(name) {
   const compiled=ts.transpileModule(read(name),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal((compiled.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error).length,0,`parse ${name}`);
   checks++;
-  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));mod._compile(compiled.outputText,file);return mod.exports;
+  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));mod.require=id=>id.startsWith("@/")?load(id.slice(2)+".ts"):Module.prototype.require.call(mod,id);mod._compile(compiled.outputText,file);return mod.exports;
 }
 const utility=load('lib/medications/manufacturer-experience.ts');
 const checkins=load('lib/medications/manufacturer-checkin-m127.ts');
@@ -37,6 +37,19 @@ ok(checkins.readManufacturerCheckInsM127(cleared,'a-1').length===1,'limpar obser
 let emptyLab=utility.mergeManufacturerAcquisitionEditM128(cleared,'', '');
 ok(!utility.readManufacturerMetadata(emptyLab).manufacturer,'fabricante pode ser deixado vazio sem inventar nome');
 ok(checkins.readManufacturerCheckInsM127(emptyLab,'a-1').length===1,'limpar fabricante não apaga relato histórico');
+const packageEvidence=load('lib/health-supply/package-evidence-ss7.ts');
+const box={medicationId:'med-a',packages:2,unitsPerPackage:30,totalUnits:60,stockUnit:'comprimido(s)',confirmedAt:'2026-12-04T12:00:00Z'};
+const description=packageEvidence.describePackageEvidenceSS7(box,true);
+ok(description==='Retirada de 2 embalagens com 30 comprimidos cada, totalizando 60 comprimidos.','descrição humana sem metadados internos');
+const withBox=utility.attachManufacturerMetadata(packageEvidence.writePackageEvidenceSS7(description,box),{manufacturer:'EMS',manufacturerId:'catalogo:ems'});
+ok(utility.stripManufacturerMetadata(withBox)===description,'prova da embalagem invisível em detalhes');
+const corrected=utility.mergeManufacturerAcquisitionEditM128(withBox,'Observação revisada','Outro laboratório');
+ok(packageEvidence.readPackageEvidenceSS7(corrected).totalUnits===60,'edição preserva a conferência histórica');
+ok(!utility.readManufacturerMetadata(corrected).manufacturerId,'troca declarada não herda o ID antigo');
+const feedback=load('lib/user-operation-feedback.ts');
+ok(/formulário continua preenchido/.test(feedback.operationFeedback(new Error('MACRO02_CUTOVER_NON_JSON'),'Retirada',true)),'recusa local conserva o formulário');
+ok(/confirmação do servidor está pendente/.test(feedback.presentErrorToast('M02_COMPOUND_ACK')),'ACK ausente não implica falha definitiva');
+ok(!feedback.presentErrorToast('RPC: token Bearer fake-secret').includes('fake-secret'),'feedback compartilhado oculta resposta bruta');
 const second={...first,manufacturer:'Fabricante B',notes:'Relato privado B'};
 let twoLabs=checkins.upsertManufacturerCheckInM127(edited,second);
 ok(checkins.readManufacturerCheckInsM127(twoLabs,'a-1').length===2,'D1 de laboratórios diferentes não se sobrescrevem');

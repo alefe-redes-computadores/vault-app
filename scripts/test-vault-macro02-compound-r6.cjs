@@ -35,4 +35,17 @@ test('reject modified plan date',()=>{const {c}=build('acquisition'),x=clone(c);
 test('reject wrong prescription link',()=>{const {c}=build('prescription');assert.throws(()=>parseMacro02CompoundR6({...c,link:{...c.link,renovacao_atual_id:id(999)}}),/LINK_SCOPE/);});
 test('reject missing generated companion outbox',()=>{const f=states('acquisition');f.afterState.queue=[];assert.throws(()=>checkCompoundLocalDeltaR6(f.c,f.before,f.afterState),/MISSING_NEW_QUEUE/);});
 test('reject altered final stock receipt',()=>{const {c}=build('adjustment'),r=ack(c);r.stock.stock={...r.stock.stock,balance:99};assert.throws(()=>assertCompoundAckR6(c,r));});
+test('acquisition JSONB projection accepts undefined optional catalog properties but preserves the local snapshot',()=>{
+ const f=build('acquisition');
+ const catalog_snapshot={schema:1,reference:{id:'catalog-product',commercialIdentity:{currentProduct:{manufacturer:undefined,presentations:[{name:'Synthetic',packageSize:undefined}]}}}};
+ const localBefore={...med,catalog_snapshot};
+ const localAfter={...f.after,catalog_snapshot};
+ const c=makeMacro02CompoundR6({kind:'acquisition',uid,epoch,before:localBefore,after:localAfter,stock:f.c.stock,withdrawal:f.withdrawal,newId:(()=>{let n=601;return ()=>id(n++);})()});
+ assert.equal(Object.hasOwn(localBefore.catalog_snapshot.reference.commercialIdentity.currentProduct,'manufacturer'),true);
+ assert.deepEqual(c.medication_after.catalog_snapshot,JSON.parse(JSON.stringify(catalog_snapshot)));
+ assert.deepEqual(assertCompoundAckR6(c,JSON.parse(JSON.stringify(ack(c)))),ack(c));
+ const malformed={...localBefore,catalog_snapshot:{reference:[undefined]}};
+ assert.throws(()=>projectCompoundRow('medicamentos',malformed),/JSONB_WRITE/);
+ assert.throws(()=>projectCompoundRow('medicamentos',{...localBefore,catalog_snapshot:{value:Infinity}}),/JSONB_WRITE/);
+});
 console.log(`MACRO02_COMPOUND_R6_DIRECTED_PASS=${n}`);
