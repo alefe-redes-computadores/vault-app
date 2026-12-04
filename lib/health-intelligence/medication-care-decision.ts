@@ -187,10 +187,10 @@ export function decideMedicationCarePath(input: {
     const date = usable.expires!.split("-").reverse().join("/");
     return {
       stage: input.needsStock ? "acquisition_needed" : "stock_review",
-      label: input.needsStock ? "Receita registrada · planejar reposição" : "Conferir receita registrada",
-      explanation: `Validade informada: ${date}. Confira o documento e a possibilidade de dispensação com a farmácia; não há confirmação de saldo reutilizável.`,
-      actionLabel: input.needsStock && usable.planHref ? "Planejar aquisição" : "Ver receita",
-      actionHref: input.needsStock && usable.planHref ? usable.planHref : usable.href,
+      label: usable.declaredDispensing==="partial" ? "Conferir aquisição parcial" : input.needsStock ? "Receita registrada · planejar reposição" : "Conferir receita registrada",
+      explanation: `Validade informada: ${date}. ${usable.declaredDispensing==="partial" ? "Há dispensação parcial informada; confira o que ainda precisa ser adquirido. " : ""}Confira o documento e a possibilidade de dispensação com a farmácia; não há confirmação de saldo reutilizável.`,
+      actionLabel: input.needsStock && usable.planHref && usable.declaredDispensing!=="partial" ? "Planejar aquisição" : "Ver receita",
+      actionHref: input.needsStock && usable.planHref && usable.declaredDispensing!=="partial" ? usable.planHref : usable.href,
       evidence:[...evidence,`Validade informada no documento: ${date}`],
       prescriptionOnFile:true,plannedAcquisition:false,
     };

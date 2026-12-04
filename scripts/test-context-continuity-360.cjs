@@ -5,7 +5,7 @@ function load(file, deps={}) {
  return mod.exports;
 }
 const renewal=load("lib/health-supply/renewal-event.ts");
-const {buildPrescriptionLifecycle,prescriptionDay}=load("lib/health-intelligence/prescription-lifecycle.ts",{"@/lib/health-supply/renewal-event":renewal});
+const {buildPrescriptionLifecycle,prescriptionDay,potentiallyRelevantPrescription}=load("lib/health-intelligence/prescription-lifecycle.ts",{"@/lib/health-supply/renewal-event":renewal});
 const scope={user_id:"u",person_id:"p"},medication={...scope,id:"m",dosagem:"10 mg",tipo_aquisicao:"comprado"};
 const rx={...scope,id:"r",medicamento_id:"m",data:"2026-11-01",document_id:"d"};
 const doc={...scope,id:"d",type:"receita",metadata:{prescription_date:"2026-11-01",expiry_date:"2026-12-10",medicamento_id:"m",dosage:"10 mg"}};
@@ -42,6 +42,19 @@ const standaloneRun=(overrides={})=>run("2026-12-06",{renewals:[],documents:[sta
 assert(standaloneRun()[0].receiptHref.includes("receipt_document_id=d"));
 assert.equal(standaloneRun({renewals:[direct]})[0].dispensing,"recorded");
 assert.equal(standaloneRun({renewals:[direct]})[0].receiptHref,null);
+const partialDoc={...doc,metadata:{...doc.metadata,dispensing_state:"Parcial informada"}};
+const partialReceipt=run("2026-12-06",{documents:[partialDoc],renewals:[rx,receipt],withdrawals:[{...w,status:"realizada",renovacao_realizada_id:"a"}]})[0];
+assert.equal(partialReceipt.dispensing,"recorded");
+assert.equal(partialReceipt.declaredDispensing,"partial");
+assert.equal(potentiallyRelevantPrescription(partialReceipt),true);
+assert.equal(partialReceipt.planHref,null);
+assert.equal(potentiallyRelevantPrescription({...partialReceipt,declaredDispensing:"used"}),false);
+assert.equal(potentiallyRelevantPrescription({...partialReceipt,reuse:"not_reusable"}),false);
+assert.equal(potentiallyRelevantPrescription({...partialReceipt,version:"cancelled"}),false);
+assert.equal(potentiallyRelevantPrescription({...partialReceipt,version:"superseded"}),false);
+assert.equal(potentiallyRelevantPrescription({...partialReceipt,declaredDispensing:"unknown"}),false);
+assert.equal(potentiallyRelevantPrescription(standaloneRun({documents:[{...standalone,metadata:partialDoc.metadata}],renewals:[direct]})[0]),true);
+
 for(const bad of [{...direct,person_id:"other"},{...direct,user_id:"other"},{...direct,medicamento_dosagem:"20 mg"},{...direct,document_id:"other"},{...direct,quantidade:null},{...direct,created_at:"2026-12-01T12:00:00Z"},{...direct,data_aquisicao:"2026-10-30"}])assert.equal(standaloneRun({renewals:[bad]})[0].dispensing,"unknown");
 assert.equal(standaloneRun({documents:[standalone,{...standalone,id:"d2"}],renewals:[direct]}).find(x=>x.documentId==="d2").dispensing,"unknown");
 assert.equal(standaloneRun({documents:[{...standalone,metadata:{...standalone.metadata,dosage:undefined}}]})[0].receiptHref,null);
@@ -109,6 +122,10 @@ assert.equal(events({withdrawals:[w]}).events.length,0);
 assert.equal(events({withdrawals:[{...w,data:"2026-12-15"}]}).events.length,1);
 assert.equal(events({withdrawals:[{...w,status:"cancelada"}]}).events.length,1);
 assert.equal(events({today:"2026-12-06",renewals:[rx,receipt],withdrawals:[{...w,status:"realizada",renovacao_realizada_id:"a"}]}).events.length,0);
+assert.equal(events({today:"2026-12-06",documents:[partialDoc],renewals:[rx,receipt],withdrawals:[{...w,status:"realizada",renovacao_realizada_id:"a"}]}).events.length,1);
+assert.equal(events({today:"2026-12-06",documents:[{...partialDoc,metadata:{...partialDoc.metadata,dispensing_state:"Utilizada informada"}}],renewals:[rx,receipt],withdrawals:[{...w,status:"realizada",renovacao_realizada_id:"a"}]}).events.length,0);
+assert.equal(events({today:"2026-12-11",documents:[partialDoc],renewals:[rx,receipt],withdrawals:[{...w,status:"realizada",renovacao_realizada_id:"a"}]}).events.length,0);
+
 assert.equal(events({documents:[{...doc,metadata:{...doc.metadata,prescription_state:"Cancelada"}}]}).events.length,0);
 assert.equal(events({documents:[{...doc,metadata:{...doc.metadata,dispensing_state:"Parcial informada"}}]}).events.length,1);
 assert.equal(events({documents:[{...doc,metadata:{...doc.metadata,reuse_state:"Não reutilizável"}}]}).events.length,0);

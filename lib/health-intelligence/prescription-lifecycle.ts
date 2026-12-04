@@ -85,5 +85,5 @@ export function buildPrescriptionLifecycle(input: {
 }
 
 export function potentiallyRelevantPrescription(row: PrescriptionLifecycle): boolean {
-  return row.version==="not_superseded" && row.dispensing==="unknown" && row.declaredDispensing!=="used" && row.reuse!=="not_reusable";
+  return row.version==="not_superseded" && (row.dispensing==="unknown" || row.declaredDispensing==="partial") && row.declaredDispensing!=="used" && row.reuse!=="not_reusable";
 }
