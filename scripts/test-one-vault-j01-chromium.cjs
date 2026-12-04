@@ -263,10 +263,10 @@ const entry=[
   console.log('CORE_J02_J03_CALCULATOR_CHROMIUM_PASS');
   await p.goto(origin+'?surface=stock-consumers');
   await p.getByText('Informar por caixas fechadas (opcional)',{exact:true}).click();
-  const apply=p.getByRole('button',{name:'Aplicar total conferido'});assert(await apply.isDisabled());
-  await p.getByLabel('Caixas recebidas').fill('2');await p.getByLabel('Unidades por caixa').fill('30');assert(await apply.isDisabled());
-  await p.getByRole('checkbox').check();await apply.click();const packageDraft=JSON.parse(await p.locator('#package-draft').innerText());assert.equal(packageDraft.medicationId,'a');assert.equal(packageDraft.totalUnits,60);
-  await p.getByRole('button',{name:'Trocar medicamento'}).click();await p.getByText('Informar por caixas fechadas (opcional)',{exact:true}).click();assert(await apply.isDisabled());assert.equal(await p.locator('#package-draft').innerText(),'nenhum');assert.equal(await p.getByLabel('Caixas recebidas').inputValue(),'');
+  const applyPackage=p.getByRole('button',{name:'Aplicar total conferido'});assert(await applyPackage.isDisabled());
+  await p.getByLabel('Caixas recebidas').fill('2');await p.getByLabel('Unidades por caixa').fill('30');assert(await applyPackage.isDisabled());
+  await p.getByRole('checkbox').check();await applyPackage.click();const packageDraft=JSON.parse(await p.locator('#package-draft').innerText());assert.equal(packageDraft.medicationId,'a');assert.equal(packageDraft.totalUnits,60);
+  await p.getByRole('button',{name:'Trocar medicamento'}).click();await p.getByText('Informar por caixas fechadas (opcional)',{exact:true}).click();assert(await applyPackage.isDisabled());assert.equal(await p.locator('#package-draft').innerText(),'nenhum');assert.equal(await p.getByLabel('Caixas recebidas').inputValue(),'');
   await p.getByText('Origem do saldo e cálculo',{exact:true}).click();assert(await p.getByText('5 gotas',{exact:true}).isVisible());assert.equal(await p.getByText('5 ml',{exact:true}).count(),0);
   console.log('CORE_J01_J16_STOCK_CONSUMERS_PASS: real package confirmation and medication scope reset; dose unit distinct from inventory unit.');
   // Independent disk-backed browser profile, not a page reload or storageState copy.
