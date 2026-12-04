@@ -3,7 +3,9 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 const {createRequire}=require('node:module');
 const req=createRequire(path.join(process.env.VAULT_BROWSER_MODULES,'package.json'));
 const {build}=req('esbuild'),{chromium}=req('playwright-core');
-const dir=path.join(process.cwd(),'lab','h01-root-temp');fs.mkdirSync(dir,{recursive:true});
+const dir=fs.mkdtempSync(path.join(process.cwd(),'lab','h01-root-temp-'));
+// The test compiles temporary TSX, not app sources. Always remove it before Next/tsc.
+process.once('exit',()=>fs.rmSync(dir,{recursive:true,force:true}));
 const old='5d76df41dfae7f2c3607eb18454aa5bf6fe64afd',certified='00dd88803b178311291aa5abce4ac4b039c4b1cf',source='components/saude/MedicationSheet360R3.tsx',parent='app/saude/medicamentos/page.tsx';
 const git=(...a)=>cp.execFileSync('git',a,{encoding:'utf8'}).trim();
 const current=git('rev-parse','HEAD');

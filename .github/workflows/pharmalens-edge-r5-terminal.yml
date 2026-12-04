@@ -36,7 +36,8 @@ jobs:
           git diff --name-only "$ORIGINAL^1" "$ORIGINAL" | python3 -c 'import sys;p=sys.stdin.read().splitlines(); assert len(p)==28 and all(x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-r5-terminal.yml") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/")) for x in p),p'
           git diff --exit-code "$ORIGINAL^1" "$ORIGINAL" -- lib/medication-catalog lib/medication-intelligence lib/health-intelligence app/saude/medicamentos
           git diff "$ORIGINAL" HEAD --check
-          test "$(git diff --name-only "$ORIGINAL" HEAD | sort | paste -sd, -)" = ".github/workflows/h01-recovery.yml,.github/workflows/pharmalens-edge-r5-terminal.yml,lab/h01-drawer-causal-control.cjs,scripts/h01-recovery/qa_h01_recovery.py"
+          git diff --exit-code 643d110de56c4b12444b2dcd5dc48571543fa45e HEAD -- app components hooks lib lab/pharmalens-edge package.json package-lock.json android
+          test "$(git diff --name-only "$ORIGINAL" HEAD | sort | paste -sd, -)" = ".github/workflows/h01-recovery.yml,.github/workflows/pharmalens-edge-r5-terminal.yml,lab/h01-drawer-causal-control.cjs,scripts/h01-recovery/REFERENCE-R4.md,scripts/h01-recovery/certified_r4_reference.py,scripts/h01-recovery/qa_h01_recovery.py,scripts/h01-recovery/reference-r4.json.zlib"
           node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/edge-r5-b2377-terminal-20261204"]!==false)process.exit(1)'
       - uses: actions/setup-node@v4
         with:
