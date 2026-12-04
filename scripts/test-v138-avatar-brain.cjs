@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
 require('fake-indexeddb/auto');
 const Dexie=require('dexie').default,db=new Dexie('vault-v138-isolated-context');
-const tables=['persons','medicamentos','doseLogs','renovacoes','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','retiradas','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','vital_meals'];
+const tables=['persons','medicamentos','doseLogs','renovacoes','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','retiradas','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','vital_meals','a1_prescription_links'];
 db.version(1).stores(Object.fromEntries(tables.map(name=>[name,'id,person_id,user_id,[user_id+person_id]'])));
 const cache=new Map();
 const hookState={user:{id:"u"},person:"p",loaded:null};
@@ -37,6 +37,7 @@ function load(file){
  const {loadHealthInsightContext}=load('lib/health-intelligence/context.ts');
  const context=await loadHealthInsightContext('p','2026-10-14','u');
  for(const value of Object.values(context)){if(Array.isArray(value)){assert.equal(value.length,1);assert.equal(value[0].user_id,'u');}}
+ assert.equal(context.prescriptionLinks.length,1);assert.equal(context.prescriptionLinks[0].id,'a1_prescription_links-owned');
  assert.equal(context.vitalMeals.length,1);assert.equal(context.vitalMeals[0].id,'vital_meals-owned');
  for(const value of Object.values(context.fornecimento)){assert.equal(value.length,1);assert.equal(value[0].user_id,'u');}
  await assert.rejects(loadHealthInsightContext('p',undefined,'other'),/conta atual/);

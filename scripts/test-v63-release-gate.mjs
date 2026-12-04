@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 const vaultM2TestPreload = resolve("scripts/vault-m2-test-alias-preload.cjs");
 
 const contracts = [
-  "scripts/test-context-continuity-360.cjs",
   "scripts/test-vault-m92-medication-premium-2.cjs",
   "scripts/test-vault-m93-home-brain-documents.cjs",
   "scripts/test-vault-m94-notifications-update.cjs",
@@ -639,7 +638,7 @@ if (guardianResult.status !== 0) {
   failedContracts.push({contract:guardianMacroA,code:guardianResult.status ?? 1});
 }
 // GOLD mandatory extensions. Preserve all 593 sealed historical entries.
-for (const contract of ["scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs"]) {
+for (const contract of ["scripts/test-context-continuity-360.cjs", "scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs"]) {
   console.log(`\n=== ${contract} (GOLD mandatory extension) ===`);
   const result = spawnSync(process.execPath, ["--require", vaultM2TestPreload, contract], {stdio:"inherit"});
   if (result.status !== 0) {

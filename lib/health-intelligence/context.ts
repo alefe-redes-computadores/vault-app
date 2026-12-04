@@ -139,7 +139,7 @@ export async function loadHealthInsightContext(
         ? db.health_profiles.where("user_id").equals(userId).filter(row => row.person_id === safePersonId).toArray()
         : Promise.resolve([]),
       db.tables.some(table=>table.name==="vital_meals")?db.table<MealRow,string>("vital_meals").where("[user_id+person_id]").equals(owner).toArray():Promise.resolve([] as MealRow[]),
-      db.tables.some(table=>table.name==="a1_prescription_links")?db.a1_prescription_links.where("person_id").equals(safePersonId).filter(row=>row.user_id===userId&&!row.deleted_at).toArray():Promise.resolve([]),
+      db.tables.some(table=>table.name==="a1_prescription_links")?db.a1_prescription_links.where("[user_id+person_id]").equals(owner).filter(row=>!row.deleted_at).toArray():Promise.resolve([]),
     ]);
     });
 

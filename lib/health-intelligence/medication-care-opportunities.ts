@@ -457,9 +457,11 @@ export function buildMedicationCareOpportunities({
     const visibleStockSignal = hasStockSignal && decision.showStock;
     const lifecycle = buildPrescriptionLifecycle({medication:medicamento,renewals:renewalsByMedication.get(medicamento.id)??[],documents,withdrawals:retiradas,links,today});
     const expirySignal = lifecycle.some(row=>row.validity==="near_expiry" && potentiallyRelevantPrescription(row));
-    const visibleRenewalSignal = (insight.deveRenovar || expirySignal) && decision.showPrescription && !decision.withdrawal;
+    const visibleRenewalSignal = insight.deveRenovar && decision.showPrescription && !decision.withdrawal;
+    const visibleExpirySignal = expirySignal && decision.showPrescription && !decision.withdrawal;
+    const needsPrescription = visibleRenewalSignal || visibleExpirySignal;
 
-    if (!visibleRenewalSignal && !visibleStockSignal && !overdueWithdrawal && !dueWithdrawal) continue;
+    if (!visibleRenewalSignal && !visibleStockSignal && !overdueWithdrawal && !dueWithdrawal && !visibleExpirySignal) continue;
 
     const treatment =
       getActiveTreatment(
@@ -470,8 +472,8 @@ export function buildMedicationCareOpportunities({
 
     const actionInsight = overdueWithdrawal
       ? { ...insight, deveRenovar: true, motivo: "sus" as const, urgencia: "alta" as const }
-      : visibleRenewalSignal
-      ? insight
+      : needsPrescription
+      ? {...insight, deveRenovar:true, motivo:"receita" as const}
       : {
           ...insight,
           deveRenovar: true,
@@ -502,7 +504,7 @@ export function buildMedicationCareOpportunities({
       withdrawals: retiradas,
       withdrawal: scheduledWithdrawal,
       today,
-      needsPrescription: visibleRenewalSignal,
+      needsPrescription,
       needsStock: visibleStockSignal,
     });
     const accessAction = medicationAccessAction(

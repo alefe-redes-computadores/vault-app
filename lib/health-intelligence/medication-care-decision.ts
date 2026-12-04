@@ -183,7 +183,7 @@ export function decideMedicationCarePath(input: {
   const lifecycle = buildPrescriptionLifecycle({medication,renewals:input.renewals,documents:input.documents,
     withdrawals:input.withdrawals ?? (input.withdrawal?[input.withdrawal]:[]),links:input.links,today});
   const usable = lifecycle.find(r => (r.validity==="current" || r.validity==="near_expiry") && potentiallyRelevantPrescription(r));
-  if (usable && (input.needsStock || (input.needsPrescription && usable.validity==="near_expiry"))) {
+  if (usable && (input.needsStock || input.needsPrescription)) {
     const date = usable.expires!.split("-").reverse().join("/");
     return {
       stage: input.needsStock ? "acquisition_needed" : "stock_review",
