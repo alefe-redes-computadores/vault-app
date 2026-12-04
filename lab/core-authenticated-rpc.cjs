@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http'),crypto=require('node:crypto'),ts=require('typescript');
 const {createClient}=require('@supabase/supabase-js');
 const root=path.resolve(__dirname,'..'),dir=process.argv[2],url=process.env.CORE_REST_URL,secret=process.env.CORE_JWT_SECRET;
-assert(url.startsWith('http://127.0.0.1:'));assert(secret.length>=32);
+assert(/^http:\/\/(?:172\.(?:1[6-9]|2[0-9]|3[01])\.|10\.|192\.168\.)[0-9.]+:3000$/.test(url));assert(secret.length>=32);
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),other=id(9);
 const token=(sub,expires=Math.floor(Date.now()/1000)+600,key=secret)=>{
  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url'),data=enc({alg:'HS256',typ:'JWT'})+'.'+enc({sub,role:'authenticated',aud:'authenticated',exp:expires});

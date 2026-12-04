@@ -27,6 +27,13 @@ jobs:
           git rev-parse HEAD HEAD^{tree} > artifacts/pin.txt
       - name: Real JWT, PostgREST, PG17 and production adapter (synthetic only)
         run: bash -o pipefail lab/run-core-authenticated-rpc.sh 2>&1 | tee artifacts/rpc.log
+      - name: Require actual endpoint and database proof, never green on early exit
+        run: |
+          set -euo pipefail
+          test -s artifacts/authenticated-rpc-receipt.json
+          grep -F 'CORE_AUTHENTICATED_RPC_PASS:' artifacts/rpc.log
+          grep -Fx CORE_AUTHENTICATED_RPC_PERSISTENCE_PASS artifacts/rpc.log
+          node -e 'const r=require("./artifacts/authenticated-rpc-receipt.json");if(r.report.length!==4||r.production!==false||r.fullApp!==false)process.exit(1)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

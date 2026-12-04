@@ -69,17 +69,26 @@ $$;
 CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD 'core_fixture_only_no_production';
 GRANT authenticated,anon TO authenticator;
 SQL
+# Allow only the disposable bridge CIDR and the restricted authenticator role.
+subnet=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$network")
+[[ "$subnet" =~ ^[0-9.]+/[0-9]+$ ]]
+printf 'host postgres authenticator %s scram-sha-256\n' "$subnet" | docker exec -i "$cid" sh -c 'cat >> /tmp/m02pg/pg_hba.conf'
+psql_admin -Atqc 'SELECT pg_reload_conf()' | grep -x t
 export CORE_JWT_SECRET="$(openssl rand -hex 40)"
-rest=$(docker run -d --name "$network-rest" --network "$network" -p 127.0.0.1::3000 \
+rest=$(docker run -d --name "$network-rest" --network "$network" \
  -e PGRST_DB_URI=postgres://authenticator:core_fixture_only_no_production@db:5432/postgres \
  -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET="$CORE_JWT_SECRET" \
- postgrest/postgrest:v12.2.3)
-port=$(docker port "$rest" 3000/tcp | sed 's/.*://')
-export CORE_REST_URL="http://127.0.0.1:$port"
+ postgrest/postgrest@sha256:729bf65c733b73f5b52777f0e4b853f22ed73aa67a22d38269d289779b0a8401)
+# No published port; reach the isolated container via the runner's private bridge.
+ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$rest")
+[[ "$ip" =~ ^(172\.(1[6-9]|2[0-9]|3[01])\.|10\.|192\.168\.)[0-9.]+$ ]]
+export CORE_REST_URL="http://$ip:3000"
+ready=0
 for i in $(seq 1 60); do
- if curl -fsS "$CORE_REST_URL/" >/dev/null; then break; fi
+ if curl --max-time 2 -fsS "$CORE_REST_URL/" >/dev/null; then ready=1; break; fi
  sleep 1
 done
+if [[ "$ready" != 1 ]]; then docker logs --tail 80 "$rest"; exit 1; fi
 node lab/core-authenticated-rpc.cjs "$out"
 # Verify persisted postimages independently of the HTTP driver.
 psql_lab <<'SQL'
