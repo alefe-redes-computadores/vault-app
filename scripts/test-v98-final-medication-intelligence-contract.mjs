@@ -84,5 +84,12 @@ ok(
   home.includes("carePhenomena(opportunity).has(phenomenon)"),
   "Home deduplica estruturalmente por entidade e fenômeno"
 );
-ok(health.includes("VAULT INTELLIGENCE")&&!health.includes("BRAIN V4\n"),"versão técnica não aparece na experiência");
+const healthAst=ts.createSourceFile("page.tsx",health,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const visibleHealthText=[];
+function visitHealth(node){
+ if(ts.isJsxText(node))visibleHealthText.push(node.getText(healthAst).trim());
+ ts.forEachChild(node,visitHealth);
+}
+visitHealth(healthAst);
+ok(visibleHealthText.includes("VAULT Brain")&&visibleHealthText.includes("Análises de saúde")&&!visibleHealthText.some(t=>/\b(?:VAULT\s+)?BRAIN\s+V\d+(?:\.\d+)*\b/i.test(t)),"identidade pública VAULT Brain preservada; versão técnica não aparece no texto JSX");
 console.log("VAULT V98 FINAL MEDICATION + TODAY + INTELLIGENCE: CONTRACT OK");
