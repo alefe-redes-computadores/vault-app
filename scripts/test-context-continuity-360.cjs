@@ -105,3 +105,6 @@ assert.deepEqual(h.selectHomeActions({mode:"fixed",primary:"routine",secondary:"
 assert.equal(h.selectHomeActions(h.HOME_DEFAULT,{},"2026-12-04",shortcut)[0],shortcut);
 assert.equal(run()[0].daysUntilExpiry,6);
 console.log("Context continuity — lifecycle, native policy planning, scoped Brain shortcuts and preference contracts passed");
+
+assert.equal(policy.planInstantsP2({...timing,now:new Date(2026,11,10,12),policy:{enabled:true,offsets:[],custom_at:"2026-12-10T19:00"}}).length,1);
+assert.equal(policy.planInstantsP2({...timing,now:new Date(2026,11,10,12),policy:{enabled:true,offsets:[],custom_at:"2026-12-11T09:00"}}).length,0);

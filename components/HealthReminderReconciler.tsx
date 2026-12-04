@@ -205,9 +205,10 @@ export function HealthReminderReconciler() {
       reconcileHealthReminderNotifications(notificationContext.reminders),
       reconcileHealthEventNotifications(notificationContext.events,notificationContext.policies,notificationContext.prescriptionDocumentIds,notificationContext.suppressedRenewalIds),
       reconcileExamSessionNotificationsM2(notificationContext.examWorkspacesM2),
-    ]).catch((error) =>
-      console.error("[Health notifications] Falha ao reconciliar:", error)
-    );
+    ]).then(()=>window.dispatchEvent(new Event("vault:health-reminders-reconciled"))).catch((error) => {
+      window.dispatchEvent(new Event("vault:health-reminders-reconciled"));
+      console.error("[Health notifications] Falha ao reconciliar:", error);
+    });
   }, [notificationContext,user?.id]);
 
   useEffect(() => {

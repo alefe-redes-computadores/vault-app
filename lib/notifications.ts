@@ -82,6 +82,7 @@ export function setNotificationPreferenceEnabled(
       NOTIFICATION_PREFERENCE_STORAGE_KEY,
       String(enabled)
     );
+    window.dispatchEvent(new Event("vault:notification-preferences-changed"));
   } catch (
     error
   ) {
@@ -709,6 +710,8 @@ export async function scheduleMedicationRenewalNotification(
       "[notifications] Erro ao agendar renovação de medicamento:",
       error
     );
+  } finally {
+    if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
   }
 }
 
@@ -838,6 +841,7 @@ export async function reconcilePersistentNotifications(
                   : "";
 
               return (
+                !isNotificationPreferenceEnabled() || !isVaultNotificationCategoryEnabled("documentos") ||
                 !docId ||
                 !validDocumentIds.has(
                   docId
@@ -856,6 +860,7 @@ export async function reconcilePersistentNotifications(
                   : "";
 
               return (
+                !isNotificationPreferenceEnabled() || !isVaultNotificationCategoryEnabled("renovacoes") ||
                 !medicamentoId ||
                 !validMedicationIds.has(
                   medicamentoId

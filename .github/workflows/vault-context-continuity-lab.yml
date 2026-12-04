@@ -25,6 +25,7 @@ jobs:
         run: |
           git diff --check f5685e4999cecd8917e8c268e40d9b9b9c1c607e HEAD
           node scripts/test-context-continuity-360.cjs
+          node scripts/test-context-continuity-native-reconciliation.cjs
           node scripts/test-settings-ledger-compatibility.cjs
           node scripts/test-vault-home-harmony.cjs
           node scripts/test-vault-v281-guided-close.cjs

@@ -216,7 +216,7 @@ export async function reconcileHealthEventNotifications(
         : event.kind === "compra" ? settings.plannedPurchaseTime
         : ["retorno","cirurgia","consulta","exame"].includes(event.kind) ? settings.dateOnlyEventTime : "";
       const at = parseEventDate(event.date, event.time, fallbackTime);
-      if (!at || at <= now) return [];
+      if (!at || (event.kind!=="receita" && at <= now)) return [];
       const fallbackKind = event.kind === "cirurgia" || event.kind === "retorno" || event.kind === "checkin" || event.kind === "receita" ? "consulta" : event.kind;
       const baseOffsets = event.kind === "receita" ? (event.defaultOffsets??[10080,1440,0]) : event.kind === "checkin" ? [0] : getEventOffsetsM3({userId:event.userId,personId:event.personId,kind:fallbackKind,fallback:settings.eventOffsets[fallbackKind]});
       const selectedPolicy = scopePolicyForEventP2(policies,event.userId,event.personId,event.kind,event.sourceId||event.id) ?? (event.kind==="receita"&&event.defaultCustomAt ? {enabled:true,offsets:[],custom_at:event.defaultCustomAt} : null);

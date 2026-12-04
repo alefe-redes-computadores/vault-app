@@ -75,14 +75,16 @@ export function quietEventP2(at:Date,kind:EventKindP2,quiet:EventQuietP2):boolea
 export type PlannedInstantP2={at:Date;offsetMinutes:number;source:'preset'|'custom'};
 export function planInstantsP2(args:{eventAt:Date;now:Date;fallbackOffsets:readonly number[];policy:EventPolicyValueP2|null;quiet:EventQuietP2;kind:EventKindP2}):PlannedInstantP2[]{
   const {eventAt,now,policy,quiet,kind}=args;
-  if(!Number.isFinite(eventAt.getTime())||eventAt<=now||policy?.enabled===false)return [];
+  if(!Number.isFinite(eventAt.getTime())||policy?.enabled===false)return [];
+  const lastCustomAt=new Date(eventAt);if(kind==='receita')lastCustomAt.setHours(23,59,0,0);
+  if(lastCustomAt<=now)return [];
   const offsets=policy?.offsets??args.fallbackOffsets;
   const all:PlannedInstantP2[]=offsets.filter(n=>EVENT_PRESETS_P2.some(x=>x===n)).map(n=>({at:new Date(eventAt.getTime()-n*60000),offsetMinutes:n,source:'preset'}));
   const custom=policy?.custom_at;
   if(custom&&validLocalDateTimeP2(custom)){
     const [day,time]=custom.split('T'),[hour,minute]=time.split(':').map(Number);
     const at=localDateP2(day)!;at.setHours(hour,minute,0,0);
-    if(at<=eventAt)all.push({at,offsetMinutes:-1,source:'custom'});
+    if(at<=lastCustomAt)all.push({at,offsetMinutes:-1,source:'custom'});
   }
   const seen=new Set<number>();
   return all.filter(item=>item.at>now&&!quietEventP2(item.at,kind,quiet)&&!seen.has(item.at.getTime())&&Boolean(seen.add(item.at.getTime())))
