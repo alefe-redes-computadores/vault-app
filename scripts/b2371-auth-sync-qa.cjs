@@ -217,7 +217,7 @@ async function createMedication(c,name,{catalog=false,double=false,offlineBefore
  const save=p.getByRole('button',{name:'Concluir Cadastro',exact:true});if(offlineBeforeSave)await c.ctx.setOffline(true);await save.click({clickCount:double?2:1});
 }
 async function editReference(c,r,toRetard){
- const p=c.page;await openDetails(c,r);await p.getByRole('button',{name:'Editar medicamento',exact:true}).click();await p.getByRole('button',{name:/Informações Básicas/}).click();await p.getByPlaceholder('Nome comercial ou princípio ativo').waitFor({timeout:45000});
+ const p=c.page;await openDetails(c,r);await p.getByRole('button',{name:'Mais ações',exact:true}).click();await p.getByRole('button',{name:'Editar medicamento',exact:true}).click();await p.getByRole('button',{name:/Informações Básicas/}).click();await p.getByPlaceholder('Nome comercial ou princípio ativo').waitFor({timeout:45000});
  const canonical=toRetard?'DONAREN RETARD':'DONAREN',strength=toRetard?'150':'50';
  await catalogSelect(p,canonical,toRetard?'101180601':'101180130',canonical,strength,true);
  const save=p.getByRole('button',{name:/^Salvar Alterações$/i});await save.click({timeout:35000});
@@ -271,8 +271,8 @@ async function cleanup(){
   await login(android,A);await login(web,A);await waitPerson(android,A,A1.id);await waitPerson(web,A,A1.id);
   record('QA_F02_PREREQUISITE_SESSION',{account:hash(A.id),person:hash(A1.id),authority:'legacy',runMarker:marker});
   // F02/F07 preserved in receipt 15839557827; do not re-run.
-  stage='F03_CATALOG_CREATE';await createMedication(android,'DONAREN',{catalog:true});chosen=await ack(android,A,A1.id,'DONAREN','101180130');record('F03_ORIGIN_REMOTE_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
-  await openDetails(android,chosen);await syncNow(web);chosen=await converge(A,chosen,'101180130',[android,web]);record('F03_CATALOG_REAL_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
+  stage='F03_CATALOG_CREATE';await createMedication(android,'DONAREN',{catalog:true});chosen=await ack(android,A,A1.id,'DONAREN','101180130');record('QA_F04_SOURCE_PREREQUISITE_ACK',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
+  await openDetails(android,chosen);await syncNow(web);chosen=await converge(A,chosen,'101180130',[android,web]);record('QA_F04_SOURCE_PREREQUISITE_CONVERGED',{id:hash(chosen.id),snapshot:hash(chosen.catalog_snapshot),registration:'101180130'});
   stage='F04_EDIT_PWA';await editReference(web,chosen,true);edited=await ack(web,A,A1.id,'DONAREN RETARD','101180601');a.equal(edited.id,chosen.id);a.notEqual(hash(edited.catalog_snapshot),hash(chosen.catalog_snapshot));record('F04_ORIGIN_REMOTE_ACK',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});await syncNow(android);edited=await converge(A,edited,'101180601',[web,android]);record('F04_REVERSE_SYNC_SAME_ID',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot),revision:edited.updated_at});
   stage='F05_RESTART';await closeClient(web);web=await launchWeb(path.join(temp,'vault-qa-profile-A'));await go(web,'/');await waitPerson(web,A,A1.id);
   adb('shell','am','force-stop','com.alefejohsefe.vault');adb('shell','monkey','-p','com.alefejohsefe.vault','-c','android.intent.category.LAUNCHER','1');android=await attachAndroid();await go(android,'/');await waitPerson(android,A,A1.id);await openDetails(android,edited);await openDetails(web,edited);edited=await converge(A,edited,'101180601',[android,web]);record('F05_BOTH_CLIENTS_REOPEN_EXACT',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});
