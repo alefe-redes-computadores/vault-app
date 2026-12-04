@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {createRequire}=require('node:module');
 const req=createRequire(path.join(process.env.VAULT_BROWSER_MODULES,'package.json'));
-const {build}=req('esbuild'),{chromium}=req('playwright-core'),bin=req('@sparticuz/chromium');
+const {build}=req('esbuild'),{chromium}=req('playwright-core');
 const dir=path.join(process.cwd(),'lab','h01-root-temp');fs.mkdirSync(dir,{recursive:true});
 const old='5d76df41dfae7f2c3607eb18454aa5bf6fe64afd',current='00dd88803b178311291aa5abce4ac4b039c4b1cf',source='components/saude/MedicationSheet360R3.tsx',parent='app/saude/medicamentos/page.tsx';
 const git=(...a)=>cp.execFileSync('git',a,{encoding:'utf8'}).trim();
@@ -46,19 +46,20 @@ fs.writeFileSync(path.join(dir,'entry.tsx'),entry);
  const cases=[['320-premium-comfort-drawer-unit',320,'unit'],['360-legacy-comfort-drawer-normal',360,'normal'],['390-premium-comfort-drawer-unit',390,'unit'],['430-legacy-comfort-drawer-unit',430,'unit']];
  const http=require('node:http');const server=http.createServer((q,s)=>{if(q.url.startsWith('/bundle.js')){s.setHeader('Content-Type','text/javascript');s.end(fs.readFileSync(path.join(dir,'bundle.js')))}else{s.setHeader('Content-Type','text/html');s.end('<!doctype html><html><body><div id="root"></div><script src="/bundle.js"></script></body></html>')}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+ const bin=(await import(require('node:url').pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;
  const browser=await chromium.launch({executablePath:await bin.executablePath(),args:bin.args,headless:true});const results=[];
  try{for(const [key,width,fixture] of cases){for(const source of ['old','current']){
  const page=await browser.newPage({viewport:{width,height:844}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.goto(origin+'/?source='+source+'&fixture='+fixture);
  const drawer=page.locator('[data-vault-med360-sheet]'),rx=drawer.getByRole('tab',{name:'Receita',exact:true}),ficha=drawer.getByRole('tab',{name:'Ficha',exact:true});
  const doc=drawer.locator('[data-vault-h01-document-evidence]');
- async function verify(){assert.equal(await rx.getAttribute('aria-selected'),'true');assert(await doc.getByText(fixture==='normal'?'Documento vinculado':'Não localizado nos vínculos',{exact:true}).isVisible());assert(await doc.getByText('Vínculo documental não comprova validade atual.',{exact:true}).isVisible());assert(await drawer.getByText(fixture==='unit'?'Não informada':'04/12/2026',{exact:true}).first().isVisible());assert(await drawer.getByRole('button',{name:'Abrir detalhes completos'}).isVisible());}
- await ficha.waitFor();assert.equal(await ficha.getAttribute('aria-selected'),'true');await rx.click();await verify();
+ async function verify(){assert.equal(await rx.getAttribute('aria-selected'),'true');assert(await doc.getByText(fixture==='normal'?'Documento vinculado':'Não localizado nos vínculos',{exact:true}).isVisible());assert(await doc.getByText('Vínculo documental não comprova validade atual.',{exact:true}).isVisible());assert(await drawer.getByText('Data da receita',{exact:true}).locator('xpath=../..').getByText(fixture==='unit'?'Não informada':'04/12/2026',{exact:true}).isVisible());assert(await drawer.getByRole('button',{name:'Abrir detalhes completos'}).isVisible());}
+ await ficha.waitFor();await page.waitForFunction(()=>document.querySelector('[data-vault-med360-sheet] [role=tab][aria-selected=true]')?.textContent.trim()==='Ficha');assert.equal(await ficha.getAttribute('aria-selected'),'true');await rx.click();await verify();
  // Force unrelated parent commits rather than rely on nondeterministic elapsed time.
  for(let n=1;n<=3;n++){await page.evaluate(()=>window.__tick());await page.waitForFunction(n=>window.__committed===n,n);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  if(source==='old'){assert.equal(await ficha.getAttribute('aria-selected'),'true');assert.equal(await rx.getAttribute('aria-selected'),'false');assert.equal(await doc.count(),0);await rx.click();await verify();}
  else await verify();}
- await drawer.getByRole('button',{name:'Fechar Gaveta de medicamentos',exact:true}).click();await drawer.waitFor({state:'detached'});await page.getByRole('button',{name:'Reabrir'}).click();await ficha.waitFor();assert.equal(await ficha.getAttribute('aria-selected'),'true');
+ await drawer.getByRole('button',{name:'Fechar Gaveta de medicamentos',exact:true}).click();await drawer.waitFor({state:'detached'});await page.getByRole('button',{name:'Reabrir'}).click();await ficha.waitFor();await page.waitForFunction(()=>document.querySelector('[data-vault-med360-sheet] [role=tab][aria-selected=true]')?.textContent.trim()==='Ficha');assert.equal(await ficha.getAttribute('aria-selected'),'true');
  assert.deepEqual(errors,[]);await page.close();results.push({key,source,forcedParentCommits:3,observed:source==='old'?'RESET_TO_FICHA_REPRODUCED':'RECEITA_AND_DOCUMENT_ASSERTIONS_PRESERVED',reopenDefault:'PASS'});console.log('H01_DRAWER_CAUSAL_CONTROL',JSON.stringify(results.at(-1)));
  }}assert.equal(results.length,8);fs.writeFileSync('artifacts/causal-control.json',JSON.stringify({status:'PASS',scope:'actual drawer components with isolated synthetic parent reproducing exact callback contracts; not complete app or authority certification',results},null,2));console.log('H01_CAUSAL_DIFFERENTIAL_PASS 4/4 historical reset reproduced; 4/4 B2380 resisted');
  }finally{await browser.close();server.close();}
