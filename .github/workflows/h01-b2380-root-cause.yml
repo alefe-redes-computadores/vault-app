@@ -1,0 +1,51 @@
+name: H01 B2380 deterministic root-cause and four-residual proof (NO PROMOTION)
+on:
+  push:
+    branches: ['vault-lab/h01-b2380-root-cause-20261204']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify exact runtime and archive identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts "$RUNNER_TEMP/failed" "$RUNNER_TEMP/approved" "$RUNNER_TEMP/original"
+          git diff --exit-code 00dd88803b178311291aa5abce4ac4b039c4b1cf HEAD -- app components hooks lib android package.json package-lock.json
+          git diff --exit-code 00dd88803b178311291aa5abce4ac4b039c4b1cf d627992d9ad82e354bb000f35f4a0765f080b997 -- app components hooks lib android package.json package-lock.json
+          download() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1" | jq -e --arg sha "$2" --arg digest "sha256:$3" '.workflow_run.head_sha==$sha and .digest==$digest and .expired==false'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$RUNNER_TEMP/$4.zip"
+            echo "$3  $RUNNER_TEMP/$4.zip" | sha256sum -c -
+            unzip -q "$RUNNER_TEMP/$4.zip" -d "$RUNNER_TEMP/$4"
+          }
+          download 15894028412 d627992d9ad82e354bb000f35f4a0765f080b997 1995055549da9e42e46399c575419fc984f94ca26c9c3940fd7d3bb7d930e991 failed
+          download 15894592676 702b9d17d6d1844664ef54a26697ea41edfe59d3 9c3dec73902b008cdd8721e04f241ee454373a1b236a8046395dd8ea327faae4 approved
+          download 15896170282 85bbf956e959c468b3743a4b6438a9252e741b57 b2f4447f89cf27007eef4cec7b4f787b9b9f31cefdf064fe70ff31f3a00b606a original
+          python3 lab/h01-four-residual-archive.py --failed "$RUNNER_TEMP/failed" --approved "$RUNNER_TEMP/approved" --original "$RUNNER_TEMP/original" --output artifacts/four-residual-comparison.json
+      - run: npm ci --no-audit --no-fund
+      - name: Deterministic real React/Chromium differential
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/context-browser"
+          npm install --prefix "$RUNNER_TEMP/context-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/context-browser" node lab/h01-drawer-causal-control.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: h01-four-residual-root-cause
+          path: artifacts/
+          retention-days: 30
