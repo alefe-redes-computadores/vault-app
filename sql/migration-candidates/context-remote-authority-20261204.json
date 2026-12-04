@@ -37,18 +37,30 @@
       "comparison": "ordered EXECUTE payloads equivalent to source after removal of standalone comments and outer transaction wrappers and whitespace normalization"
     }
   ],
-  "pending": [
-    {
-      "version": "20261204170000",
-      "path": "sql/migration-candidates/20261204170000_context_continuity_home_preferences.sql",
-      "blob": "59b90f39cb30527c61fa1c4295ca8e5edd1780c5"
-    },
-    {
-      "version": "20261204170100",
-      "path": "sql/migration-candidates/20261204170100_context_continuity_prescription_policies.sql",
-      "blob": "716be85005f6d2d10bbd3e0f27fa2ebcdc00a2ae"
-    }
-  ],
-  "productionSQL": "HOLD",
-  "repairHistoricalAliases": false
+  "pending": [],
+  "productionSQL": "APPLIED_VERIFIED",
+  "repairHistoricalAliases": false,
+  "applied": {
+    "version": "20261204204214",
+    "name": "context_continuity_360_atomic",
+    "blob": "1bfc39ceae2e49bcb38f959fc75dd2ebea203826",
+    "path": "sql/migration-candidates/context-continuity-360-atomic-reviewed.sql",
+    "sourceExact": true,
+    "sources": [
+      {
+        "version": "20261204170000",
+        "path": "sql/migration-candidates/20261204170000_context_continuity_home_preferences.sql",
+        "blob": "59b90f39cb30527c61fa1c4295ca8e5edd1780c5"
+      },
+      {
+        "version": "20261204170100",
+        "path": "sql/migration-candidates/20261204170100_context_continuity_prescription_policies.sql",
+        "blob": "716be85005f6d2d10bbd3e0f27fa2ebcdc00a2ae"
+      }
+    ],
+    "recoveryRun": 47419902478,
+    "preflight": "12 settings, 0 policies, 0 transient CAS, 3 RLS, 2 prior registry IDs",
+    "postflight": "same counts, nullable JSONB, validated constraints, ordered guards, four policy RLS rules, no duplicate aliases",
+    "recoveryScope": "atomic DDL rollback tested in disposable PostgreSQL; no full production backup claimed"
+  }
 }
