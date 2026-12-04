@@ -1,0 +1,67 @@
+name: PharmaLens terminal refinement — affected surfaces (HOLD)
+on:
+  push:
+    branches: [vault-lab/pharmalens-final-refinement-20261204]
+permissions:
+  contents: read
+concurrency:
+  group: pharmalens-final-refinement
+  cancel-in-progress: false
+env:
+  CI: 'true'
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_SUPABASE_URL: https://vault-core-fixture.invalid
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+jobs:
+  affected:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/pharmalens-final-refinement-20261204'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 9f0842580c1d2dab3e6bfe5b178d9f732873e470 HEAD
+          git diff --check 9f0842580c1d2dab3e6bfe5b178d9f732873e470 HEAD
+          git diff --exit-code 9f0842580c1d2dab3e6bfe5b178d9f732873e470 HEAD -- components/Providers.tsx lib/sync/pull.ts lib/supabase/auth.ts lib/hooks/useAuthDeepLink.ts app/auth/callback/page.tsx .github/workflows/build-android.yml
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-final-refinement-20261204"]!==false)process.exit(1)'
+          mkdir -p artifacts
+          git rev-parse HEAD HEAD^{tree} > artifacts/identity.txt
+      - run: npm ci --no-audit --no-fund
+      - name: Affected TypeScript and contracts
+        run: |
+          set -euo pipefail
+          node node_modules/typescript/bin/tsc --noEmit
+          node scripts/test-vault-f06-device-feedback.cjs
+          node scripts/test-vault-ia20-p1.cjs
+          node scripts/test-vault-pharmalens-attribute-r2.cjs
+          node scripts/test-vault-static-offline-guard.cjs
+      - name: Actual static web export
+        env:
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+        run: |
+          set -euo pipefail
+          node -e 'const {runWithFontRetry,executeBuild}=require("./scripts/ci-build-export-resilient.cjs");runWithFontRetry({execute:()=>executeBuild("build"),label:"web"}).then(code=>process.exitCode=code)'
+          node scripts/verify-static-release-stability.cjs web
+      - name: Chromium — affected login and P4 owner gate
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/core-runtime-driver" --ignore-scripts --no-audit --no-fund playwright-core@1.65.2
+          command -v google-chrome || "$RUNNER_TEMP/core-runtime-driver/node_modules/.bin/playwright-core" install chromium --only-shell
+          VAULT_CORE_RUNTIME=web node lab/pharmalens-final-refinement.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pharmalens-final-refinement-evidence
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

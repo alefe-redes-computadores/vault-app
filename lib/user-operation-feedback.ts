@@ -94,9 +94,13 @@ export function operationFeedback(error: unknown, fallback: string, formPreserve
   // Collective validation uses a scoped medication name in its exception. Do not echo the prefix.
   if (error instanceof Error && message.endsWith(": o saldo não cobre todas as doses selecionadas.")) return "O saldo não cobre todas as doses selecionadas. Confira as quantidades." + draft;
   if (error instanceof Error && message.endsWith(": estoque ou unidade mudou. Confira individualmente.")) return "O estoque ou a unidade mudou. Confira individualmente." + draft;
-  if (typeof navigator !== "undefined" && navigator.onLine === false && !knownFeedback(message, fallback, draft)?.includes("bloqueada antes de iniciar"))
-    return fallback + "." + draft + " Você está sem conexão. Reconecte-se e confira o histórico e a sincronização antes de repetir a operação.";
-  return knownFeedback(message, fallback, draft) ??
+  const known = knownFeedback(message, fallback, draft);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const connection = " Você está sem conexão. Reconecte-se e confira o histórico e a sincronização antes de repetir a operação.";
+    if (known && !known.includes("Consulte a Central de Diagnóstico")) return known + (known.includes("conexão") ? "" : connection);
+    return fallback + "." + draft + connection;
+  }
+  return known ??
     (fallback + "." + draft + (message ? " Confira os dados e consulte a Central de Diagnóstico se o problema persistir." : ""));
 }
 

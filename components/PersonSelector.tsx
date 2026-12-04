@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ToastProvider";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ChevronDown, Check, Users, UserPlus } from "lucide-react";
 import { db } from "@/lib/db";
@@ -32,6 +33,7 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
   const [isOpen, setIsOpen] = useState(false);
   const router = useRouter();
   const selecting = useRef(false);
+  const {showToast}=useToast();
 
   // M100: perfis de outras contas não entram no seletor global.
   const persons = useLiveQuery(
@@ -48,6 +50,7 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
     if (selecting.current || !scopedPersons.some(p=>p.id===personId)) return;
     selecting.current=true;
     try { trigger("vibrate"); await changePerson(personId); setIsOpen(false); }
+    catch { showToast("Não foi possível trocar a pessoa. Confira o perfil e tente novamente.", "error"); }
     finally { selecting.current=false; }
   };
   if (scopedPersons.length === 0) return null;

@@ -101,8 +101,8 @@ export default function LoginPage() {
           <p className="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-ink-muted">Tudo o que importa, protegido e conectado em um só lugar.</p>
         </header>
         <div role="group" aria-label="Modo de autenticação" className="mb-3 grid grid-cols-2 gap-1 rounded-2xl border border-surface-border bg-surface p-1">
-          <button type="button" disabled={busy} aria-pressed={isLogin} onClick={()=>switchMode(true)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${isLogin?"bg-ice/15 text-ice":"text-ink-muted"}`}>Entrar</button>
-          <button type="button" disabled={busy} aria-pressed={!isLogin} onClick={()=>switchMode(false)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${!isLogin?"bg-ice/15 text-ice":"text-ink-muted"}`}>Criar conta</button>
+          <button type="button" disabled={busy} aria-label="Selecionar modo Entrar" aria-pressed={isLogin} onClick={()=>switchMode(true)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${isLogin?"bg-ice/15 text-ice":"text-ink-muted"}`}>Entrar</button>
+          <button type="button" disabled={busy} aria-label="Selecionar modo Criar conta" aria-pressed={!isLogin} onClick={()=>switchMode(false)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${!isLogin?"bg-ice/15 text-ice":"text-ink-muted"}`}>Criar conta</button>
         </div>
         <section className="shadow-vault rounded-[28px] border border-surface-border/70 bg-surface/95 p-5 sm:p-6">
           <h2 className="font-display text-2xl font-semibold tracking-tight text-ink-primary">{isLogin?"Bem-vindo de volta":"Crie seu Vault"}</h2>
