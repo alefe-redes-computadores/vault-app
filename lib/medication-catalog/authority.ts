@@ -107,7 +107,7 @@ export function getMedicationCatalogAuthority(
       reference.regulatoryIdentity?.referenceType === "product"
         ? reference.regulatoryIdentity.registrationNumber ?? null
         : currentCommercial?.registrationNumber ?? null,
-    manufacturer: currentCommercial?.manufacturer ?? null,
+    manufacturer: reference.regulatoryIdentity?.referenceType==="product" ? reference.registeredManufacturer ?? (currentCommercial?.id===reference.regulatoryIdentity.productId?currentCommercial?.manufacturer:null) ?? null : null,
     sourceLabel: reference.sources?.[0]?.label ?? null,
     presentationCount: reference.presentations?.length ?? 0,
   };

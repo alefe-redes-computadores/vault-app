@@ -1,6 +1,7 @@
 import type { Medicamento, Renovacao } from '@/lib/types';
 import { isPrescriptionOnly, isFutureAcquisition, realizedAcquisitionExpense } from '@/lib/health-supply/renewal-event';
 import { medicationStockUnitReview } from '@/lib/health-intelligence/medication-presentation-review';
+import { computeEstoqueInfo } from '@/lib/health-utils';
 import type { MedicationSupplyRoute } from '@/lib/health-supply/route-authority';
 
 export type SupplyShieldStockState = 'unknown' | 'empty' | 'positive' | 'negative' | 'discontinued';
@@ -36,11 +37,8 @@ export function ninetyDayFloorSS7(todayISO: string): string | null {
 export function projectStockDaysSS7(med: Medicamento): number | null {
   const qty = med.estoque_quantidade;
   if (med.status === 'descontinuado' || med.tipo_uso !== 'continuo' || typeof qty !== 'number' || !Number.isFinite(qty) || qty < 0) return null;
-  const count = new Set(med.estoque_horarios?.filter(x => typeof x === 'string' && /^\d{2}:\d{2}$/.test(x)) || []).size;
-  const perDose = med.estoque_unidade_por_dose;
-  if (!count || !perDose || !Number.isFinite(perDose) || perDose <= 0 || !med.estoque_unidade_medida?.trim()) return null;
-  if (medicationStockUnitReview(med)) return null;
-  return Math.floor(qty / (count * perDose));
+  // Use the existing stock projection consumed by the medication dossier and Brain.
+  return computeEstoqueInfo(med)?.diasRestantes ?? null;
 }
 
 export function buildSupplyShieldMedicationSS7(args: {

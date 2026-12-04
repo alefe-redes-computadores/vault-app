@@ -1,5 +1,6 @@
 // components/PendingDosesModal.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {DormantPendingDosesModal} from "@/components/DormantPendingDosesModal";
 import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
 import {useAuth} from "@/hooks/useAuth";
@@ -227,7 +228,7 @@ function PremiumPendingDosesModal({
       if(!remove&&!unit)throw Error('Confira a unidade.');
       await persistPreference(live.review,unit);
       setGroupNotice(old=>({...old,[key]:remove?'Padrão removido do cadastro; sincronização solicitada.':'Unidade salva no cadastro; sincronização solicitada. Nenhuma tomada registrada.'}));
-    }catch(error){setGroupNotice(old=>({...old,[key]:error instanceof Error?error.message:'Não foi possível salvar o padrão.'}));}
+    }catch(error){setGroupNotice(old=>({...old,[key]:operationFeedback(error,'Não foi possível confirmar o padrão')}));}
   };
   const freshDraft=(dose:PendingDose):HomeDoseDraft=>preferredHomeDoseDraft(dose.review,typeof window==='undefined'?undefined:window.localStorage);
   const draftFor=(dose:PendingDose)=>reviewDrafts[homeReviewKey(dose.review)]??freshDraft(dose);
@@ -252,7 +253,7 @@ function PremiumPendingDosesModal({
     const live=liveDosesRef.current.find(row=>homeReviewKey(row.review)===homeReviewKey(dose.review));
     if(!live)return 'A pendência mudou. Atualize a revisão.';
     try{return homeStockReviewIssue(live.review,prepareHomeDoseConfirmation(live.review,draft,live.diaLabel==='Anterior',true));}
-    catch(error){return error instanceof Error?error.message:'Confira a configuração.';}
+    catch(error){return operationFeedback(error,'Confira a configuração');}
   };
   const individualStockIssue=(dose:PendingDose)=>{
     try{return homeStockReviewIssue(dose.review,prepareHomeDoseConfirmation(dose.review,draftFor(dose),dose.diaLabel==='Anterior',false));}
@@ -399,14 +400,14 @@ function PremiumPendingDosesModal({
       if(cycleIdentity(row.estoque_ciclo_id))throw Error('O estoque já possui uma contagem confirmada neste aparelho.');
       if(countAwaitingAck(dose))throw Error('A contagem anterior aguarda confirmação da sincronização.');
       setStockCount({id:dose.medicamentoId,personId:scope.person_id,expected:captureStockCount(row),unit:row.estoque_unidade_medida!,value:''});setStockNotice('');
-    }catch(e){setStockNotice(e instanceof Error?e.message:'Estoque indisponível.');}
+    }catch(e){setStockNotice(operationFeedback(e,'Não foi possível consultar o estoque'));}
   };
   const confirmStockCount=async()=>{
     if(!stockCount||existeProcessamento||resolutionLock.current)return;
     const value=stockCount.value.trim();if(!/^\d+(?:[.,]\d+)?$/.test(value)){setStockNotice('Informe a quantidade física atual.');return;}
     resolutionLock.current=true;setStockSaving(true);
     try{await medicamentosRepository.confirmStockCount(stockCount.id,stockCount.personId,Number(value.replace(',','.')),stockCount.expected);setStockCount(null);setStockNotice('Contagem salva neste aparelho. Sincronização solicitada.');}
-    catch(e){setStockNotice(e instanceof Error?e.message:'Contagem não registrada.');}
+    catch(e){setStockNotice(operationFeedback(e,'Não foi possível confirmar a contagem',true));}
     finally{resolutionLock.current=false;setStockSaving(false);}
   };
   // Evidência de horários compartilhados, independente de estoque/ação em lote.
@@ -578,12 +579,12 @@ function PremiumPendingDosesModal({
           resolvedKeysRef.current.add(pendingDoseKey(dose));
           successful.add(homeReviewKey(dose.review));
           setResolvedInSession(value => value + 1);
-        } catch(error){const message=error instanceof Error?error.message:'Registro não concluído.';errors[homeReviewKey(dose.review)]=message;failures.push(`${dose.nome} · ${dose.horario}: ${message}`);}
+        } catch(error){const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[homeReviewKey(dose.review)]=message;failures.push(`${dose.nome} · ${dose.horario}: ${message}`);}
       }
       setStockTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
       setStockSelected(keys=>keys.filter(key=>!successful.has(key)));
       setBatchDetails(failures);setOccurrenceErrors(errors);
-      setBatchError(`${successful.size} registradas · ${failures.length} recusadas · ${stockTargets.length-successful.size} permanecem pendentes.`);
+      setBatchError(`${successful.size} registradas · ${failures.length} sem confirmação · ${stockTargets.length-successful.size} permanecem pendentes.`);
       if(failures.length)requestAnimationFrame(()=>dialogRef.current?.querySelector('[data-occurrence-error]')?.scrollIntoView({block:'nearest'}));
       else setStockConfirmationOpen(false);
     } finally { resolutionLock.current = false; setIsProcessingAll(false); }
@@ -664,7 +665,7 @@ function PremiumPendingDosesModal({
           await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:true});}
           successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(dose));
           setResolvedInSession(value=>value+1);
-        }catch(error){const message=error instanceof Error?error.message:'Registro não concluído.';errors[key]=message;failures.push(doseLabel(target)+': '+message);}
+        }catch(error){const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[key]=message;failures.push(doseLabel(target)+': '+message);}
       }
     }finally{resolutionLock.current=false;setIsProcessingAll(false);}
     setBulkTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
@@ -675,7 +676,7 @@ function PremiumPendingDosesModal({
       for(const target of targets)delete next[homeReviewKey(target.review)];
       return {...next,...errors};
     });
-    setBatchError(`${successful.size} registradas · ${failures.length} recusadas · ${bulkTargets.length-successful.size} permanecem pendentes neste medicamento.`);
+    setBatchError(`${successful.size} registradas · ${failures.length} sem confirmação · ${bulkTargets.length-successful.size} permanecem pendentes neste medicamento.`);
     if(!failures.length){trigger('vibrate');if(bulkTargets.length===1&&remainingDoses.length===1)onClose();else openGuidedStage(guidedOrder,guidedIndex+1);}
     else{trigger('vibrate');requestAnimationFrame(()=>dialogRef.current?.querySelector('[data-occurrence-error]')?.scrollIntoView({block:'nearest'}));}
   };
@@ -712,7 +713,7 @@ function PremiumPendingDosesModal({
           resolvedKeysRef.current.add(pendingDoseKey(dose));
           setResolvedInSession(count=>count+1);
         }catch(error){
-          const message=error instanceof Error?error.message:"Registro não concluído.";
+          const message=operationFeedback(error,"Não foi possível confirmar o registro");
           failures.push(doseLabel(dose)+": "+message);
           setOccurrenceErrors(previous=>({...previous,[key]:message}));
         }
@@ -720,7 +721,7 @@ function PremiumPendingDosesModal({
       if(failures.length)setCollectiveError(failures.join("\n"));
       else setCollectiveOpen(false);
     } catch(error){
-      setCollectiveError(error instanceof Error?error.message:"Não foi possível conferir a seleção.");
+      setCollectiveError(operationFeedback(error,"Não foi possível conferir a seleção"));
     } finally{
       setCollectiveSelection(keys=>keys.filter(key=>!successful.has(key)));
       resolutionLock.current=false;
@@ -797,8 +798,8 @@ function PremiumPendingDosesModal({
           await onResolveDose(liveDose,{...resolution,confirmation,requireRegisteredStock:false});
         }
       }catch(e) {
-        setBatchDetails([e instanceof Error ? e.message : "Salvamento interrompido."]);
-        setBatchError(e instanceof Error?e.message:'Registro não concluído. Confira os dados.');
+        setBatchDetails([operationFeedback(e,"Não foi possível confirmar o registro")]);
+        setBatchError(operationFeedback(e,'Não foi possível confirmar o registro'));
         requestAnimationFrame(()=>dialogRef.current?.querySelector('[data-individual-error]')?.scrollIntoView({block:'nearest'}));
         setAdjusting(true);
         return;

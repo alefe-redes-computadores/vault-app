@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
+import { authenticationFeedback } from '@/lib/user-operation-feedback'
 import { Server, Settings, Cpu, Zap, AlertCircle } from 'lucide-react'
 
 const frasesEngracadas = [
@@ -51,7 +52,7 @@ function CallbackContent() {
       if (code) {
         const { data, error } = await supabase.auth.exchangeCodeForSession(code)
         if (error) {
-          setErrorMsg(error.message)
+          setErrorMsg(authenticationFeedback(error))
           return
         }
         if (data?.session) {
@@ -72,7 +73,7 @@ function CallbackContent() {
     }
 
     // Executa a autenticação
-    handleAuth()
+    void handleAuth().catch(error => setErrorMsg(authenticationFeedback(error)))
 
     // ✅ CORRIGIDO: cleanup retorna a função de unsubscribe
     return () => {

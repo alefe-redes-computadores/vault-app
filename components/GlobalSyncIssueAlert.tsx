@@ -11,7 +11,7 @@ import { useSyncQueueSummary } from "@/hooks/useSyncQueueSummary";
 // Somente falha terminal interrompe o contexto atual.
 export function GlobalSyncIssueAlert() {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/\/+$/, "") || "/";
   const runtime = useVaultSyncRuntime();
   const { failed: failedCount, unavailable: queueUnavailable } = useSyncQueueSummary();
 
@@ -33,8 +33,8 @@ export function GlobalSyncIssueAlert() {
         <strong className="block text-xs">Sincronização precisa de atenção</strong>
         <span className="block truncate text-[10px] text-ink-muted">
           {failedCount > 0
-            ? `${failedCount} ${failedCount === 1 ? "registro não foi enviado" : "registros não foram enviados"}`
-            : queueUnavailable ? "Não foi possível consultar a fila local" : "A última tentativa não foi concluída"}
+            ? `${failedCount} ${failedCount === 1 ? "registro requer conferência" : "registros requerem conferência"}`
+            : queueUnavailable ? "Não foi possível consultar a fila local" : "A conferência da nuvem ainda não foi concluída"}
         </span>
       </span>
       <ChevronRight size={15} className="shrink-0" />

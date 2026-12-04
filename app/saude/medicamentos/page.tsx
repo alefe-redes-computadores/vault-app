@@ -1,5 +1,6 @@
 // app/saude/medicamentos/page.tsx
 "use client";
+import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { formatQuantidade } from "@/lib/health-intelligence/medication-detail-presenters";
 import { OblongPillIcon, ScoredOblongPillIcon } from "@/lib/medications/form-presentation";
 
@@ -13,7 +14,7 @@ import { useRenovacoes } from "@/hooks/useRenovacoes";
 import { MedicationProvenanceLineM150P3 } from "@/components/saude/MedicationProvenanceLineM150P3";
 import { medicationListDisplayNameM150P3 } from "@/lib/medications/medication-list-provenance-m150-p3";
 import { reconcileMedicationP6,medicationListEvidenceLabelP6 } from "@/lib/health-intelligence/pharmalens-reconciliation-p6";
-import {regulatoryCopyUX360} from "@/lib/medications/regulatory-copy-ux360";
+import {regulatoryCopyUX360, regulatoryReviewNoticeUX360} from "@/lib/medications/regulatory-copy-ux360";
 import { VaultSearchField } from "@/components/ui/VaultSearchField";
 import { medicationCardActionLayoutM150P3 } from "@/lib/medications/medication-card-action-layout-m150-p3";
 import { createMedicationDayComparatorM149 } from "@/lib/health-intelligence/medication-day-sort-m149";
@@ -305,6 +306,7 @@ export default function MedicamentosListPage() {
   const resolveTreatmentColor = useTreatmentIdentityColorResolverR03();
   const healthIntelligence = useSharedHealthIntelligence();
   const { user: treatmentOwner } = useAuth();
+  const syncRuntime = useVaultSyncRuntime();
   const { retiradas, isLoading: withdrawalsLoading } = useRetiradas();
   const { renovacoes = [], isLoading: renewalsLoading } = useRenovacoes();
   // P14 R5: conta + pessoa + medicamento — nunca por ID isolado.
@@ -1150,7 +1152,7 @@ export default function MedicamentosListPage() {
             ? ({comum:"Receita comum", branca:"Controle especial", azul:"Notificação B", amarela:"Notificação A"} as Record<string,string>)[reconciliationP6.declaredType || ""] || previousRailIdentityH01
             : regulatoryCopy.listRailOrigin === "catalog-identity" ? "Classe não confirmada" : "Em revisão";
       const railProvenanceH01 = regulatoryCopy.listRailOrigin === "declared" ? "Classificação informada no cadastro; não confirmada oficialmente."
-        : regulatoryCopy.listRailOrigin === "catalog-review" ? "Classe conhecida no catálogo; apresentação e receita pessoal não confirmadas."
+        : regulatoryCopy.listRailOrigin === "catalog-review" ? "Classe documentada no catálogo; aplicabilidade ao cadastro não confirmada."
         : regulatoryCopy.listRailOrigin === "official" ? "Referência regulatória oficial; não confirma validade pessoal."
         : "Classificação regulatória não comprovada.";
       const prescriptionReview360 = medicationKnowledge360.conflicts.some(f => f.kind === "prescription_type") && regulatoryProfile?.verified === true && catalogIdentity?.authorityState === "confirmed";
@@ -1874,8 +1876,8 @@ export default function MedicamentosListPage() {
           </defs>
         </svg>
 
-        {/* HEADER */}
-
+        {/* HEADER — single sticky owner for header and filters */}
+        <div data-vault-h01-sticky-controls className="vault-h01-medications-sticky sticky top-0 z-40 bg-void">
         <ListPageHeader
           title="Medicamentos"
           className="vault-h01-medications-header"
@@ -1960,7 +1962,7 @@ export default function MedicamentosListPage() {
           <div role="progressbar" aria-label="Doses programadas confirmadas hoje" aria-valuemin={0} aria-valuemax={100} aria-valuenow={statsProgresso.total>0?Math.min(100,Math.round(statsProgresso.completados/statsProgresso.total*100)):0} className="mx-1 mt-1.5 h-1 overflow-hidden rounded-full bg-surface-raised">
             <div className="h-full bg-emerald-400" style={{width:`${statsProgresso.total>0?Math.min(100,Math.round(statsProgresso.completados/statsProgresso.total*100)):0}%`}}/>
           </div>
-          <div data-vault-h01-control-grid className="sticky top-20 z-30 mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-surface-border/40 bg-void/95 p-1.5 shadow-lg backdrop-blur-xl">
+          <div data-vault-h01-control-grid className="relative mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-surface-border/40 bg-void/95 p-1.5 shadow-lg backdrop-blur-xl">
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Exibição dos medicamentos">
               <button type="button" aria-pressed={unifiedList} onClick={()=>setUnifiedList(true)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Lista</button>
               <button type="button" aria-pressed={!unifiedList} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Grupos</button>
@@ -1972,6 +1974,7 @@ export default function MedicamentosListPage() {
             <button type="button" aria-label="Abrir filtros de medicamentos" aria-expanded={visualFilterSheetOpenR1} onClick={()=>{trigger("vibrate");setVisualFilterSheetOpenR1(true);}} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl border border-surface-border/55 bg-surface-raised/30 px-2 text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><SlidersHorizontal size={18}/>{medicationFilter!=="todos"&&<span aria-label="Filtro ativo" className="size-1.5 rounded-full bg-amber-300"/>}</button>
           </div>
         </section>
+        </div>
 
         <BottomSheet isOpen={visualFilterSheetOpenR1} onClose={()=>setVisualFilterSheetOpenR1(false)} title="Filtros dos medicamentos" height="auto">
           <div className="space-y-3" data-vault-filter-sheet="r1">
@@ -2029,7 +2032,11 @@ export default function MedicamentosListPage() {
 
           {listaProcessada.length ===
           0 ? (
-            <EmptyState
+            syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing" ? (
+              <p role="status" className="rounded-xl border border-surface-border bg-surface p-4 text-sm text-ink-muted">Sincronizando seus registros… A lista será atualizada conforme os dados chegarem.</p>
+            ) : syncRuntime.phase === "error" || (syncRuntime.phase === "idle" && !syncRuntime.lastSyncedAt) ? (
+              <p role="status" className="rounded-xl border border-surface-border bg-surface p-4 text-sm text-ink-muted">{syncRuntime.phase === "error" ? "Não foi possível conferir todos os registros. Confira a sincronização antes de concluir que a lista está vazia." : "Nenhum registro local neste momento. A conferência da nuvem ainda não foi confirmada."}</p>
+            ) : <EmptyState
               icon={
                 Pill
               }
@@ -2175,7 +2182,7 @@ export default function MedicamentosListPage() {
 
                   <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                     {
-                      selectedRegulatoryNeedsReview ? regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,undefined,selectedRegulatoryAuthority).knowledgeDetail || "Referência em conferência; classificação não confirmada." : selectedRegulatory.detail
+                      selectedRegulatoryNeedsReview ? regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,undefined,selectedRegulatoryAuthority).knowledgeDetail || "Aplicabilidade ao cadastro não confirmada." : selectedRegulatory.detail
                     }
                   </p>
                 </div>
@@ -2191,40 +2198,22 @@ export default function MedicamentosListPage() {
                 </button>
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-1.5 border-t border-surface-border/40 pt-3">
-                <span className="rounded-full border border-surface-border/50 bg-black/[0.06] px-2.5 py-1 text-[9px] font-semibold text-ink-secondary">
-                  {
-                    selectedRegulatory.sourceLabel ||
-                    "Cadastro do medicamento"
-                  }
-                </span>
-
-                <span className="rounded-full border border-surface-border/50 bg-black/[0.06] px-2.5 py-1 text-[9px] font-semibold text-ink-secondary">
-                  {
-                    selectedRegulatory.verified && !selectedRegulatoryNeedsReview
-                      ? "Regulação confirmada"
-                      : "Regulação em conferência"
-                  }
-                </span>
-              </div>
-
-              {(() => {const evidence=reconcileMedicationP6({medication:selectedRegulatoryMedication,documents:prescriptionDocumentsP6||[],renewals:renewalsByMedication.get(selectedRegulatoryMedication.id||'')||[],userId:treatmentOwner?.id||'',personId:activePersonId||'',regulatory:selectedRegulatory});const copy=regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,evidence,selectedRegulatoryAuthority);return <div data-vault-ux360-prescription-sources className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-secondary"><p><strong className="text-ink-primary">Identidade:</strong> {copy.identity}</p>{selectedRegulatory.classEvidence && !copy.catalogClass && <p className="[overflow-wrap:anywhere]"><strong className="text-ink-primary">Classe documentada da referência:</strong> {selectedRegulatory.classEvidence.label} · {selectedRegulatory.classEvidence.sourceLabel}. Aplicabilidade ao cadastro não confirmada.</p>}{copy.catalogClass && <p><strong className="text-ink-primary">Classe do catálogo:</strong> {copy.catalogClass.label} · {copy.catalogClass.sourceLabel}{copy.catalogClass.verifiedAt ? ` · Conferida em ${copy.catalogClass.verifiedAt.slice(0,10).split("-").reverse().join("/")}` : ""}</p>}<p><strong className="text-ink-primary">Tipo informado:</strong> {copy.declared||"Não informado"}{copy.declarationConflict?" · diverge da referência":""}</p><p><strong className="text-ink-primary">Receita pessoal:</strong> {copy.document}</p><p>{copy.validity}</p></div>;})()}
-              {selectedRegulatoryNeedsReview && <p className="mt-2.5 text-xs leading-relaxed text-amber-200">Referência regulatória em conferência: fonte, identidade ou apresentação requer revisão. A receita pessoal não confirma a classificação.</p>}
-              {!selectedRegulatory.verified && (
-                <p className="mt-2.5 text-xs leading-relaxed text-amber-200">
-                  {selectedRegulatoryAuthority === "confirmed"
-                    ? "Medicamento identificado no catálogo, mas a classificação regulatória ainda não foi confirmada pela fonte atual."
-                    : selectedRegulatoryAuthority === "compatible"
-                      ? "Referência farmacêutica compatível encontrada; a correspondência e o tipo de receita ainda exigem conferência."
-                      : selectedRegulatoryAuthority === "possible_divergence"
-                        ? "Há possível divergência entre o cadastro e a referência encontrada. Confira a identidade e a receita antes de usá-las como comprovadas."
-                        : "Identidade farmacêutica ainda não confirmada pelo catálogo; a classificação regulatória também não está confirmada."}
-                </p>
-              )}
-
-              <p className="mt-2.5 text-xs leading-relaxed text-ink-faint">
-                Receita pessoal e sua validade são informações independentes da classificação regulatória.
-              </p>
+              {(() => {
+                const evidence=reconcileMedicationP6({medication:selectedRegulatoryMedication,documents:prescriptionDocumentsP6||[],renewals:renewalsByMedication.get(selectedRegulatoryMedication.id||'')||[],userId:treatmentOwner?.id||'',personId:activePersonId||'',regulatory:selectedRegulatory});
+                const copy=regulatoryCopyUX360(selectedRegulatory,selectedRegulatoryNeedsReview,evidence,selectedRegulatoryAuthority);
+                const notice=regulatoryReviewNoticeUX360(selectedRegulatory,selectedRegulatoryNeedsReview,evidence,selectedRegulatoryAuthority);
+                return <div data-vault-ux360-prescription-sources className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-secondary">
+                  <p><strong className="text-ink-primary">Identidade:</strong> {copy.identity}</p>
+                  {selectedRegulatory.verified && !selectedRegulatoryNeedsReview && copy.official && <p><strong className="text-ink-primary">Classificação aplicável confirmada:</strong> {copy.label}{(copy.catalogClass?.sourceLabel||selectedRegulatory.sourceLabel)?` · ${copy.catalogClass?.sourceLabel||selectedRegulatory.sourceLabel}`:""}</p>}
+                  {copy.catalogClass && !copy.official && <p><strong className="text-ink-primary">Classe do catálogo:</strong> {copy.catalogClass.label} · {copy.catalogClass.sourceLabel}</p>}
+                  {!copy.catalogClass && selectedRegulatory.classEvidence && <p className="[overflow-wrap:anywhere]"><strong className="text-ink-primary">Classe da referência (vínculo não confirmado):</strong> {selectedRegulatory.classEvidence.label} · {selectedRegulatory.classEvidence.sourceLabel}</p>}
+                  <p><strong className="text-ink-primary">Tipo informado:</strong> {copy.declared||"Não informado"}</p>
+                  <p><strong className="text-ink-primary">Receita pessoal:</strong> {copy.document}</p>
+                  <p>{copy.validity}</p>
+                  {notice.actions.length>0&&<div role="status" className="space-y-1 rounded-lg border border-amber-400/30 p-2 text-amber-200">{notice.actions.map(action=><p key={action}>{action}</p>)}</div>}
+                  {notice.limitations.length>0&&<details className="rounded-lg border border-surface-border/60 p-2"><summary className="min-h-11 cursor-pointer font-semibold text-ink-primary">Limites da referência</summary>{notice.limitations.map(item=><p key={item} className="mt-1">{item}</p>)}</details>}
+                </div>;
+              })()}
             </section>
           </div>
         )}

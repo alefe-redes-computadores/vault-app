@@ -105,6 +105,8 @@ type AliasRow = {
 };
 
 type PresentationRow = {
+  product_id?: string;
+  source_version_id?: string | null;
   presentation_label: string;
   concentration_value:
     | number
@@ -171,6 +173,7 @@ type HydratedCommercialIdentity = {
 };
 
 type RegulatoryRuleRow = {
+  substance_id: string;
   id: string;
 
   regulatory_class:
@@ -320,6 +323,8 @@ function versionToSource(
 
     verifiedAt:
       version.imported_at,
+    active: version.active,
+    publishedAt: version.published_at ?? undefined,
   };
 }
 
@@ -762,6 +767,7 @@ function regulatoryRuleRowToReference(
     );
 
   return {
+    subjectId: rule.substance_id,
     vaultPrescriptionType:
       rule.vault_prescription_type ??
       undefined,
@@ -864,7 +870,17 @@ export type MedicationCatalogQuickSearchResult = {
   canonicalName: string;
   matchedText: string;
   score: number;
+  /** Candidate locator, never a confirmed personal or presentation identity. */
+  registrationLocator?: string;
 };
+
+/** Only the actual nine-digit product registry namespace. No GTIN/presentation truncation. */
+function exactProductRegistrationLocator(query: string): string | null {
+  const value = query.trim();
+  if (/^\d{9}$/.test(value)) return value;
+  if (/^\d\.\d{4}\.\d{4}$/.test(value)) return value.replace(/\./g, "");
+  return null;
+}
 
 type CachedQuickSearch = {
   expiresAt: number;
@@ -895,6 +911,11 @@ export class SupabaseMedicationCatalogProvider
     query: string,
     options: MedicationCatalogSearchOptions = {}
   ): Promise<MedicationCatalogQuickSearchResult[]> {
+    const registration = exactProductRegistrationLocator(query);
+    // Long numeric identifiers in other namespaces are not fuzzy drug names.
+    // Keep name/ingredient discovery unchanged and do not infer product from GTIN.
+    if (!registration && /^[\d.\s-]+$/.test(query.trim()) &&
+        query.replace(/\D/g, "").length >= 9) return [];
     const normalized =
       normalizeMedicationText(query);
 
@@ -923,7 +944,7 @@ export class SupabaseMedicationCatalogProvider
 
     const cacheKey =
       [
-        normalized,
+        registration ? `registration:${registration}` : `name:${normalized}`,
         limit,
         minimumScore,
       ].join("|");
@@ -938,12 +959,9 @@ export class SupabaseMedicationCatalogProvider
       return cached.value;
     }
 
-    const promise =
-      this.executeLightSearch(
-        normalized,
-        limit,
-        minimumScore
-      );
+    const promise = registration
+      ? this.lookupRegistrationLight(registration, minimumScore)
+      : this.executeLightSearch(normalized, limit, minimumScore);
 
     this.quickSearchCache.set(
       cacheKey,
@@ -963,6 +981,25 @@ export class SupabaseMedicationCatalogProvider
       );
       throw error;
     }
+  }
+
+  /** Explicit autocomplete only. Existing background name search/clinical resolver is unchanged. */
+  private async lookupRegistrationLight(
+    registration: string, minimumScore: number
+  ): Promise<MedicationCatalogQuickSearchResult[]> {
+    if (minimumScore > 1) return [];
+    const { data, error } = await supabase
+      .from("medication_products")
+      .select("id, product_name, registration_number, active")
+      .eq("registration_number", registration)
+      .eq("active", true)
+      .maybeSingle();
+    if (error) throw new Error("Falha ao consultar registro no catálogo de medicamentos: " + error.message);
+    const row = data as Pick<ProductRow,"id"|"product_name"|"registration_number"|"active"> | null;
+    if (!row || row.active !== true || row.registration_number !== registration ||
+        typeof row.id !== "string" || !row.id || typeof row.product_name !== "string" || !row.product_name.trim()) return [];
+    return [{ referenceId: row.id, referenceType: "product", canonicalName: row.product_name,
+      matchedText: row.product_name, score: 1, registrationLocator: registration }];
   }
 
   private async executeLightSearch(
@@ -1084,6 +1121,12 @@ export class SupabaseMedicationCatalogProvider
     if (!reference) {
       return null;
     }
+    if (result.registrationLocator !== undefined) {
+      const identity = reference.regulatoryIdentity;
+      if (result.referenceType !== "product" || identity?.referenceType !== "product" ||
+          identity.productId !== result.referenceId ||
+          identity.registrationNumber !== result.registrationLocator) return null;
+    }
 
     return {
       reference,
@@ -1200,6 +1243,11 @@ export class SupabaseMedicationCatalogProvider
         item !==
         null
     );
+  }
+
+  /** Revalidation of a saved identity; never fall back from product to substance. */
+  async getByScopedId(id:string,type:"product"|"substance"):Promise<MedicationReference|null>{
+    return this.getByTypedId(id,type);
   }
 
   async getById(
@@ -1568,7 +1616,7 @@ export class SupabaseMedicationCatalogProvider
             "medication_presentations"
           )
           .select(
-            "presentation_label, concentration_value, concentration_unit, pharmaceutical_form, package_description"
+            "product_id, presentation_label, concentration_value, concentration_unit, pharmaceutical_form, package_description, source_version_id"
           )
           .eq(
             "product_id",
@@ -1640,7 +1688,7 @@ export class SupabaseMedicationCatalogProvider
                 "medication_regulatory_rules"
               )
               .select(
-                "id, regulatory_class, prescription_model, prescription_model_code, vault_prescription_type, source_version_id, effective_from, effective_until, verified_at"
+                "id, substance_id, regulatory_class, prescription_model, prescription_model_code, vault_prescription_type, source_version_id, effective_from, effective_until, verified_at"
               )
               .eq(
                 "substance_id",
@@ -1749,14 +1797,12 @@ export class SupabaseMedicationCatalogProvider
         ),
       ]);
 
-    const sources =
-      await this.loadSources(
-        versionIds
-      );
-
+    const allSources = await this.loadSources(uniqueStrings([...versionIds,...presentations.map(row=>row.source_version_id)]));
+    // Do not silently change the legacy aggregate authority by adding presentation-only sources.
+    const sources = allSources.filter(source=>versionIds.includes(source.id));
     const sourceMap =
       new Map(
-        sources.map(
+        allSources.map(
           (
             source
           ) => [
@@ -1820,6 +1866,7 @@ export class SupabaseMedicationCatalogProvider
             rule,
             sourceMap
           ),
+          subjectName:substances.find(substance=>substance.id===rule.substance_id)?.canonical_name,
 
           exceptions:
             exceptionsByRuleId.get(
@@ -1863,6 +1910,9 @@ export class SupabaseMedicationCatalogProvider
 
       canonicalName:
         product.product_name,
+      registeredManufacturer:product.manufacturer ?? undefined,
+      identitySources:product.source_version_id&&sourceMap.has(product.source_version_id)?[sourceMap.get(product.source_version_id)!]:[],
+      ingredientEvidence:substances.map(substance=>({substanceId:substance.id,name:substance.canonical_name,sources:substance.source_version_id&&sourceMap.has(substance.source_version_id)?[sourceMap.get(substance.source_version_id)!]:[],linkSources:uniqueStrings(relations.filter(link=>link.substance_id===substance.id).map(link=>link.source_version_id)).flatMap(id=>sourceMap.has(id)?[sourceMap.get(id)!]:[])})),
 
       activeIngredient:
         activeIngredients[0],
@@ -1886,10 +1936,7 @@ export class SupabaseMedicationCatalogProvider
           ),
         ]),
 
-      presentations:
-        presentations.map(
-          presentationRowToReference
-        ),
+      presentations: presentations.map(row=>({ ...presentationRowToReference(row), productId:row.product_id, sources:row.source_version_id&&sourceMap.has(row.source_version_id)?[sourceMap.get(row.source_version_id)!]:[] })),
 
       prescriptionTypes:
         uniqueStrings(
@@ -2397,7 +2444,7 @@ export class SupabaseMedicationCatalogProvider
             "medication_regulatory_rules"
           )
           .select(
-            "id, regulatory_class, prescription_model, prescription_model_code, vault_prescription_type, source_version_id, effective_from, effective_until, verified_at"
+            "id, substance_id, regulatory_class, prescription_model, prescription_model_code, vault_prescription_type, source_version_id, effective_from, effective_until, verified_at"
           )
           .eq(
             "substance_id",
@@ -2507,7 +2554,7 @@ export class SupabaseMedicationCatalogProvider
             "medication_presentations"
           )
           .select(
-            "presentation_label, concentration_value, concentration_unit, pharmaceutical_form"
+            "product_id, presentation_label, concentration_value, concentration_unit, pharmaceutical_form, package_description, source_version_id"
           )
           .in(
             "product_id",
@@ -2581,14 +2628,12 @@ export class SupabaseMedicationCatalogProvider
         ),
       ]);
 
-    const sources =
-      await this.loadSources(
-        versionIds
-      );
-
+    const allSources = await this.loadSources(uniqueStrings([...versionIds,...presentations.map(row=>row.source_version_id)]));
+    // Do not silently change the legacy aggregate authority by adding presentation-only sources.
+    const sources = allSources.filter(source=>versionIds.includes(source.id));
     const sourceMap =
       new Map(
-        sources.map(
+        allSources.map(
           (
             source
           ) => [
@@ -2652,6 +2697,7 @@ export class SupabaseMedicationCatalogProvider
             rule,
             sourceMap
           ),
+          subjectName:rule.substance_id===substance.id?substance.canonical_name:undefined,
 
           exceptions:
             exceptionsByRuleId.get(
@@ -2685,6 +2731,8 @@ export class SupabaseMedicationCatalogProvider
 
       canonicalName:
         substance.canonical_name,
+      identitySources:substance.source_version_id&&sourceMap.has(substance.source_version_id)?[sourceMap.get(substance.source_version_id)!]:[],
+      ingredientEvidence:[{substanceId:substance.id,name:substance.canonical_name,sources:substance.source_version_id&&sourceMap.has(substance.source_version_id)?[sourceMap.get(substance.source_version_id)!]:[],linkSources:[]}],
 
       activeIngredient:
         substance.canonical_name,
@@ -2710,10 +2758,7 @@ export class SupabaseMedicationCatalogProvider
           ),
         ]),
 
-      presentations:
-        presentations.map(
-          presentationRowToReference
-        ),
+      presentations: presentations.map(row=>({ ...presentationRowToReference(row), productId:row.product_id, sources:row.source_version_id&&sourceMap.has(row.source_version_id)?[sourceMap.get(row.source_version_id)!]:[] })),
 
       prescriptionTypes:
         uniqueStrings(

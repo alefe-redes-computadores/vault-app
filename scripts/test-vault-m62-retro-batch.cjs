@@ -37,7 +37,7 @@ const addDaysToLocalDate = (day, count) => {
   const date=new Date(y,m-1,d,12);date.setDate(date.getDate()+count);
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 };
-const m=load(files[0],{'@/lib/health-utils':{addDaysToLocalDate}});
+const m=load(files[0],{'@/lib/health-utils':{addDaysToLocalDate},'@/lib/dose-slot-authority':load('lib/dose-slot-authority.ts'),'@/lib/user-operation-feedback':load('lib/user-operation-feedback.ts'),'@/lib/dose-premium/historical-unit':load('lib/dose-premium/historical-unit.ts'),'@/lib/dose-premium/stock-cycle':load('lib/dose-premium/stock-cycle.ts')});
 const med={id:'med1',user_id:'account1',person_id:'person1',nome:'Teste',dosagem:'1 mg',tipo_uso:'continuo',estoque_horarios:['08:00','20:00'],estoque_quantidade:30,estoque_unidade_por_dose:1,estoque_unidade_medida:'comprimido'};
 const context={medication:med,userId:'account1',personId:'person1',from:'2026-10-01',to:'2026-10-03',yesterday:'2026-11-03',logs:[],attestSchedule:false};
 check(m.validRetroDate('2026-02-28')&&!m.validRetroDate('2026-02-30')&&!m.validRetroDate('bad'), 'calendário gregoriano estrito');
@@ -63,6 +63,17 @@ check(viewed.slots.find(x=>x.key==='2026-10-01|20:00')?.status==='ignored','igno
 check(viewed.slots.find(x=>x.key==='2026-10-02|08:00')?.status==='unconfirmed','slot planejado permanece pendente');
 check(viewed.slots.find(x=>x.key==='2026-10-02|20:00')?.status==='conflict','duplicação/conflito detectados');
 check(viewed.slots.every(x=>x.persisted),'origem dos horários relatada');
+const sqlTime=m.buildRetroBatchSlots({...context,attestSchedule:true,logs:[log('2026-10-01','08:00:00','taken')]});
+check(sqlTime.slots.find(x=>x.key==='2026-10-01|08:00')?.status==='taken','J04 SQL HH:mm:ss não reaparece como pendente');
+check(m.buildRetroBatchSlots({...context,logs:[log('2026-10-01','08:00:00','taken'),log('2026-10-01','08:00','unconfirmed')]}).slots[0]?.status==='conflict','J04 horários equivalentes em conflito não são duplicados');
+check(m.buildRetroBatchSlots({...context,logs:[{...log('2026-10-01','08:00','taken'),tomado_em:'invalid'}]}).slots[0]?.status==='conflict','J04 data de tomada inválida não constitui fato clínico');
+check(m.buildRetroBatchSlots({...context,logs:[log('2026-10-01','08:00:00','taken','extra')]}).slots.length===0,'J04 dose extra não vira slot de rotina');
+check(m.retroBatchResultNote(0,3).includes('Nenhuma tomada teve confirmação'),'J05 zero confirmadas não afirma persistência');
+check(m.retroBatchResultNote(2,1).includes('Confira o histórico das demais'),'J05 parcial pede conferência antes de repetir');
+check(m.retroBatchResultNote(3,0).includes('entre dispositivos'),'J05 local não é confirmação remota');
+check(!m.retroBatchFailureFeedback(new Error('M02_R5_ATOMIC_REMOTE_UNAVAILABLE')).includes('M02_'),'J13 erro técnico na revisão humanizado');
+check(m.retroBatchFailureFeedback(new Error('A rotina mudou. Reabra a revisão.'))==='A rotina mudou. Reabra a revisão.','J13 pré-condição humana preservada');
+
 check(m.buildRetroBatchSlots({...context,logs:history,attestSchedule:true}).slots.length===6,'horários declarados juntam histórico sem duplicar');
 check(!m.mayDebitHistoricalStock({...med,estoque_quantidade:undefined}),'saldo desconhecido não é debitável');
 check(!m.mayDebitHistoricalStock({...med,estoque_quantidade:-1}),'saldo negativo não é debitável no lote');
@@ -70,6 +81,20 @@ check(!m.mayDebitHistoricalStock({...med,estoque_quantidade:0}),'saldo zero conh
 check(!m.mayDebitHistoricalStock({...med,formato:'gotas',estoque_unidade_medida:'frascos'}),'gotas em frascos nunca debitadas sem conversão');
 check(!m.mayDebitHistoricalStock({...med,formato:'gotas',estoque_unidade_medida:'ml'}),'gotas em ml sem taxa não debitadas');
 check(m.mayDebitHistoricalStock({...med,formato:'gotas',estoque_unidade_medida:'ml',estoque_gotas_por_ml:20}),'gotas em ml com taxa explícita são suportadas');
+check(!m.mayDebitHistoricalStock(med),'J02 forma de dose desconhecida não autoriza baixa em lote');
+check(m.mayDebitHistoricalStock({...med,forma_farmaceutica:'comprimido'}),'J02 forma e estoque explícitos da mesma unidade permitem baixa');
+check(!m.mayDebitHistoricalStock({...med,forma_farmaceutica:'cápsula'}),'J02 cápsula não equivale a comprimido');
+check(!m.mayDebitHistoricalStock({...med,forma_farmaceutica:'comprimido',formato:'gotas'}),'J02 formas contraditórias bloqueiam baixa legada');
+const explicitUnit={unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'};
+const row={...log('2026-10-01','08:00:00','taken'),quantidade:1,...explicitUnit};
+const expected={id:row.id,userId:'account1',personId:'person1',medicationId:'med1',date:'2026-10-01',time:'08:00',quantity:1,actualAt:'2026-10-01T11:00:00Z',unit:explicitUnit};
+check(m.retroBatchReadbackMatches(row,expected),'J04 confirmação local exata com unidade');
+for(const patch of [{id:'other'},{person_id:'other'},{user_id:'other'},{quantidade:2},{tomado_em:'2026-10-01T12:00:00Z'},{ignorado_em:row.tomado_em},{unidade_dose:'capsule'},{fonte_unidade:null},{dose_kind:'extra'}]){
+ check(!m.retroBatchReadbackMatches({...row,...patch},expected),'J04 pós-imagem divergente não confirma tomada');
+}
+check(m.retroBatchReadbackMatches({...row,unidade_dose:null,fonte_unidade:null},{...expected,unit:undefined}),'J15 revisão legada não inventa unidade');
+check(!m.retroBatchReadbackMatches({...row,unidade_dose:null,fonte_unidade:null},expected),'J04 unidade Premium ausente não confirma');
+
 const iso=m.retroDateTimeISO('2026-10-01','08:00');check(iso.endsWith('Z')&&!Number.isNaN(Date.parse(iso)),'instante local convertido para ISO para o histórico');
 let future=false;try{m.retroDateTimeISO('2099-10-01','08:00')}catch{future=true}check(future,'não confirma futuro');
 check(m.retroReviewHref('med/1','2026-10-01','counted').includes('stock_mode=counted'),'retorno contém modo de contagem explícita');

@@ -1,6 +1,7 @@
 // hooks/useSyncQueue.ts
 
 "use client";
+import {presentSyncError} from "@/lib/sync/error-presentation";
 
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
@@ -5972,12 +5973,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       const current=item.id?await db.syncQueue.get(item.id):undefined;
                       if(current&&current.payload.operation===item.payload.operation&&item.id)await db.syncQueue.update(item.id,buildSyncFailureUpdate(MAX_RETRIES,error.message));
                     });
-                    addLog(error.message,"error");
+                    addLog(presentSyncError(error.message).title,"error");
                     continue;
                   }
                   if (error instanceof SyncDependencyDeferredError) {
                     result.processed--;
-                    addLog(error.message, "info");
+                    addLog("Envio aguarda a confirmação de um registro relacionado.", "info");
 
                     if (typeof window !== "undefined") {
                       setTimeout(
@@ -6041,12 +6042,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     failed
                   ) {
                     addLog(
-                      `Falha permanente em ${item.table}: ${errorMessage}`,
+                      `Envio requer revisão (${item.table}): ${presentSyncError(errorMessage).title}`,
                       "error"
                     );
                   } else {
                     addLog(
-                      `Erro em ${item.table} — tentativa ${nextRetryCount}/${MAX_RETRIES}: ${errorMessage}`,
+                      `Envio em ${item.table} — tentativa ${nextRetryCount}/${MAX_RETRIES}: ${presentSyncError(errorMessage).title}`,
                       "error"
                     );
                   }
@@ -6138,7 +6139,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     );
 
               addLog(
-                `Erro ao processar fila: ${errorMessage}`,
+                "Não foi possível concluir a conferência da fila. Abra o diagnóstico.",
                 "error"
               );
 
