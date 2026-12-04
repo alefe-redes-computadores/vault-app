@@ -2033,8 +2033,8 @@ export default function MedicamentosListPage() {
           0 ? (
             syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing" ? (
               <p role="status" className="rounded-xl border border-surface-border bg-surface p-4 text-sm text-ink-muted">Sincronizando seus registros… A lista será atualizada conforme os dados chegarem.</p>
-            ) : syncRuntime.phase === "error" ? (
-              <p role="status" className="rounded-xl border border-surface-border bg-surface p-4 text-sm text-ink-muted">Não foi possível conferir todos os registros. Confira a sincronização antes de concluir que a lista está vazia.</p>
+            ) : syncRuntime.phase === "error" || (syncRuntime.phase === "idle" && !syncRuntime.lastSyncedAt) ? (
+              <p role="status" className="rounded-xl border border-surface-border bg-surface p-4 text-sm text-ink-muted">{syncRuntime.phase === "error" ? "Não foi possível conferir todos os registros. Confira a sincronização antes de concluir que a lista está vazia." : "Nenhum registro local neste momento. A conferência da nuvem ainda não foi confirmada."}</p>
             ) : <EmptyState
               icon={
                 Pill

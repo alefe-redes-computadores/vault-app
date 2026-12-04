@@ -16,7 +16,8 @@ export function GlobalSyncIssueAlert() {
   const { failed: failedCount, unavailable: queueUnavailable } = useSyncQueueSummary();
 
   // A fixed warning must not obscure the very screen used to inspect or recover the failure.
-  if (pathname === "/diagnostico" || pathname === "/recuperacao") return null;
+  const route = pathname.replace(/\/+$/, "") || "/";
+  if (route === "/diagnostico" || route === "/recuperacao") return null;
   if (failedCount <= 0 && runtime.phase !== "error" && !queueUnavailable) return null;
 
   return (
@@ -33,8 +34,8 @@ export function GlobalSyncIssueAlert() {
         <strong className="block text-xs">Sincronização precisa de atenção</strong>
         <span className="block truncate text-[10px] text-ink-muted">
           {failedCount > 0
-            ? `${failedCount} ${failedCount === 1 ? "registro não foi enviado" : "registros não foram enviados"}`
-            : queueUnavailable ? "Não foi possível consultar a fila local" : "A última tentativa não foi concluída"}
+            ? `${failedCount} ${failedCount === 1 ? "registro requer conferência" : "registros requerem conferência"}`
+            : queueUnavailable ? "Não foi possível consultar a fila local" : "A conferência da nuvem ainda não foi concluída"}
         </span>
       </span>
       <ChevronRight size={15} className="shrink-0" />

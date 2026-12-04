@@ -42,7 +42,7 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
     [] as Person[]
   );
 
-  const scopedPersons = persons.filter(p=>p.user_id===user?.id);
+  const scopedPersons = user?.id ? persons.filter(p=>p.user_id===user.id && Boolean(p.id)) : [];
   const activePerson = scopedPersons.find((p) => p.id === activePersonId);
 
   useEffect(() => { setIsOpen(false); }, [user?.id]);
@@ -65,7 +65,7 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
           trigger("vibrate");
           setIsOpen((prev) => !prev);
         }}
-        className="flex items-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 transition-all hover:border-ice/30 active:scale-95"
+        className="flex min-h-11 items-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 transition-all hover:border-ice/30 active:scale-95"
         style={{
           borderColor: activePerson?.color ? `${activePerson.color}60` : undefined,
         }}

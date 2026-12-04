@@ -1,4 +1,5 @@
 "use client";
+import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
 import { MedicationCatalogPresentations360 } from "@/components/saude/MedicationCatalogPresentations360";
 import { medicationReference360 } from "@/lib/medications/medication-experience-360";
 import { Database, Info, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -99,7 +100,7 @@ export function MedicationKnowledgePanelM153P4({
               {fact.verifiedAt ? (
                 <p>
                   Referência verificada/importada em{" "}
-                  {/^\d{4}-\d{2}-\d{2}/.test(fact.verifiedAt)?fact.verifiedAt.slice(0,10).split("-").reverse().join("/"):fact.verifiedAt}
+                  {formatRegulatoryVerificationDate(fact.verifiedAt)}
                 </p>
               ) : null}
               {fact.declaredValue && fact.officialValue ? (

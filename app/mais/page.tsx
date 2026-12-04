@@ -72,6 +72,10 @@ import { useTheme } from "next-themes";
 import { getVaultRuntime } from "@/lib/native-runtime";
 import { useBiometric } from "@/hooks/useBiometric";
 import { pullAllData } from "@/lib/sync/pull";
+import { runManualVaultSync } from "@/lib/sync/manual-sync";
+import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
+import { getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { syncAttemptFeedback } from "@/lib/sync/attempt-feedback";
 import { useLiveQuery } from "dexie-react-hooks";
 import { APP_VERSION } from "@/lib/app-version";
 import { VaultUpdateCenter } from "@/components/updates/VaultUpdateCenter";
@@ -520,7 +524,7 @@ export default function MaisPage() {
       return;
     }
 
-    if (isSyncing) return;
+    if (isSyncing || syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing") return;
 
     setIsSyncing(true);
 
@@ -532,28 +536,30 @@ export default function MaisPage() {
     );
 
     try {
-      await pullAllData(user.id);
-      await processQueue();
-
-      trigger("success");
-
-      showSuccess(
-        `Sincronizado com sucesso! (${totalLocalItems} registros gerenciados)`,
-        5000
-      );
+      const operation = await runManualVaultSync({
+        ownerId: user.id,
+        pull: () => pullAllData(user.id),
+        coordinatePull: task => runVaultPullSingleFlight(user.id, task, true),
+        push: processQueue,
+        pullIssue: () => getPullFailureMessage(),
+      });
+      const result = operation.queue;
+      if (operation.phase === "synced") {
+        trigger("success");
+        showSuccess("Sincronização concluída.", 5000);
+      } else if (operation.phase === "error") {
+        const feedback = syncAttemptFeedback(operation.error);
+        showInfo(feedback, 5000);
+      } else {
+        showInfo(result.offline ? "Sem conexão. Confira os registros locais ao reconectar." : `${result.remaining} item(ns) ainda aguardam confirmação.`, 5000);
+      }
     } catch (error: any) {
       console.error(
         "Erro na sincronização:",
         error
       );
 
-      trigger("error");
-
-      showError(
-        `Erro ao sincronizar: ${
-          error?.message || "Erro desconhecido"
-        }`
-      );
+      showInfo(syncAttemptFeedback(error), 5000);
     } finally {
       setIsSyncing(false);
     }
@@ -566,7 +572,7 @@ export default function MaisPage() {
     showSuccess,
     showError,
     processQueue,
-    totalLocalItems,
+    syncRuntime.phase,
     activePersonId,
   ]);
 
@@ -1115,7 +1121,7 @@ export default function MaisPage() {
               <h3 className="mb-1 text-xs font-semibold text-ink-primary">Sincronização</h3>
               <button type="button" id="mais-recurso-sync" data-more-search="Sincronização" data-more-terms="sync fila nuvem pendências" onClick={() => pendingQueueCount > 0 ? router.push("/diagnostico") : handleSync()} disabled={!isOnline && pendingQueueCount === 0} className={`flex w-full items-center gap-3 rounded-[20px] border p-3 text-left active:scale-[0.985] ${pendingQueueCount > 0 ? "border-coral/30 bg-coral/[0.06]" : "border-emerald-400/15 bg-emerald-400/[0.035]"}`}>
                 <div className={`flex h-10 w-10 items-center justify-center rounded-full ${pendingQueueCount > 0 ? "bg-coral/10 text-coral" : "bg-emerald-400/10 text-emerald-400"}`}>{isSyncing ? <Loader2 size={17} className="animate-spin" /> : pendingQueueCount > 0 || syncRuntime.phase === "error" ? <AlertTriangle size={17} /> : syncRuntime.phase === "synced" && isOnline ? <CheckCircle2 size={17} /> : <RefreshCw size={17} />}</div>
-                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{isSyncing ? "Sincronizando" : pendingQueueCount > 0 || syncRuntime.phase === "error" ? "Sincronização precisa de revisão" : syncRuntime.phase === "synced" && isOnline ? "Sincronização concluída" : "Conferir sincronização"}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : pendingQueueCount > 0 ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando · abrir diagnóstico` : `${totalLocalItems} registros locais · toque para sincronizar`}</p></div>
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{isSyncing ? "Sincronizando" : syncRuntime.phase === "error" ? "Conferir sincronização" : pendingQueueCount > 0 ? "Envios aguardando confirmação" : syncRuntime.phase === "synced" && isOnline ? "Sincronização concluída" : "Conferir sincronização"}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : pendingQueueCount > 0 ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando · abrir diagnóstico` : `${totalLocalItems} registros locais · toque para sincronizar`}</p></div>
                 <ChevronRight size={16} className="text-ink-faint" />
               </button>
             </div>

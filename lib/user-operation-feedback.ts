@@ -26,7 +26,7 @@ export function safeOperationDiagnostic(message: string): string | null {
 function knownFeedback(message: string, fallback: string, draft: string): string | null {
   if (/Invalid login credentials/i.test(message)) return "E-mail ou senha incorretos. Confira os dados e tente de novo.";
   if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
-  if (/User already registered/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
+  if (/User already registered|user_already_exists|email_exists/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
   if (message === "M02_R5_DEVICE_REVIEW_REQUIRED")
     return `${fallback}. A gravação foi bloqueada antes de iniciar porque a autorização deste aparelho precisa ser conferida.${draft} Verifique a conexão com a internet e confira a autorização do aparelho antes de tentar novamente.`;
   if (/MACRO02_CUTOVER_NON_JSON|M02_CUTOVER_STORAGE_JSONB_WRITE/.test(message))
@@ -115,7 +115,8 @@ export function authenticationFeedback(error: unknown): string {
   const message = errorMessage(error);
   if (/Invalid login credentials/i.test(message)) return "E-mail ou senha incorretos. Confira os dados e tente de novo.";
   if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
-  if (/User already registered/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
-  if (isRemoteConfirmationPending(message)) return "Não foi possível confirmar a entrada. Confira a conexão e tente entrar novamente.";
+  if (/User already registered|user_already_exists|email_exists/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
+  if (/weak.password|password.*(?:at least|should be|too short)/i.test(message)) return "A senha não atende aos requisitos de segurança. Escolha uma senha mais longa e exclusiva.";
+  if (isRemoteConfirmationPending(message)) return "Não foi possível confirmar a operação. Confira a conexão e tente novamente.";
   return "Não foi possível concluir a entrada. Volte ao login e tente novamente.";
 }

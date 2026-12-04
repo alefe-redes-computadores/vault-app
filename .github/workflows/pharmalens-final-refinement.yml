@@ -39,10 +39,15 @@ jobs:
         run: |
           set -euo pipefail
           node node_modules/typescript/bin/tsc --noEmit
+          node scripts/test-vault-terminal-ux-feedback.cjs
+          node scripts/test-vault-m103-p3-sync-truth.cjs
+          node scripts/test-vault-stability-h01-h04.cjs
           node scripts/test-vault-f06-device-feedback.cjs
           node scripts/test-vault-ia20-p1.cjs
           node scripts/test-vault-pharmalens-attribute-r2.cjs
           node scripts/test-vault-static-offline-guard.cjs
+      - name: Cumulative V63 gate
+        run: node scripts/test-v63-release-gate.mjs
       - name: Actual static web export
         env:
           CAPACITOR_BUILD: '0'
