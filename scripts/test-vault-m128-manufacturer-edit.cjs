@@ -75,6 +75,31 @@ ok(feedback.presentErrorToast(authored)===authored,'J13 feedback já humanizado 
 for(const raw of ['{"private":"fixture"}','<html>fixture</html>','HTTP 502 fixture','c8f4a91e-5d72-40c9-9e29-489911f26cfa','Error: fixture\n    at privateFunction (file:1:1)']){
  ok(feedback.presentErrorToast(raw)!==raw,'J13 toast bruto reconhecível bloqueado');
 }
+
+ok(feedback.operationFeedback(new Error('Saldo mudou durante uma intenção pendente. Revise antes de continuar.'),'Não foi possível confirmar a dose').includes('Saldo mudou durante uma intenção pendente'),'J13 bloqueio legítimo mantém orientação de estoque');
+ok(feedback.operationFeedback(new Error('Confira a unidade administrada.'),'Não foi possível confirmar a dose')==='Confira a unidade administrada.','J13 instrução de unidade preservada');
+for(const raw of ['M02_METADATA_SESSION_CHANGED','M02_COMPOUND_SESSION','M02_R5_ATOMIC_ACK']) {
+ ok(feedback.isRemoteConfirmationPending(raw),'J08 perda de confirmação após envio');
+ ok(!feedback.operationFeedback(raw,'Não foi possível confirmar').includes(raw),'J13 código não vaza');
+}
+for(const raw of ['OAuth error: access_token=synthetic-private','{"code":"server-secret"}','Failed to fetch','PT409']){
+ const auth=feedback.authenticationFeedback(raw);
+ ok(!auth.includes(raw)&&!auth.includes('registro')&&!auth.includes('sincronização'),'J13 autenticação não vaza payload nem usa copy de escrita clínica');
+}
+ok(feedback.authenticationFeedback('Invalid login credentials').includes('E-mail ou senha incorretos'),'J13 credencial inválida mantém orientação humana');
+for(const p of ['app/saude/medicamentos/revisao-retroativa/page.tsx','components/saude/DormantRetroBatchReviewPage.tsx']){
+ const source=read(p);
+ ok(!source.includes('M62 · Histórico de doses'),'adendo: cabeçalho não expõe revisão interna');
+ ok(source.includes('retroBatchResultNote(result.saved, result.failed)'),'adendo: resultado dependente de evidência');
+}
+for(const p of ['components/PendingDosesModal.tsx','components/saude/QuickDoseModal.tsx','components/saude/SOSDoseModal.tsx','app/hoje/page.tsx']){
+ const source=read(p);
+ ok(source.includes('operationFeedback('),'adendo: consumidor usa autoridade compartilhada');
+ ok(!/(?:error|err|e)\s+instanceof\s+Error\s*\?\s*(?:error|err|e)\.message/.test(source),'adendo: sem exceção bruta nos consumidores alterados');
+}
+const authLink=read('lib/hooks/useAuthDeepLink.ts');
+ok(authLink.includes('setCallbackError(authenticationFeedback(error))')&&!authLink.includes('encodeURIComponent(error.message)')&&!authLink.includes('encodeURIComponent(errorParam)'),'J13 retorno OAuth nativo sem detalhes em URL');
+ok(read('app/login/page.tsx').includes('{error || callbackError}')&&read('app/auth/callback/page.tsx').includes('setErrorMsg(authenticationFeedback(error))'),'J13 retorno OAuth humano em APK e PWA');
 const toastProvider=read('components/ToastProvider.tsx');
 ok(toastProvider.includes('presentErrorToast(data.message ?? toast.message)'),'J13 atualização de toast também passa pela autoridade canônica');
 const second={...first,manufacturer:'Fabricante B',notes:'Relato privado B'};
