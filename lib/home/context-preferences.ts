@@ -18,10 +18,10 @@ export function validHomeChoice(x:unknown):x is HomeContextChoice{
   const r=x as HomeContextChoice;
   return ["auto","hybrid","fixed"].includes(r.mode)&&isShortcut(r.primary)&&isShortcut(r.secondary)&&r.primary!==r.secondary;
 }
-function validPreference(x:unknown):x is HomeContextPreference{
+export function validPreference(x:unknown):x is HomeContextPreference{
   if(!validHomeChoice(x))return false;
   const r=x as HomeContextPreference;
-  return typeof r.person_id==="string"&&!!r.person_id&&typeof r.revision==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|[0-9a-f-]{36}$/.test(r.revision)&&Number.isFinite(Date.parse(r.revision.split("|")[0]));
+  return typeof r.person_id==="string"&&!!r.person_id&&typeof r.revision==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(r.revision)&&Number.isFinite(Date.parse(r.revision.split("|")[0]))&&new Date(r.revision.split("|")[0]).toISOString()===r.revision.split("|")[0];
 }
 type SettingsRow={user_id:string;home_context_preferences?:HomeContextPreference[]};
 export function mergeHomeContextPreferences(rows:readonly SettingsRow[],userId:string):HomeContextPreference[]{
@@ -29,7 +29,7 @@ export function mergeHomeContextPreferences(rows:readonly SettingsRow[],userId:s
   for(const row of rows)if(row.user_id===userId&&Array.isArray(row.home_context_preferences))for(const p of row.home_context_preferences){
     if(!validPreference(p))continue;
     const old=result.get(p.person_id);
-    if(!old||p.revision>old.revision||p.revision===old.revision&&JSON.stringify(p)>JSON.stringify(old))
+    if(!old||p.revision>old.revision||p.revision===old.revision&&[p.mode,p.primary,p.secondary].join("|")>[old.mode,old.primary,old.secondary].join("|"))
       result.set(p.person_id,{person_id:p.person_id,revision:p.revision,mode:p.mode,primary:p.primary,secondary:p.secondary});
   }
   return [...result.values()].sort((a,b)=>a.person_id.localeCompare(b.person_id));
@@ -97,4 +97,11 @@ export function selectHomeActions(choice:HomeContextChoice,usage:HomeUse,today:s
   const alternate=([secondary,primary,HOME_DEFAULT.primary,HOME_DEFAULT.secondary,...Object.keys(HOME_SHORTCUTS)] as HomeShortcut[]).find(k=>!same(k))!;
   if(choice.mode==="hybrid")return [action(primary),same(primary)?action(secondary):contextual];
   return [contextual,action(alternate)];
+}
+
+/** The receipt must include every requested preference, or a valid newer revision. */
+export function homePreferencesAcknowledged(expected:unknown,received:unknown):boolean{
+  if(!Array.isArray(expected)||!Array.isArray(received)||!expected.every(validPreference)||!received.every(validPreference))return false;
+  if(new Set(received.map(p=>p.person_id)).size!==received.length)return false;
+  return expected.every(p=>received.some(q=>q.person_id===p.person_id&&(q.revision>p.revision||(q.revision===p.revision&&q.mode===p.mode&&q.primary===p.primary&&q.secondary===p.secondary))));
 }

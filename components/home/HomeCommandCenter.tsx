@@ -176,7 +176,7 @@ export function HomeCommandCenter({
                 />
               </button>
               {viva ? (
-                <HomeVivaP4 key={viva.userId+':'+viva.personId} data={viva} onNavigate={path=>{learnHomeNavigation(viva.userId,viva.personId,viva.today,path);go(path);}} />
+                <HomeVivaP4 data={viva} key={viva.userId+':'+viva.personId} onNavigate={path=>{learnHomeNavigation(viva.userId,viva.personId,viva.today,path);go(path);}} />
               ) : (
                 <HomeClinicalAreaTile
                   label="Minha saúde"

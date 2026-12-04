@@ -1,3 +1,4 @@
+import { homePreferencesAcknowledged } from "@/lib/home/context-preferences";
 // hooks/useSyncQueue.ts
 
 "use client";
@@ -4752,7 +4753,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
             throw Error("Settings sync conflict: confirmação ausente; intenção preservada para nova tentativa.");
           if(Array.isArray(settingsPayload.home_context_preferences)){
             const receipt=confirmed[0].home_context_preferences;
-            if(!Array.isArray(receipt)||settingsPayload.home_context_preferences.some(p=>!receipt.some((q:{person_id:string;revision:string})=>q.person_id===p.person_id&&q.revision>=p.revision)))
+            if(!homePreferencesAcknowledged(settingsPayload.home_context_preferences,receipt))
               throw Error("Settings sync conflict: preferência Home não confirmada.");
           }
           // Adopt the confirmed preference/ledger independently of the generic row clock.

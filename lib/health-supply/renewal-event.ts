@@ -24,12 +24,9 @@ export function isFutureAcquisition(event: Renovacao, todayISO: string): boolean
   // A legacy event created before its acquisition date has no confirmation.
   // Arrival of that date is not evidence of execution. Keep it in planning
   // until an independently confirmed receipt is registered.
-  // A civil event date is local; an ISO timestamp may be on another UTC day.
-  const stamp=event.created_at;
-  const instant=stamp&&/T/.test(stamp)?new Date(stamp):null;
-  const created=instant&&Number.isFinite(instant.getTime())
-    ? [instant.getFullYear(),String(instant.getMonth()+1).padStart(2,"0"),String(instant.getDate()).padStart(2,"0")].join("-")
-    : stamp?.slice(0,10);
+  // Use the recorded date prefix consistently across APK, PWA and server.
+  // A legacy timestamp cannot reconstruct an unrecorded local timezone.
+  const created=event.created_at?.slice(0,10);
   const explicitlyFutureAtCreation = Boolean(created && /^\d{4}-\d{2}-\d{2}$/.test(created) && match[1] > created);
   return match[1] > todayISO || explicitlyFutureAtCreation;
 }
