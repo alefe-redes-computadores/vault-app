@@ -47,7 +47,7 @@ jobs:
           node scripts/test-vault-pharmalens-attribute-r2.cjs
           node scripts/test-vault-static-offline-guard.cjs
       - name: Cumulative V63 gate
-        run: node scripts/test-v63-release-gate.mjs
+        run: VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
       - name: Actual static web export
         env:
           CAPACITOR_BUILD: '0'

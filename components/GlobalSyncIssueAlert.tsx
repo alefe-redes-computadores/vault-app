@@ -11,13 +11,12 @@ import { useSyncQueueSummary } from "@/hooks/useSyncQueueSummary";
 // Somente falha terminal interrompe o contexto atual.
 export function GlobalSyncIssueAlert() {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/\/+$/, "") || "/";
   const runtime = useVaultSyncRuntime();
   const { failed: failedCount, unavailable: queueUnavailable } = useSyncQueueSummary();
 
   // A fixed warning must not obscure the very screen used to inspect or recover the failure.
-  const route = pathname.replace(/\/+$/, "") || "/";
-  if (route === "/diagnostico" || route === "/recuperacao") return null;
+  if (pathname === "/diagnostico" || pathname === "/recuperacao") return null;
   if (failedCount <= 0 && runtime.phase !== "error" && !queueUnavailable) return null;
 
   return (
