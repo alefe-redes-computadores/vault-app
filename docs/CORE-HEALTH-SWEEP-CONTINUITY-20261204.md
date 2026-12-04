@@ -95,3 +95,41 @@ Reconsultar Action e main, reparar apenas falhas comprovadas, obter evidências 
 - scripts/test-vault-supply-shield-ss7.cjs: +7/-0
 
 Rollback: branch isolada; main não recebeu alterações. Preservar checkpoint e evidências; antes de eventual integração, elaborar rollback seletivo a partir do delta final e validar em laboratório. Nenhum APK novo foi gerado pelo workflow de auditoria.
+
+
+## Continuidade terminal Guardian XII — 04/12/2026
+Main verificada f5685e4999cecd8917e8c268e40d9b9c1c607e; sem merge ou alteração clínica produtiva.
+- 67811e3 / Action 47352836399: PG, Chromium, TS passaram; cumulativo rejeitou 12 verificações STB QuickDose por import novo ausente no harness. 89f14e227f611c6332ddd37e6ece93f5e8c97de2 carregou módulo real, sem stub ou relaxamento. Action 47356643013: três jobs SUCCESS, V63 593 contratos, STB 174 verificações, TS.
+- 2f0634019e0473a27ee5231eb5d922853c7447c5 / Action 47357558554: três jobs SUCCESS. Calculadora em edição não repõe saldo na montagem: aplicação explícita, preserva quantidade/unidade ausentes, impede relabel automático de estoque por apresentação. Projeções de estoque/SS7 compartilham autoridade dimensional; capacidade de frasco não prova volume restante. Chromium 37 gotas preservadas até aplicação explícita de 400; entrada inválida não sobrescreve; sem escrita direta de BD.
+- 3b6fbb49241dc2d4042ec5afaa22f3ca2ee6c11c: deadline de rede de 30 s em RPCs atômica R5, metadados R5 e composta R6, via AbortSignal. Não interrompe transação local, altera backoff ou interpreta timeout como rollback. ACK ausente/malformado mantém intenção exata. Teste SDK Supabase HTTP loopback adicionado: 204, HTML, vazio, JSON inválido, HTTP 401/403/404/409/429/500/502/503, socket interrompido e ACK perdido após commit simulado. Diagnóstico/recuperação sanitizados. Action 47358844354: Chromium/PG SUCCESS; cumulativo cancelado, não PASS integral.
+- 85aefa08433b1c5335605bd510baddf44a87e3eb: HH:mm:ss e HH:mm deduplicados; horário não vazio inválido impede estimativa. Calculadora desabilitada quando controle de estoque desligado. Teste de cold restart Chromium perfil persistente em disco. Action 47359558130 cancelada.
+- ad9f16dc3fb44414742fb5772fbb093673a2adae: MedicationStockOverview separa unidade de dose da unidade de saldo; teste real 2×30 com confirmação explícita e troca de medicamento. 4106b74 corrigiu variável duplicada do harness; 47360095010 falhou no seletor do cabeçalho com seta decorativa; 7f695b3 corrigiu seletor sem enfraquecer assertivas.
+- Pin do produto: 7f695b386e0248000d0b21d1bc28c84604341d02, tree 3e99c989db68d6cd5e96a3dc8dba432f3e62f981. Main...pin ahead 47, behind 0, 42 arquivos; sem migração, layout global, cutover ou versão publicada alterada.
+- Action 47360620829: Chromium SUCCESS, artifact 15855022195; PostgreSQL SUCCESS, artifact 15854791009. Cumulativo em execução nesta observação. Chromium: CORE_J02_J03_CALCULATOR_CHROMIUM_PASS, CORE_J01_J16_STOCK_CONSUMERS_PASS, CORE_J10_COLD_BROWSER_PASS (processo fechado e relançado, IndexedDB, fato/saldo/outbox preservados, duplicidade recusada), R02 SOS/QuickDose 8→6, coletivo/adaptativo, R05/R06, hitboxes H01. Portas remotas sintéticas. PG17: Premium ativa em laboratório, quatro envelopes commit/retry/receipt, rollback, idempotência, concorrência.
+- Lab adicional vault-lab/core-health-android-runtime-20261204, commit e9d314d886878768affdc64d985df47384ff2c99, tree bf2e156c61cc526ac71895a5aee849193dba4d4a, Action 47361032731: runtime Android e web do pin 7f695b3, URL .invalid, credencial fictícia, sem segredos produtivos, sem deploy Vercel, sem chave estável. APK debug descartável, emulador KVM, boot, feedback offline, geometria, reinício; web estático genuíno separado. Em execução. Não é assinatura oficial, autenticação clínica ou dispositivo físico.
+
+### Matriz atualizada — evidências delimitadas, não certificado integral
+| J | Evidência | Residual |
+|---|---|---|
+| J01 | Chromium 2×30, confirmação e troca de escopo; PG aquisição commit/retry/receipt; M128 | compra/retirada autenticada integral APK/PWA, fabricante/histórico |
+| J02 | conversão explícita, frasco sem inferência, SS7 compartilhado, calculadora real | apresentações em cliente autenticado |
+| J03 | saldo não sobrescrito, contagem humanizada, PG ajuste atômico | contagem física autenticada |
+| J04 | instante/slot/unidade/identidade, fatos Chromium e SOS | retroativa autenticada integral |
+| J05 | Chromium coletivo/adaptativo, exceção, insuficiência, recibos duráveis | falha parcial remota em clientes autenticados |
+| J06 | deadline RPC, teste SDK loopback acrescentado | cumulativo atual e falha real remota |
+| J07 | ACK exato/rejeição inválida; HTTP loopback acrescentado | cumulativo e servidor autenticado |
+| J08 | PG17 commit/retry/receipt, rollback, concorrência; SDK replay | cumulativo e perda real de ACK autenticada |
+| J09 | callback/login sanitizados; histórico B2371 autenticação e convergência reversa, não transferível | paridade bidirecional autenticada final |
+| J10 | Chromium novo processo, IndexedDB persistente, fato/saldo/outbox idênticos, duplicidade recusada | restart APK autenticado com fila |
+| J11 | PG17 escopo/CAS/atomicidade/concorrência, readback | escopo/RLS em backend autenticado de homologação |
+| J12 | M128/SS7 fabricante por aquisição, embalagem/histórico | histórico/receita/Brain autenticados integralmente |
+| J13 | feedback canônico doses, aquisição, contagem, login, diagnóstico, recuperação, toast, sync | demais superfícies autenticadas; sem alegação zero leakage global |
+| J14 | cursor e 6 repetições, hitboxes H01, R05/R06, sem CSS global | teclado/gestos/safe-area físicos; emulador em curso |
+| J15 | conversões legadas sem inferência; fixture A0/Gen2 preservados | compatibilidade física e autenticada |
+| J16 | estoque/detalhes/edição/calculadora, SS7, renovação, Hoje/Home/PendingDoses, retroativa, QuickDose/SOS, contagem, auth, diagnóstico/recuperação, sync atômica/metadados/composta, toast; Chromium consumidores de estoque | demais jornadas transversais autenticadas |
+
+### Restrições verificadas e promoção
+- B2371 47342143008: autenticação/convergência reversa históricas, F06 falhou por feedback técnico offline. 47342137103: preparação Premium histórica, FENCE aguardando operador expirou, limpeza registrada. Não repetir ativação clínica produtiva. Vault Labs oferece apenas vault-edge-lab, reservado Edge; não sobrescrever. Dispositivo físico não conectado. Sem serviço pago.
+- B2372 47343641470: build/identidade/V63 SUCCESS; artefatos 15847806262 (APK), 15848005996 (identidade), 15847098391 (V63) não expirados na verificação. Chromium residual não executado nessa Action. Promoção 47345767839 cancelada sem jobs. Outra Action oficial 47354170021 pending, sem jobs/deployments/approvals disponíveis na API, mesmo SHA main, vínculo ao build original não confirmado. Não duplicar ou contornar environment vault-android-release. Conector tem rerun de jobs falhos, não workflow_dispatch; nenhum job de promoção disponível para rerun. Última release B2368.
+- Sem merge, promoção, alteração clínica produtiva ou modificação PharmaLens/Edge/Context. Rollback por reversão seletiva da candidata, nunca reset de main, reconstrução de saldos ou reversão B2372.
+- Decisões de implementação: 30 segundos para rede; confirmação explícita de conversão em edição; separar dose de saldo; APK de lab descartável sem assinatura release. Não contar execução cancelada, ignorada ou pendente como sucesso.
