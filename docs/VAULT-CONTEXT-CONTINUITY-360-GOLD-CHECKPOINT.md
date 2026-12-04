@@ -58,3 +58,58 @@ Comparações contra a base comum em 2026-12-04:
 - Retomada direta: git diff --check BASE HEAD; npm run test:release; node scripts/test-context-continuity-360.cjs; workflow de laboratório isolado. Nenhuma etapa de produção até autorização explícita.
 
 **Resultado da candidata isolada: gates automatizados executados aprovados.** Homologação física, jornadas não certificadas individualmente, SQL/PostgREST integrado e compatibilidade com as demais engenharias permanecem pendências antes da aprovação de produção. **Estado de publicação: HOLD.** Não confundir build, teste, artefato, homologação física e promoção.
+
+
+---
+
+## Sucessão terminal Guardian XII — 04/12/2026
+
+Estado de produto: HOLD; nenhuma publicação, merge em main, SQL produtivo, credencial nova ou mudança no laboratório Edge. Main confirmada `f5685e4999cecd8917e8c268e40d9b9b9c1c607e`. Candidata recebida `2749a0c6e47b560c0ef3767f49b2644f0ad259ee`, tree `4a4c4b14a1933b1b1fe21c91c5c5e57aa080f784`.
+
+### Identidades e evolução
+
+- `e388b8cfc9625e482389e813f2625964ed59ec11`: contrato V300 adaptado à seção documental, preserva posição da identidade, CTA clínico e fornecimento.
+- `a1c2ba25c8c6a4bf4ddd2b75488047994ff1bd7d`: aquisição vinculada a documento isolado por identidade explícita, conta/pessoa/medicamento/dosagem, data e quantidade; utiliza transação e aquisição existentes.
+- `e8b813d3aa0d7745647a236237f12d49b9382115`: fatos existentes de rotina, reagendamento, recebimento e desfecho declarado alimentam seleção de atalhos; não persistir conteúdo clínico nem presumir resolução por ausência.
+- `f60a805625bd1bc407354bdb49104e3ac3ff01f3`: história de planejamento preservada após conclusão e reset resistente à virada UTC; IA20 P4 preserva comportamento e acrescenta promoção/decaimento.
+- `1abc23084f5ea79822ee7ce033f3816e57210e0d`: propriedade documental usada antes de agendar alarme legado, preserva plano futuro distinto, navegação restrita, fingerprint discreto e limpeza de aviso especial.
+- **Candidata funcional** `d76af8b3cf476aa50446b4f51c065cd2d710ea06`, **tree** `adfead9a8c0ba0d5753314846e5ead162b16eccb`: reutiliza `medicationLifecycle360` para encerrar contexto de curso explicitamente declarado, sem tocar em doses.
+- `8ae42e6dad9eacf2c6bd743ebc181512af6e54e1`: preparação de migrações para revisão, duas cópias versionadas com os mesmos blobs aprovados, fora de deploy automático.
+- `534197047b87869ed275a6e6529fb100b48ba385`: V242 preserva navegação/identidade/ação e verifica a privacidade nova. Comparação com `d76af8b3...` confirma somente quatro arquivos: um script de teste e três arquivos de revisão SQL, **nenhuma alteração em app, componentes, libs, hooks, runtime, build ou configuração de produto**. Não restaurar o título sensível para satisfazer contrato histórico.
+
+### Evidência cumulativa e limites
+
+- 47369073554: TypeScript PASS; 593 executados, uma falha V300 por condição textual antiga. 47369073717: targeted, PostgreSQL e H01 aprovados no checkpoint recebido.
+- 47372502379: TypeScript PASS; 593 executados, uma falha IA20 P4 pela variável textual anterior. V300 aprovado. 47372502499: PostgreSQL e H01 PASS; targeted parou no marcador IA20 após contratos novos.
+- **47374183204**, candidata funcional d76: targeted **PASS**, inclusive IA20 P4 53 verificações, Home Harmony 32, contratos de ciclo de vida, adapter nativo sintético, configuração, Chromium real em 320/360/390, IndexedDB/outbox/persistência e isolamento. Artefato 15860788535. PostgreSQL **PASS**, guard CAS, RLS, revisões, conflito, titular, legado e novas políticas. H01 **PASS 32/32**, artefato 15860423010; export web real 157 páginas/159 HTML, digest d851cb6112d15e01b3f1b1ef1bea521d507c69eaeb222c32cd6509be4aad5361.
+- **47374182948** d76: TypeScript PASS; V63/V70 593 executados, 592 aprovados, uma falha V242 por exigir literal de título anterior. Correção apenas no contrato, sem restaurar texto sensível. Gate integral isolado 47375797121 na revisão 534197..., sem repetir Chromium/Postgres/H01 em bytes de aplicação iguais.
+- **47374514162**: workflow APK lab 35248d7945fa82404479e803f637670d3047b1aa faz checkout explícito de d76 e verifica tree adfead9a. Export Android passou na primeira tentativa; Gradle foi bloqueado por HTTP 429 Maven Central, antes de assinar. Uma nova tentativa somente do job falho, sem alterar código/dependências ou assinatura. Ver conclusão do job 145189319854 antes de afirmar binário gerado.
+
+### Matriz de fechamento R01–R07
+
+| Frente | Evidência disponível | Limite real |
+|---|---|---|
+| R01 | Fatos por categoria e titular, janela 14 dias/3 dias distintos/vantagem 2, reset, decaimento, contexto fechado por declaração canônica, Chromium e H01 | Não infere evolução clínica nem testa semanas de utilização humana real |
+| R02 | Relacionamento explícito em formulário e transação existente; contratos positivos/negativos de aquisição, receita independente, quantidade, conta/pessoa/dosagem, documento distinto e cancelamento | Não afirmar que saldo restante foi dispensado. Jornadas completas com dados reais e backend autenticado ainda não homologadas |
+| R03 | Projeção e reconciliação de identidade, preferência individual, silêncio, reagendamento, deduplicação, privacidade, troca de conta no adapter; Chromium valida persistência | Adapter sintético não é entrega física de alarme; verificar bloqueio, reinício, Android e permissão reais |
+| R04 | PostgreSQL descartável real e scripts versionados em sql/migration-candidates, blobs 59b90f39cb30527c61fa1c4295ca8e5edd1780c5 e 716be85005f6d2d10bbd3e0f27fa2ebcdc00a2ae | Não existe branch de desenvolvimento encontrada no Supabase principal; Edge reservado. ACK/PostgREST reais não certificados. Não aplicar SQL produtivo |
+| R05 | H01 32/32 e Chromium contextual aprovados; gate histórico novo em avaliação | Nenhuma afirmação individual para todos M01–M10/J01–J16 sem especificação e evidência; não equivale a QA física integral |
+| R06 | Comparação de arquivos e trechos das frentes paralelas fixadas abaixo | Não houve integração de branches nem execução de gate sobre árvore combinada |
+| R07 | Export Android da árvore exata; tentativa Gradle separada | APK lab debug, backend sintético, não substitui APK instalado nem homologação física |
+
+### R06 — sobreposição revisada por trechos (sem merge)
+
+Base main f5685e4. Pontos fixados novamente em 04/12: CORE `9054e24844cc25c3551e498396ce389b834e6eea`; PharmaLens `68153fd11fabfd3b842c4019563fe9c578ced3bc`; Edge `d7b8322ddd68bf8c33130a237b6c48a5980ac55c`. Comparação de alterações por linhas dos arquivos compartilhados:
+
+- Hoje: a única inserção coincidente com CORE é o bloco de imports (`useDocuments` vs `operationFeedback`); conservar ambos. Demais alterações de Hoje são distintas; conservar revisão/autoridade das doses e acesso documental.
+- Detalhes medicamentos: CORE muda unidade de dose; Pharma/Edge reforçam `useAuth` + `scopedMedication` por conta/pessoa/id; Context adiciona continuidade/CTA. Trechos distintos; não substituir página inteira.
+- Lista medicamentos: Pharma/Edge distinguem conhecimento documental, aplicabilidade e conferência; Context projeta ciclo de receita. Trechos distintos, manter dois conjuntos.
+- Nova aquisição: CORE reinicializa conversor pela identidade e unidade; Context valida vínculo de documento dentro da transação e interface existente. Trechos distintos.
+- Providers: CORE normaliza rotas, entrada autenticada, onboarding e contagem após pull do titular; Context valida identidade da receita e rota pós-biometria. Trechos distintos; preservar ambos e testar conjuntamente.
+- useSyncQueue: CORE apresentação de erros; Edge canário seletivo de anexos; Context ACK de revisão Home. Trechos distintos, não expandir canário para produção.
+- lib/types.ts: Edge tipo edge_attachment_lab; Context prefs/documentos. Trechos distintos.
+- Esta análise é comparação de fonte, não certificado de merge automático: Edge possui história divergente, e dependências indiretas precisam do gate integrado. Não importar Edge lab ou credenciais para produto.
+
+### Critério de saída
+
+Separar candidato funcional, atualização de contrato, scripts de revisão, compilação, homologação física e autorização de promoção. Estado produtivo HOLD. Não declarar GOLD final de produção com ausência de transporte autenticado, física ou gate integral inconclusivo.
