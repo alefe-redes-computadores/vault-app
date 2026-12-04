@@ -5,7 +5,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),http=require('node:http'),zlib=require('node:zlib'),cp=require('node:child_process');
 const root=process.cwd(), deps=process.env.VAULT_BROWSER_DEPS;
 if(!deps)throw Error('Set VAULT_BROWSER_DEPS to installed pinned browser dependencies');
-const dep=n=>require(path.join(deps,'node_modules',n)),esbuild=dep('esbuild'),{chromium}=dep('playwright-core'),binary=dep('@sparticuz/chromium');
+const dep=require('node:module').createRequire(path.join(deps,'package.json')),esbuild=dep('esbuild'),{chromium}=dep('playwright-core'),binary=dep('@sparticuz/chromium').default||dep('@sparticuz/chromium');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'vault-r2-browser-'));
 const modalSource=fs.readFileSync(path.join(root,'app/saude/medicamentos/page.tsx'),'utf8');
 const marker='const evidence=reconcileMedicationP6({medication:selectedRegulatoryMedication';
