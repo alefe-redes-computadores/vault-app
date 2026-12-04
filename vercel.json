@@ -21,9 +21,7 @@
       "vault-lab/dose-review-presentation-residual": false,
       "vault-lab/privacy-residual": false,
       "vault-lab/recovery-residual": false,
-      "vault-lab/guardian-final-integration-b2253": false,
-      "vault-lab/pharmalens-gold-terminal-20261204": false,
-      "vault-lab/pharmalens-final-refinement-20261204": false
+      "vault-lab/guardian-final-integration-b2253": false
     }
   },
   "installCommand": "npm ci",
