@@ -12,20 +12,9 @@ const nav = read("components/BottomNav.tsx");
 // Contrato estrutural atual: V34 safe-area + V34.1 layer + V34.2 portal.
 // Não comparar strings antigas de z-index.
 ok(
-  /vault-modal-layer[\s\S]{0,180}z-\[100\]/.test(quick),
-  "QuickDose perdeu camada z-[100]"
-);
-ok(
-  quick.includes("createPortal(") && quick.includes("document.body"),
-  "QuickDose não escapa do stacking context via portal"
-);
-ok(
-  quick.includes("safe-area-inset-bottom"),
-  "QuickDose perdeu reserva inferior de safe-area"
-);
-ok(
-  quick.includes("overflow-y-auto") && quick.includes("overscroll-contain"),
-  "QuickDose perdeu rolagem interna"
+  quick.includes('from "@/components/ui/BottomSheet"') &&
+  /<BottomSheet\b[^>]*isOpen=\{isOpen\}[^>]*footer=\{/s.test(quick),
+  "QuickDose deve usar a camada, o portal, a rolagem e o rodapé do BottomSheet canônico"
 );
 
 ok(

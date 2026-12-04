@@ -11,7 +11,7 @@ export function normalizeHealthTimeDraft(raw: string): string | null {
 
 /** Keep digit order and caret while formatting complete HH:mm during editing. */
 export function formatHealthTimeEdit(raw:string):string{
-  if(!/^[0-9]*$/.test(raw))return raw;
+  if(!/^\d*:?\d*$/.test(raw))return raw;
   const digits=raw.replace(/:/g,'');
   if(digits.length===4)return digits.slice(0,2)+':'+digits.slice(2);
   return raw;
@@ -30,7 +30,7 @@ export function HealthTimePicker({ value, onChange, className = "", disabled = f
   useEffect(() => {setDraft(value);setInvalid(Boolean(value&&normalizeHealthTimeDraft(value)===null));}, [value]);
 
   const commit = () => {
-    const normalized = normalizeHealthTimeDraft(draft);
+    const normalized = normalizeHealthTimeDraft(formatHealthTimeEdit(draft));
     if (normalized === null || (!clearable&&!normalized)) { setInvalid(true); return; }
     setInvalid(false); setDraft(normalized);
     if (normalized !== value) { onChange(normalized); trigger("vibrate"); }
@@ -44,7 +44,7 @@ export function HealthTimePicker({ value, onChange, className = "", disabled = f
       const complete=next.length>=5;
       setInvalid(complete&&normalizeHealthTimeDraft(next)===null);
       pendingCaret.current=null;
-      if(next!==raw){const digits=raw.slice(0,pos).replace(/:/g,'').length;const caret=Math.min(next.length,digits+(digits>2?1:0));if(next===draft)el.setSelectionRange(caret,caret);else pendingCaret.current={value:next,position:caret};}
+      if(next!==raw){const digits=raw.slice(0,pos).replace(/:/g,'').length;const caret=Math.min(next.length,digits+(digits>2?1:0));if(next===draft){el.value=next;el.setSelectionRange(caret,caret);}else pendingCaret.current={value:next,position:caret};}
       setDraft(next);onChange(next);
     }} onBlur={commit} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}else if(event.key==="Backspace"){const el=event.currentTarget;if(el.selectionStart===3&&el.selectionEnd===3&&draft[2]===":"){event.preventDefault();const next=draft.slice(0,1)+draft.slice(2);pendingCaret.current={value:next,position:1};setDraft(next);onChange(next);}}}}/>
     {clearable&&(draft||value)?<button type="button" aria-label="Limpar horário" onClick={()=>{setDraft("");setInvalid(false);onChange("");trigger("vibrate");}} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted focus-visible:ring-2 focus-visible:ring-ice"><X size={15}/></button>:null}
