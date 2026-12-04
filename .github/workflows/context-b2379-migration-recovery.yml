@@ -1,0 +1,37 @@
+name: Context atomic migration recovery proof (isolated)
+on:
+  push:
+    branches: ['vault-lab/context-b2379-migration-recovery-20261204']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: vault_context_recovery
+          POSTGRES_PASSWORD: context-lab-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact source equivalence and late rollback
+        env:
+          PGPASSWORD: context-lab-only
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          node lab/context-b2379-migration-recovery.cjs | tee artifacts/recovery.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-atomic-recovery-evidence
+          path: artifacts/
