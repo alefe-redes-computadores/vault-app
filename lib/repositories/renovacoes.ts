@@ -1,4 +1,4 @@
-import { isFutureAcquisition, isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
+import { isFutureAcquisition, isPrescriptionOnly, isExplicitPrescriptionDocument } from "@/lib/health-supply/renewal-event";
 import {captureCompoundLocalR6,stageCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {makeMacro02CompoundR6} from '@/lib/dose-premium/cutover-compound-r6';
 import {metadataPendingProtection} from '@/lib/dose-premium/cutover-metadata-pending';
@@ -101,6 +101,8 @@ type RenovacaoUpdateInput = Omit<
 export type RenovacaoCreateOptions = {
   proximaRenovacao?: string | null;
   retiradaId?: string;
+  /** Explicit receipt-document relation; never automatically inherited from the medication. */
+  prescriptionDocumentId?: string;
 
   /**
    * Registra apenas a nova prescrição/receita.
@@ -1219,6 +1221,7 @@ export const renovacoesRepository = {
       [
         db.renovacoes,
         db.retiradas,
+        ...(options.prescriptionDocumentId?[db.documents]:[]),
         db.a1_prescription_links,
         db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens,
         db.farmacias, db.locais,
@@ -1244,6 +1247,13 @@ export const renovacoesRepository = {
         }
         const currentMedication=await db.medicamentos.get(medicamentoId);
         if(!currentMedication || currentMedication.person_id!==personId || currentMedication.user_id!==userId) throw new Error("Medicamento não pertence à pessoa ativa.");
+        if(options.prescriptionDocumentId){
+          const doc=await db.documents.get(options.prescriptionDocumentId);
+          const rawIssued=doc?.metadata?.prescription_date;
+          const issued=requireDate(typeof rawIssued==="string"?rawIssued:null,"Emissão da receita");
+          if(!somenteAquisicao||options.retiradaId||documentId!==options.prescriptionDocumentId||!isExplicitPrescriptionDocument(doc,currentMedication)||!dataAquisicao||dataAquisicao<issued||typeof quantidade!=="number"||!Number.isFinite(quantidade)||quantidade<=0)throw Error("Confira a receita, a data e a quantidade da aquisição vinculada.");
+          if(currentMedication.dosagem!==medicamentoDosagem)throw Error("Dosagem alterada; confira novamente a receita vinculada.");
+        }
         const movesStock=!somenteReceita&&typeof quantidade==='number'&&quantidade>0&&Boolean(dataAquisicao);
         const scope={user_id:userId,person_id:personId,medicationId:medicamentoId};
         const beforeStock=observedStockContext(currentMedication,scope),pendingQueue=await db.syncQueue.toArray();

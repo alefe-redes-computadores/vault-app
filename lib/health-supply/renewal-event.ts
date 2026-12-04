@@ -1,4 +1,4 @@
-import type { Renovacao, Retirada } from "@/lib/types";
+import type { Document, Medicamento, Renovacao, Retirada } from "@/lib/types";
 
 /** Events without acquisition evidence represent a prescription on file. */
 export function isPrescriptionOnly(event: Renovacao): boolean {
@@ -48,4 +48,12 @@ export function linkedAcquisitionCommitment(event:Renovacao,withdrawals:readonly
 }
 export function isOpenLegacyAcquisitionPlan(event:Renovacao,today:string,withdrawals:readonly Retirada[]=[]):boolean{
   return isFutureAcquisition(event,today)&&!linkedAcquisitionCommitment(event,withdrawals);
+}
+
+/** An explicitly linked existing prescription must identify the same person, medication and dose. */
+export function isExplicitPrescriptionDocument(doc: Document | null | undefined, med: Medicamento | null | undefined): doc is Document {
+  if(!doc?.id||!med?.id||!med.user_id||!med.person_id||doc.user_id!==med.user_id||doc.person_id!==med.person_id||doc.type!=="receita")return false;
+  if(doc.entidade_tipo==="medicamento"&&doc.entidade_id!==med.id)return false;
+  if(doc.metadata?.medicamento_id&&doc.metadata.medicamento_id!==med.id)return false;
+  return Boolean((doc.id===med.document_id||doc.entidade_tipo==="medicamento"&&doc.entidade_id===med.id||doc.metadata?.medicamento_id===med.id)&&med.dosagem?.trim()&&doc.metadata?.dosage===med.dosagem);
 }

@@ -3,6 +3,9 @@
 import {captureStockCount,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
 import {useRetiradas} from "@/hooks/useRetiradas";
+import {useDocumentsState} from "@/hooks/useDocuments";
+import {isExplicitPrescriptionDocument} from "@/lib/health-supply/renewal-event";
+import {prescriptionDay} from "@/lib/health-intelligence/prescription-lifecycle";
 import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 import {MedicationEventBoundary} from "@/components/saude/MedicationEventBoundary";
 import { MedicationAcquisitionQuantityGuide } from "@/components/saude/MedicationAcquisitionQuantityGuide";
@@ -450,6 +453,8 @@ function NovaRenovacaoContent() {
     );
 
   const withdrawalParam=searchParams.get("retirada_id");
+  const receiptDocumentId=searchParams.get("receipt_document_id");
+  const [confirmReceiptDocument,setConfirmReceiptDocument]=useState(false);
   const acquisitionOrigin = searchParams.get("origin") === "sus" ? "sus" : "comprado";
   const [selectedWithdrawalId,setSelectedWithdrawalId]=useState(withdrawalParam||"");
   const {retiradas}=useRetiradas();
@@ -815,6 +820,10 @@ function NovaRenovacaoContent() {
         medicamentoId
     );
 
+  const {documents:receiptDocuments,isLoading:receiptDocumentsLoading}=useDocumentsState(activePersonId || undefined);
+  const receiptDocument=receiptDocuments.find(d=>d.id===receiptDocumentId);
+  const receiptDocumentValid=Boolean(selectedMedicamento?.user_id===user?.id&&selectedMedicamento?.person_id===activePersonId&&isExplicitPrescriptionDocument(receiptDocument,selectedMedicamento));
+  useEffect(()=>setConfirmReceiptDocument(false),[receiptDocumentId,medicamentoId,user?.id,activePersonId]);
   const reference = selectedMedicamento?.catalog_snapshot?.reference as MedicationReference | undefined;
   const product = reference?.commercialIdentity?.currentProduct;
   const catalogManufacturer = selectedMedicamento && reference && product?.manufacturer?.trim() &&
@@ -1347,6 +1356,7 @@ function NovaRenovacaoContent() {
             : "Data da compra inválida";
       }
 
+      if(receiptDocumentId && (!receiptDocumentValid||!confirmReceiptDocument||selectedWithdrawalId||!prescriptionDay(receiptDocument?.metadata?.prescription_date)||!dataAquisicaoISO||dataAquisicaoISO<prescriptionDay(receiptDocument?.metadata?.prescription_date)!)) newErrors.receiptDocument="Confira o documento, a data do recebimento e confirme o vínculo sem outro compromisso selecionado.";
       if (dataAquisicaoISO && dataAquisicaoISO > getLocalTodayISO()) {
         newErrors.dataAquisicao = "Data futura é planejamento. Agende uma retirada; não registre como recebida.";
       }
@@ -1598,7 +1608,7 @@ function NovaRenovacaoContent() {
 
                 // Aquisição não herda silenciosamente a receita atual.
                 document_id:
-                  undefined,
+                  receiptDocumentId || undefined,
 
                 medico_id:
                   medicoId ||
@@ -1668,6 +1678,7 @@ function NovaRenovacaoContent() {
               },
               {
                 somenteAquisicao: true,
+                prescriptionDocumentId: receiptDocumentId || undefined,
                 retiradaId: selectedWithdrawalId || undefined,
                 ...(useCurrentCount
                   ? { countedCurrentStock: Number(currentCountText.trim().replace(",", ".")),
@@ -1850,6 +1861,7 @@ function NovaRenovacaoContent() {
 
         <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
           <p className="rounded-xl border border-ice/20 bg-ice/[0.06] px-3 py-2 text-xs leading-relaxed text-ink-secondary">Esta tela registra uma compra ou retirada que <strong>já aconteceu</strong>. Para uma data futura, use Agendar retirada/ida à farmácia; planejamento nunca adiciona estoque.</p>
+          {receiptDocumentId&&<div className="rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-secondary" aria-label="Receita vinculada">{receiptDocumentsLoading?"Conferindo documento…":receiptDocumentValid?<><p className="font-semibold text-ink-primary">{receiptDocument?.title || "Receita registrada"}</p><label className="mt-2 flex min-h-11 items-center gap-2"><input type="checkbox" checked={confirmReceiptDocument} onChange={e=>setConfirmReceiptDocument(e.target.checked)}/> Confirmo que esta aquisição já realizada está vinculada a esta receita.</label><p>O vínculo não comprova saldo reutilizável nem altera a receita atual.</p></>:<p>Documento incompatível ou indisponível para este medicamento e pessoa.</p>}{errors.receiptDocument&&<p role="alert" className="mt-1 text-coral">{errors.receiptDocument}</p>}</div>}
           {/* ==================================================
               IDENTIDADE
               ================================================== */}
