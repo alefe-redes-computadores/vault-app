@@ -1,0 +1,52 @@
+name: PharmaLens terminal integrated product checks (NO PROMOTION)
+on:
+  push:
+    branches: [vault-lab/pharmalens-gold-terminal-20261204]
+permissions:
+  contents: read
+jobs:
+  affected:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/pharmalens-gold-terminal-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify product identity and lab isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 1d04f39d777891372e935776670e7a7fc6e650a9 HEAD
+          git diff --exit-code 1d04f39d777891372e935776670e7a7fc6e650a9 HEAD -- app components hooks lib scripts package.json package-lock.json vercel.json
+          git diff --check f5685e4999cecd8917e8c268e40d9b9c1c607e HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/pharmalens-gold-terminal-20261204"]!==false)process.exit(1)'
+          test ! -d lab/pharmalens-edge
+          test ! -f lib/sync/edge-attachment-lab.mjs
+          mkdir -p artifacts/pharmalens-terminal
+          git rev-parse HEAD HEAD^{tree} > artifacts/pharmalens-terminal/identity.txt
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Affected catalog and authority feedback contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-f06-device-feedback.cjs | tee artifacts/pharmalens-terminal/f06.log
+          node --test scripts/test-pharmalens-registry-locator.cjs scripts/test-pharmalens-ocr-candidate.cjs | tee artifacts/pharmalens-terminal/catalog.log
+          node scripts/test-vault-pharmalens-attribute-r2.cjs | tee artifacts/pharmalens-terminal/r2.log
+          node scripts/test-v98-final-medication-intelligence-contract.mjs | tee artifacts/pharmalens-terminal/v98.log
+      - name: Integrated TypeScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          node node_modules/typescript/bin/tsc --noEmit --incremental false | tee artifacts/pharmalens-terminal/typescript.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pharmalens-terminal-product-evidence
+          path: artifacts/pharmalens-terminal
+          retention-days: 14
