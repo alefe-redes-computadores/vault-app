@@ -1,7 +1,7 @@
 name: VAULT H01 — geometria real de Medicamentos
 on:
   push:
-    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128, guardian/h01-physical-fidelity-20261128]
+    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128, guardian/h01-physical-fidelity-20261128, vault-lab/h01-r4-clock-residual-20261204]
     paths:
       - 'app/saude/medicamentos/page.tsx'
       - 'app/globals.css'
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   geometry:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128' || github.ref == 'refs/heads/vault-lab/h01-r4-clock-residual-20261204'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:

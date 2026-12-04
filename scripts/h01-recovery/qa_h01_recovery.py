@@ -460,7 +460,7 @@ def historical_drawer_reset(failure,diag,fixture):
             and (stage!='date' or diag['expectedDate'] in failure))
 
 
-def drawer_real_clock_control(browser,width,authority,mode,fixture,row,linked,evidence,drawer_key):
+def drawer_real_clock_control(browser,width,authority,mode,fixture,row,linked,evidence,drawer_key,expected_day=None):
     """Independent same-fixture control; never retries a failed candidate assertion.
     No changes to the stored fixture, app code, clock or expected drawer content.
     The original anchored-clock failure and screenshot are always retained.
@@ -473,6 +473,10 @@ def drawer_real_clock_control(browser,width,authority,mode,fixture,row,linked,ev
     result={'fixture':fixture,'width':width,'authority':authority,'mode':mode,'expectedIds':expected_ids,'status':'FAIL'}
     try:
         require(bool(expected_ids)==linked,'control fixture linkage mismatch')
+        if expected_day is not None:
+            actual_day=page.evaluate("new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())")
+            require(actual_day==expected_day,'real-clock fixture day mismatch: '+actual_day+' != '+expected_day)
+            result['fixtureDay']=actual_day
         start=len(ENROLL_READS);q.login(page);h.seed_fixture(page);seed_device(page)
         page.goto(q.ORIGIN+'/saude/medicamentos');q.wait_nav(page)
         expect(h.card(page,row['nome'])).to_be_visible(timeout=45000)
@@ -526,6 +530,7 @@ def baseline_geometry_reference(report):
     import math
     errors=[]; known=[]; seen=set()
     failures=report.get('failures',{}); cases=report.get('cases',{})
+    real_clock_reference=report.get('drawerClockPolicy')=='real-clock-strict-v1'
     if report.get('phase')!='before' or report.get('sha')!=R4_SHA:
         errors.append('unexpected baseline identity')
     if report.get('status')!=('FAIL' if failures else 'PASS'):
@@ -549,7 +554,24 @@ def baseline_geometry_reference(report):
         for mode in ('compact','comfort'):
             for fixture in ('normal','zero','unit'):
                 dk=f'{key}-{mode}-drawer-{fixture}'; diag=ds.get(dk,{})
-                if dk in failures and (controlled_historical_drawer_reset(failures[dk],diag,fixture,key,mode) or (historical_drawer_reset(failures[dk],diag,fixture) and not diag.get('realClockControl'))):
+                if real_clock_reference:
+                    ctrl=diag.get('realClockControl',{}); proof=ctrl.get('proof',{})
+                    width,authority=key.split('-',1); linked=fixture=='normal'
+                    ids=ctrl.get('expectedIds')
+                    if not (dk not in failures and diag.get('result')=='PASS'
+                            and diag.get('receiptSelected') is True
+                            and ctrl.get('status')=='PASS' and ctrl.get('authorityObserved') is True
+                            and ctrl.get('pageErrors')==[] and ctrl.get('fixture')==fixture
+                            and ctrl.get('mode')==mode and ctrl.get('width')==int(width)
+                            and ctrl.get('authority')==authority
+                            and ctrl.get('fixtureDay')==report.get('fixtureDay')
+                            and isinstance(report.get('fixtureDay'),str)
+                            and isinstance(ids,list) and bool(ids)==linked
+                            and proof.get('result')=='PASS' and proof.get('receiptSelected') is True
+                            and proof.get('receiptAssertionStage')=='details' and proof.get('expectedLinked') is linked
+                            and proof.get('expectedDate')==diag.get('expectedDate')):
+                        errors.append('unresolved real-clock baseline drawer: '+dk)
+                elif dk in failures and (controlled_historical_drawer_reset(failures[dk],diag,fixture,key,mode) or (historical_drawer_reset(failures[dk],diag,fixture) and not diag.get('realClockControl'))):
                     known.append(dk)
                 elif dk in failures or diag.get('result')!='PASS' or diag.get('receiptSelected') is not True:
                     errors.append('unresolved baseline drawer: '+dk)
@@ -569,6 +591,7 @@ def main():
     reference_ready=after and reference['status']=='PASS' and baseline.get('geometryReference')==reference
     comparisons=set()
     report={'sha':args.sha,'phase':args.phase,'status':'FAIL','cases':{},'failures':{},'safeArea':'simulated Chromium','authority':'synthetic enrollment; no SQL or clinical mutation','productionWrites':0}
+    if not after:report.update(drawerClockPolicy='real-clock-strict-v1',fixtureDay=args.day)
     server=q.ThreadingHTTPServer(('127.0.0.1',8765),Server);threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as pw:
@@ -588,6 +611,18 @@ def main():
                                     for fixture,linked in [('normal',True),('zero',False),('unit',False)]:
                                         drawer_key=f'{key}-{mode}-drawer-{fixture}'
                                         diagnostics=report['cases'][key].setdefault('drawer_diagnostics',{}).setdefault(drawer_key,{})
+                                        if not after:
+                                            # R4's inline close callback can reset the selected tab on rerender.
+                                            # Exercise every original drawer assertion in a fresh real-clock
+                                            # context as the primary reference test, not a retry or waiver.
+                                            # Keep the anchored clock for the independent geometry matrix.
+                                            control=drawer_real_clock_control(browser,width,authority,mode,fixture,fixture_rows[fixture],linked,args.evidence,drawer_key,expected_day=args.day)
+                                            diagnostics.update(control.get('proof',{}))
+                                            diagnostics['realClockControl']=control
+                                            if control['status']!='PASS':
+                                                diagnostics['result']='FAIL'
+                                                report['failures'][drawer_key]=control.get('error','real-clock baseline drawer failed')
+                                            continue
                                         try:check_sheet(p,fixture,fixture_rows[fixture],linked,diagnostics)
                                         except Exception as exc:
                                             report['failures'][drawer_key]=str(exc);print('H01_DRAWER_FAIL',key,mode,fixture,str(exc),flush=True)
