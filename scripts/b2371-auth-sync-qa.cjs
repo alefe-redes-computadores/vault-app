@@ -219,7 +219,18 @@ async function createMedication(c,name,{catalog=false,double=false,offlineBefore
  await p.getByRole('button',{name:'SOS',exact:true}).click();
  const progress=p.getByRole('progressbar',{name:'Progresso do cadastro do medicamento'});
  for(let i=1;i<=2;i++){await p.getByRole('button',{name:/^Avançar/}).click();await eventually('wizard step '+(i+1),async()=>await progress.getAttribute('aria-valuenow')===String(i+1),20000)}
- const save=p.getByRole('button',{name:'Concluir Cadastro',exact:true});if(offlineBeforeSave)await c.ctx.setOffline(true);await save.click({clickCount:double?2:1});
+ const save=p.getByRole('button',{name:'Concluir Cadastro',exact:true});
+ let offlineFeedback=null;
+ if(offlineBeforeSave){
+  const alert=p.getByRole('alert').filter({hasText:/Erro ao cadastrar medicamento/i}).first();
+  a.equal(await alert.isVisible(),false,'stale submission error before offline attempt');
+  await c.ctx.setOffline(true);
+  a.equal(await p.evaluate(()=>navigator.onLine),false);
+  // Observe the actual submission alert before clicking; do not sample the
+  // whole body at a fixed time or accept unrelated network/authority text.
+  offlineFeedback=alert.waitFor({state:'visible',timeout:15000}).then(()=>alert.innerText()).catch(()=>null);
+ }
+ await save.click({clickCount:double?2:1});return {offlineFeedback};
 }
 async function editReference(c,r,toRetard){
  const p=c.page;await openDetails(c,r);await p.getByRole('button',{name:'Mais ações',exact:true}).click();await p.getByRole('button',{name:'Editar medicamento',exact:true}).click();await p.getByRole('button',{name:/Informações Básicas/}).click();await p.getByPlaceholder('Nome comercial ou princípio ativo').waitFor({timeout:45000});
@@ -282,10 +293,19 @@ async function cleanup(){
   stage='F05_RESTART';await closeClient(web);web=await launchWeb(path.join(temp,'vault-qa-profile-A'));await go(web,'/');await waitPerson(web,A,A1.id);
   adb('shell','am','force-stop','com.alefejohsefe.vault');adb('shell','monkey','-p','com.alefejohsefe.vault','-c','android.intent.category.LAUNCHER','1');android=await attachAndroid();await go(android,'/');await waitPerson(android,A,A1.id);await openDetails(android,edited);await openDetails(web,edited);edited=await converge(A,edited,'101180601',[android,web]);record('F05_BOTH_CLIENTS_REOPEN_EXACT',{id:hash(edited.id),snapshot:hash(edited.catalog_snapshot)});
   stage='F06_OFFLINE';
-  try{await createMedication(web,'QA OFFLINE '+run,{offlineBeforeSave:true});await pause(2000);const d=await idb(web,A),local=d?.meds.find(m=>m.nome==='QA OFFLINE '+run);
+  try{const {offlineFeedback}=await createMedication(web,'QA OFFLINE '+run,{offlineBeforeSave:true});
+   const feedback=await offlineFeedback;const d=await idb(web,A);a.ok(d,'offline IndexedDB unavailable');const local=d.meds.find(m=>m.nome==='QA OFFLINE '+run);
    a.equal((await remoteName(A,A1.id,'QA OFFLINE '+run)).length,0);
    if(local){a.equal(local.synced,false);a.ok(rowsFor(d,local.id).length>0);await web.page.reload({waitUntil:'domcontentloaded'});const d2=await idb(web,A);a.ok(d2.meds.some(m=>m.id===local.id)&&rowsFor(d2,local.id).length>0);await web.ctx.setOffline(false);await syncNow(web);const off=await ack(web,A,A1.id,'QA OFFLINE '+run,null);a.equal(off.id,local.id);await syncNow(android);await peer(android,A,off);record('F06_OFFLINE_DURABLE_ACK',{id:hash(off.id)})}
-   else{const text=(await web.page.locator('body').innerText()).toLowerCase();a.match(text,/sem conexão|offline|não foi possível|conexão|autoridade/);record('F06_EXPLICIT_OFFLINE_BLOCK')}
+   else{
+    const pending=d.queue.filter(q=>q.table==='medicamentos'&&q.payload?.nome==='QA OFFLINE '+run);
+    a.equal(pending.length,0,'blocked operation left a medication intent');
+    const online=await web.page.evaluate(()=>navigator.onLine);a.equal(online,false);
+    record('QA_F06_FEEDBACK_OBSERVED',{feedback:feedback===null?null:scrub(feedback),online,local:false,remote:false,pending:pending.length});
+    a.ok(feedback,'no visible submission error while offline');
+    a.match(feedback.toLowerCase(),/sem conexão|offline|não foi possível|conexão|autoridade/);
+    record('F06_EXPLICIT_OFFLINE_BLOCK');
+   }
   }finally{await web.ctx.setOffline(false)}
   stage='F08_SCOPE';A2=await person(A,'QA A2 '+run);await syncNow(web);await waitPerson(web,A,A2.id);await switchPerson(web,A1.name,A2.name);await go(web,'/saude/medicamentos/');await pause(1500);a.equal(await web.page.getByText(edited.nome,{exact:true}).count(),0);await switchPerson(web,A2.name,A1.name);await openDetails(web,edited);
   const foreignRead=(await req('/rest/v1/medicamentos?select=id&id=eq.'+edited.id,{token:B.token})).data;a.deepEqual(foreignRead,[]);
