@@ -13,6 +13,8 @@ import { MedicationCatalogQuickOption } from "@/components/saude/MedicationCatal
 import { MedicationCatalogIdentitySummary } from "@/components/saude/MedicationCatalogIdentitySummary";
 import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique-formats";
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
+import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
+import { sameMacro02JsonbWire } from "@/lib/dose-premium/cutover-storage-codec";
 
 
 import {
@@ -329,6 +331,12 @@ export default function NovoMedicamentoPage() {
   // ==========================================================
   // MEDICATION INTELLIGENCE / CATÁLOGO
   // ==========================================================
+
+  const catalogScopeKey = user?.id && activePersonId ? JSON.stringify([user.id, activePersonId]) : null;
+  const catalogScopeRef = useRef(catalogScopeKey);
+  catalogScopeRef.current = catalogScopeKey;
+  const catalogSelectionEpoch = useRef(0);
+  const catalogSelectionScope = useRef<string | null>(null);
 
   const [
     catalogResults,
@@ -1014,15 +1022,28 @@ export default function NovoMedicamentoPage() {
   // CATÁLOGO DE MEDICAMENTOS
   // ==========================================================
 
+  useEffect(() => {
+    ++catalogSelectionEpoch.current;
+    catalogSelectionScope.current = null;
+    setSelectedCatalogReferenceId(null);
+    setHydratedCatalogResult(null);
+    setIsCatalogHydrating(false);
+    setCatalogResults([]);
+    setIsCatalogOpen(false);
+    setIsCatalogSearching(false);
+    setCatalogSearchError(false);
+    return () => { ++catalogSelectionEpoch.current; };
+  }, [catalogScopeKey]);
+
   useEffect(
     () => {
       const query =
         nome.trim();
 
-      if (
-        query.length <
-        4
-      ) {
+      if (!catalogScopeKey || query.length < 4) {
+        ++catalogSelectionEpoch.current;
+        catalogSelectionScope.current = null;
+        setIsCatalogHydrating(false);
         setCatalogResults(
           []
         );
@@ -1060,6 +1081,8 @@ export default function NovoMedicamentoPage() {
 
       let cancelled =
         false;
+      setCatalogResults([]);
+      setIsCatalogOpen(false);
 
       const timer =
         window.setTimeout(
@@ -1154,6 +1177,7 @@ export default function NovoMedicamentoPage() {
     },
     [
       nome,
+      catalogScopeKey,
     ]
   );
 
@@ -1920,6 +1944,15 @@ export default function NovoMedicamentoPage() {
 
           const personId =
             activePersonId;
+          if (!catalogScopeKey || catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro.");
+          if (isCatalogHydrating || (selectedCatalogReferenceId && (!hydratedCatalogResult || catalogSelectionScope.current !== catalogScopeKey || catalogScopeRef.current !== catalogScopeKey))) {
+            throw Error("Aguarde e confira a referência selecionada antes de salvar.");
+          }
+          const selectedSnapshot = selectedCatalogReferenceId && hydratedCatalogResult
+            ? selectedMedicationCatalogSnapshot({user_id: user.id, person_id: personId, nome: nome.trim(), dosagem: dosagem.trim(), formato, tipo_receita: tipoReceita, medico: medicoNome.trim(), data_receita: "", proxima_renovacao: ""}, hydratedCatalogResult, selectedCatalogReferenceId)
+            : undefined;
+          const chosenSnapshot = selectedSnapshot ? JSON.parse(JSON.stringify(selectedSnapshot)) as typeof selectedSnapshot : undefined;
+          if (selectedSnapshot && !sameMacro02JsonbWire(selectedSnapshot, chosenSnapshot)) throw Error("A referência contém dados incompatíveis com a gravação clínica. Confira antes de salvar.");
           const requestedConsultationD2 = new URLSearchParams(window.location.search).get("consulta");
           if (requestedConsultationD2 &&
             (consultationStageD2 !== "valid" || !consultationContextD2 ||
@@ -2214,8 +2247,10 @@ export default function NovoMedicamentoPage() {
             // 3. MEDICAMENTO
             // ==================================================
 
+            if (catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro antes de salvar.");
             medicamentoId =
               await medicamentosRepository.create({
+                ...(chosenSnapshot ? {catalog_snapshot: chosenSnapshot} : {}),
                 person_id:
                   personId,
 
@@ -2704,9 +2739,9 @@ export default function NovoMedicamentoPage() {
   // ==========================================================
 
   const catalogReference =
-    hydratedCatalogResult
-      ?.reference ??
-    null;
+    catalogScopeKey && catalogSelectionScope.current === catalogScopeKey && hydratedCatalogResult?.reference.id === selectedCatalogReferenceId
+      ? hydratedCatalogResult.reference
+      : null;
 
   const catalogAuthority =
     getMedicationCatalogAuthority(
@@ -3004,13 +3039,13 @@ export default function NovoMedicamentoPage() {
                       </div>
 
                       <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                        Pesquise pelo nome comercial ou princípio ativo. Ao escolher uma referência, o Vault pode identificar apresentações, formato e validações regulatórias disponíveis.
+                        Pesquise pelo nome comercial, princípio ativo ou registro de nove dígitos. Ao escolher uma referência, o Vault pode identificar apresentações, formato e validações regulatórias disponíveis.
                       </p>
                     </div>
 
                     <Input
                       label="Medicamento"
-                      placeholder="Nome comercial ou princípio ativo"
+                      placeholder="Nome, princípio ativo ou registro"
                       value={
                         nome
                       }
@@ -3019,6 +3054,11 @@ export default function NovoMedicamentoPage() {
                           event
                         ) =>
                           {
+                            ++catalogSelectionEpoch.current;
+                            catalogSelectionScope.current = null;
+                            setIsCatalogHydrating(false);
+                            setCatalogResults([]);
+                            setIsCatalogOpen(false);
                             setNome(
                               event
                                 .target
@@ -3136,9 +3176,12 @@ export default function NovoMedicamentoPage() {
                                               "vibrate"
                                             );
 
-                                            setSelectedCatalogReferenceId(
-                                              result.referenceId
-                                            );
+                                            if (!catalogScopeKey || catalogScopeRef.current !== catalogScopeKey) return;
+                                            const selectionEpoch = ++catalogSelectionEpoch.current;
+                                            const selectionCurrent = () => selectionEpoch === catalogSelectionEpoch.current && catalogScopeRef.current === catalogScopeKey;
+                                            catalogSelectionScope.current = catalogScopeKey;
+                                            setSelectedCatalogReferenceId(result.referenceId);
+                                            setHydratedCatalogResult(null);
 
                                             /*
                                              * Fecha imediatamente.
@@ -3163,9 +3206,10 @@ export default function NovoMedicamentoPage() {
                                                   result
                                                 );
 
-                                              setHydratedCatalogResult(
-                                                hydrated
-                                              );
+                                              if (!selectionCurrent()) return;
+                                              if (!hydrated || hydrated.reference.id !== result.referenceId) throw Error("Referência indisponível.");
+                                              setHydratedCatalogResult(hydrated);
+                                              if (result.registrationLocator) setNome(hydrated.reference.canonicalName);
 
                                               setIsRegulatoryReviewOpen(
                                                 true
@@ -3202,6 +3246,7 @@ export default function NovoMedicamentoPage() {
                                             } catch (
                                               error
                                             ) {
+                                              if (!selectionCurrent()) return;
                                               console.warn(
                                                 "[Medication Intelligence] falha ao hidratar referência:",
                                                 error
@@ -3215,9 +3260,7 @@ export default function NovoMedicamentoPage() {
                                                 null
                                               );
                                             } finally {
-                                              setIsCatalogHydrating(
-                                                false
-                                              );
+                                              if (selectionCurrent()) setIsCatalogHydrating(false);
                                             }
                                           }
                                         } />
@@ -3475,6 +3518,9 @@ export default function NovoMedicamentoPage() {
                                           type="button"
                                           onClick={
                                             () => {
+                                              ++catalogSelectionEpoch.current;
+                                              catalogSelectionScope.current = null;
+                                              setIsCatalogHydrating(false);
                                               setHydratedCatalogResult(
                                                 null
                                               );
@@ -5006,6 +5052,7 @@ isAtivo={
                 }
                 disabled={
                   isSubmitting ||
+                  isCatalogHydrating ||
                   !activePersonId
                 }
                 className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-bold text-white shadow-lg shadow-emerald-500/20 hover:bg-emerald-600"
