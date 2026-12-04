@@ -3,6 +3,8 @@ import type { DoseLog, Medicamento } from "@/lib/types";
 import { addDaysToLocalDate } from "@/lib/health-utils";
 import { classifyDoseRealization } from "@/lib/dose-slot-authority";
 import { operationFeedback } from "@/lib/user-operation-feedback";
+import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
+import { explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
 
 export type RetroSlotStatus = "unconfirmed" | "taken" | "ignored" | "conflict";
 export type RetroSlot = {
@@ -73,7 +75,7 @@ export function buildRetroBatchSlots(input: {
     if (log.user_id !== userId || log.person_id !== personId || log.medicamento_id !== medication.id || log.data < from || log.data > to) continue;
     if (log.dose_kind === "sos" || log.dose_kind === "extra") continue;
     // Match the canonical minute slot used by resolveWritableSlot; persisted SQL times may have seconds.
-    const time = log.horario.slice(0, 5);
+    const time = String(log.horario ?? "").slice(0, 5);
     if (!retroScheduledTime(time)) continue;
     const key = retroSlotKey(log.data, time);
     const existing = bySlot.get(key);
@@ -104,15 +106,17 @@ export function buildRetroBatchSlots(input: {
 export function mayDebitHistoricalStock(medication: Medicamento): boolean {
   const stock = medication.estoque_quantidade;
   if (typeof stock !== "number" || !Number.isFinite(stock) || stock <= 0) return false;
-  const unit = (medication.estoque_unidade_medida ?? "").trim().toLowerCase();
-  const form = `${medication.formato ?? ""} ${medication.forma_farmaceutica ?? ""}`.toLowerCase();
-  if (form.includes("gota")) {
-    if (unit.includes("frasco")) return false; // canonical conversion cannot debit bottles from loose drops.
-    if (unit.includes("gota")) return true;
-    if (unit.includes("ml")) return typeof medication.estoque_gotas_por_ml === "number" && Number.isFinite(medication.estoque_gotas_por_ml) && medication.estoque_gotas_por_ml > 0;
-    return false; // unknown drop units must never silently leave a debit unchanged.
+  const unit = explicitStockUnit(medication.estoque_unidade_medida);
+  const form = explicitStockUnit(medication.forma_farmaceutica);
+  const displayForm = explicitStockUnit(medication.formato);
+  if (form && displayForm && form !== displayForm) return false;
+  const administered = form ?? displayForm;
+  if (!unit || !administered) return false;
+  if (administered === "drop" && unit === "ml") {
+    return typeof medication.estoque_gotas_por_ml === "number" &&
+      Number.isFinite(medication.estoque_gotas_por_ml) && medication.estoque_gotas_por_ml > 0;
   }
-  return true;
+  return administered === unit;
 }
 
 export function retroReviewHref(medicationId: string, from?: string, stockMode: "added" | "counted" | "manual" = "manual"): string {
@@ -141,4 +145,22 @@ export function retroBatchResultNote(saved: number, remaining: number): string {
   if (saved === 0) return "Nenhuma tomada teve confirmação nesta revisão. Confira o histórico antes de tentar novamente.";
   const local = "As tomadas confirmadas nesta revisão foram registradas neste aparelho. A confirmação entre dispositivos precisa ser verificada separadamente.";
   return remaining > 0 ? local + " Confira o histórico das demais antes de repetir." : local;
+}
+
+/** A successful repository return is checked against the exact scoped clinical fact.
+ * Unit evidence is mandatory for Premium; legacy never invents a missing unit. */
+export function retroBatchReadbackMatches(row: DoseLog | undefined | null, expected: {
+  id: string; userId: string; personId: string; medicationId: string; date: string; time: string;
+  quantity: number; actualAt: string; unit?: DoseUnitFields;
+}): boolean {
+  if (!row || row.id !== expected.id || row.user_id !== expected.userId || row.person_id !== expected.personId ||
+      row.medicamento_id !== expected.medicationId || row.data !== expected.date || String(row.horario ?? "").slice(0, 5) !== expected.time ||
+      row.dose_kind === "sos" || row.dose_kind === "extra" || row.quantidade !== expected.quantity) return false;
+  const realization = classifyDoseRealization(row);
+  if (realization.state !== "taken" || Date.parse(realization.confirmedAt ?? "") !== Date.parse(expected.actualAt)) return false;
+  if (!expected.unit) return true;
+  const actual = readDoseUnit(row), declared = readDoseUnit(expected.unit);
+  return actual.state === "known" && declared.state === "known" &&
+    actual.fields.unidade_dose === declared.fields.unidade_dose && actual.fields.unidade_dose_rotulo === declared.fields.unidade_dose_rotulo &&
+    actual.fields.fonte_unidade === declared.fields.fonte_unidade;
 }
