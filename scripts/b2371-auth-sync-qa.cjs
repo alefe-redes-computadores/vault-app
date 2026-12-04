@@ -73,6 +73,18 @@ function startServer(){
  });
 }
 async function go(c,route){await c.page.goto(c.origin+route,{waitUntil:'domcontentloaded',timeout:35000})}
+async function enterRoute(c,route,target){
+ const u=new URL(route,c.origin),stem=u.pathname.replace(/\/$/,'');
+ const variants=[route,stem+u.search,stem+'/index.html'+u.search];
+ const failures=[];
+ for(const r of [...new Set(variants)]){
+  try{await go(c,r);await target.waitFor({state:'visible',timeout:18000});return}catch(e){
+   const d=await c.page.evaluate(()=>({path:location.pathname,headings:[...document.querySelectorAll('h1,h2')].map(x=>x.textContent).slice(0,5),busy:document.querySelector('[aria-busy=true]')!==null,inputCount:document.querySelectorAll('input').length})).catch(()=>({path:'unavailable'}));
+   failures.push({route:r,...d,reason:scrub(e.message).slice(0,130)});
+  }
+ }
+ record('ROUTE_HOLD',{client:c===android?'apk':'pwa',failures});throw Error('Expected route UI unavailable '+u.pathname);
+}
 async function login(c,acc){
  const p=c.page;if(!(await p.locator('input[type="email"][placeholder="seu@email.com"]').isVisible()))await go(c,'/');
  await p.locator('input[type="email"][placeholder="seu@email.com"]').fill(acc.email,{timeout:30000});
@@ -133,8 +145,8 @@ async function catalogSelect(p,search,registration,canonical,strength,edit){
  const dosage=p.getByLabel(/^Dosagem/i).first();await dosage.fill(strength+' mg');
 }
 async function createMedication(c,name,{catalog=false,double=false,offlineBeforeSave=false}={}){
- await go(c,'/saude/medicamentos/novo/');const p=c.page;
- await p.getByRole('heading',{name:'Novo medicamento'}).waitFor({timeout:45000});
+ const p=c.page;await enterRoute(c,'/saude/medicamentos/novo/',p.getByPlaceholder('Nome, princípio ativo ou registro'));
+ a.equal(await p.getByRole('progressbar',{name:'Progresso do cadastro do medicamento'}).count(),1);
  if(catalog)await catalogSelect(p,'101180130','101180130','DONAREN','50',false);
  else{await p.getByPlaceholder('Nome, princípio ativo ou registro').fill(name);await p.getByLabel(/^Dosagem/i).first().fill('1 mg')}
  await p.getByRole('button',{name:'SOS',exact:true}).click();
@@ -143,13 +155,13 @@ async function createMedication(c,name,{catalog=false,double=false,offlineBefore
  const save=p.getByRole('button',{name:'Concluir Cadastro',exact:true});if(offlineBeforeSave)await c.ctx.setOffline(true);await save.click({clickCount:double?2:1});
 }
 async function editReference(c,r,toRetard){
- await go(c,'/saude/medicamentos/editar/?id='+encodeURIComponent(r.id));const p=c.page;
+ const p=c.page;await enterRoute(c,'/saude/medicamentos/editar/?id='+encodeURIComponent(r.id),p.getByPlaceholder('Nome comercial ou princípio ativo'));
  const canonical=toRetard?'DONAREN RETARD':'DONAREN',strength=toRetard?'150':'50';
  await catalogSelect(p,canonical,toRetard?'101180601':'101180130',canonical,strength,true);
  const save=p.getByRole('button',{name:/^Salvar Alterações$/i});await save.click({timeout:35000});
 }
 async function openDetails(c,r){
- await go(c,'/saude/medicamentos/detalhes/?id='+encodeURIComponent(r.id));await c.page.getByText(r.nome,{exact:true}).first().waitFor({timeout:45000});
+ await enterRoute(c,'/saude/medicamentos/detalhes/?id='+encodeURIComponent(r.id),c.page.getByText(r.nome,{exact:true}).first());
 }
 async function switchPerson(c,from,to){
  await go(c,'/');let b=c.page.getByRole('button',{name:new RegExp(from)});
