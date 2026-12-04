@@ -50,6 +50,33 @@ const feedback=load('lib/user-operation-feedback.ts');
 ok(/formulário continua preenchido/.test(feedback.operationFeedback(new Error('MACRO02_CUTOVER_NON_JSON'),'Retirada',true)),'recusa local conserva o formulário');
 ok(/confirmação do servidor está pendente/.test(feedback.presentErrorToast('M02_COMPOUND_ACK')),'ACK ausente não implica falha definitiva');
 ok(!feedback.presentErrorToast('RPC: token Bearer fake-secret').includes('fake-secret'),'feedback compartilhado oculta resposta bruta');
+// CORE HEALTH: distinguish unknown raw exceptions, uncertain receipts and authored copy.
+for (const raw of [
+ 'duplicate key value violates unique constraint secret-index',
+ 'c8f4a91e-5d72-40c9-9e29-489911f26cfa',
+ '{"private":"clinical-fixture"}',
+ '<html>internal response</html>',
+ 'arbitrary private server content',
+ {message:'arbitrary private server content',details:'fixture-details'},
+]) {
+ const result=feedback.operationFeedback(raw,'Não foi possível salvar',true);
+ ok(result.includes('Não foi possível salvar')&&result.includes('formulário continua preenchido'),'J13 contexto e rascunho');
+ ok(!result.includes('secret-index')&&!result.includes('c8f4a91e')&&!result.includes('clinical-fixture')&&!result.includes('internal response')&&!result.includes('private server content')&&!result.includes('fixture-details'),'J13 exceção não é exibida');
+}
+for(const raw of ['M02_R5_ATOMIC_REMOTE_UNAVAILABLE','M02_R5_ATOMIC_ACCOUNT_CHANGED','M02_METADATA_REMOTE_UNAVAILABLE','M02_METADATA_ACCOUNT_CHANGED','M02_METADATA_TRANSPORT_ACK_SCOPE','M02_COMPOUND_ACK','AbortError','Failed to fetch']){
+ const result=feedback.operationFeedback(raw,'Não foi possível confirmar',true);
+ ok(feedback.isRemoteConfirmationPending(raw)&&result.includes('confirmação do servidor está pendente')&&result.includes('antes de refazer'),'J07/J08 ACK incerto não autoriza repetição');
+}
+ok(feedback.operationFeedback({code:'PT409',message:'fixture-conflict'},'Não foi possível salvar').includes('dados mudaram'),'J13 conflito estruturado');
+ok(feedback.operationFeedback({code:'42501',message:'fixture-permission'},'Não foi possível salvar').includes('sessão está ativa'),'J13 autorização estruturada');
+ok(feedback.presentErrorToast('Selecione o medicamento.')==='Selecione o medicamento.','J13 validação humana preservada');
+const authored=feedback.operationFeedback('M02_COMPOUND_ACK','Não foi possível registrar',true);
+ok(feedback.presentErrorToast(authored)===authored,'J13 feedback já humanizado não perde contexto');
+for(const raw of ['{"private":"fixture"}','<html>fixture</html>','HTTP 502 fixture','c8f4a91e-5d72-40c9-9e29-489911f26cfa','Error: fixture\n    at privateFunction (file:1:1)']){
+ ok(feedback.presentErrorToast(raw)!==raw,'J13 toast bruto reconhecível bloqueado');
+}
+const toastProvider=read('components/ToastProvider.tsx');
+ok(toastProvider.includes('presentErrorToast(data.message ?? toast.message)'),'J13 atualização de toast também passa pela autoridade canônica');
 const second={...first,manufacturer:'Fabricante B',notes:'Relato privado B'};
 let twoLabs=checkins.upsertManufacturerCheckInM127(edited,second);
 ok(checkins.readManufacturerCheckInsM127(twoLabs,'a-1').length===2,'D1 de laboratórios diferentes não se sobrescrevem');
