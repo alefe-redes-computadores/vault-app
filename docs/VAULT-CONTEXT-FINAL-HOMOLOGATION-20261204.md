@@ -1,0 +1,2 @@
+# Final homologation — HOLD
+Product context 7daacbbac27ea21162e7f79dc73511066cb49da3; upstream CORE + PharmaLens product fb203db5748f965fc72f5cd378ebe878b4cad182. This is a provisional integration against the latest materialized B2375 product available, not the unfinished UX01–UX07 correction. No official build until the definitive upstream pin. No Edge dependency, no production SQL or deployment.
