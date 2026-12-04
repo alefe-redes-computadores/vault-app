@@ -91,7 +91,7 @@ export default function LoginPage() {
     } finally { lock.current = false; setGoogleLoading(false); }
   };
   return (
-    <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-[max(1.25rem,env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+    <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-5 pb-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-ice/10 to-transparent" />
       <div className="relative mx-auto w-full max-w-md">
         <header className="mb-5 text-center">

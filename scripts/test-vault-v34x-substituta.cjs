@@ -12,6 +12,20 @@ const paths={
   exams:'app/saude/careflow/exames/page.tsx',relations:'components/saude/CareFlowRelationsR5.tsx'
 };
 const src=Object.fromEntries(Object.entries(paths).map(([k,p])=>[k,read(p)]));
+const medicationHeader=read('components/list/ListPageHeader.tsx'),medicationCss=read('app/globals.css');
+function assertMedicationStickyControls(source){
+ const start=source.indexOf('<div data-vault-h01-sticky-controls className="vault-h01-medications-sticky sticky top-0 z-40 bg-void">');
+ const header=source.indexOf('<ListPageHeader',start),controls=source.indexOf('<section data-vault-h01-controls',header),end=source.indexOf('</section>\n        </div>',controls),sheet=source.indexOf('<BottomSheet isOpen={visualFilterSheetOpenR1}',end);
+ assert(start>=0&&header>start&&controls>header&&end>controls&&sheet>end,'header and filters share one sticky owner outside the filter drawer');
+ assert.match(medicationCss,/\.vault-h01-medications-sticky\s*\{[\s\S]*?top: var\(--vault-h01-safe-top,/);
+ assert.match(medicationCss,/\.vault-h01-medications-sticky > \.vault-h01-medications-header\s*\{ position: relative; top: auto;/);
+ assert.match(medicationHeader,/sticky top-0/);
+ const grid=source.slice(source.indexOf('<div data-vault-h01-control-grid',controls),end);
+ assert.equal((grid.match(/<button /g)||[]).length,5);
+ assert.equal((grid.match(/min-h-11/g)||[]).length,5);
+ assert.doesNotMatch(grid,/sticky top-20/);
+}
+
 const tests=[
   ['V34 original: pressão uma autoridade e URL',()=>{assert.match(src.pressure,/activeForm.*"plan" \| "reading" \| null/);assert.doesNotMatch(src.pressure,/setShowPlanForm|setShowReadingForm/)}],
   ['V34 original: guarda sintomas sincronica',()=>assert.match(src.symptoms,/submitLock\.current/)],
@@ -28,7 +42,7 @@ const tests=[
   ['Medicamentos: principio somente via autoridade',()=>{assert.match(src.meds,/resolveMedicationKnowledgeM153P4/);assert.match(src.meds,/medicationIngredientDisplayResidual\(catalogIdentity, medicationKnowledge360\.facts\)/)}],
   ['Identidade: fallback somente de snapshot confirmado',()=>{assert.match(src.medHook,/sameVerifiedProduct/);assert.match(src.medHook,/medication\.catalog_snapshot\?\.match_kind === "exact"/);assert.match(src.medHook,/displayIngredients/)}],
   ['Detalhes: identidade legivel sem abrir gaveta',()=>{assert.match(src.details,/data-vault-v34x-ingredient-visible/);assert.match(src.details,/medicationIngredientDisplayResidual\(catalogIdentity, stableMedicationKnowledge\.facts\)/)}],
-  ['Medicamentos: V34 fixa filtros na rolagem',()=>assert.match(src.meds,/sticky top-20/)],
+  ['Medicamentos: V34 fixa filtros na rolagem',()=>assertMedicationStickyControls(src.meds)],
   ['Home: destino de tratamento tipado e icone',()=>{assert.match(src.home,/primaryMedicationCareOpportunity\.treatmentHref!/);assert(src.home.includes('<TreatmentIdentityIconR03 entity={primaryMedicationCareOpportunity.treatmentId?{id:primaryMedicationCareOpportunity.treatmentId}:null} size={18}') && src.home.includes('primaryMedicationCareOpportunity.treatmentHref!'))}],
   ['Home: CTA esmeralda',()=>{assert.match(src.home,/\? "bg-emerald-300 text-void"/);assert.doesNotMatch(src.home,/\? "bg-coral text-white"/)}],
   ['CareFlow: numero impar na grade agrupada',()=>{assert.match(src.care,/Consulta e documentos',cards:\[areas\[1\],areas\[3\],areas\[7\]\]/);assert.match(src.care,/group\.cards\.length%2===1&&index===group\.cards\.length-1/)}],

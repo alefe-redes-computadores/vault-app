@@ -1876,8 +1876,8 @@ export default function MedicamentosListPage() {
           </defs>
         </svg>
 
-        {/* HEADER */}
-
+        {/* HEADER — single sticky owner for header and filters */}
+        <div data-vault-h01-sticky-controls className="vault-h01-medications-sticky sticky top-0 z-40 bg-void">
         <ListPageHeader
           title="Medicamentos"
           className="vault-h01-medications-header"
@@ -1974,6 +1974,7 @@ export default function MedicamentosListPage() {
             <button type="button" aria-label="Abrir filtros de medicamentos" aria-expanded={visualFilterSheetOpenR1} onClick={()=>{trigger("vibrate");setVisualFilterSheetOpenR1(true);}} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl border border-surface-border/55 bg-surface-raised/30 px-2 text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><SlidersHorizontal size={18}/>{medicationFilter!=="todos"&&<span aria-label="Filtro ativo" className="size-1.5 rounded-full bg-amber-300"/>}</button>
           </div>
         </section>
+        </div>
 
         <BottomSheet isOpen={visualFilterSheetOpenR1} onClose={()=>setVisualFilterSheetOpenR1(false)} title="Filtros dos medicamentos" height="auto">
           <div className="space-y-3" data-vault-filter-sheet="r1">
