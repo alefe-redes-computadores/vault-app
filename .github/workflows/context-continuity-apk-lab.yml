@@ -1,0 +1,108 @@
+name: Context Continuity — APK sintético sem promoção
+on:
+  push:
+    branches: ['vault-lab/context-continuity-apk']
+permissions:
+  contents: read
+concurrency:
+  group: vault-context-apk-lab
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: https://vault-context-lab.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '8a89cb10f6ac0ad3e429ba463787f5feab2a5a01'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - name: Exportação Android da árvore exata
+        run: |
+          test "$(git rev-parse HEAD)" = '8a89cb10f6ac0ad3e429ba463787f5feab2a5a01'
+          test "$(git rev-parse HEAD^{tree})" = '815a12d7477a46d50bbf1b7a55f58f0f3aa9373e'
+          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD"
+          node scripts/ci-build-export-resilient.cjs
+          node scripts/verify-static-release-stability.cjs android
+      - name: Reutilizar bridge e patches nativos canônicos
+        run: |
+          if test -d android; then npx cap sync android; else npx cap add android; fi
+          npx @capacitor/assets generate --android
+          npx cap sync android
+          node scripts/validate-android-bridge-v29.mjs
+          node scripts/patch-android-edge-to-edge-v28.mjs
+          node scripts/patch-android-health-connect-v113.mjs
+          node scripts/patch-android-exact-alarms-m99.mjs
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
+      - name: Isolar identidade de instalação e assinatura de laboratório
+        run: |
+          # No production keystore, no credentials, no production deep link.
+          # A different applicationId prevents replacing the user's Vault.
+          cat >> android/app/build.gradle <<'EOF'
+          android {
+            buildTypes {
+              debug {
+                applicationIdSuffix ".contextlab"
+              }
+            }
+          }
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          p=Path("android/app/src/main/AndroidManifest.xml")
+          ns="http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android",ns)
+          root=ET.parse(p)
+          for node in root.iter("data"):
+              if node.get("{"+ns+"}scheme")=="vault":
+                  node.set("{"+ns+"}scheme","vault-contextlab")
+          root.write(p,encoding="utf-8",xml_declaration=True)
+          PY
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Verificar pacote isolado e integridade do binário
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          AAPT="$(find "$SDK/build-tools" -type f -name aapt | sort -V | tail -1)"
+          APKSIGNER="$(find "$SDK/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          mkdir -p artifacts
+          test -s "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" > artifacts/identity.txt
+          "$AAPT" dump badging "$APK" > artifacts/badging.txt
+          grep -F "package: name='com.alefejohsefe.vault.contextlab'" artifacts/badging.txt
+          echo "product_commit=$(git rev-parse HEAD)" >> artifacts/identity.txt
+          echo "product_tree=$(git rev-parse HEAD^{tree})" >> artifacts/identity.txt
+          echo "synthetic_backend=true" >> artifacts/identity.txt
+          echo "production_signature=false" >> artifacts/identity.txt
+          sha256sum "$APK" >> artifacts/identity.txt
+          cp "$APK" artifacts/Vault-Context-LAB.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vault-Context-Continuity-APK-LAB
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
