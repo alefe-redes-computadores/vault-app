@@ -50,7 +50,7 @@ async function attachAndroid(){
  const pid=await eventually('Android process',()=>adb('shell','pidof','com.alefejohsefe.vault').split(/\s+/)[0]);
  a.match(pid,/^\d+$/);adb('forward','tcp:9222','localabstract:webview_devtools_remote_'+pid);
  await eventually('debuggable original WebView',async()=>{let r=await fetch('http://127.0.0.1:9222/json/list',{signal:AbortSignal.timeout(3000)});return r.ok&&(await r.json()).some(t=>t.type==='page')},30000);
- const b=await chromium.connectOverCDP('http://127.0.0.1:9222',{timeout:30000}),ctx=b.contexts()[0];
+ const b=await chromium.connectOverCDP('http://127.0.0.1:9222',{timeout:30000,noDefaults:true}),ctx=b.contexts()[0];
  const page=await eventually('WebView page',()=>ctx.pages().find(p=>/^https?:\/\/localhost(?::\d+)?\//.test(p.url())),30000);
  return {b,ctx,page,origin:new URL(page.url()).origin};
 }
