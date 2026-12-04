@@ -11,7 +11,9 @@ const compile=(p,inject={})=>{
   return mod.exports;
 };
 const course=compile('lib/health-supply/temporary-course.ts');
-const model=compile('lib/home/home-viva-p4.ts',{'@/lib/health-supply/temporary-course':course});
+const decisions=compile('lib/clinical/course-decision-view-d4.ts');
+const lifecycle=compile('lib/medications/medication-experience-360.ts',{'@/lib/health-supply/temporary-course':course,'@/lib/clinical/course-decision-view-d4':decisions});
+const model=compile('lib/home/home-viva-p4.ts',{'@/lib/health-supply/temporary-course':course,'@/lib/medications/medication-experience-360':lifecycle});
 const input={userId:'u1',personId:'p1',today:'2026-11-19',medications:[],consultations:[],events:[]};
 let fronts=model.buildHomeVivaFrontsP4(input);
 ok(fronts.length===1&&fronts[0].id==='routine','rotina sem dados nao inventa alerta');
@@ -25,6 +27,10 @@ ok(model.buildHomeVivaFrontsP4({...input,medications:[{...med,person_id:'p2'}]})
 ok(model.buildHomeVivaFrontsP4({...input,medications:[{...med,user_id:'u2'}]})[0].id==='routine','troca de conta isola medicamentos');
 ok(model.buildHomeVivaFrontsP4({...input,today:'2026-11-30',medications:[med]})[0].id==='routine','periodo encerrado nao aparece como ativo');
 ok(model.buildHomeVivaFrontsP4({...input,medications:[{...med,status:'descontinuado'}]})[0].id==='routine','medicamento descontinuado nao aparece como plano vigente');
+const closure={id:'decision01',course_key:'m1|'+note,tipo:'conclusao_relatada',fonte:'relato_usuario',data_evento:'2026-11-19',registrado_em:'2026-11-19T12:00:00Z'};
+const ended={...med,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],decisoes_d4:[closure]}};
+ok(model.buildHomeVivaFrontsP4({...input,medications:[ended]})[0].id==='routine','conclusão declarada encerra promoção sem mudar doses');
+ok(model.buildHomeVivaFrontsP4({...input,medications:[{...ended,contexto_clinico_m1:{...ended.contexto_clinico_m1,decisoes_d4:[{...closure,course_key:'outro|'+note}]}}]})[0].id==='temporary','declaração de outro período não encerra este contexto');
 ok(model.buildHomeVivaFrontsP4({...input,medications:[{...med,observacoes:'curso nao verificavel'}]})[0].id==='routine','texto arbitrario nao se torna prescricao');
 const plan={id:'e1',user_id:'u1',person_id:'p1',kind:'monitor_plan',payload:{start:'2026-11-18',end:'2026-11-22'},created_at:'2026-11-18T13:00:00Z'};
 fronts=model.buildHomeVivaFrontsP4({...input,events:[plan]});

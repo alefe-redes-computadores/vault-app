@@ -1,6 +1,7 @@
 /** IA 2.0 P4: projection only. No records, alarms, treatment decisions or stock mutations. */
 import { parseTemporaryCourseNote, temporaryCourseEnd } from "@/lib/health-supply/temporary-course";
 import type { Medicamento, Consulta } from "@/lib/types";
+import { medicationLifecycle360 } from "@/lib/medications/medication-experience-360";
 import type { HomeActionChoice, HomeUseFact } from "@/lib/home/context-preferences";
 import type { BrainCarePlanItem } from "@/lib/health-intelligence/care-plan";
 import type { CareFlowEventM2 } from "@/lib/careflow-m2/domain";
@@ -43,7 +44,7 @@ export function buildHomeVivaFrontsP4(input:HomeVivaInputP4):HomeVivaFrontP4[]{
   const routine:HomeVivaFrontP4={id:"routine",label:"Sua rotina",title:"Tudo em um só lugar",description:"Acesse horários, registros e suas áreas de saúde.",detail:"Nenhuma tarefa nova é criada aqui.",href:"/hoje",tone:"violet"};
   if(!input.userId||!input.personId||!validDay(input.today))return [routine];
   const fronts:HomeVivaFrontP4[]=[];
-  const temporary=input.medications.filter(m=>own(m,input)&&m.tipo_uso==="temporario"&&m.status!=="descontinuado").flatMap(m=>{
+  const temporary=input.medications.filter(m=>own(m,input)&&m.tipo_uso==="temporario"&&medicationLifecycle360(m,input.today).state==="period_active").flatMap(m=>{
     const parsed=parseTemporaryCourseNote(String(m.observacoes||""));
     if(!parsed||!validDay(parsed.start))return [];
     try {const end=temporaryCourseEnd({...parsed,times:parsed.intervalHours?[]:[parsed.firstPlannedAt?.slice(11)||"00:00"]});

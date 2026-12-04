@@ -125,7 +125,7 @@ assert.equal(policy.planInstantsP2({...timing,policy:{enabled:false,offsets:null
 assert.equal(policy.planInstantsP2({...timing,policy:{enabled:true,offsets:[],custom_at:"2026-12-07T10:00"}})[0].at.getDate(),7);
 assert.equal(policy.planInstantsP2({...timing,quiet:{enabled:true,start:"08:00",end:"10:00",kinds:["receita"]}}).length,0);
 assert.equal(policy.planInstantsP2({...timing,policy:{enabled:true,offsets:[0],custom_at:"2026-12-10T09:00"}}).length,1);
-const hv=load("lib/home/home-viva-p4.ts",{"@/lib/health-supply/temporary-course":{}});
+const hv=load("lib/home/home-viva-p4.ts",{"@/lib/health-supply/temporary-course":{},"@/lib/medications/medication-experience-360":{}});
 const decision={id:"pending",phenomenon:"prescription",lane:"prepare",href:"/saude/documentos/detalhes?id=d"};
 const shortcut=hv.homeOperationalShortcut(decision,"u:p","u","p");
 assert.equal(shortcut.shortcut,"prescriptions");
