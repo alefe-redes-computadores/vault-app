@@ -1697,6 +1697,7 @@ export interface HealthIntelligenceDecision {
 export type { ActiveProbe, ActiveProbeResponse } from "@/lib/health-intelligence/active-probing/types";
 
 export interface AppSettings {
+  home_context_preferences?: import("@/lib/home/context-preferences").HomeContextPreference[];
   id: string;
   user_id: string;
   default_person_id?: string;

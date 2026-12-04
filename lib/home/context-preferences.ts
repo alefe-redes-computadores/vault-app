@@ -1,0 +1,60 @@
+/** Presentation only. No clinical inference or treatment mutation. */
+export const HOME_SHORTCUTS = {
+  routine:{label:"Rotina de hoje",href:"/hoje"},
+  prescriptions:{label:"Receitas",href:"/saude/renovacao"},
+  supply:{label:"Fornecimento",href:"/saude/fornecimento"},
+  symptoms:{label:"Registrar sintoma",href:"/saude/registros/novo?preset=sintoma"},
+  pressure:{label:"Registrar pressão",href:"/saude/careflow/pressao?novo=1"},
+  consultations:{label:"Consultas",href:"/saude/consultas"},
+} as const;
+export type HomeShortcut=keyof typeof HOME_SHORTCUTS;
+export type HomeMode="auto"|"hybrid"|"fixed";
+export type HomeContextChoice={mode:HomeMode;primary:HomeShortcut;secondary:HomeShortcut};
+export type HomeContextPreference=HomeContextChoice&{person_id:string;revision:string};
+export const HOME_DEFAULT:HomeContextChoice={mode:"auto",primary:"routine",secondary:"prescriptions"};
+export const isShortcut=(x:unknown):x is HomeShortcut=>typeof x==="string"&&Object.prototype.hasOwnProperty.call(HOME_SHORTCUTS,x);
+export function validHomeChoice(x:unknown):x is HomeContextChoice{
+  if(!x||typeof x!=="object")return false;
+  const r=x as HomeContextChoice;
+  return ["auto","hybrid","fixed"].includes(r.mode)&&isShortcut(r.primary)&&isShortcut(r.secondary)&&r.primary!==r.secondary;
+}
+function validPreference(x:unknown):x is HomeContextPreference{
+  if(!validHomeChoice(x))return false;
+  const r=x as HomeContextPreference;
+  return typeof r.person_id==="string"&&!!r.person_id&&typeof r.revision==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|[0-9a-f-]{36}$/.test(r.revision)&&Number.isFinite(Date.parse(r.revision.split("|")[0]));
+}
+type SettingsRow={user_id:string;home_context_preferences?:HomeContextPreference[]};
+export function mergeHomeContextPreferences(rows:readonly SettingsRow[],userId:string):HomeContextPreference[]{
+  const result=new Map<string,HomeContextPreference>();
+  for(const row of rows)if(row.user_id===userId&&Array.isArray(row.home_context_preferences))for(const p of row.home_context_preferences){
+    if(!validPreference(p))continue;
+    const old=result.get(p.person_id);
+    if(!old||p.revision>old.revision||p.revision===old.revision&&JSON.stringify(p)>JSON.stringify(old))
+      result.set(p.person_id,{person_id:p.person_id,revision:p.revision,mode:p.mode,primary:p.primary,secondary:p.secondary});
+  }
+  return [...result.values()].sort((a,b)=>a.person_id.localeCompare(b.person_id));
+}
+export type HomeUse = Partial<Record<HomeShortcut,{days:string[]}>>;
+const civil=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+"T12:00:00Z").toISOString().slice(0,10)===d;
+export function pruneHomeUse(value:unknown,today:string):HomeUse{
+  const out:HomeUse={};if(!value||typeof value!=="object"||!civil(today))return out;
+  const start=new Date(Date.parse(today+"T12:00:00Z")-13*86400000).toISOString().slice(0,10);
+  for(const key of Object.keys(HOME_SHORTCUTS) as HomeShortcut[]){
+    const days=(value as HomeUse)[key]?.days;
+    if(Array.isArray(days)){const retained=[...new Set(days.filter(d=>typeof d==="string"&&civil(d)&&d>=start&&d<=today))].sort();if(retained.length)out[key]={days:retained};}
+  }return out;
+}
+export function recordHomeUse(value:unknown,key:HomeShortcut,today:string):HomeUse{
+  const out=pruneHomeUse(value,today);if(!civil(today)||!isShortcut(key))return out;
+  out[key]={days:[...new Set([...(out[key]?.days??[]),today])].sort()};return out;
+}
+/** Require repeated use on distinct days and a two-day advantage over default.
+ * A click cannot promote a clinical episode, nor influence urgent actions. */
+export function homeShortcutPair(choice:HomeContextChoice,usage:HomeUse,today:string):[HomeShortcut,HomeShortcut]{
+  const p=validHomeChoice(choice)?choice:HOME_DEFAULT;if(p.mode==="fixed")return [p.primary,p.secondary];
+  const history=pruneHomeUse(usage,today);const count=(k:HomeShortcut)=>history[k]?.days.length??0;
+  const rank=(Object.keys(HOME_SHORTCUTS) as HomeShortcut[]).sort((a,b)=>count(b)-count(a)||a.localeCompare(b));
+  const pick=(fallback:HomeShortcut,exclude?:HomeShortcut)=>rank.find(k=>k!==exclude&&count(k)>=3&&count(k)>=count(fallback)+2)??(fallback!==exclude?fallback:rank.find(k=>k!==exclude)!);
+  const first=p.mode==="hybrid"?p.primary:pick(HOME_DEFAULT.primary);
+  return [first,pick(p.mode==="hybrid"?p.secondary:HOME_DEFAULT.secondary,first)];
+}
