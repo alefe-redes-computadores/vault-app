@@ -1,3 +1,5 @@
+import type { StockEvidence } from "@/lib/dose-premium/stock-evidence";
+
 // Preserve the operation context; never interpolate an untrusted exception into it.
 const uncertainConfirmation = /M02_COMPOUND_(?:REMOTE_UNAVAILABLE|ACK|ACCOUNT)|M02_R5_ATOMIC_(?:REMOTE_UNAVAILABLE|ACCOUNT_CHANGED)|M02_METADATA_(?:REMOTE_UNAVAILABLE|ACCOUNT_CHANGED|SESSION_CHANGED|TRANSPORT_ACK)|M02_R5_ATOMIC_ACK|M02_COMPOUND_SESSION|LEDGER_NON_JSON|Failed to fetch|NetworkError|ETIMEDOUT|FetchError|AbortError|timed?\s*out/i;
 const technicalMessage = /(?:MACRO\d+|M\d{2,}|VAULT|PT\d{3})[_:-][A-Z0-9_-]*|\b(?:PGRST\d+|SQLSTATE|RPC|PostgREST|SyntaxError|TypeError|ReferenceError|AbortError)\b|Unexpected token|violates .*constraint|(?:^|\s)(?:https?:\/\/|Bearer\s|eyJ[A-Za-z0-9_-]+\.)|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|(?:^|\s)<(?:!DOCTYPE|html|head|body)\b|^\s*[\[{]|\n\s*at\s+|\b(?:HTTP\s*[45]\d\d|permission denied|row-level security|foreign key constraint|duplicate key|invalid input syntax)\b/i;
@@ -119,4 +121,18 @@ export function authenticationFeedback(error: unknown): string {
   if (/weak.password|password.*(?:at least|should be|too short)/i.test(message)) return "A senha não atende aos requisitos de segurança. Escolha uma senha mais longa e exclusiva.";
   if (isRemoteConfirmationPending(message)) return "Não foi possível confirmar a operação. Confira a conexão e tente novamente.";
   return "Não foi possível concluir a entrada. Volte ao login e tente novamente.";
+}
+
+/** The local receipt is authoritative about movement. Sync status is independent. */
+export function administrationFeedback(evidence: StockEvidence | null | undefined, synced: boolean): { message: string; tone: "success" | "info" } {
+  const sync = synced ? "Sincronização confirmada." : "Aguardando sincronização.";
+  const saved = "Tomada registrada neste aparelho.";
+  if (evidence?.state === "applied") return { message: `${saved} Estoque atualizado. ${sync}`, tone: "success" };
+  const advice = evidence?.state !== "not_applied" ? "Confira o saldo e o histórico de estoque."
+    : evidence.reason === "historical_review" ? "A tomada já estava contemplada na contagem do estoque."
+    : evidence.reason === "incompatible_unit" ? "A unidade informada é incompatível com a unidade do estoque. Confira o cadastro."
+    : evidence.reason === "unknown_balance" ? "O saldo não está confirmado ou é insuficiente. Confira o estoque."
+    : evidence.reason === "unavailable_basis" ? "Não foi possível comprovar se esta tomada ocorreu depois da contagem. Confira o estoque."
+    : "Confira a quantidade, a unidade e o estoque.";
+  return { message: `${saved} Sem nova baixa de estoque. ${advice} ${sync}`, tone: "info" };
 }

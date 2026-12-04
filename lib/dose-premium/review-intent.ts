@@ -1,5 +1,13 @@
 import {validDay,validHour,validInstant,type CenterRow,type Scope} from './center-view';
 export const civilDoseInstant=(date:string,hour:string,asOf:string)=>{if(!validDay(date)||!validHour(hour)||!validInstant(asOf))throw Error('Data ou horário inválido.');const d=new Date(`${date}T${hour}:00`);if(!Number.isFinite(d.valueOf())||d.getFullYear()!==Number(date.slice(0,4))||d.getMonth()+1!==Number(date.slice(5,7))||d.getDate()!==Number(date.slice(8,10))||d.getHours()!==Number(hour.slice(0,2))||d.getMinutes()!==Number(hour.slice(3,5)))throw Error('Horário local inexistente.');const offset=d.getTimezoneOffset();const possibleOffsets=new Set([new Date(d.valueOf()-86400000).getTimezoneOffset(),new Date(d.valueOf()+86400000).getTimezoneOffset()]);for(const alternate of possibleOffsets){if(alternate===offset)continue;const other=new Date(d.valueOf()+(alternate-offset)*60000);if(other.getFullYear()===d.getFullYear()&&other.getMonth()===d.getMonth()&&other.getDate()===d.getDate()&&other.getHours()===d.getHours()&&other.getMinutes()===d.getMinutes())throw Error('Horário local ambíguo; confira o instante real.');}if(d.valueOf()>Date.parse(asOf))throw Error('Horário real não pode estar no futuro.');return d.toISOString();};
+/** An untouched current-time suggestion records the actual confirmation instant.
+ * An explicitly entered time retains minute precision, including on the same day. */
+export function quickAdministrationInstant(date:string,hour:string,useCurrentInstant:boolean,now=new Date()):string {
+  const asOf=now.toISOString();
+  const entered=civilDoseInstant(date,hour,asOf);
+  return useCurrentInstant&&Math.floor(Date.parse(entered)/60000)===Math.floor(now.valueOf()/60000)?asOf:entered;
+}
+
 export type ReviewMode='scheduled'|'now'|'custom'|'ignored';
 /** Draft intent only. The existing repository and clinical guards must revalidate it inside the write. */
 export function buildReviewIntent(input:{scope:Scope;day:string;today:string;asOf:string;rows:readonly CenterRow[];mode:ReviewMode;customDay?:string;customHour?:string;reason?:string}){
