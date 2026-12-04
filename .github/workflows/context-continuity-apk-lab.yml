@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '8a89cb10f6ac0ad3e429ba463787f5feab2a5a01'
+          ref: 'd76af8b3cf476aa50446b4f51c065cd2d710ea06'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -36,8 +36,8 @@ jobs:
       - run: npm ci
       - name: Exportação Android da árvore exata
         run: |
-          test "$(git rev-parse HEAD)" = '8a89cb10f6ac0ad3e429ba463787f5feab2a5a01'
-          test "$(git rev-parse HEAD^{tree})" = '815a12d7477a46d50bbf1b7a55f58f0f3aa9373e'
+          test "$(git rev-parse HEAD)" = 'd76af8b3cf476aa50446b4f51c065cd2d710ea06'
+          test "$(git rev-parse HEAD^{tree})" = 'adfead9a8c0ba0d5753314846e5ead162b16eccb'
           node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD"
           node scripts/ci-build-export-resilient.cjs
           node scripts/verify-static-release-stability.cjs android
