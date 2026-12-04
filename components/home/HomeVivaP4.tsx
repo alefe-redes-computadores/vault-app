@@ -26,7 +26,7 @@ export function HomeVivaP4({data,onNavigate}:Props){
   const {choice,usage,allowed,ready}=useHomeContextPreference(data.userId,data.personId,data.today);
   const [preferencesOpen,setPreferencesOpen]=useState(false);
   useEffect(()=>setPreferencesOpen(false),[data.userId,data.personId]);
-  const actions=selectHomeActions(choice,usage,data.today,active.id==="routine"?null:{key:active.id,label:"Conferir registros",href:active.href});
+  const actions=selectHomeActions(choice,usage,data.today,active.id==="routine"?data.operationalContext??null:{key:active.id,label:"Conferir registros",href:active.href});
   return <section aria-label="Acompanhamento contextual" data-vault-ia20-p4-home-viva
     className={`min-w-0 overflow-hidden rounded-[18px] border p-3 shadow-sm ${TONE[active.tone]}`}>
     <div className="flex items-center gap-2"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-black/10"><Icon size={18} aria-hidden="true"/></span>

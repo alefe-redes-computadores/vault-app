@@ -27,7 +27,8 @@ export function projectPrescriptionReminderEvents(input:{userId:string;today:str
   for(const doc of related)linked.add(doc.id!);
   const rows=buildPrescriptionLifecycle({medication:med,renewals:input.renewals,documents:related,withdrawals:input.withdrawals,links:input.links,today});
   const valid=rows.filter(r=>r.documentId&&r.expires&&r.expires>=today&&potentiallyRelevantPrescription(r));
-  if(valid.length&&med.lembrete_receita_modo!=="data_personalizada")suppressed.add(med.id!);
+  const manualDate=prescriptionDay(med.lembrete_receita_data);
+  if(valid.some(r=>med.lembrete_receita_modo!=="data_personalizada" || (manualDate && manualDate<=r.expires!)))suppressed.add(med.id!);
   if(med.status==="descontinuado"||!getMedicationAlertPrefs(med).prescription)continue;
   for(const row of valid){
    if(row.planned.some(w=>w.data<=row.expires!))continue;

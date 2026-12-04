@@ -1,6 +1,8 @@
 /** IA 2.0 P4: projection only. No records, alarms, treatment decisions or stock mutations. */
 import { parseTemporaryCourseNote, temporaryCourseEnd } from "@/lib/health-supply/temporary-course";
 import type { Medicamento, Consulta } from "@/lib/types";
+import type { HomeActionChoice } from "@/lib/home/context-preferences";
+import type { BrainCarePlanItem } from "@/lib/health-intelligence/care-plan";
 import type { CareFlowEventM2 } from "@/lib/careflow-m2/domain";
 
 export type HomeVivaInputP4 = {
@@ -10,6 +12,7 @@ export type HomeVivaInputP4 = {
   medications: readonly Medicamento[];
   consultations: readonly Consulta[];
   events: readonly CareFlowEventM2[];
+  operationalContext?: HomeActionChoice|null;
 };
 export type HomeVivaFrontP4 = {
   id: "temporary" | "monitor" | "consultation" | "routine";
@@ -64,4 +67,12 @@ export function buildHomeVivaFrontsP4(input:HomeVivaInputP4):HomeVivaFrontP4[]{
     description:`Consulta de ${localDate(recent[0].data)}. Registros e próximos passos ficam disponíveis para conferir.`,
     detail:"O VAULT não presume receita, exame ou recomendação do profissional.",href:recent[0].id?`/saude/consultas/detalhes?id=${encodeURIComponent(recent[0].id)}`:"/saude/consultas",tone:"sky"});
   return fronts.length?fronts:[routine];
+}
+
+/** Project only the already selected Brain decision; no independent ranking or clinical status. */
+export function homeOperationalShortcut(item:BrainCarePlanItem|null|undefined,ownerKey:string|undefined,userId:string,personId:string):HomeActionChoice|null{
+ if(!userId||!personId||ownerKey!==userId+":"+personId||!item||!["now","prepare"].includes(item.lane)||!item.href.startsWith("/saude/")||item.href.includes("\\")||item.href.includes("//"))return null;
+ if(item.phenomenon==="prescription")return {key:item.id,label:"Conferir receita",href:item.href,shortcut:"prescriptions"};
+ if(["acquisition","withdrawal","stock","supply"].includes(item.phenomenon))return {key:item.id,label:item.phenomenon==="withdrawal"?"Ver retirada":"Ver reposição",href:item.href,shortcut:"supply"};
+ return null;
 }

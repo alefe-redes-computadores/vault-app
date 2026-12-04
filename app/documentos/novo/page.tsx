@@ -1677,7 +1677,9 @@ export default function NovoDocumentoPage() {
             cleanMetadata.expiry_date ||
             cleanMetadata.validade;
 
-          if (expiryDate) {
+          if (expiryDate && formData.type === "receita") {
+            window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+          } else if (expiryDate) {
             await scheduleDocumentExpiryNotification(
               documentId,
               formData.title.trim(),

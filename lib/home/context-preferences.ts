@@ -67,7 +67,7 @@ export function homeShortcutPair(choice:HomeContextChoice,usage:HomeUse,today:st
 export function homeShortcutFromHref(href:string):HomeShortcut|null{
   const path=href.split("?")[0];
   if(path==="/hoje")return "routine";
-  if(path.startsWith("/saude/renovacao"))return "prescriptions";
+  if(path.startsWith("/saude/renovacao")||path.startsWith("/saude/documentos"))return "prescriptions";
   if(path.startsWith("/saude/retiradas")||path.startsWith("/saude/fornecimento"))return "supply";
   if(path==="/saude/registros/novo"&&new URLSearchParams(href.split("?")[1]??"").get("preset")==="sintoma"||path.startsWith("/saude/careflow/sintomas"))return "symptoms";
   if(path.startsWith("/saude/careflow/pressao")||href==="/saude/registros?foco=pressao")return "pressure";
@@ -94,7 +94,7 @@ export function selectHomeActions(choice:HomeContextChoice,usage:HomeUse,today:s
   const [primary,secondary]=homeShortcutPair(choice,usage,today);
   const action=(key:HomeShortcut):HomeActionChoice=>({key,...HOME_SHORTCUTS[key],shortcut:key});
   if(choice.mode==="fixed"||!contextual)return [action(primary),action(secondary)];
-  const same=(key:HomeShortcut)=>homeShortcutFromHref(contextual.href)===key||HOME_SHORTCUTS[key].href===contextual.href;
+  const same=(key:HomeShortcut)=>contextual.shortcut===key||homeShortcutFromHref(contextual.href)===key||HOME_SHORTCUTS[key].href===contextual.href;
   const alternate=([secondary,primary,HOME_DEFAULT.primary,HOME_DEFAULT.secondary,...Object.keys(HOME_SHORTCUTS)] as HomeShortcut[]).find(k=>!same(k))!;
   if(choice.mode==="hybrid")return [action(primary),same(primary)?action(secondary):contextual];
   return [contextual,action(alternate)];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { App } from "@capacitor/app";
@@ -44,6 +44,7 @@ export function HealthReminderReconciler() {
   const { user } = useAuth();
   const { activePersonId, changePerson } = useActivePersonId();
 
+  const [projectionRevision,setProjectionRevision]=useState(0);
   const notificationContext = useLiveQuery(
     async () => {
       if (!user) {
@@ -194,7 +195,7 @@ export function HealthReminderReconciler() {
       }
       return { reminders, events, policies:policies.filter(p=>p.user_id===user.id), examWorkspacesM2, ownerId:user.id, prescriptionDocumentIds:prescriptionProjection.documentIds, suppressedRenewalIds:prescriptionProjection.suppressedRenewalIds };
     },
-    [user?.id]
+    [user?.id,projectionRevision]
   );
 
   const reconcile = useCallback(() => {
@@ -216,7 +217,7 @@ export function HealthReminderReconciler() {
   useEffect(() => {
     if (!isVaultNative()) return;
 
-    const handleManualReconcile = () => reconcile();
+    const handleManualReconcile = () => setProjectionRevision(n=>n+1);
     window.addEventListener("vault:notification-preferences-changed",handleManualReconcile);
     window.addEventListener(
       HEALTH_REMINDERS_RECONCILE_EVENT,
@@ -225,8 +226,9 @@ export function HealthReminderReconciler() {
 
     let removeResume: (() => void) | undefined;
 
-    void App.addListener("resume", reconcile).then((handle) => {
-      removeResume = () => void handle.remove();
+    let disposed=false;
+    void App.addListener("resume", handleManualReconcile).then((handle) => {
+      if(disposed) void handle.remove(); else removeResume = () => void handle.remove();
     });
 
     return () => {
@@ -235,9 +237,10 @@ export function HealthReminderReconciler() {
         handleManualReconcile
       );
       window.removeEventListener("vault:notification-preferences-changed",handleManualReconcile);
+      disposed=true;
       removeResume?.();
     };
-  }, [reconcile]);
+  }, []);
 
   useEffect(() => {
     if (!isVaultNative() || !user) return;

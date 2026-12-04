@@ -58,6 +58,17 @@ export function InsightNotificationReconciler() {
     return()=>window.removeEventListener("vault:notification-preferences-changed",refresh);
   },[]);
 
+  useEffect(()=>{
+    if(!isVaultNative())return;
+    let disposed=false;
+    void LocalNotifications.getPending().then(p=>{
+      if(disposed)return;
+      const obsolete=p.notifications.filter(n=>(n.extra?.vaultCarePlan===true||n.extra?.vaultHealthInsight===true)&&(n.extra?.userId!==user?.id||n.extra?.personId!==activePersonId||n.extra?.discreetVersion!==1));
+      if(obsolete.length)return LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});
+    }).catch(()=>undefined);
+    return()=>{disposed=true;};
+  },[user?.id,activePersonId]);
+
   useEffect(() => {
     if (!isVaultNative() || !activePersonId || !user?.id || settings===undefined || settings?.user_id!==user.id) return;
     const ownerKey = `${user.id}:${activePersonId}`;
@@ -120,7 +131,7 @@ export function InsightNotificationReconciler() {
           id: nextId, title: "Lembrete do Vault",
           body: "Abra o aplicativo para conferir seus próximos passos.", schedule: { at: new Date(scheduledAt), allowWhileIdle: true },
           channelId: VAULT_NOTIFICATION_CHANNEL_ID,
-          extra: { type: "care_plan", vaultCarePlan: true, userId: user.id, personId: activePersonId, carePlanItemId: item.id, targetRoute: item.href, memoryReason: planDecision.reason },
+          extra: { type: "care_plan", vaultCarePlan: true, discreetVersion:1, userId: user.id, personId: activePersonId, carePlanItemId: item.id, targetRoute: item.href, memoryReason: planDecision.reason },
         }] });
         if(cancelled){await LocalNotifications.cancel({notifications:[{id:nextId}]});return;}
         recordCarePlanNotification(plan, item, scheduledAt);
@@ -166,6 +177,7 @@ export function InsightNotificationReconciler() {
             extra: {
               type: "health_insight",
               vaultHealthInsight: true,
+              discreetVersion:1,
               userId: user.id,
               personId: activePersonId,
               insightId: candidate.id,
