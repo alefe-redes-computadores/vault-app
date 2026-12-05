@@ -5,6 +5,7 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { authenticationFeedback } from "@/lib/user-operation-feedback";
 import { parseVaultAuthCallback } from '@/lib/supabase/account-contract.mjs';
 
 export function useAuthDeepLink(){
@@ -27,8 +28,8 @@ export function useAuthDeepLink(){
         const {data,error}=await supabase.auth.exchangeCodeForSession(target.code,target.flowId?{flowId:target.flowId}:undefined);
         if(error||!data.session)throw Error();
         if(mounted)router.replace('/');
-      }catch{
-        if(mounted)setCallbackError('Não foi possível validar esta entrada. Inicie o login novamente.');
+      }catch(error){
+        if(mounted)setCallbackError(authenticationFeedback(error));
       }finally{processing=false;if(mounted)setIsProcessing(false);}
     };
     const listener=App.addListener('appUrlOpen',receive);
