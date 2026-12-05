@@ -1,0 +1,37 @@
+name: Digital identity public B2382 smoke and inventory
+on:
+  push:
+    branches: ['vault-lab/digital-origin-continuity-20261205']
+    paths:
+      - 'lab/digital-origin/public-smoke.cjs'
+      - 'lab/digital-origin/audit-public-review.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Review complete tracked reference inventory
+        run: python3 lab/digital-origin/audit-public-review.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f
+          path: b2382-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/domain-browser" --no-audit --no-fund playwright-core@1.65.2
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/domain-playwright" "$RUNNER_TEMP/domain-browser/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+      - name: Actual public HTTPS UI and shell
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/domain-playwright
+          B2382_SOURCE: ${{ github.workspace }}/b2382-source
+        run: node lab/digital-origin/public-smoke.cjs
