@@ -23,7 +23,8 @@
       "vault-lab/recovery-residual": false,
       "vault-lab/guardian-final-integration-b2253": false,
       "vault-lab/edge-r5-b2377-terminal-20261204": false,
-      "vault/value-extraction-360-gold": false
+      "vault/value-extraction-360-gold": false,
+      "vault-lab/value-extraction-terminal-apk-20261205": false
     }
   },
   "installCommand": "npm ci",
