@@ -1,7 +1,7 @@
 name: Vault Authentication 360 isolated gate
 on:
   push:
-    branches: ['vault/authentication-account-360-gold']
+    branches: ['vault/authentication-account-360-gold', 'vault-lab/auth360-terminal-consolidated-20261205']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   auth-contracts:
-    if: github.ref_name == 'vault/authentication-account-360-gold'
+    if: github.ref_name == 'vault/authentication-account-360-gold' || github.ref_name == 'vault-lab/auth360-terminal-consolidated-20261205'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -27,7 +27,7 @@ jobs:
       - run: node --test scripts/test-authentication-360.mjs
       - run: npm run test:release
   dependency-audit:
-    if: github.ref_name == 'vault/authentication-account-360-gold'
+    if: github.ref_name == 'vault/authentication-account-360-gold' || github.ref_name == 'vault-lab/auth360-terminal-consolidated-20261205'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -52,7 +52,7 @@ jobs:
           path: ${{ runner.temp }}/auth-audit
           retention-days: 7
   mailpit:
-    if: github.ref_name == 'vault/authentication-account-360-gold'
+    if: github.ref_name == 'vault/authentication-account-360-gold' || github.ref_name == 'vault-lab/auth360-terminal-consolidated-20261205'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

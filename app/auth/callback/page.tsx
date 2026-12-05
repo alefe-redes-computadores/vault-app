@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { ShieldCheck, KeyRound, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { NewPasswordFields } from "@/components/auth/PasswordFields";
-import { passwordAssessment, parseVaultAuthCallback, RECOVERY_INVALID } from "@/lib/supabase/account-contract.mjs";
+import { passwordAssessment, parseVaultAuthCallback, RECOVERY_INVALID, PASSWORD_UPDATED, AUTH_OFFLINE, AUTH_TECHNICAL } from "@/lib/supabase/account-contract.mjs";
 import { abandonRecovery, beginRecovery, finishPasswordRecovery, pendingNativeRecovery } from "@/lib/supabase/password-recovery";
 import { supabase } from "@/lib/supabase/client";
 import { authenticationFeedback } from "@/lib/user-operation-feedback";
@@ -25,6 +25,7 @@ function exchangeOAuth(code: string, flowId?: string) {
 export default function AuthCallbackPage(){
   const router=useRouter();
   const [proof,setProof]=useState<RecoveryProof|null>(null);
+  const [readyToReset,setReadyToReset]=useState(false);
   const [error,setErrorMsg]=useState("");
   const [notice,setNotice]=useState("");
   const [password,setPassword]=useState("");
@@ -46,7 +47,7 @@ export default function AuthCallbackPage(){
       // Strip credentials from browser history immediately, retaining only a non-secret screen hint.
       if(!nativeEvent) window.history.replaceState(window.history.state,"",
         url.pathname+(recovery?"?recovery=1":""));
-      setBusy(true);setErrorMsg("");setNotice("");setProof(null);setPassword("");setConfirmation("");
+      setBusy(true);setErrorMsg("");setNotice("");setProof(null);setReadyToReset(false);setPassword("");setConfirmation("");
       try{
         if(recovery){
           const task=isVaultNative()?pendingNativeRecovery():beginRecovery(raw);
@@ -60,7 +61,7 @@ export default function AuthCallbackPage(){
           if(current())router.replace("/");
         }
       }catch(error){
-        if(current()){if(recovery)setErrorMsg(RECOVERY_INVALID);else setErrorMsg(authenticationFeedback(error));}
+        if(current()){if(recovery)setErrorMsg(navigator.onLine===false?AUTH_OFFLINE:RECOVERY_INVALID);else setErrorMsg(authenticationFeedback(error));}
       }finally{if(current())setBusy(false);}
     };
     const onNative=()=>{if(!lock.current)void process(true);};
@@ -71,15 +72,16 @@ export default function AuthCallbackPage(){
 
   const submit=async(e:React.FormEvent)=>{
     e.preventDefault();
-    if(lock.current||busy||!proof||!passwordAssessment(password,confirmation).valid)return;
+    if(lock.current||busy||!proof||!readyToReset||!passwordAssessment(password,confirmation).valid)return;
+    if(navigator.onLine===false){setErrorMsg(AUTH_OFFLINE);return;}
     lock.current=true;setBusy(true);setErrorMsg("");
     try{
       const result=await finishPasswordRecovery(proof.owner,password);
       if(result.error){setErrorMsg(authenticationFeedback(result.error));return;}
       setProof(null);setPassword("");setConfirmation("");
-      setNotice(result.revoked?"Senha redefinida. A renovação das sessões anteriores foi revogada; tokens de acesso já emitidos podem permanecer válidos até expirar. Entre com sua nova senha.":"Senha redefinida. Não foi possível confirmar o encerramento de todas as sessões. Entre com a nova senha e revise suas sessões.");
+      setNotice(PASSWORD_UPDATED+" "+(result.revoked?"A renovação das sessões anteriores foi revogada; tokens de acesso já emitidos podem permanecer válidos até expirar. Entre com sua nova senha.":"Não foi possível confirmar o encerramento de todas as sessões. Entre com a nova senha e revise suas sessões."));
     }catch{
-      setErrorMsg("Não foi possível confirmar a redefinição. Confira a conexão. Se o link expirou, solicite outro.");
+      setErrorMsg(navigator.onLine===false?AUTH_OFFLINE:AUTH_TECHNICAL);
     }finally{lock.current=false;setBusy(false);}
   };
   const back=async()=>{
@@ -87,23 +89,24 @@ export default function AuthCallbackPage(){
     lock.current=true;setBusy(true);setPassword("");setConfirmation("");
     try{await abandonRecovery();}finally{router.replace("/login");}
   };
-  return <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-5 pb-6">
+  return <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
     <section className="shadow-vault mx-auto mt-6 w-full max-w-md rounded-[28px] border border-surface-border/70 bg-surface/95 p-5 sm:p-6">
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-ice/10 text-ice">
         {notice?<ShieldCheck size={24}/>:error&&!proof?<AlertCircle size={24}/>:<KeyRound size={24}/>}
       </div>
-      <h1 className="font-display text-2xl font-semibold text-ink-primary">{notice?"Senha atualizada":proof?"Redefinir senha":error?"Link não validado":"Conectando com segurança"}</h1>
-      {proof&&<p className="mt-2 mb-5 text-sm text-ink-muted">Escolha sua nova senha. Seus perfis e dados do Vault não serão apagados.</p>}
+      <h1 className="font-display text-2xl font-semibold text-ink-primary">{notice?"Senha redefinida":proof?(readyToReset?"Escolha uma nova senha":"Link validado"):error?"Link não validado":"Validando seu link…"}</h1>
+      {proof&&<p className="mt-2 mb-5 text-sm text-ink-muted">{readyToReset?"Use uma senha exclusiva para proteger seu acesso ao Vault. Seus perfis e dados não serão apagados.":"Você já pode escolher uma nova senha para sua conta."}</p>}
       {error&&<p role="alert" className="mt-3 rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}</p>}
       {notice&&<p role="status" className="mt-3 rounded-xl bg-ice/5 p-3 text-sm text-ink-primary">{notice}</p>}
-      {proof&&<form onSubmit={submit} className="mt-4 space-y-4" aria-busy={busy}>
+      {proof&&!readyToReset&&!busy&&<Button type="button" variant="primary" size="lg" fullWidth onClick={()=>{if(proof.expiresAt>Date.now())setReadyToReset(true);else{setProof(null);setErrorMsg(RECOVERY_INVALID);}}} className="mt-4">Definir nova senha</Button>}
+      {proof&&readyToReset&&<form onSubmit={submit} className="mt-4 space-y-4" aria-busy={busy}>
         <NewPasswordFields password={password} confirmation={confirmation} setPassword={setPassword} setConfirmation={setConfirmation} busy={busy}/>
         <Button type="submit" variant="primary" size="lg" fullWidth disabled={busy||!passwordAssessment(password,confirmation).valid}>
           {busy?"Salvando…":"Redefinir senha"}
         </Button>
       </form>}
       {busy&&!proof&&<div role="status" className="mt-4 flex items-center gap-2 text-sm text-ink-muted"><Loader2 size={18} className="animate-spin"/>Validando a solicitação…</div>}
-      {!busy&&<Button variant="secondary" size="lg" fullWidth onClick={()=>void back()} className="mt-4">{proof?"Cancelar":notice?"Voltar ao login":"Voltar e solicitar novo link"}</Button>}
+      {!busy&&<Button variant={notice?"primary":"secondary"} size="lg" fullWidth onClick={()=>void back()} className="mt-4">{proof?"Cancelar":notice?"Voltar ao login":"Voltar e solicitar novo link"}</Button>}
     </section>
   </main>;
 }

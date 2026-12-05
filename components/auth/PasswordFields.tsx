@@ -2,23 +2,23 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/Input";
-import { passwordAssessment } from "@/lib/supabase/account-contract.mjs";
+import { passwordAssessment, PASSWORD_MISMATCH } from "@/lib/supabase/account-contract.mjs";
 
 export function PasswordField({ label, value, onChange, busy, current = false, error, name, final = false }: {
   label: string; value: string; onChange: (v: string) => void; busy: boolean;
   current?: boolean; error?: string; name: string; final?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
-  return <div className="relative">
+  return <div className="w-full">
     <Input label={label} name={name} type={visible ? "text" : "password"}
       autoComplete={current ? "current-password" : "new-password"} className="pr-14"
       autoCapitalize="none" spellCheck={false} value={value} onChange={e=>onChange(e.target.value)}
-      required disabled={busy} error={error} enterKeyHint={final ? "go" : "next"} />
-    <button type="button" aria-label={(visible ? "Ocultar " : "Mostrar ") + label.toLowerCase()}
-      aria-pressed={visible} disabled={busy} onClick={()=>setVisible(v=>!v)}
-      className="absolute right-1 top-7 grid min-h-11 min-w-11 place-items-center rounded-xl text-ink-muted">
+      required disabled={busy} error={error} enterKeyHint={final ? "go" : "next"}
+      trailingAction={<button type="button" aria-label={(visible ? "Ocultar " : "Mostrar ") + label.toLowerCase()}
+      aria-pressed={visible} disabled={busy} onPointerDown={e=>e.preventDefault()} onClick={()=>setVisible(v=>!v)}
+      className="grid h-11 w-11 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
       {visible ? <EyeOff size={19}/> : <Eye size={19}/>}
-    </button>
+    </button>}/>
   </div>;
 }
 export function NewPasswordFields({ password, confirmation, setPassword, setConfirmation, busy }: {
@@ -35,6 +35,6 @@ export function NewPasswordFields({ password, confirmation, setPassword, setConf
       <p className="text-xs text-ink-muted">Use ao menos 8 caracteres. Prefira uma senha exclusiva com 12 ou mais. O serviço de autenticação também verifica os requisitos de segurança.</p>
     </div>
     <PasswordField name="confirm-password" label="Confirmar nova senha" value={confirmation}
-      onChange={setConfirmation} busy={busy} final error={state.mismatch?"As senhas ainda não coincidem.":undefined}/>
+      onChange={setConfirmation} busy={busy} final error={state.mismatch?PASSWORD_MISMATCH:undefined}/>
   </>;
 }

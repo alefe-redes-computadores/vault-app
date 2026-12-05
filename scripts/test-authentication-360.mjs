@@ -35,3 +35,13 @@ test('native exact textual authority, path, query and fragment are fail-closed',
  for(const raw of ['vault://callback.evil?code=x','vault://callback:443?code=x','vault://evil@callback?code=x','vault://callback@evil?code=x','vault://callback//?code=x','vault://callback/extra?code=x','vault://%63allback?code=x','vault://callback\\?code=x',' vault://callback?code=x','vault://callback?code=x\n','vault://callback?code=x y']) assert.equal(parse(raw,origin),null,raw);
  for(const tail of ['?recovery=1','?recovery=1&code=x&code=y','?recovery=1&code=x&error=denied','?recovery=1&code=x#access_token=x','?recovery=1&code=%20','?recovery=1&recovery=1&code=x']) assert.equal(parse('vault://callback'+tail,origin).kind,'invalid',tail);
 });
+
+// CV01-R03 public wording and unchanged callback authority.
+test('CV01-R03 neutral public feedback and PKCE context',async()=>{
+ const c=await import('../lib/supabase/account-contract.mjs');
+ assert.equal(c.RECOVERY_SENT,'Se houver uma conta associada a este e-mail, você receberá instruções para redefinir sua senha.');
+ assert.equal(c.PASSWORD_MISMATCH,'As senhas ainda não coincidem.');
+ assert.equal(c.RECOVERY_CONTEXT,'Abra o link neste mesmo aparelho e navegador.');
+ assert.equal(c.RECOVERY_INVALID,'Não foi possível usar este link. Solicite um novo link de recuperação para continuar.');
+ assert.equal(c.PASSWORD_UPDATED,'Sua senha foi atualizada com sucesso.');
+});
