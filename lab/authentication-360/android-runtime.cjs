@@ -39,7 +39,7 @@ function exitDiagnostics(){
 const pwd=()=> 'V@ult-Android-'+randomUUID();
 async function signup(){const f={email:'android-'+randomUUID()+'@example.com',password:pwd()};const r=await make().auth.signUp(f);assert.ok(!r.error&&r.data.user&&r.data.session,'Synthetic signup');f.id=r.data.user.id;return f}
 async function mailLink(email){for(let i=0;i<80;i++){const {messages=[]}=await (await fetch(mail+'/api/v1/messages')).json();const msg=messages.find(x=>x.To?.some(t=>t.Address===email)&&/reset|recover|password/i.test(x.Subject));if(msg){const d=await (await fetch(mail+'/api/v1/message/'+encodeURIComponent(msg.ID))).json();const links=[...(d.HTML||'').matchAll(/href=["']([^"']+)["']/gi)].map(m=>m[1].replace(/&amp;/g,'&').replace(/&#38;/g,'&'));const link=links.find(raw=>{try{const u=new URL(raw);return local(raw,54321)&&u.pathname==='/auth/v1/verify'&&u.searchParams.get('type')==='recovery'}catch{return false}});assert.ok(link,'SMTP recovery message lacks real verification link');return link}await pause(250)}throw Error('SMTP recovery missing')}
-async function intentFromMail(link){const r=await fetch(link,{redirect:'manual'});const raw=r.headers.get('location');assert.ok(raw,'Missing native redirect');const u=new URL(raw);assert.equal(u.protocol,'vault:');assert.equal(u.hostname,'callback');assert.ok(u.searchParams.has('code')&&u.searchParams.get('recovery')==='1','Native PKCE code missing');return raw}
+async function intentFromMail(link){const r=await fetch(link,{redirect:'manual'});const raw=r.headers.get('location');assert.ok(raw,'Missing native redirect');console.log('ANDROID_HOST_REDIRECT_SHAPE '+JSON.stringify({length:raw.length,literalAmp:raw.includes('&'),literalCode:raw.includes('&code='),htmlAmp:raw.includes('&amp;')}));const u=new URL(raw);assert.equal(u.protocol,'vault:');assert.equal(u.hostname,'callback');assert.ok(u.searchParams.has('code')&&u.searchParams.get('recovery')==='1','Native PKCE code missing');return raw}
 let device;
 const safe=s=>String(s||'').replace(/(?:https?:|vault:)[^\s]+/g,'[url omitted]').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,'[synthetic email omitted]').replace(/eyJ[A-Za-z0-9._-]+/g,'[token omitted]').slice(0,500);
 let observedPage;
@@ -49,11 +49,12 @@ function observe(page){
  page.on('crash',()=>console.log('ANDROID_CDP_CRASH stage='+stage+' pid='+(pid()||'absent')));
  page.on('framenavigated',f=>{if(f===page.mainFrame()){try{console.log('ANDROID_NAV '+new URL(f.url()).pathname)}catch{}}});
  page.on('pageerror',e=>console.log('ANDROID_WEBVIEW_PAGEERROR '+safe(e.message)));
- page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('ANDROID_WEBVIEW_CONSOLE '+m.type()+' '+safe(m.text()))});
+ page.on('console',m=>{if(m.text().startsWith('AUTH360_OBSERVE ')){console.log('ANDROID_BRIDGE_SHAPE '+m.text().slice(16));return}if(m.type()==='error'||m.type()==='warning')console.log('ANDROID_WEBVIEW_CONSOLE '+m.type()+' '+safe(m.text()))});
  page.on('response',r=>{if(r.status()>=400){try{const u=new URL(r.url());console.log('ANDROID_WEBVIEW_HTTP '+r.status()+' '+u.origin+u.pathname)}catch{}}});
  page.on('requestfailed',r=>{try{const u=new URL(r.url());console.log('ANDROID_WEBVIEW_REQUEST_FAILED '+u.origin+u.pathname+' '+safe(r.failure()?.errorText))}catch{}});
 }
 async function screen(page,label){
+ try{const t=await page.evaluate(()=>({trace:window.__auth360Trace||[],recoveryNetwork:performance.getEntriesByType('resource').filter(x=>{try{return new URL(x.name).pathname==='/auth/v1/token'}catch{return false}}).length}));console.log('ANDROID_BRIDGE_TRACE '+label+' '+JSON.stringify(t))}catch{}
  try{
   const d=await page.evaluate(()=>({path:location.pathname,title:document.title,ready:document.readyState,platform:window.Capacitor?.getPlatform?.(),headings:[...document.querySelectorAll('h1,h2,[role=status]')].map(x=>x.textContent?.trim()).slice(0,6),buttons:[...document.querySelectorAll('button')].map(x=>x.getAttribute('aria-label')||x.textContent?.trim()).slice(0,12),body:document.body?.innerText?.slice(0,400)}));
   console.log('ANDROID_SCREEN '+label+' '+safe(JSON.stringify(d)));
@@ -112,28 +113,59 @@ function deliver(raw,label){
 }
 async function watchWarmIntent(page){
  const ready=await page.evaluate(async()=>{
-  const p=window.Capacitor?.Plugins?.App;
-  if(!p||typeof p.addListener!=='function')return false;
-  window.__auth360IntentSeen=0; window.__auth360AppEvents=0; window.__auth360NativeSignals=0;
-  // Observation only: never forward the code or invoke the product callback.
-  await p.addListener('appUrlOpen',event=>{window.__auth360AppEvents++;try{const u=new URL(event.url);if(u.protocol==='vault:'&&u.hostname==='callback'&&u.searchParams.get('recovery')==='1'&&u.searchParams.has('code'))window.__auth360IntentSeen++}catch{}});
-  const native=window.Capacitor?.Plugins?.VaultAuthIntent;
-  if(!native || typeof native.addListener!=='function')return false;
-  await native.addListener('recoveryAvailable',()=>{window.__auth360NativeSignals++});
+  const cap=window.Capacitor,p=cap?.Plugins?.App,native=cap?.Plugins?.VaultAuthIntent;
+  if(!p||!native)return false;
+  const shape=raw=>{
+   const out={type:typeof raw};
+   if(typeof raw!=='string')return out;
+   out.length=raw.length;
+   out.literalAmp=raw.includes('&');
+   out.literalCode=raw.includes('&code=');
+   out.htmlAmp=raw.includes('&amp;');
+   try{const u=new URL(raw);Object.assign(out,{parse:true,scheme:u.protocol==='vault:',host:u.hostname==='callback',path:u.pathname===''||u.pathname==='/',recovery:u.searchParams.get('recovery')==='1',code:u.searchParams.has('code'),flow:u.searchParams.has('sb_flow_id'),fragment:!!u.hash,credential:!!(u.username||u.password),duplicateRecovery:u.searchParams.getAll('recovery').length>1})}
+   catch{out.parse=false}
+   return out;
+  };
+  window.__auth360Trace=[];
+  const trace=(kind,payload)=>{const entry={kind,...payload};window.__auth360Trace.push(entry);if(window.__auth360Trace.length>80)window.__auth360Trace.shift();console.log('AUTH360_OBSERVE '+JSON.stringify(entry))};
+  const envelope=(result,transport)=>{
+   try{
+    const x=typeof result==='string'?JSON.parse(result):result;
+    if(!['VaultAuthIntent','App'].includes(x?.pluginId))return;
+    if(x.pluginId==='App'&&!x.data?.url)return;
+    if(x.pluginId==='VaultAuthIntent'&&!x.data?.url&&x.methodName==='consume')return;
+    trace(transport,{plugin:x.pluginId,method:x.methodName||null,success:x.success,hasUrl:typeof x.data?.url==='string',url:shape(x.data?.url)});
+   }catch{}
+  };
+  // Observe existing native replies only, forwarding each untouched and exactly once.
+  if(!window.__auth360NativeObserver){
+   if(typeof cap.fromNative==='function'){
+    const original=cap.fromNative;cap.fromNative=function(result){envelope(result,'fromNative');return original.call(this,result)};
+   }
+   const bridge=window.androidBridge;
+   if(bridge&&typeof bridge.onmessage==='function'){
+    const original=bridge.onmessage;
+    try{bridge.onmessage=function(event){envelope(event.data,'webMessage');return original.call(this,event)}}catch{}
+   }
+   window.addEventListener('vault:recovery-link',()=>trace('product-recovery-event',{}));
+   window.__auth360NativeObserver=true;
+  }
+  window.__auth360IntentSeen=0;window.__auth360AppEvents=0;window.__auth360NativeSignals=0;
+  trace('parser-control',shape('vault://callback?recovery=1&code=fixture'));
+  await p.addListener('appUrlOpen',event=>{window.__auth360AppEvents++;const v=shape(event?.url);trace('appUrlOpen',{url:v,object:typeof event==='object'});if(v.scheme&&v.host&&v.recovery&&v.code)window.__auth360IntentSeen++});
+  await native.addListener('recoveryAvailable',()=>{window.__auth360NativeSignals++;trace('recoveryAvailable',{})});
   return true;
  });
- assert.equal(ready,true,'Native transport not available to observe delivery');
+ assert.equal(ready,true,'Native transport unavailable for observation');
  console.log('ANDROID_INTENT_OBSERVER_READY');
 }
 async function confirmWarmIntent(page,label){
- try{await page.waitForFunction(()=>window.__auth360IntentSeen>0||window.__auth360NativeSignals>0||location.pathname.includes('/auth/callback'),{},{timeout:20000});const counts=await page.evaluate(()=>({appEvents:window.__auth360AppEvents,validAppEvents:window.__auth360IntentSeen,nativeSignals:window.__auth360NativeSignals}));console.log('ANDROID_INTENT_TRANSPORT '+label+' '+JSON.stringify(counts));pass('Native recovery transport observed '+label)}
- catch{
-  let launch=false;
-  try{launch=await page.evaluate(async()=>{const p=window.Capacitor?.Plugins?.App;const l=await p?.getLaunchUrl?.();if(!l?.url)return false;const u=new URL(l.url);return u.protocol==='vault:'&&u.hostname==='callback'&&u.searchParams.get('recovery')==='1'&&u.searchParams.has('code')})}catch{}
-  console.log('ANDROID_INTENT_WARM_NOT_OBSERVED launch_url_valid='+launch);
-  try{const l=adb('logcat','-d','-t','400');console.log(l.split('\n').filter(x=>/appUrlOpen|AppPlugin|onNewIntent|ActivityTaskManager.*START/.test(x)).map(safe).slice(-25).join('\n'))}catch{}
-  throw Error('Activity Manager delivered but no recovery transport or callback route was observed');
- }
+ try{
+  await page.waitForFunction(()=>window.__auth360AppEvents>0||window.__auth360NativeSignals>0||location.pathname.includes('/auth/callback'),{},{timeout:20000});
+  await pause(1000);
+  const counts=await page.evaluate(()=>({appEvents:window.__auth360AppEvents,validAppEvents:window.__auth360IntentSeen,nativeSignals:window.__auth360NativeSignals,trace:window.__auth360Trace,verifier:Object.keys(localStorage).some(k=>k.startsWith('vault-auth-recovery-360')&&k.includes('code-verifier')),route:location.pathname}));
+  console.log('ANDROID_INTENT_TRANSPORT '+label+' '+JSON.stringify(counts));pass('Native recovery transport observed '+label);
+ }catch(e){throw Error('Activity Manager delivered but no recovery transport or callback route was observed')}
 }
 async function request(page,f){stage='request-recovery';await (await ensureLogin(page)).click();await page.getByLabel('E-mail',{exact:true}).fill(f.email);await page.getByRole('button',{name:'Enviar link',exact:true}).click();await page.getByText(/Se houver uma conta elegível/).waitFor();const link=await mailLink(f.email);pass('Real Android UI requested and Mailpit delivered recovery email');return intentFromMail(link)}
 async function heading(page,name,label,expectedPid){
