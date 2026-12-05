@@ -30,7 +30,7 @@ function App(){
  const [scope,setScope]=useState({uid:'u1',pid:'p1'}),[rev,setRev]=useState(0),[guardMode,setGuardMode]=useState(false);
  const [ready,setReady]=useState(false);
  const guard=useScopedConfirmation([scope.uid,scope.pid],[rev],()=>{window.qa.invalidations++});
- const note=[{id:'synthetic-note',created_at:'2026-01-01T12:00:00.000Z',text:'Fixture local sem dados reais'}];
+ const note=[{id:'synthetic-note',createdAt:'2026-01-01T12:00:00.000Z',text:'Fixture local sem dados reais'}];
  useEffect(()=>{if(!localStorage.getItem('qa-seeded')){for(const [u,p] of [['u1','p1'],['u1','p2'],['u2','p1']])saveJournalM113(u,p,note,true);localStorage.setItem('qa-seeded','1');}setReady(true);},[]);
  window.qa={...(window.qa||{writes:0,invalidations:0}),setScope:(uid,pid)=>setScope({uid,pid}),setRev,setGuardMode,back:requestTopModalDismiss,
    present:()=>guard.request({title:'Revisar intenção',message:'Ação de teste isolada.',type:'warning',confirmLabel:'Executar',execute:async()=>{window.qa.writes++;await new Promise(r=>setTimeout(r,100));},onError:()=>{throw Error('writer failure')}}),
@@ -43,7 +43,7 @@ createRoot(document.getElementById('root')).render(<App/>);
 (async()=>{let server,browser;try{
  fs.writeFileSync(path.join(dir,'fixture.ts'),fixture);fs.writeFileSync(path.join(dir,'entry.tsx'),entry);
  const mocks=new Set(['@/hooks/useAuth','@/hooks/useActivePersonId','@/contexts/HealthIntelligenceContext','@/lib/health-intelligence/pattern-timeline-m113','next/navigation']);
- await esbuild.build({entryPoints:[path.join(dir,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),nodePaths:[path.join(root,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated',setup(b){b.onResolve({filter:/^@\//},a=>mocks.has(a.path)?{path:path.join(dir,'fixture.ts')}:b.resolve(path.join(root,a.path.slice(2)),{resolveDir:root,kind:a.kind}));}}]});
+ await esbuild.build({entryPoints:[path.join(dir,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),nodePaths:[path.join(root,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated',setup(b){b.onResolve({filter:/^(?:@\/|next\/navigation$)/},a=>mocks.has(a.path)?{path:path.join(dir,'fixture.ts')}:b.resolve(path.join(root,a.path.slice(2)),{resolveDir:root,kind:a.kind}));}}]});
  require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/tailwindcss'),['-i','app/globals.css','-o',path.join(dir,'ui.css'),'--minify'],{cwd:root,stdio:'ignore'});
  fs.writeFileSync(path.join(dir,'index.html'),'<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"><body><div id="root"></div><script src="/ui.js"></script></body></html>');
  server=http.createServer((r,s)=>{const f=new URL(r.url,'http://localhost').pathname.slice(1)||'index.html';if(!['index.html','ui.js','ui.css'].includes(f))return s.writeHead(404).end();s.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':'text/html');s.end(fs.readFileSync(path.join(dir,f)))});
