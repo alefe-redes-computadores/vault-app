@@ -117,7 +117,7 @@ export default function LoginPage() {
     } finally { lock.current = false; setGoogleLoading(false); }
   };
   return (
-    <main className="bg-aurora relative min-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] bg-void px-4 pt-5 pb-6">
+    <main className="bg-aurora relative vault-auth-surface bg-void px-4 pt-5 pb-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-ice/10 to-transparent" />
       <div className="relative mx-auto w-full max-w-md">
         {recovering?<header className="mb-5"><h1 className="font-display text-2xl font-semibold text-ink-primary">Recuperar senha</h1><p className="mt-1 text-sm text-ink-muted">Vault • Acesso seguro</p></header>:<header className="mb-5 text-center">

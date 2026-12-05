@@ -90,7 +90,7 @@ export default function AuthCallbackPage(){
     lock.current=true;setBusy(true);setPassword("");setConfirmation("");
     try{await abandonRecovery();}finally{router.replace("/login");}
   };
-  return <main className="bg-aurora relative min-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] bg-void px-4 pt-5 pb-6">
+  return <main className="bg-aurora relative vault-auth-surface bg-void px-4 pt-5 pb-6">
     <section className="shadow-vault mx-auto mt-6 w-full max-w-md rounded-[28px] border border-surface-border/70 bg-surface/95 p-5 sm:p-6">
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-ice/10 text-ice">
         {notice?<ShieldCheck size={24}/>:error&&!proof?<AlertCircle size={24}/>:<KeyRound size={24}/>}

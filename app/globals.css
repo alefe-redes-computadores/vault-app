@@ -1159,3 +1159,9 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   .vault-dose-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.45fr); }
   .vault-dose-facts .vault-dose-review { grid-column: span 1; }
 }
+
+/* CV01-R03: the root body owns inset padding. Auth pages only consume its available height.
+ * Opt-in for login/callback; no changes to H01 internal headers or application shell. */
+.vault-auth-surface {
+  min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
