@@ -54,6 +54,16 @@ jobs:
           node scripts/check-android-native-updater-m111.mjs
           mkdir -p android/app/src/main/res/drawable
           cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
+      - name: Enable WebView debugging only in generated lab MainActivity
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = next(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          s = p.read_text()
+          anchor = "super.onCreate(savedInstanceState);"
+          assert s.count(anchor) == 1
+          p.write_text(s.replace(anchor, anchor + "\n    android.webkit.WebView.setWebContentsDebuggingEnabled(true);"))
+          PY
       - name: Build disposable unsigned-production debug APK
         working-directory: android
         run: |
@@ -67,6 +77,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Start ADB daemon before emulator
+        run: adb start-server
       - name: Real Android WebView and cold/warm deep link journeys
         uses: reactivecircus/android-emulator-runner@v2
         with:
