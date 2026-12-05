@@ -596,7 +596,6 @@ const contracts = [
   "scripts/test-vault-macro02-stability-reconciliation.cjs", // Separate CAS and clinical ACK dispatch
   "scripts/test-vault-macro02-stock-chain-recovery.cjs", // Evolution Macro02: shared stock chain and recovery
   "scripts/test-vault-macro02-stock-cycle.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
-  "scripts/test-authentication-360.mjs",
 ];
 
 // CI permanece fail-fast por padrao. Para homologacao no Termux, o modo
@@ -639,7 +638,7 @@ if (guardianResult.status !== 0) {
   failedContracts.push({contract:guardianMacroA,code:guardianResult.status ?? 1});
 }
 // GOLD mandatory extensions. Preserve all 593 sealed historical entries.
-for (const contract of ["scripts/test-context-continuity-360.cjs", "scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs"]) {
+for (const contract of ["scripts/test-context-continuity-360.cjs", "scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs", "scripts/test-authentication-360.mjs"]) {
   console.log(`\n=== ${contract} (GOLD mandatory extension) ===`);
   const result = spawnSync(process.execPath, ["--require", vaultM2TestPreload, contract], {stdio:"inherit"});
   if (result.status !== 0) {
