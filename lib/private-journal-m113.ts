@@ -35,6 +35,13 @@ export function eraseJournalM113(user:string,person:string):void{
   localStorage.removeItem(journalKeyM113(user,person));
 }
 const protectedJournalKey=(user:string,person:string)=>`vault:private-journal:m114:protected:${encodeURIComponent(user)}:${encodeURIComponent(person)}`;
+/** Exact readback for a local destructive confirmation. Unlike projections, storage errors propagate.
+ * Values are compared only in memory; never log or persist this snapshot.
+ */
+export function captureJournalStorageM113(user:string,person:string):{open:string|null;protected:string|null}{
+  if(typeof window==="undefined"||!validScope(user,person))throw Error("Escopo ausente.");
+  return {open:localStorage.getItem(journalKeyM113(user,person)),protected:localStorage.getItem(protectedJournalKey(user,person))};
+}
 export function hasProtectedJournalM114(user?:string|null,person?:string|null):boolean{
   if(typeof window==="undefined"||!validScope(user,person))return false;try{return localStorage.getItem(protectedJournalKey(user!,person!))!==null;}catch{return false;}
 }
