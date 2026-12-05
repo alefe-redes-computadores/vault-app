@@ -92,6 +92,16 @@ async function run(){
     await screenshot(page,'login-'+width+'-'+scale);
     await page.getByRole('button',{name:'Esqueci minha senha',exact:true}).click();
     await visible(page.getByRole('heading',{name:'Recuperar senha',exact:true}));
+    await email.fill('qa-auth@useonevault.com.br.');
+    let recoveryRequests=0;
+    const observe=request=>{if(new URL(request.url()).pathname==='/auth/v1/recover')recoveryRequests++;};
+    page.on('request',observe);
+    await page.getByRole('button',{name:'Enviar link de recuperação',exact:true}).click();
+    await visible(page.getByText('Informe um e-mail válido.',{exact:true}));
+    assert.equal(recoveryRequests,0,'Malformed email must not call Auth');
+    assert.equal(await email.inputValue(),'qa-auth@useonevault.com.br.');
+    assert.ok(await email.evaluate(el=>document.activeElement===el),'Invalid email should regain focus');
+    page.off('request',observe);
     await email.fill('fixture@example.com');
     await ctx.setOffline(true);
     await page.getByRole('button',{name:'Enviar link de recuperação',exact:true}).click();

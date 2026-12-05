@@ -10,3 +10,5 @@ export const PASSWORD_UPDATED: string;
 export const AUTH_OFFLINE: string;
 export const AUTH_TECHNICAL: string;
 export const LOGIN_CREDENTIALS: string;
+
+export function validAccountEmail(value: string): boolean;

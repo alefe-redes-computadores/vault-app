@@ -541,32 +541,7 @@ async function performPullAllData(userId: string): Promise<void> {
     // ==========================================================
 
     await runPullTasks([
-      () => processTable({remoteTable:"health_profiles",queueTable:"health_profiles",localTable:db.health_profiles,query:async()=>await readPostgrest(supabase.from("health_profiles").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"health_devices",queueTable:"health_devices",localTable:db.health_devices,query:async()=>await readPostgrest(supabase.from("health_devices").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimentos",queueTable:"fornecimentos",localTable:db.fornecimentos,query:async()=>await readPostgrest(supabase.from("fornecimentos").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimento_ciclos",queueTable:"fornecimento_ciclos",localTable:db.fornecimento_ciclos,query:async()=>await readPostgrest(supabase.from("fornecimento_ciclos").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimento_itens",queueTable:"fornecimento_itens",localTable:db.fornecimento_itens,query:async()=>await readPostgrest(supabase.from("fornecimento_itens").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimento_documentos",queueTable:"fornecimento_documentos",localTable:db.fornecimento_documentos,query:async()=>await readPostgrest(supabase.from("fornecimento_documentos").select("*").eq("user_id",userId))}),
-      () => processTable({ remoteTable: "health_goals", queueTable: "health_goals", localTable: db.health_goals, query: async () => await readPostgrest(supabase.from("health_goals").select("*").eq("user_id", userId))  }),
-
-    // ==========================================================
-    // CI360 M3 P2: estado sincronizado individual de compromissos; não cria alarmes na nuvem.
-    // Uma falha remota NÃO pode apagar a política local nem anular a fila pendente.
-    // O processTable já protege registros locais não sincronizados ou mais novos.
-      () => processTable({remoteTable:"notification_policies_p2",queueTable:"notification_policies_p2",localTable:db.notification_policies_p2,
-        query:async()=>await readPostgrest(supabase.from("notification_policies_p2").select("*").eq("user_id",userId))}),
-
-    // HEALTH REMINDERS (person-scoped, sincronizados)
-    // ==========================================================
-
-      () => processTable({
-      remoteTable: "health_reminders",
-      queueTable: "health_reminders",
-      localTable: db.health_reminders,
-      query: async () => await readPostgrest(supabase.from("health_reminders").select("*").eq("user_id", userId)),
-      mapRemote: (row) => ({ ...row, time: typeof row.time === "string" ? row.time.slice(0, 5) : row.time, weekdays: Array.isArray(row.weekdays) ? row.weekdays : [] }),
-      }),
-
+    // AUTH360: existing owner-scoped profile task first; no second query.
     // ==========================================================
     // PERSONS
     // ==========================================================
@@ -609,6 +584,32 @@ async function performPullAllData(userId: string): Promise<void> {
               true,
           };
         },
+      }),
+
+      () => processTable({remoteTable:"health_profiles",queueTable:"health_profiles",localTable:db.health_profiles,query:async()=>await readPostgrest(supabase.from("health_profiles").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"health_devices",queueTable:"health_devices",localTable:db.health_devices,query:async()=>await readPostgrest(supabase.from("health_devices").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimentos",queueTable:"fornecimentos",localTable:db.fornecimentos,query:async()=>await readPostgrest(supabase.from("fornecimentos").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_ciclos",queueTable:"fornecimento_ciclos",localTable:db.fornecimento_ciclos,query:async()=>await readPostgrest(supabase.from("fornecimento_ciclos").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_itens",queueTable:"fornecimento_itens",localTable:db.fornecimento_itens,query:async()=>await readPostgrest(supabase.from("fornecimento_itens").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_documentos",queueTable:"fornecimento_documentos",localTable:db.fornecimento_documentos,query:async()=>await readPostgrest(supabase.from("fornecimento_documentos").select("*").eq("user_id",userId))}),
+      () => processTable({ remoteTable: "health_goals", queueTable: "health_goals", localTable: db.health_goals, query: async () => await readPostgrest(supabase.from("health_goals").select("*").eq("user_id", userId))  }),
+
+    // ==========================================================
+    // CI360 M3 P2: estado sincronizado individual de compromissos; não cria alarmes na nuvem.
+    // Uma falha remota NÃO pode apagar a política local nem anular a fila pendente.
+    // O processTable já protege registros locais não sincronizados ou mais novos.
+      () => processTable({remoteTable:"notification_policies_p2",queueTable:"notification_policies_p2",localTable:db.notification_policies_p2,
+        query:async()=>await readPostgrest(supabase.from("notification_policies_p2").select("*").eq("user_id",userId))}),
+
+    // HEALTH REMINDERS (person-scoped, sincronizados)
+    // ==========================================================
+
+      () => processTable({
+      remoteTable: "health_reminders",
+      queueTable: "health_reminders",
+      localTable: db.health_reminders,
+      query: async () => await readPostgrest(supabase.from("health_reminders").select("*").eq("user_id", userId)),
+      mapRemote: (row) => ({ ...row, time: typeof row.time === "string" ? row.time.slice(0, 5) : row.time, weekdays: Array.isArray(row.weekdays) ? row.weekdays : [] }),
       }),
 
     // ==========================================================

@@ -45,3 +45,10 @@ test('CV01-R03 neutral public feedback and PKCE context',async()=>{
  assert.equal(c.RECOVERY_INVALID,'Não foi possível usar este link. Solicite um novo link de recuperação para continuar.');
  assert.equal(c.PASSWORD_UPDATED,'Sua senha foi atualizada com sucesso.');
 });
+
+
+test('email syntax: local feedback before provider; no silent correction of trailing dot',async()=>{
+ const {validAccountEmail}=await import('../lib/supabase/account-contract.mjs');
+ for(const good of ['qa-auth@useonevault.com.br','  user+tag@sub.example.com  ','name@exemplo.ong'])assert.equal(validAccountEmail(good),true,good);
+ for(const bad of ['qa-auth@useonevault.com.br.','user@example..com','user@.example.com','user@-example.com','user@example-.com','user@ex ample.com','user@@example.com','user@example',''])assert.equal(validAccountEmail(bad),false,bad);
+});
