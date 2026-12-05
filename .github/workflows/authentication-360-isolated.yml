@@ -91,6 +91,17 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/auth360-playwright
         run: node lab/authentication-360/run.cjs
+      - name: CV01 R03 real component journeys and geometry
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/auth360-playwright
+        run: node lab/authentication-360/cv01-run.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cv01-r03-visual-evidence
+          path: ${{ runner.temp }}/cv01-r03-evidence
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Stop isolated stack
         if: always()
         shell: bash

@@ -39,6 +39,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const [confirmationError, setConfirmationError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -50,20 +51,20 @@ export default function LoginPage() {
     if (busy || lock.current || (next === isLogin && !recovering)) return;
     setRecovering(false);
     setIsLogin(next); setPassword(""); setConfirmation(""); setShowPassword(false);
-    setShowConfirmation(false); setError(""); setEmailError(""); setPasswordError(""); setNotice(""); clearCallbackError();
+    setShowConfirmation(false); setError(""); setEmailError(""); setPasswordError(""); setConfirmationError(""); setNotice(""); clearCallbackError();
   };
   const openRecovery = () => {
     if(busy || lock.current) return;
     setRecovering(true); setPassword(""); setConfirmation(""); setShowPassword(false);
-    setShowConfirmation(false); setError(""); setEmailError(""); setPasswordError(""); setNotice(""); clearCallbackError();
+    setShowConfirmation(false); setError(""); setEmailError(""); setPasswordError(""); setConfirmationError(""); setNotice(""); clearCallbackError();
   };
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || lock.current) return;
-    setError(""); setEmailError(""); setPasswordError(""); setNotice(""); clearCallbackError();
+    setError(""); setEmailError(""); setPasswordError(""); setConfirmationError(""); setNotice(""); clearCallbackError();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setEmailError("Informe um e-mail válido."); return; }
     if (!recovering && !password) { setPasswordError("Informe sua senha."); return; }
-    if (!recovering && !isLogin && password !== confirmation) { setError(PASSWORD_MISMATCH); return; }
+    if (!recovering && !isLogin && password !== confirmation) { setConfirmationError(PASSWORD_MISMATCH); return; }
     if (typeof navigator !== "undefined" && navigator.onLine === false) { setError(AUTH_OFFLINE); return; }
     lock.current = true; setLoading(true);
     try {
@@ -81,7 +82,7 @@ export default function LoginPage() {
       }
       const result = isLogin ? await login(email, password) : await register(email, password);
       if (result.error) {
-        setError(isLogin&&result.error.code==="invalid_credentials"?LOGIN_CREDENTIALS:authenticationFeedback(result.error));
+        setError(isLogin&&(result.error.code==="invalid_credentials"||/invalid login credentials/i.test(result.error.message))?LOGIN_CREDENTIALS:authenticationFeedback(result.error));
         trigger("error");
       } else if (result.data?.session) {
         setPassword(""); setConfirmation("");
@@ -99,7 +100,7 @@ export default function LoginPage() {
   };
   const handleGoogleLogin = async () => {
     if (busy || lock.current) return;
-    setError(""); setEmailError(""); setPasswordError(""); setNotice(""); clearCallbackError();
+    setError(""); setEmailError(""); setPasswordError(""); setConfirmationError(""); setNotice(""); clearCallbackError();
     if (typeof navigator !== "undefined" && navigator.onLine === false) { setError(AUTH_OFFLINE); return; }
     lock.current = true; setGoogleLoading(true);
     try {
@@ -116,7 +117,7 @@ export default function LoginPage() {
     } finally { lock.current = false; setGoogleLoading(false); }
   };
   return (
-    <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+    <main className="bg-aurora relative min-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] bg-void px-4 pt-5 pb-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-ice/10 to-transparent" />
       <div className="relative mx-auto w-full max-w-md">
         {recovering?<header className="mb-5"><h1 className="font-display text-2xl font-semibold text-ink-primary">Recuperar senha</h1><p className="mt-1 text-sm text-ink-muted">Vault • Acesso seguro</p></header>:<header className="mb-5 text-center">
@@ -135,7 +136,7 @@ export default function LoginPage() {
           {recovering&&notice?<div role="status" className="rounded-xl border border-ice/20 bg-ice/5 p-4 text-sm text-ink-primary">{notice}</div>:<form noValidate onSubmit={handleSubmit} aria-busy={busy} className="space-y-4">
             <Input label="E-mail" type="email" name="email" autoComplete="email" autoCapitalize="none" spellCheck={false} enterKeyHint={recovering?"go":"next"} placeholder="seu@email.com" value={email} onChange={e=>{setEmail(e.target.value);setEmailError("");}} error={emailError||undefined} required disabled={busy}/>
             {!recovering && <><div className="relative">
-              <Input label="Senha" name="password" type={showPassword?"text":"password"} autoComplete={isLogin?"current-password":"new-password"} className="pr-14" placeholder="••••••••" value={password} onChange={e=>{setPassword(e.target.value);setPasswordError("");}} required disabled={busy} error={passwordError||undefined} enterKeyHint={isLogin?"go":"next"}
+              <Input label="Senha" name="password" type={showPassword?"text":"password"} autoComplete={isLogin?"current-password":"new-password"} autoCapitalize="none" spellCheck={false} placeholder="••••••••" value={password} onChange={e=>{setPassword(e.target.value);setPasswordError("");setConfirmationError("");}} required disabled={busy} error={passwordError||undefined} enterKeyHint={isLogin?"go":"next"}
               trailingAction={<button type="button" aria-label={showPassword?"Ocultar senha":"Mostrar senha"} aria-pressed={showPassword} disabled={busy} onPointerDown={e=>e.preventDefault()} onClick={()=>setShowPassword(v=>!v)} className="grid h-11 w-11 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button>}/>
             </div>
             {!isLogin && <>
@@ -145,7 +146,7 @@ export default function LoginPage() {
                 <p className="text-xs leading-relaxed text-ink-muted">Prefira uma senha exclusiva com 12 ou mais caracteres. A estimativa é local; as regras de aceitação são verificadas pelo serviço de autenticação.</p>
               </div>
               <div className="relative">
-                <Input label="Confirmar senha" name="confirmation" type={showConfirmation?"text":"password"} autoComplete="new-password" className="pr-14" value={confirmation} onChange={e=>setConfirmation(e.target.value)} required disabled={busy} error={mismatch?PASSWORD_MISMATCH:undefined} enterKeyHint="go"
+                <Input label="Confirmar senha" name="confirmation" type={showConfirmation?"text":"password"} autoComplete="new-password" autoCapitalize="none" spellCheck={false} value={confirmation} onChange={e=>{setConfirmation(e.target.value);setConfirmationError("");}} required disabled={busy} error={mismatch?PASSWORD_MISMATCH:confirmationError||undefined} enterKeyHint="go"
                 trailingAction={<button type="button" aria-label={showConfirmation?"Ocultar confirmação":"Mostrar confirmação"} aria-pressed={showConfirmation} disabled={busy} onPointerDown={e=>e.preventDefault()} onClick={()=>setShowConfirmation(v=>!v)} className="grid h-11 w-11 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">{showConfirmation?<EyeOff size={19}/>:<Eye size={19}/>}</button>}/>
               </div>
             </>}

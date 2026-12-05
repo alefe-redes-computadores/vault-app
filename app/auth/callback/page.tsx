@@ -74,6 +74,7 @@ export default function AuthCallbackPage(){
     e.preventDefault();
     if(lock.current||busy||!proof||!readyToReset||!passwordAssessment(password,confirmation).valid)return;
     if(navigator.onLine===false){setErrorMsg(AUTH_OFFLINE);return;}
+    if(proof.expiresAt<=Date.now()){setProof(null);setReadyToReset(false);setPassword("");setConfirmation("");setErrorMsg(RECOVERY_INVALID);return;}
     lock.current=true;setBusy(true);setErrorMsg("");
     try{
       const result=await finishPasswordRecovery(proof.owner,password);
@@ -89,7 +90,7 @@ export default function AuthCallbackPage(){
     lock.current=true;setBusy(true);setPassword("");setConfirmation("");
     try{await abandonRecovery();}finally{router.replace("/login");}
   };
-  return <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+  return <main className="bg-aurora relative min-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] bg-void px-4 pt-5 pb-6">
     <section className="shadow-vault mx-auto mt-6 w-full max-w-md rounded-[28px] border border-surface-border/70 bg-surface/95 p-5 sm:p-6">
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-ice/10 text-ice">
         {notice?<ShieldCheck size={24}/>:error&&!proof?<AlertCircle size={24}/>:<KeyRound size={24}/>}
@@ -98,7 +99,7 @@ export default function AuthCallbackPage(){
       {proof&&<p className="mt-2 mb-5 text-sm text-ink-muted">{readyToReset?"Use uma senha exclusiva para proteger seu acesso ao Vault. Seus perfis e dados não serão apagados.":"Você já pode escolher uma nova senha para sua conta."}</p>}
       {error&&<p role="alert" className="mt-3 rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}</p>}
       {notice&&<p role="status" className="mt-3 rounded-xl bg-ice/5 p-3 text-sm text-ink-primary">{notice}</p>}
-      {proof&&!readyToReset&&!busy&&<Button type="button" variant="primary" size="lg" fullWidth onClick={()=>{if(proof.expiresAt>Date.now())setReadyToReset(true);else{setProof(null);setErrorMsg(RECOVERY_INVALID);}}} className="mt-4">Definir nova senha</Button>}
+      {proof&&!readyToReset&&!busy&&<Button type="button" variant="primary" size="lg" fullWidth onClick={()=>{if(proof.expiresAt>Date.now())setReadyToReset(true);else{setProof(null);setPassword("");setConfirmation("");setErrorMsg(RECOVERY_INVALID);}}} className="mt-4">Definir nova senha</Button>}
       {proof&&readyToReset&&<form onSubmit={submit} className="mt-4 space-y-4" aria-busy={busy}>
         <NewPasswordFields password={password} confirmation={confirmation} setPassword={setPassword} setConfirmation={setConfirmation} busy={busy}/>
         <Button type="submit" variant="primary" size="lg" fullWidth disabled={busy||!passwordAssessment(password,confirmation).valid}>

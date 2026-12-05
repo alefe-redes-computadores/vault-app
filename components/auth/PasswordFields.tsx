@@ -11,10 +11,10 @@ export function PasswordField({ label, value, onChange, busy, current = false, e
   const [visible, setVisible] = useState(false);
   return <div className="w-full">
     <Input label={label} name={name} type={visible ? "text" : "password"}
-      autoComplete={current ? "current-password" : "new-password"} className="pr-14"
+      autoComplete={current ? "current-password" : "new-password"} placeholder="Sua senha"
       autoCapitalize="none" spellCheck={false} value={value} onChange={e=>onChange(e.target.value)}
       required disabled={busy} error={error} enterKeyHint={final ? "go" : "next"}
-      trailingAction={<button type="button" aria-label={(visible ? "Ocultar " : "Mostrar ") + label.toLowerCase()}
+      trailingAction={<button type="button" aria-label={(visible ? "Ocultar " : "Mostrar ") + (name === "confirm-password" ? "confirmação" : label.toLowerCase())}
       aria-pressed={visible} disabled={busy} onPointerDown={e=>e.preventDefault()} onClick={()=>setVisible(v=>!v)}
       className="grid h-11 w-11 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
       {visible ? <EyeOff size={19}/> : <Eye size={19}/>}

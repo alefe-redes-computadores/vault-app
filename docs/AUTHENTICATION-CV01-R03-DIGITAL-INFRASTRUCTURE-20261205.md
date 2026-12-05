@@ -4,7 +4,7 @@ Guardian XIII / 05-12-2026. Base consolidada f0b8f8edd9708d4fc29e4711b312cbd5a29
 
 ## Integração localizada
 - Marca canônica public/icon-v2-192x192.png (blob b730dc81d51af85e1c16896971fc1fd473755ab1) e frases UX07 preservadas. Input opt-in para ação interna, sem mudança de geometria dos demais usos. Removida duplicação abaixo de Google. Texto R03, validação de e-mail e retorno neutro; orientação PKCE separada. Callback exige prova real antes de oferecer redefinição. Revogação mantém núcleo existente scope others; nenhuma lista fictícia de dispositivos. BottomSheet canônico.
-- O tratamento de expiração distinta só pode ser mostrado com evidência autoritativa; parser R9 continua fail-closed. Não inferir expiração de erro genérico. Reautenticação por senha atual permanece no núcleo já certificado; método alternativo para identidade exclusivamente Google ainda exige auditoria de autoridade, não inventar credencial.
+- O tratamento de expiração distinta só pode ser mostrado com evidência autoritativa; parser R9 continua fail-closed. Não inferir expiração de erro genérico. Reautenticação por senha atual permanece no núcleo já certificado. O painel oferece recuperação por e-mail como alternativa explícita quando não há senha local, sem afirmar reautenticação Google; esta última depende de autoridade comprovada. A confirmação da identidade por senha é feita na submissão real, não numa etapa visual fictícia.
 - Caderno 66 páginas / 63 estados: é referência visual, não captura de runtime. Matriz 320/360/390/430, fonte 100/125, teclado físico, contraste, before/after e gates afetados ainda precisam de evidência. Não declarar GOLD por esta alteração.
 
 ## Evidências operacionais observadas com proprietário
@@ -21,3 +21,7 @@ Guardian XIII / 05-12-2026. Base consolidada f0b8f8edd9708d4fc29e4711b312cbd5a29
 5. Política de paridade recuperada em docs/DIGITAL-IDENTITY-PUBLICATION-PARITY.md; nenhuma promoção. Ambas origens Web confirmadas anteriormente no deployment dpl_GwRSpa3UsEYnN6Bc4uKSHrhF8zqo B2382; rollback dpl_8Mzpqd5EmiP5K1m5LEuWeNDGDV4z. Revalidar identidade antes de publicar. Não alterar código clínico nem contratar serviços.
 
 Status: evidência parcial, não relatório terminal GOLD. Configurações e custos não verificados permanecem pendentes.
+
+## Preparação independente — SMTP e laboratório
+- Supabase recomenda desligar tracking que reescreve links: https://supabase.com/docs/guides/auth/auth-email-templates e https://supabase.com/docs/guides/deployment/going-into-prod. A comunidade oficial Brevo registra desativação por solicitação Enterprise (https://community.brevo.com/t/no-way-to-disable-by-option-tracking-in-transactional-e-mail/201/28); anonimização não resolve. Solicitar confirmação no plano vigente antes de decidir; não contratar. Alternativa documentada, ainda HOLD: Resend possui plano Free com 100/dia e 3.000/mês e tracking por domínio configurável inclusive Free (https://resend.com/pricing). Elegibilidade, DNS e conta ainda não verificados. Nenhum novo serviço criado.
+- Gate visual localizado preparado para executar componentes reais com CSS H01 e Supabase/Mailpit isolados; navegação Next é adaptada exclusivamente no harness. Não equivale a PWA publicada, Android físico, teclado real nem homologação do provedor.
