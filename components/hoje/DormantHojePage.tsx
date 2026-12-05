@@ -80,6 +80,11 @@ import { useMedicamentos } from "@/hooks/useMedicamentos";
 import { useMedicationRegulatoryProfiles } from "@/hooks/useMedicationRegulatoryProfiles";
 import { getMedicationRegulatorySurface } from "@/lib/medication-regulatory-visual";
 import { useDoseLogs } from "@/hooks/useDoseLogs";
+import { useScopedConfirmation } from "@/hooks/useScopedConfirmation";
+import { ConfirmationModal } from "@/components/ConfirmationModal";
+import { db } from "@/lib/db";
+import { doseLogsRepository } from "@/lib/repositories/doseLogs";
+import { verifyDoseSnapshotAck } from "@/lib/dose-premium/compatibility";
 import { useHapticFeedback } from "@/lib/haptics";
 import { PageTransition } from "@/components/PageTransition";
 import {VitalContextCard} from "@/components/vital/VitalContextCard";
@@ -511,6 +516,8 @@ export default function DormantHojePage() {
   const [processandoDoseId, setProcessandoDoseId] = useState<string | null>(
     null
   );
+
+  const plannedConfirmation=useScopedConfirmation([user?.id,activePersonId,dataSelecionada],[JSON.stringify((doseLogs??[]).map(row=>[row.id,row.updated_at,row.tomado_em,row.ignorado_em,row.dose_kind]))],()=>showToast("Confirmação invalidada. Confira o agendamento atual.","info"));
 
   // HOJE V5 — CENTRAL DIÁRIA
   // Relógio reativo: mantém atrasos, próximos horários e ações em lote
@@ -1075,27 +1082,19 @@ export default function DormantHojePage() {
   };
 
   const handleCancelPlannedDose = async (item: DoseItemExt) => {
-    if (processandoDoseId || item.doseKind !== "planned" || !item.logId) return;
-
-    const confirmed = window.confirm(
-      `Cancelar a dose de ${
-        item.medicamentoNome || "medicamento"
-      } agendada para ${item.horario}? O estoque não será alterado.`
-    );
-    if (!confirmed) return;
-
-    setProcessandoDoseId(`log-${item.logId}`);
-    try {
-      await removerDosePorId(item.logId);
-      trigger("success");
-      showToast("Agendamento cancelado. O estoque não foi alterado.", "info");
-    } catch (error) {
-      console.error("Erro ao cancelar dose agendada:", error);
-      trigger("error");
-      showToast("Não foi possível cancelar o agendamento", "error");
-    } finally {
-      setProcessandoDoseId(null);
-    }
+    if (processandoDoseId || plannedConfirmation.isBlocked() || item.doseKind !== "planned" || !item.logId || !user?.id || !activePersonId) return;
+    const row=(doseLogs??[]).find(r=>r.id===item.logId);
+    if(!row?.id||!row.person_id||row.user_id!==user.id||row.person_id!==activePersonId||row.dose_kind!=="planned"||row.tomado_em||row.ignorado_em){showToast("Agendamento alterado. Confira o registro atual.","info");return;}
+    const expected={...row,id:row.id,person_id:row.person_id};
+    const personId=activePersonId,id=row.id;
+    plannedConfirmation.request({
+      title:"Cancelar dose agendada?",
+      message:`Cancelar a dose de ${item.medicamentoNome || "medicamento"} agendada para ${item.horario}? O estoque não será alterado.`,
+      confirmLabel:"Cancelar agendamento",type:"warning",
+      validate:async()=>{const current=await db.doseLogs.get(id);return !!current?.id&&!!current.person_id&&!!current.user_id&&current.dose_kind==="planned"&&!current.tomado_em&&!current.ignorado_em&&verifyDoseSnapshotAck(expected,{...current,id:current.id,person_id:current.person_id});},
+      execute:async(isCurrent)=>{setProcessandoDoseId(`log-${id}`);try{await doseLogsRepository.removeById({personId,id,expected,adjustStock:false});if(isCurrent()){trigger("success");showToast("Agendamento cancelado. O estoque não foi alterado.","info");}}finally{if(isCurrent())setProcessandoDoseId(null);}},
+      onError:()=>{trigger("error");showToast("Não foi possível cancelar o agendamento","error");}
+    });
   };
 
   const handleToggle = async (item: DoseItemExt) => {
@@ -1112,7 +1111,7 @@ export default function DormantHojePage() {
       return;
     }
 
-    if (processandoDoseId || !item.medicamentoId) {
+    if (plannedConfirmation.isBlocked() || processandoDoseId || !item.medicamentoId) {
       return;
     }
 
@@ -2702,6 +2701,7 @@ export default function DormantHojePage() {
           )}
         </AnimatePresence>
 
+        <ConfirmationModal {...plannedConfirmation.modalProps} aboveSheet />
         <QuickDoseModal
           isOpen={isDoseModalOpen}
           onClose={() => setIsDoseModalOpen(false)}

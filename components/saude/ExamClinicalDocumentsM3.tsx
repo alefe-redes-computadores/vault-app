@@ -69,7 +69,7 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
   catch(error){if(op.isCurrent())onError(error);}finally{op.finish();}
  };
  const unlink=(link:ClinicalAssetLinkM1)=>{
-   confirmation.request({title:'Remover vínculo?',message:'Remover somente este vínculo? O arquivo será preservado para os outros exames.',confirmLabel:'Desvincular',type:'danger',
+   confirmation.request({title:'Remover vínculo?',message:'Remover somente este vínculo? O arquivo será preservado para os outros exames.',confirmLabel:'Desvincular',type:'warning',
    validate:async()=>{const row=await db.clinical_asset_links.get(link.id);return !!row&&row.user_id===uid&&row.person_id===pid&&!row.deleted_at&&row.updated_at===link.updated_at&&row.asset_id===link.asset_id&&row.entity_type===link.entity_type&&row.entity_id===link.entity_id&&row.role===link.role;},
    execute:async(isCurrent)=>{await unlinkClinicalAssetM3(pid,link.id);const row=await db.clinical_asset_links.get(link.id);if(!row?.deleted_at||row.user_id!==uid||row.person_id!==pid)throw Error('Não foi possível confirmar a remoção do vínculo.');if(isCurrent())setMessage('Vínculo removido. O arquivo compartilhado foi preservado.');},
    onError:error=>setMessage(error instanceof Error?error.message:'Falha ao desvincular.')});
