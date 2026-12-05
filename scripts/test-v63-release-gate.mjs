@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 const vaultM2TestPreload = resolve("scripts/vault-m2-test-alias-preload.cjs");
 
 const contracts = [
-  "scripts/test-authentication-360.mjs",
   "scripts/test-vault-m92-medication-premium-2.cjs",
   "scripts/test-vault-m93-home-brain-documents.cjs",
   "scripts/test-vault-m94-notifications-update.cjs",
@@ -597,6 +596,7 @@ const contracts = [
   "scripts/test-vault-macro02-stability-reconciliation.cjs", // Separate CAS and clinical ACK dispatch
   "scripts/test-vault-macro02-stock-chain-recovery.cjs", // Evolution Macro02: shared stock chain and recovery
   "scripts/test-vault-macro02-stock-cycle.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
+  "scripts/test-authentication-360.mjs",
 ];
 
 // CI permanece fail-fast por padrao. Para homologacao no Termux, o modo
