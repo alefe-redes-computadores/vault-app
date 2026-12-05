@@ -70,10 +70,43 @@ async function attach(){
  }
  diagnostics();throw Error('Actual Android WebView unavailable at '+stage);
 }
-function deliver(raw){assert.ok(!raw.includes("'"),'Unsafe intent');adb('shell',"am start -W -a android.intent.action.VIEW -d '"+raw+"' "+app)}
-async function request(page,f){await (await ensureLogin(page)).click();await page.getByLabel('E-mail',{exact:true}).fill(f.email);await page.getByRole('button',{name:'Enviar link',exact:true}).click();await page.getByText(/Se houver uma conta elegível/).waitFor();return intentFromMail(await mailLink(f.email))}
+function resolveIntent(){
+ const resolved=adb('shell',"cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'vault://callback?recovery=1' -p "+app);
+ console.log('ANDROID_INTENT_RESOLVER '+safe(resolved));
+ assert.ok(resolved.includes(app)&&resolved.includes('MainActivity'),'Installed APK does not resolve actual recovery intent');
+}
+function deliver(raw,label){
+ const u=new URL(raw);assert.equal(u.protocol,'vault:');assert.equal(u.hostname,'callback');assert.ok(!raw.includes("'"),'Unsafe intent');
+ const result=adb('shell',"am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '"+raw+"' -p "+app);
+ console.log('ANDROID_INTENT_RESULT '+label+' '+safe(result));
+ assert.ok(!/Error:|unable to resolve|Exception/i.test(result),'Android intent failed to resolve or start');
+ assert.ok(/Status: ok|intent has been delivered|Activity not started, its current task/i.test(result),'Android intent delivery not confirmed by Activity Manager');
+}
+async function watchWarmIntent(page){
+ const ready=await page.evaluate(async()=>{
+  const p=window.Capacitor?.Plugins?.App;
+  if(!p||typeof p.addListener!=='function')return false;
+  window.__auth360IntentSeen=0;
+  // Observation only: never forward the code or invoke the product callback.
+  await p.addListener('appUrlOpen',event=>{try{const u=new URL(event.url);if(u.protocol==='vault:'&&u.hostname==='callback'&&u.searchParams.get('recovery')==='1'&&u.searchParams.has('code'))window.__auth360IntentSeen++}catch{}});
+  return true;
+ });
+ assert.equal(ready,true,'Native App plugin not available to observe delivery');
+ console.log('ANDROID_INTENT_OBSERVER_READY');
+}
+async function confirmWarmIntent(page,label){
+ try{await page.waitForFunction(()=>window.__auth360IntentSeen>0,{},{timeout:15000});pass('Native Capacitor appUrlOpen delivered '+label)}
+ catch{
+  let launch=false;
+  try{launch=await page.evaluate(async()=>{const p=window.Capacitor?.Plugins?.App;const l=await p?.getLaunchUrl?.();if(!l?.url)return false;const u=new URL(l.url);return u.protocol==='vault:'&&u.hostname==='callback'&&u.searchParams.get('recovery')==='1'&&u.searchParams.has('code')})}catch{}
+  console.log('ANDROID_INTENT_WARM_NOT_OBSERVED launch_url_valid='+launch);
+  try{const l=adb('logcat','-d','-t','400');console.log(l.split('\n').filter(x=>/appUrlOpen|AppPlugin|onNewIntent|ActivityTaskManager.*START/.test(x)).map(safe).slice(-25).join('\n'))}catch{}
+  throw Error('Activity Manager delivered but Capacitor appUrlOpen was not observed');
+ }
+}
+async function request(page,f){await (await ensureLogin(page)).click();await page.getByLabel('E-mail',{exact:true}).fill(f.email);await page.getByRole('button',{name:'Enviar link',exact:true}).click();await page.getByText(/Se houver uma conta elegível/).waitFor();const link=await mailLink(f.email);pass('Real Android UI requested and Mailpit delivered recovery email');return intentFromMail(link)}
 async function reset(page,f){await page.getByRole('heading',{name:'Redefinir senha',exact:true}).waitFor();assert.ok(!new URL(page.url()).searchParams.has('code'),'Credential retained in native router URL');const next=pwd();await page.getByLabel('Nova senha',{exact:true}).fill(next);await page.getByLabel('Confirmar nova senha',{exact:true}).fill(next);await page.getByRole('button',{name:'Redefinir senha',exact:true}).click();await page.getByRole('heading',{name:'Senha atualizada',exact:true}).waitFor();assert.ok((await make().auth.signInWithPassword({email:f.email,password:f.password})).error);assert.equal((await make().auth.signInWithPassword({email:f.email,password:next})).data.user?.id,f.id);await page.getByRole('button',{name:'Voltar ao login',exact:true}).click();await page.getByRole('button',{name:'Esqueci minha senha',exact:true}).waitFor();return next}
-async function run(){adb('wait-for-device');assert.equal(adb('shell','getprop','sys.boot_completed'),'1');adb('shell','input','keyevent','82');console.log('ANDROID_DIAG boot ready');adb('reverse','tcp:54321','tcp:54321');adb('install','-r','android/app/build/outputs/apk/debug/app-debug.apk');console.log('ANDROID_DIAG launch '+adb('shell','am','start','-W','-n',app+'/.MainActivity'));diagnostics();let {page}=await attach();const a=await signup();const warm=await request(page,a);deliver(warm);await reset(page,a);pass('Actual warm Android intent and native WebView SMTP PKCE reset');const b=await signup();const cold=await request(page,b);await device.close();device=undefined;adb('shell','am','force-stop',app);deliver(cold);({page}=await attach());const nextB=await reset(page,b);pass('Cold Android start persisted PKCE verifier and reset synthetic account');deliver(cold);await page.getByRole('heading',{name:'Link não validado',exact:true}).waitFor();pass('Actual native deep link replay rejected');
+async function run(){adb('wait-for-device');assert.equal(adb('shell','getprop','sys.boot_completed'),'1');adb('shell','input','keyevent','82');console.log('ANDROID_DIAG boot ready');adb('reverse','tcp:54321','tcp:54321');adb('install','-r','android/app/build/outputs/apk/debug/app-debug.apk');console.log('ANDROID_DIAG launch '+adb('shell','am','start','-W','-n',app+'/.MainActivity'));diagnostics();resolveIntent();let {page}=await attach();await watchWarmIntent(page);const a=await signup();const warm=await request(page,a);deliver(warm,'warm');await confirmWarmIntent(page,'warm');await reset(page,a);pass('Actual warm Android intent and native WebView SMTP PKCE reset');const b=await signup();const cold=await request(page,b);await device.close();device=undefined;adb('shell','am','force-stop',app);deliver(cold,'cold');({page}=await attach());const nextB=await reset(page,b);pass('Cold Android start persisted PKCE verifier and reset synthetic account');await watchWarmIntent(page);deliver(cold,'replay');await confirmWarmIntent(page,'replay');await page.getByRole('heading',{name:'Link não validado',exact:true}).waitFor();pass('Actual native deep link replay rejected');
  await page.getByRole('button',{name:'Voltar e solicitar novo link',exact:true}).click();
  await ensureLogin(page);
  await page.getByLabel('E-mail',{exact:true}).fill(b.email);
