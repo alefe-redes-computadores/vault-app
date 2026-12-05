@@ -30,7 +30,8 @@ export async function signIn(email: string, password: string) {
  */
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
+  // Normal logout affects this session only. Other devices have an explicit control.
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
   return { error };
 }
 
