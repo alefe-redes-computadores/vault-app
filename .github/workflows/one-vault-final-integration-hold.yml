@@ -1,0 +1,326 @@
+name: ONE VAULT consolidated certification - HOLD
+on:
+  push:
+    branches: ['vault-lab/one-vault-final-integration-20261205']
+permissions:
+  contents: read
+concurrency:
+  group: one-vault-final-integration-20261205
+  cancel-in-progress: false
+jobs:
+  cumulative:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-lab-only
+      VAULT_V63_COLLECT_ALL: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c3ce0b9f849d205d50a965d87d883b35fe8ee557
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable consolidated product and HOLD
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "c3ce0b9f849d205d50a965d87d883b35fe8ee557"
+          test "$(git rev-parse HEAD^{tree})" = "da843e5d9257541bc69444b1138b50ed62841f48"
+          git merge-base --is-ancestor a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          git diff --check a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          git rev-parse HEAD HEAD^{tree}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Directed contracts and cumulative V63 V70 TypeScript
+        shell: bash
+        run: |
+          set -uo pipefail
+          E="$RUNNER_TEMP/consolidated-contracts"
+          mkdir -p "$E"
+          status=0
+          gate() {
+            local n="$1"; shift
+            "$@" 2>&1 | tee "$E/$n.log"
+            local rc=$?
+            printf '%s\t%s\n' "$n" "$rc" >> "$E/status.tsv"
+            if ((rc)); then status=1; fi
+          }
+          gate v63 node scripts/test-v63-release-gate.mjs
+          gate typescript node node_modules/typescript/bin/tsc --noEmit
+          gate vex node scripts/test-value-extraction-360.cjs
+          gate context node scripts/test-context-continuity-360.cjs
+          gate auth node --test scripts/test-authentication-360.mjs
+          gate parity node --test lab/digital-origin/parity.test.cjs
+          gate reports node scripts/test-vault-m98-reports-360.cjs
+          gate stability node scripts/test-vault-stability-360.cjs
+          gate update node scripts/test-vault-update360-v34.cjs
+          cat "$E/status.tsv"
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consolidated-contracts
+          path: ${{ runner.temp }}/consolidated-contracts
+          if-no-files-found: error
+          retention-days: 7
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-lab-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c3ce0b9f849d205d50a965d87d883b35fe8ee557
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable consolidated product and HOLD
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "c3ce0b9f849d205d50a965d87d883b35fe8ee557"
+          test "$(git rev-parse HEAD^{tree})" = "da843e5d9257541bc69444b1138b50ed62841f48"
+          git merge-base --is-ancestor a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          git diff --check a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          git rev-parse HEAD HEAD^{tree}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright" "$RUNNER_TEMP/value-browser/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+      - name: Restore only original CV02 test harnesses outside product identity
+        run: |
+          set -euo pipefail
+          mkdir -p scripts/lab
+          for f in conditional diary home report vital; do
+            git show b247c8da9d70a328e10487eb882bc453f192dcf8:scripts/lab/cv02-$f-visual.cjs > scripts/lab/cv02-$f-visual.cjs
+          done
+          git diff --exit-code
+      - name: Dose and authority J01 real Chromium
+        run: |
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright" VAULT_J01_EVIDENCE="$RUNNER_TEMP/consolidated-browser/j01"
+          node scripts/test-one-vault-j01-chromium.cjs
+          VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs
+      - name: Vital and navigation J02-J05 real Chromium
+        if: ${{ !cancelled() }}
+        run: |
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright" VAULT_J02_EVIDENCE="$RUNNER_TEMP/consolidated-browser/j02"
+          node scripts/test-one-vault-j02-j05-chromium.cjs
+      - name: Context continuity and private confirmation
+        if: ${{ !cancelled() }}
+        run: |
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/consolidated-browser/context"
+          node scripts/test-context-continuity-chromium.cjs
+          node scripts/test-value-confirmation-chromium.cjs
+          node scripts/test-value-exam-chromium.cjs
+      - name: Integrated CV02 pages and residual proof
+        if: ${{ !cancelled() }}
+        run: |
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser"
+          status=0
+          for f in diary home report conditional vital; do
+            VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/consolidated-browser/cv02-$f" node scripts/lab/cv02-$f-visual.cjs || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consolidated-chromium
+          path: ${{ runner.temp }}/consolidated-browser
+          if-no-files-found: error
+          retention-days: 7
+  mailpit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c3ce0b9f849d205d50a965d87d883b35fe8ee557
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable consolidated product and HOLD
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "c3ce0b9f849d205d50a965d87d883b35fe8ee557"
+          test "$(git rev-parse HEAD^{tree})" = "da843e5d9257541bc69444b1138b50ed62841f48"
+          git merge-base --is-ancestor a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          git diff --check a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          git rev-parse HEAD HEAD^{tree}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start isolated Auth and SMTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+          mkdir -p "$RUNNER_TEMP/auth360-local"
+          cd "$RUNNER_TEMP/auth360-local"
+          supabase --version
+          supabase init --help >/dev/null
+          supabase init
+          cp "$GITHUB_WORKSPACE/lab/authentication-360/config.toml" supabase/config.toml
+          supabase start --help
+          supabase start > "$RUNNER_TEMP/auth360-start.log" 2>&1 || { echo "Local stack startup failed"; tail -n 30 "$RUNNER_TEMP/auth360-start.log" | sed -E 's/(eyJ|sb_secret_|sb_publishable_)[^ ]+/[redacted]/g'; exit 1; }
+          supabase status --help >/dev/null
+          supabase status -o json > "$RUNNER_TEMP/auth360-local-status.json"
+          chmod 600 "$RUNNER_TEMP/auth360-local-status.json"
+      - name: Install isolated Chromium tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/auth360-browser" --no-audit --no-fund playwright-core@1.65.2 esbuild@0.28.2
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/auth360-playwright" "$RUNNER_TEMP/auth360-browser/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+      - name: Real Auth recovery and Chromium component journey
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/auth360-playwright
+        run: node lab/authentication-360/run.cjs
+      - name: CV01 R03 real component journeys and geometry
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/auth360-playwright
+        run: node lab/authentication-360/cv01-run.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cv01-r03-visual-evidence
+          path: ${{ runner.temp }}/cv01-r03-evidence
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Stop isolated stack
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/auth360-local/supabase" ]; then
+            cd "$RUNNER_TEMP/auth360-local"
+            supabase stop --help >/dev/null
+            supabase stop --no-backup >/dev/null 2>&1 || true
+          fi
+          rm -f "$RUNNER_TEMP/auth360-local-status.json" "$RUNNER_TEMP/auth360-start.log"
+  geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      BASE: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c3ce0b9f849d205d50a965d87d883b35fe8ee557
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable consolidated product and HOLD
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "c3ce0b9f849d205d50a965d87d883b35fe8ee557"
+          test "$(git rev-parse HEAD^{tree})" = "da843e5d9257541bc69444b1138b50ed62841f48"
+          git merge-base --is-ancestor a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          git diff --check a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          git rev-parse HEAD HEAD^{tree}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin baseline and preserve evidence directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse "$BASE^{tree}")" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
+          git merge-base --is-ancestor "$BASE" HEAD
+          mkdir -p "$RUNNER_TEMP/h01-evidence/before" "$RUNNER_TEMP/h01-evidence/after"
+          date +%F > "$RUNNER_TEMP/h01-evidence/day.txt"
+          git diff --stat "$BASE" HEAD > "$RUNNER_TEMP/h01-evidence/delta.txt"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/h01-evidence/candidate.txt"
+      - name: Install real Chromium
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/h01-browser"
+          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
+      - name: H01 deterministic historical and current drawer causal control
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/context-browser" artifacts
+          npm install --prefix "$RUNNER_TEMP/context-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/context-browser" node lab/h01-drawer-causal-control.cjs
+          cp artifacts/causal-control.json "$RUNNER_TEMP/h01-evidence/causal-control.json"
+          test -z "$(find lab -maxdepth 1 -type d -name 'h01-root-temp-*' -print)"
+      - name: Baseline — immutable certified real Web geometry
+        id: baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/h01-recovery/certified_r4_reference.py prepare --output "$RUNNER_TEMP/h01-evidence/before/measurements.json"
+          cp scripts/h01-recovery/reference-r4.json.zlib "$RUNNER_TEMP/h01-evidence/before/reference-r4.json.zlib"
+      - name: Candidate — actual export and no-downgrade geometry
+        if: ${{ !cancelled() && (steps.baseline.outcome == 'success' || steps.baseline.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          E="$RUNNER_TEMP/h01-evidence/after"
+          status=0
+          run_gate() {
+            local name="$1"; shift
+            "$@" 2>&1 | tee "$E/$name.log"
+            local rc=$?
+            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
+            if [ "$rc" != 0 ]; then status=1; fi
+            return "$rc"
+          }
+          if run_gate npm npm ci --no-audit --no-fund; then
+            run_gate m136 node scripts/test-vault-m136-visual-navigation.cjs || :
+            run_gate directed node scripts/test-vault-stability-h01-h04.cjs
+          run_gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs
+          run_gate stability node scripts/test-vault-stability-360.cjs || :
+            if run_gate font-compat node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" && run_gate build npm run build; then
+              run_gate static node scripts/verify-static-release-stability.cjs web || :
+              run_gate chromium "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E" --sha "c3ce0b9f849d205d50a965d87d883b35fe8ee557" --baseline "$RUNNER_TEMP/h01-evidence/before/measurements.json" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" || :
+              run_gate reference-comparison python3 scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/measurements.json" --sha "c3ce0b9f849d205d50a965d87d883b35fe8ee557" --output "$E/immutable-reference-comparison.json" || :
+              if [ -f scripts/h01-recovery/qa_h01_design_fidelity.py ]; then
+                run_gate design "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "c3ce0b9f849d205d50a965d87d883b35fe8ee557" || :
+              fi
+            else
+              printf 'static\tNOT_RUN_BUILD_FAILED\nchromium\tNOT_RUN_BUILD_FAILED\n' >> "$E/status.tsv"
+            fi
+          else
+            printf 'm136\tNOT_RUN_DEPENDENCIES_FAILED\ndirected\tNOT_RUN_DEPENDENCIES_FAILED\nbuild\tNOT_RUN_DEPENDENCIES_FAILED\nstatic\tNOT_RUN_DEPENDENCIES_FAILED\nchromium\tNOT_RUN_DEPENDENCIES_FAILED\n' >> "$E/status.tsv"
+          fi
+          cat "$E/status.tsv"
+          exit "$status"
+      - name: Preserve visual proof, including failures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Vault-H01-recovery-real-Chromium
+          path: ${{ runner.temp }}/h01-evidence/
+          if-no-files-found: error
+          retention-days: 30

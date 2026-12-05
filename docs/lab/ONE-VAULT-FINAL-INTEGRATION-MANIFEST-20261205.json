@@ -1,0 +1,26 @@
+{
+  "state": "HOLD production; integrated validation pending",
+  "product": "c3ce0b9f849d205d50a965d87d883b35fe8ee557",
+  "tree": "da843e5d9257541bc69444b1138b50ed62841f48",
+  "base": "a4ddfa314ff6cc5baad0436bf8140ae3ea97dc97",
+  "auth": "585b552bcff7ae12b0cc0e35b49a62e40276b99a",
+  "vex": "b247c8da9d70a328e10487eb882bc453f192dcf8",
+  "changedPaths": 57,
+  "removedPaths": 0,
+  "authPaths": 39,
+  "valuePaths": 18,
+  "exclusions": [
+    "authentication-360-isolated.yml",
+    "value-extraction-360-isolated.yml",
+    "cv02-visual-residual.yml",
+    "scripts/lab/cv02-*-visual.cjs",
+    "CV02 partial vercel.json"
+  ],
+  "decision": "Auth default deny and parity marker preserved; source pinned separately from test workflow; no deployment or release; previous proof PostgreSQL unchanged SQL, authenticated API integration remains separate evidence",
+  "parity": {
+    "android": "B2388",
+    "readyDeployment": "dpl_fxhwNyHFSMKM6BcuoU4THGwWjh6o",
+    "bothPublicAliases": "dpl_GwRSpa3UsEYnN6Bc4uKSHrhF8zqo",
+    "state": "B2382 aliases; HOLD deploy observed"
+  }
+}
