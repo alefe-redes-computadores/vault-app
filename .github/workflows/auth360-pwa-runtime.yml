@@ -1,0 +1,54 @@
+name: Auth360 full PWA laboratory
+on:
+  push:
+    branches: ['vault-lab/auth360-pwa-runtime-20261204']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pwa:
+    if: github.ref_name == 'vault-lab/auth360-pwa-runtime-20261204'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start only synthetic local Auth and SMTP
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+          mkdir -p "$RUNNER_TEMP/auth360-local"
+          cd "$RUNNER_TEMP/auth360-local"
+          supabase init
+          cp "$GITHUB_WORKSPACE/lab/authentication-360/config.toml" supabase/config.toml
+          sed -i 's/otp_expiry = 30/otp_expiry = 300/' supabase/config.toml
+          supabase start > "$RUNNER_TEMP/auth360-start.log" 2>&1
+          supabase status -o json > "$RUNNER_TEMP/auth360-local-status.json"
+          chmod 600 "$RUNNER_TEMP/auth360-local-status.json"
+      - name: Build real PWA with synthetic Auth only
+        run: node lab/authentication-360/build-pwa.cjs
+      - name: Install Chromium only in lab
+        run: |
+          npm install --prefix "$RUNNER_TEMP/auth360-browser" --no-audit --no-fund playwright-core@1.65.2
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/auth360-playwright" "$RUNNER_TEMP/auth360-browser/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+      - name: Complete real static application UI and offline store journey
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/auth360-playwright
+        run: node lab/authentication-360/pwa-runtime.cjs
+      - name: Stop local services
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/auth360-local/supabase" ]; then
+            cd "$RUNNER_TEMP/auth360-local"
+            supabase stop --no-backup >/dev/null 2>&1 || true
+          fi
+          rm -f "$RUNNER_TEMP/auth360-local-status.json" "$RUNNER_TEMP/auth360-start.log"

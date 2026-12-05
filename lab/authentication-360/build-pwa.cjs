@@ -1,0 +1,10 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
+const status=JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,'auth360-local-status.json'),'utf8'));
+const api=new URL(status.API_URL);
+assert.ok(['localhost','127.0.0.1'].includes(api.hostname)&&api.port==='54321'&&api.protocol==='http:','Only local Supabase');
+const env={...process.env,NEXT_PUBLIC_SUPABASE_URL:api.href.replace(/\/$/,''),NEXT_PUBLIC_SUPABASE_ANON_KEY:status.PUBLISHABLE_KEY||status.ANON_KEY,CAPACITOR_BUILD:'0',VAULT_WEB_STATIC_BUILD:'1',NEXT_PUBLIC_VAULT_NATIVE_RUNTIME:'web',VERCEL:'1',NEXT_TELEMETRY_DISABLED:'1'};
+for(const k of Object.keys(env))if(/SENTRY_AUTH_TOKEN|SUPABASE_SERVICE_ROLE|SUPABASE_SECRET|SUPABASE_ACCESS_TOKEN/.test(k))delete env[k];
+const r=spawnSync('npm',['run','build'],{env,stdio:'inherit'});
+if(r.status!==0)process.exit(r.status||1);
+const verify=spawnSync(process.execPath,['scripts/verify-static-release-stability.cjs','web'],{env,stdio:'inherit'});
+if(verify.status!==0)process.exit(verify.status||1);
