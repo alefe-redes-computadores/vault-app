@@ -1,0 +1,10 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
+const status=JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,'auth360-local-status.json'),'utf8'));
+const api=new URL(status.API_URL);
+assert.ok(['localhost','127.0.0.1'].includes(api.hostname)&&api.port==='54321'&&api.protocol==='http:','Only local Supabase');
+const env={...process.env,NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54321',NEXT_PUBLIC_SUPABASE_ANON_KEY:status.PUBLISHABLE_KEY||status.ANON_KEY,CAPACITOR_BUILD:'1',VAULT_WEB_STATIC_BUILD:'0',NEXT_PUBLIC_VAULT_NATIVE_RUNTIME:'android',NEXT_TELEMETRY_DISABLED:'1'};
+for(const k of Object.keys(env))if(/SENTRY_AUTH_TOKEN|SUPABASE_SERVICE_ROLE|SUPABASE_SECRET|SUPABASE_ACCESS_TOKEN/.test(k))delete env[k];
+const r=spawnSync(process.execPath,['scripts/ci-build-export-resilient.cjs'],{env,stdio:'inherit'});
+if(r.status!==0)process.exit(r.status||1);
+assert.ok(fs.existsSync('out/index.html')&&fs.existsSync('out/auth/callback/index.html'),'Native static export missing');

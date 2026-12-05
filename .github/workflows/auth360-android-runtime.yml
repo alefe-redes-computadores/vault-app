@@ -1,0 +1,86 @@
+name: Auth360 native Android laboratory
+on:
+  push:
+    branches: ['vault-lab/auth360-android-runtime-20261204']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.ref_name == 'vault-lab/auth360-android-runtime-20261204'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start isolated synthetic backend
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+          mkdir -p "$RUNNER_TEMP/auth360-local"
+          cd "$RUNNER_TEMP/auth360-local"
+          supabase init
+          cp "$GITHUB_WORKSPACE/lab/authentication-360/config.toml" supabase/config.toml
+          sed -i 's/otp_expiry = 30/otp_expiry = 300/' supabase/config.toml
+          supabase start > "$RUNNER_TEMP/auth360-start.log" 2>&1
+          supabase status -o json > "$RUNNER_TEMP/auth360-local-status.json"
+          chmod 600 "$RUNNER_TEMP/auth360-local-status.json"
+      - name: Export actual Android application with loopback synthetic Auth
+        run: node lab/authentication-360/build-android-lab.cjs
+      - name: Generate actual native bridge and local-only debug transport
+        run: |
+          set -euo pipefail
+          npx cap add android
+          npx cap sync android
+          python3 lab/authentication-360/android-manifest-lab.py
+          node scripts/validate-android-bridge-v29.mjs
+          node scripts/patch-android-edge-to-edge-v28.mjs
+          node scripts/patch-android-health-connect-v113.mjs
+          node scripts/patch-android-exact-alarms-m99.mjs
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
+      - name: Build disposable unsigned-production debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Install lab CDP tools
+        run: npm install --prefix "$RUNNER_TEMP/auth360-browser" --no-audit --no-fund playwright-core@1.65.2
+      - name: Enable standard runner KVM
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real Android WebView and cold/warm deep link journeys
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: node lab/authentication-360/android-runtime.cjs
+      - name: Stop isolated backend
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/auth360-local/supabase" ]; then
+            cd "$RUNNER_TEMP/auth360-local"
+            supabase stop --no-backup >/dev/null 2>&1 || true
+          fi
+          rm -f "$RUNNER_TEMP/auth360-local-status.json" "$RUNNER_TEMP/auth360-start.log"
