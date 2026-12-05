@@ -18,7 +18,7 @@ quick.clearQuickSupportM116('u1','p1');assert.equal(quick.readQuickSupportM116('
 const paths=['components/saude/CareAccessWindowM115.tsx','app/saude/plano-seguranca/page.tsx','app/saude/registros/novo/page.tsx','components/saude/QuickSupportM116.tsx'];
 for(const path of paths){const sf=ts.createSourceFile(path,read(path),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);assert.equal(sf.parseDiagnostics.length,0,`${path}: ${sf.parseDiagnostics.map(x=>x.messageText).join('; ')}`);}
 const access=read(paths[0]);assert(access.includes('[cutoff,setCutoff]=useState("")'));assert(access.includes('setCutoff(current?.cutoff??"")'));assert(!access.includes('"14:00"'));
-assert(access.includes('disabled={!cutoff||source.trim().length<3}'));
+assert(access.includes('disabled={confirmation.busy||!cutoff||source.trim().length<3}'));
 const safety=read(paths[1]);assert(safety.includes('QuickSupportM116'));assert(safety.includes('locked={protectedMode&&!unlocked}'));
 const support=read(paths[3]);assert(support.includes('!locked?'));assert(support.includes('disabled={!consent}'));assert(support.includes('href={`tel:${selected.phone}`}'));assert(!support.includes('sms:'));
 const form=read(paths[2]);assert(form.includes('offerFollowupM116 = categoria === "humor" && mood === "muito_triste"'));
