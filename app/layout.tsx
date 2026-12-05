@@ -17,6 +17,7 @@ import {
 } from "next/font/google";
 
 import "./globals.css";
+import { RecoveryDeepLinkBridge } from "@/components/auth/RecoveryDeepLinkBridge";
 
 import {
   Providers,
@@ -199,6 +200,7 @@ export default function RootLayout({
              * porque Providers usa useActivePersonId().
              */}
             <AuthProvider>
+              <RecoveryDeepLinkBridge />
               <ToastProvider>
                 <PersonProvider>
                   <Providers>
