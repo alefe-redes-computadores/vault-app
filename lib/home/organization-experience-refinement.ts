@@ -10,7 +10,9 @@ export function homeBrainMedicationIds(s:Pick<BrainV5Alert["snapshot"],"entidade
  return [...new Set([...(s.entidade_tipo==="medicamento"?[s.entidade_id,...(s.entidade_ids||[])]:[]),...(s.relacoes_contextuais||[]).filter(r=>r.tipo==="medicamento").map(r=>r.id)].filter((id):id is string=>typeof id==="string"&&!!id))];
 }
 export function homeBrainCategory(a:BrainV5Alert){
- return a.family==="interaction"?"Interações e segurança":a.snapshot.categoria.replace(/_/g," ");
+ if(a.family==="interaction")return "Interações e segurança";
+ if(a.snapshot.categoria==="renovacao")return "Renovação";
+ return a.snapshot.categoria.replace(/_/g," ");
 }
 /** Same canonical operational stock event, not merely the same medication or href.
  * The richer continuation card retains the severity and the legitimate actions. */

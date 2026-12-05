@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {useAuth} from '@/hooks/useAuth';
 import {supabase} from '@/lib/supabase/client';
-import {macro02DeviceAuthorityR5} from '@/lib/sync/macro02-device-r5';
+import {getObservedMacro02UIMode,macro02DeviceAuthorityR5,rememberMacro02UIMode} from '@/lib/sync/macro02-device-r5';
 import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 
 // UI lifecycle only. A pending check is never a writer or a confirmed hold.
@@ -18,25 +18,25 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
   const run=(own:number,retry:boolean)=>{
    if(!live||own!==seq)return;
    void host.resolve(uid).then(r=>{
-    if(live&&own===seq)setMode({uid,mode:r.mode});
+    if(live&&own===seq){rememberMacro02UIMode(uid,r.mode);setMode({uid,mode:r.mode});}
    },(error:unknown)=>{
     if(!live||own!==seq)return;
     // A rejected device marker or enrollment identity is a real integrity hold,
     // not a connectivity problem. All other rejected checks remain fail-closed.
-    if(error instanceof Error&&['M02_R5_DEVICE_SCOPE','M02_ENROLLMENT_SCOPE','M02_ENROLLMENT_EPOCH'].includes(error.message)){setMode({uid,mode:'hold'});return;}
+    if(error instanceof Error&&['M02_R5_DEVICE_SCOPE','M02_ENROLLMENT_SCOPE','M02_ENROLLMENT_EPOCH'].includes(error.message)){rememberMacro02UIMode(uid,'hold');setMode({uid,mode:'hold'});return;}
     // A concurrent auth/network invalidation can abort an otherwise valid read.
     // Retry once through the same authority; never retry a resolved clinical hold.
     if(retry)timer=window.setTimeout(()=>run(own,false),250);
-    else setMode({uid,mode:'unavailable'});
+    else {rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable'});}
    });
   };
   const refresh=()=>{
-   const own=++seq;clearTimer();setMode({uid,mode:'checking'});
+   const own=++seq;clearTimer();setMode({uid,mode:getObservedMacro02UIMode(uid)??'checking'});
    if(document.visibilityState==='hidden')return;
    // Run outside Supabase auth callbacks and after synchronous invalidators.
    timer=window.setTimeout(()=>run(own,true),0);
   };
-  const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION')refresh();});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION'&&e!=='TOKEN_REFRESHED')refresh();});
   refresh();
   const events=['online','offline','pageshow','pagehide','vault:macro02-device'];
   for(const e of events)window.addEventListener(e,refresh);
@@ -46,5 +46,5 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
  if(!enabled)return 'hold';
  if(loading)return 'checking';
  if(!uid)return 'hold';
- return mode?.uid===uid?mode.mode:'checking';
+ return mode?.uid===uid?mode.mode:getObservedMacro02UIMode(uid)??'checking';
 }

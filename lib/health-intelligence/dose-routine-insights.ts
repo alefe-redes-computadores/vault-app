@@ -206,13 +206,19 @@ export function compareMedicationUseWindows(context:HealthInsightContext,asOf:st
  const own=(row:{user_id?:string;person_id?:string})=>row.user_id===context.userId&&row.person_id===context.personId;
  const medications=context.medicamentos.filter(row=>own(row)&&row.id);
  const counts=new Map<string,number>();for(const m of medications)counts.set(m.id!, (counts.get(m.id!)??0)+1);
- const rows=context.doseLogs.filter(row=>own(row)&&row.id&&Boolean(localDateKey(row.data))&&row.data>=priorFrom&&row.data<=today);
+ const rows=context.doseLogs.filter(row=>own(row)&&row.id&&Boolean(localDateKey(row.data)));
+ const actualDay=(row:typeof rows[number])=>{
+  if(!validInstant(row.tomado_em))return null;
+  const at=new Date(row.tomado_em);
+  return [at.getFullYear(),String(at.getMonth()+1).padStart(2,"0"),String(at.getDate()).padStart(2,"0")].join("-");
+ };
  const idCounts=new Map<string,number>();for(const row of rows)idCounts.set(row.id!, (idCounts.get(row.id!)??0)+1);
  const index=buildDoseSlotIndex(rows,{userId:context.userId,personId:context.personId});
  const eligible=rows.filter(row=>{
   if(idCounts.get(row.id!)!==1)return false;
   const fact=classifyDoseRealization(row);
   if(fact.state!=="taken"||!fact.confirmedAt||Date.parse(fact.confirmedAt)>now)return false;
+  const day=actualDay(row);if(!day||day<priorFrom||day>today)return false;
   if(row.dose_kind==="sos"||row.dose_kind==="extra")return true;
   const slot=resolveDoseSlot(index,row.medicamento_id,row.data,row.horario);
   return slot.state==="taken"&&slot.records.length===1;
@@ -220,9 +226,9 @@ export function compareMedicationUseWindows(context:HealthInsightContext,asOf:st
  const byMedication=new Map<string,typeof eligible>();for(const row of eligible){const list=byMedication.get(row.medicamento_id)??[];list.push(row);byMedication.set(row.medicamento_id,list);}
  const docs=context.documentos.filter(own);
  const summary=(source:typeof eligible,start:string,end:string)=>{
-   const items=source.filter(row=>row.data>=start&&row.data<=end);
+   const items=source.filter(row=>{const day=actualDay(row);return day!==null&&day>=start&&day<=end;});
    const quantity=summarizeHistoricalQuantities(items);
-   return {start,end,count:items.length,observedDays:new Set(items.map(row=>row.data)).size,knownQuantity:quantity.complete?quantity.comparable:null,groups:quantity.groups.map(group=>group.label),unknown:quantity.unknown,refs:items.map(row=>row.id!)};
+   return {start,end,count:items.length,observedDays:new Set(items.map(actualDay)).size,knownQuantity:quantity.complete?quantity.comparable:null,groups:quantity.groups.map(group=>group.label),unknown:quantity.unknown,refs:items.map(row=>row.id!)};
  };
  return medications.filter(m=>counts.get(m.id!)===1).map(m=>{
   const source=byMedication.get(m.id!)??[],current=summary(source,from,today),previous=summary(source,priorFrom,priorThrough);

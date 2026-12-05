@@ -1534,7 +1534,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           {/* M40 — O conteúdo clínico vem antes dos atalhos e painéis complementares. */}
           <span
             id="hoje-agora"
-            className="block scroll-mt-24"
+            className="block scroll-mt-[calc(var(--vault-h01-safe-top,0px)+6rem)]"
             aria-hidden="true"
           />
           {isHoje && filtroStatus !== "todos" && (

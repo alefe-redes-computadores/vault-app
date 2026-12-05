@@ -9,11 +9,15 @@ import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5"
 import { useAuth } from "@/hooks/useAuth";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { quickAdministrationInstant } from "@/lib/dose-premium/review-intent";
-import { readDoseUnit } from "@/lib/dose-premium/historical-unit";
+import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantity-safety";
+import { explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
+import { ConfirmationModal } from "@/components/ConfirmationModal";
+import { DOSE_UNITS, readDoseUnit } from "@/lib/dose-premium/historical-unit";
 import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -49,6 +53,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const { medicamentos } = useMedicamentos();
   const { activePersonId } = useActivePersonId();
   const [isSubmitting,setIsSubmitting] = useState(false);
+  const [quantityReview, setQuantityReview] = useState<string | null>(null);
 
   const [selectedMedId, setSelectedMedId] = useState<string | null>(null);
   const [isSelectOpen, setIsSelectOpen] = useState(false);
@@ -85,7 +90,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
     setObservacoes("");
     setAlertMessage(null);
-    
+    setQuantityReview(null);
     onClose();
   };
 
@@ -103,7 +108,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     
   };
 
-  const handleSubmit = async () => {
+  const quantityContext = JSON.stringify([scopeKey, review.presentation, selectedMedId, quantidade, effectiveUnit.code, effectiveUnit.customLabel, hora, timeEdited.current]);
+  const handleSubmit = async (confirmedContext?: string) => {
     if(saveLock.current||isSubmitting||setupBusy)return;
     if (!selectedMed) {
       trigger("error");
@@ -115,16 +121,25 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     if(!Number.isFinite(qtd)||qtd<=0){showToast("Informe uma quantidade válida.","error");return;}
     if(!user?.id||!activePersonId||selectedMed.user_id!==user.id||selectedMed.person_id!==activePersonId){showToast("Confira a pessoa ativa.","error");return;}
     if(!effectiveReviewed){showToast("Confira a unidade realmente administrada.","error");return;}
-    let unit,actualAt;
-    const date=getLocalTodayISO();
-    try{unit=unitDraftSnapshot(effectiveUnit);actualAt=quickAdministrationInstant(date,hora,!timeEdited.current);}catch(e){showToast(operationFeedback(e,"Confira a dose"),"error");return;}
-    const doseUsual = Number(selectedMed.estoque_unidade_por_dose) || 1;
-
-    // Alerta de saúde
-    if (qtd > doseUsual * 5) {
-      setAlertMessage(
-        `A quantidade numérica informada (${qtd}) está muito acima da referência cadastrada (${doseUsual}); as unidades podem ser diferentes. Confira o que realmente tomou. Se estiver passando por um momento difícil, fale com alguém agora. CVV: 188.`
-      );
+    let unit, actualAt;
+    const now = new Date();
+    const date = getLocalTodayISO();
+    const writeHour = timeEdited.current ? hora : now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
+    try {
+      unit = unitDraftSnapshot(effectiveUnit);
+      actualAt = quickAdministrationInstant(date, writeHour, !timeEdited.current, now);
+    } catch (error) {
+      showToast(operationFeedback(error, "Confira a dose"), "error");
+      return;
+    }
+    const code = unit.unidade_dose;
+    const safety = assessDoseQuantitySafety({
+      quantity: qtd,
+      configuredQuantity: code && code === explicitStockUnit(selectedMed.estoque_unidade_medida) ? selectedMed.estoque_unidade_por_dose : null,
+      unitLabel: code === "custom" ? unit.unidade_dose_rotulo ?? "unidade informada" : code ? DOSE_UNITS[code][1] : "unidade não informada",
+    });
+    if (safety.level !== "normal" && confirmedContext !== quantityContext) {
+      setQuantityReview(quantityContext);
       trigger("vibrate");
       return;
     }
@@ -133,20 +148,23 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     setIsSubmitting(true);
     try {
       const id=await doseLogsRepository.registrarTomadaAvulsa({
-        personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:hora,
+        personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:writeHour,
         quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,
         tomadoEm:actualAt,unit,adjustStock:true,automaticStock:true,
       });
       const saved=await doseLogsRepository.getById(id,activePersonId);
       if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||
-        saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==hora||
+        saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==writeHour||
         saved.quantidade!==qtd||Date.parse(saved.tomado_em??"")!==Date.parse(actualAt)||
         JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields)){
         throw Error("Confira o histórico antes de repetir a tomada.");
       }
       const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
       trigger(feedback.tone==="success"?"success":"vibrate");
-      showToast(feedback.message,feedback.tone);
+      showToast(feedback.message, feedback.tone, feedback.reviewStock ? 9000 : undefined, feedback.reviewStock ? {
+        label: "Conferir estoque",
+        onClick: () => router.push(medicationStockCountHref(selectedMed.id!, `/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedMed.id!)}#medicamento-estoque`)),
+      } : undefined);
       resetAndClose();
     } catch(error){
       trigger("error");
@@ -323,7 +341,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                 variant="primary"
                 fullWidth
                 size="lg"
-                onClick={handleSubmit}
+                onClick={() => void handleSubmit()}
                 disabled={isSubmitting||setupBusy}
                 className="mt-2"
               >
@@ -414,6 +432,21 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
               </>
             )}
           </AnimatePresence>
+          <ConfirmationModal
+            isOpen={quantityReview === quantityContext}
+            onClose={() => setQuantityReview(null)}
+            onConfirm={async () => {
+              const confirmedContext = quantityReview;
+              setQuantityReview(null);
+              if (confirmedContext === quantityContext) await handleSubmit(confirmedContext);
+            }}
+            title="Conferir quantidade informada"
+            message={`Você informou ${quantidade} na unidade selecionada, acima da referência cadastrada. Confira se essa foi a quantidade tomada.`}
+            cancelLabel="Corrigir quantidade"
+            confirmLabel="Confirmar que tomei"
+            type="warning"
+            aboveSheet
+          />
         </>
       )}
     </AnimatePresence>

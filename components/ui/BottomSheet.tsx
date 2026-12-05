@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   createPortal,
@@ -25,6 +25,7 @@ interface BottomSheetProps {
   title?: string;
   footer?: React.ReactNode;
   compact?: boolean;
+  hideFooterWhileTyping?: boolean;
   /** Nested editors with an explicit save/discard flow may block outside dismissal. */
   dismissible?: boolean;
 
@@ -41,6 +42,7 @@ export function BottomSheet({
   title,
   footer,
   compact = false,
+  hideFooterWhileTyping = false,
   height = "auto",
   dismissible = true,
 }: BottomSheetProps) {
@@ -61,6 +63,14 @@ export function BottomSheet({
     );
   useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose, canDismiss: dismissible });
   const { layerStyle, keyboardOpen } = useAndroidModalViewport(isOpen && portalReady);
+
+  useLayoutEffect(() => {
+    if (!hideFooterWhileTyping || !keyboardOpen) return;
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && sheetRef.current?.contains(field)) {
+      field.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [hideFooterWhileTyping, keyboardOpen, layerStyle]);
 
   if (
     !isOpen ||
@@ -119,7 +129,7 @@ export function BottomSheet({
           relative flex w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] sm:rounded-sheet
           border border-surface-border bg-surface-raised shadow-vault
           animate-in slide-in-from-bottom duration-300
-          ${heights[height]}
+          ${hideFooterWhileTyping && keyboardOpen ? "max-h-full" : heights[height]}
         `}
       >
         <div className={`relative flex items-center justify-between border-b border-surface-border px-4 ${compact?"py-2":"py-4"}`}>
@@ -162,7 +172,7 @@ export function BottomSheet({
             children
           }
         </div>
-        {footer&&<div data-vault-sheet-footer className="shrink-0 max-h-[40dvh] overflow-y-auto border-t border-surface-border bg-surface-raised px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">{footer}</div>}
+        {footer&&<div data-vault-sheet-footer hidden={hideFooterWhileTyping && keyboardOpen} className="shrink-0 max-h-[40dvh] overflow-y-auto border-t border-surface-border bg-surface-raised px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">{footer}</div>}
       </div>
     </div>,
     document.body

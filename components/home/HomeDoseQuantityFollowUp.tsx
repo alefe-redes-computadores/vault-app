@@ -15,12 +15,16 @@ export function HomeDoseQuantityFollowUp({
   insight,
   feedback,
   nextConsultationDate,
+  consultationId, treatmentId, doctorId,
   onMarkChecked,
   onNavigate,
 }: {
   insight: HealthInsight | null;
   feedback?: InsightFeedbackEntryV4;
   nextConsultationDate: string | null;
+  consultationId?: string;
+  treatmentId?: string;
+  doctorId?: string;
   onMarkChecked: (item: HealthInsight) => Promise<void>;
   onNavigate: (href: string) => void;
 }) {
@@ -63,19 +67,28 @@ export function HomeDoseQuantityFollowUp({
         hasRegulatorySources={Boolean(insight.fontesExternas?.length)} doseEvidence={{comparable:false}}/>
       <div className="mt-3 flex items-start gap-2 rounded-xl border border-surface-border/50 bg-void/35 px-3 py-2.5 text-xs text-ink-secondary">
         <CalendarClock size={15} className="mt-0.5 shrink-0 text-ice" aria-hidden="true"/>
-        <span>{consultationLabel ? `Próxima consulta cadastrada: ${consultationLabel}. Vale levar o histórico para conversar com o profissional.` : "Nenhuma consulta futura agendada identificada no VAULT. Você pode revisar as consultas cadastradas."}</span>
+        <span>{consultationLabel ? `Próxima consulta vinculada: ${consultationLabel}. Vale levar o histórico para conversar com o profissional.` : "Nenhuma consulta futura vinculada a este medicamento ou tratamento."}</span>
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">O aviso compara registros com seu padrão cadastrado. Não determina dose segura ou intoxicação. Se houve ingestão e existe preocupação ou sintomas, procure orientação médica imediatamente.</p>
       <div className="mt-3 grid grid-cols-2 gap-2" aria-label="Ações principais do acompanhamento">
         <button type="button" onClick={() => onNavigate(insight.entidadeTipo === "medicamento" && insight.entidadeId
-          ? `/saude/medicamentos/detalhes?id=${encodeURIComponent(insight.entidadeId)}&return_to=%2F`
+          ? `/saude/medicamentos/historico?id=${encodeURIComponent(insight.entidadeId)}&return_to=%2F`
           : insight.link || "/saude/medicamentos")}
-          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-amber-400/25 bg-amber-400/[.07] px-2 text-[11px] font-semibold text-amber-200"><FileClock size={14}/>Histórico e fontes</button>
+          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-amber-400/25 bg-amber-400/[.07] px-2 text-[11px] font-semibold text-amber-200"><FileClock size={14}/>Histórico de doses</button>
         <button type="button" onClick={() => void review()} disabled={busy || checked}
           className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-emerald-300/20 bg-emerald-300/[.055] px-2 text-[11px] font-semibold text-emerald-300 disabled:opacity-75">
           {busy ? <Loader2 size={15} className="animate-spin"/> : checked ? <CheckCircle2 size={15}/> : <ClipboardCheck size={15}/>}
           {checked ? "Conferido" : "Confirmar leitura"}
         </button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {[
+          [consultationId, "/saude/consultas/detalhes", "Consulta vinculada"],
+          [treatmentId, "/saude/tratamentos/detalhes", "Tratamento vinculado"],
+          [doctorId, "/saude/medicos/detalhes", "Profissional vinculado"],
+        ].map(([id, route, label]) => id && <button key={route} type="button"
+          className="min-h-11 rounded-lg border border-surface-border px-2 text-xs text-ice"
+          onClick={() => onNavigate(`${route}?id=${encodeURIComponent(id)}&return_to=%2F`)}>{label}</button>)}
       </div>
       <button type="button" onClick={() => onNavigate("/saude/plano-seguranca")}
         className="mt-1.5 inline-flex min-h-10 items-center gap-1 text-[11px] text-sky-200 underline-offset-2 hover:underline"><ShieldCheck size={13}/>Plano de segurança e apoio</button>

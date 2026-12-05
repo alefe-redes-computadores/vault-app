@@ -1292,6 +1292,10 @@ export const renovacoesRepository = {
             if (somenteAquisicao && knownBalance && initial !== undefined) {
               throw new Error("O saldo mudou antes do recebimento. Reabra a aquisição e confira o estoque atual.");
             }
+            // An additive receipt does not establish a new count for the existing cycle.
+            if (knownBalance && currentMedication.estoque_data_referencia) {
+              medicamentoAtualizado.estoque_data_referencia = currentMedication.estoque_data_referencia;
+            }
             // Never interpret an unknown starting balance as a proven zero.
             if (knownBalance || (typeof initial === "number" && Number.isFinite(initial) && initial >= 0)) {
               medicamentoAtualizado.estoque_quantidade = (knownBalance ? (currentBalance as number) : initial!) + quantidade;

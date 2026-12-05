@@ -1,0 +1,60 @@
+name: Vault Dose and Stock Integrity Lab
+on:
+  push:
+    branches: [vault-lab/dose-stock-integrity-360]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dose-stock-integrity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run test:release
+        env:
+          VAULT_V63_COLLECT_ALL: '1'
+      - run: |
+          node scripts/test-v70-final-completeness-contract.mjs
+          node scripts/test-v70-super-integrity-ux-contract.mjs
+          git diff --check HEAD^ HEAD
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [chromium, postgres]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - if: matrix.proof == 'postgres'
+        run: bash scripts/macro02-activation-lab/run-active-r7-pg.sh
+      - if: matrix.proof == 'chromium'
+        run: |
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/dose-browser"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/dose-chromium"
+          npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          "$VAULT_BROWSER_MODULES/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+          VAULT_DOSE_INTEGRITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs
+          VAULT_J01_QUICK_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs
+          VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs

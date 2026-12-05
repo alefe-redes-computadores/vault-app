@@ -11,6 +11,7 @@ export function normalizeHealthTimeDraft(raw: string): string | null {
 
 /** Keep digit order and caret while formatting complete HH:mm during editing. */
 export function formatHealthTimeEdit(raw:string):string{
+  if(raw === ':')return '';
   if(!/^\d*:?\d*$/.test(raw))return raw;
   const digits=raw.replace(/:/g,'');
   if(digits.length===4)return digits.slice(0,2)+':'+digits.slice(2);

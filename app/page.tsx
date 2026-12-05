@@ -1005,6 +1005,23 @@ export default function HomePage() {
     ? healthIntelligence.experienceFeedback.find(item => item.insightId === quantityFollowUpInsight.id)
     : undefined;
   const quantityFollowUpChecked = quantityFollowUpFeedback?.feedback === "already_knew";
+  const followUpMedication = scopedBrainMedication(
+    medicamentos, quantityFollowUpInsight?.entidadeTipo === "medicamento" ? quantityFollowUpInsight.entidadeId : undefined,
+    user?.id, activePersonId,
+  );
+  const followUpTreatments = followUpMedication ? tratamentos.filter(item => item.id &&
+    item.user_id === user?.id && item.person_id === activePersonId &&
+    (followUpMedication.tratamento_ids?.includes(item.id) || item.medicamento_ids?.includes(followUpMedication.id!))) : [];
+  const followUpTreatmentIds = new Set(followUpTreatments.map(item => item.id!));
+  const followUpConsultation = followUpMedication ? consultas.filter(item => item.id && item.user_id === user?.id &&
+    item.person_id === activePersonId && item.status === "agendada" && item.data && item.data >= hoje &&
+    (item.medicamento_ids?.includes(followUpMedication.id!) || item.tratamento_ids?.some(id => followUpTreatmentIds.has(id))))
+    .sort((a, b) => a.data.localeCompare(b.data) || (a.horario ?? "").localeCompare(b.horario ?? ""))[0] : undefined;
+  const followUpDoctorIds = new Set(followUpTreatments.flatMap(item => item.medico_ids ?? []));
+  if (followUpMedication?.medico_id) followUpDoctorIds.add(followUpMedication.medico_id);
+  const followUpDoctor = medicos.find(item => item.id && item.user_id === user?.id && item.person_id === activePersonId &&
+    (item.id === followUpConsultation?.medico_id || !followUpConsultation?.medico_id &&
+      followUpDoctorIds.size === 1 && followUpDoctorIds.has(item.id)));
   // Mesmo ID de evidência = uma única superfície; medicamentos com títulos parecidos
   // podem representar fatos distintos e não devem ser silenciados por semelhança textual.
   const quantityAlreadyInBrain = Boolean(quantityFollowUpInsight && (promotedBrainIds.has(quantityFollowUpInsight.id)||longitudinalHighlights.some(item =>
@@ -1480,7 +1497,10 @@ export default function HomePage() {
                 <HomeDoseQuantityFollowUp
                   insight={quantityFollowUpInsight}
                   feedback={quantityFollowUpFeedback}
-                  nextConsultationDate={consultas.filter(item => item.status === "agendada" && item.data && item.data >= hoje).map(item => item.data!).sort()[0] ?? null}
+                  nextConsultationDate={followUpConsultation?.data ?? null}
+                  consultationId={followUpConsultation?.id}
+                  treatmentId={followUpTreatments.length === 1 ? followUpTreatments[0].id : undefined}
+                  doctorId={followUpDoctor?.id}
                   onMarkChecked={async insight => { await healthIntelligence.sendExperienceFeedback(insight, "already_knew"); }}
                   onNavigate={href => { trigger("vibrate"); router.push(href); }}
                 />
