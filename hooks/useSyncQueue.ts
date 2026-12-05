@@ -6228,6 +6228,9 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   const resetFailedItems =
     useCallback(
       async () => {
+        const auth=await supabase.auth.getUser().catch(()=>null);
+        const owner=auth?.error?undefined:auth?.data.user?.id;
+        if(!owner)return;
         const failedItems =
           await db.syncQueue
             .toCollection()
@@ -6235,7 +6238,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
               (
                 item
               ) =>
-                getSyncQueueState(item) === "failed"
+                getSyncQueueState(item) === "failed" &&
+                (item.payload.macro02_compound === undefined || item.payload.user_id === owner)
             )
             .toArray();
 
