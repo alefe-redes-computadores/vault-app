@@ -96,6 +96,8 @@ SHA256="$(sha256sum "$TMP/new/Vault-App.apk" | cut -d' ' -f1)"
   node scripts/generate-vault-release-notes-v34.cjs "$VAULT_EXPECTED_SHA" "$(field previous.sha)"
   printf '\n## Certificação de compilação\n- Gates do workflow original aprovados; ZIP de artefato conferido pelo digest GitHub.\n- Assinatura, pacote e versão conferidos novamente contra release anterior e keystore.\n- Homologação física Android não inferida.\n'
 } > "$TMP/notes.md"
+# Fail closed: both public Web origins must serve this exact certified SHA.
+node scripts/verify-web-publication-parity.cjs "$VAULT_EXPECTED_SHA"
 # Last race check, then GitHub refuses duplicate tags. Never delete/rewrite an existing release.
 if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo 'STOP: tag ocupada' >&2; exit 1; fi
 echo "VAULT RELEASE: origem run=$VAULT_SOURCE_RUN_ID build=$BUILD sha=$VAULT_EXPECTED_SHA; APK hash=$SHA256 (sem dados clínicos)."

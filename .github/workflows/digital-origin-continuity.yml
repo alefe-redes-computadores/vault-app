@@ -2,12 +2,21 @@ name: Digital identity origin boundary and full tree audit (HOLD)
 on:
   push:
     branches: ['vault-lab/digital-origin-continuity-20261205']
+    paths:
+      - 'lab/digital-origin/origin.cjs'
+      - 'lab/digital-origin/audit.py'
+      - 'lab/authentication-360/**'
+      - 'app/**'
+      - 'lib/**'
+      - 'components/**'
+      - 'public/**'
+      - '.github/workflows/digital-origin-continuity.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   origin:
-    if: github.ref_name == 'vault-lab/digital-origin-continuity-20261205'
+    if: github.ref_name == 'vault-lab/digital-origin-continuity-20261205' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[parity-only]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

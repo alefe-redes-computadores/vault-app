@@ -1,0 +1,26 @@
+name: Publication parity guard contracts
+on:
+  push:
+    branches: ['vault-lab/digital-origin-continuity-20261205']
+    paths:
+      - 'scripts/write-web-release-identity.cjs'
+      - 'scripts/verify-web-publication-parity.cjs'
+      - 'scripts/vault-publish-verified-action.sh'
+      - 'lab/digital-origin/parity.test.cjs'
+      - 'vercel.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test lab/digital-origin/parity.test.cjs
+      - run: bash -n scripts/vault-publish-verified-action.sh
