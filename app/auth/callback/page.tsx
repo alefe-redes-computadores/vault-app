@@ -1,139 +1,109 @@
-'use client'
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ShieldCheck, KeyRound, AlertCircle, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { NewPasswordFields } from "@/components/auth/PasswordFields";
+import { passwordAssessment, parseVaultAuthCallback, RECOVERY_INVALID } from "@/lib/supabase/account-contract.mjs";
+import { abandonRecovery, beginRecovery, finishPasswordRecovery, pendingNativeRecovery } from "@/lib/supabase/password-recovery";
+import { supabase } from "@/lib/supabase/client";
+import { authenticationFeedback } from "@/lib/user-operation-feedback";
+import { isVaultNative } from "@/lib/native-runtime";
 
-import { useEffect, useState, Suspense } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { supabase } from '@/lib/supabase/client'
-import { authenticationFeedback } from '@/lib/user-operation-feedback'
-import { Server, Settings, Cpu, Zap, AlertCircle } from 'lucide-react'
-
-const frasesEngracadas = [
-  "Acordando nossos engenheiros de software...",
-  "Girando as manivelas dos servidores na nuvem...",
-  "Alimentando os hamsters que giram a roda do banco de dados...",
-  "Calculando a rota de fuga caso algo dê errado...",
-  "Quase lá! Passando um café para o sistema..."
-]
-
-function CallbackContent() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [mensagemIndex, setMensagemIndex] = useState(0)
-
-  // Frases animadas
-  useEffect(() => {
-    const intervalo = setInterval(() => {
-      setMensagemIndex((atual) => (atual + 1) % frasesEngracadas.length)
-    }, 1500)
-    return () => clearInterval(intervalo)
-  }, [])
-
-  // ✅ CORRIGIDO: Autenticação com cleanup correto
-  useEffect(() => {
-    let isRedirecting = false
-    let unsubscribe: (() => void) | undefined
-
-    const redirecionar = () => {
-      if (isRedirecting) return
-      isRedirecting = true
-      setTimeout(() => router.replace('/'), 1200)
-    }
-
-    const handleAuth = async () => {
-      // Verifica se já está logado
-      const { data: existing } = await supabase.auth.getSession()
-      if (existing?.session) {
-        redirecionar()
-        return
-      }
-
-      // Troca o código por sessão
-      const code = searchParams.get('code')
-      if (code) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code)
-        if (error) {
-          setErrorMsg(authenticationFeedback(error))
-          return
-        }
-        if (data?.session) {
-          redirecionar()
-          return
-        }
-      }
-
-      // Escuta mudanças no estado de autenticação
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_IN' && session) {
-          redirecionar()
-        }
-      })
-      
-      // Guarda a função de cleanup
-      unsubscribe = () => subscription.unsubscribe()
-    }
-
-    // Executa a autenticação
-    void handleAuth().catch(error => setErrorMsg(authenticationFeedback(error)))
-
-    // ✅ CORRIGIDO: cleanup retorna a função de unsubscribe
-    return () => {
-      if (unsubscribe) {
-        unsubscribe()
-      }
-    }
-  }, [router, searchParams])
-
-  if (errorMsg) {
-    return (
-      <div className="min-h-screen bg-void flex flex-col items-center justify-center p-6 text-center">
-        <AlertCircle size={48} className="text-red-500 mb-4" />
-        <h1 className="text-xl font-bold text-white">Falha ao conectar</h1>
-        <p className="text-red-500 mt-2">{errorMsg}</p>
-        <button 
-          onClick={() => router.replace('/login')} 
-          className="mt-6 px-6 py-2 bg-ice text-void font-bold rounded-full hover:bg-ice/80 transition-colors active:scale-95"
-        >
-          Tentar novamente
-        </button>
-      </div>
-    )
-  }
-
-  return (
-    <div className="min-h-screen bg-void flex flex-col items-center justify-center p-6 text-center overflow-hidden">
-      <div className="relative w-32 h-32 mb-8 flex items-center justify-center">
-        <div className="absolute inset-0 bg-ice/10 rounded-full animate-ping opacity-75" />
-        <div className="absolute inset-2 bg-ice/20 rounded-full animate-pulse" />
-        
-        <div className="relative z-10 bg-surface-raised p-4 rounded-2xl shadow-xl border border-surface-border/50">
-          <div className="relative">
-            <Server size={40} className="text-ice" />
-            <Settings size={20} className="text-ink-muted absolute -bottom-2 -right-2 animate-spin" />
-          </div>
-        </div>
-        
-        <Cpu size={16} className="text-ink-muted absolute top-0 left-0 animate-bounce" />
-        <Zap size={16} className="text-ice absolute bottom-0 right-0 animate-bounce delay-150" />
-      </div>
-
-      <h1 className="text-2xl font-display font-semibold text-ink-primary mb-2">Conectando...</h1>
-      <div className="h-12 flex items-center justify-center w-full max-w-xs">
-        <p className="text-sm font-medium text-ink-muted animate-in fade-in slide-in-from-bottom-2 duration-500">
-          {frasesEngracadas[mensagemIndex]}
-        </p>
-      </div>
-    </div>
-  )
+type RecoveryProof = Awaited<ReturnType<typeof beginRecovery>>;
+let oauthAttempt: { code: string; task: Promise<boolean> } | null = null;
+function exchangeOAuth(code: string, flowId?: string) {
+  if(oauthAttempt?.code===code) return oauthAttempt.task;
+  const task=(async()=>{
+    const {data,error}=await supabase.auth.exchangeCodeForSession(code,flowId?{flowId}:undefined);
+    return !error && !!data.session;
+  })();
+  oauthAttempt={code,task};
+  return task;
 }
 
-export default function AuthCallbackPage() {
-  return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-void flex flex-col items-center justify-center">
-        <h1 className="text-xl font-bold text-ink-primary">Preparando sistema...</h1>
+export default function AuthCallbackPage(){
+  const router=useRouter();
+  const [proof,setProof]=useState<RecoveryProof|null>(null);
+  const [error,setErrorMsg]=useState("");
+  const [notice,setNotice]=useState("");
+  const [password,setPassword]=useState("");
+  const [confirmation,setConfirmation]=useState("");
+  const [busy,setBusy]=useState(true);
+  const lock=useRef(false);
+  const initialUrl=useRef<string|null>(null);
+  useEffect(()=>{
+    let mounted=true;
+    let generation=0;
+    const process=async(nativeEvent=false)=>{
+      const own=++generation;
+      const current=()=>mounted&&own===generation;
+      if(initialUrl.current===null) initialUrl.current=window.location.href;
+      const raw=initialUrl.current;
+      const url=new URL(raw);
+      const recovery=nativeEvent||url.searchParams.get("recovery")==="1";
+      const target=parseVaultAuthCallback(raw,window.location.origin);
+      // Strip credentials from browser history immediately, retaining only a non-secret screen hint.
+      if(!nativeEvent) window.history.replaceState(window.history.state,"",
+        url.pathname+(recovery?"?recovery=1":""));
+      setBusy(true);setErrorMsg("");setNotice("");setProof(null);setPassword("");setConfirmation("");
+      try{
+        if(recovery){
+          const task=isVaultNative()?pendingNativeRecovery():beginRecovery(raw);
+          if(!task) throw Error(RECOVERY_INVALID);
+          const result=await task;
+          if(current())setProof(result);
+        }else{
+          // A pre-existing session is never proof of successful callback.
+          if(!target||target.kind!=="code"||target.recovery||
+             !await exchangeOAuth(target.code,target.flowId))throw Error(RECOVERY_INVALID);
+          if(current())router.replace("/");
+        }
+      }catch(error){
+        if(current()){if(recovery)setErrorMsg(RECOVERY_INVALID);else setErrorMsg(authenticationFeedback(error));}
+      }finally{if(current())setBusy(false);}
+    };
+    const onNative=()=>{if(!lock.current)void process(true);};
+    window.addEventListener("vault:recovery-link",onNative);
+    void process();
+    return()=>{mounted=false;window.removeEventListener("vault:recovery-link",onNative);};
+  },[router]);
+
+  const submit=async(e:React.FormEvent)=>{
+    e.preventDefault();
+    if(lock.current||busy||!proof||!passwordAssessment(password,confirmation).valid)return;
+    lock.current=true;setBusy(true);setErrorMsg("");
+    try{
+      const result=await finishPasswordRecovery(proof.owner,password);
+      if(result.error){setErrorMsg(authenticationFeedback(result.error));return;}
+      setProof(null);setPassword("");setConfirmation("");
+      setNotice(result.revoked?"Senha redefinida. A renovação das sessões anteriores foi revogada; tokens de acesso já emitidos podem permanecer válidos até expirar. Entre com sua nova senha.":"Senha redefinida. Não foi possível confirmar o encerramento de todas as sessões. Entre com a nova senha e revise suas sessões.");
+    }catch{
+      setErrorMsg("Não foi possível confirmar a redefinição. Confira a conexão. Se o link expirou, solicite outro.");
+    }finally{lock.current=false;setBusy(false);}
+  };
+  const back=async()=>{
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setPassword("");setConfirmation("");
+    try{await abandonRecovery();}finally{router.replace("/login");}
+  };
+  return <main className="bg-aurora relative min-h-[100dvh] bg-void px-4 pt-5 pb-6">
+    <section className="shadow-vault mx-auto mt-6 w-full max-w-md rounded-[28px] border border-surface-border/70 bg-surface/95 p-5 sm:p-6">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-ice/10 text-ice">
+        {notice?<ShieldCheck size={24}/>:error&&!proof?<AlertCircle size={24}/>:<KeyRound size={24}/>}
       </div>
-    }>
-      <CallbackContent />
-    </Suspense>
-  )
+      <h1 className="font-display text-2xl font-semibold text-ink-primary">{notice?"Senha atualizada":proof?"Redefinir senha":error?"Link não validado":"Conectando com segurança"}</h1>
+      {proof&&<p className="mt-2 mb-5 text-sm text-ink-muted">Escolha sua nova senha. Seus perfis e dados do Vault não serão apagados.</p>}
+      {error&&<p role="alert" className="mt-3 rounded-xl bg-coral/10 p-3 text-sm text-coral">{error}</p>}
+      {notice&&<p role="status" className="mt-3 rounded-xl bg-ice/5 p-3 text-sm text-ink-primary">{notice}</p>}
+      {proof&&<form onSubmit={submit} className="mt-4 space-y-4" aria-busy={busy}>
+        <NewPasswordFields password={password} confirmation={confirmation} setPassword={setPassword} setConfirmation={setConfirmation} busy={busy}/>
+        <Button type="submit" variant="primary" size="lg" fullWidth disabled={busy||!passwordAssessment(password,confirmation).valid}>
+          {busy?"Salvando…":"Redefinir senha"}
+        </Button>
+      </form>}
+      {busy&&!proof&&<div role="status" className="mt-4 flex items-center gap-2 text-sm text-ink-muted"><Loader2 size={18} className="animate-spin"/>Validando a solicitação…</div>}
+      {!busy&&<Button variant="secondary" size="lg" fullWidth onClick={()=>void back()} className="mt-4">{proof?"Cancelar":notice?"Voltar ao login":"Voltar e solicitar novo link"}</Button>}
+    </section>
+  </main>;
 }

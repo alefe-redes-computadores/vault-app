@@ -27,7 +27,10 @@ for(const file of paths){
 }
 const config=JSON.parse(read('capacitor.config.json'));
 const pkg=JSON.parse(read('package.json'));
-ok(config.appId==='com.alefejohsefe.vault'&&pkg.dependencies['@capacitor/core'].startsWith('^6.'),'APK Capacitor 6 com appId exclusivo');
+const lock=JSON.parse(read('package-lock.json'));
+const core=pkg.dependencies['@capacitor/core'];
+const android=pkg.dependencies['@capacitor/android'];
+ok(config.appId==='com.alefejohsefe.vault'&&/^6\.\d+\.\d+$/.test(core)&&core===android&&lock.packages['node_modules/@capacitor/core']?.version===core&&lock.packages['node_modules/@capacitor/android']?.version===android&&require('semver').gte(core,'6.2.2'),'APK Capacitor 6 corrigido, pin exato, lock alinhado e appId exclusivo');
 const w=read('.github/workflows/build-android.yml');
 ok(w.includes('VAULT_DEBUG_KEYSTORE_BASE64')&&w.includes('vaultStableDebug')&&w.includes('ASSEMBLE_DEBUG')===false,'Assinatura estável original não foi trocada');
 ok(w.indexOf('patch-android-exact-alarms-m99.mjs')<w.indexOf('apply-android-native-updater-m111.mjs')&&w.indexOf('check-android-native-updater-m111.mjs')<w.indexOf('assembleDebug'),'Ponte gerada depois dos patches existentes e antes do Gradle');

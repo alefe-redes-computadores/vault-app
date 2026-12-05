@@ -1,0 +1,36 @@
+project_id = "vault-auth360-local"
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+[db.seed]
+enabled = false
+[studio]
+enabled = false
+[local_smtp]
+enabled = true
+port = 54324
+[realtime]
+enabled = false
+[storage]
+enabled = false
+[analytics]
+enabled = false
+[edge_runtime]
+enabled = false
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000/auth/callback", "http://127.0.0.1:3000/auth/callback?recovery=1", "http://127.0.0.1:3000/auth/callback?**", "vault://callback", "vault://callback?recovery=1", "vault://callback?**"]
+jwt_expiry = 3600
+enable_signup = true
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+require_current_password = true
+max_frequency = "1s"
+otp_expiry = 30
