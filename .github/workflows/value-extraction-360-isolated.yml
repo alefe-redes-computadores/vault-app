@@ -54,4 +54,6 @@ jobs:
           if test -f scripts/test-value-extraction-360.cjs; then
             gate vex node scripts/test-value-extraction-360.cjs
           fi
+          gate vex07_chromium node scripts/test-value-confirmation-chromium.cjs
+          gate release env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
           exit "$rc"
