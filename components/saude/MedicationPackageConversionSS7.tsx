@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Calculator, Droplet, PackageCheck, ShieldCheck } from 'lucide-react';
 import { explicitStockUnit } from '@/lib/dose-premium/stock-cycle';
 import type { Medicamento } from '@/lib/types';
@@ -30,6 +30,14 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
       }
     } catch { /* Storage is optional; edits still work in memory. */ }
   }, [draftKey,liquidStock]);
+  const previousSuggestion = useRef<string | null>(null);
+  useEffect(() => {
+    if (!liquidStock) return;
+    const previous = previousSuggestion.current;
+    const next = suggestedVolume == null ? null : String(suggestedVolume);
+    setUnitsPerBox(current => !current || current === previous ? (next ?? '') : current);
+    previousSuggestion.current = next;
+  }, [liquidStock,suggestedVolume]);
   if (stockUnit === 'drop' || stockUnit === 'ml') {
     const numeric = (raw: string) => Number(raw.trim().replace(',', '.'));
     const factor = stockUnit === 'drop' && dropsPerMl.trim() ? numeric(dropsPerMl) : null;
@@ -40,6 +48,7 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
       const draft = [boxes, unitsPerBox, dropsPerMl];
       const index = field === 'bottles' ? 0 : field === 'volume' ? 1 : 2;
       draft[index] = clipped;
+      if (field === 'volume') previousSuggestion.current = null;
       [setBoxes, setUnitsPerBox, setDropsPerMl][index](clipped);
       if (draftKey) {
         try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* Keep the in-memory draft. */ }
@@ -53,8 +62,7 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
         <label className="text-xs text-ink-muted">Frascos recebidos<input inputMode="numeric" value={boxes} onChange={e => edit('bottles',e.target.value)} className={inputClass}/></label>
         <label className="text-xs text-ink-muted">Volume por frasco (mL)<input inputMode="decimal" value={unitsPerBox} onChange={e => edit('volume',e.target.value)} className={inputClass}/></label>
       </div>
-      {suggestedVolume != null && !unitsPerBox && <button type="button" onClick={() => edit('volume',String(suggestedVolume))}
-        className="mt-2 min-h-11 rounded-xl px-2 text-left text-xs text-ice">Usar volume da apresentação conferida · {suggestedVolume} mL</button>}
+      {suggestedVolume != null && Number(unitsPerBox) === suggestedVolume && <p className="mt-2 text-xs text-ink-muted">Volume sugerido pela apresentação conferida. Você pode ajustar.</p>}
       {stockUnit === 'drop' && <label className="mt-3 block text-xs text-ink-muted">Gotas por mL conforme embalagem ou bula<input inputMode="decimal" value={dropsPerMl} onChange={e => edit('factor',e.target.value)} className={inputClass}/></label>}
       {liquid ? <p role="status" className="mt-3 rounded-xl bg-ice/10 p-3 text-xs text-ice">
         {stockUnit === 'drop' ? 'Entrada nominal no estoque' : 'Volume total recebido'} · <strong>{liquid.totalUnits.toLocaleString('pt-BR')} {stockUnit === 'drop' ? 'gotas' : 'mL'}</strong>
