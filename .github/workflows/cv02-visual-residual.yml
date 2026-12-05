@@ -10,7 +10,7 @@ concurrency:
 jobs:
   visual:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
       CI: 'true'
       TZ: America/Sao_Paulo
@@ -38,9 +38,15 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
       - name: Capture actual Diary
         run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/diary" node scripts/lab/cv02-diary-visual.cjs
-      - name: Capture actual Home modes
+      - name: Directed TypeScript
         if: ${{ !cancelled() }}
-        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/home" node scripts/lab/cv02-home-visual.cjs
+        run: node node_modules/typescript/bin/tsc --noEmit
+      - name: Existing affected Diary contracts
+        if: ${{ !cancelled() }}
+        run: |
+          node scripts/test-vault-m114c-private-session.cjs
+          node scripts/test-vault-m115-continuity.cjs
+          node scripts/test-vault-m123-global-closure.cjs
       - name: Capture additional surfaces if present
         if: ${{ !cancelled() }}
         run: |

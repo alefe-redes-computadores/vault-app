@@ -7,7 +7,7 @@ import { useScopedConfirmation } from "@/hooks/useScopedConfirmation";
 import { useRouter } from "next/navigation";
 import { safeClinicalReturnM150 } from "@/lib/navigation/clinical-return-m150";
 import { Clipboard } from "@capacitor/clipboard";
-import { ArrowLeft, BookHeart, Check, ClipboardCopy, HeartHandshake, LockKeyhole, NotebookPen, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookHeart, Check, CheckCircle2, ClipboardCopy, HeartHandshake, LockKeyhole, NotebookPen, ShieldAlert, Trash2 } from "lucide-react";
 import { EncryptedRecoveryM115 } from "@/components/saude/EncryptedRecoveryM115";
 import { privateActivityReviewsM118 } from "@/lib/private-activity-review-m118";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,15 +25,18 @@ export default function PersonalTherapyJournalM113(){
   const [activity,setActivity]=useState(""),[before,setBefore]=useState(""),[after,setAfter]=useState(""),[perception,setPerception]=useState("");
   const [consent,setConsent]=useState(false),[selected,setSelected]=useState<string[]>([]),[includeTimeline,setIncludeTimeline]=useState(false);
   const [feedback,setFeedback]=useState("");
+  const [deletionFeedback,setDeletionFeedback]=useState<{scope:string;kind:"success"|"failure"|"invalidated";message:string}|null>(null);
+  const deletionScope=JSON.stringify([user?.id,activePersonId]);
+  const deletionNotice=deletionFeedback?.scope===deletionScope?deletionFeedback:null;
   const [protectedMode,setProtectedMode]=useState(false),[unlocked,setUnlocked]=useState(true),[passphrase,setPassphrase]=useState(""),[privacyBusy,setPrivacyBusy]=useState(false);
   const ready=Boolean(user?.id&&activePersonId);
   // PersonProvider exposes only the current account’s verified person list. Never fall back to email or technical IDs.
   const personMatches=persons.filter(person=>person.id===activePersonId);
   const candidateName=personMatches.length===1?personMatches[0].name?.trim():"";
   const personName=ready&&!personLoading&&candidateName&&candidateName!==activePersonId&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069@]/u.test(candidateName)?candidateName:null;
-  const confirmation=useScopedConfirmation([user?.id,activePersonId,personName,protectedMode,unlocked], [entries],()=>setFeedback("Confirmação invalidada. Confira a pessoa, a modalidade e as notas atuais antes de confirmar novamente."));
+  const confirmation=useScopedConfirmation([user?.id,activePersonId,personName,protectedMode,unlocked], [entries],()=>setDeletionFeedback({scope:deletionScope,kind:"invalidated",message:"Confirmação invalidada. Confira a pessoa, a modalidade e as notas atuais antes de confirmar novamente."}));
   useLayoutEffect(()=>{
-    setDraft("");setActivity("");setBefore("");setAfter("");setPerception("");setConsent(false);setSelected([]);setIncludeTimeline(false);setFeedback("");
+    setDraft("");setActivity("");setBefore("");setAfter("");setPerception("");setConsent(false);setSelected([]);setIncludeTimeline(false);setFeedback("");setDeletionFeedback(previous=>previous?.scope===deletionScope&&previous.kind==="invalidated"?previous:null);
     const isProtected=hasProtectedJournalM114(user?.id,activePersonId);setProtectedMode(isProtected);setUnlocked(!isProtected);setPassphrase("");setEntries(isProtected?[]:readJournalM113(user?.id,activePersonId));
   },[user?.id,activePersonId]);
   function lockProtectedSession(message="Diário bloqueado; use sua frase para abrir novamente."){
@@ -84,13 +87,13 @@ export default function PersonalTherapyJournalM113(){
   async function enableProtection(){if(!user?.id||!activePersonId||passphrase.length<10){setFeedback("Use uma frase com pelo menos 10 caracteres.");return;}const operation=confirmation.begin();if(!operation)return;setPrivacyBusy(true);try{await protectJournalM114(user.id,activePersonId,entries,passphrase);if(operation.isCurrent()){setProtectedMode(true);setUnlocked(true);setConsent(true);setFeedback("Proteção local ativada. A cópia aberta foi removida somente após verificação.");}}catch{if(operation.isCurrent())setFeedback("A proteção não foi concluída; as notas atuais foram preservadas.");}finally{operation.finish();setPrivacyBusy(false);}}
   function clearAll(){
     if(!user?.id||!activePersonId||!unlocked||!entries.length||confirmation.isBlocked())return;
-    if(!personName){setFeedback("Não foi possível confirmar a pessoa selecionada. Confira o perfil antes de excluir as notas.");return;}
+    if(!personName){setDeletionFeedback({scope:deletionScope,kind:"failure",message:"Não foi possível confirmar a pessoa selecionada. Confira o perfil antes de excluir as notas."});return;}
     const uid=user.id,pid=activePersonId,mode=protectedMode,name=personName;
     try{
       const before=captureJournalStorageM113(uid,pid);
       if(mode?before.protected===null:before.protected!==null||before.open===null)throw Error("Modalidade alterada.");
       const coexist=mode&&before.open!==null;
-      confirmation.request({
+      const opened=confirmation.request({
         title:"Apagar todas as notas?",
         message:<><p>{coexist?"Todas as notas protegidas desta pessoa neste aparelho serão excluídas. As notas abertas serão preservadas.":"Todas as notas desta pessoa armazenadas neste aparelho serão excluídas."} Essa ação não pode ser desfeita.</p><div className="mt-2 rounded-xl border border-surface-border/70 p-2 text-left"><p className="break-words text-sm font-semibold text-ink-primary">{name}</p><p className="mt-1 text-xs text-ink-muted">Pessoa selecionada · conta atual</p><p className="text-xs text-ink-muted">Somente neste aparelho · {mode?"notas protegidas":"notas abertas"}</p></div><p className="mt-2 text-xs text-ink-muted">Backups e cópias externas não são excluídos.</p></>,
         confirmLabel:"Apagar todas",type:"danger",
@@ -100,10 +103,10 @@ export default function PersonalTherapyJournalM113(){
           const after=captureJournalStorageM113(uid,pid);
           if((mode?after.protected:after.open)!==null||(mode?after.open:after.protected)!==(mode?before.open:before.protected))throw Error("Resultado não confirmado.");
           setEntries(coexist?readJournalM113(uid,pid):[]);setSelected([]);setProtectedMode(false);setUnlocked(true);setPassphrase("");
-          setFeedback(coexist?"Notas protegidas excluídas; as notas abertas foram preservadas.":"Todas as notas locais desta pessoa foram excluídas.");
+          setDeletionFeedback({scope:deletionScope,kind:"success",message:coexist?"Notas protegidas excluídas; as notas abertas foram preservadas.":"Todas as notas locais desta pessoa foram excluídas."});
         },
         onError:()=>{
-          setFeedback("Não foi possível confirmar a exclusão. Confira as notas existentes antes de tentar novamente.");
+          setDeletionFeedback({scope:deletionScope,kind:"failure",message:"Não foi possível confirmar a exclusão. Confira as notas existentes antes de tentar novamente."});
           try{
             const live=captureJournalStorageM113(uid,pid);
             if(live.protected!==null){setProtectedMode(true);setUnlocked(false);setPassphrase("");setEntries([]);setSelected([]);}
@@ -111,13 +114,21 @@ export default function PersonalTherapyJournalM113(){
           }catch{/* Storage failure is not proof of absence. */}
         },
       });
-    }catch{setFeedback("Não foi possível conferir o armazenamento. Confira as notas existentes antes de tentar novamente.");}
+      if(opened)setDeletionFeedback(null);
+    }catch{setDeletionFeedback({scope:deletionScope,kind:"failure",message:"Não foi possível conferir o armazenamento. Confira as notas existentes antes de tentar novamente."});}
   }
   async function copySummary(){
     if(!summary){setFeedback("Selecione notas ou a cronologia antes de preparar o resumo.");return;}
     try{await Clipboard.write({string:summary});setFeedback("Resumo copiado mediante sua escolha. Confira onde vai colar ou enviar.");}
     catch{setFeedback("Não foi possível copiar. Revise o texto na prévia.");}
   }
+  const deletionStatus=deletionNotice?<section data-diary-deletion-state={deletionNotice.kind} role={deletionNotice.kind==="failure"?"alert":"status"} className={`rounded-2xl border p-3 ${deletionNotice.kind==="success"?"border-emerald-300/25 bg-emerald-300/[.06]":deletionNotice.kind==="failure"?"border-coral/30 bg-coral/[.06]":"border-amber-300/25 bg-amber-300/[.05]"}`}>
+      <div className="flex items-start gap-2">
+        {deletionNotice.kind==="success"?<CheckCircle2 size={19} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-300"/>:<AlertTriangle size={19} aria-hidden="true" className={`mt-0.5 shrink-0 ${deletionNotice.kind==="failure"?"text-coral":"text-amber-300"}`}/>}
+        <div className="min-w-0"><h3 className="text-sm font-semibold text-ink-primary">{deletionNotice.kind==="success"?"Notas locais excluídas":deletionNotice.kind==="failure"?"Não foi possível excluir":"Confirmação cancelada"}</h3><p className="mt-1 text-xs leading-relaxed text-ink-secondary">{deletionNotice.message}</p></div>
+      </div>
+      {deletionNotice.kind==="failure"&&unlocked&&entries.length>0&&personName?<button type="button" disabled={confirmation.busy} onClick={clearAll} className="mt-2 min-h-11 w-full rounded-xl border border-coral/25 px-3 text-xs font-semibold text-coral disabled:opacity-40">Revisar e tentar novamente</button>:deletionNotice.kind==="invalidated"?<button type="button" onClick={()=>setDeletionFeedback(null)} className="mt-2 min-h-11 w-full rounded-xl border border-amber-300/25 px-3 text-xs font-semibold text-amber-200">Voltar ao Diário</button>:null}
+    </section>:null;
   return <main className="min-h-screen bg-void px-4 pb-28 pt-5 header-safe-top text-ink-primary">
     <div className="mx-auto max-w-2xl space-y-3">
       <header className="flex items-start gap-3"><button onClick={()=>router.push(safeClinicalReturnM150(new URLSearchParams(window.location.search).get("return_to"),"/saude/diario","/inteligencia/alertas"))} aria-label="Voltar" className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ArrowLeft size={18}/></button><div><p className="text-[10px] font-bold uppercase tracking-[.17em] text-violet-300">VAULT · Expressão emocional</p><h1 className="mt-1 text-xl font-bold">Diário para conversas difíceis</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Escreva com suas palavras. O aplicativo não interpreta, diagnostica ou envia este texto automaticamente.</p></div></header>
@@ -125,7 +136,7 @@ export default function PersonalTherapyJournalM113(){
       {!protectedMode&&unlocked?<details className="rounded-[18px] border border-violet-300/20 bg-violet-300/[.035] px-3"><summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-xs font-bold text-violet-200"><LockKeyhole size={16}/>Proteger notas com frase secreta</summary><div className="space-y-2 border-t border-surface-border/50 py-3"><p className="text-[11px] leading-relaxed text-ink-muted">A frase não é armazenada. Esquecê-la significa perder o acesso às notas cifradas.</p><input type="password" autoComplete="new-password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} className="min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-sm" placeholder="No mínimo 10 caracteres"/><button type="button" onClick={()=>void enableProtection()} disabled={privacyBusy||passphrase.length<10} className="min-h-12 w-full rounded-xl border border-violet-300/30 text-xs font-bold text-violet-200 disabled:opacity-40">Cifrar, verificar e remover cópia aberta</button></div></details>:null}
       {protectedMode&&unlocked?<button type="button" onClick={()=>lockProtectedSession()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-violet-300/25 text-xs font-bold text-violet-200"><LockKeyhole size={15}/>Bloquear diário agora</button>:null}
       {user?.id&&activePersonId?<EncryptedRecoveryM115 kind="journal" userId={user.id} personId={activePersonId}/>:null}
-      {protectedMode&&!unlocked?null:<>
+      {protectedMode&&!unlocked?deletionStatus:<>
       <section className="rounded-[22px] border border-violet-300/20 bg-surface p-4">
         <div className="flex items-center gap-2"><NotebookPen size={19} className="text-violet-300"/><h2 className="text-sm font-bold">O que você gostaria de conseguir explicar?</h2></div>
         <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">Pode escrever sobre o dia, situações difíceis, algo que ajudou ou o que deseja conversar na próxima consulta. Você decide o conteúdo.</p>
@@ -146,6 +157,7 @@ export default function PersonalTherapyJournalM113(){
         <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-sm font-bold"><BookHeart size={17} className="text-violet-200"/> Minhas notas ({entries.length})</h2>{entries.length>0&&<button type="button" onClick={clearAll} disabled={confirmation.busy} className="flex min-h-10 items-center gap-1 text-[11px] text-rose-200"><Trash2 size={13}/> Apagar todas</button>}</div>
         {!entries.length?<p className="mt-3 text-xs text-ink-muted">Nenhuma nota salva neste aparelho para esta pessoa.</p>:<div className="mt-3 space-y-2">{entries.map(e=><div key={e.id} className="rounded-xl border border-surface-border/70 bg-surface-raised/40 p-3"><div className="flex items-start gap-2"><label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[11px] text-ink-muted"><input type="checkbox" checked={selected.includes(e.id)} onChange={event=>setSelected(old=>event.target.checked?[...old,e.id]:old.filter(x=>x!==e.id))} className="size-4 accent-violet-300"/> Incluir no resumo · {dateLabel(e.createdAt)}</label><button type="button" onClick={()=>remove(e.id)} disabled={confirmation.busy} aria-label="Excluir nota" className="flex size-9 items-center justify-center rounded-lg text-rose-200"><Trash2 size={15}/></button></div><p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-secondary">{e.text}</p></div>)}</div>}
       </section>
+      {deletionStatus}
       {activityReviews.length>0 && <details className="rounded-[20px] border border-violet-300/20 bg-surface p-3" aria-label="Comparações voluntárias de atividades">
         <summary className="min-h-11 cursor-pointer text-xs font-bold text-violet-200">Meus relatos antes e depois ({activityReviews.length})</summary>
         <div className="space-y-2 border-t border-surface-border/40 pt-3">{activityReviews.slice(0,10).map(item=><div key={item.id} className="rounded-xl bg-surface-raised/40 p-3 text-xs leading-relaxed">
