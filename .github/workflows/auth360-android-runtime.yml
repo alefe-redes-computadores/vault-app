@@ -22,6 +22,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Preflight Android SDK and ADB before expensive build
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          ADB="$SDK/platform-tools/adb"
+          if [ ! -x "$ADB" ]; then
+            MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+            test -x "$MANAGER"
+            "$MANAGER" --sdk_root="$SDK" --install platform-tools
+          fi
+          test -x "$ADB"
+          "$ADB" version
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
       - run: npm ci
       - uses: supabase/setup-cli@v3
         with:
@@ -69,6 +83,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+      - name: Preserve disposable lab APK for subsequent emulator diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: Auth360-LOCAL-ONLY-NOT-FOR-INSTALLATION
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
       - name: Install lab CDP tools
         run: npm install --prefix "$RUNNER_TEMP/auth360-browser" --no-audit --no-fund playwright-core@1.65.2
       - name: Enable standard runner KVM
@@ -78,7 +99,12 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Start ADB daemon before emulator
-        run: adb start-server
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          "$SDK/platform-tools/adb" start-server
+          "$SDK/platform-tools/adb" devices
       - name: Real Android WebView and cold/warm deep link journeys
         uses: reactivecircus/android-emulator-runner@v2
         with:
