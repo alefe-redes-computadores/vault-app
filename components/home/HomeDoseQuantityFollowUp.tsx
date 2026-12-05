@@ -86,10 +86,13 @@ export function HomeDoseQuantityFollowUp({
           [consultationId, "/saude/consultas/detalhes", "Consulta vinculada"],
           [treatmentId, "/saude/tratamentos/detalhes", "Tratamento vinculado"],
           [doctorId, "/saude/medicos/detalhes", "Profissional vinculado"],
+          [insight.entidadeId, "/saude/medicamentos/detalhes", "Medicamento"],
         ].map(([id, route, label]) => id && <button key={route} type="button"
           className="min-h-11 rounded-lg border border-surface-border px-2 text-xs text-ice"
           onClick={() => onNavigate(`${route}?id=${encodeURIComponent(id)}&return_to=%2F`)}>{label}</button>)}
       </div>
+      <button type="button" onClick={() => onNavigate(doctorId ? `/saude/relatorios?medico=${encodeURIComponent(doctorId)}` : "/saude/relatorios")}
+        className="mt-2 min-h-11 rounded-lg border border-surface-border px-2 text-xs text-ice">Preparar relatório factual</button>
       <button type="button" onClick={() => onNavigate("/saude/plano-seguranca")}
         className="mt-1.5 inline-flex min-h-10 items-center gap-1 text-[11px] text-sky-200 underline-offset-2 hover:underline"><ShieldCheck size={13}/>Plano de segurança e apoio</button>
       {checked && <p role="note" className="mt-1.5 text-[10px] text-ink-muted">Conferência pessoal registrada; não equivale a avaliação profissional.</p>}

@@ -6,6 +6,8 @@ import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
 import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
+import { ConfirmationModal } from "@/components/ConfirmationModal";
+import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantity-safety";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
 import { nextPendingDose, pendingDoseCustomTime, pendingDoseKey } from "@/lib/pending-dose-review";
 import { summarizePendingTimeGroups } from "@/lib/health-intelligence/pending-dose-brief";
@@ -208,6 +210,11 @@ function PremiumPendingDosesModal({
   liveDosesRef.current=doses;
   // Missing identity or known, conflicting historical units must never share a configuration.
   const configurationKey=(dose:PendingDose)=>homeReviewConfigurationKey(dose.review);
+  const [quantityReview, setQuantityReview] = useState<{
+    scope: string;
+    entries: string[];
+    confirm: () => Promise<void>;
+  } | null>(null);
   const [occurrenceErrors,setOccurrenceErrors]=useState<Record<string,string>>({});
   const [groupNotice,setGroupNotice]=useState<Record<string,string>>({});
   const [preferenceBusy,setPreferenceBusy]=useState(false);
@@ -644,10 +651,41 @@ function PremiumPendingDosesModal({
       onExpand();
     };
 
-  const handleResolveAll = async (resolution: Extract<PendingDoseResolution,{kind:'scheduled'}>) => {
+  const quantityScope = JSON.stringify([stockUser, stockPerson]);
+  const reviewUnusualQuantity = (dose: PendingDose, confirmation: HomeDoseConfirmation) => {
+    const stock = dose.review.stockRow;
+    if (!stock || !confirmation.unit.unidade_dose || confirmation.unit.unidade_dose !== explicitStockUnit(stock.estoque_unidade_medida)) return null;
+    const assessment = assessDoseQuantitySafety({
+      quantity: confirmation.quantity ?? 0,
+      configuredQuantity: stock.estoque_unidade_por_dose,
+    });
+    return assessment.level === "normal" ? null : `${doseLabel(dose)} · ${describeHistoricalDose({ ...confirmation.unit, quantidade: confirmation.quantity })}`;
+  };
+
+  const handleResolveAll = async (resolution: Extract<PendingDoseResolution,{kind:'scheduled'}>, confirmed?: string) => {
     if(existeProcessamento||resolutionLock.current||(!batchSelected.length&&!batchIgnored.length))return;
     const targets=bulkTargets.filter(dose=>batchSelected.includes(homeReviewKey(dose.review))||batchIgnored.includes(homeReviewKey(dose.review)));
     if(!targets.length)return;
+    const unusual = targets.flatMap(target => {
+      const key = homeReviewKey(target.review);
+      if (batchIgnored.includes(key)) return [];
+      const live = liveDosesRef.current.find(row => homeReviewKey(row.review) === key);
+      if (!live) return [];
+      try {
+        const confirmation = prepareHomeDoseConfirmation(live.review, batchDraft(live), live.diaLabel === 'Anterior', true);
+        const label = reviewUnusualQuantity(live, confirmation);
+        if (!label) return [];
+        return [{ label, key: JSON.stringify([key, live.review.presentation, live.review.stockRow?.updated_at, confirmation, batchTimes[key]]) }];
+      } catch {
+        return []; // The existing per-occurrence validation will report this draft.
+      }
+    });
+    const requested = JSON.stringify([quantityScope, unusual.map(item => item.key)]);
+    if (unusual.length && confirmed !== requested) {
+      setQuantityReview({ scope: quantityScope, entries: unusual.map(item => item.label), confirm: () => handleResolveAll(resolution, requested) });
+      return;
+    }
+
     resolutionLock.current=true;setIsProcessingAll(true);setBatchError('');setBatchDetails([]);
     const failures:string[]=[],errors:Record<string,string>={},successful=new Set<string>();
     try{
@@ -768,7 +806,7 @@ function PremiumPendingDosesModal({
     async (
       resolution:
         PendingDoseResolution,
-      options?: {planned?:boolean}
+      options?: {planned?:boolean; confirmedQuantity?:string}
     ) => {
       if (
         !selectedDose || resolutionLock.current ||
@@ -794,6 +832,14 @@ function PremiumPendingDosesModal({
           const confirmation=prepareHomeDoseConfirmation(
             liveDose.review,{...draft,noStock:draft.code===null},resolvedDose.diaLabel==='Anterior',false
           );
+          const unusual = reviewUnusualQuantity(liveDose, confirmation);
+          const requested = JSON.stringify([quantityScope, homeReviewKey(liveDose.review),
+            liveDose.review.presentation, liveDose.review.stockRow?.updated_at, confirmation, resolution]);
+          if (unusual && options?.confirmedQuantity !== requested) {
+            setQuantityReview({ scope: quantityScope, entries: [unusual],
+              confirm: () => handleResolve(resolution, { ...options, confirmedQuantity: requested }) });
+            return;
+          }
           // Only the transaction can confirm the current stock basis and balance.
           await onResolveDose(liveDose,{...resolution,confirmation,requireRegisteredStock:false});
         }
@@ -1300,6 +1346,22 @@ function PremiumPendingDosesModal({
           </>
         )}
       </motion.div>
+      <ConfirmationModal
+        isOpen={quantityReview?.scope === quantityScope && !authorityPending}
+        onClose={() => setQuantityReview(null)}
+        onConfirm={async () => {
+          const review = quantityReview;
+          setQuantityReview(null);
+          if (review?.scope === quantityScope && !authorityPending) await review.confirm();
+        }}
+        title="Conferir quantidades informadas"
+        message={<div className="space-y-2 text-left"><p>Confira se estas quantidades acima da referência cadastrada correspondem ao que foi tomado.</p>
+          <ul className="list-disc space-y-1 pl-4">{quantityReview?.entries.map((entry, index) => <li key={index}>{entry}</li>)}</ul></div>}
+        cancelLabel="Corrigir quantidade"
+        confirmLabel="Confirmar o que foi tomado"
+        type="warning"
+        aboveSheet
+      />
     </div>
   );
 }

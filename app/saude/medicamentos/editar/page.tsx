@@ -7828,14 +7828,6 @@ function EditarMedicamentoContent() {
             id ||
             undefined
           }
-          onSuccess={
-            () => {
-              showToast(
-                "Dose registrada no histórico.",
-                "success"
-              );
-            }
-          }
         />
       </main>
     </PageTransition>

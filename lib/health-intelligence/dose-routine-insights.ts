@@ -4,6 +4,7 @@ import { historyRangeStart, validDay, validInstant, type HistoricalDose, type Sc
 import { civilDoseInstant } from "../dose-premium/review-intent";
 import { observedStockContext, observedStockConversion, type ScopedStockRow } from "../dose-premium/stock-context";
 import { readStockEvidence } from "../dose-premium/stock-evidence";
+import { historicalPharmaceuticalIdentity } from "../dose-premium/pharmaceutical-snapshot";
 import { readDoseUnit, summarizeHistoricalQuantities } from "../dose-premium/historical-unit";
 
 /**
@@ -225,17 +226,32 @@ export function compareMedicationUseWindows(context:HealthInsightContext,asOf:st
  });
  const byMedication=new Map<string,typeof eligible>();for(const row of eligible){const list=byMedication.get(row.medicamento_id)??[];list.push(row);byMedication.set(row.medicamento_id,list);}
  const docs=context.documentos.filter(own);
- const summary=(source:typeof eligible,start:string,end:string)=>{
-   const items=source.filter(row=>{const day=actualDay(row);return day!==null&&day>=start&&day<=end;});
-   const quantity=summarizeHistoricalQuantities(items);
-   return {start,end,count:items.length,observedDays:new Set(items.map(actualDay)).size,knownQuantity:quantity.complete?quantity.comparable:null,groups:quantity.groups.map(group=>group.label),unknown:quantity.unknown,refs:items.map(row=>row.id!)};
+ const summary=(items:typeof eligible,start:string,end:string)=>{
+   const presentations=new Map<string,typeof eligible>();
+   for(const row of items){
+     const product=historicalPharmaceuticalIdentity(row);
+     const key=product?JSON.stringify([product.formato,product.forma_farmaceutica,product.dosagem]):"unknown";
+     const group=presentations.get(key)??[];
+     group.push(row);
+     presentations.set(key,group);
+   }
+   const grouped=[...presentations].map(([key,rows])=>({ key, quantity:summarizeHistoricalQuantities(rows) }));
+   const comparable=grouped.length===1&&grouped[0].key!=="unknown"&&grouped[0].quantity.complete?grouped[0]:null;
+   return {start,end,count:items.length,observedDays:new Set(items.map(actualDay)).size,
+     knownQuantity:comparable?.quantity.comparable??null,presentation:comparable?.key??null,
+     groups:grouped.filter(group=>group.key!=="unknown").flatMap(group=>group.quantity.groups.map(value=>value.label)),
+     unknown:grouped.reduce((count,group)=>count+(group.key==="unknown"?presentations.get(group.key)!.length:group.quantity.unknown),0),
+     refs:items.map(row=>row.id!)};
  };
+ const within=(rows:typeof eligible,start:string,end:string)=>rows.filter(row=>{const day=actualDay(row);return day!==null&&day>=start&&day<=end;});
  return medications.filter(m=>counts.get(m.id!)===1).map(m=>{
-  const source=byMedication.get(m.id!)??[],current=summary(source,from,today),previous=summary(source,priorFrom,priorThrough);
+  const source=byMedication.get(m.id!)??[];
+  const current=summary(within(source,from,today),from,today),previous=summary(within(source,priorFrom,priorThrough),priorFrom,priorThrough);
+  const recent24h=summary(source.filter(row=>Date.parse(row.tomado_em!)>now-DAY),shift(-1),today);
   const document=m.document_id&&docs.filter(doc=>doc.id===m.document_id).length===1?m.document_id:null;
-  const quantityComparable=previous.observedDays>=3&&current.observedDays>=3&&previous.knownQuantity&&current.knownQuantity&&previous.knownQuantity.key===current.knownQuantity.key;
+  const quantityComparable=previous.observedDays>=3&&current.observedDays>=3&&previous.knownQuantity&&current.knownQuantity&&previous.knownQuantity.key===current.knownQuantity.key&&previous.presentation===current.presentation;
   return {id:m.id!,name:m.nome,status:m.status??"não informado",prescribed:{declaredDosage:m.dosagem||null,documentId:document,declaredDate:localDateKey(m.data_receita),schedules:(m.estoque_horarios??[]).filter(x=>normalizeTime(x)!==null),authority:"cadastro; conteúdo e validade da receita não comprovados"},
-    habitual:previous,registered:current,habitSupported:previous.observedDays>=3,quantityComparable:Boolean(quantityComparable),
+    habitual:previous,registered:current,recent24h,habitSupported:previous.observedDays>=3,quantityComparable:Boolean(quantityComparable),
     limitation:"Tomadas registradas não representam toda a utilização. Padrão habitual não é prescrição, segurança ou adesão."};
  });
 }

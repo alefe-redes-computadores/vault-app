@@ -30,6 +30,7 @@ jobs:
       - run: |
           node scripts/test-v70-final-completeness-contract.mjs
           node scripts/test-v70-super-integrity-ux-contract.mjs
+          node scripts/test-vault-stability-h01-h04.cjs
           git diff --check HEAD^ HEAD
   runtime:
     runs-on: ubuntu-24.04

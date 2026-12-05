@@ -111,6 +111,23 @@ interface QuickDoseModalProps {
   onSuccess?: () => void;
 }
 
+type QuickDoseHistoryDraft = {
+  token: string;
+  accountId: string;
+  personId: string;
+  medicationId: string;
+  expiresAt: number;
+  origin: string;
+  day: string;
+  hour: string;
+  now: boolean;
+  quantity: number;
+  extra: boolean;
+  reason: string;
+  unitChoice: { key: string; draft: UnitDraft; touched: boolean } | null;
+};
+let pausedHistoryDraft: QuickDoseHistoryDraft | null = null;
+
 type DoseMode =
   | "scheduled"
   | "ad-hoc";
@@ -402,7 +419,8 @@ export function PremiumQuickDoseModal({
   preselectedMedicamentoId,
   initialSlot,
   onSuccess,
-}: QuickDoseModalProps) {
+  historyDraft,
+}: QuickDoseModalProps & { historyDraft?: QuickDoseHistoryDraft | null }) {
   const router=useRouter();
   const saveLock=useRef(false);
   const draftSessionSTB=useRef<QuickDoseDraftSessionSTB|null>(null);
@@ -666,6 +684,20 @@ export function PremiumQuickDoseModal({
       setRegisterAsExtra(false);
       setDoseReason("");
       setExtraReasonErrorM1(false);
+      if (transition.reset === "session" && historyDraft &&
+          historyDraft.accountId === user?.id && historyDraft.personId === activePersonId &&
+          (!preselectedMedicamentoId || preselectedMedicamentoId === historyDraft.medicationId)) {
+        draftSessionSTB.current = editQuickDoseQuantitySTB(selectQuickDoseMedicationSTB(transition.session, historyDraft.medicationId));
+        setDoseMedId(historyDraft.medicationId);
+        setDoseDate(historyDraft.day);
+        setDoseHora(historyDraft.hour);
+        setUseCurrentInstant(historyDraft.now);
+        setDoseQtd(historyDraft.quantity);
+        setRegisterAsExtra(historyDraft.extra);
+        setDoseReason(historyDraft.reason);
+        setUnitChoice(historyDraft.unitChoice);
+        return;
+      }
       if (transition.reset==="session") {
         setUseCurrentInstant(!initialSlot);
         setDoseDate(initialSlot?.day??today);
@@ -689,6 +721,8 @@ export function PremiumQuickDoseModal({
       preselectedMedicamentoId,
       activePersonId,
       today,
+      historyDraft,
+      user?.id,
     ]
   );
 
@@ -1504,6 +1538,10 @@ export function PremiumQuickDoseModal({
                           <p className="text-[10px] text-ink-muted">{quantitySafetyAssessment.unitLabel}</p>
                         </div>
                       </div>
+                      <div className="mt-2 space-y-1 text-xs text-ink-muted">
+                        <p>Cadastro: {quantitySafetyAssessment.configuredReference != null ? formatQuantity(quantitySafetyAssessment.configuredReference) : "sem valor comparável"}</p>
+                        <p>Histórico: {quantitySafetyAssessment.historicalReference != null ? `${formatQuantity(quantitySafetyAssessment.historicalReference)} · mediana de ${quantitySafetyAssessment.historicalSample} registros` : "amostra comparável insuficiente"}</p>
+                      </div>
                       {quantitySafetyAssessment.ratio !== null && (
                         <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">A quantidade informada é aproximadamente <strong className={quantitySafetyAssessment.level === "high" ? "text-coral" : "text-amber-400"}>{quantitySafetyAssessment.ratio}×</strong> a referência interna. Esta comparação não determina uma dose clinicamente segura.</p>
                       )}
@@ -1513,7 +1551,7 @@ export function PremiumQuickDoseModal({
                   {quantitySafetyAssessment.suggestedQuantity !== null && (
                     <p className="mt-3 rounded-xl border border-ice/20 bg-ice/[0.045] px-3 py-2.5 text-[11px] leading-relaxed text-ink-secondary">
                       <strong className="block text-ice">Possível erro de digitação</strong>
-                      Ao revisar, a referência registrada será preenchida no formulário para você conferir ou alterar. Ela não é uma recomendação de dose.
+                      Confira o valor digitado. A referência serve apenas para comparação. Ela não é uma recomendação de dose.
                     </p>
                   )}
 
@@ -1996,10 +2034,28 @@ export function PremiumQuickDoseModal({
             <div className="flex items-start gap-2.5"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-void/55"><MedicationFormatIcon formato={selectedMed.formato} cores={selectedMed.cores} size={24}/></span><div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-ink-primary">{selectedMed.nome}</p><p className="mt-1 text-xs text-ink-muted">{selectedMed.dosagem||'Dosagem não informada'} · {selectedMed.tipo_uso==='continuo'?'Contínuo':selectedMed.tipo_uso==='temporario'?'Por período':'SOS'}</p></div></div>
             <p className="mt-1.5 text-xs text-ink-muted">Estoque · <strong className={typeof stockQuantity==='number'&&stockQuantity<=0?'text-coral':'text-ink-primary'}>{typeof stockQuantity==='number'?`${formatQuantity(stockQuantity)} ${stockUnit}`:'Não informado'}</strong></p>
             <button type="button" disabled={isSaving} onClick={() => {
+              const origin = new URL(window.location.href);
+              origin.searchParams.delete("quick_dose_resume");
+              const returnOrigin = new URL(origin.href);
+              returnOrigin.searchParams.delete("return_to");
+              const returnTo = returnOrigin.pathname + returnOrigin.search + returnOrigin.hash;
+              if (user?.id && activePersonId) {
+                const token = crypto.randomUUID();
+                pausedHistoryDraft = {
+                  token, accountId: user.id, personId: activePersonId,
+                  medicationId: selectedMed.id!, expiresAt: Date.now() + 5 * 60_000, origin: returnTo,
+                  day: doseDate, hour: doseHora, now: useCurrentInstant, quantity: doseQtd,
+                  extra: registerAsExtra, reason: doseReason, unitChoice: currentUnitChoice,
+                };
+                window.setTimeout(() => {
+                  if (pausedHistoryDraft?.token === token) pausedHistoryDraft = null;
+                }, 5 * 60_000);
+                origin.searchParams.set("quick_dose_resume", token);
+              }
               const query = new URLSearchParams({
                 id: selectedMed.id!,
                 day: doseDate,
-                return_to: window.location.pathname + window.location.search,
+                return_to: origin.pathname + origin.search + origin.hash,
               });
               onClose();
               router.push(`/saude/medicamentos/historico?${query}`);
@@ -2301,4 +2357,32 @@ export function PremiumQuickDoseModal({
   );
 }
 
-export function QuickDoseModal(props:QuickDoseModalProps){const mode=useMacro02ModeR5(props.isOpen);if(!props.isOpen)return null;return mode==='premium'?<PremiumQuickDoseModal {...props}/>:mode==='legacy'?<DormantQuickDoseModal {...props}/>:<Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'} onClose={props.onClose}/>;}
+export function QuickDoseModal(props: QuickDoseModalProps) {
+  const { user } = useAuth();
+  const { activePersonId } = useActivePersonId();
+  const [historyDraft, setHistoryDraft] = useState<QuickDoseHistoryDraft | null>(null);
+  useEffect(() => {
+    if (!user?.id || !activePersonId) return;
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get("quick_dose_resume");
+    if (!token) return;
+    url.searchParams.delete("quick_dose_resume");
+    const origin = url.pathname + url.search + url.hash;
+    window.history.replaceState(window.history.state, "", origin);
+    const draft = pausedHistoryDraft;
+    if (draft?.token !== token) return;
+    pausedHistoryDraft = null;
+    if (draft.accountId === user.id && draft.personId === activePersonId &&
+        draft.origin === origin && draft.expiresAt >= Date.now()) setHistoryDraft(draft);
+  }, [user?.id, activePersonId]);
+
+  const matchingDraft = historyDraft && historyDraft.accountId === user?.id &&
+    historyDraft.personId === activePersonId ? historyDraft : null;
+  const isOpen = props.isOpen || matchingDraft !== null;
+  const mode = useMacro02ModeR5(isOpen);
+  const onClose = () => { setHistoryDraft(null); props.onClose(); };
+  if (!isOpen) return null;
+  if (mode === "premium") return <PremiumQuickDoseModal {...props} isOpen={isOpen} onClose={onClose} historyDraft={matchingDraft}/>;
+  if (mode === "legacy" && !matchingDraft) return <DormantQuickDoseModal {...props}/>;
+  return <Macro02AuthorityHoldR5 checking={mode === "checking"} unavailable={mode === "unavailable"} onClose={onClose}/>;
+}
