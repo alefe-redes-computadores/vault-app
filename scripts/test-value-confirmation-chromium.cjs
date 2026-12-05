@@ -24,7 +24,7 @@ import Diary from '@/app/saude/diario/page';
 import {CareAccessWindowM115} from '@/components/saude/CareAccessWindowM115';
 import {saveAccessWindowM115,readAccessWindowM115} from '@/lib/health-supply/access-window-m115';
 import {exportEncryptedM115} from '@/lib/private-recovery-m115';
-import {saveJournalM113,captureJournalStorageM113,protectJournalM114} from '@/lib/private-journal-m113';
+import {saveJournalM113,captureJournalStorageM113,protectJournalM114,eraseJournalM113} from '@/lib/private-journal-m113';
 import {ConfirmationModal} from '@/components/ConfirmationModal';
 import {useScopedConfirmation} from '@/hooks/useScopedConfirmation';
 import {requestTopModalDismiss} from '@/hooks/useModalGuard';
@@ -36,7 +36,7 @@ function App(){
  useEffect(()=>{if(!localStorage.getItem('qa-seeded')){for(const [u,p] of [['u1','p1'],['u1','p2'],['u2','p1']])saveJournalM113(u,p,note,true);localStorage.setItem('qa-seeded','1');}setReady(true);},[]);
  window.qa={...(window.qa||{writes:0,invalidations:0}),setScope:(uid,pid)=>setScope({uid,pid}),setRev,setGuardMode,setCareMode,setCycle,back:requestTopModalDismiss,
    present:()=>guard.request({title:'Revisar intenção',message:'Ação de teste isolada.',type:'warning',confirmLabel:'Executar',execute:async()=>{window.qa.writes++;await new Promise(r=>setTimeout(r,100));},onError:()=>{throw Error('writer failure')}}),
-   confirm:guard.modalProps.onConfirm,read:(u,p)=>captureJournalStorageM113(u,p),seed:(u,p)=>saveJournalM113(u,p,note,true),protect:()=>protectJournalM114('u1','p1',note,'fixture-secret-123'),backup:()=>exportEncryptedM115('journal','u1','p1'),seedCare:(p,c)=>saveAccessWindowM115('u1',p,c,{cutoff:'14:00',source:'Unidade sintética',documents:''}),readCare:(p,c)=>readAccessWindowM115('u1',p,c)
+   confirm:guard.modalProps.onConfirm,read:(u,p)=>captureJournalStorageM113(u,p),seed:(u,p)=>saveJournalM113(u,p,note,true),protect:()=>protectJournalM114('u1','p1',note,'fixture-secret-123'),eraseOpen:()=>eraseJournalM113('u1','p1'),backup:()=>exportEncryptedM115('journal','u1','p1'),seedCare:(p,c)=>saveAccessWindowM115('u1',p,c,{cutoff:'14:00',source:'Unidade sintética',documents:''}),readCare:(p,c)=>readAccessWindowM115('u1',p,c)
  };
  return <Scope.Provider value={scope}><main>{ready&&!guardMode&&!careMode&&<Diary/>}{careMode&&<CareAccessWindowM115 userId={scope.uid} personId={scope.pid} cycleId={cycle}/>}{guardMode&&<><button onClick={()=>window.qa.present()}>Abrir revisão</button><ConfirmationModal {...guard.modalProps} aboveSheet/></>}</main></Scope.Provider>;
 }
@@ -79,7 +79,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  await page.evaluate(async()=>{await window.qa.protect();window.qa.seed('u1','p1');});await page.reload();
  await page.getByPlaceholder('Frase de proteção',{exact:true}).fill('fixture-secret-123');
  await page.getByRole('button',{name:/Desbloquear/}).click();await btn('Apagar todas').waitFor();
- const both=await read();assert(both.open&&both.protected);
+ const both=await read();assert(both.open&&both.protected);const backup=await page.evaluate(()=>window.qa.backup());
  await open();await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));await close();assert.deepEqual(await read(),both);
  await page.getByPlaceholder('Frase de proteção',{exact:true}).fill('fixture-secret-123');await page.getByRole('button',{name:/Desbloquear/}).click();await btn('Apagar todas').waitFor();
  await open();await modal.getByRole('button',{name:'Apagar todas',exact:true}).click();await close();assert.deepEqual(await read(),{open:both.open,protected:null});
@@ -89,6 +89,17 @@ createRoot(document.getElementById('root')).render(<App/>);
  // Storage removal errors never yield the success message or erase another key.
  await open();await page.evaluate(()=>{window.qaOriginalRemove=Storage.prototype.removeItem;Storage.prototype.removeItem=function(){throw Error('synthetic storage fault')};});
  await modal.getByRole('button',{name:'Apagar todas',exact:true}).click();await close();await page.evaluate(()=>{Storage.prototype.removeItem=window.qaOriginalRemove;});assert((await read()).open);await page.getByText(/Não foi possível confirmar a exclusão/).waitFor();
+ // Actual encrypted recovery caller: cancellation, stale scope, incorrect phrase and confirmed readback.
+ await page.evaluate(()=>window.qa.eraseOpen());await page.reload();
+ const recovery=page.getByLabel('Backup criptografado voluntário');
+ const fillBackup=async(phrase)=>{await page.getByText('Backup cifrado manual e recuperação',{exact:true}).click();await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').fill(backup);await recovery.locator('input[type=password]').fill(phrase);};
+ const importBtn=()=>recovery.getByRole('button',{name:'Validar e importar sem sobrescrever',exact:true});
+ await fillBackup('fixture-secret-123');await importBtn().click();await modal.waitFor();await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await close();assert.deepEqual(await read(),{open:null,protected:null});
+ await importBtn().click();await modal.waitFor();await scope('u1','p2');await close();assert.deepEqual(await read(),{open:null,protected:null});assert.deepEqual(await read('u1','p2'),other);
+ await scope('u1','p1');if(!await recovery.locator('details[open]').count()&&!await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').isVisible())await page.getByText('Backup cifrado manual e recuperação',{exact:true}).click();
+ await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').fill(backup);await recovery.locator('input[type=password]').fill('fixture-wrong-123');await importBtn().click();await modal.waitFor();await modal.getByRole('button',{name:'Importar backup',exact:true}).click();await close();assert.deepEqual(await read(),{open:null,protected:null});
+ await recovery.locator('input[type=password]').fill('fixture-secret-123');await importBtn().click();await modal.waitFor();await modal.getByRole('button',{name:'Importar backup',exact:true}).click();await page.getByText('Diário protegido neste aparelho',{exact:true}).waitFor();assert.equal((await read()).protected,both.protected);
+ assert.deepEqual(await read('u1','p2'),other);assert.deepEqual(await read('u2','p1'),foreign);
  // Actual local care-window caller and writer.
  await page.evaluate(()=>{window.qa.seedCare('p1','c1');window.qa.seedCare('p1','c2');window.qa.seedCare('p2','c1');window.qa.setCareMode(true);});
  await btn('Apagar anotação').waitFor();await btn('Apagar anotação').click();await modal.waitFor();await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await close();
@@ -99,5 +110,5 @@ createRoot(document.getElementById('root')).render(<App/>);
  await page.evaluate(()=>{window.qa.setCareMode(false);window.qa.setGuardMode(true);});await btn('Abrir revisão').waitFor();
  await btn('Abrir revisão').click();await modal.waitFor();await page.evaluate(()=>window.qa.setRev(1));await close();assert.equal(await page.evaluate(()=>window.qa.writes),0);
  await btn('Abrir revisão').click();await modal.waitFor();await page.evaluate(()=>Promise.all([window.qa.confirm(),window.qa.confirm()]));await close();assert.equal(await page.evaluate(()=>window.qa.writes),1);
- assert.deepEqual(errors,[]);console.log('VEX07_CHROMIUM_PASS real diary, local readback, two accounts, two persons, cancel/Escape/Back, geometry 8 combinations, protected/coexisting data, storage failure, actual care-window scope, shared intent guard revision and double submit');
+ assert.deepEqual(errors,[]);console.log('VEX07_CHROMIUM_PASS real diary, local readback, two accounts, two persons, cancel/Escape/Back, geometry 8 combinations, protected/coexisting data, storage failure, encrypted backup scope and real readback, actual care-window scope, shared intent guard revision and double submit');
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

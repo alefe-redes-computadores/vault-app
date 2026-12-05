@@ -42,19 +42,23 @@ jobs:
       - name: Directed real module and browser prerequisites
         run: |
           npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
-      - name: Directed gates
-        run: |
-          set -uo pipefail
-          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence"
-          rc=0
-          gate(){ echo "::group::$1"; shift; "$@" || rc=1; echo "::endgroup::"; }
-          gate context node scripts/test-context-continuity-360.cjs
-          gate chromium node scripts/test-context-continuity-chromium.cjs
-          gate tsc node node_modules/typescript/bin/tsc --noEmit
-          if test -f scripts/test-value-extraction-360.cjs; then
-            gate vex node scripts/test-value-extraction-360.cjs
-          fi
-          gate vex07_chromium node scripts/test-value-confirmation-chromium.cjs
-          gate vex07_exams node scripts/test-value-exam-chromium.cjs
-          gate release env VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
-          exit "$rc"
+      - name: Context continuity
+        run: node scripts/test-context-continuity-360.cjs
+      - name: Chromium Home
+        if: ${{ !cancelled() }}
+        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence" node scripts/test-context-continuity-chromium.cjs
+      - name: TypeScript
+        if: ${{ !cancelled() }}
+        run: node node_modules/typescript/bin/tsc --noEmit
+      - name: VEX01 causal red to green
+        if: ${{ !cancelled() }}
+        run: node scripts/test-value-extraction-360.cjs
+      - name: VEX07 private Chromium
+        if: ${{ !cancelled() }}
+        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence" node scripts/test-value-confirmation-chromium.cjs
+      - name: VEX07 exam Chromium
+        if: ${{ !cancelled() }}
+        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence" node scripts/test-value-exam-chromium.cjs
+      - name: Cumulative V63 and V70
+        if: ${{ !cancelled() }}
+        run: VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
