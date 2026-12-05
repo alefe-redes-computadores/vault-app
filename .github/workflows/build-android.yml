@@ -1,40 +1,44 @@
-name: Compilar APK Vault
+name: VAULT Internal APK - Onda 3 (HOLD)
 
 on:
   push:
-    branches: [main, master, vault-lab/one-vault-gold-b2254-fix]
-  workflow_dispatch:
-  pull_request:
-    branches: [vault-lab/one-vault-gold-b2254-ci-base]
-    types: [opened, synchronize, reopened]
+    branches: ['vault-lab/value-extraction-terminal-apk-20261205']
 
 permissions:
   contents: read
 
 concurrency:
-  group: vault-android-${{ github.ref }}
-  cancel-in-progress: true
+  group: vault-internal-android-onda3
+  cancel-in-progress: false
 
 jobs:
   build:
-    # Only this same-repository lab PR may use the signing workflow. Never pull_request_target.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault-lab/one-vault-gold-b2254-fix' && github.event.pull_request.base.ref == 'vault-lab/one-vault-gold-b2254-ci-base')
-    name: Validar e gerar APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-
+    if: github.ref == 'refs/heads/vault-lab/value-extraction-terminal-apk-20261205' && github.run_attempt == 1
+    name: Directed CV02 certification and signed internal APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Clonar repositório
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0  # Historical audit optional; strict V63 executes the current tree
-
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm accepted source, terminal delta and HOLD
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 1d15d933a3b6ef89c029640113e823da5d2b23b8^{tree})" = 06f51932ecad6dd139bcdad41ac7167bb42c07eb
+          test "$(git rev-parse 53908a8aaf6e529b9b004f70276c0ea9354d2e5c^{tree})" = e5dc7c0895ae35bcca8539a6444d3bcd307a4db3
+          git merge-base --is-ancestor 53908a8aaf6e529b9b004f70276c0ea9354d2e5c HEAD
+          git diff --check 1d15d933a3b6ef89c029640113e823da5d2b23b8 HEAD
+          test "$(git diff --name-only 53908a8aaf6e529b9b004f70276c0ea9354d2e5c HEAD | sort)" = "$(printf '%s\n' .github/workflows/build-android.yml vercel.json | sort)"
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/value-extraction-terminal-apk-20261205"]!==false)process.exit(1)'
+          git rev-parse HEAD HEAD^{tree}
+          git diff --stat 1d15d933a3b6ef89c029640113e823da5d2b23b8 HEAD
+      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: '22'
 
       # B2254 is reserved. Lab builds produce private artifacts only; promotion remains main-only.
       # Never generate a different binary with a previously allocated VersionCode.
@@ -65,39 +69,25 @@ jobs:
           java-version: "17"
 
       - name: Instalar dependências reproduzíveis
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
-      - name: Executar gate V63 estrito e TypeScript integral
-        shell: bash
+      - name: Directed CV02 and async-scope regression only
         env:
-          VAULT_V63_COLLECT_ALL: "1"
+          CI: 'true'
+          TZ: America/Sao_Paulo
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-lab-only
         run: |
           set -euo pipefail
-          mkdir -p artifacts
-          npm run test:release 2>&1 | tee artifacts/V63-STRICT.log
-          node scripts/test-vault-update360-v34.cjs
-      - name: Certificar jornadas residuais R01–R06 em Chromium
-        if: github.ref_name == 'vault-lab/one-vault-gold-b2254-fix' || github.head_ref == 'vault-lab/one-vault-gold-b2254-fix'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts/residual-chromium "$RUNNER_TEMP/vault-browser"
-          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
-          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
-          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright"
-          "$VAULT_BROWSER_MODULES/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
-          export VAULT_J01_EVIDENCE="$PWD/artifacts/residual-chromium"
-          export VAULT_J02_EVIDENCE="$PWD/artifacts/residual-chromium"
-          node scripts/test-one-vault-j01-chromium.cjs
-          VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs
-          node scripts/test-one-vault-j02-j05-chromium.cjs
-      - name: Preservar evidências residuais Chromium
-        if: always() && (github.ref_name == 'vault-lab/one-vault-gold-b2254-fix' || github.head_ref == 'vault-lab/one-vault-gold-b2254-fix')
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vault-Residual-Chromium
-          path: artifacts/residual-chromium
-          if-no-files-found: ignore
+          npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          node node_modules/typescript/bin/tsc --noEmit
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence" node scripts/test-value-confirmation-chromium.cjs
+          node scripts/test-vault-m114c-private-session.cjs
+          node scripts/test-vault-m115-continuity.cjs
+          node scripts/test-vault-m116-human-support.cjs
+          node scripts/test-vault-m123-global-closure.cjs
+          echo 'CV02_TERMINAL_DELTA_GATE_PASS; V63/V70 inherited from exact accepted source 47550062156'
+
       - name: Exportar aplicação para o Capacitor
         env:
           NEXT_TELEMETRY_DISABLED: "1"
@@ -324,6 +314,8 @@ jobs:
 
           ACTUAL_PACKAGE="$(printf '%s\n' "$BADGING" | sed -nE "s/^package: name='([^']+)'.*/\1/p" | head -n 1)"
           test "$ACTUAL_PACKAGE" = "com.alefejohsefe.vault"
+          test "$ACTUAL_SHA256" = "0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1"
+          test "$ACTUAL_VERSION_CODE" -gt 2382
           # Compare the lab candidate to the actual B2254 signer (Actions run 46891027894).
           if [ "${GITHUB_REF_NAME}" = "vault-lab/one-vault-gold-b2254-fix" ] || [ "${GITHUB_HEAD_REF:-}" = "vault-lab/one-vault-gold-b2254-fix" ]; then
             test "$ACTUAL_SHA256" = "0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1"
@@ -332,6 +324,9 @@ jobs:
           mkdir -p artifacts
           {
             echo "commit=$(git rev-parse HEAD)"
+            echo "product_commit=53908a8aaf6e529b9b004f70276c0ea9354d2e5c"
+            echo "accepted_run=47550062156"
+            echo "classification=INTERNAL_HOMOLOGATION_ONLY"
             echo "tree=$(git rev-parse HEAD^{tree})"
             echo "run_id=$GITHUB_RUN_ID"
             echo "package=$ACTUAL_PACKAGE"
@@ -345,49 +340,13 @@ jobs:
           echo "ASSINATURA E VERSIONCODE DO VAULT VALIDADOS."
 
 
-      # M67: This summary appears only if the prior gate, export, build and
-      # signed-APK/versionCode verification have succeeded. No medical data.
-      - name: Certificação M67 — resumo da homologação Android
-        if: success()
-        shell: bash
-        run: |
-          {
-            echo '## VAULT M67 · Build Android com gate V63 estrito (APK ainda requer homologação física)'
-            echo "- Commit: $(git rev-parse HEAD)"
-            echo "- Árvore: $(git rev-parse HEAD^{tree})"
-            echo "- Execução: ${GITHUB_RUN_ID}"
-            echo '- Gate canônico V63 estrito e TypeScript integral aprovados'
-            echo '- Exportação, bridge, build e certificado/versionCode: aprovados'
-            echo '- Artefato APK: Vault-App-debug (conferir etapa seguinte)'
-            echo '- Teste de instalação e sincronização PWA × APK: pendente de homologação manual'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Disponibilizar APK
+      - name: Upload one temporary homologation archive
         uses: actions/upload-artifact@v4
         with:
-          name: Vault-App-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Vault-ONDA3-INTERNAL-HOMOLOGATION
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            artifacts/APK-IDENTITY.txt
           if-no-files-found: error
-          retention-days: 7
-
-      - name: Preservar identidade do APK assinado
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vault-APK-Identity
-          path: artifacts/APK-IDENTITY.txt
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Preservar relatório integral do gate V63 estrito
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vault-V63-Strict-Audit
-          path: artifacts/V63-STRICT.log
-          if-no-files-found: warn
-          retention-days: 14
-
-      # Publicação foi deslocada para promote-android-run.yml:
-      # workflow_run completed SUCCESS + Environment protegido + revalidação do artefato original.
-      # Não publicar de dentro do job de compilação; o estado da Action ainda não é completed.
+          retention-days: 1
+          compression-level: 0
