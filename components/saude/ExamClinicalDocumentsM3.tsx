@@ -8,15 +8,17 @@ import { useAuth } from '@/hooks/useAuth';
 import { useActivePersonId } from '@/hooks/useActivePersonId';
 import type { ClinicalAssetM1,ClinicalAssetLinkM1 } from '@/lib/clinical-exams-m1/types';
 import { registerClinicalAssetM3,unlinkClinicalAssetM3 } from '@/lib/clinical-exams-m3/repository';
+import { ConfirmationModal } from '@/components/ConfirmationModal';
+import { useScopedConfirmation } from '@/hooks/useScopedConfirmation';
 import { ClinicalAssetViewerM3 } from './ClinicalAssetViewerM3';
 
-type Item={id:string;name:string;status:string};
+type Item={id:string;name:string;status:string;updated_at:string};
 type Session={id:string;label:string;itemIds:string[]};
 const field='min-h-11 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-xs text-ink-primary';
 export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string;items:readonly Item[];sessions:readonly Session[]}){
  const {user}=useAuth(),{activePersonId}=useActivePersonId();const uid=user?.id||'',pid=activePersonId||'';
  const [file,setFile]=useState<File|null>(null),[role,setRole]=useState<'request'|'result'|'supporting'>('result');
- const [selected,setSelected]=useState<string[]>([]),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [selected,setSelected]=useState<string[]>([]),[confirmed,setConfirmed]=useState(false),[message,setMessage]=useState('');
  const stableIntent=useRef<{key:string;id:string}|null>(null);
  useEffect(()=>{setSelected([]);setFile(null);setConfirmed(false);setMessage('');stableIntent.current=null;},[uid,pid,orderId]);
  const list=useLiveQuery(async()=>{
@@ -37,20 +39,40 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
  },[uid,pid,orderId,items.map(x=>x.id).join('|'),sessions.map(x=>x.id).join('|')]);
  const targetIds=useMemo(()=>new Set(items.map(x=>x.id)),[items]);
  const candidates=role==='result'?selected.filter(id=>targetIds.has(id)):[];
+ const confirmation=useScopedConfirmation([uid,pid,orderId],[file,role,confirmed,JSON.stringify(candidates),JSON.stringify(items.map(i=>[i.id,i.updated_at,i.status])),JSON.stringify(list?.links.map(l=>[l.id,l.updated_at,l.deleted_at]))],()=>setMessage('Confirmação invalidada: confira os dados atuais.'));
+ const busy=confirmation.busy;
  const canSubmit=Boolean(pid&&uid&&file&&confirmed&&(role!=='result'||candidates.length>0)&&!busy);
  const attach=async()=>{
   if(!canSubmit||!file)return;
-  setBusy(true);setMessage('');
-  try{
-    const targets=role==='result'?candidates.map(id=>({entity_type:'exam_order_item' as const,entity_id:id})):[{entity_type:'exam_order' as const,entity_id:orderId}];
-    if(role==='result'&&!window.confirm(`Vincular este laudo a ${targets.length} exame(s) selecionado(s)? Nenhum resultado será interpretado automaticamente.`))return;
-    const key=JSON.stringify([uid,pid,orderId,file.name,file.size,file.lastModified,role,targets]);
+  const targets=role==='result'?candidates.map(id=>({entity_type:'exam_order_item' as const,entity_id:id})):[{entity_type:'exam_order' as const,entity_id:orderId}];
+  const key=JSON.stringify([uid,pid,orderId,file.name,file.size,file.lastModified,role,targets]);
+  const validate=async()=>{
+    const order=await db.exam_orders.get(orderId);
+    if(!order||order.user_id!==uid||order.person_id!==pid||order.deleted_at)return false;
+    if(role!=='result')return true;
+    const actual=await db.exam_order_items.bulkGet(candidates);
+    return actual.every((r,i)=>!!r&&r.user_id===uid&&r.person_id===pid&&r.order_id===orderId&&!r.deleted_at&&r.updated_at===items.find(x=>x.id===candidates[i])?.updated_at&&r.status===items.find(x=>x.id===candidates[i])?.status);
+  };
+  const execute=async(isCurrent:()=>boolean)=>{
     if(stableIntent.current?.key!==key)stableIntent.current={key,id:crypto.randomUUID()};
     const outcome=await registerClinicalAssetM3({personId:pid,file,targets,role,intentId:stableIntent.current.id});
+    if(!isCurrent())return;
     setMessage(outcome.uploaded?`${outcome.links} vínculo(s) registrado(s). Documento privado sincronizado.`:`${outcome.links} vínculo(s) salvo(s). ${outcome.message}`);
     if(outcome.uploaded){setFile(null);setConfirmed(false);setSelected([]);stableIntent.current=null;}
-  }catch(error){setMessage(error instanceof Error?error.message:'Não foi possível vincular o arquivo.');}
-  finally{setBusy(false);}
+  };
+  const onError=(error:unknown)=>setMessage(error instanceof Error?error.message:'Não foi possível vincular o arquivo.');
+  if(role==='result'){
+    confirmation.request({title:'Vincular laudo?',message:`Vincular este laudo a ${targets.length} exame(s) selecionado(s)? Nenhum resultado será interpretado automaticamente.`,confirmLabel:'Vincular',type:'info',validate,execute,onError});return;
+  }
+  const op=confirmation.begin();if(!op)return;
+  try{if(await validate()&&op.isCurrent())await execute(op.isCurrent);else if(op.isCurrent())setMessage('Confira os dados atuais.');}
+  catch(error){if(op.isCurrent())onError(error);}finally{op.finish();}
+ };
+ const unlink=(link:ClinicalAssetLinkM1)=>{
+   confirmation.request({title:'Remover vínculo?',message:'Remover somente este vínculo? O arquivo será preservado para os outros exames.',confirmLabel:'Desvincular',type:'danger',
+   validate:async()=>{const row=await db.clinical_asset_links.get(link.id);return !!row&&row.user_id===uid&&row.person_id===pid&&!row.deleted_at&&row.updated_at===link.updated_at&&row.asset_id===link.asset_id&&row.entity_type===link.entity_type&&row.entity_id===link.entity_id&&row.role===link.role;},
+   execute:async(isCurrent)=>{await unlinkClinicalAssetM3(pid,link.id);const row=await db.clinical_asset_links.get(link.id);if(!row?.deleted_at||row.user_id!==uid||row.person_id!==pid)throw Error('Não foi possível confirmar a remoção do vínculo.');if(isCurrent())setMessage('Vínculo removido. O arquivo compartilhado foi preservado.');},
+   onError:error=>setMessage(error instanceof Error?error.message:'Falha ao desvincular.')});
  };
  return <section className="space-y-3 rounded-2xl border border-amber-300/20 bg-surface p-4" aria-label="Laudos e documentos do pedido">
   <header className="flex items-center gap-2"><FileCheck2 size={19} className="text-amber-300"/><div><h2 className="text-sm font-bold">Laudos e documentos privados</h2><p className="text-[11px] text-ink-muted">Uma cópia física, vários vínculos explícitos · sem diagnóstico automático</p></div></header>
@@ -77,12 +99,10 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
    <ClinicalAssetViewerM3 personId={pid} asset={asset}/>
    <div className="flex flex-wrap items-center gap-1.5">{list.links.filter(l=>l.asset_id===asset.id).map(l=><div key={l.id} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-surface-border/50 px-2 text-[11px]">
     <span className="max-w-[170px] truncate">{l.entity_type==='exam_order'?'Pedido médico':items.find(x=>x.id===l.entity_id)?.name||'Sessão'}</span>
-    <button type="button" className="grid size-9 place-items-center text-rose-300" aria-label="Desvincular sem apagar o arquivo" onClick={()=>{
-      if(!window.confirm('Remover somente este vínculo? O arquivo será preservado para os outros exames.'))return;
-      void unlinkClinicalAssetM3(pid,l.id).then(()=>setMessage('Vínculo removido. O arquivo compartilhado foi preservado.')).catch(e=>setMessage(e instanceof Error?e.message:'Falha ao desvincular.'));
-    }}><Unlink size={14}/></button></div>)}</div>
+    <button type="button" className="grid size-9 place-items-center text-rose-300" aria-label="Desvincular sem apagar o arquivo" disabled={busy} onClick={()=>unlink(l)}><Unlink size={14}/></button></div>)}</div>
   </div>)}
   </div>
   <p className="flex items-start gap-1 text-[11px] text-ink-muted"><ShieldCheck size={14}/> Nenhum botão desta tela executa exclusão física do PDF compartilhado no servidor.</p>
+  <ConfirmationModal {...confirmation.modalProps} aboveSheet />
  </section>;
 }
