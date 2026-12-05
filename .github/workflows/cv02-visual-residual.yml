@@ -1,0 +1,56 @@
+name: CV02 visual evidence only - HOLD
+on:
+  push:
+    branches: ['vault-lab/cv02-visual-residual-20261205']
+permissions:
+  contents: read
+concurrency:
+  group: vault-cv02-visual-residual
+  cancel-in-progress: false
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-lab-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and HOLD
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 53908a8aaf6e529b9b004f70276c0ea9354d2e5c^{tree})" = e5dc7c0895ae35bcca8539a6444d3bcd307a4db3
+          git merge-base --is-ancestor 53908a8aaf6e529b9b004f70276c0ea9354d2e5c HEAD
+          git diff --check 53908a8aaf6e529b9b004f70276c0ea9354d2e5c HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/cv02-visual-residual-20261205"]!==false)process.exit(1)'
+          git diff --stat 53908a8aaf6e529b9b004f70276c0ea9354d2e5c HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+      - name: Capture actual Diary
+        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/diary" node scripts/lab/cv02-diary-visual.cjs
+      - name: Capture actual Home modes
+        if: ${{ !cancelled() }}
+        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/home" node scripts/lab/cv02-home-visual.cjs
+      - name: Capture additional surfaces if present
+        if: ${{ !cancelled() }}
+        run: |
+          if test -f scripts/lab/cv02-conditional-visual.cjs; then
+            VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/conditional" node scripts/lab/cv02-conditional-visual.cjs
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CV02-visual-real-synthetic
+          path: ${{ runner.temp }}/cv02
+          if-no-files-found: error
+          retention-days: 1
