@@ -1,0 +1,59 @@
+name: Digital identity origin boundary and full tree audit (HOLD)
+on:
+  push:
+    branches: ['vault-lab/digital-origin-continuity-20261205']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  origin:
+    if: github.ref_name == 'vault-lab/digital-origin-continuity-20261205'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory all tracked text, no secret values
+        run: python3 lab/digital-origin/audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: domain-reference-inventory
+          path: domain-audit-evidence
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start synthetic local Auth only
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+          mkdir -p "$RUNNER_TEMP/auth360-local"
+          cd "$RUNNER_TEMP/auth360-local"
+          supabase init
+          cp "$GITHUB_WORKSPACE/lab/authentication-360/config.toml" supabase/config.toml
+          supabase start > "$RUNNER_TEMP/auth360-start.log" 2>&1
+          supabase status -o json > "$RUNNER_TEMP/auth360-local-status.json"
+          chmod 600 "$RUNNER_TEMP/auth360-local-status.json"
+      - name: Build exact R9 product with local Auth
+        run: node lab/authentication-360/build-pwa.cjs
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/auth360-browser" --no-audit --no-fund playwright-core@1.65.2
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/auth360-playwright" "$RUNNER_TEMP/auth360-browser/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+      - name: Two origin boundary and rollback
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/auth360-playwright
+        run: node lab/digital-origin/origin.cjs
+      - name: Stop synthetic services
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/auth360-local/supabase" ]; then
+            cd "$RUNNER_TEMP/auth360-local"
+            supabase stop --no-backup >/dev/null 2>&1 || true
+          fi
+          rm -f "$RUNNER_TEMP/auth360-local-status.json" "$RUNNER_TEMP/auth360-start.log"

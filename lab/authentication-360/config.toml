@@ -25,7 +25,7 @@ enabled = false
 [auth]
 enabled = true
 site_url = "http://127.0.0.1:3000"
-additional_redirect_urls = ["http://127.0.0.1:3000/auth/callback", "http://127.0.0.1:3000/auth/callback?recovery=1", "http://127.0.0.1:3000/auth/callback?**", "vault://callback", "vault://callback?recovery=1", "vault://callback?**"]
+additional_redirect_urls = ["http://127.0.0.1:3001/auth/callback", "http://127.0.0.1:3001/auth/callback?recovery=1", "http://127.0.0.1:3000/auth/callback", "http://127.0.0.1:3000/auth/callback?recovery=1", "http://127.0.0.1:3000/auth/callback?**", "vault://callback", "vault://callback?recovery=1", "vault://callback?**"]
 jwt_expiry = 3600
 enable_signup = true
 [auth.email]
@@ -33,4 +33,4 @@ enable_signup = true
 enable_confirmations = false
 require_current_password = true
 max_frequency = "1s"
-otp_expiry = 30
+otp_expiry = 300
