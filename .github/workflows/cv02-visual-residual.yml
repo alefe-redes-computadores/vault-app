@@ -36,35 +36,18 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - run: npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
-      - name: Capture actual Diary
-        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/diary" node scripts/lab/cv02-diary-visual.cjs
-      - name: Directed TypeScript
-        if: ${{ !cancelled() }}
-        run: node node_modules/typescript/bin/tsc --noEmit
-      - name: Existing affected Diary contracts
-        if: ${{ !cancelled() }}
+      - name: Verify product blobs unchanged from certified residual
         run: |
-          node scripts/test-vault-m114c-private-session.cjs
-          node scripts/test-vault-m115-continuity.cjs
-          node scripts/test-vault-m123-global-closure.cjs
-      - name: VEX09 actual Report page control and residual
+          test -z "$(git diff --name-only 4db66f8d93f13f4c8b5554b7bad1427dbd4f3680 HEAD -- app lib components hooks package.json package-lock.json)"
+      - name: Complete notification preview only
+        run: CV02_NOTIFICATION_ONLY=1 VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/notification" node scripts/lab/cv02-conditional-visual.cjs
+      - name: Vital actual training and nutrition reuse
         if: ${{ !cancelled() }}
-        run: |
-          set -e
-          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/report"
-          CV02_REPORT_CONTROL=1 node scripts/lab/cv02-report-visual.cjs
-          node scripts/lab/cv02-report-visual.cjs
-          node scripts/test-vault-m98-reports-360.cjs
-      - name: Capture additional surfaces if present
-        if: ${{ !cancelled() }}
-        run: |
-          if test -f scripts/lab/cv02-conditional-visual.cjs; then
-            VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/conditional" node scripts/lab/cv02-conditional-visual.cjs
-          fi
+        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/vital" node scripts/lab/cv02-vital-visual.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: CV02-visual-real-synthetic
+          name: CV02-remaining-visual-real-synthetic
           path: ${{ runner.temp }}/cv02
           if-no-files-found: error
           retention-days: 1
