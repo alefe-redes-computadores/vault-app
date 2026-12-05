@@ -77,7 +77,7 @@ export default function AuthCallbackPage(){
       const result=await finishPasswordRecovery(proof.owner,password);
       if(result.error){setErrorMsg(authenticationFeedback(result.error));return;}
       setProof(null);setPassword("");setConfirmation("");
-      setNotice(result.revoked?"Senha redefinida. As sessões da conta foram encerradas. Entre com sua nova senha.":"Senha redefinida. Não foi possível confirmar o encerramento de todas as sessões. Entre com a nova senha e revise suas sessões.");
+      setNotice(result.revoked?"Senha redefinida. A renovação das sessões anteriores foi revogada; tokens de acesso já emitidos podem permanecer válidos até expirar. Entre com sua nova senha.":"Senha redefinida. Não foi possível confirmar o encerramento de todas as sessões. Entre com a nova senha e revise suas sessões.");
     }catch{
       setErrorMsg("Não foi possível confirmar a redefinição. Confira a conexão. Se o link expirou, solicite outro.");
     }finally{lock.current=false;setBusy(false);}
