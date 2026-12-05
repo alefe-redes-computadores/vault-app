@@ -1,0 +1,33 @@
+name: Auth360 native patch lock generation
+on:
+  push:
+    branches: ['vault-lab/auth360-security-lock-20261204']
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve only patched Capacitor runtime
+        run: |
+          set -euo pipefail
+          cp package-lock.json "$RUNNER_TEMP/before-lock.json"
+          npm install --package-lock-only --ignore-scripts --save-exact --no-audit --no-fund @capacitor/android@6.2.2 @capacitor/core@6.2.2
+          node - <<'NODE'
+          const before=require(process.env.RUNNER_TEMP+'/before-lock.json');
+          const after=require('./package-lock.json');
+          const keys=new Set([...Object.keys(before.packages),...Object.keys(after.packages)]);
+          for(const p of keys)if(JSON.stringify(before.packages[p])!==JSON.stringify(after.packages[p]))console.log('AUTH360_LOCK '+JSON.stringify({path:p,entry:after.packages[p]||null}));
+          NODE
+          git diff --stat -- package.json package-lock.json
+      - name: Confirm npm ci and patched native package
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node -e 'for (const n of ["@capacitor/android","@capacitor/core"]) if (require(n+"/package.json").version!=="6.2.2") process.exit(1);'
