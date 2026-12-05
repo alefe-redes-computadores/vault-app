@@ -70,7 +70,7 @@ const entry=[
 "function AdminApp({surface}){const [open,setOpen]=useState(true);return <><output id='remaining'>0</output>{open&&(surface==='sos'?<SOSDoseModal isOpen onClose={()=>setOpen(false)}/>:<QuickDoseModal isOpen preselectedMedicamentoId={sosId} initialSlot={{day:surface==='prior'?'2026-11-24':day,hour:'08:00'}} onClose={()=>setOpen(false)}/>)}</>};",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
 "function DropEditor(){const [balance,setBalance]=useState(37),[bottles,setBottles]=useState('1'),[volume,setVolume]=useState('10'),[factor,setFactor]=useState('20');return <><output id='stock-draft'>{balance}</output><CalculadoraGotas applyMode='explicit' isAtivo onToggle={()=>{}} frascos={bottles} setFrascos={setBottles} mlTotal={volume} setMlTotal={setVolume} gotasPorMl={factor} setGotasPorMl={setFactor} onEstoqueCalculado={setBalance}/></>}",
-"function StockConsumers(){const [med,setMed]=useState({id:'a',user_id:USER,person_id:PERSON,estoque_unidade_medida:'comprimidos'}),[draft,setDraft]=useState(null);return <><button onClick={()=>{setMed({...med,id:'b',estoque_unidade_medida:'cápsulas'});setDraft(null)}}>Trocar medicamento</button><output id='package-draft'>{draft?JSON.stringify(draft):'nenhum'}</output><MedicationPackageConversionSS7 key={JSON.stringify([med.user_id,med.person_id,med.id,med.estoque_unidade_medida])} medication={med} onApply={setDraft}/><MedicationStockOverview statusLabel='Informado' statusColor='text-ice' statusBackground='bg-surface' statusIcon={null} quantity={10} unit='ml' equivalentMl={null} negative={false} registeredBalance={10} sos={false} daysRemaining={40} dosesAvailable={40} hasStockProjection doseEstimatePossible doseQuantity={5} doseUnit='gotas' referenceDay='25/11/2026' dropsConversionMissing={false} formatQuantity={String}/></>}",
+"function StockConsumers(){const [med,setMed]=useState({id:'a',user_id:USER,person_id:PERSON,estoque_unidade_medida:new URLSearchParams(location.search).get('unit')||'comprimidos'}),[draft,setDraft]=useState(null);return <><button onClick={()=>{setMed({...med,id:'b',estoque_unidade_medida:'cápsulas'});setDraft(null)}}>Trocar medicamento</button><output id='package-draft'>{draft?JSON.stringify(draft):'nenhum'}</output><MedicationPackageConversionSS7 key={JSON.stringify([med.user_id,med.person_id,med.id,med.estoque_unidade_medida])} medication={med} draftKey={`qa-bottle:${med.id}:${med.estoque_unidade_medida}`} onApply={setDraft}/><MedicationStockOverview statusLabel='Informado' statusColor='text-ice' statusBackground='bg-surface' statusIcon={null} quantity={10} unit='ml' equivalentMl={null} negative={false} registeredBalance={10} sos={false} daysRemaining={40} dosesAvailable={40} hasStockProjection doseEstimatePossible doseQuantity={5} doseUnit='gotas' referenceDay='25/11/2026' dropsConversionMissing={false} formatQuantity={String}/></>}",
 "const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render(surface==='stock-consumers'?<StockConsumers/>:surface==='drops'?<DropEditor/>:surface?<AdminApp surface={surface}/>:<App/>);"
 ].join('\n');
 (async()=>{
@@ -345,6 +345,32 @@ const entry=[
   assert.deepEqual(await state(),beforeCalculator,'calculator does not directly write stock, facts or queue');
   await p.screenshot({path:path.join(evidence,'stock-bottle-explicit.png')});
   console.log('CORE_J02_J03_CALCULATOR_CHROMIUM_PASS');
+  for(const [unit,bottles,factor,ml,expected] of [['gotas','1','25','20',500],['gotas','1','26','20',520],['gotas','2','25','20',1000],['mL','1',null,'100',100]]){
+    await p.goto(origin+'?surface=stock-consumers&unit='+encodeURIComponent(unit));
+    await p.getByText('Informar recebimento por frascos',{exact:true}).click();
+    assert.equal(await p.getByText(/caixas fechadas/).count(),0);
+    await p.getByRole('textbox',{name:'Frascos recebidos'}).fill(bottles);
+    await p.getByRole('textbox',{name:'Volume por frasco (mL)'}).fill(ml);
+    const apply=button('Aplicar total conferido');
+    const factorField=p.getByRole('textbox',{name:'Gotas por mL conforme embalagem ou bula'});
+    if(factor){
+      await factorField.fill('');
+      assert(await apply.isDisabled());
+      await p.getByText(/Conversão pendente/).waitFor();
+      await p.reload();
+      await p.getByText('Informar recebimento por frascos',{exact:true}).click();
+      assert.equal(await p.getByRole('textbox',{name:'Frascos recebidos'}).inputValue(),bottles);
+      assert.equal(await p.getByRole('textbox',{name:'Volume por frasco (mL)'}).inputValue(),ml);
+      assert(await apply.isDisabled());
+      await factorField.fill(factor);
+    }else assert.equal(await factorField.count(),0);
+    await apply.click();
+    const receipt=JSON.parse(await p.locator('#package-draft').textContent());
+    assert.equal(receipt.totalUnits,expected);
+    assert.equal(receipt.liquid.dropsPerMl,factor?Number(factor):null);
+    await p.screenshot({path:path.join(evidence,`liquid-acquisition-${expected}.png`)});
+  }
+  console.log('LIQUID_ACQUISITION_CHROMIUM_PASS: 500, 520 and 1000 documented-by-user drops, 100 mL, missing factor stays unquantified.');
   await p.goto(origin+'?surface=stock-consumers');
   await p.getByText('Informar por caixas fechadas (opcional)',{exact:true}).click();
   const applyPackage=p.getByRole('button',{name:'Aplicar total conferido'});assert(await applyPackage.isDisabled());

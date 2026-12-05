@@ -34,6 +34,7 @@ import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
 import { getPullFailureMessage } from "@/lib/sync/diagnostics";
 import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { SyncDoseRefreshSummary } from "@/components/SyncDoseRefreshSummary";
+import { compareDoseAuditContent } from "@/lib/sync/dose-audit-content";
 import { presentSyncError } from "@/lib/sync/error-presentation";
 
 interface TableCheck {
@@ -91,20 +92,6 @@ function ageLabel(value?: string) {
   if (!value) return "idade desconhecida";
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
   return minutes < 1 ? "agora" : minutes < 60 ? `há ${minutes} min` : `há ${Math.floor(minutes / 60)} h`;
-}
-
-function normalizedDose(log: Record<string, unknown>) {
-  return {
-    person_id: log.person_id || null,
-    medicamento_id: log.medicamento_id || null,
-    data: log.data || null,
-    horario: log.horario || null,
-    tomado_em: log.tomado_em || null,
-    ignorado_em: log.ignorado_em || null,
-    quantidade: log.quantidade == null ? null : Number(log.quantidade),
-    dose_kind: log.dose_kind || null,
-    motivo: log.motivo || null,
-  };
 }
 
 function validLocalDose(log: DoseLog, userId: string) {
@@ -168,7 +155,7 @@ export default function DiagnosticoPage() {
     : syncBusy
       ? "Primeiro conferimos a nuvem; depois enviamos a fila local."
       : failed > 0
-        ? `${failed} item(ns) chegaram ao limite de tentativas. Os dados não foram descartados.`
+        ? `${failed} item(ns) precisam de conferência. A fila preservou os dados.`
         : queueHealth.total > 0
           ? `${queueHealth.total} item(ns) aguardam envio ou nova tentativa.`
           : "Este dispositivo não tem envios pendentes. Registros de outro aparelho dependem da confirmação de envio e atualização na nuvem.";
@@ -202,8 +189,7 @@ export default function DiagnosticoPage() {
         .filter((row) => row.id && remoteById.has(row.id))
         .filter(
           (row) =>
-            JSON.stringify(normalizedDose(row as unknown as Record<string, unknown>)) !==
-            JSON.stringify(normalizedDose(remoteById.get(String(row.id))!))
+            !compareDoseAuditContent(row as unknown as Record<string, unknown>, remoteById.get(String(row.id))!)
         )
         .map((row) => String(row.id));
       const report = {

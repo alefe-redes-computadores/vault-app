@@ -97,7 +97,7 @@ function load(rel,stubs={}){
   assert.throws(()=>apkArtifactUploadIndex(workflow.replace(apkStep,apkStep.replace('        uses:','        if: always()\n        uses:'))));
   const early=workflow.replace(apkStep,'').replace('      - name: Clonar repositório',apkStep+'\n      - name: Clonar repositório');
   ok(apkArtifactUploadIndex(early)<early.indexOf('ASSINATURA E VERSIONCODE DO VAULT VALIDADOS.'),'controle negativo detecta APK antecipado apesar dos outros artefatos');
-  const queue=load('lib/sync/queue-health.ts');
+  const queue=load('lib/sync/queue-health.ts',{'@/lib/sync/compound-rejection':load('lib/sync/compound-rejection.ts')});
   const now=Date.parse('2026-11-04T12:00:00Z');
   ok(queue.SYNC_MAX_RETRIES===5 && queue.SYNC_MAX_BACKOFF_MS===60_000,'backoff e tentativas com limite');
   ok(JSON.stringify([1,2,3,4,5].map(queue.getSyncRetryDelayMs))===JSON.stringify([5000,10000,20000,40000,60000]),'backoff exponencial preservado');

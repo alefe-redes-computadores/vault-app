@@ -17,7 +17,7 @@ function load(rel,deps={}) {
 }
 const files=['lib/health-supply/package-evidence-ss7.ts','lib/health-supply/supply-shield-ss7.ts','components/saude/MedicationPackageConversionSS7.tsx','components/saude/SupplyShieldDashboardSS7.tsx','app/saude/supply-shield/page.tsx','app/saude/renovacao/nova/page.tsx','app/saude/medicamentos/detalhes/page.tsx'];
 for(const rel of files){const src=read(rel);const parsed=ts.createSourceFile(rel,src,ts.ScriptTarget.Latest,true,rel.endsWith('.tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS);ok(!parsed.parseDiagnostics.length,`${rel} TS/TSX syntax`)}
-const ev=load(files[0]);
+const ev=load(files[0],{'@/lib/dose-premium/stock-cycle':load('lib/dose-premium/stock-cycle.ts'),'@/lib/health-supply/bottle-reference':load('lib/health-supply/bottle-reference.ts')});
 const calc=ev.calculatePackageUnitsSS7;
 ok(calc(2,20,'comprimidos').totalUnits===40,'2 caixas de 20 = 40 unidades');
 ok(calc(2,30,'cápsulas').totalUnits===60,'2 caixas de 30 = 60 unidades');
@@ -113,7 +113,9 @@ const acq=read('app/saude/renovacao/nova/page.tsx');
 ok(acq.includes('MedicationPackageConversionSS7'),'conversor presente no recebimento real');
 ok((acq.match(/<MedicationPackageConversionSS7/g)||[]).length===2,'conversão disponível para compra e SUS');
 ok(acq.includes('packageEvidenceMatchesSS7'),'formulário rejeita marcador obsoleto');
-ok((acq.match(/key=\{JSON.stringify\(\[selectedMedicamento\?\.user_id, selectedMedicamento\?\.person_id, selectedMedicamento\?\.id, selectedMedicamento\?\.estoque_unidade_medida\]\)\}/g)||[]).length===2,'confirmação de embalagem não sobrevive a troca de escopo ou unidade');
+ok((acq.match(/<MedicationPackageConversionSS7[^>]*key=\{liquidDraftKey\}[^>]*draftKey=\{liquidDraftKey\}/g)||[]).length===2 &&
+ acq.includes('JSON.stringify([user.id,activePersonId,selectedMedicamento.id,tipoAquisicao,selectedWithdrawalId || null,selectedMedicamento.estoque_unidade_medida])') &&
+ acq.includes('packageEvidenceScope.current !== liquidDraftKey'),'confirmação de embalagem não sobrevive a troca de escopo ou unidade');
 ok(/function updateQuantitySS7[\s\S]*?setPackageEvidence\(null\)/.test(acq) && acq.includes('writePackageEvidenceSS7(description, evidenceForMedication)'),'mudança manual limpa prova de embalagem');
 ok(acq.includes('writePackageEvidenceSS7'),'prova só gravada após confirmação');
 ok(acq.includes('<MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>'),'guia de unidade legado preservado');
