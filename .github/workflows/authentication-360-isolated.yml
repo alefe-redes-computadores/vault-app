@@ -1,0 +1,31 @@
+name: Vault Authentication 360 isolated gate
+on:
+  push:
+    branches: ['vault/authentication-account-360-gold']
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vault-auth360-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  auth-contracts:
+    if: github.ref_name == 'vault/authentication-account-360-gold' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault/authentication-account-360-gold')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git diff --check 5be0f83aa066dcd2557243309118e4fa72d12ba0 HEAD
+      - run: node --test scripts/test-authentication-360.mjs
+      - run: npm run test:release
