@@ -18,8 +18,6 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
       NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-lab-only
-      VAULT_BROWSER_MODULES: ${{ runner.temp }}/value-browser
-      VAULT_CONTEXT_EVIDENCE: ${{ runner.temp }}/value-evidence
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -43,10 +41,11 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Directed real module and browser prerequisites
         run: |
-          npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
       - name: Directed gates
         run: |
           set -uo pipefail
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence"
           rc=0
           gate(){ echo "::group::$1"; shift; "$@" || rc=1; echo "::endgroup::"; }
           gate context node scripts/test-context-continuity-360.cjs
