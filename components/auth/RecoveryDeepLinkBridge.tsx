@@ -12,11 +12,12 @@ export function RecoveryDeepLinkBridge() {
     if(!isVaultNative()) return;
     let mounted=true;
     let previous="";
+    let previousAt=0;
     const open=({url}:{url:string})=>{
-      if(!mounted || previous===url) return;
+      if(!mounted || (previous===url && Date.now()-previousAt<3000)) return;
       const target=parseVaultAuthCallback(url);
       if(!target?.recovery) return;
-      previous=url;
+      previous=url;previousAt=Date.now();
       // Do not put the authorization code in the router, analytics or history.
       void beginRecovery(url).catch(()=>{});
       router.replace("/auth/callback?recovery=1");
