@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ElementType } from "reac
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, AlertCircle, Info, X, Loader2 } from "lucide-react";
 
-export type ToastType = "success" | "error" | "info" | "loading";
+export type ToastType = "success" | "error" | "info" | "warning" | "loading";
 
 interface ToastProps {
   message: string;
@@ -22,6 +22,7 @@ const ICONS = {
   success: CheckCircle2,
   error: AlertCircle,
   info: Info,
+  warning: AlertCircle,
   loading: Loader2,
 };
 
@@ -43,6 +44,12 @@ const ACCENTS = {
     glow: "shadow-ice/10",
     iconWrap: "bg-ice/12 text-ice",
     action: "text-ice hover:bg-ice/10",
+  },
+  warning: {
+    ring: "border-amber-400/25",
+    glow: "shadow-amber-400/10",
+    iconWrap: "bg-amber-400/12 text-amber-200",
+    action: "text-amber-200 hover:bg-amber-400/10",
   },
   loading: {
     ring: "border-ice/20",

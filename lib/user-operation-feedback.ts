@@ -124,15 +124,20 @@ export function authenticationFeedback(error: unknown): string {
 }
 
 /** The local receipt is authoritative about movement. Sync status is independent. */
-export function administrationFeedback(evidence: StockEvidence | null | undefined, synced: boolean): { message: string; tone: "success" | "info" } {
+export function administrationFeedback(evidence: StockEvidence | null | undefined, synced: boolean): { message: string; tone: "success" | "info" | "warning"; reviewStock?: boolean } {
   const sync = synced ? "Sincronização confirmada." : "Aguardando sincronização.";
   const saved = "Tomada registrada neste aparelho.";
-  if (evidence?.state === "applied") return { message: `${saved} Estoque atualizado. ${sync}`, tone: "success" };
+  if (evidence?.state === "applied") return { message: `${saved} Estoque atualizado. ${sync}`, tone: synced ? "success" : "info" };
   const advice = evidence?.state !== "not_applied" ? "Confira o saldo e o histórico de estoque."
     : evidence.reason === "historical_review" ? "A tomada já estava contemplada na contagem do estoque."
     : evidence.reason === "incompatible_unit" ? "A unidade informada é incompatível com a unidade do estoque. Confira o cadastro."
     : evidence.reason === "unknown_balance" ? "O saldo não está confirmado ou é insuficiente. Confira o estoque."
     : evidence.reason === "unavailable_basis" ? "Não foi possível comprovar se esta tomada ocorreu depois da contagem. Confira o estoque."
     : "Confira a quantidade, a unidade e o estoque.";
-  return { message: `${saved} Sem nova baixa de estoque. ${advice} ${sync}`, tone: "info" };
+  const covered = evidence?.state === "not_applied" && evidence.reason === "historical_review";
+  return {
+    message: `${saved} Sem nova baixa de estoque. ${advice} ${sync}`,
+    tone: covered ? "info" : "warning",
+    reviewStock: !covered,
+  };
 }

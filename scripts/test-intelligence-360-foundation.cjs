@@ -150,6 +150,30 @@ try {
   const {compareMedicationUseWindows}=require("../lib/health-intelligence/dose-routine-insights");
   const unused=compareMedicationUseWindows(producerContext,asOf,7)[0];
   assert.equal(unused.registered.count,0);assert.equal(unused.habitSupported,false);assert.equal(unused.quantityComparable,false);
+  const {capturePharmaceuticalSnapshot}=require("../lib/dose-premium/pharmaceutical-snapshot");
+  const {assessDoseQuantitySafety}=require("../lib/health-intelligence/dose-quantity-safety");
+  const baselineReview=assessDoseQuantitySafety({quantity:4,configuredQuantity:1,historicalQuantities:[4,4,4]});
+  assert.equal(baselineReview.level,"review");
+  assert.equal(baselineReview.configuredReference,1);
+  assert.equal(baselineReview.historicalReference,4);
+  const recorded=(id,slotDay,actual,code,dosagem,user_id=local.user_id)=>{
+    const row={...local,user_id,id,medicamento_id:med.id,data:slotDay,horario:"08:00",tomado_em:actual,
+      dose_kind:"extra",quantidade:2,unidade_dose:code,unidade_dose_rotulo:null,fonte_unidade:"declared"};
+    return {...row,farmaco_snapshot:capturePharmaceuticalSnapshot({...med,user_id,dosagem,formato:"QA"},row,actual)};
+  };
+  const doses=[
+    recorded("one","2026-11-21","2026-11-29T23:00:00Z","tablet","1 mg"),
+    recorded("two","2026-11-30","2026-11-28T08:00:00Z","tablet","1 mg"),
+    recorded("three","2026-11-30","2026-11-30T12:00:00Z","ml","2 mg/mL"),
+    recorded("other","2026-11-30","2026-11-30T12:01:00Z","tablet","1 mg","foreign"),
+  ];
+  const use=compareMedicationUseWindows({...producerContext,doseLogs:doses},asOf,7)[0];
+  assert.equal(use.registered.count,3);
+  assert.equal(use.registered.observedDays,3);
+  assert.equal(use.recent24h.count,2);
+  assert.equal(use.recent24h.knownQuantity,null);
+  assert.equal(use.recent24h.groups.length,2);
+  assert.equal(use.recent24h.refs.includes("other"),false);
   const source={id:"qa-source",label:"QA referência sintética",authority:"anvisa",url:"https://www.gov.br/anvisa/pt-br",version:"qa",verifiedAt:"2026-11-29"};
   const reference={id:"qa-ref",canonicalName:med.nome,activeIngredients:["QA componente"],presentations:[{label:"99 mg",value:99,unit:"mg"}],sources:[source],regulatoryIdentity:{referenceType:"substance"}};
   const knowledgeMed={...med,dosagem:"1 mg",tipo_receita:"comum",document_id:"d-1",catalog_snapshot:{match_kind:"exact",reference}};

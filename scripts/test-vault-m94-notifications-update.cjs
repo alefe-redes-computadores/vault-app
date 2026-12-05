@@ -56,9 +56,9 @@ ok(providers.includes("<VaultUpdateReconciler />"),"verificação compartilhada 
 ok(hook.includes("useHealthReminders"),"hook único de lembretes preservado");
 ok(doseGuard.includes('Comparação com a referência registrada') && doseGuard.includes('Você informou') && doseGuard.includes('Referência registrada'),"quantidade digitada e referência com destaque e sem dose segura presumida");
 ok(doseGuard.includes('Esta comparação não determina uma dose clinicamente segura.') && doseGuard.includes('Ela não é uma recomendação de dose.'),"números não fazem recomendação clínica");
-ok(!doseGuard.includes('Usar{" "}') && doseGuard.includes('Preencher referência e revisar'),"revisão única substitui botão redundante de usar valor");
-ok(doseGuard.includes('setDoseQtd(suggested)') && doseGuard.includes('setAcceptedUnusualQuantity(null)') && doseGuard.includes('setQuantitySafetyOpen(false)'),"revisão só preenche formulário, não salva dose");
-ok(doseGuard.includes('void handleSalvar({') && doseGuard.includes('skipQuantityGuard:') && doseGuard.includes('setAcceptedUnusualQuantity(\n                            doseQtd'),"confirmação reforçada explícita preservada");
+ok(!doseGuard.includes('Usar{" "}') && doseGuard.includes('Corrigir quantidade'),"revisão única substitui botão redundante de usar valor");
+ok(!doseGuard.includes('setDoseQtd(suggested)') && doseGuard.includes('setQuantitySafetyOpen(false)'),"corrigir retorna ao rascunho sem impor quantidade");
+ok(doseGuard.includes('void handleSalvar({') && doseGuard.includes('skipQuantityGuard:') && doseGuard.includes('setAcceptedUnusualQuantity(quantityContext)'),"confirmação reforçada explícita preservada");
 ok(doseGuard.includes('href="tel:192"') && doseGuard.includes('href="tel:08007226001"') && doseGuard.includes('Se essa quantidade já foi tomada'),"orientação de urgência e contatos preservados");
 const gate=read("scripts/test-v63-release-gate.mjs");
 ok(gate.includes('const contracts = [\n  "scripts/test-vault-m92-medication-premium-2.cjs",\n  "scripts/test-vault-m93-home-brain-documents.cjs",\n  "scripts/test-vault-m94-notifications-update.cjs",'),"gate M92 primeiro, M93 segundo e M94 terceiro");

@@ -285,7 +285,7 @@ function buildConfirmedQuantityInsight(context: HealthInsightContext, medication
     kind: "alert",
     categoria: "uso_sos",
     titulo: `${medication.nome}: quantidade confirmada fora do padrão`,
-    mensagem: `Foi salvo um registro de ${strongest.dose.quantidade} ${strongest.unit}${strongest.ratio ? `, cerca de ${strongest.ratio}× a referência interna` : ""}. A confirmação informa que não foi erro de digitação; não demonstra, sozinha, intoxicação ou dose clinicamente inadequada.`,
+    mensagem: `Foi salvo um registro de ${strongest.dose.quantidade} ${strongest.unit}${strongest.ratio ? `, cerca de ${strongest.ratio}× a referência interna` : ""}. Confira se o registro corresponde à quantidade tomada. A comparação não estabelece intoxicação nem avalia a adequação clínica da dose.`,
     urgencia: isHigh ? "alta" : "media",
     gravidadeSeguranca: isCriticalTriage ? "critica" : isHigh ? "importante" : "atencao",
     confianca: strongest.baseline !== null ? "alta" : "media",

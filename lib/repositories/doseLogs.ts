@@ -693,7 +693,7 @@ async function commitDormantLegacyDose(request:Omit<ClinicalWriteRequest,'expect
  const delta=oldAmount===null||newAmount===null?null:newAmount-oldAmount;
  if(request.adjustStock&&delta!==null&&delta!==0&&typeof balance==='number'&&Number.isFinite(balance)){
   const next=balance-delta;
-  await db.medicamentos.update(id.medicamento_id,{estoque_quantidade:next,estoque_data_referencia:getLocalTodayISO(),updated_at:timestamp,synced:false});
+  await db.medicamentos.update(id.medicamento_id,{estoque_quantidade:next,updated_at:timestamp,synced:false});
   const saved=await db.medicamentos.get(id.medicamento_id);
   if(!saved||saved.user_id!==id.user_id||saved.person_id!==id.person_id||saved.estoque_quantidade!==next||(saved.estoque_ciclo_id!=null||('macro02_stock_managed' in saved&&saved.macro02_stock_managed===true)))throw Error('Saldo legado não confirmado.');
   await enfileirarOperacao('medicamentos','update',saved,{dispatchSync:false});
@@ -760,7 +760,7 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   // generic cadastral stock writer, which correctly invalidates ordinary edits.
   if(prepared.delta!==0){
     if(prepared.stockAfter===null||!stock.basis)throw Error('Movimentação sem ciclo de estoque.');
-    await db.medicamentos.update(id.medicamento_id,{estoque_quantidade:prepared.stockAfter,estoque_data_referencia:getLocalTodayISO(),updated_at:timestamp,macro02_stock_managed:true,synced:false});
+    await db.medicamentos.update(id.medicamento_id,{estoque_quantidade:prepared.stockAfter,updated_at:timestamp,macro02_stock_managed:true,synced:false});
   }else if(saved?.tomado_em||saved?.ignorado_em||existing?.tomado_em||existing?.ignorado_em){
     await db.medicamentos.update(id.medicamento_id,{macro02_stock_managed:true,synced:false});
   }

@@ -3669,29 +3669,6 @@ function MedicamentoDetalhesContent() {
             id ||
             undefined
           }
-          onSuccess={
-            () => {
-              trigger(
-                "success"
-              );
-
-              setToastMessage({
-                text:
-                  "Dose registrada!",
-
-                type:
-                  "success",
-              });
-
-              setTimeout(
-                () =>
-                  setToastMessage(
-                    null
-                  ),
-                2500
-              );
-            }
-          }
         />
 
         {/* ====================================================

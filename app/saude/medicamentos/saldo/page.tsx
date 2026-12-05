@@ -46,7 +46,7 @@ function Conteudo() {
       if(!expectedRef.current||expectedRef.current.id!==med.id)throw Error("Confira a contagem novamente.");
       await confirmStockCount(med.id,count,expectedRef.current.snapshot);
       trigger("success");
-      showToast("Saldo registrado", "success");
+      showToast("Contagem física salva neste aparelho. Aguardando sincronização.", "info");
       router.replace(returnTo);
     } catch (cause) {
       console.error("[M42 StockCount]", cause);

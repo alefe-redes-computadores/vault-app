@@ -48,7 +48,7 @@ export function MedicationPrescriptionCard({ typeLabel, badge, status, issuedAt,
       <div className="min-w-0"><dt className="text-[9px] font-bold uppercase text-ink-muted">{validityLabel}</dt><dd className="mt-0.5 break-words text-sm font-bold text-ink-primary">{expiresAt}</dd></div>
     </dl>
     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-raised/40 px-3 py-2">
-      <div className="min-w-0"><p className="text-[9px] font-bold uppercase text-ink-muted">{nextLabel}</p><p className="mt-0.5 break-words text-xs font-semibold text-ink-primary">{nextAt}</p></div>
+      <div className="min-w-0 flex-[1_1_9rem]"><p className="break-words text-[9px] font-bold uppercase text-ink-muted">{nextLabel}</p><p className="mt-0.5 break-words text-xs font-semibold text-ink-primary">{nextAt}</p></div>
       <button type="button" onClick={onPlan} className="min-h-11 rounded-xl border border-surface-border/60 px-3 text-[10px] font-semibold text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">Ajustar data</button>
     </div>
     <details className="mt-2 rounded-xl border border-surface-border/40 px-3 py-1 text-ink-muted">

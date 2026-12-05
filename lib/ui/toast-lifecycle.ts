@@ -1,5 +1,5 @@
 /** M53: a loading toast has indefinite lifetime only while it is loading. */
-export type VaultToastKind = "success" | "error" | "info" | "loading";
+export type VaultToastKind = "success" | "error" | "info" | "warning" | "loading";
 export function resolveToastDuration(
   previousType: VaultToastKind,
   previousDuration: number | undefined,
