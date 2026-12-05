@@ -92,11 +92,12 @@ createRoot(document.getElementById('root')).render(<App/>);
  // Actual encrypted recovery caller: cancellation, stale scope, incorrect phrase and confirmed readback.
  await page.evaluate(()=>window.qa.eraseOpen());await page.reload();
  const recovery=page.getByLabel('Backup criptografado voluntário');
- const fillBackup=async(phrase)=>{await page.getByText('Backup cifrado manual e recuperação',{exact:true}).click();await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').fill(backup);await recovery.locator('input[type=password]').fill(phrase);};
+ const revealBackup=async()=>{if(!await recovery.evaluate(e=>e.open))await recovery.locator(':scope > summary').click();const panel=recovery.locator('details');if(!await panel.evaluate(e=>e.open))await panel.locator(':scope > summary').click();await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').waitFor({state:'visible'});};
+ const fillBackup=async(phrase)=>{await revealBackup();await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').fill(backup);await recovery.locator('input[type=password]').fill(phrase);};
  const importBtn=()=>recovery.getByRole('button',{name:'Validar e importar sem sobrescrever',exact:true});
  await fillBackup('fixture-secret-123');await importBtn().click();await modal.waitFor();await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await close();assert.deepEqual(await read(),{open:null,protected:null});
  await importBtn().click();await modal.waitFor();await scope('u1','p2');await close();assert.deepEqual(await read(),{open:null,protected:null});assert.deepEqual(await read('u1','p2'),other);
- await scope('u1','p1');if(!await recovery.locator('details[open]').count()&&!await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').isVisible())await page.getByText('Backup cifrado manual e recuperação',{exact:true}).click();
+ await scope('u1','p1');await revealBackup();
  await page.getByPlaceholder('Conteúdo JSON cifrado do VAULT').fill(backup);await recovery.locator('input[type=password]').fill('fixture-wrong-123');await importBtn().click();await modal.waitFor();await modal.getByRole('button',{name:'Importar backup',exact:true}).click();await close();assert.deepEqual(await read(),{open:null,protected:null});
  await recovery.locator('input[type=password]').fill('fixture-secret-123');await importBtn().click();await modal.waitFor();await modal.getByRole('button',{name:'Importar backup',exact:true}).click();await page.getByText('Diário protegido neste aparelho',{exact:true}).waitFor();assert.equal((await read()).protected,both.protected);
  assert.deepEqual(await read('u1','p2'),other);assert.deepEqual(await read('u2','p1'),foreign);

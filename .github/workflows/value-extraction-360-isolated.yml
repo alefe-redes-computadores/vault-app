@@ -8,7 +8,49 @@ concurrency:
   group: vault-value-extraction-lab
   cancel-in-progress: false
 jobs:
-  verify:
+  cumulative:
+    if: github.ref == 'refs/heads/vault/value-extraction-360-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-lab-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact baseline and no automatic deployment
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f^{tree})" = d2f8ced465f6883d2fc6336078bcd8e50bee4fd1
+          git merge-base --is-ancestor 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault/value-extraction-360-gold"]!==false)process.exit(1)'
+          git diff --check 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f HEAD
+          git rev-parse HEAD HEAD^{tree}
+          git diff --stat 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Context continuity
+        run: node scripts/test-context-continuity-360.cjs
+      - name: TypeScript
+        if: ${{ !cancelled() }}
+        run: node node_modules/typescript/bin/tsc --noEmit
+      - name: VEX01 causal red to green
+        if: ${{ !cancelled() }}
+        run: node scripts/test-value-extraction-360.cjs
+      - name: Cumulative V63 and V70
+        if: ${{ !cancelled() }}
+        run: VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
+  chromium:
     if: github.ref == 'refs/heads/vault/value-extraction-360-gold'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -42,23 +84,45 @@ jobs:
       - name: Directed real module and browser prerequisites
         run: |
           npm install --prefix "$RUNNER_TEMP/value-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
-      - name: Context continuity
-        run: node scripts/test-context-continuity-360.cjs
       - name: Chromium Home
         if: ${{ !cancelled() }}
         run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence" node scripts/test-context-continuity-chromium.cjs
-      - name: TypeScript
-        if: ${{ !cancelled() }}
-        run: node node_modules/typescript/bin/tsc --noEmit
-      - name: VEX01 causal red to green
-        if: ${{ !cancelled() }}
-        run: node scripts/test-value-extraction-360.cjs
       - name: VEX07 private Chromium
         if: ${{ !cancelled() }}
         run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence" node scripts/test-value-confirmation-chromium.cjs
       - name: VEX07 exam Chromium
         if: ${{ !cancelled() }}
         run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/value-evidence" node scripts/test-value-exam-chromium.cjs
-      - name: Cumulative V63 and V70
-        if: ${{ !cancelled() }}
-        run: VAULT_V63_COLLECT_ALL=1 node scripts/test-v63-release-gate.mjs
+  postgres:
+    if: github.ref == 'refs/heads/vault/value-extraction-360-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-lab-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact baseline and no automatic deployment
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f^{tree})" = d2f8ced465f6883d2fc6336078bcd8e50bee4fd1
+          git merge-base --is-ancestor 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault/value-extraction-360-gold"]!==false)process.exit(1)'
+          git diff --check 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f HEAD
+          git rev-parse HEAD HEAD^{tree}
+          git diff --stat 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: PostgreSQL 17.6 isolated CAS and exact replay
+        run: bash scripts/macro02-activation-lab/run-active-r7-pg.sh
