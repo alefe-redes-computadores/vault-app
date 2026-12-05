@@ -19,3 +19,19 @@ test('confirmation and local minimum; no trimming of secrets',()=>{
  assert.equal(assess('abcdefgh ','abcdefgh').mismatch,true);
  assert.equal(assess('abcdefgh','abcdefgh').valid,true);
 });
+
+test('native parser independent of WebView custom-scheme URL authority',()=>{
+ const original=globalThis.URL;
+ try{
+  globalThis.URL=class extends original {
+   constructor(raw,...args){if(String(raw).startsWith('vault:'))throw Error('custom-scheme URL implementation unavailable');super(raw,...args);}
+  };
+  assert.deepEqual(parse('vault://callback?code=abc&recovery=1'),{recovery:true,kind:'code',code:'abc',flowId:undefined});
+  assert.deepEqual(parse('vault://callback/?recovery=1&code=abc&sb_flow_id=flow'),{recovery:true,kind:'code',code:'abc',flowId:'flow'});
+  assert.equal(parse(origin+'/auth/callback?recovery=1&code=abc',origin).kind,'code');
+ }finally{globalThis.URL=original;}
+});
+test('native exact textual authority, path, query and fragment are fail-closed',()=>{
+ for(const raw of ['vault://callback.evil?code=x','vault://callback:443?code=x','vault://evil@callback?code=x','vault://callback@evil?code=x','vault://callback//?code=x','vault://callback/extra?code=x','vault://%63allback?code=x','vault://callback\\?code=x',' vault://callback?code=x','vault://callback?code=x\n','vault://callback?code=x y']) assert.equal(parse(raw,origin),null,raw);
+ for(const tail of ['?recovery=1','?recovery=1&code=x&code=y','?recovery=1&code=x&error=denied','?recovery=1&code=x#access_token=x','?recovery=1&code=%20','?recovery=1&recovery=1&code=x']) assert.equal(parse('vault://callback'+tail,origin).kind,'invalid',tail);
+});

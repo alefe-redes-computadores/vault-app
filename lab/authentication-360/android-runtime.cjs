@@ -113,59 +113,44 @@ function deliver(raw,label){
 }
 async function watchWarmIntent(page){
  const ready=await page.evaluate(async()=>{
-  const cap=window.Capacitor,p=cap?.Plugins?.App,native=cap?.Plugins?.VaultAuthIntent;
-  if(!p||!native)return false;
-  const shape=raw=>{
-   const out={type:typeof raw};
-   if(typeof raw!=='string')return out;
-   out.length=raw.length;
-   out.literalAmp=raw.includes('&');
-   out.literalCode=raw.includes('&code=');
-   out.htmlAmp=raw.includes('&amp;');
-   try{const u=new URL(raw);Object.assign(out,{parse:true,scheme:u.protocol==='vault:',host:u.hostname==='callback',path:u.pathname===''||u.pathname==='/',recovery:u.searchParams.get('recovery')==='1',code:u.searchParams.has('code'),flow:u.searchParams.has('sb_flow_id'),fragment:!!u.hash,credential:!!(u.username||u.password),duplicateRecovery:u.searchParams.getAll('recovery').length>1})}
-   catch{out.parse=false}
-   return out;
+  const p=window.Capacitor?.Plugins?.App;if(!p)return false;
+  if(window.__auth360ObserverHandle)await window.__auth360ObserverHandle.remove();
+  window.__auth360IntentSeen=0;window.__auth360AppEvents=0;
+  const nativeShape=raw=>{
+   if(typeof raw!=='string')return false;
+   const exact=/^vault:\/\/callback\/?(?:\?([^#]*))?(?:#([^#]*))?$/.exec(raw);
+   if(!exact)return false;const q=new URLSearchParams(exact[1]||'');
+   return q.get('recovery')==='1'&&q.has('code');
   };
-  window.__auth360Trace=[];
-  const trace=(kind,payload)=>{const entry={kind,...payload};window.__auth360Trace.push(entry);if(window.__auth360Trace.length>80)window.__auth360Trace.shift();console.log('AUTH360_OBSERVE '+JSON.stringify(entry))};
-  const envelope=(result,transport)=>{
-   try{
-    const x=typeof result==='string'?JSON.parse(result):result;
-    if(!['VaultAuthIntent','App'].includes(x?.pluginId))return;
-    if(x.pluginId==='App'&&!x.data?.url)return;
-    if(x.pluginId==='VaultAuthIntent'&&!x.data?.url&&x.methodName==='consume')return;
-    trace(transport,{plugin:x.pluginId,method:x.methodName||null,success:x.success,hasUrl:typeof x.data?.url==='string',url:shape(x.data?.url)});
-   }catch{}
-  };
-  // Observe existing native replies only, forwarding each untouched and exactly once.
-  if(!window.__auth360NativeObserver){
-   if(typeof cap.fromNative==='function'){
-    const original=cap.fromNative;cap.fromNative=function(result){envelope(result,'fromNative');return original.call(this,result)};
-   }
-   const bridge=window.androidBridge;
-   if(bridge&&typeof bridge.onmessage==='function'){
-    const original=bridge.onmessage;
-    try{bridge.onmessage=function(event){envelope(event.data,'webMessage');return original.call(this,event)}}catch{}
-   }
-   window.addEventListener('vault:recovery-link',()=>trace('product-recovery-event',{}));
-   window.__auth360NativeObserver=true;
-  }
-  window.__auth360IntentSeen=0;window.__auth360AppEvents=0;window.__auth360NativeSignals=0;
-  trace('parser-control',shape('vault://callback?recovery=1&code=fixture'));
-  await p.addListener('appUrlOpen',event=>{window.__auth360AppEvents++;const v=shape(event?.url);trace('appUrlOpen',{url:v,object:typeof event==='object'});if(v.scheme&&v.host&&v.recovery&&v.code)window.__auth360IntentSeen++});
-  await native.addListener('recoveryAvailable',()=>{window.__auth360NativeSignals++;trace('recoveryAvailable',{})});
+  window.__auth360ObserverHandle=await p.addListener('appUrlOpen',event=>{
+   window.__auth360AppEvents++;if(nativeShape(event?.url))window.__auth360IntentSeen++;
+  });
   return true;
  });
- assert.equal(ready,true,'Native transport unavailable for observation');
- console.log('ANDROID_INTENT_OBSERVER_READY');
+ assert.equal(ready,true,'Standard Capacitor App plugin missing');
+ console.log('ANDROID_INTENT_OBSERVER_READY standard App only');
 }
 async function confirmWarmIntent(page,label){
- try{
-  await page.waitForFunction(()=>window.__auth360AppEvents>0||window.__auth360NativeSignals>0||location.pathname.includes('/auth/callback'),{},{timeout:20000});
-  await pause(1000);
-  const counts=await page.evaluate(()=>({appEvents:window.__auth360AppEvents,validAppEvents:window.__auth360IntentSeen,nativeSignals:window.__auth360NativeSignals,trace:window.__auth360Trace,verifier:Object.keys(localStorage).some(k=>k.startsWith('vault-auth-recovery-360')&&k.includes('code-verifier')),route:location.pathname}));
-  console.log('ANDROID_INTENT_TRANSPORT '+label+' '+JSON.stringify(counts));pass('Native recovery transport observed '+label);
- }catch(e){throw Error('Activity Manager delivered but no recovery transport or callback route was observed')}
+ await page.waitForFunction(()=>window.__auth360IntentSeen>0||location.pathname.includes('/auth/callback'),{},{timeout:20000});
+ const counts=await page.evaluate(()=>({appEvents:window.__auth360AppEvents,validAppEvents:window.__auth360IntentSeen,route:location.pathname}));
+ console.log('ANDROID_INTENT_TRANSPORT '+label+' '+JSON.stringify(counts));pass('Standard native App recovery link observed '+label);
+}
+async function ownerSession(page){
+ return page.evaluate(async({api,key})=>{
+  for(const k of Object.keys(localStorage)){
+   if(!/^sb-.*-auth-token$/.test(k))continue;
+   try{
+    const s=JSON.parse(localStorage.getItem(k));if(!s?.access_token||!s?.user?.id)continue;
+    const part=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+    const claims=JSON.parse(atob(part));const remote=await fetch(api+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+s.access_token}});
+    const live=await remote.json();return {owner:s.user.id,session:claims.session_id,live:remote.ok&&live.id===s.user.id};
+   }catch{}
+  }return null;
+ },{api,key});
+}
+async function waitOwner(page,id){
+ await page.waitForFunction(owner=>Object.keys(localStorage).some(k=>{if(!/^sb-.*-auth-token$/.test(k))return false;try{return JSON.parse(localStorage.getItem(k))?.user?.id===owner}catch{return false}}),id,{timeout:30000});
+ const v=await ownerSession(page);assert.ok(v?.owner===id&&v.session&&v.live,'Actual signed-in owner and server session required');return v;
 }
 async function request(page,f){stage='request-recovery';await (await ensureLogin(page)).click();await page.getByLabel('E-mail',{exact:true}).fill(f.email);await page.getByRole('button',{name:'Enviar link',exact:true}).click();await page.getByText(/Se houver uma conta elegível/).waitFor();const link=await mailLink(f.email);pass('Real Android UI requested and Mailpit delivered recovery email');return intentFromMail(link)}
 async function heading(page,name,label,expectedPid){
@@ -188,7 +173,7 @@ async function heading(page,name,label,expectedPid){
  }
  await screen(page,label);throw Error('Expected heading not reached: '+name);
 }
-async function reset(page,f,label,expectedPid){
+async function reset(page,f,label,expectedPid,returnToLogin=true){
  page=await heading(page,'Redefinir senha',label+'-proof',expectedPid);
  assert.ok(!new URL(page.url()).searchParams.has('code'),'Credential retained in native router URL');
  const next=pwd();stage=label+'-submit';
@@ -198,17 +183,41 @@ async function reset(page,f,label,expectedPid){
  page=await heading(page,'Senha atualizada',label+'-updated',expectedPid);
  assert.ok((await make().auth.signInWithPassword({email:f.email,password:f.password})).error);
  assert.equal((await make().auth.signInWithPassword({email:f.email,password:next})).data.user?.id,f.id);
- await page.getByRole('button',{name:'Voltar ao login',exact:true}).click();
- await page.getByRole('button',{name:'Esqueci minha senha',exact:true}).waitFor();
+ if(returnToLogin){await page.getByRole('button',{name:'Voltar ao login',exact:true}).click();await page.getByRole('button',{name:'Esqueci minha senha',exact:true}).waitFor();}
  return {next,page};
 }
-async function run(){adb('wait-for-device');assert.equal(adb('shell','getprop','sys.boot_completed'),'1');adb('shell','input','keyevent','82');console.log('ANDROID_DIAG boot ready');startTrace();adb('reverse','tcp:54321','tcp:54321');adb('install','-r','android/app/build/outputs/apk/debug/app-debug.apk');console.log('ANDROID_DIAG launch '+adb('shell','am','start','-W','-n',app+'/.MainActivity'));diagnostics();resolveIntent();let {page}=await attach();await watchWarmIntent(page);const a=await signup();const warm=await request(page,a);deliver(warm,'warm');await confirmWarmIntent(page,'warm');const warmPid=pid();assert.ok(warmPid);({page}=await reset(page,a,'warm',warmPid));pass('Actual warm Android intent and native WebView SMTP PKCE reset');const b=await signup();const cold=await request(page,b);stage='intentional-cold-stop';const oldPid=pid();await device.close();device=undefined;adb('shell','am','force-stop',app);assert.equal(pid(),null,'Cold test must start from stopped process');deliver(cold,'cold');({page}=await attach());const coldPid=pid();assert.ok(coldPid&&coldPid!==oldPid,'Cold start must create new process');const coldResult=await reset(page,b,'cold',coldPid);page=coldResult.page;const nextB=coldResult.next;pass('Cold Android start persisted PKCE verifier and reset synthetic account');await watchWarmIntent(page);deliver(cold,'replay');await confirmWarmIntent(page,'replay');await page.getByRole('heading',{name:'Link não validado',exact:true}).waitFor();pass('Actual native deep link replay rejected');
- await page.getByRole('button',{name:'Voltar e solicitar novo link',exact:true}).click();
+async function run(){
+ adb('wait-for-device');assert.equal(adb('shell','getprop','sys.boot_completed'),'1');adb('shell','input','keyevent','82');
+ console.log('ANDROID_DIAG boot ready');startTrace();adb('reverse','tcp:54321','tcp:54321');
+ adb('install','-r','android/app/build/outputs/apk/debug/app-debug.apk');
+ console.log('ANDROID_DIAG launch '+adb('shell','am','start','-W','-n',app+'/.MainActivity'));
+ diagnostics();resolveIntent();let {page}=await attach();await ensureLogin(page);await watchWarmIntent(page);
+ const a=await signup(),warm=await request(page,a),warmPid=pid();assert.ok(warmPid);
+ deliver(warm,'warm');await confirmWarmIntent(page,'warm');assert.equal(pid(),warmPid);
+ const warmResult=await reset(page,a,'warm',warmPid);page=warmResult.page;
+ pass('Actual warm Android intent and native WebView SMTP PKCE reset');
+ // Request a second owner's link while signed out, then establish the first
+ // owner's normal session through the real UI before deliberately cold-starting.
+ const b=await signup(),cold=await request(page,b);
+ await page.getByRole('button',{name:'Voltar ao login',exact:true}).click();
  await ensureLogin(page);
- await page.getByLabel('E-mail',{exact:true}).fill(b.email);
- await page.getByLabel('Senha',{exact:true}).fill(nextB);
+ await page.getByLabel('E-mail',{exact:true}).fill(a.email);
+ await page.getByLabel('Senha',{exact:true}).fill(warmResult.next);
  await page.getByRole('button',{name:'Entrar',exact:true}).click();
- await page.waitForFunction(id=>Object.keys(localStorage).some(k=>{if(!/^sb-.*-auth-token$/.test(k))return false;try{return JSON.parse(localStorage.getItem(k))?.user?.id===id}catch{return false}}),b.id,{timeout:30000});
- pass('Real Android login UI with recovered password establishes the correct owner session');
- stage='complete';state('complete');await device.close();console.log('AUTH360_ANDROID_REAL_EMULATOR_PASS')}
+ const before=await waitOwner(page,a.id);pass('Recovered password signs in via actual Android UI');
+ stage='intentional-cold-stop';const oldPid=pid();await device.close();device=undefined;
+ adb('shell','am','force-stop',app);assert.equal(pid(),null,'Cold test requires stopped process');
+ deliver(cold,'cold');({page}=await attach());const coldPid=pid();assert.ok(coldPid&&coldPid!==oldPid,'Cold start must create new process');
+ const coldResult=await reset(page,b,'cold',coldPid,false);page=coldResult.page;
+ pass('Cold Android start persisted PKCE verifier and reset second synthetic account');
+ assert.deepEqual(await waitOwner(page,a.id),before,'Foreign recovery changed active owner or server session');
+ pass('Cold start and foreign account recovery preserve original signed-in owner and session');
+ // Same callback must be rejected after successful reset; wait beyond
+ // deliberate three-second duplicate event coalescing before actual replay.
+ await pause(3500);await watchWarmIntent(page);deliver(cold,'replay');await confirmWarmIntent(page,'replay');
+ page=await heading(page,'Link não validado','replay-rejected',coldPid);
+ assert.deepEqual(await waitOwner(page,a.id),before,'Replay changed active session');
+ pass('Actual native deep link replay rejected; original session still valid');
+ stage='complete';state('complete');await device.close();console.log('AUTH360_ANDROID_REAL_EMULATOR_PASS');
+}
 run().catch(async e=>{if(observedPage)await screen(observedPage,'failure');diagnostics();exitDiagnostics();if(device)await device.close().catch(()=>{});console.error('AUTH360_ANDROID_FAIL',e?.name||'Error',String(e?.message||'').replace(/(?:https?:|vault:)[^\s]+/g,'[url omitted]'));process.exitCode=1}).finally(()=>{if(nativeTrace)nativeTrace.kill()});
