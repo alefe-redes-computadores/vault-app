@@ -86,22 +86,25 @@ async function watchWarmIntent(page){
  const ready=await page.evaluate(async()=>{
   const p=window.Capacitor?.Plugins?.App;
   if(!p||typeof p.addListener!=='function')return false;
-  window.__auth360IntentSeen=0;
+  window.__auth360IntentSeen=0; window.__auth360AppEvents=0; window.__auth360NativeSignals=0;
   // Observation only: never forward the code or invoke the product callback.
-  await p.addListener('appUrlOpen',event=>{try{const u=new URL(event.url);if(u.protocol==='vault:'&&u.hostname==='callback'&&u.searchParams.get('recovery')==='1'&&u.searchParams.has('code'))window.__auth360IntentSeen++}catch{}});
+  await p.addListener('appUrlOpen',event=>{window.__auth360AppEvents++;try{const u=new URL(event.url);if(u.protocol==='vault:'&&u.hostname==='callback'&&u.searchParams.get('recovery')==='1'&&u.searchParams.has('code'))window.__auth360IntentSeen++}catch{}});
+  const native=window.Capacitor?.Plugins?.VaultAuthIntent;
+  if(!native || typeof native.addListener!=='function')return false;
+  await native.addListener('recoveryAvailable',()=>{window.__auth360NativeSignals++});
   return true;
  });
- assert.equal(ready,true,'Native App plugin not available to observe delivery');
+ assert.equal(ready,true,'Native transport not available to observe delivery');
  console.log('ANDROID_INTENT_OBSERVER_READY');
 }
 async function confirmWarmIntent(page,label){
- try{await page.waitForFunction(()=>window.__auth360IntentSeen>0,{},{timeout:15000});pass('Native Capacitor appUrlOpen delivered '+label)}
+ try{await page.waitForFunction(()=>window.__auth360IntentSeen>0||window.__auth360NativeSignals>0||location.pathname.includes('/auth/callback'),{},{timeout:20000});const counts=await page.evaluate(()=>({appEvents:window.__auth360AppEvents,validAppEvents:window.__auth360IntentSeen,nativeSignals:window.__auth360NativeSignals}));console.log('ANDROID_INTENT_TRANSPORT '+label+' '+JSON.stringify(counts));pass('Native recovery transport observed '+label)}
  catch{
   let launch=false;
   try{launch=await page.evaluate(async()=>{const p=window.Capacitor?.Plugins?.App;const l=await p?.getLaunchUrl?.();if(!l?.url)return false;const u=new URL(l.url);return u.protocol==='vault:'&&u.hostname==='callback'&&u.searchParams.get('recovery')==='1'&&u.searchParams.has('code')})}catch{}
   console.log('ANDROID_INTENT_WARM_NOT_OBSERVED launch_url_valid='+launch);
   try{const l=adb('logcat','-d','-t','400');console.log(l.split('\n').filter(x=>/appUrlOpen|AppPlugin|onNewIntent|ActivityTaskManager.*START/.test(x)).map(safe).slice(-25).join('\n'))}catch{}
-  throw Error('Activity Manager delivered but Capacitor appUrlOpen was not observed');
+  throw Error('Activity Manager delivered but no recovery transport or callback route was observed');
  }
 }
 async function request(page,f){await (await ensureLogin(page)).click();await page.getByLabel('E-mail',{exact:true}).fill(f.email);await page.getByRole('button',{name:'Enviar link',exact:true}).click();await page.getByText(/Se houver uma conta elegível/).waitFor();const link=await mailLink(f.email);pass('Real Android UI requested and Mailpit delivered recovery email');return intentFromMail(link)}

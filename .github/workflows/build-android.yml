@@ -180,6 +180,7 @@ jobs:
         run: |
           node scripts/apply-android-native-updater-m111.mjs
           node scripts/check-android-native-updater-m111.mjs
+          node scripts/patch-android-auth-intent-360.mjs
 
       - name: Instalar ícone de notificações Android
         run: |
