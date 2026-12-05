@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   android:
     if: github.ref_name == 'vault-lab/auth360-android-runtime-20261204'
@@ -52,44 +53,27 @@ jobs:
           supabase start > "$RUNNER_TEMP/auth360-start.log" 2>&1
           supabase status -o json > "$RUNNER_TEMP/auth360-local-status.json"
           chmod 600 "$RUNNER_TEMP/auth360-local-status.json"
-      - name: Export actual Android application with loopback synthetic Auth
-        run: node lab/authentication-360/build-android-lab.cjs
-      - name: Generate actual native bridge and local-only debug transport
-        run: |
-          set -euo pipefail
-          npx cap add android
-          npx cap sync android
-          python3 lab/authentication-360/android-manifest-lab.py
-          node scripts/validate-android-bridge-v29.mjs
-          node scripts/patch-android-edge-to-edge-v28.mjs
-          node scripts/patch-android-health-connect-v113.mjs
-          node scripts/patch-android-exact-alarms-m99.mjs
-          node scripts/apply-android-native-updater-m111.mjs
-          node scripts/check-android-native-updater-m111.mjs
-          mkdir -p android/app/src/main/res/drawable
-          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
-      - name: Enable WebView debugging only in generated lab MainActivity
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = next(Path("android/app/src/main/java").rglob("MainActivity.java"))
-          s = p.read_text()
-          anchor = "super.onCreate(savedInstanceState);"
-          assert s.count(anchor) == 1
-          p.write_text(s.replace(anchor, anchor + "\n    android.webkit.WebView.setWebContentsDebuggingEnabled(true);"))
-          PY
-      - name: Build disposable unsigned-production debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-      - name: Preserve disposable lab APK for subsequent emulator diagnostics
-        uses: actions/upload-artifact@v4
+      - name: Reuse exact R3 disposable APK, no product rebuild
+        uses: actions/download-artifact@v4
         with:
           name: Auth360-LOCAL-ONLY-NOT-FOR-INSTALLATION
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 3
+          run-id: 47467969168
+          github-token: ${{ github.token }}
+          path: android/app/build/outputs/apk/debug
+      - name: Verify local API identity embedded in APK
+        run: |
+          python3 - <<'PY'
+          import json, os, zipfile
+          from pathlib import Path
+          status=json.loads((Path(os.environ["RUNNER_TEMP"])/"auth360-local-status.json").read_text())
+          key=status.get("PUBLISHABLE_KEY") or status["ANON_KEY"]
+          assert status["API_URL"] in ["http://127.0.0.1:54321","http://localhost:54321"]
+          with zipfile.ZipFile("android/app/build/outputs/apk/debug/app-debug.apk") as apk:
+              entries=[n for n in apk.namelist() if n.startswith("assets/public/") and n.endswith(".js")]
+              assert any(key.encode() in apk.read(n) for n in entries), "R3 APK local publishable key differs from this isolated stack; no false test"
+              assert any(b"http://127.0.0.1:54321" in apk.read(n) for n in entries), "APK is not the local synthetic build"
+          print("R3 APK local API identity verified; no production build reused")
+          PY
       - name: Install lab CDP tools
         run: npm install --prefix "$RUNNER_TEMP/auth360-browser" --no-audit --no-fund playwright-core@1.65.2
       - name: Enable standard runner KVM
