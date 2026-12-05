@@ -208,6 +208,9 @@ const entry=[
         assert.equal(await time.inputValue(), '');
         await dialog.getByRole('button', { name: 'Agora', exact: true }).click();
       }
+      if (width === 430) {
+        await dialog.getByRole('textbox', { name: 'Quantidade administrada' }).fill('0,75');
+      }
       if (width === 390) {
         const row = await dialog.boundingBox();
         assert(row.x >= 0 && row.x + row.width <= width);
@@ -227,7 +230,7 @@ const entry=[
         const saved = await page.evaluate(() => window.qa.state());
         assert.equal(saved.logs[0].tomado_em, '2026-11-25T16:06:01.000Z');
         assert.equal(saved.logs[0].horario.slice(0, 5), '16:06');
-        assert.equal(saved.meds[0].estoque_quantidade, 7);
+        assert.equal(saved.meds[0].estoque_quantidade, width === 430 ? 7.25 : 7);
         assert.equal(saved.meds[0].estoque_data_referencia, '2026-11-24');
         assert.equal(saved.queue[0].payload.macro02_atomic.stockReferenceAfter, '2026-11-24');
       }

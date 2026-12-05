@@ -380,33 +380,8 @@ function resolveQuantityStep(unit: string | null, medication?: Medicamento): num
   return 1;
 }
 
-function formatQuantity(
-  value: number
-): string {
-  if (
-    Number.isInteger(
-      value
-    )
-  ) {
-    return String(
-      value
-    );
-  }
-
-  return value
-    .toFixed(2)
-    .replace(
-      /\.00$/,
-      ""
-    )
-    .replace(
-      /(\.\d)0$/,
-      "$1"
-    )
-    .replace(
-      ".",
-      ","
-    );
+function formatQuantity(value: number): string {
+  return String(value).replace(".", ",");
 }
 
 // ============================================================
@@ -549,6 +524,7 @@ export function PremiumQuickDoseModal({
       false
     );
 
+  const [quantityInput, setQuantityInput] = useState<string | null>(null);
   const [acceptedUnusualQuantity, setAcceptedUnusualQuantity] = useState<string | null>(null);
 
   const [registerAsExtra, setRegisterAsExtra] =
@@ -664,6 +640,7 @@ export function PremiumQuickDoseModal({
       if (transition.reset==="none") return;
       setUnitChoice(null);setActualDraft(null);reviewedSlotRef.current=null;
       setDoseQtd(0);
+      setQuantityInput(null);
 
       setSearchQuery(
         ""
@@ -832,6 +809,7 @@ export function PremiumQuickDoseModal({
         draftSessionSTB.current=selectQuickDoseMedicationSTB(draftSessionSTB.current,medicamento.id);
         setUnitChoice(null);setActualDraft(null);reviewedSlotRef.current=null;
         setDoseQtd(0);
+        setQuantityInput(null);
         setRegisterAsExtra(false);
         setDoseReason("");
         setExtraReasonErrorM1(false);
@@ -894,6 +872,7 @@ export function PremiumQuickDoseModal({
       );
 
       markQuantityEditedSTB();
+      setQuantityInput(null);
       setDoseQtd(
         (
           current
@@ -925,6 +904,7 @@ export function PremiumQuickDoseModal({
       );
 
       markQuantityEditedSTB();
+      setQuantityInput(null);
       setDoseQtd(
         (
           current
@@ -2187,9 +2167,9 @@ export function PremiumQuickDoseModal({
 
           <section className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-2.5" aria-label="Quantidade e unidade da dose">
             <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+              <p className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 {willScheduleAdHoc?"Quantidade planejada":"Quantidade administrada"}
-              </label>
+              </p>
 
               <div className="flex min-h-12 items-center justify-between rounded-2xl border border-surface-border/50 bg-surface-raised px-2">
                 <button
@@ -2210,13 +2190,24 @@ export function PremiumQuickDoseModal({
                   />
                 </button>
 
-                <span className="min-w-10 flex-1 break-all text-center text-xl font-bold tabular-nums text-ink-primary" aria-live="polite">
-                  {
-                    formatQuantity(
-                      doseQtd
-                    )
-                  }
-                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={willScheduleAdHoc ? "Quantidade planejada" : "Quantidade administrada"}
+                  value={quantityInput ?? (doseQtd > 0 ? formatQuantity(doseQtd) : "")}
+                  placeholder="0"
+                  disabled={isSaving}
+                  className="min-h-11 min-w-0 flex-1 rounded-lg bg-transparent px-1 text-center text-xl font-bold tabular-nums text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
+                  onChange={event => {
+                    const value = event.target.value;
+                    if (!/^\d*(?:[.,]\d*)?$/.test(value)) return;
+                    markQuantityEditedSTB();
+                    setQuantityInput(value);
+                    const quantity = Number(value.replace(",", "."));
+                    setDoseQtd(Number.isFinite(quantity) ? quantity : 0);
+                  }}
+                  onBlur={() => setQuantityInput(null)}
+                />
 
                 <button
                   type="button"
