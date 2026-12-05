@@ -87,4 +87,22 @@ set -e
 if ! { [[ $ar = 0 && $br != 0 ]] || [[ $br = 0 && $ar != 0 ]]; }; then cat "$out/race.log" "$out/rival.log";echo 'M02_R7_RACE';exit 1;fi
 if [[ $ar != 0 ]]; then grep -E 'M02_R6_MED_PREIMAGE|M02_R5_PREIMAGE_CAS' "$out/race.log";else grep -E 'M02_R6_MED_PREIMAGE|M02_R5_PREIMAGE_CAS' "$out/rival.log";fi
 psql_lab < "$p/active-postimages-r7-tests.sql"
+# Reproduce the legacy projection conflict using the unmodified liquid envelope,
+# then prove compatibility and identical replay after the additive correction.
+if psql_lab -qAt < "$out/projected.sql" > "$out/projected-before.log" 2>&1; then echo 'UNEXPECTED_PROJECTION_SUCCESS_BEFORE_MIGRATION';exit 1;fi
+grep -F 'M02_R6_MED_PREIMAGE' "$out/projected-before.log"
+psql_lab < supabase/migrations/20261205005625_vault_compound_acquisition_treatment_projection.sql
+psql_lab -qAt < "$out/projected.sql" > "$out/projected-first.json"
+psql_lab -qAt < "$out/projected.sql" > "$out/projected-replay.json"
+cmp "$out/projected-first.json" "$out/projected-replay.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'), assert=require('node:assert/strict');
+const request=JSON.parse(fs.readFileSync(process.argv[2]+'/projected.json'));
+const ack=JSON.parse(fs.readFileSync(process.argv[2]+'/projected-first.json'));
+assert.deepEqual(ack.request,request);
+assert.equal(ack.stock.stock.balance,510);
+assert.equal(ack.stock.withdrawal.status,'realizada');
+assert.equal(ack.stock.withdrawal.quantidade_retirada,500);
+NODE
+echo MACRO02_ACQUISITION_PROJECTION_PG17_PASS
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS

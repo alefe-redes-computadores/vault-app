@@ -1,3 +1,4 @@
+import { compoundResponseDiagnostic } from '@/lib/sync/compound-rejection';
 import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 import {db} from '@/lib/db';
 import {supabase} from '@/lib/supabase/client';
@@ -35,11 +36,7 @@ export async function sendCompoundR6(item:SyncQueueItem,uid:string) {
   guard();
   // A failed HTTP response can follow a committed transaction. The caller keeps
   // the same queued intent and operation ID until the exact ACK is verified.
-  if(error){
-   if(status===401||status===403)throw Error('M02_COMPOUND_AUTH_HTTP_'+status);
-   const code=Number.isInteger(status)&&status>=100&&status<=599?String(status):'UNKNOWN';
-   throw Error('M02_COMPOUND_REMOTE_UNAVAILABLE_HTTP_'+code);
-  }
+  if(error)throw Error(compoundResponseDiagnostic(status,error));
   const current=await account().catch(()=>null);if(current!==uid)throw Error('M02_COMPOUND_ACCOUNT');guard();
   try{return assertCompoundAckR6(intent,data);}catch{throw Error('M02_COMPOUND_ACK');}
  });

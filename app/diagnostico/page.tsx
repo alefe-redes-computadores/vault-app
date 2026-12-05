@@ -27,13 +27,14 @@ import { db } from "@/lib/db";
 import { pullAllData } from "@/lib/sync/pull";
 import { enfileirarOperacao } from "@/lib/sync/enfileirarOperacao";
 import { supabase } from "@/lib/supabase/client";
-import type { DoseLog, SyncQueueItem } from "@/lib/types";
+import type { DoseLog } from "@/lib/types";
 import { getSyncQueueState, summarizeSyncQueue } from "@/lib/sync/queue-health";
 import { runManualVaultSync } from "@/lib/sync/manual-sync";
 import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
 import { getPullFailureMessage } from "@/lib/sync/diagnostics";
 import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { SyncDoseRefreshSummary } from "@/components/SyncDoseRefreshSummary";
+import { compareDoseAuditContent } from "@/lib/sync/dose-audit-content";
 import { presentSyncError } from "@/lib/sync/error-presentation";
 
 interface TableCheck {
@@ -93,20 +94,6 @@ function ageLabel(value?: string) {
   return minutes < 1 ? "agora" : minutes < 60 ? `há ${minutes} min` : `há ${Math.floor(minutes / 60)} h`;
 }
 
-function normalizedDose(log: Record<string, unknown>) {
-  return {
-    person_id: log.person_id || null,
-    medicamento_id: log.medicamento_id || null,
-    data: log.data || null,
-    horario: log.horario || null,
-    tomado_em: log.tomado_em || null,
-    ignorado_em: log.ignorado_em || null,
-    quantidade: log.quantidade == null ? null : Number(log.quantidade),
-    dose_kind: log.dose_kind || null,
-    motivo: log.motivo || null,
-  };
-}
-
 function validLocalDose(log: DoseLog, userId: string) {
   return Boolean(
     log.id &&
@@ -125,7 +112,10 @@ export default function DiagnosticoPage() {
   const { showToast } = useToast();
   const { processQueue, resetFailedItems, isProcessing, isOnline } = useSyncQueue();
   const syncRuntime = useVaultSyncRuntime();
-  const queue = (useLiveQuery(() => db.syncQueue.orderBy("created_at").toArray(), []) ?? []) as SyncQueueItem[];
+  const queueRows = useLiveQuery(() => db.syncQueue.orderBy("created_at").toArray(), []);
+  const queue = useMemo(() => user?.id
+    ? (queueRows ?? []).filter(item => item.payload.macro02_compound === undefined || item.payload.user_id === user.id)
+    : [], [queueRows,user?.id]);
   const [checks, setChecks] = useState<TableCheck[]>([]);
   const [checking, setChecking] = useState(false);
   const [lastCoverageCheck, setLastCoverageCheck] = useState<string | null>(null);
@@ -168,7 +158,7 @@ export default function DiagnosticoPage() {
     : syncBusy
       ? "Primeiro conferimos a nuvem; depois enviamos a fila local."
       : failed > 0
-        ? `${failed} item(ns) chegaram ao limite de tentativas. Os dados não foram descartados.`
+        ? `${failed} item(ns) precisam de conferência. A fila preservou os dados.`
         : queueHealth.total > 0
           ? `${queueHealth.total} item(ns) aguardam envio ou nova tentativa.`
           : "Este dispositivo não tem envios pendentes. Registros de outro aparelho dependem da confirmação de envio e atualização na nuvem.";
@@ -202,8 +192,7 @@ export default function DiagnosticoPage() {
         .filter((row) => row.id && remoteById.has(row.id))
         .filter(
           (row) =>
-            JSON.stringify(normalizedDose(row as unknown as Record<string, unknown>)) !==
-            JSON.stringify(normalizedDose(remoteById.get(String(row.id))!))
+            !compareDoseAuditContent(row as unknown as Record<string, unknown>, remoteById.get(String(row.id))!)
         )
         .map((row) => String(row.id));
       const report = {
@@ -426,8 +415,9 @@ export default function DiagnosticoPage() {
           <div className="flex items-start gap-3"><div className="rounded-2xl bg-ice/10 p-3 text-ice"><ShieldCheck size={20} /></div><div className="min-w-0 flex-1"><h2 className="font-semibold">Reconciliação de doses</h2><p className="mt-1 text-xs leading-relaxed text-ink-muted">Compara os IDs e o conteúdo. Nada é apagado ou sobrescrito automaticamente.</p></div></div>
           <button disabled={!isOnline || auditingDoses || repairingDoses} onClick={() => void runDoseAudit()} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-ice/30 p-3 text-sm font-semibold text-ice disabled:opacity-40">{auditingDoses ? <Loader2 className="animate-spin" size={17} /> : <RefreshCw size={17} />}Comparar registros</button>
           {doseAudit && <div className="mt-4"><div className="grid grid-cols-2 gap-2">{([ ["Só no aparelho", doseAudit.localOnly.length, "text-amber-300"], ["Só na nuvem", doseAudit.remoteOnly.length, "text-ice"], ["Divergentes", doseAudit.divergent.length, "text-coral"], ["Locais inválidos", doseAudit.invalidLocal.length, "text-coral"] ] as const).map(([label, value, tone]) => <div key={label} className="rounded-2xl bg-void p-3"><strong className={`text-xl ${tone}`}>{value}</strong><p className="mt-1 text-[11px] text-ink-muted">{label}</p></div>)}</div>
+            {doseAudit.divergent.length > 0 && <p className="mt-3 text-xs text-ink-muted">Há registros com o mesmo identificador e conteúdo diferente. Compare o histórico antes de alterar qualquer tomada.</p>}
             {doseAudit.localOnly.length > 0 && <><p className="mt-3 text-xs leading-relaxed text-ink-muted">Somente doses válidas, pertencentes ao usuário, à pessoa e ao medicamento relacionados serão reenfileiradas.</p>{repairArmed?<div role="alert" className="mt-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.07] p-3"><div className="flex items-start gap-2"><ListChecks size={17} className="mt-0.5 shrink-0 text-amber-300"/><div><p className="text-xs font-semibold text-amber-200">Confirmar reparo seguro?</p><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">{doseAudit.localOnly.length} {doseAudit.localOnly.length===1?'dose será reenfileirada':'doses serão reenfileiradas'}. Nada será apagado e o estoque não será movimentado novamente.</p></div></div><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={repairingDoses} onClick={()=>setRepairArmed(false)} className="min-h-11 rounded-xl border border-surface-border text-xs text-ink-muted">Cancelar</button><button type="button" disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-2 text-xs font-bold text-void disabled:opacity-40">{repairingDoses?<Loader2 className="animate-spin" size={16}/>:<CloudUpload size={16}/>}Confirmar envio</button></div></div>:<button disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-40"><CloudUpload size={17}/>Preparar envio das ausentes</button>}</>}
-            {doseAudit.localOnly.length === 0 && doseAudit.invalidLocal.length === 0 && <p className="mt-3 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={17} />Nenhuma dose local válida está faltando na nuvem.</p>}
+            {doseAudit.localOnly.length === 0 && doseAudit.divergent.length === 0 && doseAudit.invalidLocal.length === 0 && <p className="mt-3 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={17} />Nenhuma dose local válida está faltando na nuvem.</p>}
           </div>}
         </section>
       </main>

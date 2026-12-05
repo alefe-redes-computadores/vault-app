@@ -49,3 +49,46 @@ test('acquisition JSONB projection accepts undefined optional catalog properties
  assert.throws(()=>projectCompoundRow('medicamentos',{...localBefore,catalog_snapshot:{value:Infinity}}),/JSONB_WRITE/);
 });
 console.log(`MACRO02_COMPOUND_R6_DIRECTED_PASS=${n}`);
+
+test('HTTP 400 distinguishes failed CAS, rejected payload and unknown confirmation without raw text',()=>{
+ const {compoundResponseDiagnostic}=load('lib/sync/compound-rejection.ts');
+ const {buildSyncFailureUpdate,resetSyncFailure}=load('lib/sync/queue-health.ts');
+ for(const [status,error,prefix] of [[400,{code:'P0001',message:'M02_R6_MED_PREIMAGE'},'CONFLICT'],[400,{code:'23503',message:'Private row'},'REJECTED'],[400,{code:'P0001',message:'Private row'},'REVIEW'],[503,{code:'P0001',message:'Private row'},'REMOTE_UNAVAILABLE']]){
+  const code=compoundResponseDiagnostic(status,error);
+  assert(code.startsWith('M02_COMPOUND_'+prefix));
+  assert(!code.includes('Private'));
+  const failure=buildSyncFailureUpdate(1,code);
+  assert.equal(failure.failed,status===400);
+  const q=compoundQueueAnchorR6(build('acquisition').c);
+  const after={...q,...failure,...resetSyncFailure(q)};
+  assert.deepEqual(after.payload,q.payload);
+  assert.equal(after.chave,q.chave);
+ }
+});
+test('dose audit accepts equivalent offsets but preserves microseconds and person identity',()=>{
+ const {compareDoseAuditContent}=load('lib/sync/dose-audit-content.ts');
+ const l={id:mid,user_id:uid,person_id:pid,tomado_em:'2026-11-26T12:00:00.123456Z'};
+ assert(compareDoseAuditContent(l,{...l,tomado_em:'2026-11-26T09:00:00.123456-03:00'}));
+ assert(!compareDoseAuditContent(l,{...l,tomado_em:'2026-11-26T09:00:00.123457-03:00'}));
+ assert(!compareDoseAuditContent(l,{...l,person_id:id(999)}));
+});
+test('liquid acquisition requires explicit equivalence; receipt preserves per-acquisition evidence',()=>{
+ const {calculateLiquidPackageSS7,readPackageEvidenceSS7,writePackageEvidenceSS7}=load('lib/health-supply/package-evidence-ss7.ts');
+ for(const [bottles,ml,factor,unit,total] of [[1,20,25,'gotas',500],[1,20,26,'gotas',520],[2,20,25,'gotas',1000],[1,100,null,'mL',100]]){
+  const result=calculateLiquidPackageSS7(bottles,ml,factor,unit);
+  assert.equal(result.totalUnits,total);
+  const evidence={...result,medicationId:mid,confirmedAt:at};
+  assert.deepEqual(readPackageEvidenceSS7(writePackageEvidenceSS7('Synthetic receipt',evidence)),evidence);
+ }
+ assert.equal(calculateLiquidPackageSS7(1,20,null,'gotas'),null);
+});
+
+test('catalog volume is suggested only for a single verified product presentation',()=>{
+ const {certifiedBottleVolumeSS7}=load('lib/health-supply/package-evidence-ss7.ts');
+ const verified={productId:'product-a',packageDescription:'Frasco de 20 mL',sources:[{authority:'anvisa',verifiedAt:at}]};
+ assert.equal(certifiedBottleVolumeSS7('product-a',[verified]),20);
+ assert.equal(certifiedBottleVolumeSS7('product-b',[verified]),null);
+ assert.equal(certifiedBottleVolumeSS7('product-a',[{...verified,packageDescription:'2,5 mg/mL'}]),null);
+ assert.equal(certifiedBottleVolumeSS7('product-a',[verified,{...verified,packageDescription:'Frasco de 30 mL'}]),null);
+ assert.equal(certifiedBottleVolumeSS7('product-a',[{...verified,sources:[]}]),null);
+});

@@ -10,7 +10,7 @@ import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 import {MedicationEventBoundary} from "@/components/saude/MedicationEventBoundary";
 import { MedicationAcquisitionQuantityGuide } from "@/components/saude/MedicationAcquisitionQuantityGuide";
 import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
-import { describePackageEvidenceSS7, writePackageEvidenceSS7, packageEvidenceMatchesSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
+import { certifiedBottleVolumeSS7, describePackageEvidenceSS7, writePackageEvidenceSS7, packageEvidenceMatchesSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
 import { medicationScheduleSupplyHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
 import { retroReviewHref } from "@/lib/today/retro-batch-review";
@@ -745,6 +745,10 @@ function NovaRenovacaoContent() {
     setFabricante(value);
     setSelectedManufacturerId(null);
     setCatalogManufacturerProduct(null);
+    if (packageEvidence?.liquid) {
+      setPackageEvidence(null);
+      setQuantidadeAdicionar("");
+    }
   };
   const [packageEvidence, setPackageEvidence] = useState<PackageEvidenceSS7 | null>(null);
   const [manualDescription, setManualDescription] = useState<string | null>(null);
@@ -861,7 +865,20 @@ function NovaRenovacaoContent() {
       )}
     </div>
   );
-  const evidenceForMedication = packageEvidence?.medicationId === medicamentoId ? packageEvidence : null;
+  const liquidDraftKey = user?.id && activePersonId && selectedMedicamento?.id
+    ? `vault:acquisition-bottle:v1:${JSON.stringify([user.id,activePersonId,selectedMedicamento.id,tipoAquisicao,selectedWithdrawalId || null,selectedMedicamento.estoque_unidade_medida])}`
+    : undefined;
+  const packageEvidenceScope = useRef<string | undefined>(undefined);
+  const evidenceForMedication = packageEvidence?.medicationId === medicamentoId &&
+    packageEvidenceScope.current === liquidDraftKey ? packageEvidence : null;
+  useEffect(() => {
+    if (packageEvidence && packageEvidenceScope.current !== liquidDraftKey) {
+      setPackageEvidence(null);
+      setQuantidadeAdicionar("");
+    }
+  }, [liquidDraftKey, packageEvidence, setQuantidadeAdicionar]);
+  const suggestedVolume = catalogManufacturer && catalogManufacturer.id === catalogManufacturerProduct && reference
+    ? certifiedBottleVolumeSS7(catalogManufacturer.id,reference.presentations ?? []) : null;
   const automaticDescription = evidenceForMedication
     ? describePackageEvidenceSS7(evidenceForMedication, tipoAquisicao === "sus", fabricante, selectedMedicamento?.dosagem)
     : "";
@@ -1420,7 +1437,7 @@ function NovaRenovacaoContent() {
 
       // SS7: never retain evidence for a different medication/unit/quantity.
       if (!packageEvidenceMatchesSS7(observacoes, medicamentoId, parsePositiveNumber(quantidadeAdicionar) ?? NaN, selectedMedicamento?.estoque_unidade_medida || "")) {
-        newErrors.quantidadeAdicionar = "A conferência de caixas não corresponde ao medicamento, unidade ou quantidade atual. Revise a embalagem.";
+        newErrors.quantidadeAdicionar = "A conferência da embalagem não corresponde ao medicamento, unidade ou quantidade atual. Revise a embalagem.";
       }
 
       setErrors(
@@ -1689,6 +1706,9 @@ function NovaRenovacaoContent() {
                     : {}),
               }
             );
+            if (liquidDraftKey) {
+              try { sessionStorage.removeItem(liquidDraftKey); } catch { /* The acquisition is already saved. */ }
+            }
           } catch (
             error
           ) {
@@ -2408,7 +2428,7 @@ function NovaRenovacaoContent() {
                 />
 
                 <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={JSON.stringify([selectedMedicamento?.user_id, selectedMedicamento?.person_id, selectedMedicamento?.id, selectedMedicamento?.estoque_unidade_medida])} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+                <MedicationPackageConversionSS7 key={liquidDraftKey} medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} onInvalidate={()=>{if(evidenceForMedication?.liquid){setPackageEvidence(null);setQuantidadeAdicionar("");}}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
                 {manufacturerField}
                 <p className="mt-1.5 text-xs text-ink-muted">
                   A quantidade recebida será somada ao saldo confirmado depois de salvar.
@@ -2583,7 +2603,7 @@ function NovaRenovacaoContent() {
                 />
 
                 <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={JSON.stringify([selectedMedicamento?.user_id, selectedMedicamento?.person_id, selectedMedicamento?.id, selectedMedicamento?.estoque_unidade_medida])} medication={selectedMedicamento} onApply={evidence=>{setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+                <MedicationPackageConversionSS7 key={liquidDraftKey} medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} onInvalidate={()=>{if(evidenceForMedication?.liquid){setPackageEvidence(null);setQuantidadeAdicionar("");}}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
                 {manufacturerField}
                 <p className="mt-1.5 text-xs text-ink-muted">
                   A quantidade recebida será somada ao saldo confirmado depois de salvar.
