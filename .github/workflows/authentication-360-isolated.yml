@@ -2,23 +2,20 @@ name: Vault Authentication 360 isolated gate
 on:
   push:
     branches: ['vault/authentication-account-360-gold']
-  pull_request:
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: vault-auth360-${{ github.event.pull_request.head.ref || github.ref }}
+  group: vault-auth360-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   auth-contracts:
-    if: github.ref_name == 'vault/authentication-account-360-gold' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault/authentication-account-360-gold')
+    if: github.ref_name == 'vault/authentication-account-360-gold'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -26,6 +23,81 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: git diff --check 5be0f83aa066dcd2557243309118e4fa72d12ba0 HEAD
+      - run: git diff --check 78905427fd36ae51f4d79e6614e0f12e4e9d5b0f HEAD
       - run: node --test scripts/test-authentication-360.mjs
       - run: npm run test:release
+  dependency-audit:
+    if: github.ref_name == 'vault/authentication-account-360-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Inventory advisories without mutating lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/auth-audit"
+          npm audit --json > "$RUNNER_TEMP/auth-audit/full.json" || test -s "$RUNNER_TEMP/auth-audit/full.json"
+          npm audit --omit=dev --json > "$RUNNER_TEMP/auth-audit/runtime.json" || test -s "$RUNNER_TEMP/auth-audit/runtime.json"
+          node scripts/auth360-audit-summary.cjs "$RUNNER_TEMP/auth-audit"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auth360-dependency-audit
+          path: ${{ runner.temp }}/auth-audit
+          retention-days: 7
+  mailpit:
+    if: github.ref_name == 'vault/authentication-account-360-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.1
+      - name: Start isolated Auth and SMTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD
+          mkdir -p "$RUNNER_TEMP/auth360-local"
+          cd "$RUNNER_TEMP/auth360-local"
+          supabase --version
+          supabase init --help >/dev/null
+          supabase init
+          cp "$GITHUB_WORKSPACE/lab/authentication-360/config.toml" supabase/config.toml
+          supabase start --help
+          supabase start > "$RUNNER_TEMP/auth360-start.log" 2>&1 || { echo "Local stack startup failed"; tail -n 30 "$RUNNER_TEMP/auth360-start.log" | sed -E 's/(eyJ|sb_secret_|sb_publishable_)[^ ]+/[redacted]/g'; exit 1; }
+          supabase status --help >/dev/null
+          supabase status -o json > "$RUNNER_TEMP/auth360-local-status.json"
+          chmod 600 "$RUNNER_TEMP/auth360-local-status.json"
+      - name: Install isolated Chromium tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/auth360-browser" --no-audit --no-fund playwright-core@1.65.2 esbuild@0.28.2
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/auth360-playwright" "$RUNNER_TEMP/auth360-browser/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+      - name: Real Auth recovery and Chromium component journey
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/auth360-playwright
+        run: node lab/authentication-360/run.cjs
+      - name: Stop isolated stack
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/auth360-local/supabase" ]; then
+            cd "$RUNNER_TEMP/auth360-local"
+            supabase stop --help >/dev/null
+            supabase stop --no-backup >/dev/null 2>&1 || true
+          fi
+          rm -f "$RUNNER_TEMP/auth360-local-status.json" "$RUNNER_TEMP/auth360-start.log"
