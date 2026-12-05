@@ -1,5 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
+import { ShieldCheck, Loader2, WifiOff, AlertCircle, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { triggerHaptic } from "@/lib/haptics";
 import { normalizeIa20Route, isVaultAuthEntryRoute } from "@/lib/navigation/ia20-root-navigation";
 import {TreatmentIdentityProviderR03} from "@/components/saude/TreatmentIdentityR03";
 import {VaultAdaptiveFooterR03} from "@/components/VaultAdaptiveFooterR03";
@@ -313,6 +316,7 @@ export function Providers({
 
   const [pullError, setPullError] = useState<string | null>(null);
   const [pullAttempt, setPullAttempt] = useState(0);
+  const [slowPullOwner, setSlowPullOwner] = useState<string | null>(null);
 
   const hasPulledRef =
     useRef(
@@ -412,6 +416,7 @@ export function Providers({
     hasPulledRef.current = false;
     setIsPullDone(null);
     setPullError(null);
+    setSlowPullOwner(null);
     setVaultSyncRuntimeOwner(nextUserId);
     setVaultSyncRuntime({ phase: "idle", error: null });
   }, [user?.id]);
@@ -531,6 +536,7 @@ export function Providers({
         true;
 
       setPullError(null);
+      setSlowPullOwner(null);
       setVaultSyncRuntime({ phase: "pulling", error: null });
 
       console.log(
@@ -549,6 +555,7 @@ export function Providers({
             slowPullTimer = null;
             if (pullUserRef.current !== user.id) return;
             console.info("Pull ainda ativo; continuando em segundo plano.");
+            setSlowPullOwner(user.id);
             setVaultSyncRuntime({ phase: "background", error: null });
           },
           8_000
@@ -592,6 +599,7 @@ export function Providers({
         )
         .finally(
           () => {
+            if (pullUserRef.current === user.id) setSlowPullOwner(null);
             if (slowPullTimer !== null) {
               window.clearTimeout(slowPullTimer);
               slowPullTimer = null;
@@ -1296,22 +1304,28 @@ export function Providers({
 
   // Não libera o app normal enquanto o perfil principal ainda não existe.
   if (ownedPersonCount === undefined) {
-    return <div className="flex min-h-screen items-center justify-center bg-void text-sm text-ink-muted" role="status">Carregando seus dados locais…</div>;
+    return <div className="flex min-h-[100dvh] items-center justify-center gap-2 bg-void p-5 text-sm text-ink-muted" role="status"><Loader2 size={18} className="shrink-0 animate-spin motion-reduce:animate-none text-ice" aria-hidden="true"/>Carregando seus dados locais…</div>;
   }
 
   if (ownedPersonCount === 0 && !confirmedOwnerLookup) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-void p-5 text-ink-primary">
-        <section className="w-full max-w-sm rounded-3xl border border-surface-border bg-surface p-5 text-center shadow-vault" aria-live="polite">
-          <h1 className="font-display text-lg font-semibold">Preparando seu Vault</h1>
-          <p className="mt-2 text-sm text-ink-muted">
-            {!isOnline ? "Conecte-se à internet para conferir se sua conta já possui um perfil. Seus dados locais não serão alterados." : pullError ? "Não foi possível conferir seus dados na nuvem. Tente novamente antes de criar um perfil." : "Buscando seu perfil antes de liberar o aplicativo neste aparelho."}
-          </p>
+      <main className="vault-auth-surface bg-aurora flex min-h-[100dvh] items-center justify-center bg-void px-5 py-6 text-ink-primary">
+        <section className="w-full max-w-sm rounded-[28px] border border-surface-border/70 bg-surface/95 p-6 shadow-vault">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-ice/10 text-ice">
+            {!isOnline ? <WifiOff size={24} aria-hidden="true"/> : pullError ? <AlertCircle size={24} className="text-coral" aria-hidden="true"/> : <ShieldCheck size={24} aria-hidden="true"/>}
+          </div>
+          <div role="status" aria-live="polite">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-ice">Vault • Acesso seguro</p>
+            <h1 className="font-display text-xl font-semibold">{!isOnline ? "Sem conexão" : pullError ? "Não foi possível concluir" : "Preparando seu Vault"}</h1>
+            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+              {!isOnline ? "Conecte-se à internet para conferir se sua conta já possui um perfil. Seus dados locais não serão alterados." : pullError ? "Não foi possível conferir seus dados na nuvem. Tente novamente antes de criar um perfil." : slowPullOwner === user.id ? "A conferência está demorando mais que o habitual. Ainda estamos verificando os dados da sua conta." : "Buscando seu perfil antes de liberar o aplicativo neste aparelho."}
+            </p>
+            {isOnline && !pullError && <div className="mt-5 flex items-center gap-2 rounded-xl border border-ice/15 bg-ice/5 p-3 text-sm text-ink-primary"><Loader2 size={18} className="shrink-0 text-ice animate-spin motion-reduce:animate-none" aria-hidden="true"/><span>Conferindo seu perfil…</span></div>}
+          </div>
           {pullError && isOnline && (
-            <button onClick={() => setPullAttempt((value) => value + 1)} className="mt-4 w-full rounded-2xl bg-ice px-4 py-3 text-sm font-semibold text-void">
-              Tentar novamente
-            </button>
+            <Button type="button" variant="primary" size="lg" fullWidth onClick={() => { triggerHaptic("light"); setPullAttempt((value) => value + 1); }} className="mt-5"><RefreshCw size={17} aria-hidden="true"/>Tentar novamente</Button>
           )}
+          <p className="mt-4 flex items-center gap-2 text-xs text-ink-muted"><ShieldCheck size={15} className="shrink-0 text-ice" aria-hidden="true"/>Seus dados locais serão preservados.</p>
         </section>
       </main>
     );
@@ -1325,7 +1339,7 @@ export function Providers({
   }
 
   if (user && (!profileGateReady || (ownedPersonCount !== undefined && ownedPersonCount > 0 && activePersonLoading))) {
-    return <div className="min-h-[100dvh] bg-void" role="status" aria-label="Preparando perfis" />;
+    return <div className="flex min-h-[100dvh] items-center justify-center gap-2 bg-void p-5 text-sm text-ink-muted" role="status"><Loader2 size={18} className="shrink-0 animate-spin motion-reduce:animate-none text-ice" aria-hidden="true"/>Preparando perfis…</div>;
   }
 
   if (user && profileGateOpen && persons.length > 1) {

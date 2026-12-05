@@ -31,6 +31,7 @@ export function homeEvidenceFacts(context:HealthInsightContext|null|undefined,al
   // useBrainV5Pulse supplies the authenticated account's ledger. Never count a signal
   // closing because its producer stopped reporting it as a confirmed user resolution.
   for(const row of alerts)if(row.person_id===personId&&row.snapshot?.link){
+    // Ledger snapshots do not carry a Home shortcut enum. Ambiguous links are not usage evidence.
     const key=homeShortcutFromHref(row.snapshot.link);
     if(!key)continue;
     if(row.state==="resolved"&&row.closure_reason==="user_marked")add(key,row.resolved_at);

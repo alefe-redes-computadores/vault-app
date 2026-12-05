@@ -57,7 +57,7 @@ function moduleLoader(overrides) {
     response.end(JSON.stringify(table === 'health_profiles' ? [
       { id: 'existing', user_id: account, person_id: 'p', marker: 'remote' },
       { id: 'new', user_id: account, person_id: 'p', marker: 'remote' },
-    ] : []));
+    ] : table === 'persons' ? [{ id: 'profile', user_id: account, name: 'Synthetic profile', is_default: true }] : []));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -90,6 +90,7 @@ function moduleLoader(overrides) {
     assert(start !== -1 && end > start);
     const effect = providerSource.slice(start, end);
     const phases = [];
+    const slowOwners = [];
     const hasPulledRef = { current: false };
     let done = null;
     let error = null;
@@ -99,7 +100,7 @@ function moduleLoader(overrides) {
     const run = new Function(
       'useEffect', 'user', 'loading', 'isOnline', 'ownedPersonCount', 'isPullDone', 'pullAttempt', 'hasPulledRef',
       'pullUserRef', 'window', 'runVaultPullSingleFlight', 'pullAllData', 'getPullFailureMessage',
-      'setPullError', 'setVaultSyncRuntime', 'setIsPullDone', transpile(effect)
+      'setPullError', 'setVaultSyncRuntime', 'setIsPullDone', 'setSlowPullOwner', transpile(effect)
     );
     const runEffect = attempt => {
       const completion = new Promise(resolve => { finish = resolve; });
@@ -109,7 +110,7 @@ function moduleLoader(overrides) {
           phases.push(state.phase);
           if (state.phase === 'background') backgroundResolve();
           if (state.phase === 'error') finish('error');
-        }, id => { done = id; finish('done'); });
+        }, id => { done = id; finish('done'); }, owner => { slowOwners.push(owner); });
       return completion;
     };
     const timeout = delay(25_000, 'test timeout', { ref: false });
@@ -118,11 +119,16 @@ function moduleLoader(overrides) {
     assert.equal(done, null);
     assert.equal(error, null);
     assert.equal(hangClosed, false);
+    assert.equal(slowOwners.at(-1), account, 'Slow state belongs only to the current owner');
+    assert.equal((await db.persons.get('profile'))?.user_id, account, 'Owner profile imported before unrelated hanging read completes');
+    assert.equal((await db.persons.get('profile'))?.isDefault, true);
+    assert.equal(served.filter(table => table === 'persons').length, 1, 'Priority does not duplicate profile query');
     assert.equal(await Promise.race([first, timeout]), 'error');
     assert.equal(hangClosed, true);
     assert.equal(hangReads, 1);
     assert.match(error, /Tempo limite/);
     assert.equal(hasPulledRef.current, false);
+    assert.equal(slowOwners.at(-1), null, 'Slow state cleared after failure');
     assert.deepEqual(await db.syncQueue.toArray(), [queued]);
     assert.deepEqual(await db.health_profiles.get(local.id), local);
 
@@ -131,6 +137,7 @@ function moduleLoader(overrides) {
     assert.equal(done, account);
     assert.equal(error, null);
     await pullAllData(account);
+    assert.equal(slowOwners.at(-1), null, 'Slow state cleared after successful retry');
     assert.deepEqual(await db.health_profiles.get(local.id), local);
     assert.equal((await db.health_profiles.get('new')).marker, 'remote');
     assert.equal(await db.health_profiles.count(), 2);

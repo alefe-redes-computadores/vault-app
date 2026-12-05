@@ -15,6 +15,8 @@ import { getLocalTodayISO } from '@/lib/health-utils';
 import { CustomDatePicker } from '@/components/DatePicker';
 import { HealthTimePicker } from '@/components/saude/HealthTimePicker';
 import { HealthRelationPicker } from '@/components/saude/HealthRelationPicker';
+import { ConfirmationModal } from '@/components/ConfirmationModal';
+import { useScopedConfirmation } from '@/hooks/useScopedConfirmation';
 import { ExamClinicalDocumentsM3 } from '@/components/saude/ExamClinicalDocumentsM3';
 
 const input='mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-surface-border bg-surface-raised px-3 py-2.5 text-sm text-ink-primary outline-none focus:border-sky-300';
@@ -51,7 +53,7 @@ function OrdersPage(){
   const [resultAlert,setResultAlert]=useState(false);
   const [reviewId,setReviewId]=useState('');
   const [resultEdits,setResultEdits]=useState<Record<string,string>>({});
-  const [busy,setBusy]=useState(false),[feedback,setFeedback]=useState('');
+  const [feedback,setFeedback]=useState('');
   const [alarmMode,setAlarmMode]=useState('');
   const createIntent=useRef<{key:string;ids:{orderId:string;itemIds:string[];linkId?:string}}|null>(null);
   const sessionIntent=useRef<{key:string;sessionId:string;linkIds:string[]}|null>(null);
@@ -76,12 +78,14 @@ function OrdersPage(){
   const selected=useMemo(()=>state?.rows.find(r=>r.order.id===selectedOrder),[state,selectedOrder]);
   const selectedPending=selected?.items.filter(i=>(i.status==='pending'||i.status==='recollection_needed')&&!i.deleted_at)||[];
   const lines=useMemo(()=>[...new Set(itemsText.split(/\r?\n|;/).map(x=>x.trim()).filter(Boolean))].slice(0,120),[itemsText]);
+  const confirmation=useScopedConfirmation([uid,pid,selectedOrder],[scheduledAt,laboratory,labProtocol,expectedResult,prepSource,prepMinutes,prepInstructions,prepConfirmed,prepAlert,sessionAlert,resultAlert,JSON.stringify(selected?.sessions.map(({session,links})=>[session.id,session.updated_at,session.status,links.map(l=>[l.id,l.updated_at,l.status])])),JSON.stringify(selected?.items.map(i=>[i.id,i.updated_at,i.status]))],()=>setFeedback('Confirmação invalidada: confira os dados atuais.'));
+  const busy=confirmation.busy;
   const busyCall=async(work:()=>Promise<void>)=>{
-    if(busy)return;
-    setBusy(true);setFeedback('');
-    try{await work();setFeedback('Operação registrada. A sincronização seguirá a fila offline do VAULT.');}
-    catch(e){setFeedback(e instanceof Error?e.message:'Não foi possível concluir. Nenhum resultado foi presumido.');}
-    finally{setBusy(false);}
+    const op=confirmation.begin();if(!op)return;
+    setFeedback('');
+    try{await work();if(op.isCurrent())setFeedback('Operação registrada. A sincronização seguirá a fila offline do VAULT.');}
+    catch(e){if(op.isCurrent())setFeedback(e instanceof Error?e.message:'Não foi possível concluir. Nenhum resultado foi presumido.');}
+    finally{op.finish();}
   };
   const create=()=>busyCall(async()=>{
     if(!pid||!uid||!confirmed||!lines.length)throw Error('Selecione uma pessoa e confirme manualmente cada exame.');
@@ -117,6 +121,23 @@ function OrdersPage(){
       prepSource,expectedResultAt:expectedResult?localCivilToIsoM2(expectedResult):null,
       labProtocolCode:labProtocol.trim()||null,prepReminderOptIn:prepAlert,
       appointmentReminderOptIn:sessionAlert,resultReminderOptIn:resultAlert};
+  };
+  const requestSession=(session:ExamWorkspaceM2['sessions'][number]['session'],links:ExamWorkspaceM2['sessions'][number]['links'],mode:'cancel'|'reschedule')=>{
+    if(!selected||!uid||!pid||busy)return;
+    const order=selected.order;
+    const still=links.filter(l=>l.status==='scheduled').map(l=>l.exam_order_item_id);
+    let input:ReturnType<typeof sessionInput>|undefined;
+    try{if(mode==='reschedule'){if(!still.length)throw Error('Nenhum exame para remarcar.');input=sessionInput(selected,still,'reschedule');}}
+    catch(e){setFeedback(e instanceof Error?e.message:'Confira a nova sessão.');return;}
+    const signature=(rows:readonly {id:string;updated_at:string;status:string}[])=>JSON.stringify(rows.map(r=>[r.id,r.updated_at,r.status]).sort((a,b)=>a[0].localeCompare(b[0])));
+    confirmation.request({title:mode==='cancel'?'Cancelar sessão?':'Remarcar sessão?',message:mode==='cancel'?'Coletas já confirmadas permanecerão no histórico.':'Criar nova sessão e preservar o histórico do agendamento anterior?',confirmLabel:mode==='cancel'?'Cancelar sessão':'Remarcar',type:'warning',
+      validate:async()=>{
+        const [s,o,ls,items]=await Promise.all([db.exam_sessions.get(session.id),db.exam_orders.get(order.id),db.exam_session_items.where('session_id').equals(session.id).toArray(),db.exam_order_items.bulkGet(still)]);
+        return !!s&&!!o&&s.user_id===uid&&s.person_id===pid&&s.order_id===order.id&&!s.deleted_at&&s.status==='scheduled'&&s.updated_at===session.updated_at&&o.user_id===uid&&o.person_id===pid&&!o.deleted_at&&o.updated_at===order.updated_at&&signature(ls.filter(l=>!l.deleted_at))===signature(links)&&items.every((i,n)=>!!i&&i.user_id===uid&&i.person_id===pid&&i.order_id===order.id&&!i.deleted_at&&i.status==='scheduled'&&i.updated_at===selected.items.find(x=>x.id===still[n])?.updated_at);
+      },
+      execute:async(isCurrent)=>{if(mode==='cancel')await cancelExamSessionM2(pid,session.id);else {await rescheduleExamSessionM2(pid,session.id,input!);if(isCurrent())rescheduleIntent.current=null;}if(isCurrent())setFeedback('Operação registrada. A sincronização seguirá a fila offline do VAULT.');},
+      onError:e=>setFeedback(e instanceof Error?e.message:'Não foi possível concluir. Nenhum resultado foi presumido.')
+    });
   };
   const schedule=()=>busyCall(async()=>{
     if(!selected)throw Error('Selecione um pedido.');
@@ -188,17 +209,8 @@ function OrdersPage(){
               if(!remaining.length)throw Error('Nenhum exame pendente nesta sessão.');
               await recordExamSessionProgressM2(pid,session.id,remaining.map(itemId=>({itemId,action:'collected'})));
             })}><CheckCircle2 size={14}/>Coletar pendentes</button>
-              <button disabled={busy} className={button} onClick={()=>busyCall(async()=>{
-                if(!window.confirm('Cancelar esta sessão? Coletas já confirmadas permanecerão no histórico.'))return;
-                await cancelExamSessionM2(pid,session.id);
-              })}><XCircle size={14}/>Cancelar sessão</button>
-              <button disabled={busy} className={button} onClick={()=>busyCall(async()=>{
-                const still=links.filter(x=>x.status==='scheduled').map(x=>x.exam_order_item_id);
-                if(!still.length)throw Error('Nenhum exame para remarcar.');
-                if(!window.confirm('Criar nova sessão e preservar o histórico do agendamento anterior?'))return;
-                await rescheduleExamSessionM2(pid,session.id,sessionInput(selected,still,'reschedule'));
-                rescheduleIntent.current=null;
-              })}><RotateCcw size={14}/>Remarcar para data abaixo</button>
+              <button disabled={busy} className={button} onClick={()=>requestSession(session,links,'cancel')}><XCircle size={14}/>Cancelar sessão</button>
+              <button disabled={busy} className={button} onClick={()=>requestSession(session,links,'reschedule')}><RotateCcw size={14}/>Remarcar para data abaixo</button>
             </div>}
           </div>)}</div>
         </section>
@@ -225,7 +237,7 @@ function OrdersPage(){
             <button type="button" className={button} disabled={busy||!reviewId} onClick={()=>busyCall(()=>linkExamReviewConsultationM2(pid,selected.order.id,reviewId).then(()=>{}))}>Vincular retorno</button></div>
         </section>
         <ExamClinicalDocumentsM3 orderId={selected.order.id}
-          items={selected.items.map(i=>({id:i.id,name:i.name,status:i.status}))}
+          items={selected.items.map(i=>({id:i.id,name:i.name,status:i.status,updated_at:i.updated_at}))}
           sessions={selected.sessions.map(({session,links})=>({id:session.id,label:session.laboratory_name||'Sessão de exames',itemIds:links.map(l=>l.exam_order_item_id)}))}/>
       </>}
       <section className={box}><h2 className="text-sm font-bold">Alertas Android — diagnóstico</h2>
@@ -235,6 +247,7 @@ function OrdersPage(){
         {alarmMode&&<p className="mt-2 text-xs">Modo observado: {alarmMode==='exact'?'exato':alarmMode==='approximate'?'aproximado / sem garantia de minuto':alarmMode==='denied'?'sem permissão':alarmMode==='disabled'?'avisos desligados':alarmMode==='web'?'PWA sem alarme nativo':alarmMode}</p>}
       </section>
     </div>
+    <ConfirmationModal {...confirmation.modalProps} aboveSheet />
   </main>;
 }
 

@@ -7,11 +7,13 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
   icon?: ReactNode;
+  /** Opt-in control inside the input geometry; leaves all other H01 inputs unchanged. */
+  trailingAction?: ReactNode;
   containerClassName?: string;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, icon, containerClassName = "", className = "", ...props }, ref) => {
+  ({ label, error, icon, trailingAction, containerClassName = "", className = "", ...props }, ref) => {
     const generatedId = useId();
     const inputId = props.id || generatedId;
     const errorId = `${inputId}-error`;
@@ -39,11 +41,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               focus:outline-none focus:border-ice/50 focus:ring-2 focus:ring-ice/20
               min-h-11 transition-colors duration-150
               ${icon ? "pl-10" : ""}
+              ${trailingAction ? "pr-14" : ""}
               ${error ? "border-coral/50 focus:border-coral/50 focus:ring-coral/20" : ""}
               ${className}
             `}
             {...props}
           />
+          {trailingAction && <div className="absolute right-0 top-1/2 -translate-y-1/2">{trailingAction}</div>}
         </div>
         {error && (
           <motion.p
