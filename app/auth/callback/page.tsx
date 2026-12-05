@@ -25,7 +25,7 @@ function exchangeOAuth(code: string, flowId?: string) {
 export default function AuthCallbackPage(){
   const router=useRouter();
   const [proof,setProof]=useState<RecoveryProof|null>(null);
-  const [error,setError]=useState("");
+  const [error,setErrorMsg]=useState("");
   const [notice,setNotice]=useState("");
   const [password,setPassword]=useState("");
   const [confirmation,setConfirmation]=useState("");
@@ -46,7 +46,7 @@ export default function AuthCallbackPage(){
       // Strip credentials from browser history immediately, retaining only a non-secret screen hint.
       if(!nativeEvent) window.history.replaceState(window.history.state,"",
         url.pathname+(recovery?"?recovery=1":""));
-      setBusy(true);setError("");setNotice("");setProof(null);setPassword("");setConfirmation("");
+      setBusy(true);setErrorMsg("");setNotice("");setProof(null);setPassword("");setConfirmation("");
       try{
         if(recovery){
           const task=isVaultNative()?pendingNativeRecovery():beginRecovery(raw);
@@ -59,8 +59,8 @@ export default function AuthCallbackPage(){
              !await exchangeOAuth(target.code,target.flowId))throw Error(RECOVERY_INVALID);
           if(current())router.replace("/");
         }
-      }catch{
-        if(current())setError(recovery?RECOVERY_INVALID:"Não foi possível validar esta entrada. Volte ao login e tente novamente.");
+      }catch(error){
+        if(current()){if(recovery)setErrorMsg(RECOVERY_INVALID);else setErrorMsg(authenticationFeedback(error));}
       }finally{if(current())setBusy(false);}
     };
     const onNative=()=>{if(!lock.current)void process(true);};
@@ -72,14 +72,14 @@ export default function AuthCallbackPage(){
   const submit=async(e:React.FormEvent)=>{
     e.preventDefault();
     if(lock.current||busy||!proof||!passwordAssessment(password,confirmation).valid)return;
-    lock.current=true;setBusy(true);setError("");
+    lock.current=true;setBusy(true);setErrorMsg("");
     try{
       const result=await finishPasswordRecovery(proof.owner,password);
-      if(result.error){setError(authenticationFeedback(result.error));return;}
+      if(result.error){setErrorMsg(authenticationFeedback(result.error));return;}
       setProof(null);setPassword("");setConfirmation("");
       setNotice(result.revoked?"Senha redefinida. As sessões da conta foram encerradas. Entre com sua nova senha.":"Senha redefinida. Não foi possível confirmar o encerramento de todas as sessões. Entre com a nova senha e revise suas sessões.");
     }catch{
-      setError("Não foi possível confirmar a redefinição. Confira a conexão. Se o link expirou, solicite outro.");
+      setErrorMsg("Não foi possível confirmar a redefinição. Confira a conexão. Se o link expirou, solicite outro.");
     }finally{lock.current=false;setBusy(false);}
   };
   const back=async()=>{
