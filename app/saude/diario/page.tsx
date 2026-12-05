@@ -1,6 +1,6 @@
 "use client";
 /** VAULT M113: escrita opcional. Nunca diagnostica, persiste ou compartilha automaticamente. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 import { useScopedConfirmation } from "@/hooks/useScopedConfirmation";
 
@@ -19,7 +19,7 @@ import { captureJournalStorageM113, eraseJournalM113, eraseProtectedJournalM114,
 const dateLabel = (stamp:string) => {const d=new Date(stamp);return Number.isFinite(d.getTime())?d.toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"Registro sem data";};
 export default function PersonalTherapyJournalM113(){
   const router=useRouter();
-  const {user}=useAuth(), {activePersonId}=useActivePersonId();
+  const {user}=useAuth(), {activePersonId,persons,loading:personLoading}=useActivePersonId();
   const health=useSharedHealthIntelligence({includeAudit:false});
   const [draft,setDraft]=useState(""),[entries,setEntries]=useState<M113DiaryEntry[]>([]);
   const [activity,setActivity]=useState(""),[before,setBefore]=useState(""),[after,setAfter]=useState(""),[perception,setPerception]=useState("");
@@ -27,8 +27,12 @@ export default function PersonalTherapyJournalM113(){
   const [feedback,setFeedback]=useState("");
   const [protectedMode,setProtectedMode]=useState(false),[unlocked,setUnlocked]=useState(true),[passphrase,setPassphrase]=useState(""),[privacyBusy,setPrivacyBusy]=useState(false);
   const ready=Boolean(user?.id&&activePersonId);
-  const confirmation=useScopedConfirmation([user?.id,activePersonId,protectedMode,unlocked], [entries],()=>setFeedback("Confirmação invalidada. Confira a pessoa, a modalidade e as notas atuais antes de confirmar novamente."));
-  useEffect(()=>{
+  // PersonProvider exposes only the current account’s verified person list. Never fall back to email or technical IDs.
+  const personMatches=persons.filter(person=>person.id===activePersonId);
+  const candidateName=personMatches.length===1?personMatches[0].name?.trim():"";
+  const personName=ready&&!personLoading&&candidateName&&candidateName!==activePersonId&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069@]/u.test(candidateName)?candidateName:null;
+  const confirmation=useScopedConfirmation([user?.id,activePersonId,personName,protectedMode,unlocked], [entries],()=>setFeedback("Confirmação invalidada. Confira a pessoa, a modalidade e as notas atuais antes de confirmar novamente."));
+  useLayoutEffect(()=>{
     setDraft("");setActivity("");setBefore("");setAfter("");setPerception("");setConsent(false);setSelected([]);setIncludeTimeline(false);setFeedback("");
     const isProtected=hasProtectedJournalM114(user?.id,activePersonId);setProtectedMode(isProtected);setUnlocked(!isProtected);setPassphrase("");setEntries(isProtected?[]:readJournalM113(user?.id,activePersonId));
   },[user?.id,activePersonId]);
@@ -80,14 +84,15 @@ export default function PersonalTherapyJournalM113(){
   async function enableProtection(){if(!user?.id||!activePersonId||passphrase.length<10){setFeedback("Use uma frase com pelo menos 10 caracteres.");return;}const operation=confirmation.begin();if(!operation)return;setPrivacyBusy(true);try{await protectJournalM114(user.id,activePersonId,entries,passphrase);if(operation.isCurrent()){setProtectedMode(true);setUnlocked(true);setConsent(true);setFeedback("Proteção local ativada. A cópia aberta foi removida somente após verificação.");}}catch{if(operation.isCurrent())setFeedback("A proteção não foi concluída; as notas atuais foram preservadas.");}finally{operation.finish();setPrivacyBusy(false);}}
   function clearAll(){
     if(!user?.id||!activePersonId||!unlocked||!entries.length||confirmation.isBlocked())return;
-    const uid=user.id,pid=activePersonId,mode=protectedMode;
+    if(!personName){setFeedback("Não foi possível confirmar a pessoa selecionada. Confira o perfil antes de excluir as notas.");return;}
+    const uid=user.id,pid=activePersonId,mode=protectedMode,name=personName;
     try{
       const before=captureJournalStorageM113(uid,pid);
       if(mode?before.protected===null:before.protected!==null||before.open===null)throw Error("Modalidade alterada.");
       const coexist=mode&&before.open!==null;
       confirmation.request({
         title:"Apagar todas as notas?",
-        message:<><p>{coexist?"Todas as notas protegidas desta pessoa neste aparelho serão excluídas. As notas abertas serão preservadas.":"Todas as notas desta pessoa armazenadas neste aparelho serão excluídas."} Essa ação não pode ser desfeita.</p><p className="mt-2 text-xs text-ink-muted">Pessoa selecionada · conta atual · somente neste aparelho · {mode?"notas protegidas":"notas abertas"}. Backups e cópias externas não são excluídos.</p></>,
+        message:<><p>{coexist?"Todas as notas protegidas desta pessoa neste aparelho serão excluídas. As notas abertas serão preservadas.":"Todas as notas desta pessoa armazenadas neste aparelho serão excluídas."} Essa ação não pode ser desfeita.</p><div className="mt-2 rounded-xl border border-surface-border/70 p-2 text-left"><p className="break-words text-sm font-semibold text-ink-primary">{name}</p><p className="mt-1 text-xs text-ink-muted">Pessoa selecionada · conta atual</p><p className="text-xs text-ink-muted">Somente neste aparelho · {mode?"notas protegidas":"notas abertas"}</p></div><p className="mt-2 text-xs text-ink-muted">Backups e cópias externas não são excluídos.</p></>,
         confirmLabel:"Apagar todas",type:"danger",
         validate:()=>{const live=captureJournalStorageM113(uid,pid);return live.open===before.open&&live.protected===before.protected;},
         execute:()=>{
