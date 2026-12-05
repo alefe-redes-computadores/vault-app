@@ -23,12 +23,14 @@ import {db,scope} from './fixture';
 import {VitalTrainingPanel} from '@/components/vital/VitalTrainingPanel';
 import {VitalNutritionPanel} from '@/components/vital/VitalNutritionPanel';
 import {createVitalDraftStorage} from '@/lib/vital/drafts';
+import {vitalViewMemory} from '@/lib/vital/view-preferences';
+vitalViewMemory.activate(scope);
 import {prepareMealEnvelope} from '@/lib/vital/nutrition-f2/persistence';
 const stamp='2026-12-04T11:00:00.000Z',today='2026-12-05';
 const row=(id)=>({...scope,id,created_at:stamp,updated_at:stamp,revision:1,deleted_at:null,synced:true});
 const workout={...row('33333333-3333-4333-8333-333333333333'),day:'2026-12-04',title:'Treino sintético',modality:'strength',custom_modality:null,status:'completed',started_at:stamp,ended_at:'2026-12-04T11:30:00.000Z',duration_seconds:1800,active_seconds:1800,pause_seconds:0,duration_source:'declared',location_id:null,location_label:null,plan_version_id:null,rehab_program_id:null,notes:null,clock:null,items:[{id:'44444444-4444-4444-8444-444444444444',exercise:{source:'catalog',id:'walk',name:'Caminhada sintética',kind:'walk',region:null,equipment:null},duration_seconds:1800,distance_m:2000,intensity:'leve',laterality:'not_reported',adaptation:null,sets:[]}]};
 const mid='55555555-5555-4555-8555-555555555555',itemid='66666666-6666-4666-8666-666666666666',operation='77777777-7777-4777-8777-777777777777';
-const composition={name:'Alimento sintético',source:{provider:'manual',recordId:'fixture-manual',version:'v1',license:'fixture',retrievedAt:stamp,attribution:'Declaração sintética'},base:{value:100,unit:'g'},values:{energy_kcal:{state:'known',amount:100,unit:'kcal'}},preparation:'unknown'};
+const composition={name:'Alimento sintético',source:{provider:'manual',recordId:'fixture-manual',version:'v1',license:'fixture',retrievedAt:stamp,attribution:'Declaração sintética'},base:{value:100,unit:'g'},values:{energy_kcal:{state:'known',amount:100,unit:'kcal'}},preparation:'unknown',edibleBasis:'unknown'};
 const built=prepareMealEnvelope(scope,{scope,mealId:mid,operationId:operation,items:[{id:itemid,identity:{provider:'manual',recordId:'fixture-manual',version:'v1',preparation:'unknown',presentationId:'fixture'},composition,quantity:{value:150,unit:'g'},reviewed:true}]},stamp,[]);
 const meal={...row(mid),day:'2026-12-04',time:'12:00',kind:'lunch',custom_label:null,plan_version_id:null,notes:null,items:built.items,nutrition_f2:built.nutrition_f2};
 const data={exercises:[],foods:[],favorites:[],workouts:[workout],trainingCheckins:[],trainingPlans:[],trainingVersions:[],meals:[meal],nutritionCheckins:[],nutritionModalities:[],nutritionPlans:[],nutritionVersions:[]};
@@ -52,7 +54,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port+'/';
  const chromium=(await import(pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});const errors=[];
- page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+ page.on('pageerror',e=>{errors.push(e.message);console.error('VITAL_BROWSER_ERROR',e.message);});await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
 
 
 
