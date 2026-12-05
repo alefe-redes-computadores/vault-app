@@ -12,6 +12,8 @@ import { isVaultNative } from "@/lib/native-runtime";
 
 type RecoveryProof = Awaited<ReturnType<typeof beginRecovery>>;
 let oauthAttempt: { code: string; task: Promise<boolean> } | null = null;
+// Re-read connectivity after async work; do not narrow the mutable browser property across await.
+function isOffline(){return navigator.onLine===false;}
 function exchangeOAuth(code: string, flowId?: string) {
   if(oauthAttempt?.code===code) return oauthAttempt.task;
   const task=(async()=>{
@@ -61,7 +63,7 @@ export default function AuthCallbackPage(){
           if(current())router.replace("/");
         }
       }catch(error){
-        if(current()){if(recovery)setErrorMsg(navigator.onLine===false?AUTH_OFFLINE:RECOVERY_INVALID);else setErrorMsg(authenticationFeedback(error));}
+        if(current()){if(recovery)setErrorMsg(isOffline()?AUTH_OFFLINE:RECOVERY_INVALID);else setErrorMsg(authenticationFeedback(error));}
       }finally{if(current())setBusy(false);}
     };
     const onNative=()=>{if(!lock.current)void process(true);};
@@ -73,7 +75,7 @@ export default function AuthCallbackPage(){
   const submit=async(e:React.FormEvent)=>{
     e.preventDefault();
     if(lock.current||busy||!proof||!readyToReset||!passwordAssessment(password,confirmation).valid)return;
-    if(navigator.onLine===false){setErrorMsg(AUTH_OFFLINE);return;}
+    if(isOffline()){setErrorMsg(AUTH_OFFLINE);return;}
     if(proof.expiresAt<=Date.now()){setProof(null);setReadyToReset(false);setPassword("");setConfirmation("");setErrorMsg(RECOVERY_INVALID);return;}
     lock.current=true;setBusy(true);setErrorMsg("");
     try{
@@ -82,7 +84,7 @@ export default function AuthCallbackPage(){
       setProof(null);setPassword("");setConfirmation("");
       setNotice(PASSWORD_UPDATED+" "+(result.revoked?"A renovação das sessões anteriores foi revogada; tokens de acesso já emitidos podem permanecer válidos até expirar. Entre com sua nova senha.":"Não foi possível confirmar o encerramento de todas as sessões. Entre com a nova senha e revise suas sessões."));
     }catch{
-      setErrorMsg(navigator.onLine===false?AUTH_OFFLINE:AUTH_TECHNICAL);
+      setErrorMsg(isOffline()?AUTH_OFFLINE:AUTH_TECHNICAL);
     }finally{lock.current=false;setBusy(false);}
   };
   const back=async()=>{
