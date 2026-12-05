@@ -59,18 +59,21 @@ export default function Reports360Page(){
   },[ready,user?.id,activePersonId,health.context,brain.records,person?.name,start,end,sections,mode,vitalEvidence.data,vitalEvidence.scope]);
   const choose=(section:Report360Section)=>{setMessage("");setSections(value=>value.includes(section)?value.filter(x=>x!==section):[...value,section]);};
   const preset=(days:7|30|90)=>{setEnd(today);setStart(backDays(today,days));setMessage("");};
-  const reportScopeM2=useRef({userId:user?.id||'',personId:activePersonId||''});
-  if(reportScopeM2.current.userId!==(user?.id||'')||reportScopeM2.current.personId!==(activePersonId||''))
-    reportScopeM2.current={userId:user?.id||'',personId:activePersonId||''};
+  // A new selection creates a new intent even when the user later returns to the same filters.
+  const selectionSignature=JSON.stringify([start,end,mode,sections,medicoId,person?.name,ready]);
+  const reportScopeM2=useRef({userId:user?.id||'',personId:activePersonId||'',selectionSignature});
+  if(reportScopeM2.current.userId!==(user?.id||'')||reportScopeM2.current.personId!==(activePersonId||'')||reportScopeM2.current.selectionSignature!==selectionSignature)
+    reportScopeM2.current={userId:user?.id||'',personId:activePersonId||'',selectionSignature};
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   const captureScope=()=>{
     const intended=reportScopeM2.current;
-    return {intended,guard:()=>mounted.current&&!!intended.userId&&!!intended.personId&&reportScopeM2.current===intended};
+    return {intended,guard:()=>mounted.current&&!!intended.userId&&!!intended.personId&&reportScopeM2.current===intended,
+      reportChanged:()=>{const current=reportScopeM2.current;if(mounted.current&&current!==intended&&current.userId===intended.userId&&current.personId===intended.personId)setMessage("A seleção mudou durante a preparação. Confira a prévia atual antes de uma nova exportação.");}};
   };
   const archiveReportM2=async()=>{
     if(!result.report||busy||!user?.id||!activePersonId)return;
-    const {intended,guard}=captureScope();
+    const {intended,guard,reportChanged}=captureScope();
     setBusy(true);setMessage('');
     try{
       const {pdfLibraryM2,makeClinicalPdfM2}=await import('@/lib/careflow-m2/pdf-library');
@@ -80,11 +83,11 @@ export default function Reports360Page(){
       await pdfLibraryM2.add(intended.personId,{title:`Relatório clínico · ${start} a ${end}`,start,end,origin:'clinical_report',blob,scopeGuard:guard});
       if(guard())setMessage('PDF guardado somente neste aparelho. Acesse a Biblioteca de Relatórios para localizar por ano ou exportar uma cópia.');
     }catch(e){if(guard())setMessage(e instanceof Error?e.message:'Não foi possível arquivar o relatório.');}
-    finally{setBusy(false);}
+    finally{if(!guard())reportChanged();setBusy(false);}
   };
   const exportFile=async(kind:"pdf"|"csv"|"json")=>{
     if(!result.report||busy)return;
-    const {guard}=captureScope();if(!guard())return;
+    const {guard,reportChanged}=captureScope();if(!guard())return;
     setBusy(true);setMessage("");
     try{
       if(kind==="pdf"){
@@ -98,7 +101,7 @@ export default function Reports360Page(){
       }
       if(guard())setMessage("Arquivo preparado. Se abriu o compartilhamento, confirme o destinatário no aplicativo escolhido. O VAULT não confirma envio.");
     }catch(e){if(guard())setMessage(e instanceof Error&&e.name==="AbortError"?"Compartilhamento cancelado. Nenhum envio confirmado.":"Falha ao preparar ou compartilhar. Seus registros não foram alterados.");}
-    finally{setBusy(false);}
+    finally{if(!guard())reportChanged();setBusy(false);}
   };
   const copyDoctorEmail=async()=>{
     if(!doctor?.email)return;
@@ -123,7 +126,7 @@ export default function Reports360Page(){
       <section className="rounded-[22px] border border-surface-border bg-surface p-4"><div className="flex items-center gap-2 text-xs font-bold"><ShieldCheck size={17} className="text-emerald-300"/>Selecionar conteúdo</div><div className="mt-3 grid grid-cols-2 gap-2">{SECTIONS.map(s=><label key={s.id} className={`flex min-h-11 items-center gap-2 rounded-xl border p-2 text-[11px] ${sections.includes(s.id)?"border-emerald-300/40 bg-emerald-300/[.045]":"border-surface-border"}`}><input type="checkbox" checked={sections.includes(s.id)} onChange={()=>choose(s.id)} className="accent-emerald-400"/>{s.label}</label>)}</div><p className="mt-2 text-[10px] text-ink-faint">Documentos são opcionais. O arquivo inclui somente títulos de documentos de saúde, sem imagens, senhas, cartões ou conteúdo dos anexos.</p></section>
       <section className="rounded-[22px] border border-surface-border bg-surface p-4"><div className="flex items-center gap-2 text-xs font-bold"><Stethoscope size={17} className="text-emerald-300"/>Compartilhar com médico (opcional)</div><p className="mt-3 text-[11px] text-ink-muted">Profissional cadastrado</p><details className="group mt-1 rounded-xl border border-surface-border bg-void"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm text-ink-primary"><span className="truncate">{doctor?.nome||"Escolher depois"}</span><span aria-hidden="true" className="text-xs text-ink-muted">Alterar</span></summary><div aria-label="Escolher médico destinatário" className="max-h-52 space-y-1 overflow-y-auto border-t border-surface-border p-2"><button type="button" aria-pressed={!medicoId} onClick={()=>setMedicoId("")} className="flex min-h-11 w-full items-center rounded-xl bg-surface-raised px-3 text-left text-xs text-ink-muted">Escolher depois</button>{ownDoctors.map(m=><button key={m.id} type="button" aria-pressed={medicoId===m.id} onClick={()=>setMedicoId(m.id!)} className={`flex min-h-11 w-full items-center rounded-xl px-3 text-left text-xs ${medicoId===m.id?"bg-emerald-400/10 text-emerald-300":"bg-surface-raised text-ink-primary"}`}>{m.nome}</button>)}</div></details>{doctor&&<div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-surface-raised px-3 py-2"><span className="min-w-0 flex-1 truncate text-xs text-ink-muted">{doctor.email?.trim()||"Sem e-mail cadastrado"}</span><button type="button" disabled={!doctor.email} onClick={()=>void copyDoctorEmail()} className="flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-surface-border px-2 text-[10px] disabled:opacity-40"><ClipboardCopy size={14}/>Copiar</button></div>}<p className="mt-2 text-[10px] leading-relaxed text-ink-faint">Primeiro gere o arquivo; o compartilhamento abre o seletor Android ou salva no navegador. O VAULT não anexa automaticamente ao e-mail nem envia sem sua ação.</p></section>
       {health.error&&<p role="alert" className="text-xs text-amber-300">{health.error}</p>}
-      {!ready?<div role="status" className="rounded-xl border border-surface-border p-4 text-xs text-ink-muted">{health.isLoading||brain.isLoading?"Carregando dados da pessoa…":"Aguardando identificação e dados da pessoa ativa."}</div>:result.error?<p role="alert" className="rounded-xl border border-amber-300/30 p-3 text-xs text-amber-300">{result.error}</p>:result.report&&<section className="rounded-[22px] border border-emerald-300/20 bg-emerald-300/[.035] p-4"><div className="flex items-center gap-2 text-xs font-bold"><FileText size={16} className="text-emerald-300"/>Prévia do arquivo</div><p className="mt-2 text-sm">{result.report.rows.length} itens · {result.report.summary.daysWithRecords} dias documentados</p><p className="mt-1 text-[11px] text-ink-muted">{result.report.summary.confirmed} tomadas confirmadas · {result.report.summary.explicitlyIgnored} ignoradas explicitamente · {result.report.summary.brainSnapshots} alertas preservados</p><div className="mt-3 space-y-2">{result.report.rows.slice(0,3).map((entry,i)=><div key={`${entry.sourceId}:${i}`} className="rounded-xl border border-surface-border bg-surface p-2"><strong className="block text-xs">{entry.title}</strong><p className="mt-1 line-clamp-2 text-[10px] text-ink-muted">{entry.date} · {entry.source} · {entry.detail}</p></div>)}</div><p className="mt-2 text-[10px] leading-relaxed text-ink-faint">A prévia mostra até três itens. O PDF apresenta as seções selecionadas e as limitações, incluindo as evidências quando o Brain foi escolhido.</p></section>}
+      {!ready?<div role="status" className="rounded-xl border border-surface-border p-4 text-xs text-ink-muted">{health.isLoading||brain.isLoading?"Carregando dados da pessoa…":"Aguardando identificação e dados da pessoa ativa."}</div>:result.error?<p role="alert" className="rounded-xl border border-amber-300/30 p-3 text-xs text-amber-300">{result.error}</p>:result.report&&<section className="rounded-[22px] border border-emerald-300/20 bg-emerald-300/[.035] p-4"><div className="flex items-center gap-2 text-xs font-bold"><FileText size={16} className="text-emerald-300"/>Prévia do arquivo</div><p className="mt-2 break-words text-sm font-semibold text-ink-primary">{result.report.personName}</p><p className="text-xs text-ink-muted">{result.report.start.split("-").reverse().join("/")} a {result.report.end.split("-").reverse().join("/")}</p><p className="mt-2 text-sm">{result.report.rows.length} itens · {result.report.summary.daysWithRecords} dias documentados</p><p className="mt-1 text-[11px] text-ink-muted">{result.report.summary.confirmed} tomadas confirmadas · {result.report.summary.explicitlyIgnored} ignoradas explicitamente · {result.report.summary.brainSnapshots} alertas preservados</p><div className="mt-3 space-y-2">{result.report.rows.slice(0,3).map((entry,i)=><div key={`${entry.sourceId}:${i}`} className="rounded-xl border border-surface-border bg-surface p-2"><strong className="block text-xs">{entry.title}</strong><p className="mt-1 line-clamp-2 text-[10px] text-ink-muted">{entry.date} · {entry.source} · {entry.detail}</p></div>)}</div><p className="mt-2 text-[10px] leading-relaxed text-ink-faint">A prévia mostra até três itens. O PDF apresenta as seções selecionadas e as limitações, incluindo as evidências quando o Brain foi escolhido.</p><p className="mt-2 flex items-center gap-2 text-xs text-ink-muted"><LockKeyhole size={14} className="shrink-0 text-violet-300"/>Notas privadas do Diário não incluídas.</p></section>}
       <div className="grid grid-cols-3 gap-2"><button type="button" onClick={()=>void exportFile("pdf")} disabled={!result.report||busy} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl bg-emerald-300 text-xs font-bold text-void disabled:opacity-40"><FileText size={18}/>PDF</button><button type="button" onClick={()=>void exportFile("csv")} disabled={!result.report||busy} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-surface-border bg-surface text-xs font-semibold disabled:opacity-40"><FileSpreadsheet size={18}/>CSV</button><button type="button" onClick={()=>void exportFile("json")} disabled={!result.report||busy} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-surface-border bg-surface text-xs font-semibold disabled:opacity-40"><FileJson2 size={18}/>JSON</button></div>
       <div className="grid grid-cols-2 gap-2"><button type="button" disabled={!result.report||busy} onClick={()=>void archiveReportM2()}
         className="min-h-12 rounded-xl border border-violet-300/30 bg-violet-300/[.06] px-2 text-xs font-bold text-violet-200 disabled:opacity-40">Arquivar PDF neste aparelho</button>

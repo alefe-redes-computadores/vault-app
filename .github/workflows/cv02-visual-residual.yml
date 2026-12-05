@@ -47,6 +47,14 @@ jobs:
           node scripts/test-vault-m114c-private-session.cjs
           node scripts/test-vault-m115-continuity.cjs
           node scripts/test-vault-m123-global-closure.cjs
+      - name: VEX09 actual Report page control and residual
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/value-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cv02/report"
+          CV02_REPORT_CONTROL=1 node scripts/lab/cv02-report-visual.cjs
+          node scripts/lab/cv02-report-visual.cjs
+          node scripts/test-vault-m98-reports-360.cjs
       - name: Capture additional surfaces if present
         if: ${{ !cancelled() }}
         run: |
