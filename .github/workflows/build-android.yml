@@ -1,12 +1,8 @@
-name: Compilar APK Vault
-
+name: VAULT Dose and Stock Android laboratory (NO PROMOTION)
 on:
   push:
     branches: [vault-lab/dose-stock-integrity-apk]
   workflow_dispatch:
-  pull_request:
-    branches: [vault-lab/one-vault-gold-b2254-ci-base]
-    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -17,8 +13,7 @@ concurrency:
 
 jobs:
   build:
-    # Only this same-repository lab PR may use the signing workflow. Never pull_request_target.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault-lab/one-vault-gold-b2254-fix' && github.event.pull_request.base.ref == 'vault-lab/one-vault-gold-b2254-ci-base')
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/dose-stock-integrity-apk'
     name: Validar e gerar APK
     runs-on: ubuntu-latest
     timeout-minutes: 60

@@ -68,6 +68,14 @@ function load(rel,stubs={}){
     ok(workflow.includes('permissions:\n  contents: read')&&!workflow.includes('contents: write'),'lab build has read-only contents');
     ok(workflow.includes('Math.max(2370, previous.build)')&&workflow.includes('test "$ACTUAL_VERSION_CODE" -gt 2370'),'lab preserves unique version allocation and historical B2370 reservation');
     ok(workflow.includes('0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1'),'lab pins actual installed signer');
+  } else if (process.env.GITHUB_REF === 'refs/heads/vault-lab/dose-stock-integrity-apk') {
+    const branch = 'vault-lab/dose-stock-integrity-apk';
+    const actualTrigger = workflow.slice(0, workflow.indexOf('permissions:'));
+    ok(actualTrigger === `name: VAULT Dose and Stock Android laboratory (NO PROMOTION)\non:\n  push:\n    branches: [${branch}]\n  workflow_dispatch:\n\n`, 'exact isolated build triggers and non-production workflow name');
+    ok(workflow.includes("if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/" + branch + "'"), 'build allows only the pinned repository and laboratory branch');
+    ok(workflow.includes('permissions:\n  contents: read') && !workflow.includes('contents: write'), 'laboratory cannot publish a release');
+    ok(workflow.includes('Math.max(2383, previous.build)') && workflow.includes('test "$ACTUAL_VERSION_CODE" -gt 2383'), 'laboratory refuses a reserved VersionCode');
+    ok(workflow.includes('0AB0832DC5848FED53AEF27A9A58259225D549B9488C20C998BA51ADE2D5BED1'), 'laboratory verifies the permanent Android signer');
   }else ok(workflow.includes('branches: [main, master, vault-lab/one-vault-gold-b2254-fix]'),'canonical Android production triggers unchanged');
   for(const label of ['workflow_dispatch:','npm ci','npm run test:release','node scripts/ci-build-export-resilient.cjs','test -f out/index.html','npx cap sync android','validate-android-bridge-v29.mjs','vault-debug.keystore','APKSIGNER','VAULT_VERSION_CODE','upload-artifact@v4','Vault-App-debug','GITHUB_STEP_SUMMARY']){
     ok(workflow.includes(label),`CI Android: ${label}`);
