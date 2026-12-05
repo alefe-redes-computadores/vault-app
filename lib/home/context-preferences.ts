@@ -81,15 +81,40 @@ export function homeShortcutPair(choice:HomeContextChoice,usage:HomeUse,today:st
   return [first,pick(p.mode==="hybrid"?p.secondary:HOME_DEFAULT.secondary,first)];
 }
 
-/** Only whitelisted navigation categories, never URLs with clinical IDs. */
-export function homeShortcutFromHref(href:string):HomeShortcut|null{
+/** Known internal destinations; never learn from an arbitrary URL or generic document. */
+const HOME_CONTEXT_PATHS = new Set([
+  "/hoje","/saude/renovacao","/saude/renovacao/nova","/saude/renovacao/nova-receita",
+  "/saude/renovacao/detalhes","/saude/renovacao/editar","/saude/renovacao/lote",
+  "/saude/documentos","/saude/documentos/detalhes","/saude/documentos/novo","/saude/documentos/editar",
+  "/saude/retiradas","/saude/retiradas/nova","/saude/retiradas/detalhes","/saude/retiradas/editar","/saude/fornecimento",
+  "/saude/medicamentos","/saude/medicamentos/detalhes","/saude/medicamentos/saldo",
+  "/saude/registros","/saude/registros/novo","/saude/registros/relatorio",
+  "/saude/careflow/sintomas","/saude/careflow/pressao",
+  "/saude/consultas","/saude/consultas/nova","/saude/consultas/detalhes","/saude/consultas/editar",
+]);
+function homeContextPath(href:string):string|null {
+  if(typeof href!=="string"||/[\\#\u0000-\u0020\u007f]/.test(href))return null;
   const path=href.split("?")[0];
+  return HOME_CONTEXT_PATHS.has(path)?path:null;
+}
+/** Explicit action category wins. Legacy ledger links use only unambiguous routes. */
+export function homeShortcutFromHref(href:string,explicit?:unknown):HomeShortcut|null {
+  const path=homeContextPath(href);if(!path)return null;
+  if(isShortcut(explicit))return explicit;
+  const q=new URLSearchParams(href.includes("?")?href.slice(href.indexOf("?")+1):"");
   if(path==="/hoje")return "routine";
-  if(path.startsWith("/saude/renovacao")||path.startsWith("/saude/documentos"))return "prescriptions";
-  if(path.startsWith("/saude/retiradas")||path.startsWith("/saude/fornecimento"))return "supply";
-  if(path==="/saude/registros/novo"&&new URLSearchParams(href.split("?")[1]??"").get("preset")==="sintoma"||path.startsWith("/saude/careflow/sintomas"))return "symptoms";
-  if(path.startsWith("/saude/careflow/pressao")||href==="/saude/registros?foco=pressao")return "pressure";
-  if(path.startsWith("/saude/consultas"))return "consultations";
+  if(path==="/saude/renovacao"||path==="/saude/renovacao/nova-receita")return "prescriptions";
+  if(path==="/saude/renovacao/nova"){
+    const mode=q.getAll("mode"),doc=q.getAll("receipt_document_id"),origin=q.getAll("origin");
+    if(mode.length>1||doc.length>1||origin.length>1)return null;
+    if(mode.length)return mode[0]==="acquisition"?"supply":null;
+    if(doc.length===1&&doc[0]&&(origin[0]==="sus"||origin[0]==="comprado"))return "supply";
+    return null;
+  }
+  if(path==="/saude/medicamentos/saldo"||path==="/saude/fornecimento"||path==="/saude/retiradas"||path.startsWith("/saude/retiradas/"))return "supply";
+  if(path==="/saude/careflow/sintomas"||path==="/saude/registros/novo"&&q.getAll("preset").length===1&&q.get("preset")==="sintoma")return "symptoms";
+  if(path==="/saude/careflow/pressao"||path==="/saude/registros"&&q.getAll("foco").length===1&&q.get("foco")==="pressao")return "pressure";
+  if(path==="/saude/consultas"||path.startsWith("/saude/consultas/"))return "consultations";
   return null;
 }
 export const HOME_USE_EVENT="vault:home-use-changed";
@@ -98,8 +123,8 @@ export function readHomeUse(user:string,person:string,today:string):HomeUse{
   const key=usageKey(user,person);if(!key||typeof window==="undefined")return {};
   try{return pruneHomeUse(JSON.parse(window.localStorage.getItem(key)??"null"),today)}catch{return {}}
 }
-export function learnHomeNavigation(user:string,person:string,today:string,href:string):void{
-  const key=usageKey(user,person),shortcut=homeShortcutFromHref(href);if(!key||!shortcut||typeof window==="undefined")return;
+export function learnHomeNavigation(user:string,person:string,today:string,href:string,explicit?:HomeShortcut):void{
+  const key=usageKey(user,person),shortcut=homeShortcutFromHref(href,explicit);if(!key||!shortcut||typeof window==="undefined")return;
   try{const old=readHomeUse(user,person,today);const next=recordHomeUse(old,shortcut,today);if(JSON.stringify(old)===JSON.stringify(next))return;
     window.localStorage.setItem(key,JSON.stringify(next));window.dispatchEvent(new Event(HOME_USE_EVENT));}catch{/* preference learning must not block navigation */}
 }
@@ -111,8 +136,9 @@ export type HomeActionChoice={key:string;label:string;href:string;shortcut?:Home
 export function selectHomeActions(choice:HomeContextChoice,usage:HomeUse,today:string,contextual:HomeActionChoice|null):[HomeActionChoice,HomeActionChoice]{
   const [primary,secondary]=homeShortcutPair(choice,usage,today);
   const action=(key:HomeShortcut):HomeActionChoice=>({key,...HOME_SHORTCUTS[key],shortcut:key});
-  if(choice.mode==="fixed"||!contextual)return [action(primary),action(secondary)];
-  const same=(key:HomeShortcut)=>contextual.shortcut===key||homeShortcutFromHref(contextual.href)===key||HOME_SHORTCUTS[key].href===contextual.href;
+  if(choice.mode==="fixed"||!contextual||!homeContextPath(contextual.href))return [action(primary),action(secondary)];
+  const category=homeShortcutFromHref(contextual.href,contextual.shortcut);
+  const same=(key:HomeShortcut)=>category===key;
   const alternate=([secondary,primary,HOME_DEFAULT.primary,HOME_DEFAULT.secondary,...Object.keys(HOME_SHORTCUTS)] as HomeShortcut[]).find(k=>!same(k))!;
   if(choice.mode==="hybrid")return [action(primary),same(primary)?action(secondary):contextual];
   // A contextual promotion of an already visible secondary category keeps the first slot stable.
