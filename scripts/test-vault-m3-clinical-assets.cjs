@@ -58,7 +58,7 @@ check(!cache.includes('localStorage')&&!cache.includes('IndexedDB')&&!cache.incl
 check(cache.includes('const exact=new ArrayBuffer(bytes.byteLength)')&&cache.includes('new Uint8Array(exact).set(bytes)')&&cache.includes('new Blob([exact],{type:mime})'),'cache BlobPart usa ArrayBuffer concreto sem cast inseguro');
 check(!cache.includes('new Blob([bytesFromBase64(data)]')&&!cache.includes('as any'),'sem buffer genérico ou bypass da tipagem');
 const ui=read(files[4]);
-check(ui.includes('setSelected')&&ui.includes("role==='result'?candidates")&&ui.includes('confirmed')&&ui.includes('window.confirm'),'seleção e confirmação explícita por item');
+check(ui.includes('setSelected')&&ui.includes("role==='result'?candidates")&&ui.includes('confirmed')&&ui.includes('useScopedConfirmation')&&ui.includes('confirmation.request')&&ui.includes('validate')&&ui.includes('ConfirmationModal')&&!ui.includes('window.confirm'),'seleção e confirmação explícita por item');
 check(ui.includes('Todos coletados / com resultado')&&ui.includes('sessions.map'),'atalhos seletivos para múltiplos vínculos');
 check(ui.includes('unlinkClinicalAssetM3')&&ui.includes('arquivo compartilhado foi preservado'),'desvincula sem apagar PDF');
 check(read('app/saude/exames/pedidos/page.tsx').includes('<ExamClinicalDocumentsM3'),'pedido canônico recebe M3 sem novo cadastro');

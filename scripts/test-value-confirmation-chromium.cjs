@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Synthetic data, isolated browser DB, real Home card, real preference repo,
-// real canonical BottomSheet. Outbox transport and unrelated care panel are fixtures.
+// Real diary, local journal and canonical modal; synthetic auth and unrelated care context.
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),{createRequire}=require('node:module'),{pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..'),external=process.env.VAULT_BROWSER_MODULES;
 if(!external)throw Error('VAULT_BROWSER_MODULES missing');
@@ -22,21 +21,24 @@ import React,{useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Scope} from './fixture';
 import Diary from '@/app/saude/diario/page';
+import {CareAccessWindowM115} from '@/components/saude/CareAccessWindowM115';
+import {saveAccessWindowM115,readAccessWindowM115} from '@/lib/health-supply/access-window-m115';
+import {exportEncryptedM115} from '@/lib/private-recovery-m115';
 import {saveJournalM113,captureJournalStorageM113,protectJournalM114} from '@/lib/private-journal-m113';
 import {ConfirmationModal} from '@/components/ConfirmationModal';
 import {useScopedConfirmation} from '@/hooks/useScopedConfirmation';
 import {requestTopModalDismiss} from '@/hooks/useModalGuard';
 function App(){
- const [scope,setScope]=useState({uid:'u1',pid:'p1'}),[rev,setRev]=useState(0),[guardMode,setGuardMode]=useState(false);
+ const [scope,setScope]=useState({uid:'u1',pid:'p1'}),[rev,setRev]=useState(0),[guardMode,setGuardMode]=useState(false),[careMode,setCareMode]=useState(false),[cycle,setCycle]=useState('c1');
  const [ready,setReady]=useState(false);
  const guard=useScopedConfirmation([scope.uid,scope.pid],[rev],()=>{window.qa.invalidations++});
  const note=[{id:'synthetic-note',createdAt:'2026-01-01T12:00:00.000Z',text:'Fixture local sem dados reais'}];
  useEffect(()=>{if(!localStorage.getItem('qa-seeded')){for(const [u,p] of [['u1','p1'],['u1','p2'],['u2','p1']])saveJournalM113(u,p,note,true);localStorage.setItem('qa-seeded','1');}setReady(true);},[]);
- window.qa={...(window.qa||{writes:0,invalidations:0}),setScope:(uid,pid)=>setScope({uid,pid}),setRev,setGuardMode,back:requestTopModalDismiss,
+ window.qa={...(window.qa||{writes:0,invalidations:0}),setScope:(uid,pid)=>setScope({uid,pid}),setRev,setGuardMode,setCareMode,setCycle,back:requestTopModalDismiss,
    present:()=>guard.request({title:'Revisar intenção',message:'Ação de teste isolada.',type:'warning',confirmLabel:'Executar',execute:async()=>{window.qa.writes++;await new Promise(r=>setTimeout(r,100));},onError:()=>{throw Error('writer failure')}}),
-   confirm:guard.modalProps.onConfirm,read:(u,p)=>captureJournalStorageM113(u,p),seed:(u,p)=>saveJournalM113(u,p,note,true),protect:()=>protectJournalM114('u1','p1',note,'fixture-secret-123')
+   confirm:guard.modalProps.onConfirm,read:(u,p)=>captureJournalStorageM113(u,p),seed:(u,p)=>saveJournalM113(u,p,note,true),protect:()=>protectJournalM114('u1','p1',note,'fixture-secret-123'),backup:()=>exportEncryptedM115('journal','u1','p1'),seedCare:(p,c)=>saveAccessWindowM115('u1',p,c,{cutoff:'14:00',source:'Unidade sintética',documents:''}),readCare:(p,c)=>readAccessWindowM115('u1',p,c)
  };
- return <Scope.Provider value={scope}><main>{ready&&!guardMode&&<Diary/>}{guardMode&&<><button onClick={()=>window.qa.present()}>Abrir revisão</button><ConfirmationModal {...guard.modalProps} aboveSheet/></>}</main></Scope.Provider>;
+ return <Scope.Provider value={scope}><main>{ready&&!guardMode&&!careMode&&<Diary/>}{careMode&&<CareAccessWindowM115 userId={scope.uid} personId={scope.pid} cycleId={cycle}/>}{guardMode&&<><button onClick={()=>window.qa.present()}>Abrir revisão</button><ConfirmationModal {...guard.modalProps} aboveSheet/></>}</main></Scope.Provider>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
 `;
@@ -73,8 +75,29 @@ createRoot(document.getElementById('root')).render(<App/>);
  await scope('u1','p1');await open();await scope('u2','p1');await close();assert.deepEqual(await read('u2','p1'),foreign);
  await scope('u1','p1');await open();await modal.getByRole('button',{name:'Apagar todas',exact:true}).click();await close();assert.equal((await read()).open,null);assert.deepEqual(await read('u1','p2'),other);assert.deepEqual(await read('u2','p1'),foreign);
  await page.reload();await page.getByText('Nenhuma nota salva neste aparelho para esta pessoa.').waitFor();assert.equal(await btn('Apagar todas').count(),0);
- await page.evaluate(()=>window.qa.setGuardMode(true));await btn('Abrir revisão').waitFor();
+ // Protected notes and a coexisting legacy plaintext slot are independently scoped.
+ await page.evaluate(async()=>{await window.qa.protect();window.qa.seed('u1','p1');});await page.reload();
+ await page.getByPlaceholder('Frase de proteção',{exact:true}).fill('fixture-secret-123');
+ await page.getByRole('button',{name:/Desbloquear/}).click();await btn('Apagar todas').waitFor();
+ const both=await read();assert(both.open&&both.protected);
+ await open();await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));await close();assert.deepEqual(await read(),both);
+ await page.getByPlaceholder('Frase de proteção',{exact:true}).fill('fixture-secret-123');await page.getByRole('button',{name:/Desbloquear/}).click();await btn('Apagar todas').waitFor();
+ await open();await modal.getByRole('button',{name:'Apagar todas',exact:true}).click();await close();assert.deepEqual(await read(),{open:both.open,protected:null});
+ // Current raw storage revision must match the revision reviewed in the dialog.
+ await open();await page.evaluate(()=>{const k='vault:private-journal:m113:v1:u1:p1';localStorage.setItem(k,localStorage.getItem(k)+' ');});
+ await modal.getByRole('button',{name:'Apagar todas',exact:true}).click();await close();assert((await read()).open);
+ // Storage removal errors never yield the success message or erase another key.
+ await open();await page.evaluate(()=>{window.qaOriginalRemove=Storage.prototype.removeItem;Storage.prototype.removeItem=function(){throw Error('synthetic storage fault')};});
+ await modal.getByRole('button',{name:'Apagar todas',exact:true}).click();await close();await page.evaluate(()=>{Storage.prototype.removeItem=window.qaOriginalRemove;});assert((await read()).open);await page.getByText(/Não foi possível confirmar a exclusão/).waitFor();
+ // Actual local care-window caller and writer.
+ await page.evaluate(()=>{window.qa.seedCare('p1','c1');window.qa.seedCare('p1','c2');window.qa.seedCare('p2','c1');window.qa.setCareMode(true);});
+ await btn('Apagar anotação').waitFor();await btn('Apagar anotação').click();await modal.waitFor();await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await close();
+ assert(await page.evaluate(()=>window.qa.readCare('p1','c1')));
+ await btn('Apagar anotação').click();await modal.waitFor();await page.evaluate(()=>window.qa.setCycle('c2'));await close();assert(await page.evaluate(()=>window.qa.readCare('p1','c1')));
+ await btn('Apagar anotação').click();await modal.waitFor();await modal.getByRole('button',{name:'Apagar anotação',exact:true}).click();await close();
+ assert.equal(await page.evaluate(()=>window.qa.readCare('p1','c2')),null);assert(await page.evaluate(()=>window.qa.readCare('p2','c1')));
+ await page.evaluate(()=>{window.qa.setCareMode(false);window.qa.setGuardMode(true);});await btn('Abrir revisão').waitFor();
  await btn('Abrir revisão').click();await modal.waitFor();await page.evaluate(()=>window.qa.setRev(1));await close();assert.equal(await page.evaluate(()=>window.qa.writes),0);
  await btn('Abrir revisão').click();await modal.waitFor();await page.evaluate(()=>Promise.all([window.qa.confirm(),window.qa.confirm()]));await close();assert.equal(await page.evaluate(()=>window.qa.writes),1);
- assert.deepEqual(errors,[]);console.log('VEX07_CHROMIUM_PASS real diary, local readback, two accounts, two persons, cancel/Escape/Back, geometry 8 combinations, shared intent guard revision and double submit');
+ assert.deepEqual(errors,[]);console.log('VEX07_CHROMIUM_PASS real diary, local readback, two accounts, two persons, cancel/Escape/Back, geometry 8 combinations, protected/coexisting data, storage failure, actual care-window scope, shared intent guard revision and double submit');
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

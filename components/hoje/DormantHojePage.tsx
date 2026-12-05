@@ -1092,7 +1092,7 @@ export default function DormantHojePage() {
       message:`Cancelar a dose de ${item.medicamentoNome || "medicamento"} agendada para ${item.horario}? O estoque não será alterado.`,
       confirmLabel:"Cancelar agendamento",type:"warning",
       validate:async()=>{const current=await db.doseLogs.get(id);return !!current?.id&&!!current.person_id&&!!current.user_id&&current.dose_kind==="planned"&&!current.tomado_em&&!current.ignorado_em&&verifyDoseSnapshotAck(expected,{...current,id:current.id,person_id:current.person_id});},
-      execute:async(isCurrent)=>{setProcessandoDoseId(`log-${id}`);try{await doseLogsRepository.removeById({personId,id,expected,adjustStock:false});if(isCurrent()){trigger("success");showToast("Agendamento cancelado. O estoque não foi alterado.","info");}}finally{if(isCurrent())setProcessandoDoseId(null);}},
+      execute:async(isCurrent)=>{setProcessandoDoseId(`log-${id}`);try{await doseLogsRepository.removeById({personId,id,expected,adjustStock:false});if(isCurrent()){trigger("success");showToast("Agendamento cancelado. O estoque não foi alterado.","info");}}finally{setProcessandoDoseId(current=>current===`log-${id}`?null:current);}},
       onError:()=>{trigger("error");showToast("Não foi possível cancelar o agendamento","error");}
     });
   };

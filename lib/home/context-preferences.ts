@@ -103,7 +103,7 @@ export function homeShortcutFromHref(href:string,explicit?:unknown):HomeShortcut
   if(isShortcut(explicit))return explicit;
   const q=new URLSearchParams(href.includes("?")?href.slice(href.indexOf("?")+1):"");
   if(path==="/hoje")return "routine";
-  if(path==="/saude/renovacao"||path==="/saude/renovacao/nova-receita")return "prescriptions";
+  if(path==="/saude/renovacao/nova-receita")return "prescriptions";
   if(path==="/saude/renovacao/nova"){
     const mode=q.getAll("mode"),doc=q.getAll("receipt_document_id"),origin=q.getAll("origin");
     if(mode.length>1||doc.length>1||origin.length>1)return null;
