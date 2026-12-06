@@ -4,7 +4,7 @@ import {Bell,ChevronRight,ClipboardCheck,FileText,Plus,Timer,Copy} from 'lucide-
 import {useLiveQuery} from 'dexie-react-hooks';
 import {db} from '@/lib/db';
 import type {ExamSessionM1} from '@/lib/clinical-exams-m1/types';
-import {displayCivilM2,projectExamPreparationM2} from '@/lib/clinical-exams-m2/domain';
+import {projectExamPreparationM2} from '@/lib/clinical-exams-m2/domain';
 import {updateExamPreparationM2,type ExamPreparationActionM2} from '@/lib/clinical-exams-m2/repository';
 import {HealthRelationPicker} from '@/components/saude/HealthRelationPicker';
 import {openClinicalAssetBlobM3} from '@/lib/clinical-exams-m3/repository';
@@ -43,6 +43,9 @@ export function ExamPreparationPanelM2({session,onMessage,disabled=false}:{sessi
     }catch(e){if(readScope.current===scope)onMessage(e instanceof Error?e.message:'Leitura local não concluída.');}
     finally{bitmap?.close();setReading(false);}
   };
+  const start=prep.startsAt===null?null:new Date(prep.startsAt);
+  const prepTime=start?.toLocaleTimeString('pt-BR',{timeStyle:'short',timeZone:session.timezone_name});
+  const prepDate=start?.toLocaleDateString('pt-BR',{dateStyle:'short',timeZone:session.timezone_name});
   const checked=items.filter(x=>x.checkedAt).length;
   const stateLabel=prep.state==='cancelled'?'Preparo cancelado':prep.state==='reported'?'Preparo confirmado por relato':prep.state==='planned'?'Horário previsto · realização não confirmada':'Preparo não confirmado';
   return <div className="mt-3 space-y-3">
@@ -50,7 +53,7 @@ export function ExamPreparationPanelM2({session,onMessage,disabled=false}:{sessi
       <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-200"><Timer size={19}/> Preparo para coleta</h3>
       <p className="text-xs text-ink-muted">{stateLabel}</p>
       {prep.startsAt!==null&&prep.state!=='cancelled'&&<div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0"><p className="text-[11px] text-ink-muted">Início previsto</p><p className="mt-1 break-words text-xl font-semibold tabular-nums text-amber-200">{displayCivilM2(new Date(prep.startsAt).toISOString(),session.timezone_name)}</p></div>
+        <div className="min-w-0"><p className="text-[11px] text-ink-muted">Início previsto</p><p className="mt-1 break-words text-xl font-semibold tabular-nums text-amber-200">{prepTime}</p><p className="mt-1 text-xs text-ink-muted">{prepDate}</p></div>
         <div><p className="text-[11px] text-ink-muted">Duração indicada</p><p className="mt-1 text-xl font-semibold tabular-nums">{session.prep_minutes!%60===0?session.prep_minutes!/60+' h':session.prep_minutes+' min'}</p></div>
       </div>}
       {session.prep_instructions&&<p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-secondary">{session.prep_instructions}</p>}
