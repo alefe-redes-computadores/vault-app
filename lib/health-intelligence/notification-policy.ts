@@ -77,3 +77,16 @@ export function getPrivacySafeBrainNotificationCopy(kind: "care_plan" | "health_
     ? { title: "Continuidade do cuidado", body: "Confira o próximo passo no Vault." }
     : { title: "VAULT Brain", body: "Uma observação merece sua atenção. Abra o Vault para conferir." };
 }
+
+
+/** Called only after explicit consent and native confirmation of hidden lockscreen visibility. */
+export function getProtectedBrainNotificationCopy(insight: HealthInsight): {title: string; body: string} {
+  const comparison = insight.id.startsWith("padrao-sos-v1-") ? insight.comparacao : undefined;
+  const validCounts = comparison && [comparison.valorAnterior, comparison.valorAtual].every(value=>Number.isSafeInteger(value) && value>=0);
+  return {
+    title: insight.titulo,
+    body: validCounts
+      ? `${comparison.valorAnterior} → ${comparison.valorAtual} tomadas registradas em períodos equivalentes. Confira a análise no Vault.`
+      : "Confira a observação e as evidências no Vault.",
+  };
+}

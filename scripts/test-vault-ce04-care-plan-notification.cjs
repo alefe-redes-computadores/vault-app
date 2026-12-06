@@ -62,6 +62,10 @@ assert.equal(presentation.getVaultBrainNotificationPresentation("owner","other")
 assert.equal(presentation.getVaultBrainNotificationPresentation("other","person"),"discreet");
 presentation.setVaultBrainNotificationPresentation("owner","person","discreet");
 assert.equal(presentation.getVaultBrainNotificationPresentation("owner","person"),"discreet");
+presentation.setVaultBrainNotificationPresentation("owner","person","detailed");
+assert.equal(presentation.getVaultBrainNotificationPresentation("owner","person"),"detailed");
+assert.match(copy.getProtectedBrainNotificationCopy({id:"padrao-sos-v1-test",titulo:"QA",comparacao:{valorAnterior:7,valorAtual:18}}).body,/7 → 18 tomadas/);
+assert(!copy.getProtectedBrainNotificationCopy({id:"other-test",titulo:"QA",comparacao:{valorAnterior:7,valorAtual:18}}).body.includes("7 → 18"));
 const careCopy=copy.getDiscreetContextualNotificationCopy("care_plan");
 const brainCopy=copy.getDiscreetContextualNotificationCopy("health_insight");
 assert.notEqual(careCopy.body,brainCopy.body);
@@ -82,6 +86,9 @@ assert.equal(brain.readHealthInsightMemory("synthetic-person",insight).lastSched
 assert.equal(brain.shouldDeliverHealthInsight("synthetic-person",insight,5001).reason,"cooldown_active");
 const reconciler=fs.readFileSync("components/InsightNotificationReconciler.tsx","utf8");
 assert.ok(reconciler.indexOf("if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;") < reconciler.indexOf("const plan = careCommand") && reconciler.includes("if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;"));
+assert.match(reconciler,/channel\.id===PROTECTED_CHANNEL && channel\.visibility===-1/);
+assert.match(reconciler,/protectedMode \? getProtectedBrainNotificationCopy\(candidate\)/);
+assert.match(reconciler,/n\.extra\?\.protectedCopy===true&&!protectedMode/);
 assert.ok(reconciler.includes('getDiscreetContextualNotificationCopy("care_plan")')&&reconciler.includes('getDiscreetContextualNotificationCopy("health_insight")'));
 console.log("CE02/CE04 runtime and integration contracts: 30 assertions passed");
 

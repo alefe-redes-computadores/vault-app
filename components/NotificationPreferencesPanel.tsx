@@ -105,15 +105,15 @@ export function NotificationPreferencesPanel() {
       </p>
       {userId && activePersonId && <fieldset className="mt-3 rounded-xl border border-surface-border p-3">
         <legend className="px-1 text-xs font-semibold">Apresentação dos avisos do Brain</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {([["discreet","Discreto"],["contextual","Contextual"]] as const).map(([value,label]) => {
+        <div className="grid grid-cols-3 gap-2">
+          {([["discreet","Discreto"],["contextual","Contextual"],["detailed","Detalhado"]] as const).map(([value,label]) => {
             const selected = (brainMode?.scope === scope ? brainMode.value : "discreet") === value;
             return <button type="button" key={value} aria-pressed={selected}
               onClick={()=>setVaultBrainNotificationPresentation(userId,activePersonId,value)}
               className={`min-h-11 rounded-xl border px-2 text-xs font-semibold ${selected ? "border-ice/40 bg-ice/10 text-ice" : "border-surface-border text-ink-primary"}`}>{label}</button>;
           })}
         </div>
-        <p className="mt-2 text-xs text-ink-muted">O modo contextual indica onde revisar o aviso. Os detalhes de saúde ficam no Vault.</p>
+        <p className="mt-2 text-xs text-ink-muted">O modo detalhado pode mostrar informações de saúde nas notificações. Só é usado quando o Android confirma um canal oculto na tela bloqueada. Caso contrário, o Vault usa o modo contextual.</p>
       </fieldset>}
       <div className={`mt-3 space-y-2 ${master ? "" : "opacity-50"}`}>
         {OPTIONS.map((option) => {

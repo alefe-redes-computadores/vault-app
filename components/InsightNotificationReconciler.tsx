@@ -9,7 +9,7 @@ import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useAuth } from "@/hooks/useAuth";
 import { brainV5IsSnoozed, brainV5Journeys } from "@/lib/health-intelligence/brain-v5";
 import { useSharedHealthIntelligence as useHealthIntelligence, useSharedBrainLedger } from "@/contexts/HealthIntelligenceContext";
-import { isVaultNative } from "@/lib/native-runtime";
+import { isVaultAndroid, isVaultNative } from "@/lib/native-runtime";
 import {
   ensureVaultNotificationChannel,
   isNotificationPreferenceEnabled,
@@ -20,6 +20,7 @@ import {
   getHealthInsightNotificationRoute,
   getDiscreetContextualNotificationCopy,
   getPrivacySafeBrainNotificationCopy,
+  getProtectedBrainNotificationCopy,
   rankHealthInsightNotificationCandidates,
 } from "@/lib/health-intelligence/notification-policy";
 import {
@@ -36,6 +37,20 @@ import {
   decideCarePlanNotification,
   recordCarePlanNotification,
 } from "@/lib/health-intelligence/care-plan-notification";
+
+const PROTECTED_CHANNEL = "vault_brain_protected_v1";
+const PROTECTED_GROUP = "vault_brain_protected:";
+
+async function protectedBrainChannel(): Promise<boolean> {
+  if (!isVaultAndroid()) return false;
+  try {
+    await LocalNotifications.createChannel({
+      id: PROTECTED_CHANNEL, name:"Avisos detalhados do Brain", importance:3, visibility:-1,
+    });
+    const {channels} = await LocalNotifications.listChannels();
+    return channels.some(channel=>channel.id===PROTECTED_CHANNEL && channel.visibility===-1 && (channel.importance ?? 0)>0);
+  } catch { return false; }
+}
 
 function stableId(value: string) {
   let hash = 2166136261;
@@ -81,10 +96,23 @@ export function InsightNotificationReconciler() {
         const permission = await LocalNotifications.checkPermissions();
         if(cancelled)return;
         const disabled = !userId || !personId || !notificationsEnabled || permission.display !== "granted";
-        const obsolete = contextual.filter(n=>disabled||n.extra?.userId!==userId||n.extra?.personId!==personId||n.extra?.discreetVersion!==1);
+        const presentation = getVaultBrainNotificationPresentation(userId,personId);
+        let protectedMode = !disabled && presentation==="detailed" && await protectedBrainChannel();
+        if (cancelled) return;
+        const groupForScope = PROTECTED_GROUP + JSON.stringify([userId,personId]);
+        if (isVaultAndroid()) {
+          try {
+            const delivered = await LocalNotifications.getDeliveredNotifications();
+            if (cancelled) return;
+            const exposed = delivered.notifications.filter(n=>n.group?.startsWith(PROTECTED_GROUP) && (!protectedMode || n.group!==groupForScope));
+            if (exposed.length) await LocalNotifications.removeDeliveredNotifications({notifications:exposed});
+          } catch { protectedMode = false; }
+        }
+        if (cancelled) return;
+        const obsolete = contextual.filter(n=>disabled||n.extra?.userId!==userId||n.extra?.personId!==personId||n.extra?.discreetVersion!==1||(n.extra?.protectedCopy===true&&!protectedMode));
         if(obsolete.length)await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});
         if(cancelled||disabled||!user?.id||!activePersonId||sharedLedger.isLoading||sharedLedger.scopeKey!==JSON.stringify([user.id,activePersonId]))return;
-        const contextualCopy = getVaultBrainNotificationPresentation(userId,personId) === "contextual";
+        const contextualCopy = presentation !== "discreet";
         const ownerKey = `${user.id}:${activePersonId}`;
         // Unavailable or still-loading context is not evidence that a pendency was resolved.
         if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;
@@ -147,9 +175,10 @@ export function InsightNotificationReconciler() {
         const scheduledAt=Date.now()+2500;
         const id=stableId(`${activePersonId}:${candidate.id}`);
         await LocalNotifications.schedule({notifications: [{
-          id,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("health_insight") : getDiscreetContextualNotificationCopy("health_insight")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
-          channelId:VAULT_NOTIFICATION_CHANNEL_ID,
-          extra:{type:"health_insight",vaultHealthInsight:true,discreetVersion:1,userId:user.id,personId:activePersonId,insightId:candidate.id,targetRoute:getHealthInsightNotificationRoute(candidate),memoryReason:decision.reason},
+          id,...(protectedMode ? getProtectedBrainNotificationCopy(candidate) : contextualCopy ? getPrivacySafeBrainNotificationCopy("health_insight") : getDiscreetContextualNotificationCopy("health_insight")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
+          channelId:protectedMode ? PROTECTED_CHANNEL : VAULT_NOTIFICATION_CHANNEL_ID,
+          group:protectedMode ? groupForScope : undefined,
+          extra:{type:"health_insight",vaultHealthInsight:true,discreetVersion:1,protectedCopy:protectedMode,userId:user.id,personId:activePersonId,insightId:candidate.id,targetRoute:getHealthInsightNotificationRoute(candidate),memoryReason:decision.reason},
         }]});
         if(cancelled){await LocalNotifications.cancel({notifications:[{id}]});return;}
         // The timestamp records accepted scheduling, not delivery.

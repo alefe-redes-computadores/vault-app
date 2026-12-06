@@ -72,7 +72,7 @@ export function setAllVaultNotificationCategories(enabled: boolean) {
 }
 
 
-export type VaultBrainNotificationPresentation = "discreet" | "contextual";
+export type VaultBrainNotificationPresentation = "discreet" | "contextual" | "detailed";
 
 function brainPresentationKey(userId: string, personId: string) {
   return `vault_brain_notification_presentation:${JSON.stringify([userId,personId])}`;
@@ -81,7 +81,8 @@ function brainPresentationKey(userId: string, personId: string) {
 export function getVaultBrainNotificationPresentation(userId?: string, personId?: string | null): VaultBrainNotificationPresentation {
   if (typeof window === "undefined" || !userId || !personId) return "discreet";
   try {
-    return window.localStorage.getItem(brainPresentationKey(userId,personId)) === "contextual" ? "contextual" : "discreet";
+    const saved = window.localStorage.getItem(brainPresentationKey(userId,personId));
+    return saved === "contextual" || saved === "detailed" ? saved : "discreet";
   } catch { return "discreet"; }
 }
 
