@@ -165,6 +165,8 @@ export default function DiagnosticoPage() {
     [queue]
   );
   const syncBusy = syncing || isProcessing || syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing";
+  const syncWarning=failed>0||unknownOwnerQueue>0||syncRuntime.phase==='error';
+  const syncVerified=queueKnown&&!syncWarning&&!syncBusy&&isOnline&&queueHealth.total===0&&syncRuntime.phase==='synced';
   const syncHeadline = !isOnline
     ? "Trabalhando offline"
     : syncBusy
@@ -173,14 +175,14 @@ export default function DiagnosticoPage() {
         ? "Sincronização precisa de revisão"
         : !queueKnown ? "Consultando fila local" : unknownOwnerQueue>0 ? "Há envios sem vínculo confirmado" : queueHealth.total > 0
           ? "Alterações protegidas no aparelho"
-          : "Fila local vazia";
+          : syncVerified ? "Sincronização concluída" : "Fila local vazia";
   const syncDescription = !isOnline
     ? "A fila está preservada e será retomada quando a conexão voltar."
     : syncBusy
       ? "Primeiro conferimos a nuvem; depois enviamos a fila local."
       : failed > 0
         ? `${failed} item(ns) precisam de conferência. A fila preservou os dados.`
-        : !queueKnown ? "Aguarde a leitura dos envios deste aparelho." : unknownOwnerQueue>0 ? "Alguns itens não têm conta identificada. Confira as ferramentas de recuperação antes de alterar qualquer dado." : queueHealth.total > 0
+        : syncRuntime.phase==="error" ? "A última tentativa não foi concluída. Consulte as operações recentes, mesmo sem envios pendentes." : !queueKnown ? "Aguarde a leitura dos envios deste aparelho." : unknownOwnerQueue>0 ? "Alguns itens não têm conta identificada. Confira as ferramentas de recuperação antes de alterar qualquer dado." : queueHealth.total > 0
           ? `${queueHealth.total} item(ns) aguardam envio ou nova tentativa.`
           : "Este dispositivo não tem envios pendentes. Registros de outro aparelho dependem da confirmação de envio e atualização na nuvem.";
 
@@ -379,9 +381,9 @@ export default function DiagnosticoPage() {
         {!isOnline && <div className="mt-5 flex gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4"><WifiOff className="shrink-0 text-amber-400" /><p className="text-sm text-ink-muted">Sem rede. Seus dados permanecem no aparelho e a fila será retomada quando a conexão voltar.</p></div>}
 
         <h2 className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">Saúde da sincronização</h2>
-        <section aria-live="polite" className={`mt-4 overflow-hidden rounded-[20px] border bg-gradient-to-br from-surface to-void ${failed>0||unknownOwnerQueue>0||syncRuntime.phase==='error'?'border-amber-400/25':'border-emerald-300/20'}`}>
+        <section aria-live="polite" className={`mt-4 overflow-hidden rounded-[20px] border bg-gradient-to-br from-surface to-void ${syncWarning?'border-amber-400/25':syncVerified?'border-emerald-300/20':'border-surface-border/60'}`}>
           <div className="flex items-start gap-3 p-4">
-            <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${failed>0||unknownOwnerQueue>0||syncRuntime.phase==='error'?'bg-amber-400/10 text-amber-300':'bg-emerald-300/10 text-emerald-300'}`}>{syncBusy?<Loader2 className="motion-safe:animate-spin" size={20}/>:failed>0||unknownOwnerQueue>0||syncRuntime.phase==='error'?<TriangleAlert size={20}/>:<ShieldCheck size={20}/>}</span>
+            <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${syncWarning?'bg-amber-400/10 text-amber-300':syncVerified?'bg-emerald-300/10 text-emerald-300':'bg-surface-raised text-ink-muted'}`}>{syncBusy?<Loader2 className="motion-safe:animate-spin" size={20}/>:syncWarning?<TriangleAlert size={20}/>:syncVerified?<ShieldCheck size={20}/>:<Cloud size={20}/>}</span>
             <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold">{syncHeadline}</h2><p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{syncDescription}</p>{queue[0]?<p className="mt-1 text-[9px] text-ink-faint">Item mais antigo {ageLabel(queue[0].created_at)}.</p>:null}</div>
           </div>
           {syncRuntime.lastSyncedAt&&<p className="px-4 pb-3 text-xs text-ink-muted">Última sincronização confirmada: {new Date(syncRuntime.lastSyncedAt).toLocaleString("pt-BR")}</p>}
