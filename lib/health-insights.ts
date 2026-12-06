@@ -1264,6 +1264,10 @@ export interface RenovacaoInsight {
     | null;
 }
 
+function medicationStockPlanningLimit(mode: Medicamento["lembrete_receita_modo"]): number {
+  return mode === "7_dias" ? 7 : mode === "15_dias" ? 15 : 10;
+}
+
 function sugerirRenovacaoBase(
   medicamento: Medicamento
 ): RenovacaoInsight {
@@ -1328,14 +1332,7 @@ function sugerirRenovacaoBase(
     medicamento.lembrete_receita_modo ||
     "automatico";
 
-  const limitePlanejamento =
-    modoLembrete ===
-    "7_dias"
-      ? 7
-      : modoLembrete ===
-          "15_dias"
-        ? 15
-        : 10;
+  const limitePlanejamento = medicationStockPlanningLimit(modoLembrete);
 
   const isReceitaMensalRigorosa =
     medicamento.tipo_receita ===
@@ -9027,6 +9024,41 @@ export function gerarInsightsSaude(
         sugerirRenovacao(
           medicamento
         );
+
+      // CE13: the existing access planner chooses one next action. That
+      // must not erase a separate, documented stock condition when the
+      // selected action is prescription renewal or a planned withdrawal.
+      // Preserve the original stock signal identity and use the actual
+      // recorded balance, never a planned acquisition or prescription.
+      if (renovacaoInsight.motivo !== "estoque" &&
+          medicamento.status !== "descontinuado" &&
+          typeof medicamento.estoque_quantidade === "number" &&
+          Number.isFinite(medicamento.estoque_quantidade)) {
+        const balance = medicamento.estoque_quantidade;
+        const days = renovacaoInsight.diasRestantesEstoque;
+        const limit = medicationStockPlanningLimit(medicamento.lembrete_receita_modo);
+        const low = medicamento.tipo_uso === "continuo" && days !== null && days <= limit;
+        if (balance <= 0 || low) {
+          const sos = medicamento.tipo_uso === "sos" || medicamento.tipo_uso === "esporadico";
+          insights.push({
+            id: `renovacao-estoque-${medicamento.id}`,
+            ...declaration("medication-access","Saldo registrado e planejamento de reposição","Saldo cadastrado não confirma disponibilidade física nem aquisição futura.",[{kind:"medicamento",id:medicamento.id!}]),
+            kind:"alert", categoria:"estoque",
+            titulo:`Estoque de ${medicamento.nome}`,
+            mensagem:balance < 0
+              ? `O saldo registrado de "${medicamento.nome}" está negativo. Confira o estoque físico e as movimentações.`
+              : balance === 0
+                ? `O estoque registrado de "${medicamento.nome}" está zerado. Confira a disponibilidade e planeje a reposição.`
+                : days! <= 0
+                  ? `O saldo registrado de "${medicamento.nome}" pode ser insuficiente para um dia da rotina configurada.`
+                  : `O estoque registrado de "${medicamento.nome}" corresponde a aproximadamente ${days} ${days === 1 ? "dia" : "dias"} na rotina configurada.`,
+            urgencia:sos ? "media" : balance <= 0 || days! <= 4 ? "alta" : "media",
+            confianca:"alta", amostra:1,
+            entidadeTipo:"medicamento", entidadeId:medicamento.id,
+            link:`/saude/medicamentos/detalhes?id=${encodeURIComponent(medicamento.id!)}`,
+          });
+        }
+      }
 
       if (
         renovacaoInsight.deveRenovar &&
