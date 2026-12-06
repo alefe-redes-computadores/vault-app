@@ -97,6 +97,7 @@ export function buildPharmaLensObservationsV7(input: PharmaLensObservationInputV
     if (from && !validInterval) limitations.push('Produto fora da janela selecionada.');
     if (otherContinuous.length) limitations.push('Há doses explicitamente ignoradas de outro tratamento contínuo no período.');
     if (!health.length) limitations.push('Sem registros biométricos ou de rotina documentados nesta janela.');
+    limitations.push('Janela observacional limitada pelo próximo início registrado, quando houver; não comprova término de uso nem exclui estoques simultâneos. A origem física das doses não foi atribuída a um fabricante.');
     limitations.push('Não são conhecidas a relação farmacocinética, a aderência completa nem a causa de mudanças percebidas.');
     const healthDays = new Set(health.map(r => r.data));
     return {

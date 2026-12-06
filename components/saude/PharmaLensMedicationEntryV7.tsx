@@ -18,9 +18,9 @@ export function PharmaLensMedicationEntryV7({medicationId, userId, personId, ref
   if (!authorized) return <p className="text-xs text-ink-muted">Histórico indisponível para a pessoa ativa.</p>;
   if (acquisitions === undefined) return <p role="status" className="text-xs text-ink-muted">Lendo histórico de fabricantes…</p>;
   const report = buildPharmaLensReportV7({ userId,personId,medicationId,acquisitions,todayISO });
-  const last = report.cycles.find(c => c.manufacturer) || null;
+  const last = report.cycles[0] || null;
   return <div className="space-y-3">
-    <div className="flex flex-wrap items-center gap-2"><Factory size={16} className="text-sky-300"/><span className="text-xs font-semibold text-ink-primary">Experiência por fabricante</span>{last?.manufacturer ? <ManufacturerBadge manufacturer={last.manufacturer}/> : referenceManufacturer ? <ManufacturerBadge manufacturer={referenceManufacturer}/> : null}</div>
+    <div className="flex flex-wrap items-center gap-2"><Factory size={16} className="text-sky-300"/><span className="text-xs font-semibold text-ink-primary">Experiência por fabricante</span>{last ? <span className="text-xs text-ink-muted">Última aquisição: {last.manufacturer||"fabricante não informado"}</span> : referenceManufacturer ? <span className="text-xs text-ink-muted">Etiqueta: {referenceManufacturer}</span> : null}</div>
     <div className="grid grid-cols-3 gap-2 text-center">
       <div className="rounded-xl border border-surface-border bg-surface-raised/70 p-2"><strong className="block text-base text-ink-primary">{report.totalAcquisitions}</strong><span className="text-[10px] text-ink-muted">aquisições</span></div>
       <div className="rounded-xl border border-surface-border bg-surface-raised/70 p-2"><strong className="block text-base text-ink-primary">{report.manufacturers.length}</strong><span className="text-[10px] text-ink-muted">nas aquisições</span></div>

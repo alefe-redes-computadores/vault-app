@@ -8,7 +8,7 @@ import { readManufacturerMetadata } from '@/lib/medications/manufacturer-experie
 import { readManufacturerCheckInsM127, type ManufacturerCheckInM127 } from '@/lib/medications/manufacturer-checkin-m127';
 import { manufacturerComparisonKeyM129 } from '@/lib/medications/manufacturer-catalog-m129';
 import { readManufacturerTransitionM129, validClinicalDayM129, type ManufacturerAssessmentM129 } from '@/lib/medications/manufacturer-transition-m129';
-import { isPrescriptionOnly } from '@/lib/health-supply/renewal-event';
+import { isPrescriptionOnly,isFutureAcquisition } from '@/lib/health-supply/renewal-event';
 
 export type PharmaLensQualityV7 = 'documentado' | 'parcial' | 'insuficiente';
 export type PharmaLensIssueV7 =
@@ -101,9 +101,9 @@ export function buildPharmaLensReportV7(input: PharmaLensInputV7): PharmaLensRep
     const modified = row.updated_at || row.created_at || '';
     if (!prior || modified > (prior.updated_at || prior.created_at || '')) deduplicated.set(id, row);
   }
-  const futureAcquisitionsExcluded = todayISO ? [...deduplicated.values()].filter(row => validDate(row.data_aquisicao) && row.data_aquisicao > todayISO).length : 0;
+  const futureAcquisitionsExcluded = todayISO ? [...deduplicated.values()].filter(row => isFutureAcquisition(row,todayISO)).length : 0;
   const sorted = [...deduplicated.values()]
-    .filter(row => !(todayISO && validDate(row.data_aquisicao) && row.data_aquisicao > todayISO))
+    .filter(row => !(todayISO && isFutureAcquisition(row,todayISO)))
     .sort((a, b) =>
     (validDate(b.data_aquisicao) ? b.data_aquisicao : '').localeCompare(validDate(a.data_aquisicao) ? a.data_aquisicao : '') ||
     String(b.created_at || '').localeCompare(String(a.created_at || '')) || String(b.id).localeCompare(String(a.id))

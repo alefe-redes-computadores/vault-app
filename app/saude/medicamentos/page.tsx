@@ -22,6 +22,7 @@ import { medicationStockLabelM149 } from "@/lib/health-intelligence/medication-s
 import { useLocalDay } from "@/hooks/useLocalDay";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import { readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
+import {projectManufacturerContinuity} from "@/lib/medications/manufacturer-continuity";
 import { isPrescriptionOnly, isFutureAcquisition, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { decideMedicationCarePath, medicationCarePresentation, medicationCareStageIsPlanning, medicationCareStageNeedsAttention } from "@/lib/health-intelligence/medication-care-decision";
 import { indexMedicationRenewals } from "@/lib/health-intelligence/medication-workspace";
@@ -1342,15 +1343,14 @@ export default function MedicamentosListPage() {
       const brainCareItem = brainCareByMedication.get(med.id!);
       const supplyRoute = supplyRouteByMedication.get(med.id!);
       // Fabricante é evidência da última aquisição concluída, nunca identidade fixa do princípio ativo.
-      const latestAcquisition = ownedMedicationRenewals(renewalsByMedication.get(med.id!) ?? [], med)
-        .filter(row => !isPrescriptionOnly(row) && !isFutureAcquisition(row, hojeString))
-        .sort((a, b) => renewalEventDate(b).localeCompare(renewalEventDate(a)))[0];
-      const latestManufacturer = readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer;
-      const manufacturerH01 = latestManufacturer || med.laboratorio_etiqueta;
+      const manufacturerFacts=projectManufacturerContinuity(med,renewalsByMedication.get(med.id!)??[],hojeString);
+      const latestAcquisition=manufacturerFacts.latestAcquisition;
+      const latestManufacturer=manufacturerFacts.latestManufacturer||undefined;
+      const manufacturerH01=manufacturerFacts.summary;
       // Presentation-only palette; no association with regulatory class or source.
-      const laboratoryKeyH01 = String(manufacturerH01 || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+      const laboratoryKeyH01 = String(manufacturerFacts.latestManufacturer||manufacturerFacts.label||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
       const laboratoryHueH01 = /^ems(?:\s|$)/.test(laboratoryKeyH01) ? 43 : [205,166,265,190,215,315][Array.from(laboratoryKeyH01).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%6];
-      const manufacturerEvidenceH01 = `Etiqueta declarada: ${med.laboratorio_etiqueta || "Não informada"} · Último fabricante registrado em aquisição: ${latestManufacturer || "Não informado"}`;
+      const manufacturerEvidenceH01 = manufacturerFacts.description;
       // A33: aquisição SUS posterior à data prevista pede conferência do vínculo,
       // não inferência de conclusão nem nova entrada fictícia de estoque.
       const currentWithdrawalP5P4 = scheduledWithdrawals.get(medicationWithdrawalKey(med) ?? "");
@@ -1677,7 +1677,7 @@ export default function MedicamentosListPage() {
                     {(showActiveIngredient || manufacturerH01) && <span data-vault-h01-identity-meta className={`block min-w-0 max-w-full break-words text-left font-normal text-ink-muted ${compactCards ? "text-[11px] leading-tight" : "text-xs leading-snug"}`}>
                       {showActiveIngredient && <span data-vault-r5-active-ingredient className={compactCards ? "text-[10px] leading-tight" : "text-xs leading-snug"} title={`Princípio ativo: ${activeIngredient}`} aria-hidden="true">{activeIngredient}</span>}
                       {showActiveIngredient && manufacturerH01 && ' '}
-                      {manufacturerH01 && <span data-vault-h01-manufacturer data-vault-guardian-laboratory-badge="true" data-vault-r5-context="fabricante" title={manufacturerEvidenceH01} className="font-medium text-ink-secondary" style={{color:`hsl(${laboratoryHueH01} 45% 77%)`}}><Factory size={12} aria-hidden="true" data-vault-guardian-factory="true"/>{latestManufacturer || med.laboratorio_etiqueta}<span className="sr-only"> · {manufacturerEvidenceH01}</span></span>}
+                      {manufacturerH01 && <span data-vault-h01-manufacturer data-vault-guardian-laboratory-badge="true" data-vault-r5-context="fabricante" title={manufacturerEvidenceH01} className="font-medium text-ink-secondary" style={{color:`hsl(${laboratoryHueH01} 45% 77%)`}}><Factory size={12} aria-hidden="true" data-vault-guardian-factory="true"/>{manufacturerH01}<span className="sr-only"> · {manufacturerEvidenceH01}</span></span>}
                     </span>}
                   </button>
                   </div>
@@ -1815,8 +1815,11 @@ export default function MedicamentosListPage() {
   const sheetItem=medicationSheet360 && medicationSheet360.ownerId===treatmentOwner?.id && medicationSheet360.personId===activePersonId
     ? listaBase.find(item=>item.med.id===medicationSheet360.id) : undefined;
   const sheetStock=sheetItem?getClinicalStockSnapshot(sheetItem.med):null;
-  const reactiveSheet360=medicationSheet360 && sheetItem && sheetStock?{
+  const sheetManufacturer=sheetItem?projectManufacturerContinuity(sheetItem.med,renewalsByMedication.get(sheetItem.med.id||"")??[],hojeString,medicationReference360(sheetItem.med)?.registeredManufacturer):null;
+  const reactiveSheet360=medicationSheet360 && sheetItem && sheetStock && sheetManufacturer?{
     ...medicationSheet360,
+    name:sheetItem.med.nome,dosage:sheetItem.med.dosagem||"",icon:<MedicationFormatIcon formato={sheetItem.med.formato} cores={sheetItem.med.cores} size={23}/>,
+    manufacturer:sheetManufacturer.latestManufacturer,declaredManufacturer:sheetManufacturer.label,catalogManufacturer:sheetManufacturer.catalog,
     stockLabel:sheetStock.state==="unknown"?"Saldo desconhecido":medicationStockLabelM149(sheetStock,sheetItem.med.estoque_unidade_medida,humanizeStockText(sheetItem.textoEstoquePrincipal)),
     stockDetail:sheetStock.state==="unknown"?"Estoque não informado no cadastro":sheetItem.textoEstoqueSecundario||(sheetStock.state==="negative"?"Saldo divergente":sheetItem.isEstoqueZerado?"Sem estoque":sheetItem.isEstoqueCritico?"Estoque baixo":"Estoque disponível"),
     stockReview:medicationStockUnitReview(sheetItem.med)||null,

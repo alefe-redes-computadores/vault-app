@@ -1898,6 +1898,10 @@ function EditarMedicamentoContent() {
                     0
                 );
 
+                void supabaseMedicationCatalogProvider.enrichQuickResults(results).then(enriched=>{
+                  if(cancelled)return;
+                  setCatalogResults(current=>current.map(row=>enriched.find(x=>x.referenceId===row.referenceId&&x.referenceType===row.referenceType)??row));
+                }).catch(()=>{/* Keep the original search result and exact selection identity. */});
                 void supabaseMedicationCatalogProvider.prefetchQuickResults(
                   results,
                   1

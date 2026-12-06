@@ -872,6 +872,8 @@ export type MedicationCatalogQuickSearchResult = {
   score: number;
   /** Candidate locator, never a confirmed personal or presentation identity. */
   registrationLocator?: string;
+  /** Read-only preview; does not change the selected regulatory reference. */
+  preview?: {manufacturer?:string;registrationNumber?:string;ingredients:string[];presentations:string[]};
 };
 
 /** Only the actual nine-digit product registry namespace. No GTIN/presentation truncation. */
@@ -1068,6 +1070,34 @@ export class SupabaseMedicationCatalogProvider
     );
   }
 
+
+  /** Progressive, bounded autocomplete enrichment. Keep the existing RPC fast path
+   * and never hydrate a full dossier merely to show a suggestion. */
+  async enrichQuickResults(results:MedicationCatalogQuickSearchResult[]):Promise<MedicationCatalogQuickSearchResult[]>{
+    const ids=[...new Set(results.filter(r=>r.referenceType==="product").map(r=>r.referenceId))].slice(0,10);
+    if(!ids.length)return results;
+    const [products,presentations,relations]=await Promise.all([
+      supabase.from("medication_products").select("id,manufacturer,registration_number").in("id",ids).eq("active",true),
+      supabase.from("medication_presentations").select("product_id,presentation_label,concentration_value,concentration_unit,pharmaceutical_form").in("product_id",ids).eq("active",true),
+      supabase.from("medication_product_substances").select("product_id,substance_id").in("product_id",ids),
+    ]);
+    if(products.error||presentations.error||relations.error)return results;
+    const links=(relations.data??[]) as {product_id:string;substance_id:string}[];
+    const substanceIds=[...new Set(links.map(r=>r.substance_id))];
+    const substances=substanceIds.length?await supabase.from("medication_substances").select("id,canonical_name").in("id",substanceIds).eq("active",true):null;
+    const names=new Map(((substances?.error?[]:substances?.data??[]) as {id:string;canonical_name:string}[]).map(x=>[x.id,x.canonical_name]));
+    const productMap=new Map(((products.data??[]) as {id:string;manufacturer:string|null;registration_number:string|null}[]).map(x=>[x.id,x]));
+    return results.map(row=>{
+      const product=row.referenceType==="product"?productMap.get(row.referenceId):undefined;
+      if(!product)return row;
+      const forms=[...new Set(((presentations.data??[]) as PresentationRow[]).filter(p=>p.product_id===row.referenceId).map(p=>{
+        const strength=p.concentration_value!=null&&p.concentration_unit?`${p.concentration_value} ${p.concentration_unit}`:"";
+        return [p.pharmaceutical_form,strength].filter(Boolean).join(" · ")||p.presentation_label;
+      }).filter(Boolean))];
+      const ingredients=[...new Set(links.filter(l=>l.product_id===row.referenceId).map(l=>names.get(l.substance_id)).filter((name):name is string=>!!name))];
+      return {...row,preview:{manufacturer:product.manufacturer||undefined,registrationNumber:product.registration_number||undefined,ingredients,presentations:forms}};
+    });
+  }
 
   async prefetchQuickResults(
     results:

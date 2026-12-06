@@ -6,6 +6,10 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Factory, History, PackagePlus, ShieldCheck } from "lucide-react";
 import { db } from "@/lib/db";
 import { isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
+import {projectManufacturerContinuity} from "@/lib/medications/manufacturer-continuity";
+import {buildPharmaLensReportV7} from "@/lib/health-intelligence/pharmalens-v7";
+import {readManufacturerTransitionM129} from "@/lib/medications/manufacturer-transition-m129";
+import {useLocalDay} from "@/hooks/useLocalDay";
 import { readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import { ManufacturerBadge } from "@/components/saude/ManufacturerBadge";
 
@@ -14,24 +18,33 @@ import { ManufacturerBadge } from "@/components/saude/ManufacturerBadge";
  * Preferência é um AJUSTE DESTE DISPOSITIVO e nunca uma afirmação clínica
  * ou alteração retroativa de fabricante/lote de um evento histórico.
  */
-export function MedicationManufacturerOverviewM128({ medicationId, userId, personId }: {
+export function MedicationManufacturerOverviewM128({ medicationId, userId, personId, showPreference=true }: {
   medicationId: string;
   userId: string;
   personId: string;
+  showPreference?:boolean;
 }) {
-  const events = useLiveQuery(async () => {
-    if (!medicationId || !personId || !userId) return [];
-    const rows = await db.renovacoes.where("medicamento_id").equals(medicationId).toArray();
-    return rows
-      .filter(row => row.id && row.user_id === userId && row.person_id === personId && !isPrescriptionOnly(row))
-      .map(row => ({
-        id: row.id!,
-        date: row.data_aquisicao || row.data || "",
-        manufacturer: readManufacturerMetadata(row.observacoes).manufacturer || "",
-      }))
-      .filter(row => row.manufacturer)
-      .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  }, [medicationId, userId, personId]);
+  const todayISO=useLocalDay();
+  const scope=JSON.stringify([userId,personId,medicationId]);
+  const snapshot=useLiveQuery(async()=>{
+    if(!medicationId||!personId||!userId)return {scope,facts:null,events:[]};
+    const med=await db.medicamentos.get(medicationId);
+    if(!med||med.user_id!==userId||med.person_id!==personId)return {scope,facts:null,events:[]};
+    const rows=await db.renovacoes.where("medicamento_id").equals(medicationId).toArray();
+    const owned=rows.filter(row=>row.user_id === userId && row.person_id === personId);
+    const facts=projectManufacturerContinuity(med,owned,todayISO);
+    const report=buildPharmaLensReportV7({userId,personId,medicationId,acquisitions:facts.acquisitions,todayISO});
+    const events=await Promise.all(facts.acquisitions.map(async row=>{
+      const cycle=report.cycles.find(c=>c.acquisitionId===row.id);
+      const pharmacy=row.farmacia_id?await db.farmacias.get(row.farmacia_id):null;
+      const transition=readManufacturerTransitionM129(row.observacoes,row.id);
+      return {id:row.id!,manufacturer:readManufacturerMetadata(row.observacoes).manufacturer||null,date:row.data_aquisicao||null,quantity:row.quantidade??null,dosage:row.medicamento_dosagem||null,pharmacy:pharmacy?.user_id===userId?{id:pharmacy.id,name:pharmacy.nome}:null,cycle,appearance:transition?.appearanceBefore,notes:transition?.notes};
+    }));
+    return {scope,facts,events};
+  },[scope,userId,personId,medicationId,todayISO]);
+  const current=snapshot?.scope===scope?snapshot:undefined;
+  const events=current?.events;
+  const facts=current?.facts;
 
   const localKey = useMemo(() => [
     "vault:m128:manufacturer-preference",
@@ -50,15 +63,10 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
     setMessage("");
   }, [localKey, userId, personId, medicationId]);
 
-  const latest = events?.[0] || null;
-  const distinct = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const event of events || []) {
-      const key = event.manufacturer.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("pt-BR");
-      if (key && !names.has(key)) names.set(key, event.manufacturer);
-    }
-    return [...names.values()];
-  }, [events]);
+  const latest=events?.[0]??null;
+  const starts=events?.filter(e=>e.cycle?.startedAt)??[];
+  const day=(date?:string|null)=>date&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date.split("-").reverse().join("/"):"Data não informada";
+  const assessment={better:"Melhora percebida",same:"Sem diferença percebida",worse:"Piora percebida",unknown:"Sem avaliação"};
 
   function savePreference() {
     const clean = draft.trim().replace(/\s+/g, " ").slice(0, 120);
@@ -75,21 +83,32 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
   return (
     <section className="rounded-[28px] border border-violet-400/25 bg-violet-400/[.045] p-4 shadow-sm" aria-label="Fabricantes do medicamento">
       <div className="flex items-center gap-2"><Factory size={17} className="text-violet-300"/><h3 className="text-sm font-bold text-ink-primary">Laboratórios e fabricantes</h3></div>
-      <p className="mt-2 text-xs leading-relaxed text-ink-muted">O fabricante pertence a cada aquisição, não ao princípio ativo. Trocas de laboratório não alteram o cadastro, as doses nem o estoque.</p>
-      {events === undefined ? (
-        <p role="status" className="mt-3 text-xs text-ink-muted">Conferindo histórico autorizado…</p>
-      ) : latest ? (
-        <div className="mt-3 space-y-2 rounded-2xl border border-surface-border/50 bg-surface p-3">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">Última aquisição com fabricante informado</span>
-          <div className="flex flex-wrap items-center gap-2"><ManufacturerBadge manufacturer={latest.manufacturer}/><span className="text-[11px] text-ink-muted">{latest.date.split("-").reverse().join("/")}</span></div>
-          <Link href={`/saude/renovacao/detalhes?id=${encodeURIComponent(latest.id)}`} className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-ice"><History size={14}/>Abrir aquisição e relatos</Link>
-          {distinct.length > 1 && <p className="text-xs leading-relaxed text-ink-muted">Fabricantes encontrados no histórico: {distinct.join(" · ")}</p>}
+      {current===undefined?<p role="status" className="mt-3 text-xs text-ink-muted">Conferindo histórico autorizado…</p>:!facts?<p className="mt-3 text-xs text-ink-muted">Histórico indisponível para esta pessoa.</p>:<>
+        <div className="mt-3 space-y-2 rounded-2xl bg-surface p-3">
+          <p className="text-xs text-ink-muted">Fabricante em uso</p>
+          <p className="text-sm font-semibold text-ink-primary">{starts.length?"Início de uso documentado · uso atual a confirmar":"Não confirmado"}</p>
+          {starts.map(e=><p key={e.id} className="text-xs text-ink-secondary">{e.manufacturer||"Não informado"} · início {day(e.cycle?.startedAt)}</p>)}
+          {starts.length>1&&<p className="text-xs text-ink-muted">Podem existir estoques simultâneos; não há término presumido.</p>}
+          <div className="border-t border-surface-border pt-2"><p className="text-xs text-ink-muted">Última aquisição realizada</p><p className="mt-1 text-sm font-semibold">{latest?latest.manufacturer||"Fabricante não informado":"Nenhuma registrada"}</p>{latest&&<p className="text-xs text-ink-muted">{day(latest.date)}</p>}</div>
+          <p className="text-xs text-ink-muted">Etiqueta declarada: {facts.label||"não informada"}. A aquisição não confirma início de uso.</p>
         </div>
-      ) : (
-        <p className="mt-3 rounded-2xl border border-surface-border/40 bg-surface/70 p-3 text-xs text-ink-muted">Nenhuma aquisição com fabricante identificado. O Vault não presume fabricante pelo nome comercial.</p>
-      )}
+        <details className="mt-3 rounded-xl border border-surface-border/50 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><History size={16} className="text-violet-300"/>Histórico de fabricantes ({events?.length??0})</summary>
+          <ol className="space-y-3 border-l border-violet-400/25 pl-3">{events?.map(e=><li key={e.id} className="space-y-1 border-b border-surface-border/40 pb-3 last:border-0">
+            <p className="text-sm font-semibold">{e.manufacturer||"Fabricante não informado"}</p>
+            <p className="text-xs text-ink-muted">Aquisição · {day(e.date)}{e.quantity!=null?` · quantidade ${e.quantity}`:""}{e.dosage?` · ${e.dosage}`:""}</p>
+            {e.pharmacy&&<Link className="text-xs text-emerald-300" href={`/saude/farmacias/detalhes?id=${encodeURIComponent(e.pharmacy.id||"")}`}>{e.pharmacy.name}</Link>}
+            <p className="text-xs text-ink-secondary">{e.cycle?.startedAt?`Início documentado: ${day(e.cycle.startedAt)} · término não informado`:"Início de uso a confirmar"}</p>
+            {e.cycle?.perceivedChange&&<p className="text-xs text-violet-300">{assessment[e.cycle.perceivedChange]} · relato pessoal</p>}
+            {e.notes&&<p className="break-words text-xs text-ink-muted">{e.notes}</p>}
+            {e.appearance&&<p className="text-xs text-ink-muted">Ícone anterior registrado: {e.appearance.format} · {e.appearance.colors.join(" / ")}</p>}
+            <Link href={`/saude/renovacao/detalhes?id=${encodeURIComponent(e.id)}`} className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-ice"><History size={14}/>Abrir aquisição e relatos</Link>
+          </li>)}</ol>
+          {!events?.length&&<p className="text-xs text-ink-muted">Nenhuma aquisição realizada neste histórico.</p>}
+        </details>
+        <Link href={`/saude/pharmalens?medicamento_id=${encodeURIComponent(medicationId)}`} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[.06] px-3 text-xs font-semibold text-violet-200"><ShieldCheck size={15}/>Acompanhamento contextual · relatos e períodos</Link>
+      </>}
       <Link href={`/saude/renovacao/nova?medicamento_id=${encodeURIComponent(medicationId)}`} className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-xl border border-violet-400/20 bg-surface/70 px-3 py-2 text-xs font-semibold text-violet-200"><PackagePlus size={14}/>Registrar aquisição com fabricante</Link>
-      <div className="mt-3 border-t border-surface-border/50 pt-3">
+      {showPreference&&<div className="mt-3 border-t border-surface-border/50 pt-3">
         <label htmlFor="vault-m128-preferred" className="block text-xs font-semibold text-ink-primary">Fabricante preferido (opcional)</label>
         <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Preferência pessoal, salva apenas neste aparelho. Não é sincronizada nem atribuída a compras anteriores.</p>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
@@ -98,7 +117,7 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
         </div>
         {preferred && <p className="mt-2 text-xs text-ink-muted">Preferência neste aparelho: <span className="font-semibold text-ink-primary">{preferred}</span></p>}
         {message && <p role="status" className="mt-2 text-xs text-violet-200">{message}</p>}
-      </div>
+      </div>}
       <p className="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-ink-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0"/>Preferência e relatos pessoais não demonstram superioridade ou equivalência clínica entre produtos.</p>
     </section>
   );
