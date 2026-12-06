@@ -130,6 +130,21 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               {sosComparison && <span className="mt-2 block">{comparison.valorAnterior + comparison.valorAtual} registros analisados</span>}
             </p>}
           </section>}
+          {!!evidenceContext?.occurrences?.length && <section className="rounded-[22px] bg-surface-raised p-4">
+            <h3 className="flex items-center gap-2 text-base font-semibold"><History size={18} className="text-violet-300"/>Ocorrências relacionadas</h3>
+            <ol className="mt-3 border-l border-violet-400/25 pl-3">
+              {evidenceContext.occurrences.map(item=><li key={item.id}>
+                <button type="button" className="flex min-h-11 w-full items-center gap-3 py-2 text-left"
+                  onClick={()=>onContext(`/saude/medicamentos/historico?${new URLSearchParams({id:item.medicationId,day:item.date})}`)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-sm font-semibold">{item.label}</span>
+                    <span className="block text-xs text-ink-muted"><time dateTime={item.at}>{formatEvidence(item.at)}</time> · {item.detail}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-ink-muted"/>
+                </button>
+              </li>)}
+            </ol>
+          </section>}
           {!sosComparison && <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
             <p className="text-sm leading-relaxed text-ink-primary">{alert.snapshot.mensagem}</p>
             {urgent?<p className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-rose-200"><ShieldAlert size={13}/>Risco potencial identificado nos registros — não confirma um evento clínico.</p>:null}

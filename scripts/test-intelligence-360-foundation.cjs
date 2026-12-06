@@ -54,6 +54,16 @@ try {
   assert.deepEqual(evidenceContext.relations.map(r=>[r.kind,r.id,r.label]),[
     ["medicamento","m-1","QA Identidade"],["tratamento","m-1","QA Tratamento"],
   ]);
+  const occurrenceFixture = [
+    {...local,id:"dose-verified",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T08:00:00-03:00",quantidade:1},
+    {...local,id:"dose-unlinked",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00",quantidade:1},
+    {...local,id:"dose-foreign",user_id:"other",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00"},
+    {...local,id:"dose-conflict",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00",ignorado_em:"2026-11-30T07:01:00-03:00"},
+    {...local,id:"dose-ambiguous",medicamento_id:"dupe",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00"},
+  ];
+  const occurrenceRefs = occurrenceFixture.filter(row=>row.id!=="dose-unlinked").map(row=>({tipo:"dose_log",id:row.id}));
+  const projectedOccurrences = projectBrainEvidenceContext({...alert,snapshot:{...snapshot,relacoes_contextuais:occurrenceRefs}},scope,{...context,doseLogs:occurrenceFixture},asOf);
+  assert.deepEqual(projectedOccurrences.occurrences.map(row=>[row.id,row.medicationId,row.state]),[["dose-verified","m-1","taken"]]);
   assert(evidenceContext.analysisAgeDays>30);
   assert.equal(evidenceContext.windowDays,7);
   assert.equal(projectBrainEvidenceContext(alert, {...scope,userId:"another"},context,asOf),null);

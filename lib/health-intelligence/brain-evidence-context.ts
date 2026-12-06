@@ -2,6 +2,8 @@ import type { HealthInsightContext } from "../health-insights";
 import type { BrainV5Alert } from "./brain-v5";
 import { readProducerEvidence } from "./brain-provenance";
 import {mealFactRef} from "../vital/nutrition-f2/overlap-pairs";
+import { classifyDoseRealization } from "../dose-slot-authority";
+import { describeHistoricalDose } from "../dose-premium/historical-unit";
 import { safeReturnTarget } from "../navigation/return-context";
 
 const DAY_MS = 86_400_000;
@@ -73,6 +75,7 @@ export type BrainEvidenceContext = {
   analysisAgeDays: number | null;
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
+  occurrences: Array<{ id:string; medicationId:string; label:string; date:string; at:string; detail:string; state:"taken"|"ignored" }>;
   relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;description?: string;revision?:number;digest?:string }>;
 };
 
@@ -137,6 +140,27 @@ export function projectBrainEvidenceContext(
     else unresolvedReferences++;
   }
 
+  const doseRefs = new Set(relations.filter(relation=>relation.kind==="dose_log").map(relation=>relation.id));
+  const occurrences: BrainEvidenceContext["occurrences"] = [];
+  if (doseRefs.size) {
+    const medsById = new Map<string, string | null>();
+    for (const row of context.medicamentos) {
+      if (!row.id || row.user_id!==userId || row.person_id!==personId) continue;
+      medsById.set(row.id, medsById.has(row.id) ? null : row.nome);
+    }
+    for (const row of context.doseLogs ?? []) {
+      if (!row.id || !doseRefs.has(row.id) || row.user_id!==userId || row.person_id!==personId) continue;
+      const medicationName = medsById.get(row.medicamento_id);
+      const realization = classifyDoseRealization(row);
+      const date = validCivilDate(row.data, asOf);
+      if (!medicationName || !date || !realization.confirmedAt ||
+          Date.parse(realization.confirmedAt) > Date.parse(asOf) ||
+          (realization.state!=="taken" && realization.state!=="ignored")) continue;
+      occurrences.push({id:row.id,medicationId:row.medicamento_id,label:medicationName,date,
+        at:realization.confirmedAt,state:realization.state,detail:realization.state==="taken" ? describeHistoricalDose(row) : "Ignorada explicitamente"});
+    }
+    occurrences.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||a.id.localeCompare(b.id));
+  }
   const hasEvidence = snapshot.evidencias.some(item => item.trim()) ||
     snapshot.fontes_internas.some(item => item.trim()) || snapshot.fontes_externas.length > 0;
   const provenance: BrainProvenance[] = [];
@@ -173,7 +197,7 @@ export function projectBrainEvidenceContext(
   const snooze = typeof alert.snoozed_until === "string" ? timestamp(alert.snoozed_until) : null;
   const now = timestamp(asOf);
   return {
-    provenance, unresolvedReferences,
+    provenance, unresolvedReferences, occurrences,
     temporal: { firstDetectionAt: validInstant(alert.first_detected_at, asOf), materialChangeAt: validInstant(alert.last_detected_at, asOf),
       lastEvaluationAt: validInstant(evaluatedAt, asOf), eventAt: null, recordCreatedAt: null },
     lifecycle: { ledgerState: alert.state, unseen: !alert.last_seen_at,
