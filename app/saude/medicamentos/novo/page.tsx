@@ -20,6 +20,9 @@ import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
 import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
 import { sameMacro02JsonbWire } from "@/lib/dose-premium/cutover-storage-codec";
+import { captureStockCount } from "@/lib/dose-premium/stock-cycle";
+import { db } from "@/lib/db";
+import { useSyncQueue } from "@/hooks/useSyncQueue";
 
 
 import {
@@ -265,6 +268,8 @@ export default function NovoMedicamentoPage() {
       false
     );
 
+  const { processQueue } = useSyncQueue();
+  const [partialSaveP0,setPartialSaveP0]=useState<{id:string;scope:string;stage:string}|null>(null);
   const dosageAcknowledgementRef =
     useRef<string | null>(null);
 
@@ -1883,7 +1888,7 @@ export default function NovoMedicamentoPage() {
 
         return;
       }
-      if (postSaveD2) return; // Uma falha de vínculo nunca permite cadastrar duplicado.
+      if (postSaveD2 || partialSaveP0) return; // Não repetir cadastro persistido após falha de uma etapa posterior.
       if (
         isSubmitLocked.current ||
         isSubmitting
@@ -2088,6 +2093,11 @@ export default function NovoMedicamentoPage() {
                 : quantidadeBase
               : 0;
 
+          // A aquisição inicial não pode creditar novamente o saldo já contado.
+          // Uma projeção retroativa não equivale a uma contagem física atual.
+          if (gerenciarRenovacao && estoqueAtivo && quantidadeBase > 0 && aplicarRetroativo) {
+            throw Error("Para vincular a aquisição inicial, informe o saldo atual contado, sem estimativa retroativa. Ou registre a aquisição separadamente.");
+          }
           const precoNumerico =
             tipoAquisicao ===
               "comprado"
@@ -2122,6 +2132,20 @@ export default function NovoMedicamentoPage() {
           let medicamentoId:
             string | undefined;
           let temporaryScheduled = false;
+          let pendingStageP0 = "Planejamento e aquisição";
+          // Never bypass the predecessor fence. A completed queue attempt is not itself an ACK.
+          const confirmedMedicationP0=async(id:string)=>{
+            if (catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada.");
+            const read=async()=>{
+              const row=await db.medicamentos.get(id);
+              if(!row || row.user_id!==user.id || row.person_id!==personId)throw Error("Medicamento fora da pessoa ativa.");
+              return row;
+            };
+            let row=await read();
+            if(row.synced!==true){await processQueue();row=await read();}
+            if(catalogScopeRef.current!==catalogScopeKey || row.synced!==true)throw Error("Cadastro salvo neste aparelho. Aguarde a confirmação antes de concluir a etapa seguinte.");
+            return row;
+          };
 
           try {
             // ==================================================
@@ -2372,6 +2396,8 @@ export default function NovoMedicamentoPage() {
               });
 
             if (course && medicamentoId) {
+              pendingStageP0="Planejamento temporário";
+              await confirmedMedicationP0(medicamentoId);
               await doseLogsRepository.replaceTemporaryCourse({ personId, medicamentoId, course });
               temporaryScheduled = true;
             }
@@ -2383,6 +2409,12 @@ export default function NovoMedicamentoPage() {
             if (
               gerenciarRenovacao
             ) {
+              pendingStageP0="Aquisição inicial";
+              const confirmed=await confirmedMedicationP0(medicamentoId);
+              if(temporaryScheduled)await processQueue();
+              if(catalogScopeRef.current!==catalogScopeKey)throw Error("Pessoa ou conta alterada.");
+              const quantified=estoqueAtivo && quantidadeBase>0;
+              if(quantified && confirmed.estoque_quantidade!==quantidadeEstoqueFinal)throw Error("Saldo alterado após cadastro. Confira a contagem antes de registrar a aquisição.");
               await renovacoesRepository.create({
                 person_id:
                   personId,
@@ -2447,31 +2479,21 @@ export default function NovoMedicamentoPage() {
                 data_aquisicao:
                   estoqueDataReferenciaISO ||
                   today,
-              });
+              }, quantified ? {
+                somenteAquisicao:true,
+                countedCurrentStock:quantidadeEstoqueFinal,
+                expectedCurrentStock:confirmed.estoque_quantidade ?? null,
+                expectedStockCycleSnapshot:captureStockCount(confirmed),
+              } : {});
             }
           } catch (
             error
           ) {
-            if (temporaryScheduled && medicamentoId) {
-              try { await doseLogsRepository.replaceTemporaryCourse({ personId, medicamentoId, course: null }); }
-              catch (rollbackError) { console.error("[NovoMedicamento] Falha ao cancelar agendamentos temporários:", rollbackError); }
-            }
-            if (
-              medicamentoId
-            ) {
-              try {
-                await medicamentosRepository.delete(
-                  medicamentoId,
-                  personId
-                );
-              } catch (
-                rollbackError
-              ) {
-                console.error(
-                  "[NovoMedicamento] Falha ao desfazer medicamento:",
-                  rollbackError
-                );
-              }
+            // The committed medication is a factual local record. A later failure
+            // must not deactivate it or delete its attached prescription.
+            if (medicamentoId) {
+              setPartialSaveP0({id:medicamentoId,scope:catalogScopeKey,stage:pendingStageP0});
+              throw Error("Medicamento salvo neste aparelho; etapa adicional não confirmada. Abra o cadastro existente para conferir e concluir.");
             }
 
             if (
@@ -2989,6 +3011,11 @@ export default function NovoMedicamentoPage() {
           </div>
         </header>
 
+        {partialSaveP0 && partialSaveP0.scope===catalogScopeKey && <aside role="alert" className="mx-4 mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[.05] p-4">
+          <h2 className="text-sm font-bold text-amber-200">Cadastro salvo · {partialSaveP0.stage} não confirmada</h2>
+          <p className="mt-1 text-xs text-ink-secondary">Não cadastre novamente. Confira o medicamento existente e seu histórico antes de concluir a etapa pendente. Se o saldo já inclui a aquisição, use a contagem atual, não uma nova soma.</p>
+          <button type="button" className="mt-3 min-h-11 rounded-xl border border-amber-300/30 px-4 text-xs font-bold text-amber-200" onClick={()=>router.replace(`/saude/medicamentos/detalhes?id=${encodeURIComponent(partialSaveP0.id)}`)}>Abrir medicamento salvo</button>
+        </aside>}
         {(consultationStageD2 !== "none" || postSaveD2) && (
           <aside aria-live="polite" className="mx-4 mt-4 rounded-2xl border border-sky-300/25 bg-sky-300/[0.05] p-3">
             {postSaveD2 ? <>
@@ -4489,7 +4516,7 @@ export default function NovoMedicamentoPage() {
                         </h3>
 
                         <p className="text-xs text-ink-muted">
-                          Registrar esta aquisição no histórico de renovações.
+                          Registrar esta aquisição no histórico, sem somar novamente o saldo inicial contado.
                         </p>
                       </div>
                     </div>
@@ -4646,7 +4673,7 @@ isAtivo={
                             }`}
                           >
                             <Input
-                              label={isGotas && estoqueGotasCalculado > 0 ? "Saldo calculado em gotas" : "Quantidade inicial"}
+                              label={isGotas && estoqueGotasCalculado > 0 ? "Saldo calculado em gotas" : (gerenciarRenovacao ? "Saldo atual contado (igual ao recebido)" : "Quantidade inicial")}
                               type="number"
                               inputMode="decimal"
                               min="0"
