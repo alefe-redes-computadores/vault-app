@@ -1,3 +1,4 @@
+import { mergeInboxCommunications } from "@/lib/notification-inbox/domain";
 import type { BrainV5Episode, BrainV5MaterialChange } from "@/lib/health-intelligence/brain-v5";
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
@@ -160,6 +161,7 @@ export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSett
     result.brain_v5_alert_ledger=mergeBrainV5SettingsLedger([local,remote],userId);
   if(Array.isArray(local.health_intelligence_decisions)||Array.isArray(remote.health_intelligence_decisions))
     result.health_intelligence_decisions=mergeHealthIntelligenceDecisions([local,remote],userId);
+  if(Array.isArray(local.notification_inbox)||Array.isArray(remote.notification_inbox)) result.notification_inbox=mergeInboxCommunications([local.notification_inbox,remote.notification_inbox],userId);
   if(Array.isArray(local.home_context_preferences)||Array.isArray(remote.home_context_preferences)) result.home_context_preferences=mergeHomeContextPreferences([local,remote],userId);
   return result;
 }
@@ -176,6 +178,7 @@ export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSet
   if(Object.prototype.hasOwnProperty.call(queued,"health_intelligence_decisions"))
     patch.health_intelligence_decisions=mergeHealthIntelligenceDecisions(candidates,queued.user_id);
   if(Object.prototype.hasOwnProperty.call(queued,"home_context_preferences")) patch.home_context_preferences=mergeHomeContextPreferences(candidates,queued.user_id);
+  if(Object.prototype.hasOwnProperty.call(queued,"notification_inbox")) patch.notification_inbox=mergeInboxCommunications(candidates.filter(row=>row.user_id===queued.user_id).map(row=>row.notification_inbox),queued.user_id);
   // Even preference-only/no-op transport must prove the new writer: an old V4
   // queue can omit its decision from the request, and cannot receive a false ACK.
   patch.settings_ledger_cas=remote?(remote.updated_at||"null"):"insert";

@@ -3,6 +3,7 @@
 "use client";
 import {presentSyncError} from "@/lib/sync/error-presentation";
 
+import { inboxReceiptContains,type InboxCommunication } from "@/lib/notification-inbox/domain";
 import { homePreferencesAcknowledged } from "@/lib/home/context-preferences";
 
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
@@ -4758,6 +4759,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
             if(!homePreferencesAcknowledged(settingsPayload.home_context_preferences,receipt))
               throw Error("Settings sync conflict: preferência Home não confirmada.");
           }
+          if(Array.isArray(settingsPayload.notification_inbox)&&!inboxReceiptContains(settingsPayload.notification_inbox as InboxCommunication[],confirmed[0].notification_inbox,settings.user_id)) throw Error("Settings sync conflict: comunicação não confirmada.");
           // Adopt the confirmed preference/ledger independently of the generic row clock.
           await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
             const local=await db.settings.get(remoteId);

@@ -1,0 +1,2 @@
+# CN02 — continuity and inbox
+Base Brain 3f9da5d2c3698570dacdc810059a505e6ddf92d6, V63/V70 593/593 approved, physical Android pending. Isolated from P0 and productive main. New communication ledger only, no competing clinical authority or scheduler. Existing settings CAS/outbox/pull with independent monotonic merge and receipt validation. Additive SQL prepared, not applied. No historical backfill. Next: source producers, native receipts, scoped navigation, shared header and central, preferences consolidation, tests and visual evidence.

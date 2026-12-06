@@ -1698,6 +1698,7 @@ export interface HealthIntelligenceDecision {
 export type { ActiveProbe, ActiveProbeResponse } from "@/lib/health-intelligence/active-probing/types";
 
 export interface AppSettings {
+  notification_inbox?: import("@/lib/notification-inbox/domain").InboxCommunication[];
   home_context_preferences?: import("@/lib/home/context-preferences").HomeContextPreference[];
   id: string;
   user_id: string;
