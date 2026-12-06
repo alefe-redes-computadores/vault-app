@@ -80,7 +80,7 @@ export function recordPullTable(table: string, durationMs: number, ok: boolean) 
   });
 }
 
-export function finishPullDiagnostics() {
+export function finishPullDiagnostics(owner?:string,failure?:{cause:unknown;result:'failed'|'unknown'}) {
   const current = read();
   const finishedAt = new Date().toISOString();
   const started = Date.parse(current.startedAt);
@@ -93,6 +93,11 @@ export function finishPullDiagnostics() {
         ? Math.max(0, finished - started)
         : null,
   });
+  // A background pull is also an operational attempt, not just manual sync.
+  // Retain evidence even when a later retry replaces the latest table metrics.
+  if(failure)recordOperationEvidence(owner,"pull","pull",failure.result,classifyOperationReason(failure.cause));
+  else if(current.tables.some(metric=>metric.ok===false))recordOperationEvidence(owner,"pull","pull","unknown","unknown");
+  else if(current.startedAt&&current.tables.length>0)recordOperationEvidence(owner,"pull","complete","confirmed","none");
 }
 
 export function getPullDiagnostics(): VaultPullRun {
@@ -148,16 +153,16 @@ export function readOperationEvidence(owner:string|undefined):OperationEvidence[
   }catch{return [];}
 }
 export function classifyOperationReason(cause:unknown):OperationReason{
-  const message=cause instanceof Error?cause.message:typeof cause==="string"?cause:"";
+  const message=cause instanceof Error?cause.message:typeof cause==="string"?cause:cause&&typeof cause==="object"?[("code" in cause&&typeof cause.code==="string")?cause.code:"",("message" in cause&&typeof cause.message==="string")?cause.message:""].join(" "):"";
   if(/M02_RESIDUAL_LOCAL_ONLY_MUTATION|M02_RESIDUAL_QUEUE_LOCAL_IDENTITY|M02_RESIDUAL_|M02_METADATA_INITIAL_STOCK|M02_METADATA_MED_CREATE|TransactionInactiveError|ConstraintError|QuotaExceededError|Cadastro ou referência sem confirmação na fila local/.test(message))return "local-rejection";
   if(/referência selecionada|referência contém dados incompatíveis/i.test(message))return "catalog";
-  if(/Nome obrigatório|período e os horários|Quantidade inválida/i.test(message))return "validation";
+  if(/Nome obrigatório|período e os horários|Quantidade inválida|Confirme que o saldo atual foi conferido|informe o saldo atual contado/i.test(message))return "validation";
   if(/Outra conta|em andamento|SESSION_CHANGED|ACCOUNT_CHANGED/i.test(message))return "concurrent";
-  if(/tempo limite|timeout|timed?\s*out|Failed to fetch|NetworkError|AbortError|REMOTE_UNAVAILABLE/i.test(message))return "timeout";
+  if(/tempo limite|timeout|timed?\s*out|Failed to fetch|NetworkError|AbortError|REMOTE_UNAVAILABLE|PGRST003|\b57014\b/i.test(message))return "timeout";
   if(/autenticad|sessão|JWT|\b401\b|\b403\b|42501/i.test(message))return "authorization";
   if(/(?:^|_)CAS(?:_|\b)|\b409\b|_CONFLICT_/i.test(message))return "conflict";
   if(/_REJECTED_|\b23502\b|\b23503\b|\b23514\b|\b22P02\b/i.test(message))return "remote-rejection";
-  if(/confirmação.*pendente|_ACK|aguarda sincronização/i.test(message))return "pending";
+  if(/confirmação.*pendente|_ACK|aguarda sincronização|etapa adicional não confirmada|Aguarde a confirmação/i.test(message))return "pending";
   return "unknown";
 }
 export function recordOperationEvidence(owner:string|undefined, operation:OperationCategory, stage:OperationStage, result:OperationResult, reason:OperationReason):string|null{
