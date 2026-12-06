@@ -39,9 +39,10 @@ assert((accountDetail.match(/vault-deferred/g) || []).length >= 3);
 assert((cardDetail.match(/vault-deferred/g) || []).length >= 3);
 assert((documentDetail.match(/vault-deferred/g) || []).length >= 4);
 
-assert(diagnostics.includes("const recoveryStep ="));
-assert(diagnostics.includes("1 · Liberar"));
-assert(diagnostics.includes("2 · Sincronizar após liberar"));
+assert(!diagnostics.includes("const recoveryStep ="),"permanent procedural stepper retired");
+assert(diagnostics.includes("resetFailedItems") && diagnostics.includes("Liberar"),"safe retry release remains");
+assert(diagnostics.includes("Sincronizar após liberar"),"retry sequencing remains");
+assert(diagnostics.includes("readOperationEvidence") && diagnostics.includes("Operações recentes"),"durable operation evidence visible");
 assert(diagnostics.includes("disabled={!isOnline||syncBusy||failed>0}"));
 assert(diagnostics.includes("validLocalDose"));
 assert(diagnostics.includes("Nada será apagado e o estoque não será movimentado novamente"));
