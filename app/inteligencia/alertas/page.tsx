@@ -93,12 +93,21 @@ export default function BrainV5Central(){
    <div className="mt-5 grid grid-cols-2 gap-2"><button onClick={clearFilters} className="rounded-2xl border border-surface-border p-3 text-sm text-ink-muted">Limpar</button><button onClick={()=>setFiltersOpen(false)} className="rounded-2xl bg-violet-400 p-3 text-sm font-bold text-void">Ver {list.length}</button></div>
   </div></div>}
   {!brain.isLoading && <section className="mx-auto mt-4 max-w-2xl rounded-3xl bg-surface p-4" aria-labelledby="brain-focus">
-    <h2 id="brain-focus" className="flex items-center gap-2 text-lg font-semibold"><BrainCircuit size={19} className="text-ice"/>Seu plano de foco</h2>
+    <h2 id="brain-focus" className="flex items-center gap-2 text-lg font-semibold"><BrainCircuit size={19} className="text-ice"/>Plano de foco</h2>
     <p className="mt-1 text-sm text-ink-muted">{brain.portfolio.headline}</p>
     <div className="mt-3 grid grid-cols-2 gap-2">
       <button type="button" aria-pressed={severity==="attention"} onClick={()=>{clearFilters();setSeverity(severity==="attention"?"all":"attention");}} className="min-w-0 rounded-2xl bg-coral/10 p-3 text-left text-sm font-semibold text-coral"><ShieldAlert size={18} className="mb-2"/>Segurança</button>
       <button type="button" aria-pressed={lane==="next"} onClick={()=>{clearFilters();setLane(lane==="next"?"all":"next");}} className="min-w-0 rounded-2xl bg-amber-400/10 p-3 text-left text-sm font-semibold text-amber-300"><CalendarClock size={18} className="mb-2"/>Próximos passos</button>
     </div>
+    {brain.portfolio.focus.length>0 && <details className="mt-3 rounded-2xl border border-surface-border px-3">
+      <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">Revisar prioridades
+        {brain.portfolio.confidenceScore!==null && <span className="text-xs text-ink-muted">Evidência {brain.portfolio.confidenceScore}/100</span>}
+      </summary>
+      {brain.portfolio.focus.map(({journey, reason})=><button type="button" key={journey.key} onClick={()=>open(journey.primary)} className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-surface-border py-2 text-left">
+        <span className="min-w-0 break-words text-sm">{brain.contextTitle(journey.primary)}<span className="block text-xs text-ink-muted">{reason}</span></span>
+        <ChevronRight size={16} className="shrink-0 text-ice"/>
+      </button>)}
+    </details>}
   </section>}
   <section className="mx-auto mt-4 max-w-2xl space-y-2.5" aria-labelledby="brain-observations">
     <h2 id="brain-observations" className="text-lg font-semibold">{state==="resolved"?"Histórico de observações":"Observações do Brain"}</h2>
