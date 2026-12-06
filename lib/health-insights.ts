@@ -44,6 +44,8 @@ import type {
   DoseLog,
   Exame,
   Medicamento,
+  Medico,
+  Farmacia,
   RegistroSaude,
   Renovacao,
   Retirada,
@@ -150,6 +152,9 @@ export interface HealthInsightContext {
   prescriptionLinks?: import("@/lib/clinical-a1/types").A1PrescriptionLink[];
   /** Canonical owner-scoped Vital snapshot. Missing store is not zero intake. */
   vitalMeals?: MealRow[];
+  /** Read-only account directory entries linked to this person's clinical records. */
+  medicos?: Medico[];
+  farmacias?: Farmacia[];
 
   /**
    * YYYY-MM-DD.

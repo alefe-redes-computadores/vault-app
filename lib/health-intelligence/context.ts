@@ -1,6 +1,7 @@
 // lib/health-intelligence/context.ts
 
 import { db } from "@/lib/db";
+import { brainLinkedDirectoryIds } from "./brain-care-relations";
 import type {MealRow} from "@/lib/vital/model";
 import { estimateHydrationReference } from "@/lib/health-intelligence/hydration-reference";
 
@@ -66,9 +67,9 @@ export async function loadHealthInsightContext(
     cids,
     documentos,
     retiradas,
-    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,prescriptionLinks,
+    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,prescriptionLinks,medicos,farmacias,
   ] =
-    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals" || table.name === "a1_prescription_links")], async () => {
+    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, db.medicos, db.farmacias, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals" || table.name === "a1_prescription_links")], async () => {
   if (userId) {
     const person = await db.persons.get(safePersonId);
     if (person?.user_id !== userId) throw new Error("Pessoa não pertence à conta atual.");
@@ -140,6 +141,8 @@ export async function loadHealthInsightContext(
         : Promise.resolve([]),
       db.tables.some(table=>table.name==="vital_meals")?db.table<MealRow,string>("vital_meals").where("[user_id+person_id]").equals(owner).toArray():Promise.resolve([] as MealRow[]),
       db.tables.some(table=>table.name==="a1_prescription_links")?db.a1_prescription_links.where("[user_id+person_id]").equals(owner).filter(row=>!row.deleted_at).toArray():Promise.resolve([]),
+      db.medicos.where("user_id").equals(userId).toArray(),
+      db.farmacias.where("user_id").equals(userId).toArray(),
     ]);
     });
 
@@ -150,7 +153,10 @@ export async function loadHealthInsightContext(
   const ownerProfile = healthProfiles.find(row => row.user_id === userId && row.person_id === safePersonId);
   const ownerGoal = hydrationGoals.find(row => row.user_id === userId && row.person_id === safePersonId && row.goal_type === "hydration_ml");
   const reference = estimateHydrationReference(recentWeight?.valor_numerico, ownerProfile?.height_cm);
+  const directoryIds=brainLinkedDirectoryIds([medicamentos,tratamentos,consultas,exames,cirurgias,renovacoes,retiradas],userId,safePersonId);
   return {
+    medicos:medicos.filter(row=>row.user_id===userId&&!!row.id&&directoryIds.medico.has(row.id)),
+    farmacias:farmacias.filter(row=>row.user_id===userId&&!!row.id&&directoryIds.farmacia.has(row.id)),
     hydration: {goalMl: ownerGoal?.target_value ?? null, reference},
     personId:
       safePersonId,

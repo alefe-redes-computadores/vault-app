@@ -61,6 +61,23 @@ try {
     {...local,id:"dose-conflict",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00",ignorado_em:"2026-11-30T07:01:00-03:00"},
     {...local,id:"dose-ambiguous",medicamento_id:"dupe",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00"},
   ];
+  // CE13 relational navigation must come from exact owned identities, not names.
+  const linkedScope={user_id:scope.userId,person_id:scope.personId};
+  const linkContext={...context,
+    medicamentos:[{...linkedScope,id:"m-1",nome:"QA Identidade",formato:"capsula",cores:["#30c8c5"],medico_id:"dr-1",farmacia_id:"ph-1",tratamento_ids:["tx-1"],document_id:"doc-linked"}],
+    tratamentos:[{...linkedScope,id:"tx-1",nome:"QA Tratamento ligado",medico_ids:["dr-2"],medicamento_ids:["m-1"]}],
+    consultas:[{...linkedScope,id:"appt-1",especialidade:"QA Consulta ligada",tratamento_ids:["tx-1"],medico_id:"dr-2"},{...linkedScope,id:"appt-other",especialidade:"QA mesmo nome",medico_id:"dr-other"},{...linkedScope,person_id:"foreign",id:"appt-foreign",tratamento_ids:["tx-1"],medico_id:"dr-foreign"}],
+    exames:[],cirurgias:[],renovacoes:[],retiradas:[],
+    documentos:[{...linkedScope,id:"doc-linked",title:"QA Documento ligado"}],
+    medicos:[{id:"dr-1",user_id:scope.userId,nome:"QA Profissional 1"},{id:"dr-2",user_id:scope.userId,nome:"QA Profissional 2"},{id:"dr-foreign",user_id:scope.userId,nome:"QA profissional alheio"},{id:"dr-other",user_id:scope.userId,nome:"QA profissional sem vínculo"}],
+    farmacias:[{id:"ph-1",user_id:scope.userId,nome:"QA Farmácia"},{id:"ph-1",user_id:"foreign",nome:"QA Farmácia alheia"}]};
+  const linked=projectBrainEvidenceContext({...alert,snapshot:{...snapshot,entidade_tipo:"medicamento",entidade_id:"m-1",entidade_ids:[],relacoes_contextuais:[],proveniencia:[]}},scope,linkContext,asOf);
+  assert.deepEqual(new Set(linked.relations.filter(row=>row.contextual).map(row=>row.kind+":"+row.id)),new Set(["medico:dr-1","medico:dr-2","consulta:appt-1","tratamento:tx-1","farmacia:ph-1","documento:doc-linked"]));
+  assert.equal(linked.relations.find(row=>row.kind==="medicamento").format,"capsula");
+  assert(!linked.provenance.some(row=>row.reference?.kind==="medico"||row.reference?.id==="doc-linked"),"navigation context does not become evidence");
+  assert(!JSON.stringify(linked).includes("alheia")&&!JSON.stringify(linked).includes("alheio"));
+  const ambiguous=projectBrainEvidenceContext({...alert,snapshot:{...snapshot,entidade_tipo:"medicamento",entidade_id:"m-1",entidade_ids:[],relacoes_contextuais:[],proveniencia:[]}},scope,{...linkContext,medicos:[...linkContext.medicos,{...linkContext.medicos[0]}]},asOf);
+  assert(!ambiguous.relations.some(row=>row.kind==="medico"&&row.id==="dr-1"));
   const occurrenceRefs = occurrenceFixture.filter(row=>row.id!=="dose-unlinked").map(row=>({tipo:"dose_log",id:row.id}));
   const projectedOccurrences = projectBrainEvidenceContext({...alert,snapshot:{...snapshot,relacoes_contextuais:occurrenceRefs}},scope,{...context,doseLogs:occurrenceFixture},asOf);
   assert.deepEqual(projectedOccurrences.occurrences.map(row=>[row.id,row.medicationId,row.state]),[["dose-verified","m-1","taken"]]);

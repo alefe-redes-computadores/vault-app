@@ -4,6 +4,7 @@ import {AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Database, Exte
 import {brainV5IsSnoozed, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, formatSnoozeDate} from "@/lib/health-intelligence/brain-v5";
 import type {BrainV5Alert, BrainV5Feedback} from "@/lib/health-intelligence/brain-v5";
 import {useState} from "react";
+import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import {useDialogGuard} from "@/hooks/useDialogGuard";
 import { brainContextDestination, type BrainEvidenceContext, type BrainProvenanceKind } from "@/lib/health-intelligence/brain-evidence-context";
 const provenanceLabel: Record<BrainProvenanceKind, string> = { fato_registrado: "Registro vinculado", evidencia_documental: "Evidência documental", observacao_calculada: "Observação calculada", inferencia_sustentada: "Inferência sustentada", hipotese: "Hipótese", conhecimento_externo: "Conhecimento externo", evidencia_insuficiente: "Proveniência insuficiente" };
@@ -11,8 +12,10 @@ import {summarizeRegulatorySources} from "@/lib/health-intelligence/regulatory-e
 
 const relationalDestinations = {
   medicamento: { path: "/saude/medicamentos/detalhes", icon: Pill, tone: "text-ice" },
+  medico: { path: "/saude/medicos/detalhes", icon: Stethoscope, tone: "text-sky-300" },
+  farmacia: { path: "/saude/farmacias/detalhes", icon: Package, tone: "text-emerald-300" },
   tratamento: { path: "/saude/tratamentos/detalhes", icon: HeartPulse, tone: "text-violet-300" },
-  consulta: { path: "/saude/consultas/detalhes", icon: Stethoscope, tone: "text-sky-300" },
+  consulta: { path: "/saude/consultas/detalhes", icon: CalendarClock, tone: "text-sky-300" },
   exame: { path: "/saude/exames/detalhes", icon: FileSearch, tone: "text-sky-300" },
   cirurgia: { path: "/saude/cirurgias/detalhes", icon: HeartPulse, tone: "text-sky-300" },
   documento: { path: "/saude/documentos/detalhes", icon: FileText, tone: "text-sky-300" },
@@ -101,7 +104,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
             <ul className="mt-2 divide-y divide-surface-border">
               {medicines.map(entity => <li key={entity.id}>
                 <button type="button" onClick={() => onContext(`/saude/medicamentos/detalhes?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-14 w-full items-center gap-3 py-3 text-left">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><Pill size={19}/></span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><MedicationFormatIcon formato={entity.format} cores={entity.colors} size={24}/></span>
                   <span className="min-w-0 flex-1 break-words text-sm font-semibold">{entity.label}
                     {entity.description && <span className="block text-xs font-normal text-ink-muted">{entity.description}</span>}
                     <span className="mt-1 block text-xs font-medium text-ice">Consultar medicamento</span>
@@ -164,9 +167,9 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               if (!destination || (association && entity.kind === "medicamento")) return null;
               const Icon = destination.icon;
               return <button type="button" key={JSON.stringify([entity.kind, entity.id])} onClick={()=>onContext(`${destination.path}?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-12 w-full items-center gap-3 border-b border-surface-border py-3 text-left last:border-b-0">
-                <Icon size={18} className={`shrink-0 ${destination.tone}`}/>
+                {entity.kind==="medicamento"?<MedicationFormatIcon formato={entity.format} cores={entity.colors} size={22} className="shrink-0"/>:<Icon size={18} className={`shrink-0 ${destination.tone}`}/>}
                 <span className="min-w-0 flex-1 break-words text-sm">
-                  <span className="block text-xs text-ink-muted">{entity.kindLabel}</span>
+                  <span className="block text-xs text-ink-muted">{entity.kindLabel}{entity.contextual ? " · contexto vinculado" : ""}</span>
                   {entity.label}
                   {entity.description && <span className="block text-xs text-ink-muted">{entity.description}</span>}
                 </span>

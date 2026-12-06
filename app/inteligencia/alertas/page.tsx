@@ -1,5 +1,6 @@
 "use client";
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
+import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight,ScanEye,Package,Boxes,FileClock,GitCompareArrows,AlertTriangle,BrainCircuit,CalendarClock,ChevronLeft,ChevronRight,CircleCheck,Database,Filter,Gauge,Pill,Search,ShieldAlert,Sparkles,TrendingUp,X } from "lucide-react";
@@ -160,7 +161,7 @@ export default function BrainV5Central(){
             {medications.length > 1 && <span className="mt-3 flex flex-wrap items-stretch gap-2">
               {medications.map((entity, index) => <span key={entity.id} className="contents">
                 {index > 0 && <GitCompareArrows aria-hidden="true" size={14} className="self-center text-violet-300"/>}
-                <span className="flex min-w-[5rem] flex-1 flex-col gap-2 break-words rounded-xl bg-violet-400/10 p-2 text-xs text-ink-primary"><Pill size={16} className="text-violet-300"/>{entity.label}</span>
+                <span className="flex min-w-[5rem] flex-1 flex-col gap-2 break-words rounded-xl bg-violet-400/10 p-2 text-xs text-ink-primary"><MedicationFormatIcon formato={entity.format} cores={entity.colors} size={20}/>{entity.label}</span>
               </span>)}
             </span>}
             {!continuity && <span className="mt-3 block break-words text-sm leading-relaxed text-ink-muted">{sosComparison ? "Tomadas registradas em períodos equivalentes." : alert.snapshot.mensagem}</span>}
