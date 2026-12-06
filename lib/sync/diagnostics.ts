@@ -19,6 +19,8 @@ export interface VaultPullRun {
 const KEY = "vault_sync_diagnostics_v68";
 const MAX_TABLE_METRICS = 80;
 let notificationQueued = false;
+// Current-process metrics remain available if localStorage is temporarily unavailable.
+let currentPullRun: VaultPullRun | null = null;
 function notifyDiagnosticsChanged() {
   if (typeof window === "undefined" || notificationQueued) return;
   notificationQueued = true;
@@ -29,6 +31,7 @@ function notifyDiagnosticsChanged() {
 }
 
 function read(): VaultPullRun {
+  if(currentPullRun)return currentPullRun;
   if (typeof window === "undefined") {
     return { startedAt: "", finishedAt: null, durationMs: null, tables: [] };
   }
@@ -48,6 +51,7 @@ function read(): VaultPullRun {
 }
 
 function write(value: VaultPullRun) {
+  currentPullRun=value;
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(KEY, JSON.stringify(value));
@@ -115,6 +119,7 @@ export function getPullFailureMessage(run: VaultPullRun = getPullDiagnostics()):
 }
 
 export function clearPullDiagnostics() {
+  currentPullRun=null;
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(KEY);
