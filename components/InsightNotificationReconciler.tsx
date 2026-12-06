@@ -30,7 +30,8 @@ import {
 } from "@/lib/health-intelligence/insight-memory";
 import {
   carePlanNotificationId,
-  carePlanNotificationSignature,
+  carePlanNotificationFingerprint,
+  isCurrentCarePlanAlarm,
   isEligibleCarePlanNotification,
   pruneCarePlanNotificationMemory,
   decideCarePlanNotification,
@@ -108,15 +109,14 @@ export function InsightNotificationReconciler() {
         // Only an authoritative snapshot can mark an occurrence obsolete.
         const obsoleteIds=new Set(obsolete.map(n=>n.id));
         const activeCare=new Map((plan?.items??[]).filter(isEligibleCarePlanNotification).map(item=>[carePlanNotificationId(ownerKey,item),item]));
-        const activeInsights=new Set(insights.map(item=>item.id));
+        const activeInsights=new Set(rankHealthInsightNotificationCandidates(insights,Math.max(5,insights.length)).map(item=>item.id));
         const stale=contextual.filter(n=>{
           if(obsoleteIds.has(n.id))return false;
           const extra=n.extra;
           if(extra?.vaultCarePlan===true) {
             if(!plan)return false;
             const item=activeCare.get(n.id);
-            return !item||extra.carePlanItemId!==item.id||
-              (typeof extra.careSignature==="string"&&extra.careSignature!==carePlanNotificationSignature(item));
+            return !item||!isCurrentCarePlanAlarm(item,planMemory,extra);
           }
           return typeof extra?.insightId!=="string"||!activeInsights.has(extra.insightId)||snoozedIds.has(extra.insightId);
         });
@@ -135,7 +135,7 @@ export function InsightNotificationReconciler() {
           await LocalNotifications.schedule({notifications:[{
             id:nextId,...getDiscreetContextualNotificationCopy("care_plan"),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
             channelId:VAULT_NOTIFICATION_CHANNEL_ID,
-            extra:{type: "care_plan",vaultCarePlan:true,discreetVersion:1,userId:user.id,personId:activePersonId,carePlanItemId:item.id,careSignature:carePlanNotificationSignature(item),targetRoute: item.href,memoryReason:planDecision.reason},
+            extra:{type: "care_plan",vaultCarePlan:true,discreetVersion:1,userId:user.id,personId:activePersonId,carePlanItemId:item.id,careOccurrence:carePlanNotificationFingerprint(item),targetRoute: item.href,memoryReason:planDecision.reason},
           }]});
           if(cancelled){await LocalNotifications.cancel({notifications:[{id:nextId}]});return;}
           recordCarePlanNotification(plan, item, scheduledAt);

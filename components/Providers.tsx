@@ -107,6 +107,9 @@ import { openVaultUpdateDestinationM117 } from "@/lib/updates/update-navigation-
 
 import { resolveMedicationStockReview } from "@/lib/medication-availability";
 import { HealthIntelligenceProvider } from "@/contexts/HealthIntelligenceContext";
+import { ContextualNotificationEntry } from "@/components/notifications/ContextualNotificationEntry";
+import { parseContextualNotificationIntent, type ContextualNotificationIntent } from "@/lib/health-intelligence/contextual-notification-entry";
+import { cancelForeignContextualNotifications } from "@/lib/notification-reconciliation";
 
 // ============================================================
 // NOTIFICATION ACTION DATA
@@ -145,6 +148,7 @@ interface NotificationActionData {
 
   insightId?:
     string;
+  carePlanItemId?: string;
 
   vaultHealthEvent?:
     boolean;
@@ -233,6 +237,7 @@ function getNotificationActionData(
         ? record.insightId
         : undefined,
 
+    carePlanItemId: typeof record.carePlanItemId === "string" ? record.carePlanItemId : undefined,
     vaultHealthEvent:
       record.vaultHealthEvent === true,
 
@@ -292,6 +297,16 @@ export function Providers({
     useActivePersonId();
   const notificationScopeRef=useRef({userId:user?.id,personId:activePersonId});
   notificationScopeRef.current={userId:user?.id,personId:activePersonId};
+  const [contextualNotificationIntent,setContextualNotificationIntent]=useState<ContextualNotificationIntent|null>(null);
+  // The root listener survives login/profile gates. Only scoped IDs are held in memory, never clinical text or a payload URL.
+  useEffect(()=>{
+    if(loading)return;
+    if(user?.id) setContextualNotificationIntent(value=>value&&value.userId!==user.id?null:value);
+    if(!isVaultNative())return;
+    let cancelled=false;
+    void cancelForeignContextualNotifications(user?.id,activePersonLoading?undefined:activePersonId??undefined,()=>!cancelled).catch(()=>undefined);
+    return()=>{cancelled=true;};
+  },[loading,user?.id,activePersonId,activePersonLoading]);
 
   const {
     handleNotificationAction,
@@ -866,6 +881,13 @@ export function Providers({
                 rawData
               );
 
+            // CE05: capture before authentication, resolve only against the authenticated shared snapshot.
+            if(data.type === "care_plan" || data.type === "health_insight" || data.vaultCarePlan === true || data.vaultHealthInsight === true){
+              const intent=parseContextualNotificationIntent(data);
+              if(intent && (!notificationScopeRef.current.userId || notificationScopeRef.current.userId===intent.userId))setContextualNotificationIntent(intent);
+              return;
+            }
+
             // M89: update notifications contain no clinical or person identifiers.
             if (data.type === "vault_update_available") {
               runAfterVaultBiometricUnlock(() => openVaultUpdateDestinationM117(router.push));
@@ -898,11 +920,7 @@ export function Providers({
               data.type === "dose_overdue_group" ||
               data.type === "health_reminder" ||
               data.type === "health_event" ||
-              data.type === "health_insight" ||
-              data.type === "care_plan" ||
-              data.vaultHealthEvent === true ||
-              data.vaultHealthInsight === true ||
-              data.vaultCarePlan === true
+              data.vaultHealthEvent === true
             ) {
               void (async () => {
                 try {
@@ -910,7 +928,6 @@ export function Providers({
                   // Never navigate into clinical records for a different or unknown owner.
                   if (!user?.id) return;
                   if (data.userId && data.userId !== user.id) return;
-                  if ((data.type === "care_plan" || data.type === "health_insight" || data.vaultCarePlan || data.vaultHealthInsight) && (data.userId !== user.id || !data.personId || data.personId !== activePersonId)) return;
                   if(notificationScopeRef.current.userId!==user.id)return;
                     if(data.eventKind==="receita"){
                       if(data.userId!==user.id||!data.personId||!data.eventId)return;
@@ -935,10 +952,6 @@ export function Providers({
                       ?? resolveDoseNotificationDestination(data.type) ?? destination;
                   } else if (data.type === "health_event" || data.vaultHealthEvent === true) {
                     destination = data.eventKind==="receita"?resolveHealthEventDestination(data):resolveHealthEventDestination(data) ?? data.targetRoute;
-                  } else if (data.vaultHealthInsight === true) {
-                    destination = data.insightId
-                      ? `/inteligencia?healthInsight=${encodeURIComponent(data.insightId)}`
-                      : "/inteligencia";
                   }
 
                   if (!isSafeVaultNotificationRoute(destination)) return;
@@ -1378,6 +1391,7 @@ export function Providers({
   return (
       <ErrorBoundary>
       <HealthIntelligenceProvider>
+      <ContextualNotificationEntry intent={contextualNotificationIntent} onConsume={setContextualNotificationIntent}/>
       {notificationReconcilersReady && (
         <>
           <HealthReminderReconciler />

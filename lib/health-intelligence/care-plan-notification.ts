@@ -90,3 +90,14 @@ export function clearCarePlanNotificationMemory(ownerKey:string):CarePlanNotific
   const previous=readCarePlanNotificationMemory(ownerKey);if(typeof window!=="undefined"){try{window.localStorage.removeItem(carePlanNotificationKey(ownerKey));}catch{/* auxiliar */}}return previous;
 }
 export function carePlanNotificationBody(item:BrainCarePlanItem):string{return [item.reason,item.dueDate?`Data: ${item.dueDate.split("-").reverse().join("/")}.`:"",item.supplyRoute?`Origem: ${item.supplyRoute}.`:""].filter(Boolean).join(" ").slice(0,240);}
+
+/** Native payload keeps an opaque occurrence fingerprint, not the factual deadline itself. */
+export const carePlanNotificationFingerprint = (item:BrainCarePlanItem):number=>stableId(carePlanNotificationSignature(item));
+export function isCurrentCarePlanAlarm(item:BrainCarePlanItem,memory:CarePlanNotificationMemory|null,extra:Record<string,unknown>):boolean{
+  if(extra.carePlanItemId!==item.id)return false;
+  if(typeof extra.careOccurrence==="number")return extra.careOccurrence===carePlanNotificationFingerprint(item);
+  if(typeof extra.careSignature==="string")return extra.careSignature===carePlanNotificationSignature(item);
+  const related=entries(memory).filter(entry=>entry.notificationId===carePlanNotificationId(String(extra.userId)+":"+String(extra.personId),item));
+  // A V70 alarm without the new fingerprint is retained if no contrary evidence exists.
+  return related.length===0||related.some(entry=>matchesOccurrence(item,entry));
+}
