@@ -117,7 +117,7 @@ export default function BrainV5Central(){
           const Icon = meta[alert.family].icon;
           const presentation = brainV5Presentation(alert);
           const related = (journeySize.get(brainV5JourneyKey(alert)) || 1) - 1;
-          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} className="block w-full rounded-3xl border border-surface-border bg-surface p-4 text-left">
+          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 180px"}} className="block w-full rounded-3xl border border-surface-border bg-surface p-4 text-left">
             <span className="flex items-center gap-3">
               <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${presentation.tone}`}><Icon size={19}/></span>
               <span className="min-w-0 flex-1">

@@ -112,7 +112,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
             <p className="text-sm leading-relaxed text-ink-primary">{alert.snapshot.mensagem}</p>
             {urgent?<p className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-rose-200"><ShieldAlert size={13}/>Risco potencial identificado nos registros — não confirma um evento clínico.</p>:null}
-            {alert.snapshot.acao_segura && <div className={`mt-3 flex gap-2 rounded-xl border p-3 ${urgent ? "border-amber-400/25 bg-amber-400/[.06]" : "border-ice/20 bg-ice/[.05]"}`}><AlertTriangle size={15} className={`mt-0.5 shrink-0 ${urgent ? "text-amber-300" : "text-ice"}`}/><div><p className="text-[9px] font-bold uppercase tracking-[.13em] text-ink-faint">O que fazer com essa informação?</p><p className="mt-1 text-xs leading-relaxed text-ink-primary">{alert.snapshot.acao_segura}</p></div></div>}
+            {alert.snapshot.acao_segura && <div role="group" aria-label="Orientação segura" className={`mt-3 flex gap-2 rounded-xl border p-3 ${urgent ? "border-amber-400/25 bg-amber-400/[.06]" : "border-ice/20 bg-ice/[.05]"}`}><AlertTriangle size={15} className={`mt-0.5 shrink-0 ${urgent ? "text-amber-300" : "text-ice"}`}/><div><p className="text-[9px] font-bold uppercase tracking-[.13em] text-ink-faint">O que fazer com essa informação?</p><p className="mt-1 text-xs leading-relaxed text-ink-primary">{alert.snapshot.acao_segura}</p></div></div>}
           </section>
 
           {evidenceContext?.relations.some(entity => relationDestination(entity.kind)) && <section className="rounded-2xl bg-surface-raised p-4">
