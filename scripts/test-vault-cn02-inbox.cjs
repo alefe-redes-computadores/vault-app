@@ -86,6 +86,9 @@ const exam=(id,minutes,sid=session,order=origin)=>native(id,minutes,{type:'healt
  assert.equal(await a.nav.resolveInboxDestination(internal,uid,pid),'/inteligencia/alertas?insight=qa-observation');
  const duplicate={...internal,id:await domain.inboxId(['native','same-source']),created_at:step(),scheduled_for:step(),accepted_at:step()};
  await inbox.recordInboxCommunication(duplicate);
+ assert(domain.hasCommunicatedBrainSource(duplicate));
+ assert(!domain.hasCommunicatedBrainSource({...duplicate,cancelled_at:step()}));
+ assert(domain.hasCommunicatedBrainSource({...duplicate,cancelled_at:step(),read_at:step()}));
  const beforeRead=domain.projectInboxRows(domain.inboxRows(await inbox.readNotificationInbox(uid),uid,pid,instant));
  assert.equal(beforeRead.filter(r=>r.source_key===internal.source_key).length,1);
  await inbox.markInboxCommunication(uid,pid,[internal.id],'read');

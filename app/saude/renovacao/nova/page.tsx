@@ -19,7 +19,8 @@ import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-sto
 import { retroReviewHref } from "@/lib/today/retro-batch-review";
 import type { MedicationReference } from "@/lib/medication-intelligence/types";
 import { catalogPresentationFitSTB, catalogReferenceUsableSTB } from "@/lib/health/medication-reference-fit-stb";
-import { manufacturerKeyM129, recognizedManufacturerM129 } from "@/lib/medications/manufacturer-catalog-m129";
+import { projectManufacturerContinuity } from "@/lib/medications/manufacturer-continuity";
+import { manufacturerComparisonKeyM129, manufacturerKeyM129, recognizedManufacturerM129 } from "@/lib/medications/manufacturer-catalog-m129";
 import { attachManufacturerMetadata, readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
@@ -847,6 +848,11 @@ function NovaRenovacaoContent() {
     .map(row => readManufacturerMetadata(row.observacoes))
     .filter(item => item.manufacturer && item.manufacturerId)
     .map(item => [item.manufacturerId!, item.manufacturer!] as const)).entries()).slice(0, 6);
+  const manufacturerProjection=selectedMedicamento?projectManufacturerContinuity(selectedMedicamento,renovacoes,getLocalTodayISO()):null;
+  const previousAppearanceManufacturer=manufacturerProjection?.latestManufacturer || (!manufacturerProjection?.latestAcquisition?manufacturerProjection?.label:null);
+  const manufacturerChanged=Boolean(fabricante.trim()&&previousAppearanceManufacturer&&manufacturerComparisonKeyM129(fabricante)!==manufacturerComparisonKeyM129(previousAppearanceManufacturer));
+  const [appearanceReview,setAppearanceReview]=useState(false);
+  useEffect(()=>setAppearanceReview(false),[medicamentoId,fabricante,activePersonId,user?.id]);
   const manufacturerField = (
     <div className="mt-3 space-y-2">
       <ManufacturerFieldM129 label="Laboratório fabricante (opcional)" value={fabricante} onChange={editManufacturer} />
@@ -856,6 +862,7 @@ function NovaRenovacaoContent() {
           Confirmar fabricante da referência após conferir a embalagem: {catalogManufacturer.manufacturer}
         </button>
       )}
+      {manufacturerChanged&&<div className="rounded-2xl border border-ice/20 bg-ice/[.035] p-3 space-y-2"><p className="text-sm font-semibold">Nova aquisição de outro fabricante</p><p className="text-xs text-ink-muted">{previousAppearanceManufacturer} → {fabricante}. A aparência atual será preservada, a menos que você decida revisá-la. A compra não confirma início de uso.</p><div className="grid gap-2 sm:grid-cols-2"><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className={`min-h-11 rounded-xl border px-3 text-xs ${!appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Manter aparência atual</button><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 rounded-xl border px-3 text-xs ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button></div></div>}
       {previousManufacturers.length > 0 && (
         <details className="rounded-xl border border-surface-border p-2 text-xs">
           <summary className="min-h-11 cursor-pointer py-3">Fabricantes registrados anteriormente</summary>
@@ -1492,6 +1499,7 @@ function NovaRenovacaoContent() {
       isSubmitLocked.current =
         true;
 
+      let createdAcquisitionId:string|undefined;
       run(
         async () => {
           if (
@@ -1621,7 +1629,7 @@ function NovaRenovacaoContent() {
             // A página NÃO atualiza mais medicamento diretamente.
             // ==================================================
 
-            await addRenovacao(
+            createdAcquisitionId=await addRenovacao(
               {
                 medicamento_id:
                   medicamentoId,
@@ -1765,10 +1773,12 @@ function NovaRenovacaoContent() {
           errorMessage:
             "Erro ao registrar aquisição",
 
-          successUrl:
+          successUrl: () =>
             acquisitionDateForReview && acquisitionDateForReview < getLocalTodayISO() && medicamentoId
               ? retroReviewHref(medicamentoId, acquisitionDateForReview, useCurrentCount ? "counted" : "added")
-              : returnTo,
+              : appearanceReview&&manufacturerChanged&&createdAcquisitionId
+                ? "/saude/renovacao/detalhes?"+new URLSearchParams({id:createdAcquisitionId,return_to:returnTo}).toString()
+                : returnTo,
         }
       ).finally(
         () => {

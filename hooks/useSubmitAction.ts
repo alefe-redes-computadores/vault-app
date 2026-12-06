@@ -55,7 +55,7 @@ export function useSubmitAction() {
         successMessage: string;
         errorMessage: string;
         goBackOnSuccess?: boolean;
-        successUrl?: string;
+        successUrl?: string | (() => string);
       }
     ) => {
       if (isSubmitting || submissionLock.current) return;
@@ -73,7 +73,7 @@ export function useSubmitAction() {
         );
 
         if (opts.successUrl) {
-          router.replace(opts.successUrl);
+          router.replace(typeof opts.successUrl === 'function' ? opts.successUrl() : opts.successUrl);
         } else if (opts.goBackOnSuccess) {
           router.replace(
             getCanonicalSubmitUrl(pathname)
