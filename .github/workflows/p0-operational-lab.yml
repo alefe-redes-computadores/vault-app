@@ -54,7 +54,7 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          run_test(){ local name="$1"; shift; "$@" > "$RUNNER_TEMP/cert/$name.log" 2>&1; rc=$?; printf '%s\t%s\n' "$name" "$rc" | tee -a "$RUNNER_TEMP/cert/status.tsv"; tail -n 12 "$RUNNER_TEMP/cert/$name.log"; if [ "$rc" != 0 ]; then status=1; fi; }
+          run_test(){ local name="$1"; shift; local rc=0; if "$@" > "$RUNNER_TEMP/cert/$name.log" 2>&1; then rc=0; else rc=$?; fi; printf '%s\t%s\n' "$name" "$rc" | tee -a "$RUNNER_TEMP/cert/status.tsv"; tail -n 28 "$RUNNER_TEMP/cert/$name.log"; if [ "$rc" != 0 ]; then status=1; fi; }
           run_test privacy node scripts/test-vault-m103-p1-privacy-recovery.cjs
           run_test more node scripts/test-vault-m153-p7-build2117.cjs
           run_test more-r4 node scripts/test-vault-m153-p7-r4-ux.cjs
