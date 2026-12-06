@@ -16,7 +16,8 @@ const oldParent=git('show',old+':'+parent),newParent=git('show',current+':'+pare
 assert(oldParent.includes('onClose={()=>setMedicationSheet360(null)}'));
 assert(newParent.includes('const closeMedicationSheet360 = useCallback(() => setMedicationSheet360(null), []);'));
 assert(newParent.includes('onClose={closeMedicationSheet360}'));
-for(const s of [oldCode,newCode])assert(s.includes('setTab(value.initialTab)')&&s.includes('},[value,onClose]);'));
+assert(oldCode.includes('setTab(value.initialTab)')&&oldCode.includes('},[value,onClose]);'));
+assert(newCode.includes('setTab(value.initialTab)')&&newCode.includes('},[value?.id,value?.initialTab,onClose]);'));
 fs.writeFileSync(path.join(dir,'old.tsx'),oldCode);fs.writeFileSync(path.join(dir,'current.tsx'),newCode);
 const entry=`
 import React,{useCallback,useLayoutEffect,useState} from 'react';
@@ -24,11 +25,11 @@ import {createRoot} from 'react-dom/client';
 import {MedicationSheet360R3 as Old} from './old';
 import {MedicationSheet360R3 as Current} from './current';
 const p=new URLSearchParams(location.search),historical=p.get('source')==='old',linked=p.get('fixture')==='normal',unit=p.get('fixture')==='unit';
-const v={id:'synthetic',name:'QA MEDICAMENTO',dosage:'10 mg',activeIngredient:'QA',icon:null,initialTab:'ficha',manufacturer:'Laboratório QA',catalogManufacturer:null,declaredManufacturer:null,form:'comprimido',route:'Oral',officialPresentations:null,catalogCoverage:'unavailable',regulatoryClass:null,origin:null,regime:'QA',dose:'1',schedules:[],todayLabel:'QA',todayDetail:'QA',stockLabel:'QA',stockDetail:'QA',stockReview:null,regulatory:{label:'QA',detail:'QA',source:null,verified:false,authority:'QA',declared:null},prescriptionDate:unit?null:'2026-12-04',prescriptionDocumentLinked:linked,renewalDate:null,treatments:[],conflicts:[],provenance:null,controls:[],detailHref:'/details',editHref:'/edit'};
+const v={id:'synthetic',name:'QA MEDICAMENTO',dosage:'10 mg',activeIngredient:'QA',icon:null,initialTab:'ficha',manufacturer:'Laboratório QA',catalogManufacturer:null,declaredManufacturer:null,form:'comprimido',route:'Oral',officialPresentations:null,catalogCoverage:'unavailable',regulatoryClass:null,origin:null,regime:'QA',dose:'1',schedules:[],todayLabel:'QA',todayDetail:'QA',stockLabel:'51 unidades',stockDetail:'QA',stockReview:null,regulatory:{label:'QA',detail:'QA',source:null,verified:false,authority:'QA',declared:null},prescriptionDate:unit?null:'2026-12-04',prescriptionDocumentLinked:linked,renewalDate:null,treatments:[],conflicts:[],provenance:null,controls:[],detailHref:'/details',editHref:'/edit'};
 function App(){
  const [value,setMedicationSheet360]=useState(v),[tick,setTick]=useState(0);
  const closeMedicationSheet360=useCallback(()=>setMedicationSheet360(null),[]);
- useLayoutEffect(()=>{window.__tick=()=>setTick(t=>t+1);window.__committed=tick;},[tick]);
+ useLayoutEffect(()=>{window.__tick=()=>setTick(t=>t+1);window.__balance=()=>setMedicationSheet360(v=>v?{...v,stockLabel:'48 unidades'}:v);window.__committed=tick;},[tick]);
  return <><button onClick={()=>setMedicationSheet360(v)}>Reabrir</button><output data-tick>{tick}</output>{historical?<Old value={value} onClose={()=>setMedicationSheet360(null)} onNavigate={()=>{}}/>:<Current value={value} onClose={closeMedicationSheet360} onNavigate={()=>{}}/>}</>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
@@ -62,8 +63,19 @@ fs.writeFileSync(path.join(dir,'entry.tsx'),entry);
  for(let n=1;n<=3;n++){await page.evaluate(()=>window.__tick());await page.waitForFunction(n=>window.__committed===n,n);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  if(source==='old'){assert.equal(await ficha.getAttribute('aria-selected'),'true');assert.equal(await rx.getAttribute('aria-selected'),'false');assert.equal(await doc.count(),0);await rx.click();await verify();}
  else await verify();}
+ if(source==='current'){
+  // A new snapshot object is normal during a clinical stock update. It must
+  // update the stock surface without resetting the selected prescription tab.
+  await page.evaluate(()=>window.__balance());
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  await verify();
+  await drawer.getByRole('tab',{name:'Estoque',exact:true}).click();
+  await drawer.getByText('48 unidades',{exact:true}).waitFor();
+  assert.equal(await drawer.getByText('51 unidades',{exact:true}).count(),0);
+  await rx.click();await verify();
+ }
  await drawer.getByRole('button',{name:'Fechar Gaveta de medicamentos',exact:true}).click();await drawer.waitFor({state:'detached'});await page.getByRole('button',{name:'Reabrir'}).click();await ficha.waitFor();await page.waitForFunction(()=>document.querySelector('[data-vault-med360-sheet] [role=tab][aria-selected=true]')?.textContent.trim()==='Ficha');assert.equal(await ficha.getAttribute('aria-selected'),'true');
- assert.deepEqual(errors,[]);await page.close();results.push({key,source,forcedParentCommits:3,observed:source==='old'?'RESET_TO_FICHA_REPRODUCED':'RECEITA_AND_DOCUMENT_ASSERTIONS_PRESERVED',reopenDefault:'PASS'});console.log('H01_DRAWER_CAUSAL_CONTROL',JSON.stringify(results.at(-1)));
+ assert.deepEqual(errors,[]);await page.close();results.push({key,source,forcedParentCommits:3,observed:source==='old'?'RESET_TO_FICHA_REPRODUCED':'RECEITA_AND_DOCUMENT_ASSERTIONS_PRESERVED',reopenDefault:'PASS',liveStockUpdate:source==='current'?'51_TO_48_WITH_TAB_PRESERVED':'historical-control'});console.log('H01_DRAWER_CAUSAL_CONTROL',JSON.stringify(results.at(-1)));
  }}assert.equal(results.length,10);fs.writeFileSync('artifacts/causal-control.json',JSON.stringify({status:'PASS',candidateSha:current,historicalSha:old,scope:'actual drawer components with isolated synthetic parent reproducing exact callback contracts; not complete app or authority certification',results},null,2));console.log('H01_CAUSAL_DIFFERENTIAL_PASS 5/5 historical reset reproduced; 5/5 current candidate resisted');
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1)});
