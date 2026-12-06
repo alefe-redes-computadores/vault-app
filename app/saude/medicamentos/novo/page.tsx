@@ -1,5 +1,8 @@
 // app/saude/medicamentos/novo/page.tsx
 "use client";
+import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
+import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
+import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
 import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
@@ -5792,6 +5795,7 @@ isAtivo={
               )
           }
           title="Selecionar Farmácia"
+          placeholder="Buscar farmácia..."
           items={
             farmacias
           }
@@ -5801,30 +5805,10 @@ isAtivo={
             ) =>
               item.id!
           }
-          getItemLabel={
-            (
-              item
-            ) =>
-              item.nome
-          }
+          getItemLabel={pharmacySearchText}
           enableQuickCreate
-          onQuickCreate={
-            async (
-              name
-            ) => {
-              const id =
-                await addFarmacia({
-                  nome:
-                    name,
-                });
-
-              return {
-                id,
-                nome:
-                  name,
-              } as Farmacia;
-            }
-          }
+          onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
+          createNewLabel="Cadastrar farmácia"
           onSelect={
             (
               item
@@ -5842,29 +5826,7 @@ isAtivo={
               );
             }
           }
-          renderItem={
-            (
-              item
-            ) => (
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/10 text-amber-400">
-                  <Store
-                    size={
-                      18
-                    }
-                  />
-                </div>
-
-                <div className="text-left">
-                  <p className="font-semibold text-ink-primary">
-                    {
-                      item.nome
-                    }
-                  </p>
-                </div>
-              </div>
-            )
-          }
+          renderItem={item=><PharmacySelectionCard pharmacy={item} />}
         />
 
         <SelectionModal<Medico>
