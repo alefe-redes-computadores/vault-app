@@ -1,5 +1,6 @@
 // app/saude/medicamentos/editar/page.tsx
 "use client";
+import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
 import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
 import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
 import { farmaciasRepository } from "@/lib/repositories/farmacias";
@@ -4878,6 +4879,7 @@ function EditarMedicamentoContent() {
                         }}
                         className="space-y-4 overflow-hidden pt-2"
                       >
+                        {!isGotas && <MedicationPackageConversionSS7 key={estoqueUnidade} medication={{estoque_unidade_medida:estoqueUnidade}} draftBalance onDraftApply={evidence=>{setEstoqueQuantidade(String(evidence.totalUnits));markChanged();}}/>}
                         <div className="grid grid-cols-2 gap-3">
                           <div
                             className={`transition-all ${
