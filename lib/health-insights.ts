@@ -1649,14 +1649,14 @@ function sugerirRenovacaoBase(
 
       mensagem:
         diasRestantes <= 0
-          ? `O estoque registrado de "${medicamento.nome}" está zerado.`
+          ? `O saldo registrado de "${medicamento.nome}" pode ser insuficiente para um dia da rotina configurada.`
           : isReceitaMensalRigorosa &&
               diasAteRenovacao !==
                 null &&
               diasAteRenovacao <=
                 limitePlanejamento
-            ? `O estoque de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} dia(s), e o próximo ciclo da receita controlada também está próximo.`
-            : `O estoque registrado de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} dia(s) na rotina configurada.`,
+            ? `O estoque de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} ${diasRestantes === 1 ? "dia" : "dias"}, e o próximo ciclo da receita controlada também está próximo.`
+            : `O estoque registrado de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} ${diasRestantes === 1 ? "dia" : "dias"} na rotina configurada.`,
 
       urgencia:
         diasRestantes <=
