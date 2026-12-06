@@ -1,7 +1,7 @@
 "use client";
 import {operationFeedback} from "@/lib/user-operation-feedback";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
@@ -31,7 +31,7 @@ import type { DoseLog } from "@/lib/types";
 import { getSyncQueueState, summarizeSyncQueue } from "@/lib/sync/queue-health";
 import { runManualVaultSync } from "@/lib/sync/manual-sync";
 import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
-import { getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { readOperationEvidence, type OperationEvidence, getPullFailureMessage } from "@/lib/sync/diagnostics";
 import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { SyncDoseRefreshSummary } from "@/components/SyncDoseRefreshSummary";
 import { compareDoseAuditContent } from "@/lib/sync/dose-audit-content";
@@ -105,6 +105,18 @@ function validLocalDose(log: DoseLog, userId: string) {
   );
 }
 
+const operationNames:Record<OperationEvidence["operation"],string>={"medication-create":"Cadastro de medicamento","medication-edit":"Edição de medicamento",form:"Formulário","manual-sync":"Sincronização manual",pull:"Leitura da nuvem"};
+const stageNames:Record<OperationEvidence["stage"],string>={validation:"Validação",catalog:"Referência farmacêutica",local:"Gravação local",relation:"Vínculo",rollback:"Reversão",pull:"Leitura da nuvem",push:"Envio",confirmation:"Confirmação",complete:"Conclusão",unknown:"Etapa não confirmada"};
+const reasonNames:Record<OperationEvidence["reason"],string>={validation:"Confira os campos informados.",catalog:"Confira a referência escolhida.","local-rejection":"O aparelho rejeitou a gravação. Confira o cadastro antes de tentar novamente.",authorization:"Confira a sessão e a autorização do aparelho.",timeout:"A resposta não foi confirmada. Confira a conexão e a lista antes de repetir.","remote-rejection":"O servidor rejeitou a operação. Confira a sincronização.",conflict:"Os dados mudaram. Confira a versão atual.",concurrent:"Outra operação estava em andamento.",pending:"Aguardando confirmação.",unknown:"Resultado não comprovado. Confira os registros antes de repetir.",none:"Tentativa concluída."};
+function OperationEvidenceRow({entry}:{entry:OperationEvidence}){
+  return <div className="min-w-0 rounded-xl border border-surface-border/60 bg-void p-3">
+    <div className="flex items-start justify-between gap-2"><strong className="min-w-0 text-sm">{operationNames[entry.operation]}</strong><span className={entry.result==="confirmed"?"shrink-0 text-xs text-emerald-300":"shrink-0 text-xs text-amber-300"}>{entry.result==="confirmed"?"Concluída":entry.result==="failed"?"Rejeitada":entry.result==="pending"?"Pendente":"Não confirmada"}</span></div>
+    <p className="mt-1 text-xs text-ink-muted">{stageNames[entry.stage]} · {new Date(entry.at).toLocaleString("pt-BR")}</p>
+    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{reasonNames[entry.reason]}</p>
+    <p className="mt-1 text-[10px] text-ink-muted">Referência: {entry.id.slice(0,8)}</p>
+  </div>;
+}
+
 export default function DiagnosticoPage() {
   const router = useRouter();
   const { user } = useAuth();
@@ -116,6 +128,13 @@ export default function DiagnosticoPage() {
   const queue = useMemo(() => user?.id
     ? (queueRows ?? []).filter(item => item.payload.macro02_compound === undefined || item.payload.user_id === user.id)
     : [], [queueRows,user?.id]);
+  const [operationHistory,setOperationHistory]=useState<{owner?:string;entries:OperationEvidence[]}>({entries:[]});
+  useEffect(()=>{
+    const refresh=()=>setOperationHistory({owner:user?.id,entries:readOperationEvidence(user?.id)});
+    refresh();window.addEventListener("vault:sync-diagnostics",refresh);
+    return()=>window.removeEventListener("vault:sync-diagnostics",refresh);
+  },[user?.id]);
+  const recentOperations=operationHistory.owner===user?.id?operationHistory.entries:[];
   const [checks, setChecks] = useState<TableCheck[]>([]);
   const [checking, setChecking] = useState(false);
   const [lastCoverageCheck, setLastCoverageCheck] = useState<string | null>(null);
@@ -162,7 +181,6 @@ export default function DiagnosticoPage() {
         : queueHealth.total > 0
           ? `${queueHealth.total} item(ns) aguardam envio ou nova tentativa.`
           : "Este dispositivo não tem envios pendentes. Registros de outro aparelho dependem da confirmação de envio e atualização na nuvem.";
-  const recoveryStep = !isOnline ? 0 : failed > 0 ? 1 : queueHealth.total > 0 ? 2 : 3;
 
   const runDoseAudit = useCallback(async (): Promise<DoseAudit | null> => {
     if (!user?.id || !isOnline) return null;
@@ -353,7 +371,7 @@ export default function DiagnosticoPage() {
           <button onClick={() => router.replace("/mais")} aria-label="Voltar para Mais" className="rounded-xl border border-surface-border p-3">
             <ArrowLeft size={18} />
           </button>
-          <div><p className="font-mono text-[11px] uppercase tracking-[.25em] text-ice">Vault</p><h1 className="text-xl font-semibold">Saúde da sincronização</h1></div>
+          <div><p className="font-mono text-[11px] uppercase tracking-[.25em] text-ice">Vault</p><h1 className="text-xl font-semibold">Central de Diagnóstico</h1></div>
         </header>
 
         {!isOnline && <div className="mt-5 flex gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4"><WifiOff className="shrink-0 text-amber-400" /><p className="text-sm text-ink-muted">Sem rede. Seus dados permanecem no aparelho e a fila será retomada quando a conexão voltar.</p></div>}
@@ -367,16 +385,21 @@ export default function DiagnosticoPage() {
             {([ ["Para enviar", queueHealth.ready], ["Em espera", deferred], ["Revisar", failed] ] as const).map(([label,value])=><div key={label} className="border-r border-surface-border/60 px-2 py-2.5 text-center last:border-r-0"><strong className={label==='Revisar'&&value>0?'text-amber-300':'text-ink-primary'}>{value}</strong><p className="mt-0.5 text-[9px] text-ink-muted">{label}</p></div>)}
           </div>
           <div className="p-3">
-            {failed>0?<button disabled={!isOnline||syncBusy} onClick={()=>void resetFailedItems()} className="mb-2 min-h-12 w-full rounded-xl bg-amber-400 px-3 text-sm font-bold text-void disabled:opacity-40">1 · Liberar {failed} {failed===1?'falha':'falhas'} para nova tentativa</button>:null}
-            <button disabled={!isOnline||syncBusy||failed>0} onClick={()=>void syncNow()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-4 text-sm font-semibold text-ice disabled:opacity-40">{syncBusy?<Loader2 className="animate-spin" size={17}/>:<RefreshCw size={17}/>} {syncBusy?'Sincronizando…':failed>0?'2 · Sincronizar após liberar':'Conferir e sincronizar'}</button>
+            {failed>0?<button disabled={!isOnline||syncBusy} onClick={()=>void resetFailedItems()} className="mb-2 min-h-12 w-full rounded-xl bg-amber-400 px-3 text-sm font-bold text-void disabled:opacity-40">Liberar {failed} {failed===1?'falha':'falhas'} para nova tentativa</button>:null}
+            <button disabled={!isOnline||syncBusy||failed>0} onClick={()=>void syncNow()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-4 text-sm font-semibold text-ice disabled:opacity-40">{syncBusy?<Loader2 className="animate-spin" size={17}/>:<RefreshCw size={17}/>} {syncBusy?'Sincronizando…':failed>0?'Sincronizar após liberar':'Conferir e sincronizar'}</button>
           </div>
         </section>
         <p className="mt-2 px-1 text-[10px] leading-relaxed text-ink-muted">Esta tela nunca descarta itens. Toda nova tentativa passa pela fila oficial e mantém o funcionamento offline.</p>
         <SyncDoseRefreshSummary userId={user?.id} />
 
-        <div aria-label="Etapas da recuperação" className="mt-3 grid grid-cols-3 overflow-hidden rounded-xl border border-surface-border/60 bg-surface text-center">
-          {(["Liberar", "Sincronizar", "Validar"] as const).map((label,index)=>{const step=index+1;const active=recoveryStep===step;const complete=recoveryStep>step;return <div key={label} className={`border-r border-surface-border/50 px-1.5 py-2.5 last:border-r-0 ${active?'bg-ice/[0.07] text-ice':complete?'text-emerald-300':'text-ink-muted'}`}><span className="font-mono text-[9px] font-bold">{complete?'✓':step}</span><p className="mt-0.5 text-[9px] font-semibold">{label}</p></div>})}
-        </div>
+        <section className="mt-4 rounded-[20px] border border-surface-border bg-surface p-4" aria-label="Operações recentes">
+          <h2 className="font-semibold">Operações recentes e falhas</h2>
+          <p className="mt-1 text-xs leading-relaxed text-ink-muted">O histórico deste aparelho não é apagado por uma sincronização posterior. Uma fila vazia não comprova que todas as operações foram concluídas.</p>
+          {recentOperations.length===0?<p className="mt-3 text-sm text-ink-muted">Nenhuma evidência operacional registrada neste aparelho.</p>:<div className="mt-3 grid gap-2">
+            {recentOperations.slice(0,8).map(entry=><OperationEvidenceRow key={entry.id} entry={entry}/>)}
+            {recentOperations.length>8&&<details className="rounded-xl border border-surface-border p-2"><summary className="cursor-pointer py-2 text-xs font-semibold text-ice">Ver operações anteriores ({recentOperations.length-8})</summary><div className="grid gap-2">{recentOperations.slice(8).map(entry=><OperationEvidenceRow key={entry.id} entry={entry}/>)}</div></details>}
+          </div>}
+        </section>
 
         {failedItems.length > 0 && (
           <section className="vault-deferred mt-4 rounded-[20px] border border-coral/25 bg-coral/[0.05] p-3.5">
@@ -403,7 +426,7 @@ export default function DiagnosticoPage() {
         </section>
 
         <section className="vault-deferred mt-3 rounded-[20px] border border-surface-border bg-surface p-3.5">
-          <div className="flex items-center justify-between"><div><h2 className="font-semibold">Cobertura local × nuvem</h2><p className="text-xs text-ink-muted">Comparação manual de todas as áreas do Cofre e da saúde. Contagens não alteram nem restauram registros.</p></div><button disabled={!isOnline || checking} onClick={() => void runCheck()} aria-label="Comparar todas as áreas locais e da nuvem" className="rounded-xl border border-surface-border p-3">{checking ? <Loader2 className="animate-spin" size={17} /> : <Database size={17} />}</button></div>
+          <div className="flex items-center justify-between"><div><h2 className="font-semibold">Cobertura local × nuvem</h2><p className="text-xs text-ink-muted">Comparação manual de todas as áreas do Cofre e da saúde. Contagens iguais não comprovam igualdade de conteúdo nem integridade integral. Nada é alterado.</p></div><button disabled={!isOnline || checking} onClick={() => void runCheck()} aria-label="Comparar todas as áreas locais e da nuvem" className="rounded-xl border border-surface-border p-3">{checking ? <Loader2 className="animate-spin" size={17} /> : <Database size={17} />}</button></div>
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.045] px-3 py-2 text-[11px] text-ink-muted">
             <span>{checking ? `Conferindo ${checks.length} de ${TABLES.length} áreas…` : lastCoverageCheck ? `${checks.length} áreas verificadas · leitura pontual` : `${TABLES.length} áreas · toque no ícone para comparar`}</span>
             <span className="shrink-0 text-emerald-300">{checking ? "Verificando" : "Sob demanda"}</span>
@@ -417,7 +440,7 @@ export default function DiagnosticoPage() {
           {doseAudit && <div className="mt-4"><div className="grid grid-cols-2 gap-2">{([ ["Só no aparelho", doseAudit.localOnly.length, "text-amber-300"], ["Só na nuvem", doseAudit.remoteOnly.length, "text-ice"], ["Divergentes", doseAudit.divergent.length, "text-coral"], ["Locais inválidos", doseAudit.invalidLocal.length, "text-coral"] ] as const).map(([label, value, tone]) => <div key={label} className="rounded-2xl bg-void p-3"><strong className={`text-xl ${tone}`}>{value}</strong><p className="mt-1 text-[11px] text-ink-muted">{label}</p></div>)}</div>
             {doseAudit.divergent.length > 0 && <p className="mt-3 text-xs text-ink-muted">Há registros com o mesmo identificador e conteúdo diferente. Compare o histórico antes de alterar qualquer tomada.</p>}
             {doseAudit.localOnly.length > 0 && <><p className="mt-3 text-xs leading-relaxed text-ink-muted">Somente doses válidas, pertencentes ao usuário, à pessoa e ao medicamento relacionados serão reenfileiradas.</p>{repairArmed?<div role="alert" className="mt-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.07] p-3"><div className="flex items-start gap-2"><ListChecks size={17} className="mt-0.5 shrink-0 text-amber-300"/><div><p className="text-xs font-semibold text-amber-200">Confirmar reparo seguro?</p><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">{doseAudit.localOnly.length} {doseAudit.localOnly.length===1?'dose será reenfileirada':'doses serão reenfileiradas'}. Nada será apagado e o estoque não será movimentado novamente.</p></div></div><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={repairingDoses} onClick={()=>setRepairArmed(false)} className="min-h-11 rounded-xl border border-surface-border text-xs text-ink-muted">Cancelar</button><button type="button" disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-2 text-xs font-bold text-void disabled:opacity-40">{repairingDoses?<Loader2 className="animate-spin" size={16}/>:<CloudUpload size={16}/>}Confirmar envio</button></div></div>:<button disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-40"><CloudUpload size={17}/>Preparar envio das ausentes</button>}</>}
-            {doseAudit.localOnly.length === 0 && doseAudit.divergent.length === 0 && doseAudit.invalidLocal.length === 0 && <p className="mt-3 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={17} />Nenhuma dose local válida está faltando na nuvem.</p>}
+            {doseAudit.localOnly.length === 0 && doseAudit.divergent.length === 0 && doseAudit.invalidLocal.length === 0 && <p className="mt-3 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={17} />Nenhuma dose local válida está faltando na nuvem. Esta conferência não certifica outras áreas.</p>}
           </div>}
         </section>
       </main>
