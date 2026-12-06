@@ -18,6 +18,7 @@ import {
 import { isVaultNotificationCategoryEnabled } from "@/lib/notification-preferences";
 import {
   getHealthInsightNotificationRoute,
+  getDiscreetContextualNotificationCopy,
   rankHealthInsightNotificationCandidates,
 } from "@/lib/health-intelligence/notification-policy";
 import {
@@ -48,7 +49,7 @@ function stableId(value: string) {
 export function InsightNotificationReconciler() {
   const { activePersonId } = useActivePersonId();
   const { user,loading:authLoading } = useAuth();
-  const { insights, careCommand } = useHealthIntelligence();
+  const { insights, careCommand, context, isLoading } = useHealthIntelligence();
   const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
   const schedulingRef = useRef<string | null>(null);
   const [preferenceRevision,setPreferenceRevision]=useState(0);
@@ -79,6 +80,9 @@ export function InsightNotificationReconciler() {
       if (previous) void LocalNotifications.cancel({ notifications: [{ id: previous.notificationId }] }).catch(() => undefined);
       return;
     }
+    // CE01/CE04: an unavailable or still-loading scoped snapshot is not a resolved care plan.
+    // Keep existing memory until the same owner has authoritative data.
+    if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;
     pruneHealthInsightMemory(activePersonId);
 
     const plan = careCommand?.plan?.ownerKey===ownerKey ? careCommand.plan : null;
@@ -128,8 +132,7 @@ export function InsightNotificationReconciler() {
           await LocalNotifications.cancel({ notifications: [{ id: planMemory.notificationId }] }).catch(() => undefined);
         }
         await LocalNotifications.schedule({ notifications: [{
-          id: nextId, title: "Lembrete do Vault",
-          body: "Abra o aplicativo para conferir seus próximos passos.", schedule: { at: new Date(scheduledAt), allowWhileIdle: true },
+          id: nextId, ...getDiscreetContextualNotificationCopy("care_plan"), schedule: { at: new Date(scheduledAt), allowWhileIdle: true },
           channelId: VAULT_NOTIFICATION_CHANNEL_ID,
           extra: { type: "care_plan", vaultCarePlan: true, discreetVersion:1, userId: user.id, personId: activePersonId, carePlanItemId: item.id, targetRoute: item.href, memoryReason: planDecision.reason },
         }] });
@@ -166,8 +169,7 @@ export function InsightNotificationReconciler() {
             id: stableId(
               `${activePersonId}:${candidate.id}`
             ),
-            title: "Lembrete do Vault",
-            body: "Abra o aplicativo para conferir seus próximos passos.",
+            ...getDiscreetContextualNotificationCopy("health_insight"),
             schedule: {
               at: new Date(scheduledAt),
               allowWhileIdle: true,
@@ -202,7 +204,7 @@ export function InsightNotificationReconciler() {
       if (schedulingRef.current === signature) schedulingRef.current = null;
     });
     return () => { cancelled = true; };
-  }, [activePersonId, careCommand, insights, settings, user?.id, preferenceRevision,authLoading]);
+  }, [activePersonId, careCommand, insights, context, isLoading, settings, user?.id, preferenceRevision,authLoading]);
 
   return null;
 }

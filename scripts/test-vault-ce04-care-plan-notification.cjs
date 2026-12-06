@@ -31,4 +31,38 @@ assert.equal(decide({...item,dueDate:"2026-12-04"},legacy).deliver,true);
 assert.equal(api.readCarePlanNotificationMemory("another-account:synthetic-person"),null);
 assert.equal(api.clearCarePlanNotificationMemory(plan.ownerKey).notificationId,previous.notificationId);
 assert.equal(api.readCarePlanNotificationMemory(plan.ownerKey),null);
-console.log("CE04 runtime: 16 assertions passed");
+// Preserve the V70 timestamp for safe rollback, without interpreting it as delivered.
+assert.equal(previous.scheduledFor,1000);
+const legacyTimestamp={...previous};delete legacyTimestamp.scheduledFor;
+assert.equal(api.parseCarePlanNotificationMemory(legacyTimestamp).scheduledFor,1000);
+
+function loadPolicy(path) {
+  const exports={};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{
+    exports,require:()=>({}),window:{localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}}
+  });
+  return exports;
+}
+const copy=loadPolicy("lib/health-intelligence/notification-policy.ts");
+const careCopy=copy.getDiscreetContextualNotificationCopy("care_plan");
+const brainCopy=copy.getDiscreetContextualNotificationCopy("health_insight");
+assert.notEqual(careCopy.body,brainCopy.body);
+assert.equal(careCopy.title,"Lembrete do Vault");
+assert.equal(brainCopy.title,"Lembrete do Vault");
+assert.match(careCopy.body,/ação pendente/);
+assert.match(brainCopy.body,/revisar/);
+assert.ok(!JSON.stringify([careCopy,brainCopy]).includes(item.id));
+const brain=loadPolicy("lib/health-intelligence/insight-memory.ts");
+const insight={id:"synthetic-alert",categoria:"synthetic",kind:"alert",titulo:"Synthetic",gravidadeSeguranca:"importante",urgencia:"media",confianca:"alta",amostra:5};
+brain.recordHealthInsightDelivery("synthetic-person",insight,5000);
+const brainEntry=brain.readHealthInsightMemory("synthetic-person",insight);
+assert.equal(brainEntry.lastScheduledFor,5000);
+assert.equal(brainEntry.lastDeliveredAt,5000);
+const brainKey=[...storage.keys()].find(k=>k.startsWith("vault_health_insight_memory_v61:"));
+const legacyBrain={...brainEntry};delete legacyBrain.lastScheduledFor;storage.set(brainKey,JSON.stringify(legacyBrain));
+assert.equal(brain.readHealthInsightMemory("synthetic-person",insight).lastScheduledFor,5000);
+assert.equal(brain.shouldDeliverHealthInsight("synthetic-person",insight,5001).reason,"cooldown_active");
+const reconciler=fs.readFileSync("components/InsightNotificationReconciler.tsx","utf8");
+assert.ok(reconciler.indexOf("if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;") < reconciler.indexOf("const plan = careCommand") && reconciler.includes("if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;"));
+assert.ok(reconciler.includes('getDiscreetContextualNotificationCopy("care_plan")')&&reconciler.includes('getDiscreetContextualNotificationCopy("health_insight")'));
+console.log("CE02/CE04 runtime and integration contracts: 30 assertions passed");

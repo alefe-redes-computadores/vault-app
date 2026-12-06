@@ -59,3 +59,13 @@ export function getHealthInsightNotificationRoute(insight: HealthInsight): strin
     ? `/inteligencia/alertas?insight=${encodeURIComponent(insightId)}`
     : "/inteligencia/alertas";
 }
+
+/** CE02: public-safe wording. Accept no clinical data; detail stays in the authenticated destination. */
+export function getDiscreetContextualNotificationCopy(kind: "care_plan" | "health_insight"): {title: string; body: string} {
+  return {
+    title: "Lembrete do Vault",
+    body: kind === "care_plan"
+      ? "Há uma ação pendente. Toque para conferir."
+      : "Há uma informação para revisar. Toque para abrir o contexto.",
+  };
+}
