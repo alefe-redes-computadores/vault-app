@@ -71,6 +71,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  const closed=()=>modal.waitFor({state:'hidden'});
  const confirm=async name=>{await modal.getByRole('button',{name,exact:true}).click();await closed();};
  await page.goto(origin);await btn('Cancelar sessão').waitFor();
+ for(const width of [320,360,390,430]){await page.setViewportSize({width,height:844});await page.screenshot({path:path.join(evidence,'exam-session-'+width+'.png'),fullPage:true,animations:'disabled'});}await page.setViewportSize({width:390,height:844});
  const before=await state();assert.equal((await queue()).length,0);
  await btn('Cancelar sessão').click();await modal.waitFor();await page.keyboard.press('Escape');await closed();assert.deepEqual(await state(),before);assert.equal((await queue()).length,0);
  await btn('Cancelar sessão').click();await modal.waitFor();await page.evaluate(()=>window.qa.revise());await closed();assert.equal((await queue()).length,0);
