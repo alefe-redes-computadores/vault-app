@@ -1,4 +1,5 @@
 import { setVaultSyncRuntime, type VaultSyncRuntimeState } from "./runtime-status";
+import { classifyOperationReason, recordOperationEvidence } from "./diagnostics";
 
 // A second manual action for the same account joins the in-flight operation.
 // A different account must not inherit the first account's result.
@@ -39,14 +40,19 @@ export async function runManualVaultSync<T extends ManualSyncQueueResult>({
   if (owner) {
     const current = activeManualSyncs.get(owner);
     if (current) return current as Promise<ManualSyncResult<T>>;
-    if (activeManualSyncs.size) return Promise.reject(new Error("Outra conta possui sincronização manual em andamento."));
+    if (activeManualSyncs.size) {
+      recordOperationEvidence(owner,"manual-sync","validation","failed","concurrent");
+      return Promise.reject(new Error("Outra conta possui sincronização manual em andamento."));
+    }
   }
   const execute = async (): Promise<ManualSyncResult<T>> => {
   setVaultSyncRuntime({ phase: "pulling", error: null }, owner || undefined);
+  let stage: "pull"|"push" = "pull";
   try {
     await (coordinatePull ? coordinatePull(pull) : pull());
     const detectedPullIssue = pullIssue?.() || null;
     setVaultSyncRuntime({ phase: "pushing", error: null }, owner || undefined);
+    stage = "push";
     const queue = await push();
     const error = detectedPullIssue || queue.fatalError ||
       (queue.permanentlyFailed > 0 ? "Há itens que precisam de revisão na sincronização." : null);
@@ -56,10 +62,12 @@ export async function runManualVaultSync<T extends ManualSyncQueueResult>({
         ? "idle"
         : "synced";
     setVaultSyncRuntime({ phase, error }, owner || undefined);
+    recordOperationEvidence(owner,"manual-sync",detectedPullIssue?"pull":error?"push":phase==="synced"?"complete":"confirmation",phase==="synced"?"confirmed":error?"unknown":"pending",error?classifyOperationReason(error):phase==="synced"?"none":"pending");
     return { queue, phase, error };
   } catch (cause) {
     const error = cause instanceof Error ? cause.message : "Não foi possível concluir a sincronização.";
     setVaultSyncRuntime({ phase: "error", error }, owner || undefined);
+    recordOperationEvidence(owner,"manual-sync",stage,"unknown",classifyOperationReason(cause));
     throw cause;
   }
   };
