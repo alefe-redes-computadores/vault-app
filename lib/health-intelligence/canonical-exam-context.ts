@@ -68,7 +68,7 @@ export function buildCanonicalExamInsights(context:HealthInsightContext,asOf:Dat
    const details=["Sessão: "+date,pending.length+" "+(pending.length===1?"item agendado":"itens agendados")];
    if(prep.documented&&prep.startsAt!==null&&prep.state!=="cancelled"){
     details.push("Início previsto do preparo: "+displayCivilM2(new Date(prep.startsAt).toISOString(),session.timezone_name));
-    details.push(prep.state==="reported"?"Preparo informado como realizado pela pessoa.":"Realização do preparo não confirmada.");
+    details.push(prep.state==="reported"?"Preparo informado como realizado pela pessoa.":prep.startsAt<=now?"O início previsto do preparo passou; realização não confirmada.":"Realização do preparo não confirmada.");
    }
    add("session",pending,text,overdue||at-now<=86400000,details);
   }

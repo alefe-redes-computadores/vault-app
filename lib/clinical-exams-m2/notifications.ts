@@ -72,13 +72,15 @@ export async function reconcileExamSessionNotificationsM2(
     reserved.add(id);
     const suffix=shifted.advanced?' Aviso antecipado para respeitar o horário de silêncio.':'';
     desired.push({
-      id,title:item.title,body:`Sessão registrada no VAULT.${suffix}`,
+      // A per-session reminder opt-in authorizes timing, not exposure of
+      // laboratory names or clinical preparation on the device's notification shade.
+      id,title:'Lembrete do VAULT',body:`Você tem um lembrete programado. Abra o VAULT para conferir.${suffix}`,
       channelId:VAULT_NOTIFICATION_CHANNEL_ID,
       schedule:{at:new Date(shifted.at),allowWhileIdle:true},
       extra:{[M2_NOTICE_MARKER]:true,type:'health_event',eventKind:'exame_m2',
         eventId:item.sessionId,userId:item.key.split(':')[0],personId:item.key.split(':')[1],
         targetRoute:item.targetRoute,
-        [VAULT_NOTIFICATION_FINGERPRINT]:vaultNotificationFingerprint([item.key,item.at,shifted.at,item.title]),
+        [VAULT_NOTIFICATION_FINGERPRINT]:vaultNotificationFingerprint([item.key,item.at,shifted.at,'discreet-v2']),
       },
     });
   }

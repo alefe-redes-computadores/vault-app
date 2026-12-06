@@ -4,3 +4,5 @@ Base Brain: e78e1ea3b37dd7bf636f934710be56f31443d82c. Laboratório isolado, sem 
 - Lacunas ainda abertas: importação assistida de autorização/preparo com revisão, distinção item solicitado/autorizado, evidência integrada de transporte e Android, renderização e comparação integral, J02, integração CN02. Não é declaração GOLD.
 
 - Continuidade Brain: projeção do contexto M1/M2 canônico, uma observação por sessão e finalidade, referências tipadas por ID e relógio compartilhado nas fronteiras temporais. Agendador de exames continua soberano. Prova integrada sintética adicionada; certificação desta alteração pendente.
+
+- Privacidade: opção de horário M2 não autoriza dados clínicos/laboratório na notificação nativa; texto discreto, destino exato mantido. Avisos Brain detalhados reutilizam texto fundamentado do produtor (comparações SOS por categoria, sem inferir unidade). Pendências nativas Brain são invalidadas quando a versão material ou modo muda; nenhuma nova autoridade. Aceite de agendamento antigo não prova entrega; cancelamentos não são convertidos em nova entrega automática. Android físico e modos de exposição específicos de CN02 ainda pendentes.

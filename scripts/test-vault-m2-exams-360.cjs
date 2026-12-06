@@ -61,6 +61,7 @@ must(home.includes('<ExamAgendaM2 compact />')&&today.includes('<ExamAgendaM2 da
 must(rec.includes('reconcileExamSessionNotificationsM2')&&rec.includes('examWorkspacesM2'),'reconciliador nativo integra autoridade M2');
 must(notifs.includes('checkExactNotificationSetting')&&notifs.includes('changeExactNotificationSetting'),'API Capacitor v6');
 must(notifs.includes('M2_NOTICE_MARKER')&&notifs.includes('reconcileVaultNotificationSet'),'reconciliar somente namespace M2');
+must(!notifs.includes('id,title:item.title')&&!notifs.includes('shifted.at,item.title')&&notifs.includes("'discreet-v2'"),'opt-in temporal M2 não autoriza exposição do laboratório em payload nativo');
 must(!repo.includes('db.exam_sessions.delete')&&!repo.includes('db.exam_session_items.delete'),'sem exclusão física');
 const ordersPage=read('app/saude/exames/pedidos/page.tsx');
 must(ordersPage.includes('CustomDatePicker') && ordersPage.includes('HealthTimePicker') && ordersPage.includes('HealthRelationPicker'),

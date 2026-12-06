@@ -79,14 +79,28 @@ export function getPrivacySafeBrainNotificationCopy(kind: "care_plan" | "health_
 }
 
 
-/** Called only after explicit consent and native confirmation of hidden lockscreen visibility. */
+/** Called only after explicit consent and native confirmation of hidden lockscreen visibility.
+ * Reuse factual producer copy. Only SOS comparisons have the documented unit "tomadas";
+ * arbitrary comparisons must not be relabelled as doses, nor interpreted as diagnosis. */
 export function getProtectedBrainNotificationCopy(insight: HealthInsight): {title: string; body: string} {
-  const comparison = insight.id.startsWith("padrao-sos-v1-") ? insight.comparacao : undefined;
-  const validCounts = comparison && [comparison.valorAnterior, comparison.valorAtual].every(value=>Number.isSafeInteger(value) && value>=0);
+  const comparison = insight.categoria==="uso_sos" ? insight.comparacao : undefined;
+  const validCounts = comparison && comparison.janelaAnterior?.trim() && comparison.janelaAtual?.trim() &&
+    [comparison.valorAnterior, comparison.valorAtual].every(value=>Number.isSafeInteger(value) && value>=0);
+  const bounded=(value:string|undefined,limit:number)=>Array.from((value??"").replace(/\s+/g," ").trim()).slice(0,limit).join("");
+  const factual=bounded(insight.mensagem,180);
   return {
-    title: insight.titulo,
+    title: bounded(insight.titulo,100)||"VAULT Brain",
     body: validCounts
-      ? `${comparison.valorAnterior} → ${comparison.valorAtual} tomadas registradas em períodos equivalentes. Confira a análise no Vault.`
-      : "Confira a observação e as evidências no Vault.",
+      ? `${comparison.valorAnterior} → ${comparison.valorAtual} tomadas registradas nos períodos analisados. Confira a análise no Vault.`
+      : factual ? factual+" Abra o Vault para conferir a análise." : "Confira a observação e as evidências no Vault.",
   };
+}
+
+/** Non-clinical version token. Never put material snapshot or clinical text
+ * in the native metadata. A pending alarm belongs to one observed revision. */
+export function brainNoticeRevision(row: {episode:number;occurrences:number;last_detected_at:string}): string {
+  return JSON.stringify([row.episode,row.occurrences,row.last_detected_at]);
+}
+export function isCurrentBrainNotice(extra:Record<string,unknown>|undefined,row:{episode:number;occurrences:number;last_detected_at:string}|undefined,route:string|undefined):boolean {
+  return Boolean(extra&&row&&route&&extra.brainRevision===brainNoticeRevision(row)&&extra.targetRoute===route);
 }
