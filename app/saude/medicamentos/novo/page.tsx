@@ -270,6 +270,7 @@ export default function NovoMedicamentoPage() {
 
   const { processQueue } = useSyncQueue();
   const [partialSaveP0,setPartialSaveP0]=useState<{id:string;scope:string;stage:string}|null>(null);
+  const [initialReceiptCountP0,setInitialReceiptCountP0]=useState<string|null>(null);
   const dosageAcknowledgementRef =
     useRef<string | null>(null);
 
@@ -2097,6 +2098,10 @@ export default function NovoMedicamentoPage() {
           // Uma projeção retroativa não equivale a uma contagem física atual.
           if (gerenciarRenovacao && estoqueAtivo && quantidadeBase > 0 && aplicarRetroativo) {
             throw Error("Para vincular a aquisição inicial, informe o saldo atual contado, sem estimativa retroativa. Ou registre a aquisição separadamente.");
+          }
+          if (gerenciarRenovacao && estoqueAtivo && quantidadeBase > 0 &&
+              initialReceiptCountP0 !== JSON.stringify([catalogScopeKey,estoqueUnidade,estoqueQuantidade,estoqueDataReferenciaTexto,estoqueGotasCalculado,mlTotal,gotasPorMl])) {
+            throw Error("Confirme que o saldo atual foi conferido e já inclui esta aquisição inicial.");
           }
           const precoNumerico =
             tipoAquisicao ===
@@ -4603,6 +4608,12 @@ isAtivo={
                   }
                 />
 
+                {gerenciarRenovacao && estoqueAtivo && <label className="flex min-h-12 items-start gap-3 rounded-2xl border border-ice/20 bg-ice/[.035] p-3.5">
+                  <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--color-ice)]"
+                    checked={initialReceiptCountP0===JSON.stringify([catalogScopeKey,estoqueUnidade,estoqueQuantidade,estoqueDataReferenciaTexto,estoqueGotasCalculado,mlTotal,gotasPorMl])}
+                    onChange={e=>setInitialReceiptCountP0(e.currentTarget.checked?JSON.stringify([catalogScopeKey,estoqueUnidade,estoqueQuantidade,estoqueDataReferenciaTexto,estoqueGotasCalculado,mlTotal,gotasPorMl]):null)}/>
+                  <span className="min-w-0 text-xs leading-relaxed text-ink-secondary"><strong className="block text-sm text-ink-primary">Saldo atual conferido</strong>O total informado já inclui esta compra ou retirada inicial. O VAULT não somará a aquisição novamente. Para uma aquisição com quantidade diferente do saldo atual, registre o recebimento separadamente.</span>
+                </label>}
                 {gerenciarRenovacao && <div className="rounded-[22px] border border-violet-400/20 bg-violet-400/[0.035] p-3.5">
                   <ManufacturerFieldM129 label="Laboratório deste frasco ou caixa" value={fabricanteAquisicao} onChange={setFabricanteAquisicao}/>
                   <p className="mt-2 text-[11px] text-ink-muted">Opcional. Pertence somente a esta aquisição inicial e não altera fabricantes de lotes anteriores.</p>
