@@ -114,7 +114,7 @@ export function prepSourceNoteM2(value:string,notes:string):string{
  * Unknown/malformed reserved versions are read-only, not overwritten. */
 const PREPARATION_NOTE_PREFIX='VAULT_EXAM_PREPARATION_V1\n';
 export type ExamChecklistItemM2={id:string;label:string;sourceAssetId:string|null;checkedAt:string|null};
-export type ExamPreparationNoteM2={version:1;legacyNote:string|null;items:ExamChecklistItemM2[];reportedAt:string|null};
+export type ExamPreparationNoteM2={version:1;legacyNote:string|null;items:ExamChecklistItemM2[];reportedAt:string|null;instructionSourceAssetId?:string|null};
 const isoInstant=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v));
 export function readExamPreparationNoteM2(note:string|null|undefined):ExamPreparationNoteM2|null{
   if(!note?.startsWith('VAULT_EXAM_PREPARATION_'))return {version:1,legacyNote:note??null,items:[],reportedAt:null};
@@ -122,6 +122,7 @@ export function readExamPreparationNoteM2(note:string|null|undefined):ExamPrepar
   try{
     const p=JSON.parse(note.slice(PREPARATION_NOTE_PREFIX.length)) as ExamPreparationNoteM2;
     if(p?.version!==1||(p.legacyNote!==null&&typeof p.legacyNote!=='string')||(p.reportedAt!==null&&!isoInstant(p.reportedAt))||!Array.isArray(p.items)||p.items.length>60)return null;
+    if(p.instructionSourceAssetId!==undefined&&p.instructionSourceAssetId!==null&&(typeof p.instructionSourceAssetId!=='string'||!p.instructionSourceAssetId))return null;
     if(p.items.some(x=>!x||typeof x.id!=='string'||!x.id||typeof x.label!=='string'||!x.label.trim()||x.label.length>240||(x.sourceAssetId!==null&&(typeof x.sourceAssetId!=='string'||!x.sourceAssetId))||(x.checkedAt!==null&&!isoInstant(x.checkedAt))))return null;
     if(new Set(p.items.map(x=>x.id)).size!==p.items.length)return null;
     return p;

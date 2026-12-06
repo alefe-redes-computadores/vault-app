@@ -11,6 +11,7 @@ import { registerClinicalAssetM3,unlinkClinicalAssetM3 } from '@/lib/clinical-ex
 import { ConfirmationModal } from '@/components/ConfirmationModal';
 import { useScopedConfirmation } from '@/hooks/useScopedConfirmation';
 import { ClinicalAssetViewerM3 } from './ClinicalAssetViewerM3';
+import { EXAM_AUTHORIZATION_NOTE_M3,authorizedExamItemIdsM3 } from '@/lib/clinical-exams-m3/policy';
 
 type Item={id:string;name:string;status:string;updated_at:string};
 type Session={id:string;label:string;itemIds:string[]};
@@ -39,25 +40,28 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
   return {assets:assets.filter(a=>a.user_id===uid&&a.person_id===pid&&!a.deleted_at&&assetIds.has(a.id)),links:relevant};
  },[uid,pid,orderId,items.map(x=>x.id).join('|'),sessions.map(x=>x.id).join('|')]);
  const targetIds=useMemo(()=>new Set(items.map(x=>x.id)),[items]);
- const candidates=role==='result'?selected.filter(id=>targetIds.has(id)):[];
+ const candidates=(role==='result'||role==='protocol')?selected.filter(id=>targetIds.has(id)):[];
+ const authorized=authorizedExamItemIdsM3(list?.assets||[],list?.links||[],items.map(x=>x.id),uid,pid);
  const confirmation=useScopedConfirmation([uid,pid,orderId],[file,role,protocolSession,confirmed,JSON.stringify(candidates),JSON.stringify(items.map(i=>[i.id,i.updated_at,i.status])),JSON.stringify(list?.links.map(l=>[l.id,l.updated_at,l.deleted_at]))],()=>setMessage('Confirmação invalidada: confira os dados atuais.'));
  const busy=confirmation.busy;
- const canSubmit=Boolean(pid&&uid&&file&&confirmed&&(role!=='result'||candidates.length>0)&&(role!=='protocol'||sessions.some(s=>s.id===protocolSession))&&!busy);
+ const canSubmit=Boolean(pid&&uid&&file&&confirmed&&(role!=='result'||candidates.length>0)&&(role!=='protocol'||!protocolSession||sessions.some(s=>s.id===protocolSession))&&!busy);
  const attach=async()=>{
   if(!canSubmit||!file)return;
-  const targets=role==='result'?candidates.map(id=>({entity_type:'exam_order_item' as const,entity_id:id})):role==='protocol'?[{entity_type:'exam_session' as const,entity_id:protocolSession}]:[{entity_type:'exam_order' as const,entity_id:orderId}];
+  const itemTargets=candidates.map(id=>({entity_type:'exam_order_item' as const,entity_id:id}));
+  const orderTarget={entity_type:'exam_order' as const,entity_id:orderId};
+  const targets=role==='result'?itemTargets:role==='protocol'?[protocolSession?{entity_type:'exam_session' as const,entity_id:protocolSession}:orderTarget,...itemTargets]:[orderTarget];
   const key=JSON.stringify([uid,pid,orderId,file.name,file.size,file.lastModified,role,targets]);
   const validate=async()=>{
     const order=await db.exam_orders.get(orderId);
     if(!order||order.user_id!==uid||order.person_id!==pid||order.deleted_at)return false;
-    if(role==='protocol'){const session=await db.exam_sessions.get(protocolSession);return !!session&&session.user_id===uid&&session.person_id===pid&&session.order_id===orderId&&!session.deleted_at;}
-    if(role!=='result')return true;
+    if(role==='protocol'&&protocolSession){const session=await db.exam_sessions.get(protocolSession);if(!session||session.user_id!==uid||session.person_id!==pid||session.order_id!==orderId||session.deleted_at)return false;}
+    if(role!=='result'&&role!=='protocol')return true;
     const actual=await db.exam_order_items.bulkGet(candidates);
     return actual.every((r,i)=>!!r&&r.user_id===uid&&r.person_id===pid&&r.order_id===orderId&&!r.deleted_at&&r.updated_at===items.find(x=>x.id===candidates[i])?.updated_at&&r.status===items.find(x=>x.id===candidates[i])?.status);
   };
   const execute=async(isCurrent:()=>boolean)=>{
     if(stableIntent.current?.key!==key)stableIntent.current={key,id:crypto.randomUUID()};
-    const outcome=await registerClinicalAssetM3({personId:pid,file,targets,role,intentId:stableIntent.current.id});
+    const outcome=await registerClinicalAssetM3({personId:pid,file,targets,role,note:role==='protocol'&&candidates.length?EXAM_AUTHORIZATION_NOTE_M3:null,intentId:stableIntent.current.id});
     if(!isCurrent())return;
     setMessage(outcome.uploaded?`${outcome.links} vínculo(s) registrado(s). Documento privado sincronizado.`:`${outcome.links} vínculo(s) salvo(s). ${outcome.message}`);
     if(outcome.uploaded){setFile(null);setConfirmed(false);setSelected([]);stableIntent.current=null;}
@@ -82,9 +86,10 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
    <label className="block text-xs font-semibold">Selecionar PDF ou imagem (até 12 MB)
     <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-label="Escolher laudo ou pedido" className={`${field} mt-1 block py-2.5`} onChange={e=>{setFile(e.target.files?.[0]||null);setConfirmed(false);stableIntent.current=null;}}/></label>
    <fieldset className="space-y-2"><legend className="text-xs font-semibold">Finalidade do documento</legend>
-    <div className="flex flex-wrap gap-2">{([['request','Pedido médico'],['result','Laudo / resultado'],['protocol','Autorização / preparo da sessão'],['supporting','Anexo complementar']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={role===id} onClick={()=>{setRole(id);setConfirmed(false);}} className={`min-h-11 rounded-xl border px-3 text-xs ${role===id?'border-amber-300 bg-amber-300/10 text-amber-200':'border-surface-border text-ink-muted'}`}>{label}</button>)}</div>
+    <div className="flex flex-wrap gap-2">{([['request','Pedido médico'],['result','Laudo / resultado'],['protocol','Autorização / preparo da sessão'],['supporting','Anexo complementar']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={role===id} onClick={()=>{setRole(id);setSelected([]);setConfirmed(false);}} className={`min-h-11 rounded-xl border px-3 text-xs ${role===id?'border-amber-300 bg-amber-300/10 text-amber-200':'border-surface-border text-ink-muted'}`}>{label}</button>)}</div>
    </fieldset>
-   {role==='protocol'&&<fieldset className="space-y-1 rounded-xl border border-surface-border/50 p-2"><legend className="text-xs font-semibold">Sessão autorizada no documento</legend>{sessions.map(s=><label key={s.id} className="flex min-h-11 items-center gap-2 text-xs"><input type="radio" name={'protocol-'+orderId} checked={protocolSession===s.id} onChange={()=>{setProtocolSession(s.id);setConfirmed(false);}}/>{s.label}</label>)}{!sessions.length&&<p className="text-xs text-ink-muted">Cadastre a sessão confirmada antes de vincular a autorização.</p>}</fieldset>}
+   {role==='protocol'&&<fieldset className="space-y-1 rounded-xl border border-surface-border/50 p-2"><legend className="text-xs font-semibold">Sessão relacionada (opcional)</legend><label className="flex min-h-11 items-center gap-2 text-xs"><input type="radio" name={'protocol-'+orderId} checked={!protocolSession} onChange={()=>{setProtocolSession('');setConfirmed(false);}}/>Documento do pedido, sem sessão específica</label>{sessions.map(s=><label key={s.id} className="flex min-h-11 items-center gap-2 text-xs"><input type="radio" name={'protocol-'+orderId} checked={protocolSession===s.id} onChange={()=>{setProtocolSession(s.id);setConfirmed(false);}}/>{s.label}</label>)}{!sessions.length&&<p className="text-xs text-ink-muted">A autorização pode ser vinculada ao pedido antes do agendamento.</p>}</fieldset>}
+   {role==='protocol'&&<fieldset className="space-y-2 rounded-xl border border-surface-border/50 p-3"><legend className="text-xs font-semibold">Exames individualmente autorizados</legend><p className="text-[11px] text-ink-muted">Selecione somente os itens explicitamente autorizados no documento. Nenhum item é marcado automaticamente; ausência de vínculo não significa negativa.</p>{items.map(item=><label key={item.id} className="flex min-h-11 items-start gap-2 border-b border-surface-border/30 py-2 text-xs"><input type="checkbox" className="mt-1" checked={selected.includes(item.id)} onChange={e=>{setSelected(prev=>e.target.checked?[...prev,item.id]:prev.filter(id=>id!==item.id));setConfirmed(false);}}/><span className="min-w-0 break-words">{item.name}<span className="block text-[11px] text-ink-muted">{authorized.has(item.id)?'Autorização conferida vinculada':'Sem autorização conferida vinculada'}</span></span></label>)}</fieldset>}
    {role==='result'&&<div className="space-y-2 rounded-xl border border-surface-border/50 p-2">
     <p className="text-xs font-semibold">Selecionar exatamente quais exames constam deste laudo</p>
     <div className="flex flex-wrap gap-1.5"><button type="button" className="min-h-11 rounded-lg border border-surface-border px-2.5 text-[11px]" onClick={()=>setSelected(items.filter(x=>['collected','result_pending','result_received'].includes(x.status)).map(x=>x.id))}>Todos coletados / com resultado</button>
@@ -98,6 +103,7 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
    <p className="text-[11px] text-ink-muted">No APK, o PDF pode ser preservado offline no armazenamento privado do aplicativo. No PWA, se o upload falhar, mantenha o original e selecione-o novamente.</p>
   </div>
   {message&&<p role="status" className="rounded-xl bg-amber-300/[.06] p-3 text-xs text-amber-200">{message}</p>}
+  {items.length>0&&<p className="text-[11px] text-ink-secondary">{authorized.size} de {items.length} itens solicitados com autorização individual conferida e vinculada. Os estados de agendamento e realização permanecem independentes.</p>}
   <div className="space-y-3">{!list?.assets.length?<p className="text-xs text-ink-muted">Nenhum arquivo privado vinculado a este pedido.</p>:list.assets.map(asset=><div key={asset.id} id={'exam-asset-'+asset.id} className="scroll-mt-20 space-y-2">
    <ClinicalAssetViewerM3 personId={pid} asset={asset}/>
    <div className="flex flex-wrap items-center gap-1.5">{list.links.filter(l=>l.asset_id===asset.id).map(l=><div key={l.id} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-surface-border/50 px-2 text-[11px]">

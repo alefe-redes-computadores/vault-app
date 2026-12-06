@@ -87,6 +87,13 @@ function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(
  assert.equal((await db.exam_sessions.get(a)).status,'scheduled','passage of time is not a clinical transition');
  const original=await db.exam_sessions.get(a);
  assert.equal(d.projectExamPreparationM2(original,at).startsAt,null);
+ const docId=id(31),docLink=id(32);await db.clinical_assets.add({id:docId,user_id:uid,person_id:pid,storage_bucket:'clinical-private',deleted_at:null});await db.clinical_asset_links.add({id:docLink,user_id:uid,person_id:pid,asset_id:docId,entity_type:'exam_session',entity_id:a,role:'protocol',deleted_at:null});
+ const docPrep={kind:'document-preparation',sourceAssetId:docId,instructions:'Orientação de documento QA sem duração',minutes:null,reminder:false,confirmed:true};
+ await assert.rejects(m2.updateExamPreparationM2(pid,a,original.updated_at,{...docPrep,reminder:true}),/duração/);
+ await assert.rejects(m2.updateExamPreparationM2(pid,a,original.updated_at,{...docPrep,sourceAssetId:asset}),/vinculado/);
+ await m2.updateExamPreparationM2(pid,a,original.updated_at,docPrep);const docUpdated=await db.exam_sessions.get(a);assert.equal(docUpdated.prep_confirmed_by_user,true);assert.equal(docUpdated.prep_minutes,null);assert.equal(d.readExamPreparationNoteM2(docUpdated.note).instructionSourceAssetId,docId);assert.equal(d.projectExamPreparationM2(docUpdated,at).startsAt,null);await assert.rejects(m2.updateExamPreparationM2(pid,a,docUpdated.updated_at,docPrep),/Já existe/);
+ const policy=load('lib/clinical-exams-m3/policy.ts');const authLink={id:id(33),user_id:uid,person_id:pid,asset_id:docId,entity_type:'exam_order_item',entity_id:otherItems[1],role:'protocol',note:policy.EXAM_AUTHORIZATION_NOTE_M3,deleted_at:null};await db.clinical_asset_links.add(authLink);
+ const auth=async()=>policy.authorizedExamItemIdsM3(await db.clinical_assets.toArray(),await db.clinical_asset_links.toArray(),otherItems,uid,pid);assert.deepEqual([...await auth()],[otherItems[1]]);await db.clinical_asset_links.update(authLink.id,{deleted_at:new Date(at).toISOString()});assert.equal((await auth()).size,0);console.log('J01 document preparation and per-item authorization evidence PASS');
  const changed={...original,prep_minutes:45,prep_instructions:'Outra instrução QA',prep_confirmed_by_user:true};
  assert.equal(d.projectExamPreparationM2(changed,at).startsAt,Date.parse('2027-02-10T09:00:00Z'));
  assert.equal(d.projectExamPreparationM2({...changed,prep_instructions:null},at).startsAt,null);

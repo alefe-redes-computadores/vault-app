@@ -64,3 +64,11 @@ export function projectAssetSummaryM3(assets:readonly ClinicalAssetM1[], links:r
  return {assets:filtered.length,links:linked.length,items:new Set(linked.filter(l=>l.entity_type==='exam_order_item').map(l=>l.entity_id)).size,
   pending:filtered.filter(a=>a.upload_status!=='synced').length};
 }
+
+/** Only explicit, individually reviewed protocol links establish documented authorization.
+ * An order/session protocol alone is never evidence that every item was authorized. */
+export const EXAM_AUTHORIZATION_NOTE_M3='VAULT_EXAM_AUTHORIZATION_REVIEWED_V1';
+export function authorizedExamItemIdsM3(assets:readonly ClinicalAssetM1[],links:readonly ClinicalAssetLinkM1[],itemIds:readonly string[],uid:string,pid:string):Set<string>{
+ const owned=new Set(assets.filter(a=>isAssetOwnedM3(a,uid,pid)).map(a=>a.id)),items=new Set(itemIds);
+ return new Set(links.filter(l=>l.user_id===uid&&l.person_id===pid&&!l.deleted_at&&l.role==='protocol'&&l.entity_type==='exam_order_item'&&l.note===EXAM_AUTHORIZATION_NOTE_M3&&owned.has(l.asset_id)&&items.has(l.entity_id)).map(l=>l.entity_id));
+}
