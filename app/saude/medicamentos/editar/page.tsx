@@ -1,5 +1,8 @@
 // app/saude/medicamentos/editar/page.tsx
 "use client";
+import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
+import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
+import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
 import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
@@ -7665,49 +7668,18 @@ function EditarMedicamentoContent() {
             farmacias
           }
           title="Selecionar Farmácia"
+          placeholder="Buscar farmácia..."
           getItemId={
             (
               item
             ) =>
               item.id!
           }
-          getItemLabel={
-            (
-              item
-            ) =>
-              item.nome
-          }
-          renderItem={
-            (
-              item
-            ) => (
-              <div className="flex w-full items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/10 text-amber-400">
-                  <Store
-                    size={
-                      18
-                    }
-                  />
-                </div>
-
-                <div className="min-w-0 text-left">
-                  <p className="truncate font-semibold text-ink-primary">
-                    {
-                      item.nome
-                    }
-                  </p>
-
-                  {item.endereco && (
-                    <p className="mt-0.5 truncate text-xs text-ink-muted">
-                      {
-                        item.endereco
-                      }
-                    </p>
-                  )}
-                </div>
-              </div>
-            )
-          }
+          getItemLabel={pharmacySearchText}
+          enableQuickCreate
+          onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
+          createNewLabel="Cadastrar farmácia"
+          renderItem={item=><PharmacySelectionCard pharmacy={item} />}
         />
 
         <SelectionModal<Medicamento>
