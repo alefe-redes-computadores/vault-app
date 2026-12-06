@@ -53,9 +53,14 @@ export type BrainV5Episode = {
   material_changes?: BrainV5MaterialChange[];
 };
 
-export function recordBrainV5Review(rows: BrainV5Alert[], personId: string, key: string, episode: number, fingerprint: string, at: string) {
+/** A review applies to the observed revision, not just to recurring material
+ * content. A -> B -> A inside an episode must not accept an old A action. */
+export function brainV5ReviewVersion(row: Pick<BrainV5Alert, "material_fingerprint" | "last_detected_at" | "occurrences">): string {
+  return JSON.stringify([row.material_fingerprint, row.last_detected_at, row.occurrences || 1]);
+}
+export function recordBrainV5Review(rows: BrainV5Alert[], personId: string, key: string, episode: number, version: string, at: string) {
   return rows.map(row => row.person_id === personId && row.key === key &&
-    row.episode === episode && row.material_fingerprint === fingerprint &&
+    row.episode === episode && brainV5ReviewVersion(row) === version &&
     row.state !== "resolved" && !row.reviewed_at ? {...row, reviewed_at: at} : row);
 }
 
@@ -80,11 +85,28 @@ export function brainV5Severity(i:HealthInsight){return (sev[i.gravidadeSeguranc
 const snap=(i:HealthInsight):BrainV5Alert["snapshot"]=>{const meaningful=brainMeaningfulEvidence(i);return {kind:i.kind,categoria:i.categoria,titulo:i.titulo,mensagem:i.mensagem,urgencia:i.urgencia,confianca:i.confianca,amostra:i.amostra||0,periodo_dias:i.periodoDias,link:i.link,evidencias:meaningful.evidence,fontes_internas:meaningful.sources,fontes_externas:i.fontesExternas||[],acao_segura:i.acaoSegura,limitacao_seguranca:i.limitacaoSeguranca,gravidade_seguranca:i.gravidadeSeguranca,comparacao:i.comparacao,cobertura_dias:i.coberturaDias,entidade_tipo:i.entidadeTipo,entidade_id:i.entidadeId,entidade_ids:i.entidadeIds,relacoes_contextuais:i.relacoesContextuais,...(i.proveniencia?.length ? {proveniencia:i.proveniencia} : {})};};
 // V122: evidence order and duplicate lines are not a new analysis.
 const canonicalStrings=(values:string[]=[])=>[...new Set(values.map(norm))].sort();
-const fingerprint=(i:HealthInsight)=>norm(JSON.stringify([i.kind,i.categoria,i.titulo,i.mensagem,i.urgencia,i.confianca,i.amostra||0,i.gravidadeSeguranca,canonicalStrings(i.evidencias),canonicalStrings(i.entidadeIds),i.entidadeId||""]));
+const legacyFingerprint=(i:HealthInsight)=>norm(JSON.stringify([i.kind,i.categoria,i.titulo,i.mensagem,i.urgencia,i.confianca,i.amostra||0,i.gravidadeSeguranca,canonicalStrings(i.evidencias),canonicalStrings(i.entidadeIds),i.entidadeId||""]));
+const canonicalExact=(values: readonly string[]=[])=>[...new Set(values)].sort();
+/** Structured evidence can change independently of the descriptive text.
+ * Typed identifiers are case-sensitive and never normalized as display text. */
+function materialDetails(s:BrainV5Alert["snapshot"]):unknown {
+  return stableSnapshot({
+    period:s.periodo_dias,comparison:s.comparacao,coverage:s.cobertura_dias,
+    link:s.link,action:s.acao_segura,limitation:s.limitacao_seguranca,
+    entityType:s.entidade_tipo,entityId:s.entidade_id,entityIds:canonicalExact(s.entidade_ids),
+    relations:canonicalExact((s.relacoes_contextuais??[]).map(r=>JSON.stringify([r.tipo,r.id]))),
+    internal:canonicalStrings(s.fontes_internas),
+    external:canonicalExact((s.fontes_externas??[]).map(r=>JSON.stringify(stableSnapshot(r)))),
+    producer:producerEvidenceIdentity(s.proveniencia),
+  });
+}
+const fingerprint=(i:HealthInsight,s:BrainV5Alert["snapshot"])=>JSON.stringify([legacyFingerprint(i),materialDetails(s)]);
 function previousFingerprint(x:BrainV5Alert){
   try { const fields:unknown[]=JSON.parse(x.material_fingerprint); if(!Array.isArray(fields)||fields.length!==11)return x.material_fingerprint;
     for(const index of [8,9]) { const values=fields[index]; if(!Array.isArray(values)||values.some(v=>typeof v!=="string"))return x.material_fingerprint; fields[index]=canonicalStrings(values); }
-    return norm(JSON.stringify(fields));
+    // Upgrade the old representation using the saved snapshot; migration
+    // itself is not a new observation and must not invalidate a valid review.
+    return JSON.stringify([norm(JSON.stringify(fields)),materialDetails(x.snapshot)]);
   } catch { return x.material_fingerprint; }
 }
 /** Exact current evaluated snapshot; a stable identity alone does not prove the
@@ -100,12 +122,10 @@ export function brainV5MatchesCurrentEvaluation(alert:BrainV5Alert,insight:Healt
 export function reconcileBrainV5(personId:string,current:HealthInsight[],previous:BrainV5Alert[],now=new Date().toISOString(), options: { complete?: boolean; unknownStockIds?: ReadonlySet<string> } = {}){
   const foreign=previous.filter(x=>x.person_id!==personId), map=new Map(previous.filter(x=>x.person_id===personId).map(x=>[x.key,x])), active=new Set<string>();
   for(const i of current){
-    const key=brainV5Key(personId,i), old=map.get(key), semantics=brainSignalSemantics(i), rank=semantics.factors.total, fp=fingerprint(i); active.add(key);
-    const previousEvidence=producerEvidenceIdentity(old?.snapshot.proveniencia), currentEvidence=producerEvidenceIdentity(i.proveniencia);
-    const material=!old||previousFingerprint(old)!==fp||Boolean(previousEvidence&&currentEvidence&&previousEvidence!==currentEvidence), resurfaced=old?.state==="resolved", escalated=!!old&&((sev[i.gravidadeSeguranca||"informativa"]||0)>(sev[old.snapshot.gravidade_seguranca||"informativa"]||0)||(sev[i.urgencia]||0)>(sev[old.snapshot.urgencia]||0));
+    const key=brainV5Key(personId,i), old=map.get(key), semantics=brainSignalSemantics(i), rank=semantics.factors.total, snapshot=snap(i), fp=fingerprint(i,snapshot); active.add(key);
+    const material=!old||previousFingerprint(old)!==fp, resurfaced=old?.state==="resolved", escalated=!!old&&((sev[i.gravidadeSeguranca||"informativa"]||0)>(sev[old.snapshot.gravidade_seguranca||"informativa"]||0)||(sev[i.urgencia]||0)>(sev[old.snapshot.urgencia]||0));
     const snoozeExpired=Boolean(old?.snoozed_until&&old.snoozed_until<=now);
     const wake=resurfaced||escalated||snoozeExpired;
-    const snapshot = snap(i);
     const previousEpisodes = resurfaced && old.resolved_at && old.closure_reason !== "user_marked"
       ? [...(old.previous_episodes ?? []).filter(item=>item.episode !== (old.episode || 1)), {
           episode: old.episode || 1,

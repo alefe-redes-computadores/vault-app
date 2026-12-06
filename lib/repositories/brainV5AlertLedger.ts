@@ -2,7 +2,7 @@ import { db, safeAddSettings, safeUpdateSettings } from "@/lib/db";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type { AppSettings } from "@/lib/types";
 import type { HealthInsight } from "@/lib/health-insights";
-import { brainV5Key, brainV5RequiresAttention, reconcileBrainV5, recordBrainV5Review, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
+import { brainV5Key, brainV5RequiresAttention, reconcileBrainV5, recordBrainV5Review, brainV5ReviewVersion, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { mergeBrainV5SettingsLedger, selectSettingsWriteTarget, readScopedBrainV5Settings } from "./settings";
 type Settings = AppSettings & { brain_v5_alert_ledger?: BrainV5Alert[] };
 
@@ -70,8 +70,8 @@ export const brainV5AlertLedgerRepository = {
   },
   mutate,
   mutateMany,
-  review(userId: string, personId: string, alert: Pick<BrainV5Alert, "key" | "episode" | "material_fingerprint">) {
-    return updateLedger(userId, all => recordBrainV5Review(all, personId, alert.key, alert.episode, alert.material_fingerprint, new Date().toISOString()));
+  review(userId: string, personId: string, alert: Pick<BrainV5Alert, "key" | "episode" | "material_fingerprint" | "last_detected_at" | "occurrences">) {
+    return updateLedger(userId, all => recordBrainV5Review(all, personId, alert.key, alert.episode, brainV5ReviewVersion(alert), new Date().toISOString()));
   },
   markSeen(userId: string, personId: string, key: string) { return mutate(userId, personId, key, { last_seen_at: new Date().toISOString() }); },
   markSeenMany(userId: string, personId: string, keys: readonly string[]) { return mutateMany(userId, personId, keys, { last_seen_at: new Date().toISOString() }); },

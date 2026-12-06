@@ -116,7 +116,7 @@ export function mergeBrainV5SettingsLedger(rows:readonly AppSettings[],userId:st
       return changes.length?{...item,material_changes:changes}:item;
     });
     const currentChanges=mergeMaterialChanges(group.flatMap(item=>item.episode_material_changes ?? []));
-    const reviewed = latest(group.filter(item=>item.material_fingerprint===material.material_fingerprint),x=>stamp(x.reviewed_at));
+    const reviewed = latest(group.filter(item=>item.material_fingerprint===material.material_fingerprint&&item.last_detected_at===material.last_detected_at&&(item.occurrences||1)===(material.occurrences||1)),x=>stamp(x.reviewed_at));
     return {...material,reviewed_at:reviewed.reviewed_at,
        ...(currentChanges.length ? {episode_material_changes:currentChanges} : {}),
       ...(previousEpisodes.length ? {previous_episodes:previousEpisodes} : {}),first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
