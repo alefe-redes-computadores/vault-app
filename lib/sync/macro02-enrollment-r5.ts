@@ -1,13 +1,35 @@
 import {supabase} from '@/lib/supabase/client';
 import {parseMacro02Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
-/** A live, account-scoped read. Network failure is not evidence of a legacy
- * account, and the result is not permission to mutate local clinical data. */
-export async function readMacro02EnrollmentR5(uid:string){
- let invalid=false;const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION')invalid=true;});
- try{
-  const before=await supabase.auth.getUser();if(invalid||before.error||before.data.user?.id!==uid)throw Error('M02_R5_AUTH');
-  const {data,error}=await supabase.rpc('vault_macro02_read_enrollment_r5');if(invalid||error)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
-  const after=await supabase.auth.getUser();if(invalid||after.error||after.data.user?.id!==uid)throw Error('M02_R5_ACCOUNT_CHANGED');
-  return parseMacro02Enrollment(data,uid);
- }finally{subscription.unsubscribe();}
+
+type EnrollmentResult=ReturnType<typeof parseMacro02Enrollment>;
+type InFlight={promise:Promise<EnrollmentResult>};
+const pending=new Map<string,InFlight>();
+
+/** Share only an in-flight authenticated read of the same account. Never
+ * reuse a completed result, cache a grant, or infer legacy from an error.
+ * Each underlying read retains server authentication before and after RPC. */
+export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
+ if(!uid)return Promise.reject(Error('M02_R5_AUTH'));
+ const existing=pending.get(uid);if(existing)return existing.promise;
+ let invalid=false;
+ let entry:InFlight;
+ const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{
+  if(e==='INITIAL_SESSION')return;
+  invalid=true;
+  if(pending.get(uid)===entry)pending.delete(uid);
+ });
+ const promise=(async()=>{
+  try{
+   const before=await supabase.auth.getUser();if(invalid||before.error||before.data.user?.id!==uid)throw Error('M02_R5_AUTH');
+   const {data,error}=await supabase.rpc('vault_macro02_read_enrollment_r5');if(invalid||error)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+   const after=await supabase.auth.getUser();if(invalid||after.error||after.data.user?.id!==uid)throw Error('M02_R5_ACCOUNT_CHANGED');
+   return parseMacro02Enrollment(data,uid);
+  }finally{
+   subscription.unsubscribe();
+   if(pending.get(uid)===entry)pending.delete(uid);
+  }
+ })();
+ entry={promise};
+ if(!invalid)pending.set(uid,entry);
+ return promise;
 }
