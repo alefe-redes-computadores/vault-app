@@ -2,7 +2,7 @@ name: Compilar APK Vault
 
 on:
   push:
-    branches: [main, master, vault-lab/one-vault-gold-b2254-fix]
+    branches: [vault-lab/guardian14-signed-homologation-20261206]
   workflow_dispatch:
   pull_request:
     branches: [vault-lab/one-vault-gold-b2254-ci-base]
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     # Only this same-repository lab PR may use the signing workflow. Never pull_request_target.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault-lab/one-vault-gold-b2254-fix' && github.event.pull_request.base.ref == 'vault-lab/one-vault-gold-b2254-ci-base')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/vault-lab/guardian14-signed-homologation-20261206'
     name: Validar e gerar APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -27,7 +27,7 @@ jobs:
       - name: Clonar repositório
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: 2576c0583325d2d88a2bad6dc025cd5c965970c5
           fetch-depth: 0  # Historical audit optional; strict V63 executes the current tree
 
       - name: Configurar Node.js
@@ -103,7 +103,22 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-        run: node scripts/ci-build-export-resilient.cjs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "2576c0583325d2d88a2bad6dc025cd5c965970c5"
+          test "$(git rev-parse HEAD^{tree})" = "fdf3fa19fb653cc2856e2b52def3e7efdaa02f4a"
+          unset SENTRY_AUTH_TOKEN SENTRY_DSN NEXT_PUBLIC_SENTRY_DSN
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = 'next.config.js';
+          const original = fs.readFileSync(path, 'utf8');
+          const marker = 'module.exports = withSentryConfig(nextConfig, {';
+          if (!original.includes(marker)) throw Error('Unexpected build configuration');
+          fs.writeFileSync(path, original.replace(marker, marker + '\n  telemetry: false,\n  release: { create: false, finalize: false, setCommits: false },'));
+          NODE
+          test -z "${SENTRY_AUTH_TOKEN:-}"
+          node scripts/ci-build-export-resilient.cjs
+          git restore -- next.config.js
 
       - name: Confirmar exportação
         run: test -f out/index.html
