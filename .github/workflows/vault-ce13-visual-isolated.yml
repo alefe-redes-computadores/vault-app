@@ -1,0 +1,40 @@
+name: Vault CE13 Chromium evidence (isolated)
+on:
+  push:
+    branches: [vault-lab/brain-terminal-visual-20261206]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Prepare isolated browser
+        run: |
+          mkdir -p /tmp/vault-brain-browser
+          npm install --prefix /tmp/vault-brain-browser --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          sudo apt-get install -y libnss3 libnspr4
+      - name: Real Chromium with synthetic data
+        env:
+          VAULT_BROWSER_MODULES: /tmp/vault-brain-browser
+          VAULT_BRAIN_EVIDENCE: /tmp/vault-brain-evidence
+        run: |
+          mkdir -p "$VAULT_BRAIN_EVIDENCE"
+          git rev-parse HEAD HEAD^{tree} > "$VAULT_BRAIN_EVIDENCE/lab-source.txt"
+          git diff --exit-code ebe171c9c5ffd65c448dad42d7d3a67b4815b6bc HEAD -- app components lib
+          echo ebe171c9c5ffd65c448dad42d7d3a67b4815b6bc > "$VAULT_BRAIN_EVIDENCE/product-sha.txt"
+          node scripts/test-vault-ce13-visual-chromium.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vault-brain-ce13-chromium
+          path: /tmp/vault-brain-evidence/
+          retention-days: 14
