@@ -96,6 +96,8 @@ function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(
  const auth=async()=>policy.authorizedExamItemIdsM3(await db.clinical_assets.toArray(),await db.clinical_asset_links.toArray(),otherItems,uid,pid);assert.deepEqual([...await auth()],[otherItems[1]]);await db.clinical_asset_links.update(authLink.id,{deleted_at:new Date(at).toISOString()});assert.equal((await auth()).size,0);console.log('J01 document preparation and per-item authorization evidence PASS');
  const changed={...original,prep_minutes:45,prep_instructions:'Outra instrução QA',prep_confirmed_by_user:true};
  assert.equal(d.projectExamPreparationM2(changed,at).startsAt,Date.parse('2027-02-10T09:00:00Z'));
+ const serverPrecisionSession={...changed,scheduled_at:'2027-02-10T09:45:00.123456+00:00'};
+ assert.equal(d.projectExamPreparationM2(serverPrecisionSession,at).startsAt,Date.parse('2027-02-10T09:00:00.123Z'));
  assert.equal(d.projectExamPreparationM2({...changed,prep_instructions:null},at).startsAt,null);
  assert.equal(d.projectExamPreparationM2(changed,Date.parse('2027-02-11T00:00:00Z')).state,'unconfirmed');
  const reminder={kind:'reminder',enabled:true};
