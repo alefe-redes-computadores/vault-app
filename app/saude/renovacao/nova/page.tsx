@@ -1,5 +1,8 @@
 // app/saude/renovacao/nova/page.tsx
 "use client";
+import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
+import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
+import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import {captureStockCount,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
 import {useRetiradas} from "@/hooks/useRetiradas";
@@ -3522,51 +3525,17 @@ function NovaRenovacaoContent() {
           }
           title="Selecionar farmácia"
           placeholder="Buscar farmácia..."
-          renderItem={
-            (
-              item
-            ) => (
-              <div>
-                <p className="font-medium text-ink-primary">
-                  {
-                    item.nome
-                  }
-                </p>
-
-                {item.endereco && (
-                  <p className="text-xs text-ink-muted">
-                    {
-                      item.endereco
-                    }
-                  </p>
-                )}
-              </div>
-            )
-          }
+          renderItem={item=><PharmacySelectionCard pharmacy={item} />}
           getItemId={
             (
               item
             ) =>
               item.id!
           }
-          getItemLabel={
-            (
-              item
-            ) =>
-              item.nome
-          }
-          onCreateNew={
-            () => {
-              setIsPharmacyModalOpen(
-                false
-              );
-
-              router.push(
-                "/saude/farmacias/novo"
-              );
-            }
-          }
-          createNewLabel="Cadastrar Farmácia"
+          getItemLabel={pharmacySearchText}
+          enableQuickCreate
+          onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
+          createNewLabel="Cadastrar farmácia"
         />
       </main>
     </PageTransition>
