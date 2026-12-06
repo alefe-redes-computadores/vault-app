@@ -1,0 +1,63 @@
+name: VAULT Real Life Journey isolated certification
+on:
+  push:
+    branches: [vault-lab/real-life-journeys-cert-20261206]
+permissions:
+  contents: read
+jobs:
+  journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: J01 integrated local and transport contract
+        run: node scripts/test-vault-real-life-j01.cjs
+      - name: M1 M2 domain contracts
+        if: always()
+        run: |
+          node scripts/test-vault-m2-exams-360.cjs
+          node scripts/test-vault-m1-exames-offline.cjs
+      - name: Actual acquisition, Dexie and R6 acknowledgement
+        if: always()
+        run: node scripts/test-vault-ce13-acquisition-dexie.cjs
+      - name: Canonical ledger two devices and retention
+        if: always()
+        run: node scripts/test-vault-ce13-ledger-devices.cjs
+      - name: Historical evidence review
+        if: always()
+        run: node scripts/test-vault-macro02-historical-consumers.cjs
+      - name: J02 existing capabilities
+        if: always()
+        run: |
+          result=0
+          for script in scripts/test-vault-m96-care-episodes.cjs scripts/test-vault-ci360-p6-p4a-episode.cjs scripts/test-vault-ci360-p6-p4b-pharmalens.cjs scripts/test-vault-pharmalens-knowledge-authority-r03.cjs scripts/test-vault-m112-brain-v52.cjs scripts/test-vault-ce13-brain-realtime.cjs scripts/test-vault-ce13-stock-continuity.cjs scripts/test-v163-stock-integrity.cjs; do
+            node "$script" || result=1
+          done
+          exit "$result"
+      - name: TypeScript
+        if: always()
+        run: node node_modules/typescript/bin/tsc --noEmit --incremental false
+      - name: Chromium isolated dependency setup
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa-browser"
+          npm install --prefix "$RUNNER_TEMP/qa-browser" --no-audit --no-fund playwright-core @sparticuz/chromium esbuild @fontsource/inter @fontsource/space-grotesk @fontsource/ibm-plex-mono
+      - name: Real exam Chromium
+        if: always()
+        run: VAULT_BROWSER_MODULES="$RUNNER_TEMP/qa-browser" VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/evidence" node scripts/test-value-exam-chromium.cjs
+      - name: Preserve synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-life-journey-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 7

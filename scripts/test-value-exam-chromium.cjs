@@ -36,7 +36,7 @@ export async function seed(){
  await db.persons.bulkPut([{id:ids.p1,user_id:ids.uid},{id:ids.p2,user_id:ids.uid}]);
  await db.exam_orders.put({...base,id:ids.order,title:'Pedido sintético',order_kind:'medical_request',requested_on:'2026-12-01'});
  await db.exam_order_items.bulkPut([{...base,id:ids.item1,order_id:ids.order,name:'Exame coletado',status:'collected',collected_at:stamp},{...base,id:ids.item2,order_id:ids.order,name:'Exame pendente',status:'scheduled'}]);
- await db.exam_sessions.put({...base,id:ids.session,order_id:ids.order,scheduled_at:'2026-12-10T12:00:00.000Z',timezone_name:'America/Sao_Paulo',laboratory_name:'Laboratório sintético',status:'scheduled',appointment_reminder_opt_in:false,prep_reminder_opt_in:false,result_reminder_opt_in:false});
+ await db.exam_sessions.put({...base,id:ids.session,order_id:ids.order,scheduled_at:'2026-12-10T12:00:00.000Z',timezone_name:'America/Sao_Paulo',laboratory_name:'Laboratório sintético',status:'scheduled',prep_minutes:null,prep_instructions:null,prep_confirmed_by_user:false,note:null,appointment_reminder_opt_in:false,prep_reminder_opt_in:false,result_reminder_opt_in:false});
  await db.exam_session_items.bulkPut([{...base,id:ids.link1,order_id:ids.order,session_id:ids.session,exam_order_item_id:ids.item1,status:'collected',collected_at:stamp},{...base,id:ids.link2,order_id:ids.order,session_id:ids.session,exam_order_item_id:ids.item2,status:'scheduled'}]);
 }
 `;
@@ -71,6 +71,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  const closed=()=>modal.waitFor({state:'hidden'});
  const confirm=async name=>{await modal.getByRole('button',{name,exact:true}).click();await closed();};
  await page.goto(origin);await btn('Cancelar sessão').waitFor();
+ for(const width of [320,360,390,430]){await page.setViewportSize({width,height:844});await page.screenshot({path:path.join(evidence,'exam-session-'+width+'.png'),fullPage:true,animations:'disabled'});}await page.setViewportSize({width:390,height:844});
  const before=await state();assert.equal((await queue()).length,0);
  await btn('Cancelar sessão').click();await modal.waitFor();await page.keyboard.press('Escape');await closed();assert.deepEqual(await state(),before);assert.equal((await queue()).length,0);
  await btn('Cancelar sessão').click();await modal.waitFor();await page.evaluate(()=>window.qa.revise());await closed();assert.equal((await queue()).length,0);
@@ -92,4 +93,15 @@ createRoot(document.getElementById('root')).render(<App/>);
  await save.click();await modal.waitFor();await confirm('Vincular');after=await state();assert.equal(after.assets.length,1);assert.equal(after.assetsLinks.filter(l=>!l.deleted_at).length,2);
  const unlink=docs.getByRole('button',{name:'Desvincular sem apagar o arquivo'}).first();await unlink.click();await modal.waitFor();await page.keyboard.press('Escape');await closed();assert.equal((await state()).assetsLinks.filter(l=>!l.deleted_at).length,2);
  await unlink.click();await modal.waitFor();await confirm('Desvincular');after=await state();assert.equal(after.assets.length,1);assert.equal(after.assetsLinks.filter(l=>!l.deleted_at).length,1);assert.deepEqual(errors,[]);console.log('VEX07_EXAM_ASSETS_PASS real M3 Dexie writer, synthetic offline transport, retry dedup and shared asset preservation');
+ await docs.getByRole('button',{name:'Autorização / preparo da sessão',exact:true}).click();
+ await docs.getByLabel('Escolher laudo ou pedido').setInputFiles({name:'authorization-qa.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\\n2 0 obj\\n<<>>\\nendobj\\n%%EOF\\n')});
+ const authItems=docs.getByRole('group',{name:'Exames individualmente autorizados'});await authItems.getByRole('checkbox',{name:/Exame pendente/}).check();
+ await docs.getByRole('checkbox',{name:/Conferi o arquivo/}).check();await save.click();
+ await docs.getByText('1 de 2 itens solicitados com autorização individual conferida e vinculada.',{exact:false}).waitFor();
+ after=await state();assert.equal(after.assetsLinks.filter(l=>l.note==='VAULT_EXAM_AUTHORIZATION_REVIEWED_V1'&&l.entity_type==='exam_order_item'&&!l.deleted_at).length,1);assert.equal(after.items.find(i=>i.id===before.items.find(i=>i.name==='Exame pendente').id).status,'scheduled');
+ const prep=page.getByRole('region',{name:'Importar preparo documentado'});await prep.waitFor();const authAsset=after.assets.find(a=>a.filename==='authorization-qa.pdf');
+ await prep.locator('select').selectOption(authAsset.id);await prep.getByRole('textbox',{name:'Orientação real conferida'}).fill('Orientação sintética de laboratório sem duração.');await prep.getByRole('checkbox',{name:/Conferi a orientação/}).check();await prep.getByRole('button',{name:'Registrar preparo conferido'}).click();
+ await page.getByText('Fonte do preparo: authorization-qa.pdf',{exact:true}).waitFor();after=await state();const active=after.sessions.find(s=>s.status==='scheduled');assert.equal(active.prep_confirmed_by_user,true);assert.equal(active.prep_minutes,null);assert.equal(active.prep_reminder_opt_in,false);assert.match(active.note,/instructionSourceAssetId/);
+ await page.screenshot({path:path.join(evidence,'exam-document-preparation-confirmed.png'),fullPage:true,animations:'disabled'});assert.deepEqual(errors,[]);console.log('J01_DOCUMENT_REVIEW_CHROMIUM_PASS explicit partial authorization, source-linked preparation, no inferred duration');
+
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});
