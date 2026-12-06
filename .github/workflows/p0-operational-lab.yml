@@ -1,0 +1,43 @@
+name: VAULT P0 operational candidate browser lab
+on:
+  push:
+    branches: [vault/p0-medication-relational-experience-gold-20261206]
+    paths: ['.github/workflows/p0-operational-lab.yml', 'scripts/p0-operational-browser/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Real Chromium dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/vault-browser" artifacts/residual-chromium
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+      - name: Existing real drawer and dose-browser fixtures
+        run: |
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          export VAULT_J01_EVIDENCE="$PWD/artifacts/residual-chromium"
+          export VAULT_J02_EVIDENCE="$PWD/artifacts/residual-chromium"
+          node lab/h01-drawer-causal-control.cjs
+          node scripts/test-one-vault-j01-chromium.cjs
+          node scripts/test-one-vault-j02-j05-chromium.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p0-synthetic-browser-evidence
+          path: artifacts/
+          if-no-files-found: warn
