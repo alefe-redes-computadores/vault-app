@@ -1,6 +1,6 @@
 'use client';
 /** M2 — canonical exam orders, sessions, partial collection and explicit consultation relationships. */
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ClipboardList, FlaskConical, CalendarCheck, Plus, CheckCircle2, RotateCcw, FileCheck2, XCircle, ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
@@ -18,6 +18,7 @@ import { HealthRelationPicker } from '@/components/saude/HealthRelationPicker';
 import { ConfirmationModal } from '@/components/ConfirmationModal';
 import { useScopedConfirmation } from '@/hooks/useScopedConfirmation';
 import { ExamClinicalDocumentsM3 } from '@/components/saude/ExamClinicalDocumentsM3';
+import { ExamPreparationPanelM2 } from '@/components/saude/ExamPreparationPanelM2';
 
 const input='mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-surface-border bg-surface-raised px-3 py-2.5 text-sm text-ink-primary outline-none focus:border-sky-300';
 const button='inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-surface-border px-3 py-2 text-xs font-semibold text-ink-primary transition hover:border-sky-300';
@@ -76,6 +77,8 @@ function OrdersPage(){
     };
   },[uid,pid]);
   const selected=useMemo(()=>state?.rows.find(r=>r.order.id===selectedOrder),[state,selectedOrder]);
+  const targetSession=params.get('sessao')||'';
+  useEffect(()=>{if(!targetSession||!selected?.sessions.some(x=>x.session.id===targetSession))return;const frame=requestAnimationFrame(()=>document.getElementById('exam-session-'+targetSession)?.scrollIntoView({block:'start',behavior:'instant'}));return()=>cancelAnimationFrame(frame);},[targetSession,selected?.order.id,selected?.sessions.length]);
   const selectedPending=selected?.items.filter(i=>(i.status==='pending'||i.status==='recollection_needed')&&!i.deleted_at)||[];
   const lines=useMemo(()=>[...new Set(itemsText.split(/\r?\n|;/).map(x=>x.trim()).filter(Boolean))].slice(0,120),[itemsText]);
   const confirmation=useScopedConfirmation([uid,pid,selectedOrder],[scheduledAt,laboratory,labProtocol,expectedResult,prepSource,prepMinutes,prepInstructions,prepConfirmed,prepAlert,sessionAlert,resultAlert,JSON.stringify(selected?.sessions.map(({session,links})=>[session.id,session.updated_at,session.status,links.map(l=>[l.id,l.updated_at,l.status])])),JSON.stringify(selected?.items.map(i=>[i.id,i.updated_at,i.status]))],()=>setFeedback('Confirmação invalidada: confira os dados atuais.'));
@@ -190,12 +193,11 @@ function OrdersPage(){
           <h2 className="flex items-center gap-2 text-sm font-bold"><CalendarCheck size={17}/> Sessões confirmadas</h2>
           <p className="my-2 text-[11px] text-ink-muted">Uma sessão pode reunir vários exames. A passagem do tempo não marca coleta ou resultado.</p>
           {selected.sessions.length===0&&<p className="text-xs text-ink-muted">Nenhuma sessão confirmada para este pedido.</p>}
-          <div className="space-y-3">{selected.sessions.map(({session,links})=><div key={session.id} className="rounded-xl border border-surface-border/70 bg-void/30 p-3">
+          <div className="space-y-3">{selected.sessions.map(({session,links})=><div key={session.id} id={'exam-session-'+session.id} className="scroll-mt-20 rounded-2xl border border-surface-border/70 bg-void/30 p-3">
             <strong className="block text-sm">{session.laboratory_name||'Local informado na sessão'}</strong>
-            <p className="mt-1 text-xs">{displayCivilM2(session.scheduled_at)} · {session.timezone_name} · {session.status==='scheduled'?'Confirmada':session.status==='completed'?'Encerrada':session.status==='cancelled'?'Cancelada':'Não realizada'}</p>
-            {session.lab_protocol_code&&<p className="mt-1 text-xs">Protocolo: {session.lab_protocol_code}</p>}
-            {session.prep_instructions&&<p className="mt-2 whitespace-pre-wrap rounded-lg bg-sky-300/[.05] p-2 text-xs text-ink-muted">Preparo declarado: {session.prep_instructions}</p>}
-            {session.expected_result_at&&<p className="mt-1 text-xs text-ink-muted">Previsão de resultado: {displayCivilM2(session.expected_result_at)} (não é laudo recebido)</p>}
+            <p className="mt-1 text-xs">{displayCivilM2(session.scheduled_at,session.timezone_name)} · {session.timezone_name} · {session.status==='scheduled'?'Confirmada':session.status==='completed'?'Encerrada':session.status==='cancelled'?'Cancelada':'Não realizada'}</p>
+            <ExamPreparationPanelM2 key={session.id} session={session} onMessage={setFeedback} disabled={busy}/>
+            {session.expected_result_at&&<p className="mt-1 text-xs text-ink-muted">Previsão de resultado: {displayCivilM2(session.expected_result_at,session.timezone_name)} (não é laudo recebido)</p>}
             <div className="mt-2 space-y-1">{links.map(link=>{const item=selected.items.find(x=>x.id===link.exam_order_item_id);return <div key={link.id} className="flex flex-wrap items-center gap-1.5 rounded-lg border border-surface-border/40 p-2">
               <span className="min-w-0 flex-1 text-xs">{item?.name||'Exame indisponível'} · <span className="text-ink-muted">{statusName[link.status]||link.status}</span></span>
               {session.status==='scheduled'&&link.status==='scheduled'&&item?.status==='scheduled'&&<>
