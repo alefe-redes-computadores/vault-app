@@ -1,5 +1,6 @@
 // app/saude/medicamentos/detalhes/page.tsx
 "use client";
+import { pharmacyIdentity } from "@/lib/medications/pharmacy-identity";
 import { useDocuments } from "@/hooks/useDocuments";
 import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
 
@@ -3500,7 +3501,7 @@ function MedicamentoDetalhesContent() {
               doctor={{id:medico?.id,name:medico?.nome || med.medico || "Não informado",otherMedicationCount:outrosMedsDesteMedico.length}}
               hospital={hospital ? {id:hospital.id,name:hospital.nome,address:hospital.endereco,phone:hospital.telefone} : null}
               location={local ? {id:local.id,name:local.nome,address:local.endereco,phone:local.telefone,kind:local.tipo} : null}
-              pharmacy={farmacia || med.farmacia ? {id:farmacia?.id,name:farmacia?.nome || med.farmacia || "Não informado",address:farmacia?.endereco,phone:farmacia?.telefone} : null}
+              pharmacy={farmacia || med.farmacia ? {id:farmacia?.id,name:farmacia?.nome || med.farmacia || "Não informado",address:farmacia?.endereco,phone:farmacia?.telefone,visual:farmacia?pharmacyIdentity(farmacia):undefined} : null}
               latestPublicAcquisition={ultimaRenovacao && ultimaRenovacaoSemCusto ? {nextWithdrawalDate:ultimaRenovacao.data_proxima_retirada,needsPrescription:ultimaRenovacao.exige_nova_receita} : null}
               onNavigate={href=>router.push(href)} onMap={abrirNoMapa} onCall={ligar} formatDay={formatDate}/>}
           </ClinicalDisclosure>
