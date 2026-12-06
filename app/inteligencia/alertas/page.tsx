@@ -100,7 +100,7 @@ export default function BrainV5Central(){
    <div className="mt-5 grid grid-cols-2 gap-2"><button onClick={clearFilters} className="rounded-2xl border border-surface-border p-3 text-sm text-ink-muted">Limpar</button><button onClick={()=>setFiltersOpen(false)} className="rounded-2xl bg-violet-400 p-3 text-sm font-bold text-void">Ver {list.length}</button></div>
   </div></div>}
   {!brain.isLoading && <section className="mx-auto mt-4 max-w-2xl rounded-3xl bg-surface p-4" aria-labelledby="brain-focus">
-    <h2 id="brain-focus" className="flex items-center gap-2 text-lg font-semibold"><ScanEye size={19} className="text-ice"/>Seu <span className="contents">Plano de foco</span></h2>
+    <h2 id="brain-focus" aria-label="Plano de foco" className="flex items-center gap-2 text-lg font-semibold"><ScanEye size={19} className="text-ice"/>Seu plano de foco</h2>
     <p className="mt-1 text-sm text-ink-muted">{brain.portfolio.headline}</p>
     <div className="mt-3 grid grid-cols-2 gap-2">
       <button type="button" aria-pressed={severity==="attention"} onClick={()=>{clearFilters();setSeverity(severity==="attention"?"all":"attention");}} className="min-w-0 rounded-2xl bg-coral/10 p-3 text-left text-sm font-semibold text-coral"><ShieldAlert size={18} className="mb-2"/>Segurança<span className="mt-1 block text-xs font-normal text-ink-muted">Sinais que merecem atenção</span></button>

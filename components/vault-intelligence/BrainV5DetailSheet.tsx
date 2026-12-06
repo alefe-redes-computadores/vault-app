@@ -74,23 +74,42 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const actionLabel = {direct:"Ação disponível",guided:"Ação orientada",observe:"Somente acompanhar"}[alert.actionability ?? "observe"];
   const factors = alert.priority_factors;
   const comparison = alert.snapshot.comparacao;
+  const medicines = evidenceContext?.relations.filter(entity => entity.kind === "medicamento") ?? [];
+  const association = medicines.length > 1;
   const regulatory = summarizeRegulatorySources(alert.snapshot.fontes_externas);
 
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 backdrop-blur-md" onClick={onClose}>
       <section role="dialog" aria-modal="true" aria-labelledby="brain-detail-title" className="max-h-[calc(94dvh-env(safe-area-inset-top,0px))] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[30px] border border-surface-border/80 bg-surface pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]" onClick={event => event.stopPropagation()}>
         <header className="sticky top-0 z-10 border-b border-surface-border/50 bg-gradient-to-b from-surface-raised/75 to-surface/95 px-4 pb-4 pt-4 backdrop-blur-xl sm:px-5">
+          <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink-muted/45"/>
           <div className="flex items-start gap-3">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${urgent ? "border-rose-400/30 bg-rose-400/10 text-rose-300" : "border-violet-400/25 bg-violet-400/10 text-violet-300"}`}><PriorityIcon size={20}/></span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-[9px] font-bold uppercase tracking-[.15em]"><span className={presentation.tone}>{presentation.label}</span><span className="text-ink-faint">{familyLabel} · {stateLabel}</span></div>
-              <h2 id="brain-detail-title" className="mt-1.5 break-words text-xl font-bold leading-tight tracking-tight text-ink-primary">{contextTitle?.(alert)??alert.snapshot.titulo}</h2>
+              <h2 id="brain-detail-title" className="mt-1.5 break-words text-xl font-bold leading-tight tracking-tight text-ink-primary">{comparison && medicines.length === 1 ? medicines[0].label : alert.snapshot.titulo}</h2>
             </div>
             <button type="button" aria-label="Fechar detalhe" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface-raised/50 text-ink-primary transition-colors hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" onClick={onClose}><X size={19}/></button>
           </div>
         </header>
 
         <div className="space-y-3 px-4 pt-4 sm:px-5">
+          {comparison && medicines.length === 1 && <p className="text-xl font-semibold leading-snug text-ink-primary">{alert.snapshot.titulo}</p>}
+          {association && <section className="rounded-[22px] bg-surface-raised p-4">
+            <h3 className="text-base font-semibold">Medicamentos envolvidos</h3>
+            <ul className="mt-2 divide-y divide-surface-border">
+              {medicines.map(entity => <li key={entity.id}>
+                <button type="button" onClick={() => onContext(`/saude/medicamentos/detalhes?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-14 w-full items-center gap-3 py-3 text-left">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><Pill size={19}/></span>
+                  <span className="min-w-0 flex-1 break-words text-sm font-semibold">{entity.label}
+                    {entity.description && <span className="block text-xs font-normal text-ink-muted">{entity.description}</span>}
+                    <span className="mt-1 block text-xs font-medium text-ice">Consultar medicamento</span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-ink-muted"/>
+                </button>
+              </li>)}
+            </ul>
+          </section>}
           {comparison && <section aria-label="Comparação entre períodos" className="rounded-2xl bg-surface-raised p-4">
             <h3 className="text-sm font-semibold">Tomadas registradas por período</h3>
             <div className="mt-3 grid grid-cols-2 gap-4">
@@ -112,14 +131,20 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
             <p className="text-sm leading-relaxed text-ink-primary">{alert.snapshot.mensagem}</p>
             {urgent?<p className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-rose-200"><ShieldAlert size={13}/>Risco potencial identificado nos registros — não confirma um evento clínico.</p>:null}
-            {alert.snapshot.acao_segura && <div role="group" aria-label="Orientação segura" className={`mt-3 flex gap-2 rounded-xl border p-3 ${urgent ? "border-amber-400/25 bg-amber-400/[.06]" : "border-ice/20 bg-ice/[.05]"}`}><AlertTriangle size={15} className={`mt-0.5 shrink-0 ${urgent ? "text-amber-300" : "text-ice"}`}/><div><p className="text-[9px] font-bold uppercase tracking-[.13em] text-ink-faint">O que fazer com essa informação?</p><p className="mt-1 text-xs leading-relaxed text-ink-primary">{alert.snapshot.acao_segura}</p></div></div>}
           </section>
+          {alert.snapshot.acao_segura && <section aria-label="Orientação segura" className="flex gap-3 rounded-[22px] border border-amber-400/25 bg-amber-400/[.07] p-4">
+            <AlertTriangle size={19} className="mt-0.5 shrink-0 text-amber-300"/>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-amber-200">O que fazer com essa informação?</h3>
+              <p className="mt-2 text-sm leading-relaxed text-ink-primary">{alert.snapshot.acao_segura}</p>
+            </div>
+          </section>}
 
-          {evidenceContext?.relations.some(entity => relationDestination(entity.kind)) && <section className="rounded-2xl bg-surface-raised p-4">
+          {evidenceContext?.relations.some(entity => (!association || entity.kind !== "medicamento") && relationDestination(entity.kind)) && <section className="rounded-2xl bg-surface-raised p-4">
             <h3 className="mb-2 text-sm font-semibold">Registros relacionados</h3>
             {evidenceContext.relations.map(entity => {
               const destination = relationDestination(entity.kind);
-              if (!destination) return null;
+              if (!destination || (association && entity.kind === "medicamento")) return null;
               const Icon = destination.icon;
               return <button type="button" key={JSON.stringify([entity.kind, entity.id])} onClick={()=>onContext(`${destination.path}?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-12 w-full items-center gap-3 border-b border-surface-border py-3 text-left last:border-b-0">
                 <Icon size={18} className={`shrink-0 ${destination.tone}`}/>
