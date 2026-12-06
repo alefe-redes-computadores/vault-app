@@ -1125,6 +1125,11 @@ export default function MaisPage() {
                 <ChevronRight size={16} className="text-ink-faint" />
               </button>
             </div>
+              <button type="button" id="mais-recurso-central-diagnostico" data-more-search="Central de Diagnóstico" data-more-terms="histórico falhas confirmação integridade sincronização" onClick={()=>router.push("/diagnostico")} className="col-span-full flex min-h-14 w-full items-center gap-3 rounded-[18px] border border-surface-border/50 bg-surface/40 p-3 text-left active:scale-[0.985]">
+                <Activity size={20} className="shrink-0 text-ice" aria-hidden="true"/>
+                <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-ink-primary">Central de Diagnóstico</strong><span className="block text-xs text-ink-muted">Histórico de operações, pendências e falhas</span></span>
+                <ChevronRight size={16} className="shrink-0 text-ink-faint"/>
+              </button>
               {/* M145: Prontidão sob Dados & Nuvem, sem consumir primeira dobra. */}
 
               <details className="group col-span-full rounded-[18px] border border-surface-border/45 bg-surface/35 px-3" aria-label="Ferramentas avançadas de dados" data-vault-remember-r2="advanced">
