@@ -148,13 +148,14 @@ export function InsightNotificationReconciler() {
         // Device permission is a transport constraint, not an authority over internal communications.
         // Same candidate ranking, exact revision and existing cooldown/occurrence policy.
         let priorInternal=new Set<string>();
-        try{priorInternal=new Set((await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&r.produced_at&&!r.scheduled_for).map(r=>r.source_key??r.id));}catch{/* device delivery remains available on storage failure */}
+        try{priorInternal=new Set((await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&r.produced_at&&(disabled||!r.scheduled_for)).map(r=>r.source_key??r.id));}catch{/* device delivery remains available on storage failure */}
         if(cancelled)return;
         const insightExtra=(candidate:typeof insights[number])=>{const current=currentRecords.get(candidate.id);return current?{type:"health_insight",vaultHealthInsight:true,insightId:candidate.id,brainRevision:brainNoticeRevision(current)}:null;};
         const careExtra=planDecision?.item?{type:"care_plan",vaultCarePlan:true,carePlanItemId:planDecision.item.id,careOccurrence:carePlanNotificationFingerprint(planDecision.item)}:null;
-        const careKey=careExtra?await brainInboxSourceKey(user.id,activePersonId,careExtra):undefined;
-        let selected:typeof eligible[number]|undefined;
-        for(const item of eligible){if(!item.decision.deliver)continue;const extra=insightExtra(item.candidate);const key=extra?await brainInboxSourceKey(user.id,activePersonId,extra):undefined;if(key&&!priorInternal.has(key)){selected=item;break;}}
+        const careKey=careExtra?await brainInboxSourceKey(user.id,activePersonId,careExtra).catch(()=>undefined):undefined;
+        const keys=new Map<string,string|undefined>();
+        for(const item of eligible){if(!item.decision.deliver)continue;const extra=insightExtra(item.candidate);keys.set(item.candidate.id,extra?await brainInboxSourceKey(user.id,activePersonId,extra).catch(()=>undefined):undefined);}
+        const selected = eligible.find((item) => item.decision.deliver && (!keys.get(item.candidate.id)||!priorInternal.has(keys.get(item.candidate.id)!)));
         if(cancelled)return;
         if(disabled){
           if(plan&&planDecision?.deliver&&careExtra&&careKey&&!priorInternal.has(careKey)){

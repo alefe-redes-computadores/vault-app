@@ -59,6 +59,7 @@ const native={isVaultNative:()=>true};
 const notifications={ensureVaultNotificationChannel:async()=>{},isNotificationPreferenceEnabled:()=>true,VAULT_NOTIFICATION_CHANNEL_ID:"vault_reminders",requestNotificationPermissions:async()=>true};
 const slotAuthority={buildDoseSlotIndex:logs=>logs,resolveDoseSlot:(logs,id,date,time)=>logs.find(log=>log.medicamento_id===id&&log.data===date&&log.horario===time)||null,doseSlotIsResolved:log=>Boolean(log?.tomado_em||log?.ignorado_em)};
 const overdue=load("lib/overdue-dose-notifications.ts", {
+  "@/lib/notification-inbox/native":{scheduleWithInbox:async(rows,send)=>send(rows),cancelInboxFacts:async()=>{}},
   "@/lib/medication-availability":{hasKnownEmptyMedicationStock:med=>med.estoque_quantidade===0},
   "@capacitor/local-notifications":{LocalNotifications:android},
   "@/lib/native-runtime":native,
