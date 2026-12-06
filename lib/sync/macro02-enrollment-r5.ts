@@ -18,7 +18,7 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
   invalid=true;
   if(entry && pending.get(uid)===entry)pending.delete(uid);
  });
- const promise=(async()=>{
+ const promise=Promise.resolve().then(async()=>{
   try{
    const before=await supabase.auth.getUser();if(invalid||before.error||before.data.user?.id!==uid)throw Error('M02_R5_AUTH');
    const {data,error}=await supabase.rpc('vault_macro02_read_enrollment_r5');if(invalid||error)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
@@ -28,7 +28,7 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
    subscription.unsubscribe();
    if(entry && pending.get(uid)===entry)pending.delete(uid);
   }
- })();
+ });
  entry={promise};
  if(!invalid)pending.set(uid,entry);
  return promise;
