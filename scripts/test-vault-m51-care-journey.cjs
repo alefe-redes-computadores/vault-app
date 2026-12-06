@@ -70,7 +70,10 @@ cursor=0;root=visit({dossier,color:'#fff',onNavigate:href=>navigate.push(href)})
 ok(/Outras consultas vinculadas\s*·\s*2/.test(treeText(root)),'additional consultations stay discoverable');
 ok(treeText(root).includes('Consulta vinculada sem destino'),'missing relation ID never fabricates destination');
 const second=walk(root,x=>x.type==='button'&&treeText(x).includes('09/11/2026'))[0];ok(!!second,'second linked consultation is actionable');second.props.onClick();ok(navigate.at(-1)==='/saude/consultas/detalhes?id=c2','exact consultation ID navigated');
-const network=load(paths[4],{...ui,'@/lib/medications/visual-copy':require('./vault-visual-copy-test.cjs'),'@/components/detail/DetailComponents':{DetailInfoRow:({children})=>jsx('div',{children})}}).MedicationCareNetworkDetails;
+const colors=load('lib/medications/identity-custom-color.ts');
+const pharmacyIdentity=load('lib/medications/pharmacy-identity.ts',{'./identity-custom-color':colors});
+const pharmacyVisual=load('components/saude/PharmacyIdentity.tsx',{...standIn,'@/lib/medications/pharmacy-identity':pharmacyIdentity,'@/lib/medications/identity-custom-color':colors});
+const network=load(paths[4],{...ui,'@/components/saude/PharmacyIdentity':pharmacyVisual,'@/lib/medications/visual-copy':require('./vault-visual-copy-test.cjs'),'@/components/detail/DetailComponents':{DetailInfoRow:({children})=>jsx('div',{children})}}).MedicationCareNetworkDetails;
 root=network({doctor:{name:'Dr A',otherMedicationCount:1,id:'dr1'},hospital:{id:'',name:'Sem código',phone:'',address:''},location:null,pharmacy:null,latestPublicAcquisition:null,onNavigate:href=>navigate.push(href),onMap:()=>{},onCall:()=>{},formatDay:x=>x});
 ok(treeText(root).includes('Vínculo não confirma atendimento, fornecimento ou retirada'),'network relationships not treated as completed care');
 ok(treeText(root).includes('2 referências de cuidado exibidas'),'network displays current linked references without queries');
