@@ -80,7 +80,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const actionLabel = {direct:"Ação disponível",guided:"Ação orientada",observe:"Somente acompanhar"}[alert.actionability ?? "observe"];
   const factors = alert.priority_factors;
   const comparison = alert.snapshot.comparacao;
-  const sosComparison = Boolean(comparison && alert.insight_id?.startsWith("padrao-sos-v1-"));
+  const sosComparison = Boolean(comparison && alert.snapshot.categoria==="uso_sos" && Number.isInteger(comparison.valorAnterior) && Number.isInteger(comparison.valorAtual) && comparison.valorAnterior>=0 && comparison.valorAtual>=0);
   const medicines = evidenceContext?.relations.filter(entity => entity.kind === "medicamento") ?? [];
   const association = medicines.length > 1;
   const regulatory = summarizeRegulatorySources(alert.snapshot.fontes_externas);
@@ -90,18 +90,18 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
       <section role="dialog" aria-modal="true" aria-labelledby="brain-detail-title" className="max-h-[calc(94dvh-env(safe-area-inset-top,0px))] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[30px] border border-surface-border/80 bg-surface pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]" onClick={event => event.stopPropagation()}>
         <header className="sticky top-0 z-10 border-b border-surface-border/50 bg-gradient-to-b from-surface-raised/75 to-surface/95 px-4 pb-4 pt-4 backdrop-blur-xl sm:px-5">
           <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink-muted/45"/>
-          <div className="flex items-start gap-3">
+          <div className="flex items-center gap-3">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${urgent ? "border-rose-400/30 bg-rose-400/10 text-rose-300" : "border-violet-400/25 bg-violet-400/10 text-violet-300"}`}><PriorityIcon size={20}/></span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-[9px] font-bold uppercase tracking-[.15em]"><span className={presentation.tone}>{presentation.label}</span></div>
-              <h2 id="brain-detail-title" className="mt-1.5 break-words text-xl font-bold leading-tight tracking-tight text-ink-primary">{comparison && medicines.length === 1 ? medicines[0].label : alert.snapshot.titulo}</h2>
             </div>
             <button type="button" aria-label="Fechar detalhe" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface-raised/50 text-ink-primary transition-colors hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" onClick={onClose}><X size={19}/></button>
           </div>
+          <h2 id="brain-detail-title" className="mt-3 break-words text-xl font-bold leading-tight tracking-tight text-ink-primary">{comparison && medicines.length === 1 ? medicines[0].label : alert.snapshot.titulo}</h2>
         </header>
 
         <div className="space-y-3 px-4 pt-4 sm:px-5">
-          {comparison && medicines.length === 1 && <p className="text-xl font-semibold leading-snug text-ink-primary">{sosComparison ? "Mudança no padrão de uso SOS" : alert.snapshot.titulo}</p>}
+          {comparison && medicines.length === 1 && <p className="text-xl font-semibold leading-snug text-ink-primary">{alert.snapshot.titulo}</p>}
           {association && <section className="rounded-[22px] bg-surface-raised p-4">
             <h3 className="text-base font-semibold">Medicamentos envolvidos</h3>
             <ul className="mt-2 divide-y divide-surface-border">
@@ -118,21 +118,21 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
             </ul>
           </section>}
           {comparison && <section aria-label="Comparação entre períodos" className="rounded-2xl bg-surface-raised p-4">
-            <h3 className="text-sm font-semibold">Tomadas registradas por período</h3>
+            <h3 className="text-sm font-semibold">{sosComparison?"Tomadas registradas por período":"Comparação documentada entre períodos"}</h3>
             <div className="mt-3 grid grid-cols-2 gap-4">
               {[
                 {label: comparison.janelaAnterior, value: comparison.valorAnterior, tone: "bg-ink-muted"},
                 {label: comparison.janelaAtual, value: comparison.valorAtual, tone: "bg-coral"},
               ].map(({label, value, tone}, index) => <div key={index} className="min-w-0">
                 <p className="break-words text-xs text-ink-muted">{label}</p>
-                <p className="my-2 text-2xl font-semibold tabular-nums">{value}</p>
-                <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-surface-border">
+                <p className="my-2 text-2xl font-semibold tabular-nums">{Number.isFinite(value)?value:"Não informado"}</p>
+                {Number.isFinite(value)&&value>=0&&Number.isFinite(comparison.valorAnterior)&&Number.isFinite(comparison.valorAtual)&&comparison.valorAnterior>=0&&comparison.valorAtual>=0&&<div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-surface-border">
                   <div className={`h-full rounded-full ${tone}`} style={{width: `${100 * value / Math.max(1, comparison.valorAnterior, comparison.valorAtual)}%`}}/>
-                </div>
+                </div>}
               </div>)}
             </div>
             {alert.snapshot.cobertura_dias && <p className="mt-4 border-t border-surface-border pt-3 text-xs text-ink-muted">
-              Dias com uso registrado · {alert.snapshot.cobertura_dias.observados}/{alert.snapshot.cobertura_dias.total}
+              {sosComparison?"Dias com uso registrado":"Cobertura documentada (dias)"} · {alert.snapshot.cobertura_dias.observados}/{alert.snapshot.cobertura_dias.total}
               {sosComparison && <span className="mt-2 block">{comparison.valorAnterior + comparison.valorAtual} registros analisados</span>}
             </p>}
           </section>}
