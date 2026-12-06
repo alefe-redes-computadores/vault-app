@@ -107,6 +107,20 @@ function withCanonicalVisualIdentity(
   };
 }
 
+/** Local reactive projection. Caller supplies the current authenticated account.
+ * Keep the observed Dexie read free of external session promises. Never use
+ * this read projection as authorization to write or synchronize. */
+export async function readMedicationRowsForOwner(uid:string,personId:string):Promise<Medicamento[]>{
+  if(!uid||!personId)return [];
+  const rows=await db.medicamentos.where("person_id").equals(personId).filter(m=>m.user_id===uid).toArray();
+  return rows.map(withCanonicalVisualIdentity);
+}
+export async function readMedicationRowForOwner(uid:string,personId:string,id:string):Promise<Medicamento|undefined>{
+  if(!uid||!personId||!id)return undefined;
+  const row=await db.medicamentos.get(id);
+  return row?.user_id===uid&&row.person_id===personId?withCanonicalVisualIdentity(row):undefined;
+}
+
 async function reconcileMedicationNotifications(
   previous:
     Medicamento |
