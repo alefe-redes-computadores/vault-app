@@ -18,7 +18,7 @@ function loadTs(path, mocks={}){
  return mod.exports;
 }
 const store=new Map();
-global.window={};global.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+global.window={dispatchEvent(){}};global.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
 const runtime=loadTs('lib/sync/runtime-status.ts',{react:{useSyncExternalStore:(_sub,get)=>get()}});
 const snapshot=()=>runtime.useVaultSyncRuntime();
 check(snapshot().lastSyncedAt===null,'initial runtime blank');
@@ -64,7 +64,8 @@ check(present({...base,failed:3}).detail.includes('3 envio'),'failed count expli
 check(present({...base,pullFailures:4}).detail.includes('4 leitura'),'read failure explicit');
 check(!/sincroniza[cç][aã]o conclu[ií]da/i.test(present(base).title),'idle never certified');
 const transitions=[];
-const manual=loadTs('lib/sync/manual-sync.ts',{'./runtime-status':{setVaultSyncRuntime:s=>transitions.push(s)}}).runManualVaultSync;
+const evidence=loadTs('lib/sync/diagnostics.ts');
+const manual=loadTs('lib/sync/manual-sync.ts',{'./diagnostics':evidence,'./runtime-status':{setVaultSyncRuntime:s=>transitions.push(s)}}).runManualVaultSync;
 (async()=>{
  let pulls=0,pushes=0,release;
  const first=manual({ownerId:'owner-A',pull:()=>{pulls++;return new Promise(ok=>{release=ok})},push:async()=>{pushes++;return {remaining:0,permanentlyFailed:0,offline:false}}});
@@ -86,6 +87,9 @@ const manual=loadTs('lib/sync/manual-sync.ts',{'./runtime-status':{setVaultSyncR
  check(coordinated.phase==='synced'&&coordinateCalls===1&&rawPullCalls===1,'coordinator runs authoritative pull exactly once');
  const recovered=await manual({ownerId:'owner-B',pull:async()=>{},push:async()=>({remaining:0,permanentlyFailed:0})});
  check(recovered.phase==='synced','lock cleans after pull error');
+ check(evidence.readOperationEvidence('owner-B').some(e=>e.result==='failed'),'failed operation survives successful retry');
+ check(evidence.readOperationEvidence('owner-B').some(e=>e.result==='confirmed'),'verified retry recorded');
+ check(!evidence.readOperationEvidence('owner-A').some(e=>e.result==='failed'),'failure evidence isolated by owner');
  const provider=read('components/Providers.tsx'), diagnosis=read('app/diagnostico/page.tsx'),recovery=read('app/recuperacao/page.tsx');
  const status=read('components/SyncStatusIndicator.tsx'),gate=read('scripts/test-v63-release-gate.mjs');
  check(provider.includes('setVaultSyncRuntimeOwner(nextUserId)'),'owner change wired into provider');
