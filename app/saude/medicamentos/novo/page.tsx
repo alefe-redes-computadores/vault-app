@@ -3305,6 +3305,9 @@ export default function NovoMedicamentoPage() {
                             <div className="min-w-0 flex-1">
                               <MedicationCatalogIdentitySummary
                                 canonicalName={catalogReference.canonicalName}
+                                referenceType={catalogReference.regulatoryIdentity?.referenceType}
+                                manufacturer={catalogReference.registeredManufacturer}
+                                registrationNumber={catalogReference.regulatoryIdentity?.referenceType === 'product' ? catalogReference.regulatoryIdentity.registrationNumber : undefined}
                                 activeIngredients={catalogReference.activeIngredients}
                                 activeIngredient={catalogReference.activeIngredient}
                                 authorityLabel={catalogAuthority.label}
@@ -3650,14 +3653,14 @@ export default function NovoMedicamentoPage() {
                                               )}
                                             </div>
 
-                                            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-faint">
+                                            <p className="mt-2 break-words text-xs leading-relaxed text-ink-faint">
                                               {
                                                 suggestion.officialLabel
                                               }
                                             </p>
 
                                             {suggestion.packageDescription && (
-                                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                                              <p className="mt-1 break-words text-xs leading-relaxed text-ink-muted">
                                                 Embalagem: {suggestion.packageDescription}
                                               </p>
                                             )}
