@@ -9,7 +9,7 @@ export async function resolveInboxDestination(row:InboxCommunication,userId:stri
  const owned=(r:Owned|undefined)=>!!r&&r.user_id===userId&&r.person_id===personId&&!r.deleted_at;
  const d=row.destination,id=encodeURIComponent(d.id);
  switch(d.kind){
-  case "brain":return d.parentId==="care_plan"?"/inteligencia#insight-decisoes":"/inteligencia?healthInsight="+id;
+  case "brain":return d.parentId==="care_plan"?"/inteligencia#insight-decisoes":"/inteligencia/alertas?insight="+id;
   case "exam_session":{
    const [session,order]=await Promise.all([db.exam_sessions.get(d.id),db.exam_orders.get(d.parentId??"")]);
    return session&&order&&owned(session)&&owned(order)&&session.order_id===order.id?"/saude/exames/pedidos?id="+encodeURIComponent(order.id)+"&sessao="+id:null;

@@ -66,7 +66,7 @@ const exam=(id,minutes,sid=session,order=origin)=>native(id,minutes,{type:'healt
  await bridge.scheduleWithInbox([replacement],async rows=>{newRows=rows;});assert.notEqual(oldRows[0].extra.vaultInboxId,newRows[0].extra.vaultInboxId);
  const all=await inbox.readNotificationInbox(uid);assert.equal(domain.communicationState(all.find(x=>x.id===oldRows[0].extra.vaultInboxId),instant),'cancelada');assert(!domain.inboxRows(all,uid,pid,instant).some(x=>x.id===newRows[0].extra.vaultInboxId));
  const before=JSON.stringify(all);await assert.rejects(inbox.recordInboxCommunication({...original,title:'rewrite'}),/conflitante/);
- await assert.rejects(inbox.recordInboxCommunication({...original,id:'forged',person_id:foreign}),/fora da conta/);
+ await assert.rejects(inbox.recordInboxCommunication({...original,id:await domain.inboxId(['forged']),person_id:foreign}),/fora da conta/);
  activeUid='foreign-account';await assert.rejects(inbox.markInboxCommunication(uid,pid,[first.id],'read'),/indisponível/);activeUid=uid;
  assert.equal(JSON.stringify(await inbox.readNotificationInbox(uid)),before);
  assert(!domain.inboxReceiptContains(all,all.slice(1),uid));
@@ -75,5 +75,10 @@ const exam=(id,minutes,sid=session,order=origin)=>native(id,minutes,{type:'healt
  const failed=(await inbox.readNotificationInbox(uid)).find(x=>x.scheduled_for===fail.schedule.at.toISOString());
  assert(failed&&!failed.accepted_at&&!failed.delivered_at&&!failed.produced_at);assert(!domain.inboxRows([failed],uid,pid,instant).length);
  assert.equal(bridge.nativeInboxDestination({type:'health_event',eventKind:'exame_m2',eventId:'other',targetRoute:'/saude/exames/pedidos?id=qa-order&sessao=qa-session'}),null);
+ const extra={type:'health_insight',vaultHealthInsight:true,insightId:'qa-observation',brainRevision:'qa-v1'};
+ assert(await bridge.produceInternalBrainCommunication(uid,pid,extra,{title:'VAULT Brain',body:'Observação sintética'}));
+ assert.equal(await bridge.produceInternalBrainCommunication(uid,pid,extra,{title:'VAULT Brain',body:'Observação sintética'}),false);
+ const internal=(await inbox.readNotificationInbox(uid)).find(r=>r.source_key&&r.source_key===r.id);assert(internal.produced_at&&!internal.accepted_at&&!internal.delivered_at&&domain.isInboxUnread(internal));
+ assert.equal(await a.nav.resolveInboxDestination(internal,uid,pid),'/inteligencia/alertas?insight=qa-observation');
  console.log('CN02 integrated: canonical Dexie/outbox/merge, independent reading, accepted vs observed delivery, future exclusion, cancellation/reschedule, scope, immutable originals, reopen, native failure PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await a.db.delete();await b.db.delete();});

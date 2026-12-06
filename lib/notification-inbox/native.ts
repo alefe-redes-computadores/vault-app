@@ -31,6 +31,21 @@ export function nativeInboxDestination(e:Extra):{category:InboxCategory;destinat
  }
  return null;
 }
+export async function brainInboxSourceKey(userId:string,personId:string,extra:Extra){
+ const target=nativeInboxDestination(extra);
+ if(target?.category!=="insights")return undefined;
+ const revision=extra.vaultCarePlan===true?extra.careOccurrence:extra.brainRevision;
+ if(typeof revision!=="string"&&typeof revision!=="number")return undefined;
+ return inboxId(["brain-source",userId,personId,target.destination,revision]);
+}
+export async function produceInternalBrainCommunication(userId:string,personId:string,extra:Extra,copy:{title:string;body:string}){
+ const target=nativeInboxDestination(extra),source_key=await brainInboxSourceKey(userId,personId,extra);
+ if(!target||!source_key)return false;
+ const {recordInboxCommunication,readNotificationInbox}=await import("@/lib/repositories/notificationInbox");
+ if((await readNotificationInbox(userId)).some(r=>r.person_id===personId&&r.source_key===source_key&&(r.produced_at||r.accepted_at||r.delivered_at)))return false;
+ const at=new Date().toISOString();
+ await recordInboxCommunication({id:source_key,user_id:userId,person_id:personId,...target,source_key,...copy,created_at:at,produced_at:at});return true;
+}
 async function prepareNative(rows:LocalNotificationSchema[]){
  const {db}=await import("@/lib/db");
  const {requireLocalFirstUserId}=await import("@/lib/supabase/local-auth");
@@ -49,7 +64,8 @@ async function prepareNative(rows:LocalNotificationSchema[]){
   if(!personId||person?.user_id!==userId||!(at instanceof Date)||!Number.isFinite(at.getTime())||row.schedule?.repeats||!row.title||row.title.length>200||(row.body??"").length>1000){notifications.push(row);continue;}
   const scheduled_for=at.toISOString();
   const id=await inboxId([userId,personId,target.category,target.destination,row.id,scheduled_for,row.title,row.body??"",e.brainRevision??null,e.careOccurrence??null]);
-  result.push({id,user_id:userId,person_id:personId,...target,title:row.title,body:row.body??"",created_at:now,scheduled_for});
+  const source_key=await brainInboxSourceKey(userId,personId,e);
+  result.push({id,user_id:userId,person_id:personId,...target,...(source_key?{source_key}:{}),title:row.title,body:row.body??"",created_at:now,scheduled_for});
   notifications.push({...row,extra:{...e,userId,personId,[TRACK]:id}});
  }
  return {result,notifications};

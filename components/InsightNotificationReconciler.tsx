@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {scheduleWithInbox,cancelInboxFacts} from "@/lib/notification-inbox/native";
+import {scheduleWithInbox,cancelInboxFacts,produceInternalBrainCommunication,brainInboxSourceKey} from "@/lib/notification-inbox/native";
+import {readNotificationInbox} from "@/lib/repositories/notificationInbox";
 import { withVaultNotificationReconciliation } from "@/lib/notification-reconciliation";
 import { useNotificationRecoveryM99P2 } from "@/hooks/useNotificationRecoveryM99P2";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -81,7 +82,7 @@ export function InsightNotificationReconciler() {
   },[]);
 
   useEffect(() => {
-    if (authLoading || !isVaultNative()) return;
+    if (authLoading) return;
     let cancelled = false;
     const userId = user?.id;
     const personId = activePersonId;
@@ -92,11 +93,13 @@ export function InsightNotificationReconciler() {
     void (async () => {
       await withVaultNotificationReconciliation(async () => {
         if (cancelled) return;
-        const pending = await LocalNotifications.getPending();
+        const native = isVaultNative();
+        const pending = native ? await LocalNotifications.getPending() : {notifications:[]};
         if (cancelled) return;
         const contextual = pending.notifications.filter(n=>owns(n.extra));
-        const notificationsEnabled = isNotificationPreferenceEnabled() && isVaultNotificationCategoryEnabled("insights");
-        const permission = await LocalNotifications.checkPermissions();
+        const categoryEnabled = isVaultNotificationCategoryEnabled("insights");
+        const notificationsEnabled = isNotificationPreferenceEnabled() && categoryEnabled;
+        const permission = native ? await LocalNotifications.checkPermissions() : {display:"denied"};
         if(cancelled)return;
         const disabled = !userId || !personId || !notificationsEnabled || permission.display !== "granted";
         const presentation = getVaultBrainNotificationPresentation(userId,personId);
@@ -116,7 +119,7 @@ export function InsightNotificationReconciler() {
         const careMode=effectiveMode==="discreet"?"discreet":"contextual";
         const obsolete = contextual.filter(n=>disabled||n.extra?.userId!==userId||n.extra?.personId!==personId||n.extra?.discreetVersion!==1||(n.extra?.protectedCopy===true&&!protectedMode)||n.extra?.copyMode!==(n.extra?.vaultCarePlan===true?careMode:effectiveMode));
         if(obsolete.length){await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});await cancelInboxFacts(obsolete);}
-        if(cancelled||disabled||!user?.id||!activePersonId||sharedLedger.isLoading||sharedLedger.scopeKey!==JSON.stringify([user.id,activePersonId]))return;
+        if(cancelled||!categoryEnabled||!user?.id||!activePersonId||sharedLedger.isLoading||sharedLedger.scopeKey!==JSON.stringify([user.id,activePersonId]))return;
         const contextualCopy = presentation !== "discreet";
         const ownerKey = `${user.id}:${activePersonId}`;
         // Unavailable or still-loading context is not evidence that a pendency was resolved.
@@ -142,7 +145,24 @@ export function InsightNotificationReconciler() {
             decision: shouldDeliverHealthInsight(activePersonId, candidate),
           })
         );
-        const selected = eligible.find((item) => item.decision.deliver);
+        // Device permission is a transport constraint, not an authority over internal communications.
+        // Same candidate ranking, exact revision and existing cooldown/occurrence policy.
+        let priorInternal=new Set<string>();
+        try{priorInternal=new Set((await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&r.produced_at&&!r.scheduled_for).map(r=>r.source_key??r.id));}catch{/* device delivery remains available on storage failure */}
+        if(cancelled)return;
+        const insightExtra=(candidate:typeof insights[number])=>{const current=currentRecords.get(candidate.id);return current?{type:"health_insight",vaultHealthInsight:true,insightId:candidate.id,brainRevision:brainNoticeRevision(current)}:null;};
+        const careExtra=planDecision?.item?{type:"care_plan",vaultCarePlan:true,carePlanItemId:planDecision.item.id,careOccurrence:carePlanNotificationFingerprint(planDecision.item)}:null;
+        const careKey=careExtra?await brainInboxSourceKey(user.id,activePersonId,careExtra):undefined;
+        let selected:typeof eligible[number]|undefined;
+        for(const item of eligible){if(!item.decision.deliver)continue;const extra=insightExtra(item.candidate);const key=extra?await brainInboxSourceKey(user.id,activePersonId,extra):undefined;if(key&&!priorInternal.has(key)){selected=item;break;}}
+        if(cancelled)return;
+        if(disabled){
+          if(plan&&planDecision?.deliver&&careExtra&&careKey&&!priorInternal.has(careKey)){
+            if(await produceInternalBrainCommunication(user.id,activePersonId,careExtra,getPrivacySafeBrainNotificationCopy("care_plan")))return;
+          }
+          if(selected){const extra=insightExtra(selected.candidate);if(extra&&!cancelled)await produceInternalBrainCommunication(user.id,activePersonId,extra,getPrivacySafeBrainNotificationCopy("health_insight"));}
+          return;
+        }
 
         // Preserve an already accepted, still-valid alarm across ranking changes.
         // Only an authoritative snapshot can mark an occurrence obsolete.
@@ -169,7 +189,7 @@ export function InsightNotificationReconciler() {
         await ensureVaultNotificationChannel();
         if(cancelled||!isNotificationPreferenceEnabled()||!isVaultNotificationCategoryEnabled("insights"))return;
 
-        if (plan && planDecision?.deliver && planDecision.item) {
+        if (plan && planDecision?.deliver && planDecision.item && (!careKey||!priorInternal.has(careKey))) {
           const item=planDecision.item;
           const scheduledAt=Date.now()+2500;
           const nextId=carePlanNotificationId(plan.ownerKey,item);

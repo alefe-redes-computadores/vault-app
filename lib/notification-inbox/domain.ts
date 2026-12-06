@@ -4,7 +4,7 @@ export type InboxCategory=typeof INBOX_CATEGORIES[number];
 export type InboxDestination={kind:"brain"|"exam_session"|"consulta"|"exame"|"retirada"|"medicamento"|"documento"|"lembrete"|"rotina";id:string;parentId?:string};
 export type InboxCommunication={
  id:string;user_id:string;person_id:string;category:InboxCategory;
- title:string;body:string;destination:InboxDestination;
+ title:string;body:string;destination:InboxDestination;source_key?:string;
  created_at:string;scheduled_for?:string;produced_at?:string;
  accepted_at?:string;delivered_at?:string;viewed_at?:string;read_at?:string;
  dismissed_at?:string;cancelled_at?:string;
@@ -16,7 +16,7 @@ const mutable=["produced_at","accepted_at","delivered_at","viewed_at","read_at",
 export function validInboxCommunication(value:unknown):value is InboxCommunication{
  if(!value||typeof value!=="object")return false;
  const x=value as InboxCommunication,d=x.destination;
- return identifier(x.id)&&identifier(x.user_id)&&identifier(x.person_id)&&INBOX_CATEGORIES.includes(x.category)&&
+ return typeof x.id==="string"&&/^cn02-[0-9a-f]{64}$/.test(x.id)&&(x.source_key===undefined||/^cn02-[0-9a-f]{64}$/.test(x.source_key))&&identifier(x.user_id)&&identifier(x.person_id)&&INBOX_CATEGORIES.includes(x.category)&&
   typeof x.title==="string"&&x.title.length>0&&x.title.length<=200&&typeof x.body==="string"&&x.body.length<=1000&&
   !!d&&kinds.has(d.kind)&&identifier(d.id)&&(d.kind!=="exam_session"||identifier(d.parentId))&&
   instant(x.created_at)&&(x.scheduled_for===undefined||instant(x.scheduled_for))&&mutable.every(k=>x[k]===undefined||instant(x[k]))&&
@@ -43,7 +43,8 @@ export function inboxReceiptContains(expected:InboxCommunication[],receipt:unkno
  try{
   if(!Array.isArray(receipt))return false;
   const actual=mergeInboxCommunications([receipt],userId),merged=mergeInboxCommunications([actual,expected],userId);
-  return JSON.stringify(actual)===JSON.stringify(merged);
+  const stable=(v:unknown):unknown=>Array.isArray(v)?v.map(stable):v&&typeof v==="object"?Object.fromEntries(Object.entries(v).filter(([,x])=>x!==undefined).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,stable(x)])):v;
+  return JSON.stringify(stable(actual))===JSON.stringify(stable(merged));
  }catch{return false;}
 }
 export function communicationState(row:InboxCommunication,now=Date.now()){
