@@ -44,15 +44,6 @@ export type BrainV5Episode = {
   final_snapshot: BrainV5Alert["snapshot"];
 };
 
-export function mergeBrainV5Episodes(episodes: BrainV5Episode[]): BrainV5Episode[] {
-  const byEpisode = new Map<number, BrainV5Episode>();
-  for (const episode of episodes) {
-    const existing = byEpisode.get(episode.episode);
-    if (!existing || episode.closed_at > existing.closed_at) byEpisode.set(episode.episode, episode);
-  }
-  return [...byEpisode.values()].sort((a,b)=>a.episode-b.episode);
-}
-
 export function recordBrainV5Review(rows: BrainV5Alert[], personId: string, key: string, episode: number, fingerprint: string, at: string) {
   return rows.map(row => row.person_id === personId && row.key === key &&
     row.episode === episode && row.material_fingerprint === fingerprint &&
@@ -107,14 +98,14 @@ export function reconcileBrainV5(personId:string,current:HealthInsight[],previou
     const wake=resurfaced||escalated||snoozeExpired;
     const snapshot = snap(i);
     const previousEpisodes = resurfaced && old.resolved_at && old.closure_reason !== "user_marked"
-      ? mergeBrainV5Episodes([...(old.previous_episodes ?? []), {
+      ? [...(old.previous_episodes ?? []).filter(item=>item.episode !== (old.episode || 1)), {
           episode: old.episode || 1,
           started_at: old.episode_started_at ?? ((old.episode || 1) === 1 ? old.first_detected_at : undefined),
           closed_at: old.resolved_at,
           reason: old.closure_reason,
           initial_snapshot: old.episode_initial_snapshot,
           final_snapshot: old.snapshot,
-        }])
+        }]
       : old?.previous_episodes;
     map.set(key,{key,previous_episodes:previousEpisodes,
       episode_started_at:!old||resurfaced?now:old.episode_started_at,

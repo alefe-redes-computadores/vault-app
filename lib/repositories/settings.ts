@@ -1,4 +1,4 @@
-import { mergeBrainV5Episodes } from "@/lib/health-intelligence/brain-v5";
+import type { BrainV5Episode } from "@/lib/health-intelligence/brain-v5";
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
 import { mergeHomeContextPreferences, validHomeChoice, type HomeContextChoice } from "@/lib/home/context-preferences";
@@ -59,6 +59,15 @@ export function selectSettingsWriteTarget(rows: readonly AppSettings[], userId: 
 type Alert = NonNullable<AppSettings["brain_v5_alert_ledger"]>[number];
 const stamp = (value?:string) => { const n=Date.parse(value||""); return Number.isFinite(n)?n:-Infinity; };
 const latest = (rows:Alert[], score:(row:Alert)=>number) => rows.reduce((best,row)=>score(row)>score(best)?row:best);
+
+function mergeBrainV5Episodes(episodes: BrainV5Episode[]): BrainV5Episode[] {
+  const byEpisode = new Map<number, BrainV5Episode>();
+  for (const episode of episodes) {
+    const existing = byEpisode.get(episode.episode);
+    if (!existing || episode.closed_at > existing.closed_at) byEpisode.set(episode.episode, episode);
+  }
+  return [...byEpisode.values()].sort((a,b)=>a.episode-b.episode);
+}
 
 /** One logical ledger per account. Never let an unrelated settings updated_at
  * decide the state of an alert. Merge only identical (person,key,episode)
