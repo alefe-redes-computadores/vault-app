@@ -2,7 +2,7 @@
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle,BrainCircuit,CalendarClock,ChevronLeft,ChevronRight,CircleCheck,Database,Filter,Gauge,Pill,Search,ShieldAlert,Sparkles,TrendingUp,X } from "lucide-react";
+import { ArrowRight,ScanEye,Package,Boxes,FileClock,GitCompareArrows,AlertTriangle,BrainCircuit,CalendarClock,ChevronLeft,ChevronRight,CircleCheck,Database,Filter,Gauge,Pill,Search,ShieldAlert,Sparkles,TrendingUp,X } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
 import { BrainV5DetailSheet } from "@/components/vault-intelligence/BrainV5DetailSheet";
 import { BrainChangeSummary } from "@/components/vault-intelligence/BrainChangeSummary";
@@ -78,13 +78,13 @@ export default function BrainV5Central(){
  const severityTone=(x:BrainV5Alert)=>brainV5Presentation(x).tone;
  const iconTone=(x:BrainV5Alert)=>brainV5Presentation(x).tone;
  return <PageTransition><main className="min-h-screen bg-void px-4 pb-32 pt-5 header-safe-top text-ink-primary vault-adaptive-tail">
-  <header className="mx-auto flex max-w-2xl items-start gap-3"><button aria-label="Voltar" onClick={()=>router.replace(backTarget)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ChevronLeft size={20}/></button><div className="min-w-0"><p className="font-mono text-xs uppercase tracking-[.25em] text-violet-300">VAULT Brain</p><h1 className="break-words text-2xl font-bold">Alertas e evidências</h1></div></header>
+  <header className="mx-auto flex max-w-2xl items-start gap-3"><button aria-label="Voltar" onClick={()=>router.replace(backTarget)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ChevronLeft size={20}/></button><div className="min-w-0"><p className="text-xs font-medium uppercase tracking-wide text-violet-300">VAULT Brain</p><h1 className="break-words text-2xl font-bold">Alertas e evidências</h1></div><BrainCircuit aria-hidden="true" size={26} className="ml-auto shrink-0 self-center text-violet-300"/></header>
   {brain.error && <p role="alert" className="mx-auto mt-3 max-w-2xl rounded-xl border border-coral/30 p-3 text-xs text-coral">{brain.error}</p>}
   {/* VAULT_INTELLIGENCE_EXPERIENCE_V97_R1 */}
   <section className="mx-auto mt-4 max-w-2xl space-y-2">
    <div className="flex items-center gap-2">
-    <div className="relative flex min-w-0 flex-1 items-center gap-2"><VaultSearchField containerClassName="min-w-0 flex-1" aria-label="Pesquisar na Central de Inteligência" value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar insight, medicamento ou evidência" />{q&&<button aria-label="Limpar pesquisa" onClick={()=>setQ("")}><X size={14}/></button>}</div>
-    <button type="button" aria-expanded={filtersOpen} aria-haspopup="dialog" onClick={()=>setFiltersOpen(true)} className={"relative flex h-[46px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-bold "+(activeFilterCount?"border-violet-400/40 bg-violet-400/10 text-violet-300":"border-surface-border bg-surface text-ink-muted")}><Filter size={16}/><span className="inline">Filtros</span>{activeFilterCount>0&&<span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-400 px-1.5 text-[9px] font-black text-void">{activeFilterCount}</span>}</button>
+    <div className="relative flex min-w-0 flex-1 items-center gap-2"><VaultSearchField containerClassName="min-w-0 flex-1" aria-label="Pesquisar na Central de Inteligência" value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar alerta ou medicamento" />{q&&<button aria-label="Limpar pesquisa" onClick={()=>setQ("")}><X size={14}/></button>}</div>
+    <button type="button" aria-expanded={filtersOpen} aria-haspopup="dialog" onClick={()=>setFiltersOpen(true)} className={"relative flex h-[46px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-bold "+(activeFilterCount?"border-violet-400/40 bg-violet-400/10 text-violet-300":"border-surface-border bg-surface text-ink-muted")}><Filter size={16}/><span className="sr-only">Filtros</span>{activeFilterCount>0&&<span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-400 px-1.5 text-[9px] font-black text-void">{activeFilterCount}</span>}</button>
    </div>
    <div className="flex items-center justify-between px-1"><p className="text-xs text-ink-faint">{list.length} insight{list.length===1?"":"s"} nesta visão</p>{activeFilterCount>0&&<button onClick={clearFilters} className="text-[10px] font-semibold text-violet-300">Limpar filtros</button>}</div>
   </section>
@@ -100,11 +100,11 @@ export default function BrainV5Central(){
    <div className="mt-5 grid grid-cols-2 gap-2"><button onClick={clearFilters} className="rounded-2xl border border-surface-border p-3 text-sm text-ink-muted">Limpar</button><button onClick={()=>setFiltersOpen(false)} className="rounded-2xl bg-violet-400 p-3 text-sm font-bold text-void">Ver {list.length}</button></div>
   </div></div>}
   {!brain.isLoading && <section className="mx-auto mt-4 max-w-2xl rounded-3xl bg-surface p-4" aria-labelledby="brain-focus">
-    <h2 id="brain-focus" className="flex items-center gap-2 text-lg font-semibold"><BrainCircuit size={19} className="text-ice"/>Plano de foco</h2>
+    <h2 id="brain-focus" className="flex items-center gap-2 text-lg font-semibold"><ScanEye size={19} className="text-ice"/>Seu <span className="contents">Plano de foco</span></h2>
     <p className="mt-1 text-sm text-ink-muted">{brain.portfolio.headline}</p>
     <div className="mt-3 grid grid-cols-2 gap-2">
-      <button type="button" aria-pressed={severity==="attention"} onClick={()=>{clearFilters();setSeverity(severity==="attention"?"all":"attention");}} className="min-w-0 rounded-2xl bg-coral/10 p-3 text-left text-sm font-semibold text-coral"><ShieldAlert size={18} className="mb-2"/>Segurança</button>
-      <button type="button" aria-pressed={lane==="next"} onClick={()=>{clearFilters();setLane(lane==="next"?"all":"next");}} className="min-w-0 rounded-2xl bg-amber-400/10 p-3 text-left text-sm font-semibold text-amber-300"><CalendarClock size={18} className="mb-2"/>Próximos passos</button>
+      <button type="button" aria-pressed={severity==="attention"} onClick={()=>{clearFilters();setSeverity(severity==="attention"?"all":"attention");}} className="min-w-0 rounded-2xl bg-coral/10 p-3 text-left text-sm font-semibold text-coral"><ShieldAlert size={18} className="mb-2"/>Segurança<span className="mt-1 block text-xs font-normal text-ink-muted">Sinais que merecem atenção</span></button>
+      <button type="button" aria-pressed={lane==="next"} onClick={()=>{clearFilters();setLane(lane==="next"?"all":"next");}} className="min-w-0 rounded-2xl bg-amber-400/10 p-3 text-left text-sm font-semibold text-amber-300"><CalendarClock size={18} className="mb-2"/>Pendências<span className="mt-1 block text-xs font-normal text-ink-muted">Ações de continuidade</span></button>
     </div>
     {brain.portfolio.focus.length>0 && <details className="mt-3 rounded-2xl border border-surface-border px-3">
       <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">Revisar prioridades
@@ -126,21 +126,45 @@ export default function BrainV5Central(){
         return <section key={section} className="space-y-2.5">
           <h3 className="mb-3 mt-5 text-lg font-semibold">{section}</h3>
           {records.map(alert => {
-          const Icon = meta[alert.family].icon;
+          const continuity = section === "Continuidade do cuidado";
+          const comparison = alert.snapshot.comparacao;
+          const medications = comparison || alert.snapshot.entidade_ids?.length
+            ? brain.evidenceContext(alert, new Date().toISOString())?.relations.filter(entity => entity.kind === "medicamento") ?? []
+            : [];
+          const Icon = continuity ? alert.snapshot.categoria === "estoque" ? Boxes
+            : alert.snapshot.categoria === "renovacao" ? FileClock : Package : meta[alert.family].icon;
           const presentation = brainV5Presentation(alert);
           const related = (journeySize.get(brainV5JourneyKey(alert)) || 1) - 1;
-          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 180px"}} className="block w-full rounded-3xl border border-surface-border bg-surface p-4 text-left">
-            <span className="flex items-center gap-3">
-              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${presentation.tone}`}><Icon size={19}/></span>
+          const historical = alert.state === "resolved";
+          const prominent = !continuity && !historical && (comparison || medications.length > 1);
+          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 150px"}} className={`block w-full rounded-[22px] border bg-surface p-4 text-left ${continuity ? "border-amber-400/25" : prominent ? presentation.tone.split(" ")[0] : "border-surface-border"}`}>
+            <span className="flex items-start gap-3">
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${continuity ? "border-amber-400/20 bg-amber-400/10 text-amber-300" : presentation.tone}`}><Icon size={19}/></span>
               <span className="min-w-0 flex-1">
-                <span className="block text-xs text-ink-muted">{alert.state==="resolved" ? stateLabel.resolved : presentation.label}</span>
-                <strong className="block break-words text-sm text-ink-primary">{brain.contextTitle(alert)}</strong>
+                {!continuity && <span className="block text-xs text-ink-muted">{historical ? stateLabel.resolved : presentation.label}</span>}
+                <strong className="block break-words text-sm leading-snug text-ink-primary">{comparison && medications.length === 1 ? medications[0].label : brain.contextTitle(alert)}</strong>
+                {continuity && <span className="mt-1 block break-words text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
               </span>
-              {!alert.last_seen_at && alert.state!=="resolved" && <span role="img" aria-label="NÃO VISTO" className="h-2 w-2 shrink-0 rounded-full bg-ice"/>}
+              {continuity ? <ChevronRight size={17} className="mt-2 shrink-0 text-amber-300"/> :
+                !alert.last_seen_at && !historical && <span role="img" aria-label="NÃO VISTO" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-ice"/>}
             </span>
-            <span className="mt-3 block break-words text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>
-            <span className="mt-3 flex items-center justify-between gap-2 border-t border-surface-border pt-3 text-sm font-semibold text-ice">Entender e revisar <ChevronRight size={16} className="shrink-0"/></span>
-            {related>0 && <span className="mt-1 block text-xs text-ink-muted">{related} {related===1?"sinal relacionado":"sinais relacionados"}</span>}
+            {comparison && <span className="mt-4 block">
+              <strong className="block text-base leading-snug text-ink-primary">{alert.snapshot.titulo}</strong>
+              <span className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                <span><span className="block text-xs text-ink-muted">{comparison.janelaAnterior}</span><span className="block text-2xl tabular-nums text-ink-primary">{comparison.valorAnterior}</span></span>
+                <ArrowRight aria-hidden="true" size={16} className="text-ink-muted"/>
+                <span><span className="block text-xs text-ink-muted">{comparison.janelaAtual}</span><span className={`block text-2xl tabular-nums ${presentation.tone.split(" ").at(-1)}`}>{comparison.valorAtual}</span></span>
+              </span>
+            </span>}
+            {medications.length > 1 && <span className="mt-3 flex flex-wrap items-stretch gap-2">
+              {medications.map((entity, index) => <span key={entity.id} className="contents">
+                {index > 0 && <GitCompareArrows aria-hidden="true" size={14} className="self-center text-violet-300"/>}
+                <span className="flex min-w-[5rem] flex-1 flex-col gap-2 break-words rounded-xl bg-violet-400/10 p-2 text-xs text-ink-primary"><Pill size={16} className="text-violet-300"/>{entity.label}</span>
+              </span>)}
+            </span>}
+            {!continuity && <span className="mt-3 block break-words text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
+            {!continuity && <span className="mt-3 flex items-center justify-between gap-2 border-t border-surface-border pt-3 text-sm font-semibold text-ice">{historical ? "Consultar episódio" : medications.length > 1 ? "Analisar medicamentos envolvidos" : "Entender e revisar"} <ChevronRight size={16} className="shrink-0"/></span>}
+            {related>0 && <span className="mt-2 block text-xs text-ink-muted">{related} {related===1?"sinal relacionado":"sinais relacionados"}</span>}
           </button>;
           })}
         </section>;
