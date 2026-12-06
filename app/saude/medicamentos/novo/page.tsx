@@ -1,5 +1,6 @@
 // app/saude/medicamentos/novo/page.tsx
 "use client";
+import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
 import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
 import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
 import { farmaciasRepository } from "@/lib/repositories/farmacias";
@@ -4630,6 +4631,7 @@ isAtivo={
                           height: 0,
                         }}
                       >
+                        {!isGotas && <MedicationPackageConversionSS7 key={estoqueUnidade} medication={{estoque_unidade_medida:estoqueUnidade}} draftBalance onDraftApply={evidence=>{setEstoqueQuantidade(String(evidence.totalUnits));}}/>}
                         <div className="mb-4 grid grid-cols-2 gap-3">
                           <div
                             className={`transition-all ${
@@ -4641,7 +4643,7 @@ isAtivo={
                             }`}
                           >
                             <Input
-                              label={isGotas && estoqueGotasCalculado > 0 ? "Saldo calculado em gotas" : "Qtd Comprada / Retirada"}
+                              label={isGotas && estoqueGotasCalculado > 0 ? "Saldo calculado em gotas" : "Quantidade inicial"}
                               type="number"
                               inputMode="decimal"
                               min="0"
