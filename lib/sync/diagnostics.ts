@@ -14,6 +14,8 @@ export interface VaultPullRun {
   finishedAt: string | null;
   durationMs: number | null;
   tables: VaultPullMetric[];
+  failedTables?: number;
+  incomplete?: boolean;
 }
 
 const KEY = "vault_sync_diagnostics_v68";
@@ -44,6 +46,8 @@ function read(): VaultPullRun {
       finishedAt: typeof parsed.finishedAt === "string" ? parsed.finishedAt : null,
       durationMs: typeof parsed.durationMs === "number" ? parsed.durationMs : null,
       tables: Array.isArray(parsed.tables) ? parsed.tables.slice(-MAX_TABLE_METRICS) : [],
+      failedTables: Number.isSafeInteger(parsed.failedTables)&&Number(parsed.failedTables)>=0?parsed.failedTables:undefined,
+      incomplete: parsed.incomplete===true,
     };
   } catch {
     return { startedAt: "", finishedAt: null, durationMs: null, tables: [] };
@@ -65,6 +69,8 @@ export function beginPullDiagnostics() {
     finishedAt: null,
     durationMs: null,
     tables: [],
+    failedTables: 0,
+    incomplete: false,
   });
 }
 
@@ -72,6 +78,7 @@ export function recordPullTable(table: string, durationMs: number, ok: boolean) 
   const current = read();
   write({
     ...current,
+    failedTables: getPullFailureCount(current)+(ok?0:1),
     tables: [
       ...current.tables,
       {
@@ -92,6 +99,7 @@ export function finishPullDiagnostics(owner?:string,failure?:{cause:unknown;resu
   write({
     ...current,
     finishedAt,
+    incomplete: Boolean(failure)||getPullFailureCount(current)>0,
     durationMs:
       Number.isFinite(started) && Number.isFinite(finished)
         ? Math.max(0, finished - started)
@@ -100,7 +108,7 @@ export function finishPullDiagnostics(owner?:string,failure?:{cause:unknown;resu
   // A background pull is also an operational attempt, not just manual sync.
   // Retain evidence even when a later retry replaces the latest table metrics.
   if(failure)recordOperationEvidence(owner,"pull","pull",failure.result,classifyOperationReason(failure.cause));
-  else if(current.tables.some(metric=>metric.ok===false))recordOperationEvidence(owner,"pull","pull","unknown","unknown");
+  else if(getPullFailureCount(current)>0)recordOperationEvidence(owner,"pull","pull","unknown","unknown");
   else if(current.startedAt&&current.tables.length>0)recordOperationEvidence(owner,"pull","complete","confirmed","none");
 }
 
@@ -110,12 +118,12 @@ export function getPullDiagnostics(): VaultPullRun {
 
 /** Only reported cloud table failures. Never infer completion from an empty queue. */
 export function getPullFailureCount(run: VaultPullRun): number {
-  return run.tables.filter((metric) => metric.ok === false).length;
+  return Math.max(run.failedTables??0,run.tables.filter((metric) => metric.ok === false).length);
 }
 
 export function getPullFailureMessage(run: VaultPullRun = getPullDiagnostics()): string | null {
   const count = getPullFailureCount(run);
-  return count > 0 ? `${count} tabela(s) tiveram falha na leitura da nuvem.` : null;
+  return count > 0 ? `${count} tabela(s) tiveram falha na leitura da nuvem.` : run.incomplete ? "Leitura da nuvem não concluída." : null;
 }
 
 export function clearPullDiagnostics() {
