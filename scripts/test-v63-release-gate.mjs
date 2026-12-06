@@ -504,6 +504,7 @@ const contracts = [
   "scripts/test-vault-r6-unificacao-canonica.cjs",
   "scripts/test-vault-m1-exames-offline.cjs",
   "scripts/test-vault-m2-exams-360.cjs",
+  "scripts/test-vault-real-life-j01.cjs",
   "scripts/test-vault-m3-clinical-assets.cjs",
   "scripts/test-vault-m4-clinical-journey.cjs",
   "scripts/test-vault-a7-macro1.cjs",
