@@ -109,7 +109,7 @@ export function rankBrainV5(items:BrainV5Alert[]){const lp:Record<BrainDecisionL
 export function brainV5JourneyKey(item:BrainV5Alert){
   const snapshot = item.snapshot;
   // CE13: group only V52 co-occurrences sharing the same explicitly linked stimulant dose set.
-  if(item.insight_id.startsWith("v52-estimulante-sedativo-")&&snapshot.entidade_id){
+  if(item.insight_id?.startsWith("v52-estimulante-sedativo-")&&snapshot.entidade_id){
     const refs=readProducerEvidence(snapshot.proveniencia).filter(e=>e.version===1&&e.producer==="brain-v52-context").flatMap(e=>e.refs.filter(ref=>ref.kind==="dose_log").map(ref=>ref.id));
     const linked=[...new Set((snapshot.relacoes_contextuais??[]).filter(link=>link.tipo==="dose_log"&&refs.includes(link.id)).map(link=>link.id))].sort();
     if(linked.length)return "v52-cooccurrence:"+JSON.stringify([snapshot.entidade_id,...linked]);
