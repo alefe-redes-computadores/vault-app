@@ -1,0 +1,36 @@
+name: VAULT Real Life Journey isolated certification
+on:
+  push:
+    branches: [vault-lab/real-life-journeys-cert-20261206]
+permissions:
+  contents: read
+jobs:
+  journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: J01 integrated local and transport contract
+        run: |
+          node scripts/test-vault-real-life-j01.cjs
+          node scripts/test-vault-m2-exams-360.cjs
+          node scripts/test-vault-m1-exames-offline.cjs
+      - name: J02 existing capabilities
+        run: |
+          node scripts/test-vault-m96-care-episodes.cjs
+          node scripts/test-vault-ci360-p6-p4a-episode.cjs
+          node scripts/test-vault-ci360-p6-p4b-pharmalens.cjs
+          node scripts/test-vault-pharmalens-knowledge-authority-r03.cjs
+          node scripts/test-vault-m112-brain-v52.cjs
+          node scripts/test-vault-ce13-brain-realtime.cjs
+          node scripts/test-vault-ce13-stock-continuity.cjs
+          node scripts/test-v163-stock-integrity.cjs
+      - name: TypeScript
+        run: node node_modules/typescript/bin/tsc --noEmit --incremental false
