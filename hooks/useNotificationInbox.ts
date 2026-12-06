@@ -35,7 +35,7 @@ export function useNotificationInbox(){
   try{
    const href=await resolveInboxDestination(row,uid,pid);
    if(current.current!==scope)return false;
-   await markInboxCommunication(uid,pid,[row.id],"read");
+   await markInboxCommunication(uid,pid,[row.id],"open");
    if(current.current!==scope)return false;
    if(!href){showToast("O registro original não está disponível para esta pessoa.","info");return false;}
    router.push(href);return true;

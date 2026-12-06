@@ -59,16 +59,16 @@ export function inboxRows(rows:readonly InboxCommunication[],userId:string,perso
   .filter(r=>r.delivered_at||r.produced_at||r.cancelled_at||(r.accepted_at&&r.scheduled_for&&Date.parse(r.scheduled_for)<=now))
   .sort((a,b)=>inboxDisplayTime(b).localeCompare(inboxDisplayTime(a))||a.id.localeCompare(b.id));
 }
-export const inboxDisplayTime=(r:InboxCommunication)=>r.produced_at||r.delivered_at||r.scheduled_for||r.created_at;
-export const isInboxUnread=(r:InboxCommunication)=>!!(r.produced_at||r.delivered_at)&&!r.read_at&&!r.dismissed_at&&!r.cancelled_at;
+export const inboxDisplayTime=(r:InboxCommunication)=>r.produced_at||r.delivered_at||r.cancelled_at||r.scheduled_for||r.created_at;
+export const isInboxUnread=(r:InboxCommunication)=>!!(r.produced_at||r.delivered_at)&&!r.read_at&&!r.dismissed_at;
 export function markInboxRows(rows:InboxCommunication[],userId:string,personId:string,ids:readonly string[],action:"read"|"view"|"dismiss",at:string){
  if(!instant(at))throw Error("Instante inválido.");
  const selected=new Set(ids);
  return rows.map(r=>{
   if(r.user_id!==userId||r.person_id!==personId||!selected.has(r.id))return r;
   if(action==="view")return {...r,viewed_at:earliest(r.viewed_at,at)};
-  if(action==="read")return {...r,read_at:earliest(r.read_at,at),viewed_at:earliest(r.viewed_at,at)};
-  return {...r,dismissed_at:earliest(r.dismissed_at,at),read_at:earliest(r.read_at,at)};
+  if(action==="read")return {...r,read_at:earliest(r.read_at,at)};
+  return {...r,dismissed_at:earliest(r.dismissed_at,at)};
  });
 }
 /** Full SHA-256, not a native 32-bit alarm id or display string. */

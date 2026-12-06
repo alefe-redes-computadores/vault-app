@@ -83,6 +83,6 @@ export async function observeInboxNative(extra:unknown,tapped=false){
   const {recordInboxNativeFact,markInboxCommunication}=await import("@/lib/repositories/notificationInbox");
   const at=new Date().toISOString();
   await recordInboxNativeFact(fact.userId,fact.personId,fact.id,"delivered_at",at);
-  if(tapped)await markInboxCommunication(fact.userId,fact.personId,[fact.id],"read",at);
+  if(tapped){const action=readExtra(extra).actionId==="dismiss"?"dismiss":"open";await markInboxCommunication(fact.userId,fact.personId,[fact.id],action,at);}
  }catch{warn();}
 }

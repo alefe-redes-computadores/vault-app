@@ -4,6 +4,9 @@ import {useRouter} from "next/navigation";
 import {Bell,BellOff,CheckCheck,ChevronRight,ChevronDown,CalendarDays,FlaskConical,Package,FileClock,FileText,Pill,HeartPulse,BrainCircuit,Stethoscope,Inbox,Search,Archive,SlidersHorizontal} from "lucide-react";
 import {BottomSheet} from "@/components/ui/BottomSheet";
 import {triggerHaptic} from "@/lib/haptics";
+import {useLiveQuery} from "dexie-react-hooks";
+import {db} from "@/lib/db";
+import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 import {useNotificationInbox} from "@/hooks/useNotificationInbox";
 import {communicationState,inboxDisplayTime,isInboxUnread,INBOX_CATEGORIES,type InboxCategory,type InboxCommunication} from "@/lib/notification-inbox/domain";
 import {useNotifications} from "@/hooks/useNotifications";
@@ -22,14 +25,15 @@ function Empty({history=false,onHistory}:{history?:boolean;onHistory?:()=>void})
 }
 function CommunicationCard({row,compact,onOpen,onDismiss,now}:{row:InboxCommunication;compact?:boolean;onOpen:()=>void;onDismiss?:()=>void;now:number}){
  const Icon=icons[row.category],tone=tones[row.category],unread=isInboxUnread(row),state=communicationState(row,now);
+ const identity=useLiveQuery(async()=>{if(row.destination.kind!=="medicamento")return null;const med=await db.medicamentos.get(row.destination.id);return med?.user_id===row.user_id&&med.person_id===row.person_id?{id:row.id,format:med.formato,colors:med.cores}:null;},[row.id,row.user_id,row.person_id,row.destination.kind,row.destination.id]);
  return <article className={`overflow-hidden rounded-[19px] border ${unread?"border-sky-300/30 bg-sky-300/[.055]":"border-surface-border bg-surface"}`} data-inbox-record={row.id}>
  <button type="button" onClick={onOpen} className="flex min-h-11 w-full items-start gap-3 p-3.5 text-left focus-visible:outline focus-visible:outline-ice">
-  <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`}><Icon size={20}/></span>
+  <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`}>{identity?.id===row.id?<MedicationFormatIcon formato={identity.format} cores={identity.colors} size={23}/>:<Icon size={20}/>}</span>
   <span className="min-w-0 flex-1">
    <span className="flex items-start justify-between gap-2"><span className={`min-w-0 break-words text-[11px] font-medium ${tone}`}>{labels[row.category]}</span><span className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-muted">{time(inboxDisplayTime(row))}{unread&&<span aria-label="Não lida" className="size-2.5 rounded-full bg-ice"/>}</span></span>
    <span className="mt-1 block break-words text-sm font-semibold text-ink-primary">{row.title}</span>
    {!!row.body&&<span className={`mt-1 block break-words text-xs leading-relaxed text-ink-muted ${compact?"line-clamp-2":""}`}>{row.body}</span>}
-   <span className="mt-2 block text-[10px] text-ink-muted">{statusLabels[state]}{row.dismissed_at?" · Dispensada":row.read_at?" · Lida":""}</span>
+   <span className="mt-2 block text-[10px] text-ink-muted">{statusLabels[state]}{row.dismissed_at?" · Dispensada":row.read_at?" · Lida":row.viewed_at?" · Visualizada":""}</span>
   </span>
  </button>
  {!compact&&<div className="flex items-center border-t border-surface-border/70 px-3.5"><button type="button" onClick={onOpen} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left text-xs font-medium ${tone}`}><span className="break-words">{destinationLabel(row)}</span><ChevronRight size={17} className="shrink-0"/></button>{onDismiss&&!row.dismissed_at&&<button type="button" aria-label="Dispensar comunicação" title="Dispensar comunicação" className="ml-2 grid size-11 shrink-0 place-items-center text-ink-muted" onClick={onDismiss}><Archive size={16}/></button>}</div>}

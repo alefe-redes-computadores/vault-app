@@ -6,6 +6,7 @@ import {mergeInboxCommunications,markInboxRows,validInboxCommunication,type Inbo
 
 export async function readNotificationInbox(userId:string){
  if(!userId)return [];
+ if(await requireLocalFirstUserId()!==userId)throw Error("Conta fora do escopo.");
  const rows=await db.settings.where("user_id").equals(userId).toArray();
  return mergeInboxCommunications(rows.map(r=>r.notification_inbox),userId);
 }
@@ -35,8 +36,8 @@ export async function recordInboxCommunication(row:InboxCommunication){
  if(!validInboxCommunication(row))throw Error("Comunicação inválida.");
  await mutate(row.user_id,row.person_id,all=>mergeInboxCommunications([all,[row]],row.user_id));
 }
-export async function markInboxCommunication(userId:string,personId:string,ids:readonly string[],action:"read"|"view"|"dismiss",at=new Date().toISOString()){
- await mutate(userId,personId,all=>markInboxRows(all,userId,personId,ids,action,at));
+export async function markInboxCommunication(userId:string,personId:string,ids:readonly string[],action:"read"|"view"|"dismiss"|"open",at=new Date().toISOString()){
+ await mutate(userId,personId,all=>action==="open"?markInboxRows(markInboxRows(all,userId,personId,ids,"view",at),userId,personId,ids,"read",at):markInboxRows(all,userId,personId,ids,action,at));
 }
 export async function recordInboxNativeFact(userId:string,personId:string,id:string,field:"accepted_at"|"delivered_at"|"cancelled_at",at=new Date().toISOString()){
  await mutate(userId,personId,all=>all.map(r=>r.user_id===userId&&r.person_id===personId&&r.id===id?{...r,[field]:r[field]&&r[field]!<at?r[field]:at}:r));

@@ -57,10 +57,10 @@ const exam=(id,minutes,sid=session,order=origin)=>native(id,minutes,{type:'healt
  await sync(a);await pull(b);assert(domain.isInboxUnread((await b.inbox.readNotificationInbox(uid))[0]));
  const brain={id:'qa-observation',kind:'observation',categoria:'rotina',titulo:'Observação QA',mensagem:'Fato A',urgencia:'media',confianca:'alta',amostra:1,entidadeTipo:'medicamento',entidadeId:med,evidencias:['Fato documentado'],fontesInternas:['Registros QA']};
  await a.repo.reconcile(uid,pid,[brain]);const brainBefore=await a.repo.getAll(uid);
- await a.inbox.markInboxCommunication(uid,pid,[first.id],'read');assert.deepEqual(await a.repo.getAll(uid),brainBefore);
+ await a.inbox.markInboxCommunication(uid,pid,[first.id],'read');assert.equal((await a.inbox.readNotificationInbox(uid))[0].viewed_at,undefined,'bulk read is not a viewing fact');assert.deepEqual(await a.repo.getAll(uid),brainBefore);
  step();await b.inbox.markInboxCommunication(uid,pid,[first.id],'dismiss');await sync(b);await sync(a);await pull(b);
  const merged=(await b.inbox.readNotificationInbox(uid))[0];assert(merged.read_at&&merged.dismissed_at&&merged.delivered_at);assert(!domain.isInboxUnread(merged));
- assert.equal(merged.title,original.title);assert.equal(merged.body,original.body);
+ assert.equal(merged.viewed_at,undefined);assert.equal(merged.title,original.title);assert.equal(merged.body,original.body);
  const scheduled=exam(12,60),replacement=exam(12,180);let oldRows,newRows;
  await bridge.scheduleWithInbox([scheduled],async rows=>{oldRows=rows;});await bridge.cancelInboxFacts(oldRows);
  await bridge.scheduleWithInbox([replacement],async rows=>{newRows=rows;});assert.notEqual(oldRows[0].extra.vaultInboxId,newRows[0].extra.vaultInboxId);

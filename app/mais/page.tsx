@@ -1,5 +1,6 @@
 // app/mais/page.tsx
 "use client";
+import {NotificationSettingsEntry} from "@/components/notifications/NotificationSettingsEntry";
 import { Macro02EvidencePanel } from "@/components/diagnostics/Macro02EvidencePanel";
 import { EVIDENCE_OWNER_EMAIL } from "@/lib/diagnostics/macro02-evidence/owner-scope";
 import { clearGuardedLocalData } from "@/lib/sync/guarded-local-clear";
@@ -1036,12 +1037,7 @@ export default function MaisPage() {
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" id="mais-recurso-biometria" data-more-search="Biometria" data-more-terms="digital autenticação desbloqueio" onClick={handleBiometricToggle} className="flex min-w-0 items-center gap-2 rounded-[18px] border border-violet-400/15 bg-violet-400/[0.035] p-3 text-left active:scale-[0.985]"><Fingerprint size={18} className={isBiometricEnabled ? "text-violet-300" : "text-ink-muted"} /><div className="min-w-0"><p className="truncate text-xs font-semibold text-ink-primary">Biometria</p><p className="truncate text-[11px] text-ink-muted">{isBiometricEnabled ? "Ativa" : "Inativa"}</p></div></button>
               </div>
-              <section className="mt-3 space-y-2 rounded-[22px] border border-ice/25 bg-surface p-3" aria-label="Notificações e lembretes">
-                <div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-ice/10 text-ice"><Bell size={22}/></span><div className="min-w-0"><h3 className="text-sm font-semibold">Notificações e lembretes</h3><p className="mt-1 text-xs text-ink-muted">Organize suas comunicações</p></div></div>
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/saude/notificacoes?return_to=%2Fmais");}} id="mais-recurso-notificacoes" data-more-search="Central de notificações" data-more-terms="histórico inbox leitura alertas" className="flex min-h-12 w-full items-center gap-3 border-t border-surface-border/70 pt-2 text-left"><Bell size={18} className="shrink-0 text-ice"/><span className="min-w-0 flex-1"><span className="block text-sm">Central de Notificações</span><span className="mt-1 block text-xs text-ink-muted">Consultar comunicações</span></span><ChevronRight size={16}/></button>
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/saude/lembretes");}} id="mais-recurso-lembretes" data-more-search="Meus lembretes" data-more-terms="alarmes doses" className="flex min-h-12 w-full items-center gap-3 border-t border-surface-border/70 pt-2 text-left"><Bell size={18} className="shrink-0 text-ice"/><span className="min-w-0 flex-1"><span className="block text-sm">Meus lembretes</span><span className="mt-1 block text-xs text-ink-muted">Gerenciar lembretes personalizados</span></span><ChevronRight size={16}/></button>
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/saude/lembretes?view=preferences&return_to=%2Fmais");}} data-more-search="Preferências de notificações" data-more-terms="permissões categorias horários privacidade" className="flex min-h-12 w-full items-center gap-3 border-t border-surface-border/70 pt-2 text-left"><Bell size={18} className="shrink-0 text-ice"/><span className="min-w-0 flex-1"><span className="block text-sm">Preferências e permissões</span><span className="mt-1 block text-xs text-ink-muted">Categorias, horários e privacidade</span></span><ChevronRight size={16}/></button>
-              </section>
+              <NotificationSettingsEntry/>
               {isNativeApp && isNotificationsEnabled && activePersonId ? <NativeDoseAgendaInspection key={activePersonId} personId={activePersonId} /> : null}
             </div>
 
