@@ -1,3 +1,4 @@
+import {buildCanonicalExamInsights,type CanonicalExamContext} from "./health-intelligence/canonical-exam-context";
 import {buildVitalNutritionInsights} from "./health-intelligence/vital-nutrition-producer";
 import type {MealRow} from "./vital/model";
 import { eligibleSymptomOccurrence } from "./health-intelligence/symptom-semantics";
@@ -155,6 +156,8 @@ export interface HealthInsightContext {
   /** Read-only account directory entries linked to this person's clinical records. */
   medicos?: Medico[];
   farmacias?: Farmacia[];
+  /** M1/M2 canonical sessions, independent of legacy single-exam records. */
+  canonicalExams?: CanonicalExamContext;
 
   /**
    * YYYY-MM-DD.
@@ -9601,6 +9604,7 @@ export function gerarInsightsSaude(
 
   insights.push(...buildSupplyInsights(contexto));
   insights.push(...buildVitalNutritionInsights(contexto));
+  insights.push(...buildCanonicalExamInsights(contexto,options.asOf??new Date()));
   insights.forEach((insight) => {
     const existing = unique.get(insight.id);
     if (!existing || compareHealthPriority(insight, existing) < 0) {

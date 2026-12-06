@@ -5,6 +5,7 @@ import {mealFactRef} from "../vital/nutrition-f2/overlap-pairs";
 import { classifyDoseRealization } from "../dose-slot-authority";
 import { describeHistoricalDose } from "../dose-premium/historical-unit";
 import { safeReturnTarget } from "../navigation/return-context";
+import { scopedCanonicalExamRows, canonicalExamRoute } from "./canonical-exam-context";
 import { brainLinkedDirectoryIds, brainContextualReferences } from "./brain-care-relations";
 
 const DAY_MS = 86_400_000;
@@ -33,6 +34,9 @@ const entityLabels = {
   tratamento: "Tratamento",
   consulta: "Consulta",
   exame: "Exame",
+  exam_order: "Pedido de exames",
+  exam_session: "Sessão de exames",
+  exam_order_item: "Item do pedido",
   cirurgia: "Cirurgia",
   registro: "Registro de saúde",
   vital_meal: "Refeição Vital",
@@ -45,7 +49,7 @@ const entityLabels = {
 } as const;
 
 type EntityKind = keyof typeof entityLabels;
-type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;description?: string;format?:string;colors?:string[];revision?:number;digest?:string };
+type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;description?: string;format?:string;colors?:string[];href?:string;revision?:number;digest?:string };
 
 export type BrainProvenanceKind = "fato_registrado" | "evidencia_documental" | "observacao_calculada" |
   "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
@@ -79,7 +83,7 @@ export type BrainEvidenceContext = {
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
   occurrences: Array<{ id:string; medicationId:string; label:string; date:string; at:string; detail:string; state:"taken"|"ignored" }>;
-  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;description?: string;format?:string;colors?:string[];contextual?:true;revision?:number;digest?:string }>;
+  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;description?: string;format?:string;colors?:string[];contextual?:true;href?:string;revision?:number;digest?:string }>;
 };
 
 export function projectBrainEvidenceContext(
@@ -95,6 +99,7 @@ export function projectBrainEvidenceContext(
 
   const { snapshot } = alert;
   const directoryIds=brainLinkedDirectoryIds([context.medicamentos,context.tratamentos,context.consultas,context.exames,context.cirurgias,context.renovacoes,context.retiradas],userId,personId);
+  const canonicalRows=scopedCanonicalExamRows(context);
   const sources: Record<EntityKind, () => ScopedName[]> = {
     medicamento: () => context.medicamentos.map(row => ({ ...row, label: row.nome, description: [row.formato, row.dosagem].filter(Boolean).join(" · "),format:row.formato,colors:row.cores })),
     medico: () => (context.medicos??[]).map(row=>({...row,label:row.nome,description:row.especialidade})),
@@ -102,6 +107,9 @@ export function projectBrainEvidenceContext(
     tratamento: () => context.tratamentos.map(row => ({ ...row, label: row.nome })),
     consulta: () => context.consultas.map(row => ({ ...row, label: row.especialidade })),
     exame: () => context.exames.map(row => ({ ...row, label: row.nome })),
+    exam_order: () => canonicalRows.map(row=>({...row.order,label:row.order.title,href:canonicalExamRoute(row.order.id)})),
+    exam_session: () => canonicalRows.flatMap(row=>row.sessions.map(({session})=>({...session,label:row.order.title,description:session.laboratory_name??undefined,href:canonicalExamRoute(row.order.id,session.id)}))),
+    exam_order_item: () => canonicalRows.flatMap(row=>row.items.map(item=>({...item,label:item.name,href:canonicalExamRoute(row.order.id)}))),
     cirurgia: () => context.cirurgias.map(row => ({ ...row, label: row.procedimento })),
     registro: () => context.registrosSaude.map(row => ({ ...row, label: row.nome })),
     vital_meal: () => (context.vitalMeals??[]).flatMap(row=>{if(row.deleted_at||row.user_id!==userId||row.person_id!==personId)return [];try{return [{...row,label:"Refeição registrada",...mealFactRef({user_id:userId,person_id:personId},row)}];}catch{return [];}}),
@@ -144,12 +152,14 @@ export function projectBrainEvidenceContext(
       indexes.set(type, index);
     }
     const row = index.get(ref.id);
-    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(row.description ? {description:row.description}:{}),...(type==="medicamento"?{format:row.format,colors:row.colors}:{}),...(contextual?{contextual:true as const}:{}),...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
+    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(row.description ? {description:row.description}:{}),...(row.href?{href:row.href}:{}),...(type==="medicamento"?{format:row.format,colors:row.colors}:{}),...(contextual?{contextual:true as const}:{}),...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
     else if(!contextual)unresolvedReferences++;
   }
   for(const ref of refs)resolveReference(ref);
   // Contextual links are navigation, not additional evidence of the observation.
   for(const ref of brainContextualReferences(context,relations,userId,personId))resolveReference(ref,true);
+  const orderIds=new Set(relations.filter(r=>r.kind==="exam_order").map(r=>r.id));
+  for(const link of context.canonicalExams?.consultationLinks??[])if(link.user_id===userId&&link.person_id===personId&&!link.deleted_at&&orderIds.has(link.order_id))resolveReference({tipo:"consulta",id:link.consultation_id},true);
 
   const doseRefs = new Set(relations.filter(relation=>relation.kind==="dose_log").map(relation=>relation.id));
   const occurrences: BrainEvidenceContext["occurrences"] = [];

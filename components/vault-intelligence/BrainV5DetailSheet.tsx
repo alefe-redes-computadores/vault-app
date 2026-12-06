@@ -17,6 +17,9 @@ const relationalDestinations = {
   tratamento: { path: "/saude/tratamentos/detalhes", icon: HeartPulse, tone: "text-violet-300" },
   consulta: { path: "/saude/consultas/detalhes", icon: CalendarClock, tone: "text-sky-300" },
   exame: { path: "/saude/exames/detalhes", icon: FileSearch, tone: "text-sky-300" },
+  exam_order: { path: "/saude/exames/pedidos", icon: FileText, tone: "text-violet-300" },
+  exam_session: { path: "/saude/exames/pedidos", icon: CalendarClock, tone: "text-sky-300" },
+  exam_order_item: { path: "/saude/exames/pedidos", icon: FileSearch, tone: "text-violet-300" },
   cirurgia: { path: "/saude/cirurgias/detalhes", icon: HeartPulse, tone: "text-sky-300" },
   documento: { path: "/saude/documentos/detalhes", icon: FileText, tone: "text-sky-300" },
   retirada: { path: "/saude/retiradas/detalhes", icon: Package, tone: "text-amber-300" },
@@ -166,7 +169,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               const destination = relationDestination(entity.kind);
               if (!destination || (association && entity.kind === "medicamento")) return null;
               const Icon = destination.icon;
-              return <button type="button" key={JSON.stringify([entity.kind, entity.id])} onClick={()=>onContext(`${destination.path}?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-12 w-full items-center gap-3 border-b border-surface-border py-3 text-left last:border-b-0">
+              return <button type="button" key={JSON.stringify([entity.kind, entity.id])} onClick={()=>onContext(entity.href??`${destination.path}?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-12 w-full items-center gap-3 border-b border-surface-border py-3 text-left last:border-b-0">
                 {entity.kind==="medicamento"?<MedicationFormatIcon formato={entity.format} cores={entity.colors} size={22} className="shrink-0"/>:<Icon size={18} className={`shrink-0 ${destination.tone}`}/>}
                 <span className="min-w-0 flex-1 break-words text-sm">
                   <span className="block text-xs text-ink-muted">{entity.kindLabel}{entity.contextual ? " · contexto vinculado" : ""}</span>

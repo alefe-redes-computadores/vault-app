@@ -8,7 +8,8 @@ function load(p){
  new Function("exports","require",source)(exports,name=>{
    if(name==="./priority")return {healthPriorityPresentation:()=>({label:"Synthetic"})};
    if(name==="@/lib/dose-slot-authority")return {classifyDoseRealization:row=>row.tomado_em?{state:"taken",confirmedAt:row.tomado_em}:{state:"unknown"}};
-   if(name.startsWith("./"))return load("lib/health-intelligence/"+name.slice(2)+".ts");
+   if(name.startsWith("../"))return load(require("node:path").normalize(require("node:path").join(require("node:path").dirname(p),name))+".ts");
+   if(name.startsWith("./"))return load(require("node:path").join(require("node:path").dirname(p),name.slice(2))+".ts");
    throw Error(name);
  });
  return exports;

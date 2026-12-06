@@ -1,4 +1,5 @@
 import type { HealthInsightContext } from "@/lib/health-insights";
+import { canonicalExamBoundaries } from "./canonical-exam-context";
 import { classifyDoseRealization } from "@/lib/dose-slot-authority";
 // Boundaries already used by medication-safety, V52 and longitudinal risk.
 // No timer is installed for an empty context; each wake is a single factual boundary.
@@ -17,5 +18,6 @@ export function nextBrainEvaluationAt(context:HealthInsightContext,now:number):n
       if(boundary>now&&boundary<next)next=boundary;
     }
   }
+  for(const at of canonicalExamBoundaries(context,now))next=Math.min(next,at);
   return Number.isFinite(next)?next:null;
 }

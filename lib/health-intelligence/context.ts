@@ -1,6 +1,7 @@
 // lib/health-intelligence/context.ts
 
 import { db } from "@/lib/db";
+import { projectExamWorkspaceM2 } from "../clinical-exams-m2/domain";
 import { brainLinkedDirectoryIds } from "./brain-care-relations";
 import type {MealRow} from "@/lib/vital/model";
 import { estimateHydrationReference } from "@/lib/health-intelligence/hydration-reference";
@@ -55,6 +56,8 @@ export async function loadHealthInsightContext(
     throw new Error("Conta do contexto clínico não identificada.");
   }
 
+  const examTables=db.tables.filter(t=>["exam_orders","exam_order_items","exam_sessions","exam_session_items","consultation_exam_order_links"].includes(t.name));
+  if(examTables.length!==0&&examTables.length!==5)throw Error("Contexto canônico de exames incompleto.");
   const [
     medicamentos,
     doseLogs,
@@ -67,9 +70,9 @@ export async function loadHealthInsightContext(
     cids,
     documentos,
     retiradas,
-    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,prescriptionLinks,medicos,farmacias,
+    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,prescriptionLinks,medicos,farmacias,canonicalExams,
   ] =
-    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, db.medicos, db.farmacias, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals" || table.name === "a1_prescription_links")], async () => {
+    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, db.medicos, db.farmacias, ...examTables, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals" || table.name === "a1_prescription_links")], async () => {
   if (userId) {
     const person = await db.persons.get(safePersonId);
     if (person?.user_id !== userId) throw new Error("Pessoa não pertence à conta atual.");
@@ -143,6 +146,13 @@ export async function loadHealthInsightContext(
       db.tables.some(table=>table.name==="a1_prescription_links")?db.a1_prescription_links.where("[user_id+person_id]").equals(owner).filter(row=>!row.deleted_at).toArray():Promise.resolve([]),
       db.medicos.where("user_id").equals(userId).toArray(),
       db.farmacias.where("user_id").equals(userId).toArray(),
+      examTables.length===5?Promise.all([
+        db.exam_orders.where("person_id").equals(safePersonId).toArray(),
+        db.exam_order_items.where("person_id").equals(safePersonId).toArray(),
+        db.exam_sessions.where("person_id").equals(safePersonId).toArray(),
+        db.exam_session_items.where("person_id").equals(safePersonId).toArray(),
+        db.consultation_exam_order_links.where("person_id").equals(safePersonId).toArray(),
+      ]).then(([orders,items,sessions,links,consultationLinks])=>({rows:projectExamWorkspaceM2(orders,items,sessions,links,userId,safePersonId),consultationLinks:consultationLinks.filter(l=>l.user_id===userId&&l.person_id===safePersonId&&!l.deleted_at)})):Promise.resolve(undefined),
     ]);
     });
 
@@ -155,6 +165,7 @@ export async function loadHealthInsightContext(
   const reference = estimateHydrationReference(recentWeight?.valor_numerico, ownerProfile?.height_cm);
   const directoryIds=brainLinkedDirectoryIds([medicamentos,tratamentos,consultas,exames,cirurgias,renovacoes,retiradas],userId,safePersonId);
   return {
+    canonicalExams,
     medicos:medicos.filter(row=>row.user_id===userId&&!!row.id&&directoryIds.medico.has(row.id)),
     farmacias:farmacias.filter(row=>row.user_id===userId&&!!row.id&&directoryIds.farmacia.has(row.id)),
     hydration: {goalMl: ownerGoal?.target_value ?? null, reference},
