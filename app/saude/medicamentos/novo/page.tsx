@@ -20,6 +20,7 @@ import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
 import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
 import { sameMacro02JsonbWire } from "@/lib/dose-premium/cutover-storage-codec";
+import { useToast } from "@/components/ToastProvider";
 import { readMedicationCreationPointer, reserveMedicationCreationPointer, clearMedicationCreationPointer } from "@/lib/medications/creation-recovery";
 import { captureStockCount } from "@/lib/dose-premium/stock-cycle";
 import { db } from "@/lib/db";
@@ -191,6 +192,7 @@ import type {
   Hospital,
   LocalSaude,
   Medico,
+  Medicamento,
   TipoReceita,
 } from "@/lib/types";
 import { brParaIso, handleCurrencyMask, handleTimeMask, isoParaBr, isValidTime, mascaraData, parseCurrency, parsePositiveOptionalNumber } from "@/lib/medications/form-utils";
@@ -270,6 +272,7 @@ export default function NovoMedicamentoPage() {
     );
 
   const { processQueue } = useSyncQueue();
+  const {showToast}=useToast();
   const [partialSaveP0,setPartialSaveP0]=useState<{id:string;scope:string;stage:string;localConfirmed?:boolean}|null>(null);
   const [initialReceiptCountP0,setInitialReceiptCountP0]=useState<string|null>(null);
   const dosageAcknowledgementRef =
@@ -2159,7 +2162,15 @@ export default function NovoMedicamentoPage() {
             return row;
           };
 
+          const previousPointer=readMedicationCreationPointer(catalogScopeKey);
+          if(previousPointer){
+            setPartialSaveP0({id:previousPointer.id,scope:catalogScopeKey,stage:"Cadastro anterior a conferir"});
+            throw Error("Confira o cadastro anterior antes de iniciar outro.");
+          }
           try {
+            const nextId=crypto.randomUUID();
+            reserveMedicationCreationPointer(catalogScopeKey,nextId);
+            reservedId=nextId;
             // ==================================================
             // 1. UPLOAD DO ANEXO
             // ==================================================
@@ -2289,8 +2300,6 @@ export default function NovoMedicamentoPage() {
             // ==================================================
 
             if (catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro antes de salvar.");
-            reservedId=crypto.randomUUID();
-            reserveMedicationCreationPointer(catalogScopeKey,reservedId);
             medicamentoId =
               await medicamentosRepository.create({
                 id:reservedId,
