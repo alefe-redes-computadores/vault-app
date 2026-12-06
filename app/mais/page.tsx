@@ -277,8 +277,12 @@ export default function MaisPage() {
   // DADOS LOCAIS
   // ============================================================
 
-  const pendingQueueCount =
-    useLiveQuery(() => db.syncQueue.count(), []) ?? 0;
+  const queueProjection=useLiveQuery(async()=>({
+    owner:user?.id,
+    count:user?.id?await db.syncQueue.filter(row=>row.payload.user_id===user.id||!row.payload.user_id).count():0,
+  }),[user?.id]);
+  const queueKnown=queueProjection!==undefined&&queueProjection.owner===user?.id;
+  const pendingQueueCount=queueKnown?queueProjection.count:0;
 
   const activeVaultData = useLiveQuery(async () => {
     if (!user?.id || !activePersonId) {
@@ -1118,9 +1122,9 @@ export default function MaisPage() {
               {/* P4: fila e status de sincronização junto de recuperação, backup e exportação. */}
             <div className="col-span-full min-w-0">
               <h3 className="mb-1 text-xs font-semibold text-ink-primary">Sincronização</h3>
-              <button type="button" id="mais-recurso-sync" data-more-search="Sincronização" data-more-terms="sync fila nuvem pendências" onClick={() => pendingQueueCount > 0 ? router.push("/diagnostico") : handleSync()} disabled={!isOnline && pendingQueueCount === 0} className={`flex w-full items-center gap-3 rounded-[20px] border p-3 text-left active:scale-[0.985] ${pendingQueueCount > 0 ? "border-coral/30 bg-coral/[0.06]" : "border-emerald-400/15 bg-emerald-400/[0.035]"}`}>
-                <div className={`flex h-10 w-10 items-center justify-center rounded-full ${pendingQueueCount > 0 ? "bg-coral/10 text-coral" : "bg-emerald-400/10 text-emerald-400"}`}>{isSyncing ? <Loader2 size={17} className="animate-spin" /> : pendingQueueCount > 0 || syncRuntime.phase === "error" ? <AlertTriangle size={17} /> : syncRuntime.phase === "synced" && isOnline ? <CheckCircle2 size={17} /> : <RefreshCw size={17} />}</div>
-                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{isSyncing ? "Sincronizando" : syncRuntime.phase === "error" ? "Conferir sincronização" : pendingQueueCount > 0 ? "Envios aguardando confirmação" : syncRuntime.phase === "synced" && isOnline ? "Sincronização concluída" : "Conferir sincronização"}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : pendingQueueCount > 0 ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando · abrir diagnóstico` : `${totalLocalItems} registros locais · toque para sincronizar`}</p></div>
+              <button type="button" id="mais-recurso-sync" data-more-search="Sincronização" data-more-terms="sync fila nuvem pendências" onClick={() => pendingQueueCount > 0 ? router.push("/diagnostico") : handleSync()} disabled={!queueKnown||!isOnline && pendingQueueCount === 0} className={`flex w-full items-center gap-3 rounded-[20px] border p-3 text-left active:scale-[0.985] ${pendingQueueCount > 0 || syncRuntime.phase === "error" ? "border-coral/30 bg-coral/[0.06]" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "border-emerald-400/15 bg-emerald-400/[0.035]" : "border-surface-border/50 bg-surface/40"}`}>
+                <div className={`flex h-10 w-10 items-center justify-center rounded-full ${pendingQueueCount > 0 || syncRuntime.phase === "error" ? "bg-coral/10 text-coral" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "bg-emerald-400/10 text-emerald-400" : "bg-surface-raised text-ink-muted"}`}>{isSyncing ? <Loader2 size={17} className="animate-spin" /> : pendingQueueCount > 0 || syncRuntime.phase === "error" ? <AlertTriangle size={17} /> : queueKnown && syncRuntime.phase === "synced" && isOnline ? <CheckCircle2 size={17} /> : <RefreshCw size={17} />}</div>
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{!queueKnown?"Consultando fila":isSyncing ? "Sincronizando" : syncRuntime.phase === "error" ? "Conferir sincronização" : pendingQueueCount > 0 ? "Envios aguardando confirmação" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "Sincronização concluída" : "Conferir sincronização"}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : pendingQueueCount > 0 ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando · abrir diagnóstico` : `${totalLocalItems} registros locais · toque para sincronizar`}</p></div>
                 <ChevronRight size={16} className="text-ink-faint" />
               </button>
             </div>
@@ -1129,12 +1133,6 @@ export default function MaisPage() {
                 <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-ink-primary">Central de Diagnóstico</strong><span className="block text-xs text-ink-muted">Histórico de operações, pendências e falhas</span></span>
                 <ChevronRight size={16} className="shrink-0 text-ink-faint"/>
               </button>
-              {/* M145: Prontidão sob Dados & Nuvem, sem consumir primeira dobra. */}
-
-              <details className="group col-span-full rounded-[18px] border border-surface-border/45 bg-surface/35 px-3" aria-label="Ferramentas avançadas de dados" data-vault-remember-r2="advanced">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0"><strong className="block text-xs text-ink-primary">Ferramentas avançadas</strong><span className="mt-0.5 block text-[10px] font-normal text-ink-muted">Prontidão, backup, recuperação, exportação e limpeza</span></span><ChevronDown size={16} className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"/></summary>
-                <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
-              <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={pendingQueueCount} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
               {/* VAULT_RECOVERY_CENTER_V68 */}
               <button
                 type="button"
@@ -1150,42 +1148,11 @@ export default function MaisPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-ink-primary">Segurança e recuperação</p>
-                  <p className="text-xs leading-snug text-ink-muted">Sync, fila, backup e diagnóstico em um só lugar</p>
+                  <p className="text-xs leading-snug text-ink-muted">Backup, proteção e recuperação dos dados</p>
                 </div>
                 <ChevronRight size={16} className="shrink-0 text-ink-faint" />
               </button>
 
-              {/* Exportar */}
-              <div id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
-
-              {/* Limpar dados */}
-
-              <button
-                onClick={() => {
-                  trigger("vibrate");
-                  setShowClearDataModal(true);
-                }}
-                className="flex w-full items-center gap-4 rounded-[22px] border border-surface-border/50 bg-surface p-3.5 text-left shadow-sm transition-all hover:bg-surface-raised/80 active:scale-[0.985]"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-400">
-                  <Trash2 size={18} />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink-primary">
-                    Limpar dados locais
-                  </p>
-
-                  <p className="text-xs leading-snug text-ink-muted">
-                    Remove os dados deste dispositivo
-                  </p>
-                </div>
-
-                <ChevronRight
-                  size={16}
-                  className="shrink-0 text-ink-faint"
-                />
-              </button>
           {isDiagnosticOwner && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -1210,7 +1177,7 @@ export default function MaisPage() {
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-ink-primary">
+                      <p className="break-words text-sm font-semibold text-ink-primary">
                         Diagnóstico técnico
                       </p>
                       <span className="rounded-full bg-violet-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-300">
@@ -1223,7 +1190,7 @@ export default function MaisPage() {
                         ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando análise`
                         : syncLogs.length > 0
                           ? `${syncLogs.length} eventos registrados`
-                          : "Fila limpa"}
+                          : queueKnown ? "Nenhum envio pendente" : "Consultando fila"}
                     </p>
                   </div>
                 </div>
@@ -1331,6 +1298,43 @@ export default function MaisPage() {
               </AnimatePresence>
             </motion.div>
           )}
+              {/* M145: Prontidão sob Dados & Nuvem, sem consumir primeira dobra. */}
+
+              <details className="group col-span-full rounded-[18px] border border-surface-border/45 bg-surface/35 px-3" aria-label="Ferramentas avançadas de dados" data-vault-remember-r2="advanced">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0"><strong className="block text-xs text-ink-primary">Ferramentas avançadas</strong><span className="mt-0.5 block text-[10px] font-normal text-ink-muted">Prontidão, backup, recuperação, exportação e limpeza</span></span><ChevronDown size={16} className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"/></summary>
+                <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
+              {queueKnown && <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={pendingQueueCount} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>}
+              {/* Exportar */}
+              <div id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
+
+              {/* Limpar dados */}
+
+              <button
+                onClick={() => {
+                  trigger("vibrate");
+                  setShowClearDataModal(true);
+                }}
+                className="flex w-full items-center gap-4 rounded-[22px] border border-surface-border/50 bg-surface p-3.5 text-left shadow-sm transition-all hover:bg-surface-raised/80 active:scale-[0.985]"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-400">
+                  <Trash2 size={18} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-ink-primary">
+                    Limpar dados locais
+                  </p>
+
+                  <p className="text-xs leading-snug text-ink-muted">
+                    Remove os dados deste dispositivo
+                  </p>
+                </div>
+
+                <ChevronRight
+                  size={16}
+                  className="shrink-0 text-ink-faint"
+                />
+              </button>
                 </div>
               </details>
             </div>

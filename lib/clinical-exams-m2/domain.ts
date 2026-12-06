@@ -115,7 +115,7 @@ export function prepSourceNoteM2(value:string,notes:string):string{
 const PREPARATION_NOTE_PREFIX='VAULT_EXAM_PREPARATION_V1\n';
 export type ExamChecklistItemM2={id:string;label:string;sourceAssetId:string|null;checkedAt:string|null};
 export type ExamPreparationNoteM2={version:1;legacyNote:string|null;items:ExamChecklistItemM2[];reportedAt:string|null;instructionSourceAssetId?:string|null};
-const isoInstant=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v));
+const isoInstant=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v));
 export function readExamPreparationNoteM2(note:string|null|undefined):ExamPreparationNoteM2|null{
   if(!note?.startsWith('VAULT_EXAM_PREPARATION_'))return {version:1,legacyNote:note??null,items:[],reportedAt:null};
   if(!note.startsWith(PREPARATION_NOTE_PREFIX))return null;
