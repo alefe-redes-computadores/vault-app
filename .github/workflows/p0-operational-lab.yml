@@ -13,12 +13,6 @@ jobs:
       CI: 'true'
       TZ: America/Sao_Paulo
       NEXT_TELEMETRY_DISABLED: '1'
-      VAULT_BROWSER_MODULES: ${{ runner.temp }}/vault-browser
-      VAULT_CN02_EVIDENCE: ${{ runner.temp }}/cert/cn02
-      VAULT_BRAIN_EVIDENCE: ${{ runner.temp }}/cert/brain
-      VAULT_CONTEXT_EVIDENCE: ${{ runner.temp }}/cert/exams
-      VAULT_J01_EVIDENCE: ${{ runner.temp }}/cert/j01
-      VAULT_J02_EVIDENCE: ${{ runner.temp }}/cert/j02
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,6 +33,14 @@ jobs:
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           mkdir -p "$RUNNER_TEMP/cert" artifacts
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
+      - name: Configure runner-local evidence paths
+        run: |
+          echo "VAULT_BROWSER_MODULES=$RUNNER_TEMP/vault-browser" >> "$GITHUB_ENV"
+          echo "VAULT_CN02_EVIDENCE=$RUNNER_TEMP/cert/cn02" >> "$GITHUB_ENV"
+          echo "VAULT_BRAIN_EVIDENCE=$RUNNER_TEMP/cert/brain" >> "$GITHUB_ENV"
+          echo "VAULT_CONTEXT_EVIDENCE=$RUNNER_TEMP/cert/exams" >> "$GITHUB_ENV"
+          echo "VAULT_J01_EVIDENCE=$RUNNER_TEMP/cert/j01" >> "$GITHUB_ENV"
+          echo "VAULT_J02_EVIDENCE=$RUNNER_TEMP/cert/j02" >> "$GITHUB_ENV"
       - run: npm ci --no-audit --no-fund
       - name: Recover existing visual harnesses without modifying product source
         run: |
