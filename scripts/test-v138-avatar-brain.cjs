@@ -11,7 +11,7 @@ function load(file){
  const mod=new Module(filename,module);cache.set(filename,mod);mod.paths=Module._nodeModulePaths(path.dirname(filename));
  mod.require=name=>{
  if(filename.endsWith('/hooks/useHealthIntelligence.ts')){
-  const mocks={react:{useMemo:fn=>fn()},'dexie-react-hooks':{useLiveQuery:()=>hookState.loaded},'@/hooks/useAuth':{useAuth:()=>({user:hookState.user})},'@/hooks/useActivePersonId':{useActivePersonId:()=>({activePersonId:hookState.person})},'@/lib/health-insights':{gerarInsightsSaude:c=>[{id:c.personId}],validarHealthInsightContext:()=>null},'@/lib/health-utils':{getLocalTodayISO:()=>"2026-10-14"},'@/hooks/useLocalDay':{useLocalDay:()=>"2026-10-14"},'@/lib/health-intelligence/context':{},'@/lib/health-intelligence/select-highlights':{selectHealthHighlights:x=>x},'@/lib/health-intelligence/brain-v4':{buildBrainV4Snapshot:()=>null,replayBrainV4:()=>[]},'@/lib/health-intelligence/contextual':{selectContextualHealthInsights:x=>x},'@/lib/health-intelligence/context-coverage':{documentedDayCount:()=>0},'@/hooks/useHealthExperienceFeedback':{useHealthExperienceFeedback:()=>({feedback:[],sendFeedback:()=>{}})},'@/lib/health-intelligence/feedback-v4':{selectExperienceInsightsV4:x=>x}};
+  const mocks={react:{useMemo:fn=>fn(),useState:value=>[value,()=>{}],useEffect:()=>{}},'dexie-react-hooks':{useLiveQuery:()=>hookState.loaded},'@/hooks/useAuth':{useAuth:()=>({user:hookState.user})},'@/hooks/useActivePersonId':{useActivePersonId:()=>({activePersonId:hookState.person})},'@/lib/health-insights':{gerarInsightsSaude:c=>[{id:c.personId}],validarHealthInsightContext:()=>null},'@/lib/health-utils':{getLocalTodayISO:()=>"2026-10-14"},'@/hooks/useLocalDay':{useLocalDay:()=>"2026-10-14"},'@/hooks/useNotificationRecoveryM99P2':{useNotificationRecoveryM99P2:()=>0},'@/lib/health-intelligence/context':{},'@/lib/health-intelligence/select-highlights':{selectHealthHighlights:x=>x},'@/lib/health-intelligence/brain-v4':{buildBrainV4Snapshot:()=>null,replayBrainV4:()=>[]},'@/lib/health-intelligence/contextual':{selectContextualHealthInsights:x=>x},'@/lib/health-intelligence/context-coverage':{documentedDayCount:()=>0},'@/hooks/useHealthExperienceFeedback':{useHealthExperienceFeedback:()=>({feedback:[],sendFeedback:()=>{}})},'@/lib/health-intelligence/feedback-v4':{selectExperienceInsightsV4:x=>x}};
   if(name in mocks)return mocks[name];
  }
  return name==='@/lib/db'?{db}:name.startsWith('@/')?load(name.slice(2)+'.ts'):name.startsWith('.')?load(path.resolve(path.dirname(filename),name)+'.ts'):require(name);
@@ -46,11 +46,13 @@ function load(file){
  const layout=avatarLayout([device,{...device,id:'archived',active:false},{...device,id:'old',updated_at:'2026-01-01'}]);
  assert.equal(layout.slots.length,1);assert.equal(layout.slots[0].device.id,'watch');assert.equal(layout.slots[0].count,2);assert.equal(layout.phoneSide,'left');
  const {useHealthIntelligence}=load('hooks/useHealthIntelligence.ts');
- hookState.loaded={userId:'u',personId:'p',context,error:null};
+ hookState.loaded={userId:'u',personId:'p',day:'2026-10-14',context,error:null};
  assert.equal(useHealthIntelligence().insights.length,1);
+ hookState.loaded.day='2026-10-13';assert.equal(useHealthIntelligence().context,null);assert.equal(useHealthIntelligence().insights.length,0);
+ hookState.loaded.day='2026-10-14';
  hookState.person='q';assert.equal(useHealthIntelligence().context,null);assert.equal(useHealthIntelligence().insights.length,0);assert.equal(useHealthIntelligence().isLoading,true);
  hookState.person='p';hookState.user={id:'other'};assert.equal(useHealthIntelligence().context,null);
- hookState.loaded={userId:'other',personId:'p',context:null,error:'Unavailable'};assert.equal(useHealthIntelligence().isLoading,false);assert.equal(useHealthIntelligence().error,'Unavailable');
+ hookState.loaded={userId:'other',personId:'p',day:'2026-10-14',context:null,error:'Unavailable'};assert.equal(useHealthIntelligence().isLoading,false);assert.equal(useHealthIntelligence().error,'Unavailable');
  hookState.user=null;hookState.person=null;hookState.loaded=null;assert.equal(useHealthIntelligence().context,null);assert.equal(useHealthIntelligence().error,null);assert.equal(useHealthIntelligence().isLoading,false);
  console.log('V138: account/person context, incomplete reconciliation, active retention, idempotence and avatar device layout OK');
  await db.delete();
