@@ -145,7 +145,7 @@ export function brainV5PriorityReason(x:BrainV5Alert){
   const memory=brainV5IsSnoozed(x)?`adiado até ${formatSnoozeDate(x.snoozed_until!)}`:x.state==="monitoring"||x.feedback==="review_later"?"adiado por você":x.state==="acknowledged"?"já revisado":!x.last_seen_at?"novo":"ativo";
   return `${lane} · ${quality} · ${memory}`;
 }
-export function brainV5IsSnoozed(x:BrainV5Alert,now=new Date().toISOString()){return Boolean(!brainV5RequiresAttention(x)&&x.snoozed_until&&x.snoozed_until>now);}
+export function brainV5IsSnoozed(x:BrainV5Alert,now=new Date().toISOString()){return Boolean(x.snoozed_until&&x.snoozed_until>now);}
 export function formatSnoozeDate(iso:string){const date=new Date(iso);return Number.isFinite(date.getTime())?date.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}):"data escolhida";}
 export function rankBrainV5(items:BrainV5Alert[]){const lp:Record<BrainDecisionLane,number>={now:4,next:3,follow_up:2,review_data:1};return [...items].sort((a,b)=>lp[brainV5Lane(b)]-lp[brainV5Lane(a)]||statePriority[b.state]-statePriority[a.state]||brainV5PriorityScore(b)-brainV5PriorityScore(a)||b.last_detected_at.localeCompare(a.last_detected_at)||a.key.localeCompare(b.key));}
 export function brainV5JourneyKey(item:BrainV5Alert){

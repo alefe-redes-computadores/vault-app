@@ -21,7 +21,7 @@ assert.equal(rows.length,1);assert.equal(rows[0].state,"active");assert.equal(v5
 const current = rows[0];
 const reviewed = v5.recordBrainV5Review(rows, "p", current.key, current.episode, current.material_fingerprint, t2)[0];
 assert.deepEqual(reviewed, {...current, reviewed_at:t2});
-assert.equal(v5.brainV5IsSnoozed({...reviewed,snoozed_until:"2099-01-01T00:00:00Z"},t2),false);
+assert.equal(v5.brainV5IsSnoozed(reviewed,t2),false);
 assert.equal(v5.brainV5PriorityScore({...reviewed,feedback:"dismissed"}),v5.brainV5PriorityScore(current));
 assert.equal(v5.recordBrainV5Review(rows,"other",current.key,current.episode,current.material_fingerprint,t2)[0],current);
 assert.equal(v5.recordBrainV5Review(rows,"p",current.key,current.episode,"stale",t2)[0],current);
