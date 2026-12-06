@@ -18,7 +18,7 @@ for(const [name,code] of [['Brain engine',brain],['Brain hook',hook],['Brain led
 }
 const provider=read('contexts/HealthIntelligenceContext.tsx');
 ok(provider.includes('repo.reconcile(userId,activePersonId,value.insights')&&provider.includes('value.context?.personId!==activePersonId')&&!hook.includes('repo.reconcile('),'Provider único valida pessoa ativa antes de reconciliar');
-ok(repo.includes('reconcileBrainV5(personId, insights, current)')&&repo.includes('db.transaction("rw", [db.settings, db.syncQueue]'),'Repositório executa reconciliação em transação');
+ok(repo.includes('reconcileBrainV5(personId, insights, current, undefined, { unknownStockIds })')&&repo.includes('db.transaction("rw", [db.settings, db.syncQueue]'),'Repositório executa reconciliação em transação');
 ok(repo.includes('if (JSON.stringify(next) === JSON.stringify(current)) return current;')&&repo.includes('if (changed) solicitarProcessamentoSync()'),'Atualização idempotente não agenda sincronização sem mudança');
 ok(repo.includes('await enfileirarOperacao("settings"')&&repo.includes('safeUpdateSettings')&&repo.includes('safeAddSettings'),'Ledger persiste e enfileira apenas a linha salva');
 ok(repo.includes('item.person_id === personId')&&repo.includes('item.key === key'),'Feedback preserva escopo da pessoa e insight');
