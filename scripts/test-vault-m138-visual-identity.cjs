@@ -29,7 +29,7 @@ const picker=read('components/saude/MedicationIdentityColorPicker.tsx');
 const fallback=read('components/saude/MedicationCustomColorEditorM138.tsx');
 const palette=read('lib/medications/form-presentation.tsx');
 ok(palette.includes('"#000000"')&&palette.includes('"#FACC15"')&&palette.includes('"#FFFFFF"'),'preto, amarelo e branco diretos na paleta');
-ok(picker.includes('type="color"')&&fallback.includes('type="text"')&&fallback.includes('onClick={apply}')&&fallback.includes('aria-invalid='),'fallback HEX acessivel no Android sem quebrar seletor legado');
+ok(!picker.includes('type="color"')&&!fallback.includes('type="color"')&&fallback.includes('type="text"')&&fallback.includes('onClick={apply}')&&fallback.includes('aria-invalid=')&&fallback.includes('BottomSheet')&&fallback.includes('Cancelar')&&fallback.includes('readCustomIdentityColors'),'editor HSL/HEX próprio, sem diálogo Android, com cancelamento e recentes');
 ok(picker.includes('aria-pressed={active}')&&picker.includes('onToggleColor(hex)')&&fallback.includes('colors.includes(normalized)'),'toggle das duas cores e prevenção de duplicação mantidos');
 ok(fallback.includes('normalizeMedicationIdentityHex(draft)')&&fallback.includes('disabled={!normalized||selected}'),'hex invalido nao é enviado ao estado de medicamento');
 const types=read('lib/types.ts');

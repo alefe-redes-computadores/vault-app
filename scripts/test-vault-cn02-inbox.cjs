@@ -84,5 +84,16 @@ const exam=(id,minutes,sid=session,order=origin)=>native(id,minutes,{type:'healt
  assert.equal(await bridge.produceInternalBrainCommunication(uid,pid,extra,{title:'VAULT Brain',body:'Observação sintética'}),false);
  const internal=(await inbox.readNotificationInbox(uid)).find(r=>r.source_key&&r.source_key===r.id);assert(internal.produced_at&&!internal.accepted_at&&!internal.delivered_at&&domain.isInboxUnread(internal));
  assert.equal(await a.nav.resolveInboxDestination(internal,uid,pid),'/inteligencia/alertas?insight=qa-observation');
+ const duplicate={...internal,id:await domain.inboxId(['native','same-source']),created_at:step(),scheduled_for:step(),accepted_at:step()};
+ await inbox.recordInboxCommunication(duplicate);
+ const beforeRead=domain.projectInboxRows(domain.inboxRows(await inbox.readNotificationInbox(uid),uid,pid,instant));
+ assert.equal(beforeRead.filter(r=>r.source_key===internal.source_key).length,1);
+ await inbox.markInboxCommunication(uid,pid,[internal.id],'read');
+ const afterRead=await inbox.readNotificationInbox(uid);
+ assert(afterRead.filter(r=>r.source_key===internal.source_key).every(r=>r.read_at));
+ assert(!domain.isInboxUnread({...internal,cancelled_at:step()}));
+ assert(await bridge.produceInternalBrainCommunication(uid,pid,{...extra,brainRevision:'qa-v2'},{title:'VAULT Brain',body:'Mudança material sintética'}));
+ const nextRevision=domain.projectInboxRows(domain.inboxRows(await inbox.readNotificationInbox(uid),uid,pid,instant));
+ assert(nextRevision.some(r=>r.category==='insights'&&r.source_key!==internal.source_key&&domain.isInboxUnread(r)));
  console.log('CN02 integrated: canonical Dexie/outbox/merge, independent reading, accepted vs observed delivery, future exclusion, cancellation/reschedule, scope, immutable originals, reopen, native failure PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await a.db.delete();await b.db.delete();});
