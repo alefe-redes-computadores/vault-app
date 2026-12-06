@@ -1118,7 +1118,7 @@ export default function MaisPage() {
             </div>
           </MoreArea>
           <MoreArea id="dados" preview="Sincronização, proteção, backup e recuperação" defaultOpen>
-            <div className="grid grid-cols-1 gap-2 [&_button]:min-w-0 [&_button]:text-left">
+            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 [&_button]:min-w-0 [&_button]:text-left">
               {/* P4: fila e status de sincronização junto de recuperação, backup e exportação. */}
             <div className="col-span-full min-w-0">
               <h3 className="mb-1 text-xs font-semibold text-ink-primary">Sincronização</h3>

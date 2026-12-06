@@ -1,6 +1,6 @@
 'use client';
 import {useState,useEffect,useRef} from 'react';
-import {Bell,ClipboardCheck,FileText,Plus,Timer,Copy} from 'lucide-react';
+import {Bell,ChevronRight,ClipboardCheck,FileText,Plus,Timer,Copy} from 'lucide-react';
 import {useLiveQuery} from 'dexie-react-hooks';
 import {db} from '@/lib/db';
 import type {ExamSessionM1} from '@/lib/clinical-exams-m1/types';
@@ -24,7 +24,7 @@ export function ExamPreparationPanelM2({session,onMessage,disabled=false}:{sessi
   const editable=session.status==='scheduled'&&prep.checklist!==null&&!disabled&&!busy;
   const save=async(action:ExamPreparationActionM2)=>{
     if(!editable)return;
-    setBusy(true);try{await updateExamPreparationM2(session.person_id,session.id,session.updated_at,action);onMessage('Preparo registrado neste aparelho. Sincronização pela fila existente.');if(action.kind==='add'){setLabel('');setSource('');}}
+    setBusy(true);try{await updateExamPreparationM2(session.person_id,session.id,session.updated_at,action);onMessage(action.kind==='reminder'?'Preferência de lembrete salva neste aparelho.':'Preparo registrado neste aparelho. Sincronização pela fila existente.');if(action.kind==='add'){setLabel('');setSource('');}}
     catch(e){onMessage(e instanceof Error?e.message:'Não foi possível salvar o preparo.');}finally{setBusy(false);}
   };
   const canImport=editable&&!session.prep_instructions?.trim()&&session.prep_minutes===null&&!session.prep_confirmed_by_user&&!prep.checklist?.reportedAt;
@@ -50,11 +50,14 @@ export function ExamPreparationPanelM2({session,onMessage,disabled=false}:{sessi
       <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-200"><Timer size={19}/> Preparo para coleta</h3>
       <p className="text-xs text-ink-muted">{stateLabel}</p>
       {prep.startsAt!==null&&prep.state!=='cancelled'&&<div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0"><p className="text-[11px] text-ink-muted">Início previsto</p><p className="mt-1 break-words text-base font-bold text-amber-200">{displayCivilM2(new Date(prep.startsAt).toISOString(),session.timezone_name)}</p></div>
-        <div><p className="text-[11px] text-ink-muted">Duração indicada</p><p className="mt-1 text-lg font-semibold">{session.prep_minutes!%60===0?session.prep_minutes!/60+' h':session.prep_minutes+' min'}</p></div>
+        <div className="min-w-0"><p className="text-[11px] text-ink-muted">Início previsto</p><p className="mt-1 break-words text-xl font-semibold tabular-nums text-amber-200">{displayCivilM2(new Date(prep.startsAt).toISOString(),session.timezone_name)}</p></div>
+        <div><p className="text-[11px] text-ink-muted">Duração indicada</p><p className="mt-1 text-xl font-semibold tabular-nums">{session.prep_minutes!%60===0?session.prep_minutes!/60+' h':session.prep_minutes+' min'}</p></div>
       </div>}
       {session.prep_instructions&&<p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-secondary">{session.prep_instructions}</p>}
-      <p className="flex items-center gap-2 border-t border-amber-300/20 pt-2 text-xs text-amber-200"><Bell size={15}/>{session.prep_reminder_opt_in?'Aviso de preparo solicitado':'Aviso de preparo não ativado'} · consulte permissões Android</p>
+      {session.status==='scheduled'&&(session.prep_reminder_opt_in||(prep.state==='planned'&&prep.startsAt!==null&&prep.startsAt>Date.now()))&&<button type="button" disabled={!editable} className="flex min-h-11 w-full items-center gap-2 border-t border-amber-300/30 pt-2 text-left text-sm text-amber-200 disabled:opacity-50" onClick={()=>void save({kind:'reminder',enabled:!session.prep_reminder_opt_in})}>
+        <Bell size={18} className="shrink-0"/><span className="flex-1">{session.prep_reminder_opt_in?'Desativar lembrete de preparo':'Configurar lembrete de preparo'}</span><ChevronRight size={16} className="shrink-0"/>
+      </button>}
+      {session.prep_reminder_opt_in&&<p className="text-xs text-ink-muted">Preferência ativada · confira as permissões de notificação do aparelho.</p>}
       {session.status==='scheduled'&&prep.documented&&<button type="button" disabled={!editable} className="min-h-11 w-full rounded-xl border border-amber-300/30 px-3 text-xs text-amber-200 disabled:opacity-50" onClick={()=>void save({kind:'report',confirmed:!prep.checklist?.reportedAt})}>{prep.checklist?.reportedAt?'Retirar confirmação de preparo':'Confirmar preparo realizado (relato)'}</button>}
       <p className="text-[11px] text-ink-muted">A previsão é calculada somente a partir da orientação informada. Não confirma jejum nem coleta.</p>
     </section>}
