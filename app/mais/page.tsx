@@ -1156,6 +1156,7 @@ export default function MaisPage() {
 
             </div>
             <div className="mt-2 space-y-2">
+              <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={pendingQueueCount} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
           {isDiagnosticOwner && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -1212,7 +1213,6 @@ export default function MaisPage() {
                     className="overflow-hidden"
                   >
                     <div className="grid gap-2 border-t border-violet-400/10 p-3 sm:grid-cols-2">
-              <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={pendingQueueCount} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
                       {user?.id && <Macro02EvidencePanel key={user.id} accountId={user.id} active={diagnosticOpen && isDiagnosticOwner} externalConsoleActive={erudaEnabled || erudaLoading} />}
                       <button
                         type="button"
