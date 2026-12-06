@@ -72,7 +72,7 @@ export async function scheduleWithInbox<T>(rows:LocalNotificationSchema[],schedu
 /** Only known pending entries cancelled successfully by their existing owner. */
 export async function cancelInboxFacts(pending:readonly {extra?:unknown}[]){
  try{const {recordInboxNativeFact}=await import("@/lib/repositories/notificationInbox");
-  for(const n of pending){const fact=inboxNativeExtra(n.extra);if(fact)await recordInboxNativeFact(fact.userId,fact.personId,fact.id,"cancelled_at");}
+  for(const n of pending){const fact=inboxNativeExtra(n.extra);if(fact)try{await recordInboxNativeFact(fact.userId,fact.personId,fact.id,"cancelled_at");}catch{warn();}}
  }catch{warn();}
 }
 /** Receipt is an actual native callback for an exact registered occurrence.

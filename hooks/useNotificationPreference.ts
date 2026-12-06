@@ -24,11 +24,9 @@ export function useNotificationPreference() {
   ] = useState(true);
 
   useEffect(() => {
-    setIsEnabled(
-      isNotificationPreferenceEnabled()
-    );
-
-    setIsLoading(false);
+    const refresh=()=>{setIsEnabled(isNotificationPreferenceEnabled());setIsLoading(false);};
+    refresh();window.addEventListener("vault:notification-preferences-changed",refresh);
+    return()=>window.removeEventListener("vault:notification-preferences-changed",refresh);
   }, []);
 
   const updatePreference =

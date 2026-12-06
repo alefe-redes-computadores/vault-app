@@ -28,14 +28,14 @@ const OPTIONS: Array<{
   description: string;
   icon: typeof Bell;
 }> = [
-  { id: "doses", label: "Medicamentos e doses", description: "Horários dos medicamentos de rotina.", icon: Pill },
+  { id: "doses", label: "Doses", description: "Horários dos medicamentos de rotina.", icon: Pill },
   { id: "consultas", label: "Consultas", description: "Avisos antes das consultas agendadas.", icon: Stethoscope },
   { id: "exames", label: "Exames", description: "Avisos de exames com data e horário.", icon: ClipboardList },
   { id: "retiradas", label: "Retiradas", description: "Retiradas programadas de medicamentos.", icon: Package },
   { id: "renovacoes", label: "Receitas e renovações", description: "Planejamento de renovação de medicamentos.", icon: CalendarClock },
   { id: "documentos", label: "Documentos", description: "Vencimentos relevantes de documentos.", icon: FileText },
   { id: "lembretes_saude", label: "Lembretes de saúde", description: "Hidratação, medições, sintomas e lembretes criados por você.", icon: Droplets },
-  { id: "insights", label: "Insights importantes", description: "Sinais importantes ou críticos selecionados pelo cérebro do Vault.", icon: BrainCircuit },
+  { id: "insights", label: "VAULT Brain", description: "Sinais importantes ou críticos selecionados pelo cérebro do Vault.", icon: BrainCircuit },
 ];
 
 export function NotificationPreferencesPanel() {
@@ -76,9 +76,9 @@ export function NotificationPreferencesPanel() {
             {master ? <Bell size={18} /> : <BellOff size={18} />}
           </div>
           <div>
-            <p className="text-sm font-semibold text-ink-primary">Notificações do Vault · avisos automáticos</p>
+            <p className="text-sm font-semibold text-ink-primary">Notificações no dispositivo</p>
             <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-              Escolha quais tipos de eventos podem gerar avisos. A permissão do Android é independente.
+              Avisos fora do aplicativo. Desativar os avisos não elimina as comunicações internas da Central.
             </p>
           </div>
         </div>
@@ -103,18 +103,7 @@ export function NotificationPreferencesPanel() {
       <p aria-live="polite" className="mt-3 rounded-xl border border-surface-border/50 bg-void/35 px-3 py-2 text-[11px] text-ink-muted">
         {Object.values(prefs).filter(Boolean).length} de {OPTIONS.length} categorias selecionadas · {master ? "preferência geral ativa" : "preferência geral desativada"}.
       </p>
-      {userId && activePersonId && <fieldset className="mt-3 rounded-xl border border-surface-border p-3">
-        <legend className="px-1 text-xs font-semibold">Apresentação dos avisos do Brain</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {([["discreet","Discreto"],["contextual","Contextual"],["detailed","Detalhado"]] as const).map(([value,label]) => {
-            const selected = (brainMode?.scope === scope ? brainMode.value : "discreet") === value;
-            return <button type="button" key={value} aria-pressed={selected}
-              onClick={()=>setVaultBrainNotificationPresentation(userId,activePersonId,value)}
-              className={`min-h-11 rounded-xl border px-2 text-xs font-semibold ${selected ? "border-ice/40 bg-ice/10 text-ice" : "border-surface-border text-ink-primary"}`}>{label}</button>;
-          })}
-        </div>
-        <p className="mt-2 text-xs text-ink-muted">O modo detalhado pode mostrar informações de saúde nas notificações. Só é usado quando o Android confirma um canal oculto na tela bloqueada. Caso contrário, o Vault usa o modo contextual.</p>
-      </fieldset>}
+      <h3 className="mt-4 text-sm font-semibold">Categorias automáticas</h3>
       <div className={`mt-3 space-y-2 ${master ? "" : "opacity-50"}`}>
         {OPTIONS.map((option) => {
           const checked = prefs[option.id];
@@ -180,6 +169,18 @@ export function NotificationPreferencesPanel() {
           Silenciar categorias
         </button>
       </div>
+      {userId && activePersonId && <fieldset className="mt-3 rounded-xl border border-surface-border p-3">
+        <legend className="px-1 text-xs font-semibold">Privacidade da comunicação · Brain</legend>
+        <div className="grid gap-2">
+          {([["discreet","Discreto"],["contextual","Contextual"],["detailed","Detalhado"]] as const).map(([value,label]) => {
+            const selected = (brainMode?.scope === scope ? brainMode.value : "discreet") === value;
+            return <button type="button" key={value} aria-pressed={selected}
+              onClick={()=>setVaultBrainNotificationPresentation(userId,activePersonId,value)}
+              className={`flex min-h-12 items-center justify-start gap-3 rounded-xl border px-3 text-sm font-semibold ${selected ? "border-ice/40 bg-ice/10 text-ice" : "border-surface-border text-ink-primary"}`}><span className={`size-4 shrink-0 rounded-full border ${selected?"border-ice bg-ice":"border-surface-border"}`}/><span className="text-left">{label}<span className="block text-[11px] font-normal text-ink-muted">{value==="discreet"?"Sem detalhes clínicos.":value==="contextual"?"Categoria e contexto seguro.":"Informações adicionais autorizadas."}</span></span></button>;
+          })}
+        </div>
+        <p className="mt-2 text-xs text-ink-muted">O modo detalhado pode mostrar informações de saúde nas notificações. Só é usado quando o Android confirma um canal oculto na tela bloqueada. Caso contrário, o Vault usa o modo contextual.</p>
+      <div className="mt-3 rounded-xl border border-surface-border bg-void/30 p-3"><p className="text-[10px] uppercase tracking-wider text-ink-muted">Prévia do aviso</p><p className="mt-2 flex items-center gap-2 text-xs font-semibold"><Bell size={16} className="text-ice"/> Lembrete do VAULT</p><p className="mt-1 text-xs text-ink-muted">{brainMode?.scope===scope&&brainMode.value==="detailed"?"Texto detalhado quando o canal privado for confirmado.":brainMode?.scope===scope&&brainMode.value==="contextual"?"Seu acompanhamento foi atualizado.":"Abra o aplicativo para conferir."}</p></div><p className="mt-3 text-xs font-semibold">Privacidade na tela bloqueada</p><p className="mt-1 text-xs text-ink-muted">A exposição depende das configurações de canais do Android. Avisos detalhados do Brain exigem canal oculto verificado; a Central não altera essa proteção.</p></fieldset>}
     </section>
   );
 }

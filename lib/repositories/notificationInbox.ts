@@ -25,6 +25,7 @@ async function mutate(userId:string,personId:string,fn:(rows:InboxCommunication[
   for(const r of rows)if(r.id!==id)await db.settings.update(r.id,{notification_inbox:next});
   const saved=await db.settings.get(id);
   if(!saved)throw Error("Falha ao persistir comunicação.");
+  if(typeof window!=="undefined"&&window.__isCloudUpdate)throw Error("Sincronização em curso; histórico não atualizado.");
   await enfileirarOperacao("settings",target?"update":"add",{id,user_id:userId,updated_at:saved.updated_at,notification_inbox:next},{dispatchSync:false});
   changed=true;
  });
