@@ -179,6 +179,8 @@ export function pullAllData(userId: string): Promise<void> {
 
 async function performPullAllData(userId: string): Promise<void> {
   let readTimedOut = false;
+  let pullFailure: {cause:unknown;result:'failed'|'unknown'}|undefined;
+  const notePartialFailure=(cause:unknown)=>{ if(!pullFailure)pullFailure={cause,result:'unknown'}; };
   const readPostgrest = async <T,>(query: { abortSignal(signal: AbortSignal): PromiseLike<T> }): Promise<T> => {
     try {
       return await runPullReadWithDeadline(signal => query.abortSignal(signal));
@@ -326,6 +328,7 @@ async function performPullAllData(userId: string): Promise<void> {
             // Erro retornado pela consulta também é falha da tabela,
             // mesmo quando não lança exception.
             tableOk = false;
+            notePartialFailure(error);
             if (remoteTable === "persons") criticalPullErrors.push("Não foi possível conferir os perfis da conta.");
             if (remoteTable === "dose_logs") criticalPullErrors.push(error.message || "Consulta de doses falhou");
             if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: consulta indisponível");
@@ -510,6 +513,7 @@ async function performPullAllData(userId: string): Promise<void> {
                 );
 
           tableOk = false;
+          notePartialFailure(error);
           if (remoteTable === "persons") criticalPullErrors.push("Não foi possível conferir os perfis da conta.");
           if (remoteTable === "dose_logs" || remoteTable === 'registros_saude') criticalPullErrors.push(message);
           if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: revisão ou persistência requer conferência");
@@ -1530,6 +1534,7 @@ async function performPullAllData(userId: string): Promise<void> {
       });
       recordPullTable("medicamento_tratamentos", performance.now() - relationStartedAt, true);
     } catch (error) {
+      notePartialFailure(error);
       recordPullTable("medicamento_tratamentos", performance.now() - relationStartedAt, false);
       console.error("[Pull M105] Relacoes de tratamentos nao reconciliadas:", error);
     }
@@ -1940,6 +1945,7 @@ async function performPullAllData(userId: string): Promise<void> {
       "✅ [Pull] Sincronização concluída!"
     );
   } catch (error) {
+    pullFailure={cause:readTimedOut?new PullReadDeadlineError():(pullFailure?.cause??error),result:'failed'};
     console.error(
       "❌ [Pull] Erro fatal:",
       error
@@ -1947,6 +1953,6 @@ async function performPullAllData(userId: string): Promise<void> {
 
     throw error;
   } finally {
-    finishPullDiagnostics();
+    finishPullDiagnostics(userId,pullFailure);
   }
 }

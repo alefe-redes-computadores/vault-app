@@ -86,8 +86,8 @@ export function useSubmitAction() {
 
         const category = pathname === "/saude/medicamentos/novo" ? "medication-create" : pathname === "/saude/medicamentos/editar" ? "medication-edit" : "form";
         const reason = classifyOperationReason(err);
-        const stage = reason === "catalog" ? "catalog" : reason === "validation" ? "validation" : reason === "local-rejection" ? "local" : "unknown";
-        const id = recordOperationEvidence(owner,category,stage,reason==="local-rejection"||reason==="validation"||reason==="catalog"?"failed":"unknown",reason);
+        const stage = reason === "catalog" ? "catalog" : reason === "validation" ? "validation" : reason === "local-rejection" ? "local" : reason === "pending" ? "confirmation" : "unknown";
+        const id = recordOperationEvidence(owner,category,stage,reason==="local-rejection"||reason==="validation"||reason==="catalog"?"failed":reason==="pending"?"pending":"unknown",reason);
         showToast(operationFeedback(err, opts.errorMessage, true) + (id ? " Referência: "+id.slice(0,8)+"." : ""), "error");
       } finally {
         submissionLock.current=false;

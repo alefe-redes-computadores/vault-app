@@ -56,6 +56,15 @@ function knownFeedback(message: string, fallback: string, draft: string): string
 
 // Explicit authored validation copy, not an acceptance of arbitrary exception strings.
 const clinicalValidationCopy = new Set<string>([
+  "Confira o cadastro anterior antes de iniciar outro.",
+  "Confira a recuperação do cadastro anterior antes de continuar.",
+  "Não foi possível preparar a recuperação do cadastro neste aparelho.",
+  "Resultado do cadastro não confirmado. Confira o registro anterior antes de repetir.",
+  "Confirme que o saldo atual foi conferido e já inclui esta aquisição inicial.",
+  "Para vincular a aquisição inicial, informe o saldo atual contado, sem estimativa retroativa. Ou registre a aquisição separadamente.",
+  "Medicamento salvo neste aparelho; etapa adicional não confirmada. Abra o cadastro existente para conferir e concluir.",
+  "Cadastro salvo neste aparelho. Aguarde a confirmação antes de concluir a etapa seguinte.",
+  "Saldo alterado após cadastro. Confira a contagem antes de registrar a aquisição.",
   "Saldo mudou durante uma intenção pendente. Revise antes de continuar.",
   "O estoque mudou. Confira novamente a contagem antes de confirmar.",
   "Intenção clínica anterior aguarda confirmação.",
