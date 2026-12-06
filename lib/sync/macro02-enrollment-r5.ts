@@ -12,11 +12,11 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
  if(!uid)return Promise.reject(Error('M02_R5_AUTH'));
  const existing=pending.get(uid);if(existing)return existing.promise;
  let invalid=false;
- let entry:InFlight;
+ let entry:InFlight|undefined;
  const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{
   if(e==='INITIAL_SESSION')return;
   invalid=true;
-  if(pending.get(uid)===entry)pending.delete(uid);
+  if(entry && pending.get(uid)===entry)pending.delete(uid);
  });
  const promise=(async()=>{
   try{
@@ -26,7 +26,7 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
    return parseMacro02Enrollment(data,uid);
   }finally{
    subscription.unsubscribe();
-   if(pending.get(uid)===entry)pending.delete(uid);
+   if(entry && pending.get(uid)===entry)pending.delete(uid);
   }
  })();
  entry={promise};
