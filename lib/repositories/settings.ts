@@ -1,3 +1,4 @@
+import { mergeBrainV5Episodes } from "@/lib/health-intelligence/brain-v5";
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
 import { mergeHomeContextPreferences, validHomeChoice, type HomeContextChoice } from "@/lib/home/context-preferences";
@@ -83,7 +84,10 @@ export function mergeBrainV5SettingsLedger(rows:readonly AppSettings[],userId:st
     const seen=latest(group,x=>stamp(x.last_seen_at));
     const first=all.reduce((best,row)=>Number.isFinite(stamp(row.first_detected_at))&&(!Number.isFinite(stamp(best.first_detected_at))||stamp(row.first_detected_at)<stamp(best.first_detected_at))?row:best);
     const feedbackKnown=Number.isFinite(Math.max(stamp(feedback.feedback_updated_at),stamp(feedback.feedback_reset_at)));
-    return {...material,first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
+    const previousEpisodes = mergeBrainV5Episodes(all.flatMap(item=>item.previous_episodes ?? []));
+    const reviewed = latest(group.filter(item=>item.material_fingerprint===material.material_fingerprint),x=>stamp(x.reviewed_at));
+    return {...material,reviewed_at:reviewed.reviewed_at,
+      ...(previousEpisodes.length ? {previous_episodes:previousEpisodes} : {}),first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
       state:state.state,state_updated_at:state.state_updated_at,resolved_at:state.resolved_at,closure_reason:state.closure_reason,
       snoozed_until:state.snoozed_until,last_seen_at:seen.last_seen_at,
       ...(feedbackKnown?{feedback:feedback.feedback,feedback_updated_at:feedback.feedback_updated_at,feedback_reset_at:feedback.feedback_reset_at}:{})};

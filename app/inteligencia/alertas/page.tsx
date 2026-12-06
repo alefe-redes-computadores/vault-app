@@ -19,6 +19,13 @@ import { createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-sear
 import { brainAnalysisAgeDays } from "@/lib/health-intelligence/brain-evidence-context";
 import { MedicationSafetyCoverage } from "@/components/saude/MedicationSafetyCoverage";
 const meta:Record<BrainV5Family,{label:string;icon:typeof BrainCircuit}>={now:{label:"Agora",icon:AlertTriangle},medication:{label:"Medicamentos",icon:Pill},interaction:{label:"Interações e segurança",icon:ShieldAlert},pattern:{label:"Padrões",icon:TrendingUp},data_quality:{label:"Qualidade dos dados",icon:Database},other:{label:"Outros",icon:Sparkles}};
+function observationSection(alert: BrainV5Alert) {
+  if (alert.state === "resolved") return "Histórico de observações";
+  if (brainV5RequiresAttention(alert) || alert.family === "interaction" || alert.snapshot.gravidade_seguranca === "atencao") return "Segurança e acompanhamento";
+  if (alert.domain === "care" || ["estoque", "renovacao", "agenda"].includes(alert.snapshot.categoria)) return "Continuidade do cuidado";
+  return "Observações complementares";
+}
+
 const stateLabel:Record<BrainV5State,string>={active:"Ativo",acknowledged:"Revisado",monitoring:"Acompanhando",resolved:"Histórico"};
 const laneMeta:Record<BrainDecisionLane,{label:string;description:string;icon:typeof BrainCircuit;tone:string}>={
  now:{label:"Agora",description:"Revisão humana prioritária",icon:AlertTriangle,tone:"text-rose-300"},
@@ -110,10 +117,15 @@ export default function BrainV5Central(){
     </details>}
   </section>}
   <section className="mx-auto mt-4 max-w-2xl space-y-2.5" aria-labelledby="brain-observations">
-    <h2 id="brain-observations" className="text-lg font-semibold">{state==="resolved"?"Histórico de observações":"Observações do Brain"}</h2>
+    <h2 id="brain-observations" className="sr-only">Observações do Brain</h2>
     {brain.isLoading ? <p className="rounded-2xl bg-surface p-4 text-sm text-ink-muted">Organizando as observações…</p> : !list.length
       ? <p className="rounded-2xl bg-surface p-4 text-sm text-ink-muted"><CircleCheck size={17} className="mr-2 inline"/>Nenhuma observação nesta visão.</p>
-      : list.slice(0, shown).map(alert => {
+      : ["Segurança e acompanhamento", "Continuidade do cuidado", "Observações complementares", "Histórico de observações"].map(section => {
+        const records = list.slice(0, shown).filter(alert => observationSection(alert) === section);
+        if (!records.length) return null;
+        return <section key={section} className="space-y-2.5">
+          <h3 className="mb-3 mt-5 text-lg font-semibold">{section}</h3>
+          {records.map(alert => {
           const Icon = meta[alert.family].icon;
           const presentation = brainV5Presentation(alert);
           const related = (journeySize.get(brainV5JourneyKey(alert)) || 1) - 1;
@@ -130,7 +142,9 @@ export default function BrainV5Central(){
             <span className="mt-3 flex items-center justify-between gap-2 border-t border-surface-border pt-3 text-sm font-semibold text-ice">Entender e revisar <ChevronRight size={16} className="shrink-0"/></span>
             {related>0 && <span className="mt-1 block text-xs text-ink-muted">{related} {related===1?"sinal relacionado":"sinais relacionados"}</span>}
           </button>;
-        })}
+          })}
+        </section>;
+      })}
   </section>
   {list.length>shown&&<button type="button" onClick={()=>setShown(value=>value+8)} className="mx-auto mt-3 block w-full max-w-2xl rounded-2xl border border-violet-400/25 bg-violet-400/5 p-3 text-xs font-semibold text-violet-300">Mostrar mais {Math.min(8,list.length-shown)} · {shown} de {list.length}</button>}
    {!brain.isLoading&&<BrainChangeSummary records={brain.records} onOpen={open}/> }
@@ -150,7 +164,7 @@ export default function BrainV5Central(){
     onSelectRelated={item => setSelectedKey(item.key)}
     onFeedback={value => void brain.feedback(selected.key, value)}
     onSnooze={days => { const until=new Date();until.setDate(until.getDate()+days);void brain.snoozeMany([selected.key],until.toISOString());setSelectedKey(null); }}
-    onReview={() => void brain.state(selected.key, "acknowledged")}
+    onReview={() => void brain.review(selected)}
   />}
  </main></PageTransition>;
 }

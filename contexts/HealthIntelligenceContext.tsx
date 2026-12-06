@@ -58,7 +58,9 @@ export function HealthIntelligenceProvider({ children }: { children: ReactNode }
   useEffect(()=>{
     if(!userId||!activePersonId||!scopeKey||!settingsReady||value.isLoading||value.error||value.context?.userId!==userId||value.context?.personId!==activePersonId)return;
     let cancelled=false;
-    void repo.reconcile(userId,activePersonId,value.insights,()=>!cancelled)
+    const unknownStockIds = new Set(value.context.medicamentos.flatMap(medication =>
+      medication.id && !Number.isFinite(medication.estoque_quantidade) ? [medication.id] : []));
+    void repo.reconcile(userId,activePersonId,value.insights,()=>!cancelled,unknownStockIds)
       .then(()=>{if(!cancelled)setLedgerError(previous=>previous?.scope===scopeKey?null:previous);})
       .catch(reason=>{if(!cancelled)setLedgerError({scope:scopeKey,message:operationFeedback(reason,"Não foi possível atualizar a memória")});});
     return()=>{cancelled=true;};

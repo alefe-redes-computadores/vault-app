@@ -66,7 +66,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const urgent = brainV5RequiresAttention(alert);
   const canDefer = !urgent && alert.state !== "resolved" &&
     !["critica", "importante", "atencao"].includes(alert.snapshot.gravidade_seguranca ?? "");
-  const canReview = alert.state === "active" || alert.state === "monitoring";
+  const canReview = alert.state !== "resolved" && !alert.reviewed_at;
   const PriorityIcon = urgent ? ShieldAlert : CheckCircle2;
   const lane = brainV5Lane(alert);
   const laneLabel = {now:"Agora",next:"Próximos dias",follow_up:"Acompanhar",review_data:"Revisar dados"}[lane];
@@ -173,13 +173,27 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
 
           {related.length > 0 && <section className="rounded-2xl border border-violet-400/15 bg-violet-400/[.035] p-4"><div className="flex items-center gap-2"><Layers3 size={15} className="text-violet-300"/><h3 className="text-sm font-bold">Sinais da mesma jornada</h3><span className="ml-auto rounded-full bg-violet-400/10 px-2 py-1 text-[9px] font-bold text-violet-300">{related.length}</span></div><p className="mt-1 text-[9px] leading-relaxed text-ink-muted">O Brain agrupou sinais do mesmo contexto para reduzir repetição. Continuam auditáveis separadamente; cada evidência permanece disponível para consulta.</p><div className="mt-3 space-y-2">{(showAllRelated?related:related.slice(0,3)).map(item=><button type="button" key={item.key} onClick={()=>onSelectRelated?.(item)} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-surface-border/50 bg-surface/70 p-3 text-left"><span className="min-w-0 flex-1"><strong className="block line-clamp-1 text-xs text-ink-primary">{contextTitle?.(item)??item.snapshot.titulo}</strong><span className="mt-0.5 block line-clamp-1 text-[9px] text-ink-muted">{brainV5PriorityReason(item)}</span></span><ChevronRight size={14} className="shrink-0 text-violet-300"/></button>)}{related.length>3&&<button type="button" onClick={()=>setShowAllRelated(value=>!value)} className="min-h-11 w-full rounded-xl border border-violet-400/20 px-3 text-xs font-semibold text-violet-300">{showAllRelated?"Mostrar menos":`Ver mais ${related.length-3} sinais`}</button>}</div></section>}
 
+          {!!alert.previous_episodes?.length && <details className="rounded-2xl border border-surface-border p-4">
+            <summary className="cursor-pointer font-semibold">Episódios anteriores</summary>
+            <ol className="mt-3 space-y-4">
+              {alert.previous_episodes.map(episode => <li key={episode.episode} className="border-l border-surface-border pl-3 text-sm">
+                <p className="font-semibold">{episode.final_snapshot.titulo}</p>
+                <p className="text-xs text-ink-muted">Encerrado em {formatDate(episode.closed_at)}</p>
+                <p className="mt-2">{episode.final_snapshot.mensagem}</p>
+                {episode.initial_snapshot && <p className="mt-2 text-xs text-ink-muted">Observação inicial · {episode.initial_snapshot.mensagem}</p>}
+                <ul className="mt-2 space-y-1 text-xs text-ink-muted">
+                  {[...new Set([...(episode.initial_snapshot?.evidencias ?? []), ...episode.final_snapshot.evidencias])].map(evidence => <li key={evidence}>{formatEvidence(evidence)}</li>)}
+                </ul>
+              </li>)}
+            </ol>
+          </details>}
           {canDefer && <section className="rounded-2xl border border-surface-border/60 p-4"><div className="flex items-center gap-2"><CalendarClock size={15} className="text-amber-300"/><h3 className="text-sm font-bold">Retomar no momento certo</h3></div><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">Sai das prioridades da Home e Hoje, mas permanece na memória e volta automaticamente. Uma mudança importante reabre antes do prazo.</p>{brainV5IsSnoozed(alert)&&<p className="mt-2 text-xs font-semibold text-amber-300">Programado para {formatSnoozeDate(alert.snoozed_until!)}</p>}<div className="mt-3 grid grid-cols-3 gap-2">{[[1,"Amanhã"],[7,"7 dias"],[30,"30 dias"]].map(([days,label])=><button type="button" key={days} onClick={()=>onSnooze(Number(days))} className="min-h-11 rounded-xl border border-amber-400/20 bg-amber-400/[.04] px-2 text-[10px] font-semibold text-amber-200">{label}</button>)}</div></section>}
 
-          {canDefer && <section><p className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-ink-faint">{related.length ? "Esta jornada foi útil?" : "Este insight foi útil?"}</p><div className="flex flex-wrap gap-2">{FEEDBACK.filter(([value])=>value!=="review_later").map(([value, label]) => <button type="button" key={value} onClick={() => onFeedback(value)} className={`rounded-full border px-3 py-2 text-[10px] ${alert.feedback === value ? "border-violet-400/40 bg-violet-400/10 text-violet-300" : "border-surface-border text-ink-muted"}`}>{label}</button>)}</div></section>}
+          {canDefer && <section><p className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-ink-faint">Esta observação foi útil?</p><div className="flex flex-wrap gap-2">{FEEDBACK.filter(([value])=>value!=="review_later").map(([value, label]) => <button type="button" key={value} onClick={() => onFeedback(value)} className={`rounded-full border px-3 py-2 text-[10px] ${alert.feedback === value ? "border-violet-400/40 bg-violet-400/10 text-violet-300" : "border-surface-border text-ink-muted"}`}>{label}</button>)}</div></section>}
           <div className="grid gap-2">
             {brainContextDestination(alert.snapshot.link) && <button type="button" onClick={() => onContext(brainContextDestination(alert.snapshot.link)!)} className="min-h-11 rounded-2xl bg-ice p-3 text-sm font-bold text-void">Abrir contexto</button>}
             {canReview && <button type="button" onClick={onReview} className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-surface-border p-3 text-sm"><CheckCircle2 size={16} className="text-violet-300"/>Registrar que revisei</button>}
-            {alert.state === "acknowledged" && <p className="text-center text-xs text-ink-muted">Revisão registrada. O Brain continua avaliando novas evidências.</p>}
+            {alert.reviewed_at && <p className="text-center text-xs text-ink-muted">Revisão registrada. O Brain continua avaliando novas evidências.</p>}
           </div>
         </div>
       </section>
