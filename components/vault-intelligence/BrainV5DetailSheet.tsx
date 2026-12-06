@@ -159,6 +159,11 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               </button>;
             })}
           </section>}
+          {evidenceContext && alert.insight_id && <button type="button"
+            onClick={() => onContext(`/saude/relatorios?${new URLSearchParams({ insight: alert.insight_id, person: alert.person_id, episode: String(alert.episode || 1) })}`)}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice p-3 text-sm font-semibold text-void">
+            <FileText aria-hidden="true" size={18}/>Preparar resumo para consulta
+          </button>}
           <details className="space-y-3 rounded-2xl border border-surface-border/60 p-4">
             <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><FileSearch size={16} className="text-violet-300"/>Evidências e metodologia</summary>
             <p className="mt-2 text-xs text-ink-muted">{familyLabel} · {stateLabel}</p>

@@ -68,6 +68,11 @@ check(!JSON.stringify(typedRow).includes("qa-not-exported"),"IDs de referência 
 check(withBrain.rows.find(r=>r.category==="brain").evidence.includes("Origem da dose: d1"),"evidência original incluída no modo Brain");
 check(withBrain.rows.find(r=>r.category==="brain").detail.includes("Ocorrências registradas: 2"),"ocorrências observadas preservadas");
 check(withBrain.rows.find(r=>r.category==="brain").detail.includes("Estado atual: resolved"),"estado histórico preservado");
+const oneObservation = defaultOptions.ledger.find(item=>item.person_id===defaultOptions.personId);
+const focusedSummary = run({mode:"consultation",sections:[],ledger:[oneObservation],observationOnly:true});
+assert.deepEqual(focusedSummary.rows.map(item=>item.sourceId),[oneObservation.key]);
+assert.throws(()=>run({mode:"consultation",sections:[],ledger:[{...oneObservation,person_id:"foreign"}],observationOnly:true}),/seção/);
+assert.throws(()=>run({mode:"consultation",sections:[],ledger:[oneObservation,oneObservation],observationOnly:true}),/seção/);
 check(run({mode:"consultation"}).summary.brainSnapshots===1,"resumo para consulta inclui anexos Brain persistidos");
 check(run({mode:"brain",ledger:[]}).summary.brainSnapshots===0,"sem ledger não há novo alerta retroativo");
 check(run({mode:"brain",ledger:[brain({person_id:"p2"})]}).summary.brainSnapshots===0,"Brain de outra pessoa excluído");
