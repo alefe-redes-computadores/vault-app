@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "status": "REFERENCE_ONLY_NOT_APPROVED_FOR_INSTALLATION",
+  "source": "VAULT-GUARDIAN13-CADERNO-VISUAL-CV03-PARTE-A-REFERENCIA.pdf, 05/12/2026, pp. 4–14, 19–20",
+  "identity": {
+    "brand": "Vault",
+    "senderName": "VAULT",
+    "sender": "noreply@useonevault.com.br",
+    "support": "suporte@useonevault.com.br",
+    "institutional": "https://useonevault.com.br",
+    "app": "https://my.useonevault.com.br",
+    "logoPath": "public/icon-v2-192x192.png",
+    "tagline": "Sua saúde. Sua história. Sua vida.",
+    "footer": "Tudo o que importa, protegido e conectado em um só lugar.",
+    "supportLine": "Precisa de ajuda?",
+    "footerLine": "useonevault.com.br • Mensagem transacional VAULT",
+    "noReply": "Endereço de envio: não responder.",
+    "fallbackIntro": "Se o botão não funcionar, copie e cole o endereço completo abaixo no navegador:"
+  },
+  "models": [
+    {
+      "id": "A01",
+      "template": "recovery",
+      "page": 4,
+      "applicability": "proven",
+      "subject": "Redefina sua senha do Vault",
+      "kicker": "SEGURANÇA DA CONTA",
+      "title": "Vamos recuperar seu acesso.",
+      "body": "Recebemos uma solicitação para redefinir a senha da sua conta Vault. Para escolher uma nova senha, utilize o botão abaixo.",
+      "cta": "Redefinir minha senha",
+      "fields": [],
+      "warningTitle": "Não solicitou a recuperação?",
+      "warning": "Você pode ignorar este e-mail. A solicitação, por si só, não altera sua senha."
+    },
+    {
+      "id": "A02",
+      "template": "confirmation",
+      "page": 5,
+      "applicability": "conditional",
+      "subject": "Bem-vindo ao Vault — confirme seu e-mail",
+      "kicker": "BEM-VINDO AO VAULT",
+      "title": "Sua história começa aqui.",
+      "body": "Bem-vindo ao Vault, seu espaço pessoal para organizar informações de saúde e acompanhar sua história. Confirme seu e-mail para concluir esta etapa do cadastro.",
+      "cta": "Confirmar meu e-mail",
+      "fields": [],
+      "warningTitle": "Não criou uma conta?",
+      "warning": "Se você não solicitou este cadastro, ignore esta mensagem."
+    },
+    {
+      "id": "A03",
+      "template": "password_changed_notification",
+      "page": 6,
+      "applicability": "conditional",
+      "subject": "Sua senha do Vault foi alterada",
+      "kicker": "SEGURANÇA DA CONTA",
+      "title": "Sua senha foi alterada.",
+      "body": "A senha associada à sua conta Vault foi atualizada. Estamos informando você sobre essa alteração de segurança.",
+      "cta": null,
+      "fields": [],
+      "warningTitle": "Não reconhece esta alteração?",
+      "warning": "Acesse o Vault pelo endereço oficial, solicite a recuperação de senha e entre em contato com nosso suporte."
+    },
+    {
+      "id": "A04",
+      "template": "email_change",
+      "page": 7,
+      "applicability": "conditional",
+      "subject": "Confirme a alteração do seu e-mail",
+      "kicker": "SEGURANÇA DA CONTA",
+      "title": "Confirme seu novo e-mail.",
+      "body": "Foi solicitada uma alteração no endereço de e-mail associado à sua conta Vault.",
+      "cta": "Confirmar alteração",
+      "fields": [
+        {
+          "label": "Novo endereço solicitado",
+          "variable": "NewEmail"
+        }
+      ],
+      "warningTitle": "Não solicitou esta mudança?",
+      "warning": "Não confirme a alteração. Acesse o Vault pelo endereço oficial e procure nosso suporte se necessário.",
+      "variant": {
+        "page": 14,
+        "title": "Confirme a alteração solicitada.",
+        "recipient": "existing_email"
+      },
+      "note": "Do not infer recipient-specific template rendering; one backend template may serve both recipients."
+    },
+    {
+      "id": "A05",
+      "template": "email_changed_notification",
+      "page": 8,
+      "applicability": "conditional",
+      "subject": "O e-mail da sua conta Vault foi alterado",
+      "kicker": "SEGURANÇA DA CONTA",
+      "title": "Seu e-mail foi alterado.",
+      "body": "O endereço de e-mail associado à sua conta Vault foi atualizado.",
+      "cta": null,
+      "fields": [
+        {
+          "label": "Endereço anterior",
+          "variable": "OldEmail"
+        },
+        {
+          "label": "Endereço atual",
+          "variable": "Email"
+        }
+      ],
+      "warningTitle": "Não reconhece esta alteração?",
+      "warning": "Entre em contato com nosso suporte imediatamente para receber orientação sobre a proteção do seu acesso."
+    },
+    {
+      "id": "A06",
+      "template": "reauthentication",
+      "page": 9,
+      "applicability": "hold",
+      "subject": "Seu código de verificação Vault",
+      "kicker": "VERIFICAÇÃO DE IDENTIDADE",
+      "title": "Confirme sua identidade.",
+      "body": "Use o código abaixo na etapa de verificação que você iniciou no Vault.",
+      "cta": null,
+      "fields": [
+        {
+          "label": "Código de verificação",
+          "variable": "Token"
+        }
+      ],
+      "warningTitle": "Proteja seu código.",
+      "warning": "Não compartilhe este código, nem mesmo com alguém que se apresente como suporte. Se não iniciou essa verificação, ignore a mensagem.",
+      "afterFields": "Digite o código somente na etapa de verificação do Vault."
+    },
+    {
+      "id": "A07",
+      "template": "identity_linked_notification",
+      "page": 10,
+      "applicability": "conditional",
+      "subject": "Um método de acesso foi vinculado à sua conta",
+      "kicker": "SEGURANÇA DA CONTA",
+      "title": "Novo método de acesso.",
+      "body": "Um método de autenticação foi vinculado à sua conta Vault.",
+      "cta": null,
+      "fields": [
+        {
+          "label": "Provedor de acesso",
+          "variable": "Provider"
+        }
+      ],
+      "warningTitle": "Não reconhece esta vinculação?",
+      "warning": "Revise a segurança da sua conta pelo aplicativo oficial e entre em contato com o suporte."
+    },
+    {
+      "id": "A08",
+      "template": "identity_unlinked_notification",
+      "page": 11,
+      "applicability": "conditional",
+      "subject": "Um método de acesso foi removido da sua conta",
+      "kicker": "SEGURANÇA DA CONTA",
+      "title": "Método de acesso removido.",
+      "body": "Um método de autenticação foi desvinculado da sua conta Vault.",
+      "cta": null,
+      "fields": [
+        {
+          "label": "Provedor removido",
+          "variable": "Provider"
+        }
+      ],
+      "warningTitle": "Não reconhece esta alteração?",
+      "warning": "Revise os métodos de acesso disponíveis na sua conta e procure nosso suporte se precisar de ajuda."
+    },
+    {
+      "id": "A09",
+      "template": "invite",
+      "page": 12,
+      "applicability": "qa_only",
+      "subject": "Você recebeu um convite para o Vault",
+      "kicker": "CONVITE DE ACESSO",
+      "title": "Seu convite para o Vault.",
+      "body": "Você recebeu um convite para criar uma conta Vault. Se deseja aceitar, utilize o botão abaixo para continuar.",
+      "cta": "Aceitar convite",
+      "fields": [],
+      "warningTitle": "Não esperava este convite?",
+      "warning": "Não é necessário realizar nenhuma ação. Você pode ignorar esta mensagem."
+    },
+    {
+      "id": "A10",
+      "template": "magic_link",
+      "page": 13,
+      "applicability": "hold",
+      "subject": "Seu link de acesso ao Vault",
+      "kicker": "ACESSO À CONTA",
+      "title": "Seu link para entrar.",
+      "body": "Recebemos uma solicitação de acesso à sua conta Vault. Utilize o link abaixo para continuar com a autenticação que você iniciou.",
+      "cta": "Acessar meu Vault",
+      "fields": [],
+      "warningTitle": "Não solicitou este acesso?",
+      "warning": "Não abra o link. Ignore esta mensagem e procure o suporte caso identifique atividade desconhecida."
+    }
+  ]
+}
