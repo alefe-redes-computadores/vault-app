@@ -23,7 +23,7 @@ export function validInboxCommunication(value:unknown):value is InboxCommunicati
   (!x.accepted_at||!!x.scheduled_for);
 }
 const earliest=(a?:string,b?:string)=>a&&b?(a<b?a:b):a||b;
-const immutable=(x:InboxCommunication)=>JSON.stringify([x.id,x.user_id,x.person_id,x.category,x.title,x.body,x.destination.kind,x.destination.id,x.destination.parentId??null,x.scheduled_for??null]);
+const immutable=(x:InboxCommunication)=>JSON.stringify([x.id,x.user_id,x.person_id,x.category,x.title,x.body,x.destination.kind,x.destination.id,x.destination.parentId??null,x.source_key??null,x.scheduled_for??null]);
 /** Union independent communications. A read or receipt can never erase another fact.
  * A conflicting immutable identity is an error, not silent last-writer-wins. */
 export function mergeInboxCommunications(groups:readonly (readonly InboxCommunication[]|undefined)[],userId:string):InboxCommunication[]{

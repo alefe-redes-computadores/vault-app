@@ -1,5 +1,4 @@
--- CN02 additive; no backfill, no change to Brain ledger or reminder rules.
--- Existing settings CAS and RLS remain mandatory. No clinical state mutation.
+-- CN02 additive: no backfill, no change to Brain ledger or reminder rules.
 begin;
 alter table public.settings add column if not exists notification_inbox jsonb not null default '[]'::jsonb;
 alter table public.settings add constraint settings_notification_inbox_array check(jsonb_typeof(notification_inbox)='array');
@@ -21,7 +20,16 @@ begin
      or coalesce(item#>>'{destination,kind}','') not in ('brain','exam_session','consulta','exame','retirada','medicamento','documento','lembrete','rotina')
      or length(coalesce(item#>>'{destination,id}','')) not between 1 and 512
      or (item#>>'{destination,kind}'='exam_session' and length(coalesce(item#>>'{destination,parentId}','')) not between 1 and 512)
-     or (item ? 'source_key' and coalesce(item->>'source_key','') !~ '^cn02-[0-9a-f]{64} p where p=item) and not exists(select 1 from public.persons p where p.user_id=new.user_id and p.id::text=item->>'person_id') then raise exception using errcode='42501',message='CN02 person outside scope'; end if;
+     or (item ? 'source_key' and coalesce(item->>'source_key','') !~ '^cn02-[0-9a-f]{64}$')
+     or not (item ? 'created_at') or (item ? 'accepted_at' and not (item ? 'scheduled_for')) then
+    raise exception using errcode='22023',message='CN02 invalid communication shape';
+  end if;
+  foreach field in array array['created_at','scheduled_for','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at'] loop
+   if item ? field and (jsonb_typeof(item->field) is distinct from 'string' or coalesce(item->>field,'') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$' or not isfinite((item->>field)::timestamptz)) then
+     raise exception using errcode='22023',message='CN02 invalid timestamp';
+   end if;
+  end loop;
+  if not exists(select 1 from jsonb_array_elements(prior) p where p=item) and not exists(select 1 from public.persons p where p.user_id=new.user_id and p.id::text=item->>'person_id') then raise exception using errcode='42501',message='CN02 person outside scope'; end if;
  end loop;
  for previous in select value from jsonb_array_elements(prior) loop
   select value into item from jsonb_array_elements(new.notification_inbox) where value->>'id'=previous->>'id';
@@ -34,50 +42,6 @@ begin
  return new;
 end $$;
 revoke execute on function public.vault_cn02_inbox_guard() from public;
--- PostgreSQL runs same-kind triggers alphabetically. This guard reads the transient
--- CAS proof before vault_settings_ledger_cas_guard validates and clears it.
-create trigger vault_cn02_inbox_guard before insert or update on public.settings for each row execute function public.vault_cn02_inbox_guard();
-commit;
-)
-     or not (item ? 'created_at') or (item ? 'accepted_at' and not (item ? 'scheduled_for')) then
-    raise exception using errcode='22023',message='CN02 invalid communication shape';
-  end if;
-  foreach field in array array['created_at','scheduled_for','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at'] loop
-   if item ? field and (jsonb_typeof(item->field) is distinct from 'string' or coalesce(item->>field,'') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z p where p=item) and not exists(select 1 from public.persons p where p.user_id=new.user_id and p.id::text=item->>'person_id') then raise exception using errcode='42501',message='CN02 person outside scope'; end if;
- end loop;
- for previous in select value from jsonb_array_elements(prior) loop
-  select value into item from jsonb_array_elements(new.notification_inbox) where value->>'id'=previous->>'id';
-  if not found then raise exception using errcode='55000',message='CN02 historical communication cannot be silently removed'; end if;
-  if (item - array['created_at','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at']) is distinct from (previous - array['created_at','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at']) then raise exception using errcode='55000',message='CN02 original communication immutable'; end if;
-  foreach field in array array['created_at','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at'] loop
-   if previous ? field and (not item ? field or (item->>field)::timestamptz > (previous->>field)::timestamptz) then raise exception using errcode='55000',message='CN02 existing evidence cannot be removed or advanced'; end if;
-  end loop;
- end loop;
- return new;
-end $$;
-revoke execute on function public.vault_cn02_inbox_guard() from public;
--- PostgreSQL runs same-kind triggers alphabetically. This guard reads the transient
--- CAS proof before vault_settings_ledger_cas_guard validates and clears it.
-create trigger vault_cn02_inbox_guard before insert or update on public.settings for each row execute function public.vault_cn02_inbox_guard();
-commit;
- or not isfinite((item->>field)::timestamptz)) then
-     raise exception using errcode='22023',message='CN02 invalid timestamp';
-   end if;
-  end loop;
-  if not exists(select 1 from jsonb_array_elements(prior) p where p=item) and not exists(select 1 from public.persons p where p.user_id=new.user_id and p.id::text=item->>'person_id') then raise exception using errcode='42501',message='CN02 person outside scope'; end if;
- end loop;
- for previous in select value from jsonb_array_elements(prior) loop
-  select value into item from jsonb_array_elements(new.notification_inbox) where value->>'id'=previous->>'id';
-  if not found then raise exception using errcode='55000',message='CN02 historical communication cannot be silently removed'; end if;
-  if (item - array['created_at','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at']) is distinct from (previous - array['created_at','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at']) then raise exception using errcode='55000',message='CN02 original communication immutable'; end if;
-  foreach field in array array['created_at','produced_at','accepted_at','delivered_at','viewed_at','read_at','dismissed_at','cancelled_at'] loop
-   if previous ? field and (not item ? field or (item->>field)::timestamptz > (previous->>field)::timestamptz) then raise exception using errcode='55000',message='CN02 existing evidence cannot be removed or advanced'; end if;
-  end loop;
- end loop;
- return new;
-end $$;
-revoke execute on function public.vault_cn02_inbox_guard() from public;
--- PostgreSQL runs same-kind triggers alphabetically. This guard reads the transient
--- CAS proof before vault_settings_ledger_cas_guard validates and clears it.
+-- Same-kind PostgreSQL triggers run alphabetically; inspect proof before existing CAS clears it.
 create trigger vault_cn02_inbox_guard before insert or update on public.settings for each row execute function public.vault_cn02_inbox_guard();
 commit;
