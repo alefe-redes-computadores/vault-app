@@ -116,7 +116,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
     };
     document.addEventListener("keydown",escape);
     return ()=>{cancelAnimationFrame(frame);document.removeEventListener("keydown",escape);original?.focus();};
-  },[value,onClose]);
+  },[value?.id,value?.initialTab,onClose]);
   if(!value)return null;
   const navigate=(href:string)=>{onClose();onNavigate(href);};
   return <div className="fixed inset-0 z-[105] flex items-end justify-center bg-black/75 px-2 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(.5rem,env(safe-area-inset-bottom))] backdrop-blur-sm min-[520px]:items-center"
