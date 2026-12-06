@@ -2,10 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Bell, BellOff, BrainCircuit, CalendarClock, ClipboardList, Droplets, FileText, Package, Pill, Stethoscope } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { triggerHaptic } from "@/lib/haptics";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   getVaultNotificationPreferences,
+  getVaultBrainNotificationPresentation,
+  setVaultBrainNotificationPresentation,
+  type VaultBrainNotificationPresentation,
   setAllVaultNotificationCategories,
   setVaultNotificationCategoryEnabled,
   VAULT_NOTIFICATION_PREFERENCES_EVENT,
@@ -34,6 +39,12 @@ const OPTIONS: Array<{
 ];
 
 export function NotificationPreferencesPanel() {
+  const {user} = useAuth();
+  const {activePersonId} = useActivePersonId();
+  const userId = user?.id;
+  const scope = JSON.stringify([userId,activePersonId]);
+  const [brainMode,setBrainMode] = useState<{scope:string;value:VaultBrainNotificationPresentation}>();
+
   const [master, setMaster] = useState(false);
   const [prefs, setPrefs] =
     useState<VaultNotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
@@ -42,12 +53,13 @@ export function NotificationPreferencesPanel() {
     const refresh = () => {
       setMaster(isNotificationPreferenceEnabled());
       setPrefs(getVaultNotificationPreferences());
+      setBrainMode({scope,value:getVaultBrainNotificationPresentation(userId,activePersonId)});
     };
     refresh();
     window.addEventListener(VAULT_NOTIFICATION_PREFERENCES_EVENT, refresh);
     return () =>
       window.removeEventListener(VAULT_NOTIFICATION_PREFERENCES_EVENT, refresh);
-  }, []);
+  }, [scope,userId,activePersonId]);
 
   const setMasterPreference = (enabled: boolean) => {
     triggerHaptic("light");
@@ -91,6 +103,18 @@ export function NotificationPreferencesPanel() {
       <p aria-live="polite" className="mt-3 rounded-xl border border-surface-border/50 bg-void/35 px-3 py-2 text-[11px] text-ink-muted">
         {Object.values(prefs).filter(Boolean).length} de {OPTIONS.length} categorias selecionadas · {master ? "preferência geral ativa" : "preferência geral desativada"}.
       </p>
+      {userId && activePersonId && <fieldset className="mt-3 rounded-xl border border-surface-border p-3">
+        <legend className="px-1 text-xs font-semibold">Apresentação dos avisos do Brain</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {([["discreet","Discreto"],["contextual","Contextual"]] as const).map(([value,label]) => {
+            const selected = (brainMode?.scope === scope ? brainMode.value : "discreet") === value;
+            return <button type="button" key={value} aria-pressed={selected}
+              onClick={()=>setVaultBrainNotificationPresentation(userId,activePersonId,value)}
+              className={`min-h-11 rounded-xl border px-2 text-xs font-semibold ${selected ? "border-ice/40 bg-ice/10 text-ice" : "border-surface-border text-ink-primary"}`}>{label}</button>;
+          })}
+        </div>
+        <p className="mt-2 text-xs text-ink-muted">O modo contextual indica onde revisar o aviso. Os detalhes de saúde ficam no Vault.</p>
+      </fieldset>}
       <div className={`mt-3 space-y-2 ${master ? "" : "opacity-50"}`}>
         {OPTIONS.map((option) => {
           const checked = prefs[option.id];

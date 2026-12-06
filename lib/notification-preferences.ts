@@ -70,3 +70,22 @@ export function setAllVaultNotificationCategories(enabled: boolean) {
     ) as VaultNotificationPreferences
   );
 }
+
+
+export type VaultBrainNotificationPresentation = "discreet" | "contextual";
+
+function brainPresentationKey(userId: string, personId: string) {
+  return `vault_brain_notification_presentation:${JSON.stringify([userId,personId])}`;
+}
+
+export function getVaultBrainNotificationPresentation(userId?: string, personId?: string | null): VaultBrainNotificationPresentation {
+  if (typeof window === "undefined" || !userId || !personId) return "discreet";
+  try {
+    return window.localStorage.getItem(brainPresentationKey(userId,personId)) === "contextual" ? "contextual" : "discreet";
+  } catch { return "discreet"; }
+}
+
+export function setVaultBrainNotificationPresentation(userId: string, personId: string, presentation: VaultBrainNotificationPresentation) {
+  window.localStorage.setItem(brainPresentationKey(userId,personId), presentation);
+  window.dispatchEvent(new CustomEvent(VAULT_NOTIFICATION_PREFERENCES_EVENT));
+}

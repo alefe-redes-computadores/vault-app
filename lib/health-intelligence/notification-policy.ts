@@ -69,3 +69,11 @@ export function getDiscreetContextualNotificationCopy(kind: "care_plan" | "healt
       : "Há uma informação para revisar. Toque para abrir o contexto.",
   };
 }
+
+
+/** The contextual mode identifies the destination without serializing health records to the OS. */
+export function getPrivacySafeBrainNotificationCopy(kind: "care_plan" | "health_insight") {
+  return kind === "care_plan"
+    ? { title: "Continuidade do cuidado", body: "Confira o próximo passo no Vault." }
+    : { title: "VAULT Brain", body: "Uma observação merece sua atenção. Abra o Vault para conferir." };
+}

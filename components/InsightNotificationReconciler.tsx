@@ -15,10 +15,11 @@ import {
   isNotificationPreferenceEnabled,
   VAULT_NOTIFICATION_CHANNEL_ID,
 } from "@/lib/notifications";
-import { isVaultNotificationCategoryEnabled } from "@/lib/notification-preferences";
+import { getVaultBrainNotificationPresentation, isVaultNotificationCategoryEnabled } from "@/lib/notification-preferences";
 import {
   getHealthInsightNotificationRoute,
   getDiscreetContextualNotificationCopy,
+  getPrivacySafeBrainNotificationCopy,
   rankHealthInsightNotificationCandidates,
 } from "@/lib/health-intelligence/notification-policy";
 import {
@@ -83,6 +84,7 @@ export function InsightNotificationReconciler() {
         const obsolete = contextual.filter(n=>disabled||n.extra?.userId!==userId||n.extra?.personId!==personId||n.extra?.discreetVersion!==1);
         if(obsolete.length)await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});
         if(cancelled||disabled||!user?.id||!activePersonId||sharedLedger.isLoading||sharedLedger.scopeKey!==JSON.stringify([user.id,activePersonId]))return;
+        const contextualCopy = getVaultBrainNotificationPresentation(userId,personId) === "contextual";
         const ownerKey = `${user.id}:${activePersonId}`;
         // Unavailable or still-loading context is not evidence that a pendency was resolved.
         if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;
@@ -131,7 +133,7 @@ export function InsightNotificationReconciler() {
           const scheduledAt=Date.now()+2500;
           const nextId=carePlanNotificationId(plan.ownerKey,item);
           await LocalNotifications.schedule({notifications:[{
-            id:nextId,...getDiscreetContextualNotificationCopy("care_plan"),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
+            id:nextId,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("care_plan") : getDiscreetContextualNotificationCopy("care_plan")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
             channelId:VAULT_NOTIFICATION_CHANNEL_ID,
             extra:{type: "care_plan",vaultCarePlan:true,discreetVersion:1,userId:user.id,personId:activePersonId,carePlanItemId:item.id,careOccurrence:carePlanNotificationFingerprint(item),targetRoute: item.href,memoryReason:planDecision.reason},
           }]});
@@ -145,7 +147,7 @@ export function InsightNotificationReconciler() {
         const scheduledAt=Date.now()+2500;
         const id=stableId(`${activePersonId}:${candidate.id}`);
         await LocalNotifications.schedule({notifications: [{
-          id,...getDiscreetContextualNotificationCopy("health_insight"),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
+          id,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("health_insight") : getDiscreetContextualNotificationCopy("health_insight")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
           channelId:VAULT_NOTIFICATION_CHANNEL_ID,
           extra:{type:"health_insight",vaultHealthInsight:true,discreetVersion:1,userId:user.id,personId:activePersonId,insightId:candidate.id,targetRoute:getHealthInsightNotificationRoute(candidate),memoryReason:decision.reason},
         }]});

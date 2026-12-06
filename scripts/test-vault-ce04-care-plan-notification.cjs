@@ -44,6 +44,24 @@ function loadPolicy(path) {
   return exports;
 }
 const copy=loadPolicy("lib/health-intelligence/notification-policy.ts");
+assert.equal(copy.getPrivacySafeBrainNotificationCopy("health_insight").title,"VAULT Brain");
+assert.equal(copy.getPrivacySafeBrainNotificationCopy("care_plan").title,"Continuidade do cuidado");
+assert(!JSON.stringify(copy.getPrivacySafeBrainNotificationCopy("health_insight")).includes("medicamento"));
+const presentation = {};
+const presentationStorage = new Map();
+vm.runInNewContext(ts.transpileModule(fs.readFileSync("lib/notification-preferences.ts","utf8"), {
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020},
+}).outputText, {
+  exports:presentation, CustomEvent:class {},
+  window:{localStorage:{setItem:(key,value)=>presentationStorage.set(key,value),getItem:key=>presentationStorage.get(key)},dispatchEvent(){}},
+});
+assert.equal(presentation.getVaultBrainNotificationPresentation("owner","person"),"discreet");
+presentation.setVaultBrainNotificationPresentation("owner","person","contextual");
+assert.equal(presentation.getVaultBrainNotificationPresentation("owner","person"),"contextual");
+assert.equal(presentation.getVaultBrainNotificationPresentation("owner","other"),"discreet");
+assert.equal(presentation.getVaultBrainNotificationPresentation("other","person"),"discreet");
+presentation.setVaultBrainNotificationPresentation("owner","person","discreet");
+assert.equal(presentation.getVaultBrainNotificationPresentation("owner","person"),"discreet");
 const careCopy=copy.getDiscreetContextualNotificationCopy("care_plan");
 const brainCopy=copy.getDiscreetContextualNotificationCopy("health_insight");
 assert.notEqual(careCopy.body,brainCopy.body);
