@@ -1118,7 +1118,7 @@ export default function MaisPage() {
             </div>
           </MoreArea>
           <MoreArea id="dados" preview="Sincronização, proteção, backup e recuperação" defaultOpen>
-            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 [&_button]:min-w-0 [&_button]:text-left">
+            <div className="grid grid-cols-1 gap-2 [&_button]:min-w-0 [&_button]:text-left">
               {/* P4: fila e status de sincronização junto de recuperação, backup e exportação. */}
             <div className="col-span-full min-w-0">
               <h3 className="mb-1 text-xs font-semibold text-ink-primary">Sincronização</h3>
@@ -1177,7 +1177,7 @@ export default function MaisPage() {
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-ink-primary">
+                      <p className="break-words text-sm font-semibold text-ink-primary">
                         Diagnóstico técnico
                       </p>
                       <span className="rounded-full bg-violet-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-300">
@@ -1190,7 +1190,7 @@ export default function MaisPage() {
                         ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando análise`
                         : syncLogs.length > 0
                           ? `${syncLogs.length} eventos registrados`
-                          : "Fila limpa"}
+                          : queueKnown ? "Nenhum envio pendente" : "Consultando fila"}
                     </p>
                   </div>
                 </div>
