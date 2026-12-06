@@ -72,7 +72,10 @@ export function getDiscreetContextualNotificationCopy(kind: "care_plan" | "healt
 
 
 /** The contextual mode identifies the destination without serializing health records to the OS. */
-export function getPrivacySafeBrainNotificationCopy(kind: "care_plan" | "health_insight") {
+export function getPrivacySafeBrainNotificationCopy(kind: "care_plan" | "health_insight", category?:string) {
+  if(category&&["stock","withdrawal","acquisition","supply","estoque","renovacao"].includes(category))return {title:"Vault · Reposição",body:"Há uma informação de continuidade para conferir."};
+  if(category&&["consultation","agenda","documents","prescription"].includes(category))return {title:"Vault · Agenda",body:"Confira a próxima etapa no Vault."};
+  if(category&&["schedule","rotina","uso_sos"].includes(category))return {title:"Vault · Rotina",body:"Há uma observação de rotina para revisar."};
   return kind === "care_plan"
     ? { title: "Continuidade do cuidado", body: "Confira o próximo passo no Vault." }
     : { title: "VAULT Brain", body: "Uma observação merece sua atenção. Abra o Vault para conferir." };

@@ -65,6 +65,9 @@ export const isInboxUnread=(r:InboxCommunication)=>!!(r.produced_at||r.delivered
 /** One logical communication per Brain material revision; retain each original
  * receipt in storage. Acknowledgement of the same purpose cannot resurrect
  * another transport variant. A genuinely new revision has a new source key. */
+export function hasCommunicatedBrainSource(r:InboxCommunication):boolean{
+ return Boolean(r.category==="insights"&&(r.read_at||r.dismissed_at||r.delivered_at||(!r.cancelled_at&&(r.produced_at||r.accepted_at))));
+}
 export function projectInboxRows(rows:readonly InboxCommunication[]):InboxCommunication[]{
  const groups=new Map<string,InboxCommunication[]>();
  for(const r of rows){

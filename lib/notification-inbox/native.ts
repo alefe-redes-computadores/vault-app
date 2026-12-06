@@ -1,5 +1,5 @@
 import type {LocalNotificationSchema} from "@capacitor/local-notifications";
-import {inboxId,type InboxCommunication,type InboxCategory,type InboxDestination} from "./domain";
+import {inboxId,hasCommunicatedBrainSource,type InboxCommunication,type InboxCategory,type InboxDestination} from "./domain";
 const TRACK="vaultInboxId";
 type Extra=Record<string,unknown>;
 const asId=(x:unknown)=>typeof x==="string"&&x.length>0&&x.length<=512?x:null;
@@ -47,7 +47,7 @@ export async function produceInternalBrainCommunication(userId:string,personId:s
  const target=nativeInboxDestination(extra),source_key=await brainInboxSourceKey(userId,personId,extra);
  if(!target||!source_key)return false;
  const {recordInboxCommunication,readNotificationInbox}=await import("@/lib/repositories/notificationInbox");
- if((await readNotificationInbox(userId)).some(r=>r.person_id===personId&&r.source_key===source_key&&(r.produced_at||r.accepted_at||r.delivered_at)))return false;
+ if((await readNotificationInbox(userId)).some(r=>r.person_id===personId&&r.source_key===source_key&&hasCommunicatedBrainSource(r)))return false;
  const at=new Date().toISOString();
  await recordInboxCommunication({id:source_key,user_id:userId,person_id:personId,...target,source_key,...copy,created_at:at,produced_at:at});return true;
 }

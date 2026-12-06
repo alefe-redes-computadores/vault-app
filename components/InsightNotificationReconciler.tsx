@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {scheduleWithInbox,cancelInboxFacts,produceInternalBrainCommunication,brainInboxSourceKey} from "@/lib/notification-inbox/native";
+import {hasCommunicatedBrainSource} from "@/lib/notification-inbox/domain";
 import {readNotificationInbox} from "@/lib/repositories/notificationInbox";
 import { withVaultNotificationReconciliation } from "@/lib/notification-reconciliation";
 import { useNotificationRecoveryM99P2 } from "@/hooks/useNotificationRecoveryM99P2";
@@ -148,7 +149,7 @@ export function InsightNotificationReconciler() {
         // Device permission is a transport constraint, not an authority over internal communications.
         // Same candidate ranking, exact revision and existing cooldown/occurrence policy.
         let priorInternal=new Set<string>();
-        try{priorInternal=new Set((await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&r.produced_at&&(disabled||!r.scheduled_for)).map(r=>r.source_key??r.id));}catch{/* device delivery remains available on storage failure */}
+        try{priorInternal=new Set((await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&hasCommunicatedBrainSource(r)).map(r=>r.source_key??r.id));}catch{/* device delivery remains available on storage failure */}
         if(cancelled)return;
         const insightExtra=(candidate:typeof insights[number])=>{const current=currentRecords.get(candidate.id);return current?{type:"health_insight",vaultHealthInsight:true,insightId:candidate.id,brainRevision:brainNoticeRevision(current)}:null;};
         const careExtra=planDecision?.item?{type:"care_plan",vaultCarePlan:true,carePlanItemId:planDecision.item.id,careOccurrence:carePlanNotificationFingerprint(planDecision.item)}:null;
@@ -159,9 +160,9 @@ export function InsightNotificationReconciler() {
         if(cancelled)return;
         if(disabled){
           if(plan&&planDecision?.deliver&&careExtra&&careKey&&!priorInternal.has(careKey)){
-            if(await produceInternalBrainCommunication(user.id,activePersonId,careExtra,getPrivacySafeBrainNotificationCopy("care_plan")))return;
+            if(await produceInternalBrainCommunication(user.id,activePersonId,careExtra,contextualCopy?getPrivacySafeBrainNotificationCopy("care_plan",planDecision.item?.phenomenon):getDiscreetContextualNotificationCopy("care_plan")))return;
           }
-          if(selected){const extra=insightExtra(selected.candidate);if(extra&&!cancelled)await produceInternalBrainCommunication(user.id,activePersonId,extra,getPrivacySafeBrainNotificationCopy("health_insight"));}
+          if(selected){const extra=insightExtra(selected.candidate);if(extra&&!cancelled)await produceInternalBrainCommunication(user.id,activePersonId,extra,contextualCopy?getPrivacySafeBrainNotificationCopy("health_insight",selected.candidate.categoria):getDiscreetContextualNotificationCopy("health_insight"));}
           return;
         }
 
@@ -195,7 +196,7 @@ export function InsightNotificationReconciler() {
           const scheduledAt=Date.now()+2500;
           const nextId=carePlanNotificationId(plan.ownerKey,item);
           await scheduleWithInbox([{
-            id:nextId,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("care_plan") : getDiscreetContextualNotificationCopy("care_plan")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
+            id:nextId,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("care_plan",item.phenomenon) : getDiscreetContextualNotificationCopy("care_plan")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
             channelId:VAULT_NOTIFICATION_CHANNEL_ID,
             extra:{type: "care_plan",vaultCarePlan:true,discreetVersion:1,copyMode:careMode,userId:user.id,personId:activePersonId,carePlanItemId:item.id,careOccurrence:carePlanNotificationFingerprint(item),targetRoute: item.href,memoryReason:planDecision.reason},
           }],notifications=>LocalNotifications.schedule({notifications}));
@@ -211,7 +212,7 @@ export function InsightNotificationReconciler() {
         const scheduledAt=Date.now()+2500;
         const id=stableId(`${activePersonId}:${candidate.id}`);
         await scheduleWithInbox([{
-          id,...(protectedMode ? getProtectedBrainNotificationCopy(candidate) : contextualCopy ? getPrivacySafeBrainNotificationCopy("health_insight") : getDiscreetContextualNotificationCopy("health_insight")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
+          id,...(protectedMode ? getProtectedBrainNotificationCopy(candidate) : contextualCopy ? getPrivacySafeBrainNotificationCopy("health_insight",candidate.categoria) : getDiscreetContextualNotificationCopy("health_insight")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
           channelId:protectedMode ? PROTECTED_CHANNEL : VAULT_NOTIFICATION_CHANNEL_ID,
           group:protectedMode ? groupForScope : undefined,
           extra:{type:"health_insight",vaultHealthInsight:true,discreetVersion:1,protectedCopy:protectedMode,copyMode:effectiveMode,brainRevision:brainNoticeRevision(currentRecord),userId:user.id,personId:activePersonId,insightId:candidate.id,targetRoute:getHealthInsightNotificationRoute(candidate),memoryReason:decision.reason},
