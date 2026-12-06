@@ -1141,7 +1141,7 @@ export default function MaisPage() {
                   trigger("vibrate");
                   router.push("/recuperacao");
                 }}
-                className="flex w-full items-center gap-4 rounded-[22px] border border-ice/15 bg-ice/[0.035] p-3.5 text-left shadow-sm transition-all hover:bg-ice/[0.06] active:scale-[0.985]"
+                className="col-span-full flex w-full items-center gap-4 rounded-[22px] border border-ice/15 bg-ice/[0.035] p-3.5 text-left shadow-sm transition-all hover:bg-ice/[0.06] active:scale-[0.985]"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ice/20 bg-ice/10 text-ice">
                   <Shield size={18} />
@@ -1154,7 +1154,7 @@ export default function MaisPage() {
               </button>
 
               {/* Exportar */}
-              <div id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
+              <div className="col-span-full min-w-0" id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
 
 
             </div>
@@ -1183,8 +1183,8 @@ export default function MaisPage() {
                   </div>
 
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-ink-primary">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="min-w-0 text-sm font-semibold leading-snug text-ink-primary">
                         Ferramentas avançadas
                       </p>
                       <span className="rounded-full bg-violet-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-300">
