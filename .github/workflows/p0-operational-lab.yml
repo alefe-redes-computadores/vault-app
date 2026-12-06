@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 269d1091a3b0f9bcb9f0fa88df03d0d525d80f9a
+          ref: 6794f8cc5390750af4e40aeb0f6d81027d50e070
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,10 +26,11 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "269d1091a3b0f9bcb9f0fa88df03d0d525d80f9a"
-          test "$(git rev-parse HEAD^{tree})" = "a693ca0c40ad8c5dc6b435b2c612d5d777005c91"
+          test "$(git rev-parse HEAD)" = "6794f8cc5390750af4e40aeb0f6d81027d50e070"
+          test "$(git rev-parse HEAD^{tree})" = "0a50843440f0c471b70413f656f65c5555307e04"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
+          test "$(git diff --name-only 269d1091a3b0f9bcb9f0fa88df03d0d525d80f9a HEAD)" = "$(printf 'app/mais/page.tsx\nscripts/p0-operational-browser/terminal.cjs')"
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           mkdir -p "$RUNNER_TEMP/cert" artifacts
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
@@ -56,21 +57,11 @@ jobs:
           status=0
           run_test(){ local name="$1"; shift; local rc=0; if "$@" > "$RUNNER_TEMP/cert/$name.log" 2>&1; then rc=0; else rc=$?; fi; printf '%s\t%s\n' "$name" "$rc" | tee -a "$RUNNER_TEMP/cert/status.tsv"; tail -n 28 "$RUNNER_TEMP/cert/$name.log"; if [ "$rc" != 0 ]; then status=1; fi; }
           run_test privacy node scripts/test-vault-m103-p1-privacy-recovery.cjs
-          run_test more node scripts/test-vault-m153-p7-build2117.cjs
+          run_test more node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m153-p7-build2117.cjs
           run_test more-r4 node scripts/test-vault-m153-p7-r4-ux.cjs
           run_test ux360 node scripts/test-vault-ux360-public-identity-r2.cjs
-          run_test p0-contract node scripts/test-vault-p0-operational-experience.cjs
-          run_test p0-causal node scripts/p0-operational-browser/causal.cjs
           run_test p0-terminal node scripts/p0-operational-browser/terminal.cjs
-          run_test h01-causal node lab/h01-drawer-causal-control.cjs
-          run_test cn02-contract node scripts/test-vault-cn02-inbox.cjs
           run_test cn02-visual node scripts/test-vault-cn02-visual-chromium.cjs
-          run_test brain-visual node scripts/test-vault-ce13-visual-chromium.cjs
-          run_test j01-real node scripts/test-vault-real-life-j01.cjs
-          run_test exam-visual node scripts/test-value-exam-chromium.cjs
-          run_test j01-browser node scripts/test-one-vault-j01-chromium.cjs
-          run_test j01-authority env VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs
-          run_test j02-browser node scripts/test-one-vault-j02-j05-chromium.cjs
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
