@@ -69,7 +69,7 @@ jobs:
           # failure until diagnostics have been emitted. Same immutable PG17.6 image.
           docker pull "$image"
           docker pull postgrest/postgrest:v12.2.3
-          docker network create --internal "$net" >/dev/null
+          docker network create --driver bridge "$net" >/dev/null
           cid=$(docker run -d --name "$name" --network "$net" --network-alias pg --user postgres --entrypoint /bin/bash "$image" -euc '
            export LC_ALL=C
            initdb -D /tmp/m02pg --username=vault_lab_admin --auth-local=trust --auth-host=scram-sha-256 --no-locale --encoding=UTF8
@@ -107,7 +107,7 @@ jobs:
            SELECT coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid
           $fn$;
           SQL
-          # Only the disposable internal Docker subnet and synthetic authenticator.
+          # Only the disposable dedicated Docker subnet and synthetic authenticator. PostgreSQL has no published port; HTTP binds runner loopback only.
           subnet=$(docker network inspect --format '{{(index .IPAM.Config 0).Subnet}}' "$net")
           [[ "$subnet" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]]
           printf 'host postgres authenticator %s scram-sha-256\n' "$subnet" | docker exec -i --user postgres "$cid" sh -c 'cat >> /tmp/m02pg/pg_hba.conf'
@@ -116,10 +116,10 @@ jobs:
           apiid=$(docker run -d --name "${name}-postgrest" --network "$net" -p 127.0.0.1:3300:3000 -e PGRST_DB_URI=postgres://authenticator:synthetic-api-only@pg:5432/postgres -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET="$VAULT_API_LAB_SECRET" postgrest/postgrest:v12.2.3)
           ok=0
           for i in $(seq 1 60); do
-           if curl -fsS http://127.0.0.1:3300/ >/dev/null 2>&1; then ok=1; break; fi
+           if curl --connect-timeout 2 --max-time 3 -sS -o /dev/null -w "HTTP readiness %{http_code}\n" http://127.0.0.1:3300/; then ok=1; break; fi
            sleep 1
           done
-          if [[ "$ok" != 1 ]]; then docker logs "$apiid" >&2; exit 1; fi
+          if [[ "$ok" != 1 ]]; then echo POSTGREST_HTTP_READINESS_TIMEOUT >&2; docker logs "$apiid" >&2; exit 1; fi
           node - "$out" <<'NODE'
           const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path'),ts=require('typescript');
           const out=process.argv[2], root=process.cwd(), cache=new Map();
