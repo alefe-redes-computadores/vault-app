@@ -106,6 +106,7 @@ import { openVaultUpdateDestinationM117 } from "@/lib/updates/update-navigation-
 
 import { resolveMedicationStockReview } from "@/lib/medication-availability";
 import { HealthIntelligenceProvider } from "@/contexts/HealthIntelligenceContext";
+import {NotificationInboxObserver} from "@/components/notifications/NotificationInboxObserver";
 import { ContextualNotificationEntry } from "@/components/notifications/ContextualNotificationEntry";
 import { parseContextualNotificationIntent, type ContextualNotificationIntent } from "@/lib/health-intelligence/contextual-notification-entry";
 import { cancelForeignContextualNotifications } from "@/lib/notification-reconciliation";
@@ -875,6 +876,7 @@ export function Providers({
           (
             rawData
           ) => {
+            void import("@/lib/notification-inbox/native").then(({observeInboxNative})=>observeInboxNative(rawData,true));
             const data =
               getNotificationActionData(
                 rawData
@@ -1390,6 +1392,7 @@ export function Providers({
   return (
       <ErrorBoundary>
       <HealthIntelligenceProvider>
+      <NotificationInboxObserver/>
       <ContextualNotificationEntry intent={contextualNotificationIntent} onConsume={setContextualNotificationIntent}/>
       {notificationReconcilersReady && (
         <>

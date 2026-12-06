@@ -1,5 +1,6 @@
 import {db,safeAddSettings,safeUpdateSettings} from "@/lib/db";
 import {enfileirarOperacao,solicitarProcessamentoSync} from "@/lib/sync/enfileirarOperacao";
+import {requireLocalFirstUserId} from "@/lib/supabase/local-auth";
 import {selectSettingsWriteTarget} from "./settings";
 import {mergeInboxCommunications,markInboxRows,validInboxCommunication,type InboxCommunication} from "@/lib/notification-inbox/domain";
 
@@ -9,7 +10,7 @@ export async function readNotificationInbox(userId:string){
  return mergeInboxCommunications(rows.map(r=>r.notification_inbox),userId);
 }
 async function mutate(userId:string,personId:string,fn:(rows:InboxCommunication[])=>InboxCommunication[]){
- if(!userId||!personId)throw Error("Conta ou pessoa indisponível.");
+ if(!userId||!personId||await requireLocalFirstUserId()!==userId)throw Error("Conta ou pessoa indisponível.");
  let changed=false;
  await db.transaction("rw",[db.settings,db.persons,db.syncQueue],async()=>{
   const person=await db.persons.get(personId);
@@ -38,4 +39,16 @@ export async function markInboxCommunication(userId:string,personId:string,ids:r
 }
 export async function recordInboxNativeFact(userId:string,personId:string,id:string,field:"accepted_at"|"delivered_at"|"cancelled_at",at=new Date().toISOString()){
  await mutate(userId,personId,all=>all.map(r=>r.user_id===userId&&r.person_id===personId&&r.id===id?{...r,[field]:r[field]&&r[field]!<at?r[field]:at}:r));
+}
+
+export async function recordInboxBatch(rows:InboxCommunication[]){
+ const groups=new Map<string,InboxCommunication[]>();
+ for(const row of rows){
+  if(!validInboxCommunication(row))throw Error("Comunicação inválida.");
+  const key=JSON.stringify([row.user_id,row.person_id]);groups.set(key,[...(groups.get(key)??[]),row]);
+ }
+ for(const group of groups.values()){
+  const {user_id,person_id}=group[0];
+  await mutate(user_id,person_id,all=>mergeInboxCommunications([all,group],user_id));
+ }
 }

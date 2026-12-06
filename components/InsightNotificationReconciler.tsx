@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {scheduleWithInbox,cancelInboxFacts} from "@/lib/notification-inbox/native";
 import { withVaultNotificationReconciliation } from "@/lib/notification-reconciliation";
 import { useNotificationRecoveryM99P2 } from "@/hooks/useNotificationRecoveryM99P2";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -114,7 +115,7 @@ export function InsightNotificationReconciler() {
         const effectiveMode=protectedMode?"detailed":presentation==="discreet"?"discreet":"contextual";
         const careMode=effectiveMode==="discreet"?"discreet":"contextual";
         const obsolete = contextual.filter(n=>disabled||n.extra?.userId!==userId||n.extra?.personId!==personId||n.extra?.discreetVersion!==1||(n.extra?.protectedCopy===true&&!protectedMode)||n.extra?.copyMode!==(n.extra?.vaultCarePlan===true?careMode:effectiveMode));
-        if(obsolete.length)await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});
+        if(obsolete.length){await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});await cancelInboxFacts(obsolete);}
         if(cancelled||disabled||!user?.id||!activePersonId||sharedLedger.isLoading||sharedLedger.scopeKey!==JSON.stringify([user.id,activePersonId]))return;
         const contextualCopy = presentation !== "discreet";
         const ownerKey = `${user.id}:${activePersonId}`;
@@ -160,7 +161,7 @@ export function InsightNotificationReconciler() {
           const current=activeInsights.get(extra.insightId)!;
           return !isCurrentBrainNotice(extra,currentRecords.get(extra.insightId),getHealthInsightNotificationRoute(current));
         });
-        if(stale.length)await LocalNotifications.cancel({notifications:stale.map(n=>({id:n.id}))});
+        if(stale.length){await LocalNotifications.cancel({notifications:stale.map(n=>({id:n.id}))});await cancelInboxFacts(stale);}
         if(cancelled)return;
         // At most one contextual alarm pending. Do not flood the shade after an unrelated recomputation.
         const staleIds=new Set(stale.map(n=>n.id));
@@ -172,11 +173,11 @@ export function InsightNotificationReconciler() {
           const item=planDecision.item;
           const scheduledAt=Date.now()+2500;
           const nextId=carePlanNotificationId(plan.ownerKey,item);
-          await LocalNotifications.schedule({notifications:[{
+          await scheduleWithInbox([{
             id:nextId,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("care_plan") : getDiscreetContextualNotificationCopy("care_plan")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
             channelId:VAULT_NOTIFICATION_CHANNEL_ID,
             extra:{type: "care_plan",vaultCarePlan:true,discreetVersion:1,copyMode:careMode,userId:user.id,personId:activePersonId,carePlanItemId:item.id,careOccurrence:carePlanNotificationFingerprint(item),targetRoute: item.href,memoryReason:planDecision.reason},
-          }]});
+          }],notifications=>LocalNotifications.schedule({notifications}));
           if(cancelled){await LocalNotifications.cancel({notifications:[{id:nextId}]});return;}
           recordCarePlanNotification(plan, item, scheduledAt);
           return;
@@ -188,12 +189,12 @@ export function InsightNotificationReconciler() {
         if(!currentRecord)return;
         const scheduledAt=Date.now()+2500;
         const id=stableId(`${activePersonId}:${candidate.id}`);
-        await LocalNotifications.schedule({notifications: [{
+        await scheduleWithInbox([{
           id,...(protectedMode ? getProtectedBrainNotificationCopy(candidate) : contextualCopy ? getPrivacySafeBrainNotificationCopy("health_insight") : getDiscreetContextualNotificationCopy("health_insight")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
           channelId:protectedMode ? PROTECTED_CHANNEL : VAULT_NOTIFICATION_CHANNEL_ID,
           group:protectedMode ? groupForScope : undefined,
           extra:{type:"health_insight",vaultHealthInsight:true,discreetVersion:1,protectedCopy:protectedMode,copyMode:effectiveMode,brainRevision:brainNoticeRevision(currentRecord),userId:user.id,personId:activePersonId,insightId:candidate.id,targetRoute:getHealthInsightNotificationRoute(candidate),memoryReason:decision.reason},
-        }]});
+        }],notifications=>LocalNotifications.schedule({notifications}));
         if(cancelled){await LocalNotifications.cancel({notifications:[{id}]});return;}
         // The timestamp records accepted scheduling, not delivery.
         recordHealthInsightDelivery(activePersonId,candidate,scheduledAt);

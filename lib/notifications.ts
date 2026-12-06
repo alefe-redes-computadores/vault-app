@@ -515,8 +515,8 @@ export async function scheduleDocumentExpiryNotification(
   }
 
   try {
-    await LocalNotifications.schedule({
-      notifications: [
+    const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
+    await scheduleWithInbox([
         {
           id:
             notificationId,
@@ -546,8 +546,7 @@ export async function scheduleDocumentExpiryNotification(
               safeDocumentId,
           },
         },
-      ],
-    });
+      ],notifications=>LocalNotifications.schedule({notifications}));
   } catch (
     error
   ) {
@@ -693,8 +692,8 @@ export async function scheduleMedicationRenewalNotification(
     );
 
   try {
-    await LocalNotifications.schedule({
-      notifications: [
+    const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
+    await scheduleWithInbox([
         {
           id,
 
@@ -723,8 +722,7 @@ export async function scheduleMedicationRenewalNotification(
               safeMedicamentoId,
           },
         },
-      ],
-    });
+      ],notifications=>LocalNotifications.schedule({notifications}));
   } catch (
     error
   ) {

@@ -141,7 +141,8 @@ async function performOverdueDoseReconciliation(input: OverdueDoseInput){
   const existingIds=new Set(existing.map(n=>n.id));
   const fresh=Array.from(desired.values()).filter(item=>!existingIds.has(item.id));
   if(!fresh.length)return;
-  await LocalNotifications.schedule({notifications:fresh.map(item=>({
+  const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
+  await scheduleWithInbox(fresh.map(item=>({
     id:item.id,
     title:item.title,
     body:item.body,
@@ -156,5 +157,5 @@ async function performOverdueDoseReconciliation(input: OverdueDoseInput){
       offsetMinutes:item.offsetMinutes,
       targetRoute:"/hoje",
     },
-  }))});
+  })),notifications=>LocalNotifications.schedule({notifications}));
 }

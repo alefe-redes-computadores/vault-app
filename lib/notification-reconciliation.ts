@@ -64,9 +64,11 @@ export function reconcileVaultNotificationSet(
 
     if (plan.cancelIds.length > 0) {
       await LocalNotifications.cancel({ notifications: plan.cancelIds.map((id) => ({ id })) });
+      const {cancelInboxFacts}=await import("@/lib/notification-inbox/native");await cancelInboxFacts(existing.filter(n=>plan.cancelIds.includes(n.id)));
     }
     if (plan.schedule.length > 0) {
-      await LocalNotifications.schedule({ notifications: plan.schedule });
+      const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
+      await scheduleWithInbox(plan.schedule,notifications=>LocalNotifications.schedule({notifications}));
     }
 
     return {
@@ -89,6 +91,6 @@ export function cancelForeignContextualNotifications(userId:string|undefined,per
       return (extra?.vaultCarePlan===true||extra?.vaultHealthInsight===true)&&
         (!userId||extra.userId!==userId||(personId!==undefined&&extra.personId!==personId));
     });
-    if(obsolete.length)await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});
+    if(obsolete.length){await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});const {cancelInboxFacts}=await import("@/lib/notification-inbox/native");await cancelInboxFacts(obsolete);}
   });
 }
