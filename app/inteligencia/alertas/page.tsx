@@ -128,6 +128,7 @@ export default function BrainV5Central(){
           {records.map(alert => {
           const continuity = section === "Continuidade do cuidado";
           const comparison = alert.snapshot.comparacao;
+          const sosComparison = Boolean(comparison && alert.insight_id?.startsWith("padrao-sos-v1-"));
           const medications = comparison || alert.snapshot.entidade_ids?.length
             ? brain.evidenceContext(alert, new Date().toISOString())?.relations.filter(entity => entity.kind === "medicamento") ?? []
             : [];
@@ -143,13 +144,13 @@ export default function BrainV5Central(){
               <span className="min-w-0 flex-1">
                 {!continuity && <span className="block text-xs text-ink-muted">{historical ? stateLabel.resolved : presentation.label}</span>}
                 <strong className="block break-words text-sm leading-snug text-ink-primary">{comparison && medications.length === 1 ? medications[0].label : brain.contextTitle(alert)}</strong>
-                {continuity && <span className="mt-1 block break-words text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
+                {continuity && <span className="mt-1 block break-words text-sm leading-relaxed text-ink-muted">{sosComparison ? "Tomadas registradas em períodos equivalentes." : alert.snapshot.mensagem}</span>}
               </span>
               {continuity ? <ChevronRight size={17} className="mt-2 shrink-0 text-amber-300"/> :
                 !alert.last_seen_at && !historical && <span role="img" aria-label="NÃO VISTO" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-ice"/>}
             </span>
             {comparison && <span className="mt-4 block">
-              <strong className="block text-base leading-snug text-ink-primary">{alert.snapshot.titulo}</strong>
+              <strong className="block text-base leading-snug text-ink-primary">{sosComparison ? "Mudança no padrão de uso SOS" : alert.snapshot.titulo}</strong>
               <span className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                 <span><span className="block text-xs text-ink-muted">{comparison.janelaAnterior}</span><span className="block text-2xl tabular-nums text-ink-primary">{comparison.valorAnterior}</span></span>
                 <ArrowRight aria-hidden="true" size={16} className="text-ink-muted"/>
@@ -162,7 +163,7 @@ export default function BrainV5Central(){
                 <span className="flex min-w-[5rem] flex-1 flex-col gap-2 break-words rounded-xl bg-violet-400/10 p-2 text-xs text-ink-primary"><Pill size={16} className="text-violet-300"/>{entity.label}</span>
               </span>)}
             </span>}
-            {!continuity && <span className="mt-3 block break-words text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
+            {!continuity && <span className="mt-3 block break-words text-sm leading-relaxed text-ink-muted">{sosComparison ? "Tomadas registradas em períodos equivalentes." : alert.snapshot.mensagem}</span>}
             {!continuity && <span className="mt-3 flex items-center justify-between gap-2 border-t border-surface-border pt-3 text-sm font-semibold text-ice">{historical ? "Consultar episódio" : medications.length > 1 ? "Analisar medicamentos envolvidos" : "Entender e revisar"} <ChevronRight size={16} className="shrink-0"/></span>}
             {related>0 && <span className="mt-2 block text-xs text-ink-muted">{related} {related===1?"sinal relacionado":"sinais relacionados"}</span>}
           </button>;

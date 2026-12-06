@@ -74,6 +74,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const actionLabel = {direct:"Ação disponível",guided:"Ação orientada",observe:"Somente acompanhar"}[alert.actionability ?? "observe"];
   const factors = alert.priority_factors;
   const comparison = alert.snapshot.comparacao;
+  const sosComparison = Boolean(comparison && alert.insight_id?.startsWith("padrao-sos-v1-"));
   const medicines = evidenceContext?.relations.filter(entity => entity.kind === "medicamento") ?? [];
   const association = medicines.length > 1;
   const regulatory = summarizeRegulatorySources(alert.snapshot.fontes_externas);
@@ -86,7 +87,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           <div className="flex items-start gap-3">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${urgent ? "border-rose-400/30 bg-rose-400/10 text-rose-300" : "border-violet-400/25 bg-violet-400/10 text-violet-300"}`}><PriorityIcon size={20}/></span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-[9px] font-bold uppercase tracking-[.15em]"><span className={presentation.tone}>{presentation.label}</span><span className="text-ink-faint">{familyLabel} · {stateLabel}</span></div>
+              <div className="flex flex-wrap items-center gap-2 text-[9px] font-bold uppercase tracking-[.15em]"><span className={presentation.tone}>{presentation.label}</span></div>
               <h2 id="brain-detail-title" className="mt-1.5 break-words text-xl font-bold leading-tight tracking-tight text-ink-primary">{comparison && medicines.length === 1 ? medicines[0].label : alert.snapshot.titulo}</h2>
             </div>
             <button type="button" aria-label="Fechar detalhe" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface-raised/50 text-ink-primary transition-colors hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" onClick={onClose}><X size={19}/></button>
@@ -94,7 +95,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
         </header>
 
         <div className="space-y-3 px-4 pt-4 sm:px-5">
-          {comparison && medicines.length === 1 && <p className="text-xl font-semibold leading-snug text-ink-primary">{alert.snapshot.titulo}</p>}
+          {comparison && medicines.length === 1 && <p className="text-xl font-semibold leading-snug text-ink-primary">{sosComparison ? "Mudança no padrão de uso SOS" : alert.snapshot.titulo}</p>}
           {association && <section className="rounded-[22px] bg-surface-raised p-4">
             <h3 className="text-base font-semibold">Medicamentos envolvidos</h3>
             <ul className="mt-2 divide-y divide-surface-border">
@@ -126,12 +127,13 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
             </div>
             {alert.snapshot.cobertura_dias && <p className="mt-4 border-t border-surface-border pt-3 text-xs text-ink-muted">
               Dias com uso registrado · {alert.snapshot.cobertura_dias.observados}/{alert.snapshot.cobertura_dias.total}
+              {sosComparison && <span className="mt-2 block">{comparison.valorAnterior + comparison.valorAtual} registros analisados</span>}
             </p>}
           </section>}
-          <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
+          {!sosComparison && <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
             <p className="text-sm leading-relaxed text-ink-primary">{alert.snapshot.mensagem}</p>
             {urgent?<p className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-rose-200"><ShieldAlert size={13}/>Risco potencial identificado nos registros — não confirma um evento clínico.</p>:null}
-          </section>
+          </section>}
           {alert.snapshot.acao_segura && <section aria-label="Orientação segura" className="flex gap-3 rounded-[22px] border border-amber-400/25 bg-amber-400/[.07] p-4">
             <AlertTriangle size={19} className="mt-0.5 shrink-0 text-amber-300"/>
             <div className="min-w-0">
@@ -159,6 +161,8 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           </section>}
           <details className="space-y-3 rounded-2xl border border-surface-border/60 p-4">
             <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><FileSearch size={16} className="text-violet-300"/>Evidências e metodologia</summary>
+            <p className="mt-2 text-xs text-ink-muted">{familyLabel} · {stateLabel}</p>
+            {sosComparison && <p className="mt-2 text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</p>}
             <div className="mt-3 space-y-2">{alert.snapshot.evidencias.length ? alert.snapshot.evidencias.map(evidence => <p key={evidence} className="flex gap-2 text-xs leading-relaxed text-ink-muted"><span className="text-violet-300">•</span><span>{formatEvidence(evidence)}</span></p>) : <p className="text-xs text-ink-muted">Esta regra não forneceu evidências textuais adicionais.</p>}</div>
             <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-surface-border/50 bg-surface-border/50 text-[10px] text-ink-muted"><span className="bg-surface p-2.5">Confiança <strong className="block capitalize text-ink-primary">{alert.snapshot.confianca}</strong></span><span className="bg-surface p-2.5">Amostra <strong className="block text-ink-primary">{alert.snapshot.amostra}</strong></span><span className="bg-surface p-2.5">Primeira detecção<strong className="block text-ink-primary">{evidenceContext ? (evidenceContext.temporal.firstDetectionAt ? formatDate(evidenceContext.temporal.firstDetectionAt) : "Data indisponível") : formatDate(alert.first_detected_at)}</strong></span><span className="bg-surface p-2.5">Última mudança<strong className="block text-ink-primary">{evidenceContext ? (evidenceContext.temporal.materialChangeAt ? formatDate(evidenceContext.temporal.materialChangeAt) : "Data indisponível") : formatDate(alert.last_detected_at)}</strong></span></div>
             <p className="mt-3 text-[9px] leading-relaxed text-ink-faint">{alert.occurrences} {alert.occurrences===1?'atualização':'atualizações'} da análise · episódio {alert.episode || 1}{alert.snapshot.periodo_dias ? ` · janela de ${alert.snapshot.periodo_dias} ${alert.snapshot.periodo_dias===1?'dia':'dias'}` : ""}. Atualizações não representam novas ocorrências clínicas.</p>
