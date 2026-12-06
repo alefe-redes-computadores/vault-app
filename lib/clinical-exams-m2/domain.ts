@@ -139,8 +139,8 @@ export function projectExamPreparationM2(session:Pick<ExamSessionM1,'scheduled_a
   const validZone=examCivilDayM2(session.scheduled_at,session.timezone_name)!==null;
   const documented=Boolean(session.prep_confirmed_by_user&&session.prep_instructions?.trim());
   const startsAt=validZone&&Number.isFinite(at)&&documented&&typeof minutes==='number'&&Number.isInteger(minutes)&&minutes>=0&&minutes<=10080?at-minutes*60000:null;
-  const reported=checklist?.reportedAt&&Date.parse(checklist.reportedAt)<=asOf;
+  const reported=documented&&checklist?.reportedAt&&Date.parse(checklist.reportedAt)<=asOf;
   const state=session.status==='cancelled'||session.status==='missed'?'cancelled' as const:
-    reported?'reported' as const:session.status==='scheduled'&&startsAt!==null?'planned' as const:'unconfirmed' as const;
+    reported?'reported' as const:session.status==='scheduled'&&startsAt!==null&&at>asOf?'planned' as const:'unconfirmed' as const;
   return {startsAt,state,documented,checklist};
 }

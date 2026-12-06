@@ -66,5 +66,31 @@ function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(
  assert.equal(d.planExamRemindersM2(await project(),asOf).length,0);
  const returnId=await m2.linkExamReviewConsultationM2(pid,order,review);assert.equal(await m2.linkExamReviewConsultationM2(pid,order,review),returnId);
  assert.equal(await db.consultation_exam_order_links.count(),2);
+ // Independent, structurally different journey: no fasting, non-Brazilian zone,
+ // partial collection, concurrent sessions, evidence removed and cancelled.
+ const otherOrder=await m1.createExamOrderM1({personId:pid,kind:'medical_request',title:'Procedimentos QA B',items:['Procedimento A','Procedimento B','Procedimento C'],requestedOn:'2027-02-01'});
+ const otherItems=(await db.exam_order_items.toArray()).filter(x=>x.order_id===otherOrder).map(x=>x.id);
+ const base={personId:pid,orderId:otherOrder,timeZone:'Europe/Lisbon',appointmentReminderOptIn:true,scheduledAt:'2027-02-10T09:45:00Z'};
+ const a=await m2.scheduleExamSessionM2({...base,itemIds:otherItems.slice(0,2)});
+ const b=await m2.scheduleExamSessionM2({...base,itemIds:otherItems.slice(2),prepSource:'profissional',prepInstructions:'Orientação de preparo QA sem jejum',prepMinutes:90,prepConfirmedByUser:true,prepReminderOptIn:true});
+ const at=Date.parse('2027-02-09T00:00:00Z');
+ let otherPlan=d.planExamRemindersM2(await project(),at);assert.equal(otherPlan.length,3);
+ assert.equal(otherPlan.filter(x=>x.sessionId===a&&x.kind==='prep').length,0);
+ assert.equal(otherPlan.find(x=>x.sessionId===b&&x.kind==='prep').at,Date.parse('2027-02-10T08:15:00Z'));
+ await m2.recordExamSessionProgressM2(pid,a,[{itemId:otherItems[0],action:'collected'}]);
+ assert.equal((await db.exam_sessions.get(a)).status,'scheduled');
+ await m2.cancelExamSessionM2(pid,b);otherPlan=d.planExamRemindersM2(await project(),at);
+ assert.equal(otherPlan.length,1);assert.equal(otherPlan[0].sessionId,a);
+ assert.equal((await db.exam_order_items.get(otherItems[0])).status,'collected');
+ assert.equal((await db.exam_order_items.get(otherItems[2])).status,'pending');
+ assert.equal(d.planExamRemindersM2(await project(),Date.parse('2027-02-11T00:00:00Z')).length,0);
+ assert.equal((await db.exam_sessions.get(a)).status,'scheduled','passage of time is not a clinical transition');
+ const original=await db.exam_sessions.get(a);
+ assert.equal(d.projectExamPreparationM2(original,at).startsAt,null);
+ const changed={...original,prep_minutes:45,prep_instructions:'Outra instrução QA',prep_confirmed_by_user:true};
+ assert.equal(d.projectExamPreparationM2(changed,at).startsAt,Date.parse('2027-02-10T09:00:00Z'));
+ assert.equal(d.projectExamPreparationM2({...changed,prep_instructions:null},at).startsAt,null);
+ assert.equal(d.projectExamPreparationM2(changed,Date.parse('2027-02-11T00:00:00Z')).state,'unconfirmed');
+ console.log('GENERALIZATION J01: independent modalities, no preparation, 90/45 minutes, concurrent commitments, partial completion, cancellation, passage of time and evidence removal PASS');
  console.log('J01 real M1/M2 + Dexie + outbox + synthetic M1 transport: 20 items, one session, preparation, checklist, rollback, scope, rebook, collection, results, review PASS');
 })().finally(()=>db.delete()).catch(e=>{console.error(e);process.exitCode=1;});
