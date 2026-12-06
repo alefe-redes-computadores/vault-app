@@ -7,12 +7,12 @@ const strip=r('components/saude/CareCommandStrip.tsx');
 const home=r('app/page.tsx');
 
 assert(policy.includes('item.lane!=="now"')&&policy.includes('item.evidenceKind!=="recorded"')&&policy.includes('item.confidence==="limited"'),'push exige fato atual com confiança suficiente');
-assert(policy.includes('previous.signature!==signature')&&policy.includes('matchesLegacySignature')&&!policy.includes('item.priorityScore>previous.score'),'memória reabre por mudança factual, não por oscilação de pontuação');
+assert(policy.includes('matchesOccurrence')&&policy.includes('matchesLegacySignature')&&!policy.includes('item.priorityScore>previous.score'),'memória reabre por mudança factual, não por oscilação de pontuação');
 assert(policy.includes('vault_brain_care_notification_v70:')&&policy.includes('ownerKey'),'memória é isolada por proprietário');
 assert(policy.includes('.slice(0,240)')&&policy.includes('Origem:'),'corpo é limitado e explica a origem');
 assert(reconciler.includes('planDecision?.deliver')&&reconciler.includes('recordCarePlanNotification(plan, item, scheduledAt)'),'reconciliador agenda e só então grava memória');
 assert(reconciler.indexOf('planDecision?.deliver') < reconciler.indexOf('if (!selected) return'),'pendência operacional vence insight comportamental');
-assert(reconciler.includes('LocalNotifications.cancel')&&reconciler.includes('clearCarePlanNotificationMemory'),'resolução cancela alarme e limpa memória');
+assert(reconciler.includes('LocalNotifications.cancel')&&reconciler.includes('pruneCarePlanNotificationMemory'),'resolução cancela alarme e limpa memória');
 assert(reconciler.includes('targetRoute: item.href')&&reconciler.includes('type: "care_plan"'),'notificação abre a ação exata');
 assert(providers.includes('data.type === "care_plan"')&&providers.includes('data.vaultCarePlan === true'),'cold start conhece plano de cuidado');
 assert(legacy.includes('extra?.type === "care_plan"')&&legacy.includes('extra?.vaultCarePlan === true'),'listener legado não disputa navegação');

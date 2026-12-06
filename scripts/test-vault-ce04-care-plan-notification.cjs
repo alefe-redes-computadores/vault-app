@@ -10,7 +10,7 @@ vm.runInNewContext(ts.transpileModule(source, {compilerOptions:{module:ts.Module
   exports: moduleObject.exports, window:{localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}}
 });
 const api = moduleObject.exports;
-const item = {id:"action:test:withdrawal",phenomenon:"withdrawal",occurrenceKey:"synthetic-1",lane:"now",evidenceKind:"recorded",confidence:"moderate",priorityScore:96,dueDate:"2026-12-05",supplyRoute:"Origem A"};
+const item = {id:"action:test:withdrawal",phenomenon:"withdrawal",occurrenceKey:"synthetic-1",lane:"now",evidenceKind:"recorded",confidence:"moderate",priorityScore:96,dueDate:"2026-12-05",supplyRoute:"Origem A",href:"/saude/retiradas/detalhes?id=synthetic-1"};
 const plan = {ownerKey:"synthetic-account:synthetic-person",decision:item};
 const decide = (next,previous) => api.decideCarePlanNotification({...plan,decision:next},previous);
 assert.equal(decide(item,null).reason,"eligible_first");
@@ -25,7 +25,7 @@ assert.equal(decide({...item,evidenceKind:"projected"},previous).reason,"ineligi
 assert.equal(decide({...item,lane:"prepare"},previous).deliver,false);
 assert.equal(decide({...item,confidence:"limited"},previous).deliver,false);
 assert.equal(decide(null,previous).reason,"ineligible");
-const legacy={...previous,signature:[item.id,item.lane,item.evidenceKind,item.priorityScore,item.dueDate,item.supplyRoute].join(":")};
+const legacy={...previous,semanticSignature:undefined,activeOccurrences:[],signature:[item.id,item.lane,item.evidenceKind,item.priorityScore,item.dueDate,item.supplyRoute].join(":")};
 assert.equal(decide({...item,priorityScore:99,supplyRoute:"Nova etiqueta"},legacy).deliver,false);
 assert.equal(decide({...item,dueDate:"2026-12-04"},legacy).deliver,true);
 assert.equal(api.readCarePlanNotificationMemory("another-account:synthetic-person"),null);
@@ -66,3 +66,22 @@ const reconciler=fs.readFileSync("components/InsightNotificationReconciler.tsx",
 assert.ok(reconciler.indexOf("if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;") < reconciler.indexOf("const plan = careCommand") && reconciler.includes("if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;"));
 assert.ok(reconciler.includes('getDiscreetContextualNotificationCopy("care_plan")')&&reconciler.includes('getDiscreetContextualNotificationCopy("health_insight")'));
 console.log("CE02/CE04 runtime and integration contracts: 30 assertions passed");
+
+const alternate={...item,id:"action:test:alternate",occurrenceKey:"synthetic-2",href:"/saude/retiradas/detalhes?id=synthetic-2"};
+const fullPlan={...plan,items:[item,alternate]};
+api.recordCarePlanNotification(fullPlan,item,10000);
+let memory=api.pruneCarePlanNotificationMemory({...fullPlan,decision:alternate});
+assert.equal(api.decideCarePlanNotification({...fullPlan,decision:alternate},memory).deliver,true);
+api.recordCarePlanNotification({...fullPlan,decision:alternate},alternate,11000);
+memory=api.pruneCarePlanNotificationMemory(fullPlan);
+assert.equal(api.decideCarePlanNotification(fullPlan,memory).deliver,false);
+assert.equal(api.decideCarePlanNotification({...fullPlan,decision:alternate},memory).deliver,false);
+assert.equal(memory.activeOccurrences.length,2);
+assert.equal(memory.signature,[alternate.id,alternate.lane,alternate.evidenceKind,alternate.priorityScore,alternate.dueDate,alternate.supplyRoute].join(":"));
+assert.equal(memory.scheduledFor,memory.deliveredAt);
+memory=api.pruneCarePlanNotificationMemory({...fullPlan,items:[alternate],decision:alternate});
+assert.equal(memory.activeOccurrences.length,1);
+assert.equal(api.decideCarePlanNotification(fullPlan,memory).deliver,true);
+assert.equal(api.pruneCarePlanNotificationMemory({...fullPlan,items:[],decision:null}),null);
+assert.equal(api.readCarePlanNotificationMemory(fullPlan.ownerKey),null);
+console.log("CE04 alternating active occurrences: 10 additional checks passed");

@@ -8,7 +8,7 @@ const status=read("components/SyncStatusIndicator.tsx");
 const global=read("components/GlobalSyncIssueAlert.tsx");
 ok(home.includes("href: primaryCareCommand.href")&&home.includes('router.push(safeReturnTarget(resumoContextual.href, "/hoje"))'),"Home abre o destino real da decisão do Brain");
 ok(home.includes("href: primaryMedicationCareOpportunity.actionHref"),"oportunidade de medicamento preserva ação contextual");
-ok(notifications.includes("clearCarePlanNotificationMemory(ownerKey)")&&notifications.includes("if (!plan)"),"notificação antiga é cancelada quando a decisão desaparece");
+ok(notifications.includes("pruneCarePlanNotificationMemory(plan)")&&notifications.includes("if(!plan)return false"),"notificação obsoleta é cancelada somente após snapshot autoritativo");
 ok(notifications.includes("notificationsEnabled")&&notifications.includes("LocalNotifications.cancel"),"desativar insights cancela alerta operacional pendente");
 ok(hook.includes("db.syncQueue.toArray()")&&hook.includes("rows.length - failed"),"fila de sincronização usa uma única projeção reativa");
 ok(status.includes("useSyncQueueSummary")&&!status.includes("useLiveQuery"),"indicador não duplica varreduras da fila");

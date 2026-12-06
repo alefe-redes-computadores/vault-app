@@ -12,7 +12,7 @@ type OwnedNotification = PendingLocalNotificationSchema & {
 
 let reconciliationTail: Promise<void> = Promise.resolve();
 
-function serialized<T>(work: () => Promise<T>): Promise<T> {
+export function withVaultNotificationReconciliation<T>(work: () => Promise<T>): Promise<T> {
   const run = reconciliationTail.then(work, work);
   reconciliationTail = run.then(() => undefined, () => undefined);
   return run;
@@ -57,7 +57,7 @@ export function reconcileVaultNotificationSet(
   desired: LocalNotificationSchema[],
   owns: (notification: OwnedNotification) => boolean
 ): Promise<{ desired: number; scheduled: number; cancelled: number; kept: number }> {
-  return serialized(async () => {
+  return withVaultNotificationReconciliation(async () => {
     const pending = await LocalNotifications.getPending();
     const existing = pending.notifications.filter((notification): notification is OwnedNotification => owns(notification as OwnedNotification));
     const plan = planVaultNotificationReconciliation(existing, desired);
