@@ -1,0 +1,60 @@
+name: CN02 isolated certification
+on:
+  push:
+    branches: [vault-lab/cn02-cert-20261206]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: |
+          node scripts/test-vault-cn02-inbox.cjs
+          node scripts/test-vault-m99-p2-recovery.cjs
+          node scripts/test-vault-m99-notifications.cjs
+          node scripts/test-vault-ci360-p6-p2-r3-temporary-schedule.cjs
+          node scripts/test-vault-m98-reports-360.cjs
+          node scripts/test-v61-behavioral-memory-contract.mjs
+          node scripts/test-v61-final-contract.mjs
+          node scripts/test-v61-brain-memory-contract.mjs
+          npx tsc --noEmit
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: qa
+          POSTGRES_DB: qa
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d qa -f scripts/test-vault-cn02-migration.sql
+        env:
+          PGPASSWORD: qa
+  chromium:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm install --prefix "$RUNNER_TEMP/cn02-browser" --no-package-lock --no-audit --no-fund esbuild@0.25.12 playwright-core@1.65.2 @sparticuz/chromium@158.0.0 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+      - run: node scripts/test-vault-cn02-visual-chromium.cjs
+        env:
+          VAULT_BROWSER_MODULES: ${{ runner.temp }}/cn02-browser
+          VAULT_CN02_EVIDENCE: ${{ runner.temp }}/cn02-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vault-cn02-visual
+          path: ${{ runner.temp }}/cn02-evidence
