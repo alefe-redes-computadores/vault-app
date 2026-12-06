@@ -600,7 +600,7 @@ export function PremiumQuickDoseModal({
   const accountId = user?.id;
   const medicationId = selectedMed?.id;
 
-  const quantityHistoryKey = JSON.stringify([unitContext, doseUnit, customUnitLabel, doseDate, doseHora, useCurrentInstant, existingScheduledLog?.id]);
+  const quantityHistoryKey = JSON.stringify([accountId, activePersonId, medicationId, unitContext, doseUnit, customUnitLabel, doseDate, doseHora, useCurrentInstant, existingScheduledLog?.id]);
   // P17: one scoped historical read for contextual display and existing
   // quantity safety. Last documented administration is a fact, not advice.
   const quantityHistory = useLiveQuery(async () => {
@@ -2319,7 +2319,7 @@ export function PremiumQuickDoseModal({
                     onClick={() => setRegisterAsExtra(true)}
                     className={`rounded-xl border px-3 py-2 text-[11px] font-semibold ${registerAsExtra ? "border-amber-400 bg-amber-400/15 text-amber-300" : "border-surface-border text-ink-muted"}`}
                   >
-                    Registrar dose extra
+                    Escolher dose extra
                   </button>
                 </div>
               </div>
