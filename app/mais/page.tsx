@@ -1133,12 +1133,6 @@ export default function MaisPage() {
                 <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-ink-primary">Central de Diagnóstico</strong><span className="block text-xs text-ink-muted">Histórico de operações, pendências e falhas</span></span>
                 <ChevronRight size={16} className="shrink-0 text-ink-faint"/>
               </button>
-              {/* M145: Prontidão sob Dados & Nuvem, sem consumir primeira dobra. */}
-
-              <details className="group col-span-full rounded-[18px] border border-surface-border/45 bg-surface/35 px-3" aria-label="Ferramentas avançadas de dados" data-vault-remember-r2="advanced">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0"><strong className="block text-xs text-ink-primary">Ferramentas avançadas</strong><span className="mt-0.5 block text-[10px] font-normal text-ink-muted">Prontidão, backup, recuperação, exportação e limpeza</span></span><ChevronDown size={16} className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"/></summary>
-                <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
-              {queueKnown && <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={pendingQueueCount} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>}
               {/* VAULT_RECOVERY_CENTER_V68 */}
               <button
                 type="button"
@@ -1154,42 +1148,11 @@ export default function MaisPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-ink-primary">Segurança e recuperação</p>
-                  <p className="text-xs leading-snug text-ink-muted">Sync, fila, backup e diagnóstico em um só lugar</p>
+                  <p className="text-xs leading-snug text-ink-muted">Backup, proteção e recuperação dos dados</p>
                 </div>
                 <ChevronRight size={16} className="shrink-0 text-ink-faint" />
               </button>
 
-              {/* Exportar */}
-              <div id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
-
-              {/* Limpar dados */}
-
-              <button
-                onClick={() => {
-                  trigger("vibrate");
-                  setShowClearDataModal(true);
-                }}
-                className="flex w-full items-center gap-4 rounded-[22px] border border-surface-border/50 bg-surface p-3.5 text-left shadow-sm transition-all hover:bg-surface-raised/80 active:scale-[0.985]"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-400">
-                  <Trash2 size={18} />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink-primary">
-                    Limpar dados locais
-                  </p>
-
-                  <p className="text-xs leading-snug text-ink-muted">
-                    Remove os dados deste dispositivo
-                  </p>
-                </div>
-
-                <ChevronRight
-                  size={16}
-                  className="shrink-0 text-ink-faint"
-                />
-              </button>
           {isDiagnosticOwner && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -1335,6 +1298,43 @@ export default function MaisPage() {
               </AnimatePresence>
             </motion.div>
           )}
+              {/* M145: Prontidão sob Dados & Nuvem, sem consumir primeira dobra. */}
+
+              <details className="group col-span-full rounded-[18px] border border-surface-border/45 bg-surface/35 px-3" aria-label="Ferramentas avançadas de dados" data-vault-remember-r2="advanced">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0"><strong className="block text-xs text-ink-primary">Ferramentas avançadas</strong><span className="mt-0.5 block text-[10px] font-normal text-ink-muted">Prontidão, backup, recuperação, exportação e limpeza</span></span><ChevronDown size={16} className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"/></summary>
+                <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
+              {queueKnown && <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={pendingQueueCount} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>}
+              {/* Exportar */}
+              <div id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
+
+              {/* Limpar dados */}
+
+              <button
+                onClick={() => {
+                  trigger("vibrate");
+                  setShowClearDataModal(true);
+                }}
+                className="flex w-full items-center gap-4 rounded-[22px] border border-surface-border/50 bg-surface p-3.5 text-left shadow-sm transition-all hover:bg-surface-raised/80 active:scale-[0.985]"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-400">
+                  <Trash2 size={18} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-ink-primary">
+                    Limpar dados locais
+                  </p>
+
+                  <p className="text-xs leading-snug text-ink-muted">
+                    Remove os dados deste dispositivo
+                  </p>
+                </div>
+
+                <ChevronRight
+                  size={16}
+                  className="shrink-0 text-ink-faint"
+                />
+              </button>
                 </div>
               </details>
             </div>

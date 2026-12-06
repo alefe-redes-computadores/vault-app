@@ -23,7 +23,7 @@ ok(
 );
 
 ok(
-  pull.includes("finishPullDiagnostics();") &&
+  pull.includes("finishPullDiagnostics(userId,pullFailure);") &&
     pull.includes("pullInFlight = performPullAllData(userId).finally") &&
     pull.includes("pullInFlight = null;") &&
     pull.includes("pullInFlightUser = null;"),

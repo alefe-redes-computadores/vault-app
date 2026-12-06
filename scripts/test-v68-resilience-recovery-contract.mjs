@@ -16,7 +16,7 @@ ok(diag.includes("VAULT_SYNC_DIAGNOSTICS_V68"), "diagnóstico local do sync cria
 ok(diag.includes("durationMs") && !diag.includes("payload:"), "telemetria não armazena payload clínico");
 ok(pull.includes("beginPullDiagnostics()"), "pull inicia medição");
 ok(pull.includes("recordPullTable(remoteTable"), "pull mede tabela individual");
-ok(pull.includes("finishPullDiagnostics()"), "pull encerra medição");
+ok(pull.includes("finishPullDiagnostics(userId,pullFailure)"), "pull encerra medição");
 ok(recovery.includes("VAULT_RECOVERY_CENTER_V68"), "central de recuperação criada");
 ok(recovery.includes("await pullAllData(user.id)") || recovery.includes("pull: () => pullAllData(user.id)") || recovery.includes("pull: () => runVaultPullSingleFlight(user.id, () => pullAllData(user.id), true)"), "recuperação usa pull autoritativo existente, inclusive com coordenação");
 ok(recovery.includes("await processQueue()") || recovery.includes("push: processQueue"), "recuperação processa fila existente");
