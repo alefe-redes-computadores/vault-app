@@ -1,49 +1,81 @@
-name: VAULT P0 operational candidate browser lab
+name: VAULT definitive candidate - isolated browser and composition
 on:
   push:
-    branches: [vault/p0-medication-relational-experience-gold-20261206]
-    paths: ['.github/workflows/p0-operational-lab.yml', 'scripts/p0-operational-browser/**', 'lab/h01-drawer-causal-control.cjs']
-  workflow_dispatch:
+    branches: [vault-lab/definitive-gold-certification-20261206]
+    paths: ['.github/workflows/p0-operational-lab.yml']
 permissions:
   contents: read
 jobs:
   chromium:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       CI: 'true'
       TZ: America/Sao_Paulo
       NEXT_TELEMETRY_DISABLED: '1'
+      VAULT_BROWSER_MODULES: ${{ runner.temp }}/vault-browser
+      VAULT_CN02_EVIDENCE: ${{ runner.temp }}/cert/cn02
+      VAULT_BRAIN_EVIDENCE: ${{ runner.temp }}/cert/brain
+      VAULT_CONTEXT_EVIDENCE: ${{ runner.temp }}/cert/exams
+      VAULT_J01_EVIDENCE: ${{ runner.temp }}/cert/j01
+      VAULT_J02_EVIDENCE: ${{ runner.temp }}/cert/j02
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: 269d1091a3b0f9bcb9f0fa88df03d0d525d80f9a
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
+      - name: Verify exact product authority and whitespace
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "269d1091a3b0f9bcb9f0fa88df03d0d525d80f9a"
+          test "$(git rev-parse HEAD^{tree})" = "a693ca0c40ad8c5dc6b435b2c612d5d777005c91"
+          git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
+          git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          mkdir -p "$RUNNER_TEMP/cert" artifacts
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
       - run: npm ci --no-audit --no-fund
-      - name: Real Chromium dependencies
+      - name: Recover existing visual harnesses without modifying product source
         run: |
-          mkdir -p "$RUNNER_TEMP/vault-browser" artifacts/residual-chromium
-          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
-      - name: Source delta whitespace
-        run: git diff --check c3ce0b9f849d205d50a965d87d883b35fe8ee557 HEAD
-      - name: Existing real drawer and dose-browser fixtures
+          set -euo pipefail
+          git show 82cbbcb18800c91c884b3414faa435a21de19136:scripts/test-vault-cn02-visual-chromium.cjs > scripts/test-vault-cn02-visual-chromium.cjs
+          git show ecd088321a2c278d4d702fc1ddba2ec010c009d1:scripts/test-vault-ce13-visual-chromium.cjs > scripts/test-vault-ce13-visual-chromium.cjs
+          mkdir -p "$VAULT_BROWSER_MODULES" "$VAULT_CN02_EVIDENCE" "$VAULT_BRAIN_EVIDENCE" "$VAULT_CONTEXT_EVIDENCE" "$VAULT_J01_EVIDENCE" "$VAULT_J02_EVIDENCE"
+          npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          git diff --exit-code HEAD -- app components lib hooks supabase
+      - name: Directed contracts and actual Chromium on pinned candidate
         run: |
-          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
-          export VAULT_J01_EVIDENCE="$PWD/artifacts/residual-chromium"
-          export VAULT_J02_EVIDENCE="$PWD/artifacts/residual-chromium"
+          set -uo pipefail
           status=0
-          node lab/h01-drawer-causal-control.cjs || status=1
-          node scripts/test-one-vault-j01-chromium.cjs || status=1
-          VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs || status=1
-          node scripts/test-one-vault-j02-j05-chromium.cjs || status=1
+          run_test(){ local name="$1"; shift; "$@" > "$RUNNER_TEMP/cert/$name.log" 2>&1; rc=$?; printf '%s\t%s\n' "$name" "$rc" | tee -a "$RUNNER_TEMP/cert/status.tsv"; tail -n 12 "$RUNNER_TEMP/cert/$name.log"; if [ "$rc" != 0 ]; then status=1; fi; }
+          run_test privacy node scripts/test-vault-m103-p1-privacy-recovery.cjs
+          run_test more node scripts/test-vault-m153-p7-build2117.cjs
+          run_test more-r4 node scripts/test-vault-m153-p7-r4-ux.cjs
+          run_test ux360 node scripts/test-vault-ux360-public-identity-r2.cjs
+          run_test p0-contract node scripts/test-vault-p0-operational-experience.cjs
+          run_test p0-causal node scripts/p0-operational-browser/causal.cjs
+          run_test p0-terminal node scripts/p0-operational-browser/terminal.cjs
+          run_test h01-causal node lab/h01-drawer-causal-control.cjs
+          run_test cn02-contract node scripts/test-vault-cn02-inbox.cjs
+          run_test cn02-visual node scripts/test-vault-cn02-visual-chromium.cjs
+          run_test brain-visual node scripts/test-vault-ce13-visual-chromium.cjs
+          run_test j01-real node scripts/test-vault-real-life-j01.cjs
+          run_test exam-visual node scripts/test-value-exam-chromium.cjs
+          run_test j01-browser node scripts/test-one-vault-j01-chromium.cjs
+          run_test j01-authority env VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs
+          run_test j02-browser node scripts/test-one-vault-j02-j05-chromium.cjs
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: p0-synthetic-browser-evidence
-          path: artifacts/
-          if-no-files-found: warn
+          name: vault-definitive-composition-evidence
+          path: |
+            artifacts/
+            ${{ runner.temp }}/cert/
+          if-no-files-found: error
+          retention-days: 14
