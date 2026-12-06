@@ -17,9 +17,9 @@ begin
      or jsonb_typeof(item->'title') is distinct from 'string' or length(item->>'title') not between 1 and 200
      or jsonb_typeof(item->'body') is distinct from 'string' or length(item->>'body')>1000
      or jsonb_typeof(item->'destination') is distinct from 'object'
-     or coalesce(item#>>'{destination,kind}','') not in ('brain','exam_session','consulta','exame','retirada','medicamento','documento','lembrete','rotina')
+     or coalesce(item#>>'{destination,kind}','') not in ('brain','exam_session','consulta','cirurgia','exame','retirada','renovacao','checkin','medicamento','documento','lembrete','rotina')
      or length(coalesce(item#>>'{destination,id}','')) not between 1 and 512
-     or (item#>>'{destination,kind}'='exam_session' and length(coalesce(item#>>'{destination,parentId}','')) not between 1 and 512)
+     or (item#>>'{destination,kind}' in ('exam_session','checkin') and length(coalesce(item#>>'{destination,parentId}','')) not between 1 and 512)
      or (item ? 'source_key' and coalesce(item->>'source_key','') !~ '^cn02-[0-9a-f]{64}$')
      or not (item ? 'created_at') or (item ? 'accepted_at' and not (item ? 'scheduled_for')) then
     raise exception using errcode='22023',message='CN02 invalid communication shape';

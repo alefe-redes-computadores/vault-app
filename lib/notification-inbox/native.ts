@@ -23,6 +23,11 @@ export function nativeInboxDestination(e:Extra):{category:InboxCategory;destinat
   if(kind==="exame_m2"&&event&&typeof e.targetRoute==="string"){
    try{const r=new URL(e.targetRoute,"https://vault.invalid");const order=r.searchParams.get("id");if(r.origin==="https://vault.invalid"&&r.pathname==="/saude/exames/pedidos"&&r.searchParams.get("sessao")===event&&asId(order))return {category:"exames",destination:{kind:"exam_session",id:event,parentId:order!}};}catch{/* invalid */}
   }
+  if(kind==="cirurgia"&&event)return {category:"consultas",destination:{kind:"cirurgia",id:event}};
+  if(kind==="compra"&&event)return {category:"renovacoes",destination:{kind:"renovacao",id:event}};
+  if(kind==="checkin"&&event&&typeof e.targetRoute==="string"){
+   try{const r=new URL(e.targetRoute,"https://vault.invalid");const source=r.searchParams.get("checkin"),day=r.searchParams.get("dia");if(r.origin==="https://vault.invalid"&&r.pathname==="/saude/lembretes"&&asId(source)&&day&&/^\d+$/.test(day))return {category:"lembretes_saude",destination:{kind:"checkin",id:source!,parentId:day}};}catch{/* invalid */}
+  }
   if(kind==="consulta"&&event)return {category:"consultas",destination:{kind:"consulta",id:event}};
   if((kind==="exame"||kind==="retorno")&&event)return {category:"exames",destination:{kind:"exame",id:event}};
   if(kind==="retirada"&&event)return {category:"retiradas",destination:{kind:"retirada",id:event}};

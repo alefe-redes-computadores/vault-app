@@ -1,7 +1,7 @@
 /** CN02: communication history, never clinical state or scheduling authority. */
 export const INBOX_CATEGORIES=["doses","consultas","exames","retiradas","renovacoes","documentos","lembretes_saude","insights"] as const;
 export type InboxCategory=typeof INBOX_CATEGORIES[number];
-export type InboxDestination={kind:"brain"|"exam_session"|"consulta"|"exame"|"retirada"|"medicamento"|"documento"|"lembrete"|"rotina";id:string;parentId?:string};
+export type InboxDestination={kind:"brain"|"exam_session"|"consulta"|"cirurgia"|"exame"|"retirada"|"renovacao"|"checkin"|"medicamento"|"documento"|"lembrete"|"rotina";id:string;parentId?:string};
 export type InboxCommunication={
  id:string;user_id:string;person_id:string;category:InboxCategory;
  title:string;body:string;destination:InboxDestination;source_key?:string;
@@ -11,14 +11,14 @@ export type InboxCommunication={
 };
 const identifier=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=512&&!/[\u0000-\u001f\u007f]/.test(v)&&v.trim()===v;
 const instant=(v:unknown):v is string=>typeof v==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
-const kinds=new Set(["brain","exam_session","consulta","exame","retirada","medicamento","documento","lembrete","rotina"]);
+const kinds=new Set(["brain","exam_session","consulta","cirurgia","exame","retirada","renovacao","checkin","medicamento","documento","lembrete","rotina"]);
 const mutable=["produced_at","accepted_at","delivered_at","viewed_at","read_at","dismissed_at","cancelled_at"] as const;
 export function validInboxCommunication(value:unknown):value is InboxCommunication{
  if(!value||typeof value!=="object")return false;
  const x=value as InboxCommunication,d=x.destination;
  return typeof x.id==="string"&&/^cn02-[0-9a-f]{64}$/.test(x.id)&&(x.source_key===undefined||/^cn02-[0-9a-f]{64}$/.test(x.source_key))&&identifier(x.user_id)&&identifier(x.person_id)&&INBOX_CATEGORIES.includes(x.category)&&
   typeof x.title==="string"&&x.title.length>0&&x.title.length<=200&&typeof x.body==="string"&&x.body.length<=1000&&
-  !!d&&kinds.has(d.kind)&&identifier(d.id)&&(d.kind!=="exam_session"||identifier(d.parentId))&&
+  !!d&&kinds.has(d.kind)&&identifier(d.id)&&((d.kind!=="exam_session"&&d.kind!=="checkin")||identifier(d.parentId))&&
   instant(x.created_at)&&(x.scheduled_for===undefined||instant(x.scheduled_for))&&mutable.every(k=>x[k]===undefined||instant(x[k]))&&
   (!x.accepted_at||!!x.scheduled_for);
 }

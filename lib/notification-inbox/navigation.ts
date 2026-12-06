@@ -14,6 +14,9 @@ export async function resolveInboxDestination(row:InboxCommunication,userId:stri
    const [session,order]=await Promise.all([db.exam_sessions.get(d.id),db.exam_orders.get(d.parentId??"")]);
    return session&&order&&owned(session)&&owned(order)&&session.order_id===order.id?"/saude/exames/pedidos?id="+encodeURIComponent(order.id)+"&sessao="+id:null;
   }
+  case "cirurgia":return owned(await db.cirurgias.get(d.id))?"/saude/cirurgias/detalhes?id="+id:null;
+  case "renovacao":return owned(await db.renovacoes.get(d.id))?"/saude/renovacao/detalhes?id="+id:null;
+  case "checkin":return /^\d+$/.test(d.parentId??"")&&owned(await db.consultas.get(d.id))?"/saude/lembretes?checkin="+id+"&dia="+encodeURIComponent(d.parentId!):null;
   case "consulta":return owned(await db.consultas.get(d.id))?"/saude/consultas/detalhes?id="+id:null;
   case "exame":return owned(await db.exames.get(d.id))?"/saude/exames/detalhes?id="+id:null;
   case "retirada":return owned(await db.retiradas.get(d.id))?"/saude/retiradas/detalhes?id="+id:null;
