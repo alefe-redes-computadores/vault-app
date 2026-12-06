@@ -26,6 +26,25 @@ let n=0;async function test(name,fn){await fn();n++;console.log('PASS '+name);}
  await test('temporary course deletion preserves other dose facts',async()=>{const f=fixture();await f.run(async()=>f.write('doseLogs',dose,'delete'));assert.equal(f.state.rows.doseLogs.length,0);assert.equal(f.state.queue[0].payload.macro02_metadata.changes[0].after,null);});
  await test('actual taken status, ignored status and quantity debit reject whole transaction',async()=>{for(const patch of [{tomado_em:later},{ignorado_em:later},{estoque_movimento:{delta:-1}}]){const f=fixture(),old=clone(f.state);await assert.rejects(f.run(async()=>f.write('doseLogs',updated(dose,patch))),/DOSE_FACT/);assert.deepEqual(f.state,old);}});
  await test('medication creation keeps explicit stock unit, no cycle fabrication',async()=>{const f=fixture(),r=updated(med,{id:id(10),macro02_stock_managed:false,estoque_ciclo_id:null,estoque_quantidade:3});await f.run(async()=>f.write('medicamentos',r,'add'),'medication-create');assert.equal(f.state.queue[0].payload.macro02_metadata.changes[0].kind,'medication-create');});
+ await test('P0: initial medication with declared manufacturer, catalog and explicit stock stages without exporting local label',async()=>{
+  for(const label of ['Laboratório sintético',null,undefined]){
+   const f=fixture(),r=updated(med,{id:id(10),nome:'Synthetic P0',dosagem:'Synthetic documented strength',formato:'capsula',cores:['#EC1325','#FACC15'],laboratorio_etiqueta:label,catalog_snapshot:{reference_id:'synthetic'},macro02_stock_managed:false,estoque_ciclo_id:null,estoque_quantidade:20,estoque_unidade_por_dose:1,estoque_unidade_medida:'comprimido'});
+   await f.run(async()=>f.write('medicamentos',r,'add'),'medication-create');
+   assert.deepEqual(f.state.rows.medicamentos.find(x=>x.id===r.id),r);assert.equal(f.state.queue.length,1);
+   const after=f.state.queue[0].payload.macro02_metadata.changes[0].after;
+   assert(!Object.hasOwn(after,'laboratorio_etiqueta'));assert.equal(after.estoque_quantidade,20);assert.deepEqual(after.catalog_snapshot,r.catalog_snapshot);
+  }
+ });
+ await test('P0: unrelated route, existing local identity mutation and divergent queued label remain rejected',async()=>{
+  for(const scenario of ['route','existing','queue','invalid','cid']){
+   const f=fixture(),old=clone(f.state),r=updated(med,{id:id(10),laboratorio_etiqueta:'Synthetic',macro02_stock_managed:false,estoque_ciclo_id:null});
+   await assert.rejects(f.run(async()=>{
+    if(scenario==='existing')f.write('medicamentos',updated(med,{laboratorio_etiqueta:'Changed'}));
+    else {f.write('medicamentos',{...r,...(scenario==='invalid'?{laboratorio_etiqueta:42}:scenario==='cid'?{cid_id:id(20)}:{})},'add');if(scenario==='queue')f.state.queue[0].payload.laboratorio_etiqueta='Different';}
+   },scenario==='route'?'planned-dose':scenario==='existing'?'medication-metadata':'medication-create'),/LOCAL_ONLY_MUTATION|QUEUE_LOCAL_IDENTITY/);
+   assert.deepEqual(f.state,old);
+  }
+ });
  await test('medication discontinuation preserves stock and history',async()=>{const f=fixture();await f.run(async()=>f.write('medicamentos',updated(med,{status:'descontinuado',data_descontinuacao:'2026-11-26',motivo_descontinuacao:'Synthetic'})),'medication-discontinue');assert.equal(f.state.rows.medicamentos[0].estoque_quantidade,10);assert.equal(f.state.rows.doseLogs.length,1);});
  await test('prescription edit and delete only when no acquisition is erased',async()=>{for(const op of ['update','delete']){const f=fixture();await f.run(async()=>f.write('renovacoes',op==='delete'?rx:updated(rx,{observacoes:'Synthetic'}),op));assert.equal(f.state.queue[0].payload.macro02_metadata.changes[0].kind,op==='delete'?'prescription-delete':'prescription-edit');}const f=fixture();f.state.rows.renovacoes[0]={...rx,data_aquisicao:'2026-11-26',tipo_aquisicao:'sus',quantidade:2};const old=clone(f.state);await assert.rejects(f.run(async()=>f.write('renovacoes',f.state.rows.renovacoes[0],'delete')),/ACQUISITION_CORRECTION_REQUIRED/);assert.deepEqual(f.state,old);});
  await test('rescheduling withdrawal and mirrored SUS date in one envelope',async()=>{const f=fixture();await f.run(async()=>{f.write('retiradas',updated(withdrawal,{data:'2026-11-27'}));f.write('medicamentos',updated(med,{data_retorno_sus:'2026-11-27'}));});assert.equal(f.state.queue.length,1);assert.deepEqual(f.state.queue[0].payload.macro02_metadata.changes.map(x=>x.kind),['medication-metadata','withdrawal-plan']);});
