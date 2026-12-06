@@ -1,0 +1,52 @@
+'use strict';
+// Actual acquisition repository, Dexie transaction, R6 outbox/transport adapter and Brain.
+// Only authentication/authority and remote RPC are synthetic; no live patient or cloud write.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
+process.env.TZ='UTC';
+require('fake-indexeddb/auto');const Dexie=require('dexie').default;
+const db=new Dexie('vault-ce13-acquisition');
+const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),epoch=id(3),mid=id(4),wid=id(5);
+const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents'];
+db.version(1).stores(Object.fromEntries(stores.map(t=>[t,'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,chave'])));
+let failQueue=false,failRemote=false,badAck=false;const accepted=new Map();
+db.syncQueue.hook('creating',()=>{if(failQueue)throw Error('synthetic outbox failure');});
+const ack=c=>({format:'macro02-compound-ack-r6',account_id:uid,epoch,operation_id:c.operation_id,request:c,committed:true,stock:c.stock?{version:2,operationId:c.stock.operationId,stock:c.stock.stockAfter,stockRevision:c.stock.stockRevisionAfter,stockReference:c.stock.stockReferenceAfter,stockSnapshot:c.stock.afterCount,acquisition:c.stock.acquisition,medicationPatch:c.stock.medicationPatch??{},withdrawal:c.stock.withdrawalAfter??null}:null,metadata:c.metadata.map(m=>({format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:m.operation_id,request:m,committed:true}))});
+const supabase={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user:{id:uid}},error:null})},rpc(name,{p_intent:c}){assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
+const cache=new Map();
+function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(file).exports;const m=new Module(file,module);cache.set(file,m);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));m.require=name=>{
+ if(name==='@/lib/db')return {db};
+ if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async()=>({writer:'premium',epoch,assertCurrent:async()=>{},assertFinalQueue:async()=>{}})};
+ if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:uid}},error:null})};
+ if(name==='@/lib/supabase/client')return {supabase};
+ if(name==='@/lib/sync/enfileirarOperacao'){const real=load('lib/sync/enfileirarOperacao.ts');return {...real,enfileirarOperacao:async(...args)=>{return real.enfileirarOperacao(...args);}};}
+ if(name.startsWith('@/')||name.startsWith('.')){const base=name.startsWith('@/')?path.resolve(name.slice(2)):path.resolve(path.dirname(file),name);const resolved=[base+'.ts',base+'.tsx',path.join(base,'index.ts'),base].find(p=>fs.existsSync(p)&&fs.statSync(p).isFile());if(!resolved)throw Error('Unknown dependency '+name);return load(resolved);}
+ return require(name);};m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,file);return m.exports;}
+
+(async()=>{
+ const repo=load('lib/repositories/renovacoes.ts').renovacoesRepository,transport=load('lib/sync/macro02-compound-r6.ts'),{compoundFromQueueR6}=load('lib/dose-premium/cutover-compound-r6.ts'),{loadHealthInsightContext}=load('lib/health-intelligence/context.ts'),{gerarInsightsSaude}=load('lib/health-insights.ts'),{reconcileBrainV5}=load('lib/health-intelligence/brain-v5.ts');
+ const day=new Date().toISOString().slice(0,10),at=day+'T00:00:00Z',common={user_id:uid,person_id:pid,created_at:at,updated_at:at,synced:true};
+ const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
+ await db.persons.add({id:pid,user_id:uid});await db.medicamentos.add(med);
+ await db.retiradas.add({...common,id:wid,medicamento_id:mid,medicamento_nome:med.nome,medicamento_dosagem:med.dosagem,data:day,tipo:'sus',status:'agendada',reagendamentos:[],a3_location_changes:[]});
+ const input={person_id:pid,medicamento_id:mid,data:day,data_aquisicao:day,quantidade:45,tipo_aquisicao:'sus'},opts={somenteAquisicao:true,retiradaId:wid};
+ const insights=async()=>gerarInsightsSaude(await loadHealthInsightContext(pid,day,uid),{asOf:new Date()});
+ const stockId='renovacao-estoque-'+mid,find=rows=>rows.find(i=>i.insight_id===stockId);
+ const initial=reconcileBrainV5(pid,await insights(),[],new Date().toISOString());assert(find(initial));assert.equal(find(initial).state,'active');
+ await assert.rejects(repo.create({...input,data_aquisicao:'9999-01-01'},opts),/futura/);
+ failQueue=true;await assert.rejects(repo.create(input,opts),/synthetic outbox failure/);failQueue=false;
+ assert.equal(await db.renovacoes.count(),0);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,0);assert.equal((await db.retiradas.get(wid)).status,'agendada');assert.equal(await db.syncQueue.count(),0);
+ const rid=await repo.create(input,opts);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,45);assert.equal((await db.retiradas.get(wid)).renovacao_realizada_id,rid);
+ assert.equal(await repo.create(input,opts),rid);assert.equal(await db.renovacoes.count(),1);assert.equal(await db.syncQueue.count(),1);
+ const q=(await db.syncQueue.toArray())[0],c=compoundFromQueueR6(q);assert(c);assert.equal(c.stock.stockAfter.balance,45);
+ const closed=reconcileBrainV5(pid,await insights(),initial,new Date().toISOString());assert.equal(find(closed).state,'resolved');
+ failRemote=true;await assert.rejects(transport.sendCompoundR6(q,uid),/REMOTE_UNAVAILABLE/);failRemote=false;
+ assert.equal(accepted.size,1);assert.deepEqual(await db.syncQueue.get(q.id),q);
+ badAck=true;await assert.rejects(transport.sendCompoundR6(q,uid),/ACK/);badAck=false;
+ assert.equal(await db.syncQueue.count(),1);assert.equal((await db.medicamentos.get(mid)).synced,false);
+ const receipt=await transport.sendCompoundR6(q,uid);assert.equal(await transport.finalizeCompoundR6(q,receipt),true);
+ assert.equal(await db.syncQueue.count(),0);assert.equal((await db.medicamentos.get(mid)).synced,true);assert.equal((await db.renovacoes.get(rid)).synced,true);assert.equal((await db.retiradas.get(wid)).synced,true);
+ assert.equal(await transport.finalizeCompoundR6(q,receipt),false);assert.equal(accepted.size,1);
+ assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,45);
+ assert.equal(find(reconcileBrainV5(pid,await insights(),closed,new Date().toISOString())).state,'resolved');
+ console.log('CE13 real acquisition + Dexie rollback + withdrawal idempotence + R6 lost response/ACK/finalization + actual Brain closure PASS (synthetic remote)');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>db.delete());
