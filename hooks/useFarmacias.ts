@@ -9,6 +9,7 @@ import {
 } from "dexie-react-hooks";
 
 import { db } from "@/lib/db";
+import { useAuth } from "@/hooks/useAuth";
 import {
   farmaciasRepository,
 } from "@/lib/repositories/farmacias";
@@ -46,20 +47,14 @@ type UpdateFarmaciaInput = Partial<
 // ============================================================
 
 export function useFarmacias() {
-  /*
-   * Farmácia é GLOBAL por usuário.
-   *
-   * Não existe useActivePersonId aqui.
-   * Também não precisamos de useAuth:
-   * o repository injeta o usuário autenticado no create.
-   */
-
-  const farmacias =
-    useLiveQuery(
-      () =>
-        db.farmacias.toArray(),
-      []
-    );
+  // Farmácia é global por conta, nunca por pessoa. Não exponha dados de uma
+  // conta anterior durante a troca de sessão.
+  const {user}=useAuth();
+  const owner=user?.id;
+  const result=useLiveQuery(async()=>({
+    owner,rows:owner?await db.farmacias.filter(row=>row.user_id===owner).toArray():[],
+  }),[owner]);
+  const farmacias=result?.owner===owner?result?.rows:undefined;
 
   // ==========================================================
   // GET

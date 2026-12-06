@@ -1,5 +1,9 @@
 // app/saude/medicamentos/editar/page.tsx
 "use client";
+import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
+import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
+import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
+import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
 import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
@@ -4875,6 +4879,7 @@ function EditarMedicamentoContent() {
                         }}
                         className="space-y-4 overflow-hidden pt-2"
                       >
+                        {!isGotas && <MedicationPackageConversionSS7 key={estoqueUnidade} medication={{estoque_unidade_medida:estoqueUnidade}} draftBalance onDraftApply={evidence=>{setEstoqueQuantidade(String(evidence.totalUnits));markChanged();}}/>}
                         <div className="grid grid-cols-2 gap-3">
                           <div
                             className={`transition-all ${
@@ -5045,8 +5050,8 @@ function EditarMedicamentoContent() {
                   />}
 
                   <MedicationAppearanceColors maxColors={formato === "capsula" ? 2 : 1}>
-                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" />
-                    <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} />
+                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" ownerId={user?.id} />
+                    <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} format={formato} ownerId={user?.id} />
                   </MedicationAppearanceColors>
                 </MedicationAppearancePanel>
 
@@ -6504,6 +6509,9 @@ function EditarMedicamentoContent() {
                             <div className="min-w-0 flex-1">
                               <MedicationCatalogIdentitySummary
                                 canonicalName={catalogReference.canonicalName}
+                                referenceType={catalogReference.regulatoryIdentity?.referenceType}
+                                manufacturer={catalogReference.registeredManufacturer}
+                                registrationNumber={catalogReference.regulatoryIdentity?.referenceType === 'product' ? catalogReference.regulatoryIdentity.registrationNumber : undefined}
                                 activeIngredients={catalogReference.activeIngredients}
                                 activeIngredient={catalogReference.activeIngredient}
                                 authorityLabel={catalogAuthority.label}
@@ -6738,14 +6746,14 @@ function EditarMedicamentoContent() {
                                               )}
                                             </div>
 
-                                            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-faint">
+                                            <p className="mt-2 break-words text-xs leading-relaxed text-ink-faint">
                                               {
                                                 suggestion.officialLabel
                                               }
                                             </p>
 
                                             {suggestion.packageDescription && (
-                                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                                              <p className="mt-1 break-words text-xs leading-relaxed text-ink-muted">
                                                 Embalagem: {suggestion.packageDescription}
                                               </p>
                                             )}
@@ -7665,49 +7673,18 @@ function EditarMedicamentoContent() {
             farmacias
           }
           title="Selecionar Farmácia"
+          placeholder="Buscar farmácia..."
           getItemId={
             (
               item
             ) =>
               item.id!
           }
-          getItemLabel={
-            (
-              item
-            ) =>
-              item.nome
-          }
-          renderItem={
-            (
-              item
-            ) => (
-              <div className="flex w-full items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/10 text-amber-400">
-                  <Store
-                    size={
-                      18
-                    }
-                  />
-                </div>
-
-                <div className="min-w-0 text-left">
-                  <p className="truncate font-semibold text-ink-primary">
-                    {
-                      item.nome
-                    }
-                  </p>
-
-                  {item.endereco && (
-                    <p className="mt-0.5 truncate text-xs text-ink-muted">
-                      {
-                        item.endereco
-                      }
-                    </p>
-                  )}
-                </div>
-              </div>
-            )
-          }
+          getItemLabel={pharmacySearchText}
+          enableQuickCreate
+          onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
+          createNewLabel="Cadastrar farmácia"
+          renderItem={item=><PharmacySelectionCard pharmacy={item} />}
         />
 
         <SelectionModal<Medicamento>

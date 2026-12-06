@@ -25,7 +25,8 @@ export const MedicationCatalogQuickOption = memo(function MedicationCatalogQuick
     <FileSearch size={17} className="mt-0.5 shrink-0 text-violet-300" aria-hidden="true" />
     <span className="min-w-0 flex-1">
       <span className="block break-words text-sm font-semibold leading-snug text-ink-primary">{result.canonicalName}</span>
-      <span className="mt-1 block text-[11px] text-ink-muted">{result.referenceType === "substance" ? "Princípio ativo" : "Referência do catálogo"}</span>
+      <span className="mt-1 block text-[11px] text-ink-muted">{result.referenceType === "substance" ? "Princípio ativo · referência geral" : "Produto · conferir apresentação"}</span>
+      {result.registrationLocator && <span className="mt-1 block break-words text-[11px] text-ink-muted">Registro: {result.registrationLocator}</span>}
     </span>
     {selected ? <span className="flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/20 bg-emerald-400/[0.07] px-2 py-1 text-[11px] font-semibold text-emerald-200"><Check size={13} aria-hidden="true"/>Escolhida</span> : null}
   </button>;

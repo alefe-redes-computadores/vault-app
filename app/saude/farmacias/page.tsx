@@ -1,5 +1,7 @@
 // app/saude/farmacias/page.tsx
 "use client";
+import { PharmacyGlyph } from "@/components/saude/PharmacyIdentity";
+import { pharmacyIdentity, pharmacyHumanNotes } from "@/lib/medications/pharmacy-identity";
 
 import {
   useMemo,
@@ -676,10 +678,8 @@ export default function FarmaciasPage() {
                   return null;
                 }
 
-                const cor =
-                  farmacia.isMaisEconomica
-                    ? "#34D399"
-                    : corBase;
+                const identity = pharmacyIdentity(farmacia);
+                const cor = identity.color;
 
                 return (
                   <ListCard
@@ -707,9 +707,7 @@ export default function FarmaciasPage() {
                       0.025
                     }
                     icon={
-                      <Store
-                        size={22}
-                      />
+                      <PharmacyGlyph icon={identity.icon} size={22}/>
                     }
                     actions={
                       <button

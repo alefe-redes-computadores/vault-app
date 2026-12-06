@@ -1,5 +1,7 @@
 // app/saude/farmacias/novo/page.tsx
 "use client";
+import { PharmacyIdentityEditor } from "@/components/saude/PharmacyIdentity";
+import { readPharmacyIdentity, pharmacyHumanNotes, writePharmacyIdentity, type PharmacyIdentity } from "@/lib/medications/pharmacy-identity";
 
 import {
   useRef,
@@ -161,6 +163,7 @@ export default function NovaFarmaciaPage() {
     setObservacoes,
   ] =
     useState("");
+  const [visualIdentity,setVisualIdentity]=useState<PharmacyIdentity|null>(null);
 
   const [
     errors,
@@ -285,9 +288,7 @@ export default function NovaFarmaciaPage() {
                 telefone.trim() ||
                 undefined,
 
-              observacoes:
-                observacoes.trim() ||
-                undefined,
+              observacoes: writePharmacyIdentity(observacoes,visualIdentity),
             });
           },
           {
@@ -439,6 +440,7 @@ export default function NovaFarmaciaPage() {
               }
             />
 
+            <PharmacyIdentityEditor name={nome} value={visualIdentity} onChange={setVisualIdentity}/>
             <TextArea
               label="Observações"
               placeholder="Horário de funcionamento, unidade, detalhes..."

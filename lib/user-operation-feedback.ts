@@ -33,6 +33,16 @@ function knownFeedback(message: string, fallback: string, draft: string): string
     return `${fallback}. A gravação foi bloqueada antes de iniciar porque a autorização deste aparelho precisa ser conferida.${draft} Verifique a conexão com a internet e confira a autorização do aparelho antes de tentar novamente.`;
   if (/MACRO02_CUTOVER_NON_JSON|M02_CUTOVER_STORAGE_JSONB_WRITE/.test(message))
     return fallback + ". O registro não foi concluído neste aparelho." + draft + " Tente novamente com o aplicativo atualizado.";
+  if (message === "M02_RESIDUAL_LOCAL_ONLY_MUTATION" || message === "M02_RESIDUAL_QUEUE_LOCAL_IDENTITY")
+    return fallback + ". O cadastro e a identificação visual não puderam ser gravados juntos." + draft + " Confira a Central de Diagnóstico antes de repetir.";
+  if (message === "M02_METADATA_INITIAL_STOCK")
+    return fallback + ". Confira a quantidade e a unidade do estoque inicial." + draft;
+  if (message === "M02_METADATA_MED_CREATE")
+    return fallback + ". Confira o nome, a apresentação e a dosagem informada." + draft;
+  if (message === "Aguarde e confira a referência selecionada antes de salvar." || message === "A referência contém dados incompatíveis com a gravação clínica. Confira antes de salvar.")
+    return "Confira a referência farmacêutica selecionada antes de salvar." + draft;
+  if (/^M02_RESIDUAL_/.test(message))
+    return fallback + ". O aparelho rejeitou a gravação local por uma inconsistência. Nenhuma nova tentativa deve ser feita sem conferir o diagnóstico." + draft;
   if (isRemoteConfirmationPending(message))
     return fallback + ". A confirmação do servidor está pendente." + draft + " Confira o histórico e a sincronização antes de refazer o registro.";
   if (/PT409|\b409\b|(?:^|_)CAS(?:\b|_)/.test(message))

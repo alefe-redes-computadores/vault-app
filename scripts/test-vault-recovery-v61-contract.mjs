@@ -6,7 +6,7 @@ const providers=read("components/Providers.tsx");const layout=read("app/layout.t
 ok(!providers.includes('(isOnline && !isPullDone) || ownedPersonCount === 0'),"pessoa local não é bloqueada pelo pull remoto");
 execFileSync(process.execPath, ["scripts/test-vault-provider-recovery-lab.cjs"], { stdio: "inherit" });
 ok(true,"pull inicial passa a segundo plano, cancela o transporte e recupera sem perder a fila");
-ok(providers.includes("setPullError")&&providers.includes("Tentar novamente"),"falha de pull possui recuperação visível");
+ok(providers.includes("setPullError")&&providers.includes("onRetry={pullError&&isOnline?")&&read("components/SplashScreen.tsx").includes("onClick={onRetry}")&&read("components/SplashScreen.tsx").includes("Tentar novamente"),"falha de pull possui recuperação visível");
 ok(providers.includes("pullUserRef")&&providers.includes("hasPulledRef.current = false"),"troca de sessão reinicia estado do pull");
 ok((/navigator\.serviceWorker\s*\.register\("\/sw\.js",\s*\{ scope: "\/" \}\)/).test(layout),"Service Worker possui registro explícito");
 ok(sw.includes('await cache.add(new Request(new URL(OFFLINE_URL, self.location.origin), { cache: "reload" }))')&&!sw.includes("Promise.allSettled(PRECACHE"),"fallback offline é obrigatório na instalação");

@@ -1,5 +1,7 @@
 // app/saude/farmacias/detalhes/page.tsx
 "use client";
+import { PharmacyGlyph } from "@/components/saude/PharmacyIdentity";
+import { pharmacyIdentity, pharmacyHumanNotes } from "@/lib/medications/pharmacy-identity";
 
 import {
   Suspense,
@@ -634,10 +636,9 @@ function DetalhesFarmaciaContent() {
   // DERIVED UI
   // ==========================================================
 
-  const cor =
-    isMaisEconomica
-      ? "#34D399"
-      : "#F59E0B";
+  const identity = pharmacyIdentity(farmacia);
+  const cor = identity.color;
+  const humanNotes = pharmacyHumanNotes(farmacia.observacoes);
 
   const activePersonName =
     activePerson?.name ||
@@ -807,9 +808,7 @@ function DetalhesFarmaciaContent() {
                       `${cor}30`,
                   }}
                 >
-                  <Store
-                    size={28}
-                  />
+                  <PharmacyGlyph icon={identity.icon} size={28}/>
                 </div>
 
                 <div className="min-w-0 pt-1">
@@ -1107,7 +1106,7 @@ function DetalhesFarmaciaContent() {
               OBSERVACOES
               ================================================== */}
 
-          {farmacia.observacoes && (
+          {humanNotes && (
             <motion.div
               variants={
                 fadeUp
@@ -1130,7 +1129,7 @@ function DetalhesFarmaciaContent() {
 
               <p className="whitespace-pre-wrap text-xs leading-6 text-ink-muted">
                 {
-                  farmacia.observacoes
+                  humanNotes
                 }
               </p>
             </motion.div>

@@ -98,15 +98,16 @@ const ref = {
     { label: 'COM REV 30 mg CT 20', pharmaceuticalForm: 'COM REV', packageDescription: '20 comprimidos' },
     { label: 'COM REV 30 mg CT 30', pharmaceuticalForm: 'COM REV' },
     { label: 'CAP DURA 20 mg CT 10', pharmaceuticalForm: 'CAP DURA' },
+    { label: 'CAP DURA 20 mg CT 10', pharmaceuticalForm: 'CAP DURA' },
     { label: 'Produto sem concentração', pharmaceuticalForm: 'sem' },
   ],
 };
 for (const normalizer of [catalogue.normalizeCatalogComparisonText, catalogue.normalizeCatalogText]) {
   const result = project(ref, normalizer);
   ok(result.catalogForms.includes('CAP DURA') && result.catalogForms.includes('COM REV 30 mg CT 20'), 'Catálogo: fontes oficiais preservadas sem enriquecimento inventado');
-  ok(result.catalogPresentationSuggestions.length === 2, 'Catálogo: apresentação duplicada desduplicada e sem dosagem ignorada');
-  ok(result.catalogPresentationSuggestions[0].dosage === '20 mg' && result.catalogPresentationSuggestions[1].dosage === '30 mg', 'Catálogo: sugestões ordenadas numericamente');
-  ok(result.catalogPresentationSuggestions[0].format === 'capsula' && result.catalogPresentationSuggestions[1].format === 'comprimido', 'Catálogo: formato inferido da apresentação correspondente');
+  ok(result.catalogPresentationSuggestions.length === 3, 'Catálogo: duplicata exata removida, embalagens distintas preservadas, sem concentração ignorada');
+  ok(result.catalogPresentationSuggestions[0].dosage === '20 mg' && result.catalogPresentationSuggestions[1].dosage === '30 mg' && result.catalogPresentationSuggestions[2].dosage === '30 mg', 'Catálogo: sugestões ordenadas numericamente');
+  ok(result.catalogPresentationSuggestions[0].format === 'capsula' && result.catalogPresentationSuggestions[1].format === 'comprimido' && result.catalogPresentationSuggestions[2].format === 'comprimido', 'Catálogo: formato inferido da apresentação correspondente');
 }
 ok(project(null, catalogue.normalizeCatalogComparisonText).catalogPresentationSuggestions.length === 0, 'Sem referência hidratada não inventa sugestões');
 ok(project(null, catalogue.normalizeCatalogText).catalogForms.length === 0, 'Sem referência hidratada não inventa forma farmacêutica');

@@ -18,7 +18,7 @@ for(const file of changed){
 }
 const pharmacy=read(changed[0]);
 ok(pharmacy.includes('const corBase =\n    "#10B981";') && pharmacy.includes('badgeColor="text-emerald-300"') && pharmacy.includes('iconColor="text-emerald-300"'),'Farmacias com identidade verde consistente');
-ok(pharmacy.includes('farmacia.isMaisEconomica') && pharmacy.includes('"#34D399"') && pharmacy.includes('Melhor preço') && pharmacy.includes('bg-amber-400 px-2 py-0.5'),'Melhor preco permanece visivel e distinto da categoria');
+ok(pharmacy.includes('farmacia.isMaisEconomica') && pharmacy.includes('pharmacyIdentity(farmacia)') && read('lib/medications/pharmacy-identity.ts').includes('color:"#34D399"') && pharmacy.includes('Melhor preço') && pharmacy.includes('bg-amber-400 px-2 py-0.5'),'Melhor preco permanece visivel e distinto da categoria');
 ok(pharmacy.includes('border-emerald-400 bg-emerald-400/20 text-emerald-300') && pharmacy.includes('hover:text-emerald-300'),'Filtro e edicao coerentes');
 const doctors=read(changed[1]);
 ok(doctors.includes('badgeColor="text-sky-300"') && doctors.includes('iconColor="text-sky-300"') && doctors.includes('const primaryColor = "#38BDF8";'),'Categoria medica azul independente dos vinculos');

@@ -25,7 +25,7 @@ for(const [i,path] of forms.entries()){
 const q=read(fresh[0]),h=read(fresh[1]),lib=read(fresh[2]);
 ok(q.includes('aria-pressed={selected}')&&q.includes('aria-label={`Usar referência ${result.canonicalName}`}'), 'resultado acessível e seleção identificável');
 ok(q.includes('focus-visible:outline-violet-300')&&q.includes('break-words')&&q.includes('motion-reduce:transition-none'),'resultado legível e toque/foco responsivos');
-ok(h.includes('Referência selecionada')&&h.includes('Princípio ativo ·')&&h.includes('authorityLabel')&&h.includes('divergent'), 'resumo clínico mostra autoridade sem omitir evidências');
+ok(h.includes('Referência selecionada')&&h.includes('Composição conhecida na referência:') && h.includes('Completude da composição não certificada.')&&h.includes('authorityLabel')&&h.includes('divergent'), 'resumo clínico mostra autoridade sem omitir evidências');
 ok(!/(?:fetch\(|\bsupabase\.|\.insert\(|\.update\(|\.delete\(|db\.|localStorage|setTimeout)/.test(q+'\n'+h+'\n'+lib),'módulos puros não consultam nem gravam dados');
 ok(lib.includes('new Set(')&&lib.includes('inferVaultFormatFromOfficialPresentation(')&&lib.includes('pharmaceuticalForms')&&lib.includes('presentations'),'inferência conserva fontes e deduplicação');
 // Executa de verdade a função pura, não sua reprodução.

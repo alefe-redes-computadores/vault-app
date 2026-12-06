@@ -600,26 +600,33 @@ export function PremiumQuickDoseModal({
   const accountId = user?.id;
   const medicationId = selectedMed?.id;
 
-  const quantityHistoryKey = JSON.stringify([unitContext, doseUnit, customUnitLabel, doseDate, doseHora, useCurrentInstant, existingScheduledLog?.id]);
+  const quantityHistoryKey = JSON.stringify([accountId, activePersonId, medicationId, unitContext, doseUnit, customUnitLabel, doseDate, doseHora, useCurrentInstant, existingScheduledLog?.id]);
+  // P17: one scoped historical read for contextual display and existing
+  // quantity safety. Last documented administration is a fact, not advice.
   const quantityHistory = useLiveQuery(async () => {
-    if (!isOpen || !accountId || !activePersonId || !medicationId || !doseUnit) return undefined;
+    if (!isOpen || !accountId || !activePersonId || !medicationId) return undefined;
     const through = useCurrentInstant ? Date.now() : new Date(`${doseDate}T${doseHora}:00`).valueOf();
-    if (!Number.isFinite(through)) return undefined;
-    const rows = await db.doseLogs.where("[user_id+person_id]").equals([accountId, activePersonId]).filter(log => {
-      if (log.medicamento_id !== medicationId || log.id === existingScheduledLog?.id ||
-          !log.tomado_em || log.ignorado_em || !Number.isFinite(Date.parse(log.tomado_em)) ||
-          Date.parse(log.tomado_em) >= through) return false;
-      const unit = readDoseUnit(log);
-      const snapshot = historicalPharmaceuticalIdentity(log);
-      return unit.state === "known" && unit.fields.unidade_dose === doseUnit &&
-        (doseUnit !== "custom" || unit.fields.unidade_dose_rotulo === customUnitLabel) &&
-        !!snapshot && snapshot.dosagem === (selectedMed?.dosagem || null) &&
-        snapshot.formato === (selectedMed?.formato || null) &&
-        snapshot.forma_farmaceutica === (selectedMed?.forma_farmaceutica || null);
-    }).toArray();
-    rows.sort((first, second) => Date.parse(first.tomado_em!) - Date.parse(second.tomado_em!));
-    return { key: quantityHistoryKey, quantities: rows.slice(-20).map(row => row.quantidade ?? 0) };
-  }, [isOpen, quantityHistoryKey]);
+    const now=Date.now();
+    const taken=await db.doseLogs.where("[user_id+person_id]").equals([accountId,activePersonId]).filter(log=>
+      log.medicamento_id===medicationId && !!log.tomado_em && !log.ignorado_em &&
+      Number.isFinite(Date.parse(log.tomado_em)) && Date.parse(log.tomado_em)<=now
+    ).toArray();
+    taken.sort((a,b)=>Date.parse(a.tomado_em!)-Date.parse(b.tomado_em!));
+    const latest=taken.at(-1)??null;
+    const rows=Number.isFinite(through)&&doseUnit?taken.filter(log=>{
+      if(log.id===existingScheduledLog?.id||Date.parse(log.tomado_em!)>=through)return false;
+      const unit=readDoseUnit(log),snapshot=historicalPharmaceuticalIdentity(log);
+      return unit.state==="known"&&unit.fields.unidade_dose===doseUnit&&
+        (doseUnit!=="custom"||unit.fields.unidade_dose_rotulo===customUnitLabel)&&
+        !!snapshot&&snapshot.dosagem===(selectedMed?.dosagem||null)&&
+        snapshot.formato===(selectedMed?.formato||null)&&
+        snapshot.forma_farmaceutica===(selectedMed?.forma_farmaceutica||null);
+    }):[];
+    return {key:quantityHistoryKey,quantities:rows.slice(-20).map(row=>row.quantidade??0),latest};
+  }, [isOpen,quantityHistoryKey]);
+  const historyReady=quantityHistory?.key===quantityHistoryKey;
+  const lastDocumentedDose=historyReady?quantityHistory?.latest:null;
+  const isAdditionalRegistration=!!selectedMed&&doseMode==="ad-hoc"&&!willScheduleAdHoc&&selectedMed.tipo_uso!=="sos"&&selectedMed.tipo_uso!=="esporadico";
 
   const quantitySafetyAssessment = assessDoseQuantitySafety({
     quantity: doseQtd,
@@ -1327,7 +1334,7 @@ export function PremiumQuickDoseModal({
     "unidade(s)";
 
   return (
-    <BottomSheet isOpen={isOpen} compact hideFooterWhileTyping title="Registrar dose" onClose={handleClose}
+    <BottomSheet isOpen={isOpen} compact hideFooterWhileTyping title={isAdditionalRegistration?"Registrar dose extra":"Registrar dose"} onClose={handleClose}
       dismissible={!isSaving&&!setupBusy} footer={
           <button
             type="button"
@@ -1356,7 +1363,7 @@ export function PremiumQuickDoseModal({
                   size={
                     18
                   }
-                  className="animate-spin"
+                  className="motion-safe:animate-spin"
                 />
 
                 {willScheduleAdHoc ? "Agendando..." : "Registrando..."}
@@ -1385,7 +1392,7 @@ export function PremiumQuickDoseModal({
                   fill="currentColor"
                 />
 
-                {doseMode==='scheduled'?'Revisar tomada programada':useCurrentInstant?'Registrar tomada agora':'Registrar tomada retroativa'}
+                {doseMode==='scheduled'?'Revisar tomada programada':isAdditionalRegistration?'Registrar dose extra':useCurrentInstant?'Registrar tomada agora':'Registrar tomada retroativa'}
               </>
             )}
           </button>
@@ -2013,6 +2020,10 @@ export function PremiumQuickDoseModal({
           {selectedMed && <section className="rounded-2xl border border-surface-border/50 bg-surface-raised p-2.5" aria-label="Medicamento e saldo">
             <div className="flex items-start gap-2.5"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-void/55"><MedicationFormatIcon formato={selectedMed.formato} cores={selectedMed.cores} size={24}/></span><div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-ink-primary">{selectedMed.nome}</p><p className="mt-1 text-xs text-ink-muted">{selectedMed.dosagem||'Dosagem não informada'} · {selectedMed.tipo_uso==='continuo'?'Contínuo':selectedMed.tipo_uso==='temporario'?'Por período':'SOS'}</p></div></div>
             <p className="mt-1.5 text-xs text-ink-muted">Estoque · <strong className={typeof stockQuantity==='number'&&stockQuantity<=0?'text-coral':'text-ink-primary'}>{typeof stockQuantity==='number'?`${formatQuantity(stockQuantity)} ${stockUnit}`:'Não informado'}</strong></p>
+            <div className="mt-2 rounded-xl border border-surface-border/65 bg-void/35 p-2.5" role="status">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-secondary"><Clock size={14} aria-hidden="true"/>Última tomada documentada</p>
+              {!historyReady?<p className="mt-1 text-xs text-ink-muted">Consultando histórico local…</p>:lastDocumentedDose?<div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="text-sm font-semibold text-ink-primary">{describeHistoricalDose(lastDocumentedDose)}</span><time className="text-xs text-ink-muted" dateTime={lastDocumentedDose.tomado_em??undefined}>{new Date(lastDocumentedDose.tomado_em!).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</time></div>:<p className="mt-1 text-xs text-ink-muted">Nenhuma tomada documentada encontrada.</p>}
+            </div>
             <button type="button" disabled={isSaving} onClick={() => {
               const origin = new URL(window.location.href);
               origin.searchParams.delete("quick_dose_resume");
@@ -2068,8 +2079,9 @@ export function PremiumQuickDoseModal({
               TIPO DE REGISTRO
               ================================================== */}
 
+          {isAdditionalRegistration&&<div role="note" className="rounded-xl border border-ice/20 bg-ice/[.04] px-3 py-2.5 text-xs leading-relaxed text-ink-secondary">Este registro acrescenta uma tomada ao histórico. Não substitui um horário da rotina e não indica que outra dose seja segura.</div>}
           {selectedMed && <p className="text-xs font-semibold text-ice">
-            {doseMode==='scheduled' ? (scheduledAlreadyTaken?'Dose programada já registrada':'Dose programada') : 'Tomada avulsa'}
+            {doseMode==='scheduled' ? (scheduledAlreadyTaken?'Dose programada já registrada':'Dose programada') : isAdditionalRegistration?'Dose extra · evento adicional':'Tomada avulsa'}
           </p>}
 
           {/* ==================================================
@@ -2307,7 +2319,7 @@ export function PremiumQuickDoseModal({
                     onClick={() => setRegisterAsExtra(true)}
                     className={`rounded-xl border px-3 py-2 text-[11px] font-semibold ${registerAsExtra ? "border-amber-400 bg-amber-400/15 text-amber-300" : "border-surface-border text-ink-muted"}`}
                   >
-                    Registrar dose extra
+                    Escolher dose extra
                   </button>
                 </div>
               </div>

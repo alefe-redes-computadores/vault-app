@@ -1811,6 +1811,16 @@ export default function MedicamentosListPage() {
     );
   }
 
+  // P14: the open sheet keeps its navigation context, but never a stale stock count.
+  const sheetItem=medicationSheet360 && medicationSheet360.ownerId===treatmentOwner?.id && medicationSheet360.personId===activePersonId
+    ? listaBase.find(item=>item.med.id===medicationSheet360.id) : undefined;
+  const sheetStock=sheetItem?getClinicalStockSnapshot(sheetItem.med):null;
+  const reactiveSheet360=medicationSheet360 && sheetItem && sheetStock?{
+    ...medicationSheet360,
+    stockLabel:sheetStock.state==="unknown"?"Saldo desconhecido":medicationStockLabelM149(sheetStock,sheetItem.med.estoque_unidade_medida,humanizeStockText(sheetItem.textoEstoquePrincipal)),
+    stockDetail:sheetStock.state==="unknown"?"Estoque não informado no cadastro":sheetItem.textoEstoqueSecundario||(sheetStock.state==="negative"?"Saldo divergente":sheetItem.isEstoqueZerado?"Sem estoque":sheetItem.isEstoqueCritico?"Estoque baixo":"Estoque disponível"),
+    stockReview:medicationStockUnitReview(sheetItem.med)||null,
+  }:null;
   const totalAtivos = statsProgresso.ativos;
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.
   const hasHistoricalRecords360=listaBase.some(item=>item.isSuspenso||item.lifecycle360.historical);
@@ -2077,7 +2087,7 @@ export default function MedicamentosListPage() {
         </section>
 
                 <MedicationContextSheetP7R3 value={medicationContextP7R3} onClose={()=>setMedicationContextP7R3(null)}/>
-                <MedicationSheet360R3 value={medicationSheet360 && medicationSheet360.ownerId===treatmentOwner?.id && medicationSheet360.personId===activePersonId && medicamentosDaPessoa.some(m=>m.id===medicationSheet360.id) ? medicationSheet360 : null} onClose={closeMedicationSheet360} onNavigate={href=>router.push(href)}/>
+                <MedicationSheet360R3 value={reactiveSheet360} onClose={closeMedicationSheet360} onNavigate={href=>router.push(href)}/>
 
         <MedicationActionsSheetR4 value={secondaryActionSheetR4} onClose={()=>setSecondaryActionSheetR4(null)}/>
 

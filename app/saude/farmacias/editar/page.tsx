@@ -1,5 +1,7 @@
 // app/saude/farmacias/editar/page.tsx
 "use client";
+import { PharmacyIdentityEditor } from "@/components/saude/PharmacyIdentity";
+import { readPharmacyIdentity, pharmacyHumanNotes, writePharmacyIdentity, type PharmacyIdentity } from "@/lib/medications/pharmacy-identity";
 
 import {
   Suspense,
@@ -266,6 +268,7 @@ function EditarFarmaciaContent() {
     setObservacoes,
   ] =
     useState("");
+  const [visualIdentity,setVisualIdentity]=useState<PharmacyIdentity|null>(null);
 
   const [
     errors,
@@ -339,10 +342,8 @@ function EditarFarmaciaContent() {
               ""
           );
 
-          setObservacoes(
-            item.observacoes ||
-              ""
-          );
+          setObservacoes(pharmacyHumanNotes(item.observacoes));
+          setVisualIdentity(readPharmacyIdentity(item.observacoes));
         } catch (error) {
           console.error(
             "Erro ao carregar farmácia:",
@@ -660,9 +661,7 @@ function EditarFarmaciaContent() {
                   telefone.trim() ||
                   undefined,
 
-                observacoes:
-                  observacoes.trim() ||
-                  undefined,
+                observacoes: writePharmacyIdentity(observacoes,visualIdentity),
               }
             );
           },
@@ -932,6 +931,7 @@ function EditarFarmaciaContent() {
               }
             />
 
+            <PharmacyIdentityEditor name={nome} value={visualIdentity} onChange={setVisualIdentity}/>
             <TextArea
               label="Observações"
               placeholder="Horário de funcionamento, unidade, detalhes..."

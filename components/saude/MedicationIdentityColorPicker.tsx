@@ -2,6 +2,8 @@
 
 import { MEDICATION_IDENTITY_COLORS } from "@/lib/medications/form-presentation";
 import { Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { readCustomIdentityColors, rememberCustomIdentityColor, MEDICATION_PALETTE_EVENT } from "@/lib/medications/identity-custom-color";
 
 /** M7: paleta acessível única para edição e criação.
  * A regra canônica de até duas cores permanece em toggleMedicationIdentityColor
@@ -12,18 +14,23 @@ export function MedicationIdentityColorPicker({
   onToggleColor,
   density = "regular",
   maxColors = 2,
+  ownerId,
 }: {
   colors: readonly string[];
   onToggleColor: (color: string) => void;
   density?: "regular" | "compact";
   maxColors?: 1 | 2;
+  ownerId?: string;
 }) {
-  const customColors = colors.filter(color => !MEDICATION_IDENTITY_COLORS.some(preset => preset === color));
+  const [saved,setSaved]=useState<{owner?:string;colors:string[]}>({colors:[]});
+  useEffect(()=>{const refresh=()=>setSaved({owner:ownerId,colors:readCustomIdentityColors(ownerId)});refresh();window.addEventListener(MEDICATION_PALETTE_EVENT,refresh);return()=>window.removeEventListener(MEDICATION_PALETTE_EVENT,refresh);},[ownerId]);
+  const palette=[...new Set<string>([...MEDICATION_IDENTITY_COLORS,...(saved.owner===ownerId?saved.colors:[])])];
+  const customColors = colors.filter(color => !palette.includes(color));
 
   return (
     <div className="space-y-3">
     <div className={`flex flex-wrap ${density === "compact" ? "gap-2.5" : "gap-3"}`} role="group" aria-label="Cores do medicamento">
-      {MEDICATION_IDENTITY_COLORS.map(hex => {
+      {palette.map(hex => {
         const active = colors.includes(hex);
         const order = colors.indexOf(hex);
         return (
@@ -45,7 +52,7 @@ export function MedicationIdentityColorPicker({
         title="Cor personalizada"
       >
         <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full bg-void/85 text-[11px] font-bold text-white">+</span>
-        <input type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Cor personalizada do medicamento" onChange={event => onToggleColor(event.target.value.toUpperCase())}/>
+        <input type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Cor personalizada do medicamento" onChange={event => {const color=event.target.value.toUpperCase();if(!colors.includes(color))onToggleColor(color);rememberCustomIdentityColor(ownerId,color);}}/>
       </label>
     </div>
     {colors.length>0&&<div className="flex flex-wrap gap-2" aria-label="Ordem das cores escolhidas">{colors.map((color,index)=><span key={`${color}-${index}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-surface-border/60 bg-surface-raised/50 px-2 text-[10px] text-ink-secondary"><span className="size-3.5 rounded-full border border-white/25" style={{backgroundColor:color}}/>{maxColors===2?`${index+1}ª cor`: 'Cor'} · {color}</span>)}</div>}
