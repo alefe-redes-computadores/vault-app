@@ -72,6 +72,13 @@ function recoveryAndDiagnostics(){
   d.beginPullDiagnostics();d.recordPullTable('fixture',10,false);d.finishPullDiagnostics(uid);
   assert(d.getPullFailureMessage(),'partial read cannot become green if diagnostic storage fails');
   global.localStorage=storage;
+  d.beginPullDiagnostics();d.recordPullTable('first-failure',1,false);
+  for(let i=0;i<100;i++)d.recordPullTable('table-'+i,1,true);
+  d.finishPullDiagnostics(uid);
+  assert.equal(d.getPullFailureCount(d.getPullDiagnostics()),1);
+  assert(d.getPullFailureMessage(),'bounded sample cannot erase an earlier table failure');
+  d.beginPullDiagnostics();d.finishPullDiagnostics(uid,{cause:Error('transport timeout'),result:'failed'});
+  assert(d.getPullFailureMessage(),'fatal read without table metrics cannot become green');
   console.log('P0 recovery pointer survives module restart; account isolation; prior pull failure survives retry and storage-denied partial read stays non-green');
  }finally{Object.assign(global,previous)}
 }
