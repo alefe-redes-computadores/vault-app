@@ -4,6 +4,8 @@ import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import { db } from "@/lib/db";
 import { enfileirarOperacao } from "@/lib/sync/enfileirarOperacao";
 import { supabase } from "@/lib/supabase/client";
+import { normalizeSelectionText } from "@/lib/forms/selection-search";
+import { solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type {
   Farmacia,
 } from "@/lib/types";
@@ -44,7 +46,9 @@ export const farmaciasRepository = {
   // ==========================================================
 
   async getAll() {
-    return db.farmacias.toArray();
+    const {data:{user}}=await getLocalFirstAuthUser();
+    if(!user)return [];
+    return db.farmacias.filter(row=>row.user_id===user.id).toArray();
   },
 
   // ==========================================================
@@ -54,9 +58,9 @@ export const farmaciasRepository = {
   async getById(
     id: string
   ) {
-    return db.farmacias.get(
-      id
-    );
+    const {data:{user}}=await getLocalFirstAuthUser();
+    const row=await db.farmacias.get(id);
+    return user&&row?.user_id===user.id?row:undefined;
   },
 
   // ==========================================================
@@ -65,7 +69,8 @@ export const farmaciasRepository = {
 
   async create(
     data:
-      CreateFarmaciaInput
+      CreateFarmaciaInput,
+    options: {reuseByName?:boolean} = {}
   ) {
     const {
       data: {
@@ -115,26 +120,43 @@ export const farmaciasRepository = {
         false,
     };
 
-    await db.transaction(
+    const resultId = await db.transaction(
       "rw",
       [
         db.farmacias,
         db.syncQueue,
       ],
       async () => {
-        await db.farmacias.add(
-          farmaciaCompleta
-        );
+        const name=normalizeSelectionText(farmaciaCompleta.nome);
+        if(!name)throw Error("Informe o nome da farmácia.");
+        const sameName=await db.farmacias.filter(row=>row.user_id===user.id&&normalizeSelectionText(row.nome)===name).toArray();
+        if(options.reuseByName&&sameName.length){
+          if(sameName.length!==1||!sameName[0].id)throw Error("Há mais de uma farmácia com esse nome. Selecione pelo endereço.");
+          return sameName[0].id;
+        }
+        const duplicate=sameName.find(row=>normalizeSelectionText(row.endereco??"")===normalizeSelectionText(farmaciaCompleta.endereco??"")&&(row.telefone??"").replace(/\D/g,"")===(farmaciaCompleta.telefone??"").replace(/\D/g,""));
+        if(duplicate)throw Error("Já existe uma farmácia com esse nome e contato. Abra o cadastro existente.");
+        await db.farmacias.add(farmaciaCompleta);
 
         await enfileirarOperacao(
           "farmacias",
           "add",
-          farmaciaCompleta
+          farmaciaCompleta,{dispatchSync:false}
         );
+        const queued=await db.syncQueue.where("chave").equals(`farmacias:${farmaciaId}`).first();
+        if(!queued||queued.payload.id!==farmaciaId||queued.payload.user_id!==user.id)throw Error("Cadastro da farmácia não confirmado na fila local.");
+        return farmaciaId;
       }
     );
+    solicitarProcessamentoSync();
+    return resultId;
+  },
 
-    return farmaciaId;
+  async selectOrCreateByName(name:string):Promise<Farmacia>{
+    const id=await this.create({nome:name.trim()},{reuseByName:true});
+    const row=await this.getById(id);
+    if(!row)throw Error("Farmácia não disponível na conta ativa.");
+    return row;
   },
 
   // ==========================================================
@@ -151,7 +173,8 @@ export const farmaciasRepository = {
         id
       );
 
-    if (!current) {
+    const {data:{user}}=await getLocalFirstAuthUser();
+    if (!current || !user || current.user_id!==user.id) {
       throw new Error(
         "Farmácia não encontrada."
       );
@@ -196,18 +219,20 @@ export const farmaciasRepository = {
         db.syncQueue,
       ],
       async () => {
-        await db.farmacias.put(
-          updatedFarmacia
-        );
+        const fresh=await db.farmacias.get(id);
+        if(!fresh||fresh.user_id!==user.id||fresh.updated_at!==current.updated_at)throw Error("A farmácia mudou. Confira o cadastro antes de salvar.");
+        await db.farmacias.put(updatedFarmacia);
 
         await enfileirarOperacao(
           "farmacias",
           "update",
-          updatedFarmacia
+          updatedFarmacia,{dispatchSync:false}
         );
+        const queued=await db.syncQueue.where("chave").equals(`farmacias:${id}`).first();
+        if(!queued||queued.payload.id!==id||queued.payload.user_id!==user.id)throw Error("Edição da farmácia não confirmada na fila local.");
       }
     );
-
+    solicitarProcessamentoSync();
     return id;
   },
 
@@ -235,7 +260,8 @@ export const farmaciasRepository = {
         id
       );
 
-    if (!farmacia) {
+    const {data:{user}}=await getLocalFirstAuthUser();
+    if (!farmacia || !user || farmacia.user_id!==user.id) {
       throw new Error(
         "Farmácia não encontrada."
       );
@@ -280,7 +306,7 @@ export const farmaciasRepository = {
           medicamentosAfetados
         ) {
           if (
-            !medicamento.id
+            !medicamento.id || medicamento.user_id!==user.id
           ) {
             continue;
           }
@@ -329,7 +355,7 @@ export const farmaciasRepository = {
           renovacoesAfetadas
         ) {
           if (
-            !renovacao.id
+            !renovacao.id || renovacao.user_id!==user.id
           ) {
             continue;
           }
