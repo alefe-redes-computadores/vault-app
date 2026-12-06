@@ -1,14 +1,20 @@
 /** M2 native session alerts. Explicit opt-ins; no alerts for pending items or speculative dates. */
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
-import { isVaultNative } from '@/lib/native-runtime';
+import { isVaultAndroid, isVaultNative } from '@/lib/native-runtime';
 import { isNotificationPreferenceEnabled, ensureVaultNotificationChannel, VAULT_NOTIFICATION_CHANNEL_ID } from '@/lib/notifications';
-import { isVaultNotificationCategoryEnabled } from '@/lib/notification-preferences';
+import { getVaultExamNotificationPresentation, isVaultNotificationCategoryEnabled } from '@/lib/notification-preferences';
 import { reconcileVaultNotificationSet, VAULT_NOTIFICATION_FINGERPRINT, vaultNotificationFingerprint } from '@/lib/notification-reconciliation';
 import { readQuietHoursM115, quietAtM115, type QuietHoursM115 } from '@/lib/health-reminders/quiet-hours-m115';
 import type { ExamWorkspaceM2, ExamReminderPlanM2 } from './domain';
-import { planExamRemindersM2 } from './domain';
+import { examReminderCopyM2, planExamRemindersM2 } from './domain';
 
 export const M2_NOTICE_MARKER='vaultM2ExamSession';
+const PRIVATE_EXAM_CHANNEL="vault-exams-protected-cn02";
+const PRIVATE_EXAM_GROUP="vault-exams-protected:";
+async function privateExamChannel(){
+ if(!isVaultAndroid())return false;
+ try{await LocalNotifications.createChannel({id:PRIVATE_EXAM_CHANNEL,name:"Exames · avisos privados",importance:3,visibility:-1});const {channels}=await LocalNotifications.listChannels();return channels.some(c=>c.id===PRIVATE_EXAM_CHANNEL&&c.visibility===-1&&(c.importance??0)>0);}catch{return false;}
+}
 const FIRST_ID=1_770_000_000, MAX_IDS=100_000_000;
 const hash=(s:string):number=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;};
 export function examReminderNativeIdM2(key:string):number{return FIRST_ID+(hash(key)%MAX_IDS);}
@@ -49,6 +55,12 @@ export async function reconcileExamSessionNotificationsM2(
   if(!isVaultNative())return {scheduled:0,mode:'web',collisions:0};
   const owns=(n:{extra?:Record<string,unknown>})=>n.extra?.[M2_NOTICE_MARKER]===true;
   const mode=await checkExamNotificationStateM2();
+  const allowedGroups=new Set(rows.filter(r=>getVaultExamNotificationPresentation(r.order.user_id,r.order.person_id)==="detailed").map(r=>PRIVATE_EXAM_GROUP+JSON.stringify([r.order.user_id,r.order.person_id])));
+  let protectedMode=mode!=="denied"&&mode!=="disabled"&&allowedGroups.size>0&&await privateExamChannel();
+  if(isVaultAndroid()){
+    try{const delivered=await LocalNotifications.getDeliveredNotifications();const obsolete=delivered.notifications.filter(n=>n.group?.startsWith(PRIVATE_EXAM_GROUP)&&(!protectedMode||!allowedGroups.has(n.group)));if(obsolete.length)await LocalNotifications.removeDeliveredNotifications({notifications:obsolete});}
+    catch{protectedMode=false;}
+  }
   if(mode==='denied'||mode==='disabled'){
     await reconcileVaultNotificationSet([],owns);
     return {scheduled:0,mode,collisions:0};
@@ -71,16 +83,22 @@ export async function reconcileExamSessionNotificationsM2(
     if(probes>0)collisions++;
     reserved.add(id);
     const suffix=shifted.advanced?' Aviso antecipado para respeitar o horário de silêncio.':'';
+    const [uid,pid]=item.key.split(':');
+    const declared=getVaultExamNotificationPresentation(uid,pid);
+    const presentation=declared==="detailed"?(protectedMode?"detailed":"contextual"):declared;
+    const session=rows.find(r=>r.order.user_id===uid&&r.order.person_id===pid)?.sessions.find(x=>x.session.id===item.sessionId)?.session??rows.filter(r=>r.order.user_id===uid&&r.order.person_id===pid).flatMap(r=>r.sessions).find(x=>x.session.id===item.sessionId)?.session;
+    const copy=examReminderCopyM2(item,session,presentation,now);
     desired.push({
       // A per-session reminder opt-in authorizes timing, not exposure of
       // laboratory names or clinical preparation on the device's notification shade.
-      id,title:'Lembrete do VAULT',body:`Você tem um lembrete programado. Abra o VAULT para conferir.${suffix}`,
-      channelId:VAULT_NOTIFICATION_CHANNEL_ID,
+      id,title:copy.title,body:copy.body+suffix,
+      channelId:presentation==='detailed'?PRIVATE_EXAM_CHANNEL:VAULT_NOTIFICATION_CHANNEL_ID,
+      group:presentation==='detailed'?PRIVATE_EXAM_GROUP+JSON.stringify([uid,pid]):undefined,
       schedule:{at:new Date(shifted.at),allowWhileIdle:true},
       extra:{[M2_NOTICE_MARKER]:true,type:'health_event',eventKind:'exame_m2',
         eventId:item.sessionId,userId:item.key.split(':')[0],personId:item.key.split(':')[1],
         targetRoute:item.targetRoute,
-        [VAULT_NOTIFICATION_FINGERPRINT]:vaultNotificationFingerprint([item.key,item.at,shifted.at,'discreet-v2']),
+        [VAULT_NOTIFICATION_FINGERPRINT]:vaultNotificationFingerprint([item.key,item.at,shifted.at,'discreet-v2',presentation,copy.title,copy.body]),
       },
     });
   }

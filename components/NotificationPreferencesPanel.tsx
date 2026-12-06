@@ -9,6 +9,8 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   getVaultNotificationPreferences,
   getVaultBrainNotificationPresentation,
+  getVaultExamNotificationPresentation,
+  setVaultExamNotificationPresentation,
   setVaultBrainNotificationPresentation,
   type VaultBrainNotificationPresentation,
   setAllVaultNotificationCategories,
@@ -45,6 +47,7 @@ export function NotificationPreferencesPanel() {
   const scope = JSON.stringify([userId,activePersonId]);
   const [brainMode,setBrainMode] = useState<{scope:string;value:VaultBrainNotificationPresentation}>();
 
+  const [examMode,setExamMode]=useState<{scope:string;value:VaultBrainNotificationPresentation}>();
   const [master, setMaster] = useState(false);
   const [prefs, setPrefs] =
     useState<VaultNotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
@@ -54,6 +57,7 @@ export function NotificationPreferencesPanel() {
       setMaster(isNotificationPreferenceEnabled());
       setPrefs(getVaultNotificationPreferences());
       setBrainMode({scope,value:getVaultBrainNotificationPresentation(userId,activePersonId)});
+      setExamMode({scope,value:getVaultExamNotificationPresentation(userId,activePersonId)});
     };
     refresh();
     window.addEventListener(VAULT_NOTIFICATION_PREFERENCES_EVENT, refresh);
@@ -181,6 +185,7 @@ export function NotificationPreferencesPanel() {
         </div>
         <p className="mt-2 text-xs text-ink-muted">O modo detalhado pode mostrar informações de saúde nas notificações. Só é usado quando o Android confirma um canal oculto na tela bloqueada. Caso contrário, o Vault usa o modo contextual.</p>
       <div className="mt-3 rounded-xl border border-surface-border bg-void/30 p-3"><p className="text-[10px] uppercase tracking-wider text-ink-muted">Prévia do aviso</p><p className="mt-2 flex items-center gap-2 text-xs font-semibold"><Bell size={16} className="text-ice"/> Lembrete do VAULT</p><p className="mt-1 text-xs text-ink-muted">{brainMode?.scope===scope&&brainMode.value==="detailed"?"Texto detalhado quando o canal privado for confirmado.":brainMode?.scope===scope&&brainMode.value==="contextual"?"Seu acompanhamento foi atualizado.":"Abra o aplicativo para conferir."}</p></div><p className="mt-3 text-xs font-semibold">Privacidade na tela bloqueada</p><p className="mt-1 text-xs text-ink-muted">A exposição depende das configurações de canais do Android. Avisos detalhados do Brain exigem canal oculto verificado; a Central não altera essa proteção.</p></fieldset>}
+      {userId&&activePersonId&&<fieldset className="mt-3 rounded-xl border border-surface-border p-3"><legend className="px-1 text-xs font-semibold">Privacidade da comunicação · Exames</legend><p className="mb-3 text-xs text-ink-muted">Escolha separadamente. O modo detalhado usa somente o preparo informado e o horário cadastrado, em canal oculto confirmado no Android.</p><div className="grid gap-2">{([["discreet","Discreto"],["contextual","Contextual"],["detailed","Detalhado"]] as const).map(([value,label])=>{const selected=(examMode?.scope===scope?examMode.value:"discreet")===value;return <button type="button" key={value} aria-label={"Exames · "+label} aria-pressed={selected} onClick={()=>{triggerHaptic("light");setVaultExamNotificationPresentation(userId,activePersonId,value);}} className={`flex min-h-12 items-center gap-3 rounded-xl border px-3 text-left text-sm font-semibold ${selected?"border-ice/40 bg-ice/10 text-ice":"border-surface-border text-ink-primary"}`}><span className={`size-4 shrink-0 rounded-full border ${selected?"border-ice bg-ice":"border-surface-border"}`}/>{label}</button>;})}</div><div className="mt-3 rounded-xl bg-void/30 p-3 text-xs text-ink-muted">{examMode?.scope===scope&&examMode.value==="detailed"?"Prévia: Horário previsto para iniciar o preparo · Confira a orientação registrada.":examMode?.scope===scope&&examMode.value==="contextual"?"Prévia: Exames · Confira seu compromisso.":"Prévia: Lembrete do VAULT · Abra o aplicativo para conferir."}</div></fieldset>}
     </section>
   );
 }

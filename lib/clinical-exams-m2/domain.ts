@@ -145,3 +145,23 @@ export function projectExamPreparationM2(session:Pick<ExamSessionM1,'scheduled_a
     reported?'reported' as const:session.status==='scheduled'&&startsAt!==null&&at>asOf?'planned' as const:'unconfirmed' as const;
   return {startsAt,state,documented,checklist};
 }
+
+/** Only confirmed source and valid appointment data contribute to detailed copy.
+ * A timer is never evidence of fasting, completed preparation or a returned result. */
+export function examReminderCopyM2(item:ExamReminderPlanM2,session:ExamSessionM1|undefined,mode:"discreet"|"contextual"|"detailed",now:number){
+ const discreet={title:"Lembrete do VAULT",body:"Você tem um lembrete programado. Abra o VAULT para conferir."};
+ if(mode==="discreet"||!session)return discreet;
+ const generic={title:"Exames · VAULT",body:"Confira seu compromisso ou acompanhamento na área de exames."};
+ if(mode!=="detailed")return generic;
+ const appointment=displayCivilM2(session.scheduled_at,session.timezone_name);
+ if(item.kind==="prep"){
+  const prep=projectExamPreparationM2(session,now);
+  if(prep.state!=="planned"||prep.startsAt!==item.at||!prep.documented)return generic;
+  const minutes=session.prep_minutes!;
+  const duration=minutes%60===0?(minutes/60)+" h":minutes+" min";
+  return {title:"Horário previsto para iniciar o preparo",body:"Sessão: "+appointment+". Duração informada: "+duration+". Confira a orientação registrada: "+(session.prep_instructions??"").trim().slice(0,320)};
+ }
+ if(item.kind==="session")return {title:"Sessão de exames agendada",body:"Horário informado: "+appointment+". Confira local e instruções no VAULT."};
+ if(item.kind==="result")return {title:"Previsão de laudos",body:"Confira a previsão cadastrada. Este aviso não confirma que os resultados estão disponíveis."};
+ return generic;
+}
