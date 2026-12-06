@@ -35,6 +35,7 @@ const runtime={jsx,jsxs:jsx,Fragment:'Fragment'};
 const icon=()=>null;
 const deps={
  'react/jsx-runtime':runtime,
+ 'react':{useState:initial=>[typeof initial==='function'?initial():initial,()=>{}],useEffect:()=>{}},
  'lucide-react':{Package:icon},
  '@/lib/medications/form-presentation':{
    MEDICATION_PRIMARY_FORMATS:[{id:'a',label:'Comprimido',icon},{id:'b',label:'Gotas',icon}],
@@ -43,6 +44,7 @@ const deps={
  },
 };
 function load(path){const m=new Module(path,module);m.require=id=>{if(id in deps)return deps[id];throw Error('M7: import inesperado '+id)};m._compile(ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,path);return m.exports;}
+deps['@/lib/medications/identity-custom-color']=load('lib/medications/identity-custom-color.ts');
 const f=load('components/saude/MedicationFormatPicker.tsx').MedicationFormatPicker;
 const c=load('components/saude/MedicationIdentityColorPicker.tsx').MedicationIdentityColorPicker;
 const selected=[];let more=0;
