@@ -52,8 +52,8 @@ export default function Reports360Page(){
     if (requested) setDoctorSelection({scope:scopeKey,id:requested});
     const id = params.get("insight");
     const requestedPerson = params.get("person");
-    if (id && requestedPerson) {
-      setBrainRequest({id,person:requestedPerson,episode:Number(params.get("episode")),owner:user.id});
+    if (params.has('insight')||params.has('person')||params.has('episode')) {
+      setBrainRequest({id:id||'',person:requestedPerson||'',episode:Number(params.get("episode")),owner:user.id});
       setMode("consultation");
       setSections([]);
     }
@@ -62,7 +62,7 @@ export default function Reports360Page(){
   const doctor=ownDoctors.find(m=>m.id===medicoId);
   const person=persons.find(p=>p.id===activePersonId);
   const ready=Boolean(routeReady&&user?.id&&activePersonId&&!health.isLoading&&!health.error&&!brain.isLoading&&health.context?.personId===activePersonId&&health.context?.userId===user?.id);
-  const selectedObservation = brainRequest && brainRequest.owner === user?.id && brainRequest?.person === activePersonId
+  const selectedObservation = brainRequest && brainRequest.id && Number.isSafeInteger(brainRequest.episode) && brainRequest.episode>0 && brainRequest.owner === user?.id && brainRequest?.person === activePersonId
     ? brain.records.find(row=>row.person_id===activePersonId && row.insight_id===brainRequest.id && (row.episode || 1)===brainRequest.episode)
     : undefined;
   const observationDate = selectedObservation?.first_detected_at?.slice(0,10);
@@ -77,9 +77,9 @@ export default function Reports360Page(){
   const preset=(days:7|30|90)=>{setEnd(today);setStart(backDays(today,days));setMessage("");};
   // A new selection creates a new intent even when the user later returns to the same filters.
   const selectionSignature=JSON.stringify([start,end,mode,sections,medicoId,person?.name,ready,brainRequest,selectedObservation?.material_fingerprint]);
-  const reportScopeM2=useRef({userId:user?.id||'',personId:activePersonId||'',selectionSignature});
-  if(reportScopeM2.current.userId!==(user?.id||'')||reportScopeM2.current.personId!==(activePersonId||'')||reportScopeM2.current.selectionSignature!==selectionSignature)
-    reportScopeM2.current={userId:user?.id||'',personId:activePersonId||'',selectionSignature};
+  const reportScopeM2=useRef({userId:user?.id||'',personId:activePersonId||'',selectionSignature,report:result.report});
+  if(reportScopeM2.current.userId!==(user?.id||'')||reportScopeM2.current.personId!==(activePersonId||'')||reportScopeM2.current.selectionSignature!==selectionSignature||reportScopeM2.current.report!==result.report)
+    reportScopeM2.current={userId:user?.id||'',personId:activePersonId||'',selectionSignature,report:result.report};
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   const captureScope=()=>{
