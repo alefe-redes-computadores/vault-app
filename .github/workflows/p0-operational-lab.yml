@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -32,9 +33,12 @@ jobs:
           export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
           export VAULT_J01_EVIDENCE="$PWD/artifacts/residual-chromium"
           export VAULT_J02_EVIDENCE="$PWD/artifacts/residual-chromium"
-          node lab/h01-drawer-causal-control.cjs
-          node scripts/test-one-vault-j01-chromium.cjs
-          node scripts/test-one-vault-j02-j05-chromium.cjs
+          status=0
+          node lab/h01-drawer-causal-control.cjs || status=1
+          node scripts/test-one-vault-j01-chromium.cjs || status=1
+          VAULT_J01_AUTHORITY_ONLY=1 node scripts/test-one-vault-j01-chromium.cjs || status=1
+          node scripts/test-one-vault-j02-j05-chromium.cjs || status=1
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
