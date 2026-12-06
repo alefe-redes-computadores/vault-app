@@ -3,7 +3,7 @@
  */
 export function medicationStageGuidance(stage: string | null | undefined): string | null {
   switch (stage) {
-    case "withdrawal_overdue": return "Retirada registrada em atraso: confira o status; atraso não comprova recebimento.";
+    case "withdrawal_overdue": return "Retirada planejada em atraso. O prazo vencido não comprova recebimento.";
     case "withdrawal_planned": return "Retirada planejada não representa medicamento já recebido no estoque.";
     case "acquisition_planned": return "Aquisição planejada não representa compra concluída nem estoque disponível.";
     case "acquisition_needed": return "Necessidade de aquisição é um próximo passo, não uma compra realizada.";

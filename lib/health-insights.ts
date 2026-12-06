@@ -9501,7 +9501,7 @@ export function gerarInsightsSaude(
     addAgendaInsight({
       tipo: "retirada",
       id: item.id,
-      titulo: `${item.medicamento_nome || "Retirada"}: retirada registrada`,
+      titulo: `${item.medicamento_nome || "Medicamento"}: retirada planejada`,
       data: item.data,
       horario: item.horario,
       status: item.status,

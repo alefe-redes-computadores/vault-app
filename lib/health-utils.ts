@@ -424,9 +424,7 @@ export function getDaysUntil(
   );
 }
 
-export function getLocalTodayISO(): string {
-  const today =
-    new Date();
+export function getLocalTodayISO(today = new Date()): string {
 
   const year =
     today.getFullYear();

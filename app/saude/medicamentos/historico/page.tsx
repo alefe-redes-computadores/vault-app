@@ -147,7 +147,26 @@ function HistoryContent() {
   const { trigger } = useHapticFeedback();
   const [medicationId, setMedicationId] = useState(searchParams.get("id") || "");
   const review28 = searchParams.get("review") === "28";
-  const today = getLocalTodayISO();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timeout);
+      const instant = new Date();
+      setNow(instant);
+      if (!document.hidden) timeout = setTimeout(refresh, 60_000 - instant.getTime() % 60_000);
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  const today = getLocalTodayISO(now);
+  const currentTime = [now.getHours(), now.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
   const requestedDay=searchParams.get('day');
   const requestedMonth=searchParams.get('month');
   const initialDay=requestedDay&&validDay(requestedDay)?requestedDay:today;
@@ -217,7 +236,7 @@ function HistoryContent() {
 
   const model = useMemo(() => {
     if (!logs || (medicationId && !medication)) return null;
-    if (medication) return buildMedicationDoseHistoryMonth({ medication, logs, monthKey, today });
+    if (medication) return buildMedicationDoseHistoryMonth({ medication, logs, monthKey, today, currentTime });
     // Reuse each medication's calendar projection. Match occurrences before combining days,
     // keeping coincident times on different medications independent.
     const byMedication = new Map<string, typeof logs>();
@@ -232,10 +251,10 @@ function HistoryContent() {
     }
     const empty = buildMedicationDoseHistoryMonth({
       medication: { id: "", user_id: user?.id, person_id: activePersonId } as NonNullable<typeof medication>,
-      logs: [], monthKey, today,
+      logs: [], monthKey, today, currentTime,
     });
     const calendars = [...inputs].map(([id, entry]) =>
-      buildMedicationDoseHistoryMonth({ medication: entry, logs: byMedication.get(id ?? "") ?? [], monthKey, today }));
+      buildMedicationDoseHistoryMonth({ medication: entry, logs: byMedication.get(id ?? "") ?? [], monthKey, today, currentTime }));
     const days = empty.days.map((day, index) => {
       const entries = calendars.map(calendar => calendar.days[index]);
       return {
@@ -257,7 +276,7 @@ function HistoryContent() {
       avulsas: sum("avulsas"), quantityGroups: quantities.groups, logsWithoutComparableQuantity: quantities.unknown,
       recordCoveragePercent: expected ? Math.min(100, Math.round(100 * (sum("taken") + sum("ignored")) / expected)) : null,
     } };
-  }, [medication, logs, monthKey, today, medicationId, scoped, user?.id, activePersonId]);
+  }, [medication, logs, monthKey, today, currentTime, medicationId, scoped, user?.id, activePersonId]);
 
   useEffect(() => {
     if (!model) return;
@@ -529,6 +548,7 @@ function HistoryContent() {
                 const event = selectedDay.events.find((item) =>
                   item.horario === slot && (item.kind === "scheduled_taken" || item.kind === "scheduled_ignored" || item.kind === "planned")
                 );
+                const slotState = selectedDay.slotStates[slot];
                 const takenTime = actualTime(event?.tomadoEm);
                 const stock = stockEvidenceLabel(event?.id);
                 return (
@@ -538,7 +558,7 @@ function HistoryContent() {
                         ? "bg-emerald-400/10 text-emerald-400"
                         : event?.kind === "scheduled_ignored"
                           ? "bg-amber-400/10 text-amber-400"
-                          : "bg-coral/10 text-coral")}
+                          : slotState === "awaiting" ? "bg-amber-400/10 text-amber-400" : "bg-surface text-ink-muted")}
                     >
                       {event?.kind === "scheduled_taken" ? <CheckCircle2 size={16} /> : <Clock3 size={16} />}
                     </div>
@@ -551,7 +571,7 @@ function HistoryContent() {
                             : "Tomada registrada"
                           : event?.kind === "scheduled_ignored"
                             ? "Marcada como ignorada"
-                            : "Sem registro"}
+                            : slotState === "scheduled" ? "Programada" : slotState === "awaiting" ? "Aguardando registro" : "Sem confirmação"}
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
                       {event?.pharmaceuticalSnapshot && <p className="mt-1 break-words text-[11px] text-ink-muted">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</p>}

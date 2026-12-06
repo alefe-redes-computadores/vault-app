@@ -28,6 +28,8 @@ export type DoseHistoryEvent = Partial<DoseUnitFields> & {
   motivo?: string;
 };
 
+type DoseHistorySlotState = "taken" | "ignored" | "scheduled" | "awaiting" | "unconfirmed";
+
 export type DoseHistoryDay = {
   date: string;
   dayNumber: number;
@@ -35,6 +37,7 @@ export type DoseHistoryDay = {
   future: boolean;
   beforeKnownRoutine: boolean;
   expectedSlots: string[];
+  slotStates: Record<string, DoseHistorySlotState>;
   events: DoseHistoryEvent[];
   takenScheduled: number;
   ignoredScheduled: number;
@@ -145,11 +148,13 @@ export function buildMedicationDoseHistoryMonth({
   logs,
   monthKey,
   today,
+  currentTime,
 }: {
   medication: Medicamento;
   logs: DoseLog[];
   monthKey: string;
   today: string;
+  currentTime?: string;
 }): DoseHistoryMonth {
   const monthDate = parseMonthKey(monthKey);
   const year = monthDate.getFullYear();
@@ -196,8 +201,18 @@ export function buildMedicationDoseHistoryMonth({
     const routineCounts=new Map<string,number>();
     for(const log of dayLogs)if(log.dose_kind==='scheduled'||log.dose_kind==='planned')routineCounts.set(log.horario,(routineCounts.get(log.horario)??0)+1);
     const events=dayLogs.map(log=>eventFromLog(log,(log.dose_kind==='scheduled'||log.dose_kind==='planned')&&(routineCounts.get(log.horario)??0)>1));
-    const resolvedSlots=new Set(events.filter(event=>event.kind==='scheduled_taken'||event.kind==='scheduled_ignored').map(event=>event.horario));
     const expectedSlots = canExpect ? schedules : [];
+    const slotStates: DoseHistoryDay["slotStates"] = {};
+    for (const slot of expectedSlots) {
+      const event = events.find(item => item.horario === slot &&
+        (item.kind === "scheduled_taken" || item.kind === "scheduled_ignored"));
+      if (event?.kind === "scheduled_taken") slotStates[slot] = "taken";
+      else if (event?.kind === "scheduled_ignored") slotStates[slot] = "ignored";
+      else if (date === today && currentTime && slot >= currentTime) {
+        slotStates[slot] = slot === currentTime ? "awaiting" : "scheduled";
+      } else slotStates[slot] = "unconfirmed";
+    }
+    const states = Object.values(slotStates);
 
     days.push({
       date,
@@ -206,14 +221,11 @@ export function buildMedicationDoseHistoryMonth({
       future,
       beforeKnownRoutine,
       expectedSlots,
+      slotStates,
       events,
-      takenScheduled: expectedSlots.filter((slot) =>
-        events.some((event) => event.horario === slot && event.kind === "scheduled_taken")
-      ).length,
-      ignoredScheduled: expectedSlots.filter((slot) =>
-        events.some((event) => event.horario === slot && event.kind === "scheduled_ignored")
-      ).length,
-      unconfirmed: expectedSlots.filter((slot) => !resolvedSlots.has(slot)).length,
+      takenScheduled: states.filter(state => state === "taken").length,
+      ignoredScheduled: states.filter(state => state === "ignored").length,
+      unconfirmed: states.filter(state => state === "unconfirmed").length,
       avulsas: events.filter((event) => event.kind === "avulsa").length,
     });
   }
@@ -223,7 +235,7 @@ export function buildMedicationDoseHistoryMonth({
   const takenEvents = monthEvents.filter((event) =>
     event.kind!=="conflict"&&classifyDoseRealization({tomado_em:event.tomadoEm,ignorado_em:event.ignoradoEm}).state==='taken'
   );
-  const expected = monthDays.reduce((total, day) => total + day.expectedSlots.length, 0);
+  const expected = monthDays.reduce((total, day) => total + day.takenScheduled + day.ignoredScheduled + day.unconfirmed, 0);
   const taken = monthDays.reduce((total, day) => total + day.takenScheduled, 0);
   const ignored = monthDays.reduce((total, day) => total + day.ignoredScheduled, 0);
   const unconfirmed = monthDays.reduce((total, day) => total + day.unconfirmed, 0);

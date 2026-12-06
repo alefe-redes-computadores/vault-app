@@ -40,7 +40,7 @@ const entityLabels = {
 } as const;
 
 type EntityKind = keyof typeof entityLabels;
-type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;revision?:number;digest?:string };
+type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;description?: string;revision?:number;digest?:string };
 
 export type BrainProvenanceKind = "fato_registrado" | "evidencia_documental" | "observacao_calculada" |
   "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
@@ -73,7 +73,7 @@ export type BrainEvidenceContext = {
   analysisAgeDays: number | null;
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
-  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;revision?:number;digest?:string }>;
+  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;description?: string;revision?:number;digest?:string }>;
 };
 
 export function projectBrainEvidenceContext(
@@ -89,7 +89,7 @@ export function projectBrainEvidenceContext(
 
   const { snapshot } = alert;
   const sources: Record<EntityKind, () => ScopedName[]> = {
-    medicamento: () => context.medicamentos.map(row => ({ ...row, label: row.nome })),
+    medicamento: () => context.medicamentos.map(row => ({ ...row, label: row.nome, description: [row.formato, row.dosagem].filter(Boolean).join(" · ") })),
     tratamento: () => context.tratamentos.map(row => ({ ...row, label: row.nome })),
     consulta: () => context.consultas.map(row => ({ ...row, label: row.especialidade })),
     exame: () => context.exames.map(row => ({ ...row, label: row.nome })),
@@ -133,7 +133,7 @@ export function projectBrainEvidenceContext(
       indexes.set(type, index);
     }
     const row = index.get(ref.id);
-    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
+    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(row.description ? {description:row.description}:{}),...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
     else unresolvedReferences++;
   }
 

@@ -7,6 +7,16 @@ const hist=load('lib/medication-dose-history.ts'),unit=load('lib/dose-premium/hi
 const med={id:'m',user_id:'u',person_id:'p',tipo_uso:'continuo',estoque_horarios:['08:00'],created_at:'2026-11-01T12:00:00Z'};const day='2026-11-25',t='2026-11-25T12:00:00Z';
 const dose=(id,kind,extra={})=>({id,user_id:'u',person_id:'p',medicamento_id:'m',data:day,horario:'08:00',dose_kind:kind,quantidade:2,tomado_em:t,...unit.declareDoseUnit('drop','declared'),...extra});
 const model=logs=>hist.buildMedicationDoseHistoryMonth({medication:med,logs,monthKey:'2026-11',today:day});const find=logs=>model(logs).days.find(d=>d.date===day);let count=0;const test=(label,fn)=>{fn();count++;console.log('PASS '+label);};
+test('future and current-minute slots stay visible without reducing historical coverage',()=>{
+  const medication={...med,created_at:day,estoque_horarios:['08:00','10:00']};
+  const evaluate=currentTime=>hist.buildMedicationDoseHistoryMonth({medication,logs:[dose('s','scheduled')],monthKey:'2026-11',today:day,currentTime});
+  for(const [time,state,expected,coverage] of [['09:35','scheduled',1,100],['10:00','awaiting',1,100],['10:01','unconfirmed',2,50]]){
+    const result=evaluate(time), record=result.days.find(d=>d.date===day);
+    assert.equal(record.slotStates['10:00'],state);
+    assert.equal(result.summary.expected,expected);
+    assert.equal(result.summary.recordCoveragePercent,coverage);
+  }
+});
 test('SOS at routine slot never resolves scheduled coverage',()=>{const d=find([dose('s','sos')]);assert.equal(d.takenScheduled,0);assert.equal(d.unconfirmed,1);assert.equal(d.avulsas,1);});
 test('actual planned record is counted as taken, pending planned is not',()=>{assert.equal(find([dose('p','planned')]).takenScheduled,1);assert.equal(find([dose('p','planned',{tomado_em:undefined})]).takenScheduled,0);});
 test('unknown origin remains visible, never invented as SOS or scheduled',()=>{const d=find([dose('old',undefined)]);assert.equal(d.events[0].kind,'unknown_origin');assert.equal(d.unconfirmed,1);assert.equal(d.avulsas,0);});
