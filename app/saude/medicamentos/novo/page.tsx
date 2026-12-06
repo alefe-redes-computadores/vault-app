@@ -20,6 +20,7 @@ import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
 import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
 import { sameMacro02JsonbWire } from "@/lib/dose-premium/cutover-storage-codec";
+import { readMedicationCreationPointer, reserveMedicationCreationPointer, clearMedicationCreationPointer } from "@/lib/medications/creation-recovery";
 import { captureStockCount } from "@/lib/dose-premium/stock-cycle";
 import { db } from "@/lib/db";
 import { useSyncQueue } from "@/hooks/useSyncQueue";
@@ -269,7 +270,7 @@ export default function NovoMedicamentoPage() {
     );
 
   const { processQueue } = useSyncQueue();
-  const [partialSaveP0,setPartialSaveP0]=useState<{id:string;scope:string;stage:string}|null>(null);
+  const [partialSaveP0,setPartialSaveP0]=useState<{id:string;scope:string;stage:string;localConfirmed?:boolean}|null>(null);
   const [initialReceiptCountP0,setInitialReceiptCountP0]=useState<string|null>(null);
   const dosageAcknowledgementRef =
     useRef<string | null>(null);
@@ -346,6 +347,11 @@ export default function NovoMedicamentoPage() {
   const catalogScopeKey = user?.id && activePersonId ? JSON.stringify([user.id, activePersonId]) : null;
   const catalogScopeRef = useRef(catalogScopeKey);
   catalogScopeRef.current = catalogScopeKey;
+  useEffect(()=>{
+    setPartialSaveP0(null);
+    if(!catalogScopeKey)return;
+    try{const pointer=readMedicationCreationPointer(catalogScopeKey);if(pointer)setPartialSaveP0({id:pointer.id,scope:catalogScopeKey,stage:"Cadastro anterior a conferir"});}catch{/* A corrupted or unavailable pointer is checked before submission; never discard it silently. */}
+  },[catalogScopeKey]);
   const catalogSelectionEpoch = useRef(0);
   const catalogSelectionScope = useRef<string | null>(null);
 
@@ -1889,7 +1895,7 @@ export default function NovoMedicamentoPage() {
 
         return;
       }
-      if (postSaveD2 || partialSaveP0) return; // Não repetir cadastro persistido após falha de uma etapa posterior.
+      if (postSaveD2 || (partialSaveP0?.scope===catalogScopeKey)) return; // Não repetir cadastro persistido após falha de uma etapa posterior.
       if (
         isSubmitLocked.current ||
         isSubmitting
@@ -2136,6 +2142,7 @@ export default function NovoMedicamentoPage() {
 
           let medicamentoId:
             string | undefined;
+          let reservedId:string|undefined;
           let temporaryScheduled = false;
           let pendingStageP0 = "Planejamento e aquisição";
           // Never bypass the predecessor fence. A completed queue attempt is not itself an ACK.
@@ -2282,8 +2289,11 @@ export default function NovoMedicamentoPage() {
             // ==================================================
 
             if (catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro antes de salvar.");
+            reservedId=crypto.randomUUID();
+            reserveMedicationCreationPointer(catalogScopeKey,reservedId);
             medicamentoId =
               await medicamentosRepository.create({
+                id:reservedId,
                 ...(chosenSnapshot ? {catalog_snapshot: chosenSnapshot} : {}),
                 person_id:
                   personId,
@@ -2484,21 +2494,37 @@ export default function NovoMedicamentoPage() {
                 data_aquisicao:
                   estoqueDataReferenciaISO ||
                   today,
-              }, quantified ? {
+              }, {
                 somenteAquisicao:true,
+                ...(quantified?{
                 countedCurrentStock:quantidadeEstoqueFinal,
                 expectedCurrentStock:confirmed.estoque_quantidade ?? null,
                 expectedStockCycleSnapshot:captureStockCount(confirmed),
-              } : {});
+                }:{}),
+              });
             }
           } catch (
             error
           ) {
             // The committed medication is a factual local record. A later failure
             // must not deactivate it or delete its attached prescription.
-            if (medicamentoId) {
-              setPartialSaveP0({id:medicamentoId,scope:catalogScopeKey,stage:pendingStageP0});
-              throw Error("Medicamento salvo neste aparelho; etapa adicional não confirmada. Abra o cadastro existente para conferir e concluir.");
+            if (reservedId) {
+              let uncertain=false;
+              let existing:Medicamento|undefined;
+              try{
+                existing=await db.medicamentos.get(reservedId);
+                if(existing && (existing.user_id!==user.id||existing.person_id!==personId))uncertain=true;
+                if(!existing && (await db.syncQueue.toArray()).some(q=>q.payload.id===reservedId))uncertain=true;
+              }catch{uncertain=true;}
+              if(medicamentoId||existing||uncertain){
+                const localConfirmed=!!existing&&!uncertain;
+                if(catalogScopeRef.current===catalogScopeKey)setPartialSaveP0({id:reservedId,scope:catalogScopeKey,stage:pendingStageP0,localConfirmed});
+                throw Error(localConfirmed?"Medicamento salvo neste aparelho; etapa adicional não confirmada. Abra o cadastro existente para conferir e concluir.":"Resultado do cadastro não confirmado. Confira o registro anterior antes de repetir.");
+              }
+              // The creation repository has a single local transaction. If the
+              // row and queue do not exist after rejection, the attempted ID
+              // did not commit locally. A later retry may start a fresh intent.
+              clearMedicationCreationPointer(catalogScopeKey,reservedId);
             }
 
             if (
@@ -2619,6 +2645,7 @@ export default function NovoMedicamentoPage() {
            * Essa flag é importante porque useSubmitAction()
            * captura erros internamente e não os relança.
            */
+          if(reservedId){try{clearMedicationCreationPointer(catalogScopeKey,reservedId);}catch{/* Keep recovery pointer if storage cannot confirm removal. */}}
           didCompleteSave =
             true;
 
@@ -3017,9 +3044,10 @@ export default function NovoMedicamentoPage() {
         </header>
 
         {partialSaveP0 && partialSaveP0.scope===catalogScopeKey && <aside role="alert" className="mx-4 mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[.05] p-4">
-          <h2 className="text-sm font-bold text-amber-200">Cadastro salvo · {partialSaveP0.stage} não confirmada</h2>
-          <p className="mt-1 text-xs text-ink-secondary">Não cadastre novamente. Confira o medicamento existente e seu histórico antes de concluir a etapa pendente. Se o saldo já inclui a aquisição, use a contagem atual, não uma nova soma.</p>
-          <button type="button" className="mt-3 min-h-11 rounded-xl border border-amber-300/30 px-4 text-xs font-bold text-amber-200" onClick={()=>router.replace(`/saude/medicamentos/detalhes?id=${encodeURIComponent(partialSaveP0.id)}`)}>Abrir medicamento salvo</button>
+          <h2 className="text-sm font-bold text-amber-200">{partialSaveP0.localConfirmed?"Cadastro salvo":"Cadastro anterior a conferir"} · {partialSaveP0.stage}</h2>
+          <p className="mt-1 text-xs text-ink-secondary">Confira o medicamento e seu histórico antes de repetir qualquer registro. Se o saldo já inclui a aquisição, use a contagem atual, não uma nova soma.</p>
+          <button type="button" className="mt-3 min-h-11 rounded-xl border border-amber-300/30 px-4 text-xs font-bold text-amber-200" onClick={()=>router.replace(`/saude/medicamentos/detalhes?id=${encodeURIComponent(partialSaveP0.id)}`)}>Conferir medicamento anterior</button>
+          <button type="button" className="mt-3 min-h-11 w-full rounded-xl border border-surface-border px-3 text-xs text-ink-secondary" onClick={()=>{try{clearMedicationCreationPointer(partialSaveP0.scope,partialSaveP0.id);router.replace("/saude/medicamentos");}catch{showToast("Não foi possível encerrar a conferência neste aparelho.","error");}}}>Conferi o histórico · voltar à lista</button>
         </aside>}
         {(consultationStageD2 !== "none" || postSaveD2) && (
           <aside aria-live="polite" className="mx-4 mt-4 rounded-2xl border border-sky-300/25 bg-sky-300/[0.05] p-3">
@@ -4517,7 +4545,7 @@ export default function NovoMedicamentoPage() {
 
                       <div>
                         <h3 className="text-sm font-semibold text-ink-primary">
-                          Gerenciar Renovação
+                          Registrar aquisição inicial
                         </h3>
 
                         <p className="text-xs text-ink-muted">
@@ -4547,7 +4575,7 @@ export default function NovoMedicamentoPage() {
                           ? "bg-ice"
                           : "border border-surface-border bg-surface-raised"
                       }`}
-                      aria-label="Gerenciar renovação"
+                      aria-label="Registrar aquisição inicial"
                     >
                       <div
                         className={`h-5 w-5 rounded-full bg-void shadow-sm transition-transform ${
