@@ -63,10 +63,13 @@ export function projectMedicationCatalogChoices(
               presentation
             ):
               CatalogPresentationSuggestion | null => {
-              const dosage =
-                extractCatalogPresentationDosage(
-                  presentation.label
-                );
+              const declaredIngredients = catalogReference?.activeIngredients ?? [];
+              const strengths = presentation.label.match(/\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|ug|g|ui|%)(?![a-z])/gi) ?? [];
+              // In a combination the first concentration is not the composition.
+              // Preserve the complete source wording; never assign strengths to ingredients by position.
+              const dosage = declaredIngredients.length > 1 || strengths.length > 1
+                ? presentation.label.trim()
+                : extractCatalogPresentationDosage(presentation.label);
 
               if (
                 !dosage
@@ -97,6 +100,9 @@ export function projectMedicationCatalogChoices(
                   ),
                   inferredFormat ??
                     "unknown",
+                  presentation.productId ?? "",
+                  presentation.label,
+                  presentation.packageDescription ?? "",
                 ].join(
                   "|"
                 );
