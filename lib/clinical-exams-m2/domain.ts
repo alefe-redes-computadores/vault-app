@@ -51,7 +51,7 @@ export function planExamRemindersM2(
     const pending=live.filter(l=>l.status==='scheduled').length;
     if(pending>0&&session.status==='scheduled'){
       if(session.appointment_reminder_opt_in)add('session',scheduled,`Exames agendados · ${session.laboratory_name||'Sessão confirmada'}`);
-      const preparation=projectExamPreparationM2(session);
+      const preparation=projectExamPreparationM2(session,now);
       if(session.prep_reminder_opt_in && preparation.state==='planned' && preparation.startsAt!==null)
         add('prep',preparation.startsAt,'Preparo informado para exames');
     }
@@ -68,7 +68,7 @@ export function planExamRemindersM2(
   // Doze can throttle alarms inside a 9-minute window. One user-facing notice for
   // very close categories of the SAME session, without suppressing other sessions.
   for(const notice of ordered){
-    const same=grouped.find(x=>x.sessionId===notice.sessionId && Math.abs(x.at-notice.at)<9*60_000);
+    const same=grouped.find(x=>x.sessionId===notice.sessionId && x.key.split(':').slice(0,2).join(':')===notice.key.split(':').slice(0,2).join(':') && Math.abs(x.at-notice.at)<9*60_000);
     if(same){
       same.title='Preparo / sessão de exames · alertas agrupados';
       same.key= `${same.key}+${notice.kind}`;
@@ -95,6 +95,7 @@ export function displayCivilM2(value:string,timeZone?:string):string{
   catch{return 'Data ou fuso não informado';}
 }
 export function examCivilDayM2(value:string,timeZone:string):string|null{
+  if(!timeZone?.trim())return null;
   try{
     const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));
     const get=(type:string)=>parts.find(p=>p.type===type)?.value;
@@ -131,14 +132,14 @@ export function writeExamPreparationNoteM2(note:ExamPreparationNoteM2):string{
   if(!readExamPreparationNoteM2(value))throw Error('Checklist de preparo inválido.');
   return value;
 }
-export function projectExamPreparationM2(session:Pick<ExamSessionM1,'scheduled_at'|'timezone_name'|'status'|'prep_minutes'|'prep_instructions'|'prep_confirmed_by_user'|'note'>){
+export function projectExamPreparationM2(session:Pick<ExamSessionM1,'scheduled_at'|'timezone_name'|'status'|'prep_minutes'|'prep_instructions'|'prep_confirmed_by_user'|'note'>,asOf=Date.now()){
   const checklist=readExamPreparationNoteM2(session.note);
   const at=isoInstant(session.scheduled_at)?Date.parse(session.scheduled_at):NaN;
   const minutes=session.prep_minutes;
   const validZone=examCivilDayM2(session.scheduled_at,session.timezone_name)!==null;
   const documented=Boolean(session.prep_confirmed_by_user&&session.prep_instructions?.trim());
   const startsAt=validZone&&Number.isFinite(at)&&documented&&typeof minutes==='number'&&Number.isInteger(minutes)&&minutes>=0&&minutes<=10080?at-minutes*60000:null;
-  const reported=checklist?.reportedAt&&Date.parse(checklist.reportedAt)<=Date.now();
+  const reported=checklist?.reportedAt&&Date.parse(checklist.reportedAt)<=asOf;
   const state=session.status==='cancelled'||session.status==='missed'?'cancelled' as const:
     reported?'reported' as const:session.status==='scheduled'&&startsAt!==null?'planned' as const:'unconfirmed' as const;
   return {startsAt,state,documented,checklist};

@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ClipboardList, FlaskConical, CalendarCheck, Plus, CheckCircle2, RotateCcw, FileCheck2, XCircle, ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
+import { Stethoscope, ChevronRight, ClipboardList, FlaskConical, CalendarCheck, Plus, CheckCircle2, RotateCcw, FileCheck2, XCircle, ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
 import { db } from '@/lib/db';
 import { useAuth } from '@/hooks/useAuth';
 import { useActivePersonId } from '@/hooks/useActivePersonId';
@@ -61,17 +61,19 @@ function OrdersPage(){
   const rescheduleIntent=useRef<{key:string;sessionId:string;linkIds:string[]}|null>(null);
   const selectedOrder=params.get('id')||'';
   const state=useLiveQuery(async()=>{
-    if(!uid||!pid)return {rows:[] as ExamWorkspaceM2[],consultas:[] as Array<{id:string;data?:string;especialidade?:string;medico?:string}>,medicos:[] as Array<{id:string;nome:string}>};
-    const [orders,items,sessions,links,consults,doctors]=await Promise.all([
+    if(!uid||!pid)return {rows:[] as ExamWorkspaceM2[],consultas:[] as Array<{id:string;data?:string;especialidade?:string;medico?:string}>,medicos:[] as Array<{id:string;nome:string}>,consultationLinks:[] as Array<{order_id:string;consultation_id:string;role:string}>};
+    const [orders,items,sessions,links,consults,doctors,consultationLinks]=await Promise.all([
       db.exam_orders.where('person_id').equals(pid).toArray(),
       db.exam_order_items.where('person_id').equals(pid).toArray(),
       db.exam_sessions.where('person_id').equals(pid).toArray(),
       db.exam_session_items.where('person_id').equals(pid).toArray(),
       db.consultas.where('person_id').equals(pid).toArray(),
       db.medicos.where('user_id').equals(uid).toArray(),
+      db.consultation_exam_order_links.where('person_id').equals(pid).toArray(),
     ]);
     return {
       rows:projectExamWorkspaceM2(orders,items,sessions,links,uid,pid),
+      consultationLinks:consultationLinks.filter(l=>l.user_id===uid&&l.person_id===pid&&!l.deleted_at),
       consultas:consults.filter(x=>x.user_id===uid).map(x=>({id:x.id||'',data:x.data,especialidade:x.especialidade,medico:x.medico})).filter(x=>x.id),
       medicos:doctors.filter(x=>x.user_id===uid&&x.id).map(x=>({id:x.id!,nome:x.nome})),
     };
@@ -194,7 +196,10 @@ function OrdersPage(){
           <p className="my-2 text-[11px] text-ink-muted">Uma sessão pode reunir vários exames. A passagem do tempo não marca coleta ou resultado.</p>
           {selected.sessions.length===0&&<p className="text-xs text-ink-muted">Nenhuma sessão confirmada para este pedido.</p>}
           <div className="space-y-3">{selected.sessions.map(({session,links})=><div key={session.id} id={'exam-session-'+session.id} className="scroll-mt-20 rounded-2xl border border-surface-border/70 bg-void/30 p-3">
-            <strong className="block text-sm">{session.laboratory_name||'Local informado na sessão'}</strong>
+            <div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-300/10 text-ice"><CalendarCheck size={21}/></span><div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wider text-ice">{session.status==='scheduled'?'Compromisso agendado':'Histórico da sessão'}</p><strong className="block break-words text-base">{selected.order.title}</strong></div></div>
+            <div className="mt-3 flex items-start gap-2 rounded-xl bg-surface p-3"><FlaskConical size={19} className="shrink-0 text-violet-300"/><div className="min-w-0"><strong className="block break-words text-sm">{session.laboratory_name||'Local não identificado'}</strong><p className="text-xs text-ink-muted">{links.filter(l=>l.status==='scheduled').length} exames agendados · {links.length} vinculados</p></div></div>
+            {selected.order.doctor_id&&state?.medicos.some(d=>d.id===selected.order.doctor_id)&&<button type="button" onClick={()=>router.push('/saude/medicos/detalhes?id='+encodeURIComponent(selected.order.doctor_id!))} className="mt-1 flex min-h-12 w-full items-center gap-2 rounded-xl bg-surface p-3 text-left text-sm"><Stethoscope size={18} className="shrink-0 text-sky-300"/><span className="min-w-0 flex-1 break-words">{state.medicos.find(d=>d.id===selected.order.doctor_id)?.nome}</span><ChevronRight size={16}/></button>}
+            {state?.consultationLinks.filter(l=>l.order_id===selected.order.id&&l.role==='origin').map(l=>{const origin=state.consultas.find(c=>c.id===l.consultation_id);return origin?<button key={l.consultation_id} type="button" onClick={()=>router.push('/saude/consultas/detalhes?id='+encodeURIComponent(origin.id))} className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl bg-surface p-3 text-left text-xs"><CalendarCheck size={16} className="text-sky-300"/><span className="min-w-0 flex-1">Consulta de origem · {origin.data?.split('-').reverse().join('/')||'data não informada'}</span><ChevronRight size={15}/></button>:null;})}
             <p className="mt-1 text-xs">{displayCivilM2(session.scheduled_at,session.timezone_name)} · {session.timezone_name} · {session.status==='scheduled'?'Confirmada':session.status==='completed'?'Encerrada':session.status==='cancelled'?'Cancelada':'Não realizada'}</p>
             <ExamPreparationPanelM2 key={session.id} session={session} onMessage={setFeedback} disabled={busy}/>
             {session.expected_result_at&&<p className="mt-1 text-xs text-ink-muted">Previsão de resultado: {displayCivilM2(session.expected_result_at,session.timezone_name)} (não é laudo recebido)</p>}

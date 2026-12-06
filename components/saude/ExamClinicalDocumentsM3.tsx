@@ -17,10 +17,11 @@ type Session={id:string;label:string;itemIds:string[]};
 const field='min-h-11 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-xs text-ink-primary';
 export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string;items:readonly Item[];sessions:readonly Session[]}){
  const {user}=useAuth(),{activePersonId}=useActivePersonId();const uid=user?.id||'',pid=activePersonId||'';
- const [file,setFile]=useState<File|null>(null),[role,setRole]=useState<'request'|'result'|'supporting'>('result');
+ const [file,setFile]=useState<File|null>(null),[role,setRole]=useState<'request'|'result'|'supporting'|'protocol'>('result');
+ const [protocolSession,setProtocolSession]=useState('');
  const [selected,setSelected]=useState<string[]>([]),[confirmed,setConfirmed]=useState(false),[message,setMessage]=useState('');
  const stableIntent=useRef<{key:string;id:string}|null>(null);
- useEffect(()=>{setSelected([]);setFile(null);setConfirmed(false);setMessage('');stableIntent.current=null;},[uid,pid,orderId]);
+ useEffect(()=>{setSelected([]);setProtocolSession('');setFile(null);setConfirmed(false);setMessage('');stableIntent.current=null;},[uid,pid,orderId]);
  const list=useLiveQuery(async()=>{
   if(!uid||!pid||!orderId)return {assets:[] as ClinicalAssetM1[],links:[] as ClinicalAssetLinkM1[]};
   const [assets,links,order]=await Promise.all([
@@ -39,16 +40,17 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
  },[uid,pid,orderId,items.map(x=>x.id).join('|'),sessions.map(x=>x.id).join('|')]);
  const targetIds=useMemo(()=>new Set(items.map(x=>x.id)),[items]);
  const candidates=role==='result'?selected.filter(id=>targetIds.has(id)):[];
- const confirmation=useScopedConfirmation([uid,pid,orderId],[file,role,confirmed,JSON.stringify(candidates),JSON.stringify(items.map(i=>[i.id,i.updated_at,i.status])),JSON.stringify(list?.links.map(l=>[l.id,l.updated_at,l.deleted_at]))],()=>setMessage('Confirmação invalidada: confira os dados atuais.'));
+ const confirmation=useScopedConfirmation([uid,pid,orderId],[file,role,protocolSession,confirmed,JSON.stringify(candidates),JSON.stringify(items.map(i=>[i.id,i.updated_at,i.status])),JSON.stringify(list?.links.map(l=>[l.id,l.updated_at,l.deleted_at]))],()=>setMessage('Confirmação invalidada: confira os dados atuais.'));
  const busy=confirmation.busy;
- const canSubmit=Boolean(pid&&uid&&file&&confirmed&&(role!=='result'||candidates.length>0)&&!busy);
+ const canSubmit=Boolean(pid&&uid&&file&&confirmed&&(role!=='result'||candidates.length>0)&&(role!=='protocol'||sessions.some(s=>s.id===protocolSession))&&!busy);
  const attach=async()=>{
   if(!canSubmit||!file)return;
-  const targets=role==='result'?candidates.map(id=>({entity_type:'exam_order_item' as const,entity_id:id})):[{entity_type:'exam_order' as const,entity_id:orderId}];
+  const targets=role==='result'?candidates.map(id=>({entity_type:'exam_order_item' as const,entity_id:id})):role==='protocol'?[{entity_type:'exam_session' as const,entity_id:protocolSession}]:[{entity_type:'exam_order' as const,entity_id:orderId}];
   const key=JSON.stringify([uid,pid,orderId,file.name,file.size,file.lastModified,role,targets]);
   const validate=async()=>{
     const order=await db.exam_orders.get(orderId);
     if(!order||order.user_id!==uid||order.person_id!==pid||order.deleted_at)return false;
+    if(role==='protocol'){const session=await db.exam_sessions.get(protocolSession);return !!session&&session.user_id===uid&&session.person_id===pid&&session.order_id===orderId&&!session.deleted_at;}
     if(role!=='result')return true;
     const actual=await db.exam_order_items.bulkGet(candidates);
     return actual.every((r,i)=>!!r&&r.user_id===uid&&r.person_id===pid&&r.order_id===orderId&&!r.deleted_at&&r.updated_at===items.find(x=>x.id===candidates[i])?.updated_at&&r.status===items.find(x=>x.id===candidates[i])?.status);
@@ -80,8 +82,9 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
    <label className="block text-xs font-semibold">Selecionar PDF ou imagem (até 12 MB)
     <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-label="Escolher laudo ou pedido" className={`${field} mt-1 block py-2.5`} onChange={e=>{setFile(e.target.files?.[0]||null);setConfirmed(false);stableIntent.current=null;}}/></label>
    <fieldset className="space-y-2"><legend className="text-xs font-semibold">Finalidade do documento</legend>
-    <div className="flex flex-wrap gap-2">{([['request','Pedido médico'],['result','Laudo / resultado'],['supporting','Anexo complementar']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={role===id} onClick={()=>{setRole(id);setConfirmed(false);}} className={`min-h-11 rounded-xl border px-3 text-xs ${role===id?'border-amber-300 bg-amber-300/10 text-amber-200':'border-surface-border text-ink-muted'}`}>{label}</button>)}</div>
+    <div className="flex flex-wrap gap-2">{([['request','Pedido médico'],['result','Laudo / resultado'],['protocol','Autorização / preparo da sessão'],['supporting','Anexo complementar']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={role===id} onClick={()=>{setRole(id);setConfirmed(false);}} className={`min-h-11 rounded-xl border px-3 text-xs ${role===id?'border-amber-300 bg-amber-300/10 text-amber-200':'border-surface-border text-ink-muted'}`}>{label}</button>)}</div>
    </fieldset>
+   {role==='protocol'&&<fieldset className="space-y-1 rounded-xl border border-surface-border/50 p-2"><legend className="text-xs font-semibold">Sessão autorizada no documento</legend>{sessions.map(s=><label key={s.id} className="flex min-h-11 items-center gap-2 text-xs"><input type="radio" name={'protocol-'+orderId} checked={protocolSession===s.id} onChange={()=>{setProtocolSession(s.id);setConfirmed(false);}}/>{s.label}</label>)}{!sessions.length&&<p className="text-xs text-ink-muted">Cadastre a sessão confirmada antes de vincular a autorização.</p>}</fieldset>}
    {role==='result'&&<div className="space-y-2 rounded-xl border border-surface-border/50 p-2">
     <p className="text-xs font-semibold">Selecionar exatamente quais exames constam deste laudo</p>
     <div className="flex flex-wrap gap-1.5"><button type="button" className="min-h-11 rounded-lg border border-surface-border px-2.5 text-[11px]" onClick={()=>setSelected(items.filter(x=>['collected','result_pending','result_received'].includes(x.status)).map(x=>x.id))}>Todos coletados / com resultado</button>
@@ -95,10 +98,10 @@ export function ExamClinicalDocumentsM3({orderId,items,sessions}:{orderId:string
    <p className="text-[11px] text-ink-muted">No APK, o PDF pode ser preservado offline no armazenamento privado do aplicativo. No PWA, se o upload falhar, mantenha o original e selecione-o novamente.</p>
   </div>
   {message&&<p role="status" className="rounded-xl bg-amber-300/[.06] p-3 text-xs text-amber-200">{message}</p>}
-  <div className="space-y-3">{!list?.assets.length?<p className="text-xs text-ink-muted">Nenhum arquivo privado vinculado a este pedido.</p>:list.assets.map(asset=><div key={asset.id} className="space-y-2">
+  <div className="space-y-3">{!list?.assets.length?<p className="text-xs text-ink-muted">Nenhum arquivo privado vinculado a este pedido.</p>:list.assets.map(asset=><div key={asset.id} id={'exam-asset-'+asset.id} className="scroll-mt-20 space-y-2">
    <ClinicalAssetViewerM3 personId={pid} asset={asset}/>
    <div className="flex flex-wrap items-center gap-1.5">{list.links.filter(l=>l.asset_id===asset.id).map(l=><div key={l.id} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-surface-border/50 px-2 text-[11px]">
-    <span className="max-w-[170px] truncate">{l.entity_type==='exam_order'?'Pedido médico':items.find(x=>x.id===l.entity_id)?.name||'Sessão'}</span>
+    <span className="max-w-[170px] truncate">{l.entity_type==='exam_order'?(l.role==='request'?'Pedido médico':'Anexo do pedido'):l.entity_type==='exam_session'?(sessions.find(s=>s.id===l.entity_id)?.label||'Sessão'):items.find(x=>x.id===l.entity_id)?.name||'Exame'}</span>
     <button type="button" className="grid size-9 place-items-center text-rose-300" aria-label="Desvincular sem apagar o arquivo" disabled={busy} onClick={()=>unlink(l)}><Unlink size={14}/></button></div>)}</div>
   </div>)}
   </div>
