@@ -46,7 +46,8 @@ const risk=read('lib/health-intelligence/medication-longitudinal-risk.ts');
 const hist=read('app/saude/medicamentos/historico/page.tsx');
 ok('Brain aponta corretamente histórico para verificação',insight.includes('Revisar registros de doses')&&insight.includes('somente você pode confirmar uma correção'));
 ok('link de padrão longitudinal revisa 28 dias',risk.includes('historico?id=${m.id}&review=28'));
-ok('histórico lê apenas tomadas registradas e respeita pessoa ativa',hist.includes('row.person_id === activePersonId')&&hist.includes('!log.tomado_em')&&hist.includes('reviewDays'));
+const histDomain=read('lib/medication-dose-history.ts');
+ok('histórico lê apenas tomadas registradas e respeita pessoa ativa e conta',hist.includes('[user_id+person_id]')&&hist.includes('buildMedicationReviewDays(')&&hist.includes('reviewDays')&&histDomain.includes('row.user_id===scope.userId&&row.person_id===scope.personId')&&histDomain.includes('classifyDoseRealization(row)')&&histDomain.includes('fact.state!=="taken"')&&histDomain.includes('Date.parse(fact.confirmedAt)>scope.asOf.getTime()'));
 ok('seleção de dia sem alteração de dose no painel de revisão',hist.includes('setMonthKey(day.date.slice(0,7));setSelectedDate(day.date)'));
 
 const diary=read('app/saude/diario/page.tsx');
