@@ -18,7 +18,7 @@ import { VaultDoseAlertPanelM99 } from "@/components/notifications/VaultDoseAler
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter,useSearchParams } from "next/navigation";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import {
   AlertTriangle,
@@ -86,6 +86,8 @@ export default function HealthRemindersPage() {
   const {user: reminderOwner} = useAuth();
   const {activePersonId: reminderPerson} = useActivePersonId();
   const router = useRouter();
+  const params=useSearchParams();
+  const preferencesView=params.get("view")==="preferences"||params.has("receita")||params.has("checkin");
   const { showToast } = useToast();
   const { trigger } = useHapticFeedback();
   const {
@@ -106,7 +108,8 @@ export default function HealthRemindersPage() {
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(preferencesView);
+  useEffect(()=>{if(preferencesView)setAdvancedOpen(true);},[preferencesView]);
   const [showPaused, setShowPaused] = useState(false);
   const [deleting, setDeleting] = useState<HealthReminderRule | null>(null);
   const [permission, setPermission] = useState<HealthReminderScheduleResult["permission"]>(
@@ -249,12 +252,14 @@ export default function HealthRemindersPage() {
           <ArrowLeft size={20} />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-2xl font-bold">Central de notificações</h1>
-          <p className="text-sm text-ink-muted">{isLoading ? "Carregando sua rotina…" : `${activeCount} lembrete(s) personalizado(s) ativo(s) · ${reminders.length} no total`}</p>
+          <h1 className="break-words font-display text-2xl font-bold">{preferencesView?"Preferências de notificações":"Meus lembretes"}</h1>
+          <p className="text-sm text-ink-muted">{preferencesView?"Você controla como recebe avisos.":isLoading ? "Carregando sua rotina…" : `${activeCount} lembrete(s) personalizado(s) ativo(s) · ${reminders.length} no total`}</p>
         </div>
-        <button type="button" onClick={() => { reset(); setFormOpen(true); }} className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-void" aria-label="Criar lembrete"><Plus size={20} /></button>
+        {!preferencesView&&<button type="button" onClick={() => { reset(); setFormOpen(true); }} className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-void" aria-label="Criar lembrete"><Plus size={20} /></button>}
       </header>
 
+      {!preferencesView&&<div className="mx-auto mt-3 max-w-xl space-y-2"><button type="button" onClick={()=>router.push("/saude/notificacoes")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Central de notificações</span><ChevronRight size={15}/></button><button type="button" onClick={()=>router.push("/saude/lembretes?view=preferences&return_to=%2Fsaude%2Flembretes")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Preferências e permissões</span><SlidersHorizontal size={15}/></button></div>}
+      {preferencesView&&<>
       {/* M94: uma central, três famílias de avisos, sem outra autoridade. */}
       <VaultNotificationHub
         activeCustomCount={activeCount}
@@ -281,6 +286,8 @@ export default function HealthRemindersPage() {
           </details>
         </div>}
       </section>
+      </>}
+      {!preferencesView&&<>
       {/* VAULT_REMINDER_INTENT_UX_V67 */}
       <section className="mx-auto mt-5 max-w-xl overflow-hidden rounded-[24px] border border-amber-400/15 bg-gradient-to-br from-amber-400/[0.07] via-surface to-surface">
         <div className="flex items-center gap-3 p-4">
@@ -291,6 +298,8 @@ export default function HealthRemindersPage() {
         {presentation.next&&<button type="button" onClick={()=>router.push(preserveReturn(presentation.next!.reminder.target_route))} className="flex min-h-11 w-full items-center justify-between border-t border-amber-400/10 px-4 text-xs font-semibold text-amber-200"><span>Abrir destino do próximo lembrete</span><ChevronRight size={15}/></button>}
       </section>
 
+      </>}
+      {preferencesView&&<>
       <section className="mx-auto mt-3 max-w-xl rounded-2xl border border-surface-border bg-surface p-3">
         {permission === "unavailable" ? (
           <div className="flex items-start gap-3">
@@ -311,6 +320,8 @@ export default function HealthRemindersPage() {
       <EventPoliciesP2/>
       <NotificationLabM123 reminders={reminders} userId={reminderOwner?.id||""} personId={reminderPerson||""} permission={permission}/>
       <NotificationCommitmentPreferencesM3 userId={reminderOwner?.id||""} personId={reminderPerson||""}/>
+      </>}
+      {!preferencesView&&<>
       <MoodContinuityM115 onConfigure={()=>{setEditing(null);setTargetType("health_record:humor");setTitle("Check-in opcional");setTime("20:00");setFrequency("daily");setWeekdays([]);setIntervalHours(0);setFormOpen(true);}}/>
       {formOpen && <section className="mx-auto mt-4 max-w-xl rounded-[24px] border border-amber-400/20 bg-surface p-4 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
         <div className="mb-3 flex items-center justify-between">
@@ -377,6 +388,7 @@ export default function HealthRemindersPage() {
         {presentation.paused.length>0&&<div className="overflow-hidden rounded-2xl border border-surface-border bg-surface"><button type="button" aria-expanded={showPaused} onClick={()=>setShowPaused(value=>!value)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left"><Pause size={16} className="text-ink-faint"/><span className="min-w-0 flex-1 text-sm font-semibold">Pausados <span className="font-normal text-ink-muted">· {presentation.paused.length}</span></span><ChevronDown size={16} className={`text-ink-muted transition ${showPaused?"rotate-180":""}`}/></button>{showPaused&&<div className="grid gap-2 border-t border-surface-border/60 p-2">{presentation.paused.map(({reminder})=><ReminderRow key={reminder.id} reminder={reminder} next="Pausado" busy={busyId===reminder.id} onOpen={()=>router.push(preserveReturn(reminder.target_route))} onEdit={()=>setEditing(reminder)} onPause={()=>void run(reminder.id,()=>pauseReminder(reminder.id,false),"Lembrete ativado")} onDelete={()=>setDeleting(reminder)}/>)}</div>}</div>}
       </section>
 
+      </>}
       <ConfirmationModal isOpen={Boolean(deleting)} onClose={()=>setDeleting(null)} onConfirm={async()=>{const reminder=deleting;if(!reminder)return;const removed=await run(reminder.id,()=>deleteReminder(reminder.id),"Lembrete excluído");if(removed)setDeleting(null);}} title="Excluir lembrete?" message={deleting?`“${deleting.title}” será removido desta pessoa. Os registros de saúde existentes não serão alterados.`:""} confirmLabel="Excluir lembrete" isLoading={Boolean(deleting&&busyId===deleting.id)}/>
     </main>
   );

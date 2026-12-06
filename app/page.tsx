@@ -1,5 +1,6 @@
 // app/page.tsx
 "use client";
+import {NotificationQuickMenu} from "@/components/notifications/NotificationInboxExperience";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {buildTodayTimelineItems} from "@/lib/today/build-timeline-items";
 import {adaptTodayDoseCenter} from "@/lib/dose-premium/today-adapter";
@@ -1284,6 +1285,7 @@ export default function HomePage() {
             </button>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              <NotificationQuickMenu/>
               <HomeSectionNav
                 hasAttention={visibleOperationalAlerts.length > 0}
                 hasBrain={longitudinalHighlights.length > 0 || (!brainV5Pulse.isLoading && (brainV5Pulse.counters.active > 0 || brainV5Pulse.counters.new > 0))}
