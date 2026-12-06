@@ -3,14 +3,12 @@
 import { useEffect, useState } from "react";
 import { withVaultNotificationReconciliation } from "@/lib/notification-reconciliation";
 import { useNotificationRecoveryM99P2 } from "@/hooks/useNotificationRecoveryM99P2";
-import { useLiveQuery } from "dexie-react-hooks";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useAuth } from "@/hooks/useAuth";
-import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
-import { brainV5IsSnoozed, brainV5Journeys, type BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
-import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
+import { brainV5IsSnoozed, brainV5Journeys } from "@/lib/health-intelligence/brain-v5";
+import { useSharedHealthIntelligence as useHealthIntelligence, useSharedBrainLedger } from "@/contexts/HealthIntelligenceContext";
 import { isVaultNative } from "@/lib/native-runtime";
 import {
   ensureVaultNotificationChannel,
@@ -54,7 +52,7 @@ export function InsightNotificationReconciler() {
   const { activePersonId } = useActivePersonId();
   const { user,loading:authLoading } = useAuth();
   const { insights, careCommand, context, isLoading } = useHealthIntelligence();
-  const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
+  const sharedLedger=useSharedBrainLedger();
   const recoveryRevision = useNotificationRecoveryM99P2();
   const [preferenceRevision,setPreferenceRevision]=useState(0);
   useEffect(()=>{
@@ -84,7 +82,7 @@ export function InsightNotificationReconciler() {
         const disabled = !userId || !personId || !notificationsEnabled || permission.display !== "granted";
         const obsolete = contextual.filter(n=>disabled||n.extra?.userId!==userId||n.extra?.personId!==personId||n.extra?.discreetVersion!==1);
         if(obsolete.length)await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});
-        if(cancelled||disabled||!user?.id||!activePersonId||settings===undefined||settings?.user_id!==user.id)return;
+        if(cancelled||disabled||!user?.id||!activePersonId||sharedLedger.isLoading||sharedLedger.scopeKey!==JSON.stringify([user.id,activePersonId]))return;
         const ownerKey = `${user.id}:${activePersonId}`;
         // Unavailable or still-loading context is not evidence that a pendency was resolved.
         if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;
@@ -93,7 +91,7 @@ export function InsightNotificationReconciler() {
         const planMemory = plan ? pruneCarePlanNotificationMemory(plan) : null;
         const planDecision = plan ? decideCarePlanNotification(plan, planMemory) : null;
 
-        const ledger=(settings?.brain_v5_alert_ledger||[]).filter(item=>item.person_id===activePersonId);
+        const ledger=sharedLedger.records;
         const snoozedIds=new Set(ledger.filter(item=>brainV5IsSnoozed(item)).map(item=>item.insight_id));
         const journeyPrimaryIds=new Set(brainV5Journeys(ledger).filter(item=>!brainV5IsSnoozed(item.primary)).map(item=>item.primary.insight_id));
         const candidates=rankHealthInsightNotificationCandidates(insights).filter(candidate=>!snoozedIds.has(candidate.id)&&(!ledger.length||journeyPrimaryIds.has(candidate.id)));
@@ -157,6 +155,6 @@ export function InsightNotificationReconciler() {
       });
     })().catch(error=>console.error("[Contextual notifications CE04]",error));
     return () => { cancelled = true; };
-  }, [activePersonId, careCommand, insights, context, isLoading, settings, user?.id, preferenceRevision,authLoading,recoveryRevision]);
+  }, [activePersonId, careCommand, insights, context, isLoading, sharedLedger, user?.id, preferenceRevision,authLoading,recoveryRevision]);
   return null;
 }

@@ -50,8 +50,8 @@ const mutateMany = (userId: string, personId: string, keys: readonly string[], p
 });
 export const brainV5AlertLedgerRepository = {
   async getAll(userId: string) { return (await readScopedBrainV5Settings(userId)).brain_v5_alert_ledger; },
-  reconcile(userId: string, personId: string, insights: HealthInsight[]) {
-    return updateLedger(userId, (current) => reconcileBrainV5(personId, insights, current));
+  reconcile(userId: string, personId: string, insights: HealthInsight[],isCurrent:()=>boolean=()=>true) {
+    return updateLedger(userId, (current) => isCurrent()?reconcileBrainV5(personId, insights, current):current);
   },
   // M95: safely merge only confirmed-quantity insights. Do not resolve other Brain families.
   reconcileDoseSafetyEpisodes(userId: string, personId: string, insights: HealthInsight[]) {

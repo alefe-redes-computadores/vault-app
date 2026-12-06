@@ -1,6 +1,10 @@
 "use client";
 
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
+import { brainV5AlertLedgerRepository as repo } from "@/lib/repositories/brainV5AlertLedger";
+import { type BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
+import { operationFeedback } from "@/lib/user-operation-feedback";
 import { useHealthIntelligence as useHealthIntelligenceEngine } from "@/hooks/useHealthIntelligence";
 
 import { useLiveQuery } from "dexie-react-hooks";
@@ -22,6 +26,10 @@ const ExperienceSourcesContext = createContext<ExperienceSources | null>(null);
 
 
 const HealthIntelligenceContext = createContext<HealthIntelligenceValue | null>(null);
+const EMPTY_LEDGER:BrainV5Alert[]=[];
+type SharedBrainLedger={records:BrainV5Alert[];isLoading:boolean;error:string|null;scopeKey:string|null};
+const BrainLedgerContext=createContext<SharedBrainLedger|null>(null);
+export function useSharedBrainLedger(){const value=useContext(BrainLedgerContext);if(!value)throw Error("Brain ledger precisa estar no provider compartilhado.");return value;}
 
 /**
  * V208: one reactive clinical engine per authenticated app tree.
@@ -32,6 +40,30 @@ export function HealthIntelligenceProvider({ children }: { children: ReactNode }
   const { user } = useAuth();
   const { activePersonId } = useActivePersonId();
   const userId = user?.id;
+  const scopeKey=userId&&activePersonId?JSON.stringify([userId,activePersonId]):null;
+  const settings=useLiveQuery(async()=>userId?readScopedBrainV5Settings(userId):undefined,[userId]);
+  const settingsReady=Boolean(userId&&settings?.user_id===userId);
+  const stored=settingsReady?settings!.brain_v5_alert_ledger:EMPTY_LEDGER;
+  const records=useMemo(()=>activePersonId&&settingsReady?stored.filter(item=>item.person_id===activePersonId):EMPTY_LEDGER,[stored,settingsReady,activePersonId]);
+  const [ledgerError,setLedgerError]=useState<{scope:string;message:string}|null>(null);
+  const [snoozeRevision,setSnoozeRevision]=useState(0);
+  // CE13: one-shot expiration, not polling; date and native resume are already observed by the engine.
+  useEffect(()=>{
+    const now=Date.now();const next=records.reduce((earliest,item)=>{const at=Date.parse(item.snoozed_until||"");return Number.isFinite(at)&&at>now?Math.min(earliest,at):earliest;},Infinity);
+    if(!Number.isFinite(next))return;
+    const timer=window.setTimeout(()=>setSnoozeRevision(n=>n+1),Math.min(2147483647,Math.max(1,next-now+10)));
+    return()=>window.clearTimeout(timer);
+  },[records,snoozeRevision]);
+  // CE13: reconcile at the shared provider, independently of the current page.
+  useEffect(()=>{
+    if(!userId||!activePersonId||!scopeKey||!settingsReady||value.isLoading||value.error||value.context?.userId!==userId||value.context?.personId!==activePersonId)return;
+    let cancelled=false;
+    void repo.reconcile(userId,activePersonId,value.insights,()=>!cancelled)
+      .then(()=>{if(!cancelled)setLedgerError(previous=>previous?.scope===scopeKey?null:previous);})
+      .catch(reason=>{if(!cancelled)setLedgerError({scope:scopeKey,message:operationFeedback(reason,"Não foi possível atualizar a memória")});});
+    return()=>{cancelled=true;};
+  },[userId,activePersonId,scopeKey,settingsReady,stored,value.context,value.insights,value.isLoading,value.error,snoozeRevision]);
+  const ledger=useMemo<SharedBrainLedger>(()=>({records,scopeKey,isLoading:value.isLoading||!settingsReady,error:ledgerError?.scope===scopeKey?ledgerError.message:null}),[records,scopeKey,value.isLoading,settingsReady,ledgerError]);
   const { events } = useCareFlowM2();
   const rehab = useLiveQuery(async () => ({
     userId, personId: activePersonId,
@@ -44,7 +76,7 @@ export function HealthIntelligenceProvider({ children }: { children: ReactNode }
   }), [value,userId,activePersonId,events,rehab]);
   return (
     <HealthIntelligenceContext.Provider value={value}>
-      <ExperienceSourcesContext.Provider value={sources}>{children}</ExperienceSourcesContext.Provider>
+      <BrainLedgerContext.Provider value={ledger}><ExperienceSourcesContext.Provider value={sources}>{children}</ExperienceSourcesContext.Provider></BrainLedgerContext.Provider>
     </HealthIntelligenceContext.Provider>
   );
 }

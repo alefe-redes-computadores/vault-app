@@ -477,9 +477,9 @@ function buildSerotonergicCombination(context: HealthInsightContext, now: Date):
   };
 }
 
-export function buildMedicationSafetyInsights(context: HealthInsightContext): HealthInsight[] {
+export function buildMedicationSafetyInsights(context: HealthInsightContext, liveNow?:Date): HealthInsight[] {
   const contextualNow = context.hoje ? new Date(`${context.hoje}T23:59:59`) : new Date();
-  const now = Number.isNaN(contextualNow.getTime()) ? new Date() : contextualNow;
+  const now = liveNow&&Number.isFinite(liveNow.getTime())?liveNow:Number.isNaN(contextualNow.getTime()) ? new Date() : contextualNow;
   const scoped = { ...context, medicamentos: context.medicamentos.filter((item) => item.person_id === context.personId && (!context.userId||item.user_id===context.userId)), doseLogs: context.doseLogs.filter((item) => item.person_id === context.personId && (!context.userId||item.user_id===context.userId)) };
   const patterns = scoped.medicamentos.map((medication) => buildUsePattern(scoped, medication, now)).filter((item): item is HealthInsight => Boolean(item));
   const quantityAlerts = scoped.medicamentos.map((medication) => buildConfirmedQuantityInsight(scoped, medication, now)).filter((item): item is HealthInsight => Boolean(item));
@@ -495,6 +495,6 @@ export function buildMedicationSafetyInsights(context: HealthInsightContext): He
   // VAULT_BRAIN_V5_3_LONGITUDINAL_MEDICATION_RISK
   const longitudinalMedicationRisk = buildMedicationLongitudinalRiskInsights(scoped, now);
   // M112 V5.2: independent, owner-scoped, explicit temporal associations; no clinical writes.
-  const brainV52Insights = buildBrainV52ContextInsights(scoped);
+  const brainV52Insights = liveNow?buildBrainV52ContextInsights(scoped,now):buildBrainV52ContextInsights(scoped);
   return [...quantityAlerts, ...scheduleAlerts, ...(opioidCombination ? [opioidCombination] : []), ...(!opioidCombination && combination ? [combination] : []), ...(serotonergicCombination ? [serotonergicCombination] : []), ...(separateTramadolSerotonergic ? [separateTramadolSerotonergic] : []), ...longitudinalMedicationRisk, ...brainV52Insights, ...patterns];
 }

@@ -8249,7 +8249,8 @@ export function validarHealthInsightContext(
 
 export function gerarInsightsSaude(
   contexto:
-    HealthInsightContext
+    HealthInsightContext,
+  options: { asOf?: Date } = {}
 ): HealthInsight[] {
   const insights:
     HealthInsight[] = [];
@@ -8395,7 +8396,7 @@ export function gerarInsightsSaude(
   // A camada V15 entra primeiro para que substitua, por identidade,
   // o padrão SOS legado quando ambos descrevem o mesmo medicamento.
   insights.push(...buildMedicationAvailabilityInsights({ ...contexto, medicamentos, doseLogs, hoje: contexto.hoje || getLocalTodayISO() }));
-  insights.push(...buildMedicationSafetyInsights({ ...contexto, medicamentos, doseLogs, renovacoes, tratamentos, registrosSaude }));
+  insights.push(...buildMedicationSafetyInsights({ ...contexto, medicamentos, doseLogs, renovacoes, tratamentos, registrosSaude },options.asOf));
 
   medicamentosAtivos.forEach(
     (medicamento) => {

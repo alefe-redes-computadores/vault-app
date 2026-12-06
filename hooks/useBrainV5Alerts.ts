@@ -1,11 +1,9 @@
 "use client";
 import { operationFeedback } from "@/lib/user-operation-feedback";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
-import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
-import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
+import { useSharedHealthIntelligence as useHealthIntelligence, useSharedBrainLedger } from "@/contexts/HealthIntelligenceContext";
 import { brainV5Key, brainV5MatchesCurrentEvaluation, brainV5Counters, brainV5DecisionBrief, brainV5Journeys, rankBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { brainV5AlertLedgerRepository as repo } from "@/lib/repositories/brainV5AlertLedger";
 import { projectBrainEvidenceContext } from "@/lib/health-intelligence/brain-evidence-context";
@@ -22,17 +20,8 @@ export function useBrainV5Alerts() {
   const { activePersonId } = useActivePersonId();
   const health = useHealthIntelligence({ includeAudit: false });
   const [error, setError] = useState<string | null>(null);
-  const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : undefined, [user?.id]) as ({ user_id?: string; brain_v5_alert_ledger?: BrainV5Alert[] } | undefined);
-  const stored = useMemo(() => settings?.user_id === user?.id && Array.isArray(settings?.brain_v5_alert_ledger) ? settings!.brain_v5_alert_ledger! : [], [settings, user?.id]);
-  const scoped = useMemo(() => activePersonId ? stored.filter((item) => item.person_id === activePersonId) : [], [stored, activePersonId]);
-  useEffect(() => {
-    if (!user?.id || !activePersonId || health.isLoading || health.error || health.context?.personId !== activePersonId || health.context?.userId !== user.id) return;
-    let cancelled = false;
-    repo.reconcile(user.id, activePersonId, health.insights)
-      .then(() => { if (!cancelled) setError(null); })
-      .catch((reason: unknown) => { if (!cancelled) setError(operationFeedback(reason, "Não foi possível atualizar a memória")); });
-    return () => { cancelled = true; };
-  }, [user?.id, activePersonId, health.isLoading, health.error, health.context?.personId, health.context?.userId, health.insights, stored]);
+  const ledger=useSharedBrainLedger();
+  const scoped=ledger.records;
   const perform = useCallback(async (action: () => Promise<BrainV5Alert[]>) => {
     try { const result = await action(); setError(null); return result; }
     catch (reason) { setError(operationFeedback(reason, "Não foi possível salvar sua resposta")); return []; }
@@ -73,6 +62,6 @@ export function useBrainV5Alerts() {
   const stateMany = useCallback((keys: readonly string[], value: BrainV5State) => user?.id && activePersonId ? perform(() => repo.stateMany(user.id, activePersonId, keys, value)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
   const seenMany = useCallback((keys: readonly string[]) => user?.id && activePersonId ? perform(() => repo.markSeenMany(user.id, activePersonId, keys)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
   const snoozeMany = useCallback((keys: readonly string[], until: string) => user?.id && activePersonId ? perform(() => repo.snoozeMany(user.id, activePersonId, keys, until)) : Promise.resolve([]), [user?.id, activePersonId, perform]);
-  return { scopeKey: user?.id && activePersonId ? JSON.stringify([user.id, activePersonId]) : null, records: scoped, contextTitle, evidenceContext, ranked, journeys, portfolio, calibration, safetyCoverage, careEpisodes, careCorrelations, patternTimeline, brief, counters: brainV5Counters(scoped), feedback, feedbackMany, state, stateMany, seen, seenMany, snoozeMany, error: error || health.error,
-    isLoading: health.isLoading || Boolean(user?.id && settings === undefined) };
+  return { scopeKey: user?.id && activePersonId ? JSON.stringify([user.id, activePersonId]) : null, records: scoped, contextTitle, evidenceContext, ranked, journeys, portfolio, calibration, safetyCoverage, careEpisodes, careCorrelations, patternTimeline, brief, counters: brainV5Counters(scoped), feedback, feedbackMany, state, stateMany, seen, seenMany, snoozeMany, error: error || ledger.error || health.error,
+    isLoading: ledger.isLoading };
 }

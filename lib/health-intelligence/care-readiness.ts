@@ -71,7 +71,7 @@ export function buildCareReadiness(
         headline = "Retirada pendente precisa de decisão";
       } else if (withdrawal) {
         state = missing.length ? "prepare" : "ready";
-        headline = missing.length ? "Preparar retirada registrada" : "Retirada registrada com dados essenciais";
+        headline = missing.length ? "Preparar retirada agendada" : "Retirada agendada com dados essenciais";
       } else if (plannedPurchase) {
         state = "prepare";
         headline = "Aquisição planejada · não realizada";
@@ -105,7 +105,7 @@ export function buildCareReadiness(
         routeEvidence.detail,
         linkedDocument ? "Documento vinculado no cadastro; conferir tipo, titularidade e validade antes de concluir." : "Sem documento direto vinculado ao medicamento neste cadastro.",
         prescription ? `Receita registrada em ${renewalEventDate(prescription).slice(0, 10)}` : "Receita atual não comprovada pelo histórico",
-        withdrawal ? `Retirada registrada em ${withdrawal.date}` : plannedPurchase ? `Compra planejada em ${renewalEventDate(plannedPurchase).slice(0, 10)}` : "Sem próximo evento registrado",
+        withdrawal ? `Retirada agendada para ${withdrawal.date}` : plannedPurchase ? `Compra planejada em ${renewalEventDate(plannedPurchase).slice(0, 10)}` : "Sem próximo evento registrado",
       ];
       return { medicationId: id, medicationName: med.nome, route, state, nextDate, headline, evidence, missing,
         href: `/saude/medicamentos/detalhes?id=${encodeURIComponent(id)}` };

@@ -237,18 +237,21 @@ export function buildBrainV52ContextInsights(ctx: HealthInsightContext, now = ne
         acaoSegura: SAFE_ACTION, limitacaoSeguranca: LIMITATION,
       });
     }
-    for (const {med: sedative,dose:sedativeDose} of sedatives) {
+    for (const {med: sedative} of sedatives) {
       if (!sedative.id || sedative.id === stimulus.id) continue;
       const key = `sedative:${stimulus.id}:${sedative.id}`;
       if (pairs.has(key)) continue;
       pairs.add(key);
+      const stimulusDoses=stimulants.filter(row=>row.med.id===stimulus.id).map(row=>row.dose);
+      const sedativeDoses=sedatives.filter(row=>row.med.id===sedative.id).map(row=>row.dose);
       result.push({
         id: `v52-estimulante-sedativo-${stimulus.id}-${sedative.id}`, kind: "observation", categoria: "uso_sos",
         titulo: "Estimulante extra e sedativo registrados no mesmo período",
         mensagem: "Existe registro de dose extra/SOS de estimulante e tomada de medicamento sedativo em até 24 horas. Isso não demonstra que o sedativo foi usado para compensar efeitos, nem calcula risco individual ou janela de rebote.",
         urgencia: "media", gravidadeSeguranca: "atencao", confianca: "media", amostra: 2, periodoDias: 1,
         entidadeTipo: "medicamento", entidadeId: stimulus.id, entidadeIds: [stimulus.id, sedative.id], link: historyLink(stimulus.id),
-        proveniencia:[evidence("Coocorrência de tomadas registradas",[...refs("medicamento",[stimulus,sedative]),...refs("dose_log",[stimulusDose,sedativeDose])])],
+        relacoesContextuais:refs("dose_log",stimulusDoses).map(ref=>({tipo:"dose_log",id:ref.id})),
+        proveniencia:[evidence("Coocorrência de tomadas registradas",[...refs("medicamento",[stimulus,sedative]),...refs("dose_log",[...stimulusDoses,...sedativeDoses])])],
         evidencias: ["Estimulante extra/SOS com tomada nas últimas 24h", "Sedativo com tomada nas últimas 24h"],
         fontesInternas: ["Medicamentos", "DoseLogs explícitos"],
         acaoSegura: SAFE_ACTION, limitacaoSeguranca: LIMITATION,

@@ -51,7 +51,8 @@ const repo=read('lib/repositories/brainV5AlertLedger.ts');
 ok(repo.includes('reconcileDoseSafetyEpisodes(')&&repo.includes('complete: false')&&repo.includes('activeKeys.has(item.key)'),'reconcilia família de dose sem resolver outras famílias Brain');
 const reconciler=read('components/health-intelligence/DoseSafetyEpisodeReconciler.tsx');transpile('components/health-intelligence/DoseSafetyEpisodeReconciler.tsx');
 ok(reconciler.includes('health.context?.personId !== activePersonId')&&reconciler.includes('!user?.id')&&reconciler.includes('health.isLoading'),'observador protege conta/pessoa e carregamento');
-ok(read('components/Providers.tsx').includes('<DoseSafetyEpisodeReconciler />'),'observador global instalado sob o provider Brain');
+const shared=read('contexts/HealthIntelligenceContext.tsx');
+ok(shared.includes('repo.reconcile(userId,activePersonId,value.insights')&&!read('components/Providers.tsx').includes('<DoseSafetyEpisodeReconciler />')&&s.includes('closure_reason:x.insight_id.startsWith("quantidade-confirmada-")?"dose_episode_not_reported"'),'observador global único reconcilia todas as famílias, preservando fechamento M95');
 const pdf=read('lib/clinical-month-pdf.ts');transpile('lib/clinical-month-pdf.ts');
 ok(pdf.includes('await deliverPdf(')&&pdf.includes('pdf.addPage()')&&pdf.includes('report.alerts')&&pdf.includes('report.brainInsights'),'exportador nativo/web existente e paginação preservados');
 ok(pdf.includes('Registro real:')&&pdf.includes('Não informado')&&pdf.includes('não reconstitui falsamente'),'PDF não inventa horas ou retrospectos');
@@ -62,7 +63,7 @@ const pulse=read('hooks/useBrainV5Pulse.ts');
 transpile('hooks/useBrainV5Pulse.ts');
 ok(
  pulse.includes('return {records,counters:brainV5Counters(records)') &&
- pulse.includes('brain_v5_alert_ledger!.filter(x=>x.person_id===activePersonId)') &&
+ pulse.includes('useSharedBrainLedger')&&shared.includes('stored.filter(item=>item.person_id===activePersonId)') &&
  pulse.includes('brainV5Journeys(records)'),
  'hook leve expõe registros ativos e resolvidos, isolados por pessoa'
 );
