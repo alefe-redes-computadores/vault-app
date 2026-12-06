@@ -2,7 +2,7 @@ name: VAULT P0 operational candidate browser lab
 on:
   push:
     branches: [vault/p0-medication-relational-experience-gold-20261206]
-    paths: ['.github/workflows/p0-operational-lab.yml', 'scripts/p0-operational-browser/**']
+    paths: ['.github/workflows/p0-operational-lab.yml', 'scripts/p0-operational-browser/**', 'lab/h01-drawer-causal-control.cjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/vault-browser" artifacts/residual-chromium
           npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+      - name: Source delta whitespace
+        run: git diff --check c3ce0b9f849d205d50a965d87d883b35fe8ee557 HEAD
       - name: Existing real drawer and dose-browser fixtures
         run: |
           export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
