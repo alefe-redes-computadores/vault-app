@@ -14,11 +14,15 @@ export interface VaultPullRun {
   finishedAt: string | null;
   durationMs: number | null;
   tables: VaultPullMetric[];
+  failedTables?: number;
+  incomplete?: boolean;
 }
 
 const KEY = "vault_sync_diagnostics_v68";
 const MAX_TABLE_METRICS = 80;
 let notificationQueued = false;
+// Current-process metrics remain available if localStorage is temporarily unavailable.
+let currentPullRun: VaultPullRun | null = null;
 function notifyDiagnosticsChanged() {
   if (typeof window === "undefined" || notificationQueued) return;
   notificationQueued = true;
@@ -29,6 +33,7 @@ function notifyDiagnosticsChanged() {
 }
 
 function read(): VaultPullRun {
+  if(currentPullRun)return currentPullRun;
   if (typeof window === "undefined") {
     return { startedAt: "", finishedAt: null, durationMs: null, tables: [] };
   }
@@ -41,6 +46,8 @@ function read(): VaultPullRun {
       finishedAt: typeof parsed.finishedAt === "string" ? parsed.finishedAt : null,
       durationMs: typeof parsed.durationMs === "number" ? parsed.durationMs : null,
       tables: Array.isArray(parsed.tables) ? parsed.tables.slice(-MAX_TABLE_METRICS) : [],
+      failedTables: Number.isSafeInteger(parsed.failedTables)&&Number(parsed.failedTables)>=0?parsed.failedTables:undefined,
+      incomplete: parsed.incomplete===true,
     };
   } catch {
     return { startedAt: "", finishedAt: null, durationMs: null, tables: [] };
@@ -48,6 +55,7 @@ function read(): VaultPullRun {
 }
 
 function write(value: VaultPullRun) {
+  currentPullRun=value;
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(KEY, JSON.stringify(value));
@@ -61,6 +69,8 @@ export function beginPullDiagnostics() {
     finishedAt: null,
     durationMs: null,
     tables: [],
+    failedTables: 0,
+    incomplete: false,
   });
 }
 
@@ -68,6 +78,7 @@ export function recordPullTable(table: string, durationMs: number, ok: boolean) 
   const current = read();
   write({
     ...current,
+    failedTables: getPullFailureCount(current)+(ok?0:1),
     tables: [
       ...current.tables,
       {
@@ -80,7 +91,7 @@ export function recordPullTable(table: string, durationMs: number, ok: boolean) 
   });
 }
 
-export function finishPullDiagnostics() {
+export function finishPullDiagnostics(owner?:string,failure?:{cause:unknown;result:'failed'|'unknown'}) {
   const current = read();
   const finishedAt = new Date().toISOString();
   const started = Date.parse(current.startedAt);
@@ -88,11 +99,17 @@ export function finishPullDiagnostics() {
   write({
     ...current,
     finishedAt,
+    incomplete: Boolean(failure)||getPullFailureCount(current)>0,
     durationMs:
       Number.isFinite(started) && Number.isFinite(finished)
         ? Math.max(0, finished - started)
         : null,
   });
+  // A background pull is also an operational attempt, not just manual sync.
+  // Retain evidence even when a later retry replaces the latest table metrics.
+  if(failure)recordOperationEvidence(owner,"pull","pull",failure.result,classifyOperationReason(failure.cause));
+  else if(getPullFailureCount(current)>0)recordOperationEvidence(owner,"pull","pull","unknown","unknown");
+  else if(current.startedAt&&current.tables.length>0)recordOperationEvidence(owner,"pull","complete","confirmed","none");
 }
 
 export function getPullDiagnostics(): VaultPullRun {
@@ -101,15 +118,16 @@ export function getPullDiagnostics(): VaultPullRun {
 
 /** Only reported cloud table failures. Never infer completion from an empty queue. */
 export function getPullFailureCount(run: VaultPullRun): number {
-  return run.tables.filter((metric) => metric.ok === false).length;
+  return Math.max(run.failedTables??0,run.tables.filter((metric) => metric.ok === false).length);
 }
 
 export function getPullFailureMessage(run: VaultPullRun = getPullDiagnostics()): string | null {
   const count = getPullFailureCount(run);
-  return count > 0 ? `${count} tabela(s) tiveram falha na leitura da nuvem.` : null;
+  return count > 0 ? `${count} tabela(s) tiveram falha na leitura da nuvem.` : run.incomplete ? "Leitura da nuvem não concluída." : null;
 }
 
 export function clearPullDiagnostics() {
+  currentPullRun=null;
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(KEY);
@@ -148,16 +166,16 @@ export function readOperationEvidence(owner:string|undefined):OperationEvidence[
   }catch{return [];}
 }
 export function classifyOperationReason(cause:unknown):OperationReason{
-  const message=cause instanceof Error?cause.message:typeof cause==="string"?cause:"";
+  const message=cause instanceof Error?cause.message:typeof cause==="string"?cause:cause&&typeof cause==="object"?[("code" in cause&&typeof cause.code==="string")?cause.code:"",("message" in cause&&typeof cause.message==="string")?cause.message:""].join(" "):"";
   if(/M02_RESIDUAL_LOCAL_ONLY_MUTATION|M02_RESIDUAL_QUEUE_LOCAL_IDENTITY|M02_RESIDUAL_|M02_METADATA_INITIAL_STOCK|M02_METADATA_MED_CREATE|TransactionInactiveError|ConstraintError|QuotaExceededError|Cadastro ou referência sem confirmação na fila local/.test(message))return "local-rejection";
   if(/referência selecionada|referência contém dados incompatíveis/i.test(message))return "catalog";
-  if(/Nome obrigatório|período e os horários|Quantidade inválida/i.test(message))return "validation";
+  if(/Nome obrigatório|período e os horários|Quantidade inválida|Confirme que o saldo atual foi conferido|informe o saldo atual contado/i.test(message))return "validation";
   if(/Outra conta|em andamento|SESSION_CHANGED|ACCOUNT_CHANGED/i.test(message))return "concurrent";
-  if(/tempo limite|timeout|timed?\s*out|Failed to fetch|NetworkError|AbortError|REMOTE_UNAVAILABLE/i.test(message))return "timeout";
+  if(/tempo limite|timeout|timed?\s*out|Failed to fetch|NetworkError|AbortError|REMOTE_UNAVAILABLE|PGRST003|\b57014\b/i.test(message))return "timeout";
   if(/autenticad|sessão|JWT|\b401\b|\b403\b|42501/i.test(message))return "authorization";
   if(/(?:^|_)CAS(?:_|\b)|\b409\b|_CONFLICT_/i.test(message))return "conflict";
   if(/_REJECTED_|\b23502\b|\b23503\b|\b23514\b|\b22P02\b/i.test(message))return "remote-rejection";
-  if(/confirmação.*pendente|_ACK|aguarda sincronização/i.test(message))return "pending";
+  if(/confirmação.*pendente|_ACK|aguarda sincronização|etapa adicional não confirmada|Aguarde a confirmação/i.test(message))return "pending";
   return "unknown";
 }
 export function recordOperationEvidence(owner:string|undefined, operation:OperationCategory, stage:OperationStage, result:OperationResult, reason:OperationReason):string|null{

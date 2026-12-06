@@ -126,8 +126,10 @@ export default function DiagnosticoPage() {
   const syncRuntime = useVaultSyncRuntime();
   const queueRows = useLiveQuery(() => db.syncQueue.orderBy("created_at").toArray(), []);
   const queue = useMemo(() => user?.id
-    ? (queueRows ?? []).filter(item => item.payload.macro02_compound === undefined || item.payload.user_id === user.id)
+    ? (queueRows ?? []).filter(item => item.payload.user_id === user.id)
     : [], [queueRows,user?.id]);
+  const unknownOwnerQueue = user?.id ? (queueRows ?? []).filter(item=>typeof item.payload.user_id!=="string"||!item.payload.user_id).length : 0;
+  const queueKnown=queueRows!==undefined;
   const [operationHistory,setOperationHistory]=useState<{owner?:string;entries:OperationEvidence[]}>({entries:[]});
   useEffect(()=>{
     const refresh=()=>setOperationHistory({owner:user?.id,entries:readOperationEvidence(user?.id)});
@@ -163,22 +165,24 @@ export default function DiagnosticoPage() {
     [queue]
   );
   const syncBusy = syncing || isProcessing || syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing";
+  const syncWarning=failed>0||unknownOwnerQueue>0||syncRuntime.phase==='error';
+  const syncVerified=queueKnown&&!syncWarning&&!syncBusy&&isOnline&&queueHealth.total===0&&syncRuntime.phase==='synced';
   const syncHeadline = !isOnline
     ? "Trabalhando offline"
     : syncBusy
       ? "Conferindo e enviando"
       : failed > 0 || syncRuntime.phase === "error"
         ? "Sincronização precisa de revisão"
-        : queueHealth.total > 0
+        : !queueKnown ? "Consultando fila local" : unknownOwnerQueue>0 ? "Há envios sem vínculo confirmado" : queueHealth.total > 0
           ? "Alterações protegidas no aparelho"
-          : "Fila local vazia";
+          : syncVerified ? "Sincronização concluída" : "Fila local vazia";
   const syncDescription = !isOnline
     ? "A fila está preservada e será retomada quando a conexão voltar."
     : syncBusy
       ? "Primeiro conferimos a nuvem; depois enviamos a fila local."
       : failed > 0
         ? `${failed} item(ns) precisam de conferência. A fila preservou os dados.`
-        : queueHealth.total > 0
+        : syncRuntime.phase==="error" ? "A última tentativa não foi concluída. Consulte as operações recentes, mesmo sem envios pendentes." : !queueKnown ? "Aguarde a leitura dos envios deste aparelho." : unknownOwnerQueue>0 ? "Alguns itens não têm conta identificada. Confira as ferramentas de recuperação antes de alterar qualquer dado." : queueHealth.total > 0
           ? `${queueHealth.total} item(ns) aguardam envio ou nova tentativa.`
           : "Este dispositivo não tem envios pendentes. Registros de outro aparelho dependem da confirmação de envio e atualização na nuvem.";
 
@@ -376,17 +380,19 @@ export default function DiagnosticoPage() {
 
         {!isOnline && <div className="mt-5 flex gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4"><WifiOff className="shrink-0 text-amber-400" /><p className="text-sm text-ink-muted">Sem rede. Seus dados permanecem no aparelho e a fila será retomada quando a conexão voltar.</p></div>}
 
-        <section aria-live="polite" className={`mt-4 overflow-hidden rounded-[20px] border bg-gradient-to-br from-surface to-void ${failed>0||syncRuntime.phase==='error'?'border-amber-400/25':'border-emerald-300/20'}`}>
+        <h2 className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">Saúde da sincronização</h2>
+        <section aria-live="polite" className={`mt-4 overflow-hidden rounded-[20px] border bg-gradient-to-br from-surface to-void ${syncWarning?'border-amber-400/25':syncVerified?'border-emerald-300/20':'border-surface-border/60'}`}>
           <div className="flex items-start gap-3 p-4">
-            <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${failed>0||syncRuntime.phase==='error'?'bg-amber-400/10 text-amber-300':'bg-emerald-300/10 text-emerald-300'}`}>{syncBusy?<Loader2 className="animate-spin" size={20}/>:failed>0||syncRuntime.phase==='error'?<TriangleAlert size={20}/>:<ShieldCheck size={20}/>}</span>
+            <span className={`grid size-11 shrink-0 place-items-center rounded-2xl ${syncWarning?'bg-amber-400/10 text-amber-300':syncVerified?'bg-emerald-300/10 text-emerald-300':'bg-surface-raised text-ink-muted'}`}>{syncBusy?<Loader2 className="motion-safe:animate-spin" size={20}/>:syncWarning?<TriangleAlert size={20}/>:syncVerified?<ShieldCheck size={20}/>:<Cloud size={20}/>}</span>
             <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold">{syncHeadline}</h2><p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{syncDescription}</p>{queue[0]?<p className="mt-1 text-[9px] text-ink-faint">Item mais antigo {ageLabel(queue[0].created_at)}.</p>:null}</div>
           </div>
+          {syncRuntime.lastSyncedAt&&<p className="px-4 pb-3 text-xs text-ink-muted">Última sincronização confirmada: {new Date(syncRuntime.lastSyncedAt).toLocaleString("pt-BR")}</p>}
           <div className="grid grid-cols-3 border-y border-surface-border/60 bg-black/10">
-            {([ ["Para enviar", queueHealth.ready], ["Em espera", deferred], ["Revisar", failed] ] as const).map(([label,value])=><div key={label} className="border-r border-surface-border/60 px-2 py-2.5 text-center last:border-r-0"><strong className={label==='Revisar'&&value>0?'text-amber-300':'text-ink-primary'}>{value}</strong><p className="mt-0.5 text-[9px] text-ink-muted">{label}</p></div>)}
+            {([ ["Para enviar", queueHealth.ready], ["Em espera", deferred], ["Revisar", failed] ] as const).map(([label,value])=><div key={label} className="border-r border-surface-border/60 px-2 py-2.5 text-center last:border-r-0"><strong className={label==='Revisar'&&value>0?'text-amber-300':'text-ink-primary'}>{queueKnown?value:"—"}</strong><p className="mt-0.5 text-[9px] text-ink-muted">{label}</p></div>)}
           </div>
           <div className="p-3">
             {failed>0?<button disabled={!isOnline||syncBusy} onClick={()=>void resetFailedItems()} className="mb-2 min-h-12 w-full rounded-xl bg-amber-400 px-3 text-sm font-bold text-void disabled:opacity-40">Liberar {failed} {failed===1?'falha':'falhas'} para nova tentativa</button>:null}
-            <button disabled={!isOnline||syncBusy||failed>0} onClick={()=>void syncNow()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-4 text-sm font-semibold text-ice disabled:opacity-40">{syncBusy?<Loader2 className="animate-spin" size={17}/>:<RefreshCw size={17}/>} {syncBusy?'Sincronizando…':failed>0?'Sincronizar após liberar':'Conferir e sincronizar'}</button>
+            <button disabled={!isOnline||syncBusy||failed>0} onClick={()=>void syncNow()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-4 text-sm font-semibold text-ice disabled:opacity-40">{syncBusy?<Loader2 className="motion-safe:animate-spin" size={17}/>:<RefreshCw size={17}/>} {syncBusy?'Sincronizando…':failed>0?'Sincronizar após liberar':'Conferir e sincronizar'}</button>
           </div>
         </section>
         <p className="mt-2 px-1 text-[10px] leading-relaxed text-ink-muted">Esta tela nunca descarta itens. Toda nova tentativa passa pela fila oficial e mantém o funcionamento offline.</p>
@@ -422,11 +428,11 @@ export default function DiagnosticoPage() {
 
         <section className="vault-deferred mt-4 rounded-[20px] border border-surface-border bg-surface p-3.5">
           <h2 className="font-semibold">Fila por área</h2>
-          {Object.keys(byTable).length === 0 ? <div className="mt-4 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={18} />Fila limpa</div> : <div className="mt-3 grid gap-2">{Object.entries(byTable).map(([table, state]) => <div key={table} className="flex items-center justify-between rounded-xl bg-void p-3 text-sm"><span>{table}</span><div className="flex items-center gap-2">{state.failed > 0 && <span className="rounded-full bg-coral/10 px-2 py-0.5 text-[10px] text-coral">{state.failed} falha</span>}<strong>{state.total}</strong></div></div>)}</div>}
+          {Object.keys(byTable).length === 0 ? <div className="mt-4 flex items-center gap-2 text-sm text-ink-muted">{queueKnown?(unknownOwnerQueue?"Há itens sem vínculo de conta.":"Nenhum envio pendente desta conta."):"Consultando fila…"}</div> : <div className="mt-3 grid gap-2">{Object.entries(byTable).map(([table, state]) => <div key={table} className="flex items-center justify-between rounded-xl bg-void p-3 text-sm"><span>{table}</span><div className="flex items-center gap-2">{state.failed > 0 && <span className="rounded-full bg-coral/10 px-2 py-0.5 text-[10px] text-coral">{state.failed} falha</span>}<strong>{state.total}</strong></div></div>)}</div>}
         </section>
 
         <section className="vault-deferred mt-3 rounded-[20px] border border-surface-border bg-surface p-3.5">
-          <div className="flex items-center justify-between"><div><h2 className="font-semibold">Cobertura local × nuvem</h2><p className="text-xs text-ink-muted">Comparação manual de todas as áreas do Cofre e da saúde. Contagens iguais não comprovam igualdade de conteúdo nem integridade integral. Nada é alterado.</p></div><button disabled={!isOnline || checking} onClick={() => void runCheck()} aria-label="Comparar todas as áreas locais e da nuvem" className="rounded-xl border border-surface-border p-3">{checking ? <Loader2 className="animate-spin" size={17} /> : <Database size={17} />}</button></div>
+          <div className="flex items-center justify-between"><div><h2 className="font-semibold">Integridade dos dados</h2><p className="text-xs font-medium text-ink-secondary">Cobertura local × nuvem</p><p className="text-xs text-ink-muted">Comparação manual de todas as áreas do Cofre e da saúde. Contagens iguais não comprovam igualdade de conteúdo nem integridade integral. Nada é alterado.</p></div><button disabled={!isOnline || checking} onClick={() => void runCheck()} aria-label="Comparar todas as áreas locais e da nuvem" className="rounded-xl border border-surface-border p-3">{checking ? <Loader2 className="motion-safe:animate-spin" size={17} /> : <Database size={17} />}</button></div>
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.045] px-3 py-2 text-[11px] text-ink-muted">
             <span>{checking ? `Conferindo ${checks.length} de ${TABLES.length} áreas…` : lastCoverageCheck ? `${checks.length} áreas verificadas · leitura pontual` : `${TABLES.length} áreas · toque no ícone para comparar`}</span>
             <span className="shrink-0 text-emerald-300">{checking ? "Verificando" : "Sob demanda"}</span>
@@ -436,10 +442,10 @@ export default function DiagnosticoPage() {
 
         <section className="vault-deferred mt-3 rounded-[20px] border border-ice/20 bg-surface p-3.5">
           <div className="flex items-start gap-3"><div className="rounded-2xl bg-ice/10 p-3 text-ice"><ShieldCheck size={20} /></div><div className="min-w-0 flex-1"><h2 className="font-semibold">Reconciliação de doses</h2><p className="mt-1 text-xs leading-relaxed text-ink-muted">Compara os IDs e o conteúdo. Nada é apagado ou sobrescrito automaticamente.</p></div></div>
-          <button disabled={!isOnline || auditingDoses || repairingDoses} onClick={() => void runDoseAudit()} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-ice/30 p-3 text-sm font-semibold text-ice disabled:opacity-40">{auditingDoses ? <Loader2 className="animate-spin" size={17} /> : <RefreshCw size={17} />}Comparar registros</button>
+          <button disabled={!isOnline || auditingDoses || repairingDoses} onClick={() => void runDoseAudit()} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-ice/30 p-3 text-sm font-semibold text-ice disabled:opacity-40">{auditingDoses ? <Loader2 className="motion-safe:animate-spin" size={17} /> : <RefreshCw size={17} />}Comparar registros</button>
           {doseAudit && <div className="mt-4"><div className="grid grid-cols-2 gap-2">{([ ["Só no aparelho", doseAudit.localOnly.length, "text-amber-300"], ["Só na nuvem", doseAudit.remoteOnly.length, "text-ice"], ["Divergentes", doseAudit.divergent.length, "text-coral"], ["Locais inválidos", doseAudit.invalidLocal.length, "text-coral"] ] as const).map(([label, value, tone]) => <div key={label} className="rounded-2xl bg-void p-3"><strong className={`text-xl ${tone}`}>{value}</strong><p className="mt-1 text-[11px] text-ink-muted">{label}</p></div>)}</div>
             {doseAudit.divergent.length > 0 && <p className="mt-3 text-xs text-ink-muted">Há registros com o mesmo identificador e conteúdo diferente. Compare o histórico antes de alterar qualquer tomada.</p>}
-            {doseAudit.localOnly.length > 0 && <><p className="mt-3 text-xs leading-relaxed text-ink-muted">Somente doses válidas, pertencentes ao usuário, à pessoa e ao medicamento relacionados serão reenfileiradas.</p>{repairArmed?<div role="alert" className="mt-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.07] p-3"><div className="flex items-start gap-2"><ListChecks size={17} className="mt-0.5 shrink-0 text-amber-300"/><div><p className="text-xs font-semibold text-amber-200">Confirmar reparo seguro?</p><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">{doseAudit.localOnly.length} {doseAudit.localOnly.length===1?'dose será reenfileirada':'doses serão reenfileiradas'}. Nada será apagado e o estoque não será movimentado novamente.</p></div></div><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={repairingDoses} onClick={()=>setRepairArmed(false)} className="min-h-11 rounded-xl border border-surface-border text-xs text-ink-muted">Cancelar</button><button type="button" disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-2 text-xs font-bold text-void disabled:opacity-40">{repairingDoses?<Loader2 className="animate-spin" size={16}/>:<CloudUpload size={16}/>}Confirmar envio</button></div></div>:<button disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-40"><CloudUpload size={17}/>Preparar envio das ausentes</button>}</>}
+            {doseAudit.localOnly.length > 0 && <><p className="mt-3 text-xs leading-relaxed text-ink-muted">Somente doses válidas, pertencentes ao usuário, à pessoa e ao medicamento relacionados serão reenfileiradas.</p>{repairArmed?<div role="alert" className="mt-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.07] p-3"><div className="flex items-start gap-2"><ListChecks size={17} className="mt-0.5 shrink-0 text-amber-300"/><div><p className="text-xs font-semibold text-amber-200">Confirmar reparo seguro?</p><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">{doseAudit.localOnly.length} {doseAudit.localOnly.length===1?'dose será reenfileirada':'doses serão reenfileiradas'}. Nada será apagado e o estoque não será movimentado novamente.</p></div></div><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={repairingDoses} onClick={()=>setRepairArmed(false)} className="min-h-11 rounded-xl border border-surface-border text-xs text-ink-muted">Cancelar</button><button type="button" disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-2 text-xs font-bold text-void disabled:opacity-40">{repairingDoses?<Loader2 className="motion-safe:animate-spin" size={16}/>:<CloudUpload size={16}/>}Confirmar envio</button></div></div>:<button disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-40"><CloudUpload size={17}/>Preparar envio das ausentes</button>}</>}
             {doseAudit.localOnly.length === 0 && doseAudit.divergent.length === 0 && doseAudit.invalidLocal.length === 0 && <p className="mt-3 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={17} />Nenhuma dose local válida está faltando na nuvem. Esta conferência não certifica outras áreas.</p>}
           </div>}
         </section>

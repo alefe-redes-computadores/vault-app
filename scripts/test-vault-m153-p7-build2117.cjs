@@ -14,7 +14,8 @@ assert(meds.includes('Por período')&&meds.includes('data-vault-r5-context="regi
 assert(meds.includes('exactClosedWithdrawalP7')&&meds.includes('activeScheduledWithdrawalP5P4'));
 assert(!meds.includes('max-h-6 overflow-hidden')&&!meds.includes('writingMode: "vertical-rl"'));
 assert(!meds.includes('Organização e indicadores')&&meds.includes('Próximas doses de hoje'));
-assert(more.includes('Ferramentas do cofre pessoal')&&more.includes('group-open:rotate-180'));
+const moreArea=read('components/MoreSectionIndex.tsx');
+assert(more.includes('<MoreArea id="cofre" accessibleLabel="Ferramentas do cofre pessoal"')&&moreArea.includes('<details id={`mais-${id}`}')&&moreArea.includes('group-open/area:rotate-180')&&moreArea.includes('data-vault-remember-r2='),'cofre mantém expansão, identidade acessível e chevron no componente compartilhado');
 assert(quantity.includes('Ações principais do acompanhamento')&&quantity.includes('Plano de segurança e apoio'));
 // P7 FIX9: a Agenda so recebe retiradas abertas e a deduplicacao usa o mesmo ID.
 const ts=require('typescript'),Module=require('module');
