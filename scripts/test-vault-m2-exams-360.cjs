@@ -38,7 +38,7 @@ const prepSession={...sessions[1],scheduled_at:'2026-12-07T10:30:00Z',timezone_n
 const prep=projectExamPreparationM2(prepSession);
 assert.equal(new Date(prep.startsAt).toISOString(),'2026-12-06T22:30:00.000Z');
 assert.equal(examCivilDayM2('2026-12-07T01:30:00Z','America/Sao_Paulo'),'2026-12-06');
-assert.equal(prep.state,'planned');assert.equal(prep.checklist.legacyNote,'nota original QA');
+assert.equal(projectExamPreparationM2(prepSession,Date.parse(now)).state,'planned');assert.equal(prep.checklist.legacyNote,'nota original QA');
 assert.equal(projectExamPreparationM2({...prepSession,prep_confirmed_by_user:false}).startsAt,null);
 assert.equal(projectExamPreparationM2({...prepSession,timezone_name:'invalid'}).startsAt,null);
 assert.equal(projectExamPreparationM2({...prepSession,status:'cancelled'}).state,'cancelled');

@@ -4,7 +4,7 @@ import { getLocalFirstAuthUser } from '@/lib/supabase/local-auth';
 import { enfileirarOperacao, solicitarProcessamentoSync } from '@/lib/sync/enfileirarOperacao';
 import { scheduleExamSessionM1, type NewSessionM1 } from '@/lib/clinical-exams-m1/repository';
 import type { ExamOrderItemM1, ExamSessionM1, ExamSessionItemM1, ConsultationExamOrderLinkM1 } from '@/lib/clinical-exams-m1/types';
-import { validPrepSourceM2, prepSourceNoteM2, readExamPreparationNoteM2, writeExamPreparationNoteM2, type ExamPreparationNoteM2 } from './domain';
+import { validPrepSourceM2, prepSourceNoteM2, readExamPreparationNoteM2 } from './domain';
 
 const uuid=()=>crypto.randomUUID();
 async function scope(personId:string):Promise<string>{
@@ -203,3 +203,5 @@ export async function linkExamReviewConsultationM2(personId:string,orderId:strin
   });
   solicitarProcessamentoSync();return finalId;
 }
+
+export {updateExamPreparationM2,type ExamPreparationActionM2} from './preparation-repository';
