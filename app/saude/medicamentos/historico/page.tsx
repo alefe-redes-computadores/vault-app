@@ -52,6 +52,7 @@ import {
 } from "@/lib/health-utils";
 import {
   buildMedicationDoseHistoryMonth,
+  buildMedicationReviewDays,
   currentMonthKey,
   shiftMonthKey,
   type DoseHistoryDay,
@@ -61,6 +62,7 @@ import {
 } from "@/lib/haptics";
 import { useBrainV5Pulse } from "@/hooks/useBrainV5Pulse";
 import { useAuth } from "@/hooks/useAuth";
+import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import { indexConfirmedDoseSafetyEpisodes } from "@/lib/clinical-safety-episodes";
 
 const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
@@ -180,8 +182,8 @@ function HistoryContent() {
   const scopedHistory = useLiveQuery(async () => {
     if (!activePersonId || !user?.id) return { scopeKey, medications: [], logs: [] };
     const [medications, logs] = await Promise.all([
-      db.medicamentos.where("person_id").equals(activePersonId).toArray(),
-      db.doseLogs.where("person_id").equals(activePersonId).toArray(),
+      db.medicamentos.where("[user_id+person_id]").equals([user.id,activePersonId]).toArray(),
+      db.doseLogs.where("[user_id+person_id]").equals([user.id,activePersonId]).toArray(),
     ]);
     return {
       scopeKey,
@@ -212,22 +214,9 @@ function HistoryContent() {
   const [nature, setNature] = useState<"all" | "scheduled" | "sos" | "extra" | "unknown">("all");
 
   // M118: review only recorded administrations for this person's medication, no inference from missing slots.
-  const reviewDays = useMemo(() => {
-    if (!review28 || !logs) return [] as Array<{date:string;total:number;sos:number}>;
-    const limit = new Date(`${today}T12:00:00`);
-    limit.setDate(limit.getDate()-27);
-    const since = `${limit.getFullYear()}-${String(limit.getMonth()+1).padStart(2,"0")}-${String(limit.getDate()).padStart(2,"0")}`;
-    const days = new Map<string,{date:string;total:number;sos:number}>();
-    for (const log of logs) {
-      const date = typeof log.data === "string" ? log.data.slice(0,10) : "";
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < since || date > today || !log.tomado_em) continue;
-      const item = days.get(date) || {date,total:0,sos:0};
-      item.total++;
-      if (log.dose_kind === "sos" || log.dose_kind === "extra") item.sos++;
-      days.set(date,item);
-    }
-    return [...days.values()].sort((a,b)=>b.date.localeCompare(a.date));
-  },[review28,logs,today]);
+  const reviewDays = useMemo(() => review28 && logs && user?.id && activePersonId
+    ? buildMedicationReviewDays(logs,{userId:user.id,personId:activePersonId,today,asOf:now}) : [],
+    [review28,logs,today,now,user?.id,activePersonId]);
 
   const doseSafety = useMemo(() => user?.id && activePersonId ? indexConfirmedDoseSafetyEpisodes(
     logs || [], brainEpisodes, user.id, activePersonId
@@ -357,7 +346,7 @@ function HistoryContent() {
               <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ice">
                 Histórico de doses
               </p>
-              <h1 className="mt-1 truncate font-display text-lg font-bold text-ink-primary">
+              <h1 className="mt-1 break-words font-display text-lg font-bold text-ink-primary">
                 {medication?.nome ?? "Todos os medicamentos"}
               </h1>
               {medication?.dosagem && (
@@ -381,7 +370,7 @@ function HistoryContent() {
                   setMedicationId(row.id!);
                   setVisibleEvents(40);
                   event.currentTarget.closest("details")?.removeAttribute("open");
-                }} className="block min-h-11 w-full break-words rounded-lg px-2 text-left text-sm aria-pressed:bg-ice/15">{row.nome}</button>)}
+                }} className="flex min-h-11 w-full items-center gap-2 break-words rounded-lg px-2 text-left text-sm aria-pressed:bg-ice/15"><MedicationFormatIcon formato={row.formato} cores={row.cores} size={24} className="shrink-0"/><span className="min-w-0 break-words">{row.nome}</span></button>)}
               </div>
             </details>
           </fieldset>
@@ -574,7 +563,7 @@ function HistoryContent() {
                             : slotState === "scheduled" ? "Programada" : slotState === "awaiting" ? "Aguardando registro" : "Sem confirmação"}
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
-                      {event?.pharmaceuticalSnapshot && <p className="mt-1 break-words text-[11px] text-ink-muted">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</p>}
+                      {event?.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
                     </div>
                     {event?.quantidade !== undefined && (
                       <span className="text-[11px] font-semibold text-ink-muted">
@@ -604,7 +593,7 @@ function HistoryContent() {
                           : event.kind==='unknown_origin' ? (event.tomadoEm ? 'Tomada registrada · origem não informada' : event.ignoradoEm ? 'Não tomada registrada · origem não informada' : 'Registro com origem não informada') : event.kind==='conflict' ? 'Registros conflitantes · revisão necessária' : event.kind==='scheduled_taken' ? 'Tomada programada registrada' : event.kind==='scheduled_ignored' ? 'Marcada como ignorada' : event.kind==='planned' ? (event.origin==='scheduled'?'Pendência da rotina, sem confirmação':'Planejada, sem confirmação') : 'Registro fora da rotina atual' }
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
-                      {event.pharmaceuticalSnapshot && <p className="mt-1 break-words text-[11px] text-ink-muted">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</p>}
+                      {event.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
                     </div>
                     {event.quantidade !== undefined && (
                       <span className="text-[11px] font-semibold text-violet-300">
