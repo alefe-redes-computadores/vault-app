@@ -1,4 +1,4 @@
-import type { BrainV5Episode } from "@/lib/health-intelligence/brain-v5";
+import type { BrainV5Episode, BrainV5MaterialChange } from "@/lib/health-intelligence/brain-v5";
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
 import { mergeHomeContextPreferences, validHomeChoice, type HomeContextChoice } from "@/lib/home/context-preferences";
@@ -60,11 +60,28 @@ type Alert = NonNullable<AppSettings["brain_v5_alert_ledger"]>[number];
 const stamp = (value?:string) => { const n=Date.parse(value||""); return Number.isFinite(n)?n:-Infinity; };
 const latest = (rows:Alert[], score:(row:Alert)=>number) => rows.reduce((best,row)=>score(row)>score(best)?row:best);
 
+// Preserve real observations from parallel writers. Canonical object order makes
+// replay idempotent even when JSON storage reorders keys.
+function stableRevision(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableRevision);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,stableRevision(v)]));
+  return value;
+}
+function mergeMaterialChanges(changes: BrainV5MaterialChange[]): BrainV5MaterialChange[] {
+  const byIdentity = new Map<string, BrainV5MaterialChange>();
+  for (const change of changes) {
+    const identity=JSON.stringify(stableRevision(change));
+    if (!byIdentity.has(identity)) byIdentity.set(identity, change);
+  }
+  return [...byIdentity.entries()].sort(([a,x],[b,y])=>x.at.localeCompare(y.at)||a.localeCompare(b)).map(([,change])=>change);
+}
 function mergeBrainV5Episodes(episodes: BrainV5Episode[]): BrainV5Episode[] {
   const byEpisode = new Map<number, BrainV5Episode>();
   for (const episode of episodes) {
     const existing = byEpisode.get(episode.episode);
-    if (!existing || episode.closed_at > existing.closed_at) byEpisode.set(episode.episode, episode);
+    const winner = !existing || episode.closed_at > existing.closed_at ? episode : existing;
+    const changes = mergeMaterialChanges([...(existing?.material_changes ?? []), ...(episode.material_changes ?? [])]);
+    byEpisode.set(episode.episode, {...winner, ...(changes.length ? {material_changes:changes} : {})});
   }
   return [...byEpisode.values()].sort((a,b)=>a.episode-b.episode);
 }
@@ -93,9 +110,15 @@ export function mergeBrainV5SettingsLedger(rows:readonly AppSettings[],userId:st
     const seen=latest(group,x=>stamp(x.last_seen_at));
     const first=all.reduce((best,row)=>Number.isFinite(stamp(row.first_detected_at))&&(!Number.isFinite(stamp(best.first_detected_at))||stamp(row.first_detected_at)<stamp(best.first_detected_at))?row:best);
     const feedbackKnown=Number.isFinite(Math.max(stamp(feedback.feedback_updated_at),stamp(feedback.feedback_reset_at)));
-    const previousEpisodes = mergeBrainV5Episodes(all.flatMap(item=>item.previous_episodes ?? []));
+    const previousEpisodes = mergeBrainV5Episodes(all.flatMap(item=>item.previous_episodes ?? [])).map(item=>{
+      // Only enrich an already documented closed episode; do not invent a closure.
+      const changes=mergeMaterialChanges([...(item.material_changes ?? []), ...all.filter(row=>(row.episode||1)===item.episode).flatMap(row=>row.episode_material_changes ?? [])]);
+      return changes.length?{...item,material_changes:changes}:item;
+    });
+    const currentChanges=mergeMaterialChanges(group.flatMap(item=>item.episode_material_changes ?? []));
     const reviewed = latest(group.filter(item=>item.material_fingerprint===material.material_fingerprint),x=>stamp(x.reviewed_at));
     return {...material,reviewed_at:reviewed.reviewed_at,
+       ...(currentChanges.length ? {episode_material_changes:currentChanges} : {}),
       ...(previousEpisodes.length ? {previous_episodes:previousEpisodes} : {}),first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
       state:state.state,state_updated_at:state.state_updated_at,resolved_at:state.resolved_at,closure_reason:state.closure_reason,
       snoozed_until:state.snoozed_until,last_seen_at:seen.last_seen_at,

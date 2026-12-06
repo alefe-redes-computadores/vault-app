@@ -222,6 +222,17 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
 
           {related.length > 0 && <section className="rounded-2xl border border-violet-400/15 bg-violet-400/[.035] p-4"><div className="flex items-center gap-2"><Layers3 size={15} className="text-violet-300"/><h3 className="text-sm font-bold">Sinais da mesma jornada</h3><span className="ml-auto rounded-full bg-violet-400/10 px-2 py-1 text-[9px] font-bold text-violet-300">{related.length}</span></div><p className="mt-1 text-[9px] leading-relaxed text-ink-muted">O Brain agrupou sinais do mesmo contexto para reduzir repetição. Continuam auditáveis separadamente; cada evidência permanece disponível para consulta.</p><div className="mt-3 space-y-2">{(showAllRelated?related:related.slice(0,3)).map(item=><button type="button" key={item.key} onClick={()=>onSelectRelated?.(item)} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-surface-border/50 bg-surface/70 p-3 text-left"><span className="min-w-0 flex-1"><strong className="block line-clamp-1 text-xs text-ink-primary">{contextTitle?.(item)??item.snapshot.titulo}</strong><span className="mt-0.5 block line-clamp-1 text-[9px] text-ink-muted">{brainV5PriorityReason(item)}</span></span><ChevronRight size={14} className="shrink-0 text-violet-300"/></button>)}{related.length>3&&<button type="button" onClick={()=>setShowAllRelated(value=>!value)} className="min-h-11 w-full rounded-xl border border-violet-400/20 px-3 text-xs font-semibold text-violet-300">{showAllRelated?"Mostrar menos":`Ver mais ${related.length-3} sinais`}</button>}</div></section>}
 
+          {!!alert.episode_material_changes?.length && <details className="rounded-2xl border border-surface-border p-4">
+            <summary className="cursor-pointer font-semibold">Mudanças neste episódio</summary>
+            <ol className="mt-3 space-y-3">
+              {alert.episode_material_changes.map((change,index)=><li key={`${change.at}-${index}`} className="border-l border-surface-border pl-3 text-sm">
+                <p className="text-xs text-ink-muted">{formatDate(change.at)}</p>
+                <p className="mt-1 break-words">{change.snapshot.mensagem}</p>
+                <ul className="mt-2 space-y-1 text-xs text-ink-muted">{change.snapshot.evidencias.map((evidence,i)=><li key={i}>{formatEvidence(evidence)}</li>)}</ul>
+              </li>)}
+            </ol>
+            <p className="mt-3 text-xs text-ink-muted">Acompanhamento documentado pelo Brain; não representa novas ocorrências clínicas.</p>
+          </details>}
           {!!alert.previous_episodes?.length && <details className="rounded-2xl border border-surface-border p-4">
             <summary className="cursor-pointer font-semibold">Episódios anteriores</summary>
             <ol className="mt-3 space-y-4">
@@ -230,6 +241,9 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
                 <p className="text-xs text-ink-muted">Encerrado em {formatDate(episode.closed_at)}</p>
                 <p className="mt-2">{episode.final_snapshot.mensagem}</p>
                 {episode.initial_snapshot && <p className="mt-2 text-xs text-ink-muted">Observação inicial · {episode.initial_snapshot.mensagem}</p>}
+                {!!episode.material_changes?.length && <ol className="mt-3 space-y-2 text-xs text-ink-muted">
+                  {episode.material_changes.map((change,index)=><li key={`${change.at}-${index}`}><p>{formatDate(change.at)}</p><p className="break-words">{change.snapshot.mensagem}</p><ul className="mt-1 space-y-1">{change.snapshot.evidencias.map((evidence,i)=><li key={i}>{formatEvidence(evidence)}</li>)}</ul></li>)}
+                </ol>}
                 <ul className="mt-2 space-y-1 text-xs text-ink-muted">
                   {[...new Set([...(episode.initial_snapshot?.evidencias ?? []), ...episode.final_snapshot.evidencias])].map(evidence => <li key={evidence}>{formatEvidence(evidence)}</li>)}
                 </ul>

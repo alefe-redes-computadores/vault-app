@@ -39,6 +39,23 @@ assert(!canReplayObsoleteSettingsWriter({...blocked,operation:'delete'},user_id)
 assert(!canReplayObsoleteSettingsWriter({...blocked,error:'VAULT_SETTINGS_LEDGER_GUARD: entry outside account/person scope'},user_id));
 assert(canReplayObsoleteSettingsWriter({...blocked,payload:{id:'x',user_id,default_person_id:'p'}},user_id));
 assert(!canReplayObsoleteSettingsWriter({...blocked,payload:{user_id}},user_id));
+const revisionA={at:now,fingerprint:'a',snapshot:{titulo:'A',mensagem:'A'}};
+const revisionB={at:later,fingerprint:'b',snapshot:{titulo:'B',mensagem:'B'}};
+const revisionAReordered={snapshot:{mensagem:'A',titulo:'A'},fingerprint:'a',at:now};
+const oldEpisode={episode:1,closed_at:later,final_snapshot:{titulo:'End'},material_changes:[revisionA]};
+const scopedRows=[
+ {id:'first',user_id,brain_v5_alert_ledger:[alert('journal','p',{episode_material_changes:[revisionA,revisionAReordered]})]},
+ {id:'second',user_id,brain_v5_alert_ledger:[alert('journal','p',{episode_material_changes:[revisionB],last_detected_at:later})]},
+ {id:'foreign-journal',user_id:'other',brain_v5_alert_ledger:[alert('journal','p',{episode_material_changes:[{...revisionB,fingerprint:'foreign'}]})]}
+];
+const journal=m.exports.mergeBrainV5SettingsLedger(scopedRows,user_id)[0];
+assert.deepEqual(journal.episode_material_changes,[revisionA,revisionB]);
+assert.deepEqual(m.exports.mergeBrainV5SettingsLedger([...scopedRows,{id:'replay',user_id,brain_v5_alert_ledger:[journal]}],user_id)[0].episode_material_changes,[revisionA,revisionB]);
+const recurrenceRows=[...scopedRows,{id:'recurrence',user_id,brain_v5_alert_ledger:[alert('journal','p',{episode:2,previous_episodes:[oldEpisode]})]}];
+const recurrent=m.exports.mergeBrainV5SettingsLedger(recurrenceRows,user_id)[0];
+assert.equal(recurrent.episode,2);
+assert.equal(recurrent.episode_material_changes,undefined);
+assert.deepEqual(recurrent.previous_episodes[0].material_changes,[revisionA,revisionB]);
 const hook=fs.readFileSync('hooks/useSyncQueue.ts','utf8');
 assert(hook.includes('Object.assign(settingsPayload,buildSettingsLedgerPatch(settings,rows,remoteCandidates,remoteSetting))'));
 assert(hook.includes('write.eq("updated_at",remote.updated_at)')&&hook.includes('if(!Array.isArray(confirmed)||confirmed.length!==1'));

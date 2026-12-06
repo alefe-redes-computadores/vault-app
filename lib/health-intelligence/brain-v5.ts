@@ -19,6 +19,8 @@ export type BrainV5Alert = {
   episode_started_at?:string;
   episode_initial_snapshot?:BrainV5Alert["snapshot"];
   previous_episodes?:BrainV5Episode[];
+  /** Material revisions captured after the initial snapshot; absent for legacy history. */
+  episode_material_changes?:BrainV5MaterialChange[];
   occurrences:number; episode:number; severity_rank:number; material_fingerprint:string;
   schema_version?: 1; lane?: BrainDecisionLane; domain?: BrainDomain;
   actionability?: BrainActionability; evidence_quality?: BrainEvidenceQuality;
@@ -35,6 +37,12 @@ export type BrainV5Alert = {
   };
 };
 
+export type BrainV5MaterialChange = {
+  at: string;
+  fingerprint: string;
+  snapshot: BrainV5Alert["snapshot"];
+};
+
 export type BrainV5Episode = {
   episode: number;
   started_at?: string;
@@ -42,6 +50,7 @@ export type BrainV5Episode = {
   reason?: BrainV5Alert["closure_reason"];
   initial_snapshot?: BrainV5Alert["snapshot"];
   final_snapshot: BrainV5Alert["snapshot"];
+  material_changes?: BrainV5MaterialChange[];
 };
 
 export function recordBrainV5Review(rows: BrainV5Alert[], personId: string, key: string, episode: number, fingerprint: string, at: string) {
@@ -105,9 +114,14 @@ export function reconcileBrainV5(personId:string,current:HealthInsight[],previou
           reason: old.closure_reason,
           initial_snapshot: old.episode_initial_snapshot,
           final_snapshot: old.snapshot,
+          ...(old.episode_material_changes?.length ? {material_changes:old.episode_material_changes} : {}),
         }]
       : old?.previous_episodes;
+    const materialChanges = !old || resurfaced ? undefined : material
+      ? [...(old.episode_material_changes ?? []), {at:now,fingerprint:fp,snapshot}]
+      : old.episode_material_changes;
     map.set(key,{key,previous_episodes:previousEpisodes,
+      ...(materialChanges?.length ? {episode_material_changes:materialChanges} : {}),
       episode_started_at:!old||resurfaced?now:old.episode_started_at,
       episode_initial_snapshot:!old||resurfaced?snapshot:old.episode_initial_snapshot,
       reviewed_at:material||resurfaced?undefined:old?.reviewed_at,person_id:personId,insight_id:i.id,family:brainV5Family(i),schema_version:1,lane:semantics.lane,domain:semantics.domain,actionability:semantics.actionability,evidence_quality:semantics.evidenceQuality,priority_factors:semantics.factors,state:wake?"active":old?.state||"active",state_updated_at:!old||wake?now:old.state_updated_at,feedback:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback,feedback_reset_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?now:old?.feedback_reset_at,feedback_updated_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback_updated_at,first_detected_at:old?.first_detected_at||now,last_detected_at:material||resurfaced?now:old?.last_detected_at||now,last_seen_at:resurfaced?undefined:old?.last_seen_at,resolved_at:resurfaced||escalated?undefined:old?.resolved_at,...(!resurfaced&&!escalated&&old?.state==="resolved"&&old.closure_reason?{closure_reason:old.closure_reason}:{}),snoozed_until:wake?undefined:old?.snoozed_until,occurrences:old?(material||resurfaced?(old.occurrences||1)+1:(old.occurrences||1)):1,episode:old?(resurfaced?(old.episode||1)+1:(old.episode||1)):1,severity_rank:rank,material_fingerprint:fp,snapshot});
