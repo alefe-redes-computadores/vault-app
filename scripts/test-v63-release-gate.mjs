@@ -504,8 +504,6 @@ const contracts = [
   "scripts/test-vault-r6-unificacao-canonica.cjs",
   "scripts/test-vault-m1-exames-offline.cjs",
   "scripts/test-vault-m2-exams-360.cjs",
-  "scripts/test-vault-real-life-j01.cjs",
-  "scripts/test-vault-ce13-acquisition-dexie.cjs",
   "scripts/test-vault-m3-clinical-assets.cjs",
   "scripts/test-vault-m4-clinical-journey.cjs",
   "scripts/test-vault-a7-macro1.cjs",
@@ -640,7 +638,7 @@ if (guardianResult.status !== 0) {
   failedContracts.push({contract:guardianMacroA,code:guardianResult.status ?? 1});
 }
 // GOLD mandatory extensions. Preserve all 593 sealed historical entries.
-for (const contract of ["scripts/test-context-continuity-360.cjs", "scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs", "scripts/test-authentication-360.mjs", "lab/digital-origin/parity.test.cjs", "scripts/test-vault-ce04-care-plan-notification.cjs", "scripts/test-vault-ce05-contextual-entry.cjs", "scripts/test-vault-ce13-brain-realtime.cjs", "scripts/test-vault-ce13-stock-continuity.cjs"]) {
+for (const contract of ["scripts/test-vault-real-life-j01.cjs", "scripts/test-vault-ce13-acquisition-dexie.cjs", "scripts/test-context-continuity-360.cjs", "scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs", "scripts/test-authentication-360.mjs", "lab/digital-origin/parity.test.cjs", "scripts/test-vault-ce04-care-plan-notification.cjs", "scripts/test-vault-ce05-contextual-entry.cjs", "scripts/test-vault-ce13-brain-realtime.cjs", "scripts/test-vault-ce13-stock-continuity.cjs"]) {
   console.log(`\n=== ${contract} (GOLD mandatory extension) ===`);
   const result = spawnSync(process.execPath, ["--require", vaultM2TestPreload, contract], {stdio:"inherit"});
   if (result.status !== 0) {

@@ -147,11 +147,11 @@ export async function loadHealthInsightContext(
       db.medicos.where("user_id").equals(userId).toArray(),
       db.farmacias.where("user_id").equals(userId).toArray(),
       examTables.length===5?Promise.all([
-        db.exam_orders.where("person_id").equals(safePersonId).toArray(),
-        db.exam_order_items.where("person_id").equals(safePersonId).toArray(),
-        db.exam_sessions.where("person_id").equals(safePersonId).toArray(),
-        db.exam_session_items.where("person_id").equals(safePersonId).toArray(),
-        db.consultation_exam_order_links.where("person_id").equals(safePersonId).toArray(),
+        db.exam_orders.where("[user_id+person_id]").equals(owner).toArray(),
+        db.exam_order_items.where("[user_id+person_id]").equals(owner).toArray(),
+        db.exam_sessions.where("[user_id+person_id]").equals(owner).toArray(),
+        db.exam_session_items.where("[user_id+person_id]").equals(owner).toArray(),
+        db.consultation_exam_order_links.where("[user_id+person_id]").equals(owner).toArray(),
       ]).then(([orders,items,sessions,links,consultationLinks])=>({rows:projectExamWorkspaceM2(orders,items,sessions,links,userId,safePersonId),consultationLinks:consultationLinks.filter(l=>l.user_id===userId&&l.person_id===safePersonId&&!l.deleted_at)})):Promise.resolve(undefined),
     ]);
     });

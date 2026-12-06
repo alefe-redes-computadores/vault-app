@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 require('fake-indexeddb/auto');const Dexie=require('dexie').default;
 const db=new Dexie('vault-j01-journey');
 const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),foreign=id(3),origin=id(4),review=id(5);
-db.version(1).stores(Object.fromEntries(['persons','consultas','medicos','locais','exam_orders','exam_order_items','exam_sessions','exam_session_items','clinical_assets','clinical_asset_links','consultation_exam_order_links','syncQueue'].map(t=>[t,'id,user_id,person_id,order_id,session_id,exam_order_item_id,asset_id,chave'])));
+db.version(1).stores(Object.fromEntries(['persons','consultas','medicos','locais','exam_orders','exam_order_items','exam_sessions','exam_session_items','clinical_assets','clinical_asset_links','consultation_exam_order_links','syncQueue'].map(t=>[t,'id,user_id,person_id,[user_id+person_id],order_id,session_id,exam_order_item_id,asset_id,chave'])));
 const remote=new Map();function rows(table){if(!remote.has(table))remote.set(table,new Map());return remote.get(table);}
 const supabase={from(table){
  function read(filters){return [...rows(table).values()].filter(x=>filters.every(([k,v])=>x[k]===v));}
