@@ -12,7 +12,7 @@ import { PatternAndSafetyM113 } from "@/components/vault-intelligence/PatternAnd
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import { useBrainV5Alerts } from "@/hooks/useBrainV5Alerts";
-import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5RequiresAttention } from "@/lib/health-intelligence/brain-v5";
+import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention } from "@/lib/health-intelligence/brain-v5";
 import type { BrainV5Alert,BrainV5Family,BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import type { BrainDecisionLane } from "@/lib/health-intelligence/brain-next";
 import { createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
@@ -103,8 +103,8 @@ export default function BrainV5Central(){
       <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">Revisar prioridades
         {brain.portfolio.confidenceScore!==null && <span className="text-xs text-ink-muted">Evidência {brain.portfolio.confidenceScore}/100</span>}
       </summary>
-      {brain.portfolio.focus.map(({journey, reason})=><button type="button" key={journey.key} onClick={()=>open(journey.primary)} className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-surface-border py-2 text-left">
-        <span className="min-w-0 break-words text-sm">{brain.contextTitle(journey.primary)}<span className="block text-xs text-ink-muted">{reason}</span></span>
+      {brain.portfolio.focus.map(({journey})=><button type="button" key={journey.key} onClick={()=>open(journey.primary)} className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-surface-border py-2 text-left">
+        <span className="min-w-0 break-words text-sm">{brain.contextTitle(journey.primary)}<span className="block text-xs text-ink-muted">{brainV5PriorityReason(journey.primary)}</span></span>
         <ChevronRight size={16} className="shrink-0 text-ice"/>
       </button>)}
     </details>}
