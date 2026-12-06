@@ -5045,8 +5045,8 @@ function EditarMedicamentoContent() {
                   />}
 
                   <MedicationAppearanceColors maxColors={formato === "capsula" ? 2 : 1}>
-                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" />
-                    <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} />
+                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" ownerId={user?.id} />
+                    <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} format={formato} ownerId={user?.id} />
                   </MedicationAppearanceColors>
                 </MedicationAppearancePanel>
 
