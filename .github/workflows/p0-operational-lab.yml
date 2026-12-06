@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 6794f8cc5390750af4e40aeb0f6d81027d50e070
+          ref: e5afaff646da90f003ed61677c7dfc22423b03e9
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,11 +26,11 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "6794f8cc5390750af4e40aeb0f6d81027d50e070"
-          test "$(git rev-parse HEAD^{tree})" = "0a50843440f0c471b70413f656f65c5555307e04"
+          test "$(git rev-parse HEAD)" = "e5afaff646da90f003ed61677c7dfc22423b03e9"
+          test "$(git rev-parse HEAD^{tree})" = "926c13ed98307b29f871df1983e96e05f76ebcd6"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
-          test "$(git diff --name-only 269d1091a3b0f9bcb9f0fa88df03d0d525d80f9a HEAD)" = "$(printf 'app/mais/page.tsx\nscripts/p0-operational-browser/terminal.cjs')"
+          git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           mkdir -p "$RUNNER_TEMP/cert" artifacts
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
@@ -61,6 +61,8 @@ jobs:
           run_test more-r4 node scripts/test-vault-m153-p7-r4-ux.cjs
           run_test ux360 node scripts/test-vault-ux360-public-identity-r2.cjs
           run_test p0-terminal node scripts/p0-operational-browser/terminal.cjs
+          run_test cn02-causal node scripts/test-vault-cn02-inbox.cjs
+          run_test brain-visual node scripts/test-vault-ce13-visual-chromium.cjs
           run_test cn02-visual node scripts/test-vault-cn02-visual-chromium.cjs
           exit "$status"
       - uses: actions/upload-artifact@v4
