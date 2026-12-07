@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: a6c0620b283edf3451f1ae1a17f7928dc5d91ebc
+          ref: a22966293e3d11abd3b7288c7b3fc5ba08b3f65c
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -116,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: a6c0620b283edf3451f1ae1a17f7928dc5d91ebc
+          ref: a22966293e3d11abd3b7288c7b3fc5ba08b3f65c
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -126,7 +126,7 @@ jobs:
       - name: Identity and preserved writers
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a6c0620b283edf3451f1ae1a17f7928dc5d91ebc
+          test "$(git rev-parse HEAD)" = a22966293e3d11abd3b7288c7b3fc5ba08b3f65c
           git merge-base --is-ancestor 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
           git diff --check 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
           git diff --exit-code 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD -- lib/dose-premium lib/repositories/medicamentos.ts lib/sync supabase/migrations ':!lib/dose-premium/stock-chronology.ts'
