@@ -82,6 +82,12 @@ export function getPrivacySafeBrainNotificationCopy(kind: "care_plan" | "health_
 }
 
 
+/** Authenticated inbox text. Never pass this copy to the OS unless its
+ * independently validated notification privacy policy permits it. */
+export function getBrainInboxCopy(insight:HealthInsight):{title:string;body:string}{
+ const bounded=(value:string|undefined,limit:number)=>Array.from((value??"").replace(/\s+/g," ").trim()).slice(0,limit).join("");
+ return {title:bounded(insight.titulo,180)||"Análise do Brain",body:bounded(insight.mensagem,900)};
+}
 /** Called only after explicit consent and native confirmation of hidden lockscreen visibility.
  * Reuse factual producer copy. Only SOS comparisons have the documented unit "tomadas";
  * arbitrary comparisons must not be relabelled as doses, nor interpreted as diagnosis. */

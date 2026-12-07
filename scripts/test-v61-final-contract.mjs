@@ -38,7 +38,7 @@ ok(
 
 ok(/rankHealthInsightNotificationCandidates\(insights\)/.test(reconciler), "reconciliador usa ranking múltiplo");
 ok(/shouldDeliverHealthInsight\(activePersonId, candidate\)/.test(reconciler), "memória é consultada por candidato antes da seleção");
-ok(/eligible\.find\(\(item\) => item\.decision\.deliver\s*&&/.test(reconciler), "primeiro candidato realmente elegível é escolhido");
+ok(reconciler.includes("const novel=eligible.filter")&&reconciler.includes("shouldCommunicateBrainRevision({decision:item.decision")&&reconciler.includes("alreadyCommunicated:!!key&&priorInternal.has(key)")&&reconciler.includes("const selected = novel[0]"), "primeira revisão material elegível, com deduplicação por origem e sem repetição por relógio");
 ok(/await scheduleWithInbox\(\[\s*\{/.test(reconciler) && reconciler.includes("notifications=>LocalNotifications.schedule({notifications})"), "ciclo agenda uma única notificação");
 ok(/getHealthInsightNotificationRoute\(\s*candidate\s*\)/.test(reconciler), "reconciliador usa helper de rota");
 

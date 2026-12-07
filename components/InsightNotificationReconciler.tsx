@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {scheduleWithInbox,cancelInboxFacts,produceInternalBrainCommunication,brainInboxSourceKey} from "@/lib/notification-inbox/native";
-import {hasCommunicatedBrainSource} from "@/lib/notification-inbox/domain";
+import {hasCommunicatedBrainSource,type InboxCommunication} from "@/lib/notification-inbox/domain";
 import {readNotificationInbox} from "@/lib/repositories/notificationInbox";
 import { withVaultNotificationReconciliation } from "@/lib/notification-reconciliation";
 import { useNotificationRecoveryM99P2 } from "@/hooks/useNotificationRecoveryM99P2";
@@ -24,6 +24,7 @@ import {
   getDiscreetContextualNotificationCopy,
   getPrivacySafeBrainNotificationCopy,
   getProtectedBrainNotificationCopy,
+  getBrainInboxCopy,
   rankHealthInsightNotificationCandidates,
   brainNoticeRevision,
   isCurrentBrainNotice,
@@ -32,10 +33,13 @@ import {
   recordHealthInsightDelivery,
   pruneHealthInsightMemory,
   shouldDeliverHealthInsight,
+  readHealthInsightMemory,
+  shouldCommunicateBrainRevision,
 } from "@/lib/health-intelligence/insight-memory";
 import {
   carePlanNotificationId,
   carePlanNotificationFingerprint,
+  carePlanNotificationBody,
   isCurrentCarePlanAlarm,
   isEligibleCarePlanNotification,
   pruneCarePlanNotificationMemory,
@@ -148,21 +152,28 @@ export function InsightNotificationReconciler() {
         );
         // Device permission is a transport constraint, not an authority over internal communications.
         // Same candidate ranking, exact revision and existing cooldown/occurrence policy.
-        let priorInternal=new Set<string>();
-        try{priorInternal=new Set((await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&hasCommunicatedBrainSource(r)).map(r=>r.source_key??r.id));}catch{/* device delivery remains available on storage failure */}
+        let priorRows:InboxCommunication[]=[];
+        try{priorRows=(await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&hasCommunicatedBrainSource(r));}catch{/* exact revision memory prevents periodic duplicate scheduling */ }
+        const priorInternal=new Set(priorRows.map(r=>r.source_key??r.id));
         if(cancelled)return;
         const insightExtra=(candidate:typeof insights[number])=>{const current=currentRecords.get(candidate.id);return current?{type:"health_insight",vaultHealthInsight:true,insightId:candidate.id,brainRevision:brainNoticeRevision(current)}:null;};
         const careExtra=planDecision?.item?{type:"care_plan",vaultCarePlan:true,carePlanItemId:planDecision.item.id,careOccurrence:carePlanNotificationFingerprint(planDecision.item)}:null;
         const careKey=careExtra?await brainInboxSourceKey(user.id,activePersonId,careExtra).catch(()=>undefined):undefined;
         const keys=new Map<string,string|undefined>();
-        for(const item of eligible){if(!item.decision.deliver)continue;const extra=insightExtra(item.candidate);keys.set(item.candidate.id,extra?await brainInboxSourceKey(user.id,activePersonId,extra).catch(()=>undefined):undefined);}
-        const selected = eligible.find((item) => item.decision.deliver && (!keys.get(item.candidate.id)||!priorInternal.has(keys.get(item.candidate.id)!)));
+        for(const item of eligible){const extra=insightExtra(item.candidate);keys.set(item.candidate.id,extra?await brainInboxSourceKey(user.id,activePersonId,extra).catch(()=>undefined):undefined);}
+        const novel=eligible.filter(item=>{
+          const current=currentRecords.get(item.candidate.id),key=keys.get(item.candidate.id);
+          return !!current&&shouldCommunicateBrainRevision({decision:item.decision,previous:readHealthInsightMemory(activePersonId,item.candidate),revision:brainNoticeRevision(current),detectedAt:current.last_detected_at,alreadyCommunicated:!!key&&priorInternal.has(key),knownOtherRevision:!!key&&priorRows.some(row=>row.source_key&&row.source_key!==key&&row.destination.kind==="brain"&&!row.destination.parentId&&row.destination.id===item.candidate.id)});
+        });
+        const selected = novel[0];
         if(cancelled)return;
         if(disabled){
-          if(plan&&planDecision?.deliver&&careExtra&&careKey&&!priorInternal.has(careKey)){
-            if(await produceInternalBrainCommunication(user.id,activePersonId,careExtra,contextualCopy?getPrivacySafeBrainNotificationCopy("care_plan",planDecision.item?.phenomenon):getDiscreetContextualNotificationCopy("care_plan")))return;
+          // In-app communication does not require notification permission.
+          // Keep each genuine eligible revision, rather than a generic reminder.
+          for(const item of novel){if(cancelled)return;const extra=insightExtra(item.candidate);if(extra)await produceInternalBrainCommunication(user.id,activePersonId,extra,getBrainInboxCopy(item.candidate));}
+          if(!cancelled&&plan&&planDecision?.deliver&&planDecision.item&&careExtra&&careKey&&!priorInternal.has(careKey)){
+            await produceInternalBrainCommunication(user.id,activePersonId,careExtra,{title:planDecision.item.title.slice(0,180),body:carePlanNotificationBody(planDecision.item)});
           }
-          if(selected){const extra=insightExtra(selected.candidate);if(extra&&!cancelled)await produceInternalBrainCommunication(user.id,activePersonId,extra,contextualCopy?getPrivacySafeBrainNotificationCopy("health_insight",selected.candidate.categoria):getDiscreetContextualNotificationCopy("health_insight"));}
           return;
         }
 
@@ -191,7 +202,7 @@ export function InsightNotificationReconciler() {
         await ensureVaultNotificationChannel();
         if(cancelled||!isNotificationPreferenceEnabled()||!isVaultNotificationCategoryEnabled("insights"))return;
 
-        if (plan && planDecision?.deliver && planDecision.item && (!careKey||!priorInternal.has(careKey))) {
+        if (plan && planDecision?.deliver && planDecision.item && (!careKey||!priorInternal.has(careKey)) && selected?.candidate.gravidadeSeguranca!=="critica") {
           const item=planDecision.item;
           const scheduledAt=Date.now()+2500;
           const nextId=carePlanNotificationId(plan.ownerKey,item);
@@ -199,7 +210,7 @@ export function InsightNotificationReconciler() {
             id:nextId,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("care_plan",item.phenomenon) : getDiscreetContextualNotificationCopy("care_plan")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
             channelId:VAULT_NOTIFICATION_CHANNEL_ID,
             extra:{type: "care_plan",vaultCarePlan:true,discreetVersion:1,copyMode:careMode,userId:user.id,personId:activePersonId,carePlanItemId:item.id,careOccurrence:carePlanNotificationFingerprint(item),targetRoute: item.href,memoryReason:planDecision.reason},
-          }],notifications=>LocalNotifications.schedule({notifications}));
+          }],notifications=>LocalNotifications.schedule({notifications}),new Map([[nextId,{title:item.title.slice(0,180),body:carePlanNotificationBody(item)}]]));
           if(cancelled){await LocalNotifications.cancel({notifications:[{id:nextId}]});return;}
           recordCarePlanNotification(plan, item, scheduledAt);
           return;
@@ -216,10 +227,10 @@ export function InsightNotificationReconciler() {
           channelId:protectedMode ? PROTECTED_CHANNEL : VAULT_NOTIFICATION_CHANNEL_ID,
           group:protectedMode ? groupForScope : undefined,
           extra:{type:"health_insight",vaultHealthInsight:true,discreetVersion:1,protectedCopy:protectedMode,copyMode:effectiveMode,brainRevision:brainNoticeRevision(currentRecord),userId:user.id,personId:activePersonId,insightId:candidate.id,targetRoute:getHealthInsightNotificationRoute(candidate),memoryReason:decision.reason},
-        }],notifications=>LocalNotifications.schedule({notifications}));
+        }],notifications=>LocalNotifications.schedule({notifications}),new Map([[id,getBrainInboxCopy(candidate)]]));
         if(cancelled){await LocalNotifications.cancel({notifications:[{id}]});return;}
         // The timestamp records accepted scheduling, not delivery.
-        recordHealthInsightDelivery(activePersonId,candidate,scheduledAt);
+        recordHealthInsightDelivery(activePersonId,candidate,scheduledAt,brainNoticeRevision(currentRecord));
       });
     })().catch(error=>console.error("[Contextual notifications CE04]",error));
     return () => { cancelled = true; };

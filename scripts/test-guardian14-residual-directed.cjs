@@ -80,3 +80,14 @@ assert.equal(cacheProof.get(stock,'epoch',1010),null);
 cacheProof.remember(stock,'epoch',{...count,person_id:'foreign'},1020);
 assert.equal(cacheProof.get(stock,'epoch',1021),null);
 console.log('H01/H23 — count proof cache isolation, expiry, microsecond ordering and no negative proof PASS');
+
+const {shouldCommunicateBrainRevision}=load('lib/health-intelligence/insight-memory.ts');
+const previous={lastScheduledFor:Date.parse('2026-12-06T12:00:00.000Z'),lastRevision:'r1'};
+const decision={deliver:true,reason:'cooldown_elapsed'};
+const baseNotice={decision,previous,revision:'r1',detectedAt:'2026-12-06T11:59:00.000Z',alreadyCommunicated:false,knownOtherRevision:false};
+assert.equal(shouldCommunicateBrainRevision(baseNotice),false);
+assert.equal(shouldCommunicateBrainRevision({...baseNotice,previous:{lastScheduledFor:previous.lastScheduledFor}}),false);
+assert.equal(shouldCommunicateBrainRevision({...baseNotice,revision:'r2',alreadyCommunicated:true}),false);
+assert.equal(shouldCommunicateBrainRevision({...baseNotice,revision:'r2',decision:{deliver:false,reason:'cooldown_active'}}),true);
+assert.equal(shouldCommunicateBrainRevision({...baseNotice,previous:null,revision:'r2',knownOtherRevision:true}),true);
+console.log('H19–H21 — clock-only repeat denied; genuine new revision and urgent eligibility remain independent of transport PASS');
