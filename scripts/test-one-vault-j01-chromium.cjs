@@ -67,6 +67,7 @@ const entry=[
 "const sosId='30000000-0000-4000-8000-000000000004';",
 "window.qa.seedSOS=async(revision)=>{const med={id:sosId,user_id:USER,person_id:PERSON,nome:'QA SOS',tipo_uso:'sos',status:'ativo',dosagem:'5 mg',formato:'comprimido',forma_farmaceutica:'comprimido',estoque_quantidade:8,estoque_data_referencia:'2026-11-24',estoque_ciclo_id:basisFor(sosId),estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['comprimido','5 mg','comprimido',''],unit:{unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'}}},updated_at:revision??'2026-11-24T00:00:00Z',synced:true};await db.table('medicamentos').put(med);};",
 "window.qa.removeSOSCycle=async()=>db.table('medicamentos').update(sosId,{estoque_ciclo_id:null});",
+"window.qa.seedDA01=async()=>{await window.qa.seedSOS('2026-11-25T15:00:00Z');await db.table('medicamentos').update(sosId,{nome:'QA DA01',dosagem:'Synthetic',forma_farmaceutica:'capsula',formato:'capsula',estoque_unidade_medida:'cápsulas',estoque_quantidade:40,estoque_unidade_por_dose:null,contexto_clinico_m1:undefined,synced:true});};",
 "function AdminApp({surface}){const [open,setOpen]=useState(true),[mount,setMount]=useState(0);window.qaResume=(href)=>{window.history.replaceState(null,'',href);setMount(x=>x+1)};return <><output id='remaining'>0</output>{surface==='sos'?<SOSDoseModal isOpen={open} onClose={()=>setOpen(false)}/>:<QuickDoseModal key={mount} isOpen={open} preselectedMedicamentoId={sosId} initialSlot={surface==='quick-now'?undefined:{day:surface==='prior'?'2026-11-24':surface==='covered'?'2026-11-23':day,hour:'08:00'}} onClose={()=>setOpen(false)}/>}</>};",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
 "function DropEditor(){const [balance,setBalance]=useState(37),[bottles,setBottles]=useState('1'),[volume,setVolume]=useState('10'),[factor,setFactor]=useState('20');return <><output id='stock-draft'>{balance}</output><CalculadoraGotas applyMode='explicit' isAtivo onToggle={()=>{}} frascos={bottles} setFrascos={setBottles} mlTotal={volume} setMlTotal={setVolume} gotasPorMl={factor} setGotasPorMl={setFactor} onEstoqueCalculado={setBalance}/></>}",
@@ -109,8 +110,8 @@ const entry=[
     if(surface==='sos'){
       await page.getByRole('button',{name:'Selecionar medicamento...',exact:true}).click();
       await page.getByRole('button',{name:/QA SOS/}).click();
-      await page.locator('input[type=number]').fill('2');
-      await page.getByRole('button',{name:'Registrar Dose',exact:true}).click();
+      await page.getByRole('textbox',{name:'Quantidade realmente administrada'}).fill('2');
+      await page.getByRole('button',{name:'Registrar dose SOS',exact:true}).click();
     }else{
       const time=page.getByRole('textbox',{name:'Horário da dose'});
       assert.equal(await time.getAttribute('inputmode'),'numeric');
@@ -131,7 +132,7 @@ const entry=[
       const increase=page.getByRole('button',{name:/Aumentar quantidade/});
       await increase.click();
       const submit=page.getByRole('button',{name:'Registrar tomada retroativa',exact:true});
-      const dialog=page.getByRole('dialog',{name:'Registrar dose'});
+      const dialog=page.getByRole('dialog',{name:'Dose avulsa'});
       assert(await dialog.evaluate(node=>node.parentElement?.parentElement===document.body));
       const footer=dialog.locator('[data-vault-sheet-footer]');
       assert.equal(await footer.getByRole('button',{name:'Registrar tomada retroativa'}).count(),1);
@@ -187,17 +188,63 @@ const entry=[
   }
   console.log('QUICK_DOSE_CHROMIUM_PASS: mobile typing and caret, retroactive 8→6 using count receipt, actual current instant, durable facts and outbox.');
   };
+  if(process.env.VAULT_DA01_ONLY==='1'){
+    for(const surface of ['quick-now','sos'])for(const width of [320,360,390,430]){
+      const page=await browser.newPage({viewport:{width,height:740},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+      const failures=[];page.on('pageerror',e=>failures.push(e.message));
+      await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+      await page.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
+      await page.goto(origin+'?surface='+surface);
+      await page.evaluate(()=>window.qa.seedDA01());
+      await page.reload();
+      const dialog=page.getByRole('dialog',{name:surface==='sos'?'Dose SOS':'Dose avulsa'});
+      await dialog.waitFor();
+      if(surface==='sos'){
+        await dialog.getByRole('button',{name:'Selecionar medicamento...',exact:true}).click();
+        await page.getByRole('button',{name:/QA DA01/}).click();
+      }
+      const qty=dialog.getByRole('textbox',{name:surface==='sos'?'Quantidade realmente administrada':'Quantidade administrada'});
+      await dialog.getByText('QA DA01',{exact:true}).waitFor();
+      assert.equal(await qty.inputValue(),'','No invented habitual quantity');
+      await dialog.getByText('cápsulas',{exact:true}).waitFor();
+      const details=dialog.locator('details').filter({hasText:'Informações complementares'});
+      assert.equal(await details.evaluate(e=>e.open),false,'Recovered unit is visible without reopening a selector');
+      await qty.fill('1');
+      await dialog.getByText('Saldo previsto após registro',{exact:true}).waitFor();
+      await dialog.getByText('39 cápsulas',{exact:true}).waitFor();
+      if(width===320||width===430)await page.addStyleTag({content:':root{font-size:125%}'});
+      await page.screenshot({path:path.join(evidence,'DA01-'+surface+'-'+width+'.png')});
+      const rect=await dialog.boundingBox();assert(rect&&rect.x>=0&&rect.x+rect.width<=width);
+      assert.equal(await dialog.getByRole('button',{name:'Diminuir quantidade'}).isDisabled(),true);
+      await dialog.getByRole('button',{name:'Aumentar quantidade'}).click();
+      assert.equal(await qty.inputValue(),'2');
+      await dialog.getByText('38 cápsulas',{exact:true}).waitFor();
+      await dialog.getByRole('button',{name:'Diminuir quantidade'}).click();
+      assert.equal(await qty.inputValue(),'1');
+      await dialog.getByRole('button',{name:surface==='sos'?'Registrar dose SOS':'Registrar dose avulsa',exact:true}).click();
+      await page.waitForFunction(async()=> (await window.qa.state()).logs.length===1);
+      const state=await page.evaluate(()=>window.qa.state());
+      assert.equal(state.meds[0].estoque_quantidade,39);assert.equal(state.logs[0].quantidade,1);
+      assert.equal(state.logs[0].unidade_dose,'capsule');assert.equal(state.logs[0].estoque_movimento.receipt.amount,1);
+      assert.equal(state.queue.length,1);assert.equal(state.queue[0].payload.macro02_atomic.delta,1);
+      await page.reload();await page.waitForFunction(()=>!!window.qa);
+      assert.deepEqual(await page.evaluate(()=>window.qa.state()),state);
+      assert.deepEqual(failures,[]);await page.close();
+    }
+    console.log('DA01_CHROMIUM_PASS: 8 synthetic real UI/Dexie/repository combinations, recovered unit without assumed quantity, forecast, exact single debit, durable readback.');
+    return;
+  }
   if (process.env.VAULT_DOSE_INTEGRITY_ONLY === '1') {
     for (const width of [320, 360, 390, 430]) {
       const page = await browser.newPage({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true, timezoneId: 'UTC' });
       await page.clock.setFixedTime(new Date('2026-11-25T16:05:59Z'));
       await page.goto(origin + '?surface=quick-now');
       await page.evaluate(() => window.qa.seedSOS('2026-11-25T16:05:30Z'));
-      const dialog = page.getByRole('dialog', { name: 'Registrar dose' });
+      const dialog = page.getByRole('dialog', { name: 'Dose avulsa' });
       await dialog.getByRole('button', { name: 'Outra data ou hora' }).waitFor();
       if (width === 320 || width === 430) await page.addStyleTag({ content: ':root{font-size:125%}' });
       await page.clock.setFixedTime(new Date('2026-11-25T16:06:01Z'));
-      const submit = dialog.getByRole('button', { name: 'Registrar tomada agora', exact: true });
+      const submit = dialog.getByRole('button', { name: 'Registrar dose avulsa', exact: true });
       await submit.waitFor();
       if (width === 320) {
         await dialog.getByRole('button', { name: 'Outra data ou hora' }).click();
@@ -216,6 +263,7 @@ const entry=[
         assert(row.x >= 0 && row.x + row.width <= width);
         await page.screenshot({ path: path.join(evidence, 'dose-agora-390.png') });
         await dialog.getByRole('button', { name: /Aumentar quantidade/ }).click();
+        await dialog.getByText('Histórico recente',{exact:true}).click();
         await dialog.getByRole('button', { name: 'Abrir histórico de doses' }).click();
         const destination = new URL(await page.evaluate(() => window.qaNavigation), origin);
         assert.equal(destination.pathname, '/saude/medicamentos/historico');
@@ -388,15 +436,18 @@ const entry=[
   await p.evaluate(()=>window.qa.seedSOS());
   await p.goto(origin+'?surface=sos');
   await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
-  await p.getByRole('button',{name:'comprimido',exact:true}).waitFor();
-  assert.equal(await p.locator('input[type="number"]').inputValue(),'1');
+  await p.getByRole('textbox',{name:'Quantidade realmente administrada'}).waitFor();
+  assert.equal(await p.getByRole('textbox',{name:'Quantidade realmente administrada'}).inputValue(),'1');
+  assert.equal(await p.getByText('comprimido',{exact:true}).count(),1);
+  assert.equal(await p.getByRole('button',{name:'comprimido',exact:true}).isVisible(),false);
   assert.equal(await p.getByRole('checkbox',{name:/somente.*histórico/i}).count(),0);
   await p.screenshot({path:path.join(evidence,'r02-sos-prefill.png')});
-  await button('Registrar Dose').click();
+  await button('Registrar dose SOS').click();
   await p.waitForFunction(async()=>{const s=await window.qa.state();return s.logs.length===15});
   let a=await state(),med=a.meds.find(m=>m.nome==='QA SOS'),last=a.logs.find(l=>l.medicamento_id===med.id);
   assert.equal(med.estoque_quantidade,7);assert.equal(last.dose_kind,'sos');assert.equal(last.estoque_movimento.receipt.amount,1);assert.equal(a.queue.length,15);
-  await p.goto(origin+'?surface=quick');await p.getByRole('button',{name:'comprimido',exact:true}).waitFor();
+  await p.goto(origin+'?surface=quick');await p.getByRole('textbox',{name:'Quantidade administrada'}).waitFor();
+  assert.equal(await p.getByRole('textbox',{name:'Quantidade administrada'}).inputValue(),'1');
   await p.screenshot({path:path.join(evidence,'r02-quick-prefill.png')});
   await button('Registrar tomada retroativa').click();
   await p.waitForFunction(async()=>{const s=await window.qa.state();return s.logs.length===16});
@@ -405,8 +456,9 @@ const entry=[
   // review must reject the requested debit and leave facts/queue/saldo intact.
   await p.evaluate(()=>window.qa.removeSOSCycle());await p.goto(origin+'?surface=sos');
   await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
+  await p.getByText(/Informações complementares/).click();
   await button('Regularizar estoque').waitFor();
-  const before=await state();await button('Registrar Dose').click();await p.getByText(/Saldo mudou durante uma intenção pendente/).waitFor();assert.deepEqual(await state(),before);
+  const before=await state();await button('Registrar dose SOS').click();await p.getByText(/Saldo mudou durante uma intenção pendente/).waitFor();assert.deepEqual(await state(),before);
   await p.screenshot({path:path.join(evidence,'r02-sos-missing-cycle.png')});
   // The artificial missing-cycle mutation would conflict with the existing
   // stock outbox chain; do not bypass it. History-only path is proved separately
