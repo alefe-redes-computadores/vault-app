@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 1b93f41ed3532d37a05bebee78ac96d5b93ca528
+          ref: a2a26714998eaac7890912cefd5b667ab53b361b
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -115,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 1b93f41ed3532d37a05bebee78ac96d5b93ca528
+          ref: a2a26714998eaac7890912cefd5b667ab53b361b
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -125,7 +125,7 @@ jobs:
       - name: Identity and preserved writers
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 1b93f41ed3532d37a05bebee78ac96d5b93ca528
+          test "$(git rev-parse HEAD)" = a2a26714998eaac7890912cefd5b667ab53b361b
           git merge-base --is-ancestor 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
           git diff --check 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
           git diff --exit-code 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD -- lib/dose-premium lib/repositories/doseLogs.ts lib/repositories/medicamentos.ts lib/sync components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx supabase/migrations
