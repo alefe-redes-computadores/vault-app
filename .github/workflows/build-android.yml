@@ -30,10 +30,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RUN=47898109412
+          RUN=47904407052
           REPO="$GITHUB_REPOSITORY"
-          CANDIDATE=6ce9e1edc8e50651ad1dee9021c88d3edd781fdb
-          RUNNER=c2adbf274879c3f9d824ca5d86e72dcf5464eda1
+          CANDIDATE=3e18c241e16eae31123550a33ab87527c8fc9720
+          RUNNER=538e7af2b7a957b0b0480bf36fd2e352a311bc12
           for i in $(seq 1 270); do
             gh api "repos/$REPO/actions/runs/$RUN" > "$RUNNER_TEMP/gate.json"
             jq -e --arg sha "$RUNNER" --arg repo "$REPO" '.head_sha==$sha and .head_repository.full_name==$repo and .head_branch=="vault-lab/guardian14-residual-runner-20261207" and .path==".github/workflows/guardian14-residual-lab.yml" and .event=="push"' "$RUNNER_TEMP/gate.json" >/dev/null
@@ -61,7 +61,7 @@ jobs:
       - name: Clonar repositório
         uses: actions/checkout@v4
         with:
-          ref: 6ce9e1edc8e50651ad1dee9021c88d3edd781fdb
+          ref: 3e18c241e16eae31123550a33ab87527c8fc9720
           fetch-depth: 0  # Historical audit optional; strict V63 executes the current tree
 
       - name: Configurar Node.js
@@ -139,8 +139,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "6ce9e1edc8e50651ad1dee9021c88d3edd781fdb"
-          test "$(git rev-parse HEAD^{tree})" = "49b45d4d86f819b0ca29b128f184c6c9c0494077"
+          test "$(git rev-parse HEAD)" = "3e18c241e16eae31123550a33ab87527c8fc9720"
+          test "$(git rev-parse HEAD^{tree})" = "db05a627f02fe6c2bb565171bf44405d39b29808"
           unset SENTRY_AUTH_TOKEN SENTRY_DSN NEXT_PUBLIC_SENTRY_DSN
           node <<'NODE'
           const fs = require('node:fs');
