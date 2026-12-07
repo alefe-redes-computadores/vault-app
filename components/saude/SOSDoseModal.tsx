@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { quickAdministrationInstant } from "@/lib/dose-premium/review-intent";
 import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantity-safety";
-import { explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
+import { cycleIdentity, explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 import { DOSE_UNITS, readDoseUnit } from "@/lib/dose-premium/historical-unit";
 import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
@@ -72,7 +72,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const [unitReviewed,setUnitReviewed]=useState(false);
   const [unitChoiceKey,setUnitChoiceKey]=useState('');
   const scopeKey=JSON.stringify([user?.id,activePersonId]);
-  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setAlertMessage(null);setObservacoes('');setQuantidade('');setUnitChoiceKey('');timeEdited.current=false;setEditingTime(false);setDate(getLocalTodayISO());},[scopeKey]);
+  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setAlertMessage(null);setQuantityReview(null);setObservacoes('');setQuantidade('');setUnitChoiceKey('');timeEdited.current=false;setEditingTime(false);setDate(getLocalTodayISO());},[scopeKey]);
   const [observacoes, setObservacoes] = useState("");
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
 
@@ -144,7 +144,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     if(!effectiveReviewed){showToast("Confira a unidade realmente administrada.","error");return;}
     let unit, actualAt;
     const now = new Date();
-    const actualDay = timeEdited.current ? date : getLocalTodayISO();
+    const actualDay = timeEdited.current ? date : [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
     const writeHour = timeEdited.current ? hora : now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
     try {
       unit = unitDraftSnapshot(effectiveUnit);
@@ -260,10 +260,11 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                 </div>
               </section>
               {selectedMed&&<details open={!effectiveReviewed||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-violet-300"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade, motivo e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
-                <DoseHistoricalUnitField compact reviewed={effectiveReviewed} value={effectiveUnit} onChange={v=>{if(v.code!==effectiveUnit.code||v.customLabel!==effectiveUnit.customLabel)setQuantidade("");setUnitDraft(v);setUnitReviewed(true);setUnitChoiceKey(unitKey);setAlertMessage(null);}} disabled={isSubmitting||setupBusy}/>
+                <DoseHistoricalUnitField compact reviewed={effectiveReviewed} value={effectiveUnit} onChange={v=>{if(effectiveUnit.code!==null&&(v.code!==effectiveUnit.code||v.customLabel!==effectiveUnit.customLabel))setQuantidade("");setUnitDraft(v);setUnitReviewed(true);setUnitChoiceKey(unitKey);setAlertMessage(null);}} disabled={isSubmitting||setupBusy}/>
                 <AdministrationStockSetup key={unitKey} review={review} draft={effectiveUnit} reviewed={effectiveReviewed} disabled={isSubmitting} onBusy={setSetupBusy}/>
                 <label className="block text-xs font-medium text-ink-muted">Motivo ou observações (opcional)<textarea rows={2} value={observacoes} onChange={e=>setObservacoes(e.target.value)} placeholder="Contexto deste registro" className="mt-1 w-full resize-none rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm text-ink-primary"/></label>
               </details>}
+              {selectedMed&&!cycleIdentity(selectedMed.estoque_ciclo_id)&&<p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-ink-muted">Sem previsão de baixa: contagem ainda não comprovada neste aparelho. O fato pode ser registrado; a conferência fica em Informações complementares.</p>}
               {stockPreview&&<div role="status" className="flex items-center gap-3 rounded-2xl bg-emerald-400/10 p-3"><PackageCheck size={21} className="shrink-0 text-emerald-300"/><div><p className="text-xs text-ink-muted">Saldo previsto após registro</p><p className="font-bold text-emerald-300 tabular-nums">{Number(stockPreview.quantity.toFixed(6)).toLocaleString("pt-BR",{maximumFractionDigits:6})} {DOSE_UNITS[stockPreview.unit][stockPreview.quantity===1?0:1]}</p></div></div>}
 
               {/* Alerta de quantidade alta */}
