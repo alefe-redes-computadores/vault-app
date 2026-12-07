@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+'use strict';
+// Guardian XIV residuals: executable pure contracts plus preserved ownership and writer boundaries.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const cache=new Map();
+function load(file){
+ file=path.resolve(file);if(cache.has(file))return cache.get(file).exports;
+ const mod={exports:{}};cache.set(file,mod);
+ const src=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+ const local=(name)=>{if(name.startsWith('.')||name.startsWith('@/')){const base=name.startsWith('@/')?path.resolve(name.slice(2)):path.resolve(path.dirname(file),name);for(const p of [base,base+'.ts',base+'.tsx',path.join(base,'index.ts')])if(fs.existsSync(p)&&fs.statSync(p).isFile())return load(p);}return require(name);};
+ new Function('require','module','exports',src)(local,mod,mod.exports);return mod.exports;
+}
+const {groupBrainRelations}=load('lib/health-intelligence/brain-relation-groups.ts');
+const types=['medico','tratamento','medicamento','farmacia','renovacao','documento','registro'];
+const rows=types.map((kind,i)=>({kind,id:'entity-'+i,label:'Nome repetido',kindLabel:kind}));
+rows.push({...rows[5],id:'prescription',documentType:'receita'},{...rows[0]}, {...rows[2],id:'other-med'}, {...rows[2],id:''});
+const grouped=groupBrainRelations(rows);
+assert.deepEqual(grouped.map(g=>g.key),['professionals','treatments','medications','pharmacies','prescriptions','documents','other']);
+assert.equal(grouped.flatMap(g=>g.items).length,9);
+assert.equal(grouped.find(g=>g.key==='prescriptions').items.length,2);
+assert.equal(grouped.find(g=>g.key==='medications').items.length,2);
+assert(grouped.flatMap(g=>g.items).every(x=>rows.includes(x)));
+console.log('R01 — exact category grouping, distinct same-name entities and no invented edges PASS');
+const {planClinicalAttachmentNames,clinicalAttachmentDisplayName,preserveClinicalAttachmentNames}=load('lib/health-documents/attachment-presentation-names.ts');
+const a={id:'a',name:'IMG_20261207.JPG',original_name:'IMG_20261207.JPG',url:'fixture://original-object',type:'image',uploaded_at:'2026-12-07T10:00:00Z'};
+const manual={...a,id:'b',name:'Receita escolhida.pdf',display_name:'Escolha pessoal.pdf',display_name_origin:'manual'};
+const ctx={category_id:'saude',type:'receita',title:'Receita — Exemplo',metadata:{prescription_date:'07/12/2026'}};
+const plan=planClinicalAttachmentNames(ctx,[a,manual],'2026-12-07T12:00:00Z');
+assert.equal(plan.changed,1);
+assert.equal(clinicalAttachmentDisplayName(plan.attachments[0]),'Receita — Exemplo · 07-12-2026.JPG');
+for(const k of Object.keys(a))assert.equal(plan.attachments[0][k],a[k]);
+assert.equal(plan.attachments[1],manual);
+assert.equal(planClinicalAttachmentNames(ctx,plan.attachments,'2026-12-08T12:00:00Z').changed,0);
+assert.equal(planClinicalAttachmentNames({...ctx,metadata:{prescription_date:'31/02/2026'}},[a],'now').changed,0);
+assert.equal(planClinicalAttachmentNames({...ctx,category_id:'pessoal'},[a],'now').changed,0);
+assert.equal(planClinicalAttachmentNames(ctx,[a,a],'now').changed,0);
+assert.equal(preserveClinicalAttachmentNames(plan.attachments,[a])[0].display_name,plan.attachments[0].display_name);
+assert.equal(preserveClinicalAttachmentNames(plan.attachments,[{...a,name:'Minha escolha.JPG'}])[0].display_name_origin,'manual');
+assert.equal(preserveClinicalAttachmentNames(plan.attachments,[{...a,url:'fixture://another-object'}])[0].display_name,undefined);
+console.log('R05 — actual naming planner, civil dates, idempotence, original object, manual choice PASS');
+const {groupA10Days,groupA10Episodes}=load('lib/a10/day-groups.ts');
+const fact=(key,authority,domain,day,more={})=>({key,id:key,authority,domain,day,title:key,userId:'u',personId:'p',revision:'current',relationTargets:[],...more});
+const parent=fact('episode','hospitalizations_a5','hospitalization','2026-12-07');
+const child=fact('event','hospitalization_events_a5','hospitalization','2026-12-07',{relationTargets:[{authority:parent.authority,id:parent.id}]});
+const foreign=fact('foreign','cirurgias','surgery','2026-12-07',{personId:'other'});
+const unrelated=fact('fact','doseLogs','doses','2026-12-06',{relationTargets:[{authority:foreign.authority,id:foreign.id}]});
+const unknown=fact('unknown','registros_saude','health',null);
+const facts=[parent,child,unrelated,unknown];
+const days=groupA10Days(facts);assert.equal(days.length,3);assert.deepEqual(days.flatMap(g=>g.facts),facts);
+const episodes=groupA10Episodes(days[0].facts,[...facts,foreign]);
+assert.equal(episodes.length,1);assert.deepEqual(episodes[0].facts,[parent,child]);
+assert.match(episodes[0].key,/^episode:/);
+assert.match(groupA10Episodes([unrelated],[...facts,foreign])[0].key,/^domain:doses/);
+console.log('R06 — canonical order, factual dates, typed episode edges, cross-person rejection PASS');
+const read=p=>fs.readFileSync(p,'utf8');
+const home=read('app/page.tsx');
+const anchors=['<HomeActionNowCardP7R3','<HomeDailyHero ','<HomeMedicationAccess ','id="home-atencao"','id="home-brain"','mode="primary"','id="home-compromissos"','<VitalContextCard'];
+let last=-1;for(const a of anchors){const i=home.indexOf(a);assert(i>last,a);last=i;}
+assert(home.includes('medicationAccessAlreadyShown'));assert.equal((home.match(/<HomeMedicationAccess /g)||[]).length,1);
+assert(home.includes('data-vault-home-optional-p6="exam-agenda"'));
+const brain=read('components/vault-intelligence/BrainV5DetailSheet.tsx');assert(brain.includes('groupBrainRelations(evidenceContext?.relations??[])'));assert(brain.includes('ExperienceEntityIcon'));assert(brain.includes('sessionStorage.removeItem(receiptKey)'));
+const writer=read('lib/repositories/documents.ts');const regularize=writer.slice(writer.indexOf('async regularizeAttachmentNames'),writer.indexOf('async regularizeAttachmentNames')+3000);
+assert(regularize.includes('current.updated_at!==expectedRevision'));assert(regularize.includes('db.transaction("rw",[db.documents,db.syncQueue]'));assert(!regularize.slice(0,regularize.indexOf('return changed;')).includes('removeStorage'));
+console.log('R02/R03/R04/R07/R08/R10 — integration boundaries verified; actual UI and physical evidence remain separate');
