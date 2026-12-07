@@ -2,13 +2,20 @@ import {assertAtomicAck,parseStockAtomicIntent,medicationPending,type PendingIte
 import {cycleIdentity} from './stock-cycle';
 import {comparableDebit,type StockContext,type Conversion,type AutomaticNoMovementReason} from './stock-evidence';
 import {readDoseUnit,type DoseUnitFields} from './historical-unit';
+import {validInstant} from './center-view';
 
 /** A cycle is not a timestamp. Only the count intention/receipt can establish
  * a count instant. The current revision is at most an upper bound on when
  * the already existing cycle started. */
 export type CountChronology={user_id:string;person_id:string;medicationId:string;basis:string;at:string;physical:boolean};
 export type StockChronologyDecision='debit'|'covered'|'unresolved';
-const ms=(value:unknown)=>typeof value==='string'?Date.parse(value):NaN;
+// Date.parse truncates PostgreSQL's microseconds. Preserve the ordering of
+// a receipt and an actual administration inside the same millisecond.
+const ms=(value:unknown)=>validInstant(value)?Date.parse(value):NaN;
+const micros=(value:unknown)=>{if(!validInstant(value))return NaN;const m=ms(value);const tail=(/\.(\d{1,6})(?:Z|[+-]\d{2}:\d{2})$/.exec(value)?.[1]??'').padEnd(6,'0').slice(3);return m*1000+Number(tail);};
+export function compareStockInstants(a:unknown,b:unknown):number|null {
+ const x=micros(a),y=micros(b);return Number.isSafeInteger(x)&&Number.isSafeInteger(y)?Math.sign(x-y):null;
+}
 const scopeMatches=(proof:CountChronology,stock:StockContext)=>proof.user_id===stock.user_id&&proof.person_id===stock.person_id&&proof.medicationId===stock.medicationId&&proof.basis===stock.basis;
 export function countChronology(intent:StockAtomicIntent,stock:StockContext):CountChronology|null {
  const a=parseStockAtomicIntent(intent),s=a.stockAfter;
@@ -33,19 +40,39 @@ export function countChronologyFromReceipt(raw:unknown,stock:StockContext,epoch:
   return countChronology(request,stock);
  }catch{return null;}
 }
+/** V51: separate, strictly scoped cycle lookup. Older count writers assigned
+ * the operation UUID independently of the cycle UUID. R7's exact-ID recovery
+ * semantics remain unchanged; never reinterpret absence at that fence. */
+export function countChronologyFromCycleReceipt(raw:unknown,stock:StockContext,epoch:string):CountChronology|null {
+ try {
+  if(!raw||typeof raw!=='object'||!cycleIdentity(stock.basis))return null;
+  const v=raw as {account_id?:unknown;fence_id?:unknown;person_id?:unknown;medication_id?:unknown;basis?:unknown;complete?:unknown;rows?:unknown[]};
+  if(v.account_id!==stock.user_id||v.person_id!==stock.person_id||v.medication_id!==stock.medicationId||v.basis!==stock.basis||v.fence_id!==`m02-stock-count-v51:${stock.user_id}:${epoch}`||v.complete!==true||!Array.isArray(v.rows)||v.rows.length!==1)return null;
+  const row=v.rows[0] as {operation_id?:unknown;status?:unknown;request?:unknown;ack?:unknown}|null;
+  if(!row||row.status!=='committed'||!cycleIdentity(row.operation_id))return null;
+  const request=parseStockAtomicIntent(row.request);
+  if(request.operationId!==row.operation_id)return null;
+  assertAtomicAck(request,row.ack);
+  return countChronology(request,stock);
+ } catch {return null;}
+}
 export function decideStockChronology(stock:StockContext,revision:string|null|undefined,actualAt:string|undefined,asOf:string,proof:CountChronology|null):StockChronologyDecision {
- const actual=ms(actualAt),now=ms(asOf),rev=ms(revision);
- if(!cycleIdentity(stock.basis)||!Number.isFinite(actual)||!Number.isFinite(now)||actual>now)return 'unresolved';
+ const actual=ms(actualAt),rev=ms(revision);
+ const actualVsNow=compareStockInstants(actualAt,asOf);
+ if(!cycleIdentity(stock.basis)||actualVsNow===null||actualVsNow>0)return 'unresolved';
  if(proof&&scopeMatches(proof,stock)){
   const count=ms(proof.at);
-  if(Number.isFinite(count)&&count<=now&&(!Number.isFinite(rev)||count<=rev)){
+  const countVsNow=compareStockInstants(proof.at,asOf),countVsRevision=compareStockInstants(proof.at,revision);
+  if(Number.isFinite(count)&&countVsNow!==null&&countVsNow<=0&&(!Number.isFinite(rev)||countVsRevision!==null&&countVsRevision<=0)){
    // A minute-only timestamp cannot demonstrate precedence inside that minute.
-   if(actual>count)return 'debit';
+   if(compareStockInstants(actualAt,proof.at)===1)return 'debit';
    if(proof.physical&&Math.floor(actual/60000)<Math.floor(count/60000))return 'covered';
    return 'unresolved';
   }
  }
- return Number.isFinite(rev)&&rev<=now&&actual>rev?'debit':'unresolved';
+ // A valid extant cycle must predate its observed revision. The revision
+ // is an upper bound only; it never establishes a count or covers a fact.
+ return Number.isFinite(rev)&&compareStockInstants(revision,asOf)!==null&&compareStockInstants(revision,asOf)!<=0&&compareStockInstants(actualAt,revision)===1?'debit':'unresolved';
 }
 
 export function countChronologyFromPending(rows:readonly PendingItem[],stock:StockContext,epoch:string):CountChronology|null {
