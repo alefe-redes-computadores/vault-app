@@ -308,7 +308,7 @@ export default function RetiradasPage() {
 
   return (
     <PageTransition>
-      <main className="min-h-screen bg-void pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
+      <main className="min-h-screen bg-void vault-adaptive-tail">
         <ListPageHeader
           title="Retiradas"
           badgeLabel="AGENDA DE MEDICAMENTOS"

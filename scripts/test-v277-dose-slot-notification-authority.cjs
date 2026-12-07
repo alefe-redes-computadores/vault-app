@@ -15,6 +15,8 @@ const conflict=resolveDoseSlot(index,"m1","2026-10-27","09:00");
 ok(conflict.state==="conflict"&&doseSlotIsResolved(conflict),"contradição fica visível e não gera nova cobrança");
 index=buildDoseSlotIndex([row({dose_kind:"sos",tomado_em:"2026-10-27T09:01:00-03:00"})]);
 ok(resolveDoseSlot(index,"m1","2026-10-27","09:00").state==="absent","SOS não resolve slot programado");
+index=buildDoseSlotIndex([row({tomado_em:"2026-10-27T08:15:00-03:00"}),row({id:"next",horario:"12:00"})],{userId:"u1",personId:"p1"});
+ok(doseSlotIsResolved(resolveDoseSlot(index,"m1","2026-10-27","09:00"))&&!doseSlotIsResolved(resolveDoseSlot(index,"m1","2026-10-27","12:00")),"tomada antecipada resolve somente o horário programado original");
 const home=read("app/page.tsx"),homePending=read("lib/home/pending-dose-projection.ts"),backlog=read("lib/pending-dose-backlog.ts"),today=read("app/hoje/page.tsx"),todayProjection=read("lib/today/build-timeline-items.ts"),todaySummary=read("lib/today/timeline-summary.ts"),reconciler=read("components/DoseNotificationReconciler.tsx");
 const scheduled=read("lib/dose-notifications.ts"),overdue=read("lib/overdue-dose-notifications.ts");
 ok(home.includes("buildHomePendingDoseProjection")&&homePending.includes("buildPendingDoseBacklog")&&backlog.includes("buildDoseSlotIndex")&&backlog.includes("doseSlotIsResolved(resolveDoseSlot"),"Home usa autoridade canônica em vez da primeira duplicata");

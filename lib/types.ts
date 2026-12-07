@@ -491,6 +491,29 @@ export const DOCUMENT_FIELDS: Record<DocumentType, DocumentField[]> = {
       required: true,
     },
     {
+      key: "expiry_date",
+      label: "Validade informada no documento",
+      type: "date",
+    },
+    {
+      key: "prescription_state",
+      label: "Situação documental informada",
+      type: "select",
+      options: ["Não informada", "Cancelada"],
+    },
+    {
+      key: "dispensing_state",
+      label: "Dispensação informada",
+      type: "select",
+      options: ["Não informada", "Parcial informada", "Utilizada informada"],
+    },
+    {
+      key: "reuse_state",
+      label: "Reutilização informada",
+      type: "select",
+      options: ["Não informada", "Não reutilizável"],
+    },
+    {
       key: "renewal_date",
       label: "Próxima renovação",
       type: "date",
@@ -721,6 +744,7 @@ export interface SyncQueueItem {
   id?: string;
   chave: string;
   table:
+    | "edge_attachment_lab"
     | "persons"
     | "documents"
     | "medicamentos"
@@ -1674,6 +1698,8 @@ export interface HealthIntelligenceDecision {
 export type { ActiveProbe, ActiveProbeResponse } from "@/lib/health-intelligence/active-probing/types";
 
 export interface AppSettings {
+  notification_inbox?: import("@/lib/notification-inbox/domain").InboxCommunication[];
+  home_context_preferences?: import("@/lib/home/context-preferences").HomeContextPreference[];
   id: string;
   user_id: string;
   default_person_id?: string;

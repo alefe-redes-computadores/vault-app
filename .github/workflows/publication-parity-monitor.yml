@@ -1,0 +1,30 @@
+name: Vault publication parity monitor
+on:
+  schedule:
+    - cron: '37 12 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vault-publication-parity-monitor
+  cancel-in-progress: true
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check both public origins against latest immutable Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/vault-release.json"
+          EXPECTED="$(node -e 'const r=require(process.argv[1]); if(r.draft!==false||r.prerelease!==false||!/^vault-android-b[1-9][0-9]*$/.test(r.tag_name)||!(/^[0-9a-f]{40}$/.test(r.target_commitish)))process.exit(1);const m=/^VAULT_COMMIT=([0-9a-f]{40})$/m.exec(r.body||"");if(!m||m[1]!==r.target_commitish)process.exit(1);console.log(m[1])' "$RUNNER_TEMP/vault-release.json")"
+          node scripts/verify-web-publication-parity.cjs "$EXPECTED"

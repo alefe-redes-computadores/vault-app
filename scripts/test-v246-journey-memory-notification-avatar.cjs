@@ -14,15 +14,16 @@ assert(hook.includes('seenMany'));
 assert(hook.includes('feedbackMany'));
 assert(hook.includes('stateMany'));
 const central=read('app/inteligencia/alertas/page.tsx');
-assert(central.includes('selectedJourneyKeys'));
-assert(central.includes('brain.seenMany'));
-assert(central.includes('brain.feedbackMany(selectedJourneyKeys'));
-assert(central.includes('brain.stateMany(selectedJourneyKeys'));
+// Batch operations remain a repository capability. The Central now records
+// review against the selected observation version and never changes its state.
+assert(central.includes('brain.seen(x.key)'));
+assert(central.includes('brain.review(selected)'));
+assert(!/brain\.(stateMany|feedbackMany|seenMany)\(/.test(central));
 assert(central.includes('related={selectedRelated}'));
 const sheet=read('components/vault-intelligence/BrainV5DetailSheet.tsx');
 assert(sheet.includes('Sinais da mesma jornada'));
 assert(sheet.includes('Continuam auditáveis separadamente'));
-assert(sheet.includes('Esta jornada foi útil?'));
+assert(sheet.includes('Esta observação foi útil?'));
 assert(sheet.includes('onSelectRelated'));
 const notifications=read('components/MedicamentosNotifications.tsx');
 assert(notifications.includes('useRenovacoes'));
@@ -35,4 +36,5 @@ const avatar=read('components/saude/HealthAvatar3D.tsx');
 assert(avatar.includes('const brainLeds:THREE.Mesh[]=[]'));
 assert(avatar.includes('visibleLeds=Math.min(3,Math.max(1,level))'));
 assert(avatar.includes('led.visible=index<visibleLeds'));
+require('./test-vault-ce13-brain-realtime.cjs');
 console.log('V246 JOURNEY MEMORY + NOTIFICATION + AVATAR: OK');

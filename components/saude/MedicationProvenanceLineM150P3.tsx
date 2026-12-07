@@ -11,7 +11,7 @@ export function MedicationProvenanceLineM150P3(props: ListProvenanceInputM150P3 
   if (!summary.text) return null;
   const latest = (props.latestManufacturer || "").trim();
   const declared = (props.declaredManufacturer || "").trim();
-  const manufacturer = latest || declared;
+  const manufacturer = latest || (props.hasLatestAcquisition ? '' : declared);
   const chips = medicationProvenanceChipsP5P4(props);
   const originTone = chips.origin?.tone==='public'
     ? 'border-sky-400/30 bg-sky-400/[.08] text-sky-300'

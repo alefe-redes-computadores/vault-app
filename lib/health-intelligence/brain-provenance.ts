@@ -5,7 +5,7 @@ export type ProducerEvidenceV1 = {
   kind: "fato_registrado" | "evidencia_documental" | "observacao_calculada" | "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
   label: string;
   limitation: string;
-  refs: Array<{ kind: "medicamento" | "dose_log" | "documento" | "tratamento" | "consulta" | "exame" | "cirurgia" | "registro" | "retirada" | "renovacao" | "fornecimento" | "fornecimento_ciclo"; id: string }>;
+  refs: Array<{ kind: "medicamento" | "dose_log" | "documento" | "tratamento" | "consulta" | "exame" | "cirurgia" | "registro" | "retirada" | "renovacao" | "fornecimento" | "fornecimento_ciclo" | "exam_order" | "exam_session" | "exam_order_item"; id: string }>;
   /** Civil observation date/window, not an invented clinical timestamp. */
   window?: { from: string; to: string };
 };
@@ -52,7 +52,7 @@ const adopted: Readonly<Record<string, readonly ProducerEvidence["kind"][]>> = {
   "hydration-insights": ["observacao_calculada"],
   "temporary-course-insights": ["observacao_calculada"],
 };
-const kinds = new Set<ProducerEvidenceV1["refs"][number]["kind"]>(["medicamento","dose_log","documento","tratamento","consulta","exame","cirurgia","registro","retirada","renovacao","fornecimento","fornecimento_ciclo"]);
+const kinds = new Set<ProducerEvidenceV1["refs"][number]["kind"]>(["medicamento","dose_log","documento","tratamento","consulta","exame","cirurgia","registro","retirada","renovacao","fornecimento","fornecimento_ciclo","exam_order","exam_session","exam_order_item"]);
 const nonblank = (v:unknown):v is string => typeof v==="string" && !!v.trim();
 const civilDate = (v:unknown):v is string => {if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;};
 export function readProducerEvidence(value: unknown): ProducerEvidence[] {

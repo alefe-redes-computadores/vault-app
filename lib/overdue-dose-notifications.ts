@@ -30,17 +30,17 @@ export function getOverdueDoseNotificationId(personId:string,medicamentoId:strin
 function isResolved(index:ReturnType<typeof buildDoseSlotIndex>,medicamentoId:string,data:string,horario:string){return doseSlotIsResolved(resolveDoseSlot(index,medicamentoId,data,horario));}
 // CI360 P6 P2 R3: sem reforco de rotina perpetuo para curso com prazo; os DoseLogs planejados permanecem elegiveis.
 function eligible(med:Medicamento,personId:string){return Boolean(med.id)&&med.person_id===personId&&med.status!=="descontinuado"&&med.tipo_uso!=="sos"&&med.tipo_uso!=="esporadico"&&med.tipo_uso!=="temporario"&&Array.isArray(med.estoque_horarios)&&med.estoque_horarios.length>0;}
-async function cancelIds(ids:number[]){if(!ids.length)return;await LocalNotifications.cancel({notifications:Array.from(new Set(ids)).map(id=>({id}))});}
+async function cancelIds(ids:number[],pending:readonly {id:number;extra?:unknown}[]){if(!ids.length)return;await LocalNotifications.cancel({notifications:Array.from(new Set(ids)).map(id=>({id}))});const {cancelInboxFacts}=await import("@/lib/notification-inbox/native");await cancelInboxFacts(pending.filter(n=>ids.includes(n.id)));}
 
 export async function cancelOverdueDoseNotification(input:{personId:string;medicamentoId:string;data:string;horario:string}){
   if(!isVaultNative())return;
   try{
     const pending=await LocalNotifications.getPending();
     const ids=pending.notifications.filter((n)=>{const e=n.extra as Record<string,unknown>|undefined;return (e?.type==="dose_overdue"&&e?.personId===input.personId&&e?.medicamentoId===input.medicamentoId&&e?.data===input.data&&e?.horario===input.horario)||(e?.type==="dose_overdue_group"&&e?.personId===input.personId&&e?.data===input.data&&e?.horario===input.horario&&Array.isArray(e?.medicamentoIds)&&e.medicamentoIds.includes(input.medicamentoId));}).map(n=>n.id);
-    await cancelIds(ids);
+    await cancelIds(ids,pending.notifications);
   }catch(error){console.error("[overdue-dose] cancel slot:",error);}
 }
-export async function cancelAllOverdueDoseNotifications(){if(!isVaultNative())return;try{const pending=await LocalNotifications.getPending();await cancelIds(pending.notifications.filter(n=>{const type=(n.extra as Record<string,unknown>|undefined)?.type;return type==="dose_overdue"||type==="dose_overdue_group";}).map(n=>n.id));}catch(error){console.error("[overdue-dose] cancel all:",error);}}
+export async function cancelAllOverdueDoseNotifications(){if(!isVaultNative())return;try{const pending=await LocalNotifications.getPending();await cancelIds(pending.notifications.filter(n=>{const type=(n.extra as Record<string,unknown>|undefined)?.type;return type==="dose_overdue"||type==="dose_overdue_group";}).map(n=>n.id),pending.notifications);}catch(error){console.error("[overdue-dose] cancel all:",error);}}
 
 // VAULT_GROUPED_OVERDUE_NOTIFICATIONS_V87
 type OverdueDoseInput = { personId:string; medicamentos:Medicamento[]; logs:DoseLog[]; now?:Date };
@@ -55,7 +55,7 @@ async function performOverdueDoseReconciliation(input: OverdueDoseInput){
   const personId=input.personId.trim();if(!personId)return;
   const pending=await LocalNotifications.getPending();
   const existing=pending.notifications.filter(n=>{const extra=n.extra as Record<string,unknown>|undefined;const type=extra?.type;return extra?.personId===personId&&(type==="dose_overdue"||type==="dose_overdue_group");});
-  if(!isNotificationPreferenceEnabled()||!isVaultNotificationCategoryEnabled("doses")){await cancelIds(existing.map(n=>n.id));return;}
+  if(!isNotificationPreferenceEnabled()||!isVaultNotificationCategoryEnabled("doses")){await cancelIds(existing.map(n=>n.id),existing);return;}
   const permission=await LocalNotifications.checkPermissions();if(permission.display!=="granted")return;
   await ensureVaultNotificationChannel();
 
@@ -137,11 +137,12 @@ async function performOverdueDoseReconciliation(input: OverdueDoseInput){
   candidates.sort((left,right)=>left.at.getTime()-right.at.getTime()||left.id-right.id);
   const desired=new Map<number,PendingCandidate>(candidates.slice(0,MAX_PENDING_OVERDUE).map(item=>[item.id,item]));
 
-  await cancelIds(existing.filter(n=>!desired.has(n.id)).map(n=>n.id));
+  await cancelIds(existing.filter(n=>!desired.has(n.id)).map(n=>n.id),existing);
   const existingIds=new Set(existing.map(n=>n.id));
   const fresh=Array.from(desired.values()).filter(item=>!existingIds.has(item.id));
   if(!fresh.length)return;
-  await LocalNotifications.schedule({notifications:fresh.map(item=>({
+  const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
+  await scheduleWithInbox(fresh.map(item=>({
     id:item.id,
     title:item.title,
     body:item.body,
@@ -156,5 +157,5 @@ async function performOverdueDoseReconciliation(input: OverdueDoseInput){
       offsetMinutes:item.offsetMinutes,
       targetRoute:"/hoje",
     },
-  }))});
+  })),notifications=>LocalNotifications.schedule({notifications}));
 }

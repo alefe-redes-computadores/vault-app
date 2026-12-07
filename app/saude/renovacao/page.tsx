@@ -65,8 +65,9 @@ import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import { ClinicalListSummary } from "@/components/saude/ClinicalListSummary";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
-import { isPrescriptionOnly, renewalEventDate, isFutureAcquisition, realizedAcquisitionExpense } from "@/lib/health-supply/renewal-event";
+import { isPrescriptionOnly, renewalEventDate, isFutureAcquisition, linkedAcquisitionCommitment, realizedAcquisitionExpense } from "@/lib/health-supply/renewal-event";
 import { presentRenewalEvent, summarizeRenewalEvents } from "@/lib/health-supply/renewal-event-presentation";
+import { useRetiradas } from "@/hooks/useRetiradas";
 import { useLocalDay } from "@/hooks/useLocalDay";
 import { stripManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import { useProgressiveReveal } from "@/hooks/useProgressiveReveal";
@@ -393,6 +394,7 @@ export default function RenovacoesPage() {
     renovacoes,
   } =
     useRenovacoes();
+  const {retiradas}=useRetiradas();
 
   const {
     medicamentos,
@@ -573,7 +575,7 @@ export default function RenovacoesPage() {
   const totalCompras = useMemo(() => comprasComValor.reduce((total, item) => total + realizedAcquisitionExpense(item, hojeISO), 0), [comprasComValor, hojeISO]);
   const receitasRegistradas = eventSummary.prescriptions;
   // Compatibilidade V221: a tela mantém a exclusão temporal explícita além do presenter canônico.
-  const datasFuturas = useMemo(() => renovacoesEnriquecidas.filter((item) => isFutureAcquisition(item, hojeISO)).length, [renovacoesEnriquecidas, hojeISO]);
+  const datasFuturas = useMemo(() => renovacoesEnriquecidas.filter((item) => isFutureAcquisition(item, hojeISO)&&!linkedAcquisitionCommitment(item,retiradas)).length, [renovacoesEnriquecidas, hojeISO,retiradas]);
 
   const renewalSearchIndex = useMemo(() => createLocalSearchIndex(renovacoesEnriquecidas, (item) => [
     item.medicamentoNome,
@@ -747,7 +749,7 @@ export default function RenovacoesPage() {
 
   return (
     <PageTransition>
-      <main className="relative min-h-screen bg-void pb-28">
+      <main className="relative min-h-screen bg-void vault-adaptive-tail">
         <ListPageHeader
           title="Receitas e aquisições"
           badgeLabel="ACESSO A MEDICAMENTOS"
@@ -1063,7 +1065,8 @@ export default function RenovacoesPage() {
 
                 const eventPresentation = presentRenewalEvent(renovacao, hojeISO);
                 const visibleNotes = stripManufacturerMetadata(renovacao.observacoes);
-                const acquisitionLabel = eventPresentation.state === "private_acquisition"
+                const linkedPlan=eventPresentation.planned?linkedAcquisitionCommitment(renovacao,retiradas):null;
+                const acquisitionLabel = linkedPlan ? "Compromisso vinculado" : eventPresentation.state === "private_acquisition"
                   ? getAcquisitionLabel(renovacao)
                   : eventPresentation.chip;
 

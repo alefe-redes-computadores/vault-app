@@ -1,31 +1,10 @@
 {
   "framework": null,
   "git": {
-    "deploymentEnabled": {
-      "vault-lab/one-vault-gold-b2254-fix": false,
-      "vault/experience-360-final-gold": false,
-      "vault/integration-gold-r1-20261129": false,
-      "vault-lab/integration-gold-r1-20261129": false,
-      "vault/organization-experience-refinement-360-20261129": false,
-      "vault-lab/organization-experience-refinement-360-20261129": false,
-      "vault-lab/intelligence-360-foundation": false,
-      "vault/intelligence-360-foundation-gold": false,
-      "vault-lab/pre-integration-organization-intelligence-r19": false,
-      "vault-lab/final-integration-organization-intelligence-r19": false,
-      "vault/fastlane/release-organization-intelligence-gold": false,
-      "vault/macro03-vital-gold-20261130": false,
-      "vault/lab/macro03-exact-pairs-20261130": false,
-      "vault-lab/pre-integration-macro03-gold-20261201": false,
-      "vault-lab/guardian-definitive-union": false,
-      "vault-lab/dose-review-experience-gold": false,
-      "vault-lab/dose-review-presentation-residual": false,
-      "vault-lab/privacy-residual": false,
-      "vault-lab/recovery-residual": false,
-      "vault-lab/guardian-final-integration-b2253": false
-    }
+    "deploymentEnabled": false
   },
   "installCommand": "npm ci",
-  "buildCommand": "export CAPACITOR_BUILD=0 VAULT_WEB_STATIC_BUILD=1 NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=web; node scripts/test-vault-static-offline-guard.cjs && npm run build && node scripts/verify-static-release-stability.cjs web",
+  "buildCommand": "export CAPACITOR_BUILD=0 VAULT_WEB_STATIC_BUILD=1 NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=web; node scripts/test-vault-static-offline-guard.cjs && npm run build && node scripts/verify-static-release-stability.cjs web && node scripts/write-web-release-identity.cjs",
   "outputDirectory": "out",
   "cleanUrls": true,
   "trailingSlash": false,
@@ -58,6 +37,15 @@
         {
           "key": "Referrer-Policy",
           "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/vault-release.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0, must-revalidate"
         }
       ]
     }

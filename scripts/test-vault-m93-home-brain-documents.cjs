@@ -29,7 +29,8 @@ ok(
   review.includes('insight.link') &&
   review.includes('consultationLabel') &&
   review.includes('nextConsultationDate') &&
-  review.includes('Histórico e fontes') &&
+  review.includes('/saude/medicamentos/historico?id=') &&
+  review.includes('/saude/consultas/detalhes') &&
   review.includes('Confirmar leitura') &&
   review.includes('"/saude/plano-seguranca"'),
   "histórico e consulta contextual preservados no acompanhamento compacto"

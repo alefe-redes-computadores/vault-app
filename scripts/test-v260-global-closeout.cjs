@@ -12,7 +12,7 @@ ok(home.includes('where("[user_id+person_id]")')&&home.includes('homeClinicalRea
 ok(home.includes('db.doseLogs.where("[user_id+person_id]")'),'planejamento antigo é restrito por conta e pessoa no índice');
 ok(/plannedPrescriptionAgendaState\(\s*medicamento\.proxima_renovacao,\s*dataSelecionada,\s*hoje\s*\)/.test(today)&&today.includes('withdrawalsForAgendaDate(retiradas, dataSelecionada, hoje)'),'Hoje usa uma referência civil única');
 ok(diagnostics.includes('db.doseLogs\n        .where("user_id")\n        .equals(user.id)'),'Diagnóstico não varre doses de outras contas');
-ok(notifications.includes('schedulingRef')&&notifications.includes('signature = `${user.id}:${activePersonId}:${candidate.id}`'),'notificação possui mutex por conta, pessoa e insight');
+ok(notifications.includes('withVaultNotificationReconciliation')&&notifications.includes('n.extra?.userId!==userId||n.extra?.personId!==personId'),'notificação serializada e filtrada por conta e pessoa');
 ok(notifications.includes('let cancelled = false')&&notifications.includes('return () => { cancelled = true; }'),'agendamento assíncrono é invalidado na troca de contexto');
 ok(!avatar.includes('Ocultar no perfil')&&!avatar.includes('EyeOff'),'Avatar não oferece ação para desaparecer do perfil');
 ok(avatar.includes("setSize('compact')")&&!avatar.includes("nextSize==='hidden'?'hidden':'compact'"),'preferência oculta legada recupera o Avatar compacto');

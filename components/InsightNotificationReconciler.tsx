@@ -1,24 +1,32 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useEffect, useState } from "react";
+import {scheduleWithInbox,cancelInboxFacts,produceInternalBrainCommunication,brainInboxSourceKey} from "@/lib/notification-inbox/native";
+import {hasCommunicatedBrainSource} from "@/lib/notification-inbox/domain";
+import {readNotificationInbox} from "@/lib/repositories/notificationInbox";
+import { withVaultNotificationReconciliation } from "@/lib/notification-reconciliation";
+import { useNotificationRecoveryM99P2 } from "@/hooks/useNotificationRecoveryM99P2";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useAuth } from "@/hooks/useAuth";
-import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
-import { brainV5IsSnoozed, brainV5Journeys, type BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
-import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
-import { isVaultNative } from "@/lib/native-runtime";
+import { brainV5IsSnoozed, brainV5Journeys, brainV5MatchesCurrentEvaluation } from "@/lib/health-intelligence/brain-v5";
+import { useSharedHealthIntelligence as useHealthIntelligence, useSharedBrainLedger } from "@/contexts/HealthIntelligenceContext";
+import { isVaultAndroid, isVaultNative } from "@/lib/native-runtime";
 import {
   ensureVaultNotificationChannel,
   isNotificationPreferenceEnabled,
   VAULT_NOTIFICATION_CHANNEL_ID,
 } from "@/lib/notifications";
-import { isVaultNotificationCategoryEnabled } from "@/lib/notification-preferences";
+import { getVaultBrainNotificationPresentation, isVaultNotificationCategoryEnabled } from "@/lib/notification-preferences";
 import {
   getHealthInsightNotificationRoute,
+  getDiscreetContextualNotificationCopy,
+  getPrivacySafeBrainNotificationCopy,
+  getProtectedBrainNotificationCopy,
   rankHealthInsightNotificationCandidates,
+  brainNoticeRevision,
+  isCurrentBrainNotice,
 } from "@/lib/health-intelligence/notification-policy";
 import {
   recordHealthInsightDelivery,
@@ -26,13 +34,28 @@ import {
   shouldDeliverHealthInsight,
 } from "@/lib/health-intelligence/insight-memory";
 import {
-  carePlanNotificationBody,
   carePlanNotificationId,
-  clearCarePlanNotificationMemory,
+  carePlanNotificationFingerprint,
+  isCurrentCarePlanAlarm,
+  isEligibleCarePlanNotification,
+  pruneCarePlanNotificationMemory,
   decideCarePlanNotification,
-  readCarePlanNotificationMemory,
   recordCarePlanNotification,
 } from "@/lib/health-intelligence/care-plan-notification";
+
+const PROTECTED_CHANNEL = "vault_brain_protected_v1";
+const PROTECTED_GROUP = "vault_brain_protected:";
+
+async function protectedBrainChannel(): Promise<boolean> {
+  if (!isVaultAndroid()) return false;
+  try {
+    await LocalNotifications.createChannel({
+      id: PROTECTED_CHANNEL, name:"Avisos detalhados do Brain", importance:3, visibility:-1,
+    });
+    const {channels} = await LocalNotifications.listChannels();
+    return channels.some(channel=>channel.id===PROTECTED_CHANNEL && channel.visibility===-1 && (channel.importance ?? 0)>0);
+  } catch { return false; }
+}
 
 function stableId(value: string) {
   let hash = 2166136261;
@@ -48,144 +71,158 @@ function stableId(value: string) {
 // VAULT_INSIGHT_RECONCILER_V61
 export function InsightNotificationReconciler() {
   const { activePersonId } = useActivePersonId();
-  const { user } = useAuth();
-  const { insights, careCommand } = useHealthIntelligence();
-  const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : null,[user?.id]) as ({user_id:string;brain_v5_alert_ledger?:BrainV5Alert[]}|null|undefined);
-  const schedulingRef = useRef<string | null>(null);
+  const { user,loading:authLoading } = useAuth();
+  const { insights, careCommand, context, isLoading } = useHealthIntelligence();
+  const sharedLedger=useSharedBrainLedger();
+  const recoveryRevision = useNotificationRecoveryM99P2();
+  const [preferenceRevision,setPreferenceRevision]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>setPreferenceRevision(n=>n+1);
+    window.addEventListener("vault:notification-preferences-changed",refresh);
+    return()=>window.removeEventListener("vault:notification-preferences-changed",refresh);
+  },[]);
 
   useEffect(() => {
-    if (!isVaultNative() || !activePersonId || !user?.id || settings===undefined || settings?.user_id!==user.id) return;
-    const ownerKey = `${user.id}:${activePersonId}`;
-    const notificationsEnabled = isNotificationPreferenceEnabled() && isVaultNotificationCategoryEnabled("insights");
-    if (!notificationsEnabled) {
-      const previous = clearCarePlanNotificationMemory(ownerKey);
-      if (previous) void LocalNotifications.cancel({ notifications: [{ id: previous.notificationId }] }).catch(() => undefined);
-      return;
-    }
-    pruneHealthInsightMemory(activePersonId);
-
-    const plan = careCommand?.plan ?? null;
-    if (!plan) {
-      const previous = clearCarePlanNotificationMemory(ownerKey);
-      if (previous) void LocalNotifications.cancel({ notifications: [{ id: previous.notificationId }] }).catch(() => undefined);
-    }
-    const planMemory = plan ? readCarePlanNotificationMemory(plan.ownerKey) : null;
-    const planDecision = plan ? decideCarePlanNotification(plan, planMemory) : null;
-    if (plan && planDecision?.reason === "ineligible" && planMemory) {
-      clearCarePlanNotificationMemory(plan.ownerKey);
-      void LocalNotifications.cancel({ notifications: [{ id: planMemory.notificationId }] }).catch(() => undefined);
-    }
-
-    const ledger=(settings?.brain_v5_alert_ledger||[]).filter(item=>item.person_id===activePersonId);
-    const snoozedIds=new Set(ledger.filter(item=>brainV5IsSnoozed(item)).map(item=>item.insight_id));
-    // One notification candidate per care journey. Related signals stay inside
-    // the detail sheet instead of becoming repeated pushes about the same item.
-    const journeyPrimaryIds=new Set(brainV5Journeys(ledger).filter(item=>!brainV5IsSnoozed(item.primary)).map(item=>item.primary.insight_id));
-    const candidates=rankHealthInsightNotificationCandidates(insights).filter(candidate=>!snoozedIds.has(candidate.id)&&(!ledger.length||journeyPrimaryIds.has(candidate.id)));
-    if(snoozedIds.size)void LocalNotifications.cancel({notifications:[...snoozedIds].map(id=>({id:stableId(`${activePersonId}:${id}`)}))}).catch(()=>undefined);
-    const eligible = candidates.map(
-      (candidate) => ({
-        candidate,
-        decision: shouldDeliverHealthInsight(activePersonId, candidate),
-      })
-    );
-
-    const selected = eligible.find((item) => item.decision.deliver);
-
-    // Uma pendência operacional registrada vence um insight comportamental.
-    // Assim apenas um push novo disputa atenção por reconciliação.
-    if (plan && planDecision?.deliver && planDecision.item) {
-      const item = planDecision.item;
-      const signature = `${user.id}:${activePersonId}:care:${planDecision.signature}`;
-      if (schedulingRef.current === signature) return;
-      schedulingRef.current = signature;
-      let cancelled = false;
-      void (async () => {
-        const permission = await LocalNotifications.checkPermissions();
-        if (permission.display !== "granted" || cancelled) return;
-        await ensureVaultNotificationChannel();
-        if (cancelled) return;
-        const scheduledAt = Date.now() + 2500;
-        const nextId = carePlanNotificationId(plan.ownerKey, item);
-        if (planMemory && planMemory.notificationId !== nextId) {
-          await LocalNotifications.cancel({ notifications: [{ id: planMemory.notificationId }] }).catch(() => undefined);
-        }
-        await LocalNotifications.schedule({ notifications: [{
-          id: nextId, title: item.title || "Ação de cuidado pendente",
-          body: carePlanNotificationBody(item), schedule: { at: new Date(scheduledAt), allowWhileIdle: true },
-          channelId: VAULT_NOTIFICATION_CHANNEL_ID,
-          extra: { type: "care_plan", vaultCarePlan: true, personId: activePersonId, carePlanItemId: item.id, targetRoute: item.href, memoryReason: planDecision.reason },
-        }] });
-        recordCarePlanNotification(plan, item, scheduledAt);
-      })().catch(error => console.error("[Care plan notifications V270]", error)).finally(() => {
-        if (schedulingRef.current === signature) schedulingRef.current = null;
-      });
-      return () => { cancelled = true; };
-    }
-
-    if (!selected) return;
-
-    const { candidate, decision } = selected;
-    const signature = `${user.id}:${activePersonId}:${candidate.id}`;
-    if (schedulingRef.current === signature) return;
-    schedulingRef.current = signature;
+    if (authLoading) return;
     let cancelled = false;
-
+    const userId = user?.id;
+    const personId = activePersonId;
+    const owns = (extra: Record<string,unknown> | undefined) =>
+      extra?.vaultCarePlan === true || extra?.vaultHealthInsight === true;
+    // Use the existing native serialization queue shared by reminder reconciliation.
+    // Every queued reconciliation checks its scope again after each native await.
     void (async () => {
-      const permission =
-        await LocalNotifications.checkPermissions();
+      await withVaultNotificationReconciliation(async () => {
+        if (cancelled) return;
+        const native = isVaultNative();
+        const pending = native ? await LocalNotifications.getPending() : {notifications:[]};
+        if (cancelled) return;
+        const contextual = pending.notifications.filter(n=>owns(n.extra));
+        const categoryEnabled = isVaultNotificationCategoryEnabled("insights");
+        const notificationsEnabled = isNotificationPreferenceEnabled() && categoryEnabled;
+        const permission = native ? await LocalNotifications.checkPermissions() : {display:"denied"};
+        if(cancelled)return;
+        const disabled = !userId || !personId || !notificationsEnabled || permission.display !== "granted";
+        const presentation = getVaultBrainNotificationPresentation(userId,personId);
+        let protectedMode = !disabled && presentation==="detailed" && await protectedBrainChannel();
+        if (cancelled) return;
+        const groupForScope = PROTECTED_GROUP + JSON.stringify([userId,personId]);
+        if (isVaultAndroid()) {
+          try {
+            const delivered = await LocalNotifications.getDeliveredNotifications();
+            if (cancelled) return;
+            const exposed = delivered.notifications.filter(n=>n.group?.startsWith(PROTECTED_GROUP) && (!protectedMode || n.group!==groupForScope));
+            if (exposed.length) await LocalNotifications.removeDeliveredNotifications({notifications:exposed});
+          } catch { protectedMode = false; }
+        }
+        if (cancelled) return;
+        const effectiveMode=protectedMode?"detailed":presentation==="discreet"?"discreet":"contextual";
+        const careMode=effectiveMode==="discreet"?"discreet":"contextual";
+        const obsolete = contextual.filter(n=>disabled||n.extra?.userId!==userId||n.extra?.personId!==personId||n.extra?.discreetVersion!==1||(n.extra?.protectedCopy===true&&!protectedMode)||n.extra?.copyMode!==(n.extra?.vaultCarePlan===true?careMode:effectiveMode));
+        if(obsolete.length){await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});await cancelInboxFacts(obsolete);}
+        if(cancelled||!categoryEnabled||!user?.id||!activePersonId||sharedLedger.isLoading||sharedLedger.scopeKey!==JSON.stringify([user.id,activePersonId]))return;
+        const contextualCopy = presentation !== "discreet";
+        const ownerKey = `${user.id}:${activePersonId}`;
+        // Unavailable or still-loading context is not evidence that a pendency was resolved.
+        if (isLoading || !context || context.userId !== user.id || context.personId !== activePersonId) return;
+        pruneHealthInsightMemory(activePersonId);
+        const plan = careCommand?.plan?.ownerKey===ownerKey ? careCommand.plan : null;
+        const planMemory = plan ? pruneCarePlanNotificationMemory(plan) : null;
+        const planDecision = plan ? decideCarePlanNotification(plan, planMemory) : null;
 
-      if (permission.display !== "granted" || cancelled) return;
+        const ledger=sharedLedger.records;
+        const snoozedIds=new Set(ledger.filter(item=>brainV5IsSnoozed(item)).map(item=>item.insight_id));
+        const journeyPrimaryIds=new Set(brainV5Journeys(ledger).filter(item=>!brainV5IsSnoozed(item.primary)).map(item=>item.primary.insight_id));
+        // Do not send a prior ledger version while the shared provider is reconciling
+        // a changed evaluation. Exact snapshot identity is already the Brain contract.
+        const currentRecords=new Map(ledger.flatMap(row=>{
+          const insight=insights.find(i=>i.id===row.insight_id);
+          return insight&&brainV5MatchesCurrentEvaluation(row,insight)?[[row.insight_id,row] as const]:[];
+        }));
+        const candidates=rankHealthInsightNotificationCandidates(insights).filter(candidate=>!snoozedIds.has(candidate.id)&&journeyPrimaryIds.has(candidate.id)&&currentRecords.has(candidate.id));
+        const eligible = candidates.map(
+          (candidate) => ({
+            candidate,
+            decision: shouldDeliverHealthInsight(activePersonId, candidate),
+          })
+        );
+        // Device permission is a transport constraint, not an authority over internal communications.
+        // Same candidate ranking, exact revision and existing cooldown/occurrence policy.
+        let priorInternal=new Set<string>();
+        try{priorInternal=new Set((await readNotificationInbox(user.id)).filter(r=>r.person_id===activePersonId&&hasCommunicatedBrainSource(r)).map(r=>r.source_key??r.id));}catch{/* device delivery remains available on storage failure */}
+        if(cancelled)return;
+        const insightExtra=(candidate:typeof insights[number])=>{const current=currentRecords.get(candidate.id);return current?{type:"health_insight",vaultHealthInsight:true,insightId:candidate.id,brainRevision:brainNoticeRevision(current)}:null;};
+        const careExtra=planDecision?.item?{type:"care_plan",vaultCarePlan:true,carePlanItemId:planDecision.item.id,careOccurrence:carePlanNotificationFingerprint(planDecision.item)}:null;
+        const careKey=careExtra?await brainInboxSourceKey(user.id,activePersonId,careExtra).catch(()=>undefined):undefined;
+        const keys=new Map<string,string|undefined>();
+        for(const item of eligible){if(!item.decision.deliver)continue;const extra=insightExtra(item.candidate);keys.set(item.candidate.id,extra?await brainInboxSourceKey(user.id,activePersonId,extra).catch(()=>undefined):undefined);}
+        const selected = eligible.find((item) => item.decision.deliver && (!keys.get(item.candidate.id)||!priorInternal.has(keys.get(item.candidate.id)!)));
+        if(cancelled)return;
+        if(disabled){
+          if(plan&&planDecision?.deliver&&careExtra&&careKey&&!priorInternal.has(careKey)){
+            if(await produceInternalBrainCommunication(user.id,activePersonId,careExtra,contextualCopy?getPrivacySafeBrainNotificationCopy("care_plan",planDecision.item?.phenomenon):getDiscreetContextualNotificationCopy("care_plan")))return;
+          }
+          if(selected){const extra=insightExtra(selected.candidate);if(extra&&!cancelled)await produceInternalBrainCommunication(user.id,activePersonId,extra,contextualCopy?getPrivacySafeBrainNotificationCopy("health_insight",selected.candidate.categoria):getDiscreetContextualNotificationCopy("health_insight"));}
+          return;
+        }
 
-      await ensureVaultNotificationChannel();
-      if (cancelled) return;
+        // Preserve an already accepted, still-valid alarm across ranking changes.
+        // Only an authoritative snapshot can mark an occurrence obsolete.
+        const obsoleteIds=new Set(obsolete.map(n=>n.id));
+        const activeCare=new Map((plan?.items??[]).filter(isEligibleCarePlanNotification).map(item=>[carePlanNotificationId(ownerKey,item),item]));
+        const activeInsights=new Map(rankHealthInsightNotificationCandidates(insights,Math.max(5,insights.length)).map(item=>[item.id,item] as const));
+        const stale=contextual.filter(n=>{
+          if(obsoleteIds.has(n.id))return false;
+          const extra=n.extra;
+          if(extra?.vaultCarePlan===true) {
+            if(!plan)return false;
+            const item=activeCare.get(n.id);
+            return !item||!isCurrentCarePlanAlarm(item,planMemory,extra);
+          }
+          if(typeof extra?.insightId!=="string"||!activeInsights.has(extra.insightId)||snoozedIds.has(extra.insightId))return true;
+          const current=activeInsights.get(extra.insightId)!;
+          return !isCurrentBrainNotice(extra,currentRecords.get(extra.insightId),getHealthInsightNotificationRoute(current));
+        });
+        if(stale.length){await LocalNotifications.cancel({notifications:stale.map(n=>({id:n.id}))});await cancelInboxFacts(stale);}
+        if(cancelled)return;
+        // At most one contextual alarm pending. Do not flood the shade after an unrelated recomputation.
+        const staleIds=new Set(stale.map(n=>n.id));
+        if(contextual.some(n=>!obsoleteIds.has(n.id)&&!staleIds.has(n.id)))return;
+        await ensureVaultNotificationChannel();
+        if(cancelled||!isNotificationPreferenceEnabled()||!isVaultNotificationCategoryEnabled("insights"))return;
 
-      const scheduledAt = Date.now() + 2500;
+        if (plan && planDecision?.deliver && planDecision.item && (!careKey||!priorInternal.has(careKey))) {
+          const item=planDecision.item;
+          const scheduledAt=Date.now()+2500;
+          const nextId=carePlanNotificationId(plan.ownerKey,item);
+          await scheduleWithInbox([{
+            id:nextId,...(contextualCopy ? getPrivacySafeBrainNotificationCopy("care_plan",item.phenomenon) : getDiscreetContextualNotificationCopy("care_plan")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
+            channelId:VAULT_NOTIFICATION_CHANNEL_ID,
+            extra:{type: "care_plan",vaultCarePlan:true,discreetVersion:1,copyMode:careMode,userId:user.id,personId:activePersonId,carePlanItemId:item.id,careOccurrence:carePlanNotificationFingerprint(item),targetRoute: item.href,memoryReason:planDecision.reason},
+          }],notifications=>LocalNotifications.schedule({notifications}));
+          if(cancelled){await LocalNotifications.cancel({notifications:[{id:nextId}]});return;}
+          recordCarePlanNotification(plan, item, scheduledAt);
+          return;
+        }
 
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: stableId(
-              `${activePersonId}:${candidate.id}`
-            ),
-            title:
-              candidate.titulo ||
-              "Insight importante do Vault",
-            body:
-              candidate.mensagem ||
-              "Há um sinal de saúde que merece sua atenção.",
-            schedule: {
-              at: new Date(scheduledAt),
-              allowWhileIdle: true,
-            },
-            channelId:
-              VAULT_NOTIFICATION_CHANNEL_ID,
-            extra: {
-              type: "health_insight",
-              vaultHealthInsight: true,
-              personId: activePersonId,
-              insightId: candidate.id,
-              targetRoute:
-                getHealthInsightNotificationRoute(
-                  candidate
-                ),
-              memoryReason: decision.reason,
-            },
-          },
-        ],
+        if (!selected) return;
+        const { candidate, decision }=selected;
+        const currentRecord=currentRecords.get(candidate.id);
+        if(!currentRecord)return;
+        const scheduledAt=Date.now()+2500;
+        const id=stableId(`${activePersonId}:${candidate.id}`);
+        await scheduleWithInbox([{
+          id,...(protectedMode ? getProtectedBrainNotificationCopy(candidate) : contextualCopy ? getPrivacySafeBrainNotificationCopy("health_insight",candidate.categoria) : getDiscreetContextualNotificationCopy("health_insight")),schedule:{at:new Date(scheduledAt),allowWhileIdle:true},
+          channelId:protectedMode ? PROTECTED_CHANNEL : VAULT_NOTIFICATION_CHANNEL_ID,
+          group:protectedMode ? groupForScope : undefined,
+          extra:{type:"health_insight",vaultHealthInsight:true,discreetVersion:1,protectedCopy:protectedMode,copyMode:effectiveMode,brainRevision:brainNoticeRevision(currentRecord),userId:user.id,personId:activePersonId,insightId:candidate.id,targetRoute:getHealthInsightNotificationRoute(candidate),memoryReason:decision.reason},
+        }],notifications=>LocalNotifications.schedule({notifications}));
+        if(cancelled){await LocalNotifications.cancel({notifications:[{id}]});return;}
+        // The timestamp records accepted scheduling, not delivery.
+        recordHealthInsightDelivery(activePersonId,candidate,scheduledAt);
       });
-
-      // Só grava memória depois que o SO aceitou o agendamento.
-      recordHealthInsightDelivery(
-        activePersonId,
-        candidate,
-        scheduledAt
-      );
-    })().catch((error) => console.error("[Insight notifications V61]", error)).finally(() => {
-      if (schedulingRef.current === signature) schedulingRef.current = null;
-    });
+    })().catch(error=>console.error("[Contextual notifications CE04]",error));
     return () => { cancelled = true; };
-  }, [activePersonId, careCommand, insights, settings, user?.id]);
-
+  }, [activePersonId, careCommand, insights, context, isLoading, sharedLedger, user?.id, preferenceRevision,authLoading,recoveryRevision]);
   return null;
 }

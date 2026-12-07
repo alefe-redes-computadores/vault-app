@@ -1,0 +1,24 @@
+"use client";
+import {useState} from 'react';
+import {useRouter} from 'next/navigation';
+import {Bell,ChartNoAxesCombined,ChevronRight,Dumbbell,HeartPulse,RefreshCw,Utensils,Droplets,Scale} from 'lucide-react';
+import {BottomSheet} from '@/components/ui/BottomSheet';
+import {withReturnTarget} from '@/lib/navigation/return-context';
+import type {Scope} from '@/lib/vital/model';
+import type {VitalRepository} from '@/lib/vital/repository';
+import type {VitalDestination} from './VitalHub';
+import {VitalTrainingLocation} from './VitalTrainingLocation';
+import {VitalExerciseManager,VitalFoodManager} from './VitalCatalogManager';
+import {VitalBackupPanel} from './VitalBackupPanel';
+import {VitalReminderPanel} from './VitalReminderPanel';
+import {button,panel,useVitalWorkspace,VitalReadState} from './VitalPrimitives';
+export function VitalSettings({repo,scope,restore,origin,onNavigate,nutritionConnectEnabled}:{repo:VitalRepository;scope:Scope;restore:(scope:Scope,raw:unknown)=>Promise<{restored:number;confirmed:number;pending:number}>;origin:string;onNavigate:(r:VitalDestination)=>void;nutritionConnectEnabled:boolean}){
+ const router=useRouter(),{data,error,refresh}=useVitalWorkspace(repo,scope),[sheet,setSheet]=useState<'reminders'|'exercise'|'food'|'measures'|'sources'|null>(null);
+ const entries=[{id:'reminders',label:'Lembretes',detail:'Horários e acompanhamento',Icon:Bell,tone:'text-amber-300'},{id:'exercise',label:'Catálogo de exercícios',detail:'Exercícios e modalidades',Icon:Dumbbell,tone:'text-amber-300'},{id:'food',label:'Catálogo de alimentos',detail:'Favoritos e cadastros',Icon:Utensils,tone:'text-emerald-300'},{id:'measures',label:'Medidas e unidades',detail:'Registros de peso e hidratação',Icon:ChartNoAxesCombined,tone:'text-violet-300'},{id:'sources',label:'Fontes e dispositivos',detail:'Nenhuma conexão presumida',Icon:HeartPulse,tone:'text-sky-300'}] as const;
+ const render=({id,label,detail,Icon,tone}:typeof entries[number])=><button key={id} type="button" onClick={()=>setSheet(id)} className="flex min-h-[64px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ice"><span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface ${tone}`}><Icon size={21}/></span><span className="min-w-0 flex-1"><strong className="block text-sm">{label}</strong><span className="block text-xs text-ink-muted">{detail}</span></span><ChevronRight size={17} className="shrink-0 text-ink-muted"/></button>;
+ return <section className="space-y-3" aria-label="Configurações do Vital"><h1 className="text-lg font-semibold">Configurações</h1><div className={`${panel} divide-y divide-surface-border/60 !p-1`}>{render(entries[0])}<VitalTrainingLocation userId={scope.user_id} id={null} label={null} onSelect={()=>{}} manageOnly/>{entries.slice(1,4).map(render)}</div><div id="fontes-vital" className={`${panel} !p-1`}>{render(entries[4])}</div>
+ <VitalBackupPanel scope={scope} repo={repo} restore={restore}/><button type="button" className={`${panel} flex min-h-12 w-full items-center gap-3 text-left`} onClick={()=>router.push(withReturnTarget('/mais',origin))}><RefreshCw size={20} className="text-ice"/><span className="flex-1">Sincronização e diagnóstico do VAULT</span><ChevronRight size={18}/></button>
+ {sheet&&<BottomSheet isOpen title={entries.find(e=>e.id===sheet)?.label} height="full" onClose={()=>setSheet(null)}>
+ {sheet==='reminders'?<VitalReminderPanel area="hub" origin={origin} initialOpen/>:sheet==='exercise'||sheet==='food'?data?(sheet==='exercise'?<VitalExerciseManager repo={repo} scope={scope} data={data} refresh={refresh} initialOpen/>:<VitalFoodManager repo={repo} scope={scope} data={data} refresh={refresh} initialOpen/>):<VitalReadState label="Catálogo" error={!!error} onRetry={refresh}/>:sheet==='measures'?<div className="space-y-2"><p className="text-sm text-ink-muted">Consulte os registros existentes. Nenhuma unidade é convertida automaticamente.</p><button className={`${button} w-full text-left`} onClick={()=>onNavigate('weight')}><Scale size={18} className="mr-2 inline text-violet-300"/>Peso e medidas</button><button className={`${button} w-full text-left`} onClick={()=>onNavigate('hydration')}><Droplets size={18} className="mr-2 inline text-sky-300"/>Hidratação</button></div>:<div className="space-y-3"><p className="text-sm text-ink-muted">A disponibilidade e as permissões são verificadas pelo sistema de fontes de saúde. Nenhuma conexão é presumida.</p><button className={`${button} w-full`} onClick={()=>router.push(withReturnTarget('/saude/fenix#fontes',origin))}>Abrir fontes de saúde</button>{nutritionConnectEnabled&&<button className={`${button} w-full`} onClick={()=>onNavigate('healthConnect')}>Revisar importação nutricional</button>}</div>}
+ </BottomSheet>}</section>;
+}

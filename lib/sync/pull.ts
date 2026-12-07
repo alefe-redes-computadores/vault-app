@@ -17,7 +17,7 @@ import type {MetadataTable} from "@/lib/dose-premium/cutover-metadata-intent";
 import {readMacro02DoseReceipts} from "@/lib/sync/macro02-dose-receipts";
 import { checkDoseIngress, acceptDosePage, verifyRemoteDoseReceipt } from "@/lib/dose-premium/ingress-guard";
 import { equalVersionCatalogAdoption } from "@/lib/medication-catalog/legacy-recovery";
-import { preserveMedicationTreatmentLinks } from "@/lib/sync/medication-pull-links";
+import { equalVersionStockCycleAdoption, preserveMedicationTreatmentLinks } from "@/lib/sync/medication-pull-links";
 import {mergeTreatmentRemoteR03} from "@/lib/sync/treatment-visual-transport-r03";
 import { preserveA0Cirurgia, preserveA0Tratamento, preserveA0Hospital } from "@/lib/sync/a0-preserve-local-parity";
 import {documentPullResultP6P3B} from "@/lib/sync/document-pull-guard-p6p3b";
@@ -179,6 +179,8 @@ export function pullAllData(userId: string): Promise<void> {
 
 async function performPullAllData(userId: string): Promise<void> {
   let readTimedOut = false;
+  let pullFailure: {cause:unknown;result:'failed'|'unknown'}|undefined;
+  const notePartialFailure=(cause:unknown)=>{ if(!pullFailure)pullFailure={cause,result:'unknown'}; };
   const readPostgrest = async <T,>(query: { abortSignal(signal: AbortSignal): PromiseLike<T> }): Promise<T> => {
     try {
       return await runPullReadWithDeadline(signal => query.abortSignal(signal));
@@ -326,6 +328,8 @@ async function performPullAllData(userId: string): Promise<void> {
             // Erro retornado pela consulta também é falha da tabela,
             // mesmo quando não lança exception.
             tableOk = false;
+            notePartialFailure(error);
+            if (remoteTable === "persons") criticalPullErrors.push("Não foi possível conferir os perfis da conta.");
             if (remoteTable === "dose_logs") criticalPullErrors.push(error.message || "Consulta de doses falhou");
             if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: consulta indisponível");
             if (remoteTable === "surgery_consultation_links_m4") criticalPullErrors.push(error.message || "M4 P2: vínculos de cirurgia indisponíveis");
@@ -339,6 +343,10 @@ async function performPullAllData(userId: string): Promise<void> {
             return;
           }
 
+          // A failed or malformed owner lookup is not evidence of an empty account.
+          if (remoteTable === "persons" && (!Array.isArray(data) || data.some(row => !row || typeof row.id !== "string" || !row.id || row.user_id !== userId))) {
+            throw new Error("Não foi possível conferir os perfis da conta.");
+          }
           if (
             !data ||
             data.length === 0
@@ -456,7 +464,8 @@ async function performPullAllData(userId: string): Promise<void> {
               ) {
                 if(remoteTable==='medicamentos'){
                   const recovered=equalVersionCatalogAdoption(localRecord,remoteItem);
-                  if(recovered){pendingWrites.push({...localRecord,catalog_snapshot:recovered} as unknown as T);imported++;continue;}
+                  const stock=equalVersionStockCycleAdoption(localRecord,remoteItem);
+                  if(recovered||stock){pendingWrites.push({...localRecord,...(recovered?{catalog_snapshot:recovered}:{}),...stock} as unknown as T);imported++;continue;}
                 }
                 ignoredUnchanged += 1;
                 continue;
@@ -504,6 +513,8 @@ async function performPullAllData(userId: string): Promise<void> {
                 );
 
           tableOk = false;
+          notePartialFailure(error);
+          if (remoteTable === "persons") criticalPullErrors.push("Não foi possível conferir os perfis da conta.");
           if (remoteTable === "dose_logs" || remoteTable === 'registros_saude') criticalPullErrors.push(message);
           if (remoteTable === "tratamentos") criticalPullErrors.push("Tratamentos: revisão ou persistência requer conferência");
           if (isClinicalExamTableM1(remoteTable)) clinicalM1PullErrors.push(`${remoteTable}: ${message}`);
@@ -534,32 +545,7 @@ async function performPullAllData(userId: string): Promise<void> {
     // ==========================================================
 
     await runPullTasks([
-      () => processTable({remoteTable:"health_profiles",queueTable:"health_profiles",localTable:db.health_profiles,query:async()=>await readPostgrest(supabase.from("health_profiles").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"health_devices",queueTable:"health_devices",localTable:db.health_devices,query:async()=>await readPostgrest(supabase.from("health_devices").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimentos",queueTable:"fornecimentos",localTable:db.fornecimentos,query:async()=>await readPostgrest(supabase.from("fornecimentos").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimento_ciclos",queueTable:"fornecimento_ciclos",localTable:db.fornecimento_ciclos,query:async()=>await readPostgrest(supabase.from("fornecimento_ciclos").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimento_itens",queueTable:"fornecimento_itens",localTable:db.fornecimento_itens,query:async()=>await readPostgrest(supabase.from("fornecimento_itens").select("*").eq("user_id",userId))}),
-      () => processTable({remoteTable:"fornecimento_documentos",queueTable:"fornecimento_documentos",localTable:db.fornecimento_documentos,query:async()=>await readPostgrest(supabase.from("fornecimento_documentos").select("*").eq("user_id",userId))}),
-      () => processTable({ remoteTable: "health_goals", queueTable: "health_goals", localTable: db.health_goals, query: async () => await readPostgrest(supabase.from("health_goals").select("*").eq("user_id", userId))  }),
-
-    // ==========================================================
-    // CI360 M3 P2: estado sincronizado individual de compromissos; não cria alarmes na nuvem.
-    // Uma falha remota NÃO pode apagar a política local nem anular a fila pendente.
-    // O processTable já protege registros locais não sincronizados ou mais novos.
-      () => processTable({remoteTable:"notification_policies_p2",queueTable:"notification_policies_p2",localTable:db.notification_policies_p2,
-        query:async()=>await readPostgrest(supabase.from("notification_policies_p2").select("*").eq("user_id",userId))}),
-
-    // HEALTH REMINDERS (person-scoped, sincronizados)
-    // ==========================================================
-
-      () => processTable({
-      remoteTable: "health_reminders",
-      queueTable: "health_reminders",
-      localTable: db.health_reminders,
-      query: async () => await readPostgrest(supabase.from("health_reminders").select("*").eq("user_id", userId)),
-      mapRemote: (row) => ({ ...row, time: typeof row.time === "string" ? row.time.slice(0, 5) : row.time, weekdays: Array.isArray(row.weekdays) ? row.weekdays : [] }),
-      }),
-
+    // AUTH360: existing owner-scoped profile task first; no second query.
     // ==========================================================
     // PERSONS
     // ==========================================================
@@ -602,6 +588,32 @@ async function performPullAllData(userId: string): Promise<void> {
               true,
           };
         },
+      }),
+
+      () => processTable({remoteTable:"health_profiles",queueTable:"health_profiles",localTable:db.health_profiles,query:async()=>await readPostgrest(supabase.from("health_profiles").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"health_devices",queueTable:"health_devices",localTable:db.health_devices,query:async()=>await readPostgrest(supabase.from("health_devices").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimentos",queueTable:"fornecimentos",localTable:db.fornecimentos,query:async()=>await readPostgrest(supabase.from("fornecimentos").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_ciclos",queueTable:"fornecimento_ciclos",localTable:db.fornecimento_ciclos,query:async()=>await readPostgrest(supabase.from("fornecimento_ciclos").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_itens",queueTable:"fornecimento_itens",localTable:db.fornecimento_itens,query:async()=>await readPostgrest(supabase.from("fornecimento_itens").select("*").eq("user_id",userId))}),
+      () => processTable({remoteTable:"fornecimento_documentos",queueTable:"fornecimento_documentos",localTable:db.fornecimento_documentos,query:async()=>await readPostgrest(supabase.from("fornecimento_documentos").select("*").eq("user_id",userId))}),
+      () => processTable({ remoteTable: "health_goals", queueTable: "health_goals", localTable: db.health_goals, query: async () => await readPostgrest(supabase.from("health_goals").select("*").eq("user_id", userId))  }),
+
+    // ==========================================================
+    // CI360 M3 P2: estado sincronizado individual de compromissos; não cria alarmes na nuvem.
+    // Uma falha remota NÃO pode apagar a política local nem anular a fila pendente.
+    // O processTable já protege registros locais não sincronizados ou mais novos.
+      () => processTable({remoteTable:"notification_policies_p2",queueTable:"notification_policies_p2",localTable:db.notification_policies_p2,
+        query:async()=>await readPostgrest(supabase.from("notification_policies_p2").select("*").eq("user_id",userId))}),
+
+    // HEALTH REMINDERS (person-scoped, sincronizados)
+    // ==========================================================
+
+      () => processTable({
+      remoteTable: "health_reminders",
+      queueTable: "health_reminders",
+      localTable: db.health_reminders,
+      query: async () => await readPostgrest(supabase.from("health_reminders").select("*").eq("user_id", userId)),
+      mapRemote: (row) => ({ ...row, time: typeof row.time === "string" ? row.time.slice(0, 5) : row.time, weekdays: Array.isArray(row.weekdays) ? row.weekdays : [] }),
       }),
 
     // ==========================================================
@@ -1522,6 +1534,7 @@ async function performPullAllData(userId: string): Promise<void> {
       });
       recordPullTable("medicamento_tratamentos", performance.now() - relationStartedAt, true);
     } catch (error) {
+      notePartialFailure(error);
       recordPullTable("medicamento_tratamentos", performance.now() - relationStartedAt, false);
       console.error("[Pull M105] Relacoes de tratamentos nao reconciliadas:", error);
     }
@@ -1932,6 +1945,7 @@ async function performPullAllData(userId: string): Promise<void> {
       "✅ [Pull] Sincronização concluída!"
     );
   } catch (error) {
+    pullFailure={cause:readTimedOut?new PullReadDeadlineError():(pullFailure?.cause??error),result:'failed'};
     console.error(
       "❌ [Pull] Erro fatal:",
       error
@@ -1939,6 +1953,6 @@ async function performPullAllData(userId: string): Promise<void> {
 
     throw error;
   } finally {
-    finishPullDiagnostics();
+    finishPullDiagnostics(userId,pullFailure);
   }
 }

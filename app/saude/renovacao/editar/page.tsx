@@ -1,5 +1,8 @@
 // app/saude/renovacao/editar/page.tsx
 "use client";
+import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
+import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
+import { farmaciasRepository } from "@/lib/repositories/farmacias";
 
 import {
   Suspense,
@@ -1170,20 +1173,17 @@ function EditarRenovacaoContent() {
                 dataISO,
 
               preco:
-                somenteReceita ? undefined : precoNumerico,
+                somenteReceita || tipoAquisicao !== "comprado" ? undefined : precoNumerico,
 
               data_proxima_retirada:
-                somenteReceita ? undefined : retornoISO,
+                somenteReceita || tipoAquisicao !== "sus" ? undefined : retornoISO,
 
               /*
                * Fora do fluxo SUS, o campo deixa de ter
                * significado para este evento.
                */
               exige_nova_receita:
-                somenteReceita ? undefined : tipoAquisicao ===
-                  "sus"
-                  ? exigeNovaReceita
-                  : false,
+                somenteReceita || tipoAquisicao !== "sus" ? undefined : exigeNovaReceita,
 
               // M128: preservar relatos e identidade de origem mesmo após
               // limpar notas ou corrigir o laboratório desta aquisição.
@@ -2545,51 +2545,18 @@ function EditarRenovacaoContent() {
             farmacias
           }
           title="Selecionar Farmácia"
-          renderItem={
-            (
-              item
-            ) => (
-              <div>
-                <p className="font-medium text-ink-primary">
-                  {
-                    item.nome
-                  }
-                </p>
-
-                {item.endereco && (
-                  <p className="text-xs text-ink-muted">
-                    {
-                      item.endereco
-                    }
-                  </p>
-                )}
-              </div>
-            )
-          }
+          placeholder="Buscar farmácia..."
+          renderItem={item=><PharmacySelectionCard pharmacy={item} />}
           getItemId={
             (
               item
             ) =>
               item.id!
           }
-          getItemLabel={
-            (
-              item
-            ) =>
-              item.nome
-          }
-          onCreateNew={
-            () => {
-              setIsPharmacyModalOpen(
-                false
-              );
-
-              router.push(
-                "/saude/farmacias/novo"
-              );
-            }
-          }
-          createNewLabel="Cadastrar Nova Farmácia"
+          getItemLabel={pharmacySearchText}
+          enableQuickCreate
+          onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
+          createNewLabel="Cadastrar farmácia"
         />
 
         {/* ====================================================

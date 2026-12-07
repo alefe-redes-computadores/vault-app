@@ -26,7 +26,7 @@ export function HomeBrainEvidenceGroup({ insights, onOpen, verifiedMedicationNam
   const medicationLabel = sharedMedicationTitleC(insights.map(insight => insight.titulo || ""), verifiedMedicationName);
   const severity = primary?.gravidadeSeguranca;
   const severe = severity === "critica" || severity === "importante";
-  const border = severity === "critica" ? "border-red-400/35 bg-red-400/[0.055]" :
+  const border = severity === "critica" ? "border-coral/40 bg-coral/[0.055]" :
     severity === "importante" ? "border-coral/30 bg-coral/[0.04]" :
     severity === "atencao" ? "border-amber-400/25 bg-amber-400/[0.04]" :
     "border-violet-400/20 bg-violet-400/[0.035]";
@@ -35,7 +35,7 @@ export function HomeBrainEvidenceGroup({ insights, onOpen, verifiedMedicationNam
   return (
     <section role="group" aria-label={`${medicationLabel}: ${insights.length} observações distintas do Brain`}
       className={`min-w-0 overflow-hidden rounded-[16px] border ${border}`}>
-      <div className="flex min-w-0 items-center gap-2 border-b border-surface-border/30 px-3 py-2.5">
+      <div className="flex min-w-0 items-center gap-2 border-b border-surface-border/30 px-3 py-2">
         <span className={`grid size-8 shrink-0 place-items-center rounded-xl bg-surface-raised/60 ${tone}`} aria-hidden="true">
           {verifiedMedication?<MedicationFormatIcon formato={verifiedMedication.formato} cores={verifiedMedication.cores} size={23}/>:<Pill size={16}/>}
         </span>
@@ -62,7 +62,7 @@ export function HomeBrainEvidenceGroup({ insights, onOpen, verifiedMedicationNam
               <span className="min-w-0 flex-1">
                 <span className="block text-[12px] font-semibold leading-snug text-ink-primary">{title}</span>
                 <span className="mt-0.5 block line-clamp-2 text-[11px] leading-snug text-ink-muted">{insight.mensagem}</span>
-                <span className="mt-1 block text-[10px] text-ink-faint">{severityText} · confiança {insight.confianca} · amostra {insight.amostra}</span>
+                <span className="mt-0.5 block text-[10px] text-ink-faint">{severityText} · confiança {insight.confianca} · amostra {insight.amostra}</span>
               </span>
               <ChevronRight size={14} className="mt-1 shrink-0 text-violet-300" aria-hidden="true"/>
             </button>

@@ -6,6 +6,9 @@ export type InsightMemoryEntry = {
   version: 2;
   semanticKey: string;
   stateSignature: string;
+  /** Target time accepted by schedule(); delivery/read status is unknown. */
+  lastScheduledFor: number;
+  /** V61 legacy rollback alias, not proof of delivery. */
   lastDeliveredAt: number;
   lastSeverity: string;
   lastUrgency: string;
@@ -112,7 +115,7 @@ export function pruneHealthInsightMemory(personId: string, now = Date.now(), max
       if (!key?.startsWith(prefix)) continue;
       try {
         const parsed = JSON.parse(window.localStorage.getItem(key) || "null") as Partial<InsightMemoryEntry> | null;
-        const time = Number(parsed?.lastDeliveredAt);
+        const time = Number(parsed?.lastScheduledFor ?? parsed?.lastDeliveredAt);
         if (!Number.isFinite(time) || now - time > 90 * 24 * 60 * 60 * 1000) { window.localStorage.removeItem(key); removed += 1; index -= 1; }
         else rows.push({ key, time });
       } catch { window.localStorage.removeItem(key); removed += 1; index -= 1; }
@@ -133,13 +136,16 @@ export function readHealthInsightMemory(
     const raw = window.localStorage.getItem(storageKey(personId, semanticKey));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<InsightMemoryEntry>;
-    if (!parsed || parsed.semanticKey !== semanticKey || !Number.isFinite(parsed.lastDeliveredAt)) return null;
+    if (!parsed || parsed.semanticKey !== semanticKey) return null;
+    const scheduledFor = Number.isFinite(parsed.lastScheduledFor) ? parsed.lastScheduledFor : parsed.lastDeliveredAt;
+    if (!Number.isFinite(scheduledFor)) return null;
 
     return {
       version: 2,
       semanticKey,
       stateSignature: String(parsed.stateSignature ?? ""),
-      lastDeliveredAt: Number(parsed.lastDeliveredAt),
+      lastScheduledFor: Number(scheduledFor),
+      lastDeliveredAt: Number(scheduledFor),
       lastSeverity: String(parsed.lastSeverity ?? "informativa"),
       lastUrgency: String(parsed.lastUrgency ?? "nenhuma"),
       lastConfidence: String(parsed.lastConfidence ?? "baixa"),
@@ -185,16 +191,17 @@ export function shouldDeliverHealthInsight(
   if (didChangeSubstantially(previous, insight)) {
     return { deliver: true, reason: "state_changed", semanticKey, stateSignature, cooldownMs };
   }
-  if (now - previous.lastDeliveredAt >= cooldownMs) {
+  if (now - previous.lastScheduledFor >= cooldownMs) {
     return { deliver: true, reason: "cooldown_elapsed", semanticKey, stateSignature, cooldownMs };
   }
   return { deliver: false, reason: "cooldown_active", semanticKey, stateSignature, cooldownMs };
 }
 
+/** Historical name retained for V61 callers; records accepted scheduling, never OS delivery. */
 export function recordHealthInsightDelivery(
   personId: string,
   insight: HealthInsight,
-  deliveredAt = Date.now()
+  scheduledFor = Date.now()
 ): void {
   if (typeof window === "undefined") return;
   const semanticKey = getHealthInsightSemanticKey(insight);
@@ -202,7 +209,8 @@ export function recordHealthInsightDelivery(
     version: 2,
     semanticKey,
     stateSignature: getHealthInsightStateSignature(insight),
-    lastDeliveredAt: deliveredAt,
+    lastScheduledFor: scheduledFor,
+    lastDeliveredAt: scheduledFor,
     lastSeverity: insight.gravidadeSeguranca ?? "informativa",
     lastUrgency: insight.urgencia ?? "nenhuma",
     lastConfidence: insight.confianca ?? "baixa",

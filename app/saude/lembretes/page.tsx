@@ -1,5 +1,6 @@
 // app/saude/lembretes/page.tsx
 "use client";
+import { openVaultUpdateDestinationM117 } from "@/lib/updates/update-navigation-m117";
 import {HealthTimePicker} from "@/components/saude/HealthTimePicker";
 import {QuietHoursSettingsM115} from "@/components/saude/QuietHoursSettingsM115";
 import {NotificationLabM123} from "@/components/notifications/NotificationLabM123";
@@ -17,7 +18,7 @@ import { VaultDoseAlertPanelM99 } from "@/components/notifications/VaultDoseAler
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter,useSearchParams } from "next/navigation";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import {
   AlertTriangle,
@@ -85,6 +86,8 @@ export default function HealthRemindersPage() {
   const {user: reminderOwner} = useAuth();
   const {activePersonId: reminderPerson} = useActivePersonId();
   const router = useRouter();
+  const params=useSearchParams();
+  const preferencesView=params.get("view")==="preferences"||params.has("receita")||params.has("checkin");
   const { showToast } = useToast();
   const { trigger } = useHapticFeedback();
   const {
@@ -105,7 +108,8 @@ export default function HealthRemindersPage() {
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(preferencesView);
+  useEffect(()=>{if(preferencesView)setAdvancedOpen(true);},[preferencesView]);
   const [showPaused, setShowPaused] = useState(false);
   const [deleting, setDeleting] = useState<HealthReminderRule | null>(null);
   const [permission, setPermission] = useState<HealthReminderScheduleResult["permission"]>(
@@ -248,49 +252,16 @@ export default function HealthRemindersPage() {
           <ArrowLeft size={20} />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-2xl font-bold">Central de notificações</h1>
-          <p className="text-sm text-ink-muted">{isLoading ? "Carregando sua rotina…" : `${activeCount} lembrete(s) personalizado(s) ativo(s) · ${reminders.length} no total`}</p>
+          <h1 className="break-words font-display text-2xl font-bold">{preferencesView?"Preferências de notificações":"Meus lembretes"}</h1>
+          <p className="text-sm text-ink-muted">{preferencesView?"Você controla como recebe avisos.":isLoading ? "Carregando sua rotina…" : `${activeCount} lembrete(s) personalizado(s) ativo(s) · ${reminders.length} no total`}</p>
         </div>
-        <button type="button" onClick={() => { reset(); setFormOpen(true); }} className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-void" aria-label="Criar lembrete"><Plus size={20} /></button>
+        {!preferencesView&&<button type="button" onClick={() => { reset(); setFormOpen(true); }} className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-void" aria-label="Criar lembrete"><Plus size={20} /></button>}
       </header>
 
-      {/* M94: uma central, três famílias de avisos, sem outra autoridade. */}
-      <VaultNotificationHub
-        activeCustomCount={activeCount}
-        totalCustomCount={reminders.length}
-        permission={permission}
-        onConfigure={() => { trigger("vibrate"); setAdvancedOpen(true); }}
-        onUpdates={() => { trigger("vibrate"); router.push("/mais#vault-updates"); }}
-      />
-      <VaultDoseAlertPanelM99 />
-      <section id="vault-notification-settings" className="mx-auto mt-3 max-w-xl overflow-hidden rounded-3xl border border-surface-border bg-surface">
-        <button type="button" onClick={() => setAdvancedOpen((value) => !value)} className="flex w-full items-center gap-3 p-4 text-left" aria-expanded={advancedOpen}>
-          <div className="rounded-xl border border-surface-border bg-void p-2 text-ink-muted"><SlidersHorizontal size={17} /></div>
-          <div className="min-w-0 flex-1"><p className="text-sm font-semibold">Personalizar notificações</p><p className="mt-0.5 text-xs text-ink-muted">Categorias automáticas, antecedência e horários</p></div>
-          <ChevronDown size={18} className={`text-ink-muted transition-transform ${advancedOpen ? "rotate-180" : ""}`} />
-        </button>
-        {advancedOpen && <div className="grid gap-3 border-t border-surface-border p-3">
-          <NotificationPreferencesPanel />
-          <details className="group overflow-hidden rounded-2xl border border-surface-border/60 bg-void/30">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
-              <span className="flex items-center gap-2"><SlidersHorizontal size={15} className="text-ice"/> Antecedência e repetição de avisos</span>
-              <ChevronDown size={15} className="shrink-0 text-ink-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"/>
-            </summary>
-            <div className="border-t border-surface-border/50 p-2"><NotificationBrainPanel /></div>
-          </details>
-        </div>}
-      </section>
-      {/* VAULT_REMINDER_INTENT_UX_V67 */}
-      <section className="mx-auto mt-5 max-w-xl overflow-hidden rounded-[24px] border border-amber-400/15 bg-gradient-to-br from-amber-400/[0.07] via-surface to-surface">
-        <div className="flex items-center gap-3 p-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/20 bg-amber-400/[0.08] text-amber-300"><CalendarClock size={20}/></div>
-          <div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Próximo lembrete personalizado</p><h2 className="mt-0.5 truncate text-sm font-bold">{presentation.next?.reminder.title||"Sua rotina está livre"}</h2><p className="mt-0.5 text-xs text-ink-muted">{presentation.next?nextLabel(presentation.next.next,presentation.now):"Crie apenas lembretes úteis para você"}</p></div>
-          <span className="shrink-0 rounded-lg border border-surface-border bg-void/45 px-2 py-1 text-[9px] font-semibold text-ink-muted">{activeCount} ativo{activeCount===1?"":"s"}</span>
-        </div>
-        {presentation.next&&<button type="button" onClick={()=>router.push(preserveReturn(presentation.next!.reminder.target_route))} className="flex min-h-11 w-full items-center justify-between border-t border-amber-400/10 px-4 text-xs font-semibold text-amber-200"><span>Abrir destino do próximo lembrete</span><ChevronRight size={15}/></button>}
-      </section>
-
-      <section className="mx-auto mt-3 max-w-xl rounded-2xl border border-surface-border bg-surface p-3">
+      {!preferencesView&&<div className="mx-auto mt-3 max-w-xl space-y-2"><button type="button" onClick={()=>router.push("/saude/notificacoes")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Central de notificações</span><ChevronRight size={15}/></button><button type="button" onClick={()=>router.push("/saude/lembretes?view=preferences&return_to=%2Fsaude%2Flembretes")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Preferências e permissões</span><SlidersHorizontal size={15}/></button></div>}
+      {preferencesView&&<>
+      <div id="vault-notification-settings" className="mx-auto mt-4 max-w-xl">
+        <NotificationPreferencesPanel devicePermissions={<div id="notification-device-permissions"><section className="mx-auto mt-3 max-w-xl rounded-2xl border border-surface-border bg-surface p-3">
         {permission === "unavailable" ? (
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 shrink-0 text-amber-400" size={18} />
@@ -304,12 +275,37 @@ export default function HealthRemindersPage() {
             <button disabled={busyId !== null} onClick={() => void enableNotifications()} className="shrink-0 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-void">Permitir</button>
           </div>
         )}
+      </section></div>} timing={<div className="mt-5 space-y-2">
+          <h3 className="text-base font-semibold">Horários e antecedência</h3>
+          <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface divide-y divide-surface-border/70">
+            <details className="group"><summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-3 py-2"><CalendarClock size={20} className="shrink-0 text-sky-300"/><span className="min-w-0 flex-1 text-sm font-medium">Consultas e exames<span className="block text-xs font-normal text-ink-muted">Configurar antecedência</span></span><ChevronDown size={16} className="group-open:rotate-180"/></summary><div className="px-2 pb-2"><NotificationCommitmentPreferencesM3 userId={reminderOwner?.id||""} personId={reminderPerson||""}/></div></details>
+            <details className="group"><summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-3 py-2"><Bell size={20} className="shrink-0 text-sky-300"/><span className="min-w-0 flex-1 text-sm font-medium">Lembretes de doses<span className="block text-xs font-normal text-ink-muted">Horários e avisos adicionais</span></span><ChevronDown size={16} className="group-open:rotate-180"/></summary><div className="px-2 pb-2"><VaultDoseAlertPanelM99 /></div></details>
+            <button type="button" className="flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left" onClick={()=>router.push("/saude/lembretes?return_to=%2Fsaude%2Flembretes%3Fview%3Dpreferences")}><Bell size={20} className="shrink-0 text-sky-300"/><span className="min-w-0 flex-1 text-sm font-medium">Lembretes personalizados<span className="block text-xs font-normal text-ink-muted">Gerenciar seus lembretes</span></span><ChevronRight size={16}/></button>
+          </div>
+        </div>}/>
+      </div>
+      <details className="group mx-auto mt-3 max-w-xl rounded-2xl border border-surface-border bg-surface"><summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3"><SlidersHorizontal size={19} className="text-violet-300"/><span className="flex-1 text-sm font-medium">Configurações avançadas<span className="block text-xs text-ink-muted">Silêncio, políticas e diagnóstico de avisos</span></span><ChevronDown size={17} className="group-open:rotate-180"/></summary><div className="px-3 pb-3">
+        <VaultNotificationHub activeCustomCount={activeCount} totalCustomCount={reminders.length} permission={permission} onConfigure={()=>document.getElementById("vault-notification-settings")?.scrollIntoView({block:"start",behavior:"smooth"})} onUpdates={()=>openVaultUpdateDestinationM117(router.push)}/>
+        <NotificationBrainPanel />
+        <QuietHoursSettingsM115/>
+        <EventPoliciesP2/>
+        <NotificationLabM123 reminders={reminders} userId={reminderOwner?.id||""} personId={reminderPerson||""} permission={permission}/>
+      </div></details>
+      </>}
+      {!preferencesView&&<>
+      {/* VAULT_REMINDER_INTENT_UX_V67 */}
+      <section className="mx-auto mt-5 max-w-xl overflow-hidden rounded-[24px] border border-amber-400/15 bg-gradient-to-br from-amber-400/[0.07] via-surface to-surface">
+        <div className="flex items-center gap-3 p-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/20 bg-amber-400/[0.08] text-amber-300"><CalendarClock size={20}/></div>
+          <div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Próximo lembrete personalizado</p><h2 className="mt-0.5 truncate text-sm font-bold">{presentation.next?.reminder.title||"Sua rotina está livre"}</h2><p className="mt-0.5 text-xs text-ink-muted">{presentation.next?nextLabel(presentation.next.next,presentation.now):"Crie apenas lembretes úteis para você"}</p></div>
+          <span className="shrink-0 rounded-lg border border-surface-border bg-void/45 px-2 py-1 text-[9px] font-semibold text-ink-muted">{activeCount} ativo{activeCount===1?"":"s"}</span>
+        </div>
+        {presentation.next&&<button type="button" onClick={()=>router.push(preserveReturn(presentation.next!.reminder.target_route))} className="flex min-h-11 w-full items-center justify-between border-t border-amber-400/10 px-4 text-xs font-semibold text-amber-200"><span>Abrir destino do próximo lembrete</span><ChevronRight size={15}/></button>}
       </section>
 
-      <QuietHoursSettingsM115/>
-      <EventPoliciesP2/>
-      <NotificationLabM123 reminders={reminders} userId={reminderOwner?.id||""} personId={reminderPerson||""} permission={permission}/>
-      <NotificationCommitmentPreferencesM3 userId={reminderOwner?.id||""} personId={reminderPerson||""}/>
+      </>}
+
+      {!preferencesView&&<>
       <MoodContinuityM115 onConfigure={()=>{setEditing(null);setTargetType("health_record:humor");setTitle("Check-in opcional");setTime("20:00");setFrequency("daily");setWeekdays([]);setIntervalHours(0);setFormOpen(true);}}/>
       {formOpen && <section className="mx-auto mt-4 max-w-xl rounded-[24px] border border-amber-400/20 bg-surface p-4 shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
         <div className="mb-3 flex items-center justify-between">
@@ -376,6 +372,7 @@ export default function HealthRemindersPage() {
         {presentation.paused.length>0&&<div className="overflow-hidden rounded-2xl border border-surface-border bg-surface"><button type="button" aria-expanded={showPaused} onClick={()=>setShowPaused(value=>!value)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left"><Pause size={16} className="text-ink-faint"/><span className="min-w-0 flex-1 text-sm font-semibold">Pausados <span className="font-normal text-ink-muted">· {presentation.paused.length}</span></span><ChevronDown size={16} className={`text-ink-muted transition ${showPaused?"rotate-180":""}`}/></button>{showPaused&&<div className="grid gap-2 border-t border-surface-border/60 p-2">{presentation.paused.map(({reminder})=><ReminderRow key={reminder.id} reminder={reminder} next="Pausado" busy={busyId===reminder.id} onOpen={()=>router.push(preserveReturn(reminder.target_route))} onEdit={()=>setEditing(reminder)} onPause={()=>void run(reminder.id,()=>pauseReminder(reminder.id,false),"Lembrete ativado")} onDelete={()=>setDeleting(reminder)}/>)}</div>}</div>}
       </section>
 
+      </>}
       <ConfirmationModal isOpen={Boolean(deleting)} onClose={()=>setDeleting(null)} onConfirm={async()=>{const reminder=deleting;if(!reminder)return;const removed=await run(reminder.id,()=>deleteReminder(reminder.id),"Lembrete excluído");if(removed)setDeleting(null);}} title="Excluir lembrete?" message={deleting?`“${deleting.title}” será removido desta pessoa. Os registros de saúde existentes não serão alterados.`:""} confirmLabel="Excluir lembrete" isLoading={Boolean(deleting&&busyId===deleting.id)}/>
     </main>
   );

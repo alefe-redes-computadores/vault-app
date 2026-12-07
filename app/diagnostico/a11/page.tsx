@@ -2,6 +2,7 @@
 /** A11: evidência local visível, SEM selo falso de certificação Android ou RLS. */
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
+import {useRouter} from 'next/navigation';
 import {ArrowLeft,ClipboardCheck,Copy,RefreshCw,ShieldCheck,Smartphone,TriangleAlert,Wifi,LockKeyhole,Database,CheckCircle2} from 'lucide-react';
 import {PageTransition} from '@/components/PageTransition';
 import {useAuth} from '@/hooks/useAuth';
@@ -24,7 +25,15 @@ const physicalChecks=[
  {id:'pwa',label:'Vercel READY no mesmo SHA de código publicado'},
 ] as const;
 const countLabel:Record<string,string>={doses:'Doses',vacinas:'Vacinação',reabilitacao:'Reabilitação',internacoes:'Internações',cirurgias:'Jornada cirúrgica',procedimentos:'Procedimentos'};
+function A11RetiredPage(){
+ const router=useRouter();
+ useEffect(()=>{router.replace('/diagnostico');},[router]);
+ return <main className="p-4"><Link href="/diagnostico" className="text-ice">Voltar à saúde da sincronização</Link></main>;
+}
 export default function A11DiagnosticsPage(){
+ return process.env.NODE_ENV==='development'?<A11LaboratoryPage/>:<A11RetiredPage/>;
+}
+function A11LaboratoryPage(){
  const {user,loading:authLoading}=useAuth();
  const {activePersonId}=useActivePersonId();
  const scope=JSON.stringify([user?.id||'',activePersonId||'']);

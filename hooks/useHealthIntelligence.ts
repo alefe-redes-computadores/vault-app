@@ -1,9 +1,12 @@
 // hooks/useHealthIntelligence.ts
 "use client";
 
+import { operationFeedback } from "@/lib/user-operation-feedback";
 import {
-  useMemo,
+  useMemo, useEffect, useState,
 } from "react";
+import { useNotificationRecoveryM99P2 } from "@/hooks/useNotificationRecoveryM99P2";
+import { nextBrainEvaluationAt } from "@/lib/health-intelligence/live-evaluation-clock";
 
 import {
   useLiveQuery,
@@ -70,6 +73,8 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
   const { user } = useAuth();
 
   const hoje = useLocalDay();
+  const resumeRevision=useNotificationRecoveryM99P2();
+  const [clockRevision,setClockRevision]=useState(0);
 
   /*
    * useLiveQuery observa todas as consultas Dexie executadas
@@ -86,8 +91,8 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
         }
 
         return loadHealthInsightContext(activePersonId, hoje, user.id)
-          .then(context => ({ userId: user.id, personId: activePersonId, context, error: null as string | null }))
-          .catch((error: unknown) => ({ userId: user.id, personId: activePersonId, context: null, error: error instanceof Error ? error.message : "Não foi possível carregar o contexto." }));
+          .then(context => ({ userId: user.id, personId: activePersonId, day:hoje, context, error: null as string | null }))
+          .catch((error: unknown) => ({ userId: user.id, personId: activePersonId, day:hoje, context: null, error: operationFeedback(error, "Não foi possível carregar o contexto") }));
       },
       [
         activePersonId,
@@ -97,13 +102,21 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
     );
 
   // Dexie can retain the previous value while a new subscription loads.
-  const context = loadedContext && loadedContext.userId === user?.id && loadedContext?.personId === activePersonId ? loadedContext.context : null;
+  const context = loadedContext && loadedContext.userId === user?.id && loadedContext?.personId === activePersonId && loadedContext.day===hoje ? loadedContext.context : null;
 
+  useEffect(()=>{
+    if(!context)return;
+    const now=Date.now(),next=nextBrainEvaluationAt(context,now);
+    if(next===null)return;
+    const timer=window.setTimeout(()=>setClockRevision(n=>n+1),Math.min(2147483647,Math.max(1,next-now)));
+    return()=>window.clearTimeout(timer);
+  },[context,resumeRevision,clockRevision]);
   const evaluation = useMemo(() => {
     if (!context) return { insights: [], evaluatedAt: null };
-    const insights = gerarInsightsSaude(context);
-    return { insights, evaluatedAt: new Date().toISOString() };
-  }, [context]);
+    const asOf=new Date();
+    const insights = gerarInsightsSaude(context, {asOf});
+    return { insights, evaluatedAt: asOf.toISOString() };
+  }, [context,resumeRevision,clockRevision]);
   const { insights, evaluatedAt } = evaluation;
 
   const feedbackState = useHealthExperienceFeedback(activePersonId, insights);
@@ -433,7 +446,7 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
         activePersonId
       ) &&
       Boolean(user?.id) &&
-      (loadedContext === undefined || loadedContext?.userId !== user?.id || loadedContext?.personId !== activePersonId),
+      (loadedContext === undefined || loadedContext?.userId !== user?.id || loadedContext?.personId !== activePersonId || loadedContext?.day !== hoje),
 
     hasPerson:
       Boolean(

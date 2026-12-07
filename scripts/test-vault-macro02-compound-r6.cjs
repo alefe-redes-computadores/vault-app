@@ -35,4 +35,60 @@ test('reject modified plan date',()=>{const {c}=build('acquisition'),x=clone(c);
 test('reject wrong prescription link',()=>{const {c}=build('prescription');assert.throws(()=>parseMacro02CompoundR6({...c,link:{...c.link,renovacao_atual_id:id(999)}}),/LINK_SCOPE/);});
 test('reject missing generated companion outbox',()=>{const f=states('acquisition');f.afterState.queue=[];assert.throws(()=>checkCompoundLocalDeltaR6(f.c,f.before,f.afterState),/MISSING_NEW_QUEUE/);});
 test('reject altered final stock receipt',()=>{const {c}=build('adjustment'),r=ack(c);r.stock.stock={...r.stock.stock,balance:99};assert.throws(()=>assertCompoundAckR6(c,r));});
+test('acquisition JSONB projection accepts undefined optional catalog properties but preserves the local snapshot',()=>{
+ const f=build('acquisition');
+ const catalog_snapshot={schema:1,reference:{id:'catalog-product',commercialIdentity:{currentProduct:{manufacturer:undefined,presentations:[{name:'Synthetic',packageSize:undefined}]}}}};
+ const localBefore={...med,catalog_snapshot};
+ const localAfter={...f.after,catalog_snapshot};
+ const c=makeMacro02CompoundR6({kind:'acquisition',uid,epoch,before:localBefore,after:localAfter,stock:f.c.stock,withdrawal:f.withdrawal,newId:(()=>{let n=601;return ()=>id(n++);})()});
+ assert.equal(Object.hasOwn(localBefore.catalog_snapshot.reference.commercialIdentity.currentProduct,'manufacturer'),true);
+ assert.deepEqual(c.medication_after.catalog_snapshot,JSON.parse(JSON.stringify(catalog_snapshot)));
+ assert.deepEqual(assertCompoundAckR6(c,JSON.parse(JSON.stringify(ack(c)))),ack(c));
+ const malformed={...localBefore,catalog_snapshot:{reference:[undefined]}};
+ assert.throws(()=>projectCompoundRow('medicamentos',malformed),/JSONB_WRITE/);
+ assert.throws(()=>projectCompoundRow('medicamentos',{...localBefore,catalog_snapshot:{value:Infinity}}),/JSONB_WRITE/);
+});
 console.log(`MACRO02_COMPOUND_R6_DIRECTED_PASS=${n}`);
+
+test('HTTP 400 distinguishes failed CAS, rejected payload and unknown confirmation without raw text',()=>{
+ const {compoundResponseDiagnostic}=load('lib/sync/compound-rejection.ts');
+ const {buildSyncFailureUpdate,resetSyncFailure}=load('lib/sync/queue-health.ts');
+ for(const [status,error,prefix] of [[400,{code:'P0001',message:'M02_R6_MED_PREIMAGE'},'CONFLICT'],[400,{code:'23503',message:'Private row'},'REJECTED'],[400,{code:'P0001',message:'Private row'},'REVIEW'],[503,{code:'P0001',message:'Private row'},'REMOTE_UNAVAILABLE']]){
+  const code=compoundResponseDiagnostic(status,error);
+  assert(code.startsWith('M02_COMPOUND_'+prefix));
+  assert(!code.includes('Private'));
+  const failure=buildSyncFailureUpdate(1,code);
+  assert.equal(failure.failed,status===400);
+  const q=compoundQueueAnchorR6(build('acquisition').c);
+  const after={...q,...failure,...resetSyncFailure(q)};
+  assert.deepEqual(after.payload,q.payload);
+  assert.equal(after.chave,q.chave);
+ }
+});
+test('dose audit accepts equivalent offsets but preserves microseconds and person identity',()=>{
+ const {compareDoseAuditContent}=load('lib/sync/dose-audit-content.ts');
+ const l={id:mid,user_id:uid,person_id:pid,tomado_em:'2026-11-26T12:00:00.123456Z'};
+ assert(compareDoseAuditContent(l,{...l,tomado_em:'2026-11-26T09:00:00.123456-03:00'}));
+ assert(!compareDoseAuditContent(l,{...l,tomado_em:'2026-11-26T09:00:00.123457-03:00'}));
+ assert(!compareDoseAuditContent(l,{...l,person_id:id(999)}));
+});
+test('liquid acquisition requires explicit equivalence; receipt preserves per-acquisition evidence',()=>{
+ const {calculateLiquidPackageSS7,readPackageEvidenceSS7,writePackageEvidenceSS7}=load('lib/health-supply/package-evidence-ss7.ts');
+ for(const [bottles,ml,factor,unit,total] of [[1,20,25,'gotas',500],[1,20,26,'gotas',520],[2,20,25,'gotas',1000],[1,100,null,'mL',100]]){
+  const result=calculateLiquidPackageSS7(bottles,ml,factor,unit);
+  assert.equal(result.totalUnits,total);
+  const evidence={...result,medicationId:mid,confirmedAt:at};
+  assert.deepEqual(readPackageEvidenceSS7(writePackageEvidenceSS7('Synthetic receipt',evidence)),evidence);
+ }
+ assert.equal(calculateLiquidPackageSS7(1,20,null,'gotas'),null);
+});
+
+test('catalog volume is suggested only for a single verified product presentation',()=>{
+ const {certifiedBottleVolumeSS7}=load('lib/health-supply/package-evidence-ss7.ts');
+ const verified={productId:'product-a',packageDescription:'Frasco de 20 mL',sources:[{authority:'anvisa',verifiedAt:at}]};
+ assert.equal(certifiedBottleVolumeSS7('product-a',[verified]),20);
+ assert.equal(certifiedBottleVolumeSS7('product-b',[verified]),null);
+ assert.equal(certifiedBottleVolumeSS7('product-a',[{...verified,packageDescription:'2,5 mg/mL'}]),null);
+ assert.equal(certifiedBottleVolumeSS7('product-a',[verified,{...verified,packageDescription:'Frasco de 30 mL'}]),null);
+ assert.equal(certifiedBottleVolumeSS7('product-a',[{...verified,sources:[]}]),null);
+});

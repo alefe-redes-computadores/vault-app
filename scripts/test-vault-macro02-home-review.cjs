@@ -35,6 +35,44 @@ assert.equal(cp.spawnSync(fs.existsSync(tsc)?process.execPath:'tsc',fs.existsSyn
   const output=x.applySelectedHomeQuantities([a,b,c,blocked],[x.homeReviewKey(a),x.homeReviewKey(b),x.homeReviewKey(blocked)],r=>r===b?{...initial,quantity:'7'}:initial);
   assert.deepEqual(Object.keys(output),[x.homeReviewKey(a)]);assert.deepEqual(output[x.homeReviewKey(a)],{...initial,quantity:'2'});assert.equal(initial.quantity,'');
  });
+ check('legacy preference remains until canonical remote acknowledgement, including explicit removal',()=>{
+  const med={id:'m',user_id:'u',person_id:'p',forma_farmaceutica:'capsula',formato:'capsula',dosagem:'10 mg',estoque_unidade_medida:'caps.',estoque_unidade_por_dose:1,synced:false};
+  const owner={user_id:'u',person_id:'p'},review=x.administrationReview(med,owner,null,1);
+  const stored=units.declareDoseUnit('capsule','declared'),habit={presentation:review.presentation,unit:stored};
+  const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const key=x.homeDoseDefaultKey(review);assert(key);
+  x.writeHomeDoseDefault(review,stored,storage);
+  for(const value of [undefined,habit,null]){
+   const pending=x.administrationReview({...med,contexto_clinico_m1:{dose_habitual_r02:value}},owner,null,1);
+   assert.equal(x.retireAcknowledgedHomeDoseDefault(pending,storage),false);assert(data.has(key));
+  }
+  const unrelated=x.administrationReview({...med,synced:true,contexto_clinico_m1:{dose_habitual_r02:habit}},{...owner,person_id:'other'},null,1);
+  assert.equal(x.retireAcknowledgedHomeDoseDefault(unrelated,storage),false);assert(data.has(key));
+  const acknowledged=x.administrationReview({...med,synced:true,contexto_clinico_m1:{dose_habitual_r02:habit}},owner,null,1);
+  assert.equal(x.retireAcknowledgedHomeDoseDefault(acknowledged,storage),true);assert(!data.has(key));
+  x.writeHomeDoseDefault(review,stored,storage);
+  const removed=x.administrationReview({...med,synced:true,contexto_clinico_m1:{dose_habitual_r02:null}},owner,null,1);
+  assert.equal(x.preferredAdministrationDraft(removed,storage).code,null);
+  assert.equal(x.retireAcknowledgedHomeDoseDefault(removed,storage),true);assert(!data.has(key));
+ });
+ check('legacy raw and hydrated presentation recover the same declared preference, without crossing strengths or catalog identities',()=>{
+  const owner={user_id:'u',person_id:'p'},med={id:'m',...owner,forma_farmaceutica:'capsula',dosagem:'10 mg',catalog_snapshot:{lookup_key:'original'}};
+  const old=['capsula','10 mg','','original'],unit=units.declareDoseUnit('capsule','declared');
+  const review=x.administrationReview({...med,contexto_clinico_m1:{dose_habitual_r02:{presentation:old,unit}}},owner);
+  assert.deepEqual(x.administrationPresentation(med),x.administrationPresentation({...med,formato:'capsula'}));
+  assert.equal(x.canonicalHomeDoseDefault(review).unidade_dose,'capsule');
+  for(const change of [{dosagem:'20 mg'},{formato:'comprimido'},{catalog_snapshot:{lookup_key:'other'}}])assert.equal(x.canonicalHomeDoseDefault(x.administrationReview({...med,...change,contexto_clinico_m1:{dose_habitual_r02:{presentation:old,unit}}},owner)),null);
+  const legacyKey=x.homeDoseDefaultKey({...review,presentation:old});
+  assert.equal(x.readHomeDoseDefault(review,{getItem:k=>k===legacyKey?JSON.stringify(unit):null}).unidade_dose,'capsule');
+ });
+ check('explicit countable cadastro suggests only compatible unit, not concentration or factual history',()=>{
+  const owner={user_id:'u',person_id:'p'},med={id:'m',...owner,forma_farmaceutica:'Cápsula',formato:'capsula',dosagem:'10 mg',estoque_unidade_medida:'caps.',estoque_unidade_por_dose:1};
+  const draft=m=>x.preferredAdministrationDraft(x.administrationReview(m,owner,null,1));
+  assert.equal(draft(med).code,'capsule');assert.equal(draft(med).quantity,'1');
+  assert.equal(draft({...med,forma_farmaceutica:'comprimido',estoque_unidade_medida:'comp.'}).code,'tablet');
+  for(const change of [{forma_farmaceutica:'solução'},{forma_farmaceutica:undefined},{estoque_unidade_medida:'mg'},{estoque_unidade_por_dose:null},{person_id:'foreign'},{contexto_clinico_m1:{dose_habitual_r02:null}}])assert.equal(draft({...med,...change}).code,null);
+  assert.equal(x.preferredAdministrationDraft(x.administrationReview(med,owner,{...row,tomado_em:'2026-11-25T08:00:00Z'},1)).code,null);
+ });
  // Execute the actual Home event handler, not an independently rewritten approximation.
  const ts=require(process.env.VAULT_TYPESCRIPT||'typescript');
  const source=ts.createSourceFile('page.tsx',fs.readFileSync(path.join(root,'app/page.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
@@ -45,13 +83,13 @@ assert.equal(cp.spawnSync(fs.existsSync(tsc)?process.execPath:'tsc',fs.existsSyn
  const actualUnit=units.declareDoseUnit('tablet','declared'),actualAt='2026-11-25T12:00:00Z';
  const confirmed={kind:'now',confirmedAt:actualAt,confirmation:{quantity:2,unit:actualUnit,adjustStock:true},requireRegisteredStock:true};
  function setup({savedPatch={},lock=false,foreign=false,fail=false,premium=true,mode=premium?'premium':'legacy'}={}){
-  const writes=[],feedback=[],processing=[],lockRef={current:lock},scopeRef={current:foreign?{...scope,person_id:'foreign'}:scope};
+  const notices=[],writes=[],feedback=[],processing=[],lockRef={current:lock},scopeRef={current:foreign?{...scope,person_id:'foreign'}:scope};
   const repo={setStatus:async input=>{writes.push(input);if(fail)throw Error('write failed');return 'new';},getById:async()=>({id:'new',...scope,quantidade:2,...actualUnit,tomado_em:actualAt,...savedPatch})};
-  const h=new Function('doseResolutionLockRef','setProcessandoDoseId','homeDoseScopeRef','assertHomeReviewScope','doseLogsRepository','civilDoseInstant','readDoseUnit','trigger','console','macro02Mode','hoje',compiled)(lockRef,v=>processing.push(v),scopeRef,x.assertHomeReviewScope,repo,actualTime,units.readDoseUnit,v=>feedback.push(v),{error(){}},mode,scope.data);
-  return {h,writes,feedback,processing,lockRef};
+  const h=new Function('doseResolutionLockRef','setProcessandoDoseId','homeDoseScopeRef','assertHomeReviewScope','doseLogsRepository','civilDoseInstant','readDoseUnit','trigger','console','macro02Mode','hoje','showToast',compiled)(lockRef,v=>processing.push(v),scopeRef,x.assertHomeReviewScope,repo,actualTime,units.readDoseUnit,v=>feedback.push(v),{error(){}},mode,scope.data,(...args)=>notices.push(args));
+  return {h,writes,feedback,processing,lockRef,notices};
  }
  async function behavior(label,fn){await fn();n++;console.log('PASS '+label);}
- await behavior('Home actual handler confirms only matching readback',async()=>{const a=setup();await a.h(slot,confirmed);assert.equal(a.writes.length,1);assert.equal(a.writes[0].expected,null);assert.equal(a.writes[0].requireRegisteredStock,true);assert.deepEqual(a.feedback,['success']);assert.equal(a.lockRef.current,false);assert.equal(a.processing.at(-1),null);});
+ await behavior('Home actual handler confirms only matching readback',async()=>{const a=setup();await a.h(slot,confirmed);assert.equal(a.writes.length,1);assert.equal(a.writes[0].expected,null);assert.equal(a.writes[0].requireRegisteredStock,true);assert.equal(a.writes[0].automaticStock,true);assert.equal(a.notices.length,1);assert.deepEqual(a.feedback,['success']);assert.equal(a.lockRef.current,false);assert.equal(a.processing.at(-1),null);});
  await behavior('Home actual handler rejects contradictory or wrong-identity readback',async()=>{for(const savedPatch of [{id:'wrong'},{person_id:'other'},{quantidade:3},{tomado_em:'2026-11-25T13:00:00Z'},{unidade_dose:'drop'}]){const a=setup({savedPatch});await assert.rejects(a.h(slot,confirmed),/conferência/);assert.deepEqual(a.feedback,['error']);assert.equal(a.lockRef.current,false);}});
  await behavior('Home actual handler rejects overlap before writing and never emits success',async()=>{const a=setup({lock:true});await assert.rejects(a.h(slot,confirmed),/andamento/);assert.equal(a.writes.length,0);assert.equal(a.feedback.length,0);assert.equal(a.lockRef.current,true);});
  await behavior('Home actual handler rejects profile change and releases lock',async()=>{const a=setup({foreign:true});await assert.rejects(a.h(slot,confirmed),/Pessoa ou dose mudou/);assert.equal(a.writes.length,0);assert.equal(a.lockRef.current,false);});

@@ -66,6 +66,7 @@ const android={
   schedule:async({notifications})=>{for(const n of notifications){pending=pending.filter(old=>old.id!==n.id);pending.push(n);}},
 };
 const fakeImports={
+  "@/lib/notification-inbox/native":{scheduleWithInbox:async(rows,send)=>send(rows),cancelInboxFacts:async()=>{}},
   "@/lib/medication-availability":{hasKnownEmptyMedicationStock:med=>med.estoque_quantidade===0},
   "@capacitor/local-notifications":{LocalNotifications:android},
   "@/lib/native-runtime":{isVaultNative:()=>true},

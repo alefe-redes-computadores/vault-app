@@ -50,16 +50,17 @@ export function PharmaLensWorkspaceV7() {
     const person = activePersonId;
     try {
       const min = daysAgo(today, 29);
-      const [medications, acquisitions, doseLogs, healthRecords, documents] = await Promise.all([
+      const [medications, acquisitions, doseLogs, healthRecords, documents, consultations] = await Promise.all([
         db.medicamentos.where('[user_id+person_id]').equals([uid,person]).toArray(),
         db.renovacoes.where('[user_id+person_id]').equals([uid,person]).toArray(),
         db.doseLogs.where('[user_id+person_id+data]').between([uid,person,min],[uid,person,today],true,true).toArray(),
         db.registros_saude.where('[user_id+person_id+data]').between([uid,person,min],[uid,person,today],true,true).toArray(),
         db.documents.where('[user_id+person_id]').equals([uid,person]).toArray(),
+        db.consultas.where('[user_id+person_id]').equals([uid,person]).toArray(),
       ]);
-      return { scopeKey: `${uid}:${person}`, medications, acquisitions, doseLogs, healthRecords, documents, error: '' };
+      return { scopeKey: `${uid}:${person}`, medications, acquisitions, doseLogs, healthRecords, documents, consultations, error: '' };
     } catch (error) {
-      return { scopeKey: `${uid}:${person}`, medications: [], acquisitions: [], doseLogs: [], healthRecords: [], documents: [], error: error instanceof Error ? error.message : 'Falha ao consultar histórico local.' };
+      return { scopeKey: `${uid}:${person}`, medications: [], acquisitions: [], doseLogs: [], healthRecords: [], documents: [], consultations: [], error: error instanceof Error ? error.message : 'Falha ao consultar histórico local.' };
     }
   }, [user?.id, activePersonId, today]);
   const snapshot = data?.scopeKey === scopeKey ? data : null;
@@ -78,7 +79,7 @@ export function PharmaLensWorkspaceV7() {
   }) : null, [selected, user?.id, activePersonId, snapshot, today]);
   const observations = useMemo(() => report && selected && user?.id && activePersonId ? buildPharmaLensObservationsV7({
     report, userId:user.id, personId:activePersonId, medicationId:selected.id!, medications:medicines,
-    doseLogs:snapshot?.doseLogs || [], healthRecords:snapshot?.healthRecords || [], rangeDays, todayISO:today,
+    doseLogs:snapshot?.doseLogs || [], healthRecords:snapshot?.healthRecords || [], consultations:snapshot?.consultations, rangeDays, todayISO:today,
   }) : null, [report, selected, user?.id, activePersonId, medicines, snapshot, rangeDays, today]);
   const temporalP6=useMemo(()=>report&&user?.id&&activePersonId?findPostStartSymptomsP6({report,records:snapshot?.healthRecords||[],userId:user.id,personId:activePersonId,today}):[],[report,user?.id,activePersonId,snapshot,today]);
   const brief = useMemo(() => report && observations && selected ? [makePharmaLensConsultationBriefV7({ medicationName: selected.nome, report, observations, generatedOn: today }), evidenceP6?medicationReconciliationBriefP6(evidenceP6):''].filter(Boolean).join('\n\n') : '', [report, observations, selected, today, evidenceP6]);

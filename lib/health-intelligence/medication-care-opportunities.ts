@@ -1,3 +1,6 @@
+import type { A1PrescriptionLink } from "@/lib/clinical-a1/types";
+import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
+import type { Document } from "@/lib/types";
 // lib/health-intelligence/medication-care-opportunities.ts
 
 import type {
@@ -113,6 +116,8 @@ interface MedicationCareInput {
   retiradas?:
     Retirada[];
 
+  documents?: readonly Document[];
+  links?: readonly A1PrescriptionLink[];
   limit?:
     number;
 }
@@ -363,6 +368,8 @@ export function buildMedicationCareOpportunities({
   tratamentos,
   renovacoes,
   retiradas = [],
+  documents = [],
+  links = [],
   limit = 3,
 }: MedicationCareInput): MedicationCareOpportunity[] {
   const opportunities:
@@ -448,9 +455,13 @@ export function buildMedicationCareOpportunities({
     const overdueWithdrawal = decision.withdrawalOverdue;
     const dueWithdrawal = Boolean(scheduledWithdrawal && scheduledWithdrawal.data === today);
     const visibleStockSignal = hasStockSignal && decision.showStock;
+    const lifecycle = buildPrescriptionLifecycle({medication:medicamento,renewals:renewalsByMedication.get(medicamento.id)??[],documents,withdrawals:retiradas,links,today});
+    const expirySignal = medicamento.lembrete_receita_modo!=="data_personalizada" && lifecycle.some(row=>row.expires && row.validity!=="expired" && row.validity!=="unknown" && potentiallyRelevantPrescription(row) && (Date.parse(row.expires+"T12:00:00Z")-Date.parse(today+"T12:00:00Z"))/86400000 <= (medicamento.lembrete_receita_modo==="15_dias"?15:7));
     const visibleRenewalSignal = insight.deveRenovar && decision.showPrescription && !decision.withdrawal;
+    const visibleExpirySignal = expirySignal && decision.showPrescription && !decision.withdrawal;
+    const needsPrescription = visibleRenewalSignal || visibleExpirySignal;
 
-    if (!visibleRenewalSignal && !visibleStockSignal && !overdueWithdrawal && !dueWithdrawal) continue;
+    if (!visibleRenewalSignal && !visibleStockSignal && !overdueWithdrawal && !dueWithdrawal && !visibleExpirySignal) continue;
 
     const treatment =
       getActiveTreatment(
@@ -461,8 +472,8 @@ export function buildMedicationCareOpportunities({
 
     const actionInsight = overdueWithdrawal
       ? { ...insight, deveRenovar: true, motivo: "sus" as const, urgencia: "alta" as const }
-      : visibleRenewalSignal
-      ? insight
+      : needsPrescription
+      ? {...insight, deveRenovar:true, motivo:"receita" as const}
       : {
           ...insight,
           deveRenovar: true,
@@ -478,7 +489,7 @@ export function buildMedicationCareOpportunities({
 
     // V222: um agendamento futuro não vira última compra nem estoque confirmado.
     // Escopo por usuário/pessoa também é aplicado ao resumo de continuidade.
-    const continuity = summarizeMedicationContinuity(medicamento, medRenewals, today);
+    const continuity = summarizeMedicationContinuity(medicamento, medRenewals, today,retiradas);
     const latestRenewal = continuity.latestRecorded;
     const latestRenewalDate = latestRenewal ? getEffectiveRenewalDate(latestRenewal) || null : null;
     const latestRenewalKind = latestRenewal
@@ -488,9 +499,12 @@ export function buildMedicationCareOpportunities({
     const careDecision = decideMedicationCarePath({
       medication: medicamento,
       renewals: medRenewals,
+      documents,
+      links,
+      withdrawals: retiradas,
       withdrawal: scheduledWithdrawal,
       today,
-      needsPrescription: visibleRenewalSignal,
+      needsPrescription,
       needsStock: visibleStockSignal,
     });
     const accessAction = medicationAccessAction(

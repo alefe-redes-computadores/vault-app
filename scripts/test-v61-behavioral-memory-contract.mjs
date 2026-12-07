@@ -120,7 +120,7 @@ ok(
  */
 const scheduleCall =
   reconciler.lastIndexOf(
-    "await LocalNotifications.schedule"
+    "await scheduleWithInbox"
   );
 
 const recordCall =
@@ -129,7 +129,7 @@ const recordCall =
   );
 
 ok(
-  scheduleCall >= 0,
+  scheduleCall >= 0 && reconciler.includes("notifications=>LocalNotifications.schedule({notifications})") && read("lib/notification-inbox/native.ts").includes("const result=await schedule("),
   "agendamento nativo existe"
 );
 

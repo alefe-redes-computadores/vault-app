@@ -31,6 +31,7 @@ const notificationApi={
   checkPermissions:async()=>({display:'granted'}),registerActionTypes:async()=>{},
 };
 const mocks={
+  "@/lib/notification-inbox/native":{scheduleWithInbox:async(rows,send)=>send(rows),cancelInboxFacts:async()=>{}},
   '@capacitor/local-notifications':{LocalNotifications:notificationApi},
   '@/lib/native-runtime':{isVaultNative:()=>native},
   '@/lib/medication-availability':{hasKnownEmptyMedicationStock:med=>med.estoque_quantidade===0},

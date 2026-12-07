@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BrainCircuit, CalendarDays, Palette, ShieldCheck } from "lucide-react";
 import type { Medicamento, Renovacao } from "@/lib/types";
+import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import { ManufacturerBadge } from "@/components/saude/ManufacturerBadge";
 import { readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import {
@@ -52,7 +53,7 @@ export function ManufacturerTransitionPanelM129({ acquisition, history, medicati
   const invalidDate = !!startDateDisplay && (!startDate || startDate > todayLocal || (acquisition.data_aquisicao ? startDate < acquisition.data_aquisicao : false));
   const canCompare = !!startDate && !invalidDate;
 
-  async function persist(openAppearanceEditor = false) {
+  async function persist(openAppearanceEditor = false, keepAppearance = false) {
     if (saving || !acquisition.id || !manufacturer) return;
     if (invalidDate) {setFeedback("Confira a data de início: ela não pode anteceder a compra nem estar no futuro.");return;}
     if (!canCompare && assessment !== "unknown") {setFeedback("Informe quando começou a usar o produto antes de avaliar a experiência.");return;}
@@ -67,13 +68,13 @@ export function ManufacturerTransitionPanelM129({ acquisition, history, medicati
         assessment: change.changed && canCompare ? assessment : "unknown",
         notes: notes.trim().slice(0, 1000),
         recordedAt: new Date().toISOString(),
-        ...(openAppearanceEditor ? { appearanceBefore: saved?.appearanceBefore || appearanceBeforeM129(medication) } :
+        ...((openAppearanceEditor || keepAppearance) ? { appearanceBefore: saved?.appearanceBefore || appearanceBeforeM129(medication) } :
           saved?.appearanceBefore ? { appearanceBefore: saved.appearanceBefore } : {}),
       });
       await onSave(result);
       if (openAppearanceEditor) {
         router.push(`/saude/medicamentos/editar?id=${encodeURIComponent(acquisition.medicamento_id)}&intent=basico`);
-      } else setFeedback("Experiência salva no histórico desta aquisição. Nenhuma informação clínica foi alterada automaticamente.");
+      } else setFeedback(keepAppearance?"Aparência mantida. O ícone anterior está registrado nesta aquisição.":"Experiência salva no histórico desta aquisição. Nenhuma informação clínica foi alterada automaticamente.");
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Não foi possível salvar o relato.");
     } finally {setSaving(false);}
@@ -126,7 +127,9 @@ export function ManufacturerTransitionPanelM129({ acquisition, history, medicati
       <div className="flex items-center gap-2"><Palette size={15} className="text-ice"/><strong className="text-xs text-ink-primary">Mudou a aparência da cápsula ou comprimido?</strong></div>
       <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">Você pode revisar formato, ícone e cores no editor. O VAULT guarda uma referência do ícone anterior neste evento, mas não muda nenhuma dose, concentração nem prescrição automaticamente.</p>
       {saved?.appearanceBefore && <p className="mt-2 text-[11px] text-ink-muted">Referência do ícone anterior: {saved.appearanceBefore.format} · {saved.appearanceBefore.colors.length} cor(es).</p>}
-      <button type="button" disabled={saving||invalidDate} onClick={()=>void persist(true)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/5 px-3 text-xs font-semibold text-ice"><Palette size={14}/>Revisar ícone e cores do medicamento</button>
+      {medication&&<div className="mt-3 flex items-center gap-3 rounded-xl bg-surface-raised p-3"><MedicationFormatIcon formato={medication.formato} cores={medication.cores} size={32}/><span className="text-xs text-ink-secondary">Aparência atual do cadastro, não uma confirmação do lote.</span></div>}
+      <button type="button" disabled={saving||invalidDate} onClick={()=>void persist(false,true)} className="mt-3 min-h-11 w-full rounded-xl border border-surface-border text-xs font-semibold text-ink-primary">Manter aparência atual</button>
+      <button type="button" disabled={saving||invalidDate} onClick={()=>void persist(true)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/5 px-3 text-xs font-semibold text-ice"><Palette size={14}/>Personalizar aparência do medicamento</button>
     </div>
     <p className="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-ink-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0"/>Aparência não comprova identidade, intercambialidade nem efeito clínico. Em caso de dúvidas sobre a substituição, confira a embalagem e consulte o farmacêutico.</p>
   </section>;

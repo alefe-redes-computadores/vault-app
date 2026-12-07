@@ -6,6 +6,10 @@ function ok(value,msg){assert.ok(value,"D4 P2: "+msg); console.log("OK D4 P2",++
 function read(p){return fs.readFileSync(path.join(root,p),"utf8");}
 const clinicalPath="lib/clinical/episode-m1.ts",code=read(clinicalPath);
 const m=new Module(path.join(root,clinicalPath),module);
+// Resolve the real TypeScript dependency used by the clinical context; no mock.
+const unitFile=path.join(root,'lib/dose-premium/historical-unit.ts'),unitModule=new Module(unitFile,m);
+unitModule._compile(ts.transpileModule(fs.readFileSync(unitFile,'utf8'),{fileName:unitFile,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,unitFile);
+const originalRequire=m.require.bind(m);m.require=id=>id==='../dose-premium/historical-unit'?unitModule.exports:originalRequire(id);
 m._compile(ts.transpileModule(code,{fileName:clinicalPath,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,path.join(root,clinicalPath));
 const e=m.exports;
 const mk=(id="decision-a",override={})=>({

@@ -4,7 +4,7 @@ import { getLocalFirstAuthUser } from '@/lib/supabase/local-auth';
 import { enfileirarOperacao, solicitarProcessamentoSync } from '@/lib/sync/enfileirarOperacao';
 import { scheduleExamSessionM1, type NewSessionM1 } from '@/lib/clinical-exams-m1/repository';
 import type { ExamOrderItemM1, ExamSessionM1, ExamSessionItemM1, ConsultationExamOrderLinkM1 } from '@/lib/clinical-exams-m1/types';
-import { validPrepSourceM2, prepSourceNoteM2 } from './domain';
+import { validPrepSourceM2, prepSourceNoteM2, readExamPreparationNoteM2 } from './domain';
 
 const uuid=()=>crypto.randomUUID();
 async function scope(personId:string):Promise<string>{
@@ -19,21 +19,26 @@ const stamp=()=>new Date().toISOString();
 const activeLink=(l:ExamSessionItemM1)=>!l.deleted_at&&['scheduled','collected'].includes(l.status);
 const isDate=(v:string)=>/^\d{4}-\d{2}-\d{2}T/.test(v)&&Number.isFinite(Date.parse(v));
 
-export async function scheduleExamSessionM2(input:NewSessionM1 & {
+type SessionInputM2=NewSessionM1 & {
   prepSource?:'laboratorio'|'profissional'|'documento'|''; prepSourceNote?:string;
-}):Promise<string>{
+};
+function validatePreparationM2(input:SessionInputM2):SessionInputM2{
   const hasPrep=Boolean(input.prepInstructions?.trim())||input.prepMinutes!=null;
   if(hasPrep){
     if(!validPrepSourceM2(input.prepSource||'')||!input.prepInstructions?.trim()||!input.prepConfirmedByUser)
       throw Error('Preparo só é permitido com orientação real, fonte identificada e confirmação.');
   }
-  if(input.prepReminderOptIn&&input.prepMinutes==null)throw Error('Informe o preparo antes de ativar seu aviso.');
+  if(input.prepMinutes!=null&&(!Number.isInteger(input.prepMinutes)||input.prepMinutes<0||input.prepMinutes>10080))throw Error('Duração de preparo inválida.');
+  if(input.prepReminderOptIn&&(!hasPrep||input.prepMinutes==null))throw Error('Informe o preparo antes de ativar seu aviso.');
   // Keep one single Dexie transaction from M1; provenance lives in prep_instructions
   // until M3 introduces a structured schema migration, with no partial commits.
   const provenance=hasPrep&&input.prepSource
     ? `${prepSourceNoteM2(input.prepSource,input.prepSourceNote||'')}\n${input.prepInstructions||''}`
     : input.prepInstructions;
-  return scheduleExamSessionM1({...input,prepInstructions:provenance});
+  return {...input,prepInstructions:provenance};
+}
+export async function scheduleExamSessionM2(input:SessionInputM2):Promise<string>{
+  return scheduleExamSessionM1(validatePreparationM2(input));
 }
 
 export type ExamMarkM2={itemId:string;action:'collected'|'recollection_needed'|'missed'|'cancelled'};
@@ -95,8 +100,11 @@ export async function cancelExamSessionM2(personId:string,sessionId:string):Prom
 }
 
 /** Rebooking is an explicit new session, never a date overwrite; previous facts remain. */
-export async function rescheduleExamSessionM2(personId:string,oldId:string,newInput:NewSessionM1):Promise<string>{
+export async function rescheduleExamSessionM2(personId:string,oldId:string,rawInput:SessionInputM2):Promise<string>{
   const uid=await scope(personId);
+  if(rawInput.personId!==personId)throw Error('Pessoa divergente na remarcação.');
+  const newInput=validatePreparationM2(rawInput);
+  if(newInput.expectedResultAt&&!isDate(newInput.expectedResultAt))throw Error('Previsão de resultado inválida.');
   const old=await db.exam_sessions.get(oldId);
   if(newInput.idempotency?.sessionId){
     const existing=await db.exam_sessions.get(newInput.idempotency.sessionId);
@@ -109,7 +117,7 @@ export async function rescheduleExamSessionM2(personId:string,oldId:string,newIn
   }
   if(!old||old.user_id!==uid||old.person_id!==personId||old.deleted_at||old.status!=='scheduled'||old.order_id!==newInput.orderId)
     throw Error('Sessão original não permite remarcação.');
-  const links=await db.exam_session_items.where('session_id').equals(oldId).filter(l=>l.status==='scheduled'&&!l.deleted_at).toArray();
+  const links=await db.exam_session_items.where('session_id').equals(oldId).filter(l=>l.user_id===uid&&l.person_id===personId&&l.order_id===old.order_id&&l.status==='scheduled'&&!l.deleted_at).toArray();
   if(!links.length||links.length!==newInput.itemIds.length||!newInput.itemIds.every(id=>links.some(l=>l.exam_order_item_id===id)))
     throw Error('A remarcação deve selecionar os mesmos itens ainda agendados.');
   // Prepare the new session first, but do not mutate the old record on validation failures.
@@ -120,7 +128,9 @@ export async function rescheduleExamSessionM2(personId:string,oldId:string,newIn
   const ids=newInput.idempotency?.linkIds||links.map(()=>uuid());
   if(ids.length!==links.length||new Set(ids).size!==ids.length)throw Error('IDs de remarcação inválidos.');
   const now=stamp();
-  const nextSession:ExamSessionM1={...old,id:sessionId,scheduled_at:newInput.scheduledAt,timezone_name:newInput.timeZone,
+  const oldPreparation=readExamPreparationNoteM2(old.note);
+  if(!oldPreparation)throw Error('Checklist anterior possui formato desconhecido; preserve a sessão original.');
+  const nextSession:ExamSessionM1={...old,note:oldPreparation.legacyNote,id:sessionId,scheduled_at:newInput.scheduledAt,timezone_name:newInput.timeZone,
     laboratory_name:newInput.laboratoryName??old.laboratory_name,location_id:newInput.locationId??old.location_id,
     prep_minutes:newInput.prepMinutes??null,prep_instructions:newInput.prepInstructions||null,
     prep_confirmed_by_user:newInput.prepConfirmedByUser===true,expected_result_at:newInput.expectedResultAt||null,
@@ -193,3 +203,5 @@ export async function linkExamReviewConsultationM2(personId:string,orderId:strin
   });
   solicitarProcessamentoSync();return finalId;
 }
+
+export {updateExamPreparationM2,type ExamPreparationActionM2} from './preparation-repository';

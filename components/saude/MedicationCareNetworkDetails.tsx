@@ -1,4 +1,6 @@
 "use client";
+import { PharmacyGlyph } from "@/components/saude/PharmacyIdentity";
+import type { PharmacyIdentity } from "@/lib/medications/pharmacy-identity";
 
 import { AlertCircle, Building2, ChevronRight, Gift, MapPin, Phone, Store, Stethoscope } from "lucide-react";
 import { DetailInfoRow } from "@/components/detail/DetailComponents";
@@ -11,7 +13,7 @@ type Props = {
   medicationId?: string;
   hospital: NetworkNode | null;
   location: NetworkNode | null;
-  pharmacy: NetworkNode | null;
+  pharmacy: (NetworkNode & {visual?:PharmacyIdentity}) | null;
   latestPublicAcquisition: LatestPublicAcquisition | null;
   onNavigate: (href: string) => void;
   onMap: (address: string) => void;
@@ -56,7 +58,7 @@ export function MedicationCareNetworkDetails({doctor,medicationId,hospital,locat
       <p className="mt-0.5 text-[11px] text-ink-muted">{humanizeCareLocationKind(location.kind)}</p>
       {location.address ? <p className="mt-0.5 break-words text-[11px] text-ink-muted">{location.address}</p> : null}
     </DetailInfoRow> : null}
-    {pharmacy ? <DetailInfoRow icon={<Store size={19}/>} iconClassName="bg-emerald-400/10 text-emerald-300" label="Farmácia Vinculada" action={nodeActions("farmacias",pharmacy)}>
+    {pharmacy ? <DetailInfoRow icon={pharmacy.visual?<span style={{color:pharmacy.visual.color}}><PharmacyGlyph icon={pharmacy.visual.icon} size={19}/></span>:<Store size={19}/>} iconClassName="bg-emerald-400/10 text-emerald-300" label="Farmácia Vinculada" action={nodeActions("farmacias",pharmacy)}>
       <p className="break-words text-sm font-bold text-ink-primary">{pharmacy.name}</p>
       {pharmacy.address ? <p className="mt-0.5 break-words text-[11px] text-ink-muted">{pharmacy.address}</p> : null}
     </DetailInfoRow> : null}

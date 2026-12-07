@@ -1,3 +1,4 @@
+import { isFutureAcquisition, isPrescriptionOnly, isExplicitPrescriptionDocument } from "@/lib/health-supply/renewal-event";
 import {captureCompoundLocalR6,stageCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {makeMacro02CompoundR6} from '@/lib/dose-premium/cutover-compound-r6';
 import {metadataPendingProtection} from '@/lib/dose-premium/cutover-metadata-pending';
@@ -6,6 +7,7 @@ import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {atomicQueueKey,nextAtomicPosition,parseStockAtomicIntent} from '@/lib/dose-premium/atomic-envelope';
 import {observedStockContext} from '@/lib/dose-premium/stock-context';
+import {countOperationIdentity} from '@/lib/dose-premium/stock-chronology';
 import {acquisitionWire,acquisitionMedicationPatch,withdrawalReceiptWire} from '@/lib/dose-premium/acquisition-wire';
 import {cycleAfterAcquisition, captureStockCount, type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
@@ -99,6 +101,8 @@ type RenovacaoUpdateInput = Omit<
 export type RenovacaoCreateOptions = {
   proximaRenovacao?: string | null;
   retiradaId?: string;
+  /** Explicit receipt-document relation; never automatically inherited from the medication. */
+  prescriptionDocumentId?: string;
 
   /**
    * Registra apenas a nova prescrição/receita.
@@ -1217,6 +1221,7 @@ export const renovacoesRepository = {
       [
         db.renovacoes,
         db.retiradas,
+        ...(options.prescriptionDocumentId?[db.documents]:[]),
         db.a1_prescription_links,
         db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens,
         db.farmacias, db.locais,
@@ -1242,6 +1247,13 @@ export const renovacoesRepository = {
         }
         const currentMedication=await db.medicamentos.get(medicamentoId);
         if(!currentMedication || currentMedication.person_id!==personId || currentMedication.user_id!==userId) throw new Error("Medicamento não pertence à pessoa ativa.");
+        if(options.prescriptionDocumentId){
+          const doc=await db.documents.get(options.prescriptionDocumentId);
+          const rawIssued=doc?.metadata?.prescription_date;
+          const issued=requireDate(typeof rawIssued==="string"?rawIssued:null,"Emissão da receita");
+          if(!somenteAquisicao||options.retiradaId||documentId!==options.prescriptionDocumentId||!isExplicitPrescriptionDocument(doc,currentMedication)||!dataAquisicao||dataAquisicao<issued||typeof quantidade!=="number"||!Number.isFinite(quantidade)||quantidade<=0)throw Error("Confira a receita, a data e a quantidade da aquisição vinculada.");
+          if(currentMedication.dosagem!==medicamentoDosagem)throw Error("Dosagem alterada; confira novamente a receita vinculada.");
+        }
         const movesStock=!somenteReceita&&typeof quantidade==='number'&&quantidade>0&&Boolean(dataAquisicao);
         const scope={user_id:userId,person_id:personId,medicationId:medicamentoId};
         const beforeStock=observedStockContext(currentMedication,scope),pendingQueue=await db.syncQueue.toArray();
@@ -1279,6 +1291,10 @@ export const renovacoesRepository = {
             }
             if (somenteAquisicao && knownBalance && initial !== undefined) {
               throw new Error("O saldo mudou antes do recebimento. Reabra a aquisição e confira o estoque atual.");
+            }
+            // An additive receipt does not establish a new count for the existing cycle.
+            if (knownBalance && currentMedication.estoque_data_referencia) {
+              medicamentoAtualizado.estoque_data_referencia = currentMedication.estoque_data_referencia;
             }
             // Never interpret an unknown starting balance as a proven zero.
             if (knownBalance || (typeof initial === "number" && Number.isFinite(initial) && initial >= 0)) {
@@ -1323,7 +1339,7 @@ export const renovacoesRepository = {
 
         const completed=receiptWithdrawal?{...receiptWithdrawal,status:"realizada" as const,renovacao_realizada_id:id,quantidade_retirada:quantidade,realizada_em:receiptWithdrawal.realizada_em || timestamp,updated_at:timestamp,synced:false}:null;
         if(premiumStock&&position){
-          stockIntent=parseStockAtomicIntent({version:2,mode:'acquisition',operationId:crypto.randomUUID(),previous:null,after:null,stockBefore:beforeStock,stockAfter:observedStockContext(medicamentoPersistido,scope),stockRevisionBefore:currentMedication.updated_at??null,stockRevisionAfter:medicamentoPersistido.updated_at??null,stockReferenceAfter:medicamentoPersistido.estoque_data_referencia??null,beforeCount:captureStockCount(currentMedication),afterCount:captureStockCount(medicamentoPersistido),acquisition:acquisitionWire(cleanRenovacao),medicationPatch:acquisitionMedicationPatch(currentMedication,medicamentoPersistido),withdrawalId:options.retiradaId??null,withdrawalBefore:receiptWithdrawal?withdrawalReceiptWire(receiptWithdrawal):null,withdrawalAfter:completed?withdrawalReceiptWire(completed):null,countedCurrentStock:options.countedCurrentStock??null,initialStockQuantity:options.initialStockQuantity??null,...position});
+          stockIntent=parseStockAtomicIntent({version:2,mode:'acquisition',operationId:countOperationIdentity(beforeStock.basis,observedStockContext(medicamentoPersistido,scope).basis,()=>crypto.randomUUID()),previous:null,after:null,stockBefore:beforeStock,stockAfter:observedStockContext(medicamentoPersistido,scope),stockRevisionBefore:currentMedication.updated_at??null,stockRevisionAfter:medicamentoPersistido.updated_at??null,stockReferenceAfter:medicamentoPersistido.estoque_data_referencia??null,beforeCount:captureStockCount(currentMedication),afterCount:captureStockCount(medicamentoPersistido),acquisition:acquisitionWire(cleanRenovacao),medicationPatch:acquisitionMedicationPatch(currentMedication,medicamentoPersistido),withdrawalId:options.retiradaId??null,withdrawalBefore:receiptWithdrawal?withdrawalReceiptWire(receiptWithdrawal):null,withdrawalAfter:completed?withdrawalReceiptWire(completed):null,countedCurrentStock:options.countedCurrentStock??null,initialStockQuantity:options.initialStockQuantity??null,...position});
         }else if(!isPremium){
           await enfileirarOperacao("renovacoes","add",cleanRenovacao,{dispatchSync:false});
           await enfileirarOperacao("medicamentos","update",medicamentoPersistido,{dispatchSync:false});
@@ -1409,6 +1425,39 @@ export const renovacoesRepository = {
       normalizeUpdateInput(
         data
       );
+
+    // V24: metadata-only edits must not synthesize a historical snapshot,
+    // rewrite protected facts or reconcile planning as a side effect.
+    const metadataKeys = new Set(["observacoes","anexo_url","document_id"]);
+    const metadataEntries = Object.entries(normalizedData).filter(([,value])=>value!==undefined);
+    const original = atual as unknown as Record<string,unknown>;
+    const changed = metadataEntries.filter(([key,value])=>
+      JSON.stringify(value??null)!==JSON.stringify(original[key]??null) &&
+      !(key==="exige_nova_receita"&&value===false&&original[key]==null));
+    if(changed.length===0)return;
+    if(changed.every(([key])=>metadataKeys.has(key))){
+      const authority=await prepareMacro02ClinicalWrite(userId);
+      await runMacro02ResidualWrite(authority,userId,[db.renovacoes,db.medicamentos,db.documents,db.syncQueue],async()=>{
+        await authority.assertCurrent();
+        const fresh=await db.renovacoes.get(safeId);
+        if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==atual.updated_at)throw Error('Aquisição alterada. Revise novamente.');
+        const source=await db.medicamentos.get(fresh.medicamento_id);
+        if(!source||source.user_id!==userId||source.person_id!==safePersonId||(authority.writer==='legacy'&&(source.estoque_ciclo_id!=null||source.macro02_stock_managed===true)))throw Error('Aquisição vinculada a estoque incompatível.');
+        if(normalizedData.document_id){
+          const doc=await db.documents.get(normalizedData.document_id);
+          if(!doc||doc.user_id!==userId||doc.person_id!==safePersonId)throw Error('Documento fora da conta ou pessoa ativa.');
+        }
+        const patch=Object.fromEntries(changed) as Pick<RenovacaoUpdateInput,"observacoes"|"anexo_url"|"document_id">;
+        const updated=await db.renovacoes.update(safeId,{...patch,updated_at:nowIso(),synced:false});
+        if(!updated)throw Error('Não foi possível atualizar a renovação.');
+        const saved=await db.renovacoes.get(safeId);
+        if(!saved||saved.user_id!==userId||saved.person_id!==safePersonId)throw Error('Falha ao reler a renovação atualizada.');
+        await enfileirarOperacao('renovacoes','update',saved,{dispatchSync:false});
+        await authority.assertCurrent();
+      },'prescription-edit');
+      solicitarProcessamentoSync();
+      return;
+    }
 
     // ========================================================
     // MEDICAMENTO
@@ -1607,6 +1656,16 @@ export const renovacoesRepository = {
         await authority.assertCurrent();
         const fresh=await db.renovacoes.get(safeId);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==atual.updated_at)throw Error('Aquisição alterada. Revise novamente.');
+        const nextEvent={...fresh,...payload};
+        const today=getLocalTodayISO();
+        const wasPlan=isFutureAcquisition(fresh,today), willBePlan=isFutureAcquisition(nextEvent,today);
+        if(wasPlan!==willBePlan || isPrescriptionOnly(fresh)!==isPrescriptionOnly(nextEvent))
+          throw Error("Planejamento, receita e aquisição são registros diferentes. Use o compromisso para registrar um recebimento real.");
+        const originPlans=await db.retiradas.where("renovacao_origem_id").equals(safeId).toArray();
+        if(originPlans.some(w=>w.user_id===userId&&w.person_id===safePersonId)&&(wasPlan||isPrescriptionOnly(fresh))){
+          for(const key of ["medicamento_id","data","data_aquisicao","tipo_aquisicao","quantidade"] as const)
+            if(nextEvent[key]!==fresh[key])throw Error("Este registro está vinculado a um compromisso. Preserve o histórico e reagende pelo compromisso.");
+        }
         const source=await db.medicamentos.get(fresh.medicamento_id);
         if(!source||source.user_id!==userId||source.person_id!==safePersonId||(authority.writer==='legacy'&&(source.estoque_ciclo_id!=null||('macro02_stock_managed' in source&&source.macro02_stock_managed===true))))throw Error('Aquisição vinculada a estoque incompatível.');
         // A1 is the single prescription-version ledger: do not mutate a linked

@@ -1,0 +1,62 @@
+name: Edge R5 terminal integration (HOLD)
+on:
+  push:
+    branches: [vault-lab/edge-r5-b2377-terminal-20261204]
+permissions:
+  contents: read
+concurrency:
+  group: edge-r5-terminal-integration
+  cancel-in-progress: false
+jobs:
+  affected:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/edge-r5-b2377-terminal-20261204'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact independent delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          ORIGINAL=25022f3d4f260ccd5fde056997418a82eaaaf343
+          git merge-base --is-ancestor "$ORIGINAL" HEAD
+          test "$(git rev-parse "$ORIGINAL^1")" = 00dd88803b178311291aa5abce4ac4b039c4b1cf
+          test "$(git rev-parse "$ORIGINAL^2")" = b9bb765e494253aae9ad006f489c2c83e87ab644
+          test "$(git hash-object lab/pharmalens-edge/worker.mjs)" = 1f2b9ad13cc91fb5bedf27cb93b12cbc2b340f14
+          test "$(git hash-object lab/pharmalens-edge/client.mjs)" = 6721c1e180be1da539ac24e006058a71273baeb9
+          git diff "$ORIGINAL^1" "$ORIGINAL" --check
+          git diff --name-only "$ORIGINAL^1" "$ORIGINAL" | python3 -c 'import sys;p=sys.stdin.read().splitlines(); assert len(p)==28 and all(x in ("hooks/useSyncQueue.ts","lib/types.ts","vercel.json",".github/workflows/pharmalens-edge-r5-terminal.yml") or x.startswith(("lab/pharmalens-edge/","lib/sync/edge-attachment-","app/lab/edge-attachment/")) for x in p),p'
+          git diff --exit-code "$ORIGINAL^1" "$ORIGINAL" -- lib/medication-catalog lib/medication-intelligence lib/health-intelligence app/saude/medicamentos
+          git diff "$ORIGINAL" HEAD --check
+          git diff --exit-code 643d110de56c4b12444b2dcd5dc48571543fa45e HEAD -- app components hooks lib lab/pharmalens-edge package.json package-lock.json android
+          test "$(git diff --name-only "$ORIGINAL" HEAD | sort | paste -sd, -)" = ".github/workflows/h01-recovery.yml,.github/workflows/pharmalens-edge-r5-terminal.yml,lab/h01-drawer-causal-control.cjs,scripts/h01-recovery/REFERENCE-R4.md,scripts/h01-recovery/certified_r4_reference.py,scripts/h01-recovery/qa_h01_recovery.py,scripts/h01-recovery/reference-r4.json.zlib"
+          node -e 'if(require("./vercel.json").git.deploymentEnabled["vault-lab/edge-r5-b2377-terminal-20261204"]!==false)process.exit(1)'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript and affected application transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/edge-r5-integration
+          git rev-parse HEAD HEAD^{tree} > artifacts/edge-r5-integration/identity.txt
+          node node_modules/typescript/bin/tsc --noEmit --incremental false
+          node --test lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/queue.test.mjs | tee artifacts/edge-r5-integration/edge.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-r5-integration-evidence
+          path: artifacts/edge-r5-integration
+          if-no-files-found: error
+          retention-days: 7

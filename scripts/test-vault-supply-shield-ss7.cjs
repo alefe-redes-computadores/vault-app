@@ -17,7 +17,7 @@ function load(rel,deps={}) {
 }
 const files=['lib/health-supply/package-evidence-ss7.ts','lib/health-supply/supply-shield-ss7.ts','components/saude/MedicationPackageConversionSS7.tsx','components/saude/SupplyShieldDashboardSS7.tsx','app/saude/supply-shield/page.tsx','app/saude/renovacao/nova/page.tsx','app/saude/medicamentos/detalhes/page.tsx'];
 for(const rel of files){const src=read(rel);const parsed=ts.createSourceFile(rel,src,ts.ScriptTarget.Latest,true,rel.endsWith('.tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS);ok(!parsed.parseDiagnostics.length,`${rel} TS/TSX syntax`)}
-const ev=load(files[0]);
+const ev=load(files[0],{'@/lib/dose-premium/stock-cycle':load('lib/dose-premium/stock-cycle.ts'),'@/lib/health-supply/bottle-reference':load('lib/health-supply/bottle-reference.ts')});
 const calc=ev.calculatePackageUnitsSS7;
 ok(calc(2,20,'comprimidos').totalUnits===40,'2 caixas de 20 = 40 unidades');
 ok(calc(2,30,'cápsulas').totalUnits===60,'2 caixas de 30 = 60 unidades');
@@ -25,6 +25,10 @@ ok(calc(2,20,'gota')===null,'gota não convertida para comprimido');
 ok(calc(2,20,'ml')===null,'ml não tratado como unidade');
 ok(calc(2,20,'caixas')===null,'estoque em caixas não soma comprimidos');
 ok(calc(2,20,'')===null,'unidade desconhecida bloqueia');
+ok(calc(2,20,'meio comprimido')===null,'fração não equivale a comprimido inteiro');
+ok(calc(2,20,'comprimido/cápsula')===null,'unidade ambígua não vira conversão');
+ok(calc(2,20,'comp.').totalUnits===40,'abreviação explícita da autoridade de estoque');
+ok(calc(2,20,'cápsula(s)').totalUnits===40,'alias explícito de cápsulas');
 ok(calc(0,20,'comprimidos')===null,'zero caixa bloqueado');
 ok(calc(1,0,'comprimidos')===null,'zero unidades por caixa bloqueado');
 ok(calc(1.5,20,'comprimidos')===null,'fração de caixa bloqueada');
@@ -46,9 +50,13 @@ ok(ev.stripPackageEvidenceSS7(notes)===before,'remover confirmação não apaga 
 ok(ev.writePackageEvidenceSS7(notes,item).split(ev.PACKAGE_EVIDENCE_SS7).length===2,'substituição não duplica marcador');
 ok(ev.readPackageEvidenceSS7(ev.PACKAGE_EVIDENCE_SS7+'{bad')===null,'marcador inválido ignorado');
 ok(ev.packageEvidenceMatchesSS7(before,'med-a',2,'comprimidos'),'sem marcador não impede aquisição normal');
+ok(!ev.packageEvidenceMatchesSS7(ev.PACKAGE_EVIDENCE_SS7+'{bad','med-a',40,'comprimidos'),'marcador corrompido não é ausência de confirmação');
+ok(ev.describePackageEvidenceSS7({...item,stockUnit:'caps.'},false).includes('cápsulas'),'descrição mantém unidade explícita de cápsulas');
 const renewal=load('lib/health-supply/renewal-event.ts');
 const presentation=load('lib/health-intelligence/medication-presentation-review.ts');
-const shield=load(files[1],{'@/lib/health-supply/renewal-event':renewal,'@/lib/health-intelligence/medication-presentation-review':presentation});
+const cycle=load('lib/dose-premium/stock-cycle.ts');
+const health=load('lib/health-utils.ts',{'lucide-react':require('lucide-react'),'@/lib/dose-premium/stock-cycle':cycle,'@/lib/health-intelligence/medication-presentation-review':presentation});
+const shield=load(files[1],{'@/lib/health-supply/renewal-event':renewal,'@/lib/health-intelligence/medication-presentation-review':presentation,'@/lib/health-utils':health});
 const med={id:'m',user_id:'u',person_id:'p',nome:'Medicamento teste',dosagem:'1 mg',medico:'',data_receita:'',proxima_renovacao:'',tipo_uso:'continuo',status:'ativo',estoque_unidade_medida:'comprimidos',forma_farmaceutica:'comprimido',estoque_quantidade:10,estoque_unidade_por_dose:1,estoque_horarios:['08:00']};
 const project=m=>shield.projectStockDaysSS7({...med,...m});
 ok(project({})===10,'autonomia 10 dias');
@@ -64,6 +72,19 @@ ok(project({estoque_unidade_medida:'cápsulas'})===null,'unidade divergente não
 ok(project({estoque_horarios:['08:00','20:00']})===5,'dois horários reduzem estimativa');
 ok(project({estoque_horarios:['08:00','08:00']})===10,'horário duplicado não é dupla dose');
 ok(project({status:'descontinuado'})===null,'descontinuado não prevê consumo');
+ok(project({estoque_horarios:['08:00','08:00:00']})===10,'SQL e horário civil equivalem ao mesmo slot');
+for(const slots of [['24:00'],['08:00','25:00'],['08:00:99'],['08:00-extra']]){
+ const m={...med,estoque_horarios:slots};ok(health.computeEstoqueInfo(m).diasRestantes===null&&shield.projectStockDaysSS7(m)===null,'frequência inválida não projeta consumo');
+}
+const drops={...med,formato:'gota',forma_farmaceutica:'gota',estoque_unidade_medida:'ml',estoque_quantidade:10,estoque_unidade_por_dose:5,estoque_gotas_por_ml:20,estoque_ml_total:10};
+ok(health.computeEstoqueInfo(drops).diasRestantes===40&&shield.projectStockDaysSS7(drops)===40,'J02 fornecimento e estoque usam a mesma conversao documentada');
+for(const patch of [{estoque_unidade_medida:'frasco',estoque_quantidade:0},{estoque_unidade_medida:'frasco',estoque_quantidade:2},{estoque_unidade_medida:'ml',estoque_gotas_por_ml:null},{estoque_unidade_medida:'meio comprimido'}]){
+ const m={...drops,...patch},info=health.computeEstoqueInfo(m);
+ ok(info.diasRestantes===null&&!info.estimativaDosesDisponivel&&shield.projectStockDaysSS7(m)===null,'J02 volume do frasco ou unidade desconhecida nao inventa disponibilidade');
+}
+ok(health.computeEstoqueInfo({...med,estoque_unidade_medida:'cápsulas'}).diasRestantes===null,'J02 unidades incompatíveis não geram previsão');
+ok(health.computeEstoqueInfo({...med,estoque_quantidade:-1}).diasRestantes===null,'J03 divergência negativa não equivale a estoque zerado');
+ok(health.computeEstoqueInfo({...med,estoque_unidade_medida:null}).unidade==='unidade não informada','J02 saldo conhecido sem unidade não vira unidades genéricas');
 ok(shield.ninetyDayFloorSS7('2026-11-13')==='2026-08-15','janela móvel de 90 dias');
 ok(shield.ninetyDayFloorSS7('2026-02-30')===null,'data impossível rejeitada');
 const rn=(id,day,origin,amount,person='p',user='u',rest={})=>({id,person_id:person,user_id:user,medicamento_id:'m',data:day,data_aquisicao:day,quantidade:20,tipo_aquisicao:origin,preco:amount, ...rest});
@@ -92,7 +113,10 @@ const acq=read('app/saude/renovacao/nova/page.tsx');
 ok(acq.includes('MedicationPackageConversionSS7'),'conversor presente no recebimento real');
 ok((acq.match(/<MedicationPackageConversionSS7/g)||[]).length===2,'conversão disponível para compra e SUS');
 ok(acq.includes('packageEvidenceMatchesSS7'),'formulário rejeita marcador obsoleto');
-ok(acq.includes('stripPackageEvidenceSS7'),'mudança manual limpa prova de embalagem');
+ok((acq.match(/<MedicationPackageConversionSS7[^>]*key=\{liquidDraftKey\}[^>]*draftKey=\{liquidDraftKey\}/g)||[]).length===2 &&
+ acq.includes('JSON.stringify([user.id,activePersonId,selectedMedicamento.id,tipoAquisicao,selectedWithdrawalId || null,selectedMedicamento.estoque_unidade_medida])') &&
+ acq.includes('packageEvidenceScope.current !== liquidDraftKey'),'confirmação de embalagem não sobrevive a troca de escopo ou unidade');
+ok(/function updateQuantitySS7[\s\S]*?setPackageEvidence\(null\)/.test(acq) && acq.includes('writePackageEvidenceSS7(description, evidenceForMedication)'),'mudança manual limpa prova de embalagem');
 ok(acq.includes('writePackageEvidenceSS7'),'prova só gravada após confirmação');
 ok(acq.includes('<MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>'),'guia de unidade legado preservado');
 const detail=read('app/saude/medicamentos/detalhes/page.tsx');

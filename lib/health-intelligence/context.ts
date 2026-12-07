@@ -1,6 +1,8 @@
 // lib/health-intelligence/context.ts
 
 import { db } from "@/lib/db";
+import { projectExamWorkspaceM2 } from "../clinical-exams-m2/domain";
+import { brainLinkedDirectoryIds } from "./brain-care-relations";
 import type {MealRow} from "@/lib/vital/model";
 import { estimateHydrationReference } from "@/lib/health-intelligence/hydration-reference";
 
@@ -54,6 +56,8 @@ export async function loadHealthInsightContext(
     throw new Error("Conta do contexto clínico não identificada.");
   }
 
+  const examTables=db.tables.filter(t=>["exam_orders","exam_order_items","exam_sessions","exam_session_items","consultation_exam_order_links"].includes(t.name));
+  if(examTables.length!==0&&examTables.length!==5)throw Error("Contexto canônico de exames incompleto.");
   const [
     medicamentos,
     doseLogs,
@@ -66,9 +70,9 @@ export async function loadHealthInsightContext(
     cids,
     documentos,
     retiradas,
-    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,
+    processos,ciclos,itens,vinculos,hydrationGoals,healthProfiles,vitalMeals,prescriptionLinks,medicos,farmacias,canonicalExams,
   ] =
-    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals")], async () => {
+    await db.transaction("r", [db.persons, db.medicamentos, db.doseLogs, db.renovacoes, db.tratamentos, db.registros_saude, db.consultas, db.exames, db.cirurgias, db.cids, db.documents, db.retiradas, db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens, db.fornecimento_documentos, db.medicos, db.farmacias, ...examTables, ...db.tables.filter(table => table.name === "health_goals" || table.name === "health_profiles" || table.name === "vital_meals" || table.name === "a1_prescription_links")], async () => {
   if (userId) {
     const person = await db.persons.get(safePersonId);
     if (person?.user_id !== userId) throw new Error("Pessoa não pertence à conta atual.");
@@ -139,6 +143,16 @@ export async function loadHealthInsightContext(
         ? db.health_profiles.where("user_id").equals(userId).filter(row => row.person_id === safePersonId).toArray()
         : Promise.resolve([]),
       db.tables.some(table=>table.name==="vital_meals")?db.table<MealRow,string>("vital_meals").where("[user_id+person_id]").equals(owner).toArray():Promise.resolve([] as MealRow[]),
+      db.tables.some(table=>table.name==="a1_prescription_links")?db.a1_prescription_links.where("[user_id+person_id]").equals(owner).filter(row=>!row.deleted_at).toArray():Promise.resolve([]),
+      db.medicos.where("user_id").equals(userId).toArray(),
+      db.farmacias.where("user_id").equals(userId).toArray(),
+      examTables.length===5?Promise.all([
+        db.exam_orders.where("[user_id+person_id]").equals(owner).toArray(),
+        db.exam_order_items.where("[user_id+person_id]").equals(owner).toArray(),
+        db.exam_sessions.where("[user_id+person_id]").equals(owner).toArray(),
+        db.exam_session_items.where("[user_id+person_id]").equals(owner).toArray(),
+        db.consultation_exam_order_links.where("[user_id+person_id]").equals(owner).toArray(),
+      ]).then(([orders,items,sessions,links,consultationLinks])=>({rows:projectExamWorkspaceM2(orders,items,sessions,links,userId,safePersonId),consultationLinks:consultationLinks.filter(l=>l.user_id===userId&&l.person_id===safePersonId&&!l.deleted_at)})):Promise.resolve(undefined),
     ]);
     });
 
@@ -149,13 +163,18 @@ export async function loadHealthInsightContext(
   const ownerProfile = healthProfiles.find(row => row.user_id === userId && row.person_id === safePersonId);
   const ownerGoal = hydrationGoals.find(row => row.user_id === userId && row.person_id === safePersonId && row.goal_type === "hydration_ml");
   const reference = estimateHydrationReference(recentWeight?.valor_numerico, ownerProfile?.height_cm);
+  const directoryIds=brainLinkedDirectoryIds([medicamentos,tratamentos,consultas,exames,cirurgias,renovacoes,retiradas],userId,safePersonId);
   return {
+    canonicalExams,
+    medicos:medicos.filter(row=>row.user_id===userId&&!!row.id&&directoryIds.medico.has(row.id)),
+    farmacias:farmacias.filter(row=>row.user_id===userId&&!!row.id&&directoryIds.farmacia.has(row.id)),
     hydration: {goalMl: ownerGoal?.target_value ?? null, reference},
     personId:
       safePersonId,
     userId,
 
     hoje,
+    prescriptionLinks,
     vitalMeals:vitalMeals.filter(row=>row.user_id===userId&&row.person_id===safePersonId),
     fornecimento:{processos:scopeToPerson(processos,safePersonId,userId),ciclos:scopeToPerson(ciclos,safePersonId,userId),itens:scopeToPerson(itens,safePersonId,userId),documentos:scopeToPerson(vinculos,safePersonId,userId)},
 

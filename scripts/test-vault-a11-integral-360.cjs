@@ -91,10 +91,14 @@ const gate=read('scripts/test-v63-release-gate.mjs');
 const contractBlock=gate.split('const contracts = [')[1]?.split('];')[0]||'';
 const allEntries=[...contractBlock.matchAll(/"scripts\/[^\"]+"/g)].map(x=>x[0]);
 const stabilityEntries=["\"scripts/test-vault-stability-h01-h04.cjs\"","\"scripts/test-vault-stability-h05-h06.cjs\"","\"scripts/test-vault-stability-h07.cjs\""];
-eq(allEntries.length,593,'V63 preserva 592 anteriores + 1 evidência física R8');
+const p0Entry='"scripts/test-vault-p0-operational-experience.cjs"';
+const v26Entry='"scripts/test-vault-v26-medication-writers-dexie.cjs"';
+eq(allEntries.length,595,'V63 preserva 594 anteriores + 1 contrato V26');
+eq(allEntries.filter(x=>x===v26Entry).length,1,'V26 exatamente uma vez');
+eq(allEntries.filter(x=>x===p0Entry).length,1,'P0 exatamente uma vez');
 eq(JSON.stringify(allEntries.slice(535,538)),JSON.stringify(stabilityEntries),'H01–H07 presentes na ordem exata');
 eq(new Set(allEntries).size,allEntries.length,'inventário integral sem duplicatas');
-const entries=allEntries.filter(x=>!stabilityEntries.includes(x));
+const entries=allEntries.filter(x=>!stabilityEntries.includes(x)&&x!==p0Entry&&x!==v26Entry);
 const vitalContract='"scripts/test-vault-vital-integral.cjs"';
 const priorEntries=entries.slice(0,562);
 const extension=entries.slice(563);
@@ -117,7 +121,8 @@ ok(entries.includes('"scripts/test-vault-ga02-ga07-guardian.cjs"'),'Guardian GA0
 ok(entries.includes('"scripts/test-vault-guardian3-g2-clinico.cjs"')===false,'G2 dirigido não deve ser duplicado no V63');
 ok(gate.includes('test-v70-super-integrity-ux-contract.mjs')&&gate.includes('test-v70-final-completeness-contract.mjs'),'V70 duplo preservado');
 ok(gate.includes('VAULT_V63_COLLECT_ALL'),'Modo fail-fast/coleta preservado');
-const original=read('app/diagnostico/page.tsx');ok(original.includes('href="/diagnostico/a11"'),'Diagnóstico A11 acessível pelo app');
+const original=read('app/diagnostico/page.tsx');ok(!original.includes('href="/diagnostico/a11"'),'Checklist de engenharia ausente do diagnóstico normal');
+ok(page.includes("process.env.NODE_ENV==='development'?<A11LaboratoryPage/>:<A11RetiredPage/>")&&page.includes("router.replace('/diagnostico')"),'A11 acessível somente em laboratório de desenvolvimento; rota produtiva retorna ao diagnóstico');
 for(const path of ['scripts/a11-build-oom-diagnose.cjs','scripts/a11-certification-gate.cjs','docs/VAULT-A11-FIXTURES-EXTERNAS.md'])
  ok(fs.existsSync(path),'Instrumental existente '+path);
 const {assessA11AndroidObservation}=load('lib/a11/android-observability.ts');

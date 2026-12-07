@@ -21,7 +21,7 @@ for(const [which,src] of [['Novo',create],['Editar',edit]]){
   check(src.includes('toggleMedicationIdentityColor(')&&src.includes('setIsFormatoModalOpen('),`${which}: controle original de duas cores e outros formatos preservado`);
 }
 check(format.includes('MEDICATION_PRIMARY_FORMATS')&&format.includes('MEDICATION_ADDITIONAL_FORMATS')&&format.includes('aria-pressed={isActive}'),'formato mantém seleção e catálogo canônico');
-check(color.includes('MEDICATION_IDENTITY_COLORS')&&color.includes('type="color"')&&color.includes('aria-pressed={active}'),'paleta tem mesma origem e acessibilidade');
+check(color.includes('MEDICATION_IDENTITY_COLORS')&&!color.includes('type="color"')&&read('components/saude/MedicationCustomColorEditorM138.tsx').includes('BottomSheet')&&color.includes('aria-pressed={active}'),'paleta tem mesma origem e acessibilidade');
 check(!/(?:\bdb\.|\bsupabase\b|\bfetch\(|\.insert\(|\.delete\(|\.put\()/.test(format+'\n'+color),'seletores não leem nem gravam dados');
 check(fenix.includes('Consultar contexto do Brain sem mudar de página')&&fenix.includes('onClick={onBrainSelect}')&&fenix.includes('Ver contexto registrado · não é diagnóstico'),'Brain contextual com ressalva e CTA real');
 check(fenix.includes('Toque no Avatar para ampliar.')&&fenix.includes('aria-label="Como usar o Avatar"'),'afordância de toque explícita');
@@ -35,7 +35,9 @@ const runtime={jsx,jsxs:jsx,Fragment:'Fragment'};
 const icon=()=>null;
 const deps={
  'react/jsx-runtime':runtime,
+ 'react':{useState:initial=>[typeof initial==='function'?initial():initial,()=>{}],useEffect:()=>{}},
  'lucide-react':{Package:icon},
+ '@/lib/haptics':{triggerHaptic:()=>{}},
  '@/lib/medications/form-presentation':{
    MEDICATION_PRIMARY_FORMATS:[{id:'a',label:'Comprimido',icon},{id:'b',label:'Gotas',icon}],
    MEDICATION_ADDITIONAL_FORMATS:[{id:'c',label:'Creme',icon}],
@@ -43,6 +45,7 @@ const deps={
  },
 };
 function load(path){const m=new Module(path,module);m.require=id=>{if(id in deps)return deps[id];throw Error('M7: import inesperado '+id)};m._compile(ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,path);return m.exports;}
+deps['@/lib/medications/identity-custom-color']=load('lib/medications/identity-custom-color.ts');
 const f=load('components/saude/MedicationFormatPicker.tsx').MedicationFormatPicker;
 const c=load('components/saude/MedicationIdentityColorPicker.tsx').MedicationIdentityColorPicker;
 const selected=[];let more=0;
@@ -56,10 +59,10 @@ let custom=[];const swatches=c({colors:['#F97316'],onToggleColor:hex=>custom.pus
 const colorControls=flatten(swatches);const swatchButtons=colorControls.filter(x=>x.type==='button');
 check(swatchButtons.length===3&&swatchButtons.filter(x=>x.props['aria-pressed']===true).length===1,'cores: selecionada única e catálogo compartilhado');
 swatchButtons[0].props.onClick();
-const input=colorControls.find(x=>x.type==='input'&&x.props.type==='color');
-check(Boolean(input)&&input.props['aria-label']==='Cor personalizada do medicamento','cor personalizada tem alvo nativo acessível');
-input.props.onChange({target:{value:'#abcdef'}});
-check(custom.join('|')==='#FFFFFF|#ABCDEF','cores: cliques e input personalizado chegam normalizados ao handler canônico');
+check(!colorControls.some(x=>x.type==='input'&&x.props.type==='color'),'paleta não abre seletor Android nativo');
+const editor=read('components/saude/MedicationCustomColorEditorM138.tsx');
+check(editor.includes('aria-label="Personalizar cor"')&&editor.includes('onChoose(normalized)')&&editor.includes('disabled={!normalized||selected}')&&editor.includes('Cancelar'),'editor compartilhado acessível, validação e cancelamento');
+check(custom.join('|')==='#FFFFFF','cores: cliques chegam ao handler canônico; confirmação HSL/HEX exercitada em Chromium');
 const gate=read('scripts/test-v63-release-gate.mjs');
 check(gate.includes('"scripts/test-vault-m7-medication-appearance-fenix.cjs"')&&gate.includes('"scripts/test-vault-m6-hierarchy-fenix.cjs"')&&gate.includes('"scripts/test-vault-m5-document-form-fenix.cjs"'),'gate conserva M1–M6 e inclui M7');
 console.log(`VAULT M7: ${n} testes de medicação, interfaces, Fênix e segurança aprovados.`);

@@ -1,4 +1,5 @@
 "use client";
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -310,16 +311,8 @@ export default function CareFlowReportLibraryPage() {
             <label className="min-w-0 flex-1">
               <span className="sr-only">Buscar relatórios</span>
               <span className="relative block">
-                <Search
-                  size={15}
-                  className="absolute left-3 top-3.5 text-ink-muted"
-                />
-                <input
-                  className={`${field} pl-9`}
-                  placeholder="Buscar título, período, ano…"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
+
+                <VaultSearchField placeholder="Buscar título, período, ano…" value={q} onChange={(e) => setQ(e.target.value)} />
               </span>
             </label>
             <div className="w-32">

@@ -38,17 +38,17 @@ ok(
 
 ok(/rankHealthInsightNotificationCandidates\(insights\)/.test(reconciler), "reconciliador usa ranking múltiplo");
 ok(/shouldDeliverHealthInsight\(activePersonId, candidate\)/.test(reconciler), "memória é consultada por candidato antes da seleção");
-ok(/eligible\.find\(\(item\) => item\.decision\.deliver\)/.test(reconciler), "primeiro candidato realmente elegível é escolhido");
-ok(/notifications:\s*\[\s*\{/.test(reconciler), "ciclo agenda uma única notificação");
+ok(/eligible\.find\(\(item\) => item\.decision\.deliver\s*&&/.test(reconciler), "primeiro candidato realmente elegível é escolhido");
+ok(/await scheduleWithInbox\(\[\s*\{/.test(reconciler) && reconciler.includes("notifications=>LocalNotifications.schedule({notifications})"), "ciclo agenda uma única notificação");
 ok(/getHealthInsightNotificationRoute\(\s*candidate\s*\)/.test(reconciler), "reconciliador usa helper de rota");
 
 const asyncFlows = [...reconciler.matchAll(/void \(async \(\) => \{([\s\S]*?)\}\)\(\)\.catch/g)];
 const asyncFlow = asyncFlows.find((match) => match[1].includes("recordHealthInsightDelivery("));
 ok(Boolean(asyncFlow), "fluxo assíncrono de entrega identificado");
 const flow = asyncFlow?.[1] ?? "";
-const schedule = flow.indexOf("await LocalNotifications.schedule(");
+const schedule = flow.lastIndexOf("await scheduleWithInbox(");
 const record = flow.indexOf("recordHealthInsightDelivery(");
-ok(schedule >= 0 && record > schedule, "memória é gravada somente após await schedule");
+ok(schedule >= 0 && record > schedule && read("lib/notification-inbox/native.ts").includes("const result=await schedule("), "memória é gravada somente após await schedule");
 
 ok(/retiradas:\s*context\.retiradas\.filter\(\(item\) => item\.person_id === context\.personId\)/.test(longitudinal), "retiradas são person-scoped no longitudinal");
 

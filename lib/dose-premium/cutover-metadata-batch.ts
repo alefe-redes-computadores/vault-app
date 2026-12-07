@@ -1,5 +1,5 @@
 import {cutoverCanonical} from './cutover-recovery';
-import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02ValueIdentity} from './cutover-storage-codec';
+import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02ValueIdentity,projectLocalMacro02Jsonb} from './cutover-storage-codec';
 import {parseMacro02MetadataIntent,type MetadataChange,type MetadataIntent,type MetadataTable,type MetadataKind} from './cutover-metadata-intent';
 
 export const RESIDUAL_TABLES=['doseLogs','medicamentos','renovacoes','retiradas'] as const;
@@ -25,7 +25,7 @@ export function projectResidualMetadataRow(table:MetadataTable,r:Row):Row{
  // Only local-only known columns may be left outside the wire. The batch below
  // rejects changes to either of them; they are not silently lost on a write.
  const out:Row={};for(const k of fields){let v=r[k];if(v===undefined){const d=defaults[table];v=d&&Object.hasOwn(d,k)?d[k]:null;}
-  if(nullableDateFields.has(k)&&v==='')v=null;out[k]=v;
+  if(nullableDateFields.has(k)&&v==='')v=null;out[k]=projectLocalMacro02Jsonb(table,k,v);
  }
  cutoverCanonical(out);return out;
 }
@@ -77,7 +77,14 @@ export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:Residual
  for(const table of RESIDUAL_TABLES){const aRows=beforeIndex[table],bRows=afterIndex[table];for(const id of new Set([...aRows.keys(),...bRows.keys()])){
   const a=aRows.get(id)??null,b=bRows.get(id)??null;if(same(a,b))continue;
   if(a&&a.user_id!==uid||b&&b.user_id!==uid)fail('FOREIGN_ROW');
-  if(table==='medicamentos'&&['cid_id','laboratorio_etiqueta'].some(k=>!same(a?.[k],b?.[k])))fail('LOCAL_ONLY_MUTATION');
+  if(table==='medicamentos'){
+   // A new medication may carry its declared device-local manufacturer label.
+   // It is retained in the local row, not asserted as a server-side fact.
+   // Never permit an unrelated route, legacy CID change or existing-row mutation.
+   const newDeclaredLabel=!a&&!!b&&input.preferred==='medication-create'&&
+     (b.laboratorio_etiqueta===undefined||b.laboratorio_etiqueta===null||typeof b.laboratorio_etiqueta==='string');
+   if(!same(a?.cid_id,b?.cid_id)||!same(a?.laboratorio_etiqueta,b?.laboratorio_etiqueta)&&!newDeclaredLabel)fail('LOCAL_ONLY_MUTATION');
+  }
   const wa=a?projectResidualMetadataRow(table,a):null,wb=b?projectResidualMetadataRow(table,b):null;
   if(same(wa,wb))fail('NON_FACTUAL_LOCAL_ONLY_WRITE');
   if(b?.synced!==false&&b!==null)fail('LOCAL_SYNC_MARKER');
@@ -97,6 +104,7 @@ export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:Residual
   if(!entry||!payload||q.table!==entry.table||payload.user_id!==uid||payload.id!==(entry.after??entry.before)?.id||payload.person_id!==(entry.after??entry.before)?.person_id||payload.macro02_atomic!==undefined||payload.macro02_metadata!==undefined)fail('QUEUE_SCOPE');
   const operation=entry.before?entry.after?'update':'delete':'add';if(q.operation!==operation)fail('QUEUE_OPERATION');
   if(entry.after&&!same(projectResidualMetadataRow(entry.table,payload),projectResidualMetadataRow(entry.table,entry.after)))fail('QUEUE_POSTIMAGE');
+  if(entry.table==='medicamentos'&&entry.after&&['cid_id','laboratorio_etiqueta'].some(k=>!same(payload[k],entry.after![k])))fail('QUEUE_LOCAL_IDENTITY');
   expected.delete(q.chave);
  }
  if(expected.size)fail('UNQUEUED_ROW');

@@ -1,3 +1,4 @@
+import { compoundReviewReason } from "@/lib/sync/compound-rejection";
 import type { SyncQueueItem } from "@/lib/types";
 
 export const SYNC_MAX_RETRIES = 5;
@@ -49,7 +50,7 @@ export function buildSyncFailureUpdate(
   now = Date.now()
 ): Partial<SyncQueueItem> {
   const normalized = Math.max(1, Math.floor(Number(retryCount) || 1));
-  const failed = normalized >= SYNC_MAX_RETRIES;
+  const failed = normalized >= SYNC_MAX_RETRIES || error === "M02_R5_PREIMAGE_CAS" || compoundReviewReason(error) !== null;
   return {
     retry_count: normalized,
     failed,

@@ -1,5 +1,7 @@
-import type { Medicamento, Renovacao, Retirada } from "@/lib/types";
-import { isFutureAcquisition, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
+import type { A1PrescriptionLink } from "@/lib/clinical-a1/types";
+import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
+import type { Document, Medicamento, Renovacao, Retirada } from "@/lib/types";
+import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { buildMedicationJourneySnapshot, medicationJourneyEvidence } from "@/lib/health-intelligence/medication-workspace";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
 import { medicationRestockHref, medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
@@ -90,6 +92,9 @@ export function decideMedicationCarePath(input: {
   medication: Medicamento;
   renewals: readonly Renovacao[];
   withdrawal?: Retirada | null;
+  documents?: readonly Document[];
+  links?: readonly A1PrescriptionLink[];
+  withdrawals?: readonly Retirada[];
   today: string;
   needsPrescription: boolean;
   needsStock: boolean;
@@ -102,7 +107,7 @@ export function decideMedicationCarePath(input: {
     .sort((a, b) => renewalEventDate(b).localeCompare(renewalEventDate(a)));
   const prescriptions = events.filter(event => isPrescriptionOnly(event) && renewalEventDate(event).slice(0, 10) <= today);
   const acquisitions = events.filter(event => !isPrescriptionOnly(event) && !isFutureAcquisition(event, today));
-  const planned = events.filter(event => isFutureAcquisition(event, today));
+  const planned = events.filter(event => isOpenLegacyAcquisitionPlan(event, today, input.withdrawals??(input.withdrawal?[input.withdrawal]:[])));
   const latestPrescription = prescriptions[0] ?? null;
   const latestAcquisition = acquisitions[0] ?? null;
   // V329: registered history is not proof of present regulatory validity.
@@ -123,7 +128,7 @@ export function decideMedicationCarePath(input: {
   const stockNeedsCorrection = stockState === "negative";
   const prescription = `/saude/renovacao/nova-receita?medicamento_id=${encodeURIComponent(id)}&return_to=${encodeURIComponent(detail)}`;
   // A withdrawal from another person must never hide the correct next step.
-  const withdrawal = input.withdrawal && input.withdrawal.status === "agendada" &&
+  const withdrawal = input.withdrawal && input.withdrawal.status === "agendada" && !input.withdrawal.realizada_em && !input.withdrawal.renovacao_realizada_id &&
     input.withdrawal.medicamento_id === id &&
     input.withdrawal.user_id === medication.user_id &&
     input.withdrawal.person_id === medication.person_id
@@ -131,7 +136,7 @@ export function decideMedicationCarePath(input: {
   const journey = buildMedicationJourneySnapshot({
     medication,
     renewals: input.renewals,
-    withdrawals: input.withdrawal ? [input.withdrawal] : [],
+    withdrawals: input.withdrawals ?? (input.withdrawal ? [input.withdrawal] : []),
     today,
   });
   const evidence = medicationJourneyEvidence(journey);
@@ -157,7 +162,7 @@ export function decideMedicationCarePath(input: {
     return {
       stage: "acquisition_planned", label: "Aquisição planejada",
       explanation: `Existe uma aquisição prevista para ${day.split("-").reverse().join("/")}. Ela ainda não conta como compra, gasto ou entrada no estoque.`,
-      actionLabel: "Ver planejamento", actionHref: detail, evidence: [...evidence, `Próxima aquisição: ${day}`],
+      actionLabel: "Ver planejamento", actionHref: plannedAcquisition.id?`/saude/renovacao/detalhes?id=${encodeURIComponent(plannedAcquisition.id)}`:detail, evidence: [...evidence, `Próxima aquisição: ${day}`],
       prescriptionOnFile, plannedAcquisition: true,
     };
   }
@@ -173,6 +178,28 @@ export function decideMedicationCarePath(input: {
       evidence: [...evidence, stockNeedsCorrection ? "Saldo negativo no cadastro" : "Saldo ainda não informado"],
       prescriptionOnFile, plannedAcquisition: false,
     };
+  }
+
+  const lifecycle = buildPrescriptionLifecycle({medication,renewals:input.renewals,documents:input.documents,
+    withdrawals:input.withdrawals ?? (input.withdrawal?[input.withdrawal]:[]),links:input.links,today});
+  const usable = lifecycle.find(r => (r.validity==="current" || r.validity==="near_expiry") && potentiallyRelevantPrescription(r));
+  if (usable && (input.needsStock || input.needsPrescription)) {
+    const date = usable.expires!.split("-").reverse().join("/");
+    return {
+      stage: input.needsStock ? "acquisition_needed" : "stock_review",
+      label: usable.declaredDispensing==="partial" ? "Conferir aquisição parcial" : input.needsStock ? "Receita registrada · planejar reposição" : "Conferir receita registrada",
+      explanation: `Validade informada: ${date}. ${usable.declaredDispensing==="partial" ? "Há dispensação parcial informada; confira o que ainda precisa ser adquirido. " : ""}Confira o documento e a possibilidade de dispensação com a farmácia; não há confirmação de saldo reutilizável.`,
+      actionLabel: input.needsStock && usable.planHref && usable.declaredDispensing!=="partial" ? "Planejar aquisição" : "Ver receita",
+      actionHref: input.needsStock && usable.planHref && usable.declaredDispensing!=="partial" ? usable.planHref : usable.href,
+      evidence:[...evidence,`Validade informada no documento: ${date}`],
+      prescriptionOnFile:true,plannedAcquisition:false,
+    };
+  }
+  if (input.needsPrescription && lifecycle.length && lifecycle.every(r=>r.validity==="expired" || r.version!=="not_superseded")) {
+    return {stage:"stock_review",label:"Receita a conferir",
+      explanation:"Confira a necessidade de nova prescrição com o profissional responsável. O vencimento documental não confirma interrupção do tratamento.",
+      actionLabel:"Conferir receita",actionHref:lifecycle[0].href,evidence:[...evidence,"Receita vencida ou versão encerrada nos registros"],
+      prescriptionOnFile:false,plannedAcquisition:false};
   }
 
   // Saldo ainda positivo exige planejamento/revisão, não um formulário de compra realizada.

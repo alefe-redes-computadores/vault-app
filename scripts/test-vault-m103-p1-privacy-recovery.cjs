@@ -67,7 +67,7 @@ const plan=read('app/saude/plano-seguranca/page.tsx'),more=read('app/mais/page.t
 for(const token of ['readSafetyPlan(activePersonId, user?.id)','saveSafetyPlan(activePersonId, plan, user.id)','importLegacySafetyPlan(activePersonId,user.id)','legacyConfirm','hasScopedSafetyPlan','hasLegacySafetyPlan','SAMU 192','CVV 188'])ok(plan.includes(token),`plano mantem ${token}`);
 ok(plan.includes('não é criptografado'),'plano distingue armazenamento local e criptografia');
 ok(!plan.includes('localStorage.clear('),'nunca limpa armazenamento global');
-ok(more.includes('<OperationalReadinessM103')&&more.includes('pending={pendingQueueCount}'),'Mais usa dados reais de fila sem nova consulta');
+ok(more.includes('<OperationalReadinessM103')&&more.includes('pending={queueKnown?pendingQueueCount:null}')&&more.includes('queueProjection=useLiveQuery')&&more.includes('queueProjection.owner===user?.id')&&more.includes('Boolean(user?.id)')&&more.includes('queueKnown&&queueProjection?queueProjection.count:0'),'Mais usa projeção factual da fila da conta sem nova consulta; desconhecido não vira zero');
 ok(more.includes('activePerson?.user_id === user?.id'),'Mais confirma dono da pessoa');
 ok(!read('components/OperationalReadinessM103.tsx').includes('fetch(')&&!read('components/OperationalReadinessM103.tsx').includes('db.'),'painel nao acessa banco ou rede');
 ok(offline.includes('Somente dados já salvos')&&!offline.includes('Seus dados estão seguros'),'offline react sem certeza enganosa');

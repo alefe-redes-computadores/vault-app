@@ -20,11 +20,15 @@ assert(details.indexOf('const journeySnapshot = useMemo(')<details.indexOf('  if
 const main=details.indexOf('VAULT_MEDICATION_HIERARCHY_V72');
 const identity=main;
 const hero=details.indexOf('<section className="relative overflow-hidden',identity);
-const action=details.indexOf('{(careDecision.stage !== "stable" || brainCareAction) && (',main);
+// Context Continuity adds a document-only section without moving the clinical action.
+const action=details.indexOf('{(careDecision.stage !== "stable" || brainCareAction || lifecycleContinuity.length>0) && (',main);
+const careHeader=details.indexOf('{(careDecision.stage !== "stable" || brainCareAction) && <div',action);
+const continuity=details.indexOf('{lifecycleContinuity.length>0 && <details',action);
+const careCTA=details.indexOf('{(careDecision.stage !== "stable" || brainCareAction) && <button',action);
 const journal=details.indexOf('<ClinicalDisclosure id="medicamento-jornada"',main);
 const supply=details.indexOf('<ClinicalDisclosure id="medicamento-fornecimento"',main);
 const nav=details.indexOf('<MedicationDetailNavigation',hero);
-assert(main>=0 && hero>identity && action>hero && journal>action && supply>journal && nav>supply &&
+assert(main>=0 && hero>identity && action>hero && careHeader>action && continuity>careHeader && careCTA>continuity && journal>careCTA && supply>journal && nav>supply &&
   details.slice(hero,action).includes('med.nome') &&
   details.slice(hero,action).includes('med.dosagem') &&
   details.slice(hero,action).includes('regulatoryProfile'),

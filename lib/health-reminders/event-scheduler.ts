@@ -101,6 +101,9 @@ export type HealthEventNotificationInput = {
   targetRoute: string;
   /** Check-in uses appointment ID for policy identity; alert ID includes D+day. */
   sourceId?: string;
+  /** Explicit documentary reminder defaults; never a purchase or dispensing fact. */
+  defaultOffsets?: number[];
+  defaultCustomAt?: string | null;
 };
 
 function hash(value: string): number {
@@ -149,6 +152,7 @@ function isSchedulable(event: HealthEventNotificationInput): boolean {
 }
 
 function labelFor(kind: HealthEventNotificationInput["kind"]): string {
+  if (kind === "receita") return "Lembrete do Vault";
   if (kind === "consulta") return "Consulta";
   if (kind === "exame") return "Exame";
   if (kind === "compra") return "Compra planejada";
@@ -160,25 +164,28 @@ function labelFor(kind: HealthEventNotificationInput["kind"]): string {
 
 function bodyFor(event: HealthEventNotificationInput, offsetMinutes: number): string {
   const label = labelFor(event.kind);
+  if(event.kind==="receita") return "Abra o Vault para conferir seus próximos passos.";
   if (event.kind === "checkin") return "Você ativou um check-in voluntário. Abra o Vault para decidir se deseja registrar algo.";
   if (!event.time && (event.kind === "consulta" || event.kind === "exame" || event.kind === "cirurgia"))
     return `${label} cadastrada para ${event.date.split("-").reverse().join("/")}, sem horário confirmado. Confira os detalhes.`;
   if ((event.kind === "retirada" || event.kind === "compra" || event.kind === "retorno") && !event.time) {
-    if (offsetMinutes >= 0 && offsetMinutes < 1440) return `${label} prevista para hoje. ${event.title}`;
-    if (offsetMinutes === 1440) return `${label} prevista para amanhã. ${event.title}`;
-    return `${label} prevista em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. ${event.title}`;
+    if (offsetMinutes >= 0 && offsetMinutes < 1440) return `${label} prevista para hoje. Abra o Vault para conferir.`;
+    if (offsetMinutes === 1440) return `${label} prevista para amanhã. Abra o Vault para conferir.`;
+    return `${label} prevista em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. Abra o Vault para conferir.`;
   }
-  if (offsetMinutes === -1) return `Aviso personalizado de ${label.toLowerCase()}. ${event.title}`;
-  if (offsetMinutes === 0) return `${label} agora às ${event.time}. ${event.title}`;
-  return `${label} em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. ${event.title}`;
+  if (offsetMinutes === -1) return `Aviso personalizado de ${label.toLowerCase()}. Abra o Vault para conferir.`;
+  if (offsetMinutes === 0) return `${label} agora às ${event.time}. Abra o Vault para conferir.`;
+  return `${label} em ${formatReminderOffset(offsetMinutes).replace(" antes", "")}. Abra o Vault para conferir.`;
 }
 
 export async function reconcileHealthEventNotifications(
-  events: HealthEventNotificationInput[], policies: EventPolicyRecordP2[] = []
+  events: HealthEventNotificationInput[], policies: EventPolicyRecordP2[] = [], prescriptionDocumentIds: readonly string[] = [], suppressedRenewalIds: readonly string[] = []
 ): Promise<number> {
   if (!isVaultNative()) return 0;
 
-  const owns = (notification: { extra?: Record<string, unknown> }) => notification.extra?.[EVENT_MARKER] === true;
+  const owns = (notification: { extra?: Record<string, unknown> }) => notification.extra?.[EVENT_MARKER] === true ||
+    (notification.extra?.type==="document_expiry" && prescriptionDocumentIds.includes(String(notification.extra.docId??""))) ||
+    (notification.extra?.type==="medication_renewal" && suppressedRenewalIds.includes(String(notification.extra.medicamentoId??"")));
   if (!isNotificationPreferenceEnabled()) {
     await reconcileVaultNotificationSet([], owns);
     return 0;
@@ -198,20 +205,21 @@ export async function reconcileHealthEventNotifications(
     .filter(isSchedulable)
     .filter((event) => {
       if (event.kind === "consulta" || event.kind === "cirurgia" || event.kind === "retorno") return isVaultNotificationCategoryEnabled("consultas");
+      if (event.kind === "receita") return isVaultNotificationCategoryEnabled("documentos") && isVaultNotificationCategoryEnabled("renovacoes");
       if (event.kind === "checkin") return isVaultNotificationCategoryEnabled("lembretes_saude");
       if (event.kind === "exame") return isVaultNotificationCategoryEnabled("exames");
       if (event.kind === "compra") return isVaultNotificationCategoryEnabled("renovacoes");
       return isVaultNotificationCategoryEnabled("retiradas");
     })
     .flatMap((event) => {
-      const fallbackTime = event.kind === "retirada" ? settings.dateOnlyEventTime
+      const fallbackTime = event.kind === "receita" ? settings.dateOnlyEventTime : event.kind === "retirada" ? settings.dateOnlyEventTime
         : event.kind === "compra" ? settings.plannedPurchaseTime
         : ["retorno","cirurgia","consulta","exame"].includes(event.kind) ? settings.dateOnlyEventTime : "";
       const at = parseEventDate(event.date, event.time, fallbackTime);
-      if (!at || at <= now) return [];
-      const fallbackKind = event.kind === "cirurgia" || event.kind === "retorno" || event.kind === "checkin" ? "consulta" : event.kind;
-      const baseOffsets = event.kind === "checkin" ? [0] : getEventOffsetsM3({userId:event.userId,personId:event.personId,kind:fallbackKind,fallback:settings.eventOffsets[fallbackKind]});
-      const selectedPolicy = scopePolicyForEventP2(policies,event.userId,event.personId,event.kind,event.sourceId||event.id);
+      if (!at || (event.kind!=="receita" && at <= now)) return [];
+      const fallbackKind = event.kind === "cirurgia" || event.kind === "retorno" || event.kind === "checkin" || event.kind === "receita" ? "consulta" : event.kind;
+      const baseOffsets = event.kind === "receita" ? (event.defaultOffsets??[10080,1440,0]) : event.kind === "checkin" ? [0] : getEventOffsetsM3({userId:event.userId,personId:event.personId,kind:fallbackKind,fallback:settings.eventOffsets[fallbackKind]});
+      const selectedPolicy = scopePolicyForEventP2(policies,event.userId,event.personId,event.kind,event.sourceId||event.id) ?? (event.kind==="receita"&&event.defaultCustomAt ? {enabled:true,offsets:[],custom_at:event.defaultCustomAt} : null);
       const quiet = readEventQuietP2(event.userId,event.personId);
       return planInstantsP2({eventAt:at,now,fallbackOffsets:baseOffsets,policy:selectedPolicy,quiet,kind:event.kind})
         .map((item) => ({event,offsetMinutes:item.offsetMinutes,notifyAt:item.at}));
@@ -232,7 +240,7 @@ export async function reconcileHealthEventNotifications(
           : hash(`health-event:v52:${event.userId}:${event.personId}:${event.kind}:${event.id}:${offsetMinutes}`),
         title: grouped
           ? `${eventIds.length} retiradas · ${event.date.split("-").reverse().join("/")}`
-          : event.time ? `${labelFor(event.kind)} · ${event.time}` : labelFor(event.kind),
+          : event.kind==="receita" ? "Lembrete do Vault" : event.time ? `${labelFor(event.kind)} · ${event.time}` : labelFor(event.kind),
         body: grouped ? withdrawalReminderText(eventIds.length, offsetMinutes) : bodyFor(event, offsetMinutes),
         channelId: VAULT_NOTIFICATION_CHANNEL_ID,
         schedule: { at: notifyAt, allowWhileIdle: true },
@@ -248,8 +256,8 @@ export async function reconcileHealthEventNotifications(
           targetRoute,
           offsetMinutes,
           [VAULT_NOTIFICATION_FINGERPRINT]: vaultNotificationFingerprint([
-            event.kind, ...eventIds, event.userId, event.personId,
-            ...group.members.map(item => item.event.title), targetRoute,
+            "discreet-v1", event.kind, ...eventIds, event.userId, event.personId,
+            ...group.members.map(item => item.event.kind==="receita"?"private":item.event.title), targetRoute,
             notifyAt.getTime(), offsetMinutes,
           ]),
         },

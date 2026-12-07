@@ -1,7 +1,7 @@
 import type { HealthInsightContext } from "@/lib/health-insights";
 import { buildCareForecast } from "@/lib/health-intelligence/care-forecast";
 import { indexMedicationSupplyRoutes, type MedicationSupplyRoute } from "@/lib/health-supply/route-authority";
-import { isFutureAcquisition, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
+import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { indexOwnedReadinessRenewals } from "@/lib/health-intelligence/readiness-renewal-index";
 import { describeMedicationSupplyEvidence } from "@/lib/health-supply/medication-evidence";
@@ -58,7 +58,7 @@ export function buildCareReadiness(
         .filter(row => row.user_id === med.user_id)
         .sort((a, b) => renewalEventDate(b).localeCompare(renewalEventDate(a)));
       const withdrawal = withdrawalByMedication.get(id);
-      const plannedPurchase = events.find(row => !isPrescriptionOnly(row) && isFutureAcquisition(row, today));
+      const plannedPurchase = events.find(row => !isPrescriptionOnly(row) && isOpenLegacyAcquisitionPlan(row,today,context.retiradas));
       const prescription = events.find(row => isPrescriptionOnly(row) && renewalEventDate(row).slice(0, 10) <= today);
       // A linked document is evidence to review, NOT proof of a valid prescription.
       const linkedDocument = Boolean(med.document_id?.trim());
@@ -71,7 +71,7 @@ export function buildCareReadiness(
         headline = "Retirada pendente precisa de decisão";
       } else if (withdrawal) {
         state = missing.length ? "prepare" : "ready";
-        headline = missing.length ? "Preparar retirada registrada" : "Retirada registrada com dados essenciais";
+        headline = missing.length ? "Preparar retirada agendada" : "Retirada agendada com dados essenciais";
       } else if (plannedPurchase) {
         state = "prepare";
         headline = "Aquisição planejada · não realizada";
@@ -105,7 +105,7 @@ export function buildCareReadiness(
         routeEvidence.detail,
         linkedDocument ? "Documento vinculado no cadastro; conferir tipo, titularidade e validade antes de concluir." : "Sem documento direto vinculado ao medicamento neste cadastro.",
         prescription ? `Receita registrada em ${renewalEventDate(prescription).slice(0, 10)}` : "Receita atual não comprovada pelo histórico",
-        withdrawal ? `Retirada registrada em ${withdrawal.date}` : plannedPurchase ? `Compra planejada em ${renewalEventDate(plannedPurchase).slice(0, 10)}` : "Sem próximo evento registrado",
+        withdrawal ? `Retirada agendada para ${withdrawal.date}` : plannedPurchase ? `Compra planejada em ${renewalEventDate(plannedPurchase).slice(0, 10)}` : "Sem próximo evento registrado",
       ];
       return { medicationId: id, medicationName: med.nome, route, state, nextDate, headline, evidence, missing,
         href: `/saude/medicamentos/detalhes?id=${encodeURIComponent(id)}` };

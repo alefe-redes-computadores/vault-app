@@ -137,9 +137,11 @@ const novo=read('app/saude/medicamentos/novo/page.tsx');
 ok(novo.includes('fabricanteAquisicao')&&novo.includes('attachManufacturerMetadata("", { manufacturer: fabricanteAquisicao })'),'fabricante associado apenas à aquisição inicial');
 const listM137=read('app/saude/medicamentos/page.tsx');
 const badgeM137=read('components/saude/MedicationProvenanceBadge.tsx');
+const manufacturerM137=read('lib/medications/manufacturer-continuity.ts');
 ok(listM137.includes('latestManufacturer') &&
-   listM137.includes('readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer') &&
-   listM137.includes('!isPrescriptionOnly(row) && !isFutureAcquisition(row, hojeString)') &&
+   listM137.includes('projectManufacturerContinuity(med,renewalsByMedication.get(med.id!)??[],hojeString)') &&
+   manufacturerM137.includes('readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer') &&
+   manufacturerM137.includes('!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO)') &&
    listM137.includes('<MedicationProvenanceLineM150P3') && listM137.includes('latestManufacturer={latestManufacturer}') && listM137.includes('declaredManufacturer={med.laboratorio_etiqueta}') && read('lib/medications/medication-list-provenance-m150-p3.ts').includes('Fabricante informado na última aquisição registrada') &&
    badgeM137.includes('source==="ultima_aquisicao"') &&
    badgeM137.includes('Fabricante informado na última aquisição registrada'),

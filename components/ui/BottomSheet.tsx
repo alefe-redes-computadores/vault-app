@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   createPortal,
@@ -23,6 +23,11 @@ interface BottomSheetProps {
     React.ReactNode;
 
   title?: string;
+  titleIcon?: React.ReactNode;
+  subtitle?: React.ReactNode;
+  footer?: React.ReactNode;
+  compact?: boolean;
+  hideFooterWhileTyping?: boolean;
   /** Nested editors with an explicit save/discard flow may block outside dismissal. */
   dismissible?: boolean;
 
@@ -37,6 +42,11 @@ export function BottomSheet({
   onClose,
   children,
   title,
+  titleIcon,
+  subtitle,
+  footer,
+  compact = false,
+  hideFooterWhileTyping = false,
   height = "auto",
   dismissible = true,
 }: BottomSheetProps) {
@@ -57,6 +67,14 @@ export function BottomSheet({
     );
   useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose, canDismiss: dismissible });
   const { layerStyle, keyboardOpen } = useAndroidModalViewport(isOpen && portalReady);
+
+  useLayoutEffect(() => {
+    if (!hideFooterWhileTyping || !keyboardOpen) return;
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && sheetRef.current?.contains(field)) {
+      field.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [hideFooterWhileTyping, keyboardOpen, layerStyle]);
 
   if (
     !isOpen ||
@@ -115,19 +133,18 @@ export function BottomSheet({
           relative flex w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] sm:rounded-sheet
           border border-surface-border bg-surface-raised shadow-vault
           animate-in slide-in-from-bottom duration-300
-          ${heights[height]}
+          ${hideFooterWhileTyping && keyboardOpen ? "max-h-full" : heights[height]}
         `}
       >
-        <div className="relative flex items-center justify-between border-b border-surface-border p-4">
+        <div className={`relative flex items-center justify-between border-b border-surface-border px-4 ${compact?"py-2":"py-4"}`}>
           <div aria-hidden="true" className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-surface-border" />
 
-          {title && (
-            <h2 className="min-w-0 flex-1 break-words font-display text-base font-semibold text-ink-primary sm:text-lg">
-              {
-                title
-              }
-            </h2>
-          )}
+          {title && (titleIcon || subtitle ? <div className="flex min-w-0 flex-1 items-center gap-3">
+            {titleIcon&&<span className="shrink-0 text-ice">{titleIcon}</span>}
+            <div className="min-w-0 flex-1"><h2 className="break-words font-display text-lg font-semibold text-ink-primary">{title}</h2>{subtitle&&<div className="mt-0.5 text-xs text-ink-muted">{subtitle}</div>}</div>
+          </div> : (
+            <h2 className="min-w-0 flex-1 break-words font-display text-base font-semibold text-ink-primary sm:text-lg">{title}</h2>
+          ))}
 
           <button
             type="button"
@@ -153,11 +170,12 @@ export function BottomSheet({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] touch-pan-y">
+        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 touch-pan-y ${compact?"pt-2":"pt-4"} ${footer?(compact?"pb-2":"pb-4"):"pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"}`}>
           {
             children
           }
         </div>
+        {footer&&<div data-vault-sheet-footer hidden={hideFooterWhileTyping && keyboardOpen} className="shrink-0 max-h-[40dvh] overflow-y-auto border-t border-surface-border bg-surface-raised px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">{footer}</div>}
       </div>
     </div>,
     document.body

@@ -1,5 +1,8 @@
 // app/saude/medicamentos/detalhes/page.tsx
 "use client";
+import { pharmacyIdentity } from "@/lib/medications/pharmacy-identity";
+import { useDocuments } from "@/hooks/useDocuments";
+import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
 
 import {ClinicalReverseSensitivityA9} from "@/components/saude/ClinicalReverseSensitivityA9";
 import { MedicationRestockAction } from "@/components/saude/MedicationRestockAction";
@@ -34,6 +37,8 @@ import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR0
 import { safeTreatmentColorP7 } from "@/lib/health-intelligence/medication-treatment-links-p7";
 import { buildMedicationDetailHubM148 } from "@/lib/health-intelligence/medication-detail-hub-m148";
 import { readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
+import {projectManufacturerContinuity} from "@/lib/medications/manufacturer-continuity";
+import {MedicationManufacturerOverviewM128} from "@/components/saude/MedicationManufacturerOverviewM128";
 import { MedicationDecisionAuthority } from "@/components/saude/MedicationDecisionAuthority";
 import { MedicationDecisionEvidenceContext } from "@/components/saude/MedicationDecisionEvidenceContext";
 import { MedicationCareNetworkDetails } from "@/components/saude/MedicationCareNetworkDetails";
@@ -155,6 +160,7 @@ import {
 import {
   useActivePersonId,
 } from "@/hooks/useActivePersonId";
+import {useAuth} from "@/hooks/useAuth";
 import { useBiometric } from "@/hooks/useBiometric";
 import { isVaultNative } from "@/lib/native-runtime";
 
@@ -458,6 +464,7 @@ function MedicamentoDetalhesContent() {
     activePersonId,
   } =
     useActivePersonId();
+  const {user}=useAuth();
 
   const {
     renovacoes,
@@ -467,6 +474,7 @@ function MedicamentoDetalhesContent() {
         undefined
     );
   const { retiradas } = useRetiradas(id || undefined);
+  const prescriptionDocumentsContinuity = useDocuments(activePersonId || undefined);
 
   // ==========================================================
   // ESTADO
@@ -594,7 +602,7 @@ function MedicamentoDetalhesContent() {
   // A leitura passa pelo hook/repository person-scoped.
   // ==========================================================
 
-  const med =
+  const scopedMedication =
     useLiveQuery(
       async () => {
         if (
@@ -617,9 +625,11 @@ function MedicamentoDetalhesContent() {
       [
         id,
         activePersonId,
+        user?.id,
         getMedicamento,
       ]
     );
+  const med = scopedMedication && scopedMedication.user_id === user?.id && scopedMedication.person_id === activePersonId && scopedMedication.id === id ? scopedMedication : scopedMedication === undefined ? undefined : null;
 
   // VAULT_MEDICATION_REGULATORY_STABILITY_V92_5
   // Nunca entregar [med] inline ao hook: a nova identidade a cada render
@@ -1248,11 +1258,15 @@ function MedicamentoDetalhesContent() {
   const careDecision = decideMedicationCarePath({
     medication: med,
     renewals: renovacoes,
+    documents: prescriptionDocumentsContinuity,
+    links: healthIntelligence.context?.prescriptionLinks,
+    withdrawals: retiradas,
     withdrawal: scheduledWithdrawalForOwnedMedication(retiradas, med),
     today: hoje,
     needsPrescription: Boolean(alertaInteligente.deveRenovar && alertaInteligente.motivo === "receita"),
     needsStock: saldoRegistrado !== null && saldoRegistrado <= 5,
   });
+  const lifecycleContinuity = buildPrescriptionLifecycle({medication:med,renewals:renovacoes,documents:prescriptionDocumentsContinuity,withdrawals:retiradas,links:healthIntelligence.context?.prescriptionLinks,today:hoje});
   const carePresentation = medicationCarePresentation(careDecision, alertaInteligente.urgencia);
   const brainCareItem = healthIntelligence.careCommand?.plan.items.find(item => item.medicationId === med.id) ?? null;
   const supplyRoute = healthIntelligence.careCommand?.readiness.items.find(item => item.medicationId === med.id)?.route ?? null;
@@ -1814,14 +1828,8 @@ function MedicamentoDetalhesContent() {
   // M148 P2: only the most recent CONFIRMED acquisition can describe its
   // own manufacturer. A future order, prescription or older lab never fills
   // the unknown manufacturer of a different, newer acquisition.
-  const latestConfirmedAcquisitionM148 = renovacoes
-    .filter(event => event.medicamento_id === med.id && event.user_id === med.user_id &&
-      (!event.person_id || event.person_id === med.person_id) &&
-      !isPrescriptionOnly(event) && !isFutureAcquisition(event, diaFinanceiro))
-    .sort((a,b) => renewalEventDate(b).localeCompare(renewalEventDate(a)))[0] ?? null;
-  const manufacturerOfLatestAcquisitionM148 = latestConfirmedAcquisitionM148
-    ? readManufacturerMetadata(latestConfirmedAcquisitionM148.observacoes).manufacturer ?? null
-    : null;
+  const manufacturerFacts=projectManufacturerContinuity(med,renovacoes,diaFinanceiro,catalogIdentity?.manufacturer);
+  const manufacturerOfLatestAcquisitionM148=manufacturerFacts.latestManufacturer;
   const detailHubM148 = buildMedicationDetailHubM148({
     snapshot: journeySnapshot,
     suspended: med.status === "descontinuado",
@@ -2816,7 +2824,7 @@ function MedicamentoDetalhesContent() {
 
                   {regulatoryProfile?.classEvidence && !regulatoryHeaderCopy.catalogClass && <details className="mt-1 min-w-0 [overflow-wrap:anywhere] text-xs text-ink-secondary"><summary className="min-h-11 cursor-pointer font-semibold">Classe documentada: {regulatoryProfile.classEvidence.label}</summary><p>{regulatoryProfile.classEvidence.sourceLabel} · {regulatoryProfile.classEvidence.scope==="substance"?"Substância":"Referência catalogada"}. A aplicabilidade ao cadastro precisa de conferência.</p></details>}
                   {regulatoryHeaderCopy.declared&&<p className="mt-1 text-xs text-ink-secondary">Tipo informado: {regulatoryHeaderCopy.declared}</p>}
-                  {med.laboratorio_etiqueta && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-sky-200" title={`Laboratório da etiqueta visual: ${med.laboratorio_etiqueta}`}><Factory size={12} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{med.laboratorio_etiqueta}</span></p>}
+                  {manufacturerFacts.summary && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-sky-200" title={manufacturerFacts.description}><Factory size={12} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{manufacturerFacts.summary}</span></p>}
                   <p className="mt-1 text-sm font-medium leading-relaxed text-ink-secondary">
                     {formatMedicationDosageDisplay(med.nome,med.dosagem)}
                     <span>
@@ -2955,9 +2963,9 @@ function MedicamentoDetalhesContent() {
             </div>
           )}
 
-          {(careDecision.stage !== "stable" || brainCareAction) && (
+          {(careDecision.stage !== "stable" || brainCareAction || lifecycleContinuity.length>0) && (
             <section className="rounded-[18px] border border-surface-border/70 bg-gradient-to-br from-surface-raised/70 via-surface to-surface p-3">
-              <div className="flex items-start gap-3">
+              {(careDecision.stage !== "stable" || brainCareAction) && <div className="flex items-start gap-3">
                 <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${carePresentation.badgeClass}`}>
                   <Activity size={17}/>
                 </div>
@@ -2984,10 +2992,19 @@ function MedicamentoDetalhesContent() {
                     </div>
                   </details>
                 </div>
-              </div>
-              <button type="button" onClick={() => navigateCareAction(brainCareAction?.href || careDecision.actionHref, brainCareAction?.title || careDecision.label, brainCareAction?.reason || careDecision.explanation)} className={`mt-2 min-h-11 w-full rounded-xl border px-3 text-[11px] font-bold active:scale-[0.98] ${brainCareAction?.lane === "now" ? "border-amber-400/25 bg-amber-400/[0.08] text-amber-400" : carePresentation.actionClass}`}>
+              </div>}
+              {lifecycleContinuity.length>0 && <details className="mt-2 rounded-xl border border-surface-border/50 p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-ink-primary">Receitas e continuidade</summary>
+                <div className="mt-2 space-y-2">{lifecycleContinuity.map(rx=><div key={rx.id} className="rounded-xl bg-surface-raised/40 p-2.5 text-xs">
+                  <p className="font-semibold text-ink-primary">{rx.issued ? "Emissão: "+rx.issued.split("-").reverse().join("/") : "Emissão não informada"}</p>
+                  <p className="mt-1 text-ink-muted">{rx.expires ? "Validade informada: "+rx.expires.split("-").reverse().join("/") : "Validade não confirmada"}{rx.daysUntilExpiry!==null?rx.daysUntilExpiry<0?" · Vencida":rx.daysUntilExpiry===0?" · Vence hoje":" · "+rx.daysUntilExpiry+" dia(s) até o vencimento":""}{rx.reuse==="not_reusable"?" · Não reutilizável":""} · {rx.dispensing==="recorded"?"Aquisição vinculada registrada":"Dispensação não confirmada"}{rx.version==="superseded"?" · Versão anterior":rx.version==="cancelled"?" · Cancelada":""}{rx.declaredDispensing==="partial"?" · Parcial informada":rx.declaredDispensing==="used"?" · Utilizada informada":""}</p>
+                  <div className="mt-2 flex flex-wrap gap-2"><button type="button" className="min-h-11 rounded-lg border border-surface-border px-3 text-ice" onClick={()=>router.push(rx.href)}>Ver receita</button>{rx.receiptHref&&<button type="button" className="min-h-11 rounded-lg border border-surface-border px-3 text-ice" onClick={()=>router.push(rx.receiptHref!)}>Vincular aquisição realizada</button>}{rx.commitment?.id&&<button type="button" className="min-h-11 rounded-lg border border-surface-border px-3 text-ice" onClick={()=>router.push("/saude/retiradas/detalhes?id="+encodeURIComponent(rx.commitment!.id!))}>{rx.commitment.status==="agendada"?"Já adquiri / conferir compromisso":"Ver compromisso"}</button>}{rx.planHref && rx.dispensing==="unknown" && !rx.planned.length && <button type="button" className="min-h-11 rounded-lg border border-surface-border px-3 text-ice" onClick={()=>router.push(rx.planHref!)}>Planejar aquisição</button>}{rx.documentId&&potentiallyRelevantPrescription(rx)&&rx.daysUntilExpiry!==null&&rx.daysUntilExpiry>=0&&!rx.planned.some(w=>w.data<=rx.expires!)&&<button type="button" className="min-h-11 rounded-lg border border-surface-border px-3 text-ice" onClick={()=>router.push("/saude/lembretes?receita="+encodeURIComponent(rx.documentId!))}>Configurar lembrete / lembrar depois</button>}</div>
+                </div>)}</div>
+                <p className="mt-2 text-[11px] text-ink-muted">Os registros não comprovam autorização legal de dispensação nem saldo reutilizável.</p>
+              </details>}
+              {(careDecision.stage !== "stable" || brainCareAction) && <button type="button" onClick={() => navigateCareAction(brainCareAction?.href || careDecision.actionHref, brainCareAction?.title || careDecision.label, brainCareAction?.reason || careDecision.explanation)} className={`mt-2 min-h-11 w-full rounded-xl border px-3 text-[11px] font-bold active:scale-[0.98] ${brainCareAction?.lane === "now" ? "border-amber-400/25 bg-amber-400/[0.08] text-amber-400" : carePresentation.actionClass}`}>
                 {brainCareAction ? "Abrir próxima etapa" : careDecision.actionLabel}
-              </button>
+              </button>}
             </section>
           )}
 {/* ==================================================
@@ -3094,6 +3111,7 @@ function MedicamentoDetalhesContent() {
                   hasStockProjection={Boolean(estoqueInfo)}
                   doseEstimatePossible={Boolean(estoqueInfo?.estimativaDosesDisponivel)}
                   doseQuantity={unidadePorDose}
+                  doseUnit={estoqueInfo?.doseUnidade ?? null}
                   referenceDay={formatDate(med.estoque_data_referencia)}
                   dropsConversionMissing={isGota && (unidadeEstoque.includes("ml") || unidadeEstoque.includes("frasco")) && gotasPorMl === null}
                   formatWarning={medicationStockUnitReview(med)}
@@ -3405,7 +3423,7 @@ function MedicamentoDetalhesContent() {
               <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Conferir datas documentais</summary>
           <MedicationTreatmentJourneyD2
             prescriptionDate={med.data_receita}
-            acquisitionDate={latestConfirmedAcquisitionM148 ? renewalEventDate(latestConfirmedAcquisitionM148) : null}
+            acquisitionDate={manufacturerFacts.latestAcquisition ? renewalEventDate(manufacturerFacts.latestAcquisition) : null}
             firstRecordedDose={dosesTomadas.map(log => log.tomado_em).filter((date): date is string => Boolean(date)).sort()[0] || null}
             temporary={isTemporary}
           />
@@ -3414,7 +3432,7 @@ function MedicamentoDetalhesContent() {
           </ClinicalDisclosure>
           {med.id && med.person_id && activePersonId === med.person_id ? (
             <ClinicalDisclosure id="pharmalens-v7" title="PharmaLens · fabricantes" description="Trocas, experiências e evidências pessoais por fabricante" icon={<LineChart size={18}/>} iconClassName="text-emerald-300">
-              {() => <PharmaLensMedicationEntryV7 medicationId={med.id!} userId={med.user_id} personId={med.person_id!} referenceManufacturer={med.laboratorio_etiqueta}/>}
+              {() => <div className="space-y-3"><MedicationManufacturerOverviewM128 medicationId={med.id!} userId={med.user_id} personId={med.person_id!} showPreference={false}/><PharmaLensMedicationEntryV7 medicationId={med.id!} userId={med.user_id} personId={med.person_id!} referenceManufacturer={med.laboratorio_etiqueta}/></div>}
             </ClinicalDisclosure>
           ) : null}
           <ClinicalDisclosure id="medicamento-fornecimento" title="Fornecimento e documentos" description="Fornecimento público ou particular e documentos relacionados" icon={<Package size={18}/>} iconClassName="text-emerald-300">
@@ -3479,7 +3497,7 @@ function MedicamentoDetalhesContent() {
               doctor={{id:medico?.id,name:medico?.nome || med.medico || "Não informado",otherMedicationCount:outrosMedsDesteMedico.length}}
               hospital={hospital ? {id:hospital.id,name:hospital.nome,address:hospital.endereco,phone:hospital.telefone} : null}
               location={local ? {id:local.id,name:local.nome,address:local.endereco,phone:local.telefone,kind:local.tipo} : null}
-              pharmacy={farmacia || med.farmacia ? {id:farmacia?.id,name:farmacia?.nome || med.farmacia || "Não informado",address:farmacia?.endereco,phone:farmacia?.telefone} : null}
+              pharmacy={farmacia || med.farmacia ? {id:farmacia?.id,name:farmacia?.nome || med.farmacia || "Não informado",address:farmacia?.endereco,phone:farmacia?.telefone,visual:farmacia?pharmacyIdentity(farmacia):undefined} : null}
               latestPublicAcquisition={ultimaRenovacao && ultimaRenovacaoSemCusto ? {nextWithdrawalDate:ultimaRenovacao.data_proxima_retirada,needsPrescription:ultimaRenovacao.exige_nova_receita} : null}
               onNavigate={href=>router.push(href)} onMap={abrirNoMapa} onCall={ligar} formatDay={formatDate}/>}
           </ClinicalDisclosure>
@@ -3647,29 +3665,6 @@ function MedicamentoDetalhesContent() {
           preselectedMedicamentoId={
             id ||
             undefined
-          }
-          onSuccess={
-            () => {
-              trigger(
-                "success"
-              );
-
-              setToastMessage({
-                text:
-                  "Dose registrada!",
-
-                type:
-                  "success",
-              });
-
-              setTimeout(
-                () =>
-                  setToastMessage(
-                    null
-                  ),
-                2500
-              );
-            }
           }
         />
 

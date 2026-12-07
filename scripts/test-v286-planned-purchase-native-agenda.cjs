@@ -3,7 +3,7 @@ const read=f=>fs.readFileSync(f,'utf8');
 const brain=read('lib/notification-brain.ts'),panel=read('components/NotificationBrainPanel.tsx'),reconciler=read('components/HealthReminderReconciler.tsx'),providers=read('components/Providers.tsx');
 for(const token of ['"compra"','compra: [1440, 0]','plannedPurchaseTime: "12:00"','validTime(parsed.plannedPurchaseTime'])assert(brain.includes(token),`brain ${token}`);
 assert(panel.includes('Compras planejadas')&&panel.includes('Compra planejada')&&panel.includes('Não confirma compra, gasto ou entrada no estoque'));
-for(const token of ['db.renovacoes','isPrescriptionOnly(item)','isFutureAcquisition(item,today)','renewalEventDate(item).slice(0,10)','kind:"compra"','/saude/renovacao/detalhes?id='])assert(reconciler.includes(token),`reconciler ${token}`);
+for(const token of ['db.renovacoes','isPrescriptionOnly(item)','isOpenLegacyAcquisitionPlan(item,today,retiradas)','renewalEventDate(item).slice(0,10)','kind:"compra"','/saude/renovacao/detalhes?id='])assert(reconciler.includes(token),`reconciler ${token}`);
 assert(providers.includes('data.type === "health_event"'),'cold-start navigation handles purchase event');
 let desired=[];const filename=path.resolve('lib/health-reminders/event-scheduler.ts'),m=new Module(filename,module);m.paths=Module._nodeModulePaths(path.dirname(filename));m.require=id=>{
  if(id==='@/lib/notification-preferences')return {isVaultNotificationCategoryEnabled:c=>c==='renovacoes'};

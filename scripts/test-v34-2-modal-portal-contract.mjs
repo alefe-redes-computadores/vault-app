@@ -13,7 +13,7 @@ const sheet = read("components/ui/BottomSheet.tsx");
 const nav = read("components/BottomNav.tsx");
 const css = read("app/globals.css");
 
-for (const [name, src] of [["QuickDose", quick], ["BottomSheet", sheet]]) {
+for (const [name, src] of [["BottomSheet", sheet]]) {
   assert(src.includes('from "react-dom"'), `${name}: react-dom ausente`);
   assert(src.includes("createPortal("), `${name}: createPortal ausente`);
   assert(src.includes("document.body"), `${name}: portal não aponta para body`);
@@ -22,8 +22,8 @@ for (const [name, src] of [["QuickDose", quick], ["BottomSheet", sheet]]) {
 }
 
 assert(
-  quick.includes('role="dialog"') &&
-  quick.includes('aria-modal="true"'),
+  quick.includes('from "@/components/ui/BottomSheet"') &&
+  /<BottomSheet\b[^>]*title=\{isAdditionalRegistration\?"Registrar dose extra":"Registrar dose"\}/.test(quick),
   "QuickDose não participa do contrato semântico de diálogo"
 );
 

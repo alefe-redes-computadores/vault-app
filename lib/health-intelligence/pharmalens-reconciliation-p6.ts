@@ -79,8 +79,9 @@ export function reconcileMedicationP6(input:{
   safelyComparable[0].vaultPrescriptionType!==med.tipo_receita);
  const limitations:string[]=[];
  if(missing.length)limitations.push(`${missing.length} vínculo(s) de documento ainda não resolvido(s) na pessoa ativa.`);
- if(!official)limitations.push('Tipo informado e documento existente não comprovam o regime regulatório oficial.');
- if(technicalReview)limitations.push('Referência em conferência técnica: conhecimento descritivo preservado; não confirma a apresentação ou prescrição individual.');
+ if(catalogClass&&technicalReview)limitations.push('Classe documentada no catálogo; aplicabilidade ao cadastro não confirmada.');
+ else if(!official)limitations.push('Classificação aplicável não confirmada; tipo informado permanece separado.');
+ if(technicalReview&&!catalogClass)limitations.push('Referência em conferência técnica; não confirma a apresentação ou prescrição individual.');
  if(hasRegulatoryConflict)limitations.push('Cadastro e referência regulatória divergem; nenhuma informação foi alterada.');
  if(records.length===0)limitations.push('Nenhum documento de receita ou classificação confirmada foi localizado pelos IDs conhecidos.');
  return {medicationId:med.id,records,directDocumentCount:byId.size,sourceDocumentCount:rxEvents.length,

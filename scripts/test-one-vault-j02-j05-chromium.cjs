@@ -23,19 +23,21 @@ import {enfileirarOperacao} from '@/lib/sync/enfileirarOperacao';
 export const USER='10000000-0000-4000-8000-000000000001',PERSON='20000000-0000-4000-8000-000000000001';
 export const scope={user_id:USER,person_id:PERSON};
 export const db=new Dexie('one-vault-j02-synthetic');
-db.version(1).stores({...VITAL_STORES,...VITAL_RECIPE_STORES,persons:'id,user_id',locais:'id,user_id',medicos:'id,user_id',rehab_programs_m5:'id',syncQueue:'id,chave,table',vital_drafts:DRAFT_STORE,vital_sync_ack:VITAL_ACK_STORE});
+db.version(1).stores({...VITAL_STORES,...VITAL_RECIPE_STORES,persons:'id,user_id',locais:'id,user_id',medicos:'id,user_id',medicamentos:'id,user_id,person_id',tratamentos:'id,[user_id+person_id]',hospitais:'id,user_id',farmacias:'id,user_id',credentials:'id,[user_id+person_id]',bankCards:'id,[user_id+person_id]',vaults:'id,person_id',rehab_programs_m5:'id',syncQueue:'id,chave,table',vital_drafts:DRAFT_STORE,vital_sync_ack:VITAL_ACK_STORE});
 const deps={db,authenticatedUser:async()=>USER,activeScope:()=>scope};
 const repo=new VitalRepository(createVitalStorage({...deps,enqueue:enfileirarOperacao,dispatch:()=>{}}));
 const drafts=createVitalDraftStorage(deps);
 const runtime={scope,repo,drafts,loading:false,restoreBackup:async()=>{throw Error('not tested')}};
 export const useVitalRuntime=()=>runtime;
 export const useAuth=()=>({user:{id:USER},loading:false});
-export const useActivePersonId=()=>({activePersonId:PERSON});
+export const useActivePersonId=()=>({activePersonId:PERSON,persons:[{id:PERSON,user_id:USER}],loading:false});
+export const usePrivacyMode=()=>({isPrivate:false});export const tratamentosRepository={};export const VaultBrainVoiceInput=()=>null;
 export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});
 export const supabase={auth:{getUser:getLocalFirstAuthUser}};
 export const useHapticFeedback=()=>({trigger:()=>{}});
 export const useToast=()=>({showSuccess:()=>{},showError:()=>{}});
 export const useRegistrosSaude=()=>({registros:[],isLoading:false});
+export const useConsultas=()=>({consultas:[]});export const useCareFlowM2=()=>({events:[]});export const useBrainV5Pulse=()=>({records:[]});
 export const useHealthReminders=()=>({reminders:[],isLoading:false});
 const change=()=>window.dispatchEvent(new Event('vault-qa-route'));
 const subscribe=fn=>{window.addEventListener('vault-qa-route',fn);window.addEventListener('popstate',fn);return()=>{window.removeEventListener('vault-qa-route',fn);window.removeEventListener('popstate',fn);}};
@@ -44,19 +46,36 @@ export const useSearchParams=()=>new URLSearchParams(useSyncExternalStore(subscr
 const router={push:href=>{history.pushState(null,'',href);change()},replace:href=>{history.replaceState(null,'',href);change()},back:()=>history.back()};
 export const useRouter=()=>router;
 export default function Link({href,children,onClick,...rest}){return <a href={href} {...rest} onClick={e=>{onClick?.(e);if(!e.defaultPrevented){e.preventDefault();router.push(href);}}}>{children}</a>}
-export const useExperienceContext=()=>Array.from({length:12},(_,i)=>({key:'care-'+i,category:i<7?'acesso':i<9?'tratamento':'rotina',phenomenon:i<6?'withdrawal':i===6?'prescription':'other',state:i===11?'histórico':'atual',label:'Cuidado QA '+i,provenance:'Fixture sintética',href:'/saude/medicamentos'}));
+export const useExperienceContext=()=>Array.from({length:12},(_,i)=>({key:'care-'+i,category:i<7?'acesso':i<9?'tratamento':'rotina',phenomenon:i<6?'withdrawal':i===6?'prescription':'other',state:i===11?'histórico':'atual',identity:i<3?{kind:'medication',id:'qa-med-'+i}:undefined,label:'Cuidado QA '+i,provenance:'Fixture sintética',href:'/saude/medicamentos'}));
 `;
 const entry=String.raw`
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {VitalScreen} from '@/components/vital/VitalScreen';
 import {ExperienceContextPanel} from '@/components/saude/ExperienceContextPanel';
+import {HealthHubLauncherR5} from '@/components/saude/HealthHubLauncherR5';
+import {VaultBrainCommand} from '@/components/health-intelligence/VaultBrainCommand';
+import {MedicationFormatIcon} from '@/components/saude/MedicationFormatIcon';
+import {ListCard} from '@/components/list/ListCard';
+import {VaultSearchField} from '@/components/ui/VaultSearchField';
+import {MoreSectionIndex,MoreArea} from '@/components/MoreSectionIndex';
 import {requestTopModalDismiss} from '@/hooks/useModalGuard';
 import {db,USER,PERSON,usePathname,useRouter} from './fixture';
-window.qa={state:async()=>Object.fromEntries(await Promise.all(['locais','vital_workout_sessions','vital_meals','vital_training_plans','vital_nutrition_plans','syncQueue'].map(async k=>[k,await db.table(k).toArray()]))),back:requestTopModalDismiss};
-function App(){const [ready,setReady]=useState(false),route=usePathname(),router=useRouter();useEffect(()=>{db.table('persons').put({id:PERSON,user_id:USER}).then(()=>setReady(true));},[]);if(!ready)return null;
-if(route==='/')return <main><button onClick={()=>router.push('/saude/vital?return_to=%2F')}>Abrir Vital</button><ExperienceContextPanel origin="/" showSummary={false}/></main>;
-if(route==='/saude/minha-saude')return <ExperienceContextPanel origin="/saude/minha-saude"/>;
+window.qa={state:async()=>Object.fromEntries(await Promise.all(['locais','vital_workout_sessions','vital_meals','vital_training_plans','vital_nutrition_plans','syncQueue'].map(async k=>[k,await db.table(k).toArray()]))),back:requestTopModalDismiss,syncIdentity:async()=>db.table('medicamentos').put({id:'qa-med-1',user_id:USER,person_id:PERSON,formato:'capsula',cores:['#35bdb0','#ffffff'],nome:'QA sincronizado'})};
+function HitboxFixture(){
+ const [events,setEvents]=useState([]),[query,setQuery]=useState('');
+ const hit=(value)=>setEvents(old=>[...old,value]);
+ return <main className="vault-h01-medications-route px-4 py-3"><VaultSearchField aria-label="Buscar medicamento QA" value={query} onChange={e=>setQuery(e.target.value)}/><output id="qa-hit-events">{JSON.stringify(events)}</output>{[true,false].map(compact=>{const kind=compact?'continuo':'sos';return <ListCard key={kind} id={kind} color="#74deb8" onClick={()=>hit(kind+':detail')} icon={<MedicationFormatIcon formato="capsula" cores={['#35bdb0','#ffffff']} size={24}/>} rail={<button className="relative z-20 h-full w-full" onClick={()=>hit(kind+':rail')} aria-label={kind+' tarja'}/>} railSize="label" density="compact" compactTight={compact} medicationFlow interactiveContent navigationLabel={kind+' detalhes'} className="min-h-0 mt-3" contentClassName="vault-h01-final-grid" showChevron={false}>
+ <div data-vault-executive-density={compact?'compact':'comfort'} className="relative flex min-w-0 flex-col gap-2"><div data-vault-med360-header className="flex min-w-0 w-full items-start gap-1"><div data-vault-v34x-title-hitbox className="flex min-w-0 flex-1 flex-col items-start gap-0"><button data-vault-med360-entry="name" className="pointer-events-auto relative z-20 inline-flex min-h-11 w-fit max-w-full flex-none flex-col items-start justify-center" onClick={()=>hit(kind+':name')}>Nome {kind}</button><span>Identidade não clicável</span></div><button data-vault-med360-entry="menu" aria-label={kind+' menu'} className="pointer-events-auto relative z-20 grid size-11 shrink-0 place-items-center" onClick={()=>hit(kind+':menu')}>···</button></div>
+ <div data-vault-h01-final-base><div data-vault-h01-context-stack><span data-qa-free={kind} className="block py-2">Saldo e contexto do medicamento</span></div><div data-vault-r4-main-action data-vault-h01-action-kind="dose"><button data-vault-h01-dose-cta={compact?'scheduled':'sos'} className="pointer-events-auto relative z-20 flex min-h-11 w-full" onClick={()=>hit(kind+':dose')}>{compact?'Tomar':'SOS'}</button></div></div>
+ </div></ListCard>})}</main>;
+}
+function App(){const [ready,setReady]=useState(false),route=usePathname(),router=useRouter();useEffect(()=>{Promise.all([db.table('persons').put({id:PERSON,user_id:USER}),db.table('medicamentos').put({id:'qa-med-0',user_id:USER,person_id:PERSON,formato:'capsula',cores:['#35bdb0','#ffffff'],nome:'QA medicamento'}),db.table('medicamentos').put({id:'qa-med-2',user_id:USER,person_id:PERSON,nome:'QA incompleto'})]).then(()=>setReady(true));},[]);if(!ready)return null;
+if(route==='/')return <main><VaultBrainCommand data={{userId:USER,personId:PERSON,medications:[],documents:[],treatments:[],appointments:[],exams:[],renewals:[]}}/><div data-qa-canonical-med><MedicationFormatIcon formato="capsula" cores={['#35bdb0','#ffffff']} size={24}/></div><button onClick={()=>router.push('/saude/vital?return_to=%2F')}>Abrir Vital</button><ExperienceContextPanel compact origin="/" showSummary={false}/></main>;
+if(route==='/saude/minha-saude')return <main className="mx-auto max-w-lg space-y-3 p-4"><h1 className="text-xl font-semibold">Minha Saúde</h1><HealthHubLauncherR5 userId={USER} personId={PERSON} onOpenPersonalSection={()=>{}}/></main>;
+if(route==='/saude/careflow')return <main><ExperienceContextPanel compact origin='/saude/careflow'/></main>;
+if(route==='/saude/medicamentos')return <HitboxFixture/>;
+if(route==='/mais')return <main id="mais-workspace" className="mx-auto max-w-lg space-y-3 p-4"><h1 className="text-xl font-semibold">Mais</h1><MoreSectionIndex/><MoreArea id="dados" preview="Sincronização e privacidade"><button id="qa-backup" data-more-search="Backup local" data-more-terms="recuperação" className="min-h-11">Backup local</button></MoreArea><MoreArea id="preferencias" preview="Tema e notificações"><button id="qa-theme" data-more-search="Aparência" className="min-h-11">Aparência</button></MoreArea></main>;
 if(!route.startsWith('/saude/vital'))return <main>Destino QA</main>;
 const area=route.endsWith('/treinos')?'training':route.endsWith('/nutricao')?'nutrition':route.endsWith('/planos')?'plans':route.endsWith('/evolucao')?'progress':'hub';return <VitalScreen area={area}/>;}
 createRoot(document.getElementById('root')).render(<App/>);
@@ -65,7 +84,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  let server,browser;
  try{
   fs.writeFileSync(path.join(dir,'fixture.tsx'),fixture);fs.writeFileSync(path.join(dir,'entry.tsx'),entry);
-  const mocks=new Set(['@/hooks/useAuth','@/hooks/useActivePersonId','@/hooks/useVitalRuntime','@/hooks/useRegistrosSaude','@/hooks/useHealthReminders','@/lib/db','@/lib/supabase/local-auth','@/lib/supabase/client','@/lib/haptics','@/components/ToastProvider','@/contexts/HealthIntelligenceContext','next/navigation','next/link']);
+  const mocks=new Set(['@/hooks/useAuth','@/hooks/useActivePersonId','@/hooks/usePrivacyMode','@/components/health-intelligence/VaultBrainVoiceInput','@/lib/repositories/tratamentos','@/hooks/useVitalRuntime','@/hooks/useRegistrosSaude','@/hooks/useConsultas','@/hooks/useCareFlowM2','@/hooks/useBrainV5Pulse','@/hooks/useHealthReminders','@/lib/db','@/lib/supabase/local-auth','@/lib/supabase/client','@/lib/haptics','@/components/ToastProvider','@/contexts/HealthIntelligenceContext','next/navigation','next/link']);
   await esbuild.build({entryPoints:[path.join(dir,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),nodePaths:[path.join(root,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated-fixture',setup(build){build.onResolve({filter:/^(?:@\/|next\/)/},a=>{if(mocks.has(a.path))return {path:path.join(dir,'fixture.tsx')};return a.path.startsWith('@/')?build.resolve(path.join(root,a.path.slice(2)),{resolveDir:root,kind:a.kind}):undefined;});}}]});
   require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/tailwindcss'),['-i','app/globals.css','-o',path.join(dir,'ui.css'),'--minify'],{cwd:root,stdio:'ignore'});
   // Use the same font families as app/layout.tsx, locally bundled into the fixture.
@@ -73,7 +92,7 @@ createRoot(document.getElementById('root')).render(<App/>);
   const face=fonts.map(([family,id,weight])=>{const file=path.join(external,'node_modules','@fontsource',id,'files',id+'-latin-'+weight+'-normal.woff2');const dest=id+'-'+weight+'.woff2';fs.copyFileSync(file,path.join(dir,dest));return '@font-face{font-family:"'+family+'";font-weight:'+weight+';font-display:block;src:url(/'+dest+') format("woff2")}';}).join('\n');
   fs.appendFileSync(path.join(dir,'ui.css'),'\n'+face+'\n:root{--font-body:"Inter";--font-display:"Space Grotesk";--font-mono:"IBM Plex Mono"} body{font-family:var(--font-body),sans-serif;min-height:100dvh}');
   fs.writeFileSync(path.join(dir,'index.html'),'<!doctype html><html lang="pt-BR"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"></head><body><div id="root"></div><script src="/ui.js"></script></body></html>');
-  server=http.createServer((request,response)=>{const route=request.url.split('?')[0];const file=route==='/'||route.startsWith('/saude/')?'index.html':route.slice(1);if(!['index.html','ui.js','ui.css'].includes(file)&&! /^[a-z-]+-\d+\.woff2$/.test(file)){response.writeHead(404).end();return;}response.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/html');response.end(fs.readFileSync(path.join(dir,file)));});
+  server=http.createServer((request,response)=>{const route=request.url.split('?')[0];const file=route==='/'||route==='/mais'||route.startsWith('/saude/')?'index.html':route.slice(1);if(!['index.html','ui.js','ui.css'].includes(file)&&! /^[a-z-]+-\d+\.woff2$/.test(file)){response.writeHead(404).end();return;}response.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/html');response.end(fs.readFileSync(path.join(dir,file)));});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port+'/';
   const chromium=(await import(pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;
   browser=await pw.launch({...(process.env.PLAYWRIGHT_BROWSERS_PATH?{}:{executablePath:await chromium.executablePath(),args:chromium.args}),headless:true});
@@ -82,20 +101,75 @@ createRoot(document.getElementById('root')).render(<App/>);
   p.on('requestfailed',r=>console.log('REQFAIL',r.url().slice(0,120),r.failure()));p.on('response',r=>{if(r.url().endsWith('.woff2'))console.log('FONTRESP',r.status(),r.url())});await p.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   const button=name=>p.getByRole('button',{name,exact:true});
   const state=()=>p.evaluate(()=>window.qa.state());
+  // Playwright's waitForFunction tests the returned Promise for truthiness,
+  // not its eventual boolean. Poll the actual IndexedDB result in Node.
+  const waitRows=async(table,count)=>{
+    const until=Date.now()+15000;
+    while(Date.now()<until){const rows=(await state())[table];if(rows.length===count)return rows;await new Promise(resolve=>setTimeout(resolve,100));}
+    assert.equal((await state())[table].length,count,'Persistência real em '+table);
+  };
+  const shot=async(name)=>{await p.evaluate(()=>document.fonts.ready);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:path.join(evidence,name+'.png'),animations:'disabled'});};
   await p.goto(origin);await p.evaluate(()=>document.fonts.ready);
-  await p.waitForFunction(()=>document.querySelector('main button'));await p.evaluate(async()=>{try{await document.fonts.load('400 16px Inter')}catch(e){console.error(e.message)}});console.log(await p.evaluate(()=>{const e=document.querySelector('main button'),c=getComputedStyle(e),r=e.getBoundingClientRect();return {body:document.body.innerText.slice(0,600),style:[c.display,c.visibility,c.fontFamily,c.fontSize,c.lineHeight,c.color],rect:[r.width,r.height],font:[...document.fonts].map(f=>[f.family,f.weight,f.status]),errors:window.errors}}));await p.screenshot({path:path.join(evidence,'entry.png')});await button('Abrir Vital').click({timeout:5000});await p.getByText('Meu dia',{exact:true}).waitFor();await p.screenshot({path:path.join(evidence,'hub.png')});
-  await button('Treinos').click();await button('Registrar treino').click();
+  const style=async()=>{const input=p.locator('[data-vault-search-field="brain"] input:visible').last();await input.click();await p.waitForFunction(e=>document.activeElement===e,await input.elementHandle());return input.evaluate(e=>{const s=getComputedStyle(e);return [s.height,s.borderRadius,s.fontSize,s.paddingLeft,s.backgroundColor,s.borderTopColor,s.fontFamily]});};
+  await button('Pesquisar com VAULT Brain').click();await p.getByRole('searchbox').waitFor();const referenceStyle=await style();await shot('r05-brain');await button('Fechar Comandos').click();
+  await p.waitForFunction(()=>document.querySelector('main button'));await p.evaluate(async()=>{try{await document.fonts.load('400 16px Inter')}catch(e){console.error(e.message)}});console.log(await p.evaluate(()=>{const e=document.querySelector('main button'),c=getComputedStyle(e),r=e.getBoundingClientRect();return {body:document.body.innerText.slice(0,600),style:[c.display,c.visibility,c.fontFamily,c.fontSize,c.lineHeight,c.color],rect:[r.width,r.height],font:[...document.fonts].map(f=>[f.family,f.weight,f.status]),errors:window.errors}}));await p.screenshot({path:path.join(evidence,'entry.png')});await button('Abrir Vital').click({timeout:5000});await p.getByText('Sessões nesta semana',{exact:true}).waitFor();await shot('hub');
+  await button('Treinos').click();await button('Registrar treino').waitFor();await shot('training');await p.getByText('Como foi seu dia?',{exact:true}).scrollIntoViewIfNeeded();await shot('training-checkin');await button('Registrar treino').click();await p.getByRole('dialog',{name:'Treino',exact:true}).waitFor();await shot('workout-editor');
   await p.getByLabel('Nome do treino').fill('Treino QA');await button('Musculação').click();
-  await p.getByRole('button',{name:/Local do treino/}).click();await button('Cadastrar novo local').click();await p.getByLabel('Nome do local *').fill('Academia QA');await button('Salvar local e vincular').click();
+  await p.getByRole('button',{name:/Local do treino/}).click();await button('Cadastrar novo local').waitFor();assert.deepEqual(await style(),referenceStyle);await shot('r05-location');await shot('location-picker');await button('Cadastrar novo local').click();await p.getByLabel('Nome do local *').fill('Academia QA');await button('Salvar local e vincular').click();
   await p.getByText('Academia QA',{exact:true}).waitFor();
   await button('Iniciar').click();await button('Pausar').click();await button('Retomar').click();await button('Encerrar').click();await p.screenshot({path:path.join(evidence,'workout.png')});
-  await button('Registrar sessão realizada').click();await p.waitForFunction(async()=> (await window.qa.state()).vital_workout_sessions.length===1);
+  await button('Registrar sessão realizada').click();await waitRows('vital_workout_sessions',1);
   let s=await state();assert.equal(s.locais.length,1);assert.equal(s.vital_workout_sessions[0].location_id,s.locais[0].id);assert.equal(s.vital_workout_sessions[0].status,'completed');assert(s.vital_workout_sessions[0].started_at&&s.vital_workout_sessions[0].ended_at);console.log('PASS treino/cronômetro/local relacional persistidos');
-  await button('Nutrição').click();await p.getByRole('button',{name:/Registrar Almoço/i}).click();await p.getByRole('textbox',{name:'Nome do alimento'}).first().fill('Arroz QA');await button('Salvar refeição').click();await p.waitForFunction(async()=> (await window.qa.state()).vital_meals.length===1);console.log('PASS refeição persistida');
+  await button('Nutrição').click();await p.getByRole('button',{name:/Registrar Almoço/i}).waitFor();await shot('nutrition');await p.getByRole('button',{name:/Registrar Almoço/i}).click();await p.getByRole('dialog',{name:'Registrar refeição',exact:true}).waitFor();await shot('meal-editor');const time=p.getByRole('textbox',{name:'Horário. Exemplo: 15:00',exact:true});for(let replacement=0;replacement<6;replacement++){await time.fill('1000');assert.equal(await time.inputValue(),'10:00');await time.fill('2460');assert.equal(await time.inputValue(),'24:60');assert.equal(await time.getAttribute('aria-invalid'),'true');await time.fill('0930');assert.equal(await time.inputValue(),'09:30');}await time.press('Tab');assert.equal(await time.inputValue(),'09:30');await shot('canonical-time');await time.fill('0000');assert.equal(await time.inputValue(),'00:00');await time.press('Tab');assert.equal(await time.inputValue(),'00:00');await button('Adicionar alimento').click();await p.getByRole('dialog',{name:'Adicionar alimento',exact:true}).waitFor();assert.deepEqual(await style(),referenceStyle);await shot('r05-food');await shot('food-picker');await button('+ Cadastrar alimento').click();await button('Cadastrar e adicionar').click();await p.getByText('Informe o nome do alimento.',{exact:true}).waitFor();await shot('food-validation');await p.getByLabel('Nome do alimento *').fill('Arroz QA');await button('Cadastrar e adicionar').click();await p.waitForFunction(()=>Array.from(document.querySelectorAll('input[aria-label="Nome do alimento"]')).some(e=>e.value==='Arroz QA'));assert.equal(await p.getByRole('textbox',{name:'Nome do alimento'}).first().inputValue(),'Arroz QA');assert(await p.locator('[data-vault-sheet-footer]').getByRole('button',{name:'Salvar refeição'}).isVisible());await button('Salvar refeição').click();await waitRows('vital_meals',1);await p.getByRole('dialog',{name:'Registrar refeição',exact:true}).waitFor({state:'hidden'});const savedMeal=(await state()).vital_meals[0];assert.equal(savedMeal.time,'00:00');assert.equal(savedMeal.items[0].name,'Arroz QA');assert.equal(savedMeal.user_id,'10000000-0000-4000-8000-000000000001');assert.equal(savedMeal.person_id,'20000000-0000-4000-8000-000000000001');await shot('meal-saved-return');console.log('PASS refeição persistida e retorno ao diário');
   await button('Evolução').click();await p.getByText('Evolução corporal',{exact:true}).waitFor();await p.screenshot({path:path.join(evidence,'progress.png')});
-  await button('Planos').click();await button('Nova ficha').click();await p.getByRole('textbox',{name:'Nome',exact:true}).fill('Ficha QA');await p.screenshot({path:path.join(evidence,'plan.png')});assert(await p.evaluate(()=>window.qa.back()));await p.getByRole('alertdialog').getByText('Fechar edição?',{exact:true}).waitFor();await p.getByRole('alertdialog').getByRole('button',{name:'Cancelar',exact:true}).click();await p.getByLabel('Buscar exercício').fill('Caminhada');await p.getByRole('button',{name:/Caminhada/i}).first().click();await button('Criar plano').click();await p.waitForFunction(async()=> (await window.qa.state()).vital_training_plans.length===1);console.log('PASS back prioriza modal e ficha persistida');await button('Novo plano alimentar').click();await p.getByRole('textbox',{name:'Nome',exact:true}).fill('Plano QA');await button('Criar plano').click();await p.waitForFunction(async()=> (await window.qa.state()).vital_nutrition_plans.length===1);
+  await button('Planos').click();await button('Nova ficha').click();await p.getByRole('textbox',{name:'Nome',exact:true}).fill('Ficha QA');await p.screenshot({path:path.join(evidence,'plan.png')});assert(await p.evaluate(()=>window.qa.back()));await p.getByRole('alertdialog').getByText('Fechar edição?',{exact:true}).waitFor();await p.getByRole('alertdialog').getByRole('button',{name:'Cancelar',exact:true}).click();assert.deepEqual(await style(),referenceStyle);await p.getByLabel('Buscar exercício').fill('Caminhada');await p.getByRole('button',{name:/Caminhada/i}).first().click();await button('Criar plano').click();await waitRows('vital_training_plans',1);console.log('PASS back prioriza modal e ficha persistida');await button('Novo plano alimentar').click();await p.getByRole('textbox',{name:'Nome',exact:true}).fill('Plano QA');await button('Criar plano').click();await waitRows('vital_nutrition_plans',1);
   await p.reload();await p.waitForFunction(()=>!!window.qa);s=await state();assert.equal(s.vital_workout_sessions.length,1);assert.equal(s.vital_meals.length,1);assert.equal(s.vital_training_plans.length,1);assert.equal(s.vital_nutrition_plans.length,1);assert(s.syncQueue.some(x=>x.table==='locais'));assert(s.syncQueue.some(x=>x.table==='vital_workout_sessions'));assert(s.syncQueue.some(x=>x.table==='vital_meals'));
-  await button('Configurações do Vital').click();await p.getByText('Configurações',{exact:true}).first().waitFor();await button('Voltar').click();await p.waitForURL('**/saude/vital/planos**');await button('Voltar').click();await p.waitForURL(origin);
-  await p.getByRole('button',{name:/Ver rotina completa/}).click();await p.getByRole('button',{name:/Retiradas e estoque/}).click();await p.getByText('Cuidado QA 0',{exact:true}).waitFor();await p.screenshot({path:path.join(evidence,'care.png')});assert.deepEqual(errors,[]);console.log('J02_J03_J04_FIXTURE_PASS: persisted training, local, meal; back, tabs, context. No real server/native authority.');
+  await button('Configurações do Vital').click();await p.getByText('Configurações',{exact:true}).first().waitFor();await shot('settings');await button('Voltar').click();await p.waitForURL('**/saude/vital/planos**');await button('Voltar').click();await p.waitForURL(origin);
+  await p.goto(origin+'saude/careflow');const routine=p.getByRole('region',{name:'Sua rotina',exact:true});
+  await routine.getByRole('button',{name:/Sua rotina/}).waitFor();
+  assert.equal(await routine.getByRole('button',{name:/Sua rotina/}).getAttribute('aria-expanded'),'false');
+  assert.equal(await routine.getByRole('list',{name:'Cuidados em destaque'}).count(),0);
+  await shot('care-compact');await routine.getByRole('button',{name:/Sua rotina/}).click();
+  await routine.getByRole('list',{name:'Cuidados em destaque'}).waitFor();
+  await routine.getByRole('button',{name:/Sua rotina/}).click();
+  await p.goto(origin);
+  await p.getByRole('button',{name:/Ver rotina completa/}).click();await p.getByRole('dialog',{name:'Sua rotina',exact:true}).waitFor();await shot('care-groups');await p.getByRole('button',{name:/Retiradas e estoque/}).click();await p.getByText('Cuidado QA 0',{exact:true}).waitFor();
+  const routineDialog=p.getByRole('dialog',{name:'Sua rotina',exact:true});
+  const longHeight=(await routineDialog.boundingBox()).height;
+  await p.getByRole('button',{name:'Receitas',exact:true}).click();
+  await p.getByText('Cuidado QA 6',{exact:true}).waitFor();
+  const shortHeight=(await routineDialog.boundingBox()).height;
+  assert(shortHeight<longHeight-40,'single-item category must adapt rather than occupy full viewport');
+  assert(shortHeight<(await p.evaluate(()=>window.innerHeight))*0.9,'short category below maximum viewport');
+  await shot('routine-adaptive');
+  await p.getByRole('button',{name:'Retiradas',exact:true}).click();
+  await p.getByText('Cuidado QA 0',{exact:true}).waitFor();
+
+  const row=i=>p.getByRole('link',{name:new RegExp('Cuidado QA '+i+'(?: |$)')}).last();
+  const identity=i=>row(i).locator('[data-vault-context-identity]');
+  await identity(0).and(p.locator('[data-vault-context-identity="medication"]')).waitFor();
+  assert.equal(await identity(1).getAttribute('data-vault-context-identity'),'fallback');
+  assert.equal(await identity(2).getAttribute('data-vault-context-identity'),'fallback');
+  const canonical=await p.locator('[data-qa-canonical-med] svg').evaluate(e=>Array.from(e.querySelectorAll('stop')).map(s=>s.getAttribute('stop-color')));
+  const signature=()=>identity(0).locator('svg').evaluate(e=>Array.from(e.querySelectorAll('stop')).map(s=>s.getAttribute('stop-color')));
+  assert.deepEqual(await signature(),canonical);await shot('r06-fallback');
+  await p.evaluate(()=>window.qa.syncIdentity());await identity(1).and(p.locator('[data-vault-context-identity="medication"]')).waitFor();assert.deepEqual(await identity(1).locator('svg').evaluate(e=>Array.from(e.querySelectorAll('stop')).map(s=>s.getAttribute('stop-color'))),canonical);await shot('r06-recovered');
+  await p.screenshot({path:path.join(evidence,'care.png')});await p.goto(origin+'saude/minha-saude');await p.getByRole('heading',{name:'Sua rotina'}).waitFor();await shot('minha-saude');assert.equal(await p.getByRole('heading',{name:'Sua rotina'}).count(),1);await p.goto(origin+'mais');await p.getByRole('searchbox').fill('backup');assert.deepEqual(await style(),referenceStyle);await p.getByRole('link',{name:/Backup local/}).click();assert(await p.locator('#mais-dados').evaluate(e=>e.open));await shot('mais-search');await shot('r05-more');await p.goto(origin+'saude/medicamentos');await p.getByRole('searchbox',{name:'Buscar medicamento QA'}).waitFor();assert.deepEqual(await style(),referenceStyle);await p.getByRole('searchbox').fill('QA');await p.getByRole('searchbox').fill('');
+  const hits=()=>p.locator('#qa-hit-events').evaluate(e=>JSON.parse(e.textContent));
+  for(const kind of ['continuo','sos']){
+   const card=p.locator('article').filter({has:p.getByRole('button',{name:kind+' detalhes',exact:true})});
+   await card.scrollIntoViewIfNeeded();
+   const free=card.locator('[data-qa-free="'+kind+'"]');const box=await free.boundingBox();assert(box&&box.width>15);
+   const bounds=await card.boundingBox();assert(bounds);
+   for(const point of [{x:box.x+3,y:box.y+box.height/2},{x:box.x+box.width-3,y:box.y+box.height/2},{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height-4}]){
+    const before=await hits();await p.touchscreen.tap(point.x,point.y);assert.deepEqual(await hits(),[...before,kind+':detail']);
+   }
+   for(const [selector,event] of [['[data-vault-med360-entry="name"]','name'],['[data-vault-med360-entry="menu"]','menu'],['[data-vault-h01-dose-cta]','dose']]){
+    const before=await hits();await card.locator(selector).tap();assert.deepEqual(await hits(),[...before,kind+':'+event]);
+   }
+   const before=await hits();await card.getByRole('button',{name:kind+' tarja',exact:true}).tap();assert.deepEqual(await hits(),[...before,kind+':rail']);
+  }
+  await shot('hitbox');console.log('HITBOX_CHROMIUM_PASS: real ListCard with representative H01 medication markup, touch points, separate name/menu/dose/rail actions, compact and comfort.');
+  assert.deepEqual(errors,[]);console.log('R05_R06_CHROMIUM_PASS: canonical style equality Brain/More/Vital, scoped medication identity, missing/incomplete fallback and Dexie reactive recovery.');console.log('J02_J03_J04_FIXTURE_PASS: persisted training, local, meal; back, tabs, context. No real server/native authority.');
  }finally{await browser?.close();await new Promise(r=>server?server.close(r):r());fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});

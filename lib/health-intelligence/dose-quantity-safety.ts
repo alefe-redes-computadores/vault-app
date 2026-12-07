@@ -46,6 +46,9 @@ export interface DoseQuantitySafetyAssessment {
   historicalSample:
     number;
 
+  configuredReference?: number | null;
+  historicalReference?: number | null;
+
   unitLabel:
     string;
 
@@ -192,17 +195,9 @@ export function assessDoseQuantitySafety({
       isPositiveFinite
     );
 
-  /*
-   * Usamos a MAIOR referência existente para reduzir
-   * falso positivo quando cadastro e histórico divergem.
-   */
-  const baseline =
-    baselines.length >
-    0
-      ? Math.max(
-          ...baselines
-        )
-      : null;
+  // A recurring recorded quantity cannot suppress a divergence from the
+  // separately documented reference.
+  const baseline = baselines.length ? Math.min(...baselines) : null;
 
   const baselineSource:
     DoseQuantityBaselineSource | null =
@@ -246,6 +241,8 @@ export function assessDoseQuantitySafety({
       historicalSample:
         history.length,
 
+      configuredReference: configured,
+      historicalReference: historicalMedian,
       unitLabel,
 
       reason:
@@ -291,6 +288,8 @@ export function assessDoseQuantitySafety({
       historicalSample:
         history.length,
 
+      configuredReference: configured,
+      historicalReference: historicalMedian,
       unitLabel,
 
       reason:
@@ -367,6 +366,8 @@ export function assessDoseQuantitySafety({
     historicalSample:
       history.length,
 
+    configuredReference: configured,
+    historicalReference: historicalMedian,
     unitLabel,
 
     reason:

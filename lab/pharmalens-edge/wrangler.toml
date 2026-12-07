@@ -1,0 +1,12 @@
+# Synthetic local Worker profile. No remote buckets, routes, domains or cron registration.
+name = "vault-pharmalens-edge-lab"
+main = "worker.mjs"
+compatibility_date = "2026-11-30"
+workers_dev = false
+preview_urls = false
+
+[vars]
+EDGE_ORIGINS = "[]"
+EDGE_PUBLIC_CATALOG = "off"
+EDGE_PRIVATE_WRITE = "off"
+EDGE_ADMIN_SWEEP = "off"

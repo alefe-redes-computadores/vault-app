@@ -1,6 +1,11 @@
 /** M117: a single, non-clinical update destination for notifications and the Home. */
 export const VAULT_UPDATE_DESTINATION_M117 = "/mais#vault-updates" as const;
 export const VAULT_UPDATE_FRAGMENT_M117 = "#vault-updates" as const;
+export const VAULT_UPDATE_REVEAL_EVENT_M117 = "vault:update:reveal";
+export function openVaultUpdateDestinationM117(push:(destination:string)=>void):void {
+  push(VAULT_UPDATE_DESTINATION_M117);
+  if(typeof window!=="undefined")window.dispatchEvent(new Event(VAULT_UPDATE_REVEAL_EVENT_M117));
+}
 export const VAULT_UPDATE_IGNORE_KEY_M117 = "vault:update:home-dismissed-build:m117:v1" as const;
 
 export type UpdatePromptSnapshotM117 = {

@@ -6,10 +6,14 @@ import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {atomicQueueKey,nextAtomicPosition,parseStockAtomicIntent,medicationPending} from '@/lib/dose-premium/atomic-envelope';
 import {observedStockContext} from '@/lib/dose-premium/stock-context';
-import {captureStockCount,assertCountSnapshot,stockFieldsChanged,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
+import {countOperationIdentity} from '@/lib/dose-premium/stock-chronology';
+import {captureStockCount,assertCountSnapshot,stockFieldsChanged,explicitStockUnit,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import {getLocalTodayISO} from "@/lib/health-utils";
+import {sameMacro02JsonbWire} from "@/lib/dose-premium/cutover-storage-codec";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
-import { normalizeMedicationClinicalContextM1 } from "@/lib/clinical/episode-m1";
+import {administrationPresentation,sameAdministrationPresentation} from "@/lib/dose-premium/home-review";
+import {readDoseUnit,type DoseUnitFields} from "@/lib/dose-premium/historical-unit";
+import { normalizeMedicationClinicalContextM1, normalizeManufacturerDeclarationV26, declaredMedicationManufacturerV26 } from "@/lib/clinical/episode-m1";
 import { getMedicationAlertPrefs } from "@/lib/health-intelligence/medication-alert-policy";
 // lib/repositories/medicamentos.ts
 
@@ -98,9 +102,24 @@ function withCanonicalVisualIdentity(
 
   return {
     ...medicamento,
+    ...(medicamento.contexto_clinico_m1?.laboratorio_etiqueta_v26!==undefined?{laboratorio_etiqueta:declaredMedicationManufacturerV26(medicamento)}:{}),
     ...(formato ? { formato } : {}),
     ...(cores.length > 0 ? { cores } : {}),
   };
+}
+
+/** Local reactive projection. Caller supplies the current authenticated account.
+ * Keep the observed Dexie read free of external session promises. Never use
+ * this read projection as authorization to write or synchronize. */
+export async function readMedicationRowsForOwner(uid:string,personId:string):Promise<Medicamento[]>{
+  if(!uid||!personId)return [];
+  const rows=await db.medicamentos.where("person_id").equals(personId).filter(m=>m.user_id===uid).toArray();
+  return rows.map(withCanonicalVisualIdentity);
+}
+export async function readMedicationRowForOwner(uid:string,personId:string,id:string):Promise<Medicamento|undefined>{
+  if(!uid||!personId||!id)return undefined;
+  const row=await db.medicamentos.get(id);
+  return row?.user_id===uid&&row.person_id===personId?withCanonicalVisualIdentity(row):undefined;
 }
 
 async function reconcileMedicationNotifications(
@@ -213,7 +232,8 @@ async function reconcileMedicationNotifications(
         current.nome,
         renewalDate,
         current.medico || "",
-        current.lembrete_receita_modo === "data_personalizada" ? 0 : 7
+        current.lembrete_receita_modo === "data_personalizada" ? 0 : 7,
+        current
       );
     }
   } catch (
@@ -247,15 +267,17 @@ export const medicamentosRepository = {
       return [];
     }
 
+    const uid = (await getLocalFirstAuthUser()).data.user?.id;
+    if (!uid) return [];
     const medicamentos =
       await db.medicamentos
         .where("person_id")
         .equals(personId)
         .filter(
           (medicamento) =>
-            medicamento.status !== "descontinuado" ||
+            medicamento.user_id === uid && (medicamento.status !== "descontinuado" ||
             medicamento.tipo_uso === "sos" ||
-            medicamento.tipo_uso === "esporadico"
+            medicamento.tipo_uso === "esporadico")
         )
         .toArray();
 
@@ -270,10 +292,13 @@ export const medicamentosRepository = {
       return [];
     }
 
+    const uid = (await getLocalFirstAuthUser()).data.user?.id;
+    if (!uid) return [];
     const medicamentos =
       await db.medicamentos
         .where("person_id")
         .equals(personId)
+        .filter(m => m.user_id === uid)
         .toArray();
 
     return medicamentos.map(withCanonicalVisualIdentity);
@@ -294,6 +319,8 @@ export const medicamentosRepository = {
       return undefined;
     }
 
+    const uid = (await getLocalFirstAuthUser()).data.user?.id;
+    if (!uid) return undefined;
     const medicamento =
       await db.medicamentos.get(
         id
@@ -301,6 +328,7 @@ export const medicamentosRepository = {
 
     if (
       !medicamento ||
+      medicamento.user_id !== uid ||
       medicamento.person_id !==
         personId
     ) {
@@ -349,67 +377,6 @@ export const medicamentosRepository = {
       );
 
     // ========================================================
-    // ANTI-DUPLICAÇÃO
-    // ========================================================
-
-    if (data.nome) {
-      const nomeNormalizado =
-        data.nome
-          .trim()
-          .toLowerCase();
-
-      const duplicadoRecente =
-        await db.medicamentos
-          .where(
-            "person_id"
-          )
-          .equals(
-            data.person_id
-          )
-          .filter(
-            (
-              medicamento
-            ) =>
-              medicamento.user_id===user.id && medicamento.nome
-                .trim()
-                .toLowerCase() ===
-              nomeNormalizado
-          )
-          .first();
-
-      if (
-        duplicadoRecente?.created_at
-      ) {
-        const criadoEm =
-          new Date(
-            duplicadoRecente.created_at
-          ).getTime();
-
-        const diffEmSegundos =
-          (
-            Date.now() -
-            criadoEm
-          ) /
-          1000;
-
-        if (
-          Number.isFinite(
-            diffEmSegundos
-          ) &&
-          diffEmSegundos <
-            5
-        ) {
-          console.warn(
-            "⚠️ Tentativa de duplicação bloqueada pelo repositório:",
-            data.nome
-          );
-
-          return duplicadoRecente.id!;
-        }
-      }
-    }
-
-    // ========================================================
     // PAYLOAD
     // ========================================================
 
@@ -419,6 +386,7 @@ export const medicamentosRepository = {
     const payload:
       Medicamento = {
       ...data,
+      ...(data.laboratorio_etiqueta?.trim()?{contexto_clinico_m1:{...normalizeMedicationClinicalContextM1(data.contexto_clinico_m1),laboratorio_etiqueta_v26:normalizeManufacturerDeclarationV26(data.laboratorio_etiqueta)}}:{}),
 
       id:
         data.id ||
@@ -465,6 +433,16 @@ export const medicamentosRepository = {
     await authority.assertCurrent();
     const person=await db.persons.get(data.person_id);
     if(!person||person.user_id!==user.id||(authority.writer==='legacy'&&(payload.estoque_ciclo_id!=null||('macro02_stock_managed' in payload&&payload.macro02_stock_managed===true))))throw Error('Pessoa ou estoque incompatível com a release dormente.');
+    // Check the recent duplicate in the SAME transaction as insert and outbox.
+    // Do not return an earlier ID to a caller that may roll back its creation.
+    const nameKey = data.nome.trim().toLowerCase();
+    if (nameKey) {
+      const recent = await db.medicamentos.where("person_id").equals(data.person_id).filter(m => {
+        const age = Date.now() - Date.parse(m.created_at || "");
+        return m.user_id === user.id && m.nome.trim().toLowerCase() === nameKey && Number.isFinite(age) && age >= 0 && age < 5000;
+      }).first();
+      if (recent) throw Error("Um cadastro recente deste medicamento já existe. Confira a lista antes de repetir.");
+    }
     const createdId =
       await safeAddMedicamento(
         payload
@@ -482,7 +460,7 @@ export const medicamentosRepository = {
     }
 
     if (
-      registroCriado.person_id !==
+      registroCriado.user_id !== user.id || registroCriado.person_id !==
         data.person_id
     ) {
       throw new Error(
@@ -499,6 +477,11 @@ export const medicamentosRepository = {
       "add",
       registroCriado,{dispatchSync:false}
     );
+    const queued = await db.syncQueue.where("chave").equals(`medicamentos:${createdId}`).first();
+    if (!queued || queued.operation !== "add" || queued.payload.id !== createdId || queued.payload.user_id !== user.id || queued.payload.person_id !== data.person_id ||
+        (payload.catalog_snapshot && (!sameMacro02JsonbWire(payload.catalog_snapshot, registroCriado.catalog_snapshot) || !sameMacro02JsonbWire(payload.catalog_snapshot, queued.payload.catalog_snapshot)))) {
+      throw Error("Cadastro ou referência sem confirmação na fila local.");
+    }
     await authority.assertCurrent();return createdId;
     },'medication-create');
     solicitarProcessamentoSync();
@@ -537,7 +520,7 @@ export const medicamentosRepository = {
       await db.medicamentos.update(id,{macro02_stock_managed:true});
       const saved=await db.medicamentos.get(id);
       if(!saved||saved.user_id!==userId||saved.person_id!==personId||saved.estoque_quantidade!==count)throw Error('Contagem não confirmada.');
-      const atomic=parseStockAtomicIntent({version:2,mode:'count',operationId:crypto.randomUUID(),previous:null,after:null,stockBefore:before,stockAfter:observedStockContext(saved,scope),stockRevisionBefore:previous.updated_at??null,stockRevisionAfter:saved.updated_at??null,stockReferenceAfter:saved.estoque_data_referencia??null,beforeCount:captureStockCount(previous),afterCount:captureStockCount(saved),acquisition:null,countedCurrentStock:count,initialStockQuantity:null,...position});
+      const atomic=parseStockAtomicIntent({version:2,mode:'count',operationId:countOperationIdentity(before.basis,observedStockContext(saved,scope).basis,()=>crypto.randomUUID()),previous:null,after:null,stockBefore:before,stockAfter:observedStockContext(saved,scope),stockRevisionBefore:previous.updated_at??null,stockRevisionAfter:saved.updated_at??null,stockReferenceAfter:saved.estoque_data_referencia??null,beforeCount:captureStockCount(previous),afterCount:captureStockCount(saved),acquisition:null,countedCurrentStock:count,initialStockQuantity:null,...position});
       await enfileirarOperacao('medicamentos','update',{...saved,macro02_atomic:atomic,macro02_epoch:requireMacro02AtomicEpoch(authority.epoch)},{dispatchSync:false});
       const pending=await db.syncQueue.where('chave').equals(atomicQueueKey(atomic)).first();
       if(!pending||pending.table!=='medicamentos'||pending.operation!=='update'||pending.payload.id!==id||pending.payload.user_id!==userId||pending.payload.person_id!==personId||pending.payload.estoque_quantidade!==count||pending.payload.estoque_ciclo_id!==saved.estoque_ciclo_id||pending.payload.updated_at!==saved.updated_at||pending.payload.macro02_epoch!==authority.epoch||JSON.stringify(pending.payload.macro02_atomic)!==JSON.stringify(atomic))throw Error('Contagem sem confirmação na fila local; operação cancelada.');
@@ -547,10 +530,32 @@ export const medicamentosRepository = {
     return id;
   },
 
+  async saveHabitualDoseUnit(id:string,personId:string,presentation:readonly [string,string,string,string],unit:DoseUnitFields|null,onlyIfAbsent=false){
+    const current=await db.medicamentos.get(id),auth=await getLocalFirstAuthUser();
+    if(!current||current.person_id!==personId||current.user_id!==auth.data.user?.id)throw Error('Medicamento fora da pessoa ativa.');
+    const live=administrationPresentation(current);
+    if(!live[0]||!live[1]||!sameAdministrationPresentation(live,presentation))throw Error('Apresentação mudou. Reabra a revisão.');
+    if(unit&&readDoseUnit(unit).state!=='known')throw Error('Confirme uma unidade válida.');
+    const context=normalizeMedicationClinicalContextM1(current.contexto_clinico_m1);
+    if(onlyIfAbsent&&context.dose_habitual_r02!==undefined)return id;
+    const habit=unit?{presentation:live,unit:readDoseUnit(unit).fields}:null;
+    if(JSON.stringify(context.dose_habitual_r02)===JSON.stringify(habit))return id;
+    return this.update(id,personId,{contexto_clinico_m1:{...context,dose_habitual_r02:habit}},{expectedRevision:current.updated_at??null});
+  },
+  async savePreferredManufacturerV26(id:string,personId:string,value:string|null,onlyIfAbsent=false){
+    const current=await db.medicamentos.get(id),auth=await getLocalFirstAuthUser();
+    if(!current||current.person_id!==personId||current.user_id!==auth.data.user?.id)throw Error('Medicamento fora da pessoa ativa.');
+    const context=normalizeMedicationClinicalContextM1(current.contexto_clinico_m1);
+    if(onlyIfAbsent&&context.fabricante_preferido_v26!==undefined)return id;
+    const preferred=normalizeManufacturerDeclarationV26(value);
+    if(context.fabricante_preferido_v26===preferred)return id;
+    return this.update(id,personId,{contexto_clinico_m1:{...context,fabricante_preferido_v26:preferred}},{expectedRevision:current.updated_at??null});
+  },
   async update(
     id: string,
     personId: string,
-    data: UpdateMedicamentoInput
+    data: UpdateMedicamentoInput,
+    options?:{expectedRevision:string|null}
   ) {
     const current =
       await db.medicamentos.get(
@@ -567,14 +572,38 @@ export const medicamentosRepository = {
       );
     }
 
+    if(options&&(current.updated_at??null)!==options.expectedRevision)throw Error('Cadastro mudou. Reabra a revisão.');
+    // V13: keep the guarded legacy local field unchanged; explicit edits travel
+    // through the existing canonical JSONB metadata transaction.
+    if(data.laboratorio_etiqueta!==undefined){
+      const {laboratorio_etiqueta,...rest}=data;
+      data={...rest,contexto_clinico_m1:{
+        ...normalizeMedicationClinicalContextM1(rest.contexto_clinico_m1??current.contexto_clinico_m1),
+        laboratorio_etiqueta_v26:normalizeManufacturerDeclarationV26(laboratorio_etiqueta)
+      }};
+    }
     // CI360 M1: writes of clinical regimen/history MUST match both account and person.
     if (data.contexto_clinico_m1 !== undefined) {
       const auth = await getLocalFirstAuthUser();
       if (!auth.data.user || auth.data.user.id !== current.user_id)
         throw new Error("Conta autenticada não corresponde ao medicamento.");
-      normalizeMedicationClinicalContextM1(data.contexto_clinico_m1);
+      const normalized=normalizeMedicationClinicalContextM1(data.contexto_clinico_m1);
+      const previous=current.contexto_clinico_m1?.dose_habitual_r02;
+      // Existing clinical-context editors must not accidentally drop the preference.
+      const previousContext=current.contexto_clinico_m1;
+      data={...data,contexto_clinico_m1:{...normalized,...(normalized.dose_habitual_r02===undefined&&previous!==undefined?{dose_habitual_r02:previous}:{}),
+        ...(normalized.laboratorio_etiqueta_v26===undefined&&previousContext?.laboratorio_etiqueta_v26!==undefined?{laboratorio_etiqueta_v26:previousContext.laboratorio_etiqueta_v26}:{}),
+        ...(normalized.fabricante_preferido_v26===undefined&&previousContext?.fabricante_preferido_v26!==undefined?{fabricante_preferido_v26:previousContext.fabricante_preferido_v26}:{})}};
     }
 
+    // An ordinary metadata form may round-trip plural or abbreviated spelling.
+    // Preserve the exact stored unit if the dimension is unchanged; all other
+    // stock changes still use the existing adjustment/count protocol.
+    if(data.estoque_unidade_medida!==undefined && current.estoque_unidade_medida &&
+       explicitStockUnit(current.estoque_unidade_medida)!==null &&
+       explicitStockUnit(data.estoque_unidade_medida)===explicitStockUnit(current.estoque_unidade_medida)){
+      data={...data,estoque_unidade_medida:current.estoque_unidade_medida};
+    }
     const tratamentoIds =
       data.tratamento_ids !==
       undefined

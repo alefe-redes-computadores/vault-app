@@ -49,7 +49,7 @@ const n=(changes={})=>notif.projectNotificationLabM123({rule:makeRule(),userId:'
  test('recuperação M123 não substitui importação existente',()=>{const c=read('lib/private-recovery-m115.ts');assert.ok(c.includes('if(localStorage.getItem(destination)!==null||localStorage.getItem(plaintextKey(kind,user,person))!==null)'));});
  test('UI do backup exige ação para limpar clipboard',()=>{const c=read('components/saude/EncryptedRecoveryM115.tsx');assert.ok(c.includes('void clearClipboard()')&&c.includes('if(current.value!==copiedBackup.current)'));});
  test('prévia privada expira quando app oculta',()=>{const c=read('components/saude/EncryptedRecoveryM115.tsx');assert.ok(c.includes('document.visibilityState!=="visible"')&&c.includes('setInspection(null)'));});
- test('backup continua importável exclusivamente com confirmação',()=>{const c=read('components/saude/EncryptedRecoveryM115.tsx');assert.ok(c.includes('window.confirm(')&&c.includes('importEncryptedM115('));});
+ test('backup continua importável exclusivamente com confirmação',()=>{const c=read('components/saude/EncryptedRecoveryM115.tsx');assert.ok(c.includes('useScopedConfirmation')&&c.includes('confirmation.request')&&c.includes('execute:async')&&c.includes('importEncryptedM115(')&&c.includes('ConfirmationModal')&&!c.includes('window.confirm('));});
  // Actual dry-run engine executed with mocked envelope opening, without writing to LocalStorage.
  const stored=new Map();let writes=0;
  const store={getItem:k=>stored.get(k)??null,setItem:(k,v)=>{writes++;stored.set(k,v);},removeItem:k=>{writes++;stored.delete(k);}};

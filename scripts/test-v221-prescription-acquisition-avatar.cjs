@@ -11,7 +11,7 @@ function loadPure(file) {
 const policy=loadPure("lib/health-supply/renewal-event.ts");
 const recipe={ data:"2026-10-01",preco:null,quantidade:null,tipo_aquisicao:null };
 const purchase={ data:"2026-10-01",data_aquisicao:"2026-10-10",preco:48.5,quantidade:2,tipo_aquisicao:"comprado" };
-const future={...purchase,data_aquisicao:"2026-11-15"};
+const future={...purchase,data_aquisicao:"2026-11-15",created_at:"2026-10-22T12:00:00Z"};
 const free={...purchase,tipo_aquisicao:"sus",preco:0};
 assert.equal(policy.isPrescriptionOnly(recipe),true);
 assert.equal(policy.isFutureAcquisition(recipe,"2026-10-22"),false);
@@ -23,7 +23,9 @@ assert.equal(policy.realizedAcquisitionExpense(purchase,"2026-10-22"),48.5);
 assert.equal(policy.realizedAcquisitionExpense(free,"2026-10-22"),0);
 assert.equal(policy.realizedAcquisitionExpense({...purchase,preco:NaN},"2026-10-22"),0);
 assert.equal(policy.realizedAcquisitionExpense({...purchase,preco:Infinity},"2026-10-22"),0);
-assert.equal(policy.realizedAcquisitionExpense(future,"2026-11-15"),48.5);
+assert.equal(policy.realizedAcquisitionExpense(future,"2026-11-15"),0);
+assert.equal(policy.realizedAcquisitionExpense(future,"2026-11-16"),0);
+assert.equal(policy.realizedAcquisitionExpense({...future,created_at:"2026-11-16T12:00:00Z"},"2026-11-16"),48.5);
 
 // Executa a funcao real de receita arquivada com dependencias controladas.
 const full=read("lib/health-insights.ts");

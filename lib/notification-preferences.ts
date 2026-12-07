@@ -70,3 +70,34 @@ export function setAllVaultNotificationCategories(enabled: boolean) {
     ) as VaultNotificationPreferences
   );
 }
+
+
+export type VaultBrainNotificationPresentation = "discreet" | "contextual" | "detailed";
+
+function brainPresentationKey(userId: string, personId: string) {
+  return `vault_brain_notification_presentation:${JSON.stringify([userId,personId])}`;
+}
+
+export function getVaultBrainNotificationPresentation(userId?: string, personId?: string | null): VaultBrainNotificationPresentation {
+  if (typeof window === "undefined" || !userId || !personId) return "discreet";
+  try {
+    const saved = window.localStorage.getItem(brainPresentationKey(userId,personId));
+    return saved === "contextual" || saved === "detailed" ? saved : "discreet";
+  } catch { return "discreet"; }
+}
+
+export function setVaultBrainNotificationPresentation(userId: string, personId: string, presentation: VaultBrainNotificationPresentation) {
+  window.localStorage.setItem(brainPresentationKey(userId,personId), presentation);
+  window.dispatchEvent(new CustomEvent(VAULT_NOTIFICATION_PREFERENCES_EVENT));
+}
+
+/** Exam privacy is separate consent: a Brain preference never authorizes exam details. */
+export function getVaultExamNotificationPresentation(userId?:string,personId?:string|null):VaultBrainNotificationPresentation{
+ if(typeof window==="undefined"||!userId||!personId)return "discreet";
+ try{const saved=window.localStorage.getItem("vault_exam_notification_presentation:"+JSON.stringify([userId,personId]));return saved==="contextual"||saved==="detailed"?saved:"discreet";}catch{return "discreet";}
+}
+export function setVaultExamNotificationPresentation(userId:string,personId:string,value:VaultBrainNotificationPresentation){
+ if(!userId||!personId||!["discreet","contextual","detailed"].includes(value))return;
+ window.localStorage.setItem("vault_exam_notification_presentation:"+JSON.stringify([userId,personId]),value);
+ window.dispatchEvent(new CustomEvent(VAULT_NOTIFICATION_PREFERENCES_EVENT));
+}

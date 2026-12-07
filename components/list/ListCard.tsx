@@ -135,12 +135,12 @@ export function ListCard({
         }
       >
         {interactiveContent ? (
-          <div className="relative">
+          <div className={medicationFlow ? "" : "relative"}>
             <button
               type="button"
               onClick={onClick}
               aria-label={navigationLabel}
-              className={`${medicationFlow?"absolute left-0 top-0 z-10 size-10":"absolute inset-0 z-0"} rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:bg-ice/[0.035]`}
+              className={`absolute inset-0 z-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:bg-ice/[0.035]`}
             />
             <div
               className={`pointer-events-none relative z-10 w-full text-left ${medicationFlow ? "grid grid-cols-[40px_minmax(0,1fr)] items-start gap-x-2" : "flex items-start"} [&_button]:pointer-events-auto [&_button]:relative [&_button]:z-20 ${

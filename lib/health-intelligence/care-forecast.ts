@@ -1,6 +1,6 @@
 import type { HealthInsightContext } from "@/lib/health-insights";
 import { getClinicalStockSnapshot } from "./clinical-stock";
-import { isFutureAcquisition, isPrescriptionOnly, realizedAcquisitionExpense, renewalEventDate } from "@/lib/health-supply/renewal-event";
+import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly, realizedAcquisitionExpense, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { getLocalTodayISO } from "@/lib/health-utils";
 
 export type CareForecastHorizon = 30 | 60 | 90;
@@ -55,7 +55,7 @@ export function buildCareForecast(context: HealthInsightContext, today = context
     if (!lastPaidByMedication.has(event.medicamento_id) && realizedAcquisitionExpense(event, today) > 0) lastPaidByMedication.set(event.medicamento_id, event.preco!);
   }
   const windows = ([30, 60, 90] as const).map(days => {
-    const future = events.filter(item => !isPrescriptionOnly(item) && isFutureAcquisition(item, today) && dayDistance(today, safeRenewalDate(item).slice(0, 10)) <= days);
+    const future = events.filter(item => !isPrescriptionOnly(item) && isOpenLegacyAcquisitionPlan(item,today,context.retiradas) && dayDistance(today, safeRenewalDate(item).slice(0, 10)) <= days);
     const stockRiskItems = ownedMedications.filter(item => {
       if (item.tipo_uso === "sos" || item.tipo_uso === "esporadico") return false;
       const stock = stockByMedication.get(item.id || "");
@@ -72,7 +72,7 @@ export function buildCareForecast(context: HealthInsightContext, today = context
       expectedRefillCostCoverage: stockRiskItems.length ? Math.round(costs.length / stockRiskItems.length * 100) : 100 };
   });
   const withdrawalEvents = new Map(events.filter(item => item.id).map(item => [item.id!, item]));
-  const withdrawals = context.retiradas.filter(item => item.person_id === context.personId && item.status !== "realizada" && item.status !== "cancelada").map(item => {
+  const withdrawals = context.retiradas.filter(item => item.person_id === context.personId && item.status === "agendada"&&!item.realizada_em&&!item.renovacao_realizada_id).map(item => {
     const med = medicationById.get(item.medicamento_id);
     const source = item.renovacao_origem_id ? withdrawalEvents.get(item.renovacao_origem_id) : undefined;
     const prescriptionRequired = item.exige_nova_receita === true;
@@ -101,13 +101,13 @@ export function buildCareForecast(context: HealthInsightContext, today = context
     evidence: [item.validDate ? `Data registrada: ${item.date}` : "Data ausente ou inválida", item.prescriptionRequired ? item.prescriptionLinked ? "Receita/documento vinculado" : "Receita/documento ainda não vinculado" : "Sem exigência explícita de nova receita"],
   });});
   const nextPlannedByMedication = new Map<string, (typeof events)[number]>();
-  for (const event of events.filter(item => !isPrescriptionOnly(item) && isFutureAcquisition(item, today)).sort((a, b) => safeRenewalDate(a).localeCompare(safeRenewalDate(b)))) {
+  for (const event of events.filter(item => !isPrescriptionOnly(item) && isOpenLegacyAcquisitionPlan(item,today,context.retiradas)).sort((a, b) => safeRenewalDate(a).localeCompare(safeRenewalDate(b)))) {
     if (!nextPlannedByMedication.has(event.medicamento_id)) nextPlannedByMedication.set(event.medicamento_id, event);
   }
   for (const [medicationId, event] of nextPlannedByMedication) {
     const date = safeRenewalDate(event).slice(0, 10), medication = medicationById.get(medicationId);
-    actions.push({ id: `planned:${event.id || `${medicationId}:${date}`}`, kind: "planned_acquisition", lane: dayDistance(today, date) <= 30 ? "next" : "follow_up", medicationId, medicationName: medication?.nome || event.medicamento_nome || "Medicamento", date,
-      title: `${medication?.nome || event.medicamento_nome || "Medicamento"}: aquisição planejada`, reason: "Planejamento futuro; ainda não representa compra, gasto ou entrada no estoque.", href: event.id ? `/saude/renovacao/detalhes?id=${encodeURIComponent(event.id)}` : `/saude/renovacao?medicamento_id=${encodeURIComponent(medicationId)}`, evidence: [`Data planejada: ${date}`, typeof event.preco === "number" && event.preco > 0 ? "Valor planejado informado" : "Valor planejado desconhecido"] });
+    actions.push({ id: `planned:${event.id || `${medicationId}:${date}`}`, kind: "planned_acquisition", lane: date<today?"now":dayDistance(today, date) <= 30 ? "next" : "follow_up", medicationId, medicationName: medication?.nome || event.medicamento_nome || "Medicamento", date,
+      title: `${medication?.nome || event.medicamento_nome || "Medicamento"}: aquisição planejada`, reason: "Planejamento pendente até registro ou encerramento explícito; ainda não representa compra, gasto ou entrada no estoque.", href: event.id ? `/saude/renovacao/detalhes?id=${encodeURIComponent(event.id)}` : `/saude/renovacao?medicamento_id=${encodeURIComponent(medicationId)}`, evidence: [`Data planejada: ${date}`, typeof event.preco === "number" && event.preco > 0 ? "Valor planejado informado" : "Valor planejado desconhecido"] });
   }
   for (const medication of ownedMedications) {
     if (!medication.id) continue;

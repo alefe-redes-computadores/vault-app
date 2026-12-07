@@ -33,6 +33,7 @@ export function useMedicationFormDossier(excludedMedicationId?: string) {
       hospitais,
       locais,
       cids,
+      currentMedication: medicamentos.find(medicamento=>medicamento.id===excludedMedicationId),
       medicamentosAtivos: medicamentos.filter(
         (medicamento) =>
           medicamento.id !== excludedMedicationId &&
@@ -71,6 +72,7 @@ export function useMedicationFormDossier(excludedMedicationId?: string) {
     hospitais: dossier?.hospitais ?? [],
     locais: dossier?.locais ?? [],
     cids: dossier?.cids ?? [],
+    currentMedication: dossier?.currentMedication,
     medicamentosAtivos: dossier?.medicamentosAtivos ?? [],
     isLoadingDossier: dossier === undefined,
     addMedico: medicosRepository.create,

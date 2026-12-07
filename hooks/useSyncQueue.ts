@@ -1,6 +1,10 @@
 // hooks/useSyncQueue.ts
 
 "use client";
+import {presentSyncError} from "@/lib/sync/error-presentation";
+
+import { inboxReceiptContains,type InboxCommunication } from "@/lib/notification-inbox/domain";
+import { homePreferencesAcknowledged } from "@/lib/home/context-preferences";
 
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
@@ -4750,6 +4754,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
           if(!Array.isArray(confirmed)||confirmed.length!==1||confirmed[0].user_id!==settings.user_id||confirmed[0].id!==remoteId)
             throw Error("Settings sync conflict: confirmação ausente; intenção preservada para nova tentativa.");
+          if(Array.isArray(settingsPayload.home_context_preferences)){
+            const receipt=confirmed[0].home_context_preferences;
+            if(!homePreferencesAcknowledged(settingsPayload.home_context_preferences,receipt))
+              throw Error("Settings sync conflict: preferência Home não confirmada.");
+          }
+          if(Array.isArray(settingsPayload.notification_inbox)&&!inboxReceiptContains(settingsPayload.notification_inbox as InboxCommunication[],confirmed[0].notification_inbox,settings.user_id)) throw Error("Settings sync conflict: comunicação não confirmada.");
           // Adopt the confirmed preference/ledger independently of the generic row clock.
           await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
             const local=await db.settings.get(remoteId);
@@ -5894,6 +5904,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   );
 
                 try {
+                  if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
+                    result.processed--;
+                    continue;
+                  }
                   // The server fence is authoritative. No offline/legacy
                   // fallback, no adoption of a stale epoch or incompatible outbox.
                   if(['doseLogs','medicamentos','renovacoes','retiradas'].includes(item.table)){
@@ -5927,6 +5941,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   if(isMacro02Atomic(item)&&await pendingAtomicPredecessor(item)){result.processed--;addLog('Operação aguardando intenção anterior do mesmo estoque.','info');continue;}
                   // The visual CAS can finalize its own queue row. Clinical operations require their exact ACK.
                   const finalized=await (async()=>{
+                    if(item.table==='edge_attachment_lab'){
+                      const [{processEdgeFixture},{edgeCanaryConfig}]=await Promise.all([
+                        import('../lib/sync/edge-attachment-lab.mjs'),
+                        import('../lib/sync/edge-attachment-canary'),
+                      ]);
+                      return processEdgeFixture(db,item,authenticatedUser.id,edgeCanaryConfig,async()=>{
+                        const {data,error}=await supabase.auth.getSession();
+                        return error ? null : data.session;
+                      });
+                    }
                     if(item.payload.macro02_compound!==undefined){const ack=await sendCompoundR6(item,authenticatedUser.id);return finalizeCompoundR6(item,ack);}
                     if(isMacro02Metadata(item)){
                       const ack=await sendMacro02MetadataR5(item,authenticatedUser.id);
@@ -5972,12 +5996,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       const current=item.id?await db.syncQueue.get(item.id):undefined;
                       if(current&&current.payload.operation===item.payload.operation&&item.id)await db.syncQueue.update(item.id,buildSyncFailureUpdate(MAX_RETRIES,error.message));
                     });
-                    addLog(error.message,"error");
+                    addLog(presentSyncError(error.message).title,"error");
                     continue;
                   }
                   if (error instanceof SyncDependencyDeferredError) {
                     result.processed--;
-                    addLog(error.message, "info");
+                    addLog("Envio aguarda a confirmação de um registro relacionado.", "info");
 
                     if (typeof window !== "undefined") {
                       setTimeout(
@@ -6015,10 +6039,6 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     retryCount +
                     1;
 
-                  const failed =
-                    nextRetryCount >=
-                    MAX_RETRIES;
-
                   const errorMessage =
                     error instanceof
                     Error
@@ -6027,6 +6047,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                           error
                         );
 
+                  const failureUpdate = buildSyncFailureUpdate(nextRetryCount, errorMessage);
+                  const failed = failureUpdate.failed === true;
                   const failedKey = syncEntityKey(item);
                   if (failedKey) failedEntities.add(failedKey);
 
@@ -6035,7 +6057,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   ) {
                     await db.syncQueue.update(
                       item.id,
-                      buildSyncFailureUpdate(nextRetryCount, errorMessage)
+                      failureUpdate
                     );
                   }
 
@@ -6043,12 +6065,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     failed
                   ) {
                     addLog(
-                      `Falha permanente em ${item.table}: ${errorMessage}`,
+                      `Envio requer revisão (${item.table}): ${presentSyncError(errorMessage).title}`,
                       "error"
                     );
                   } else {
                     addLog(
-                      `Erro em ${item.table} — tentativa ${nextRetryCount}/${MAX_RETRIES}: ${errorMessage}`,
+                      `Envio em ${item.table} — tentativa ${nextRetryCount}/${MAX_RETRIES}: ${presentSyncError(errorMessage).title}`,
                       "error"
                     );
                   }
@@ -6140,7 +6162,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     );
 
               addLog(
-                `Erro ao processar fila: ${errorMessage}`,
+                "Não foi possível concluir a conferência da fila. Abra o diagnóstico.",
                 "error"
               );
 
@@ -6208,6 +6230,9 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   const resetFailedItems =
     useCallback(
       async () => {
+        const auth=await supabase.auth.getUser().catch(()=>null);
+        const owner=auth?.error?undefined:auth?.data.user?.id;
+        if(!owner)return;
         const failedItems =
           await db.syncQueue
             .toCollection()
@@ -6215,7 +6240,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
               (
                 item
               ) =>
-                getSyncQueueState(item) === "failed"
+                getSyncQueueState(item) === "failed" &&
+                (item.payload.macro02_compound === undefined || item.payload.user_id === owner)
             )
             .toArray();
 

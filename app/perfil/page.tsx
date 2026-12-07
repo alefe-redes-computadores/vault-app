@@ -25,6 +25,7 @@ import { useBiometricPreference } from "@/hooks/useBiometricPreference";
 import { useBiometric } from "@/hooks/useBiometric";
 import { isVaultNative } from "@/lib/native-runtime";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
+import { AccountSecurityPanel } from "@/components/auth/AccountSecurityPanel";
 
 const itemMotion = {
   initial: { opacity: 0, y: 10 },
@@ -210,6 +211,7 @@ export default function ProfilePage() {
             </div>
 
             <div className="space-y-2">
+              {user&&<AccountSecurityPanel key={user.id} owner={user.id} email={user.email??""}/>}
               <button
                 onClick={() => {
                   trigger("vibrate");

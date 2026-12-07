@@ -44,6 +44,11 @@ psql_admin(){ docker exec -i "$cid" psql -X -h /tmp -v ON_ERROR_STOP=1 -U vault_
 psql_lab(){ docker exec -i "$cid" psql -X -h /tmp -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 psql_admin -Atqc 'SHOW server_version_num' | grep -x '170006'
 psql_admin < "$p/active-fixture-r7.sql"
+# M03 is cumulative and verifies the original visual CAS authority by exact hash.
+# Restore the historical A0 guard and execute the original migrations unchanged.
+psql_lab < "$p/cas-r04-m03-fixture.sql"
+psql_lab < supabase/migrations/20261126161012_vault_stb11_visual_cas_r03.sql
+psql_lab < supabase/migrations/20261127152804_vault_stb11_visual_cas_r04.sql
 for m in supabase/migrations/20261126184838_vault_evolution_macro02_r6_expand_inactive.sql supabase/migrations/20261126184907_vault_evolution_macro02_r6_writers_inactive.sql supabase/migrations/20261126212304_vault_evolution_macro02_r2_dormant_capability_receipts.sql; do psql_lab -1 < "$m"; done
 psql_lab < "$out/seed.sql"
 psql_lab < "$p/migration-03-r6-candidate.sql"
@@ -82,4 +87,22 @@ set -e
 if ! { [[ $ar = 0 && $br != 0 ]] || [[ $br = 0 && $ar != 0 ]]; }; then cat "$out/race.log" "$out/rival.log";echo 'M02_R7_RACE';exit 1;fi
 if [[ $ar != 0 ]]; then grep -E 'M02_R6_MED_PREIMAGE|M02_R5_PREIMAGE_CAS' "$out/race.log";else grep -E 'M02_R6_MED_PREIMAGE|M02_R5_PREIMAGE_CAS' "$out/rival.log";fi
 psql_lab < "$p/active-postimages-r7-tests.sql"
+# Reproduce the legacy projection conflict using the unmodified liquid envelope,
+# then prove compatibility and identical replay after the additive correction.
+if psql_lab -qAt < "$out/projected.sql" > "$out/projected-before.log" 2>&1; then echo 'UNEXPECTED_PROJECTION_SUCCESS_BEFORE_MIGRATION';exit 1;fi
+grep -F 'M02_R6_MED_PREIMAGE' "$out/projected-before.log"
+psql_lab < supabase/migrations/20261205005625_vault_compound_acquisition_treatment_projection.sql
+psql_lab -qAt < "$out/projected.sql" > "$out/projected-first.json"
+psql_lab -qAt < "$out/projected.sql" > "$out/projected-replay.json"
+cmp "$out/projected-first.json" "$out/projected-replay.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'), assert=require('node:assert/strict');
+const request=JSON.parse(fs.readFileSync(process.argv[2]+'/projected.json'));
+const ack=JSON.parse(fs.readFileSync(process.argv[2]+'/projected-first.json'));
+assert.deepEqual(ack.request,request);
+assert.equal(ack.stock.stock.balance,510);
+assert.equal(ack.stock.withdrawal.status,'realizada');
+assert.equal(ack.stock.withdrawal.quantidade_retirada,500);
+NODE
+echo MACRO02_ACQUISITION_PROJECTION_PG17_PASS
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS

@@ -1,5 +1,6 @@
 // app/mais/page.tsx
 "use client";
+import {NotificationSettingsEntry} from "@/components/notifications/NotificationSettingsEntry";
 import { Macro02EvidencePanel } from "@/components/diagnostics/Macro02EvidencePanel";
 import { EVIDENCE_OWNER_EMAIL } from "@/lib/diagnostics/macro02-evidence/owner-scope";
 import { clearGuardedLocalData } from "@/lib/sync/guarded-local-clear";
@@ -72,6 +73,10 @@ import { useTheme } from "next-themes";
 import { getVaultRuntime } from "@/lib/native-runtime";
 import { useBiometric } from "@/hooks/useBiometric";
 import { pullAllData } from "@/lib/sync/pull";
+import { runManualVaultSync } from "@/lib/sync/manual-sync";
+import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
+import { getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { syncAttemptFeedback } from "@/lib/sync/attempt-feedback";
 import { useLiveQuery } from "dexie-react-hooks";
 import { APP_VERSION } from "@/lib/app-version";
 import { VaultUpdateCenter } from "@/components/updates/VaultUpdateCenter";
@@ -272,8 +277,12 @@ export default function MaisPage() {
   // DADOS LOCAIS
   // ============================================================
 
-  const pendingQueueCount =
-    useLiveQuery(() => db.syncQueue.count(), []) ?? 0;
+  const queueProjection=useLiveQuery(async()=>({
+    owner:user?.id,
+    count:user?.id?await db.syncQueue.filter(row=>row.payload.user_id===user.id||!row.payload.user_id).count():0,
+  }),[user?.id]);
+  const queueKnown=Boolean(user?.id)&&queueProjection!==undefined&&queueProjection.owner===user?.id;
+  const pendingQueueCount=queueKnown&&queueProjection?queueProjection.count:0;
 
   const activeVaultData = useLiveQuery(async () => {
     if (!user?.id || !activePersonId) {
@@ -520,7 +529,7 @@ export default function MaisPage() {
       return;
     }
 
-    if (isSyncing) return;
+    if (isSyncing || syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing") return;
 
     setIsSyncing(true);
 
@@ -532,28 +541,30 @@ export default function MaisPage() {
     );
 
     try {
-      await pullAllData(user.id);
-      await processQueue();
-
-      trigger("success");
-
-      showSuccess(
-        `Sincronizado com sucesso! (${totalLocalItems} registros gerenciados)`,
-        5000
-      );
+      const operation = await runManualVaultSync({
+        ownerId: user.id,
+        pull: () => pullAllData(user.id),
+        coordinatePull: task => runVaultPullSingleFlight(user.id, task, true),
+        push: processQueue,
+        pullIssue: () => getPullFailureMessage(),
+      });
+      const result = operation.queue;
+      if (operation.phase === "synced") {
+        trigger("success");
+        showSuccess("Sincronização concluída.", 5000);
+      } else if (operation.phase === "error") {
+        const feedback = syncAttemptFeedback(operation.error);
+        showInfo(feedback, 5000);
+      } else {
+        showInfo(result.offline ? "Sem conexão. Confira os registros locais ao reconectar." : `${result.remaining} item(ns) ainda aguardam confirmação.`, 5000);
+      }
     } catch (error: any) {
       console.error(
         "Erro na sincronização:",
         error
       );
 
-      trigger("error");
-
-      showError(
-        `Erro ao sincronizar: ${
-          error?.message || "Erro desconhecido"
-        }`
-      );
+      showInfo(syncAttemptFeedback(error), 5000);
     } finally {
       setIsSyncing(false);
     }
@@ -566,7 +577,7 @@ export default function MaisPage() {
     showSuccess,
     showError,
     processQueue,
-    totalLocalItems,
+    syncRuntime.phase,
     activePersonId,
   ]);
 
@@ -1023,16 +1034,14 @@ export default function MaisPage() {
               })}
             </div>
           </MoreArea>
-          <MoreArea id="preferencias" preview="Tema, biometria e lembretes">
+          <MoreArea id="preferencias" preview="Tema, biometria e notificações">
               <div className="space-y-3 border-t border-surface-border/35 pb-3 pt-3">
             <div>
               <h2 className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">Preferências do aplicativo</h2>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" id="mais-recurso-biometria" data-more-search="Biometria" data-more-terms="digital autenticação desbloqueio" onClick={handleBiometricToggle} className="flex min-w-0 items-center gap-2 rounded-[18px] border border-violet-400/15 bg-violet-400/[0.035] p-3 text-left active:scale-[0.985]"><Fingerprint size={18} className={isBiometricEnabled ? "text-violet-300" : "text-ink-muted"} /><div className="min-w-0"><p className="truncate text-xs font-semibold text-ink-primary">Biometria</p><p className="truncate text-[11px] text-ink-muted">{isBiometricEnabled ? "Ativa" : "Inativa"}</p></div></button>
-                <button type="button" id="mais-recurso-lembretes" data-more-search="Lembretes" data-more-terms="alarmes notificações doses" onClick={handleNotificationsToggle} className="flex min-w-0 items-center gap-2 rounded-[18px] border border-emerald-400/15 bg-emerald-400/[0.035] p-3 text-left active:scale-[0.985]"><Bell size={18} className={isNotificationsEnabled ? "text-emerald-400" : "text-ink-muted"} /><div className="min-w-0"><p className="truncate text-xs font-semibold text-ink-primary">Lembretes</p><p className="truncate text-[11px] text-ink-muted">{!isNativeApp ? "Somente APK" : isNotificationsEnabled ? "Ativos" : "Inativos"}</p></div></button>
               </div>
-              <button type="button" onClick={() => {trigger("vibrate"); router.push("/saude/lembretes");}} className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.045] px-3 text-left text-xs font-semibold text-emerald-200 transition-colors active:scale-[0.985] motion-reduce:transform-none" id="mais-recurso-notificacoes" data-more-search="Central de notificações" data-more-terms="categorias horários alertas" aria-label="Abrir Central de notificações para personalizar categorias e horários"><span className="flex items-center gap-2"><Bell size={15}/> Central de notificações e categorias</span><ChevronRight size={14}/></button>
-              {isNativeApp && isNotificationsEnabled ? <p className="mt-2 text-[10px] leading-relaxed text-ink-muted">Lembretes no mesmo horário são agrupados; cada tomada continua individual no prontuário.</p> : null}
+              <NotificationSettingsEntry/>
               {isNativeApp && isNotificationsEnabled && activePersonId ? <NativeDoseAgendaInspection key={activePersonId} personId={activePersonId} /> : null}
             </div>
 
@@ -1113,18 +1122,17 @@ export default function MaisPage() {
               {/* P4: fila e status de sincronização junto de recuperação, backup e exportação. */}
             <div className="col-span-full min-w-0">
               <h3 className="mb-1 text-xs font-semibold text-ink-primary">Sincronização</h3>
-              <button type="button" id="mais-recurso-sync" data-more-search="Sincronização" data-more-terms="sync fila nuvem pendências" onClick={() => pendingQueueCount > 0 ? router.push("/diagnostico") : handleSync()} disabled={!isOnline && pendingQueueCount === 0} className={`flex w-full items-center gap-3 rounded-[20px] border p-3 text-left active:scale-[0.985] ${pendingQueueCount > 0 ? "border-coral/30 bg-coral/[0.06]" : "border-emerald-400/15 bg-emerald-400/[0.035]"}`}>
-                <div className={`flex h-10 w-10 items-center justify-center rounded-full ${pendingQueueCount > 0 ? "bg-coral/10 text-coral" : "bg-emerald-400/10 text-emerald-400"}`}>{isSyncing ? <Loader2 size={17} className="animate-spin" /> : pendingQueueCount > 0 || syncRuntime.phase === "error" ? <AlertTriangle size={17} /> : syncRuntime.phase === "synced" && isOnline ? <CheckCircle2 size={17} /> : <RefreshCw size={17} />}</div>
-                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{isSyncing ? "Sincronizando" : pendingQueueCount > 0 || syncRuntime.phase === "error" ? "Sincronização precisa de revisão" : syncRuntime.phase === "synced" && isOnline ? "Sincronização concluída" : "Conferir sincronização"}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : pendingQueueCount > 0 ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando · abrir diagnóstico` : `${totalLocalItems} registros locais · toque para sincronizar`}</p></div>
+              <button type="button" id="mais-recurso-sync" data-more-search="Sincronização" data-more-terms="sync fila nuvem pendências" onClick={() => pendingQueueCount > 0 ? router.push("/diagnostico") : handleSync()} disabled={!queueKnown||!isOnline && pendingQueueCount === 0} className={`flex w-full items-center gap-3 rounded-[20px] border p-3 text-left active:scale-[0.985] ${pendingQueueCount > 0 || syncRuntime.phase === "error" ? "border-coral/30 bg-coral/[0.06]" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "border-emerald-400/15 bg-emerald-400/[0.035]" : "border-surface-border/50 bg-surface/40"}`}>
+                <div className={`flex h-10 w-10 items-center justify-center rounded-full ${pendingQueueCount > 0 || syncRuntime.phase === "error" ? "bg-coral/10 text-coral" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "bg-emerald-400/10 text-emerald-400" : "bg-surface-raised text-ink-muted"}`}>{isSyncing ? <Loader2 size={17} className="animate-spin" /> : pendingQueueCount > 0 || syncRuntime.phase === "error" ? <AlertTriangle size={17} /> : queueKnown && syncRuntime.phase === "synced" && isOnline ? <CheckCircle2 size={17} /> : <RefreshCw size={17} />}</div>
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{!queueKnown?"Consultando fila":isSyncing ? "Sincronizando" : syncRuntime.phase === "error" ? "Conferir sincronização" : pendingQueueCount > 0 ? "Envios aguardando confirmação" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "Sincronização concluída" : "Conferir sincronização"}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : !queueKnown ? "Aguardando conferência local" : pendingQueueCount > 0 ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando · abrir diagnóstico` : `${totalLocalItems} registros locais · toque para sincronizar`}</p></div>
                 <ChevronRight size={16} className="text-ink-faint" />
               </button>
             </div>
-              {/* M145: Prontidão sob Dados & Nuvem, sem consumir primeira dobra. */}
-
-              <details className="group col-span-full rounded-[18px] border border-surface-border/45 bg-surface/35 px-3" aria-label="Ferramentas avançadas de dados" data-vault-remember-r2="advanced">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-xs font-semibold text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><span className="min-w-0"><strong className="block text-xs text-ink-primary">Ferramentas avançadas</strong><span className="mt-0.5 block text-[10px] font-normal text-ink-muted">Prontidão, backup, recuperação, exportação e limpeza</span></span><ChevronDown size={16} className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"/></summary>
-                <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
-              <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={pendingQueueCount} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
+              <button type="button" id="mais-recurso-central-diagnostico" data-more-search="Central de Diagnóstico" data-more-terms="histórico falhas confirmação integridade sincronização" onClick={()=>router.push("/diagnostico")} className="col-span-full flex min-h-14 w-full items-center gap-3 rounded-[18px] border border-surface-border/50 bg-surface/40 p-3 text-left active:scale-[0.985]">
+                <Activity size={20} className="shrink-0 text-ice" aria-hidden="true"/>
+                <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-ink-primary">Central de Diagnóstico</strong><span className="block text-xs text-ink-muted">Histórico de operações, pendências e falhas</span></span>
+                <ChevronRight size={16} className="shrink-0 text-ink-faint"/>
+              </button>
               {/* VAULT_RECOVERY_CENTER_V68 */}
               <button
                 type="button"
@@ -1133,49 +1141,25 @@ export default function MaisPage() {
                   trigger("vibrate");
                   router.push("/recuperacao");
                 }}
-                className="flex w-full items-center gap-4 rounded-[22px] border border-ice/15 bg-ice/[0.035] p-3.5 text-left shadow-sm transition-all hover:bg-ice/[0.06] active:scale-[0.985]"
+                className="col-span-full flex w-full items-center gap-4 rounded-[22px] border border-ice/15 bg-ice/[0.035] p-3.5 text-left shadow-sm transition-all hover:bg-ice/[0.06] active:scale-[0.985]"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ice/20 bg-ice/10 text-ice">
                   <Shield size={18} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-ink-primary">Segurança e recuperação</p>
-                  <p className="text-xs leading-snug text-ink-muted">Sync, fila, backup e diagnóstico em um só lugar</p>
+                  <p className="text-xs leading-snug text-ink-muted">Backup, proteção e recuperação dos dados</p>
                 </div>
                 <ChevronRight size={16} className="shrink-0 text-ink-faint" />
               </button>
 
               {/* Exportar */}
-              <div id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
+              <div className="col-span-full min-w-0" id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
 
-              {/* Limpar dados */}
 
-              <button
-                onClick={() => {
-                  trigger("vibrate");
-                  setShowClearDataModal(true);
-                }}
-                className="flex w-full items-center gap-4 rounded-[22px] border border-surface-border/50 bg-surface p-3.5 text-left shadow-sm transition-all hover:bg-surface-raised/80 active:scale-[0.985]"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-400">
-                  <Trash2 size={18} />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink-primary">
-                    Limpar dados locais
-                  </p>
-
-                  <p className="text-xs leading-snug text-ink-muted">
-                    Remove os dados deste dispositivo
-                  </p>
-                </div>
-
-                <ChevronRight
-                  size={16}
-                  className="shrink-0 text-ink-faint"
-                />
-              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
+              <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={queueKnown?pendingQueueCount:null} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
           {isDiagnosticOwner && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -1189,7 +1173,7 @@ export default function MaisPage() {
                   trigger("vibrate");
                   setDiagnosticOpen((current) => !current);
                 }}
-                id="mais-recurso-diagnostico" data-more-search="Diagnóstico técnico" data-more-terms="console avançado proprietário integridade"
+                id="mais-recurso-diagnostico" data-more-search="Ferramentas avançadas" data-more-terms="console avançado proprietário integridade"
                 aria-expanded={diagnosticOpen}
                 className="flex min-h-16 w-full items-center justify-between p-3.5 text-left transition-all active:scale-[0.99]"
               >
@@ -1199,9 +1183,9 @@ export default function MaisPage() {
                   </div>
 
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-ink-primary">
-                        Diagnóstico técnico
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="min-w-0 text-sm font-semibold leading-snug text-ink-primary">
+                        Ferramentas avançadas
                       </p>
                       <span className="rounded-full bg-violet-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-300">
                         Proprietário
@@ -1213,7 +1197,7 @@ export default function MaisPage() {
                         ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando análise`
                         : syncLogs.length > 0
                           ? `${syncLogs.length} eventos registrados`
-                          : "Fila limpa"}
+                          : "Verificações sob demanda"}
                     </p>
                   </div>
                 </div>
@@ -1231,22 +1215,8 @@ export default function MaisPage() {
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="grid gap-2 border-t border-violet-400/10 p-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 border-t border-violet-400/10 p-3">
                       {user?.id && <Macro02EvidencePanel key={user.id} accountId={user.id} active={diagnosticOpen && isDiagnosticOwner} externalConsoleActive={erudaEnabled || erudaLoading} />}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          trigger("vibrate");
-                          router.push("/diagnostico");
-                        }}
-                        className="flex min-h-14 items-center gap-3 rounded-2xl border border-surface-border/40 bg-surface p-3 text-left active:scale-[0.985]"
-                      >
-                        <Activity size={17} className="text-ice" />
-                        <span className="text-xs font-medium text-ink-primary">
-                          Abrir diagnóstico
-                        </span>
-                      </button>
-
                       <button
                         type="button"
                         disabled={pendingQueueCount === 0}
@@ -1290,7 +1260,7 @@ export default function MaisPage() {
                         type="button"
                         disabled={erudaLoading}
                         onClick={() => void handleErudaToggle()}
-                        className={`flex min-h-14 items-center gap-3 rounded-2xl border p-3 text-left active:scale-[0.985] disabled:opacity-50 sm:col-span-2 ${
+                        className={`flex min-h-14 items-center gap-3 rounded-2xl border p-3 text-left active:scale-[0.985] disabled:opacity-50 ${
                           erudaEnabled
                             ? "border-emerald-400/25 bg-emerald-400/[0.06]"
                             : "border-surface-border/40 bg-surface"
@@ -1321,7 +1291,35 @@ export default function MaisPage() {
               </AnimatePresence>
             </motion.div>
           )}
+              <details className="rounded-[18px] border border-amber-400/15 bg-surface/35 px-3"><summary className="min-h-12 cursor-pointer py-3 text-xs font-semibold text-ink-muted">Manutenção local</summary>
+              {/* Limpar dados */}
+
+              <button
+                onClick={() => {
+                  trigger("vibrate");
+                  setShowClearDataModal(true);
+                }}
+                className="flex w-full items-center gap-4 rounded-[22px] border border-surface-border/50 bg-surface p-3.5 text-left shadow-sm transition-all hover:bg-surface-raised/80 active:scale-[0.985]"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/10 text-amber-400">
+                  <Trash2 size={18} />
                 </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-ink-primary">
+                    Limpar dados locais
+                  </p>
+
+                  <p className="text-xs leading-snug text-ink-muted">
+                    Remove os dados deste dispositivo
+                  </p>
+                </div>
+
+                <ChevronRight
+                  size={16}
+                  className="shrink-0 text-ink-faint"
+                />
+              </button>
               </details>
             </div>
           </MoreArea>

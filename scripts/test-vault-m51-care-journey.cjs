@@ -30,12 +30,13 @@ ok(rel.CLINICAL_RELATION_KINDS.length===7&&new Set(rel.CLINICAL_RELATION_KINDS).
 const frozen=Object.freeze({...full});rel.availableRelationKinds(frozen);rel.totalRecordedRelations(frozen);ok(frozen.acquisition===5,'filtering does not mutate recorded counts');
 const over=Array.from({length:5000},(_,i)=>({kind:i%2?'document':'planned'}));ok(over.filter(x=>rel.relationKindVisible('planned',x.kind)).length===2500,'dense relation collection retains all matching rows');
 const treeText=node=>Array.isArray(node)?node.map(treeText).join(' '):node&&typeof node==='object'?treeText(node.props?.children):typeof node==='string'||typeof node==='number'?String(node):'';
-const walk=(node,pred,found=[])=>{if(Array.isArray(node))node.forEach(n=>walk(n,pred,found));else if(node&&typeof node==='object'){if(pred(node))found.push(node);walk(node.props?.children,pred,found)}return found};
+const walk=(node,pred,found=[])=>{if(Array.isArray(node))node.forEach(n=>walk(n,pred,found));else if(node&&typeof node==='object'){if(node.type===searchField.VaultSearchField)return walk(node.type(node.props),pred,found);if(pred(node))found.push(node);walk(node.props?.children,pred,found)}return found};
 const reactSlots=[];let cursor=0;
 const fakeReact={useState(initial){const i=cursor++;if(!reactSlots[i])reactSlots[i]={value:initial};return [reactSlots[i].value,v=>{reactSlots[i].value=typeof v==='function'?v(reactSlots[i].value):v}]},useRef(initial){return {current:initial}}};
 const standIn={...ui,react:fakeReact};
 const triage={matchesCareSearch:(term,...values)=>!term||values.some(v=>String(v??'').toLowerCase().includes(term.toLowerCase())),summarizeWithdrawalProgress:()=>({overdue:0,scheduled:1,realized:0,notRealized:0,cancelled:0})};
-const care=load(paths[1],{...standIn,
+const searchField=load('components/ui/VaultSearchField.tsx',standIn);
+const care=load(paths[1],{...standIn,'@/components/ui/VaultSearchField':searchField,
  '@/components/saude/TreatmentLinkedMetrics':{TreatmentLinkedMetrics:()=>null},
  '@/lib/health-supply/types':{SUPPLY_ORIGIN_LABELS:{sus:'SUS'}},
  '@/lib/health-supply/renewal-event':{isPrescriptionOnly:x=>x.kind==='prescription',isFutureAcquisition:x=>x.kind==='planned'},
@@ -69,7 +70,10 @@ cursor=0;root=visit({dossier,color:'#fff',onNavigate:href=>navigate.push(href)})
 ok(/Outras consultas vinculadas\s*·\s*2/.test(treeText(root)),'additional consultations stay discoverable');
 ok(treeText(root).includes('Consulta vinculada sem destino'),'missing relation ID never fabricates destination');
 const second=walk(root,x=>x.type==='button'&&treeText(x).includes('09/11/2026'))[0];ok(!!second,'second linked consultation is actionable');second.props.onClick();ok(navigate.at(-1)==='/saude/consultas/detalhes?id=c2','exact consultation ID navigated');
-const network=load(paths[4],{...ui,'@/lib/medications/visual-copy':require('./vault-visual-copy-test.cjs'),'@/components/detail/DetailComponents':{DetailInfoRow:({children})=>jsx('div',{children})}}).MedicationCareNetworkDetails;
+const colors=load('lib/medications/identity-custom-color.ts');
+const pharmacyIdentity=load('lib/medications/pharmacy-identity.ts',{'./identity-custom-color':colors});
+const pharmacyVisual=load('components/saude/PharmacyIdentity.tsx',{...standIn,'@/lib/medications/pharmacy-identity':pharmacyIdentity,'@/lib/medications/identity-custom-color':colors});
+const network=load(paths[4],{...ui,'@/components/saude/PharmacyIdentity':pharmacyVisual,'@/lib/medications/visual-copy':require('./vault-visual-copy-test.cjs'),'@/components/detail/DetailComponents':{DetailInfoRow:({children})=>jsx('div',{children})}}).MedicationCareNetworkDetails;
 root=network({doctor:{name:'Dr A',otherMedicationCount:1,id:'dr1'},hospital:{id:'',name:'Sem código',phone:'',address:''},location:null,pharmacy:null,latestPublicAcquisition:null,onNavigate:href=>navigate.push(href),onMap:()=>{},onCall:()=>{},formatDay:x=>x});
 ok(treeText(root).includes('Vínculo não confirma atendimento, fornecimento ou retirada'),'network relationships not treated as completed care');
 ok(treeText(root).includes('2 referências de cuidado exibidas'),'network displays current linked references without queries');

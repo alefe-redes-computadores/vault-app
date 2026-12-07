@@ -1,3 +1,4 @@
+import {readDoseUnit,type DoseUnitFields} from '../dose-premium/historical-unit';
 /** CI360 M1 — fatos relatados, NUNCA instruções clínicas inferidas. */
 export const administrationRouteM1 = ["oral", "otologica", "oftalmica", "nasal", "topica", "transdermica", "inalatoria", "sublingual", "retal", "vaginal", "injetavel", "outra", "nao_informada"] as const;
 export type AdministrationRouteM1 = typeof administrationRouteM1[number];
@@ -33,6 +34,11 @@ export type MedicationClinicalContextM1 = {
   versao: 1; regimes: ClinicalRouteEpisodeM1[]; revisoes: CourseReviewM1[];
   /** Declarações do usuário: não mutam doses, prescrição ou agenda. */
   decisoes_d4?: CourseDecisionD4[];
+  /** Explicit reusable preference, not a historical dose or prescription. Null is a durable removal. */
+  dose_habitual_r02?: {presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null;
+  /** Personal declarations, not catalog or acquisition facts. Null is explicit removal. */
+  laboratorio_etiqueta_v26?: string|null;
+  fabricante_preferido_v26?: string|null;
 };
 export type ConsultationDecisionKindM1 = "medicamento" | "exame" | "monitoramento" | "retorno" | "orientacao" | "outro";
 export type ConsultationDecisionStateM1 = "discutido" | "prescricao_relatada" | "solicitado_relato" | "pendente" | "realizado_confirmado";
@@ -52,6 +58,15 @@ export const reviewLabelsM1:Record<CourseReviewOutcomeM1,string> = {resolvido_re
 const lateralRoutes = new Set<AdministrationRouteM1>(["otologica","oftalmica","nasal","topica","injetavel","outra"]);
 export const dateIsValidM1=(date:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;const d=new Date(date+"T12:00:00Z");return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===date;};
 export const emptyMedicationClinicalContextM1=():MedicationClinicalContextM1=>({versao:1,regimes:[],revisoes:[]});
+export function normalizeManufacturerDeclarationV26(value:string|null):string|null{
+ if(value===null)return null;
+ if(typeof value!=="string"||value.length>120)throw Error('Declaração de fabricante inválida.');
+ return value.trim().replace(/\s+/g," ")||null;
+}
+export function declaredMedicationManufacturerV26(med:{laboratorio_etiqueta?:string|null;contexto_clinico_m1?:MedicationClinicalContextM1|null}):string|null{
+ const canonical=med.contexto_clinico_m1?.laboratorio_etiqueta_v26;
+ return canonical!==undefined?canonical:(med.laboratorio_etiqueta?.trim()||null);
+}
 export function normalizeMedicationClinicalContextM1(input?:MedicationClinicalContextM1|null):MedicationClinicalContextM1{
  if(!input)return emptyMedicationClinicalContextM1();
  if(input.versao!==1||!Array.isArray(input.regimes)||!Array.isArray(input.revisoes)||input.regimes.length>120||input.revisoes.length>180||
@@ -60,7 +75,10 @@ export function normalizeMedicationClinicalContextM1(input?:MedicationClinicalCo
         !["conclusao_relatada","interrupcao_relatada"].includes(x.tipo)||x.fonte!=="relato_usuario"||!dateIsValidM1(x.data_evento))||
       new Set(input.decisoes_d4.map(x=>x.id)).size!==input.decisoes_d4.length)))
     throw Error("Contexto clínico antigo ou inválido: revisar antes de salvar.");
- return {versao:1,regimes:[...input.regimes],revisoes:[...input.revisoes],...(input.decisoes_d4!==undefined?{decisoes_d4:[...input.decisoes_d4]}:{})};
+ const habit=input.dose_habitual_r02;
+ if(habit!==undefined&&habit!==null&&(!Array.isArray(habit.presentation)||habit.presentation.length!==4||habit.presentation.some(x=>typeof x!=='string'||x.length>500)||readDoseUnit(habit.unit??{}).state!=='known'))throw Error('Preferência habitual inválida.');
+ const label=input.laboratorio_etiqueta_v26,preferred=input.fabricante_preferido_v26;
+ return { ...(habit!==undefined?{dose_habitual_r02:habit}:{}),...(label!==undefined?{laboratorio_etiqueta_v26:normalizeManufacturerDeclarationV26(label)}:{}),...(preferred!==undefined?{fabricante_preferido_v26:normalizeManufacturerDeclarationV26(preferred)}:{}),versao:1,regimes:[...input.regimes],revisoes:[...input.revisoes],...(input.decisoes_d4!==undefined?{decisoes_d4:[...input.decisoes_d4]}:{})};
 }
 export function appendRouteEpisodeM1(context:MedicationClinicalContextM1|null|undefined,item:ClinicalRouteEpisodeM1):MedicationClinicalContextM1{
  const previous=normalizeMedicationClinicalContextM1(context);

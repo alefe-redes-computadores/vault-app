@@ -1,5 +1,5 @@
-import type { Medicamento, Renovacao } from "@/lib/types";
-import { isFutureAcquisition, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
+import type { Medicamento, Renovacao, Retirada } from "@/lib/types";
+import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 
 /** Read-only classification of prescription, completed acquisition and future planning.
  *  Never changes stock, clinical data or the persisted event chronology.
@@ -22,6 +22,7 @@ export function summarizeMedicationContinuity(
   medication: Medicamento,
   events: readonly Renovacao[],
   todayISO: string,
+  withdrawals: readonly Retirada[] = [],
 ): MedicationContinuity {
   const result: MedicationContinuity = {
     prescriptions: 0,
@@ -39,6 +40,7 @@ export function summarizeMedicationContinuity(
       if (date.slice(0, 10) > todayISO) continue;
       result.prescriptions++;
     } else if (isFutureAcquisition(event, todayISO)) {
+      if(!isOpenLegacyAcquisitionPlan(event,todayISO,withdrawals))continue;
       result.plannedAcquisitions++;
       if (!result.nextPlanned || date < renewalEventDate(result.nextPlanned)) {
         result.nextPlanned = event;
@@ -59,7 +61,7 @@ export function continuityEvidenceMessage(summary: MedicationContinuity): string
   if (summary.plannedAcquisitions > 0) {
     return summary.acquisitions === 0
       ? "Há aquisição planejada, mas nenhuma aquisição realizada registrada neste histórico. O planejamento não confirma entrada no estoque."
-      : "Há uma aquisição futura planejada. Ela ainda não representa reposição recebida nem gasto realizado.";
+      : "Há uma aquisição planejada ainda pendente. Ela ainda não representa reposição recebida nem gasto realizado.";
   }
   if (summary.prescriptions > 0 && summary.acquisitions === 0) {
     return "Há receita registrada, mas nenhuma aquisição realizada registrada neste histórico.";

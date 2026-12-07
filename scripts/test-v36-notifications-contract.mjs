@@ -22,7 +22,7 @@ ok(
 ok(
   events.includes("vaultHealthEvent") &&
     events.includes('kind: EventKindP2;') &&
-    read('lib/m3/policy-record-p2.ts').includes("export type EventKindP2 = 'consulta'|'cirurgia'|'exame'|'retirada'|'compra'|'retorno'|'checkin';") &&
+    read('lib/m3/policy-record-p2.ts').includes("export type EventKindP2 = 'consulta'|'cirurgia'|'exame'|'retirada'|'compra'|'retorno'|'checkin'|'receita';") &&
     events.includes('settings.dateOnlyEventTime') &&
     events.includes('(event.kind === "retirada" || event.kind === "compra" || event.kind === "retorno") && !event.time') &&
     events.includes("MAX_EVENT_PENDING"),

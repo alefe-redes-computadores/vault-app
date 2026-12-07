@@ -1,8 +1,4 @@
 .rail {
-  display: none;
-}
-
-:global(main):has(:global([data-today-areas] > details[open])) .rail {
   display: flex;
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
 }

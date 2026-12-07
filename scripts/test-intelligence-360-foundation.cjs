@@ -54,6 +54,33 @@ try {
   assert.deepEqual(evidenceContext.relations.map(r=>[r.kind,r.id,r.label]),[
     ["medicamento","m-1","QA Identidade"],["tratamento","m-1","QA Tratamento"],
   ]);
+  const occurrenceFixture = [
+    {...local,id:"dose-verified",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T08:00:00-03:00",quantidade:1},
+    {...local,id:"dose-unlinked",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00",quantidade:1},
+    {...local,id:"dose-foreign",user_id:"other",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00"},
+    {...local,id:"dose-conflict",medicamento_id:"m-1",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00",ignorado_em:"2026-11-30T07:01:00-03:00"},
+    {...local,id:"dose-ambiguous",medicamento_id:"dupe",data:"2026-11-30",tomado_em:"2026-11-30T07:00:00-03:00"},
+  ];
+  // CE13 relational navigation must come from exact owned identities, not names.
+  const linkedScope={user_id:scope.userId,person_id:scope.personId};
+  const linkContext={...context,
+    medicamentos:[{...linkedScope,id:"m-1",nome:"QA Identidade",formato:"capsula",cores:["#30c8c5"],medico_id:"dr-1",farmacia_id:"ph-1",tratamento_ids:["tx-1"],document_id:"doc-linked"}],
+    tratamentos:[{...linkedScope,id:"tx-1",nome:"QA Tratamento ligado",medico_ids:["dr-2"],medicamento_ids:["m-1"]}],
+    consultas:[{...linkedScope,id:"appt-1",especialidade:"QA Consulta ligada",tratamento_ids:["tx-1"],medico_id:"dr-2"},{...linkedScope,id:"appt-other",especialidade:"QA mesmo nome",medico_id:"dr-other"},{...linkedScope,person_id:"foreign",id:"appt-foreign",tratamento_ids:["tx-1"],medico_id:"dr-foreign"}],
+    exames:[],cirurgias:[],renovacoes:[],retiradas:[],
+    documentos:[{...linkedScope,id:"doc-linked",title:"QA Documento ligado"}],
+    medicos:[{id:"dr-1",user_id:scope.userId,nome:"QA Profissional 1"},{id:"dr-2",user_id:scope.userId,nome:"QA Profissional 2"},{id:"dr-foreign",user_id:scope.userId,nome:"QA profissional alheio"},{id:"dr-other",user_id:scope.userId,nome:"QA profissional sem vínculo"}],
+    farmacias:[{id:"ph-1",user_id:scope.userId,nome:"QA Farmácia"},{id:"ph-1",user_id:"foreign",nome:"QA Farmácia alheia"}]};
+  const linked=projectBrainEvidenceContext({...alert,snapshot:{...snapshot,entidade_tipo:"medicamento",entidade_id:"m-1",entidade_ids:[],relacoes_contextuais:[],proveniencia:[]}},scope,linkContext,asOf);
+  assert.deepEqual(new Set(linked.relations.filter(row=>row.contextual).map(row=>row.kind+":"+row.id)),new Set(["medico:dr-1","medico:dr-2","consulta:appt-1","tratamento:tx-1","farmacia:ph-1","documento:doc-linked"]));
+  assert.equal(linked.relations.find(row=>row.kind==="medicamento").format,"capsula");
+  assert(!linked.provenance.some(row=>row.reference?.kind==="medico"||row.reference?.id==="doc-linked"),"navigation context does not become evidence");
+  assert(!JSON.stringify(linked).includes("alheia")&&!JSON.stringify(linked).includes("alheio"));
+  const ambiguous=projectBrainEvidenceContext({...alert,snapshot:{...snapshot,entidade_tipo:"medicamento",entidade_id:"m-1",entidade_ids:[],relacoes_contextuais:[],proveniencia:[]}},scope,{...linkContext,medicos:[...linkContext.medicos,{...linkContext.medicos[0]}]},asOf);
+  assert(!ambiguous.relations.some(row=>row.kind==="medico"&&row.id==="dr-1"));
+  const occurrenceRefs = occurrenceFixture.filter(row=>row.id!=="dose-unlinked").map(row=>({tipo:"dose_log",id:row.id}));
+  const projectedOccurrences = projectBrainEvidenceContext({...alert,snapshot:{...snapshot,relacoes_contextuais:occurrenceRefs}},scope,{...context,doseLogs:occurrenceFixture},asOf);
+  assert.deepEqual(projectedOccurrences.occurrences.map(row=>[row.id,row.medicationId,row.state]),[["dose-verified","m-1","taken"]]);
   assert(evidenceContext.analysisAgeDays>30);
   assert.equal(evidenceContext.windowDays,7);
   assert.equal(projectBrainEvidenceContext(alert, {...scope,userId:"another"},context,asOf),null);
@@ -150,6 +177,30 @@ try {
   const {compareMedicationUseWindows}=require("../lib/health-intelligence/dose-routine-insights");
   const unused=compareMedicationUseWindows(producerContext,asOf,7)[0];
   assert.equal(unused.registered.count,0);assert.equal(unused.habitSupported,false);assert.equal(unused.quantityComparable,false);
+  const {capturePharmaceuticalSnapshot}=require("../lib/dose-premium/pharmaceutical-snapshot");
+  const {assessDoseQuantitySafety}=require("../lib/health-intelligence/dose-quantity-safety");
+  const baselineReview=assessDoseQuantitySafety({quantity:4,configuredQuantity:1,historicalQuantities:[4,4,4]});
+  assert.equal(baselineReview.level,"review");
+  assert.equal(baselineReview.configuredReference,1);
+  assert.equal(baselineReview.historicalReference,4);
+  const recorded=(id,slotDay,actual,code,dosagem,user_id=local.user_id)=>{
+    const row={...local,user_id,id,medicamento_id:med.id,data:slotDay,horario:"08:00",tomado_em:actual,
+      dose_kind:"extra",quantidade:2,unidade_dose:code,unidade_dose_rotulo:null,fonte_unidade:"declared"};
+    return {...row,farmaco_snapshot:capturePharmaceuticalSnapshot({...med,user_id,dosagem,formato:"QA"},row,actual)};
+  };
+  const doses=[
+    recorded("one","2026-11-21","2026-11-29T23:00:00Z","tablet","1 mg"),
+    recorded("two","2026-11-30","2026-11-28T08:00:00Z","tablet","1 mg"),
+    recorded("three","2026-11-30","2026-11-30T12:00:00Z","ml","2 mg/mL"),
+    recorded("other","2026-11-30","2026-11-30T12:01:00Z","tablet","1 mg","foreign"),
+  ];
+  const use=compareMedicationUseWindows({...producerContext,doseLogs:doses},asOf,7)[0];
+  assert.equal(use.registered.count,3);
+  assert.equal(use.registered.observedDays,3);
+  assert.equal(use.recent24h.count,2);
+  assert.equal(use.recent24h.knownQuantity,null);
+  assert.equal(use.recent24h.groups.length,2);
+  assert.equal(use.recent24h.refs.includes("other"),false);
   const source={id:"qa-source",label:"QA referência sintética",authority:"anvisa",url:"https://www.gov.br/anvisa/pt-br",version:"qa",verifiedAt:"2026-11-29"};
   const reference={id:"qa-ref",canonicalName:med.nome,activeIngredients:["QA componente"],presentations:[{label:"99 mg",value:99,unit:"mg"}],sources:[source],regulatoryIdentity:{referenceType:"substance"}};
   const knowledgeMed={...med,dosagem:"1 mg",tipo_receita:"comum",document_id:"d-1",catalog_snapshot:{match_kind:"exact",reference}};

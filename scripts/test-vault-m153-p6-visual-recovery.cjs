@@ -16,12 +16,12 @@ const home = read("app/page.tsx");
 ok("modal distingue caminho padrão da exceção", () => {
   assert.match(pending, /data-vault-dose-primary-action="scheduled"[^\n]*bg-ice[^\n]*text-void/);
   assert.match(pending, /data-vault-dose-secondary-action="custom-time"[^\n]*text-ice/);
-  assert.match(pending, /Horário real:[\s\S]*Confirmar selecionadas/);
+  assert.match(pending, /Horário real:[\s\S]*Salvar e revisar próximo medicamento/);
 });
 ok("modal preserva safe area e contraste", () => {
   assert.match(pending, /pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/);
-  assert.match(pending, /text-\[10px\] leading-relaxed text-ink-muted">Cada medicamento é revisado individualmente/);
-  assert.match(pending, /min-h-11 w-full rounded-xl[\s\S]*Revisar individualmente/);
+  assert.match(pending, /text-\[10px\] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro/);
+  assert.match(pending, /min-h-11 text-xs text-ice[^\n]*handleSelectDose\(live\)[^\n]*Revisar individualmente/);
 });
 ok("tarja regulatória é lateral, textual e clicável", () => {
   assert.match(listCard, /railSize\?: "standard" \| "slim" \| "label"/);
@@ -33,7 +33,9 @@ ok("tarja regulatória é lateral, textual e clicável", () => {
 ok("compacto preserva os metadados sem botões invisíveis e desloca procedência para Ficha", () => {
   const sheet360=read("components/saude/MedicationSheet360R3.tsx");
   assert.match(medications, /data-vault-compact-medication-meta className="sr-only"/);
-  assert.match(medications, /latestManufacturer \|\| med\.laboratorio_etiqueta/);
+  assert.match(medications, /manufacturerH01=manufacturerFacts\.compactLabel/);
+  assert.match(read('lib/medications/manufacturer-continuity.ts'), /Últ\. aquisição:/);
+  assert.match(medications, /<MedicationProvenanceBadge name=\{manufacturerH01\}/);
   assert.match(medications, /openMedicationSheet360\("ficha"\)/);
   assert.doesNotMatch(medications, /openMedicationContextP7R3\("regime"\)/);
   assert.match(medications, /catalogManufacturer: catalogIdentity\?\.manufacturer/);

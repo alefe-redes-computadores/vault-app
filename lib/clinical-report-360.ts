@@ -42,6 +42,8 @@ export interface Report360Input {
   start: string;
   end: string;
   sections: readonly Report360Section[];
+  /** Consultation entry scoped to one already resolved ledger snapshot. */
+  observationOnly?: boolean;
   mode: Report360Mode;
 }
 
@@ -70,7 +72,7 @@ export function buildClinicalReport360(input: Report360Input): Report360 {
   if ((endMs-startMs)/86400000 > 366) throw new Error("O período máximo é de 367 dias, contando as datas inicial e final.");
   const chosen = [...new Set(input.sections)].filter((s):s is Report360Section =>
     ["medications","doses","symptoms","measurements","consultations","documents","vital"].includes(s));
-  if (!chosen.length) throw new Error("Selecione pelo menos uma seção.");
+  if (!chosen.length && !(input.observationOnly && mode === "consultation" && ledger.length === 1 && ledger[0].person_id === personId)) throw new Error("Selecione pelo menos uma seção.");
   const includes = (key: Report360Section) => chosen.includes(key);
   const within = (date: string) => validClinicalDay(date) && date >= start && date <= end;
   const owned = <T extends {user_id?:string;person_id?:string}>(value: T) => value.user_id === ownerId && value.person_id === personId;

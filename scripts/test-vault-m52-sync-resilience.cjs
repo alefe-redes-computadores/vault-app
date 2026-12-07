@@ -81,6 +81,12 @@ function load(p,stubs={}){
     ok(events.length===2,'finish notifies observer after durable completion');
     diag.beginPullDiagnostics();diag.recordPullTable('dose_logs',24,true);diag.finishPullDiagnostics();
     ok(diag.getPullFailureMessage()===null,'healthy next run clears old partial failures');
+    diag.recordOperationEvidence('synthetic-A','manual-sync','pull','failed','timeout');
+    for(let i=0;i<50;i++)diag.recordOperationEvidence('synthetic-A','manual-sync','complete','confirmed','none');
+    ok(diag.readOperationEvidence('synthetic-A').some(e=>e.result==='failed'&&e.reason==='timeout'),'prior failure survives repeated success');
+    ok(diag.readOperationEvidence('synthetic-B').length===0,'operation history isolated');
+    ok(diag.readOperationEvidence('synthetic-A').length<=40,'operation history bounded');
+    await Promise.resolve();
     diag.clearPullDiagnostics();
     ok(diag.getPullDiagnostics().tables.length===0,'clear removes only diagnostic metadata');
     ok(!read('lib/sync/diagnostics.ts').includes('payload:'),'diagnostics never store clinical payload');
@@ -118,7 +124,7 @@ function load(p,stubs={}){
 
   // Same runtime truth for the manual and boot paths, with stock/dose authority untouched.
   const transitions=[];
-  const manual=load('lib/sync/manual-sync.ts',{'./runtime-status':{setVaultSyncRuntime:s=>transitions.push(s)}});
+  const manual=load('lib/sync/manual-sync.ts',{'./diagnostics':load('lib/sync/diagnostics.ts'),'./runtime-status':{setVaultSyncRuntime:s=>transitions.push(s)}});
   let pushes=0;
   const partial=await manual.runManualVaultSync({pull:async()=>{},push:async()=>{pushes++;return {remaining:0,permanentlyFailed:0}},pullIssue:()=> '2 tabela(s) tiveram falha na leitura da nuvem.'});
   ok(partial.phase==='error'&&pushes===1,'manual sync preserves queue processing but reports partial pull failure');

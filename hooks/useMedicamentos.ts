@@ -2,7 +2,7 @@
 "use client";
 
 import {
-  useCallback,
+  useCallback, useMemo,
 } from "react";
 
 import {
@@ -15,11 +15,14 @@ import {
 
 import {
   medicamentosRepository,
+  readMedicationRowsForOwner,
+  readMedicationRowForOwner,
 } from "@/lib/repositories/medicamentos";
 
 import {
   useActivePersonId,
 } from "./useActivePersonId";
+import {useAuth} from "./useAuth";
 
 import type {
   CreateMedicamentoInput,
@@ -44,42 +47,21 @@ export function useMedicamentos() {
     activePersonId,
   } =
     useActivePersonId();
+  const {user}=useAuth();
 
   // ==========================================================
   // LIST
   // ==========================================================
 
-  const medicamentos =
-    useLiveQuery(
-      () => {
-        if (
-          !activePersonId
-        ) {
-          return [];
-        }
-
-        return medicamentosRepository.getAll(
-          activePersonId
-        );
-      },
-      [
-        activePersonId,
-      ]
-    );
-
+  const owner = user?.id;
+  const scope = owner && activePersonId ? JSON.stringify([owner,activePersonId]) : null;
+  const observed = useLiveQuery(async () => ({
+    scope,
+    rows: owner && activePersonId ? await readMedicationRowsForOwner(owner,activePersonId) : [],
+  }),[scope]);
+  const medicamentosIncluindoDescontinuados = observed?.scope===scope ? observed?.rows : undefined;
   // VAULT_SOS_AFTER_DISCONTINUATION_V94
-  const medicamentosIncluindoDescontinuados =
-    useLiveQuery(
-      () => {
-        if (!activePersonId) {
-          return [];
-        }
-        return medicamentosRepository.getAllIncludingDiscontinued(
-          activePersonId
-        );
-      },
-      [activePersonId]
-    );
+  const medicamentos=useMemo(()=>medicamentosIncluindoDescontinuados?.filter(m=>m.status!=="descontinuado"||m.tipo_uso==="sos"||m.tipo_uso==="esporadico"),[medicamentosIncluindoDescontinuados]);
 
   // ==========================================================
   // GET
@@ -90,19 +72,12 @@ export function useMedicamentos() {
       async (
         id: string
       ) => {
-        if (
-          !activePersonId
-        ) {
-          return undefined;
-        }
-
-        return medicamentosRepository.getById(
-          id,
-          activePersonId
-        );
+        if (!activePersonId || !user?.id) return undefined;
+        return readMedicationRowForOwner(user.id,activePersonId,id);
       },
       [
         activePersonId,
+        user?.id,
       ]
     );
 

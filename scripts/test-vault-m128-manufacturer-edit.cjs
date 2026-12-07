@@ -14,7 +14,7 @@ function load(name) {
   const compiled=ts.transpileModule(read(name),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal((compiled.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error).length,0,`parse ${name}`);
   checks++;
-  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));mod._compile(compiled.outputText,file);return mod.exports;
+  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));mod.require=id=>id.startsWith("@/")?load(id.slice(2)+".ts"):id.startsWith(".")?load(path.relative(root,path.resolve(path.dirname(file),id+".ts"))):Module.prototype.require.call(mod,id);mod._compile(compiled.outputText,file);return mod.exports;
 }
 const utility=load('lib/medications/manufacturer-experience.ts');
 const checkins=load('lib/medications/manufacturer-checkin-m127.ts');
@@ -37,6 +37,84 @@ ok(checkins.readManufacturerCheckInsM127(cleared,'a-1').length===1,'limpar obser
 let emptyLab=utility.mergeManufacturerAcquisitionEditM128(cleared,'', '');
 ok(!utility.readManufacturerMetadata(emptyLab).manufacturer,'fabricante pode ser deixado vazio sem inventar nome');
 ok(checkins.readManufacturerCheckInsM127(emptyLab,'a-1').length===1,'limpar fabricante não apaga relato histórico');
+const packageEvidence=load('lib/health-supply/package-evidence-ss7.ts');
+const box={medicationId:'med-a',packages:2,unitsPerPackage:30,totalUnits:60,stockUnit:'comprimido(s)',confirmedAt:'2026-12-04T12:00:00Z'};
+const description=packageEvidence.describePackageEvidenceSS7(box,true);
+ok(description==='Retirada de 2 embalagens com 30 comprimidos cada, totalizando 60 comprimidos.','descrição humana sem metadados internos');
+const withBox=utility.attachManufacturerMetadata(packageEvidence.writePackageEvidenceSS7(description,box),{manufacturer:'EMS',manufacturerId:'catalogo:ems'});
+ok(utility.stripManufacturerMetadata(withBox)===description,'prova da embalagem invisível em detalhes');
+const corrected=utility.mergeManufacturerAcquisitionEditM128(withBox,'Observação revisada','Outro laboratório');
+ok(packageEvidence.readPackageEvidenceSS7(corrected).totalUnits===60,'edição preserva a conferência histórica');
+ok(!utility.readManufacturerMetadata(corrected).manufacturerId,'troca declarada não herda o ID antigo');
+const feedback=load('lib/user-operation-feedback.ts');
+ok(/formulário continua preenchido/.test(feedback.operationFeedback(new Error('MACRO02_CUTOVER_NON_JSON'),'Retirada',true)),'recusa local conserva o formulário');
+ok(/confirmação do servidor está pendente/.test(feedback.presentErrorToast('M02_COMPOUND_ACK')),'ACK ausente não implica falha definitiva');
+ok(!feedback.presentErrorToast('RPC: token Bearer fake-secret').includes('fake-secret'),'feedback compartilhado oculta resposta bruta');
+// CORE HEALTH: distinguish unknown raw exceptions, uncertain receipts and authored copy.
+for (const raw of [
+ 'duplicate key value violates unique constraint secret-index',
+ 'c8f4a91e-5d72-40c9-9e29-489911f26cfa',
+ '{"private":"clinical-fixture"}',
+ '<html>internal response</html>',
+ 'arbitrary private server content',
+ {message:'arbitrary private server content',details:'fixture-details'},
+]) {
+ const result=feedback.operationFeedback(raw,'Não foi possível salvar',true);
+ ok(result.includes('Não foi possível salvar')&&result.includes('formulário continua preenchido'),'J13 contexto e rascunho');
+ ok(!result.includes('secret-index')&&!result.includes('c8f4a91e')&&!result.includes('clinical-fixture')&&!result.includes('internal response')&&!result.includes('private server content')&&!result.includes('fixture-details'),'J13 exceção não é exibida');
+}
+for(const raw of ['M02_R5_ATOMIC_REMOTE_UNAVAILABLE','M02_R5_ATOMIC_ACCOUNT_CHANGED','M02_METADATA_REMOTE_UNAVAILABLE','M02_METADATA_ACCOUNT_CHANGED','M02_METADATA_TRANSPORT_ACK_SCOPE','M02_COMPOUND_ACK','AbortError','Failed to fetch']){
+ const result=feedback.operationFeedback(raw,'Não foi possível confirmar',true);
+ ok(feedback.isRemoteConfirmationPending(raw)&&result.includes('confirmação do servidor está pendente')&&result.includes('antes de refazer'),'J07/J08 ACK incerto não autoriza repetição');
+}
+ok(feedback.operationFeedback({code:'PT409',message:'fixture-conflict'},'Não foi possível salvar').includes('dados mudaram'),'J13 conflito estruturado');
+ok(feedback.operationFeedback({code:'42501',message:'fixture-permission'},'Não foi possível salvar').includes('sessão está ativa'),'J13 autorização estruturada');
+ok(feedback.presentErrorToast('Selecione o medicamento.')==='Selecione o medicamento.','J13 validação humana preservada');
+const authored=feedback.operationFeedback('M02_COMPOUND_ACK','Não foi possível registrar',true);
+ok(feedback.presentErrorToast(authored)===authored,'J13 feedback já humanizado não perde contexto');
+for(const raw of ['{"private":"fixture"}','<html>fixture</html>','HTTP 502 fixture','c8f4a91e-5d72-40c9-9e29-489911f26cfa','Error: fixture\n    at privateFunction (file:1:1)']){
+ ok(feedback.presentErrorToast(raw)!==raw,'J13 toast bruto reconhecível bloqueado');
+}
+
+ok(feedback.operationFeedback(new Error('Saldo mudou durante uma intenção pendente. Revise antes de continuar.'),'Não foi possível confirmar a dose').includes('Saldo mudou durante uma intenção pendente'),'J13 bloqueio legítimo mantém orientação de estoque');
+ok(feedback.operationFeedback(new Error('Confira a unidade administrada.'),'Não foi possível confirmar a dose')==='Confira a unidade administrada.','J13 instrução de unidade preservada');
+const collective=feedback.operationFeedback(new Error('fixture-private-prefix: o saldo não cobre todas as doses selecionadas.'),'Não foi possível conferir a seleção');
+ok(collective.includes('saldo não cobre todas')&&!collective.includes('fixture-private-prefix'),'J05 conserva motivo comprovado do bloqueio sem copiar prefixo bruto');
+const changed=feedback.operationFeedback(new Error('fixture-private-prefix: estoque ou unidade mudou. Confira individualmente.'),'Não foi possível conferir a seleção');
+ok(changed.includes('estoque ou a unidade mudou')&&!changed.includes('fixture-private-prefix'),'J05 divergência conserva próxima ação');
+for(const raw of ['M02_METADATA_SESSION_CHANGED','M02_COMPOUND_SESSION','M02_R5_ATOMIC_ACK']) {
+ ok(feedback.isRemoteConfirmationPending(raw),'J08 perda de confirmação após envio');
+ ok(!feedback.operationFeedback(raw,'Não foi possível confirmar').includes(raw),'J13 código não vaza');
+}
+for(const raw of ['OAuth error: access_token=synthetic-private','{"code":"server-secret"}','Failed to fetch','PT409']){
+ const auth=feedback.authenticationFeedback(raw);
+ ok(!auth.includes(raw)&&!auth.includes('registro')&&!auth.includes('sincronização'),'J13 autenticação não vaza payload nem usa copy de escrita clínica');
+}
+ok(feedback.authenticationFeedback('Invalid login credentials').includes('E-mail ou senha incorretos'),'J13 credencial inválida mantém orientação humana');
+for(const p of ['app/saude/medicamentos/revisao-retroativa/page.tsx','components/saude/DormantRetroBatchReviewPage.tsx']){
+ const source=read(p);
+ ok(!source.includes('M62 · Histórico de doses'),'adendo: cabeçalho não expõe revisão interna');
+ ok(source.includes('retroBatchResultNote(result.saved, result.failed)'),'adendo: resultado dependente de evidência');
+}
+for(const p of ['components/PendingDosesModal.tsx','components/saude/QuickDoseModal.tsx','components/saude/SOSDoseModal.tsx','app/hoje/page.tsx']){
+ const source=read(p);
+ ok(source.includes('operationFeedback('),'adendo: consumidor usa autoridade compartilhada');
+ ok(!/(?:error|err|e)\s+instanceof\s+Error\s*\?\s*(?:error|err|e)\.message/.test(source),'adendo: sem exceção bruta nos consumidores alterados');
+}
+const authLink=read('lib/hooks/useAuthDeepLink.ts');
+ok(authLink.includes('setCallbackError(authenticationFeedback(error))')&&!authLink.includes('encodeURIComponent(error.message)')&&!authLink.includes('encodeURIComponent(errorParam)'),'J13 retorno OAuth nativo sem detalhes em URL');
+ok(read('app/login/page.tsx').includes('{error || callbackError}')&&read('app/auth/callback/page.tsx').includes('setErrorMsg(authenticationFeedback(error))'),'J13 retorno OAuth humano em APK e PWA');
+const syncPresenter=load('lib/sync/error-presentation.ts');
+for(const raw of ['M02_R5_ATOMIC_ACK','M02_R5_PREIMAGE_CAS','duplicate key value violates unique constraint fixture-private','fixture-private-payload']){
+ const result=syncPresenter.presentSyncError(raw);
+ ok(!result.title.includes(raw)&&!result.explanation.includes('fixture-private'),'J13 diagnóstico não repete payload de transporte');
+}
+const queue=read('hooks/useSyncQueue.ts');
+ok(!queue.includes('addLog(error.message')&&!queue.includes('Erro ao processar fila: ${errorMessage}'),'J13 log visível não propaga exceção bruta');
+ok(queue.includes('buildSyncFailureUpdate(nextRetryCount, errorMessage)'),'J13 diagnóstico não altera contrato de retry persistido');
+ok(!read('components/SyncStatusIndicator.tsx').includes('title={syncRuntime.error'),'J13 indicador não expõe erro bruto no title');
+const toastProvider=read('components/ToastProvider.tsx');
+ok(toastProvider.includes('presentErrorToast(data.message ?? toast.message)'),'J13 atualização de toast também passa pela autoridade canônica');
 const second={...first,manufacturer:'Fabricante B',notes:'Relato privado B'};
 let twoLabs=checkins.upsertManufacturerCheckInM127(edited,second);
 ok(checkins.readManufacturerCheckInsM127(twoLabs,'a-1').length===2,'D1 de laboratórios diferentes não se sobrescrevem');
@@ -67,9 +145,24 @@ ok(meds.includes('Saldo atual, fabricantes, valores e dispensação pública'),'
 const overview=read('components/saude/MedicationManufacturerOverviewM128.tsx');
 ok(overview.includes('db.renovacoes.where("medicamento_id")'),'consulta apenas eventos do medicamento');
 ok(overview.includes('row.user_id === userId && row.person_id === personId'),'escopo real de conta e pessoa');
-ok(overview.includes('!isPrescriptionOnly(row)'),'receita pura não inventa fabricante');
+const projection=load('lib/medications/manufacturer-continuity.ts').projectManufacturerContinuity;
+ok(overview.includes('projectManufacturerContinuity(med,owned,todayISO)')&&read('lib/medications/manufacturer-continuity.ts').includes('!isPrescriptionOnly(row)'),'receita pura não inventa fabricante');
+const scope={id:'med',user_id:'owner',person_id:'person',laboratorio_etiqueta:'EMS'};
+const acq=(id,day,manufacturer,extra={})=>Object.freeze({id,user_id:'owner',person_id:'person',medicamento_id:'med',tipo_aquisicao:'comprado',data_aquisicao:day,created_at:day+'T15:00:00Z',observacoes:utility.attachManufacturerMetadata('',{manufacturer}),...extra});
+const previous=acq('a','2026-11-01','Medley'),latest=acq('b','2026-11-15','Eurofarma');
+const mixed=Object.freeze([previous,latest,acq('foreign','2026-11-20','Cimed',{person_id:'other'}),acq('foreign-account','2026-11-20','Cimed',{user_id:'other'}),acq('foreign-med','2026-11-20','Cimed',{medicamento_id:'other'}),acq('future','2026-12-01','Cimed',{created_at:'2026-11-01T12:00:00Z'}),acq('rx','2026-11-30','Cimed',{tipo_aquisicao:undefined,data_aquisicao:undefined,created_at:'2026-11-30T12:00:00Z'})]);
+const original=JSON.stringify(mixed);
+const result=projection(scope,mixed,'2026-12-06','Cimed');
+ok(result.acquisitions.length===2&&result.latestAcquisition.id==='b'&&result.latestManufacturer==='Eurofarma'&&result.label==='EMS'&&result.catalog==='Cimed','projeção distingue três autoridades e exclui eventos fora de escopo, receita e plano vencido');
+ok(result.compactLabel==='Eurofarma'&&result.summary==='Últ. aquisição: Eurofarma'&&result.description.includes('não confirma início de uso'),'compra não prova uso');
+const unknown=projection(scope,[previous,acq('c','2026-11-20',undefined)],'2026-12-06');
+ok(projection({...scope,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],laboratorio_etiqueta_v26:'Novo fabricante'}},[],'2026-12-06').compactLabel==='Novo fabricante','declaração sincronizada prevalece sobre etiqueta legada');
+ok(projection({...scope,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],laboratorio_etiqueta_v26:null}},[],'2026-12-06').compactLabel===null,'remoção explícita não ressuscita etiqueta legada');
+ok(unknown.compactLabel===null&&unknown.latestManufacturer===null&&unknown.summary==='Últ. aquisição: não informado','última compra desconhecida não herda fabricante anterior');
+ok(projection(scope,[],'2026-12-06').compactLabel==='EMS'&&projection(scope,[],'2026-12-06').summary==='Etiqueta: EMS','sem aquisição, etiqueta explicitamente identificada');
+ok(JSON.stringify(mixed)===original,'projeção não grava histórico nem estoque');
 ok(overview.includes('readManufacturerMetadata(row.observacoes)'),'identidade vem do evento histórico');
-ok(overview.includes('apenas neste aparelho')&&overview.includes('Não é sincronizada'),'preferência local claramente identificada');
+ok(overview.includes('savePreferredManufacturerV26')&&overview.includes('Preferência pessoal sincronizada')&&overview.includes('current?.synced&&canonical===legacy.value'),'preferência canônica com migração local após ACK');
 ok(!overview.includes('updateMedicamento(')&&!overview.includes('estoque_quantidade ='),'painel não altera estoque ou cadastro clínico');
 const panel=read('components/saude/ManufacturerExperiencePanelM127.tsx');
 ok(panel.includes('historicalOtherLab')&&panel.includes('item.manufacturer'),'relatos antigos com laboratório anterior continuam visíveis');

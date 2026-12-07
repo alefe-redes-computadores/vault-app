@@ -78,9 +78,13 @@ const {withReturnTarget,safeReturnTarget}=require('../lib/navigation/return-cont
 const deepLink=withReturnTarget('/inteligencia/alertas?insight=exact%3Aid','/');
 assert.equal(new URL(deepLink,'https://vault.local').searchParams.get('insight'),'exact:id');
 assert.equal(safeReturnTarget(new URL(deepLink,'https://vault.local').searchParams.get('return_to'),'/inteligencia'),'/');
-assert.ok(home.includes("onClick={()=>openHomeLedger(alert)}")&&home.includes("homeBrainPriorityVisible=activePriorityBrain.slice(0,3)")&&home.includes("Ver mais {activePriorityBrain.length-3} sinais prioritários"));
+const cards=fs.readFileSync('components/home/HomeBrainPriorityCards.tsx','utf8'),tone=require('../lib/ui/brain-priority-surface.ts').brainPrioritySurface;
+assert.ok(home.includes('onOpen={openHomeLedger}')&&home.includes('records={activePriorityBrain}')&&cards.includes('onClick={()=>onOpen(a)}')&&cards.includes('aria-expanded={expanded}')&&cards.includes('expanded&&')&&cards.includes('index<3||brainPrioritySurface(a).rank===4'),'actual Home component opens original alert, expands locally and keeps every critical alert visible');
+assert.deepEqual(['critica','importante','atencao',undefined].map((severity,i)=>tone(item('severity-'+i,severity,{snapshot:{...item('severity-'+i,severity).snapshot,kind:severity?'alert':'observation'}})).rank),[4,3,2,1]);
+assert.equal(new Set(['critica','importante','atencao'].map(s=>tone(item(s,s)).card)).size,3);
+assert.ok(home.includes('<HomeBrainLedgerDetail')&&fs.readFileSync('components/home/HomeBrainLedgerDetail.tsx','utf8').includes('<BrainV5DetailSheet'),'same canonical detail component as central');
 assert.ok(home.includes("openHomeLedger(brainV5Pulse.top!)")&&home.includes("onDossier={homeSelectedLedger?()=>navigateHomeBrain(")&&home.includes('router.push(withReturnTarget(href,"/"))'));
-assert.ok(home.indexOf('data-vault-experience-brain-priority')<home.indexOf('<HomeCommandCenter')&&home.includes('remainingBrainHighlights.map(')&&home.includes('promotedBrainIds.has(item.id)')&&home.match(/id="home-brain"/g).length===1);
+assert.ok(home.indexOf('<HomeBrainPriorityCards')<home.indexOf('<HomeCommandCenter')&&cards.includes('data-vault-experience-brain-priority')&&home.includes('remainingBrainHighlights.map(')&&home.includes('promotedBrainIds.has(item.id)')&&home.match(/id="home-brain"/g).length===1);
 const {homeLedgerInsight,homeBrainMedicationIds,continuityOwnsStockEvent,scopedBrainMedication}=require('../lib/home/organization-experience-refinement.ts');
 const declared=[{version:1,producer:'medication-availability',kind:'observacao_calculada',label:'Fixture documentada',limitation:'Não estabelece causalidade',refs:[{kind:'medicamento',id:'a'}]}];
 const withProvenance={...specific,snapshot:{...specific.snapshot,proveniencia:declared}};
@@ -103,7 +107,7 @@ assert.equal(scopedBrainMedication(meds,'a','owner','p'),meds[0]);assert.equal(s
 assert.equal(activeHomeBrainPriority(Array.from({length:5},(_,i)=>item('dense-'+i,'critica')),'p',now).length,5);
 assert.ok(home.includes('unifiedAlerts.filter(alert=>!continuityOwnsStockEvent(')&&home.includes('primaryOwnsStockEvent?')&&home.includes('primaryStockKnownEmpty'));
 const modal=fs.readFileSync('components/health-intelligence/HealthInsightExplanationSheet.tsx','utf8');assert.ok(modal.includes('Última mudança material registrada: {analysisDate}')&&!modal.includes('Análise atualizada: {analysisDate}'),'material clock must not impersonate re-evaluation');assert.ok(modal.includes('useDialogGuard(isOpen,onClose)')&&modal.includes('createPortal(')&&modal.includes('onDossier')&&modal.includes('insight.mensagem')&&modal.includes('insight.evidencias'));
-assert.ok(quick.indexOf('aria-label="Quantidade e unidade da dose"')<quick.indexOf('aria-label="Unidade e movimentação"')&&quick.indexOf('aria-label="Unidade e movimentação"')<quick.indexOf('aria-label="Horário da dose"'));
+assert.ok(quick.indexOf('aria-label="Quantidade e unidade da dose"')<quick.indexOf('aria-label="Unidade e movimentação"')&&quick.indexOf('aria-label="Unidade e movimentação"')<quick.indexOf('ariaLabel="Horário da dose"'));
 assert.ok(quick.includes('unitDraftSnapshot(unitDraft)')&&quick.includes('handleSalvar()')&&quick.includes('handleDecreaseQuantity')&&quick.includes('handleIncreaseQuantity'));
 for(const file of ['app/page.tsx','components/BottomNav.tsx','components/saude/QuickDoseModal.tsx'])assert.equal(ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0,file);
 console.log('EXPERIENCE_ORGANIZATION_PASS: active priority, closed/deferred/foreign exclusion, exact dedup, complete FAB destination partition, quantity/unit/CTA contracts');

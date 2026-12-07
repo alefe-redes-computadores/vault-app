@@ -1,6 +1,8 @@
 'use client';
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import {useMedicationCatalogProfiles} from '@/hooks/useMedicationRegulatoryProfiles';
 import {medicationRegulatoryKnowledgeText} from '@/lib/medications/regulatory-copy-ux360';
+import { medicationDocumentarySummaryM153P4 } from '@/lib/medication-intelligence/knowledge-resolver-m153p4';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
@@ -140,7 +142,7 @@ export default function MedicalModeP3Page(){
   const regulatoryMeds=useMemo(()=>health.context?.userId===user?.id&&health.context?.personId===activePersonId
     ? health.context.medicamentos.filter(m=>m.user_id===user?.id&&m.person_id===activePersonId) : [],[health.context,user?.id,activePersonId]);
   const {regulatoryProfiles:medicalRegulatory}=useMedicationCatalogProfiles(regulatoryMeds,false);
-  const regulatoryDescriptions=useMemo(()=>Object.fromEntries(regulatoryMeds.filter(m=>m.id).map(m=>[m.id!,medicationRegulatoryKnowledgeText(medicalRegulatory[m.id!],m.tipo_receita)])),[regulatoryMeds,medicalRegulatory]);
+  const regulatoryDescriptions=useMemo(()=>Object.fromEntries(regulatoryMeds.filter(m=>m.id).map(m=>[m.id!,[medicationRegulatoryKnowledgeText(medicalRegulatory[m.id!],m.tipo_receita),medicationDocumentarySummaryM153P4(m)].filter(Boolean).join(' · ')])),[regulatoryMeds,medicalRegulatory]);
   const a4Facts=useMemo(()=>user?.id&&activePersonId&&health.context&&a4Phases?.scope===scopeKey?
     projectA4ClinicalFacts({userId:user.id,personId:activePersonId,phases:a4Phases.rows,
       treatments:health.context.tratamentos,medications:health.context.medicamentos,from:start,through:end,max:2000}):[],
@@ -246,7 +248,7 @@ export default function MedicalModeP3Page(){
       {normalized?<p className="mt-2 rounded-xl border border-sky-300/20 bg-sky-300/[.05] px-3 py-2 text-xs text-sky-100">Busca aplicada ao histórico detalhado acessível. O arquivo PDF continua seguindo as seções, período e formato selecionados; a busca visual não exclui eventos do arquivo.</p>:null}
       {readingMode?<p className="mt-2 rounded-xl border border-sky-300/20 p-3 text-sm leading-relaxed text-sky-100">Leitura ampliada · selecione as seções que deseja mostrar ao profissional. Nada é enviado automaticamente.</p>:null}
       {prepared.report.omittedBySummary>0&&<p className="mt-2 rounded-xl border border-amber-300/20 bg-amber-300/[.05] p-3 text-[11px] text-amber-100">O resumo exibe 30 ocorrências recentes e omite {prepared.report.omittedBySummary}. Se precisar do histórico completo, escolha o modo detalhado.</p>}
-      <label className="relative mt-3 block"><Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-ink-muted"/><span className="sr-only">Buscar na prévia</span><input value={q} onChange={(e:ChangeEvent<HTMLInputElement>)=>{setQ(e.target.value);setLimit(40);}} placeholder="Buscar registro ou fonte…" type="search" className="min-h-11 w-full rounded-xl border border-surface-border bg-surface-raised py-2 pl-10 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-emerald-300/50 focus:outline-none"/></label>
+      <label className="relative mt-3 block"><span className="sr-only">Buscar na prévia</span><VaultSearchField value={q} onChange={(e:ChangeEvent<HTMLInputElement>)=>{setQ(e.target.value);setLimit(40);}} placeholder="Buscar registro ou fonte…" /></label>
       <div className="mt-3 rounded-xl border border-surface-border bg-surface-raised px-3 py-1">
         <HealthRelationPicker compact title="Filtrar registros por área" value={focusSection}
           onValueChange={value=>{setFocusSection(value as MedicalSectionP3|'brain'|'all');setLimit(40);}}

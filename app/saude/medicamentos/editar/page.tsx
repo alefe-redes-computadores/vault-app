@@ -1,6 +1,11 @@
 // app/saude/medicamentos/editar/page.tsx
 "use client";
-import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
+import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
+import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
+import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
+import { farmaciasRepository } from "@/lib/repositories/farmacias";
+import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
+import { projectMedicationCatalogChoices, uniqueCatalogDraftStrengthV26 } from "@/lib/medications/catalog-review-projection";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
 import { MedicationStableTimeInputM4P2 } from "@/components/saude/MedicationStableTimeInputM4P2";
@@ -14,6 +19,7 @@ import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129"
 import { MedicationAdditionalFormatsSheet } from "@/components/saude/MedicationAdditionalFormatsSheet";
 import { MedicationCatalogFormatNotice } from "@/components/saude/MedicationCatalogFormatNotice";
 import { MedicationCatalogQuickOption } from "@/components/saude/MedicationCatalogQuickOption";
+import { resolveMedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { MedicationCatalogIdentitySummary } from "@/components/saude/MedicationCatalogIdentitySummary";
 import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique-formats";
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
@@ -93,6 +99,8 @@ import {
 
 } from "lucide-react";
 
+import {MedicationHabitualUnitEditor} from "@/components/hoje/AdministrationStockSetup";
+import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import { useMedicationFormDossier } from "@/hooks/useMedicationFormDossier";
 
 
@@ -345,7 +353,9 @@ function EditarMedicamentoContent() {
     addLocal,
     cids,
     medicamentosAtivos,
+    currentMedication,
   } = useMedicationFormDossier(id);
+  const medicationUnitMode=useMacro02ModeR5();
 
   const fileInputRef =
     useRef<HTMLInputElement>(
@@ -493,6 +503,10 @@ function EditarMedicamentoContent() {
     );
 
   const catalogSelectionEpoch=useRef(0);
+  const catalogEditScope = user?.id && activePersonId && id ? JSON.stringify([user.id, activePersonId, id]) : null;
+  const catalogEditScopeRef = useRef(catalogEditScope);
+  catalogEditScopeRef.current = catalogEditScope;
+  const loadedCatalogScope = useRef<string | null>(null);
   const [
     selectedCatalogReferenceId,
     setSelectedCatalogReferenceId,
@@ -579,7 +593,7 @@ function EditarMedicamentoContent() {
       "continuo"
     );
   const [temporaryCourse, setTemporaryCourse] = useState<TemporaryCourseDraft>(emptyTemporaryCourseDraft);
-  const [frascosEdicao, setFrascosEdicao] = useState("1");
+  const [frascosEdicao, setFrascosEdicao] = useState("");
   const [hasExistingTemporaryCourse, setHasExistingTemporaryCourse] = useState(false);
   // D4 P5: cópia somente para prévia; o repositório permanece a autoridade de escrita.
   const [temporaryCourseExistingLogs, setTemporaryCourseExistingLogs] = useState<TemporaryCourseRevisionLog[]>([]);
@@ -1215,6 +1229,13 @@ function EditarMedicamentoContent() {
 
   useEffect(
     () => {
+      ++catalogSelectionEpoch.current;
+      loadedCatalogScope.current = null;
+      setSelectedCatalogReferenceId(null);
+      setHydratedCatalogResult(null);
+      setIsCatalogHydrating(false);
+      setCatalogResults([]);
+      setIsCatalogOpen(false);
       let cancelled =
         false;
 
@@ -1228,7 +1249,7 @@ function EditarMedicamentoContent() {
             false
           );
 
-          if (!id) {
+          if (!id || !catalogEditScope) {
             setNotFound(
               true
             );
@@ -1254,6 +1275,7 @@ function EditarMedicamentoContent() {
 
             if (
               !item ||
+              item.user_id !== user?.id ||
               !item.person_id ||
               (
                 activePersonId &&
@@ -1276,6 +1298,7 @@ function EditarMedicamentoContent() {
               item.person_id;
             // Show the actual persisted reference, never a stale autocomplete from a prior edit.
             ++catalogSelectionEpoch.current;setSelectedCatalogReferenceId(null);setIsCatalogHydrating(false);
+            loadedCatalogScope.current=catalogEditScope;
             const persistedReference=medicationReference360(item);
             setHydratedCatalogResult(persistedReference&&catalogReferenceUsableSTB(item,persistedReference)?{reference:persistedReference,matchedText:item.nome,score:0}:null);
 
@@ -1606,8 +1629,7 @@ function EditarMedicamentoContent() {
             }
 
             setEstoqueUnidade(
-              item.estoque_unidade_medida ||
-                getEstoqueUnidadePorFormato(item.formato || "comprimido")
+              item.estoque_unidade_medida ?? ""
             );
 
             setEstoqueUnidadePorDose(
@@ -1794,6 +1816,7 @@ function EditarMedicamentoContent() {
       id,
       getMedicamento,
       activePersonId,
+      catalogEditScope,
       reloadVersion,
     ]
   );
@@ -1876,6 +1899,10 @@ function EditarMedicamentoContent() {
                     0
                 );
 
+                void supabaseMedicationCatalogProvider.enrichQuickResults(results).then(enriched=>{
+                  if(cancelled)return;
+                  setCatalogResults(current=>current.map(row=>enriched.find(x=>x.referenceId===row.referenceId&&x.referenceType===row.referenceType)??row));
+                }).catch(()=>{/* Keep the original search result and exact selection identity. */});
                 void supabaseMedicationCatalogProvider.prefetchQuickResults(
                   results,
                   1
@@ -1963,11 +1990,8 @@ function EditarMedicamentoContent() {
         novoFormato
       );
 
-      setEstoqueUnidade(
-        getEstoqueUnidadePorFormato(
-          novoFormato
-        )
-      );
+      // A presentation edit must not relabel the previously counted stock.
+      // The visible stock-unit field remains the explicit confirmation path.
 
       if (
         novoFormato ===
@@ -2740,7 +2764,7 @@ function EditarMedicamentoContent() {
 
   const handleSubmit =
     async () => {
-      if(isCatalogHydrating)return;
+      if(isCatalogHydrating || !catalogEditScope || loadedCatalogScope.current !== catalogEditScope || catalogEditScopeRef.current !== catalogEditScope)return;
       if (
         !validate()
       ) {
@@ -2838,9 +2862,7 @@ function EditarMedicamentoContent() {
 
           const quantidadeEstoqueFinal =
             estoqueAtivo
-              ? Number(
-                  estoqueQuantidade
-                )
+              ? (estoqueQuantidade.trim() !== "" && Number.isFinite(Number(estoqueQuantidade)) ? Number(estoqueQuantidade) : null)
               : null;
 
           const estoqueDataReferenciaISO =
@@ -3143,6 +3165,7 @@ function EditarMedicamentoContent() {
                     getLocalTodayISO();
             }
 
+            if(catalogEditScopeRef.current!==catalogEditScope || loadedCatalogScope.current!==catalogEditScope)throw Error("Pessoa ou conta alterada. Reabra o cadastro.");
             const currentCatalogMedication=await getMedicamento(id);
             if(!currentCatalogMedication||currentCatalogMedication.user_id!==user?.id||currentCatalogMedication.person_id!==safePersonId)throw Error('Medicamento não pertence à conta e pessoa ativas.');
             const updatedCatalogMedication={...currentCatalogMedication,nome:nome.trim(),dosagem:dosagemFinal,formato,tipo_receita:tipoReceita};
@@ -3171,8 +3194,8 @@ function EditarMedicamentoContent() {
               formato,
 
               cores,
-              // An untouched local-only label must keep its exact stored representation.
-              // The Premium residual guard still rejects actual local-only changes.
+              // Explicit label edits use the canonical context through the repository.
+              // The protected device-local legacy field remains untouched.
               ...(laboratorioEtiqueta.trim() !== (currentCatalogMedication.laboratorio_etiqueta ?? "").trim()
                 ? {laboratorio_etiqueta: laboratorioEtiqueta.trim() || null}
                 : {}),
@@ -3316,12 +3339,7 @@ function EditarMedicamentoContent() {
 
               estoque_unidade_medida:
                 estoqueAtivo
-                  ? estoqueUnidade ||
-                    (
-                      isGotas
-                        ? "gota(s)"
-                        : "unidade(s)"
-                    )
+                  ? estoqueUnidade.trim() || null
                   : null,
 
               estoque_ml_total:
@@ -3808,9 +3826,9 @@ function EditarMedicamentoContent() {
   // ==========================================================
 
   const catalogReference =
-    hydratedCatalogResult
-      ?.reference ??
-    null;
+    catalogEditScope && loadedCatalogScope.current===catalogEditScope && (!selectedCatalogReferenceId || hydratedCatalogResult?.reference.id===selectedCatalogReferenceId)
+      ? hydratedCatalogResult?.reference ?? null
+      : null;
 
   const catalogAuthority =
     getMedicationCatalogAuthority(
@@ -3863,6 +3881,7 @@ function EditarMedicamentoContent() {
         )
       : null;
 
+  const extractedRegulatoryEvidenceV14 = catalogReference ? resolveMedicationRegulatoryVisual({user_id:user?.id||"",nome,dosagem,formato,tipo_receita:tipoReceita,medico:"",data_receita:"",proxima_renovacao:""},catalogReference) : null;
   const catalogRegulatoryIssues =
     catalogValidation
       ?.issues
@@ -3912,7 +3931,7 @@ function EditarMedicamentoContent() {
     );
 
   if (
-    isLoading
+    isLoading || (!!catalogEditScope && loadedCatalogScope.current!==catalogEditScope && !notFound)
   ) {
     return (
       <DetailSkeleton />
@@ -3920,7 +3939,7 @@ function EditarMedicamentoContent() {
   }
 
   if (
-    notFound
+    notFound || !catalogEditScope || loadedCatalogScope.current!==catalogEditScope
   ) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center bg-void px-6 text-center">
@@ -4144,6 +4163,7 @@ function EditarMedicamentoContent() {
                 <p className="mb-2 text-sm font-medium text-ink-muted">
                   O que você deseja atualizar?
                 </p>
+
 
                 <button
                   onClick={
@@ -4865,6 +4885,7 @@ function EditarMedicamentoContent() {
                         }}
                         className="space-y-4 overflow-hidden pt-2"
                       >
+                        {!isGotas && <MedicationPackageConversionSS7 key={estoqueUnidade} medication={{estoque_unidade_medida:estoqueUnidade}} draftBalance onDraftApply={evidence=>{setEstoqueQuantidade(String(evidence.totalUnits));markChanged();}}/>}
                         <div className="grid grid-cols-2 gap-3">
                           <div
                             className={`transition-all ${
@@ -5013,6 +5034,7 @@ function EditarMedicamentoContent() {
                 exit="exit"
                 className="space-y-6"
               >
+                {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
                 <MedicationAppearancePanel title="Aparência do Remédio">
                   <MedicationIdentityPreview name={nome} format={formato} colors={cores} laboratorio={laboratorioEtiqueta} />
                   <div className="mb-4 rounded-2xl border border-violet-300/15 bg-violet-300/[.035] p-3">
@@ -5035,13 +5057,15 @@ function EditarMedicamentoContent() {
                   />}
 
                   <MedicationAppearanceColors maxColors={formato === "capsula" ? 2 : 1}>
-                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" />
-                    <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} />
+                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" ownerId={user?.id}>
+                      <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} format={formato} ownerId={user?.id} />
+                    </MedicationIdentityColorPicker>
                   </MedicationAppearanceColors>
                 </MedicationAppearancePanel>
 
                 {isGotas && (
                   <CalculadoraGotas
+                    applyMode="explicit"
                     frascos={frascosEdicao}
                     setFrascos={value => { setFrascosEdicao(value); markChanged(); }}
                     isAtivo={
@@ -5086,24 +5110,11 @@ function EditarMedicamentoContent() {
                         markChanged();
                       }
                     }
-                    onEstoqueCalculado={
-                      (
-                        value
-                      ) => {
-                        if (
-                          isGotasCalcAtivo &&
-                          estoqueAtivo
-                        ) {
-                          setEstoqueQuantidade(
-                            String(
-                              value
-                            )
-                          );
-                        }
-
-                        markChanged();
-                      }
-                    }
+                    onEstoqueCalculado={estoqueAtivo ? value => {
+                      setEstoqueQuantidade(String(value));
+                      setEstoqueUnidade("gota(s)");
+                      markChanged();
+                    } : undefined}
                   />
                 )}
 
@@ -6390,7 +6401,9 @@ function EditarMedicamentoContent() {
                                               "vibrate"
                                             );
 
+                                            if (!catalogEditScope || loadedCatalogScope.current !== catalogEditScope || catalogEditScopeRef.current !== catalogEditScope) return;
                                             const selectionEpoch=++catalogSelectionEpoch.current;
+                                            const selectionCurrent=()=>selectionEpoch===catalogSelectionEpoch.current && catalogEditScopeRef.current===catalogEditScope && loadedCatalogScope.current===catalogEditScope;
                                             setSelectedCatalogReferenceId(result.referenceId);
                                             setHydratedCatalogResult(null);
 
@@ -6417,9 +6430,11 @@ function EditarMedicamentoContent() {
                                                   result
                                                 );
 
-                                              if(selectionEpoch!==catalogSelectionEpoch.current)return;
+                                              if(!selectionCurrent())return;
                                               if(!hydrated||hydrated.reference.id!==result.referenceId)throw Error('Referência indisponível.');
-                                              setHydratedCatalogResult(hydrated);markChanged();
+                                              setHydratedCatalogResult(hydrated);if(result.registrationLocator)setNome(hydrated.reference.canonicalName);markChanged();
+                                              const uniqueStrength=uniqueCatalogDraftStrengthV26(hydrated.reference);
+                                              if(uniqueStrength)setDosagem(previous=>previous.trim()?previous:uniqueStrength);
 
                                               /*
                                                * catalog-auto-format-v3
@@ -6450,7 +6465,7 @@ function EditarMedicamentoContent() {
                                             } catch (
                                               error
                                             ) {
-                                              if(selectionEpoch!==catalogSelectionEpoch.current)return;
+                                              if(!selectionCurrent())return;
                                               console.warn(
                                                 "[Medication Intelligence] falha ao hidratar referência:",
                                                 error
@@ -6464,7 +6479,7 @@ function EditarMedicamentoContent() {
                                                 null
                                               );
                                             } finally {
-                                              if(selectionEpoch===catalogSelectionEpoch.current)setIsCatalogHydrating(false);
+                                              if(selectionCurrent())setIsCatalogHydrating(false);
                                             }
                                           }
                                         } />
@@ -6504,8 +6519,14 @@ function EditarMedicamentoContent() {
                             <div className="min-w-0 flex-1">
                               <MedicationCatalogIdentitySummary
                                 canonicalName={catalogReference.canonicalName}
+                                referenceType={catalogReference.regulatoryIdentity?.referenceType}
+                                manufacturer={catalogReference.registeredManufacturer}
+                                registrationNumber={catalogReference.regulatoryIdentity?.referenceType === 'product' ? catalogReference.regulatoryIdentity.registrationNumber : undefined}
                                 activeIngredients={catalogReference.activeIngredients}
                                 activeIngredient={catalogReference.activeIngredient}
+                                presentations={Array.from(new Set((catalogReference.presentations??[]).map(p=>p.label)))}
+                                officialForm={regulatoryContext?.pharmaceuticalForm}
+                                regulatoryEvidence={extractedRegulatoryEvidenceV14 ? {label:extractedRegulatoryEvidenceV14.label,classification:extractedRegulatoryEvidenceV14.classEvidence?.regulatoryClass,source:extractedRegulatoryEvidenceV14.sourceLabel,verified:extractedRegulatoryEvidenceV14.verified} : undefined}
                                 authorityLabel={catalogAuthority.label}
                                 divergent={catalogAuthority.state === "possible_divergence"}
                               />
@@ -6598,7 +6619,7 @@ function EditarMedicamentoContent() {
                                                 ? ` · ${source.version}`
                                                 : ""}
                                               {source.verifiedAt
-                                                ? ` · verificado em ${source.verifiedAt}`
+                                                ? ` · verificado em ${formatRegulatoryVerificationDate(source.verifiedAt)}`
                                                 : ""}
                                             </p>
                                           )
@@ -6738,14 +6759,14 @@ function EditarMedicamentoContent() {
                                               )}
                                             </div>
 
-                                            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-faint">
+                                            <p className="mt-2 break-words text-xs leading-relaxed text-ink-faint">
                                               {
                                                 suggestion.officialLabel
                                               }
                                             </p>
 
                                             {suggestion.packageDescription && (
-                                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                                              <p className="mt-1 break-words text-xs leading-relaxed text-ink-muted">
                                                 Embalagem: {suggestion.packageDescription}
                                               </p>
                                             )}
@@ -7665,49 +7686,18 @@ function EditarMedicamentoContent() {
             farmacias
           }
           title="Selecionar Farmácia"
+          placeholder="Buscar farmácia..."
           getItemId={
             (
               item
             ) =>
               item.id!
           }
-          getItemLabel={
-            (
-              item
-            ) =>
-              item.nome
-          }
-          renderItem={
-            (
-              item
-            ) => (
-              <div className="flex w-full items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/10 text-amber-400">
-                  <Store
-                    size={
-                      18
-                    }
-                  />
-                </div>
-
-                <div className="min-w-0 text-left">
-                  <p className="truncate font-semibold text-ink-primary">
-                    {
-                      item.nome
-                    }
-                  </p>
-
-                  {item.endereco && (
-                    <p className="mt-0.5 truncate text-xs text-ink-muted">
-                      {
-                        item.endereco
-                      }
-                    </p>
-                  )}
-                </div>
-              </div>
-            )
-          }
+          getItemLabel={pharmacySearchText}
+          enableQuickCreate
+          onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
+          createNewLabel="Cadastrar farmácia"
+          renderItem={item=><PharmacySelectionCard pharmacy={item} />}
         />
 
         <SelectionModal<Medicamento>
@@ -7827,14 +7817,6 @@ function EditarMedicamentoContent() {
           preselectedMedicamentoId={
             id ||
             undefined
-          }
-          onSuccess={
-            () => {
-              showToast(
-                "Dose registrada no histórico.",
-                "success"
-              );
-            }
           }
         />
       </main>

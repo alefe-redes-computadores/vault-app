@@ -1,5 +1,6 @@
 'use client';
 /** A5 Premium: one canonical workspace for list, create, details and edit; no native selectors. */
+import {VaultSearchField} from "@/components/ui/VaultSearchField";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -187,8 +188,8 @@ export function HospitalizationA5Workspace({view,selectedId}:{view:View;selected
     </section>
     <button type="button" className={`${cta} w-full`} onClick={()=>go('/saude/internacoes/novo')}><Plus size={17}/>Nova internação</button>
     <div className="flex flex-wrap gap-2">
-     <label className="relative min-w-0 flex-1"><span className="sr-only">Buscar internação</span><Search className="pointer-events-none absolute left-3 top-3.5" size={16}/>
-      <input className={`${field} pl-9`} type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar no histórico"/></label>
+     <label className="relative min-w-0 flex-1"><span className="sr-only">Buscar internação</span>
+      <VaultSearchField value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar no histórico" /></label>
      <button type="button" className={soft} onClick={()=>setDensity(v=>v==='compact'?'comfort':'compact')} aria-label="Alternar densidade">{density==='compact'?'Conforto':'Compacto'}</button>
     </div>
     <HealthRelationPicker title="Filtrar por situação" kind="status" compact value={statusFilter} onValueChange={setStatusFilter} className={field}>

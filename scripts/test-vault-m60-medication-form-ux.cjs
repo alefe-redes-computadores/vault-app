@@ -28,6 +28,7 @@ const react={memo:f=>f,useState:initial=>[typeof initial==='function'?initial():
 let purchased=[];
 const imports={
  'react':react,'react/jsx-runtime':jsx,'lucide-react':iconModules,
+ '@/lib/haptics':{triggerHaptic:()=>{}},
  '@/components/DatePicker':{CustomDatePicker:()=>null},
  '@/components/saude/HealthTimePicker':{HealthTimePicker:()=>null},
  '@/components/saude/MedicationFormatIcon':{MedicationFormatIcon:()=>null},
@@ -56,6 +57,7 @@ const load=file=>{
  const out=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  const m=new Module(file,module);m.require=id=>{if(Object.hasOwn(imports,id))return imports[id];throw Error(`M60 unmocked dependency ${id} from ${file}`)};m._compile(out,file);return m.exports;
 };
+imports['@/lib/medications/identity-custom-color']=load('lib/medications/identity-custom-color.ts');
 const tree=v=>Array.isArray(v)?v.flatMap(tree):v==null||typeof v!=='object'?[]:[v,...tree(v.props?.children)];
 const nodes=(v,type)=>tree(v).filter(n=>n.type===type);
 const text=v=>Array.isArray(v)?v.map(text).join(''):v==null?'':typeof v==='object'?text(v.props?.children):String(v);

@@ -1,5 +1,5 @@
 import type { Medicamento, Renovacao, Retirada } from "@/lib/types";
-import { isFutureAcquisition, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
+import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 
 export interface MedicationJourneySnapshot {
   prescriptions: number;
@@ -33,10 +33,10 @@ export function buildMedicationJourneySnapshot(input: {
     .sort((a, b) => renewalEventDate(b).localeCompare(renewalEventDate(a)));
   const prescriptions = renewals.filter(event => isPrescriptionOnly(event) && day(renewalEventDate(event)) <= input.today);
   const completed = renewals.filter(event => !isPrescriptionOnly(event) && !isFutureAcquisition(event, input.today));
-  const planned = renewals.filter(event => isFutureAcquisition(event, input.today))
+  const planned = renewals.filter(event => isOpenLegacyAcquisitionPlan(event, input.today,input.withdrawals))
     .sort((a, b) => renewalEventDate(a).localeCompare(renewalEventDate(b)));
   const pending = (input.withdrawals || [])
-    .filter(event => event.medicamento_id === id && sameOwner(input.medication, event) && event.status === "agendada")
+    .filter(event => event.medicamento_id === id && sameOwner(input.medication, event) && event.status === "agendada"&&!event.renovacao_realizada_id&&!event.realizada_em)
     .sort((a, b) => a.data.localeCompare(b.data));
   return {
     prescriptions: prescriptions.length,

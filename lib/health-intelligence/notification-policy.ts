@@ -59,3 +59,51 @@ export function getHealthInsightNotificationRoute(insight: HealthInsight): strin
     ? `/inteligencia/alertas?insight=${encodeURIComponent(insightId)}`
     : "/inteligencia/alertas";
 }
+
+/** CE02: public-safe wording. Accept no clinical data; detail stays in the authenticated destination. */
+export function getDiscreetContextualNotificationCopy(kind: "care_plan" | "health_insight"): {title: string; body: string} {
+  return {
+    title: "Lembrete do Vault",
+    body: kind === "care_plan"
+      ? "Há uma ação pendente. Toque para conferir."
+      : "Há uma informação para revisar. Toque para abrir o contexto.",
+  };
+}
+
+
+/** The contextual mode identifies the destination without serializing health records to the OS. */
+export function getPrivacySafeBrainNotificationCopy(kind: "care_plan" | "health_insight", category?:string) {
+  if(category&&["stock","withdrawal","acquisition","supply","estoque","renovacao"].includes(category))return {title:"Vault · Reposição",body:"Há uma informação de continuidade para conferir."};
+  if(category&&["consultation","agenda","documents","prescription"].includes(category))return {title:"Vault · Agenda",body:"Confira a próxima etapa no Vault."};
+  if(category&&["schedule","rotina","uso_sos"].includes(category))return {title:"Vault · Rotina",body:"Há uma observação de rotina para revisar."};
+  return kind === "care_plan"
+    ? { title: "Continuidade do cuidado", body: "Confira o próximo passo no Vault." }
+    : { title: "VAULT Brain", body: "Uma observação merece sua atenção. Abra o Vault para conferir." };
+}
+
+
+/** Called only after explicit consent and native confirmation of hidden lockscreen visibility.
+ * Reuse factual producer copy. Only SOS comparisons have the documented unit "tomadas";
+ * arbitrary comparisons must not be relabelled as doses, nor interpreted as diagnosis. */
+export function getProtectedBrainNotificationCopy(insight: HealthInsight): {title: string; body: string} {
+  const comparison = insight.categoria==="uso_sos" ? insight.comparacao : undefined;
+  const validCounts = comparison && comparison.janelaAnterior?.trim() && comparison.janelaAtual?.trim() &&
+    [comparison.valorAnterior, comparison.valorAtual].every(value=>Number.isSafeInteger(value) && value>=0);
+  const bounded=(value:string|undefined,limit:number)=>Array.from((value??"").replace(/\s+/g," ").trim()).slice(0,limit).join("");
+  const factual=bounded(insight.mensagem,180);
+  return {
+    title: bounded(insight.titulo,100)||"VAULT Brain",
+    body: validCounts
+      ? `${comparison.valorAnterior} → ${comparison.valorAtual} tomadas registradas nos períodos analisados. Confira a análise no Vault.`
+      : factual ? factual+" Abra o Vault para conferir a análise." : "Confira a observação e as evidências no Vault.",
+  };
+}
+
+/** Non-clinical version token. Never put material snapshot or clinical text
+ * in the native metadata. A pending alarm belongs to one observed revision. */
+export function brainNoticeRevision(row: {episode:number;occurrences:number;last_detected_at:string}): string {
+  return JSON.stringify([row.episode,row.occurrences,row.last_detected_at]);
+}
+export function isCurrentBrainNotice(extra:Record<string,unknown>|undefined,row:{episode:number;occurrences:number;last_detected_at:string}|undefined,route:string|undefined):boolean {
+  return Boolean(extra&&row&&route&&extra.brainRevision===brainNoticeRevision(row)&&extra.targetRoute===route);
+}

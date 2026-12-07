@@ -32,9 +32,11 @@ ok(!detail.includes('mx-4 mt-4 rounded-2xl border border-emerald-300/15 bg-surfa
 ok(detail.includes('med.status !== "descontinuado" || isSOS')&&detail.includes('med.status === "descontinuado" && isSOS')&&detail.includes('Registrar uso já ocorrido')&&detail.includes('bg-surface/70 text-ink-secondary'),'V94.1 allows factual SOS recording while M147 visually demotes the action');
 ok((detail.match(/abrirQuickDose\s*\n\s*\}/g)||[]).length===1,'one canonical QuickDose handler for all SOS records');
 ok(detail.includes('isSOS ? "Registrar uso SOS" : isTemporary ? "Registrar dose do período" : "Registrar dose"'),'active dose labels preserved');
-ok(detail.includes('!isPrescriptionOnly(event) && !isFutureAcquisition(event, diaFinanceiro)'),'future acquisitions and prescriptions not manufacturer evidence');
-ok(detail.includes('event.user_id === med.user_id')&&detail.includes('event.person_id === med.person_id'),'person/owner authority preserved');
-ok(detail.includes('readManufacturerMetadata(latestConfirmedAcquisitionM148.observacoes).manufacturer'),'manufacturer from last confirmed acquisition only');
+const manufacturerAuthority=read('lib/medications/manufacturer-continuity.ts');
+ok(detail.includes('projectManufacturerContinuity(med,renovacoes,diaFinanceiro')&&manufacturerAuthority.includes('!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO)'),'future acquisitions and prescriptions not manufacturer evidence');
+const manufacturerOwner=read('lib/health-intelligence/medication-owner-events.ts');
+ok(manufacturerAuthority.includes('ownedMedicationRenewals(rows,med)')&&manufacturerOwner.includes('row.user_id===medication.user_id')&&manufacturerOwner.includes('row.person_id===medication.person_id')&&manufacturerOwner.includes('row.medicamento_id===medication.id'),'person/owner authority preserved in shared projection');
+ok(manufacturerAuthority.includes('readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer')&&detail.includes('manufacturerFacts.latestManufacturer'),'manufacturer from shared last-confirmed acquisition projection only');
 ok(hub.includes('Etiqueta declarada no cadastro')&&hub.includes('Fabricante da última aquisição realizada')&&hub.includes('não comprova qual embalagem está em uso'),'manufacturer declarations not conflated');
 ok(hub.includes('ManufacturerBadge manufacturer={view.manufacturer.label}')&&hub.includes('ManufacturerBadge manufacturer={view.manufacturer.latestAcquisition}'),'canonical badge reused');
 ok(hub.includes('Ocorrências, ciclos e vacinas')&&hub.includes('onOpenOccurrences'),'contextual occurrence action retained');

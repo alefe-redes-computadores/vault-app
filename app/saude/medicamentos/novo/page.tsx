@@ -1,6 +1,11 @@
 // app/saude/medicamentos/novo/page.tsx
 "use client";
-import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
+import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
+import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
+import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
+import { farmaciasRepository } from "@/lib/repositories/farmacias";
+import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
+import { projectMedicationCatalogChoices, uniqueCatalogDraftStrengthV26 } from "@/lib/medications/catalog-review-projection";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
 import { MedicationStableTimeInputM4P2 } from "@/components/saude/MedicationStableTimeInputM4P2";
 import { MedicationAppearanceColors, MedicationAppearancePanel } from "@/components/saude/MedicationAppearancePanel";
@@ -10,9 +15,17 @@ import { MedicationCustomColorEditorM138 } from "@/components/saude/MedicationCu
 import { MedicationAdditionalFormatsSheet } from "@/components/saude/MedicationAdditionalFormatsSheet";
 import { MedicationCatalogFormatNotice } from "@/components/saude/MedicationCatalogFormatNotice";
 import { MedicationCatalogQuickOption } from "@/components/saude/MedicationCatalogQuickOption";
+import { resolveMedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { MedicationCatalogIdentitySummary } from "@/components/saude/MedicationCatalogIdentitySummary";
 import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique-formats";
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
+import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
+import { sameMacro02JsonbWire } from "@/lib/dose-premium/cutover-storage-codec";
+import { useToast } from "@/components/ToastProvider";
+import { readMedicationCreationPointer, reserveMedicationCreationPointer, clearMedicationCreationPointer } from "@/lib/medications/creation-recovery";
+import { captureStockCount } from "@/lib/dose-premium/stock-cycle";
+import { db } from "@/lib/db";
+import { useSyncQueue } from "@/hooks/useSyncQueue";
 
 
 import {
@@ -180,6 +193,7 @@ import type {
   Hospital,
   LocalSaude,
   Medico,
+  Medicamento,
   TipoReceita,
 } from "@/lib/types";
 import { brParaIso, handleCurrencyMask, handleTimeMask, isoParaBr, isValidTime, mascaraData, parseCurrency, parsePositiveOptionalNumber } from "@/lib/medications/form-utils";
@@ -258,6 +272,10 @@ export default function NovoMedicamentoPage() {
       false
     );
 
+  const { processQueue } = useSyncQueue();
+  const {showToast}=useToast();
+  const [partialSaveP0,setPartialSaveP0]=useState<{id:string;scope:string;stage:string;localConfirmed?:boolean}|null>(null);
+  const [initialReceiptCountP0,setInitialReceiptCountP0]=useState<string|null>(null);
   const dosageAcknowledgementRef =
     useRef<string | null>(null);
 
@@ -329,6 +347,17 @@ export default function NovoMedicamentoPage() {
   // ==========================================================
   // MEDICATION INTELLIGENCE / CATÁLOGO
   // ==========================================================
+
+  const catalogScopeKey = user?.id && activePersonId ? JSON.stringify([user.id, activePersonId]) : null;
+  const catalogScopeRef = useRef(catalogScopeKey);
+  catalogScopeRef.current = catalogScopeKey;
+  useEffect(()=>{
+    setPartialSaveP0(null);
+    if(!catalogScopeKey)return;
+    try{const pointer=readMedicationCreationPointer(catalogScopeKey);if(pointer)setPartialSaveP0({id:pointer.id,scope:catalogScopeKey,stage:"Cadastro anterior a conferir"});}catch{/* A corrupted or unavailable pointer is checked before submission; never discard it silently. */}
+  },[catalogScopeKey]);
+  const catalogSelectionEpoch = useRef(0);
+  const catalogSelectionScope = useRef<string | null>(null);
 
   const [
     catalogResults,
@@ -705,8 +734,8 @@ export default function NovoMedicamentoPage() {
   // ==========================================================
 
   const [
-    gerenciarRenovacao,
-    setGerenciarRenovacao,
+    registrarAquisicaoInicial,
+    setRegistrarAquisicaoInicial,
   ] =
     useState(
       false
@@ -1014,15 +1043,28 @@ export default function NovoMedicamentoPage() {
   // CATÁLOGO DE MEDICAMENTOS
   // ==========================================================
 
+  useEffect(() => {
+    ++catalogSelectionEpoch.current;
+    catalogSelectionScope.current = null;
+    setSelectedCatalogReferenceId(null);
+    setHydratedCatalogResult(null);
+    setIsCatalogHydrating(false);
+    setCatalogResults([]);
+    setIsCatalogOpen(false);
+    setIsCatalogSearching(false);
+    setCatalogSearchError(false);
+    return () => { ++catalogSelectionEpoch.current; };
+  }, [catalogScopeKey]);
+
   useEffect(
     () => {
       const query =
         nome.trim();
 
-      if (
-        query.length <
-        4
-      ) {
+      if (!catalogScopeKey || query.length < 4) {
+        ++catalogSelectionEpoch.current;
+        catalogSelectionScope.current = null;
+        setIsCatalogHydrating(false);
         setCatalogResults(
           []
         );
@@ -1060,6 +1102,8 @@ export default function NovoMedicamentoPage() {
 
       let cancelled =
         false;
+      setCatalogResults([]);
+      setIsCatalogOpen(false);
 
       const timer =
         window.setTimeout(
@@ -1097,6 +1141,10 @@ export default function NovoMedicamentoPage() {
                   0
               );
 
+                void supabaseMedicationCatalogProvider.enrichQuickResults(results).then(enriched=>{
+                  if(cancelled)return;
+                  setCatalogResults(current=>current.map(row=>enriched.find(x=>x.referenceId===row.referenceId&&x.referenceType===row.referenceType)??row));
+                }).catch(()=>{/* Keep the original search result and exact selection identity. */});
                 void supabaseMedicationCatalogProvider.prefetchQuickResults(
                   results,
                   1
@@ -1154,6 +1202,7 @@ export default function NovoMedicamentoPage() {
     },
     [
       nome,
+      catalogScopeKey,
     ]
   );
 
@@ -1500,6 +1549,9 @@ export default function NovoMedicamentoPage() {
           );
         }
 
+        if(registrarAquisicaoInicial && (!brParaIso(estoqueDataReferenciaTexto) || brParaIso(estoqueDataReferenciaTexto)!>getLocalTodayISO())){
+          newErrors.estoqueDataReferenciaTexto="Informe a data real da aquisição (não futura).";shakeList.push("estoqueDataReferenciaTexto");
+        }
         if (
           estoqueAtivo
         ) {
@@ -1854,7 +1906,7 @@ export default function NovoMedicamentoPage() {
 
         return;
       }
-      if (postSaveD2) return; // Uma falha de vínculo nunca permite cadastrar duplicado.
+      if (postSaveD2 || (partialSaveP0?.scope===catalogScopeKey)) return; // Não repetir cadastro persistido após falha de uma etapa posterior.
       if (
         isSubmitLocked.current ||
         isSubmitting
@@ -1920,6 +1972,15 @@ export default function NovoMedicamentoPage() {
 
           const personId =
             activePersonId;
+          if (!catalogScopeKey || catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro.");
+          if (isCatalogHydrating || (selectedCatalogReferenceId && (!hydratedCatalogResult || catalogSelectionScope.current !== catalogScopeKey || catalogScopeRef.current !== catalogScopeKey))) {
+            throw Error("Aguarde e confira a referência selecionada antes de salvar.");
+          }
+          const selectedSnapshot = selectedCatalogReferenceId && hydratedCatalogResult
+            ? selectedMedicationCatalogSnapshot({user_id: user.id, person_id: personId, nome: nome.trim(), dosagem: dosagem.trim(), formato, tipo_receita: tipoReceita, medico: medicoNome.trim(), data_receita: "", proxima_renovacao: ""}, hydratedCatalogResult, selectedCatalogReferenceId)
+            : undefined;
+          const chosenSnapshot = selectedSnapshot ? JSON.parse(JSON.stringify(selectedSnapshot)) as typeof selectedSnapshot : undefined;
+          if (selectedSnapshot && !sameMacro02JsonbWire(selectedSnapshot, chosenSnapshot)) throw Error("A referência contém dados incompatíveis com a gravação clínica. Confira antes de salvar.");
           const requestedConsultationD2 = new URLSearchParams(window.location.search).get("consulta");
           if (requestedConsultationD2 &&
             (consultationStageD2 !== "valid" || !consultationContextD2 ||
@@ -2050,6 +2111,15 @@ export default function NovoMedicamentoPage() {
                 : quantidadeBase
               : 0;
 
+          // A aquisição inicial não pode creditar novamente o saldo já contado.
+          // Uma projeção retroativa não equivale a uma contagem física atual.
+          if (registrarAquisicaoInicial && estoqueAtivo && quantidadeBase > 0 && aplicarRetroativo) {
+            throw Error("Para vincular a aquisição inicial, informe o saldo atual contado, sem estimativa retroativa. Ou registre a aquisição separadamente.");
+          }
+          if (registrarAquisicaoInicial && estoqueAtivo && quantidadeBase > 0 &&
+              initialReceiptCountP0 !== JSON.stringify([catalogScopeKey,estoqueUnidade,estoqueQuantidade,estoqueDataReferenciaTexto,estoqueGotasCalculado,mlTotal,gotasPorMl])) {
+            throw Error("Confirme que o saldo atual foi conferido e já inclui esta aquisição inicial.");
+          }
           const precoNumerico =
             tipoAquisicao ===
               "comprado"
@@ -2083,9 +2153,32 @@ export default function NovoMedicamentoPage() {
 
           let medicamentoId:
             string | undefined;
+          let reservedId:string|undefined;
           let temporaryScheduled = false;
+          let pendingStageP0 = "Planejamento e aquisição";
+          // Never bypass the predecessor fence. A completed queue attempt is not itself an ACK.
+          const confirmedMedicationP0=async(id:string)=>{
+            if (catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada.");
+            const read=async()=>{
+              const row=await db.medicamentos.get(id);
+              if(!row || row.user_id!==user.id || row.person_id!==personId)throw Error("Medicamento fora da pessoa ativa.");
+              return row;
+            };
+            let row=await read();
+            if(row.synced!==true){await processQueue();row=await read();}
+            if(catalogScopeRef.current!==catalogScopeKey || row.synced!==true)throw Error("Cadastro salvo neste aparelho. Aguarde a confirmação antes de concluir a etapa seguinte.");
+            return row;
+          };
 
+          const previousPointer=readMedicationCreationPointer(catalogScopeKey);
+          if(previousPointer){
+            setPartialSaveP0({id:previousPointer.id,scope:catalogScopeKey,stage:"Cadastro anterior a conferir"});
+            throw Error("Confira o cadastro anterior antes de iniciar outro.");
+          }
           try {
+            const nextId=crypto.randomUUID();
+            reserveMedicationCreationPointer(catalogScopeKey,nextId);
+            reservedId=nextId;
             // ==================================================
             // 1. UPLOAD DO ANEXO
             // ==================================================
@@ -2214,8 +2307,11 @@ export default function NovoMedicamentoPage() {
             // 3. MEDICAMENTO
             // ==================================================
 
+            if (catalogScopeRef.current !== catalogScopeKey) throw Error("Pessoa ou conta alterada. Confira o cadastro antes de salvar.");
             medicamentoId =
               await medicamentosRepository.create({
+                id:reservedId,
+                ...(chosenSnapshot ? {catalog_snapshot: chosenSnapshot} : {}),
                 person_id:
                   personId,
 
@@ -2332,6 +2428,8 @@ export default function NovoMedicamentoPage() {
               });
 
             if (course && medicamentoId) {
+              pendingStageP0="Planejamento temporário";
+              await confirmedMedicationP0(medicamentoId);
               await doseLogsRepository.replaceTemporaryCourse({ personId, medicamentoId, course });
               temporaryScheduled = true;
             }
@@ -2341,8 +2439,14 @@ export default function NovoMedicamentoPage() {
             // ==================================================
 
             if (
-              gerenciarRenovacao
+              registrarAquisicaoInicial
             ) {
+              pendingStageP0="Aquisição inicial";
+              const confirmed=await confirmedMedicationP0(medicamentoId);
+              if(temporaryScheduled)await processQueue();
+              if(catalogScopeRef.current!==catalogScopeKey)throw Error("Pessoa ou conta alterada.");
+              const quantified=estoqueAtivo && quantidadeBase>0;
+              if(quantified && confirmed.estoque_quantidade!==quantidadeEstoqueFinal)throw Error("Saldo alterado após cadastro. Confira a contagem antes de registrar a aquisição.");
               await renovacoesRepository.create({
                 person_id:
                   personId,
@@ -2407,31 +2511,37 @@ export default function NovoMedicamentoPage() {
                 data_aquisicao:
                   estoqueDataReferenciaISO ||
                   today,
+              }, {
+                somenteAquisicao:true,
+                ...(quantified?{
+                countedCurrentStock:quantidadeEstoqueFinal,
+                expectedCurrentStock:confirmed.estoque_quantidade ?? null,
+                expectedStockCycleSnapshot:captureStockCount(confirmed),
+                }:{}),
               });
             }
           } catch (
             error
           ) {
-            if (temporaryScheduled && medicamentoId) {
-              try { await doseLogsRepository.replaceTemporaryCourse({ personId, medicamentoId, course: null }); }
-              catch (rollbackError) { console.error("[NovoMedicamento] Falha ao cancelar agendamentos temporários:", rollbackError); }
-            }
-            if (
-              medicamentoId
-            ) {
-              try {
-                await medicamentosRepository.delete(
-                  medicamentoId,
-                  personId
-                );
-              } catch (
-                rollbackError
-              ) {
-                console.error(
-                  "[NovoMedicamento] Falha ao desfazer medicamento:",
-                  rollbackError
-                );
+            // The committed medication is a factual local record. A later failure
+            // must not deactivate it or delete its attached prescription.
+            if (reservedId) {
+              let uncertain=false;
+              let existing:Medicamento|undefined;
+              try{
+                existing=await db.medicamentos.get(reservedId);
+                if(existing && (existing.user_id!==user.id||existing.person_id!==personId))uncertain=true;
+                if(!existing && (await db.syncQueue.toArray()).some(q=>q.payload.id===reservedId))uncertain=true;
+              }catch{uncertain=true;}
+              if(medicamentoId||existing||uncertain){
+                const localConfirmed=!!existing&&!uncertain;
+                if(catalogScopeRef.current===catalogScopeKey)setPartialSaveP0({id:reservedId,scope:catalogScopeKey,stage:pendingStageP0,localConfirmed});
+                throw Error(localConfirmed?"Medicamento salvo neste aparelho; etapa adicional não confirmada. Abra o cadastro existente para conferir e concluir.":"Resultado do cadastro não confirmado. Confira o registro anterior antes de repetir.");
               }
+              // The creation repository has a single local transaction. If the
+              // row and queue do not exist after rejection, the attempted ID
+              // did not commit locally. A later retry may start a fresh intent.
+              clearMedicationCreationPointer(catalogScopeKey,reservedId);
             }
 
             if (
@@ -2552,6 +2662,7 @@ export default function NovoMedicamentoPage() {
            * Essa flag é importante porque useSubmitAction()
            * captura erros internamente e não os relança.
            */
+          if(reservedId){try{clearMedicationCreationPointer(catalogScopeKey,reservedId);}catch{/* Keep recovery pointer if storage cannot confirm removal. */}}
           didCompleteSave =
             true;
 
@@ -2593,7 +2704,7 @@ export default function NovoMedicamentoPage() {
         },
         {
           successMessage:
-            "Medicamento cadastrado com sucesso",
+            "Medicamento cadastrado neste aparelho",
 
           errorMessage:
             "Erro ao cadastrar medicamento",
@@ -2704,9 +2815,9 @@ export default function NovoMedicamentoPage() {
   // ==========================================================
 
   const catalogReference =
-    hydratedCatalogResult
-      ?.reference ??
-    null;
+    catalogScopeKey && catalogSelectionScope.current === catalogScopeKey && hydratedCatalogResult?.reference.id === selectedCatalogReferenceId
+      ? hydratedCatalogResult.reference
+      : null;
 
   const catalogAuthority =
     getMedicationCatalogAuthority(
@@ -2766,6 +2877,7 @@ export default function NovoMedicamentoPage() {
    * Por enquanto o painel do cérebro mostra apenas a camada
    * regulatória para não duplicar alertas.
    */
+  const extractedRegulatoryEvidenceV14 = catalogReference ? resolveMedicationRegulatoryVisual({user_id:user?.id||"",nome,dosagem,formato,tipo_receita:tipoReceita,medico:"",data_receita:"",proxima_renovacao:""},catalogReference) : null;
   const catalogRegulatoryIssues =
     catalogValidation
       ?.issues
@@ -2949,6 +3061,12 @@ export default function NovoMedicamentoPage() {
           </div>
         </header>
 
+        {partialSaveP0 && partialSaveP0.scope===catalogScopeKey && <aside role="alert" className="mx-4 mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[.05] p-4">
+          <h2 className="text-sm font-bold text-amber-200">{partialSaveP0.localConfirmed?"Cadastro salvo":"Cadastro anterior a conferir"} · {partialSaveP0.stage}</h2>
+          <p className="mt-1 text-xs text-ink-secondary">Confira o medicamento e seu histórico antes de repetir qualquer registro. Se o saldo já inclui a aquisição, use a contagem atual, não uma nova soma.</p>
+          <button type="button" className="mt-3 min-h-11 rounded-xl border border-amber-300/30 px-4 text-xs font-bold text-amber-200" onClick={()=>router.replace(`/saude/medicamentos/detalhes?id=${encodeURIComponent(partialSaveP0.id)}`)}>Conferir medicamento anterior</button>
+          <button type="button" className="mt-3 min-h-11 w-full rounded-xl border border-surface-border px-3 text-xs text-ink-secondary" onClick={()=>{try{clearMedicationCreationPointer(partialSaveP0.scope,partialSaveP0.id);router.replace("/saude/medicamentos");}catch{showToast("Não foi possível encerrar a conferência neste aparelho.","error");}}}>Conferi o histórico · voltar à lista</button>
+        </aside>}
         {(consultationStageD2 !== "none" || postSaveD2) && (
           <aside aria-live="polite" className="mx-4 mt-4 rounded-2xl border border-sky-300/25 bg-sky-300/[0.05] p-3">
             {postSaveD2 ? <>
@@ -3004,13 +3122,13 @@ export default function NovoMedicamentoPage() {
                       </div>
 
                       <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                        Pesquise pelo nome comercial ou princípio ativo. Ao escolher uma referência, o Vault pode identificar apresentações, formato e validações regulatórias disponíveis.
+                        Pesquise pelo nome comercial, princípio ativo ou registro de nove dígitos. Ao escolher uma referência, o Vault pode identificar apresentações, formato e validações regulatórias disponíveis.
                       </p>
                     </div>
 
                     <Input
                       label="Medicamento"
-                      placeholder="Nome comercial ou princípio ativo"
+                      placeholder="Nome, princípio ativo ou registro"
                       value={
                         nome
                       }
@@ -3019,6 +3137,11 @@ export default function NovoMedicamentoPage() {
                           event
                         ) =>
                           {
+                            ++catalogSelectionEpoch.current;
+                            catalogSelectionScope.current = null;
+                            setIsCatalogHydrating(false);
+                            setCatalogResults([]);
+                            setIsCatalogOpen(false);
                             setNome(
                               event
                                 .target
@@ -3136,9 +3259,12 @@ export default function NovoMedicamentoPage() {
                                               "vibrate"
                                             );
 
-                                            setSelectedCatalogReferenceId(
-                                              result.referenceId
-                                            );
+                                            if (!catalogScopeKey || catalogScopeRef.current !== catalogScopeKey) return;
+                                            const selectionEpoch = ++catalogSelectionEpoch.current;
+                                            const selectionCurrent = () => selectionEpoch === catalogSelectionEpoch.current && catalogScopeRef.current === catalogScopeKey;
+                                            catalogSelectionScope.current = catalogScopeKey;
+                                            setSelectedCatalogReferenceId(result.referenceId);
+                                            setHydratedCatalogResult(null);
 
                                             /*
                                              * Fecha imediatamente.
@@ -3163,9 +3289,12 @@ export default function NovoMedicamentoPage() {
                                                   result
                                                 );
 
-                                              setHydratedCatalogResult(
-                                                hydrated
-                                              );
+                                              if (!selectionCurrent()) return;
+                                              if (!hydrated || hydrated.reference.id !== result.referenceId) throw Error("Referência indisponível.");
+                                              setHydratedCatalogResult(hydrated);
+                                              const uniqueStrength=uniqueCatalogDraftStrengthV26(hydrated.reference);
+                                              if(uniqueStrength)setDosagem(previous=>previous.trim()?previous:uniqueStrength);
+                                              if (result.registrationLocator) setNome(hydrated.reference.canonicalName);
 
                                               setIsRegulatoryReviewOpen(
                                                 true
@@ -3202,6 +3331,7 @@ export default function NovoMedicamentoPage() {
                                             } catch (
                                               error
                                             ) {
+                                              if (!selectionCurrent()) return;
                                               console.warn(
                                                 "[Medication Intelligence] falha ao hidratar referência:",
                                                 error
@@ -3215,9 +3345,7 @@ export default function NovoMedicamentoPage() {
                                                 null
                                               );
                                             } finally {
-                                              setIsCatalogHydrating(
-                                                false
-                                              );
+                                              if (selectionCurrent()) setIsCatalogHydrating(false);
                                             }
                                           }
                                         } />
@@ -3257,8 +3385,14 @@ export default function NovoMedicamentoPage() {
                             <div className="min-w-0 flex-1">
                               <MedicationCatalogIdentitySummary
                                 canonicalName={catalogReference.canonicalName}
+                                referenceType={catalogReference.regulatoryIdentity?.referenceType}
+                                manufacturer={catalogReference.registeredManufacturer}
+                                registrationNumber={catalogReference.regulatoryIdentity?.referenceType === 'product' ? catalogReference.regulatoryIdentity.registrationNumber : undefined}
                                 activeIngredients={catalogReference.activeIngredients}
                                 activeIngredient={catalogReference.activeIngredient}
+                                presentations={Array.from(new Set((catalogReference.presentations??[]).map(p=>p.label)))}
+                                officialForm={regulatoryContext?.pharmaceuticalForm}
+                                regulatoryEvidence={extractedRegulatoryEvidenceV14 ? {label:extractedRegulatoryEvidenceV14.label,classification:extractedRegulatoryEvidenceV14.classEvidence?.regulatoryClass,source:extractedRegulatoryEvidenceV14.sourceLabel,verified:extractedRegulatoryEvidenceV14.verified} : undefined}
                                 authorityLabel={catalogAuthority.label}
                                 divergent={catalogAuthority.state === "possible_divergence"}
                               />
@@ -3373,7 +3507,7 @@ export default function NovoMedicamentoPage() {
                                                 ? ` · ${source.version}`
                                                 : ""}
                                               {source.verifiedAt
-                                                ? ` · verificado em ${source.verifiedAt}`
+                                                ? ` · verificado em ${formatRegulatoryVerificationDate(source.verifiedAt)}`
                                                 : ""}
                                             </p>
                                           )
@@ -3475,6 +3609,9 @@ export default function NovoMedicamentoPage() {
                                           type="button"
                                           onClick={
                                             () => {
+                                              ++catalogSelectionEpoch.current;
+                                              catalogSelectionScope.current = null;
+                                              setIsCatalogHydrating(false);
                                               setHydratedCatalogResult(
                                                 null
                                               );
@@ -3599,14 +3736,14 @@ export default function NovoMedicamentoPage() {
                                               )}
                                             </div>
 
-                                            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-faint">
+                                            <p className="mt-2 break-words text-xs leading-relaxed text-ink-faint">
                                               {
                                                 suggestion.officialLabel
                                               }
                                             </p>
 
                                             {suggestion.packageDescription && (
-                                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                                              <p className="mt-1 break-words text-xs leading-relaxed text-ink-muted">
                                                 Embalagem: {suggestion.packageDescription}
                                               </p>
                                             )}
@@ -3817,8 +3954,9 @@ export default function NovoMedicamentoPage() {
                   />}
 
                   <MedicationAppearanceColors maxColors={formato === "capsula" ? 2 : 1}>
-                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="regular" />
-                    <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} />
+                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="regular" ownerId={user?.id}>
+                      <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} format={formato} ownerId={user?.id} />
+                    </MedicationIdentityColorPicker>
                   </MedicationAppearanceColors>
                 </MedicationAppearancePanel>
 
@@ -4431,11 +4569,11 @@ export default function NovoMedicamentoPage() {
 
                       <div>
                         <h3 className="text-sm font-semibold text-ink-primary">
-                          Gerenciar Renovação
+                          Registrar aquisição inicial
                         </h3>
 
                         <p className="text-xs text-ink-muted">
-                          Registrar esta aquisição no histórico de renovações.
+                          Registrar esta aquisição no histórico, sem somar novamente o saldo inicial contado.
                         </p>
                       </div>
                     </div>
@@ -4448,7 +4586,7 @@ export default function NovoMedicamentoPage() {
                             "vibrate"
                           );
 
-                          setGerenciarRenovacao(
+                          setRegistrarAquisicaoInicial(
                             (
                               previous
                             ) =>
@@ -4457,15 +4595,15 @@ export default function NovoMedicamentoPage() {
                         }
                       }
                       className={`h-6 w-11 rounded-full p-0.5 transition-colors ${
-                        gerenciarRenovacao
+                        registrarAquisicaoInicial
                           ? "bg-ice"
                           : "border border-surface-border bg-surface-raised"
                       }`}
-                      aria-label="Gerenciar renovação"
+                      aria-label="Registrar aquisição inicial"
                     >
                       <div
                         className={`h-5 w-5 rounded-full bg-void shadow-sm transition-transform ${
-                          gerenciarRenovacao
+                          registrarAquisicaoInicial
                             ? "translate-x-5"
                             : ""
                         }`}
@@ -4522,7 +4660,14 @@ isAtivo={
                   }
                 />
 
-                {gerenciarRenovacao && <div className="rounded-[22px] border border-violet-400/20 bg-violet-400/[0.035] p-3.5">
+                {registrarAquisicaoInicial && !estoqueAtivo && <div className="rounded-2xl border border-surface-border bg-surface p-3"><Input label="Data da aquisição" value={estoqueDataReferenciaTexto} onChange={e=>setEstoqueDataReferenciaTexto(mascaraData(e.target.value))} maxLength={10} inputMode="numeric" error={errors.estoqueDataReferenciaTexto}/><p className="mt-2 text-xs text-ink-muted">O histórico não alterará o saldo sem quantidade informada.</p></div>}
+                {registrarAquisicaoInicial && estoqueAtivo && <label className="flex min-h-12 items-start gap-3 rounded-2xl border border-ice/20 bg-ice/[.035] p-3.5">
+                  <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--color-ice)]"
+                    checked={initialReceiptCountP0===JSON.stringify([catalogScopeKey,estoqueUnidade,estoqueQuantidade,estoqueDataReferenciaTexto,estoqueGotasCalculado,mlTotal,gotasPorMl])}
+                    onChange={e=>setInitialReceiptCountP0(e.currentTarget.checked?JSON.stringify([catalogScopeKey,estoqueUnidade,estoqueQuantidade,estoqueDataReferenciaTexto,estoqueGotasCalculado,mlTotal,gotasPorMl]):null)}/>
+                  <span className="min-w-0 text-xs leading-relaxed text-ink-secondary"><strong className="block text-sm text-ink-primary">Saldo atual conferido</strong>O total informado já inclui esta compra ou retirada inicial. O VAULT não somará a aquisição novamente. Para uma aquisição com quantidade diferente do saldo atual, registre o recebimento separadamente.</span>
+                </label>}
+                {registrarAquisicaoInicial && <div className="rounded-[22px] border border-violet-400/20 bg-violet-400/[0.035] p-3.5">
                   <ManufacturerFieldM129 label="Laboratório deste frasco ou caixa" value={fabricanteAquisicao} onChange={setFabricanteAquisicao}/>
                   <p className="mt-2 text-[11px] text-ink-muted">Opcional. Pertence somente a esta aquisição inicial e não altera fabricantes de lotes anteriores.</p>
                 </div>}
@@ -4580,6 +4725,7 @@ isAtivo={
                           height: 0,
                         }}
                       >
+                        {!isGotas && <MedicationPackageConversionSS7 key={estoqueUnidade} medication={{estoque_unidade_medida:estoqueUnidade}} draftBalance onDraftApply={evidence=>{setEstoqueQuantidade(String(evidence.totalUnits));}}/>}
                         <div className="mb-4 grid grid-cols-2 gap-3">
                           <div
                             className={`transition-all ${
@@ -4591,7 +4737,7 @@ isAtivo={
                             }`}
                           >
                             <Input
-                              label={isGotas && estoqueGotasCalculado > 0 ? "Saldo calculado em gotas" : "Qtd Comprada / Retirada"}
+                              label={isGotas && estoqueGotasCalculado > 0 ? "Saldo calculado em gotas" : (registrarAquisicaoInicial ? "Saldo atual contado (igual ao recebido)" : "Quantidade inicial")}
                               type="number"
                               inputMode="decimal"
                               min="0"
@@ -5006,6 +5152,8 @@ isAtivo={
                 }
                 disabled={
                   isSubmitting ||
+                  isCatalogHydrating ||
+                  partialSaveP0?.scope===catalogScopeKey ||
                   !activePersonId
                 }
                 className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-bold text-white shadow-lg shadow-emerald-500/20 hover:bg-emerald-600"
@@ -5744,6 +5892,7 @@ isAtivo={
               )
           }
           title="Selecionar Farmácia"
+          placeholder="Buscar farmácia..."
           items={
             farmacias
           }
@@ -5753,30 +5902,10 @@ isAtivo={
             ) =>
               item.id!
           }
-          getItemLabel={
-            (
-              item
-            ) =>
-              item.nome
-          }
+          getItemLabel={pharmacySearchText}
           enableQuickCreate
-          onQuickCreate={
-            async (
-              name
-            ) => {
-              const id =
-                await addFarmacia({
-                  nome:
-                    name,
-                });
-
-              return {
-                id,
-                nome:
-                  name,
-              } as Farmacia;
-            }
-          }
+          onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
+          createNewLabel="Cadastrar farmácia"
           onSelect={
             (
               item
@@ -5794,29 +5923,7 @@ isAtivo={
               );
             }
           }
-          renderItem={
-            (
-              item
-            ) => (
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/10 text-amber-400">
-                  <Store
-                    size={
-                      18
-                    }
-                  />
-                </div>
-
-                <div className="text-left">
-                  <p className="font-semibold text-ink-primary">
-                    {
-                      item.nome
-                    }
-                  </p>
-                </div>
-              </div>
-            )
-          }
+          renderItem={item=><PharmacySelectionCard pharmacy={item} />}
         />
 
         <SelectionModal<Medico>

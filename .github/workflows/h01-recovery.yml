@@ -1,7 +1,7 @@
 name: VAULT H01 — geometria real de Medicamentos
 on:
   push:
-    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128, guardian/h01-physical-fidelity-20261128]
+    branches: [main, guardian/stability-residual-closure-20261128, guardian/h01-definitiva-integral-20261128, guardian/h01-physical-fidelity-20261128, vault-lab/edge-r5-b2377-terminal-20261204]
     paths:
       - 'app/saude/medicamentos/page.tsx'
       - 'app/globals.css'
@@ -10,6 +10,10 @@ on:
       - 'components/BottomNav.tsx'
       - 'components/saude/MedicationOperationalStrip.tsx'
       - 'scripts/h01-recovery/**'
+      - 'lab/h01-drawer-causal-control.cjs'
+      - 'components/saude/MedicationSheet360R3.tsx'
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/test-vault-m64-premium-performance.cjs'
       - '.github/workflows/h01-recovery.yml'
   workflow_dispatch:
@@ -20,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   geometry:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/guardian/stability-residual-closure-20261128' || github.ref == 'refs/heads/guardian/h01-definitiva-integral-20261128' || github.ref == 'refs/heads/guardian/h01-physical-fidelity-20261128' || github.ref == 'refs/heads/vault-lab/edge-r5-b2377-terminal-20261204'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -48,7 +52,6 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse "$BASE^{tree}")" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
           git merge-base --is-ancestor "$BASE" HEAD
-          git worktree add --detach "$RUNNER_TEMP/h01-before" "$BASE"
           mkdir -p "$RUNNER_TEMP/h01-evidence/before" "$RUNNER_TEMP/h01-evidence/after"
           date +%F > "$RUNNER_TEMP/h01-evidence/day.txt"
           git diff --stat "$BASE" HEAD > "$RUNNER_TEMP/h01-evidence/delta.txt"
@@ -59,18 +62,22 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/h01-browser"
           "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
           "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
-      - name: Baseline — actual Web export and geometry
+      - name: H01 deterministic historical and current drawer causal control
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/context-browser" artifacts
+          npm install --prefix "$RUNNER_TEMP/context-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/context-browser" node lab/h01-drawer-causal-control.cjs
+          cp artifacts/causal-control.json "$RUNNER_TEMP/h01-evidence/causal-control.json"
+          test -z "$(find lab -maxdepth 1 -type d -name 'h01-root-temp-*' -print)"
+      - name: Baseline — immutable certified real Web geometry
         id: baseline
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/h01-before"
-          E="$RUNNER_TEMP/h01-evidence/before"
-          npm ci --no-audit --no-fund 2>&1 | tee "$E/npm.log"
-          node "$GITHUB_WORKSPACE/scripts/h01-recovery/prepare-next-font-ci.cjs" "$PWD" 2>&1 | tee "$E/font-compat.log"
-          npm run build 2>&1 | tee "$E/build.log"
-          node scripts/verify-static-release-stability.cjs web 2>&1 | tee "$E/static.log"
-          "$RUNNER_TEMP/h01-browser/bin/python" "$GITHUB_WORKSPACE/scripts/h01-recovery/qa_h01_recovery.py" --phase before --out out --evidence "$E" --sha "$BASE" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" 2>&1 | tee "$E/chromium.log"
+          python3 scripts/h01-recovery/certified_r4_reference.py prepare --output "$RUNNER_TEMP/h01-evidence/before/measurements.json"
+          cp scripts/h01-recovery/reference-r4.json.zlib "$RUNNER_TEMP/h01-evidence/before/reference-r4.json.zlib"
       - name: Candidate — actual export and no-downgrade geometry
         if: ${{ !cancelled() && (steps.baseline.outcome == 'success' || steps.baseline.outcome == 'failure') }}
         shell: bash
@@ -94,6 +101,7 @@ jobs:
             if run_gate font-compat node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" && run_gate build npm run build; then
               run_gate static node scripts/verify-static-release-stability.cjs web || :
               run_gate chromium "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E" --sha "$GITHUB_SHA" --baseline "$RUNNER_TEMP/h01-evidence/before/measurements.json" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" || :
+              run_gate reference-comparison python3 scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/measurements.json" --sha "$GITHUB_SHA" --output "$E/immutable-reference-comparison.json" || :
               if [ -f scripts/h01-recovery/qa_h01_design_fidelity.py ]; then
                 run_gate design "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "$GITHUB_SHA" || :
               fi

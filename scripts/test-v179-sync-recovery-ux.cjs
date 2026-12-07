@@ -6,12 +6,14 @@ const source = fs.readFileSync("lib/sync/manual-sync.ts", "utf8");
 const js = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
+const diagnosticModule={exports:{}};
+new Function('module','exports',ts.transpileModule(fs.readFileSync('lib/sync/diagnostics.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(diagnosticModule,diagnosticModule.exports);
 const transitions = [];
 const moduleRef = { exports: {} };
 new Function("require", "module", "exports", js)(
   (id) => id === "./runtime-status"
     ? { setVaultSyncRuntime: (state) => transitions.push(state) }
-    : require(id),
+    : id === './diagnostics' ? diagnosticModule.exports : require(id),
   moduleRef,
   moduleRef.exports
 );

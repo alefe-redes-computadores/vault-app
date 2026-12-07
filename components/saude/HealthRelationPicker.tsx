@@ -2,7 +2,7 @@
 
 import { Children, isValidElement, useState, useEffect, useMemo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Check, MapPin, Stethoscope, Store, Link2, Building2, CalendarDays, Activity, ListChecks } from "lucide-react";
+import { ChevronDown, Check, MapPin, Stethoscope, Store, Link2, Building2, CalendarDays, Activity, ListChecks, ShieldCheck, CheckCircle2, XCircle, CircleMinus } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
@@ -26,7 +26,7 @@ type Props = {
   medications?: Medicamento[];
   medication?: Medicamento;
   compact?: boolean;
-  kind?: "doctor" | "place" | "pharmacy" | "hospital" | "consultation" | "symptom" | "status";
+  kind?: "doctor" | "place" | "pharmacy" | "hospital" | "consultation" | "symptom" | "status" | "withdrawal_type";
 };
 
 function textOf(node: ReactNode): string {
@@ -50,7 +50,7 @@ export function HealthRelationPicker({ children, value, defaultValue = "", onVal
   const [open, setOpen] = useState(false);
   const {user}=useAuth();const {activePersonId}=useActivePersonId();
   const enriched=useLiveQuery(async()=>{
-    if(!open||!kind||kind==="consultation"||kind==="symptom"||kind==="status"||!user?.id)return null;
+    if(!open||!kind||kind==="consultation"||kind==="symptom"||kind==="status"||kind==="withdrawal_type"||!user?.id)return null;
     const {db}=await import("@/lib/db");
     const uid=user.id;
     try {
@@ -76,6 +76,8 @@ export function HealthRelationPicker({ children, value, defaultValue = "", onVal
   const Icon = kind === "doctor" ? Stethoscope : kind === "hospital" ? Building2 : kind === "place" ? MapPin : kind === "pharmacy" ? Store : kind === "consultation" ? CalendarDays : kind === "symptom" ? Activity : kind === "status" ? ListChecks : Link2;
   const icon = (choice: Choice) => {
     if(renderIcon)return renderIcon(choice.id);
+    if(kind==="withdrawal_type"){const TypeIcon=choice.id==="sus"?ShieldCheck:choice.id==="farmacia"?Store:MapPin;return <TypeIcon size={20} className="text-emerald-300"/>;}
+    if(kind==="status"){const StatusIcon=choice.id==="realizada"?CheckCircle2:choice.id==="cancelada"?XCircle:choice.id==="nao_realizada"?CircleMinus:CalendarDays;return <StatusIcon size={20} className={choice.id==="realizada"?"text-emerald-300":choice.id==="cancelada"||choice.id==="nao_realizada"?"text-rose-300":"text-sky-300"}/>;}
     const medication = medicationById.get(choice.id) || (choice.id === relatedMedication?.id ? relatedMedication : undefined);
     return medication ? <MedicationFormatIcon formato={medication.formato} cores={medication.cores} size={24} /> : <Icon size={20} style={metadata[choice.id]?.color?{color:metadata[choice.id].color}:undefined} className={kind === "doctor" ? "text-sky-300" : kind === "hospital" ? "text-rose-300" : kind === "place" ? "text-emerald-300" : kind === "pharmacy" ? "text-emerald-400" : kind === "consultation" ? "text-sky-300" : kind === "symptom" ? "text-rose-300" : "text-ink-muted"} />;
   };
@@ -86,6 +88,6 @@ export function HealthRelationPicker({ children, value, defaultValue = "", onVal
       <span className="min-w-0 flex-1 break-words">{selected?.label || (selectedId ? "Vínculo indisponível · selecionar outro" : title)}</span>
       <ChevronDown size={compact ? 14 : 16} className="shrink-0 text-ink-muted" aria-hidden="true" />
     </button>
-    {open ? createPortal(<div data-care-network="bidirectional"><SelectionModal<Choice> isOpen={open} onClose={() => setOpen(false)} title={title} placeholder="Buscar no cadastro…" items={choices.filter(item => !item.disabled && (!required || item.id !== ""))} getItemId={item => item.id} getItemLabel={item => [item.label, metadata[item.id]?.detail || ""].join(" ")} onSelect={item => { setLocalValue(item.id); onValueChange(item.id); }} renderItem={item => <div className="flex items-center gap-3"><span style={metadata[item.id]?.color?{borderColor:metadata[item.id].color,color:metadata[item.id].color}:undefined} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border "+(kind==="doctor"?"border-sky-400/25 bg-sky-400/10":kind==="hospital"?"border-rose-400/25 bg-rose-400/10":kind==="pharmacy"?"border-emerald-400/25 bg-emerald-400/10":kind==="place"?"border-emerald-400/25 bg-emerald-400/10":"border-surface-border bg-surface")}>{icon(item)}</span><span className="min-w-0 flex-1"><span className="block whitespace-pre-wrap break-words text-sm text-ink-primary">{item.label}</span>{metadata[item.id]&&<span className="mt-1 block whitespace-pre-wrap break-words text-[11px] leading-relaxed text-ink-muted">{metadata[item.id].detail}</span>}</span>{item.id === selectedId ? <Check size={17} className="shrink-0 text-emerald-400" /> : null}</div>} /></div>, document.body) : null}
+    {open ? createPortal(<div data-care-network="bidirectional"><SelectionModal<Choice> isOpen={open} onClose={() => setOpen(false)} title={title} searchable={!((kind==="status"||kind==="withdrawal_type")&&choices.length<=6)} placeholder="Buscar no cadastro…" items={choices.filter(item => !item.disabled && (!required || item.id !== ""))} getItemId={item => item.id} getItemLabel={item => [item.label, metadata[item.id]?.detail || ""].join(" ")} onSelect={item => { setLocalValue(item.id); onValueChange(item.id); }} renderItem={item => <div className="flex items-center gap-3"><span style={metadata[item.id]?.color?{borderColor:metadata[item.id].color,color:metadata[item.id].color}:undefined} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border "+(kind==="doctor"?"border-sky-400/25 bg-sky-400/10":kind==="hospital"?"border-rose-400/25 bg-rose-400/10":kind==="pharmacy"?"border-emerald-400/25 bg-emerald-400/10":kind==="place"?"border-emerald-400/25 bg-emerald-400/10":"border-surface-border bg-surface")}>{icon(item)}</span><span className="min-w-0 flex-1"><span className="block whitespace-pre-wrap break-words text-sm text-ink-primary">{item.label}</span>{metadata[item.id]&&<span className="mt-1 block whitespace-pre-wrap break-words text-[11px] leading-relaxed text-ink-muted">{metadata[item.id].detail}</span>}</span>{item.id === selectedId ? <Check size={17} className="shrink-0 text-emerald-400" /> : null}</div>} /></div>, document.body) : null}
   </>;
 }

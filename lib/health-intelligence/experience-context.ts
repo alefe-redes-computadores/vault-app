@@ -11,6 +11,8 @@ export type ExperienceContextItem = {
   provenance: string;
   day?: string;
   entityId?: string;
+  /** Explicit source relation, resolved against the live scoped directory. */
+  identity?: {kind:'medication'|'treatment'|'professional'|'location'|'hospital'|'pharmacy';id:string};
   href: string;
   priority: number;
   /** Original command phenomenon, used only for navigation grouping. */
@@ -27,6 +29,7 @@ export function projectExperienceContext(
   const { userId, personId, hoje } = context;
   if (!userId || !personId || !isIsoDateM2(day)) return [];
   const owned = (row: { user_id?: string; person_id?: string }) => row.user_id === userId && row.person_id === personId;
+  const relation=(kind:NonNullable<ExperienceContextItem['identity']>['kind'],id:unknown)=>typeof id==='string'&&id.trim()&&id===id.trim()?{kind,id}:undefined;
   const items = new Map<string, ExperienceContextItem>();
   function add(item: ExperienceContextItem) {
     if (!items.has(item.key)) items.set(item.key, item);
@@ -41,13 +44,13 @@ export function projectExperienceContext(
   for (const visit of context.consultas) {
     if (!owned(visit) || !visit.id || visit.data !== day) continue;
     add({key:`consultation:${visit.id}`, category:"agenda", state:visit.status === "agendada" && (!hoje || day >= hoje) ? "previsto" : "histórico",
-      label:visit.especialidade || "Consulta", provenance:`Consulta · situação cadastrada: ${visit.status}`, day,
+      identity:relation("professional",visit.medico_id)??relation("location",visit.local_id)??relation("hospital",visit.hospital_id), label:visit.especialidade || "Consulta", provenance:`Consulta · situação cadastrada: ${visit.status}`, day,
       href:dateRoute("/saude/consultas/detalhes", visit.id), priority:visit.status === "agendada" ? 85 : 25});
   }
   for (const exam of context.exames) {
     if (!owned(exam) || !exam.id || exam.data !== day) continue;
     add({key:`exam:${exam.id}`, category:"agenda", state:hoje && day < hoje ? "histórico" : "previsto",
-      label:exam.nome || "Exame cadastrado", provenance:"Data cadastrada em Exames · situação clínica não inferida",
+      identity:relation("location",exam.local_id)??relation("professional",exam.medico_id), label:exam.nome || "Exame cadastrado", provenance:"Data cadastrada em Exames · situação clínica não inferida",
       day, href:dateRoute("/saude/exames/detalhes", exam.id), priority:75});
   }
   for (const record of context.registrosSaude) {
@@ -62,7 +65,7 @@ export function projectExperienceContext(
       if (!owned(treatment) || !treatment.id) continue;
       const current = treatment.status === "ativo";
       add({key:`treatment:${treatment.id}`, category:"tratamento", state:current ? "atual" : "histórico",
-        label:treatment.nome, entityId:treatment.id, provenance:`Tratamento · situação cadastrada: ${treatment.status}`,
+        label:treatment.nome, entityId:treatment.id, identity:relation("treatment",treatment.id), provenance:`Tratamento · situação cadastrada: ${treatment.status}`,
         href:dateRoute("/saude/tratamentos/detalhes", treatment.id), priority:current ? 55 : 15});
     }
     for (const program of programs) {
@@ -87,7 +90,7 @@ export function projectExperienceContext(
       if (!["withdrawal","acquisition","prescription","stock","supply","schedule"].includes(entry.phenomenon)) continue;
       add({key:entry.id, category:"acesso", state:entry.evidenceKind === "missing_data" ? "dados insuficientes" :
           entry.dueDate && entry.dueDate > day ? "previsto" : "atual",
-        label:entry.title, provenance:entry.reason, phenomenon:entry.phenomenon, day:entry.dueDate ?? undefined,
+        identity:relation("medication",entry.medicationId), label:entry.title, provenance:entry.reason, phenomenon:entry.phenomenon, day:entry.dueDate ?? undefined,
         href:entry.href, priority:entry.priorityScore});
     }
   }

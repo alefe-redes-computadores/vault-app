@@ -42,7 +42,7 @@ export async function ensureVaultNotificationChannel(): Promise<void> {
     name: "Lembretes do Vault",
     description: "Doses, receitas e documentos importantes",
     importance: 4,
-    visibility: 1,
+    visibility: 0,
     vibration: true,
     lights: true,
   });
@@ -82,6 +82,7 @@ export function setNotificationPreferenceEnabled(
       NOTIFICATION_PREFERENCE_STORAGE_KEY,
       String(enabled)
     );
+    window.dispatchEvent(new Event("vault:notification-preferences-changed"));
   } catch (
     error
   ) {
@@ -444,7 +445,6 @@ export async function scheduleDocumentExpiryNotification(
   if (
     !isNativePlatform()
   ) {
-  if (!isVaultNotificationCategoryEnabled("documentos")) return;
     return;
   }
 
@@ -477,11 +477,7 @@ export async function scheduleDocumentExpiryNotification(
     notificationId
   );
 
-  if (
-    !isNotificationPreferenceEnabled()
-  ) {
-    return;
-  }
+  if (!isVaultNotificationCategoryEnabled("documentos") || !isNotificationPreferenceEnabled()) return;
 
   const expiry =
     parseLocalDate(
@@ -519,8 +515,8 @@ export async function scheduleDocumentExpiryNotification(
   }
 
   try {
-    await LocalNotifications.schedule({
-      notifications: [
+    const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
+    await scheduleWithInbox([
         {
           id:
             notificationId,
@@ -529,7 +525,7 @@ export async function scheduleDocumentExpiryNotification(
             "Documento vencendo em breve",
 
           body:
-            `${title} (${categoryName}) vence em ${expiryDate}`,
+            "Abra o Vault para conferir o documento.",
 
           schedule: {
             at:
@@ -550,8 +546,7 @@ export async function scheduleDocumentExpiryNotification(
               safeDocumentId,
           },
         },
-      ],
-    });
+      ],notifications=>LocalNotifications.schedule({notifications}));
   } catch (
     error
   ) {
@@ -605,15 +600,31 @@ export async function cancelMedicationRenewalNotification(
   );
 }
 
+/** Documentary ownership is derived from the existing lifecycle, not native pending alarms. */
+async function renewalOwnedByPrescriptionDocument(id:string,scope:Pick<Medicamento,"user_id"|"person_id">):Promise<boolean>{
+  const {db}=await import("@/lib/db");
+  const {projectPrescriptionReminderEvents}=await import("@/lib/health-intelligence/prescription-reminder-events");
+  const current=await db.medicamentos.get(id);
+  if(!current||!scope.user_id||!scope.person_id||current.user_id!==scope.user_id||current.person_id!==scope.person_id)return true;
+  const [documents,renewals,withdrawals,links]=await Promise.all([
+    db.documents.where("user_id").equals(scope.user_id).toArray(),
+    db.renovacoes.where("user_id").equals(scope.user_id).toArray(),
+    db.retiradas.where("user_id").equals(scope.user_id).toArray(),
+    db.a1_prescription_links.where("user_id").equals(scope.user_id).toArray(),
+  ]);
+  const projection=projectPrescriptionReminderEvents({userId:scope.user_id,today:new Date().toLocaleDateString("sv-SE"),medications:[current],documents,renewals,withdrawals,links});
+  return projection.suppressedRenewalIds.includes(id);
+}
+
 export async function scheduleMedicationRenewalNotification(
   medicamentoId: string,
   nome: string,
   dataRenovacao: string,
   medico: string,
-  daysBefore: number = 7
+  daysBefore: number = 7,
+  scope?:Pick<Medicamento,"user_id"|"person_id">
 ): Promise<void> {
   if (!isNativePlatform()) return;
-  if (!isVaultNotificationCategoryEnabled("renovacoes")) return;
 
   const safeMedicamentoId =
     medicamentoId.trim();
@@ -624,9 +635,15 @@ export async function scheduleMedicationRenewalNotification(
     return;
   }
 
+  if(scope&&await renewalOwnedByPrescriptionDocument(safeMedicamentoId,scope)){
+    // The canonical event reconciler owns this document. Never briefly recreate the legacy duplicate.
+    if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+    return;
+  }
   await cancelMedicationRenewalNotification(
     safeMedicamentoId
   );
+  if (!isVaultNotificationCategoryEnabled("renovacoes")) return;
 
   if (
     !isNotificationPreferenceEnabled()
@@ -675,18 +692,16 @@ export async function scheduleMedicationRenewalNotification(
     );
 
   try {
-    await LocalNotifications.schedule({
-      notifications: [
+    const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
+    await scheduleWithInbox([
         {
           id,
 
           title:
-            "Renovação de receita",
+            "Lembrete do Vault",
 
           body:
-            medico.trim()
-              ? `${nome} · Dr(a). ${medico.trim()} · abra o Vault para registrar ou reagendar`
-              : `${nome} · abra o Vault para registrar ou reagendar`,
+            "Abra o Vault para conferir ou reagendar.",
 
           schedule: {
             at:
@@ -707,8 +722,7 @@ export async function scheduleMedicationRenewalNotification(
               safeMedicamentoId,
           },
         },
-      ],
-    });
+      ],notifications=>LocalNotifications.schedule({notifications}));
   } catch (
     error
   ) {
@@ -716,6 +730,8 @@ export async function scheduleMedicationRenewalNotification(
       "[notifications] Erro ao agendar renovação de medicamento:",
       error
     );
+  } finally {
+    if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
   }
 }
 
@@ -845,6 +861,7 @@ export async function reconcilePersistentNotifications(
                   : "";
 
               return (
+                !isNotificationPreferenceEnabled() || !isVaultNotificationCategoryEnabled("documentos") ||
                 !docId ||
                 !validDocumentIds.has(
                   docId
@@ -863,6 +880,7 @@ export async function reconcilePersistentNotifications(
                   : "";
 
               return (
+                !isNotificationPreferenceEnabled() || !isVaultNotificationCategoryEnabled("renovacoes") ||
                 !medicamentoId ||
                 !validMedicationIds.has(
                   medicamentoId
@@ -929,6 +947,7 @@ export async function reconcilePersistentNotifications(
           );
 
         if (
+          document.type === "receita" ||
           !id ||
           !expiryDate
         ) {
@@ -984,7 +1003,8 @@ export async function reconcilePersistentNotifications(
             renewalDate,
             medicamento.medico ||
               "",
-            medicamento.lembrete_receita_modo === "data_personalizada" ? 0 : 7
+            medicamento.lembrete_receita_modo === "data_personalizada" ? 0 : 7,
+            medicamento
           ),
         ];
       }

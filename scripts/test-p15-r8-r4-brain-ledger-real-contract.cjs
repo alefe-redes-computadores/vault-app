@@ -16,12 +16,13 @@ for(const [name,code] of [['Brain engine',brain],['Brain hook',hook],['Brain led
  const tree=ts.createSourceFile(name+'.ts',code,ts.ScriptTarget.Latest,true,name.includes('central')||name.includes('detail')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
  ok(tree.parseDiagnostics.length===0,`${name}: sintaxe válida`);
 }
-ok(hook.includes('repo.reconcile(user.id, activePersonId, health.insights)')&&hook.includes('health.context?.personId !== activePersonId'),'Hook valida pessoa ativa antes de reconciliar');
-ok(repo.includes('reconcileBrainV5(personId, insights, current)')&&repo.includes('db.transaction("rw", [db.settings, db.syncQueue]'),'Repositório executa reconciliação em transação');
+const provider=read('contexts/HealthIntelligenceContext.tsx');
+ok(provider.includes('repo.reconcile(userId,activePersonId,value.insights')&&provider.includes('value.context?.personId!==activePersonId')&&!hook.includes('repo.reconcile('),'Provider único valida pessoa ativa antes de reconciliar');
+ok(repo.includes('reconcileBrainV5(personId, insights, current, undefined, { unknownStockIds })')&&repo.includes('db.transaction("rw", [db.settings, db.syncQueue]'),'Repositório executa reconciliação em transação');
 ok(repo.includes('if (JSON.stringify(next) === JSON.stringify(current)) return current;')&&repo.includes('if (changed) solicitarProcessamentoSync()'),'Atualização idempotente não agenda sincronização sem mudança');
 ok(repo.includes('await enfileirarOperacao("settings"')&&repo.includes('safeUpdateSettings')&&repo.includes('safeAddSettings'),'Ledger persiste e enfileira apenas a linha salva');
 ok(repo.includes('item.person_id === personId')&&repo.includes('item.key === key'),'Feedback preserva escopo da pessoa e insight');
-ok(pulse.includes('db.settings')&&!pulse.includes('useHealthIntelligence'),'Pulso Home não executa segundo motor clínico');
+ok(pulse.includes('useSharedBrainLedger')&&provider.includes('readScopedBrainV5Settings')&&!pulse.includes('useHealthIntelligence'),'Pulso Home não executa segundo motor clínico');
 ok(central.includes('<BrainV5DetailSheet')&&central.includes('new URLSearchParams(window.location.search).get("insight")'),'Central abre detalhe e deep-link do insight');
 ok(sheet.includes('Por que está nesta posição:')&&sheet.includes('alert.snapshot.evidencias')&&sheet.includes('alert.snapshot.fontes_externas')&&sheet.includes('summarizeRegulatorySources'),'Detalhe conserva explicação, evidências e referências regulatórias');
 ok(old.includes('persistência atômica e idempotente')&&old.includes('painel real preservadas'),'Contrato V5 Completion acompanha a arquitetura publicada');

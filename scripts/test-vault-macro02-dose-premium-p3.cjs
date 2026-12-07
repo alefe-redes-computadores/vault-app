@@ -22,11 +22,75 @@ test('outra pessoa e dia não são usados',()=>assert.equal(resolve([slot({perso
 test('sem id ou estados contraditórios bloqueiam',()=>{assert.throws(()=>resolve([slot({id:undefined})]));assert.throws(()=>resolve([slot({tomado_em:'x',ignorado_em:'y'})]));});
 test('data e horário inválidos não são aceitos',()=>{for(const o of [{data:'2026-02-30'},{horario:'24:00'},{user_id:''}])assert.throws(()=>S.resolveWritableSlot([], {...scope,...o}));});
 const asOf='2026-11-25T15:00:00Z',at='2026-11-25T11:00:00Z',stock={user_id:'u1',person_id:'p1',medicationId:'m1',basis:'cycle1',unit:'ml',balance:10};const drop=U.declareDoseUnit('drop','declared'),conversion={kind:'drops_per_ml',factor:20,source:'declared',medicationId:'m1',basis:'cycle1'};
+const Chronology=load('stock-chronology');
+test('chronology: a later revision does not prove a physical count',()=>{
+ const s={...stock,basis:'10000000-0000-4000-8000-000000000001'};
+ assert.equal(Chronology.decideStockChronology(s,'2026-11-25T12:00:00Z',at,asOf,null),'unresolved');
+ assert.equal(Chronology.decideStockChronology(s,'2026-11-25T10:00:00Z',at,asOf,null),'debit');
+ const proof={user_id:s.user_id,person_id:s.person_id,medicationId:s.medicationId,basis:s.basis,at:'2026-11-25T12:00:30Z',physical:true};
+ assert.equal(Chronology.decideStockChronology(s,'2026-11-25T13:00:00Z',at,asOf,proof),'covered');
+ assert.equal(Chronology.decideStockChronology(s,'2026-11-25T13:00:00Z','2026-11-25T12:00:00Z',asOf,proof),'unresolved');
+ assert.equal(Chronology.decideStockChronology(s,'2026-11-25T13:00:00Z','2026-11-25T12:10:00Z',asOf,proof),'debit');
+ for(const p of [{...proof,physical:false},{...proof,person_id:'p2'},{...proof,basis:'different'}])assert.equal(Chronology.decideStockChronology(s,'2026-11-25T13:00:00Z',at,asOf,p),'unresolved');
+ assert.equal(Chronology.countOperationIdentity('',s.basis,()=>{throw Error('unexpected random')}),s.basis);
+ assert.equal(Chronology.countOperationIdentity(s.basis,s.basis,()=>'new'),'new');
+});
+test('current confirmation preserves seconds after a stock revision within the same minute',()=>{
+ const {civilDoseInstant,quickAdministrationInstant}=load('review-intent');
+ const instant=new Date(2026,10,25,15,0,48);
+ const revision=new Date(2026,10,25,15,0,30).toISOString();
+ const validStock={...stock,basis:'10000000-0000-4000-8000-000000000001'};
+ const localDay='2026-11-25',now=instant.toISOString();
+ const truncated=civilDoseInstant(localDay,'15:00',now);
+ assert.equal(Chronology.decideStockChronology(validStock,revision,truncated,now,null),'unresolved');
+ assert.equal(quickAdministrationInstant(localDay,'15:00',false,instant),truncated);
+ assert.equal(quickAdministrationInstant(localDay,'14:00',true,instant),civilDoseInstant(localDay,'14:00',now));
+ assert.equal(Chronology.decideStockChronology(validStock,revision,quickAdministrationInstant(localDay,'15:00',true,instant),now,null),'debit');
+});
+test('automatic stock uses validated pending/remote count and exact clinical writer',()=>{
+ const A=load('atomic-envelope'),Cycle=load('stock-cycle');
+ const basis='10000000-0000-4000-8000-000000000001',epoch='20000000-0000-4000-8000-000000000001';
+ const before={...stock,basis:'',balance:10},after={...stock,basis,balance:7};
+ const countAt='2026-11-25T12:00:30Z',beforeAt='2026-11-25T10:00:00Z';
+ const snap=(ctx,updated_at)=>Cycle.captureStockCount({estoque_quantidade:ctx.balance,estoque_unidade_medida:'ml',estoque_data_referencia:'2026-11-25',estoque_ciclo_id:ctx.basis||null,updated_at});
+ const intent=A.parseStockAtomicIntent({version:2,operationId:basis,mode:'count',previous:null,after:null,stockBefore:before,stockAfter:after,stockRevisionBefore:beforeAt,stockRevisionAfter:countAt,stockReferenceAfter:'2026-11-25',predecessor:null,sequence:1,beforeCount:snap(before,beforeAt),afterCount:snap(after,countAt),acquisition:null,countedCurrentStock:7,initialStockQuantity:null});
+ const ack={version:2,operationId:basis,stock:after,stockRevision:countAt,stockReference:'2026-11-25',stockSnapshot:intent.afterCount,acquisition:null};
+ const raw={account_id:after.user_id,fence_id:'m02-active-receipts-r7:'+after.user_id+':'+epoch,complete:true,rows:[{operation_id:basis,status:'committed',request:intent,ack}]};
+ const proof=Chronology.countChronologyFromReceipt(raw,after,epoch);
+ assert(proof&&proof.physical&&proof.at===countAt);
+ const row={table:'medicamentos',operation:'update',chave:A.atomicQueueKey(intent),payload:{id:after.medicationId,user_id:after.user_id,person_id:after.person_id,macro02_atomic:intent,macro02_epoch:epoch}};
+ assert.deepEqual(Chronology.countChronologyFromPending([row],after,epoch),proof);
+ assert.equal(Chronology.countChronologyFromPending([{...row,payload:{...row.payload,macro02_epoch:'other'}}],after,epoch),null);
+ assert.equal(Chronology.countChronologyFromReceipt({...raw,rows:[{...raw.rows[0],ack:{...ack,stock:{...after,balance:8}}}]},after,epoch),null);
+ const unit=U.declareDoseUnit('ml','declared'),base={stock:after,revision:'2026-11-25T13:00:00Z',asOf,proof,quantity:1,unit};
+ const write=(actualAt,policy)=>W.prepareClinicalWrite({identity:id,status:'taken',actualAt,quantity:1,unit,asOf,expected:null,...policy},null,after);
+ const covered=Chronology.automaticAdministrationStock({...base,actualAt:at,strict:true});
+ let p=write(at,covered);assert.equal(p.delta,0);assert.equal(p.stockEvidence.reason,'historical_review');W.confirmObservedWrite(p,{dose:p.next,stock:after});
+ const later='2026-11-25T12:10:00Z',debit=Chronology.automaticAdministrationStock({...base,actualAt:later});
+ p=write(later,debit);assert.equal(p.delta,1);assert.equal(p.stockAfter,6);W.confirmObservedWrite(p,{dose:p.next,stock:{...after,balance:6}});
+ const retry=W.prepareClinicalWrite({identity:id,status:'taken',actualAt:later,quantity:1,unit,asOf,expected:p.next,adjustStock:true},p.next,{...after,balance:6});assert.equal(retry.delta,0);
+ const uncertain=Chronology.automaticAdministrationStock({...base,proof:null,actualAt:at});assert.equal(write(at,uncertain).stockEvidence.reason,'unavailable_basis');
+ assert.throws(()=>Chronology.automaticAdministrationStock({...base,proof:null,actualAt:at,strict:true}));
+ const empty=Chronology.automaticAdministrationStock({...base,stock:{...after,balance:0},actualAt:later});assert.equal(empty.automaticNoMovement,'unknown_balance');assert.equal(empty.adjustStock,false);
+});
 const req={identity:id,status:'taken',actualAt:at,quantity:5,unit:drop,asOf,expected:null,adjustStock:true};
 const prepare=(o={},current=null,s=stock,c=conversion)=>W.prepareClinicalWrite({...req,...o},current,s,c);
 const p=prepare();const observed={dose:p.next,stock:{...stock,balance:9.75}};const taken=p.next;
 test('preparação preserva horário previsto e instante real distintos',()=>{assert.equal(taken.horario,'08:00');assert.equal(taken.tomado_em,at);assert.equal(p.delta,.25);assert.equal(p.stockAfter,9.75)});
 test('read-back exato confirma intenção dentro da transação',()=>W.confirmObservedWrite(p,observed));
+test('administração antecipada, pontual e atrasada conserva ocorrência e debita uma vez',()=>{
+ const slotAt=new Date(id.data+'T'+id.horario+':00Z').getTime();
+ for(const offset of [-3600000,0,3600000]){
+  const actualAt=new Date(slotAt+offset).toISOString(),first=prepare({actualAt});
+  assert.equal(first.next.id,id.id);assert.equal(first.next.data,id.data);assert.equal(first.next.horario,id.horario);
+  assert.equal(first.next.tomado_em,actualAt);assert.equal(first.delta,.25);
+  W.confirmObservedWrite(first,{dose:first.next,stock:{...stock,balance:first.stockAfter}});
+  const second=prepare({actualAt,expected:first.next},first.next,{...stock,balance:first.stockAfter});
+  assert.equal(second.delta,0);assert.deepEqual(second.stockEvidence,first.stockEvidence);
+  assert.throws(()=>prepare({actualAt,expected:null},first.next,{...stock,balance:first.stockAfter}));
+ }
+});
+
 test('saldo inalterado não confirma débito planejado',()=>assert.throws(()=>W.confirmObservedWrite(p,{...observed,stock})));
 test('saldo arredondado, outro ciclo ou unidade não confirma',()=>{for(const o of [{balance:9.8},{basis:'cycle2'},{unit:'drop'},{person_id:'p2'},{medicationId:'m2'}])assert.throws(()=>W.confirmObservedWrite(p,{...observed,stock:{...observed.stock,...o}}));});
 test('recibo omitido no read-back não confirma',()=>assert.throws(()=>W.confirmObservedWrite(p,{...observed,dose:{...taken,estoque_movimento:null}})));

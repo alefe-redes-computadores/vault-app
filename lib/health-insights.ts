@@ -1,3 +1,4 @@
+import {buildCanonicalExamInsights,type CanonicalExamContext} from "./health-intelligence/canonical-exam-context";
 import {buildVitalNutritionInsights} from "./health-intelligence/vital-nutrition-producer";
 import type {MealRow} from "./vital/model";
 import { eligibleSymptomOccurrence } from "./health-intelligence/symptom-semantics";
@@ -44,6 +45,8 @@ import type {
   DoseLog,
   Exame,
   Medicamento,
+  Medico,
+  Farmacia,
   RegistroSaude,
   Renovacao,
   Retirada,
@@ -147,8 +150,14 @@ export interface HealthInsightContext {
   /** Optional, owner-scoped hydration reference. No diagnosis is inferred from missing logs. */
   hydration?: {goalMl:number|null; reference:HydrationReference|null};
   fornecimento?: SupplyData;
+  prescriptionLinks?: import("@/lib/clinical-a1/types").A1PrescriptionLink[];
   /** Canonical owner-scoped Vital snapshot. Missing store is not zero intake. */
   vitalMeals?: MealRow[];
+  /** Read-only account directory entries linked to this person's clinical records. */
+  medicos?: Medico[];
+  farmacias?: Farmacia[];
+  /** M1/M2 canonical sessions, independent of legacy single-exam records. */
+  canonicalExams?: CanonicalExamContext;
 
   /**
    * YYYY-MM-DD.
@@ -1263,6 +1272,10 @@ export interface RenovacaoInsight {
     | null;
 }
 
+function medicationStockPlanningLimit(mode: Medicamento["lembrete_receita_modo"]): number {
+  return mode === "7_dias" ? 7 : mode === "15_dias" ? 15 : 10;
+}
+
 function sugerirRenovacaoBase(
   medicamento: Medicamento
 ): RenovacaoInsight {
@@ -1327,14 +1340,7 @@ function sugerirRenovacaoBase(
     medicamento.lembrete_receita_modo ||
     "automatico";
 
-  const limitePlanejamento =
-    modoLembrete ===
-    "7_dias"
-      ? 7
-      : modoLembrete ===
-          "15_dias"
-        ? 15
-        : 10;
+  const limitePlanejamento = medicationStockPlanningLimit(modoLembrete);
 
   const isReceitaMensalRigorosa =
     medicamento.tipo_receita ===
@@ -1648,14 +1654,14 @@ function sugerirRenovacaoBase(
 
       mensagem:
         diasRestantes <= 0
-          ? `O estoque registrado de "${medicamento.nome}" está zerado.`
+          ? `O saldo registrado de "${medicamento.nome}" pode ser insuficiente para um dia da rotina configurada.`
           : isReceitaMensalRigorosa &&
               diasAteRenovacao !==
                 null &&
               diasAteRenovacao <=
                 limitePlanejamento
-            ? `O estoque de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} dia(s), e o próximo ciclo da receita controlada também está próximo.`
-            : `O estoque registrado de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} dia(s) na rotina configurada.`,
+            ? `O estoque de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} ${diasRestantes === 1 ? "dia" : "dias"}, e o próximo ciclo da receita controlada também está próximo.`
+            : `O estoque registrado de "${medicamento.nome}" corresponde a aproximadamente ${diasRestantes} ${diasRestantes === 1 ? "dia" : "dias"} na rotina configurada.`,
 
       urgencia:
         diasRestantes <=
@@ -8248,7 +8254,8 @@ export function validarHealthInsightContext(
 
 export function gerarInsightsSaude(
   contexto:
-    HealthInsightContext
+    HealthInsightContext,
+  options: { asOf?: Date } = {}
 ): HealthInsight[] {
   const insights:
     HealthInsight[] = [];
@@ -8394,7 +8401,7 @@ export function gerarInsightsSaude(
   // A camada V15 entra primeiro para que substitua, por identidade,
   // o padrão SOS legado quando ambos descrevem o mesmo medicamento.
   insights.push(...buildMedicationAvailabilityInsights({ ...contexto, medicamentos, doseLogs, hoje: contexto.hoje || getLocalTodayISO() }));
-  insights.push(...buildMedicationSafetyInsights({ ...contexto, medicamentos, doseLogs, renovacoes, tratamentos, registrosSaude }));
+  insights.push(...buildMedicationSafetyInsights({ ...contexto, medicamentos, doseLogs, renovacoes, tratamentos, registrosSaude },options.asOf));
 
   medicamentosAtivos.forEach(
     (medicamento) => {
@@ -9026,6 +9033,41 @@ export function gerarInsightsSaude(
           medicamento
         );
 
+      // CE13: the existing access planner chooses one next action. That
+      // must not erase a separate, documented stock condition when the
+      // selected action is prescription renewal or a planned withdrawal.
+      // Preserve the original stock signal identity and use the actual
+      // recorded balance, never a planned acquisition or prescription.
+      if (renovacaoInsight.motivo !== "estoque" &&
+          medicamento.status !== "descontinuado" &&
+          typeof medicamento.estoque_quantidade === "number" &&
+          Number.isFinite(medicamento.estoque_quantidade)) {
+        const balance = medicamento.estoque_quantidade;
+        const days = renovacaoInsight.diasRestantesEstoque;
+        const limit = medicationStockPlanningLimit(medicamento.lembrete_receita_modo);
+        const low = medicamento.tipo_uso === "continuo" && days !== null && days <= limit;
+        if (balance <= 0 || low) {
+          const sos = medicamento.tipo_uso === "sos" || medicamento.tipo_uso === "esporadico";
+          insights.push({
+            id: `renovacao-estoque-${medicamento.id}`,
+            ...declaration("medication-access","Saldo registrado e planejamento de reposição","Saldo cadastrado não confirma disponibilidade física nem aquisição futura.",[{kind:"medicamento",id:medicamento.id!}]),
+            kind:"alert", categoria:"estoque",
+            titulo:`Estoque de ${medicamento.nome}`,
+            mensagem:balance < 0
+              ? `O saldo registrado de "${medicamento.nome}" está negativo. Confira o estoque físico e as movimentações.`
+              : balance === 0
+                ? `O estoque registrado de "${medicamento.nome}" está zerado. Confira a disponibilidade e planeje a reposição.`
+                : days! <= 0
+                  ? `O saldo registrado de "${medicamento.nome}" pode ser insuficiente para um dia da rotina configurada.`
+                  : `O estoque registrado de "${medicamento.nome}" corresponde a aproximadamente ${days} ${days === 1 ? "dia" : "dias"} na rotina configurada.`,
+            urgencia:sos ? "media" : balance <= 0 || days! <= 4 ? "alta" : "media",
+            confianca:"alta", amostra:1,
+            entidadeTipo:"medicamento", entidadeId:medicamento.id,
+            link:`/saude/medicamentos/detalhes?id=${encodeURIComponent(medicamento.id!)}`,
+          });
+        }
+      }
+
       if (
         renovacaoInsight.deveRenovar &&
         renovacaoInsight.motivo !==
@@ -9499,7 +9541,7 @@ export function gerarInsightsSaude(
     addAgendaInsight({
       tipo: "retirada",
       id: item.id,
-      titulo: `${item.medicamento_nome || "Retirada"}: retirada registrada`,
+      titulo: `${item.medicamento_nome || "Medicamento"}: retirada planejada`,
       data: item.data,
       horario: item.horario,
       status: item.status,
@@ -9562,6 +9604,7 @@ export function gerarInsightsSaude(
 
   insights.push(...buildSupplyInsights(contexto));
   insights.push(...buildVitalNutritionInsights(contexto));
+  insights.push(...buildCanonicalExamInsights(contexto,options.asOf??new Date()));
   insights.forEach((insight) => {
     const existing = unique.get(insight.id);
     if (!existing || compareHealthPriority(insight, existing) < 0) {

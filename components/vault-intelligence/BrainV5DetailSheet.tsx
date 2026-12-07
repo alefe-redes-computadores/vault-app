@@ -1,13 +1,38 @@
 "use client";
 
-import {AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Database, ExternalLink, FileSearch, Layers3, ShieldAlert, ShieldCheck, X} from "lucide-react";
+import {BrainCircuit,ChevronDown,AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Database, ExternalLink, FileSearch, History, Layers3, Pill, HeartPulse, FileText, Package, Stethoscope, ShieldAlert, ShieldCheck, X} from "lucide-react";
 import {brainV5IsSnoozed, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, formatSnoozeDate} from "@/lib/health-intelligence/brain-v5";
 import type {BrainV5Alert, BrainV5Feedback} from "@/lib/health-intelligence/brain-v5";
 import {useState} from "react";
+import {createPortal} from "react-dom";
+import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import {useDialogGuard} from "@/hooks/useDialogGuard";
 import { brainContextDestination, type BrainEvidenceContext, type BrainProvenanceKind } from "@/lib/health-intelligence/brain-evidence-context";
 const provenanceLabel: Record<BrainProvenanceKind, string> = { fato_registrado: "Registro vinculado", evidencia_documental: "Evidência documental", observacao_calculada: "Observação calculada", inferencia_sustentada: "Inferência sustentada", hipotese: "Hipótese", conhecimento_externo: "Conhecimento externo", evidencia_insuficiente: "Proveniência insuficiente" };
 import {summarizeRegulatorySources} from "@/lib/health-intelligence/regulatory-evidence";
+
+const relationalDestinations = {
+  medicamento: { path: "/saude/medicamentos/detalhes", icon: Pill, tone: "text-ice" },
+  medico: { path: "/saude/medicos/detalhes", icon: Stethoscope, tone: "text-sky-300" },
+  farmacia: { path: "/saude/farmacias/detalhes", icon: Package, tone: "text-emerald-300" },
+  tratamento: { path: "/saude/tratamentos/detalhes", icon: HeartPulse, tone: "text-violet-300" },
+  consulta: { path: "/saude/consultas/detalhes", icon: CalendarClock, tone: "text-sky-300" },
+  exame: { path: "/saude/exames/detalhes", icon: FileSearch, tone: "text-sky-300" },
+  exam_order: { path: "/saude/exames/pedidos", icon: FileText, tone: "text-violet-300" },
+  exam_session: { path: "/saude/exames/pedidos", icon: CalendarClock, tone: "text-sky-300" },
+  exam_order_item: { path: "/saude/exames/pedidos", icon: FileSearch, tone: "text-violet-300" },
+  cirurgia: { path: "/saude/cirurgias/detalhes", icon: HeartPulse, tone: "text-sky-300" },
+  documento: { path: "/saude/documentos/detalhes", icon: FileText, tone: "text-sky-300" },
+  retirada: { path: "/saude/retiradas/detalhes", icon: Package, tone: "text-amber-300" },
+  renovacao: { path: "/saude/renovacao/detalhes", icon: CalendarClock, tone: "text-amber-300" },
+  registro: { path: "/saude/registros/detalhes", icon: History, tone: "text-violet-300" },
+} satisfies Partial<Record<BrainEvidenceContext["relations"][number]["kind"], {path: string; icon: typeof Pill; tone: string}>>;
+
+function relationDestination(kind: BrainEvidenceContext["relations"][number]["kind"]) {
+  return Object.hasOwn(relationalDestinations, kind)
+    ? relationalDestinations[kind as keyof typeof relationalDestinations]
+    : null;
+}
 
 const FEEDBACK: Array<[BrainV5Feedback, string]> = [
   ["useful", "Útil"], ["already_knew", "Já sabia"], ["not_relevant", "Não relevante"],
@@ -28,7 +53,7 @@ function formatEvidence(value: string) {
   });
 }
 
-export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextTitle, familyLabel, stateLabel, onClose, onContext, onFeedback, onSnooze, onToggleResolved, onSelectRelated}: {
+export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextTitle, familyLabel, stateLabel, onClose, onContext, onFeedback, onSnooze, onReview, onSelectRelated}: {
   alert: BrainV5Alert;
   evidenceContext?: BrainEvidenceContext | null;
   related?: BrainV5Alert[];
@@ -39,51 +64,154 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   onContext: (href: string) => void;
   onFeedback: (value: BrainV5Feedback) => void;
   onSnooze: (days: number) => void;
-  onToggleResolved: () => void;
+  onReview: () => void;
   onSelectRelated?: (alert: BrainV5Alert) => void;
 }) {
   useDialogGuard(true, onClose);
   const [showAllRelated,setShowAllRelated]=useState(false);
   const presentation = brainV5Presentation(alert);
   const urgent = brainV5RequiresAttention(alert);
-  const PriorityIcon = urgent ? ShieldAlert : CheckCircle2;
+  const canDefer = !urgent && alert.state !== "resolved" &&
+    !["critica", "importante", "atencao"].includes(alert.snapshot.gravidade_seguranca ?? "");
+  const canReview = alert.state !== "resolved" && !alert.reviewed_at;
+  const PriorityIcon = BrainCircuit;
   const lane = brainV5Lane(alert);
   const laneLabel = {now:"Agora",next:"Próximos dias",follow_up:"Acompanhar",review_data:"Revisar dados"}[lane];
   const evidenceLabel = {strong:"Forte",moderate:"Moderada",limited:"Limitada"}[alert.evidence_quality ?? "limited"];
   const actionLabel = {direct:"Ação disponível",guided:"Ação orientada",observe:"Somente acompanhar"}[alert.actionability ?? "observe"];
   const factors = alert.priority_factors;
+  const comparison = alert.snapshot.comparacao;
+  const sosComparison = Boolean(comparison && alert.snapshot.categoria==="uso_sos" && Number.isInteger(comparison.valorAnterior) && Number.isInteger(comparison.valorAtual) && comparison.valorAnterior>=0 && comparison.valorAtual>=0);
+  const medicines = evidenceContext?.relations.filter(entity => entity.kind === "medicamento") ?? [];
+  const association = medicines.length > 1;
   const regulatory = summarizeRegulatorySources(alert.snapshot.fontes_externas);
 
-  return (
+  if(typeof document==="undefined")return null;
+  return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 backdrop-blur-md" onClick={onClose}>
       <section role="dialog" aria-modal="true" aria-labelledby="brain-detail-title" className="max-h-[calc(94dvh-env(safe-area-inset-top,0px))] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[30px] border border-surface-border/80 bg-surface pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]" onClick={event => event.stopPropagation()}>
         <header className="sticky top-0 z-10 border-b border-surface-border/50 bg-gradient-to-b from-surface-raised/75 to-surface/95 px-4 pb-4 pt-4 backdrop-blur-xl sm:px-5">
-          <div className="flex items-start gap-3">
-            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${urgent ? "border-rose-400/30 bg-rose-400/10 text-rose-300" : "border-violet-400/25 bg-violet-400/10 text-violet-300"}`}><PriorityIcon size={20}/></span>
+          <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink-muted/45"/>
+          <div className="flex items-center gap-3">
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${"border-violet-400/25 bg-violet-400/10 text-violet-300"}`}><PriorityIcon size={20}/></span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-[9px] font-bold uppercase tracking-[.15em]"><span className={presentation.tone}>{presentation.label}</span><span className="text-ink-faint">{familyLabel} · {stateLabel}</span></div>
-              <h2 id="brain-detail-title" className="mt-1.5 break-words text-xl font-bold leading-tight tracking-tight text-ink-primary">{contextTitle?.(alert)??alert.snapshot.titulo}</h2>
+              <h2 id="brain-detail-title" className="break-words font-display text-xl font-semibold text-ink-primary">{comparison && medicines.length === 1 ? medicines[0].label : alert.snapshot.titulo}</h2><p className="mt-1 text-xs"><span className={presentation.tone.split(" ").at(-1)}>{presentation.label}</span></p>
             </div>
             <button type="button" aria-label="Fechar detalhe" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface-raised/50 text-ink-primary transition-colors hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" onClick={onClose}><X size={19}/></button>
           </div>
         </header>
 
         <div className="space-y-3 px-4 pt-4 sm:px-5">
-          <section aria-label="Como o Brain priorizou" className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-surface-border/70 bg-surface-border/50 text-[11px] leading-snug text-ink-muted"><span className="min-w-0 break-words bg-surface p-3.5">Momento<strong className="mt-1 block text-ink-primary">{laneLabel}</strong></span><span className="min-w-0 break-words bg-surface p-3.5">Evidência<strong className="mt-1 block text-ink-primary">{evidenceLabel}</strong></span><span className="min-w-0 break-words bg-surface p-3.5">Utilidade<strong className="mt-1 block text-ink-primary">{actionLabel}</strong></span></section>
-          <p className="rounded-xl border border-surface-border/50 bg-black/10 px-3 py-2 text-[10px] leading-relaxed text-ink-muted"><strong className="text-ink-primary">Por que está nesta posição:</strong> {brainV5PriorityReason(alert)}. Sua resposta altera a ordem sem apagar a evidência.</p>
-          {factors&&<details className="group rounded-2xl border border-surface-border/60 bg-black/5 p-4"><summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 text-xs font-bold"><Database size={15} className="text-violet-300"/>Como a prioridade foi calculada<span className="ml-auto font-mono text-[10px] text-violet-300">{factors.total} pontos</span></summary><div className="mt-3 grid grid-cols-2 gap-2 text-[9px] text-ink-muted"><span className="rounded-xl bg-surface p-2.5">Gravidade<strong className="block text-ink-primary">+{factors.severity}</strong></span><span className="rounded-xl bg-surface p-2.5">Urgência<strong className="block text-ink-primary">+{factors.urgency}</strong></span><span className="rounded-xl bg-surface p-2.5">Evidência<strong className="block text-ink-primary">+{factors.evidence}</strong></span><span className="rounded-xl bg-surface p-2.5">Ação possível<strong className="block text-ink-primary">+{factors.actionability}</strong></span>{factors.dataQualityPenalty>0&&<span className="col-span-2 rounded-xl border border-amber-400/15 bg-amber-400/[.04] p-2.5">Penalidade por dados limitados<strong className="block text-amber-300">−{factors.dataQualityPenalty}</strong></span>}</div><p className="mt-3 text-[9px] leading-relaxed text-ink-faint">A pontuação organiza a fila; não mede risco médico nem probabilidade de diagnóstico.</p></details>}
-          <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
+          {comparison && medicines.length === 1 && <p className="text-xl font-semibold leading-snug text-ink-primary">{alert.snapshot.titulo}</p>}
+          {association && <section className="rounded-[22px] bg-surface-raised p-4">
+            <h3 className="text-base font-semibold">Medicamentos envolvidos</h3>
+            <ul className="mt-2 divide-y divide-surface-border">
+              {medicines.map(entity => <li key={entity.id}>
+                <button type="button" onClick={() => onContext(`/saude/medicamentos/detalhes?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-14 w-full items-center gap-3 py-3 text-left">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><MedicationFormatIcon formato={entity.format} cores={entity.colors} size={24}/></span>
+                  <span className="min-w-0 flex-1 break-words text-sm font-semibold">{entity.label}
+                    {entity.description && <span className="block text-xs font-normal text-ink-muted">{entity.description}</span>}
+                    <span className="mt-1 block text-xs font-medium text-ice">Consultar medicamento</span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-ink-muted"/>
+                </button>
+              </li>)}
+            </ul>
+          </section>}
+          {comparison && <section aria-label="Comparação entre períodos" className="rounded-2xl border border-surface-border/70 bg-void/40 p-3.5">
+            <h3 className="text-sm font-medium text-ink-muted">{sosComparison?"Tomadas registradas por período":"Comparação documentada entre períodos"}</h3>
+            <div className="mt-3 grid grid-cols-2 gap-4">
+              {[
+                {label: comparison.janelaAnterior, value: comparison.valorAnterior, tone: "bg-ink-muted"},
+                {label: comparison.janelaAtual, value: comparison.valorAtual, tone: "bg-coral"},
+              ].map(({label, value, tone}, index) => <div key={index} className="min-w-0">
+                <p className="break-words text-xs text-ink-muted">{label}</p>
+                <p className={`my-2 text-2xl font-semibold tabular-nums ${index===1?"text-coral":"text-ink-primary"}`}>{Number.isFinite(value)?value:"Não informado"}</p>
+                {Number.isFinite(value)&&value>=0&&Number.isFinite(comparison.valorAnterior)&&Number.isFinite(comparison.valorAtual)&&comparison.valorAnterior>=0&&comparison.valorAtual>=0&&<div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-surface-border">
+                  <div className={`h-full rounded-full ${tone}`} style={{width: `${100 * value / Math.max(1, comparison.valorAnterior, comparison.valorAtual)}%`}}/>
+                </div>}
+              </div>)}
+            </div>
+            {alert.snapshot.cobertura_dias && <p className="mt-4 border-t border-surface-border pt-3 text-xs text-ink-muted">
+              {sosComparison?"Dias com uso registrado":"Cobertura documentada (dias)"} · {alert.snapshot.cobertura_dias.observados}/{alert.snapshot.cobertura_dias.total}
+              {sosComparison && <span className="mt-2 block">{comparison.valorAnterior + comparison.valorAtual} registros analisados</span>}
+            </p>}
+          </section>}
+          {!sosComparison && <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
             <p className="text-sm leading-relaxed text-ink-primary">{alert.snapshot.mensagem}</p>
             {urgent?<p className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-rose-200"><ShieldAlert size={13}/>Risco potencial identificado nos registros — não confirma um evento clínico.</p>:null}
-            {alert.snapshot.acao_segura && <div className={`mt-3 flex gap-2 rounded-xl border p-3 ${urgent ? "border-amber-400/25 bg-amber-400/[.06]" : "border-ice/20 bg-ice/[.05]"}`}><AlertTriangle size={15} className={`mt-0.5 shrink-0 ${urgent ? "text-amber-300" : "text-ice"}`}/><div><p className="text-[9px] font-bold uppercase tracking-[.13em] text-ink-faint">Orientação segura</p><p className="mt-1 text-xs leading-relaxed text-ink-primary">{alert.snapshot.acao_segura}</p></div></div>}
-          </section>
+          </section>}
+          {alert.snapshot.acao_segura && <section aria-label="Orientação segura" className="flex gap-3 rounded-[22px] border border-amber-400/25 bg-amber-400/[.07] p-4">
+            <AlertTriangle size={19} className="mt-0.5 shrink-0 text-amber-300"/>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-amber-200">Próximo passo seguro</h3>
+              <p className="mt-2 text-sm leading-relaxed text-ink-primary">{alert.snapshot.acao_segura}</p>
+            </div>
+          </section>}
 
-          <section className="rounded-2xl border border-surface-border/60 p-4">
-            <div className="flex items-center gap-2"><FileSearch size={15} className="text-violet-300"/><h3 className="text-sm font-bold">Evidências</h3></div>
+          {evidenceContext?.relations.some(entity => (!association || entity.kind !== "medicamento") && relationDestination(entity.kind)) && <section className="rounded-2xl bg-surface-raised p-4">
+            <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">Relações com seu cuidado</h3>
+            {evidenceContext.relations.map(entity => {
+              const destination = relationDestination(entity.kind);
+              if (!destination || (association && entity.kind === "medicamento")) return null;
+              const Icon = destination.icon;
+              return <button type="button" key={JSON.stringify([entity.kind, entity.id])} onClick={()=>onContext(entity.href??`${destination.path}?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-12 w-full items-center gap-3 border-b border-surface-border py-3 text-left last:border-b-0">
+                {entity.kind==="medicamento"?<MedicationFormatIcon formato={entity.format} cores={entity.colors} size={22} className="shrink-0"/>:<Icon size={18} className={`shrink-0 ${destination.tone}`}/>}
+                <span className="min-w-0 flex-1 break-words text-sm">
+                  <span className="block text-xs text-ink-muted">{entity.kind==="medico"?"Profissional vinculado":entity.kind==="consulta"?"Consulta relacionada":entity.kindLabel}{entity.contextual ? " · contexto vinculado" : ""}</span>
+                  {entity.label}
+                  {entity.description && <span className="block text-xs text-ink-muted">{entity.description}</span>}
+                </span>
+                <ChevronRight size={16} className="shrink-0 text-ink-muted"/>
+              </button>;
+            })}
+          </section>}
+          {medicines.length===1&&<button type="button" onClick={()=>onContext(`/saude/medicamentos/historico?id=${encodeURIComponent(medicines[0].id)}`)} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-surface-border bg-surface-raised px-3 text-left text-sm"><History size={18} className="text-violet-300"/><span className="flex-1">Histórico do medicamento</span><ChevronRight size={16}/></button>}
+          {evidenceContext && alert.insight_id && <button type="button"
+            onClick={() => onContext(`/saude/relatorios?${new URLSearchParams({ insight: alert.insight_id, person: alert.person_id, episode: String(alert.episode || 1) })}`)}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice p-3 text-sm font-semibold text-void">
+            <FileText aria-hidden="true" size={18}/>Preparar resumo para consulta
+          </button>}
+          <details className="group rounded-2xl border border-violet-400/20 p-3">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold"><History size={18} className="text-violet-300"/><span className="min-w-0 flex-1">Histórico do episódio<span className="block text-xs font-normal text-ink-muted">O que mudou desde o início</span></span><ChevronDown size={16} className="group-open:rotate-180"/></summary>
+            <p className="mt-2 text-xs text-ink-muted">Primeira detecção: {formatDate(alert.episode_started_at??alert.first_detected_at)}</p>
+            {!alert.episode_material_changes?.length&&<p className="mt-2 text-xs text-ink-muted">Nenhuma mudança material adicional registrada neste episódio.</p>}
+            <ol className="mt-3 space-y-3">
+              {(alert.episode_material_changes??[]).map((change,index)=><li key={`${change.at}-${index}`} className="border-l border-surface-border pl-3 text-sm">
+                <p className="text-xs text-ink-muted">{formatDate(change.at)}</p>
+                <p className="mt-1 break-words">{change.snapshot.mensagem}</p>
+                <ul className="mt-2 space-y-1 text-xs text-ink-muted">{change.snapshot.evidencias.map((evidence,i)=><li key={i}>{formatEvidence(evidence)}</li>)}</ul>
+              </li>)}
+            </ol>
+            <p className="mt-3 text-xs text-ink-muted">Acompanhamento documentado pelo Brain; não representa novas ocorrências clínicas.</p>
+          </details>
+          <details className="group space-y-3 rounded-2xl border border-sky-300/20 p-3">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><Database size={18} className="text-sky-300"/><span className="flex-1">Evidências e metodologia<span className="block text-xs font-normal text-ink-muted">Fontes, cobertura e limitações</span></span><ChevronDown size={16} className="group-open:rotate-180"/></summary>
+            <p className="mt-2 text-xs text-ink-muted">{familyLabel} · {stateLabel}</p>
+          {!!evidenceContext?.occurrences?.length && <details className="group rounded-[20px] border border-surface-border bg-surface-raised p-3">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold"><History size={18} className="text-violet-300"/>Ocorrências relacionadas<ChevronDown size={16} className="ml-auto group-open:rotate-180"/></summary>
+            <ol className="mt-3 border-l border-violet-400/25 pl-3">
+              {evidenceContext.occurrences.map(item=><li key={item.id}>
+                <button type="button" className="flex min-h-11 w-full items-center gap-3 py-2 text-left"
+                  onClick={()=>onContext(`/saude/medicamentos/historico?${new URLSearchParams({id:item.medicationId,day:item.date})}`)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-sm font-semibold">{item.label}</span>
+                    <span className="block text-xs text-ink-muted"><time dateTime={item.at}>{formatEvidence(item.at)}</time> · {item.detail}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-ink-muted"/>
+                </button>
+              </li>)}
+            </ol>
+          </details>}
+
+            {sosComparison && <p className="mt-2 text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</p>}
             <div className="mt-3 space-y-2">{alert.snapshot.evidencias.length ? alert.snapshot.evidencias.map(evidence => <p key={evidence} className="flex gap-2 text-xs leading-relaxed text-ink-muted"><span className="text-violet-300">•</span><span>{formatEvidence(evidence)}</span></p>) : <p className="text-xs text-ink-muted">Esta regra não forneceu evidências textuais adicionais.</p>}</div>
             <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-surface-border/50 bg-surface-border/50 text-[10px] text-ink-muted"><span className="bg-surface p-2.5">Confiança <strong className="block capitalize text-ink-primary">{alert.snapshot.confianca}</strong></span><span className="bg-surface p-2.5">Amostra <strong className="block text-ink-primary">{alert.snapshot.amostra}</strong></span><span className="bg-surface p-2.5">Primeira detecção<strong className="block text-ink-primary">{evidenceContext ? (evidenceContext.temporal.firstDetectionAt ? formatDate(evidenceContext.temporal.firstDetectionAt) : "Data indisponível") : formatDate(alert.first_detected_at)}</strong></span><span className="bg-surface p-2.5">Última mudança<strong className="block text-ink-primary">{evidenceContext ? (evidenceContext.temporal.materialChangeAt ? formatDate(evidenceContext.temporal.materialChangeAt) : "Data indisponível") : formatDate(alert.last_detected_at)}</strong></span></div>
             <p className="mt-3 text-[9px] leading-relaxed text-ink-faint">{alert.occurrences} {alert.occurrences===1?'atualização':'atualizações'} da análise · episódio {alert.episode || 1}{alert.snapshot.periodo_dias ? ` · janela de ${alert.snapshot.periodo_dias} ${alert.snapshot.periodo_dias===1?'dia':'dias'}` : ""}. Atualizações não representam novas ocorrências clínicas.</p>
-          </section>
+          <section aria-label="Como o Brain priorizou" className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-surface-border/70 bg-surface-border/50 text-[11px] leading-snug text-ink-muted"><span className="min-w-0 break-words bg-surface p-3.5">Momento<strong className="mt-1 block text-ink-primary">{laneLabel}</strong></span><span className="min-w-0 break-words bg-surface p-3.5">Evidência<strong className="mt-1 block text-ink-primary">{evidenceLabel}</strong></span><span className="min-w-0 break-words bg-surface p-3.5">Utilidade<strong className="mt-1 block text-ink-primary">{actionLabel}</strong></span></section>
+          <p className="rounded-xl border border-surface-border/50 bg-black/10 px-3 py-2 text-[10px] leading-relaxed text-ink-muted"><strong className="text-ink-primary">Por que está nesta posição:</strong> {brainV5PriorityReason(alert)}. Sua resposta altera a ordem sem apagar a evidência.</p>
+          {factors&&<details className="group rounded-2xl border border-surface-border/60 bg-black/5 p-4"><summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 text-xs font-bold"><Database size={15} className="text-violet-300"/>Como a prioridade foi calculada<span className="ml-auto font-mono text-[10px] text-violet-300">{factors.total} pontos</span></summary><div className="mt-3 grid grid-cols-2 gap-2 text-[9px] text-ink-muted"><span className="rounded-xl bg-surface p-2.5">Gravidade<strong className="block text-ink-primary">+{factors.severity}</strong></span><span className="rounded-xl bg-surface p-2.5">Urgência<strong className="block text-ink-primary">+{factors.urgency}</strong></span><span className="rounded-xl bg-surface p-2.5">Evidência<strong className="block text-ink-primary">+{factors.evidence}</strong></span><span className="rounded-xl bg-surface p-2.5">Ação possível<strong className="block text-ink-primary">+{factors.actionability}</strong></span>{factors.dataQualityPenalty>0&&<span className="col-span-2 rounded-xl border border-amber-400/15 bg-amber-400/[.04] p-2.5">Penalidade por dados limitados<strong className="block text-amber-300">−{factors.dataQualityPenalty}</strong></span>}</div><p className="mt-3 text-[9px] leading-relaxed text-ink-faint">A pontuação organiza a fila; não mede risco médico nem probabilidade de diagnóstico.</p></details>}
+          </details>
 
           {evidenceContext && <details className="rounded-2xl border border-surface-border/60 p-4">
             <summary className="min-h-8 cursor-pointer text-sm font-bold">Contexto e atualidade da análise</summary>
@@ -112,16 +240,38 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           </details>}
           {alert.snapshot.limitacao_seguranca && <section className="rounded-2xl border border-amber-400/20 bg-amber-400/[.05] p-4"><h3 className="flex items-center gap-2 text-xs font-bold text-amber-300"><ShieldCheck size={15}/>Limitações e segurança</h3><p className="mt-2 text-xs leading-relaxed text-ink-muted">{alert.snapshot.limitacao_seguranca}</p></section>}
           {regulatory.sources.length > 0 && <details className="group rounded-2xl border border-surface-border/60 p-4"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-xs font-bold"><Database size={15} className="text-ice"/>Fontes regulatórias revisadas<span className="ml-auto text-ink-faint">{regulatory.current} atuais{regulatory.reviewDue?` · ${regulatory.reviewDue} revisar`:""}</span></summary><div className="border-t border-surface-border/50 pt-2">{regulatory.sources.map(({source,freshness}) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 py-2 text-xs leading-relaxed text-ice"><ExternalLink size={12} className="mt-0.5 shrink-0"/><span>{source.autoridade} · {source.titulo}<small className={`mt-1 block text-[8px] ${freshness==="current"?"text-emerald-300":"text-amber-300"}`}>Revisada em {source.revisadoEm.split("-").reverse().join("/")} · {freshness==="current"?"atual":"revisão necessária"}</small></span></a>)}</div></details>}
-          {alert.snapshot.comparacao && <section className="grid grid-cols-2 gap-2 rounded-2xl border border-surface-border/60 p-4 text-xs text-ink-muted"><p>{alert.snapshot.comparacao.janelaAnterior}<strong className="mt-1 block text-ink-primary">{alert.snapshot.comparacao.valorAnterior}</strong></p><p>{alert.snapshot.comparacao.janelaAtual}<strong className="mt-1 block text-ink-primary">{alert.snapshot.comparacao.valorAtual}</strong></p>{alert.snapshot.cobertura_dias && <p className="col-span-2 text-[10px]">Evidências em {alert.snapshot.cobertura_dias.observados} de {alert.snapshot.cobertura_dias.total} dias.</p>}</section>}
+
 
           {related.length > 0 && <section className="rounded-2xl border border-violet-400/15 bg-violet-400/[.035] p-4"><div className="flex items-center gap-2"><Layers3 size={15} className="text-violet-300"/><h3 className="text-sm font-bold">Sinais da mesma jornada</h3><span className="ml-auto rounded-full bg-violet-400/10 px-2 py-1 text-[9px] font-bold text-violet-300">{related.length}</span></div><p className="mt-1 text-[9px] leading-relaxed text-ink-muted">O Brain agrupou sinais do mesmo contexto para reduzir repetição. Continuam auditáveis separadamente; cada evidência permanece disponível para consulta.</p><div className="mt-3 space-y-2">{(showAllRelated?related:related.slice(0,3)).map(item=><button type="button" key={item.key} onClick={()=>onSelectRelated?.(item)} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-surface-border/50 bg-surface/70 p-3 text-left"><span className="min-w-0 flex-1"><strong className="block line-clamp-1 text-xs text-ink-primary">{contextTitle?.(item)??item.snapshot.titulo}</strong><span className="mt-0.5 block line-clamp-1 text-[9px] text-ink-muted">{brainV5PriorityReason(item)}</span></span><ChevronRight size={14} className="shrink-0 text-violet-300"/></button>)}{related.length>3&&<button type="button" onClick={()=>setShowAllRelated(value=>!value)} className="min-h-11 w-full rounded-xl border border-violet-400/20 px-3 text-xs font-semibold text-violet-300">{showAllRelated?"Mostrar menos":`Ver mais ${related.length-3} sinais`}</button>}</div></section>}
 
-          <section className="rounded-2xl border border-surface-border/60 p-4"><div className="flex items-center gap-2"><CalendarClock size={15} className="text-amber-300"/><h3 className="text-sm font-bold">Retomar no momento certo</h3></div><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">Sai das prioridades da Home e Hoje, mas permanece na memória e volta automaticamente. Uma mudança importante reabre antes do prazo.</p>{brainV5IsSnoozed(alert)&&<p className="mt-2 text-xs font-semibold text-amber-300">Programado para {formatSnoozeDate(alert.snoozed_until!)}</p>}<div className="mt-3 grid grid-cols-3 gap-2">{[[1,"Amanhã"],[7,"7 dias"],[30,"30 dias"]].map(([days,label])=><button type="button" key={days} onClick={()=>onSnooze(Number(days))} className="min-h-11 rounded-xl border border-amber-400/20 bg-amber-400/[.04] px-2 text-[10px] font-semibold text-amber-200">{label}</button>)}</div></section>
+          {!!alert.previous_episodes?.length && <details className="rounded-2xl border border-surface-border p-4">
+            <summary className="cursor-pointer font-semibold">Episódios anteriores</summary>
+            <ol className="mt-3 space-y-4">
+              {alert.previous_episodes.map(episode => <li key={episode.episode} className="border-l border-surface-border pl-3 text-sm">
+                <p className="font-semibold">{episode.final_snapshot.titulo}</p>
+                <p className="text-xs text-ink-muted">Encerrado em {formatDate(episode.closed_at)}</p>
+                <p className="mt-2">{episode.final_snapshot.mensagem}</p>
+                {episode.initial_snapshot && <p className="mt-2 text-xs text-ink-muted">Observação inicial · {episode.initial_snapshot.mensagem}</p>}
+                {!!episode.material_changes?.length && <ol className="mt-3 space-y-2 text-xs text-ink-muted">
+                  {episode.material_changes.map((change,index)=><li key={`${change.at}-${index}`}><p>{formatDate(change.at)}</p><p className="break-words">{change.snapshot.mensagem}</p><ul className="mt-1 space-y-1">{change.snapshot.evidencias.map((evidence,i)=><li key={i}>{formatEvidence(evidence)}</li>)}</ul></li>)}
+                </ol>}
+                <ul className="mt-2 space-y-1 text-xs text-ink-muted">
+                  {[...new Set([...(episode.initial_snapshot?.evidencias ?? []), ...episode.final_snapshot.evidencias])].map(evidence => <li key={evidence}>{formatEvidence(evidence)}</li>)}
+                </ul>
+              </li>)}
+            </ol>
+          </details>}
+          {canDefer && <section className="rounded-2xl border border-surface-border/60 p-4"><div className="flex items-center gap-2"><CalendarClock size={15} className="text-amber-300"/><h3 className="text-sm font-bold">Retomar no momento certo</h3></div><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">Sai das prioridades da Home e Hoje, mas permanece na memória e volta automaticamente. Uma mudança importante reabre antes do prazo.</p>{brainV5IsSnoozed(alert)&&<p className="mt-2 text-xs font-semibold text-amber-300">Programado para {formatSnoozeDate(alert.snoozed_until!)}</p>}<div className="mt-3 grid grid-cols-3 gap-2">{[[1,"Amanhã"],[7,"7 dias"],[30,"30 dias"]].map(([days,label])=><button type="button" key={days} onClick={()=>onSnooze(Number(days))} className="min-h-11 rounded-xl border border-amber-400/20 bg-amber-400/[.04] px-2 text-[10px] font-semibold text-amber-200">{label}</button>)}</div></section>}
 
-          <section><p className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-ink-faint">{related.length ? "Esta jornada foi útil?" : "Este insight foi útil?"}</p><div className="flex flex-wrap gap-2">{FEEDBACK.filter(([value])=>value!=="review_later").map(([value, label]) => <button type="button" key={value} onClick={() => onFeedback(value)} className={`rounded-full border px-3 py-2 text-[10px] ${alert.feedback === value ? "border-violet-400/40 bg-violet-400/10 text-violet-300" : "border-surface-border text-ink-muted"}`}>{label}</button>)}</div></section>
-          <div className="grid grid-cols-2 gap-2">{brainContextDestination(alert.snapshot.link) ? <button type="button" onClick={() => onContext(brainContextDestination(alert.snapshot.link)!)} className="rounded-2xl bg-ice p-3 text-sm font-bold text-void">Abrir contexto</button> : <span/>}<button type="button" onClick={onToggleResolved} className="rounded-2xl border border-surface-border p-3 text-sm">{alert.state === "resolved" ? "Reabrir" : "Marcar resolvido"}</button></div>
+          {canDefer && <section><p className="mb-2 text-[9px] font-bold uppercase tracking-[.14em] text-ink-faint">Esta observação foi útil?</p><div className="flex flex-wrap gap-2">{FEEDBACK.filter(([value])=>value!=="review_later").map(([value, label]) => <button type="button" key={value} onClick={() => onFeedback(value)} className={`rounded-full border px-3 py-2 text-[10px] ${alert.feedback === value ? "border-violet-400/40 bg-violet-400/10 text-violet-300" : "border-surface-border text-ink-muted"}`}>{label}</button>)}</div></section>}
+          <div className="grid gap-2">
+            {brainContextDestination(alert.snapshot.link) && <button type="button" onClick={() => onContext(brainContextDestination(alert.snapshot.link)!)} className="min-h-11 rounded-2xl bg-ice p-3 text-sm font-bold text-void">Abrir contexto</button>}
+            {canReview && <button type="button" onClick={onReview} className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-surface-border p-3 text-sm"><CheckCircle2 size={16} className="text-violet-300"/>Registrar que revisei</button>}
+            {alert.reviewed_at && <p className="text-center text-xs text-ink-muted">Revisão registrada. O Brain continua avaliando novas evidências.</p>}
+          </div>
+          <p className="text-xs leading-relaxed text-ink-muted">Observação baseada nos registros disponíveis. Não constitui diagnóstico ou orientação de dose.</p>
         </div>
       </section>
-    </div>
+    </div>,document.body
   );
 }

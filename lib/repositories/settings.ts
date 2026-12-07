@@ -1,5 +1,8 @@
+import { mergeInboxCommunications } from "@/lib/notification-inbox/domain";
+import type { BrainV5Episode, BrainV5MaterialChange } from "@/lib/health-intelligence/brain-v5";
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
+import { mergeHomeContextPreferences, validHomeChoice, type HomeContextChoice } from "@/lib/home/context-preferences";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type { AppSettings, HealthIntelligenceDecision, SyncQueueItem } from "@/lib/types";
 
@@ -58,6 +61,32 @@ type Alert = NonNullable<AppSettings["brain_v5_alert_ledger"]>[number];
 const stamp = (value?:string) => { const n=Date.parse(value||""); return Number.isFinite(n)?n:-Infinity; };
 const latest = (rows:Alert[], score:(row:Alert)=>number) => rows.reduce((best,row)=>score(row)>score(best)?row:best);
 
+// Preserve real observations from parallel writers. Canonical object order makes
+// replay idempotent even when JSON storage reorders keys.
+function stableRevision(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableRevision);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,stableRevision(v)]));
+  return value;
+}
+function mergeMaterialChanges(changes: BrainV5MaterialChange[]): BrainV5MaterialChange[] {
+  const byIdentity = new Map<string, BrainV5MaterialChange>();
+  for (const change of changes) {
+    const identity=JSON.stringify(stableRevision(change));
+    if (!byIdentity.has(identity)) byIdentity.set(identity, change);
+  }
+  return [...byIdentity.entries()].sort(([a,x],[b,y])=>x.at.localeCompare(y.at)||a.localeCompare(b)).map(([,change])=>change);
+}
+function mergeBrainV5Episodes(episodes: BrainV5Episode[]): BrainV5Episode[] {
+  const byEpisode = new Map<number, BrainV5Episode>();
+  for (const episode of episodes) {
+    const existing = byEpisode.get(episode.episode);
+    const winner = !existing || episode.closed_at > existing.closed_at ? episode : existing;
+    const changes = mergeMaterialChanges([...(existing?.material_changes ?? []), ...(episode.material_changes ?? [])]);
+    byEpisode.set(episode.episode, {...winner, ...(changes.length ? {material_changes:changes} : {})});
+  }
+  return [...byEpisode.values()].sort((a,b)=>a.episode-b.episode);
+}
+
 /** One logical ledger per account. Never let an unrelated settings updated_at
  * decide the state of an alert. Merge only identical (person,key,episode)
  * identities; independent signals survive. No synthetic dates or new episodes. */
@@ -82,7 +111,16 @@ export function mergeBrainV5SettingsLedger(rows:readonly AppSettings[],userId:st
     const seen=latest(group,x=>stamp(x.last_seen_at));
     const first=all.reduce((best,row)=>Number.isFinite(stamp(row.first_detected_at))&&(!Number.isFinite(stamp(best.first_detected_at))||stamp(row.first_detected_at)<stamp(best.first_detected_at))?row:best);
     const feedbackKnown=Number.isFinite(Math.max(stamp(feedback.feedback_updated_at),stamp(feedback.feedback_reset_at)));
-    return {...material,first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
+    const previousEpisodes = mergeBrainV5Episodes(all.flatMap(item=>item.previous_episodes ?? [])).map(item=>{
+      // Only enrich an already documented closed episode; do not invent a closure.
+      const changes=mergeMaterialChanges([...(item.material_changes ?? []), ...all.filter(row=>(row.episode||1)===item.episode).flatMap(row=>row.episode_material_changes ?? [])]);
+      return changes.length?{...item,material_changes:changes}:item;
+    });
+    const currentChanges=mergeMaterialChanges(group.flatMap(item=>item.episode_material_changes ?? []));
+    const reviewed = latest(group.filter(item=>item.material_fingerprint===material.material_fingerprint&&item.last_detected_at===material.last_detected_at&&(item.occurrences||1)===(material.occurrences||1)),x=>stamp(x.reviewed_at));
+    return {...material,reviewed_at:reviewed.reviewed_at,
+       ...(currentChanges.length ? {episode_material_changes:currentChanges} : {}),
+      ...(previousEpisodes.length ? {previous_episodes:previousEpisodes} : {}),first_detected_at:first.first_detected_at,occurrences:Math.max(...group.map(x=>x.occurrences||1)),
       state:state.state,state_updated_at:state.state_updated_at,resolved_at:state.resolved_at,closure_reason:state.closure_reason,
       snoozed_until:state.snoozed_until,last_seen_at:seen.last_seen_at,
       ...(feedbackKnown?{feedback:feedback.feedback,feedback_updated_at:feedback.feedback_updated_at,feedback_reset_at:feedback.feedback_reset_at}:{})};
@@ -123,6 +161,8 @@ export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSett
     result.brain_v5_alert_ledger=mergeBrainV5SettingsLedger([local,remote],userId);
   if(Array.isArray(local.health_intelligence_decisions)||Array.isArray(remote.health_intelligence_decisions))
     result.health_intelligence_decisions=mergeHealthIntelligenceDecisions([local,remote],userId);
+  if(Array.isArray(local.notification_inbox)||Array.isArray(remote.notification_inbox)) result.notification_inbox=mergeInboxCommunications([local.notification_inbox,remote.notification_inbox],userId);
+  if(Array.isArray(local.home_context_preferences)||Array.isArray(remote.home_context_preferences)) result.home_context_preferences=mergeHomeContextPreferences([local,remote],userId);
   return result;
 }
 
@@ -137,6 +177,8 @@ export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSet
     patch.brain_v5_alert_ledger=mergeBrainV5SettingsLedger(candidates,queued.user_id);
   if(Object.prototype.hasOwnProperty.call(queued,"health_intelligence_decisions"))
     patch.health_intelligence_decisions=mergeHealthIntelligenceDecisions(candidates,queued.user_id);
+  if(Object.prototype.hasOwnProperty.call(queued,"home_context_preferences")) patch.home_context_preferences=mergeHomeContextPreferences(candidates,queued.user_id);
+  if(Object.prototype.hasOwnProperty.call(queued,"notification_inbox")) patch.notification_inbox=mergeInboxCommunications(candidates.filter(row=>row.user_id===queued.user_id).map(row=>row.notification_inbox),queued.user_id);
   // Even preference-only/no-op transport must prove the new writer: an old V4
   // queue can omit its decision from the request, and cannot receive a false ACK.
   patch.settings_ledger_cas=remote?(remote.updated_at||"null"):"insert";
@@ -153,6 +195,25 @@ export function canReplayObsoleteSettingsWriter(item:SyncQueueItem,userId:string
 }
 
 export const settingsRepository = {
+  async setHomeContextPreference(userId:string,personId:string,choice:HomeContextChoice):Promise<void>{
+    if(!userId||!personId||!validHomeChoice(choice))throw Error("Preferência inválida.");
+    await db.transaction("rw",[db.settings,db.persons,db.syncQueue],async()=>{
+      const person=await db.persons.get(personId);
+      if(!person||person.user_id!==userId)throw Error("Pessoa fora da conta.");
+      const rows=await db.settings.where("user_id").equals(userId).toArray();
+      const existing=selectSettingsWriteTarget(rows,userId);
+      const all=mergeHomeContextPreferences(rows,userId);
+      const previous=all.find(p=>p.person_id===personId);
+      const now=new Date().toISOString();
+      const revision=new Date(Math.max(Date.parse(now),previous?Date.parse(previous.revision.split("|")[0])+1:0)).toISOString()+"|"+crypto.randomUUID();
+      const home_context_preferences=[...all.filter(p=>p.person_id!==personId),{person_id:personId,revision,mode:choice.mode,primary:choice.primary,secondary:choice.secondary}];
+      const payload={id:existing?.id??crypto.randomUUID(),user_id:userId,home_context_preferences,updated_at:now,synced:false};
+      if(existing)await db.settings.update(existing.id,payload);
+      else await db.settings.add({...payload,created_at:now});
+      await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false});
+    });
+    solicitarProcessamentoSync();
+  },
   async getByUserId(userId: string): Promise<AppSettings | null> {
     if (!userId) return null;
     return selectSettingsWriteTarget(await db.settings.where("user_id").equals(userId).toArray(),userId);

@@ -591,6 +591,8 @@ const contracts = [
   "scripts/test-vault-macro02-operational-recovery.cjs", // Macro02 R3: certified recovery / authority / clinical metadata contracts
   "scripts/test-vault-macro02-premium-closure.cjs", // Evolution Macro02: cumulative clinical and UX vaccine
   "scripts/test-vault-macro02-real-evidence.cjs", // Macro02 R8: real physical category fixture and no-ACK historical proof
+  "scripts/test-vault-p0-operational-experience.cjs", // P0 P14–17: reactive read / authority / truthful startup
+  "scripts/test-vault-v26-medication-writers-dexie.cjs", // Actual schema/repository V13, V16, V19
   "scripts/test-vault-macro02-residual-transaction.cjs", // Macro02 R3: certified recovery / authority / clinical metadata contracts
   "scripts/test-vault-macro02-restore-staging.cjs", // isolated recovery and actual dormant Dexie writer
   "scripts/test-vault-macro02-stability-reconciliation.cjs", // Separate CAS and clinical ACK dispatch
@@ -638,7 +640,7 @@ if (guardianResult.status !== 0) {
   failedContracts.push({contract:guardianMacroA,code:guardianResult.status ?? 1});
 }
 // GOLD mandatory extensions. Preserve all 593 sealed historical entries.
-for (const contract of ["scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs"]) {
+for (const contract of ["scripts/test-vault-cn02-inbox.cjs", "scripts/test-vault-real-life-j01.cjs", "scripts/test-vault-ce13-acquisition-dexie.cjs", "scripts/test-vault-ce13-ledger-devices.cjs", "scripts/test-context-continuity-360.cjs", "scripts/test-vault-experience-day-summary.cjs", "scripts/test-vault-experience-residual-organization.cjs", "scripts/test-vault-macro03-guardian-addendum.cjs", "scripts/test-vault-recovery-v61-contract.mjs", "scripts/test-authentication-360.mjs", "lab/digital-origin/parity.test.cjs", "scripts/test-vault-ce04-care-plan-notification.cjs", "scripts/test-vault-ce05-contextual-entry.cjs", "scripts/test-vault-ce13-brain-realtime.cjs", "scripts/test-vault-ce13-stock-continuity.cjs"]) {
   console.log(`\n=== ${contract} (GOLD mandatory extension) ===`);
   const result = spawnSync(process.execPath, ["--require", vaultM2TestPreload, contract], {stdio:"inherit"});
   if (result.status !== 0) {

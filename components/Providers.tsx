@@ -1,5 +1,10 @@
 "use client";
+import { VaultStartupState } from "@/components/SplashScreen";
 import dynamic from "next/dynamic";
+import { ShieldCheck, Loader2, WifiOff, AlertCircle, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { triggerHaptic } from "@/lib/haptics";
+import { normalizeIa20Route, isVaultAuthEntryRoute } from "@/lib/navigation/ia20-root-navigation";
 import {TreatmentIdentityProviderR03} from "@/components/saude/TreatmentIdentityR03";
 import {VaultAdaptiveFooterR03} from "@/components/VaultAdaptiveFooterR03";
 const ContextualHelp = dynamic(() => import("@/components/help/ContextualHelp").then(module => module.ContextualHelp));
@@ -92,17 +97,20 @@ import { HealthReminderReconciler } from "@/components/HealthReminderReconciler"
 import { RehabM5NotificationReconciler } from "@/components/saude/RehabM5NotificationReconciler";
 import { clearClinicalCacheM3 } from "@/lib/clinical-exams-m3/cache";
 import { InsightNotificationReconciler } from "@/components/InsightNotificationReconciler";
-import { DoseSafetyEpisodeReconciler } from "@/components/health-intelligence/DoseSafetyEpisodeReconciler";
 import { DoseNotificationReconciler } from "@/components/DoseNotificationReconciler";
 import { useLiveQuery } from "dexie-react-hooks";
 import { runAfterVaultBiometricUnlock } from "@/lib/notification-navigation";
 import { HealthConnectRuntime } from "@/components/saude/HealthConnectRuntime";
 import { GlobalSyncIssueAlert } from "@/components/GlobalSyncIssueAlert";
 import { VaultUpdateReconciler } from "@/components/updates/VaultUpdateReconciler";
-import { VAULT_UPDATE_DESTINATION_M117 } from "@/lib/updates/update-navigation-m117";
+import { openVaultUpdateDestinationM117 } from "@/lib/updates/update-navigation-m117";
 
 import { resolveMedicationStockReview } from "@/lib/medication-availability";
 import { HealthIntelligenceProvider } from "@/contexts/HealthIntelligenceContext";
+import {NotificationInboxObserver} from "@/components/notifications/NotificationInboxObserver";
+import { ContextualNotificationEntry } from "@/components/notifications/ContextualNotificationEntry";
+import { parseContextualNotificationIntent, type ContextualNotificationIntent } from "@/lib/health-intelligence/contextual-notification-entry";
+import { cancelForeignContextualNotifications } from "@/lib/notification-reconciliation";
 
 // ============================================================
 // NOTIFICATION ACTION DATA
@@ -141,6 +149,7 @@ interface NotificationActionData {
 
   insightId?:
     string;
+  carePlanItemId?: string;
 
   vaultHealthEvent?:
     boolean;
@@ -229,6 +238,7 @@ function getNotificationActionData(
         ? record.insightId
         : undefined,
 
+    carePlanItemId: typeof record.carePlanItemId === "string" ? record.carePlanItemId : undefined,
     vaultHealthEvent:
       record.vaultHealthEvent === true,
 
@@ -250,8 +260,9 @@ export function Providers({
   children:
     React.ReactNode;
 }) {
-  const pathname =
-    usePathname();
+  const pathname = normalizeIa20Route(usePathname());
+  const isAuthEntry = isVaultAuthEntryRoute(pathname);
+  const isOnboarding = pathname === "/onboarding";
 
   const router =
     useRouter();
@@ -285,6 +296,18 @@ export function Providers({
     persons,
   } =
     useActivePersonId();
+  const notificationScopeRef=useRef({userId:user?.id,personId:activePersonId});
+  notificationScopeRef.current={userId:user?.id,personId:activePersonId};
+  const [contextualNotificationIntent,setContextualNotificationIntent]=useState<ContextualNotificationIntent|null>(null);
+  // The root listener survives login/profile gates. Only scoped IDs are held in memory, never clinical text or a payload URL.
+  useEffect(()=>{
+    if(loading)return;
+    if(user?.id) setContextualNotificationIntent(value=>value&&value.userId!==user.id?null:value);
+    if(!isVaultNative())return;
+    let cancelled=false;
+    void cancelForeignContextualNotifications(user?.id,activePersonLoading?undefined:activePersonId??undefined,()=>!cancelled).catch(()=>undefined);
+    return()=>{cancelled=true;};
+  },[loading,user?.id,activePersonId,activePersonLoading]);
 
   const {
     handleNotificationAction,
@@ -309,6 +332,7 @@ export function Providers({
 
   const [pullError, setPullError] = useState<string | null>(null);
   const [pullAttempt, setPullAttempt] = useState(0);
+  const [slowPullOwner, setSlowPullOwner] = useState<string | null>(null);
 
   const hasPulledRef =
     useRef(
@@ -325,10 +349,14 @@ export function Providers({
   const ownedPersonResult = useLiveQuery(async () => {
     if (!profileOwner) return undefined;
     const count = await db.persons.where("user_id").equals(profileOwner).count();
-    return { owner: profileOwner, count };
-  }, [profileOwner]);
+    return { owner: profileOwner, count, pullOwner: pullDoneOwner };
+  }, [profileOwner, pullDoneOwner]);
   const ownedPersonCount = profileOwner && ownedPersonResult?.owner === profileOwner
     ? ownedPersonResult.count : undefined;
+  // Dexie may still expose the pre-pull zero until the next live query settles.
+  // Require a count observed after the same owner's completed pull before
+  // opening first-profile creation; existing local profiles stay usable.
+  const confirmedOwnerLookup = isPullDone && ownedPersonResult?.owner === profileOwner && ownedPersonResult?.pullOwner === profileOwner;
 
   const [profileGateReady, setProfileGateReady] = useState(false);
   const [profileGateOpen, setProfileGateOpen] = useState(false);
@@ -404,6 +432,7 @@ export function Providers({
     hasPulledRef.current = false;
     setIsPullDone(null);
     setPullError(null);
+    setSlowPullOwner(null);
     setVaultSyncRuntimeOwner(nextUserId);
     setVaultSyncRuntime({ phase: "idle", error: null });
   }, [user?.id]);
@@ -523,6 +552,7 @@ export function Providers({
         true;
 
       setPullError(null);
+      setSlowPullOwner(null);
       setVaultSyncRuntime({ phase: "pulling", error: null });
 
       console.log(
@@ -541,6 +571,7 @@ export function Providers({
             slowPullTimer = null;
             if (pullUserRef.current !== user.id) return;
             console.info("Pull ainda ativo; continuando em segundo plano.");
+            setSlowPullOwner(user.id);
             setVaultSyncRuntime({ phase: "background", error: null });
           },
           8_000
@@ -584,6 +615,7 @@ export function Providers({
         )
         .finally(
           () => {
+            if (pullUserRef.current === user.id) setSlowPullOwner(null);
             if (slowPullTimer !== null) {
               window.clearTimeout(slowPullTimer);
               slowPullTimer = null;
@@ -845,14 +877,22 @@ export function Providers({
           (
             rawData
           ) => {
+            void import("@/lib/notification-inbox/native").then(({observeInboxNative})=>observeInboxNative(rawData,true));
             const data =
               getNotificationActionData(
                 rawData
               );
 
+            // CE05: capture before authentication, resolve only against the authenticated shared snapshot.
+            if(data.type === "care_plan" || data.type === "health_insight" || data.vaultCarePlan === true || data.vaultHealthInsight === true){
+              const intent=parseContextualNotificationIntent(data);
+              if(intent && (!notificationScopeRef.current.userId || notificationScopeRef.current.userId===intent.userId))setContextualNotificationIntent(intent);
+              return;
+            }
+
             // M89: update notifications contain no clinical or person identifiers.
             if (data.type === "vault_update_available") {
-              runAfterVaultBiometricUnlock(() => router.push(VAULT_UPDATE_DESTINATION_M117));
+              runAfterVaultBiometricUnlock(() => openVaultUpdateDestinationM117(router.push));
               return;
             }
 
@@ -882,11 +922,7 @@ export function Providers({
               data.type === "dose_overdue_group" ||
               data.type === "health_reminder" ||
               data.type === "health_event" ||
-              data.type === "health_insight" ||
-              data.type === "care_plan" ||
-              data.vaultHealthEvent === true ||
-              data.vaultHealthInsight === true ||
-              data.vaultCarePlan === true
+              data.vaultHealthEvent === true
             ) {
               void (async () => {
                 try {
@@ -894,9 +930,16 @@ export function Providers({
                   // Never navigate into clinical records for a different or unknown owner.
                   if (!user?.id) return;
                   if (data.userId && data.userId !== user.id) return;
+                  if(notificationScopeRef.current.userId!==user.id)return;
+                    if(data.eventKind==="receita"){
+                      if(data.userId!==user.id||!data.personId||!data.eventId)return;
+                      const doc=await db.documents.get(data.eventId);
+                      if(!doc||doc.type!=="receita"||doc.user_id!==user.id||doc.person_id!==data.personId)return;
+                    }
                   if (data.personId) {
                     const person = await db.persons.get(data.personId);
                     if (!person || person.user_id !== user.id) return;
+                    if(notificationScopeRef.current.userId!==user.id)return;
                     if (data.personId !== activePersonId) await changePerson(data.personId);
                   }
 
@@ -910,16 +953,13 @@ export function Providers({
                     destination = resolveDoseNotificationDestination(data.type, data.horario)
                       ?? resolveDoseNotificationDestination(data.type) ?? destination;
                   } else if (data.type === "health_event" || data.vaultHealthEvent === true) {
-                    destination = resolveHealthEventDestination(data) ?? data.targetRoute;
-                  } else if (data.vaultHealthInsight === true) {
-                    destination = data.insightId
-                      ? `/inteligencia?healthInsight=${encodeURIComponent(data.insightId)}`
-                      : "/inteligencia";
+                    destination = data.eventKind==="receita"?resolveHealthEventDestination(data):resolveHealthEventDestination(data) ?? data.targetRoute;
                   }
 
                   if (!isSafeVaultNotificationRoute(destination)) return;
 
                   runAfterVaultBiometricUnlock(() => {
+                    if(notificationScopeRef.current.userId!==user.id || (data.personId && notificationScopeRef.current.personId!==data.personId))return;
                     if (shouldSignalPendingDosesInPlace(destination, window.location.pathname)) {
                       window.dispatchEvent(new Event("vault:open-pending-doses"));
                     }
@@ -952,6 +992,7 @@ export function Providers({
                         documentId
                       );
 
+                    if(!user?.id || (document && document.user_id!==user.id))return;
                     if (
                       !document
                     ) {
@@ -1027,6 +1068,7 @@ export function Providers({
                         medicamentoId
                       );
 
+                    if(!user?.id || (medicamento && medicamento.user_id!==user.id))return;
                     if (
                       !medicamento
                     ) {
@@ -1175,16 +1217,7 @@ export function Providers({
         return;
       }
 
-      if (
-        pathname ===
-          "/login" ||
-        pathname ===
-          "/auth/callback" ||
-        pathname ===
-          "/onboarding"
-      ) {
-        return;
-      }
+      if (isAuthEntry) return;
 
       if (
         !user
@@ -1198,6 +1231,7 @@ export function Providers({
       loading,
       user,
       pathname,
+      isAuthEntry,
       router,
     ]
   );
@@ -1205,64 +1239,27 @@ export function Providers({
   // Só decide onboarding depois do pull remoto. Assim um segundo aparelho
   // não fabrica uma pessoa duplicada antes de conhecer a nuvem.
   useEffect(() => {
-    if (!loading && user && (isPullDone || !isOnline) && ownedPersonCount === 0 && pathname !== "/onboarding") {
+    if (!loading && user && confirmedOwnerLookup && ownedPersonCount === 0 && !isOnboarding && pathname !== "/auth/callback") {
       router.replace("/onboarding");
     }
-    if (!loading && user && ownedPersonCount && ownedPersonCount > 0 && pathname === "/onboarding") {
+    if (!loading && user && ownedPersonCount && ownedPersonCount > 0 && isOnboarding) {
       router.replace("/");
     }
-  }, [loading, user, isOnline, isPullDone, ownedPersonCount, pathname, router]);
+  }, [loading, user, confirmedOwnerLookup, ownedPersonCount, pathname, isOnboarding, router]);
 
   // ==========================================================
   // LOADING
   // ==========================================================
 
-  if (
-    loading
-  ) {
-    /*
-     * O SplashScreen já cobre a primeira inicialização.
-     *
-     * Durante uma revalidação curta da autenticação mantemos
-     * somente o fundo do aplicativo, sem simular uma nova
-     * abertura do Vault.
-     */
-    return (
-      <main
-        className="flex min-h-[100dvh] items-center justify-center bg-void px-6 text-ink-primary"
-        role="status"
-        aria-label="Abrindo o Vault"
-      >
-        <section className="flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-ice/20 bg-ice/10 shadow-vault">
-            <span className="font-display text-xl font-bold text-ice">V</span>
-          </div>
-          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.24em] text-ice/80">
-            Vault
-          </p>
-          <p className="mt-2 text-sm text-ink-muted">
-            Preparando seus dados com segurança…
-          </p>
-          <div className="mt-4 h-1 w-28 overflow-hidden rounded-full bg-surface-raised">
-            <div className="h-full w-1/2 animate-pulse rounded-full bg-ice" />
-          </div>
-        </section>
-      </main>
-    );
-  }
+  if (loading) return <VaultStartupState phase="session"/>;
 
   // ==========================================================
   // PUBLIC AUTH ROUTES
   // ==========================================================
 
-  if (
-    pathname ===
-      "/login" ||
-    pathname ===
-      "/auth/callback" ||
-    pathname ===
-      "/onboarding"
-  ) {
+  // Onboarding is not a public route: the direct URL must respect the same
+  // owner-scoped local count and initial cloud pull as navigation from Home.
+  if (isAuthEntry) {
     return (
         <ErrorBoundary>
           <Suspense
@@ -1285,52 +1282,28 @@ export function Providers({
   if (
     !user
   ) {
-    return (
-        <ErrorBoundary>
-          <Suspense
-            fallback={
-              <div className="min-h-screen bg-void" />
-            }
-          >
-            <div className="min-h-screen">
-              {
-                children
-              }
-            </div>
-          </Suspense>
-        </ErrorBoundary>
-    );
+    return <VaultStartupState phase="entry"/>;
   }
 
   // Não libera o app normal enquanto o perfil principal ainda não existe.
   if (ownedPersonCount === undefined) {
-    return <div className="flex min-h-screen items-center justify-center bg-void text-sm text-ink-muted" role="status">Carregando seus dados locais…</div>;
+    return <VaultStartupState phase="local"/>;
   }
 
-  if (ownedPersonCount === 0 && isOnline && !isPullDone) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-void p-5 text-ink-primary">
-        <section className="w-full max-w-sm rounded-3xl border border-surface-border bg-surface p-5 text-center shadow-vault" aria-live="polite">
-          <h1 className="font-display text-lg font-semibold">Preparando seu Vault</h1>
-          <p className="mt-2 text-sm text-ink-muted">
-            {pullError || "Buscando seu perfil antes de liberar o aplicativo neste aparelho."}
-          </p>
-          {pullError && (
-            <button onClick={() => setPullAttempt((value) => value + 1)} className="mt-4 w-full rounded-2xl bg-ice px-4 py-3 text-sm font-semibold text-void">
-              Tentar novamente
-            </button>
-          )}
-        </section>
-      </main>
-    );
+  if (ownedPersonCount === 0 && !confirmedOwnerLookup) {
+    return <VaultStartupState phase={!isOnline?"offline":pullError?"error":"cloud"} slow={slowPullOwner===user.id}
+      onRetry={pullError&&isOnline?()=>{triggerHaptic("light");setPullAttempt(value=>value+1);}:undefined}/>;
   }
 
-  if (ownedPersonCount === 0) {
-    return <div className="min-h-screen bg-void" role="status" aria-label="Abrindo configuração de perfil" />;
+  if (isOnboarding && ownedPersonCount === 0) {
+    return <ErrorBoundary><Suspense fallback={<div className="min-h-screen bg-void" role="status">Preparando seu perfil…</div>}>{children}</Suspense></ErrorBoundary>;
+  }
+  if (ownedPersonCount === 0 || isOnboarding) {
+    return <VaultStartupState phase="profile"/>;
   }
 
   if (user && (!profileGateReady || (ownedPersonCount !== undefined && ownedPersonCount > 0 && activePersonLoading))) {
-    return <div className="min-h-[100dvh] bg-void" role="status" aria-label="Preparando perfis" />;
+    return <VaultStartupState phase="profile"/>;
   }
 
   if (user && profileGateOpen && persons.length > 1) {
@@ -1369,12 +1342,13 @@ export function Providers({
   return (
       <ErrorBoundary>
       <HealthIntelligenceProvider>
+      <NotificationInboxObserver/>
+      <ContextualNotificationEntry intent={contextualNotificationIntent} onConsume={setContextualNotificationIntent}/>
       {notificationReconcilersReady && (
         <>
           <HealthReminderReconciler />
           <RehabM5NotificationReconciler />
           <InsightNotificationReconciler />
-          <DoseSafetyEpisodeReconciler />
           <DoseNotificationReconciler />
         </>
       )}

@@ -1,3 +1,5 @@
+import { compoundResponseDiagnostic } from '@/lib/sync/compound-rejection';
+import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 import {db} from '@/lib/db';
 import {supabase} from '@/lib/supabase/client';
 import type {SyncQueueItem} from '@/lib/types';
@@ -26,7 +28,19 @@ async function withSession<T>(uid:string,run:(guard:()=>void,account:()=>Promise
  const guard=()=>{if(invalid)throw Error('M02_COMPOUND_SESSION');};const account=async()=>{guard();const {data,error}=await supabase.auth.getUser();guard();return error?null:data.user?.id??null;};
  try{if(await account()!==uid)throw Error('M02_COMPOUND_AUTH');return await run(guard,account);}finally{invalid=true;subscription.unsubscribe();}
 }
-export async function sendCompoundR6(item:SyncQueueItem,uid:string){const c=compoundFromQueueR6(item);if(!c||c.account_id!==uid)throw Error('M02_COMPOUND_SCOPE');return withSession(uid,async(guard,account)=>{const {data,error}=await supabase.rpc('vault_macro02_commit_compound_r6',{p_intent:c});guard();if(error)throw Error('M02_COMPOUND_REMOTE_UNAVAILABLE');if(await account()!==uid)throw Error('M02_COMPOUND_ACCOUNT');return assertCompoundAckR6(c,data);});}
+export async function sendCompoundR6(item:SyncQueueItem,uid:string) {
+ const intent=compoundFromQueueR6(item);
+ if(!intent||intent.account_id!==uid)throw Error('M02_COMPOUND_SCOPE');
+ return withSession(uid,async(guard,account)=>{
+  const {data,error,status}=await (async()=>{try{return await runSyncWriteWithDeadline(signal=>supabase.rpc('vault_macro02_commit_compound_r6',{p_intent:intent}).abortSignal(signal));}catch{throw Error('M02_COMPOUND_REMOTE_UNAVAILABLE');}})();
+  guard();
+  // A failed HTTP response can follow a committed transaction. The caller keeps
+  // the same queued intent and operation ID until the exact ACK is verified.
+  if(error)throw Error(compoundResponseDiagnostic(status,error));
+  const current=await account().catch(()=>null);if(current!==uid)throw Error('M02_COMPOUND_ACCOUNT');guard();
+  try{return assertCompoundAckR6(intent,data);}catch{throw Error('M02_COMPOUND_ACK');}
+ });
+}
 /** The exact compound receipt is the only authority to clear this queue item.
  * Do not mark a single child as synced if another child's postimage changed. */
 export async function finalizeCompoundR6(item:SyncQueueItem,ack:unknown){

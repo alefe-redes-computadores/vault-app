@@ -90,7 +90,7 @@ ok('Hoje mantém status explícitos para legado M110',()=>assert(today.includes(
 ok('Hoje conserva filtros canônicos persistidos',()=>assert(today.includes('useTodayPersistedFilters()')));
 ok('Mudança de data usa URL contextual',()=>assert(today.includes('buildTodayContextUrlM120({')));
 ok('Brain/Hojé navegam com retorno, não com gravação',()=>assert(today.includes('navigateWithReturnM120(href)')));
-ok('Filtro fica acessível ao abrir por contexto',()=>assert(panel.includes('data-vault-today-filters')&&today.includes('querySelector<HTMLDetailsElement>')));
+ok('Filtro fica acessível ao abrir por contexto',()=>assert(panel.includes('data-vault-today-filters')&&today.includes('onOpenFilters={() => setFiltersOpen(true)}')&&today.includes('open={filtersOpen}')));
 ok('Home mantém prioridade já existente',()=>assert(home.includes('primaryCareCommand')&&home.includes('primaryCareCommand.reason')&&home.includes('HomeDailyHero')));
 ok('Home, Hoje e Brain têm funções comunicadas',()=>assert(home.includes('Home: prioridades e decisões · Hoje: horários e registros · Brain: explicações e evidências')));
 ok('Brain preserva a decisão original no seu componente',()=>assert(read('app/inteligencia/page.tsx').includes('BrainNextStep decision={health.careCommand.decision}')));

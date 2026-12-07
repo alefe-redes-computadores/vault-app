@@ -1,89 +1,40 @@
 'use client';
 import { isVaultNative } from "@/lib/native-runtime";
-import { useEffect, useState } from 'react'
-import { App } from '@capacitor/app'
-import { Browser } from '@capacitor/browser'
-import { Capacitor } from '@capacitor/core'
-import { useRouter } from 'next/navigation'
-import { supabase } from '@/lib/supabase/client'
+import { useEffect, useState } from 'react';
+import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase/client';
+import { authenticationFeedback } from "@/lib/user-operation-feedback";
+import { parseVaultAuthCallback } from '@/lib/supabase/account-contract.mjs';
 
-export function useAuthDeepLink() {
-  const router = useRouter()
-  const [isProcessing, setIsProcessing] = useState(false)
-
-  useEffect(() => {
-    if (!isVaultNative()) return
-
-    const listener = App.addListener('appUrlOpen', async ({ url }) => {
-      if (!url.includes('callback')) return
-
-      setIsProcessing(true)
-      await Browser.close().catch(() => {})
-
-      try {
-        const urlObj = new URL(url)
-
-        // --- Fluxo PKCE (?code=...) ---
-        const code = urlObj.searchParams.get('code')
-
-        if (code) {
-          const { data, error } = await supabase.auth.exchangeCodeForSession(code)
-
-          if (error) {
-            console.error('Erro no exchangeCodeForSession:', error.message)
-            setIsProcessing(false)
-            router.replace(`/login?error=${encodeURIComponent(error.message)}`)
-            return
-          }
-
-          if (data?.session) {
-            setIsProcessing(false)
-            router.replace('/') 
-            return
-          }
-        }
-
-        // --- Fallback: fluxo implícito (#access_token=...) ---
-        const rawHash = urlObj.hash?.startsWith('#') ? urlObj.hash.substring(1) : urlObj.hash
-        if (rawHash) {
-          const hashParams = new URLSearchParams(rawHash)
-          const access_token = hashParams.get('access_token')
-          const refresh_token = hashParams.get('refresh_token')
-
-          if (access_token && refresh_token) {
-            const { data, error } = await supabase.auth.setSession({
-              access_token,
-              refresh_token,
-            })
-
-            if (error) {
-              console.error('Erro no setSession:', error.message)
-              setIsProcessing(false)
-              router.replace(`/login?error=${encodeURIComponent(error.message)}`)
-              return
-            }
-
-            if (data?.session) {
-              setIsProcessing(false)
-              router.replace('/')
-              return
-            }
-          }
-        }
-
-        const errorParam = urlObj.searchParams.get('error_description') || urlObj.searchParams.get('error')
-        setIsProcessing(false)
-        router.replace(`/login${errorParam ? `?error=${encodeURIComponent(errorParam)}` : ''}`)
-      } catch (err) {
-        setIsProcessing(false)
-        router.replace('/login?error=callback_parse_failed')
-      }
-    })
-
-    return () => {
-      listener.then(handle => handle.remove()).catch(() => {})
-    }
-  }, [router])
-
-  return { isProcessing }
+export function useAuthDeepLink(){
+  const router=useRouter();
+  const [isProcessing,setIsProcessing]=useState(false);
+  const [callbackError,setCallbackError]=useState('');
+  useEffect(()=>{
+    if(!isVaultNative())return;
+    let mounted=true;
+    let previous='';
+    let processing=false;
+    const receive=async({url}:{url:string})=>{
+      const target=parseVaultAuthCallback(url);
+      // Recovery is handled globally and never by the clinical session client.
+      if(!mounted||!target||target.recovery||processing||previous===url)return;
+      previous=url;processing=true;setCallbackError('');setIsProcessing(true);
+      try{
+        await Browser.close().catch(()=>{});
+        if(target.kind!=='code')throw Error();
+        const {data,error}=await supabase.auth.exchangeCodeForSession(target.code,target.flowId?{flowId:target.flowId}:undefined);
+        if(error||!data.session)throw Error();
+        if(mounted)router.replace('/');
+      }catch(error){
+        if(mounted)setCallbackError(authenticationFeedback(error));
+      }finally{processing=false;if(mounted)setIsProcessing(false);}
+    };
+    const listener=App.addListener('appUrlOpen',receive);
+    void App.getLaunchUrl().then(value=>{if(value)void receive(value);}).catch(()=>{});
+    return()=>{mounted=false;void listener.then(handle=>handle.remove()).catch(()=>{});};
+  },[router]);
+  return {isProcessing,callbackError,clearCallbackError:()=>setCallbackError('')};
 }

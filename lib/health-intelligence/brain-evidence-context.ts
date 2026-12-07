@@ -2,7 +2,11 @@ import type { HealthInsightContext } from "../health-insights";
 import type { BrainV5Alert } from "./brain-v5";
 import { readProducerEvidence } from "./brain-provenance";
 import {mealFactRef} from "../vital/nutrition-f2/overlap-pairs";
+import { classifyDoseRealization } from "../dose-slot-authority";
+import { describeHistoricalDose } from "../dose-premium/historical-unit";
 import { safeReturnTarget } from "../navigation/return-context";
+import { scopedCanonicalExamRows, canonicalExamRoute } from "./canonical-exam-context";
+import { brainLinkedDirectoryIds, brainContextualReferences } from "./brain-care-relations";
 
 const DAY_MS = 86_400_000;
 
@@ -25,9 +29,14 @@ export function brainAnalysisAgeDays(changedAt: string, asOf: string): number | 
 
 const entityLabels = {
   medicamento: "Medicamento",
+  medico: "Profissional de saúde",
+  farmacia: "Farmácia",
   tratamento: "Tratamento",
   consulta: "Consulta",
   exame: "Exame",
+  exam_order: "Pedido de exames",
+  exam_session: "Sessão de exames",
+  exam_order_item: "Item do pedido",
   cirurgia: "Cirurgia",
   registro: "Registro de saúde",
   vital_meal: "Refeição Vital",
@@ -40,7 +49,7 @@ const entityLabels = {
 } as const;
 
 type EntityKind = keyof typeof entityLabels;
-type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;revision?:number;digest?:string };
+type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;description?: string;format?:string;colors?:string[];href?:string;revision?:number;digest?:string };
 
 export type BrainProvenanceKind = "fato_registrado" | "evidencia_documental" | "observacao_calculada" |
   "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
@@ -73,7 +82,8 @@ export type BrainEvidenceContext = {
   analysisAgeDays: number | null;
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
-  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;revision?:number;digest?:string }>;
+  occurrences: Array<{ id:string; medicationId:string; label:string; date:string; at:string; detail:string; state:"taken"|"ignored" }>;
+  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;description?: string;format?:string;colors?:string[];contextual?:true;href?:string;revision?:number;digest?:string }>;
 };
 
 export function projectBrainEvidenceContext(
@@ -88,11 +98,18 @@ export function projectBrainEvidenceContext(
       context?.userId !== userId || context.personId !== personId) return null;
 
   const { snapshot } = alert;
+  const directoryIds=brainLinkedDirectoryIds([context.medicamentos,context.tratamentos,context.consultas,context.exames,context.cirurgias,context.renovacoes,context.retiradas],userId,personId);
+  const canonicalRows=scopedCanonicalExamRows(context);
   const sources: Record<EntityKind, () => ScopedName[]> = {
-    medicamento: () => context.medicamentos.map(row => ({ ...row, label: row.nome })),
+    medicamento: () => context.medicamentos.map(row => ({ ...row, label: row.nome, description: [row.formato, row.dosagem].filter(Boolean).join(" · "),format:row.formato,colors:row.cores })),
+    medico: () => (context.medicos??[]).map(row=>({...row,label:row.nome,description:row.especialidade})),
+    farmacia: () => (context.farmacias??[]).map(row=>({...row,label:row.nome})),
     tratamento: () => context.tratamentos.map(row => ({ ...row, label: row.nome })),
     consulta: () => context.consultas.map(row => ({ ...row, label: row.especialidade })),
     exame: () => context.exames.map(row => ({ ...row, label: row.nome })),
+    exam_order: () => canonicalRows.map(row=>({...row.order,label:row.order.title,href:canonicalExamRoute(row.order.id)})),
+    exam_session: () => canonicalRows.flatMap(row=>row.sessions.map(({session})=>({...session,label:row.order.title,description:session.laboratory_name??undefined,href:canonicalExamRoute(row.order.id,session.id)}))),
+    exam_order_item: () => canonicalRows.flatMap(row=>row.items.map(item=>({...item,label:item.name,href:canonicalExamRoute(row.order.id)}))),
     cirurgia: () => context.cirurgias.map(row => ({ ...row, label: row.procedimento })),
     registro: () => context.registrosSaude.map(row => ({ ...row, label: row.nome })),
     vital_meal: () => (context.vitalMeals??[]).flatMap(row=>{if(row.deleted_at||row.user_id!==userId||row.person_id!==personId)return [];try{return [{...row,label:"Refeição registrada",...mealFactRef({user_id:userId,person_id:personId},row)}];}catch{return [];}}),
@@ -114,29 +131,57 @@ export function projectBrainEvidenceContext(
   const relations: BrainEvidenceContext["relations"] = [];
   const seen = new Set<string>();
   let unresolvedReferences = 0;
-  for (const ref of refs) {
-    if (!ref?.tipo || typeof ref.id !== "string" || !ref.id.trim()) continue;
-    if (!Object.prototype.hasOwnProperty.call(sources, ref.tipo)) { unresolvedReferences++; continue; }
+  function resolveReference(ref:typeof refs[number],contextual=false) {
+    if (!ref?.tipo || typeof ref.id !== "string" || !ref.id.trim()) return;
+    if (!Object.prototype.hasOwnProperty.call(sources, ref.tipo)) { if(!contextual)unresolvedReferences++; return; }
     const type = ref.tipo as EntityKind;
-    if(type==="vital_meal"&&(!ref.revision||!ref.digest)){unresolvedReferences++;continue;}
+    if(type==="vital_meal"&&(!ref.revision||!ref.digest)){if(!contextual)unresolvedReferences++;return;}
     const key = JSON.stringify([type, ref.id,...(type==="vital_meal"?[ref.revision,ref.digest]:[])]);
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
 
     let index = indexes.get(type);
     if (!index) {
       index = new Map();
       for (const row of sources[type]()) {
-        if (!row.id || row.user_id !== userId || row.person_id !== personId) continue;
+        if (!row.id || row.user_id !== userId) continue;
+        if(type==="medico"||type==="farmacia"){if(!directoryIds[type].has(row.id))continue;}
+        else if(row.person_id!==personId)continue;
         index.set(row.id, index.has(row.id) ? null : row);
       }
       indexes.set(type, index);
     }
     const row = index.get(ref.id);
-    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
-    else unresolvedReferences++;
+    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(row.description ? {description:row.description}:{}),...(row.href?{href:row.href}:{}),...(type==="medicamento"?{format:row.format,colors:row.colors}:{}),...(contextual?{contextual:true as const}:{}),...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
+    else if(!contextual)unresolvedReferences++;
   }
+  for(const ref of refs)resolveReference(ref);
+  // Contextual links are navigation, not additional evidence of the observation.
+  for(const ref of brainContextualReferences(context,relations,userId,personId))resolveReference(ref,true);
+  const orderIds=new Set(relations.filter(r=>r.kind==="exam_order").map(r=>r.id));
+  for(const link of context.canonicalExams?.consultationLinks??[])if(link.user_id===userId&&link.person_id===personId&&!link.deleted_at&&orderIds.has(link.order_id))resolveReference({tipo:"consulta",id:link.consultation_id},true);
 
+  const doseRefs = new Set(relations.filter(relation=>relation.kind==="dose_log").map(relation=>relation.id));
+  const occurrences: BrainEvidenceContext["occurrences"] = [];
+  if (doseRefs.size) {
+    const medsById = new Map<string, string | null>();
+    for (const row of context.medicamentos) {
+      if (!row.id || row.user_id!==userId || row.person_id!==personId) continue;
+      medsById.set(row.id, medsById.has(row.id) ? null : row.nome);
+    }
+    for (const row of context.doseLogs ?? []) {
+      if (!row.id || !doseRefs.has(row.id) || row.user_id!==userId || row.person_id!==personId) continue;
+      const medicationName = medsById.get(row.medicamento_id);
+      const realization = classifyDoseRealization(row);
+      const date = validCivilDate(row.data, asOf);
+      if (!medicationName || !date || !realization.confirmedAt ||
+          Date.parse(realization.confirmedAt) > Date.parse(asOf) ||
+          (realization.state!=="taken" && realization.state!=="ignored")) continue;
+      occurrences.push({id:row.id,medicationId:row.medicamento_id,label:medicationName,date,
+        at:realization.confirmedAt,state:realization.state,detail:realization.state==="taken" ? describeHistoricalDose(row) : "Ignorada explicitamente"});
+    }
+    occurrences.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||a.id.localeCompare(b.id));
+  }
   const hasEvidence = snapshot.evidencias.some(item => item.trim()) ||
     snapshot.fontes_internas.some(item => item.trim()) || snapshot.fontes_externas.length > 0;
   const provenance: BrainProvenance[] = [];
@@ -148,7 +193,7 @@ export function projectBrainEvidenceContext(
   if (!declared.length && (snapshot.evidencias.some(item => item.trim()) || snapshot.fontes_internas.some(item => item.trim()))) provenance.push({
     kind: "evidencia_insuficiente", origin: "ledger", authority: "Brain V5 — produtor não identificado no snapshot",
     label: "Evidência textual da análise", limitation: "Tipo da evidência não registrado; texto não confirma fato clínico." });
-  for (const relation of relations) provenance.push({
+  for (const relation of relations.filter(row=>!row.contextual)) provenance.push({
     kind: relation.kind === "documento" ? "evidencia_documental" : "fato_registrado",
     origin: "scoped_record", authority: relation.kindLabel + " — cadastro da pessoa", label: relation.label,
     reference: { kind: relation.kind, id: relation.id,...(relation.kind==="vital_meal"?{revision:relation.revision,digest:relation.digest}:{}) },
@@ -173,7 +218,7 @@ export function projectBrainEvidenceContext(
   const snooze = typeof alert.snoozed_until === "string" ? timestamp(alert.snoozed_until) : null;
   const now = timestamp(asOf);
   return {
-    provenance, unresolvedReferences,
+    provenance, unresolvedReferences, occurrences,
     temporal: { firstDetectionAt: validInstant(alert.first_detected_at, asOf), materialChangeAt: validInstant(alert.last_detected_at, asOf),
       lastEvaluationAt: validInstant(evaluatedAt, asOf), eventAt: null, recordCreatedAt: null },
     lifecycle: { ledgerState: alert.state, unseen: !alert.last_seen_at,

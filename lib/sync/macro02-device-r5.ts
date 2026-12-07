@@ -11,12 +11,23 @@ import {projectMacro02CutoverLab} from '@/lib/dose-premium/cutover-projection-la
 const tableName='macro02_device_enrollment';
 const localAccount=async()=>{const a=await getLocalFirstAuthUser();return a.error?null:a.data.user?.id??null;};
 const online=()=>typeof navigator!=='undefined'&&navigator.onLine;
+let observedUIMode: { uid: string; mode: 'premium' | 'legacy' } | null = null;
+export function getObservedMacro02UIMode(uid: string) {
+ return observedUIMode?.uid === uid ? observedUIMode.mode : null;
+}
+export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 'hold' | 'unavailable') {
+ observedUIMode = mode === 'premium' || mode === 'legacy' ? { uid, mode } : null;
+}
 let runtime:ReturnType<typeof createMacro02DeviceAuthorityR5>|undefined;
 export function macro02DeviceAuthorityR5(){
  if(typeof window==='undefined')throw Error('M02_R5_BROWSER');if(runtime)return runtime;
  const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:()=>db.syncQueue.toArray()});runtime=host;
- const invalidate=()=>host.invalidate();supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION')invalidate();});
- for(const event of ['online','offline','pageshow','pagehide','vault:macro02-device'])window.addEventListener(event,invalidate);
+ const invalidate=()=>host.invalidate();supabase.auth.onAuthStateChange((event,session)=>{
+  if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
+  if(event!=='INITIAL_SESSION')invalidate();
+ });
+ for(const event of ['online','offline','pageshow','pagehide'])window.addEventListener(event,invalidate);
+ window.addEventListener('vault:macro02-device',()=>{observedUIMode=null;invalidate();});
  document.addEventListener('visibilitychange',invalidate);return host;
 }
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -26,7 +37,10 @@ const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.dige
 export async function verifyMacro02ActiveDeviceR5(uid:string){
  if(!online()||!crypto.subtle)throw Error('M02_R5_DEVICE_ONLINE_REQUIRED');
  let invalid=false;const invalidate=()=>{invalid=true;};const guard=()=>{if(invalid)throw Error('M02_R5_DEVICE_SESSION_CHANGED');};
- const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION')invalidate();});window.addEventListener('pagehide',invalidate);document.addEventListener('visibilitychange',invalidate);
+ const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+  if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
+  if(event!=='INITIAL_SESSION')invalidate();
+ });window.addEventListener('pagehide',invalidate);document.addEventListener('visibilitychange',invalidate);
  const tables=[...CUTOVER_TABLES,'syncQueue'].map(t=>db.table(t));
  const capture=()=>captureMacro02LocalCutover({transaction:run=>db.transaction('r',tables,run),readTable:t=>db.table(t).toArray(),assertSession:guard,validateLocal:exactMacro02LocalIdentity,requireAllQueueDependenciesClear:true},uid);
  try{

@@ -36,8 +36,8 @@ require.extensions['.ts'] = function(mod, filename) {
   assert.equal(result.diagnostics?.filter(d => d.category === ts.DiagnosticCategory.Error).length || 0, 0, filename);
   mod._compile(result.outputText, filename);
 };
-let build;
-try { ({buildPharmaLensReportV7: build} = require(path.join(root, files[0]))); }
+let build,observe,brief;
+try { ({buildPharmaLensReportV7: build} = require(path.join(root, files[0])));({buildPharmaLensObservationsV7:observe}=require(path.join(root,'lib/health-intelligence/pharmalens-observation-v7.ts')));({makePharmaLensConsultationBriefV7:brief}=require(path.join(root,'lib/health-intelligence/pharmalens-brief-v7.ts'))); }
 finally {
   Module._resolveFilename = resolveOriginal;
   if (loadOriginal) require.extensions['.ts'] = loadOriginal;
@@ -102,3 +102,20 @@ assert.equal(build({userId:'user-A',personId:'person-B',medicationId:'med-1',acq
 assert.equal(build({userId:'user-A',personId:'person-A',medicationId:'med-99',acquisitions:source}).totalAcquisitions,0);
 assert(!fs.readFileSync(path.join(root,files[0]),'utf8').includes('update('), 'Camada de leitura não escreve dados');
 console.log('PL7-P1 PHARMALENS V7: CONTRATOS APROVADOS | isolação, datas, aliases, relatos, troca, duplicação, apenas leitura.');
+
+const scope={user_id:'user-A',person_id:'person-A'};
+const record=(id,data,extra={})=>({id,...scope,data,categoria:'sintoma',nome:'Sintoma sintético',tipo:'teste',...extra});
+const consult=(id,data,extra={})=>({id,...scope,data,status:'realizada',especialidade:'Consulta sintética',medicamento_ids:['med-1'],...extra});
+const opts={report,userId:'user-A',personId:'person-A',medicationId:'med-1',medications:[{id:'med-1',...scope,tipo_uso:'continuo'}],doseLogs:[{id:'dose',...scope,medicamento_id:'med-1',data:'2026-11-04',tomado_em:'2026-11-04T12:00:00Z'}],healthRecords:[record('sym','2026-11-04',{medicamento_id:'med-1'}),record('note','2026-11-05',{categoria:'humor',observacoes:'Relato sintético'}),record('foreign','2026-11-04',{person_id:'other'}),record('before','2026-11-02'),record('future','2026-11-14')],consultations:[consult('visit','2026-11-05'),consult('unlinked','2026-11-06',{medicamento_ids:[]}),consult('foreign','2026-11-06',{user_id:'other'}),consult('planned','2026-11-06',{status:'agendada'}),consult('cancelled','2026-11-06',{status:'cancelada'}),consult('future','2026-11-14')],rangeDays:30,todayISO:'2026-11-13'};
+const original=JSON.stringify(opts),context=observe(opts),cycle=context.entries.find(x=>x.acquisitionId==='b');
+assert.deepEqual(cycle.contextEvents.map(x=>x.id),['unlinked','visit','note','sym']);
+assert.equal(cycle.contextEvents.find(x=>x.id==='visit').relation,'linked');
+assert.equal(cycle.contextEvents.find(x=>x.id==='unlinked').relation,'temporal');
+assert.equal(cycle.doseRecordDays,1);assert.equal(cycle.observedDays,11);
+assert.equal(context.entries.find(x=>x.acquisitionId==='c').contextEvents.length,0);
+assert.equal(observe({...opts,consultations:undefined}).entries.find(x=>x.acquisitionId==='b').consultationCoverage,'unknown');
+assert.equal(JSON.stringify(opts),original);
+assert(brief({medicationName:'Teste',report,observations:context,generatedOn:opts.todayISO}).includes('Consulta realizada: Consulta sintética'));
+const brain=fs.readFileSync(path.join(root,'components/saude/BrainV7UniversalConsole.tsx'),'utf8'),workspace=fs.readFileSync(path.join(root,'components/saude/PharmaLensWorkspaceV7.tsx'),'utf8');
+assert(brain.includes('buildPharmaLensObservationsV7')&&brain.includes('PharmaLensCycleContextV7')&&brain.includes('consultations:snapshot.consultations')&&workspace.includes('consultations:snapshot?.consultations'));
+console.log('V06: períodos, consultas realizadas, sintomas, vínculos explícitos, cobertura, isolamento e leitura compartilhada Brain/PharmaLens aprovados.');

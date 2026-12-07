@@ -23,6 +23,7 @@ interface SelectionModalProps<T> {
   items: T[];
   title: string;
   placeholder?: string;
+  searchable?: boolean;
   renderItem: (item: T) => React.ReactNode;
   getItemId: (item: T) => string;
   getItemLabel: (item: T) => string;
@@ -49,6 +50,7 @@ export function SelectionModal<T>({
   items,
   title,
   placeholder = "Buscar...",
+  searchable = true,
   renderItem,
   getItemId,
   getItemLabel,
@@ -89,16 +91,16 @@ export function SelectionModal<T>({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || isCreatingMode) return;
+    if (!isOpen || isCreatingMode || !searchable) return;
     const frame = window.requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
     return () => window.cancelAnimationFrame(frame);
-  }, [isOpen, isCreatingMode]);
+  }, [isOpen, isCreatingMode, searchable]);
 
   useEffect(() => { setVisibleCount(24); }, [searchQuery, activeTab, isOpen]);
 
   const filteredItems = useMemo(
-    () => filterSelectionItems(items, searchQuery, getItemLabel),
-    [items, getItemLabel, searchQuery]
+    () => filterSelectionItems(items, searchable ? searchQuery : "", getItemLabel),
+    [items, getItemLabel, searchQuery, searchable]
   );
   const visibleItems = useMemo(() => filteredItems.slice(0, visibleCount), [filteredItems, visibleCount]);
 
@@ -288,7 +290,7 @@ export function SelectionModal<T>({
                   </div>
                 )}
 
-                <div className="relative mb-4">
+                {searchable && <div className="relative mb-4">
                   <Search
                     size={16}
                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
@@ -302,7 +304,7 @@ export function SelectionModal<T>({
                     className={`w-full pl-9 ${searchQuery ? "pr-12" : ""}`}
                   />
                   {searchQuery ? <button type="button" aria-label="Limpar busca" onClick={() => { setSearchQuery(""); searchInputRef.current?.focus(); }} className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-xl text-ink-muted hover:text-ink-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><X size={15}/></button> : null}
-                </div>
+                </div>}
 
                 <p className="mb-2 text-[11px] text-ink-muted" role="status" aria-live="polite">{loading ? "Carregando opções…" : `${filteredItems.length} opç${filteredItems.length === 1 ? "ão encontrada" : "ões encontradas"}`}</p>
                 <div className="min-h-[120px] flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">

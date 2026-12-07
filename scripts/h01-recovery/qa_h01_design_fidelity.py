@@ -82,7 +82,20 @@ def validate(row,mode,width,scale,kind):
     if mode=='comfort' and row['stockValue']:
         req(row['stockValue']['h']<=row['stockValueLineHeight']+2,'quantity and unit on one line')
     if kind=='ignored':req('Ignorada' in row['facts'] and 'Dose ignorada' not in row['facts'] and 'Dose ignorada' in row['aria'],'short visual ignored with original factual aria')
-    if kind=='taken':req(row['railOrigin']=='catalog-review' and (row['railVisible'] or '').casefold()=='notificação a' and 'classe conhecida no catálogo' in (row['railDescription'] or '').casefold() and 'não confirmadas' in (row['railDescription'] or '').casefold() and 'cad.' not in row['railText'].casefold() and 'cat.' not in row['railText'].casefold(),'applicable catalogue class outranks matching personal declaration')
+    if kind=='taken':
+        # A documentary class can outrank the matching personal declaration
+        # visually, but does not establish applicability or official confirmation.
+        description=(row['railDescription'] or '').casefold()
+        req(row['railOrigin']=='catalog-review'
+            and (row['railVisible'] or '').casefold()=='notificação a'
+            and 'classe documentada no catálogo; aplicabilidade ao cadastro não confirmada.' in description
+            and 'não representa confirmação oficial' in description
+            and 'referência do catálogo: notificação a' in description
+            and 'conferir aplicabilidade' in description
+            and 'documento de receita' in description
+            and 'cad.' not in row['railText'].casefold()
+            and 'cat.' not in row['railText'].casefold(),
+            'applicable catalogue class outranks matching personal declaration')
     # Proportions at standard readable widths; other cells remain real structural checks.
     if scale==1 and width>=390:
         near(row['rail']['w']/w,refnorm(r['railRight']),TOL['rail'],'rail width')
@@ -121,7 +134,7 @@ def main():
             try:
               n=len(x.ENROLL_READS);p.clock.install(time=datetime.fromisoformat(DAY+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
               x.q.login(p);x.h.seed_fixture(p);x.seed_device(p);p.goto(x.q.ORIGIN+'/saude/medicamentos');x.q.wait_nav(p);expect(x.h.card(p,x.h.NAMES['normal'])).to_be_visible(timeout=45000)
-              p.get_by_role('button',name='Lista',exact=True).click();x.check_modal(p,auth);x.require(auth in x.ENROLL_READS[n:],'authority RPC not observed')
+              p.get_by_role('button',name='Lista',exact=True).click();x.check_modal(p,auth,automatic_stock=True);x.require(auth in x.ENROLL_READS[n:],'authority RPC not observed')
               for scale in ([1] if args.probe else (1,1.25)):
                 for mode,label in [('compact','Compactos'),('comfort','Conforto')]:
                   x.scale_text(p,1);p.get_by_role('button',name=label,exact=True).click();expect(x.h.card(p,x.h.NAMES['normal']).locator(f'[data-vault-executive-density="{mode}"]')).to_be_visible();x.scale_text(p,scale)

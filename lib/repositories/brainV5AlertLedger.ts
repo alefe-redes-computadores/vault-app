@@ -2,7 +2,7 @@ import { db, safeAddSettings, safeUpdateSettings } from "@/lib/db";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type { AppSettings } from "@/lib/types";
 import type { HealthInsight } from "@/lib/health-insights";
-import { brainV5Key, reconcileBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
+import { brainV5Key, brainV5RequiresAttention, reconcileBrainV5, recordBrainV5Review, brainV5ReviewVersion, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { mergeBrainV5SettingsLedger, selectSettingsWriteTarget, readScopedBrainV5Settings } from "./settings";
 type Settings = AppSettings & { brain_v5_alert_ledger?: BrainV5Alert[] };
 
@@ -45,13 +45,14 @@ const mutate = (userId: string, personId: string, key: string, patch: Patch) => 
 });
 const mutateMany = (userId: string, personId: string, keys: readonly string[], patch: Patch) => updateLedger(userId, (all) => {
   const now = new Date().toISOString(), owned = new Set(keys);
-  return all.map((item) => item.person_id === personId && owned.has(item.key)
+  return all.map((item) => item.person_id === personId && owned.has(item.key) &&
+    !(patch.snoozed_until && brainV5RequiresAttention(item))
     ? { ...item, ...patch, ...(patch.state!==undefined?{state_updated_at:now}:{}), last_seen_at: patch.last_seen_at ?? item.last_seen_at ?? now } : item);
 });
 export const brainV5AlertLedgerRepository = {
   async getAll(userId: string) { return (await readScopedBrainV5Settings(userId)).brain_v5_alert_ledger; },
-  reconcile(userId: string, personId: string, insights: HealthInsight[]) {
-    return updateLedger(userId, (current) => reconcileBrainV5(personId, insights, current));
+  reconcile(userId: string, personId: string, insights: HealthInsight[],isCurrent:()=>boolean=()=>true, unknownStockIds?: ReadonlySet<string>) {
+    return updateLedger(userId, (current) => isCurrent()?reconcileBrainV5(personId, insights, current, undefined, { unknownStockIds }):current);
   },
   // M95: safely merge only confirmed-quantity insights. Do not resolve other Brain families.
   reconcileDoseSafetyEpisodes(userId: string, personId: string, insights: HealthInsight[]) {
@@ -69,6 +70,9 @@ export const brainV5AlertLedgerRepository = {
   },
   mutate,
   mutateMany,
+  review(userId: string, personId: string, alert: Pick<BrainV5Alert, "key" | "episode" | "material_fingerprint" | "last_detected_at" | "occurrences">) {
+    return updateLedger(userId, all => recordBrainV5Review(all, personId, alert.key, alert.episode, brainV5ReviewVersion(alert), new Date().toISOString()));
+  },
   markSeen(userId: string, personId: string, key: string) { return mutate(userId, personId, key, { last_seen_at: new Date().toISOString() }); },
   markSeenMany(userId: string, personId: string, keys: readonly string[]) { return mutateMany(userId, personId, keys, { last_seen_at: new Date().toISOString() }); },
   feedback(userId: string, personId: string, key: string, feedback: BrainV5Feedback) {
