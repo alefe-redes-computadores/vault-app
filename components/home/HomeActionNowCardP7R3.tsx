@@ -68,7 +68,7 @@ export function HomeActionNowCardP7R3({
       data-vault-ui360-r4-context-kind={kind}
       onClick={onAction}
       aria-label={`${eyebrow}. ${title}. ${description}. Abrir ação correspondente.`}
-      className={`group flex min-h-[80px] w-full items-center gap-3 border-b bg-gradient-to-r px-3.5 py-3 text-left transition-colors active:bg-surface-raised/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${styles.border} ${styles.background}`}>
+      className={`group flex min-h-[80px] w-full items-center gap-3 rounded-[22px] border bg-gradient-to-r px-3.5 py-3 text-left transition-colors active:bg-surface-raised/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${styles.border} ${styles.background}`}>
       <div className="min-w-0 flex-1">
         <p className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.11em] ${styles.ink}`}>
           {eyebrow}

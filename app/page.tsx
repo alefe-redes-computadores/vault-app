@@ -1365,13 +1365,14 @@ export default function HomePage() {
               duration: 0.24,
               delay: 0.02,
             }}
-            className="relative overflow-hidden rounded-[22px] border border-surface-border bg-gradient-to-br from-surface-raised/50 via-surface to-surface shadow-sm"
+            className="relative space-y-3"
           >
             <HomeActionNowCardP7R3 title={resumoContextual.title} description={resumoContextual.description}
               eyebrow={resumoContextual.eyebrow} kind={homeContextKind360}
               urgent={dosesPendentesAtrasadas.length > 0 || retiradasAtrasadas.length > 0 || primaryCareCommand?.lane === "now" || primaryMedicationCareOpportunity?.level === "urgent"}
               onAction={()=>{trigger("vibrate");if(resumoContextual.href==="/?open=pending-doses")setModalPendenciasAberto(true);else router.push(safeReturnTarget(resumoContextual.href, "/hoje"));}}/>
             {/* R4: rotina sem parágrafo, sem botão avulso, com indicadores abertos. */}
+            <div className="overflow-hidden rounded-[22px] border border-surface-border bg-gradient-to-br from-surface-raised/50 via-surface to-surface shadow-sm">
             <HomeDailyHero eyebrow="Rotina de hoje" title={routineContextP7R3.title}
               description={routineContextP7R3.description} color={resumoContextual.color}
               completed={dosesTomadasDaRotinaHoje} scheduled={totalDosesPlanejadasHoje}
@@ -1390,11 +1391,9 @@ export default function HomePage() {
                 onOpenPending={()=>{trigger("vibrate");if(doseProjectionReady)setModalPendenciasAberto(true);else router.push("/hoje?focus=doses");}}
               />}
             />
+            <div className="border-t border-surface-border/70 px-3 pb-3 pt-2"><HomeMedicationAccess onNavigate={href=>{trigger("vibrate");router.push(withReturnTarget(href,"/"));}}/></div>
+            </div>
           </motion.section>
-
-
-
-          <HomeMedicationAccess onNavigate={href=>{trigger("vibrate");router.push(withReturnTarget(href,"/"));}}/>
           {/* ===================================================
               ATENÇÃO
           =================================================== */}

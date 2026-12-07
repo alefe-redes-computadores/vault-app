@@ -73,6 +73,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   useDialogGuard(true, onClose);
   const [showAllRelated,setShowAllRelated]=useState(false);
   const sheetRef=useRef<HTMLElement>(null);
+  const [relationCategory,setRelationCategory]=useState<BrainRelationGroup>("medications");
   const [limits,setLimits]=useState<Partial<Record<BrainRelationGroup,number>>>({});
   const receiptKey=returnScope?JSON.stringify(["vault:brain-detail-return:v1",returnScope,alert.person_id,alert.key,alert.episode??1]):null;
   useLayoutEffect(()=>{
@@ -84,6 +85,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
       const next:Partial<Record<BrainRelationGroup,number>>={};
       for(const key of ["professionals","treatments","medications","pharmacies","prescriptions","documents","other"] as const){const n=saved.limits?.[key];if(Number.isInteger(n)&&n>=8&&n<=10000)next[key]=n;}
       setLimits(next);setShowAllRelated(saved.showAllRelated===true);
+      if(["professionals","treatments","medications","pharmacies","prescriptions","documents","other"].includes(saved.category))setRelationCategory(saved.category);
       const root=sheetRef.current;
       root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure]").forEach(node=>{node.open=saved.open.includes(node.dataset.brainDisclosure);});
       const frame=requestAnimationFrame(()=>{root.scrollTop=saved.y;});
@@ -91,10 +93,11 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
     }catch{/* optional UI state */}
   },[receiptKey]);
   const navigate=(href:string)=>{
-    if(receiptKey&&sheetRef.current){try{const root=sheetRef.current;sessionStorage.setItem(receiptKey,JSON.stringify({at:Date.now(),y:root.scrollTop,open:Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure][open]")).map(node=>node.dataset.brainDisclosure),limits,showAllRelated}));}catch{/* navigation remains available */}}
+    if(receiptKey&&sheetRef.current){try{const root=sheetRef.current;sessionStorage.setItem(receiptKey,JSON.stringify({at:Date.now(),y:root.scrollTop,open:Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure][open]")).map(node=>node.dataset.brainDisclosure),limits,showAllRelated,category:activeRelationCategory}));}catch{/* navigation remains available */}}
     onContext(href);
   };
-  const groupedRelations=groupBrainRelations(evidenceContext?.relations??[]);
+  const groupedRelations=groupBrainRelations(evidenceContext?.relations??[]).sort((a,b)=>Number(b.key==="medications")-Number(a.key==="medications"));
+  const activeRelationCategory=groupedRelations.some(g=>g.key===relationCategory)?relationCategory:groupedRelations[0]?.key;
   const presentation = brainV5Presentation(alert);
   const urgent = brainV5RequiresAttention(alert);
   const canDefer = !urgent && alert.state !== "resolved" &&
@@ -164,24 +167,30 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           {groupedRelations.length>0&&<section className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3" aria-label="Relações com seu cuidado">
             <h3 className="text-sm font-semibold text-ink-primary">Relações com seu cuidado</h3>
             <p className="text-xs text-ink-muted">{groupedRelations.reduce((n,g)=>n+g.items.length,0)} vínculos confirmados no contexto atual</p>
-            {groupedRelations.map(group=>{
-              const GroupIcon=group.key==="professionals"?Stethoscope:group.key==="treatments"?HeartPulse:group.key==="medications"?Pill:group.key==="pharmacies"?Package:group.key==="prescriptions"?CalendarClock:group.key==="documents"?FileText:Layers3;
+            <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3" role="group" aria-label="Categorias de relações">
+              {groupedRelations.map(group=>{
+                const GroupIcon=group.key==="professionals"?Stethoscope:group.key==="treatments"?HeartPulse:group.key==="medications"?Pill:group.key==="pharmacies"?Package:group.key==="prescriptions"?CalendarClock:group.key==="documents"?FileText:Layers3;
+                const tone=group.key==="medications"||group.key==="pharmacies"?"text-emerald-300":group.key==="treatments"?"text-violet-300":group.key==="prescriptions"?"text-amber-300":"text-sky-300";
+                const active=activeRelationCategory===group.key;
+                return <button key={group.key} type="button" aria-pressed={active} data-brain-relation-category={group.key} onClick={()=>setRelationCategory(group.key)} className={`flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${active?"border-ice/50 bg-ice/10":"border-surface-border bg-surface"}`}><GroupIcon size={19} className={tone}/><span className="break-words text-xs font-semibold">{group.label}</span><span className="text-xs tabular-nums text-ink-muted">{group.items.length}</span></button>;
+              })}
+            </div>
+            {groupedRelations.filter(group=>group.key===activeRelationCategory).map(group=>{
               const limit=limits[group.key]??8;
-              return <details key={group.key} data-brain-disclosure={`relation-${group.key}`} className="group rounded-xl border border-surface-border/60 bg-surface">
-                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold"><GroupIcon size={17} className="shrink-0 text-ink-secondary"/><span className="min-w-0 flex-1 break-words">{group.label}</span><span className="tabular-nums text-xs text-ink-muted">{group.items.length}</span><ChevronDown size={15} className="shrink-0 text-ink-muted group-open:rotate-180"/></summary>
+              return <section key={group.key} aria-label={group.label} data-brain-relation-panel={group.key} className="rounded-xl border border-surface-border/60 bg-surface">
                 <ul className="divide-y divide-surface-border/60 border-t border-surface-border/60 px-3">
                   {group.items.slice(0,limit).map(entity=>{
                     const destination=relationDestination(entity.kind);
                     const href=brainContextDestination(entity.href??(destination?`${destination.path}?id=${encodeURIComponent(entity.id)}`:undefined));
                     const Icon=destination?.icon??Layers3;
                     const identity=entity.kind==="medicamento"?"medication":entity.kind==="tratamento"?"treatment":entity.kind==="medico"?"professional":entity.kind==="farmacia"?"pharmacy":null;
-                    const content=<>{identity?<ExperienceEntityIcon item={{key:entity.id,category:"registros",state:"atual",label:entity.label,provenance:"Relação comprovada",href:href||"/inteligencia/alertas",priority:0,identity:{kind:identity,id:entity.id}}} fallbackIcon={Icon} fallbackTone={destination?.tone??"text-ink-secondary"}/>:<Icon size={18} className={`shrink-0 ${destination?.tone??"text-ink-secondary"}`}/>}<span className="min-w-0 flex-1 break-words text-sm"><span className="block text-xs text-ink-muted">{entity.kindLabel}{entity.contextual?" · contexto vinculado":""}</span>{entity.label}{entity.description&&<span className="block text-xs text-ink-muted">{entity.description}</span>}</span>{href&&<ChevronRight size={15} className="shrink-0 text-ink-muted"/>}</>;
+                    const content=<>{identity?<ExperienceEntityIcon item={{key:entity.id,category:"registros",state:"atual",label:entity.label,provenance:"Relação comprovada",href:href||"/inteligencia/alertas",priority:0,identity:{kind:identity,id:entity.id}}} fallbackIcon={Icon} fallbackTone={destination?.tone??"text-ink-secondary"}/>:<Icon size={18} className={`shrink-0 ${destination?.tone??"text-ink-secondary"}`}/>}<span className="min-w-0 flex-1 break-words text-sm"><span className="block font-semibold">{entity.label}</span>{entity.description&&<span className="block text-xs text-ink-muted">{entity.description}</span>}</span>{href&&<ChevronRight size={15} className="shrink-0 text-ink-muted"/>}</>;
                     const cls="flex min-h-12 w-full items-center gap-3 py-2.5 text-left";
                     return <li key={JSON.stringify([entity.kind,entity.id,entity.revision??null,entity.digest??null])}>{href?<button type="button" onClick={()=>navigate(href)} className={cls}>{content}</button>:<div className={cls}>{content}</div>}</li>;
                   })}
                 </ul>
                 {group.items.length>limit&&<button type="button" onClick={()=>setLimits(old=>({...old,[group.key]:limit+8}))} className="min-h-11 w-full border-t border-surface-border/60 px-3 text-xs font-semibold text-ice">Mostrar mais relações ({group.items.length-limit})</button>}
-              </details>;
+              </section>;
             })}
           </section>}
           {medicines.length===1&&<button type="button" onClick={()=>navigate(`/saude/medicamentos/historico?id=${encodeURIComponent(medicines[0].id)}`)} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-surface-border bg-surface-raised px-3 text-left text-sm"><History size={18} className="text-violet-300"/><span className="flex-1">Histórico do medicamento</span><ChevronRight size={16}/></button>}
