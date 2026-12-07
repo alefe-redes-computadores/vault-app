@@ -1475,7 +1475,7 @@ export default function HomePage() {
               </div>
 
               {homeBrainPriorityVisible.length>0&&<HomeBrainPriorityCards key={brainOriginScope} records={activePriorityBrain} titleFor={alert=>brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)} medicationFor={alert=>{const ids=homeBrainMedicationIds(alert.snapshot);return ids.length===1?scopedBrainMedication(medicamentos,ids[0],user?.id,activePersonId):undefined;}} onOpen={openHomeLedger}/>}
- 
+
           {/* M93: o mesmo insight de quantidade realmente confirmada, com consulta da pessoa ativa.
               Não gera nova interpretação nem substitui alertas de segurança. */}
           {!quantityAlreadyInBrain && quantityFollowUpInsight && !quantityFollowUpChecked && (
