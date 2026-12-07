@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 6c6b28d44c3eaad949cb765e2883ca45b1c400fe
+          ref: 16373019c28675230746911f6206dd475f40b050
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,62 +26,27 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "6c6b28d44c3eaad949cb765e2883ca45b1c400fe"
-          test "$(git rev-parse HEAD^{tree})" = "e4249d2c74b275ab882bad9ab7321c69eab0376c"
+          test "$(git rev-parse HEAD)" = "16373019c28675230746911f6206dd475f40b050"
+          test "$(git rev-parse HEAD^{tree})" = "504f931972d541ccc26d5a98039e31b2cbc12577"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           mkdir -p "$RUNNER_TEMP/cert" artifacts
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
-      - name: Configure runner-local evidence paths
+      - name: Confirm previous tested product code remains identical
         run: |
-          echo "VAULT_BROWSER_MODULES=$RUNNER_TEMP/vault-browser" >> "$GITHUB_ENV"
-          echo "VAULT_CN02_EVIDENCE=$RUNNER_TEMP/cert/cn02" >> "$GITHUB_ENV"
-          echo "VAULT_BRAIN_EVIDENCE=$RUNNER_TEMP/cert/brain" >> "$GITHUB_ENV"
-          echo "VAULT_CONTEXT_EVIDENCE=$RUNNER_TEMP/cert/exams" >> "$GITHUB_ENV"
-          echo "VAULT_J01_EVIDENCE=$RUNNER_TEMP/cert/j01" >> "$GITHUB_ENV"
-          echo "VAULT_J02_EVIDENCE=$RUNNER_TEMP/cert/j02" >> "$GITHUB_ENV"
+          git diff --exit-code 6c6b28d44c3eaad949cb765e2883ca45b1c400fe HEAD -- app components lib hooks supabase
+          test "$(git diff --name-only 6c6b28d44c3eaad949cb765e2883ca45b1c400fe HEAD)" = "scripts/test-vault-ui360-r4-final.cjs"
       - run: npm ci --no-audit --no-fund
-      - name: Recover existing visual harnesses without modifying product source
+      - name: Verify revised catalog and origin contract
         run: |
           set -euo pipefail
-          git show 82cbbcb18800c91c884b3414faa435a21de19136:scripts/test-vault-cn02-visual-chromium.cjs > scripts/test-vault-cn02-visual-chromium.cjs
-          git show ecd088321a2c278d4d702fc1ddba2ec010c009d1:scripts/test-vault-ce13-visual-chromium.cjs > scripts/test-vault-ce13-visual-chromium.cjs
-          mkdir -p "$VAULT_BROWSER_MODULES" "$VAULT_CN02_EVIDENCE" "$VAULT_BRAIN_EVIDENCE" "$VAULT_CONTEXT_EVIDENCE" "$VAULT_J01_EVIDENCE" "$VAULT_J02_EVIDENCE"
-          npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
-          git diff --exit-code HEAD -- app components lib hooks supabase
-      - name: Directed contracts and actual Chromium on pinned candidate
-        run: |
-          set -uo pipefail
-          status=0
-          run_test(){ local name="$1"; shift; local rc=0; if "$@" > "$RUNNER_TEMP/cert/$name.log" 2>&1; then rc=0; else rc=$?; fi; printf '%s\t%s\n' "$name" "$rc" | tee -a "$RUNNER_TEMP/cert/status.tsv"; tail -n 28 "$RUNNER_TEMP/cert/$name.log"; if [ "$rc" != 0 ]; then status=1; fi; }
-          run_test privacy node scripts/test-vault-m103-p1-privacy-recovery.cjs
-          run_test more node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m153-p7-build2117.cjs
-          run_test more-r4 node scripts/test-vault-m153-p7-r4-ux.cjs
-          run_test ux360 node scripts/test-vault-ux360-public-identity-r2.cjs
-          run_test p0-terminal node scripts/p0-operational-browser/terminal.cjs
-          run_test cn02-causal node scripts/test-vault-cn02-inbox.cjs
-          run_test brain-visual node scripts/test-vault-ce13-visual-chromium.cjs
-          run_test cn02-visual node scripts/test-vault-cn02-visual-chromium.cjs
-          run_test m128-manufacturer-edit node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m128-manufacturer-edit.cjs
-          run_test m137-temporary-course-integrity node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m137-temporary-course-integrity.cjs
-          run_test m138-visual-identity node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m138-visual-identity.cjs
-          run_test m60-medication-form-ux node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m60-medication-form-ux.cjs
-          run_test m9-catalog-fenix node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m9-catalog-fenix.cjs
-          run_test m7-medication-appearance-fenix node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m7-medication-appearance-fenix.cjs
-          run_test m146-premium-ux node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m146-premium-ux.cjs
-          run_test m148-p2 node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m148-p2.cjs
-          run_test m153-p6-visual-recovery node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m153-p6-visual-recovery.cjs
-          run_test ux360-r5-geometry node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-ux360-r5-geometry.cjs
-          run_test ui360-r4-final node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-ui360-r4-final.cjs
-          exit "$status"
+          node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-ui360-r4-final.cjs | tee "$RUNNER_TEMP/cert/ui360-r4-final.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vault-definitive-composition-evidence
-          path: |
-            artifacts/
-            ${{ runner.temp }}/cert/
+          name: vault-definitive-composition-final-contract
+          path: ${{ runner.temp }}/cert/
           if-no-files-found: error
           retention-days: 14
