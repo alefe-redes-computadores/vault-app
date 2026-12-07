@@ -109,3 +109,15 @@ for(const ref of [{...refH03,regulatoryIdentity:{...refH03.regulatoryIdentity,re
 assert.equal(documentedSaleExemptionH03(medH03,refH03,new Date('2026-12-06T12:00:00Z')),null);
 assert.notEqual(resolveMedicationRegulatoryVisual({...medH03,dosagem:'400 mg'},refH03,atH03).label,'Isento de prescrição');
 console.log('H03 — official LMIP exact association, form, registration, strength and provenance; no partial or other product promotion PASS');
+
+const {resolveMedicationKnowledgeM153P4}=load('lib/medication-intelligence/knowledge-resolver-m153p4.ts');
+const h03Snapshot={...medH03,catalog_snapshot:{reference:refH03,match_kind:'exact'}};
+const h03Knowledge=resolveMedicationKnowledgeM153P4(h03Snapshot,'2026-12-07');
+assert(h03Knowledge.facts.some(f=>f.kind==='regulatory_class'&&f.value==='Isento de prescrição'&&f.scope==='product'&&f.authority==='official_exact'&&f.source.authority==='anvisa'));
+assert(h03Knowledge.facts.some(f=>f.kind==='prescription_type'&&f.authority==='declared'&&f.declaredValue==='comum'));
+assert(!h03Knowledge.unavailable.includes('Classificação regulatória — sem regra vinculada'));
+assert(!resolveMedicationKnowledgeM153P4({...h03Snapshot,dosagem:'400 mg'},'2026-12-07').facts.some(f=>f.value==='Isento de prescrição'));
+assert(!resolveMedicationKnowledgeM153P4(h03Snapshot,'2026-12-06').facts.some(f=>f.value==='Isento de prescrição'));
+const contradictoryRef={...refH03,regulatoryRules:[{regulatoryClass:'Outra regra',sources:[official]}]};
+assert.equal(documentedSaleExemptionH03(medH03,contradictoryRef,atH03),null);
+console.log('H03 — PharmaLens and list share a bounded regulatory fact, personal prescription stays declared PASS');

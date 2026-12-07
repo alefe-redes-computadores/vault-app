@@ -25,7 +25,7 @@ const linked=(s:MedicationReferenceSource)=>official(s)&&s.url===evidence.source
 const sameSet=(a:readonly string[],b:readonly string[])=>a.length===b.length&&new Set(a).size===a.length&&a.every(x=>b.includes(x));
 
 export function documentedSaleExemptionH03(m:Medicamento,r:MedicationReference|null|undefined,at=new Date()){
- if(!r||!Number.isFinite(at.getTime())||at.getTime()<Date.parse(evidence.verifiedAt+"T00:00:00Z"))return null;
+ if(!r||r.regulatoryRules?.length||!Number.isFinite(at.getTime())||at.getTime()<Date.parse(evidence.verifiedAt+"T00:00:00Z"))return null;
  const id=r.regulatoryIdentity;
  if(id?.referenceType!=="product"||id.productId!==r.id||id.registrationNumber!==evidence.registration||
    key(r.canonicalName)!==evidence.name||key(catalogLookupNameSTB(m))!==evidence.name||
@@ -42,5 +42,6 @@ export function documentedSaleExemptionH03(m:Medicamento,r:MedicationReference|n
  // A partial declared concentration is never promoted; other strengths,
  // forms, products and historical references remain on the existing path.
  if(declaredStrengthSTB(m.dosagem||"")!==evidence.strength||!catalogExactPresentationSTB(m,r))return null;
- return {label:"Isento de prescrição",sourceLabel:evidence.regulation,sourceUrl:evidence.regulationUrl,verifiedAt:evidence.verifiedAt,registration:evidence.registration} as const;
+ const source:MedicationReferenceSource={id:"anvisa-lmip-in285-2024-in404-2025",label:evidence.regulation,authority:"anvisa",url:"https://www.gov.br/anvisa/pt-br/setorregulado/regularizacao/medicamentos/medicamentos-isentos-de-prescricao/lista-de-medicamentos-isentos-de-prescricao-lmip",version:"IN 285/2024 · IN 404/2025",verifiedAt:evidence.verifiedAt,active:true};
+ return {label:"Isento de prescrição",sourceLabel:evidence.regulation,sourceUrl:evidence.regulationUrl,source,verifiedAt:evidence.verifiedAt,registration:evidence.registration} as const;
 }
