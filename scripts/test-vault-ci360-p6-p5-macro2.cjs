@@ -141,7 +141,7 @@ assert.equal(divergent.listRail,'REG. REVISÃO');assert.equal(divergent.catalogC
 assert.equal(guardianConflict.listRailColor,null,'confirmed authority retains canonical official pigment; conflict remains visible');
 assert.equal(sandboxR4.regulatoryCopyUX360({verified:true,label:'Receita comum'},false,{declaredType:'azul',hasRegulatoryConflict:true},'confirmed').listRailColor,'#94a3b8','ordinary prescription remains gray even when a declared conflict exists');
 assert(list.includes('regulatoryCopy.listRailColor ?? regulatorySurface.rail'),'runtime ListCard consumes the color projection');
-assert(list.includes('<Factory size={12} aria-hidden="true" data-vault-guardian-factory="true"/>'),'historical Lucide icon restored in label');
+assert(list.includes('<MedicationProvenanceBadge name={manufacturerH01}')&&read('components/saude/MedicationProvenanceBadge.tsx').includes('const Icon = Factory')&&read('components/saude/MedicationProvenanceBadge.tsx').includes('data-vault-guardian-factory="true"'),'historical Lucide factory icon stays in shared label');
 
 assert.equal((gate.match(/scripts\/test-vault-ci360-p6-p5-macro2\.cjs/g)||[]).length,1,'Gate V63 contém contrato uma vez');
 console.log('P6 P5 MACRO2: 30 contratos de reconciliação, pessoa, proveniência, sobreposição, interação e sintoma temporal OK');

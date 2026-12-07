@@ -64,7 +64,8 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await repo.update(rid,pid,{observacoes:notes,medicamento_id:mid,data:beforeEdit.data,tipo_aquisicao:beforeEdit.tipo_aquisicao,exige_nova_receita:false});
  const edited=await db.renovacoes.get(rid);
  assert.equal(edited.observacoes,notes);
- assert.deepEqual({...edited,observacoes:beforeEdit.observacoes,updated_at:beforeEdit.updated_at,synced:beforeEdit.synced},beforeEdit);
+ const withoutEditable=({observacoes,updated_at,synced,...protectedFields})=>protectedFields;
+ assert.deepEqual(withoutEditable(edited),withoutEditable(beforeEdit));
  assert.deepEqual(await db.medicamentos.get(mid),beforeStock);
  assert.deepEqual(await db.retiradas.get(wid),beforeWithdrawal);
  const mq=(await db.syncQueue.toArray())[0],intent=mq.payload.macro02_metadata;

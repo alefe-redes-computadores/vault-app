@@ -29,7 +29,7 @@ export function MedicationProvenanceBadge({ name, source }: { name?: string | nu
       className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold leading-snug"
       style={{ color: identity.color, borderColor: `${identity.color}55`, backgroundColor: `${identity.color}13` }}
     >
-      <Icon size={12} className="shrink-0" style={{ color: identity.color }} aria-hidden="true" />
+      <Icon size={12} className="shrink-0" style={{ color: identity.color }} aria-hidden="true" data-vault-guardian-factory="true" />
       <span className="min-w-0 truncate">{identity.label}</span>
     </span>
   );
