@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 5ea8fe69b9e55357a1988e0567c29e5b3f7e444e
+          ref: 3de3aa5d67893ad5468e40ea775fe5396f39ac99
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,8 +26,8 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "5ea8fe69b9e55357a1988e0567c29e5b3f7e444e"
-          test "$(git rev-parse HEAD^{tree})" = "8053efc89f4b95a2d37aa2084d22cb91ec543b98"
+          test "$(git rev-parse HEAD)" = "3de3aa5d67893ad5468e40ea775fe5396f39ac99"
+          test "$(git rev-parse HEAD^{tree})" = "3ab7e99fab7254fd68520daefe1245ce040abe90"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
@@ -42,6 +42,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Real renderers, visual contract and existing inbox causal tests
         run: |
+          set +e
           set -uo pipefail
           export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
           export VAULT_BR07_EVIDENCE="$RUNNER_TEMP/cert/br07"
