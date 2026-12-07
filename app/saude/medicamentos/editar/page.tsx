@@ -5,7 +5,7 @@ import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
 import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
 import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
-import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
+import { projectMedicationCatalogChoices, uniqueCatalogDraftStrengthV26 } from "@/lib/medications/catalog-review-projection";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
 import { MedicationStableTimeInputM4P2 } from "@/components/saude/MedicationStableTimeInputM4P2";
@@ -6433,6 +6433,8 @@ function EditarMedicamentoContent() {
                                               if(!selectionCurrent())return;
                                               if(!hydrated||hydrated.reference.id!==result.referenceId)throw Error('Referência indisponível.');
                                               setHydratedCatalogResult(hydrated);if(result.registrationLocator)setNome(hydrated.reference.canonicalName);markChanged();
+                                              const uniqueStrength=uniqueCatalogDraftStrengthV26(hydrated.reference,value=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,""));
+                                              if(uniqueStrength)setDosagem(previous=>previous.trim()?previous:uniqueStrength);
 
                                               /*
                                                * catalog-auto-format-v3

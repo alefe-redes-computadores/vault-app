@@ -386,6 +386,7 @@ export const medicamentosRepository = {
     const payload:
       Medicamento = {
       ...data,
+      ...(data.laboratorio_etiqueta?.trim()?{contexto_clinico_m1:{...normalizeMedicationClinicalContextM1(data.contexto_clinico_m1),laboratorio_etiqueta_v26:normalizeManufacturerDeclarationV26(data.laboratorio_etiqueta)}}:{}),
 
       id:
         data.id ||
