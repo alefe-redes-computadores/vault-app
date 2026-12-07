@@ -55,6 +55,16 @@ assert.equal(cp.spawnSync(fs.existsSync(tsc)?process.execPath:'tsc',fs.existsSyn
   assert.equal(x.preferredAdministrationDraft(removed,storage).code,null);
   assert.equal(x.retireAcknowledgedHomeDoseDefault(removed,storage),true);assert(!data.has(key));
  });
+ check('legacy raw and hydrated presentation recover the same declared preference, without crossing strengths or catalog identities',()=>{
+  const owner={user_id:'u',person_id:'p'},med={id:'m',...owner,forma_farmaceutica:'capsula',dosagem:'10 mg',catalog_snapshot:{lookup_key:'original'}};
+  const old=['capsula','10 mg','','original'],unit=units.declareDoseUnit('capsule','declared');
+  const review=x.administrationReview({...med,contexto_clinico_m1:{dose_habitual_r02:{presentation:old,unit}}},owner);
+  assert.deepEqual(x.administrationPresentation(med),x.administrationPresentation({...med,formato:'capsula'}));
+  assert.equal(x.canonicalHomeDoseDefault(review).unidade_dose,'capsule');
+  for(const change of [{dosagem:'20 mg'},{formato:'comprimido'},{catalog_snapshot:{lookup_key:'other'}}])assert.equal(x.canonicalHomeDoseDefault(x.administrationReview({...med,...change,contexto_clinico_m1:{dose_habitual_r02:{presentation:old,unit}}},owner)),null);
+  const legacyKey=x.homeDoseDefaultKey({...review,presentation:old});
+  assert.equal(x.readHomeDoseDefault(review,{getItem:k=>k===legacyKey?JSON.stringify(unit):null}).unidade_dose,'capsule');
+ });
  check('explicit countable cadastro suggests only compatible unit, not concentration or factual history',()=>{
   const owner={user_id:'u',person_id:'p'},med={id:'m',...owner,forma_farmaceutica:'Cápsula',formato:'capsula',dosagem:'10 mg',estoque_unidade_medida:'caps.',estoque_unidade_por_dose:1};
   const draft=m=>x.preferredAdministrationDraft(x.administrationReview(m,owner,null,1));

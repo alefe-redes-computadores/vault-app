@@ -90,7 +90,7 @@ export function applySelectedHomeQuantities(reviews:readonly HomeDoseReview[],se
 }
 export function canonicalHomeDoseDefault(review:HomeDoseReview):DoseUnitFields|null{
  const habit=review.habitual;
- if(!homeDoseDefaultKey(review)||!habit||JSON.stringify(habit.presentation)!==JSON.stringify(review.presentation))return null;
+ if(!homeDoseDefaultKey(review)||!habit||!sameAdministrationPresentation(habit.presentation,review.presentation))return null;
  const unit=readDoseUnit(habit.unit??{});
  return unit.state==='known'?unit.fields:null;
 }
@@ -114,7 +114,9 @@ export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'
  const key=homeDoseDefaultKey(review);
  if(!key)return null;
  try {
-  const raw=storage.getItem(key);
+  const presentation=review.presentation;
+  const legacyKey=presentation&&presentation[2]===presentation[0]?homeDoseDefaultKey({...review,presentation:[presentation[0],presentation[1],'',presentation[3]]}):null;
+  const raw=storage.getItem(key)??(legacyKey&&legacyKey!==key?storage.getItem(legacyKey):null);
   if(!raw||raw.length>500)return null;
   const unit=readDoseUnit(JSON.parse(raw));
   return unit.state==='known'?unit.fields:null;
@@ -151,8 +153,12 @@ export function assertHomeReviewScope(review:HomeDoseReview,current:{user_id:str
 /** Same durable medication preference for every administration surface. Scope and
  * exact presentation must match; stock unit/concentration alone are NOT dose evidence. */
 export type AdministrationMedication=ScopedStockRow&{forma_farmaceutica?:string|null;formato?:string|null;dosagem?:string|null;catalog_snapshot?:{lookup_key?:string|null}|null;contexto_clinico_m1?:{dose_habitual_r02?:HomeDoseReview['habitual']}|null};
+export function sameAdministrationPresentation(a:readonly string[]|undefined,b:readonly string[]|undefined):boolean{
+ const key=(v:readonly string[]|undefined)=>v?.length===4&&v[0]&&v[1]?JSON.stringify([v[0],v[1],v[2]||v[0],v[3]]):null;
+ const left=key(a);return left!==null&&left===key(b);
+}
 export function administrationPresentation(med:AdministrationMedication):readonly [string,string,string,string]{
- return [med.forma_farmaceutica?.trim()||med.formato?.trim()||'',med.dosagem?.trim()||'',med.formato?.trim()||'',med.catalog_snapshot?.lookup_key??''];
+ return [med.forma_farmaceutica?.trim()||med.formato?.trim()||'',med.dosagem?.trim()||'',med.formato?.trim()||med.forma_farmaceutica?.trim()||'',med.catalog_snapshot?.lookup_key??''];
 }
 export function administrationReview(med:AdministrationMedication|null|undefined,owner:{user_id:string;person_id:string},expected:DoseSnapshot|null=null,planned:unknown=null):HomeDoseReview{
  const scope={...owner,medicamento_id:med?.id??'',data:expected?.data??'',horario:expected?.horario??''};

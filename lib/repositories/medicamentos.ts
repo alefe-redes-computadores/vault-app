@@ -11,7 +11,7 @@ import {captureStockCount,assertCountSnapshot,stockFieldsChanged,explicitStockUn
 import {getLocalTodayISO} from "@/lib/health-utils";
 import {sameMacro02JsonbWire} from "@/lib/dose-premium/cutover-storage-codec";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
-import {administrationPresentation} from "@/lib/dose-premium/home-review";
+import {administrationPresentation,sameAdministrationPresentation} from "@/lib/dose-premium/home-review";
 import {readDoseUnit,type DoseUnitFields} from "@/lib/dose-premium/historical-unit";
 import { normalizeMedicationClinicalContextM1, normalizeManufacturerDeclarationV26, declaredMedicationManufacturerV26 } from "@/lib/clinical/episode-m1";
 import { getMedicationAlertPrefs } from "@/lib/health-intelligence/medication-alert-policy";
@@ -533,11 +533,11 @@ export const medicamentosRepository = {
     const current=await db.medicamentos.get(id),auth=await getLocalFirstAuthUser();
     if(!current||current.person_id!==personId||current.user_id!==auth.data.user?.id)throw Error('Medicamento fora da pessoa ativa.');
     const live=administrationPresentation(current);
-    if(!live[0]||!live[1]||JSON.stringify(live)!==JSON.stringify(presentation))throw Error('Apresentação mudou. Reabra a revisão.');
+    if(!live[0]||!live[1]||!sameAdministrationPresentation(live,presentation))throw Error('Apresentação mudou. Reabra a revisão.');
     if(unit&&readDoseUnit(unit).state!=='known')throw Error('Confirme uma unidade válida.');
     const context=normalizeMedicationClinicalContextM1(current.contexto_clinico_m1);
     if(onlyIfAbsent&&context.dose_habitual_r02!==undefined)return id;
-    const habit=unit?{presentation,unit:readDoseUnit(unit).fields}:null;
+    const habit=unit?{presentation:live,unit:readDoseUnit(unit).fields}:null;
     if(JSON.stringify(context.dose_habitual_r02)===JSON.stringify(habit))return id;
     return this.update(id,personId,{contexto_clinico_m1:{...context,dose_habitual_r02:habit}},{expectedRevision:current.updated_at??null});
   },

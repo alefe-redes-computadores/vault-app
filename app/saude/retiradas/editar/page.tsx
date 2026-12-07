@@ -508,7 +508,7 @@ function EditarRetiradaContent() {
             <div className="mt-3 grid grid-cols-2 gap-3">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
                 Tipo
-                <HealthRelationPicker title="Selecionar opção"
+                <HealthRelationPicker title="Tipo de retirada" kind="withdrawal_type"
                   value={
                     tipo
                   }
@@ -540,7 +540,7 @@ function EditarRetiradaContent() {
 
               <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
                 Status
-                <HealthRelationPicker title="Selecionar opção"
+                <HealthRelationPicker title="Status da retirada" kind="status"
                   value={
                     status
                   }

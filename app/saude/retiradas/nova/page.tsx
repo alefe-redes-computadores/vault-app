@@ -586,7 +586,7 @@ function NovaRetiradaContent() {
             {distantDateUX360 && <label className="mt-3 flex min-h-11 items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-200"><input type="checkbox" className="size-5 shrink-0 accent-amber-400" checked={reviewedDateKeyUX360 === dateReviewKeyUX360} onChange={event => setReviewedDateKeyUX360(event.target.checked ? dateReviewKeyUX360 : "")}/>Conferi a data {data.split("-").reverse().join("/")} (mais de 365 dias à frente). Quero manter este planejamento.</label>}
             <label className="mt-4 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
               Tipo
-              <HealthRelationPicker title="Tipo de retirada"
+              <HealthRelationPicker title="Tipo de retirada" kind="withdrawal_type"
                 value={
                   tipo
                 }
