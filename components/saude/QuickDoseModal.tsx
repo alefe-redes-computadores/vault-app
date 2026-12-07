@@ -2296,7 +2296,7 @@ export function PremiumQuickDoseModal({
             <AdministrationStockSetup key={unitContext} review={review} draft={historicalUnit.state==='known'?{code:historicalUnit.fields.unidade_dose,customLabel:historicalUnit.fields.unidade_dose_rotulo??''}:unitDraft} reviewed={historicalUnit.state==='known'||unitReviewed} disabled={isSaving} onBusy={setSetupBusy}/>
             {newAdministration&&selectedMed.tipo_uso!=="temporario"&&(<label className="block">
               <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                {selectedMed.tipo_uso === "temporario" ? "Justificativa obrigatória para dose extra" : "Motivo ou contexto (opcional)"}
+                Motivo ou contexto (opcional)
               </span>
               <input
                 ref={extraReasonInputRef}
