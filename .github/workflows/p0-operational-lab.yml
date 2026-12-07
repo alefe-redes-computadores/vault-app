@@ -1,4 +1,4 @@
-name: VAULT definitive candidate - isolated browser and composition
+name: VAULT definitive candidate - J01 and medication residual evidence
 on:
   push:
     branches: [vault-lab/definitive-gold-certification-20261206]
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 8b08dea2b60ca6b735eec8ce88a669d81e1f6406
+          ref: 0aecea1a554c2c6dae6f6f0887493ce91f7bc841
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,21 +26,21 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "8b08dea2b60ca6b735eec8ce88a669d81e1f6406"
-          test "$(git rev-parse HEAD^{tree})" = "22a56039b556d65279e677011468ed14317db5f0"
+          test "$(git rev-parse HEAD)" = "0aecea1a554c2c6dae6f6f0887493ce91f7bc841"
+          test "$(git rev-parse HEAD^{tree})" = "c2ddb4d0ff8e53bb405147efe0871d77953ffcc1"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           mkdir -p "$RUNNER_TEMP/cert" artifacts
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
-      - name: Scope of visual-only residual
+      - name: Preserve previously certified product boundaries
         run: |
           git diff --check 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10 HEAD
           git diff --name-only 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10 HEAD
           git diff --exit-code 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10 HEAD -- supabase lib/repositories lib/notification-inbox lib/health-intelligence hooks
       - run: npm ci --no-audit --no-fund
-      - name: Real renderers, visual contract and existing inbox causal tests
+      - name: Directed J01 and manufacturer real browser evidence
         run: |
           set +e
           set -uo pipefail
@@ -50,21 +50,20 @@ jobs:
           export VAULT_CN02_EVIDENCE="$RUNNER_TEMP/cert/cn02"
           mkdir -p "$VAULT_BROWSER_MODULES"
           npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0 || exit 1
-          git show 10271f5eb7211f79fd6fc39f587ec05f2570e9bd:scripts/test-vault-br07-real-home-lab.cjs > scripts/test-vault-br07-real-home-lab.cjs || exit 1
-          git show 82cbbcb18800c91c884b3414faa435a21de19136:scripts/test-vault-cn02-visual-chromium.cjs > scripts/test-vault-cn02-visual-chromium.cjs || exit 1
-          git show ecd088321a2c278d4d702fc1ddba2ec010c009d1:scripts/test-vault-ce13-visual-chromium.cjs > scripts/test-vault-ce13-visual-chromium.cjs || exit 1
+          git show dcdef67e89d64a0ed7dcf2f7480542de4ce4c232:scripts/p0-operational-browser/manufacturer-residual-lab.cjs > scripts/p0-operational-browser/manufacturer-residual-lab.cjs || exit 1
+          git show 891fe22d71d090f5c0baf0ad540d93d0575efc54:scripts/test-value-exam-chromium.cjs > scripts/test-value-exam-chromium.cjs || exit 1
+          export VAULT_CONTEXT_EVIDENCE="$RUNNER_TEMP/cert/j01"
           status=0
           run_test(){ name="$1";shift; "$@" > "$RUNNER_TEMP/cert/$name.log" 2>&1; rc=$?; cat "$RUNNER_TEMP/cert/$name.log"; printf '%s\t%s\n' "$name" "$rc" >> "$RUNNER_TEMP/cert/status.tsv"; if [ "$rc" -ne 0 ];then status=1;fi; }
-          run_test br07 node scripts/test-vault-br07-real-home-lab.cjs
-          run_test cn02 node scripts/test-vault-cn02-visual-chromium.cjs
-          run_test brain node scripts/test-vault-ce13-visual-chromium.cjs
-          run_test organization node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-experience-residual-organization.cjs
-          run_test inbox-causal node scripts/test-vault-cn02-inbox.cjs
+          run_test j01-domain node scripts/test-vault-real-life-j01.cjs
+          run_test j01-browser node scripts/test-value-exam-chromium.cjs
+          run_test manufacturer node scripts/p0-operational-browser/manufacturer-residual-lab.cjs
+          if [ -d artifacts/manufacturer-residual-visual ]; then cp -R artifacts/manufacturer-residual-visual "$RUNNER_TEMP/cert/"; fi
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vault-physical-visual-closure-evidence
+          name: vault-directed-j01-manufacturer-evidence
           path: ${{ runner.temp }}/cert/
           if-no-files-found: error
           retention-days: 14
