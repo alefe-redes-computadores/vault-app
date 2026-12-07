@@ -12,9 +12,10 @@ const unit=require(path.join(dir,'historical-unit.js')),ctx=require(path.join(di
 const cycle='11111111-1111-4111-8111-111111111111',otherCycle='22222222-2222-4222-8222-222222222222';
 const med={id:'m',user_id:'u',person_id:'p',nome:'Synthetic',tipo_uso:'continuo',estoque_quantidade:12,estoque_ciclo_id:cycle,estoque_unidade_medida:'ml',estoque_gotas_por_ml:20,estoque_unidade_por_dose:5,updated_at:'2026-11-25T00:00:00Z',synced:true};
 const currentDate='2026-11-25',takenAt='2026-11-25T11:00:00Z',declared=unit.declareDoseUnit('drop','declared');
+let v51Receipt=null,v51Calls=[];
 let state,depth=0,dispatch=0,failQueue=false,skipQueue=false,corruptStock=false,corruptDose=false,writer='premium',failAuthorityAt=0,authorityChecks=0;
 const clone=x=>structuredClone(x);
-function reset(m=med,logs=[]){state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;}
+function reset(m=med,logs=[]){v51Receipt=null;v51Calls=[];state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;}
 const db={medicamentos:{get:async id=>id===state.med.id?clone(state.med):undefined,update:async(id,changes)=>{assert(depth);assert.equal(id,state.med.id);state.med={...state.med,...clone(changes)};if(corruptStock)state.med.estoque_quantidade+=.01;return 1;}},doseLogs:{get:async id=>clone(state.logs.get(id)),add:async row=>{assert(depth);assert(!state.logs.has(row.id));state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},put:async row=>{assert(depth);state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},delete:async id=>{assert(depth);state.logs.delete(id);},where:k=>({equals:v=>({filter:f=>({toArray:async()=>[...state.logs.values()].filter(r=>r[k]===v&&f(r)).map(clone)})})})},syncQueue:{toArray:async()=>[...state.queue.values()].map(clone),where:k=>({equals:v=>({first:async()=>clone([...state.queue.values()].find(x=>x[k]===v))})})},transaction:async(...a)=>{const backup=clone(state);depth++;try{return await a.at(-1)()}catch(e){state=backup;throw e;}finally{depth--;}}};
 const atomic=require(path.join(dir,'atomic-envelope.js'));
 const activeQueue=require(path.join(dir,'cutover-active-queue-r5.js'));
@@ -26,7 +27,7 @@ m.require=name=>{
  if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async uid=>{assert.equal(uid,'u');assert.equal(depth,0);return {writer,epoch:writer==='premium'?cycle:undefined,assertCurrent:async()=>{assert(depth);if(++authorityChecks===failAuthorityAt)throw Error('authority invalidated');}};}};
  if(name==='@/lib/db')return {db,safeSetDoseLog:()=>{throw Error('unexpected legacy writer');},safeUpdateMedicamento:()=>{throw Error('unexpected ordinary stock writer');}};
  if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:'u'}},error:null})};
- if(name==='@/lib/supabase/client')return {supabase:{}};
+ if(name==='@/lib/supabase/client')return {supabase:{rpc:(name,args)=>({abortSignal:async signal=>{assert.equal(depth,0);assert(!signal.aborted);v51Calls.push({name,args});return {data:name==='vault_macro02_read_stock_count_v51'?v51Receipt:null,error:null};}})}};
  if(name==='@/lib/sync/enfileirarOperacao')return {enfileirarOperacao:queue,solicitarProcessamentoSync:()=>{assert.equal(depth,0);dispatch++;}};
  if(name==='@/lib/health-utils')return {getLocalTodayISO:()=>currentDate};
  if(name==='@/lib/medication-availability')return {hasKnownEmptyMedicationStock:r=>typeof r.estoque_quantidade==='number'&&Number.isFinite(r.estoque_quantidade)&&r.estoque_quantidade<=0};
@@ -65,6 +66,43 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  await check('transverse SOS and extra refuse missing basis, unknown balance and incompatible unit before any write',async()=>{for(const kind of ['sos','extra'])for(const patch of [{estoque_ciclo_id:null},{estoque_quantidade:null},{estoque_unidade_medida:'comprimidos'}]){reset({...med,...patch});const before=clone(state);const args={personId:'p',medicamentoId:'m',data:currentDate,horario:'08:00',quantidade:5,doseKind:kind,unit:declared,tomadoEm:takenAt};await assert.rejects(repo.registrarTomadaAvulsa(args),/Movimentação não comprovada/);assert.deepEqual(state,before);assert.equal(dispatch,0);const id=await repo.registrarTomadaAvulsa({...args,adjustStock:false});assert.equal(state.logs.get(id).estoque_movimento.state,'not_applied');assert.equal(state.med.estoque_quantidade,patch.estoque_quantidade===null?null:12);}});
  await check('transverse durable unit suggestion respects presentation, active owner and factual history',()=>{const h=require(path.join(dir,'home-review.js'));const owner={user_id:'u',person_id:'p'};const m={...med,formato:'comprimido',dosagem:'5 mg',estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1};const habit={presentation:h.administrationPresentation(m),unit:unit.declareDoseUnit('tablet','declared')};const configured={...m,contexto_clinico_m1:{dose_habitual_r02:habit}};const draft=h.preferredAdministrationDraft(h.administrationReview(configured,owner,null,1));assert.equal(draft.code,'tablet');assert.equal(draft.quantity,'1');assert.equal(draft.unitReviewed,true);assert.equal(draft.noStock,false);for(const changed of [{...configured,dosagem:'10 mg'},{...configured,person_id:'other'},{...configured,contexto_clinico_m1:{dose_habitual_r02:null}},{...m}])assert.equal(h.preferredAdministrationDraft(h.administrationReview(changed,owner,null,1)).code,null);assert.equal(h.preferredAdministrationDraft(h.administrationReview(configured,owner,old,1)).code,null);const previous={...old,...declared};assert.equal(h.preferredAdministrationDraft(h.administrationReview(configured,owner,previous,1)).code,'drop');});
  await check('transverse canonical SOS/extra use equivalent stock aliases and never double-debit scheduled correction',async()=>{const m={...med,estoque_unidade_medida:'comp.',estoque_gotas_por_ml:null,estoque_unidade_por_dose:1};const tablet=unit.declareDoseUnit('tablet','declared');reset(m);const args={personId:'p',medicamentoId:'m',data:currentDate,horario:'08:00',quantidade:1,unit:tablet,tomadoEm:takenAt};for(const kind of ['sos','extra']){const id=await repo.registrarTomadaAvulsa({...args,doseKind:kind});assert.equal(state.logs.get(id).estoque_movimento.receipt.amount,1);ack();}const id=await confirm({quantidade:1,unit:tablet});const saved=clone(state.logs.get(id));ack();await confirm({quantidade:1,unit:tablet,expected:saved,tomadoEm:'2026-11-25T12:00:00Z'});assert.equal(state.med.estoque_quantidade,9);assert.deepEqual(state.logs.get(id).estoque_movimento,saved.estoque_movimento);assert.equal(state.logs.size,3);});
+ // H01 physical report 07/12: yesterday vs now through the actual repository.
+ // Synthetic V51 committed receipt, legacy operation ID distinct from the stock cycle.
+ const countSnapshot=require(path.join(dir,'stock-cycle.js')).captureStockCount;
+ const retroDay='2026-11-24',countAt=retroDay+'T12:00:30Z';
+ function retroFixture(n,withProof){
+   const basis='33333333-3333-4333-8333-'+String(n).padStart(12,'0');
+   const op='44444444-4444-4444-8444-'+String(n).padStart(12,'0');
+   const current={...med,estoque_ciclo_id:basis,estoque_data_referencia:retroDay,updated_at:currentDate+'T10:00:00Z'};
+   reset(current);
+   const scope={user_id:'u',person_id:'p',medicationId:'m'},after=ctx.observedStockContext(current,scope);
+   const priorAt=retroDay+'T10:00:00Z',before={...after,basis:'',balance:10};
+   const snapshot=(stock,at)=>countSnapshot({...current,estoque_quantidade:stock.balance,estoque_ciclo_id:stock.basis||null,updated_at:at});
+   const intent=atomic.parseStockAtomicIntent({version:2,operationId:op,mode:'count',previous:null,after:null,stockBefore:before,stockAfter:after,stockRevisionBefore:priorAt,stockRevisionAfter:countAt,stockReferenceAfter:retroDay,predecessor:null,sequence:1,beforeCount:snapshot(before,priorAt),afterCount:snapshot(after,countAt),acquisition:null,countedCurrentStock:12,initialStockQuantity:null});
+   if(withProof)v51Receipt={account_id:'u',person_id:'p',medication_id:'m',basis,fence_id:'m02-stock-count-v51:u:'+cycle,complete:true,rows:[{operation_id:op,status:'committed',request:intent,ack:{version:2,operationId:op,stock:after,stockRevision:countAt,stockReference:retroDay,stockSnapshot:intent.afterCount,acquisition:null}}]};
+   return basis;
+ }
+ await check('Guardian H01 actual scheduled, SOS and extra yesterday: before count no debit, after count exactly one, absent proof keeps fact',async()=>{
+   let n=1;
+   for(const kind of ['scheduled','sos','extra'])for(const scenario of ['covered','later','unknown']){
+     const basis=retroFixture(n++,scenario!=='unknown');
+     const hour=scenario==='later'?'13:00':'11:00';
+     const at=retroDay+'T'+hour+':00Z';
+     const args={personId:'p',medicamentoId:'m',data:retroDay,horario:hour,quantidade:5,tomadoEm:at,unit:declared,automaticStock:true,adjustStock:true};
+     const id=kind==='scheduled'?await confirm({...args,expected:null}):await repo.registrarTomadaAvulsa({...args,doseKind:kind});
+     const saved=state.logs.get(id),envelope=[...state.queue.values()][0].payload.macro02_atomic;
+     assert.equal(saved.data,retroDay);assert.equal(saved.dose_kind,kind);assert.equal(Date.parse(saved.tomado_em),Date.parse(at));
+     assert.equal(state.logs.size,1);assert.equal(state.queue.size,1);assert.equal(dispatch,1);
+     assert.equal(v51Calls[0].name,'vault_macro02_read_stock_count_v51');assert.deepEqual(v51Calls[0].args,{p_epoch:cycle,p_person:'p',p_medication:'m',p_basis:basis});
+     assert.equal(state.med.estoque_quantidade,scenario==='later'?11.75:12);
+     assert.equal(envelope.delta,scenario==='later'?.25:0);
+     if(scenario==='later'){assert.equal(saved.estoque_movimento.state,'applied');assert.equal(saved.estoque_movimento.receipt.basis,basis);}
+     else {assert.equal(saved.estoque_movimento.state,'not_applied');assert.equal(saved.estoque_movimento.reason,scenario==='covered'?'historical_review':'unavailable_basis');}
+     if(kind==='scheduled'){
+       const prior=clone(saved);await confirm({...args,expected:prior});assert.equal(state.logs.size,1);assert.equal(state.med.estoque_quantidade,scenario==='later'?11.75:12);
+     }
+   }
+ });
  await check('actual insufficient batch stock rolls back',async()=>{reset({...med,estoque_quantidade:.1});await assert.rejects(confirm({requireRegisteredStock:true}),/insuficiente/);assert.equal(state.logs.size,0);});
  const noStock={status:'ignored',motivo:'sem_estoque',unit:undefined,quantidade:undefined,expected:null,onlyIfPending:true,requireKnownEmptyStock:true,adjustStock:false};
  await check('explicit zero stock non-take preserves zero, no inferred amount or movement',async()=>{reset({...med,estoque_quantidade:0});const id=await confirm(noStock);const saved=state.logs.get(id);assert.equal(saved.motivo,'sem_estoque');assert(saved.ignorado_em);assert(!saved.tomado_em);assert.equal(saved.quantidade,undefined);assert.equal(state.med.estoque_quantidade,0);assert.equal([...state.queue.values()][0].payload.macro02_atomic.delta,0);});
