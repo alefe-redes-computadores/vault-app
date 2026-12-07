@@ -303,7 +303,10 @@ function normalizeTakenAt(
     );
   }
 
-  return parsed.toISOString();
+  // Preserve the sub-millisecond precision of a recorded PostgreSQL instant.
+  const iso=parsed.toISOString();
+  const fraction=/\.(\d{4,6})(?:Z|[+-]\d{2}:\d{2})$/.exec(normalized)?.[1];
+  return fraction?iso.replace(/Z$/,fraction.padEnd(6,'0').slice(3)+'Z'):iso;
 }
 
 // ============================================================
@@ -717,9 +720,9 @@ async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:stri
 async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown):Promise<CountChronology|null>{
  try{
   const med=await db.medicamentos.get(medicationId);
-  if(!med||med.user_id!==userId||med.person_id!==personId||!actualAt)return null;
+  if(!med||med.user_id!==userId||med.person_id!==personId)return null;
   const stock=observedStockContext(med,{user_id:userId,person_id:personId,medicationId});
-  if(!stock.basis||decideStockChronology(stock,med.updated_at,actualAt,new Date().toISOString(),null)==='debit')return null;
+  if(!stock.basis||(actualAt&&decideStockChronology(stock,med.updated_at,actualAt,new Date().toISOString(),null)==='debit'))return null;
   const activeEpoch=requireMacro02AtomicEpoch(epoch);
   // Pending receipts are checked before network; the transaction verifies the
   // exact live chain again. A timeout cannot authorize a fabricated count.
@@ -991,6 +994,12 @@ export const doseLogsRepository = {
   // ==========================================================
   // DOSE PROGRAMADA
   // ==========================================================
+
+  /** Explicit read-only review: recover a verified proof without modifying any
+   * fact, medication, receipt or queue. Caller scopes the returned projection. */
+  async readStockCountProof(personId:string,medicationId:string):Promise<CountChronology|null>{
+    try{const user=await requireAuthenticatedUser();const authority=await prepareMacro02ClinicalWrite(user.id);if(authority.writer!=='premium')return null;const proof=await readStockChronology(user.id,requirePersonId(personId),requireMedicamentoId(medicationId),undefined,authority.epoch);await authority.assertCurrent();return proof;}catch{return null;}
+  },
 
   /** Preview a user-selected batch. Each write still revalidates the live
    * occurrence, authority, stock chain and receipt in the normal transaction. */
