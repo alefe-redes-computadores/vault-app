@@ -613,7 +613,7 @@ function DetalhesRetiradaContent() {
 
   return (
     <PageTransition>
-      <main className="min-h-screen bg-void pb-32">
+      <main className="min-h-screen bg-void vault-adaptive-tail">
         {/* V135 WITHDRAWAL: reverse link only when the real process id exists. */}
         {retirada.fornecimento_id && retirada.tipo !== "sus" && <div className="px-5 pt-3"><button type="button" onClick={() => router.push(withReturnTarget(`/saude/fornecimento?id=${encodeURIComponent(retirada.fornecimento_id!)}`, `/saude/retiradas/detalhes?id=${encodeURIComponent(retirada.id!)}&return_to=${encodeURIComponent(backTarget)}`))} className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-3 text-left text-xs font-bold text-emerald-300"><span>Ver fornecimento vinculado</span><span aria-hidden="true">›</span></button></div>}
         <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/90 px-5 pb-4 pt-4 backdrop-blur-xl">

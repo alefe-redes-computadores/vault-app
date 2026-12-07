@@ -7,6 +7,7 @@ import {
   withdrawalPreparation,
   withdrawalSourceNote,
 } from "@/lib/health-supply/overview";
+import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import type { Renovacao } from "@/lib/types";
 export function WithdrawalPreparationSummary({
@@ -73,14 +74,16 @@ export function WithdrawalPreparationView({
         ) : null}
       </span>
     );
-  if (!isPublicSupply) return null;
+  const med = overview.meds.find(m=>m.id===r.medicamento_id&&m.user_id===r.user_id&&m.person_id===r.person_id);
+  const sourceRx = med && r.renovacao_origem_id ? buildPrescriptionLifecycle({medication:med,renewals:overview.renewals,documents:overview.files,withdrawals:overview.withdrawals,today:getLocalTodayISO()}).find(item=>item.prescriptionId===r.renovacao_origem_id) : null;
+  if (!isPublicSupply && !sourceRx) return null;
   return (
     <section className="space-y-3 rounded-[24px] border border-surface-border/60 bg-surface p-4">
       <h2 className="flex items-center gap-2 text-sm font-bold text-ink-primary">
-        <ClipboardCheck size={17} className="text-ink-primary" />O que levar nesta
-        retirada
+        <ClipboardCheck size={17} className="text-ink-primary" />{r.status==="agendada" ? "Preparação da retirada" : "Documentos e histórico"}
       </h2>
-      {r.status === "agendada" ? (
+      {sourceRx && <div className="rounded-xl border border-surface-border bg-surface-raised p-3"><p className="text-xs font-semibold text-ink-primary">Receita vinculada à retirada</p><p className="mt-1 text-xs text-ink-muted">Emissão: {sourceRx.issued?.split("-").reverse().join("/") || "Não informada"}</p><p className="mt-1 text-xs text-ink-muted">Validade registrada: {sourceRx.expires?.split("-").reverse().join("/") || "Não comprovada"}</p><p className="mt-1 text-[11px] text-ink-muted">{sourceRx.documentId ? "Documento vinculado" : "Documento não localizado"} · {sourceRx.validity==="expired" ? "Data registrada expirada" : sourceRx.validity==="near_expiry" ? "Data registrada próxima do vencimento" : "Conferir conteúdo e condições de uso"}</p><Link href={sourceRx.href} className="mt-2 flex min-h-11 items-center gap-2 text-xs font-semibold text-ice">Abrir receita vinculada <ArrowUpRight size={14}/></Link></div>}
+      {isPublicSupply && (r.status === "agendada" ? (
         <>
           <p
             className={`text-xs font-semibold ${
@@ -139,8 +142,8 @@ export function WithdrawalPreparationView({
         <p className="text-xs text-ink-muted">
           Retirada encerrada · documentos e anotações permanecem no histórico.
         </p>
-      )}
-      {r.status !== "agendada" ? (
+      ))}
+      {isPublicSupply && r.status !== "agendada" ? (
         <Link
           href={`/saude/fornecimento?medicamento_id=${encodeURIComponent(
             r.medicamento_id

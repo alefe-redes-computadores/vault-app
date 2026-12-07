@@ -749,7 +749,7 @@ export default function RenovacoesPage() {
 
   return (
     <PageTransition>
-      <main className="relative min-h-screen bg-void pb-28">
+      <main className="relative min-h-screen bg-void vault-adaptive-tail">
         <ListPageHeader
           title="Receitas e aquisições"
           badgeLabel="ACESSO A MEDICAMENTOS"

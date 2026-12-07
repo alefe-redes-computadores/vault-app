@@ -507,7 +507,7 @@ function DetalhesRenovacaoContent() {
 
   return (
     <PageTransition>
-      <main className="relative min-h-screen bg-void pb-[calc(8rem+env(safe-area-inset-bottom))]">
+      <main className="relative min-h-screen bg-void vault-adaptive-tail">
         {/* ====================================================
             HEADER
             ==================================================== */}
