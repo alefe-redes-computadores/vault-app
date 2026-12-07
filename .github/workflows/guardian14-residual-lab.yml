@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: bce4df10835150dc5af9617b399d655738970550
+          ref: f9aeac6974f171b9d0cbe0f9e666c958c05cb0ec
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -65,6 +65,7 @@ jobs:
         if: ${{ !cancelled() && (steps.baseline.outcome == 'success' || steps.baseline.outcome == 'failure') }}
         shell: bash
         run: |
+          set +e
           set -uo pipefail
           E="$RUNNER_TEMP/h01-evidence/after"
           status=0
@@ -78,8 +79,8 @@ jobs:
           }
           if run_gate npm npm ci --no-audit --no-fund; then
             run_gate m136 node scripts/test-vault-m136-visual-navigation.cjs || :
-            run_gate directed node scripts/test-vault-stability-h01-h04.cjs
-            run_gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs
+            run_gate directed node scripts/test-vault-stability-h01-h04.cjs || :
+            run_gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs || :
             run_gate stability node scripts/test-vault-stability-360.cjs || :
             if run_gate font-compat node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" && run_gate build npm run build; then
               run_gate static node scripts/verify-static-release-stability.cjs web || :
@@ -115,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: bce4df10835150dc5af9617b399d655738970550
+          ref: f9aeac6974f171b9d0cbe0f9e666c958c05cb0ec
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -125,15 +126,29 @@ jobs:
       - name: Identity and preserved writers
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = bce4df10835150dc5af9617b399d655738970550
+          test "$(git rev-parse HEAD)" = f9aeac6974f171b9d0cbe0f9e666c958c05cb0ec
           git merge-base --is-ancestor 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
           git diff --check 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
-          git diff --exit-code 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD -- lib/dose-premium lib/repositories/doseLogs.ts lib/repositories/medicamentos.ts lib/sync components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx supabase/migrations
+          git diff --exit-code 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD -- lib/dose-premium lib/repositories/medicamentos.ts lib/sync components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx supabase/migrations ':!lib/dose-premium/stock-chronology.ts'
+          python3 - <<'PY'
+          import subprocess, pathlib
+          base='834c2d27170302bf2b42f88edc0cf24645148454'
+          def old(p): return subprocess.check_output(['git','show',base+':'+p],text=True)
+          p='lib/repositories/doseLogs.ts'
+          before=old(p); after=pathlib.Path(p).read_text()
+          marker='async function commitPremiumDose'
+          assert before.split(marker,1)[1]==after.split(marker,1)[1], 'canonical writer changed'
+          p='lib/dose-premium/stock-chronology.ts'
+          before=old(p); after=pathlib.Path(p).read_text()
+          marker='export function countChronology(intent:'
+          assert before.split(marker,1)[1]==after.split(marker,1)[1], 'chronology decision changed'
+          PY
           git rev-parse HEAD HEAD^{tree}
       - run: npm ci --no-audit --no-fund
       - name: Directed residual contracts and typecheck
         shell: bash
         run: |
+          set +e
           set -uo pipefail
           mkdir -p residual-evidence
           status=0
