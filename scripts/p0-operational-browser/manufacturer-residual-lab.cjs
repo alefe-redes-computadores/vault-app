@@ -85,9 +85,11 @@ function App(){
  assert.equal(await pref.inputValue(),'Legacy preference');
  await p.getByRole('button',{name:'Confirmar recibo sintético'}).click();
  await p.waitForFunction(()=>localStorage.getItem(['vault:m128:manufacturer-preference','qa-owner','qa-person','med'].map(encodeURIComponent).join(':'))===null);
+ await p.getByText('Preferência sincronizada.',{exact:true}).waitFor();
+ assert.equal(await p.getByText('Há uma preferência antiga neste aparelho diferente da sincronizada.',{exact:false}).count(),0);
  await pref.fill('Synthetic preferred');await p.getByRole('button',{name:'Salvar preferência',exact:true}).click();
  await p.getByText('Preferência salva no cadastro; aguardando sincronização.',{exact:true}).waitFor();
- assert.equal(await pref.inputValue(),'Synthetic preferred');await capture('preferred-manufacturer');
+ assert.equal(await pref.inputValue(),'Synthetic preferred');assert.equal(await p.getByText('Há uma preferência antiga neste aparelho diferente da sincronizada.',{exact:false}).count(),0);await capture('preferred-manufacturer');
  await p.getByRole('button',{name:'Trocar pessoa'}).click();await p.getByText('Histórico indisponível para esta pessoa.',{exact:true}).waitFor();assert.equal(await pref.inputValue(),'');assert(await p.getByRole('button',{name:'Salvar preferência',exact:true}).isDisabled());await capture('preferred-isolation');
  await open('surface=controls');
  const badge=p.locator('[data-provenance="ultima_aquisicao"]');assert.equal((await badge.textContent()).trim(),'Eurofarma');
