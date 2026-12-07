@@ -161,7 +161,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
             <div className="rounded-xl border border-surface-border/40 bg-surface/30 p-2.5">{value.provenance}</div>
           </details>
           <details className="rounded-xl border border-surface-border/50 bg-surface p-3">
-            <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><FileCheck2 size={16} className="text-sky-300"/>Apresentações no catálogo</summary>
+            <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><FileCheck2 size={16} className="text-sky-300"/>Dados técnicos e regulatórios</summary>
             {presentationChipsP0(value.officialPresentations,value.dosage,value.form)}
             <p className="mt-1 text-[10px] text-ink-muted">{value.catalogCoverage === "verified" && catalogPackagesForMedicationUXR4(value.officialPresentations,value.dosage,value.form).options.length ? "Embalagens compatíveis com a referência" : value.catalogCoverage === "partial" ? "Referência parcial: confira concentração e forma" : "Dados declarados ou referência não disponível"}. A apresentação encontrada não determina a posologia.</p>
             <MedicationCatalogPresentations360 reference={value.catalogReference||null}/>

@@ -974,6 +974,7 @@ function PremiumPendingDosesModal({
           <div className="grid grid-cols-2 gap-3"><div><span className="text-xs text-ink-muted">A revisar</span><strong className="mt-1 block text-2xl font-semibold text-amber-300">{remainingDoses.length}</strong></div><div><span className="text-xs text-ink-muted">Revisadas</span><strong className="mt-1 block text-2xl font-semibold text-emerald-300">{resolvedInSession}</strong></div></div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-label="Progresso da revisão" aria-valuemin={0} aria-valuemax={remainingDoses.length+resolvedInSession} aria-valuenow={resolvedInSession}><div className="h-full rounded-full bg-ice" style={{width:(resolvedInSession/Math.max(1,remainingDoses.length+resolvedInSession)*100)+"%"}}/></div>
           {unavailableDoses.length>0&&<p className="text-xs text-amber-200">{unavailableDoses.length} ocorrências com estoque indisponível · revisar individualmente</p>}
+          <p className="text-[10px] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro. Confirme somente o que aconteceu.</p>
         </div>}
 
         {resolvedInSession > 0 && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
