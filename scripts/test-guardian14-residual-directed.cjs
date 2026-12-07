@@ -91,3 +91,21 @@ assert.equal(shouldCommunicateBrainRevision({...baseNotice,revision:'r2',already
 assert.equal(shouldCommunicateBrainRevision({...baseNotice,revision:'r2',decision:{deliver:false,reason:'cooldown_active'}}),true);
 assert.equal(shouldCommunicateBrainRevision({...baseNotice,previous:null,revision:'r2',knownOtherRevision:true}),true);
 console.log('H19–H21 — clock-only repeat denied; genuine new revision and urgent eligibility remain independent of transport PASS');
+
+const {documentedSaleExemptionH03}=load('lib/medication-catalog/sale-exemption-h03.ts');
+const {resolveMedicationRegulatoryVisual,medicationRegulatoryListIdentity}=load('lib/medication-regulatory-visual.ts');
+const official={id:'source1',authority:'anvisa',active:true,label:'Anvisa'};
+const reviewed={...official,id:'source2',version:'35309456',url:'https://consultas.anvisa.gov.br/api/consulta/medicamento/1/25351828440202027/rotulo/P/35309456?Authorization=Guest'};
+const names=['paracetamol','maleato de clorfenamina','cloridrato de fenilefrina'];
+const refH03={id:'synthetic-product',canonicalName:'CIMEGRIPE',registeredManufacturer:'CIMED INDUSTRIA S.A',regulatoryIdentity:{referenceType:'product',productId:'synthetic-product',registrationNumber:'143810272'},sources:[official,reviewed],identitySources:[official],activeIngredients:names,ingredientEvidence:names.map((name,i)=>({name,substanceId:'s'+i,sources:[official],linkSources:[reviewed]})),presentations:[10,20].map(q=>({productId:'synthetic-product',label:'400 mg + 4 mg + 4 mg — cápsula dura — '+q+' cápsulas',pharmaceuticalForm:'Cápsula dura',sources:[reviewed]}))};
+const medH03={nome:'Cimegripe',dosagem:'400 mg + 4 mg + 4 mg',formato:'capsula',forma_farmaceutica:'Cápsula dura',tipo_receita:'comum'};
+const atH03=new Date('2026-12-07T20:00:00Z');
+assert.equal(documentedSaleExemptionH03(medH03,refH03,atH03)?.label,'Isento de prescrição');
+const visualH03=resolveMedicationRegulatoryVisual(medH03,refH03,atH03);
+assert.equal(visualH03.verified,true);assert.equal(visualH03.classEvidence.modelCode,'isento_prescricao');assert.equal(visualH03.classEvidence.declaredType,undefined);
+assert.equal(medicationRegulatoryListIdentity(visualH03).label,'Isento');
+for(const med of [{...medH03,dosagem:'400 mg'},{...medH03,dosagem:'400 mg + 4 mg + 8 mg'},{...medH03,formato:'comprimido',forma_farmaceutica:'Comprimido'},{...medH03,nome:'Cimegripe Dia'}])assert.equal(documentedSaleExemptionH03(med,refH03,atH03),null);
+for(const ref of [{...refH03,regulatoryIdentity:{...refH03.regulatoryIdentity,registrationNumber:'143810057'}},{...refH03,identitySources:[]},{...refH03,ingredientEvidence:[]},{...refH03,activeIngredients:['paracetamol']},{...refH03,presentations:refH03.presentations.slice(0,1)},{...refH03,presentations:refH03.presentations.map(p=>({...p,productId:'other'}))},{...refH03,presentations:refH03.presentations.map(p=>({...p,sources:[{...reviewed,active:false}]}))}])assert.equal(documentedSaleExemptionH03(medH03,ref,atH03),null);
+assert.equal(documentedSaleExemptionH03(medH03,refH03,new Date('2026-12-06T12:00:00Z')),null);
+assert.notEqual(resolveMedicationRegulatoryVisual({...medH03,dosagem:'400 mg'},refH03,atH03).label,'Isento de prescrição');
+console.log('H03 — official LMIP exact association, form, registration, strength and provenance; no partial or other product promotion PASS');
