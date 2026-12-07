@@ -5,6 +5,7 @@ import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
 import {validDay,validHour} from './center-view';
 import {explicitStockUnit} from './stock-cycle';
+import {automaticAdministrationStock} from './stock-chronology';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
 export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:{presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null; presentation?:readonly [string,string,string,string]};
@@ -205,7 +206,9 @@ export function previewNewAdministrationStock(review:HomeDoseReview,quantity:num
  if(review.blocked||review.expected||!row||!Number.isFinite(Date.parse(now))||!row.updated_at||!Number.isFinite(Date.parse(row.updated_at))||Date.parse(row.updated_at)>=Date.parse(now))return null;
  const stock=observedStockContext(row,{user_id:scope.user_id,person_id:scope.person_id,medicationId:scope.medicamento_id});
  if(!stock.basis||!stock.unit||stock.balance===null)return null;
- const debit=comparableDebit(quantity,unit,stock,observedStockConversion(row,stock));
+ const conversion=observedStockConversion(row,stock);
+ if(!automaticAdministrationStock({stock,revision:row.updated_at,actualAt:now,asOf:now,proof:null,quantity,unit,conversion}).adjustStock)return null;
+ const debit=comparableDebit(quantity,unit,stock,conversion);
  if(debit===null||debit>stock.balance)return null;
  const balance=stock.balance-debit;
  return Number.isFinite(balance)?{quantity:balance,unit:stock.unit}:null;
