@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 07dc3352bca955fde4a9e8add6fd91a3ec4f652a
+          ref: ed4cf64b2d09a1fb59cb5e16491450aec6e9cc02
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,8 +26,8 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "07dc3352bca955fde4a9e8add6fd91a3ec4f652a"
-          test "$(git rev-parse HEAD^{tree})" = "119435bad50e74298be1e5c0cde12eb36e983e64"
+          test "$(git rev-parse HEAD)" = "ed4cf64b2d09a1fb59cb5e16491450aec6e9cc02"
+          test "$(git rev-parse HEAD^{tree})" = "4448eda0c0fca52c6c7daa59f197907611bf631e"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
@@ -88,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 07dc3352bca955fde4a9e8add6fd91a3ec4f652a
+          ref: ed4cf64b2d09a1fb59cb5e16491450aec6e9cc02
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -99,8 +99,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "07dc3352bca955fde4a9e8add6fd91a3ec4f652a"
-          test "$(git rev-parse HEAD^{tree})" = "119435bad50e74298be1e5c0cde12eb36e983e64"
+          test "$(git rev-parse HEAD)" = "ed4cf64b2d09a1fb59cb5e16491450aec6e9cc02"
+          test "$(git rev-parse HEAD^{tree})" = "4448eda0c0fca52c6c7daa59f197907611bf631e"
           test "$(git rev-parse "$BASE^{tree}")" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
           git merge-base --is-ancestor "$BASE" HEAD
           mkdir -p "$RUNNER_TEMP/h01-evidence/before" "$RUNNER_TEMP/h01-evidence/after"
@@ -151,10 +151,10 @@ jobs:
           run_gate stability node scripts/test-vault-stability-360.cjs || :
             if run_gate font-compat node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" && run_gate build npm run build; then
               run_gate static node scripts/verify-static-release-stability.cjs web || :
-              run_gate chromium "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E" --sha "07dc3352bca955fde4a9e8add6fd91a3ec4f652a" --baseline "$RUNNER_TEMP/h01-evidence/before/measurements.json" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" || :
-              run_gate reference-comparison python3 scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/measurements.json" --sha "07dc3352bca955fde4a9e8add6fd91a3ec4f652a" --output "$E/immutable-reference-comparison.json" || :
+              run_gate chromium "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E" --sha "ed4cf64b2d09a1fb59cb5e16491450aec6e9cc02" --baseline "$RUNNER_TEMP/h01-evidence/before/measurements.json" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" || :
+              run_gate reference-comparison python3 scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/measurements.json" --sha "ed4cf64b2d09a1fb59cb5e16491450aec6e9cc02" --output "$E/immutable-reference-comparison.json" || :
               if [ -f scripts/h01-recovery/qa_h01_design_fidelity.py ]; then
-                run_gate design "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "07dc3352bca955fde4a9e8add6fd91a3ec4f652a" || :
+                run_gate design "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "ed4cf64b2d09a1fb59cb5e16491450aec6e9cc02" || :
               fi
             else
               printf 'static\tNOT_RUN_BUILD_FAILED\nchromium\tNOT_RUN_BUILD_FAILED\n' >> "$E/status.tsv"
