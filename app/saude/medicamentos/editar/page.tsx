@@ -4161,7 +4161,7 @@ function EditarMedicamentoContent() {
                 <p className="mb-2 text-sm font-medium text-ink-muted">
                   O que você deseja atualizar?
                 </p>
-                {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
+
 
                 <button
                   onClick={
@@ -5032,6 +5032,7 @@ function EditarMedicamentoContent() {
                 exit="exit"
                 className="space-y-6"
               >
+                {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
                 <MedicationAppearancePanel title="Aparência do Remédio">
                   <MedicationIdentityPreview name={nome} format={formato} colors={cores} laboratorio={laboratorioEtiqueta} />
                   <div className="mb-4 rounded-2xl border border-violet-300/15 bg-violet-300/[.035] p-3">

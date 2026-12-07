@@ -4,6 +4,7 @@
  */
 export type ListProvenanceInputM150P3 = {
   latestManufacturer?: string | null;
+  hasLatestAcquisition?: boolean;
   declaredManufacturer?: string | null;
   acquisitionType?: string | null;
   routeMode?: string | null;
@@ -15,7 +16,7 @@ export function medicationListProvenanceM150P3(input: ListProvenanceInputM150P3)
   const latest = (input.latestManufacturer || '').trim();
   const declared = (input.declaredManufacturer || '').trim();
   const dose = (input.doseText || '').trim();
-  const manufacturer = latest || declared;
+  const manufacturer = latest || (input.hasLatestAcquisition ? '' : declared);
   const recordedOrigin = input.acquisitionType === 'comprado' ? 'Comprado' :
     input.acquisitionType === 'sus' ? 'SUS' : '';
   // Hybrid records never prove current supply: a declared source is a cadastro fact.

@@ -154,10 +154,10 @@ const mixed=Object.freeze([previous,latest,acq('foreign','2026-11-20','Cimed',{p
 const original=JSON.stringify(mixed);
 const result=projection(scope,mixed,'2026-12-06','Cimed');
 ok(result.acquisitions.length===2&&result.latestAcquisition.id==='b'&&result.latestManufacturer==='Eurofarma'&&result.label==='EMS'&&result.catalog==='Cimed','projeção distingue três autoridades e exclui eventos fora de escopo, receita e plano vencido');
-ok(result.summary==='Últ. aquisição: Eurofarma'&&result.description.includes('não confirma início de uso'),'compra não prova uso');
+ok(result.compactLabel==='Eurofarma'&&result.summary==='Últ. aquisição: Eurofarma'&&result.description.includes('não confirma início de uso'),'compra não prova uso');
 const unknown=projection(scope,[previous,acq('c','2026-11-20',undefined)],'2026-12-06');
-ok(unknown.latestManufacturer===null&&unknown.summary==='Últ. aquisição: não informado','última compra desconhecida não herda fabricante anterior');
-ok(projection(scope,[],'2026-12-06').summary==='Etiqueta: EMS','sem aquisição, etiqueta explicitamente identificada');
+ok(unknown.compactLabel===null&&unknown.latestManufacturer===null&&unknown.summary==='Últ. aquisição: não informado','última compra desconhecida não herda fabricante anterior');
+ok(projection(scope,[],'2026-12-06').compactLabel==='EMS'&&projection(scope,[],'2026-12-06').summary==='Etiqueta: EMS','sem aquisição, etiqueta explicitamente identificada');
 ok(JSON.stringify(mixed)===original,'projeção não grava histórico nem estoque');
 ok(overview.includes('readManufacturerMetadata(row.observacoes)'),'identidade vem do evento histórico');
 ok(overview.includes('apenas neste aparelho')&&overview.includes('Não é sincronizada'),'preferência local claramente identificada');

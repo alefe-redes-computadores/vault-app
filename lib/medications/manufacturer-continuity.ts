@@ -9,8 +9,9 @@ export function projectManufacturerContinuity(med:Pick<Medicamento,"id"|"user_id
  const acquisitions=ownedMedicationRenewals(rows,med).filter(row=>row.id&&!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO)).sort((a,b)=>renewalEventDate(b).localeCompare(renewalEventDate(a))||String(b.created_at||"").localeCompare(String(a.created_at||""))||String(b.id).localeCompare(String(a.id)));
  const latestAcquisition=acquisitions[0]??null,latestManufacturer=readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer??null;
  const label=med.laboratorio_etiqueta?.trim()||null;
+ const compactLabel=latestAcquisition?latestManufacturer:label;
  const summary=latestAcquisition?`Últ. aquisição: ${latestManufacturer||"não informado"}`:label?`Etiqueta: ${label}`:null;
- return {acquisitions,latestAcquisition,latestManufacturer,label,catalog:catalog?.trim()||null,summary,
+ return {acquisitions,latestAcquisition,latestManufacturer,label,compactLabel,catalog:catalog?.trim()||null,summary,
   differs:!!(label&&latestManufacturer&&manufacturerComparisonKeyM129(label)!==manufacturerComparisonKeyM129(latestManufacturer)),
   description:`Etiqueta declarada: ${label||"não informada"} · Última aquisição: ${latestAcquisition?latestManufacturer||"fabricante não informado":"não registrada"} · Aquisição não confirma início de uso.`};
 }

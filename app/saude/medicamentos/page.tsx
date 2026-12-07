@@ -11,6 +11,7 @@ import {withdrawalEvidenceForMedicationP6, withdrawalNavigationEvidenceP6} from 
 import { medicationBrainActionWithVerifiedWithdrawalM150P4 } from "@/lib/health-intelligence/medication-withdrawal-brain-authority-m150-p4";
 import { useRetiradas } from "@/hooks/useRetiradas";
 import { useRenovacoes } from "@/hooks/useRenovacoes";
+import { MedicationProvenanceBadge } from "@/components/saude/MedicationProvenanceBadge";
 import { MedicationProvenanceLineM150P3 } from "@/components/saude/MedicationProvenanceLineM150P3";
 import { medicationListDisplayNameM150P3 } from "@/lib/medications/medication-list-provenance-m150-p3";
 import { reconcileMedicationP6,medicationListEvidenceLabelP6 } from "@/lib/health-intelligence/pharmalens-reconciliation-p6";
@@ -59,7 +60,6 @@ import {
   ChevronRight,
   Ellipsis,
   ShoppingBag,
-  Factory,
   FileCheck2,
   Repeat2,
   MinusCircle,
@@ -1346,10 +1346,8 @@ export default function MedicamentosListPage() {
       const manufacturerFacts=projectManufacturerContinuity(med,renewalsByMedication.get(med.id!)??[],hojeString);
       const latestAcquisition=manufacturerFacts.latestAcquisition;
       const latestManufacturer=manufacturerFacts.latestManufacturer||undefined;
-      const manufacturerH01=manufacturerFacts.summary;
+      const manufacturerH01=manufacturerFacts.compactLabel;
       // Presentation-only palette; no association with regulatory class or source.
-      const laboratoryKeyH01 = String(manufacturerFacts.latestManufacturer||manufacturerFacts.label||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-      const laboratoryHueH01 = /^ems(?:\s|$)/.test(laboratoryKeyH01) ? 43 : [205,166,265,190,215,315][Array.from(laboratoryKeyH01).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0)%6];
       const manufacturerEvidenceH01 = manufacturerFacts.description;
       // A33: aquisição SUS posterior à data prevista pede conferência do vínculo,
       // não inferência de conclusão nem nova entrada fictícia de estoque.
@@ -1573,7 +1571,7 @@ export default function MedicamentosListPage() {
           treatments: cardTreatments.map(t => ({id:t.id,name:t.nome,color:resolveTreatmentColor(t)})),
           conflicts: knowledge.conflicts.map(f => ({declared:f.value,reference:f.officialValue || "Referência diferente",limitation:f.limitation})),
           provenance: <MedicationProvenanceLineM150P3 onContext={openMedicationContextP7R3}
-            latestManufacturer={latestManufacturer} declaredManufacturer={med.laboratorio_etiqueta}
+            latestManufacturer={latestManufacturer} declaredManufacturer={med.laboratorio_etiqueta} hasLatestAcquisition={Boolean(latestAcquisition)}
             acquisitionType={med.tipo_aquisicao} routeMode={supplyRoute?.mode} routeLabels={supplyRoute?.labels} doseText={textoDose}/>,
           controls,
           detailHref,
@@ -1677,7 +1675,7 @@ export default function MedicamentosListPage() {
                     {(showActiveIngredient || manufacturerH01) && <span data-vault-h01-identity-meta className={`block min-w-0 max-w-full break-words text-left font-normal text-ink-muted ${compactCards ? "text-[11px] leading-tight" : "text-xs leading-snug"}`}>
                       {showActiveIngredient && <span data-vault-r5-active-ingredient className={compactCards ? "text-[10px] leading-tight" : "text-xs leading-snug"} title={`Princípio ativo: ${activeIngredient}`} aria-hidden="true">{activeIngredient}</span>}
                       {showActiveIngredient && manufacturerH01 && ' '}
-                      {manufacturerH01 && <span data-vault-h01-manufacturer data-vault-guardian-laboratory-badge="true" data-vault-r5-context="fabricante" title={manufacturerEvidenceH01} className="font-medium text-ink-secondary" style={{color:`hsl(${laboratoryHueH01} 45% 77%)`}}><Factory size={12} aria-hidden="true" data-vault-guardian-factory="true"/>{manufacturerH01}<span className="sr-only"> · {manufacturerEvidenceH01}</span></span>}
+                      {manufacturerH01 && <span data-vault-h01-manufacturer data-vault-guardian-laboratory-badge="true" data-vault-r5-context="fabricante" title={manufacturerEvidenceH01} className="inline-flex max-w-full align-middle"><MedicationProvenanceBadge name={manufacturerH01} source={latestAcquisition?"ultima_aquisicao":"etiqueta"}/></span>}
                     </span>}
                   </button>
                   </div>

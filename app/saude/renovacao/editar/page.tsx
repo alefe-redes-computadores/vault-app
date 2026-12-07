@@ -1173,20 +1173,17 @@ function EditarRenovacaoContent() {
                 dataISO,
 
               preco:
-                somenteReceita ? undefined : precoNumerico,
+                somenteReceita || tipoAquisicao !== "comprado" ? undefined : precoNumerico,
 
               data_proxima_retirada:
-                somenteReceita ? undefined : retornoISO,
+                somenteReceita || tipoAquisicao !== "sus" ? undefined : retornoISO,
 
               /*
                * Fora do fluxo SUS, o campo deixa de ter
                * significado para este evento.
                */
               exige_nova_receita:
-                somenteReceita ? undefined : tipoAquisicao ===
-                  "sus"
-                  ? exigeNovaReceita
-                  : false,
+                somenteReceita || tipoAquisicao !== "sus" ? undefined : exigeNovaReceita,
 
               // M128: preservar relatos e identidade de origem mesmo após
               // limpar notas ou corrigir o laboratório desta aquisição.
