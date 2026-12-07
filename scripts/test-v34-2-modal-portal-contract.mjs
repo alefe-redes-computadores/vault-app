@@ -23,7 +23,7 @@ for (const [name, src] of [["BottomSheet", sheet]]) {
 
 assert(
   quick.includes('from "@/components/ui/BottomSheet"') &&
-  /<BottomSheet\b[^>]*title=\{isAdditionalRegistration\?"Registrar dose extra":"Registrar dose"\}/.test(quick),
+  /<BottomSheet\b[^>]*title=\{doseMode==="scheduled"\?"Registrar dose":isAdditionalRegistration\?"Dose extra":"Dose avulsa"\}/.test(quick),
   "QuickDose não participa do contrato semântico de diálogo"
 );
 

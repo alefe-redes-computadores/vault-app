@@ -12,7 +12,7 @@ assert(page.includes("useDeferredValue")&&page.includes("deferredSearchQuery"),"
 assert(page.includes("medsPrioridade.map(renderCard)")&&page.includes("medsEmDia.map(renderCard)")&&page.includes("medsPrioridade.slice(0, limit).map(renderCard)")&&page.includes("medsEmDia.slice(0, limit).map(renderCard)"),"large groups render a bounded initial slice and preserve full filtered view");
 assert(group.includes('children: ReactNode | ((limit?: number) => ReactNode)')&&group.includes('progressive?: boolean'),"shared clinical group supports deferred and progressive children");
 assert(group.includes('visible?<div')&&group.includes('typeof children==="function"?children(progressiveList?shown:undefined):children')&&group.includes('remaining>0&&<button'),"closed groups do not mount cards; open groups render only their visible slice");
-assert(modal.includes("selectedMed.tipo_uso==='temporario'?'Por período':'SOS'"),"quick dose preserves temporary versus SOS semantics");
+assert(modal.includes('selectedMed?.tipo_uso === "temporario" ? "Horários do período" : "Rotina de hoje"')&&modal.includes('selectedMed.tipo_uso === "temporario" && doseMode === "ad-hoc"')&&modal.includes('Não será tratado como SOS automaticamente.')&&modal.includes('Registrar explicitamente como dose extra'),"quick dose preserves temporary versus SOS semantics, including explicit extra authorization");
 for(const marker of ["watchGlass","phoneGlass","thumbNail","CylinderGeometry(.014,.014,.028,12)"])assert(avatar.includes(marker),`missing Avatar realism marker ${marker}`);
 assert(!avatar.includes("requestAnimationFrame(animate)"),"Avatar keeps event-driven rendering");
 assert(gate.includes("scripts/test-v342-medication-rendering-avatar.cjs"),"V342 is part of release gate");

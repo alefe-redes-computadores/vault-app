@@ -102,7 +102,7 @@ const quantityEffects=[];
 function visitQuick(n){
   if(ts.isCallExpression(n)&&n.expression.getText(quickAst)==='useEffect'&&n.arguments.length>=2){
     const body=n.arguments[0].getText(quickAst);
-    if(body.includes('resolveDefaultDoseQuantity(selectedMed, existingScheduledLog)'))quantityEffects.push(n);
+    if(body.includes('resolveDefaultDoseQuantity(selectedMed,')&&body.includes('setDoseQtd('))quantityEffects.push(n);
   }
   ts.forEachChild(n,visitQuick);
 }
@@ -111,7 +111,7 @@ ok(quantityEffects.length===1,'um efeito canônico de sugestão de quantidade');
 const quantityEffect=quantityEffects[0].arguments[0].getText(quickAst);
 const quantityDeps=quantityEffects[0].arguments[1].getText(quickAst);
 ok(!/\bsetDose(?:Hora|Date)\s*\(/.test(quantityEffect)&&
-  quantityDeps.includes('existingScheduledLog?.quantidade')&&quantityDeps.includes('doseHora')&&quantityDeps.includes('doseDate')&&
+  quantityDeps.includes('existingScheduledLog?.quantidade')&&quantityDeps.includes('doseHora')&&quantityDeps.includes('doseDate')&&quantityEffect.includes("doseMode==='scheduled'?existingScheduledLog:undefined")&&quantityEffect.includes('compatibleNewDoseQuantity(review, doseUnit) ?? 0')&&
   quantityEffect.includes('!maySuggestQuickDoseQuantitySTB(draftSessionSTB.current,activePersonId,selectedMed.id)'),
   'mudar horário/slot não força QuickDose a voltar para a hora atual nem sobrescreve quantidade manual');
 const draft=load('lib/ui/quick-dose-draft-stb.ts');
