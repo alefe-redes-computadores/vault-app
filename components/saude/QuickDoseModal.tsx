@@ -16,7 +16,7 @@ import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
 import { civilDoseInstant, quickAdministrationInstant } from "@/lib/dose-premium/review-intent";
 import { buildDoseSlotIndex, resolveDoseSlot } from "@/lib/dose-slot-authority";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
-import { explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
+import { cycleIdentity, explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
 import { medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -2197,7 +2197,7 @@ export function PremiumQuickDoseModal({
                 <button
                   type="button"
                   disabled={
-                    isSaving
+                    isSaving || setupBusy || doseQtd <= quantityStep
                   }
                   onClick={
                     handleDecreaseQuantity
@@ -2291,11 +2291,28 @@ export function PremiumQuickDoseModal({
 
           </section>
 
-          {selectedMed&&!willScheduleAdHoc&&<details open={!unitReviewed&&historicalUnit.state!=='known'||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-violet-300"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
-            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p></div>:<DoseHistoricalUnitField compact showHint={!unitReviewed} reviewed={unitReviewed} value={unitDraft} disabled={isSaving} onChange={draft=>{if(newAdministration&&(draft.code!==unitDraft.code||draft.customLabel!==unitDraft.customLabel)){markQuantityEditedSTB();setDoseQtd(0);setQuantityInput(null);}setUnitChoice({key:unitContext,draft,touched:true});}}/>}
+          {selectedMed&&!willScheduleAdHoc&&<details open={!unitReviewed&&historicalUnit.state!=='known'||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-violet-300"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade, motivo e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
+            {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p></div>:<DoseHistoricalUnitField compact showHint={!unitReviewed} reviewed={unitReviewed} value={unitDraft} disabled={isSaving} onChange={draft=>{if(newAdministration&&unitDraft.code!==null&&(draft.code!==unitDraft.code||draft.customLabel!==unitDraft.customLabel)){markQuantityEditedSTB();setDoseQtd(0);setQuantityInput(null);}setUnitChoice({key:unitContext,draft,touched:true});}}/>}
             <AdministrationStockSetup key={unitContext} review={review} draft={historicalUnit.state==='known'?{code:historicalUnit.fields.unidade_dose,customLabel:historicalUnit.fields.unidade_dose_rotulo??''}:unitDraft} reviewed={historicalUnit.state==='known'||unitReviewed} disabled={isSaving} onBusy={setSetupBusy}/>
+            {newAdministration&&selectedMed.tipo_uso!=="temporario"&&(<label className="block">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                {selectedMed.tipo_uso === "temporario" ? "Justificativa obrigatória para dose extra" : "Motivo ou contexto (opcional)"}
+              </span>
+              <input
+                ref={extraReasonInputRef}
+                aria-invalid={extraReasonErrorM1}
+                aria-describedby={extraReasonErrorM1?"m1-extra-reason-error":undefined}
+                value={doseReason}
+                onChange={(event) => {setDoseReason(event.target.value);setExtraReasonErrorM1(false);}}
+                maxLength={160}
+                placeholder={selectedMed.tipo_uso === "continuo" ? "Ex.: orientação excepcional" : "Ex.: sintoma observado"}
+                className={`mt-2 h-[52px] w-full rounded-2xl border bg-surface-raised px-4 text-sm text-ink-primary outline-none focus:border-ice/50 ${extraReasonErrorM1?"border-rose-400 ring-2 ring-rose-400/25":"border-surface-border/50"}`}
+              />
+              {extraReasonErrorM1 && <span id="m1-extra-reason-error" role="alert" className="mt-2 block text-xs font-semibold text-rose-300">Informe o motivo e confirme a dose extra. A tomada não foi salva.</span>}
+              </label>)}
           </details>}
 
+          {newAdministration&&selectedMed&&!cycleIdentity(selectedMed.estoque_ciclo_id)&&<p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-ink-muted">Sem previsão de baixa: contagem ainda não comprovada neste aparelho. O fato pode ser registrado; a conferência fica em Informações complementares.</p>}
           {stockPreview&&<div role="status" className="flex items-center gap-3 rounded-2xl bg-emerald-400/10 p-3"><PackageCheck size={21} className="shrink-0 text-emerald-300"/><div><p className="text-xs text-ink-muted">Saldo previsto após registro</p><p className="font-bold text-emerald-300 tabular-nums">{formatQuantity(Number(stockPreview.quantity.toFixed(6)))} {DOSE_UNITS[stockPreview.unit][stockPreview.quantity===1?0:1]}</p></div></div>}
 
           {selectedMed && willScheduleAdHoc && (
@@ -2344,7 +2361,7 @@ export function PremiumQuickDoseModal({
             </button>
             <p className="mt-1 text-[10px]">Informe um motivo abaixo antes de registrar. Se a dose pertence ao período, selecione o horário programado.</p>
           </div>}
-          {selectedMed && doseMode === "ad-hoc" && (
+          {selectedMed && doseMode === "ad-hoc" && (willScheduleAdHoc||selectedMed.tipo_uso==="temporario") && (
             <details open={selectedMed.tipo_uso==="temporario"||undefined}>
               <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-ink-muted">Motivo ou contexto</summary>
               <label className="block">
