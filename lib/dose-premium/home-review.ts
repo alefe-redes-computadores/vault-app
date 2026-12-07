@@ -185,7 +185,7 @@ export function preferredNewAdministrationDraft(review:HomeDoseReview,storage?:P
  const draft=preferredAdministrationDraft(review,storage);
  if(review.blocked||review.expected||review.habitual!==undefined||canonicalHomeDoseDefault(review)||(storage&&readHomeDoseDefault(review,storage)))return draft;
  const presentation=review.presentation, row=review.stockRow;
- if(!homeDoseDefaultKey(review)||!row||!presentation)return draft;
+ if(!row||!presentation||!review.scope.user_id||!review.scope.person_id||!review.scope.medicamento_id||row.id!==review.scope.medicamento_id||row.user_id!==review.scope.user_id||row.person_id!==review.scope.person_id)return draft;
  const form=explicitStockUnit(presentation[0]),iconForm=explicitStockUnit(presentation[2]);
  const compatible=(form==='tablet'||form==='capsule')&&form===explicitStockUnit(row.estoque_unidade_medida)&&(!iconForm||iconForm===form);
  return {...draft,code:compatible?form:null,customLabel:'',unitReviewed:compatible};
