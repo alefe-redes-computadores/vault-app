@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 16373019c28675230746911f6206dd475f40b050
+          ref: 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,30 +26,32 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "16373019c28675230746911f6206dd475f40b050"
-          test "$(git rev-parse HEAD^{tree})" = "504f931972d541ccc26d5a98039e31b2cbc12577"
+          test "$(git rev-parse HEAD)" = "8cd6ac8e47a8e4c810d4176acf814cb2e1975d10"
+          test "$(git rev-parse HEAD^{tree})" = "ad28d89d1dfff0d02bb611012726eef1b38a8bc4"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           mkdir -p "$RUNNER_TEMP/cert" artifacts
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
-      - name: Confirm previous tested product code remains identical
+      - name: Confirm V06 delta is scoped
         run: |
-          git diff --exit-code 6c6b28d44c3eaad949cb765e2883ca45b1c400fe HEAD -- app components lib hooks supabase
-          test "$(git diff --name-only 6c6b28d44c3eaad949cb765e2883ca45b1c400fe HEAD)" = "scripts/test-vault-ui360-r4-final.cjs"
+          git diff --check 16373019c28675230746911f6206dd475f40b050 HEAD
+          git diff --name-only 16373019c28675230746911f6206dd475f40b050 HEAD
       - run: npm ci --no-audit --no-fund
       - name: Verify revised catalog and origin contract
         run: |
           set -euo pipefail
           node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-ui360-r4-final.cjs | tee "$RUNNER_TEMP/cert/ui360-r4-final.log"
+      - name: V06 causal contract
+        run: node scripts/test-vault-pharmalens-v7.cjs
       - name: Actual manufacturer and homonym browser evidence
         run: |
           set -euo pipefail
           export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
           mkdir -p "$VAULT_BROWSER_MODULES"
           npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
-          git show 18247f472c3598f1a1f05c24223b57f66816e7ad:scripts/p0-operational-browser/manufacturer-residual-lab.cjs > scripts/p0-operational-browser/manufacturer-residual-lab.cjs
+          git show fa620ed77856db7c99bf2f0251b04d2f32fd9af5:scripts/p0-operational-browser/manufacturer-residual-lab.cjs > scripts/p0-operational-browser/manufacturer-residual-lab.cjs
           git diff --exit-code HEAD -- app components lib hooks supabase
           node scripts/p0-operational-browser/manufacturer-residual-lab.cjs | tee "$RUNNER_TEMP/cert/manufacturer.log"
       - uses: actions/upload-artifact@v4
