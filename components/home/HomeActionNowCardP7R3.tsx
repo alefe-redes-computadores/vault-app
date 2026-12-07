@@ -68,13 +68,13 @@ export function HomeActionNowCardP7R3({
       data-vault-ui360-r4-context-kind={kind}
       onClick={onAction}
       aria-label={`${eyebrow}. ${title}. ${description}. Abrir ação correspondente.`}
-      className={`group flex min-h-[88px] w-full items-center gap-3 border-b bg-gradient-to-r px-3.5 py-3 text-left transition-colors active:bg-surface-raised/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${styles.border} ${styles.background}`}>
+      className={`group flex min-h-[80px] w-full items-center gap-3 border-b bg-gradient-to-r px-3.5 py-3 text-left transition-colors active:bg-surface-raised/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${styles.border} ${styles.background}`}>
       <div className="min-w-0 flex-1">
         <p className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.11em] ${styles.ink}`}>
           {eyebrow}
         </p>
-        <h2 className="mt-1 break-words font-display text-[15px] font-bold leading-tight text-ink-primary">{title}</h2>
-        {description.trim() && <p className="mt-1 break-words text-[11px] leading-snug text-ink-secondary">{shortHomeEvidenceUX360(description,kind)}</p>}
+        <h2 className="mt-1 break-words font-display text-base font-semibold leading-snug text-ink-primary">{title}</h2>
+        {description.trim() && <p className="mt-1 break-words text-xs leading-snug text-ink-secondary">{shortHomeEvidenceUX360(description,kind)}</p>}
       </div>
       <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-[14px] border ${styles.badge} ${styles.ink}`}>
         <Icon size={20}/>
