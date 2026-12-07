@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 63c075bedac7305386fbdd9691043fb0b778e2ad
+          ref: f3e09a660867da5daadaa39924cf9716b98d15a4
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 63c075bedac7305386fbdd9691043fb0b778e2ad
+          ref: f3e09a660867da5daadaa39924cf9716b98d15a4
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@v4
@@ -37,8 +37,8 @@ jobs:
       - name: Collect independent failures without suppressing the gate
         run: |
           status=0
-          git diff --check 21be13e2869a3a83bb5c26cc8e8b2e59043d827f HEAD || status=1
-          for script in scripts/test-vault-macro02-dose-premium-p3.cjs scripts/test-vault-macro02-home-review.cjs scripts/test-v163-stock-integrity.cjs scripts/test-vault-stability-360.cjs; do
+          git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD || status=1
+          for script in scripts/test-vault-macro02-dose-premium-p3.cjs scripts/test-vault-macro02-home-review.cjs scripts/test-v163-stock-integrity.cjs scripts/test-vault-stability-360.cjs scripts/test-vault-experience-residual-organization.cjs scripts/test-vault-m137-temporary-course-integrity.cjs scripts/test-v342-medication-rendering-avatar.cjs scripts/test-v229-course-prescription.cjs scripts/test-v34-2-modal-portal-contract.mjs scripts/test-vault-m149.cjs scripts/test-vault-ux360-r5-geometry.cjs scripts/test-v219-continuity-supply-avatar.cjs; do
             echo "=== $script ==="
             node "$script" || status=1
           done
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 63c075bedac7305386fbdd9691043fb0b778e2ad
+          ref: f3e09a660867da5daadaa39924cf9716b98d15a4
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
