@@ -3197,6 +3197,7 @@ function EditarDocumentoSaudeContent() {
           name:
             name ||
             file.name,
+          original_name:file.name,
 
           type:
             file.type.startsWith(

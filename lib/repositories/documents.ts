@@ -1,3 +1,4 @@
+import {planClinicalAttachmentNames} from "@/lib/health-documents/attachment-presentation-names";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 // lib/repositories/documents.ts
 
@@ -941,6 +942,7 @@ export const documentsRepository = {
     const document:
       Document = {
         ...documentData,
+        attachments:planClinicalAttachmentNames(documentData,data.attachments||[],now).attachments,
 
         id:
           docId,
@@ -1045,6 +1047,27 @@ export const documentsRepository = {
   // ==========================================================
   // UPDATE
   // ==========================================================
+
+  /** Presentation-only, one scoped transaction, no Storage calls or prescription changes.
+   * The UI preview must match the exact current document revision. */
+  async regularizeAttachmentNames(id:string,personId:string,expectedRevision:string):Promise<number>{
+    const safeId=requireDocumentId(id),safePersonId=requirePersonId(personId),userId=await getAuthenticatedUserId();
+    const changed=await db.transaction("rw",[db.documents,db.syncQueue],async()=>{
+      const current=await getDocumentForPerson(safeId,safePersonId);
+      if(current.user_id!==userId||current.category_id!=="saude")throw Error("Documento fora da pessoa ativa.");
+      if(current.updated_at!==expectedRevision)throw Error("O documento mudou. Confira novamente os nomes.");
+      const now=new Date().toISOString(),plan=planClinicalAttachmentNames(current,current.attachments||[],now);
+      if(!plan.changed)return 0;
+      const next={...current,attachments:plan.attachments,updated_at:now,synced:false};
+      await db.documents.put(next);
+      const observed=await db.documents.get(safeId);
+      if(!observed||observed.user_id!==userId||observed.person_id!==safePersonId||JSON.stringify(observed.attachments)!==JSON.stringify(plan.attachments))throw Error("Não foi possível confirmar os nomes dos arquivos.");
+      await enfileirarOperacao("documents","update",next,{dispatchSync:false});
+      return plan.changed;
+    });
+    if(changed)solicitarProcessamentoSync();
+    return changed;
+  },
 
   async update(
     id: string,
@@ -1180,7 +1203,7 @@ export const documentsRepository = {
     // ATTACHMENTS
     // ========================================================
 
-    const nextAttachments =
+    const incomingAttachments =
       hasOwn(
         data,
         "attachments"
@@ -1190,6 +1213,8 @@ export const documentsRepository = {
         : existing.attachments ||
           [];
 
+    const oldAttachmentIds=new Set((existing.attachments||[]).map(a=>a.id));
+    const nextAttachments=planClinicalAttachmentNames({...existing,...data,category_id:targetCategory},incomingAttachments,new Date().toISOString(),new Set(incomingAttachments.filter(a=>!oldAttachmentIds.has(a.id)).map(a=>a.id))).attachments;
     const removedStorageUrls =
       getRemovedStorageUrls(
         existing.attachments ||
@@ -1210,6 +1235,7 @@ export const documentsRepository = {
         unknown
       > = {
         ...data,
+        ...(hasOwn(data,"attachments")?{attachments:nextAttachments}:{}),
 
         updated_at:
           now,

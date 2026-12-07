@@ -1,0 +1,44 @@
+import type { Attachment, Document } from '@/lib/types';
+
+type Context=Pick<Document,'category_id'|'type'|'title'|'metadata'>;
+const definitions:Partial<Record<Document['type'],{label:string;day:string}>>={
+ receita:{label:'Receita',day:'prescription_date'},consulta:{label:'Consulta',day:'date'},
+ exame_sangue:{label:'Exame',day:'data_exame'},exame_imagem:{label:'Exame',day:'data_exame'},
+ cirurgia:{label:'Cirurgia',day:'date'},prontuario:{label:'Prontuário',day:'date'},
+ laudo:{label:'Laudo',day:'date'},encaminhamento:{label:'Encaminhamento',day:'date'},
+ documento_sus:{label:'Documento SUS',day:'date'},lme:{label:'LME',day:'date'},
+};
+const text=(value:unknown)=>typeof value==='string'?value.trim().replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' '):'';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function day(value:unknown){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+ const date=new Date(value+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?value.split('-').reverse().join('-'):null;
+}
+/** Only unequivocal generated file names are eligible for automatic relabeling.
+ * A descriptive name may be a manual choice; leave it intact. Original name,
+ * URL, storage object, attachment ID and extension are never rewritten. */
+export function isGenericClinicalAttachmentName(name:string){
+ const base=name.replace(/\.[a-z0-9]{1,8}$/i,'');
+ return uuid.test(base)||/^(?:IMG|DSC|PXL|SCAN|Screenshot|receita|documento|exame|consulta|foto)[ _-]?\d{6,}(?:[ _-]\d{2,})*(?:\s*\(\d+\))?$/i.test(base)
+ ||/^(?:WhatsApp Image|WhatsApp Document) \d{4}-\d{2}-\d{2}(?: at [\d.]+)?(?:\s*\(\d+\))?$/i.test(base);
+}
+export function clinicalAttachmentDisplayName(attachment:Attachment):string{
+ return text(attachment.display_name)||attachment.name;
+}
+export function contextualAttachmentName(doc:Context,attachment:Attachment):string|null{
+ const config=definitions[doc.type];if(doc.category_id!=='saude'||!config||attachment.display_name!==undefined||attachment.display_name_origin!==undefined||!isGenericClinicalAttachmentName(attachment.name))return null;
+ const recordedDay=day(doc.metadata?.[config.day]);if(!recordedDay)return null;
+ const subject=text(doc.title).replace(new RegExp('^'+config.label+'(?:\\s+(?:médica|médico|de sangue|de imagem))?\\s*[-—–:]\\s*','i'),'').trim();
+ if(!subject||subject.length>120||uuid.test(subject)||/[\\/<>]/.test(subject))return null;
+ const extension=attachment.name.match(/\.[a-z0-9]{1,8}$/i)?.[0]??'';
+ return config.label+' — '+subject+' · '+recordedDay+extension;
+}
+export function planClinicalAttachmentNames(doc:Context,attachments:readonly Attachment[],at:string,onlyIds?:ReadonlySet<string>){
+ const ids=new Set<string>();if(attachments.some(a=>!a?.id||ids.has(a.id)||!ids.add(a.id)))return {attachments:[...attachments],changed:0};
+ let changed=0;const result=attachments.map(a=>{
+  if(onlyIds&&!onlyIds.has(a.id))return a;
+  const display_name=contextualAttachmentName(doc,a);if(!display_name)return a;
+  changed++;return {...a,display_name,display_name_origin:'document_context_v1' as const,display_name_at:at};
+ });
+ return {attachments:result,changed};
+}

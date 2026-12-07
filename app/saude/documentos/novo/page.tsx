@@ -2260,6 +2260,7 @@ export default function NovoDocumentoSaudePage() {
           name:
             name ||
             file.name,
+          original_name:file.name,
 
           type:
             file.type.startsWith(

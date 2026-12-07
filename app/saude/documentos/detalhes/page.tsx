@@ -1,5 +1,8 @@
 // app/saude/documentos/detalhes/page.tsx
 "use client";
+import {clinicalAttachmentDisplayName,contextualAttachmentName} from "@/lib/health-documents/attachment-presentation-names";
+import {documentsRepository} from "@/lib/repositories/documents";
+import {useRef} from "react";
 import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
 import {SupplyDocumentRelations} from "@/components/saude/SupplyDocumentRelations";
 import { ClinicalSectionNav } from "@/components/saude/ClinicalSectionNav";
@@ -708,6 +711,8 @@ function DocumentoSaudeDetalhesContent() {
       false
     );
 
+  const [namingBusy,setNamingBusy]=useState(false);
+  const namingLock=useRef(false);
   const [
     favoriting,
     setFavoriting,
@@ -2010,6 +2015,14 @@ function DocumentoSaudeDetalhesContent() {
       document
     );
 
+  const nameSuggestions=attachments.flatMap(a=>{const label=contextualAttachmentName(document,a);return label?[{id:a.id,from:a.name,to:label}]:[]});
+  const regularizeNames=async()=>{
+    if(!document.id||!activePersonId||namingLock.current)return;
+    namingLock.current=true;setNamingBusy(true);
+    try{const changed=await documentsRepository.regularizeAttachmentNames(document.id,activePersonId,document.updated_at);trigger("success");showToast(changed?`${changed} nome(s) de apresentação salvos no aparelho. Aguardando sincronização.`:"Nenhum nome precisa de ajuste.","success");}
+    catch{trigger("error");showToast("Não foi possível regularizar os nomes. Confira o documento novamente.","error");}
+    finally{namingLock.current=false;setNamingBusy(false);}
+  };
   const createdAt =
     formatDateTimeBR(
       document.created_at
@@ -2413,6 +2426,7 @@ function DocumentoSaudeDetalhesContent() {
               </span>
             </div>
 
+            {nameSuggestions.length>0&&<details className="mb-3 rounded-xl border border-ice/20 p-3"><summary className="min-h-11 cursor-pointer text-sm font-semibold text-ice">Nomes contextuais disponíveis ({nameSuggestions.length})</summary><p className="text-xs text-ink-muted">Somente arquivos com nome gerado e data documentada. O original e o armazenamento permanecem intactos.</p>{nameSuggestions.slice(0,8).map(item=><div key={item.id} className="mt-2 border-t border-surface-border pt-2 text-xs"><p className="break-words text-ink-muted">{item.from}</p><p className="break-words text-ink-primary">{item.to}</p></div>)}{nameSuggestions.length>8&&<p className="mt-2 text-xs text-ink-muted">Mais {nameSuggestions.length-8} sugestões seguem o mesmo contrato.</p>}<button type="button" disabled={namingBusy} onClick={()=>void regularizeNames()} className="mt-3 min-h-11 w-full rounded-xl border border-ice/25 bg-ice/10 text-sm font-semibold text-ice">{namingBusy?"Salvando nomes…":"Regularizar nomes de apresentação"}</button></details>}
             {attachments.length ===
             0 ? (
               <div className="rounded-[20px] border border-dashed border-surface-border/50 bg-surface-raised/30 px-5 py-8 text-center">
@@ -2464,7 +2478,7 @@ function DocumentoSaudeDetalhesContent() {
                           <div className="min-w-0">
                             <p className="break-words text-sm font-semibold leading-snug text-ink-primary">
                               {
-                                attachment.name
+                                clinicalAttachmentDisplayName(attachment)
                               }
                             </p>
 
@@ -2501,7 +2515,7 @@ function DocumentoSaudeDetalhesContent() {
                                 safeUrl
                               }
                               alt={
-                                attachment.name
+                                clinicalAttachmentDisplayName(attachment)
                               }
                               loading="lazy"
                               className="h-full w-full object-cover"
@@ -2519,7 +2533,7 @@ function DocumentoSaudeDetalhesContent() {
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-sm font-semibold leading-snug text-ink-primary">
                             {
-                              attachment.name
+                              clinicalAttachmentDisplayName(attachment)
                             }
                           </p>
 
@@ -2528,6 +2542,7 @@ function DocumentoSaudeDetalhesContent() {
                               ? "Imagem"
                               : "PDF"}
                           </p>
+                          {attachment.display_name&&<p className="mt-1 break-words text-xs text-ink-muted">Original: {attachment.original_name??attachment.name}</p>}
                         </div>
 
                         <ExternalLink
