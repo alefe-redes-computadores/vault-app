@@ -3423,7 +3423,7 @@ function MedicamentoDetalhesContent() {
               <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Conferir datas documentais</summary>
           <MedicationTreatmentJourneyD2
             prescriptionDate={med.data_receita}
-            acquisitionDate={latestConfirmedAcquisitionM148 ? renewalEventDate(latestConfirmedAcquisitionM148) : null}
+            acquisitionDate={manufacturerFacts.latestAcquisition ? renewalEventDate(manufacturerFacts.latestAcquisition) : null}
             firstRecordedDose={dosesTomadas.map(log => log.tomado_em).filter((date): date is string => Boolean(date)).sort()[0] || null}
             temporary={isTemporary}
           />

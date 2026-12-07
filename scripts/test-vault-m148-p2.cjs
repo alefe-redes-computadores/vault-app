@@ -34,7 +34,8 @@ ok((detail.match(/abrirQuickDose\s*\n\s*\}/g)||[]).length===1,'one canonical Qui
 ok(detail.includes('isSOS ? "Registrar uso SOS" : isTemporary ? "Registrar dose do período" : "Registrar dose"'),'active dose labels preserved');
 const manufacturerAuthority=read('lib/medications/manufacturer-continuity.ts');
 ok(detail.includes('projectManufacturerContinuity(med,renovacoes,diaFinanceiro')&&manufacturerAuthority.includes('!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO)'),'future acquisitions and prescriptions not manufacturer evidence');
-ok(detail.includes('event.user_id === med.user_id')&&detail.includes('event.person_id === med.person_id'),'person/owner authority preserved');
+const manufacturerOwner=read('lib/health-intelligence/medication-owner-events.ts');
+ok(manufacturerAuthority.includes('ownedMedicationRenewals(rows,med)')&&manufacturerOwner.includes('row.user_id===medication.user_id')&&manufacturerOwner.includes('row.person_id===medication.person_id')&&manufacturerOwner.includes('row.medicamento_id===medication.id'),'person/owner authority preserved in shared projection');
 ok(manufacturerAuthority.includes('readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer')&&detail.includes('manufacturerFacts.latestManufacturer'),'manufacturer from shared last-confirmed acquisition projection only');
 ok(hub.includes('Etiqueta declarada no cadastro')&&hub.includes('Fabricante da última aquisição realizada')&&hub.includes('não comprova qual embalagem está em uso'),'manufacturer declarations not conflated');
 ok(hub.includes('ManufacturerBadge manufacturer={view.manufacturer.label}')&&hub.includes('ManufacturerBadge manufacturer={view.manufacturer.latestAcquisition}'),'canonical badge reused');

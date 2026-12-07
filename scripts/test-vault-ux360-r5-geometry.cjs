@@ -44,7 +44,7 @@ ok(med.includes('const color = resolveTreatmentColor(t);')&&med.includes('const 
 ok(med.includes('data-vault-r5-comfort-context')&&med.includes('data-vault-r5-context="origem"')&&med.includes('data-vault-r5-context="fabricante"')&&med.includes('data-vault-r5-context="receita"'),'Conforto agrega tags com informação útil');
 ok(med.includes('supplyRoute?.mode === "hybrid" ? "Origens · conferir"')&&med.includes('med.tipo_aquisicao === "sus" ? "SUS"')&&med.includes('med.tipo_aquisicao === "comprado" ? "Comprado"')&&!med.includes('SUS · cadastrado')&&!med.includes('Comprado · cadastrado'),'origem não presume fornecimento atual');
 ok(med.includes('reconciliationP6.hasDocumentEvidence')&&med.includes('openMedicationSheet360("receita")'),'documento só se houver evidência; destino Receita');
-ok(med.includes('{latestManufacturer || med.laboratorio_etiqueta}')&&!med.includes('`Etiqueta: ${med.laboratorio_etiqueta}`'),'fabricante identifica fonte da evidência');
+ok(med.includes('{manufacturerH01}')&&med.includes('manufacturerEvidenceH01 = manufacturerFacts.description')&&read('lib/medications/manufacturer-continuity.ts').includes('Últ. aquisição:'),'fabricante identifica fonte da evidência');
 ok(med.includes('className="min-h-0"')&&med.includes('data-vault-executive-density={compactCards?"compact":"comfort"}'),'duas densidades sem altura minima artificial');
 ok(med.includes('MedicationOperationalStrip today={todayStatus} compact={compactCards}')&&op.includes('aria-label={`Hoje: ${today.label}. Estoque: ${stockLabel}.'),'resumo clínico canônico com acessibilidade');
 ok(med.includes('setQuickDoseMedId(med.id!)')&&med.includes('router.push(careAction.href)')&&med.includes('MedicationRestockAction'),'tomada, cuidado e estoque intactos');

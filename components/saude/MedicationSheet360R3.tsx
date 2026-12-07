@@ -146,11 +146,12 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
           {value.ownerId&&value.personId?<MedicationManufacturerOverviewM128 medicationId={value.id} userId={value.ownerId} personId={value.personId} showPreference={false}/>:<div className="grid grid-cols-2 gap-2"><Field icon={<Factory size={14}/>} label="Última aquisição" value={value.manufacturer || "Não informado"}/><Field icon={<Factory size={14}/>} label="Etiqueta declarada" value={value.declaredManufacturer || "Não informada"}/></div>}
           <details className="space-y-3 rounded-2xl border border-surface-border/50 bg-surface p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><FileCheck2 size={16} className="text-sky-300"/>Dados técnicos e regulatórios</summary>
           <div className="grid grid-cols-2 gap-2">
+            <Field icon={<Factory size={14}/>} label="Fabricante da referência" value={value.catalogManufacturer || "Não identificado"}/>
             <Field icon={<Pill size={14}/>} label="Via de uso" value={value.route}/>
             <Field icon={<Pill size={14}/>} label="Dose cadastrada" value={value.dose || "Não informada"}/>
             <Field icon={<ShoppingBag size={14}/>} label="Origem" value={value.origin || "Não informada"}/>
           </div>
-          <p className="rounded-lg border border-surface-border/40 bg-surface/30 px-3 py-2 text-[11px] text-ink-muted">Fabricante no catálogo: {value.catalogManufacturer || "não identificado"} · {value.regulatory.authority}. Cadastro e aquisição são fontes diferentes; não presumir lote físico.</p>
+          <p className="rounded-lg border border-surface-border/40 bg-surface/30 px-3 py-2 text-[11px] text-ink-muted">{value.regulatory.authority}. A referência não identifica o lote físico; etiqueta e aquisição são fontes independentes.</p>
           <div className="rounded-xl border border-surface-border/45 bg-surface/45 p-3">
             <p className="flex items-center gap-2 text-xs font-semibold text-ink-primary"><FileCheck2 size={15} className="text-sky-300"/>Apresentações no catálogo</p>
             {presentationChipsP0(value.officialPresentations,value.dosage,value.form)}

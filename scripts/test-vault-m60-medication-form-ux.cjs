@@ -28,6 +28,7 @@ const react={memo:f=>f,useState:initial=>[typeof initial==='function'?initial():
 let purchased=[];
 const imports={
  'react':react,'react/jsx-runtime':jsx,'lucide-react':iconModules,
+ '@/lib/haptics':{triggerHaptic:()=>{}},
  '@/components/DatePicker':{CustomDatePicker:()=>null},
  '@/components/saude/HealthTimePicker':{HealthTimePicker:()=>null},
  '@/components/saude/MedicationFormatIcon':{MedicationFormatIcon:()=>null},
