@@ -46,9 +46,17 @@ def run(page,evidence,width):
     expect(page.get_by_text('Regularizar nomes de apresentação',exact=True)).to_be_visible()
     no_overflow(page);page.screenshot(path=str(evidence/f'document-{width}.png'),full_page=True)
     # Actual clinical timeline, nested disclosures and filter with keyboard.
-    page.goto(q.ORIGIN+'/saude/linha-clinica')
-    q.wait_nav(page)
+    response=page.goto(q.ORIGIN+'/saude/linha-clinica')
+    require(response is not None and response.ok,'clinical timeline route did not load')
+    q.path_is(page,'/saude/linha-clinica')
+    # This route has always used contextual navigation, not the global BottomNav.
+    # Require the exact accessible return target and an authenticated scoped projection.
     expect(page.get_by_role('heading',name='Linha clínica',exact=True)).to_be_visible(timeout=60000)
+    back=page.get_by_role('link',name='Voltar à origem da Linha Clínica',exact=True)
+    expect(back).to_be_visible()
+    expect(back).to_have_attribute('href','/saude/minha-saude')
+    expect(page.get_by_role('navigation',name='Navegação principal')).to_have_count(0)
+    expect(page.get_by_text('Somente fatos desta pessoa',exact=True)).to_be_visible(timeout=60000)
     day=page.locator('section[aria-live="polite"] > details').first
     expect(day).to_be_visible(timeout=60000)
     episode=day.locator('details').first
