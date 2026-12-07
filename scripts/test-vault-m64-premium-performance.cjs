@@ -74,19 +74,21 @@ check(Boolean(cardColorAttribute && ts.isJsxAttribute(cardColorAttribute) &&
 // GUARDIAN closure: execute the real consumer's expressions with the canonical
 // catalogue, reconciliation, and surface modules; never substitute a pigment mock.
 const vm = require('node:vm');
-const regulatoryCatalog = load('lib/medication-catalog/regulatory.ts');
-const regulatoryVisual = load('lib/medication-regulatory-visual.ts', {
- '@/lib/medication-catalog/regulatory': regulatoryCatalog,
-});
-const regulatoryPresentation = load('lib/medications/regulatory-copy-ux360.ts', {
- '../medication-regulatory-visual': regulatoryVisual,
-});
-// STB-10 added real presentation fit to reconciliation. Load its actual dependency graph.
 const normalizeSTB=load('lib/medication-intelligence/normalize.ts');
 const equivalenceSTB=load('lib/medication-catalog/pharmaceutical-equivalence.ts',{'@/lib/medication-intelligence/normalize':normalizeSTB});
 const authoritySTB=load('lib/medication-catalog/authority.ts',{'@/lib/medication-intelligence/normalize':normalizeSTB,'./pharmaceutical-equivalence':equivalenceSTB});
 const presentationSTB=load('lib/medications/catalog-presentation.ts');
 const fitSTB=load('lib/health/medication-reference-fit-stb.ts',{'@/lib/medication-intelligence/normalize':normalizeSTB,'@/lib/medications/catalog-presentation':presentationSTB,'@/lib/medication-catalog/authority':authoritySTB});
+const exemptionH03=load('lib/medication-catalog/sale-exemption-h03.ts',{'@/lib/health/medication-reference-fit-stb':fitSTB,'@/lib/medication-intelligence/normalize':normalizeSTB});
+const regulatoryCatalog = load('lib/medication-catalog/regulatory.ts');
+const regulatoryVisual = load('lib/medication-regulatory-visual.ts', {
+ '@/lib/medication-catalog/regulatory': regulatoryCatalog,
+ '@/lib/medication-catalog/sale-exemption-h03':exemptionH03,
+});
+const regulatoryPresentation = load('lib/medications/regulatory-copy-ux360.ts', {
+ '../medication-regulatory-visual': regulatoryVisual,
+});
+// STB-10 added real presentation fit to reconciliation. Load its actual dependency graph.
 const regulatoryEvidence = load('lib/health-intelligence/pharmalens-reconciliation-p6.ts',{'@/lib/health/medication-reference-fit-stb':fitSTB});
 const regulatoryInitializers = new Map();
 function findRegulatoryInitializers(node) {

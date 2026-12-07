@@ -51,7 +51,7 @@ assert.equal(tone('retiradas'),tone('fornecimento'),'fornecimento compartilha id
 assert.notEqual(tone('medicamentos'),tone('lembretes'),'identidade de medicamento nao vira gravidade de atencao');
 assert.notEqual(tone('consultas'),tone('exames'),'consulta e exame mantem contextos distintos');
 for(const id of ['medicamentos','ocorrencias','documentos','retiradas','studio'])assert(tone(id).includes('border-')&&tone(id).includes('bg-'));
-const regulatory=load('lib/medication-regulatory-visual.ts',{'@/lib/medication-catalog/regulatory':{isMedicationRegulatoryRuleActive:()=>true}});
+const regulatory=load('lib/medication-regulatory-visual.ts',{'@/lib/medication-catalog/sale-exemption-h03':{documentedSaleExemptionH03:()=>{throw Error('sale classification must not be recomputed in display-only contract')}},'@/lib/medication-catalog/regulatory':{isMedicationRegulatoryRuleActive:()=>true}});
 const blue=regulatory.getMedicationRegulatorySurface({tone:'blue',label:'Notificação B',detail:'Catálogo',verified:true,accent:'#60a5fa',badgeClass:'blue'});
 const declared=regulatory.getMedicationRegulatorySurface({tone:'blue',label:'Receita azul informada',detail:'Cadastro',verified:false,accent:'#60a5fa',badgeClass:'declared'});
 const unconfirmed=regulatory.getMedicationRegulatorySurface({tone:'unknown',label:'Não confirmada',detail:'Não confirmada',verified:false,accent:'#64748b',badgeClass:'unknown'});
