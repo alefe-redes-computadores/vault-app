@@ -79,7 +79,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
     if(!receiptKey||!sheetRef.current)return;
     try{
       const raw=sessionStorage.getItem(receiptKey);sessionStorage.removeItem(receiptKey);if(!raw)return;
-      const saved=JSON.parse(raw);
+      const saved=JSON.parse(raw);if(!Number.isFinite(saved.at)||saved.at>Date.now()||Date.now()-saved.at>30*60*1000)return;
       if(!Array.isArray(saved.open)||!Number.isFinite(saved.y)||saved.y<0||saved.y>1000000)return;
       const next:Partial<Record<BrainRelationGroup,number>>={};
       for(const key of ["professionals","treatments","medications","pharmacies","prescriptions","documents","other"] as const){const n=saved.limits?.[key];if(Number.isInteger(n)&&n>=8&&n<=10000)next[key]=n;}
@@ -91,7 +91,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
     }catch{/* optional UI state */}
   },[receiptKey]);
   const navigate=(href:string)=>{
-    if(receiptKey&&sheetRef.current){try{const root=sheetRef.current;sessionStorage.setItem(receiptKey,JSON.stringify({y:root.scrollTop,open:Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure][open]")).map(node=>node.dataset.brainDisclosure),limits,showAllRelated}));}catch{/* navigation remains available */}}
+    if(receiptKey&&sheetRef.current){try{const root=sheetRef.current;sessionStorage.setItem(receiptKey,JSON.stringify({at:Date.now(),y:root.scrollTop,open:Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure][open]")).map(node=>node.dataset.brainDisclosure),limits,showAllRelated}));}catch{/* navigation remains available */}}
     onContext(href);
   };
   const groupedRelations=groupBrainRelations(evidenceContext?.relations??[]);

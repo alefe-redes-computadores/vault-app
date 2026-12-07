@@ -53,6 +53,8 @@ import {
   shiftClinicalMonth,
   type ClinicalEvent,
 } from "@/lib/clinical-record-timeline";
+import {TreatmentContinuityA4} from "@/components/saude/TreatmentContinuityA4";
+import {withReturnTarget} from "@/lib/navigation/return-context";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import {
   createLocalSearchIndex,
@@ -263,7 +265,7 @@ export default function RegistrosSaudePage() {
   };
   return (
     <PageTransition>
-      <main className="min-h-screen bg-void pb-28 print:bg-white print:text-black">
+      <main className="min-h-screen bg-void vault-adaptive-tail print:bg-white print:text-black">
         <ListPageHeader
           title="Linha de cuidado"
           badgeLabel="PRONTUÁRIO CLÍNICO"
@@ -319,7 +321,7 @@ export default function RegistrosSaudePage() {
                 },
                 {
                   id: "registros-linha",
-                  label: "Linha clínica",
+                  label: "Registros do período",
                   icon: <CalendarDays size={14} />,
                   badge: visibleEvents.length,
                 },
@@ -379,6 +381,8 @@ export default function RegistrosSaudePage() {
               </button>
             ) : null}
           </div>
+          <TreatmentContinuityA4 context="careflow" maxItems={3}/>
+          <button type="button" onClick={()=>router.push(withReturnTarget("/saude/linha-clinica","/saude/registros"))} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-surface-border bg-surface p-3 text-left print:hidden"><CalendarDays size={18} className="shrink-0 text-emerald-300"/><span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">Linha Clínica</strong><span className="block text-xs text-ink-muted">Histórico factual de todas as áreas, por data e categoria.</span></span><ChevronRight size={17} className="shrink-0 text-ink-muted"/></button>
           {focus === "pressao" && (
             <section
               aria-label="Planos de pressão da pessoa ativa"
@@ -535,7 +539,7 @@ export default function RegistrosSaudePage() {
             <ListSearch
               value={search}
               onChange={setSearch}
-              placeholder="Buscar na linha clínica"
+              placeholder="Buscar registros do cuidado"
             />
             <ListFilters
               activeCount={

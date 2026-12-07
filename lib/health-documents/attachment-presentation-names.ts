@@ -34,7 +34,7 @@ export function contextualAttachmentName(doc:Context,attachment:Attachment):stri
  return config.label+' — '+subject+' · '+recordedDay+extension;
 }
 export function planClinicalAttachmentNames(doc:Context,attachments:readonly Attachment[],at:string,onlyIds?:ReadonlySet<string>){
- const ids=new Set<string>();if(attachments.some(a=>!a?.id||ids.has(a.id)||!ids.add(a.id)))return {attachments:[...attachments],changed:0};
+ const ids=new Set<string>();for(const a of attachments){if(!a?.id||ids.has(a.id))return {attachments:[...attachments],changed:0};ids.add(a.id);}
  let changed=0;const result=attachments.map(a=>{
   if(onlyIds&&!onlyIds.has(a.id))return a;
   const display_name=contextualAttachmentName(doc,a);if(!display_name)return a;

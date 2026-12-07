@@ -1214,7 +1214,7 @@ export const documentsRepository = {
           [];
 
     const oldAttachmentIds=new Set((existing.attachments||[]).map(a=>a.id));
-    const nextAttachments=planClinicalAttachmentNames({...existing,...data,category_id:targetCategory},incomingAttachments,new Date().toISOString(),new Set(incomingAttachments.filter(a=>!oldAttachmentIds.has(a.id)).map(a=>a.id))).attachments;
+    const nextAttachments=planClinicalAttachmentNames({type:data.type??existing.type,title:data.title??existing.title,metadata:data.metadata??existing.metadata,category_id:targetCategory},incomingAttachments,new Date().toISOString(),new Set(incomingAttachments.filter(a=>!oldAttachmentIds.has(a.id)).map(a=>a.id))).attachments;
     const removedStorageUrls =
       getRemovedStorageUrls(
         existing.attachments ||
