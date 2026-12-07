@@ -1,7 +1,7 @@
 // app/hoje/page.tsx
 "use client";
 import { useDocuments } from "@/hooks/useDocuments";
-import {operationFeedback} from "@/lib/user-operation-feedback";
+import {operationFeedback,administrationFeedback} from "@/lib/user-operation-feedback";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -30,6 +30,8 @@ import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSet
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { readDoseUnit, describeHistoricalDose } from "@/lib/dose-premium/historical-unit";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
+import { summarizeStockReviews,needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
+import { medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import type { DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import type { Medicamento } from "@/lib/types";
@@ -939,6 +941,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   const premiumHistory=useMemo(()=>projectDoseHistory({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,end:dataSelecionada,range:premiumSelection.range,asOf:new Date().toISOString(),load:historyReady&&!medicationsLoading?"ready":"loading",logs:historicoDosesCompleto,medications:premiumHistoryMedications,plannedOrigin:log=>{const origin=classifyPlannedDose(log);return origin==='temporary_course'||origin==='ad_hoc'?origin:'unknown';}}),[user?.id,activePersonId,hoje,dataSelecionada,premiumSelection.range,historyReady,medicationsLoading,historicoDosesCompleto,premiumHistoryMedications,horaAtual]);
   const premiumBrain=useMemo(()=>summarizeRecordedDoseTiming({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historyReady?historicoDosesCompleto:[],medicationIds:premiumHistoryMedications.map(m=>m.id)}),[user?.id,activePersonId,hoje,horaAtual,historyReady,historicoDosesCompleto,premiumHistoryMedications]);
   const premiumStockCoverage=useMemo(()=>historyReady&&!medicationsLoading?summarizeRecordedStockCoverage({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historicoDosesCompleto,medications:medicamentos}):[],[user?.id,activePersonId,hoje,horaAtual,historyReady,medicationsLoading,historicoDosesCompleto,medicamentos]);
+  const premiumStockReviewCount=useMemo(()=>historyReady&&!medicationsLoading?summarizeStockReviews({scope:{user_id:user?.id||"",person_id:activePersonId||""},records:historicoDosesCompleto,medications:medicamentos,asOf:new Date().toISOString()}).filter(needsStockReconciliation).length:null,[historyReady,medicationsLoading,user?.id,activePersonId,historicoDosesCompleto,medicamentos,horaAtual]);
   // R4: retorno com contexto igual; filtros/dia/perfil diferentes nunca reaproveitam scroll.
   useEffect(() => {
     if(!user?.id||!activePersonId||!filtersHydrated||!premiumView.ready||!historyReady)return;
@@ -1082,9 +1085,9 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         const saved=await doseLogsRepository.getById(savedId,premiumScope.person_id);
         if(!saved||saved.person_id!==premiumScope.person_id||saved.user_id!==premiumScope.user_id||saved.medicamento_id!==item.medicamentoId||!saved.tomado_em)throw Error('Confira o histórico antes de repetir a tomada.');
 
-        trigger("success");
-
-        showToast(saved.estoque_movimento?.state==='applied'?'Tomada salva neste aparelho com movimentação registrada. Aguardando sincronização.':'Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.',saved.estoque_movimento?.state==='applied'?'success':'info');
+        const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
+        trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
+        showToast(feedback.message,feedback.tone);
       } else if (action === "custom") {
         if (!historicalCustomTakenAt) {
           showToast("Informe quando a dose foi tomada", "error");
@@ -1106,9 +1109,9 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         const saved=await doseLogsRepository.getById(savedId,premiumScope.person_id);
         if(!saved||saved.person_id!==premiumScope.person_id||saved.user_id!==premiumScope.user_id||saved.medicamento_id!==item.medicamentoId||!saved.tomado_em)throw Error('Confira o histórico antes de repetir a tomada.');
 
-        trigger("success");
-
-        showToast(saved.estoque_movimento?.state==='applied'?'Tomada salva neste aparelho com movimentação registrada. Aguardando sincronização.':'Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.',saved.estoque_movimento?.state==='applied'?'success':'info');
+        const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
+        trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
+        showToast(feedback.message,feedback.tone);
       } else if (action === "ignored") {
         await writeHistorical("ignored");
 
@@ -1274,9 +1277,11 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       }else{
         const unit=readDoseUnit(saved),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
         if(saved.ignorado_em||!actualAt||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||saved.quantidade!==resolution.confirmation?.quantity||unit.state!==expectedUnit.state||JSON.stringify(unit.fields)!==JSON.stringify(expectedUnit.fields))throw Error('Registro local requer conferência antes de nova tentativa.');
-        if(saved.estoque_movimento?.state!=='applied')showToast('Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.','info');
+        const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
+        showToast(feedback.message,feedback.tone);
+        trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
       }
-      trigger('success');
+      if(ignored)trigger('vibrate');
     }finally{individualLock.current=false;setProcessandoDoseId(null);}
   };
   type BatchTimeMode = "now" | "scheduled" | "custom";
@@ -1585,10 +1590,11 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
               isHoje={isHoje} isPassado={isPassado} isFuturo={isFuturo}/>}
             dayFilter={{status:filtroStatus,period:filtroPeriodo}} view={premiumView} history={premiumHistory} medicationIdentities={premiumHistoryMedications} selection={premiumSelection}
             onSelectionChange={selection=>setPremiumNavigation({context:doseIdentityContext,selection})}
-            brain={{...premiumBrain,stockCoverage:premiumStockCoverage,loading:!historyReady||medicationsLoading,periodLabel:premiumBrain.start?`${premiumBrain.start.split('-').reverse().join('/')} – ${hoje.split('-').reverse().join('/')}`:'Últimos 30 dias'}}
+            brain={{...premiumBrain,stockCoverage:premiumStockCoverage,stockReviewCount:premiumStockReviewCount,loading:!historyReady||medicationsLoading,periodLabel:premiumBrain.start?`${premiumBrain.start.split('-').reverse().join('/')} – ${hoje.split('-').reverse().join('/')}`:'Últimos 30 dias'}}
             busy={Boolean(processandoTodos||processandoDoseId||isHistoricalProcessing)}
             onOpenMedication={row=>{if(row.user_id!==premiumScope.user_id||row.person_id!==premiumScope.person_id||!premiumHistoryMedications.some(m=>m.id===row.medication_id)){showToast("Medicamento não disponível no contexto atual.","info");return;}trigger("vibrate");navigateWithReturnM120(`/saude/medicamentos/detalhes?id=${encodeURIComponent(row.medication_id)}`,premiumSelection);}}
             onOpenHistory={()=>{trigger("vibrate");navigateWithReturnM120(`/saude/medicamentos/historico?day=${encodeURIComponent(dataSelecionada)}&month=${encodeURIComponent(dataSelecionada.slice(0,7))}`,premiumSelection);}}
+            onOpenStockReview={()=>{trigger("vibrate");navigateWithReturnM120(medicationStockReviewHref(),premiumSelection);}}
             onNewRecord={()=>{setQuickDoseSlot(null);setIsDoseModalOpen(true);trigger("vibrate");}}
             onReview={row=>{if(row.user_id!==premiumScope.user_id||row.person_id!==premiumScope.person_id){showToast("O contexto mudou. Confira novamente.","info");return;}
               if(row.log_id&&["confirmed","ignored","conflict"].includes(row.status)){if(premiumHistoryMedications.some(m=>m.id===row.medication_id))navigateWithReturnM120(`/saude/medicamentos/historico?id=${encodeURIComponent(row.medication_id)}&month=${encodeURIComponent(row.day.slice(0,7))}&day=${encodeURIComponent(row.day)}`,premiumSelection);return;}

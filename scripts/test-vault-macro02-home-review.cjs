@@ -73,23 +73,62 @@ assert.equal(cp.spawnSync(fs.existsSync(tsc)?process.execPath:'tsc',fs.existsSyn
   for(const change of [{forma_farmaceutica:'solução'},{forma_farmaceutica:undefined},{estoque_unidade_medida:'mg'},{estoque_unidade_por_dose:null},{person_id:'foreign'},{contexto_clinico_m1:{dose_habitual_r02:null}}])assert.equal(draft({...med,...change}).code,null);
   assert.equal(x.preferredAdministrationDraft(x.administrationReview(med,owner,{...row,tomado_em:'2026-11-25T08:00:00Z'},1)).code,null);
  });
+ check('V49 new administration recovers explicit capsule unit even without a habitual quantity',()=>{
+  const owner={user_id:'u',person_id:'p'},med={id:'m',...owner,forma_farmaceutica:'Cápsula',formato:'capsula',dosagem:'synthetic',estoque_unidade_medida:'caps.',estoque_quantidade:40};
+  const review=m=>x.administrationReview(m,owner);
+  const draft=m=>x.preferredNewAdministrationDraft(review(m));
+  assert.equal(draft(med).code,'capsule');assert.equal(draft(med).unitReviewed,true);
+  assert.equal(draft(med).quantity,'');assert.equal(x.compatibleNewDoseQuantity(review(med),'capsule'),null);
+  assert.equal(draft({...med,forma_farmaceutica:undefined}).code,'capsule');
+  for(const patch of [{formato:'comprimido'},{estoque_unidade_medida:'mg'},{forma_farmaceutica:'solução'},{person_id:'foreign'},{contexto_clinico_m1:{dose_habitual_r02:null}}])assert.equal(draft({...med,...patch}).code,null);
+  const configured={...med,estoque_unidade_por_dose:2};
+  assert.equal(x.compatibleNewDoseQuantity(review(configured),'capsule'),2);assert.equal(x.compatibleNewDoseQuantity(review(configured),'mg'),null);
+  const historical=x.administrationReview(med,owner,{...row,tomado_em:'2026-11-25T08:00:00Z'});
+  assert.equal(x.preferredNewAdministrationDraft(historical).code,null);
+ });
+ check('V50 counted receipt basis survives serialization and permits an exact compatible debit, without fabricating an old count',()=>{
+  const cycle=require(path.join(dir,'stock-cycle.js')),context=require(path.join(dir,'stock-context.js')),stockEvidence=require(path.join(dir,'stock-evidence.js')),chronology=require(path.join(dir,'stock-chronology.js'));
+  const owner={user_id:'u',person_id:'p'},scope={...owner,medicationId:'m'},fresh='f002d3fe-ce87-43e9-a5a7-cf4ef4d7c59d';
+  const before={id:'m',...owner,forma_farmaceutica:'capsula',formato:'capsula',dosagem:'synthetic',estoque_unidade_medida:'cápsulas',estoque_quantidade:0,updated_at:'2026-11-25T08:00:00Z'};
+  assert.equal(cycle.cycleAfterAcquisition(before,{added:40},()=>fresh),null);
+  assert.equal(cycle.cycleAfterAcquisition(before,{added:40,countedCurrentStock:40},()=>fresh),null);
+  const basis=cycle.cycleAfterAcquisition(before,{added:40,countedCurrentStock:40,countProof:cycle.captureStockCount(before)},()=>fresh);
+  assert.equal(basis,fresh);
+  const med=JSON.parse(JSON.stringify({...before,estoque_ciclo_id:basis,estoque_quantidade:40,updated_at:'2026-11-25T09:00:00Z',synced:true}));
+  const review=x.administrationReview(med,owner),unit=units.declareDoseUnit('capsule','declared'),now='2026-11-25T10:00:00Z';
+  assert.equal(x.preferredNewAdministrationDraft(review).code,'capsule');
+  assert.deepEqual(x.previewNewAdministrationStock(review,1,unit,now),{quantity:39,unit:'capsule'});
+  const stock=context.observedStockContext(med,scope);
+  const policy=chronology.automaticAdministrationStock({stock,revision:med.updated_at,actualAt:now,asOf:now,proof:null,quantity:1,unit});
+  assert.equal(policy.adjustStock,true);assert.equal(policy.requireRegisteredStock,true);
+  const debit=stockEvidence.planStockChange({identity:{...scope,doseId:'d'},stock,previous:null,wasTaken:false,willBeTaken:true,quantity:1,unit,asOf:now,...policy});
+  assert.equal(debit.kind,'ready');assert.equal(debit.delta,1);assert.equal(debit.next.state,'applied');
+  for(const patch of [{estoque_ciclo_id:null},{estoque_quantidade:0},{estoque_unidade_medida:'mg'},{person_id:'foreign'},{updated_at:now}])assert.equal(x.previewNewAdministrationStock(x.administrationReview({...med,...patch},owner),1,unit,now),null);
+  assert.equal(x.previewNewAdministrationStock(review,41,unit,now),null);
+  assert.throws(()=>cycle.cycleAfterAcquisition({...before,updated_at:now},{added:40,countedCurrentStock:40,countProof:cycle.captureStockCount(before)},()=>fresh));
+ });
  // Execute the actual Home event handler, not an independently rewritten approximation.
  const ts=require(process.env.VAULT_TYPESCRIPT||'typescript');
  const source=ts.createSourceFile('page.tsx',fs.readFileSync(path.join(root,'app/page.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
  let handler;function find(node){if(ts.isVariableDeclaration(node)&&node.name.getText(source)==='handleResolveDosePendente')handler=node.initializer;ts.forEachChild(node,find);}find(source);assert(handler);
  const compiled=ts.transpileModule('const handle='+handler.getText(source)+';return handle;', {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const actualTime=require(path.join(dir,'review-intent.js')).civilDoseInstant;
+ const feedbackSource=fs.readFileSync(path.join(root,'lib/user-operation-feedback.ts'),'utf8');
+ const feedbackAst=ts.createSourceFile('feedback.ts',feedbackSource,ts.ScriptTarget.Latest,true);
+ const feedbackDecl=feedbackAst.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='administrationFeedback');assert(feedbackDecl);
+ const administrationFeedback=new Function(ts.transpileModule(feedbackDecl.getText(feedbackAst).replace(/^export /,'')+';return administrationFeedback;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)();
  const slot={medicamentoId:'m',data:scope.data,horario:scope.horario,review:empty};
  const actualUnit=units.declareDoseUnit('tablet','declared'),actualAt='2026-11-25T12:00:00Z';
  const confirmed={kind:'now',confirmedAt:actualAt,confirmation:{quantity:2,unit:actualUnit,adjustStock:true},requireRegisteredStock:true};
  function setup({savedPatch={},lock=false,foreign=false,fail=false,premium=true,mode=premium?'premium':'legacy'}={}){
   const notices=[],writes=[],feedback=[],processing=[],lockRef={current:lock},scopeRef={current:foreign?{...scope,person_id:'foreign'}:scope};
   const repo={setStatus:async input=>{writes.push(input);if(fail)throw Error('write failed');return 'new';},getById:async()=>({id:'new',...scope,quantidade:2,...actualUnit,tomado_em:actualAt,...savedPatch})};
-  const h=new Function('doseResolutionLockRef','setProcessandoDoseId','homeDoseScopeRef','assertHomeReviewScope','doseLogsRepository','civilDoseInstant','readDoseUnit','trigger','console','macro02Mode','hoje','showToast',compiled)(lockRef,v=>processing.push(v),scopeRef,x.assertHomeReviewScope,repo,actualTime,units.readDoseUnit,v=>feedback.push(v),{error(){}},mode,scope.data,(...args)=>notices.push(args));
+  const h=new Function('doseResolutionLockRef','setProcessandoDoseId','homeDoseScopeRef','assertHomeReviewScope','doseLogsRepository','civilDoseInstant','readDoseUnit','trigger','console','macro02Mode','hoje','showToast','administrationFeedback',compiled)(lockRef,v=>processing.push(v),scopeRef,x.assertHomeReviewScope,repo,actualTime,units.readDoseUnit,v=>feedback.push(v),{error(){}},mode,scope.data,(...args)=>notices.push(args),administrationFeedback);
   return {h,writes,feedback,processing,lockRef,notices};
  }
  async function behavior(label,fn){await fn();n++;console.log('PASS '+label);}
- await behavior('Home actual handler confirms only matching readback',async()=>{const a=setup();await a.h(slot,confirmed);assert.equal(a.writes.length,1);assert.equal(a.writes[0].expected,null);assert.equal(a.writes[0].requireRegisteredStock,true);assert.equal(a.writes[0].automaticStock,true);assert.equal(a.notices.length,1);assert.deepEqual(a.feedback,['success']);assert.equal(a.lockRef.current,false);assert.equal(a.processing.at(-1),null);});
+ await behavior('Home actual handler confirms only matching readback',async()=>{const a=setup();await a.h(slot,confirmed);assert.equal(a.writes.length,1);assert.equal(a.writes[0].expected,null);assert.equal(a.writes[0].requireRegisteredStock,true);assert.equal(a.writes[0].automaticStock,true);assert.equal(a.notices.length,1);assert.equal(a.notices[0][1],'warning');assert.match(a.notices[0][0],/conciliação necessária/);assert.deepEqual(a.feedback,['vibrate']);assert.equal(a.lockRef.current,false);assert.equal(a.processing.at(-1),null);});
+ await behavior('Home actual handler distinguishes durable stock receipt from pending sync',async()=>{const a=setup({savedPatch:{estoque_movimento:{state:'applied'},synced:false}});await a.h(slot,confirmed);assert.equal(a.notices[0][1],'info');assert.match(a.notices[0][0],/Estoque atualizado.*Sincronização pendente/);assert.deepEqual(a.feedback,['success']);});
  await behavior('Home actual handler rejects contradictory or wrong-identity readback',async()=>{for(const savedPatch of [{id:'wrong'},{person_id:'other'},{quantidade:3},{tomado_em:'2026-11-25T13:00:00Z'},{unidade_dose:'drop'}]){const a=setup({savedPatch});await assert.rejects(a.h(slot,confirmed),/conferência/);assert.deepEqual(a.feedback,['error']);assert.equal(a.lockRef.current,false);}});
  await behavior('Home actual handler rejects overlap before writing and never emits success',async()=>{const a=setup({lock:true});await assert.rejects(a.h(slot,confirmed),/andamento/);assert.equal(a.writes.length,0);assert.equal(a.feedback.length,0);assert.equal(a.lockRef.current,true);});
  await behavior('Home actual handler rejects profile change and releases lock',async()=>{const a=setup({foreign:true});await assert.rejects(a.h(slot,confirmed),/Pessoa ou dose mudou/);assert.equal(a.writes.length,0);assert.equal(a.lockRef.current,false);});

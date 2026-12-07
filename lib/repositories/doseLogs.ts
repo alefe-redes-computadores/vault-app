@@ -7,7 +7,7 @@ import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, type AtomicInten
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
-import {countChronologyFromPending,countChronologyFromReceipt,decideStockChronology,automaticAdministrationStock,type CountChronology} from "@/lib/dose-premium/stock-chronology";
+import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,automaticAdministrationStock,type CountChronology} from "@/lib/dose-premium/stock-chronology";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
@@ -303,7 +303,10 @@ function normalizeTakenAt(
     );
   }
 
-  return parsed.toISOString();
+  // Preserve the sub-millisecond precision of a recorded PostgreSQL instant.
+  const iso=parsed.toISOString();
+  const fraction=/\.(\d{4,6})(?:Z|[+-]\d{2}:\d{2})$/.exec(normalized)?.[1];
+  return fraction?iso.replace(/Z$/,fraction.padEnd(6,'0').slice(3)+'Z'):iso;
 }
 
 // ============================================================
@@ -717,14 +720,29 @@ async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:stri
 async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown):Promise<CountChronology|null>{
  try{
   const med=await db.medicamentos.get(medicationId);
-  if(!med||med.user_id!==userId||med.person_id!==personId||!actualAt)return null;
+  if(!med||med.user_id!==userId||med.person_id!==personId)return null;
   const stock=observedStockContext(med,{user_id:userId,person_id:personId,medicationId});
-  if(!stock.basis||decideStockChronology(stock,med.updated_at,actualAt,new Date().toISOString(),null)==='debit')return null;
+  if(!stock.basis||(actualAt&&decideStockChronology(stock,med.updated_at,actualAt,new Date().toISOString(),null)==='debit'))return null;
   const activeEpoch=requireMacro02AtomicEpoch(epoch);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
-  try{const {data,error}=await supabase.rpc('vault_macro02_read_active_receipts_r7',{p_epoch:activeEpoch,p_ids:[stock.basis]}).abortSignal(controller.signal);
-   return error?null:countChronologyFromReceipt(data,stock,activeEpoch);
-  }finally{clearTimeout(timer);}
+  // Pending receipts are checked before network; the transaction verifies the
+  // exact live chain again. A timeout cannot authorize a fabricated count.
+  const pending=countChronologyFromPending(await db.syncQueue.toArray(),stock,activeEpoch);
+  if(pending)return pending;
+  const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
+  try {
+   // One overall read deadline. Prefer the new cycle-scoped endpoint; exact-ID
+   // R7 remains a compatibility fallback for older backends and fixtures.
+   const recover=async()=>{
+    try{const {data,error}=await supabase.rpc('vault_macro02_read_stock_count_v51',{p_epoch:activeEpoch,p_person:personId,p_medication:medicationId,p_basis:stock.basis}).abortSignal(controller.signal);
+     if(!error&&!controller.signal.aborted){const proof=countChronologyFromCycleReceipt(data,stock,activeEpoch);if(proof)return proof;}
+    }catch{/* Compatibility fallback, never a write. */}
+    if(controller.signal.aborted)return null;
+    try{const {data,error}=await supabase.rpc('vault_macro02_read_active_receipts_r7',{p_epoch:activeEpoch,p_ids:[stock.basis]}).abortSignal(controller.signal);
+     return error||controller.signal.aborted?null:countChronologyFromReceipt(data,stock,activeEpoch);
+    }catch{return null;}
+   };
+   return await Promise.race([recover(),new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);})]);
+  }finally{if(timer)clearTimeout(timer);controller.abort();}
  }catch{return null;}
 }
 async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'expected'> & {identity:ClinicalWriteRequest['identity'];expected?:DoseSnapshot|null;automaticStock?:boolean;countProof?:CountChronology|null},existing:DoseLog|undefined,medication:Medicamento,authorityEpoch:unknown):Promise<string>{
@@ -744,7 +762,13 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   const prepared=prepareClinicalWrite({...request,...policy,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,conversion);
   // New administrations requesting movement cannot silently become no-movement facts.
   // Existing factual receipts are not rewritten by this guard.
-  if(request.status==='taken'&&!previous?.tomado_em&&adjust&&prepared.stockEvidence.state!=='applied')throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
+  if(request.status==='taken'&&!previous?.tomado_em&&(request.adjustStock||automatic)){
+    const evidence=prepared.stockEvidence;
+    // A requested debit either has a committed movement or a durable, explicit
+    // disposition. Never infer success from the post-policy adjust flag.
+    if(evidence.state!=='applied'&&(adjust||!automatic||evidence.state!=='not_applied'||!('automaticNoMovement' in policy)||evidence.reason!==policy.automaticNoMovement))
+      throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
+  }
   const timestamp=request.asOf;
   let saved:DoseLog|undefined;
   if(prepared.next){
@@ -970,6 +994,12 @@ export const doseLogsRepository = {
   // ==========================================================
   // DOSE PROGRAMADA
   // ==========================================================
+
+  /** Explicit read-only review: recover a verified proof without modifying any
+   * fact, medication, receipt or queue. Caller scopes the returned projection. */
+  async readStockCountProof(personId:string,medicationId:string):Promise<CountChronology|null>{
+    try{const user=await requireAuthenticatedUser();const authority=await prepareMacro02ClinicalWrite(user.id);if(authority.writer!=='premium')return null;const proof=await readStockChronology(user.id,requirePersonId(personId),requireMedicamentoId(medicationId),undefined,authority.epoch);await authority.assertCurrent();return proof;}catch{return null;}
+  },
 
   /** Preview a user-selected batch. Each write still revalidates the live
    * occurrence, authority, stock chain and receipt in the normal transaction. */

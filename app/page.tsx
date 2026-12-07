@@ -1,5 +1,6 @@
 // app/page.tsx
 "use client";
+import {administrationFeedback} from "@/lib/user-operation-feedback";
 import {HomeBrainPriorityCards} from "@/components/home/HomeBrainPriorityCards";
 import {HomeBrainLedgerDetail} from "@/components/home/HomeBrainLedgerDetail";
 import {NotificationQuickMenu} from "@/components/notifications/NotificationInboxExperience";
@@ -1159,7 +1160,12 @@ export default function HomePage() {
           const saved=await doseLogsRepository.getById(id,scope.person_id);
           const actualUnit=readDoseUnit(saved??{}),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
           if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario||saved.ignorado_em||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||(resolution.confirmation!==undefined&&saved.quantidade!==resolution.confirmation.quantity)||actualUnit.state!==expectedUnit.state||JSON.stringify(actualUnit.fields)!==JSON.stringify(expectedUnit.fields))throw Error("Registro local requer conferência antes de nova tentativa.");
-          if(macro02Mode==='premium'&&saved.estoque_movimento?.state!=='applied')showToast('Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.','info');
+          if(macro02Mode==='premium'){
+            const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
+            showToast(feedback.message,feedback.tone);
+            trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
+            return;
+          }
         }
 
         trigger(

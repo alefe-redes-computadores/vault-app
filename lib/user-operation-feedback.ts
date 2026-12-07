@@ -144,19 +144,10 @@ export function authenticationFeedback(error: unknown): string {
 
 /** The local receipt is authoritative about movement. Sync status is independent. */
 export function administrationFeedback(evidence: StockEvidence | null | undefined, synced: boolean): { message: string; tone: "success" | "info" | "warning"; reviewStock?: boolean } {
-  const sync = synced ? "Sincronização confirmada." : "Aguardando sincronização.";
-  const saved = "Tomada registrada neste aparelho.";
-  if (evidence?.state === "applied") return { message: `${saved} Estoque atualizado. ${sync}`, tone: synced ? "success" : "info" };
-  const advice = evidence?.state !== "not_applied" ? "Confira o saldo e o histórico de estoque."
-    : evidence.reason === "historical_review" ? "A tomada já estava contemplada na contagem do estoque."
-    : evidence.reason === "incompatible_unit" ? "A unidade informada é incompatível com a unidade do estoque. Confira o cadastro."
-    : evidence.reason === "unknown_balance" ? "O saldo não está confirmado ou é insuficiente. Confira o estoque."
-    : evidence.reason === "unavailable_basis" ? "Não foi possível comprovar se esta tomada ocorreu depois da contagem. Confira o estoque."
-    : "Confira a quantidade, a unidade e o estoque.";
-  const covered = evidence?.state === "not_applied" && evidence.reason === "historical_review";
-  return {
-    message: `${saved} Sem nova baixa de estoque. ${advice} ${sync}`,
-    tone: covered ? "info" : "warning",
-    reviewStock: !covered,
-  };
+  const sync=synced?"Sincronização confirmada.":"Sincronização pendente.";
+  if(evidence?.state==="applied")return {message:`Tomada registrada. Estoque atualizado. ${sync}`,tone:synced?"success":"info"};
+  // historical_review also covers older explicit no-adjustment paths. A bare
+  // reason must not be presented as a verified physical count.
+  if(evidence?.state==="not_applied"&&evidence.reason==="historical_review")return {message:`Tomada registrada. Sem nova baixa neste registro histórico. ${sync}`,tone:"info"};
+  return {message:`Tomada registrada. Estoque não movimentado — conciliação necessária. ${sync}`,tone:"warning",reviewStock:true};
 }

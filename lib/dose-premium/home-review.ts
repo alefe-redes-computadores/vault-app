@@ -5,6 +5,7 @@ import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
 import {validDay,validHour} from './center-view';
 import {explicitStockUnit} from './stock-cycle';
+import {automaticAdministrationStock} from './stock-chronology';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
 export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:{presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null; presentation?:readonly [string,string,string,string]};
@@ -174,4 +175,41 @@ export function preferredAdministrationDraft(review:HomeDoseReview,storage?:Pick
   return draft;
  }
  return preferredHomeDoseDraft(review,storage);
+}
+
+/** V49: a declared countable form and matching stock dimension can identify
+ * the unit of a NEW factual event, independently of habitual quantity.
+ * An explicit removal, incompatible preference or contradictory presentation
+ * still requires a deliberate choice. No historical inference or liquid conversion. */
+export function preferredNewAdministrationDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft {
+ const draft=preferredAdministrationDraft(review,storage);
+ if(review.blocked||review.expected||review.habitual!==undefined||canonicalHomeDoseDefault(review)||(storage&&readHomeDoseDefault(review,storage)))return draft;
+ const presentation=review.presentation, row=review.stockRow;
+ if(!row||!presentation||!review.scope.user_id||!review.scope.person_id||!review.scope.medicamento_id||row.id!==review.scope.medicamento_id||row.user_id!==review.scope.user_id||row.person_id!==review.scope.person_id)return draft;
+ const form=explicitStockUnit(presentation[0]),iconForm=explicitStockUnit(presentation[2]);
+ const compatible=(form==='tablet'||form==='capsule')&&form===explicitStockUnit(row.estoque_unidade_medida)&&(!iconForm||iconForm===form);
+ return {...draft,code:compatible?form:null,customLabel:'',unitReviewed:compatible};
+}
+
+/** V49: the stock decrement per habitual dose is only a quantity suggestion
+ * in the SAME unit, never an implicit conversion or a dosage recommendation. */
+export function compatibleNewDoseQuantity(review:HomeDoseReview,code:DoseUnitCode|null):number|null {
+ const row=review.stockRow;
+ return !review.blocked&&row&&code&&explicitStockUnit(row.estoque_unidade_medida)===code&&positive(row.estoque_unidade_por_dose)?row.estoque_unidade_por_dose:null;
+}
+
+/** DA01 forecast only for a new administration with a provable chronology.
+ * The canonical writer independently rereads stock, unit, queue and scope.
+ * Unknown/stale/insufficient balances and retroactive events have no forecast. */
+export function previewNewAdministrationStock(review:HomeDoseReview,quantity:number,unit:DoseUnitFields,now:string):{quantity:number;unit:NonNullable<ReturnType<typeof explicitStockUnit>>}|null {
+ const row=review.stockRow, scope=review.scope;
+ if(review.blocked||review.expected||!row||!Number.isFinite(Date.parse(now))||!row.updated_at||!Number.isFinite(Date.parse(row.updated_at))||Date.parse(row.updated_at)>=Date.parse(now))return null;
+ const stock=observedStockContext(row,{user_id:scope.user_id,person_id:scope.person_id,medicationId:scope.medicamento_id});
+ if(!stock.basis||!stock.unit||stock.balance===null)return null;
+ const conversion=observedStockConversion(row,stock);
+ if(!automaticAdministrationStock({stock,revision:row.updated_at,actualAt:now,asOf:now,proof:null,quantity,unit,conversion}).adjustStock)return null;
+ const debit=comparableDebit(quantity,unit,stock,conversion);
+ if(debit===null||debit>stock.balance)return null;
+ const balance=stock.balance-debit;
+ return Number.isFinite(balance)?{quantity:balance,unit:stock.unit}:null;
 }

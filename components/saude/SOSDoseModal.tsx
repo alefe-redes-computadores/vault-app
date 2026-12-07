@@ -1,7 +1,7 @@
 // components/saude/SOSDoseModal.tsx
 "use client";
 import {administrationFeedback,operationFeedback} from "@/lib/user-operation-feedback";
-import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
+import {administrationReview,preferredNewAdministrationDraft,compatibleNewDoseQuantity,previewNewAdministrationStock} from "@/lib/dose-premium/home-review";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantSOSDoseModal} from "@/components/saude/DormantSOSDoseModal";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
@@ -10,20 +10,25 @@ import { useAuth } from "@/hooks/useAuth";
 import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/components/hoje/DoseHistoricalUnitField";
 import { quickAdministrationInstant } from "@/lib/dose-premium/review-intent";
 import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantity-safety";
-import { explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
+import { cycleIdentity, explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 import { DOSE_UNITS, readDoseUnit } from "@/lib/dose-premium/historical-unit";
 import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
+import { CustomDatePicker } from "@/components/DatePicker";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
+import { medicationStockCountHref, medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  X,
   AlertTriangle,
-  Clock,
   Plus,
+  Minus,
+  CalendarClock,
+  PackageCheck,
+  SlidersHorizontal,
+  ChevronDown,
   Check,
   PhoneCall,
   ChevronRight,
@@ -60,11 +65,14 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const [hora, setHora] = useState<string>(
     new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false })
   );
-  const [quantidade, setQuantidade] = useState("1");
+  const [date,setDate]=useState(getLocalTodayISO);
+  const [editingTime,setEditingTime]=useState(false);
+  const [quantidade, setQuantidade] = useState("");
   const [unitDraft,setUnitDraft]=useState<UnitDraft>({code:null,customLabel:''});
   const [unitReviewed,setUnitReviewed]=useState(false);
+  const [unitChoiceKey,setUnitChoiceKey]=useState('');
   const scopeKey=JSON.stringify([user?.id,activePersonId]);
-  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setAlertMessage(null);setObservacoes('');setQuantidade('1');},[scopeKey]);
+  useEffect(()=>{setSelectedMedId(null);setIsSelectOpen(false);setUnitDraft({code:null,customLabel:''});setUnitReviewed(false);setAlertMessage(null);setQuantityReview(null);setObservacoes('');setQuantidade('');setUnitChoiceKey('');timeEdited.current=false;setEditingTime(false);setDate(getLocalTodayISO());},[scopeKey]);
   const [observacoes, setObservacoes] = useState("");
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
 
@@ -77,16 +85,27 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const selectedMed = sosMedicamentos.find((m) => m.id === selectedMedId) || null;
   const [setupBusy,setSetupBusy]=useState(false);
   const review=administrationReview(selectedMed,{user_id:user?.id??"",person_id:activePersonId??""});
-  const preferred=preferredAdministrationDraft(review,typeof window==="undefined"?undefined:window.localStorage);
-  const effectiveUnit=unitReviewed?unitDraft:preferred;
-  const effectiveReviewed=unitReviewed||preferred.unitReviewed;
+  const preferred=preferredNewAdministrationDraft(review,typeof window==="undefined"?undefined:window.localStorage);
+  const unitKey=JSON.stringify([scopeKey,selectedMedId,review.presentation]);
+  const manualUnit=unitReviewed&&unitChoiceKey===unitKey;
+  const effectiveUnit=manualUnit?unitDraft:preferred;
+  const effectiveReviewed=manualUnit||preferred.unitReviewed;
+  const previousContext=useRef("");
+  useEffect(()=>{if(previousContext.current===unitKey)return;previousContext.current=unitKey;setUnitReviewed(false);setUnitChoiceKey("");const q=compatibleNewDoseQuantity(review,preferred.code);setQuantidade(q===null?"":String(q));},[unitKey]);
+  const actualQuantity=Number(quantidade.trim().replace(",","."));
+  const quantityStep=effectiveUnit.code==="ml"?0.1:effectiveUnit.code==="tablet"&&selectedMed?.estoque_unidade_por_dose!=null&&selectedMed.estoque_unidade_por_dose%1===0.5&&explicitStockUnit(selectedMed.estoque_unidade_medida)==="tablet"?0.5:1;
+  const unitLabel=effectiveUnit.code==="custom"?effectiveUnit.customLabel:effectiveUnit.code?DOSE_UNITS[effectiveUnit.code][actualQuantity===1?0:1]:"Unidade a conferir";
+  let previewUnit=null;try{if(effectiveReviewed)previewUnit=unitDraftSnapshot(effectiveUnit);}catch{/* incomplete voluntary unit */}
+  const stockPreview=!timeEdited.current&&previewUnit?previewNewAdministrationStock(review,actualQuantity,previewUnit,new Date().toISOString()):null;
+  const changeQuantity=(delta:number)=>{if(isSubmitting||setupBusy)return;trigger("vibrate");const n=Number((Math.max(0,actualQuantity||0)+delta).toFixed(6));setQuantidade(n>0?String(n):"");};
 
   const resetAndClose = () => {
     setSelectedMedId(null);
     setIsSelectOpen(false);
     timeEdited.current=false;
     setHora(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false }));
-    setQuantidade("1");
+    setQuantidade("");
+    setDate(getLocalTodayISO());setEditingTime(false);setUnitChoiceKey("");
     setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
     setObservacoes("");
     setAlertMessage(null);
@@ -100,15 +119,17 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     trigger("vibrate");
     setSelectedMedId(medId);
     const med=sosMedicamentos.find(m=>m.id===medId);
-    const quantity=med?.estoque_unidade_por_dose;
-    setQuantidade(typeof quantity==="number"&&Number.isFinite(quantity)&&quantity>0?String(quantity):"");
+    const nextReview=administrationReview(med,{user_id:user?.id??"",person_id:activePersonId??""});
+    const nextUnit=preferredNewAdministrationDraft(nextReview,typeof window==="undefined"?undefined:window.localStorage);
+    const quantity=compatibleNewDoseQuantity(nextReview,nextUnit.code);
+    setQuantidade(quantity===null?"":String(quantity));setUnitChoiceKey("");
     setUnitDraft({code:null,customLabel:""});setUnitReviewed(false);
     setIsSelectOpen(false);
     setAlertMessage(null);
     
   };
 
-  const quantityContext = JSON.stringify([scopeKey, review.presentation, selectedMedId, quantidade, effectiveUnit.code, effectiveUnit.customLabel, hora, timeEdited.current]);
+  const quantityContext = JSON.stringify([scopeKey, review.presentation, selectedMedId, quantidade, effectiveUnit.code, effectiveUnit.customLabel, date, hora, timeEdited.current]);
   const handleSubmit = async (confirmedContext?: string) => {
     if(saveLock.current||isSubmitting||setupBusy)return;
     if (!selectedMed) {
@@ -123,11 +144,11 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     if(!effectiveReviewed){showToast("Confira a unidade realmente administrada.","error");return;}
     let unit, actualAt;
     const now = new Date();
-    const date = getLocalTodayISO();
+    const actualDay = timeEdited.current ? date : [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
     const writeHour = timeEdited.current ? hora : now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
     try {
       unit = unitDraftSnapshot(effectiveUnit);
-      actualAt = quickAdministrationInstant(date, writeHour, !timeEdited.current, now);
+      actualAt = quickAdministrationInstant(actualDay, writeHour, !timeEdited.current, now);
     } catch (error) {
       showToast(operationFeedback(error, "Confira a dose"), "error");
       return;
@@ -148,13 +169,13 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     setIsSubmitting(true);
     try {
       const id=await doseLogsRepository.registrarTomadaAvulsa({
-        personId:activePersonId,medicamentoId:selectedMed.id!,data:date,horario:writeHour,
+        personId:activePersonId,medicamentoId:selectedMed.id!,data:actualDay,horario:writeHour,
         quantidade:qtd,doseKind:"sos",motivo:observacoes.trim()||undefined,
         tomadoEm:actualAt,unit,adjustStock:true,automaticStock:true,
       });
       const saved=await doseLogsRepository.getById(id,activePersonId);
       if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||
-        saved.medicamento_id!==selectedMed.id||saved.data!==date||saved.horario.slice(0,5)!==writeHour||
+        saved.medicamento_id!==selectedMed.id||saved.data!==actualDay||saved.horario.slice(0,5)!==writeHour||
         saved.quantidade!==qtd||Date.parse(saved.tomado_em??"")!==Date.parse(actualAt)||
         JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields)){
         throw Error("Confira o histórico antes de repetir a tomada.");
@@ -162,8 +183,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
       const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
       trigger(feedback.tone==="success"?"success":"vibrate");
       showToast(feedback.message, feedback.tone, feedback.reviewStock ? 9000 : undefined, feedback.reviewStock ? {
-        label: "Conferir estoque",
-        onClick: () => router.push(medicationStockCountHref(selectedMed.id!, `/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedMed.id!)}#medicamento-estoque`)),
+        label: "Conciliar estoque",
+        onClick: () => router.push(medicationStockReviewHref(selectedMed.id!, actualDay)),
       } : undefined);
       resetAndClose();
     } catch(error){
@@ -186,38 +207,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
     <AnimatePresence>
       {isOpen && (
         <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
-            onClick={handleClose}
-          />
-          <motion.div
-            initial={{ opacity: 0, y: 40, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 40, scale: 0.95 }}
-            transition={{ type: "spring", damping: 20, stiffness: 250 }}
-            className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-[32px] bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"
-          >
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h2 className="font-display text-xl font-bold text-ink-primary">
-                  Registrar Dose SOS
-                </h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Selecione o medicamento usado
-                </p>
-              </div>
-              <button
-                onClick={handleClose}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-raised text-ink-muted active:scale-95"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-4">
+          <BottomSheet isOpen={isOpen&&!isSelectOpen} compact hideFooterWhileTyping title="Dose SOS" onClose={handleClose} dismissible={!isSubmitting&&!setupBusy} footer={<Button variant="primary" fullWidth size="lg" onClick={()=>void handleSubmit()} disabled={isSubmitting||setupBusy||!selectedMed||!Number.isFinite(actualQuantity)||actualQuantity<=0}>{isSubmitting?"Salvando...":"Registrar dose SOS"}</Button>}>
+            <div className="space-y-3">
               {/* Seleção de medicamento */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-ink-primary">
@@ -232,7 +223,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                   className="flex w-full items-center justify-between rounded-2xl border border-surface-border/50 bg-surface-raised px-4 py-3.5 text-left"
                 >
                   {selectedMed ? (
-                    <span className="flex items-center gap-3">
+                    <span className="flex min-w-0 items-center gap-3">
                       <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-surface-border/60 bg-void/55">
                         <MedicationFormatIcon
                           formato={selectedMed.formato}
@@ -245,8 +236,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                           {selectedMed.nome}
                         </span>
                         <span className="block text-xs text-ink-muted">
-                          {selectedMed.dosagem}
-                        </span>
+                          {selectedMed.dosagem||"Dosagem não informada"}{selectedMed.forma_farmaceutica||selectedMed.formato?` · ${selectedMed.forma_farmaceutica||selectedMed.formato}`:""}
+                        </span><span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-emerald-300"><PackageCheck size={14}/>Estoque registrado · {typeof selectedMed.estoque_quantidade==="number"&&Number.isFinite(selectedMed.estoque_quantidade)?`${selectedMed.estoque_quantidade.toLocaleString("pt-BR")} ${selectedMed.estoque_unidade_medida||"unidade não informada"}`:"Não informado"}</span>
                       </span>
                     </span>
                   ) : (
@@ -256,47 +247,25 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                 </button>
               </div>
 
-              {/* Hora */}
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink-primary">
-                  Hora
-                </label>
-                <div className="relative">
-                  <HealthTimePicker value={hora} onChange={value=>{timeEdited.current=true;setHora(value);}} />
+              <section className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/40 p-3" aria-label="Quantidade e unidade da dose">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">Quantidade efetivamente administrada</p>
+                <div className="flex items-center justify-between gap-2">
+                  <button type="button" aria-label="Diminuir quantidade" disabled={isSubmitting||setupBusy||actualQuantity<=quantityStep} onClick={()=>changeQuantity(-quantityStep)} className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface disabled:opacity-40"><Minus size={19}/></button>
+                  <div className="min-w-0 flex-1 text-center"><input type="text" inputMode="decimal" aria-label="Quantidade realmente administrada" value={quantidade} disabled={isSubmitting||setupBusy} onChange={e=>{if(/^\d*(?:[.,]\d*)?$/.test(e.target.value))setQuantidade(e.target.value);}} placeholder="0" className="min-h-12 w-full min-w-0 rounded-lg bg-transparent px-1 text-center text-4xl font-bold tabular-nums text-ink-primary focus-visible:outline focus-visible:outline-ice"/><p className="break-words text-xs text-ink-muted">{unitLabel}</p></div>
+                  <button type="button" aria-label="Aumentar quantidade" disabled={isSubmitting||setupBusy} onClick={()=>changeQuantity(quantityStep)} className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface disabled:opacity-40"><Plus size={19}/></button>
                 </div>
-              </div>
-
-              {/* Quantidade */}
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink-primary">
-                  Quantidade realmente administrada
-                </label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  min="0.000001"
-                  value={quantidade}
-                  onChange={(e) => setQuantidade(e.target.value)}
-                  className="w-full rounded-2xl border border-surface-border/50 bg-surface-raised px-4 py-3 text-ink-primary font-mono text-sm outline-none focus:border-ice"
-                />
-              </div>
-
-              <DoseHistoricalUnitField compact reviewed={effectiveReviewed} value={effectiveUnit} onChange={v=>{setUnitDraft(v);setUnitReviewed(true);setAlertMessage(null);}} disabled={isSubmitting||setupBusy}/>
-              {selectedMed&&<AdministrationStockSetup key={scopeKey+selectedMed.id} review={review} draft={effectiveUnit} reviewed={effectiveReviewed} disabled={isSubmitting} onBusy={setSetupBusy}/>}
-              {/* Observações */}
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink-primary">
-                  Observações
-                </label>
-                <textarea
-                  rows={2}
-                  value={observacoes}
-                  onChange={(e) => setObservacoes(e.target.value)}
-                  placeholder="Por que tomou? (opcional)"
-                  className="w-full rounded-2xl border border-surface-border/50 bg-surface-raised px-4 py-3 text-sm text-ink-primary outline-none focus:border-ice resize-none"
-                />
-              </div>
+                <div className="border-t border-surface-border pt-3">
+                  <button type="button" disabled={isSubmitting||setupBusy} onClick={()=>{trigger("vibrate");setEditingTime(v=>!v);}} aria-expanded={editingTime} className="flex min-h-11 w-full items-center gap-2 text-left"><CalendarClock size={19} className="shrink-0 text-ice"/><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink-primary">Data e horário</span><span className="block text-xs text-ink-muted">{timeEdited.current?date.split("-").reverse().join("/")+" · "+hora:"Agora · Editável"}</span></span><ChevronDown size={16} className="text-ink-muted"/></button>
+                  {editingTime&&<div className="mt-2 grid gap-2 min-[360px]:grid-cols-2"><CustomDatePicker value={date} maxDate={getLocalTodayISO()} disabled={isSubmitting||setupBusy} onChange={v=>{timeEdited.current=true;setDate(v);}}/><HealthTimePicker ariaLabel="Horário da dose SOS" clearable={false} disabled={isSubmitting||setupBusy} value={hora} onChange={v=>{timeEdited.current=true;setHora(v);}}/><button type="button" className="min-h-11 text-xs font-semibold text-ice" onClick={()=>{timeEdited.current=false;setEditingTime(false);setDate(getLocalTodayISO());setHora(new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",hour12:false}));}}>Usar agora</button></div>}
+                </div>
+              </section>
+              {selectedMed&&<details open={!effectiveReviewed||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-violet-300"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade, motivo e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
+                <DoseHistoricalUnitField compact reviewed={effectiveReviewed} value={effectiveUnit} onChange={v=>{if(effectiveUnit.code!==null&&(v.code!==effectiveUnit.code||v.customLabel!==effectiveUnit.customLabel))setQuantidade("");setUnitDraft(v);setUnitReviewed(true);setUnitChoiceKey(unitKey);setAlertMessage(null);}} disabled={isSubmitting||setupBusy}/>
+                <AdministrationStockSetup key={unitKey} review={review} draft={effectiveUnit} reviewed={effectiveReviewed} disabled={isSubmitting} onBusy={setSetupBusy}/>
+                <label className="block text-xs font-medium text-ink-muted">Motivo ou observações (opcional)<textarea rows={2} value={observacoes} onChange={e=>setObservacoes(e.target.value)} placeholder="Contexto deste registro" className="mt-1 w-full resize-none rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm text-ink-primary"/></label>
+              </details>}
+              {selectedMed&&!cycleIdentity(selectedMed.estoque_ciclo_id)&&<p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-ink-muted">Sem previsão de baixa: contagem ainda não comprovada neste aparelho. O fato pode ser registrado; a conferência fica em Informações complementares.</p>}
+              {stockPreview&&<div role="status" className="flex items-center gap-3 rounded-2xl bg-emerald-400/10 p-3"><PackageCheck size={21} className="shrink-0 text-emerald-300"/><div><p className="text-xs text-ink-muted">Saldo previsto após registro</p><p className="font-bold text-emerald-300 tabular-nums">{Number(stockPreview.quantity.toFixed(6)).toLocaleString("pt-BR",{maximumFractionDigits:6})} {DOSE_UNITS[stockPreview.unit][stockPreview.quantity===1?0:1]}</p></div></div>}
 
               {/* Alerta de quantidade alta */}
               {alertMessage && (
@@ -337,47 +306,11 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                 </motion.div>
               )}
 
-              <Button
-                variant="primary"
-                fullWidth
-                size="lg"
-                onClick={() => void handleSubmit()}
-                disabled={isSubmitting||setupBusy}
-                className="mt-2"
-              >
-                {isSubmitting ? "Salvando..." : "Registrar Dose"}
-              </Button>
             </div>
-          </motion.div>
+          </BottomSheet>
 
           {/* Modal de seleção de medicamento */}
-          <AnimatePresence>
-            {isSelectOpen && (
-              <>
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm"
-                  onClick={() => setIsSelectOpen(false)}
-                />
-                <motion.div
-                  initial={{ opacity: 0, y: 40 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 40 }}
-                  className="fixed bottom-0 left-0 right-0 z-[70] mx-auto w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-[32px] bg-surface p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
-                >
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-display text-lg font-bold text-ink-primary">
-                      Medicamentos SOS
-                    </h3>
-                    <button
-                      onClick={() => setIsSelectOpen(false)}
-                      className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-ink-muted"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
+          <BottomSheet isOpen={isSelectOpen} compact title="Medicamentos SOS" onClose={()=>setIsSelectOpen(false)}>
                   <div className="max-h-[50vh] overflow-y-auto space-y-2">
                     {sosMedicamentos.length === 0 ? (
                       <div className="py-8 text-center text-sm text-ink-muted">
@@ -428,10 +361,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                       })
                     )}
                   </div>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
+          </BottomSheet>
           <ConfirmationModal
             isOpen={quantityReview === quantityContext}
             onClose={() => setQuantityReview(null)}
