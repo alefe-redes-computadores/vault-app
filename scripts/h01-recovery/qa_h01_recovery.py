@@ -191,16 +191,33 @@ def check_modal(p,authority,automatic_stock=False):
     c=h.card(p,h.NAMES['normal']);b=c.locator('[data-vault-r4-main-action] > button');expect(b).to_be_visible()
     before=modal_clinical_snapshot(p) if automatic_stock else None
     b.click()
-    dialog=p.get_by_role('dialog',name='Registrar dose');expect(dialog).to_be_visible(timeout=30000)
+    # The current Premium quick-entry has no initialSlot: it opens an additional
+    # actual administration for this continuous fixture, not a scheduled dose.
+    # Legacy and the immutable historical reference retain their original title.
+    title='Dose extra' if automatic_stock and authority=='premium' else 'Registrar dose'
+    dialog=p.get_by_role('dialog',name=title,exact=True);expect(dialog).to_be_visible(timeout=30000)
     manual_override=dialog.get_by_role('button',name='Registrar somente o histórico, sem alterar o estoque')
     if automatic_stock:
-        stock=dialog.get_by_role('region',name='Unidade e movimentação',exact=True)
+        stock=dialog.locator('details[aria-label="Unidade e movimentação"]')
         if authority=='premium':
+            expect(dialog.get_by_role('heading',name=title,exact=True)).to_be_visible()
+            expect(dialog.get_by_role('region',name='Medicamento e saldo',exact=True)).to_contain_text(h.NAMES['normal'])
+            expect(dialog.get_by_text('Dose extra · evento adicional',exact=True)).to_be_visible()
+            expect(dialog.get_by_role('button',name='Agora',exact=True)).to_have_attribute('aria-pressed','true')
             expect(stock).to_be_visible(timeout=30000)
-            expect(stock).to_contain_text('contagem física identificada')
+            if stock.get_attribute('open') is None:
+                stock.locator('summary').click()
+            expect(stock).to_have_attribute('open','')
+            expect(stock).to_contain_text('O saldo cadastrado ainda não possui contagem confirmada')
+            expect(stock.get_by_role('button',name='Regularizar estoque',exact=True)).to_be_enabled()
+            expect(dialog.get_by_text(re.compile(r'Sem previsão de baixa: contagem ainda não comprovada'))).to_be_visible()
+            expect(dialog.get_by_text('Saldo previsto após registro',exact=True)).to_have_count(0)
             expect(dialog.get_by_role('button',name='Aumentar quantidade',exact=True)).to_be_enabled()
+            expect(dialog.get_by_role('button',name='Registrar dose extra',exact=True)).to_be_visible()
+            require(dialog.evaluate("e=>{const r=e.getBoundingClientRect();return r.width>0&&r.x>=-1&&r.right<=innerWidth+1}"),'DA01 dialog escapes viewport')
         else:
             expect(stock).to_have_count(0)
+            expect(dialog.get_by_role('region',name='Unidade e movimentação',exact=True)).to_have_count(0)
         expect(manual_override).to_have_count(0)
     elif authority=='premium':
         expect(manual_override).to_be_visible(timeout=30000)
