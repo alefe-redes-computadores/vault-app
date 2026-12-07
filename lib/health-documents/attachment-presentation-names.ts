@@ -11,15 +11,17 @@ const definitions:Partial<Record<Document['type'],{label:string;day:string}>>={
 const text=(value:unknown)=>typeof value==='string'?value.trim().replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' '):'';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function day(value:unknown){
- if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
- const date=new Date(value+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?value.split('-').reverse().join('-'):null;
+ if(typeof value!=='string')return null;
+ const civil=/^\d{2}\/\d{2}\/\d{4}$/.test(value)?value.split('/').reverse().join('-'):value;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(civil))return null;
+ const date=new Date(civil+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===civil?civil.split('-').reverse().join('-'):null;
 }
 /** Only unequivocal generated file names are eligible for automatic relabeling.
  * A descriptive name may be a manual choice; leave it intact. Original name,
  * URL, storage object, attachment ID and extension are never rewritten. */
 export function isGenericClinicalAttachmentName(name:string){
  const base=name.replace(/\.[a-z0-9]{1,8}$/i,'');
- return uuid.test(base)||/^(?:IMG|DSC|PXL|SCAN|Screenshot|receita|documento|exame|consulta|foto)[ _-]?\d{6,}(?:[ _-]\d{2,})*(?:\s*\(\d+\))?$/i.test(base)
+ return uuid.test(base)||/^(?:IMG|DSC|PXL|SCAN|Screenshot|receita|documento|exame|consulta|foto_saude|foto)[ _-]?\d{6,}(?:[ _-]\d{2,})*(?:\s*\(\d+\))?$/i.test(base)
  ||/^(?:WhatsApp Image|WhatsApp Document) \d{4}-\d{2}-\d{2}(?: at [\d.]+)?(?:\s*\(\d+\))?$/i.test(base);
 }
 export function clinicalAttachmentDisplayName(attachment:Attachment):string{
@@ -30,7 +32,7 @@ export function contextualAttachmentName(doc:Context,attachment:Attachment):stri
  const recordedDay=day(doc.metadata?.[config.day]);if(!recordedDay)return null;
  const subject=text(doc.title).replace(new RegExp('^'+config.label+'(?:\\s+(?:médica|médico|de sangue|de imagem))?\\s*[-—–:]\\s*','i'),'').trim();
  if(!subject||subject.length>120||uuid.test(subject)||/[\\/<>]/.test(subject))return null;
- const extension=attachment.name.match(/\.[a-z0-9]{1,8}$/i)?.[0]??'';
+ const extension=(attachment.original_name||attachment.name).match(/\.[a-z0-9]{1,8}$/i)?.[0]??'';
  return config.label+' — '+subject+' · '+recordedDay+extension;
 }
 export function planClinicalAttachmentNames(doc:Context,attachments:readonly Attachment[],at:string,onlyIds?:ReadonlySet<string>){
@@ -41,4 +43,16 @@ export function planClinicalAttachmentNames(doc:Context,attachments:readonly Att
   changed++;return {...a,display_name,display_name_origin:'document_context_v1' as const,display_name_at:at};
  });
  return {attachments:result,changed};
+}
+
+/** Preserve presentation metadata when a legacy form returns the same attachment. A changed name is an explicit manual choice and takes precedence. */
+export function preserveClinicalAttachmentNames(previous:readonly Attachment[],incoming:readonly Attachment[]):Attachment[]{
+ const byId=new Map(previous.map(a=>[a.id,a]));
+ return incoming.map(a=>{
+  const old=byId.get(a.id);
+  if(!old||old.url!==a.url)return a;
+  if(old.name!==a.name)return {...a,original_name:old.original_name||old.name,display_name:a.name,display_name_origin:'manual'};
+  if(a.display_name_origin==='manual')return a;
+  return {...a,...(old.original_name?{original_name:old.original_name}:{}),...(old.display_name!==undefined?{display_name:old.display_name,display_name_origin:old.display_name_origin,display_name_at:old.display_name_at}:{})};
+ });
 }
