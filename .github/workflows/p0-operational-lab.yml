@@ -50,7 +50,7 @@ jobs:
           export VAULT_CN02_EVIDENCE="$RUNNER_TEMP/cert/cn02"
           mkdir -p "$VAULT_BROWSER_MODULES"
           npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0 || exit 1
-          git show 195ee782bdda2683410f4d99880b2298c8758a7b:scripts/test-vault-br07-real-home-lab.cjs > scripts/test-vault-br07-real-home-lab.cjs || exit 1
+          git show 10271f5eb7211f79fd6fc39f587ec05f2570e9bd:scripts/test-vault-br07-real-home-lab.cjs > scripts/test-vault-br07-real-home-lab.cjs || exit 1
           git show 82cbbcb18800c91c884b3414faa435a21de19136:scripts/test-vault-cn02-visual-chromium.cjs > scripts/test-vault-cn02-visual-chromium.cjs || exit 1
           git show ecd088321a2c278d4d702fc1ddba2ec010c009d1:scripts/test-vault-ce13-visual-chromium.cjs > scripts/test-vault-ce13-visual-chromium.cjs || exit 1
           status=0
