@@ -26,6 +26,12 @@ export function makePharmaLensConsultationBriefV7(args: {
     if (obs && obs.observedDays > 0) {
       out.push(`  Janela com ${obs.observedDays} dias; doses programadas registradas como tomadas: ${obs.takenScheduled}; SOS/extra como tomadas: ${obs.takenRescue}; ignoradas explicitamente: ${obs.explicitlyIgnored}.`);
       out.push(`  Contexto de outros tratamentos contínuos: ${obs.concomitantIgnoredDays} dia(s) com dose ignorada; ${obs.confirmedOtherStockGapDays} dia(s) com falta de estoque explicitamente declarada.`);
+      if(obs.contextEvents){
+        out.push(`  Cobertura: ${obs.doseRecordDays??0} dia(s) com desfecho de dose registrado, em ${obs.observedDays} dias de janela. Sem atribuição de origem física.`);
+        for(const event of obs.contextEvents.slice(0,12))out.push(`  - ${displayDay(event.day)} | ${event.kind==='consultation'?'Consulta realizada':event.kind==='symptom'?'Sintoma':'Observação'}: ${event.title} | ${event.relation==='linked'?'vínculo declarado':event.relation==='other'?'contexto concomitante':'contexto temporal'}.`);
+        if(obs.contextEvents.length>12)out.push(`  Outros ${obs.contextEvents.length-12} registros disponíveis na interface.`);
+        if(obs.consultationCoverage==='unknown')out.push('  Agenda de consultas não consultada.');
+      }
       out.push(`  Registros de saúde: ${obs.healthRecordDays} dia(s), dos quais ${obs.healthConnectRecordDays} registro(s) recebidos do Health Connect.`);
     } else out.push('  Sem janela de uso exclusiva confirmada para cruzamento temporal.');
     if (cycle.issues.length) out.push(`  Pontos a conferir no cadastro: ${cycle.issues.join(', ')}.`);
