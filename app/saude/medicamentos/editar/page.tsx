@@ -3193,8 +3193,8 @@ function EditarMedicamentoContent() {
               formato,
 
               cores,
-              // An untouched local-only label must keep its exact stored representation.
-              // The Premium residual guard still rejects actual local-only changes.
+              // Explicit label edits use the canonical context through the repository.
+              // The protected device-local legacy field remains untouched.
               ...(laboratorioEtiqueta.trim() !== (currentCatalogMedication.laboratorio_etiqueta ?? "").trim()
                 ? {laboratorio_etiqueta: laboratorioEtiqueta.trim() || null}
                 : {}),

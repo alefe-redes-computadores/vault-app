@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Factory, History, PackagePlus, ShieldCheck } from "lucide-react";
 import { db } from "@/lib/db";
+import { medicamentosRepository } from "@/lib/repositories/medicamentos";
+import { operationFeedback } from "@/lib/user-operation-feedback";
 import { isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
 import {projectManufacturerContinuity} from "@/lib/medications/manufacturer-continuity";
 import {buildPharmaLensReportV7} from "@/lib/health-intelligence/pharmalens-v7";
@@ -15,7 +17,7 @@ import { ManufacturerBadge } from "@/components/saude/ManufacturerBadge";
 
 /**
  * M128: leitura de aquisições reais, restrita a conta, pessoa e medicamento.
- * Preferência é um AJUSTE DESTE DISPOSITIVO e nunca uma afirmação clínica
+ * Preferência é uma declaração pessoal sincronizada e nunca uma afirmação clínica
  * ou alteração retroativa de fabricante/lote de um evento histórico.
  */
 export function MedicationManufacturerOverviewM128({ medicationId, userId, personId, showPreference=true }: {
@@ -27,9 +29,9 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
   const todayISO=useLocalDay();
   const scope=JSON.stringify([userId,personId,medicationId]);
   const snapshot=useLiveQuery(async()=>{
-    if(!medicationId||!personId||!userId)return {scope,facts:null,events:[]};
+    if(!medicationId||!personId||!userId)return {scope,facts:null,events:[],canonical:undefined,synced:false};
     const med=await db.medicamentos.get(medicationId);
-    if(!med||med.user_id!==userId||med.person_id!==personId)return {scope,facts:null,events:[]};
+    if(!med||med.user_id!==userId||med.person_id!==personId)return {scope,facts:null,events:[],canonical:undefined,synced:false};
     const rows=await db.renovacoes.where("medicamento_id").equals(medicationId).toArray();
     const owned=rows.filter(row=>row.user_id === userId && row.person_id === personId);
     const facts=projectManufacturerContinuity(med,owned,todayISO);
@@ -40,7 +42,7 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
       const transition=readManufacturerTransitionM129(row.observacoes,row.id);
       return {id:row.id!,manufacturer:readManufacturerMetadata(row.observacoes).manufacturer||null,date:row.data_aquisicao||null,quantity:row.quantidade??null,dosage:row.medicamento_dosagem||null,pharmacy:pharmacy?.user_id===userId?{id:pharmacy.id,name:pharmacy.nome}:null,cycle,appearance:transition?.appearanceBefore,notes:transition?.notes};
     }));
-    return {scope,facts,events};
+    return {scope,facts,events,canonical:med.contexto_clinico_m1?.fabricante_preferido_v26,synced:med.synced===true};
   },[scope,userId,personId,medicationId,todayISO]);
   const current=snapshot?.scope===scope?snapshot:undefined;
   const events=current?.events;
@@ -50,34 +52,63 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
     "vault:m128:manufacturer-preference",
     userId, personId, medicationId,
   ].map(encodeURIComponent).join(":"), [userId, personId, medicationId]);
-  const [draft, setDraft] = useState("");
-  const [preferred, setPreferred] = useState("");
-  const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    let saved = "";
-    try { if (userId && personId && medicationId) saved = localStorage.getItem(localKey) || ""; }
-    catch { /* armazenamento indisponível não bloqueia leitura clínica */ }
-    setPreferred(saved);
-    setDraft(saved);
-    setMessage("");
-  }, [localKey, userId, personId, medicationId]);
+  const [draft,setDraft]=useState("");
+  const [preferred,setPreferred]=useState("");
+  const [message,setMessage]=useState("");
+  const [saving,setSaving]=useState(false);
+  const [legacy,setLegacy]=useState<{key:string;value:string}|null>(null);
+  const attempt=useRef<string|null>(null);
+  const liveScope=useRef(scope);
+  liveScope.current=scope;
+  useEffect(()=>{
+    let saved="";
+    try {saved=localStorage.getItem(localKey)||"";}catch{}
+    setLegacy({key:localKey,value:saved});
+    setDraft("");setPreferred("");setMessage("");setSaving(false);
+    attempt.current=null;
+  },[localKey]);
+  const canonical=current?.canonical;
+  const ready=Boolean(current?.facts&&legacy?.key===localKey);
+  useEffect(()=>{
+    if(!ready)return;
+    const effective=canonical!==undefined?(canonical??""):(legacy?.value??"");
+    setPreferred(effective);setDraft(effective);
+  },[ready,localKey,canonical,legacy?.value]);
+  useEffect(()=>{
+    if(!ready||!showPreference||!legacy?.value)return;
+    if(canonical!==undefined){
+      // Never erase a conflicting historical device preference or overwrite cloud.
+      if(current?.synced&&canonical===legacy.value){
+        try{if(localStorage.getItem(localKey)===legacy.value)localStorage.removeItem(localKey);}catch{}
+      }
+      return;
+    }
+    if(attempt.current===localKey)return;
+    attempt.current=localKey;
+    setSaving(true);
+    void medicamentosRepository.savePreferredManufacturerV26(medicationId,personId,legacy.value,true).then(()=>{
+      if(liveScope.current===scope)setMessage("Preferência recuperada; aguardando sincronização.");
+    }).catch(error=>{
+      if(liveScope.current===scope)setMessage(operationFeedback(error,"Não foi possível sincronizar a preferência antiga"));
+    }).finally(()=>{if(liveScope.current===scope)setSaving(false);});
+  },[ready,showPreference,canonical,current?.synced,legacy?.value,localKey,medicationId,personId,scope]);
 
   const latest=events?.[0]??null;
   const starts=events?.filter(e=>e.cycle?.startedAt)??[];
   const day=(date?:string|null)=>date&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date.split("-").reverse().join("/"):"Data não informada";
   const assessment={better:"Melhora percebida",same:"Sem diferença percebida",worse:"Piora percebida",unknown:"Sem avaliação"};
 
-  function savePreference() {
-    const clean = draft.trim().replace(/\s+/g, " ").slice(0, 120);
-    if (!userId || !personId || !medicationId) return;
-    try {
-      if (clean) localStorage.setItem(localKey, clean);
-      else localStorage.removeItem(localKey);
-      setPreferred(clean);
-      setDraft(clean);
-      setMessage(clean ? "Preferência salva somente neste dispositivo." : "Preferência local removida.");
-    } catch { setMessage("Não foi possível salvar neste dispositivo. Seus dados clínicos não foram modificados."); }
+  async function savePreference(){
+    const clean=draft.trim().replace(/\s+/g," ").slice(0,120);
+    if(!ready||saving)return;
+    setSaving(true);setMessage("");
+    try{
+      await medicamentosRepository.savePreferredManufacturerV26(medicationId,personId,clean||null);
+      if(liveScope.current!==scope)return;
+      setPreferred(clean);setDraft(clean);
+      setMessage(clean?"Preferência salva no cadastro; aguardando sincronização.":"Preferência removida do cadastro; aguardando sincronização.");
+    }catch(error){if(liveScope.current===scope)setMessage(operationFeedback(error,"Não foi possível salvar a preferência",true));}
+    finally{if(liveScope.current===scope)setSaving(false);}
   }
 
   return (
@@ -110,12 +141,13 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
       <Link href={`/saude/renovacao/nova?medicamento_id=${encodeURIComponent(medicationId)}`} className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-xl border border-violet-400/20 bg-surface/70 px-3 py-2 text-xs font-semibold text-violet-200"><PackagePlus size={14}/>Registrar aquisição com fabricante</Link>
       {showPreference&&<div className="mt-3 border-t border-surface-border/50 pt-3">
         <label htmlFor="vault-m128-preferred" className="block text-xs font-semibold text-ink-primary">Fabricante preferido (opcional)</label>
-        <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Preferência pessoal, salva apenas neste aparelho. Não é sincronizada nem atribuída a compras anteriores.</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Preferência pessoal sincronizada pelo cadastro. Não identifica o fabricante em uso nem altera compras anteriores.</p>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
           <input id="vault-m128-preferred" value={draft} maxLength={120} onChange={event => {setDraft(event.target.value);setMessage("");}} placeholder="Ex.: laboratório de preferência" className="min-h-11 min-w-0 flex-1 rounded-xl border border-surface-border bg-surface-raised px-3 text-sm text-ink-primary outline-none focus:border-violet-400"/>
-          <button type="button" onClick={savePreference} disabled={draft.trim() === preferred} className="min-h-11 rounded-xl border border-violet-400/25 bg-violet-400/10 px-4 text-xs font-bold text-violet-200 disabled:opacity-40">Salvar preferência</button>
+          <button type="button" onClick={savePreference} disabled={!ready||saving||(draft.trim() === preferred&&canonical!==undefined)} className="min-h-11 rounded-xl border border-violet-400/25 bg-violet-400/10 px-4 text-xs font-bold text-violet-200 disabled:opacity-40">Salvar preferência</button>
         </div>
-        {preferred && <p className="mt-2 text-xs text-ink-muted">Preferência neste aparelho: <span className="font-semibold text-ink-primary">{preferred}</span></p>}
+        {preferred && <p className="mt-2 text-xs text-ink-muted">Preferência cadastrada: <span className="font-semibold text-ink-primary">{preferred}</span></p>}
+        {canonical!==undefined&&legacy?.value&&legacy.value!==canonical&&<p className="mt-2 text-xs text-amber-200">Há uma preferência antiga neste aparelho diferente da sincronizada. O valor antigo foi preservado; confira antes de alterar.</p>}
         {message && <p role="status" className="mt-2 text-xs text-violet-200">{message}</p>}
       </div>}
       <p className="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-ink-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0"/>Preferência e relatos pessoais não demonstram superioridade ou equivalência clínica entre produtos.</p>
