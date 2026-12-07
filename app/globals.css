@@ -1183,3 +1183,6 @@ html.light .vault-br07-priority-1 { --br07-fill: #f1edf9; --br07-border: #9786bb
 html.light .vault-cn02-unread { background-color: #e8f1f7; border-color: #9db9ca; }
 html.light .vault-cn02-icon { background-color: #dce8f1; }
 html.light .vault-cn02-icon, html.light .vault-cn02-accent { color: #365b78; }
+
+/* Compact BR07 preview; full evidence remains available in the drawer. */
+[data-home-brain-summary] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
