@@ -1,5 +1,6 @@
 "use client";
 
+import type {ReactNode} from "react";
 import { useEffect, useState } from "react";
 import { Bell, BellOff, BrainCircuit, CalendarClock, FlaskConical, HeartPulse, FileText, Package, Pill, Stethoscope } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -41,7 +42,7 @@ const OPTIONS: Array<{
   { id: "insights", label: "VAULT Brain", description: "Sinais importantes ou críticos selecionados pelo cérebro do Vault.", icon: BrainCircuit },
 ];
 
-export function NotificationPreferencesPanel() {
+export function NotificationPreferencesPanel({timing,devicePermissions}:{timing?:ReactNode;devicePermissions?:ReactNode}={}) {
   const {user} = useAuth();
   const {activePersonId} = useActivePersonId();
   const userId = user?.id;
@@ -108,7 +109,8 @@ export function NotificationPreferencesPanel() {
       <p aria-live="polite" className="mt-3 rounded-xl border border-surface-border/50 bg-void/35 px-3 py-2 text-[11px] text-ink-muted">
         {Object.values(prefs).filter(Boolean).length} de {OPTIONS.length} categorias selecionadas · {master ? "preferência geral ativa" : "preferência geral desativada"}.
       </p>
-      <h3 className="mt-4 text-sm font-semibold">Categorias automáticas</h3>
+      {devicePermissions}
+      <h3 className="mt-5 text-base font-semibold">Categorias automáticas</h3>
       <div className={`mt-3 divide-y divide-surface-border/60 rounded-2xl border border-surface-border bg-surface ${master ? "" : "opacity-50"}`}>
         {OPTIONS.map((option) => {
           const checked = prefs[option.id];
@@ -170,6 +172,7 @@ export function NotificationPreferencesPanel() {
           Silenciar categorias
         </button>
       </div>
+      {timing}
       {userId && activePersonId && <fieldset className="mt-3 rounded-xl border border-surface-border p-3">
         <legend className="px-1 text-xs font-semibold">Privacidade da comunicação · Brain</legend>
         <div className="grid gap-2">

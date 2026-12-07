@@ -4,6 +4,7 @@ import {BrainCircuit,ChevronDown,AlertTriangle, CalendarClock, CheckCircle2, Che
 import {brainV5IsSnoozed, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, formatSnoozeDate} from "@/lib/health-intelligence/brain-v5";
 import type {BrainV5Alert, BrainV5Feedback} from "@/lib/health-intelligence/brain-v5";
 import {useState} from "react";
+import {createPortal} from "react-dom";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import {useDialogGuard} from "@/hooks/useDialogGuard";
 import { brainContextDestination, type BrainEvidenceContext, type BrainProvenanceKind } from "@/lib/health-intelligence/brain-evidence-context";
@@ -85,7 +86,8 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const association = medicines.length > 1;
   const regulatory = summarizeRegulatorySources(alert.snapshot.fontes_externas);
 
-  return (
+  if(typeof document==="undefined")return null;
+  return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 backdrop-blur-md" onClick={onClose}>
       <section role="dialog" aria-modal="true" aria-labelledby="brain-detail-title" className="max-h-[calc(94dvh-env(safe-area-inset-top,0px))] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[30px] border border-surface-border/80 bg-surface pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]" onClick={event => event.stopPropagation()}>
         <header className="sticky top-0 z-10 border-b border-surface-border/50 bg-gradient-to-b from-surface-raised/75 to-surface/95 px-4 pb-4 pt-4 backdrop-blur-xl sm:px-5">
@@ -135,21 +137,6 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               {sosComparison && <span className="mt-2 block">{comparison.valorAnterior + comparison.valorAtual} registros analisados</span>}
             </p>}
           </section>}
-          {!!evidenceContext?.occurrences?.length && <details className="group rounded-[20px] border border-surface-border bg-surface-raised p-3">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold"><History size={18} className="text-violet-300"/>Ocorrências relacionadas<ChevronDown size={16} className="ml-auto group-open:rotate-180"/></summary>
-            <ol className="mt-3 border-l border-violet-400/25 pl-3">
-              {evidenceContext.occurrences.map(item=><li key={item.id}>
-                <button type="button" className="flex min-h-11 w-full items-center gap-3 py-2 text-left"
-                  onClick={()=>onContext(`/saude/medicamentos/historico?${new URLSearchParams({id:item.medicationId,day:item.date})}`)}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-semibold">{item.label}</span>
-                    <span className="block text-xs text-ink-muted"><time dateTime={item.at}>{formatEvidence(item.at)}</time> · {item.detail}</span>
-                  </span>
-                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-ink-muted"/>
-                </button>
-              </li>)}
-            </ol>
-          </details>}
           {!sosComparison && <section className={`rounded-2xl border p-4 ${urgent ? "border-rose-400/20 bg-rose-400/[.035]" : "border-surface-border/60 bg-black/10"}`}>
             <p className="text-sm leading-relaxed text-ink-primary">{alert.snapshot.mensagem}</p>
             {urgent?<p className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-rose-200"><ShieldAlert size={13}/>Risco potencial identificado nos registros — não confirma um evento clínico.</p>:null}
@@ -171,7 +158,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               return <button type="button" key={JSON.stringify([entity.kind, entity.id])} onClick={()=>onContext(entity.href??`${destination.path}?id=${encodeURIComponent(entity.id)}`)} className="flex min-h-12 w-full items-center gap-3 border-b border-surface-border py-3 text-left last:border-b-0">
                 {entity.kind==="medicamento"?<MedicationFormatIcon formato={entity.format} cores={entity.colors} size={22} className="shrink-0"/>:<Icon size={18} className={`shrink-0 ${destination.tone}`}/>}
                 <span className="min-w-0 flex-1 break-words text-sm">
-                  <span className="block text-xs text-ink-muted">{entity.kind==="medico"?"Profissional responsável":entity.kind==="consulta"?"Consulta relacionada":entity.kindLabel}{entity.contextual ? " · contexto vinculado" : ""}</span>
+                  <span className="block text-xs text-ink-muted">{entity.kind==="medico"?"Profissional vinculado":entity.kind==="consulta"?"Consulta relacionada":entity.kindLabel}{entity.contextual ? " · contexto vinculado" : ""}</span>
                   {entity.label}
                   {entity.description && <span className="block text-xs text-ink-muted">{entity.description}</span>}
                 </span>
@@ -179,15 +166,44 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               </button>;
             })}
           </section>}
+          {medicines.length===1&&<button type="button" onClick={()=>onContext(`/saude/medicamentos/historico?id=${encodeURIComponent(medicines[0].id)}`)} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-surface-border bg-surface-raised px-3 text-left text-sm"><History size={18} className="text-violet-300"/><span className="flex-1">Histórico do medicamento</span><ChevronRight size={16}/></button>}
           {evidenceContext && alert.insight_id && <button type="button"
             onClick={() => onContext(`/saude/relatorios?${new URLSearchParams({ insight: alert.insight_id, person: alert.person_id, episode: String(alert.episode || 1) })}`)}
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ice p-3 text-sm font-semibold text-void">
             <FileText aria-hidden="true" size={18}/>Preparar resumo para consulta
           </button>}
-          {medicines.length===1&&<button type="button" onClick={()=>onContext(`/saude/medicamentos/historico?id=${encodeURIComponent(medicines[0].id)}`)} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-surface-border bg-surface-raised px-3 text-left text-sm"><History size={18} className="text-violet-300"/><span className="flex-1">Histórico do medicamento</span><ChevronRight size={16}/></button>}
+          <details className="group rounded-2xl border border-violet-400/20 p-3">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold"><History size={18} className="text-violet-300"/><span className="min-w-0 flex-1">Histórico do episódio<span className="block text-xs font-normal text-ink-muted">O que mudou desde o início</span></span><ChevronDown size={16} className="group-open:rotate-180"/></summary>
+            <p className="mt-2 text-xs text-ink-muted">Primeira detecção: {formatDate(alert.episode_started_at??alert.first_detected_at)}</p>
+            {!alert.episode_material_changes?.length&&<p className="mt-2 text-xs text-ink-muted">Nenhuma mudança material adicional registrada neste episódio.</p>}
+            <ol className="mt-3 space-y-3">
+              {(alert.episode_material_changes??[]).map((change,index)=><li key={`${change.at}-${index}`} className="border-l border-surface-border pl-3 text-sm">
+                <p className="text-xs text-ink-muted">{formatDate(change.at)}</p>
+                <p className="mt-1 break-words">{change.snapshot.mensagem}</p>
+                <ul className="mt-2 space-y-1 text-xs text-ink-muted">{change.snapshot.evidencias.map((evidence,i)=><li key={i}>{formatEvidence(evidence)}</li>)}</ul>
+              </li>)}
+            </ol>
+            <p className="mt-3 text-xs text-ink-muted">Acompanhamento documentado pelo Brain; não representa novas ocorrências clínicas.</p>
+          </details>
           <details className="group space-y-3 rounded-2xl border border-sky-300/20 p-3">
             <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><Database size={18} className="text-sky-300"/><span className="flex-1">Evidências e metodologia<span className="block text-xs font-normal text-ink-muted">Fontes, cobertura e limitações</span></span><ChevronDown size={16} className="group-open:rotate-180"/></summary>
             <p className="mt-2 text-xs text-ink-muted">{familyLabel} · {stateLabel}</p>
+          {!!evidenceContext?.occurrences?.length && <details className="group rounded-[20px] border border-surface-border bg-surface-raised p-3">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold"><History size={18} className="text-violet-300"/>Ocorrências relacionadas<ChevronDown size={16} className="ml-auto group-open:rotate-180"/></summary>
+            <ol className="mt-3 border-l border-violet-400/25 pl-3">
+              {evidenceContext.occurrences.map(item=><li key={item.id}>
+                <button type="button" className="flex min-h-11 w-full items-center gap-3 py-2 text-left"
+                  onClick={()=>onContext(`/saude/medicamentos/historico?${new URLSearchParams({id:item.medicationId,day:item.date})}`)}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-sm font-semibold">{item.label}</span>
+                    <span className="block text-xs text-ink-muted"><time dateTime={item.at}>{formatEvidence(item.at)}</time> · {item.detail}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-ink-muted"/>
+                </button>
+              </li>)}
+            </ol>
+          </details>}
+
             {sosComparison && <p className="mt-2 text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</p>}
             <div className="mt-3 space-y-2">{alert.snapshot.evidencias.length ? alert.snapshot.evidencias.map(evidence => <p key={evidence} className="flex gap-2 text-xs leading-relaxed text-ink-muted"><span className="text-violet-300">•</span><span>{formatEvidence(evidence)}</span></p>) : <p className="text-xs text-ink-muted">Esta regra não forneceu evidências textuais adicionais.</p>}</div>
             <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-surface-border/50 bg-surface-border/50 text-[10px] text-ink-muted"><span className="bg-surface p-2.5">Confiança <strong className="block capitalize text-ink-primary">{alert.snapshot.confianca}</strong></span><span className="bg-surface p-2.5">Amostra <strong className="block text-ink-primary">{alert.snapshot.amostra}</strong></span><span className="bg-surface p-2.5">Primeira detecção<strong className="block text-ink-primary">{evidenceContext ? (evidenceContext.temporal.firstDetectionAt ? formatDate(evidenceContext.temporal.firstDetectionAt) : "Data indisponível") : formatDate(alert.first_detected_at)}</strong></span><span className="bg-surface p-2.5">Última mudança<strong className="block text-ink-primary">{evidenceContext ? (evidenceContext.temporal.materialChangeAt ? formatDate(evidenceContext.temporal.materialChangeAt) : "Data indisponível") : formatDate(alert.last_detected_at)}</strong></span></div>
@@ -228,17 +244,6 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
 
           {related.length > 0 && <section className="rounded-2xl border border-violet-400/15 bg-violet-400/[.035] p-4"><div className="flex items-center gap-2"><Layers3 size={15} className="text-violet-300"/><h3 className="text-sm font-bold">Sinais da mesma jornada</h3><span className="ml-auto rounded-full bg-violet-400/10 px-2 py-1 text-[9px] font-bold text-violet-300">{related.length}</span></div><p className="mt-1 text-[9px] leading-relaxed text-ink-muted">O Brain agrupou sinais do mesmo contexto para reduzir repetição. Continuam auditáveis separadamente; cada evidência permanece disponível para consulta.</p><div className="mt-3 space-y-2">{(showAllRelated?related:related.slice(0,3)).map(item=><button type="button" key={item.key} onClick={()=>onSelectRelated?.(item)} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-surface-border/50 bg-surface/70 p-3 text-left"><span className="min-w-0 flex-1"><strong className="block line-clamp-1 text-xs text-ink-primary">{contextTitle?.(item)??item.snapshot.titulo}</strong><span className="mt-0.5 block line-clamp-1 text-[9px] text-ink-muted">{brainV5PriorityReason(item)}</span></span><ChevronRight size={14} className="shrink-0 text-violet-300"/></button>)}{related.length>3&&<button type="button" onClick={()=>setShowAllRelated(value=>!value)} className="min-h-11 w-full rounded-xl border border-violet-400/20 px-3 text-xs font-semibold text-violet-300">{showAllRelated?"Mostrar menos":`Ver mais ${related.length-3} sinais`}</button>}</div></section>}
 
-          {!!alert.episode_material_changes?.length && <details className="rounded-2xl border border-surface-border p-4">
-            <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold"><History size={18} className="text-violet-300"/><span>Histórico do episódio<span className="block text-xs font-normal text-ink-muted">O que mudou desde o início</span></span></summary>
-            <ol className="mt-3 space-y-3">
-              {alert.episode_material_changes.map((change,index)=><li key={`${change.at}-${index}`} className="border-l border-surface-border pl-3 text-sm">
-                <p className="text-xs text-ink-muted">{formatDate(change.at)}</p>
-                <p className="mt-1 break-words">{change.snapshot.mensagem}</p>
-                <ul className="mt-2 space-y-1 text-xs text-ink-muted">{change.snapshot.evidencias.map((evidence,i)=><li key={i}>{formatEvidence(evidence)}</li>)}</ul>
-              </li>)}
-            </ol>
-            <p className="mt-3 text-xs text-ink-muted">Acompanhamento documentado pelo Brain; não representa novas ocorrências clínicas.</p>
-          </details>}
           {!!alert.previous_episodes?.length && <details className="rounded-2xl border border-surface-border p-4">
             <summary className="cursor-pointer font-semibold">Episódios anteriores</summary>
             <ol className="mt-3 space-y-4">
@@ -267,6 +272,6 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           <p className="text-xs leading-relaxed text-ink-muted">Observação baseada nos registros disponíveis. Não constitui diagnóstico ou orientação de dose.</p>
         </div>
       </section>
-    </div>
+    </div>,document.body
   );
 }
