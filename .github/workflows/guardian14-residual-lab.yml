@@ -1,4 +1,4 @@
-name: Guardian XIV residual — exact product tree
+name: Guardian XIV residual — focused final browser proof
 on:
   push:
     branches: [vault-lab/guardian14-residual-runner-20261207]
@@ -6,9 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  geometry:
+  residual:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 40
     env:
       CI: 'true'
       TZ: America/Sao_Paulo
@@ -18,144 +18,45 @@ jobs:
       CAPACITOR_BUILD: '0'
       VAULT_WEB_STATIC_BUILD: '1'
       NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      BASE: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: a2a26714998eaac7890912cefd5b667ab53b361b
+          ref: 834c2d27170302bf2b42f88edc0cf24645148454
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
-      - name: Pin baseline and preserve evidence directories
-        shell: bash
+      - name: Exact identity and carry-forward proof of unchanged certified product
         run: |
           set -euo pipefail
-          test "$(git rev-parse "$BASE^{tree}")" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
-          git merge-base --is-ancestor "$BASE" HEAD
-          mkdir -p "$RUNNER_TEMP/h01-evidence/before" "$RUNNER_TEMP/h01-evidence/after"
-          date +%F > "$RUNNER_TEMP/h01-evidence/day.txt"
-          git diff --stat "$BASE" HEAD > "$RUNNER_TEMP/h01-evidence/delta.txt"
-          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/h01-evidence/candidate.txt"
-      - name: Install real Chromium
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/h01-browser"
-          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
-          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
-      - name: H01 deterministic historical and current drawer causal control
-        run: |
-          set -euo pipefail
-          npm ci --no-audit --no-fund
-          mkdir -p "$RUNNER_TEMP/context-browser" artifacts
-          npm install --prefix "$RUNNER_TEMP/context-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
-          VAULT_BROWSER_MODULES="$RUNNER_TEMP/context-browser" node lab/h01-drawer-causal-control.cjs
-          cp artifacts/causal-control.json "$RUNNER_TEMP/h01-evidence/causal-control.json"
-          test -z "$(find lab -maxdepth 1 -type d -name 'h01-root-temp-*' -print)"
-      - name: Baseline — immutable certified real Web geometry
-        id: baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/h01-recovery/certified_r4_reference.py prepare --output "$RUNNER_TEMP/h01-evidence/before/measurements.json"
-          cp scripts/h01-recovery/reference-r4.json.zlib "$RUNNER_TEMP/h01-evidence/before/reference-r4.json.zlib"
-      - name: Candidate — actual export and no-downgrade geometry
-        if: ${{ !cancelled() && (steps.baseline.outcome == 'success' || steps.baseline.outcome == 'failure') }}
-        shell: bash
-        run: |
-          set -uo pipefail
-          E="$RUNNER_TEMP/h01-evidence/after"
-          status=0
-          run_gate() {
-            local name="$1"; shift
-            "$@" 2>&1 | tee "$E/$name.log"
-            local rc=$?
-            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
-            if [ "$rc" != 0 ]; then status=1; fi
-            return "$rc"
-          }
-          if run_gate npm npm ci --no-audit --no-fund; then
-            run_gate m136 node scripts/test-vault-m136-visual-navigation.cjs || :
-            run_gate directed node scripts/test-vault-stability-h01-h04.cjs
-          run_gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs
-          run_gate stability node scripts/test-vault-stability-360.cjs || :
-            if run_gate font-compat node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" && run_gate build npm run build; then
-              run_gate static node scripts/verify-static-release-stability.cjs web || :
-              run_gate guardian14 "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence "$E/guardian14" --sha "$(git rev-parse HEAD)" || :
-              run_gate chromium "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E" --sha "$(git rev-parse HEAD)" --baseline "$RUNNER_TEMP/h01-evidence/before/measurements.json" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" || :
-              run_gate reference-comparison python3 scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/measurements.json" --sha "$(git rev-parse HEAD)" --output "$E/immutable-reference-comparison.json" || :
-              if [ -f scripts/h01-recovery/qa_h01_design_fidelity.py ]; then
-                run_gate design "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "$(git rev-parse HEAD)" || :
-              fi
-            else
-              printf 'static\tNOT_RUN_BUILD_FAILED\nchromium\tNOT_RUN_BUILD_FAILED\n' >> "$E/status.tsv"
-            fi
-          else
-            printf 'm136\tNOT_RUN_DEPENDENCIES_FAILED\ndirected\tNOT_RUN_DEPENDENCIES_FAILED\nbuild\tNOT_RUN_DEPENDENCIES_FAILED\nstatic\tNOT_RUN_DEPENDENCIES_FAILED\nchromium\tNOT_RUN_DEPENDENCIES_FAILED\n' >> "$E/status.tsv"
-          fi
-          cat "$E/status.tsv"
-          exit "$status"
-      - name: Preserve visual proof, including failures
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Vault-H01-recovery-real-Chromium
-          path: ${{ runner.temp }}/h01-evidence/
-          if-no-files-found: error
-          retention-days: 30
-  directed:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      CI: 'true'
-      TZ: America/Sao_Paulo
-      VAULT_V63_COLLECT_ALL: '1'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: a2a26714998eaac7890912cefd5b667ab53b361b
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Identity and preserved writers
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = a2a26714998eaac7890912cefd5b667ab53b361b
-          git merge-base --is-ancestor 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
+          test "$(git rev-parse HEAD)" = 834c2d27170302bf2b42f88edc0cf24645148454
+          git merge-base --is-ancestor a2a26714998eaac7890912cefd5b667ab53b361b HEAD
           git diff --check 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
-          git diff --exit-code 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD -- lib/dose-premium lib/repositories/doseLogs.ts lib/repositories/medicamentos.ts lib/sync components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx supabase/migrations
-          git rev-parse HEAD HEAD^{tree}
+          test "$(git diff --name-only a2a26714998eaac7890912cefd5b667ab53b361b HEAD)" = scripts/h01-recovery/qa_guardian14_residual.py
+          git diff --exit-code a2a26714998eaac7890912cefd5b667ab53b361b HEAD -- . ':!scripts/h01-recovery/qa_guardian14_residual.py'
+          mkdir -p evidence
+          git rev-parse HEAD HEAD^{tree} | tee evidence/identity.txt
+          echo 'Prior exact source: a2a26714998eaac7890912cefd5b667ab53b361b; run 47856408220: V63/V70/TSC and H01/immutable comparison/design PASS. Only standalone residual browser test differs.' | tee evidence/carry-forward.txt
       - run: npm ci --no-audit --no-fund
-      - name: Directed residual contracts and typecheck
-        shell: bash
+      - name: Install Chromium
         run: |
-          set -uo pipefail
-          mkdir -p residual-evidence
-          status=0
-          run_gate() {
-            local name="$1"; shift
-            "$@" 2>&1 | tee "residual-evidence/$name.log"
-            local rc=$?
-            printf '%s\t%s\n' "$name" "$rc" >> residual-evidence/status.tsv
-            if [ "$rc" != 0 ]; then status=1; fi
-          }
-          run_gate residual node scripts/test-guardian14-residual-directed.cjs
-          run_gate typescript node node_modules/typescript/bin/tsc --noEmit
-          run_gate v63 node scripts/test-v63-release-gate.mjs
-          run_gate v70-super node scripts/test-v70-super-integrity-ux-contract.mjs
-          run_gate v70-final node scripts/test-v70-final-completeness-contract.mjs
-          cat residual-evidence/status.tsv
-          exit "$status"
-      - name: Preserve all results
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/browser/bin/python" -m playwright install --with-deps chromium
+      - name: Real export and focused residual journeys
+        run: |
+          set -euo pipefail
+          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD"
+          npm run build 2>&1 | tee evidence/build.log
+          node scripts/verify-static-release-stability.cjs web
+          "$RUNNER_TEMP/browser/bin/python" scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence evidence/browser --sha "$(git rev-parse HEAD)" 2>&1 | tee evidence/residual.log
+      - name: Preserve proof and failures
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: guardian14-residual-directed
-          path: residual-evidence/
+          name: guardian14-residual-focused-browser
+          path: evidence/
           if-no-files-found: error
           retention-days: 30
