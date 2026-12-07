@@ -105,4 +105,14 @@ assert.equal(ack.stock.withdrawal.status,'realizada');
 assert.equal(ack.stock.withdrawal.quantidade_retirada,500);
 NODE
 echo MACRO02_ACQUISITION_PROJECTION_PG17_PASS
+# V51: exact scoped legacy count recovery; real database, real writer, no production.
+psql_lab < "$p/stock-count-v51.sql"
+psql_lab -qAt < "$out/v51-count.sql" > "$out/v51-count-ack.json"
+psql_lab -qAt < "$out/v51-acquisition.sql" > "$out/v51-acq-ack.json"
+psql_lab -qAt < "$out/v51-count-proof.sql" > "$out/v51-proof.json"
+node "$p/active-fixtures-r7.cjs" "$out" v51-prepare
+psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-ack.json"
+psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-retry.json"
+node "$p/active-fixtures-r7.cjs" "$out" v51-verify
+psql_lab < "$p/stock-count-v51-tests.sql"
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS
