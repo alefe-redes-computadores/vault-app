@@ -55,7 +55,7 @@ const makeDose=proof=>{
  const policy=chrono.automaticAdministrationStock({stock,revision:acquiredAt,actualAt:actual,asOf,proof,quantity:1,unit});
  assert.equal(policy.adjustStock,true);
  const prepared=writer.prepareClinicalWrite({identity:{id:id(806),user_id:uid,person_id:pid,medicamento_id:v51scope.medicationId,data:'2026-11-26',horario:'12:01'},expected:null,status:'taken',actualAt:actual,quantity:1,unit,asOf,origin:'sos',...policy},null,stock);
- const dose=parseAtomicIntent({version:1,operationId:id(833),previous:null,after:prepared.next,stockBefore:stock,stockAfter:{...stock,balance:prepared.stockAfter},stockRevisionBefore:acquiredAt,stockRevisionAfter:asOf,stockReferenceAfter:v51acquired.estoque_data_referencia,delta:prepared.delta,sequence:3,predecessor:id(832)});
+ const dose=parseAtomicIntent({version:1,operationId:id(833),previous:null,after:{...prepared.next,created_at:asOf,updated_at:asOf},stockBefore:stock,stockAfter:{...stock,balance:prepared.stockAfter},stockRevisionBefore:acquiredAt,stockRevisionAfter:asOf,stockReferenceAfter:v51acquired.estoque_data_referencia,delta:prepared.delta,sequence:3,predecessor:id(832)});
  assert.equal(dose.delta,1);return dose;
 };
 if(process.argv[3]==='v51-prepare'){
