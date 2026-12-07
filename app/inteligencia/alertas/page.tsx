@@ -71,7 +71,7 @@ export default function BrainV5Central(){
     if(["all","7","30"].includes(f.period))setPeriod(f.period);
    }
    const transient=brainReturnSearch;brainReturnSearch=null;
-   if(transient?.scope===saved.scope&&transient.key===saved.key&&transient.at===saved.at)setQ(transient.q);
+   if(transient!==null&&transient.scope===brain.scopeKey&&transient.scope===saved.scope&&transient.key===alert.key&&transient.key===saved.key&&transient.at===saved.at)setQ(transient.q);
    if(Number.isInteger(saved.shown)&&saved.shown>=8&&saved.shown<=1200){restoredShown.current=saved.shown;setShown(saved.shown);}
    pendingScroll.current={scope:saved.scope,insight:alert.insight_id,y:saved.y};
    openedInsight.current=JSON.stringify([saved.scope,alert.key]);setSelectedScope(saved.scope);setSelectedKey(alert.key);
