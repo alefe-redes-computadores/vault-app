@@ -76,11 +76,11 @@ const clinical = [
   },
 ] as const;
 
-export function HomeMedicationAccess({onNavigate:go}:{onNavigate:(href:string)=>void}){
+export function HomeMedicationAccess({onNavigate:go,viva=true}:{onNavigate:(href:string)=>void;viva?:boolean}){
  return <button
                 type="button" id="home-acessos-medicamentos"
                 onClick={() => go("/saude/medicamentos")}
-                className="group flex min-h-[68px] w-full min-w-0 items-center gap-2 rounded-[18px] border border-emerald-300/25 bg-emerald-300/[.06] px-2.5 py-2.5 text-left touch-manipulation shadow-sm transition-colors hover:bg-surface-raised motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+                className={`group flex ${viva ? "h-auto self-start" : "h-full"} min-h-[76px] w-full min-w-0 items-center gap-2 rounded-[18px] border border-emerald-300/25 bg-emerald-300/[.06] px-2.5 py-2.5 text-left touch-manipulation shadow-sm transition-colors hover:bg-surface-raised motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300`}
               >
                 <span
                   className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-emerald-300"
@@ -172,11 +172,12 @@ export function HomeCommandCenter({
           >
             <div
               className={`grid min-w-0 grid-cols-2 gap-2 items-start max-[349px]:grid-cols-1 ${
-                viva || medicationAccessAlreadyShown ? "!grid-cols-1" : ""
+                viva ? "!grid-cols-1" : ""
+              } ${medicationAccessAlreadyShown ? "!grid-cols-1" : ""
               }`}
               aria-label="Medicamentos e acompanhamento contextual"
             >
-              {!medicationAccessAlreadyShown&&<HomeMedicationAccess onNavigate={go}/>}
+              {!medicationAccessAlreadyShown&&<HomeMedicationAccess onNavigate={go} viva={Boolean(viva)}/>}
               {viva ? (
                 <HomeVivaP4 data={viva} key={viva.userId+':'+viva.personId} onNavigate={go} />
               ) : (

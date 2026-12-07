@@ -69,6 +69,7 @@ for (const [scheduled, completed, progress, expected] of [[0,0,100,0],[5,2,40,40
   const bar = nodes(hero).find(n => n.props.role === 'progressbar');
   check(bar.props['aria-valuenow'] === expected, 'Progress preserves bounded canonical input');
   check(text(hero).includes(scheduled ? `${Math.min(completed,scheduled)}/${scheduled}` : 'Sem horários'), 'Count never asserts false completion');
+  check(nodes(hero).filter(n=>n.type==='button').length===1, 'One routine action, no duplicate CTA');
   const action = nodes(hero).find(n => n.type === 'button'); action.props.onClick();
   check(opened === 1 && action.props['aria-label'].includes('Revisar doses'), 'Hero uses explicit review action and delegates without writing');
 }
@@ -92,7 +93,7 @@ try {
   check(nodes(nav).find(n=>n.type==='summary').props.className.includes('min-h-11'), 'Compact Areas retains 44px target');
   nodes(nav).find(n=>n.type==='button').props.onClick();
   check(scrolled===1&&!ref.current.open, 'Areas closes before scrolling under reduced motion');
-  check(nodes(HomeSectionNav({hasAttention:false,hasBrain:false})).filter(n=>n.type==='button').length===2, 'Unavailable sections do not produce broken shortcuts');
+  check(nodes(HomeSectionNav({hasAttention:false,hasBrain:false})).filter(n=>n.type==='button').length===3, 'Always available routine, medication and organization anchors remain without absent alert sections');
 } finally { global.document=oldDocument;global.window=oldWindow; }
 const home=fs.readFileSync('app/page.tsx','utf8');
 check(home.indexOf('<HomeSectionNav') < home.indexOf('<section className="mx-auto max-w-3xl'), 'Areas lives in the header before the body');
