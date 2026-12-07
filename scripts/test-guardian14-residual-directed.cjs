@@ -62,3 +62,21 @@ const brain=read('components/vault-intelligence/BrainV5DetailSheet.tsx');assert(
 const writer=read('lib/repositories/documents.ts');const regularize=writer.slice(writer.indexOf('async regularizeAttachmentNames'),writer.indexOf('async regularizeAttachmentNames')+3000);
 assert(regularize.includes('current.updated_at!==expectedRevision'));assert(regularize.includes('db.transaction("rw",[db.documents,db.syncQueue]'));assert(!regularize.slice(0,regularize.indexOf('return changed;')).includes('removeStorage'));
 console.log('R02/R03/R04/R07/R08/R10 — integration boundaries verified; actual UI and physical evidence remain separate');
+
+const {createCountChronologyCache,decideStockChronology}=load('lib/dose-premium/stock-chronology.ts');
+const basis='12345678-1234-4234-8234-123456789012',stock={user_id:'u',person_id:'p',medicationId:'m',basis,unit:'tablet',balance:10};
+const count={user_id:'u',person_id:'p',medicationId:'m',basis,at:'2026-12-06T12:00:00.123456Z',physical:true};
+const cacheProof=createCountChronologyCache(1000,2);
+assert.equal(cacheProof.get(stock,'epoch',0),null);
+cacheProof.remember(stock,'epoch',count,10);
+const verified=cacheProof.get(stock,'epoch',20);
+assert.deepEqual(verified,count);verified.at='2026-01-01T00:00:00.000Z';
+assert.equal(cacheProof.get(stock,'epoch',21).at,count.at);
+for(const changed of [{user_id:'x'},{person_id:'x'},{medicationId:'x'},{basis:'another'},{unit:'capsule'}])assert.equal(cacheProof.get({...stock,...changed},'epoch',20),null);
+assert.equal(cacheProof.get(stock,'other',20),null);
+assert.equal(decideStockChronology(stock,'2026-12-07T12:00:00.000Z','2026-12-06T12:00:00.123457Z','2026-12-07T13:00:00.000Z',cacheProof.get(stock,'epoch',20)),'debit');
+assert.equal(decideStockChronology(stock,'2026-12-07T12:00:00.000Z','2026-12-06T11:59:00.000Z','2026-12-07T13:00:00.000Z',cacheProof.get(stock,'epoch',20)),'covered');
+assert.equal(cacheProof.get(stock,'epoch',1010),null);
+cacheProof.remember(stock,'epoch',{...count,person_id:'foreign'},1020);
+assert.equal(cacheProof.get(stock,'epoch',1021),null);
+console.log('H01/H23 — count proof cache isolation, expiry, microsecond ordering and no negative proof PASS');

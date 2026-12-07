@@ -352,6 +352,16 @@ function PremiumPendingDosesModal({
   const stockScope = remainingDoses[0]?.review.scope;
   const stockUser = stockScope?.user_id;
   const stockPerson = stockScope?.person_id;
+  // Warm only exact pending medication cycles, before the person chooses an
+  // outcome. This read never writes stock, dose or queue, and never gates UI.
+  const proofTargets=useMemo(()=>JSON.stringify([...new Set(remainingDoses.filter(d=>!d.review.blocked&&d.review.scope.user_id===stockUser&&d.review.scope.person_id===stockPerson&&cycleIdentity(d.review.stockRow?.estoque_ciclo_id)).map(d=>JSON.stringify([d.medicamentoId,d.review.stockRow?.estoque_ciclo_id])))].sort()),[remainingDoses,stockUser,stockPerson]);
+  useEffect(()=>{
+    if(!isOpen||authorityPending||!stockPerson)return;
+    let cancelled=false;
+    const targets=(JSON.parse(proofTargets) as string[]).map(value=>(JSON.parse(value) as [string,string])[0]);
+    void (async()=>{for(let i=0;i<targets.length&&!cancelled;i+=4)await Promise.all(targets.slice(i,i+4).map(id=>doseLogsRepository.readStockCountProof(stockPerson,id)));})();
+    return ()=>{cancelled=true;};
+  },[isOpen,authorityPending,stockUser,stockPerson,proofTargets]);
   const stockState = useLiveQuery(async () => {
     if (!isOpen || !stockUser || !stockPerson) return undefined;
     const scope = {user_id:stockUser, person_id:stockPerson};

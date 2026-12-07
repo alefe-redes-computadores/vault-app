@@ -7,7 +7,7 @@ import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, type AtomicInten
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
-import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,automaticAdministrationStock,type CountChronology} from "@/lib/dose-premium/stock-chronology";
+import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,automaticAdministrationStock,createCountChronologyCache,type CountChronology} from "@/lib/dose-premium/stock-chronology";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
@@ -715,6 +715,8 @@ async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:stri
   )))throw Error('Há uma alteração antiga de dose ou estoque aguardando sincronização. Preserve a fila antes de alterar novamente.');
   return rows;
 }
+const committedCountChronology=createCountChronologyCache();
+const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
 /** Read-only proof, outside Dexie. The writer checks the returned scope
  * and cycle again inside its transaction. Missing proof is never a debit. */
 async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown):Promise<CountChronology|null>{
@@ -728,6 +730,13 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   // exact live chain again. A timeout cannot authorize a fabricated count.
   const pending=countChronologyFromPending(await db.syncQueue.toArray(),stock,activeEpoch);
   if(pending)return pending;
+  const cached=committedCountChronology.get(stock,activeEpoch);
+  if(cached)return cached;
+  const key=committedCountChronology.key(stock,activeEpoch);
+  const existingRead=countChronologyReads.get(key);
+  if(existingRead)return await existingRead;
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)return null;
+  const read=(async()=>{
   const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
   try {
    // One overall read deadline. Prefer the new cycle-scoped endpoint; exact-ID
@@ -741,8 +750,13 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
      return error||controller.signal.aborted?null:countChronologyFromReceipt(data,stock,activeEpoch);
     }catch{return null;}
    };
-   return await Promise.race([recover(),new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);})]);
+   const proof=await Promise.race([recover(),new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);})]);
+   if(proof)committedCountChronology.remember(stock,activeEpoch,proof);
+   return proof;
   }finally{if(timer)clearTimeout(timer);controller.abort();}
+  })();
+  countChronologyReads.set(key,read);
+  try{return await read;}finally{if(countChronologyReads.get(key)===read)countChronologyReads.delete(key);}
  }catch{return null;}
 }
 async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'expected'> & {identity:ClinicalWriteRequest['identity'];expected?:DoseSnapshot|null;automaticStock?:boolean;countProof?:CountChronology|null},existing:DoseLog|undefined,medication:Medicamento,authorityEpoch:unknown):Promise<string>{
