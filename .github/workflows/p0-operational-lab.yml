@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 3de3aa5d67893ad5468e40ea775fe5396f39ac99
+          ref: 74475a1feac2e3c032b34512ff6c3fe6c7175f22
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,8 +26,8 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "3de3aa5d67893ad5468e40ea775fe5396f39ac99"
-          test "$(git rev-parse HEAD^{tree})" = "3ab7e99fab7254fd68520daefe1245ce040abe90"
+          test "$(git rev-parse HEAD)" = "74475a1feac2e3c032b34512ff6c3fe6c7175f22"
+          test "$(git rev-parse HEAD^{tree})" = "68a5539c79a32f034e6a0299fbb8cf561db0f16d"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
@@ -50,7 +50,7 @@ jobs:
           export VAULT_CN02_EVIDENCE="$RUNNER_TEMP/cert/cn02"
           mkdir -p "$VAULT_BROWSER_MODULES"
           npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0 || exit 1
-          git show 0eb5b2492c80e3f26650da379e2ee47092caa120:scripts/test-vault-br07-real-home-lab.cjs > scripts/test-vault-br07-real-home-lab.cjs || exit 1
+          git show 195ee782bdda2683410f4d99880b2298c8758a7b:scripts/test-vault-br07-real-home-lab.cjs > scripts/test-vault-br07-real-home-lab.cjs || exit 1
           git show 82cbbcb18800c91c884b3414faa435a21de19136:scripts/test-vault-cn02-visual-chromium.cjs > scripts/test-vault-cn02-visual-chromium.cjs || exit 1
           git show ecd088321a2c278d4d702fc1ddba2ec010c009d1:scripts/test-vault-ce13-visual-chromium.cjs > scripts/test-vault-ce13-visual-chromium.cjs || exit 1
           status=0
