@@ -1,6 +1,9 @@
 // app/saude/medicamentos/historico/page.tsx
 "use client";
-import { readStockEvidence } from "@/lib/dose-premium/stock-evidence";
+import { summarizeStockReviews, needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
+import type {CountChronology} from "@/lib/dose-premium/stock-chronology";
+import {doseLogsRepository} from "@/lib/repositories/doseLogs";
+import {medicationStockCountHref} from "@/lib/health-intelligence/medication-restock-navigation";
 import { validDay } from "@/lib/dose-premium/center-view";
 import { describeHistoricalDose, summarizeHistoricalQuantities } from "@/lib/dose-premium/historical-unit";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
@@ -196,19 +199,28 @@ function HistoryContent() {
   const logs = useMemo(() => scoped?.logs.filter(row => !medicationId || row.medicamento_id === medicationId), [scoped, medicationId]);
   const medicationNames = useMemo(() => new Map(scoped?.medications.map(row => [row.id, row.nome])), [scoped]);
   const logsById = useMemo(() => new Map(scoped?.logs.filter(row => row.id).map(row => [row.id!, row])), [scoped]);
-  const stockEvidenceLabel = (id?: string) => {
-    const record = id ? logsById.get(id) : undefined;
-    if (!record?.estoque_movimento) return null;
-    try {
-      const evidence = readStockEvidence(record.estoque_movimento);
-      if (evidence.state === "not_applied") return "Sem movimentação de estoque registrada";
-      if (evidence.state !== "applied") return null;
-      const receipt = evidence.receipt;
-      if (receipt.doseId !== id || receipt.medicationId !== record.medicamento_id || receipt.user_id !== record.user_id || receipt.person_id !== record.person_id) return null;
-      return `Baixa registrada · ${describeHistoricalDose({ quantidade: receipt.amount, unidade_dose: receipt.unit, fonte_unidade: "declared" })}`;
-    } catch {
-      return "Evidência de estoque indisponível";
-    }
+  const [reviewProof,setReviewProof]=useState<{key:string;proof:CountChronology|null}|null>(null);
+  const [reviewBusy,setReviewBusy]=useState<string|null>(null);
+  const proofKey=JSON.stringify([scopeKey,medication?.id,medication?.estoque_ciclo_id,medication?.updated_at]);
+  const proofs=useMemo(()=>reviewProof?.key===proofKey&&reviewProof.proof&&medication?.id?new Map([[medication.id,reviewProof.proof]]):undefined,[reviewProof,proofKey,medication?.id]);
+  const stockReviews=useMemo(()=>summarizeStockReviews({scope:{user_id:user?.id??'',person_id:activePersonId??''},records:logs??[],medications:scoped?.medications??[],asOf:now.toISOString(),proofs}),[user?.id,activePersonId,logs,scoped,now,proofs]);
+  const reviewById=useMemo(()=>new Map(stockReviews.map(item=>[item.doseId,item])),[stockReviews]);
+  const pendingReviews=stockReviews.filter(needsStockReconciliation);
+  const historyWithoutProof=stockReviews.filter(item=>item.status==='unverified_history'||item.status==='historical');
+  const coveredReviews=stockReviews.filter(item=>item.status==='covered');
+  const [reviewLimit,setReviewLimit]=useState(10);
+  const reviewRequested=searchParams.get('stock_review')==='1';
+  const reviewHistoryHref=(id:string,day?:string)=>'/saude/medicamentos/historico?'+new URLSearchParams({id,stock_review:'1',...(day?{day}:{})}).toString();
+  const resolveReviewProof=async()=>{
+    if(!medication?.id||!activePersonId||reviewBusy)return;
+    const key=proofKey;setReviewBusy(key);
+    try{const proof=await doseLogsRepository.readStockCountProof(activePersonId,medication.id);setReviewProof({key,proof});}
+    finally{setReviewBusy(null);}
+  };
+  const stockEvidenceLabel=(id?:string)=>{
+    const item=id?reviewById.get(id):undefined;if(!item)return null;
+    if(item.status==='applied'&&item.comparableQuantity!==null)return `Baixa registrada · ${describeHistoricalDose({quantidade:item.comparableQuantity,unidade_dose:item.stockUnit as import("@/lib/dose-premium/historical-unit").DoseUnitCode,fonte_unidade:"declared"})}`;
+    return item.label;
   };
   const [visibleEvents, setVisibleEvents] = useState(40);
   const [nature, setNature] = useState<"all" | "scheduled" | "sos" | "extra" | "unknown">("all");
@@ -502,6 +514,17 @@ function HistoryContent() {
               <p className="mt-1 text-ink-muted">{item.reviewedAt ? "Conferência pessoal registrada (não equivale a avaliação profissional)." : "Sem conferência pessoal registrada."}</p>
             </div>)}
             <p className="mt-2 text-[10px] text-amber-200/80">A referência histórica não determina dose segura ou prescrita.</p>
+          </section>}
+          {(pendingReviews.length>0||reviewRequested||coveredReviews.length>0)&&<section aria-label="Conciliação de estoque" className="rounded-[24px] border border-amber-400/25 bg-surface p-4 space-y-3">
+            <div className="flex items-start gap-2"><AlertCircle size={20} className="shrink-0 text-amber-300"/><div className="min-w-0 flex-1"><h2 className="font-bold text-ink-primary">Conciliação de estoque</h2><p className="mt-1 text-xs text-ink-muted">{pendingReviews.length} registro(s) para conferir{coveredReviews.length? ` · ${coveredReviews.length} com contagem posterior comprovada`:""}. As tomadas originais permanecem registradas.</p></div></div>
+            {medication?.id&&<button type="button" disabled={Boolean(reviewBusy)} onClick={()=>void resolveReviewProof()} className="min-h-11 w-full rounded-xl border border-ice/25 bg-ice/10 px-3 text-sm font-semibold text-ice">{reviewBusy===proofKey?"Consultando recibos…":"Recuperar evidência da contagem"}</button>}
+            {reviewProof?.key===proofKey&&!reviewProof.proof&&<p role="status" className="text-xs text-ink-muted">Recibo não confirmado nesta leitura. Nenhum saldo será alterado.</p>}
+            {pendingReviews.slice(0,reviewLimit).map(item=><div key={item.doseId} className="rounded-xl border border-surface-border bg-surface-raised p-3"><p className="text-sm font-semibold text-ink-primary">{medicationNames.get(item.medicationId)??"Medicamento indisponível"} · {new Date(item.actualAt).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</p><p className="mt-1 text-xs text-amber-300">{item.label}</p><p className="mt-1 text-xs text-ink-muted">{item.detail}</p><p className="mt-1 text-xs text-ink-muted">{item.sync==="synced"?"Registro sincronizado":item.sync==="pending"?"Sincronização pendente":"Sincronização não comprovada"}</p>{!medication&&<button type="button" className="mt-2 min-h-11 text-xs font-semibold text-ice" onClick={()=>router.push(reviewHistoryHref(item.medicationId))}>Conferir medicamento</button>}</div>)}
+            {pendingReviews.length>reviewLimit&&<button type="button" className="min-h-11 w-full text-sm font-semibold text-ice" onClick={()=>setReviewLimit(v=>v+20)}>Mostrar mais registros</button>}
+            {coveredReviews.length>0&&<details className="rounded-xl border border-surface-border p-3"><summary className="cursor-pointer text-sm font-semibold text-emerald-300">Contagem posterior comprovada ({coveredReviews.length})</summary>{coveredReviews.slice(0,reviewLimit).map(item=><p key={item.doseId} className="mt-2 text-xs text-ink-muted">{new Date(item.actualAt).toLocaleString("pt-BR")} · {item.detail}</p>)}</details>}
+            {medication?.id&&pendingReviews.length>0&&<button type="button" onClick={()=>router.push(medicationStockCountHref(medication.id!,reviewHistoryHref(medication.id!,selectedDate)))} className="min-h-11 w-full rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 text-sm font-semibold text-amber-300">Conferir saldo físico atual</button>}
+            {historyWithoutProof.length>0&&<p className="text-[11px] text-ink-muted">{historyWithoutProof.length} registro(s) históricos sem recibo de baixa ou com decisão explícita de não movimentar. Não são somados automaticamente às pendências.</p>}
+            <p className="text-xs text-ink-muted">Não repita tomadas nem desconte registros antigos automaticamente. Uma nova contagem só deve refletir o saldo realmente conferido.</p>
           </section>}
           <section className="rounded-[26px] border border-surface-border/60 bg-surface p-4">
             <div className="flex items-start justify-between gap-3">
