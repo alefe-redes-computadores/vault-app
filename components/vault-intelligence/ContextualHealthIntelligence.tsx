@@ -122,9 +122,9 @@ export function ContextualHealthIntelligence({
     return () => cancelAnimationFrame(frame);
   }, [activeIndex, chosenIndex, insights.length]);
 
-  const dismiss = () => {
-    if (!primary || isProtectedContextualInsight(primary)) return;
-    const updated = dismissContextualInsight(memory, primary);
+  const dismiss = (item: HealthInsight | undefined = primary) => {
+    if (!item || isProtectedContextualInsight(item)) return;
+    const updated = dismissContextualInsight(memory, item);
     writeContextualMemory(storageKey, updated);
     setMemory(updated);
     setActiveIndex(0);
@@ -179,6 +179,23 @@ export function ContextualHealthIntelligence({
             </div>
           </div>
 
+          {entityType==="renovacao" ? <div data-v26-renewal-context className="divide-y divide-surface-border/40">
+            {([
+              {label:"Renovação e fornecimento", items:eligible.filter(item=>!isProtectedContextualInsight(item)).slice(0,visibleLimit)},
+              {label:"Alertas de segurança relacionados", items:eligible.filter(isProtectedContextualInsight)},
+            ]).filter(group=>group.items.length).map(group=><div key={group.label} className="px-3.5 py-3">
+              <p className="mb-2 text-xs font-semibold text-ink-secondary">{group.label}</p>
+              {group.items.map(item=><div key={contextualObservationIdentity(item)} className="flex items-center gap-1">
+                <button type="button" onClick={()=>{setSelectedScope(storageKey);setSelected(item);}} className="flex min-h-11 min-w-0 flex-1 items-start gap-2 py-2 text-left">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${insightTone(item)}`}>{isProtectedContextualInsight(item)?<AlertTriangle size={15}/>:<BrainCircuit size={15}/>}</span>
+                  <span className="min-w-0 flex-1"><span className="block break-words text-xs font-bold">{item.titulo}</span><span className="mt-1 block break-words text-[11px] text-ink-muted">{item.mensagem}</span></span><ChevronRight size={14} className="mt-1 shrink-0 text-ink-muted"/>
+                </button>
+                {!isProtectedContextualInsight(item)&&<button type="button" onClick={()=>dismiss(item)} aria-label={`Dispensar: ${item.titulo}`} className="flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted"><EyeOff size={15}/></button>}
+              </div>)}
+            </div>)}
+            {eligible.filter(item=>!isProtectedContextualInsight(item)).length>visibleLimit&&<button type="button" onClick={()=>setVisibleLimit(n=>n+5)} className="min-h-11 w-full text-xs text-violet-300">Mostrar mais observações da renovação</button>}
+            <button type="button" onClick={()=>openWithReturn(`/inteligencia?healthInsight=${encodeURIComponent(primary.id)}`)} className="flex min-h-11 w-full items-center justify-center gap-2 text-xs text-violet-300">Abrir Central <ExternalLink size={12}/></button>
+          </div> : <>
           <div
             ref={carouselRef}
             className="flex snap-x snap-mandatory overflow-x-auto scrollbar-hide"
@@ -232,7 +249,7 @@ export function ContextualHealthIntelligence({
               </div>
             ) : <span className="text-[8px] text-ink-faint">Toque para ver evidências</span>}
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              {!isProtectedContextualInsight(primary) && <button type="button" onClick={dismiss} aria-label="Dispensar esta observação até o contexto mudar" className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-[10px] text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><EyeOff size={13} aria-hidden="true" /> Dispensar</button>}
+              {!isProtectedContextualInsight(primary) && <button type="button" onClick={() => dismiss()} aria-label="Dispensar esta observação até o contexto mudar" className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-[10px] text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><EyeOff size={13} aria-hidden="true" /> Dispensar</button>}
             <button
               type="button"
               onClick={() => openWithReturn(`/inteligencia?healthInsight=${encodeURIComponent(primary.id)}`)}
@@ -244,6 +261,7 @@ export function ContextualHealthIntelligence({
             </div>
           </div>
           {eligible.length>insights.length && <button type="button" onClick={()=>setVisibleLimit(n=>n+5)} className="min-h-10 w-full border-t border-surface-border/30 px-3 text-[10px] text-violet-300">Mostrar mais {Math.min(5,eligible.length-insights.length)} observações · {eligible.length-insights.length} restantes</button>}
+          </>}
           {hiddenCount > 0 && <button type="button" onClick={restore} className="flex min-h-10 w-full items-center justify-center gap-2 border-t border-surface-border/30 px-3 text-[10px] text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><RotateCcw size={13} aria-hidden="true" /> Ver observações dispensadas</button>}
         </div>
       </section>

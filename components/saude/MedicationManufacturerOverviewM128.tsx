@@ -58,6 +58,7 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
   const [saving,setSaving]=useState(false);
   const [legacy,setLegacy]=useState<{key:string;value:string}|null>(null);
   const attempt=useRef<string|null>(null);
+  const previousEffective=useRef<{key:string;value:string}|null>(null);
   const liveScope=useRef(scope);
   liveScope.current=scope;
   useEffect(()=>{
@@ -66,20 +67,28 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
     setLegacy({key:localKey,value:saved});
     setDraft("");setPreferred("");setMessage("");setSaving(false);
     attempt.current=null;
+    previousEffective.current=null;
   },[localKey]);
   const canonical=current?.canonical;
   const ready=Boolean(current?.facts&&legacy?.key===localKey);
   useEffect(()=>{
     if(!ready)return;
     const effective=canonical!==undefined?(canonical??""):(legacy?.value??"");
-    setPreferred(effective);setDraft(effective);
+    const prior=previousEffective.current;
+    previousEffective.current={key:localKey,value:effective};
+    setPreferred(effective);
+    setDraft(value=>prior?.key===localKey&&value!==prior.value?value:effective);
   },[ready,localKey,canonical,legacy?.value]);
   useEffect(()=>{
     if(!ready||!showPreference||!legacy?.value)return;
     if(canonical!==undefined){
       // Never erase a conflicting historical device preference or overwrite cloud.
       if(current?.synced&&canonical===legacy.value){
-        try{if(localStorage.getItem(localKey)===legacy.value)localStorage.removeItem(localKey);}catch{}
+        try{
+          const stored=localStorage.getItem(localKey);
+          if(stored===legacy.value)localStorage.removeItem(localKey);
+          if(stored===legacy.value||stored===null)setLegacy({key:localKey,value:""});
+        }catch{}
       }
       return;
     }
@@ -148,7 +157,7 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
         </div>
         {preferred && <p className="mt-2 text-xs text-ink-muted">Preferência cadastrada: <span className="font-semibold text-ink-primary">{preferred}</span></p>}
         {canonical!==undefined&&legacy?.value&&legacy.value!==canonical&&<p className="mt-2 text-xs text-amber-200">Há uma preferência antiga neste aparelho diferente da sincronizada. O valor antigo foi preservado; confira antes de alterar.</p>}
-        {message && <p role="status" className="mt-2 text-xs text-violet-200">{message}</p>}
+        {message && <p role="status" className="mt-2 text-xs text-violet-200">{message.endsWith("aguardando sincronização.")&&current?.synced&&canonical!==undefined&&(canonical??"")===preferred?"Preferência sincronizada.":message}</p>}
       </div>}
       <p className="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-ink-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0"/>Preferência e relatos pessoais não demonstram superioridade ou equivalência clínica entre produtos.</p>
     </section>
