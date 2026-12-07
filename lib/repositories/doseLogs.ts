@@ -715,7 +715,7 @@ async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:stri
   )))throw Error('Há uma alteração antiga de dose ou estoque aguardando sincronização. Preserve a fila antes de alterar novamente.');
   return rows;
 }
-const committedCountChronology=createCountChronologyCache();
+let committedCountChronology:ReturnType<typeof createCountChronologyCache>|undefined;
 const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
 /** Read-only proof, outside Dexie. The writer checks the returned scope
  * and cycle again inside its transaction. Missing proof is never a debit. */
@@ -730,9 +730,10 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   // exact live chain again. A timeout cannot authorize a fabricated count.
   const pending=countChronologyFromPending(await db.syncQueue.toArray(),stock,activeEpoch);
   if(pending)return pending;
-  const cached=committedCountChronology.get(stock,activeEpoch);
+  const cache=committedCountChronology??=createCountChronologyCache();
+  const cached=cache.get(stock,activeEpoch);
   if(cached)return cached;
-  const key=committedCountChronology.key(stock,activeEpoch);
+  const key=cache.key(stock,activeEpoch);
   const existingRead=countChronologyReads.get(key);
   if(existingRead)return await existingRead;
   if(typeof navigator!=='undefined'&&navigator.onLine===false)return null;
@@ -751,7 +752,7 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
     }catch{return null;}
    };
    const proof=await Promise.race([recover(),new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);})]);
-   if(proof)committedCountChronology.remember(stock,activeEpoch,proof);
+   if(proof)cache.remember(stock,activeEpoch,proof);
    return proof;
   }finally{if(timer)clearTimeout(timer);controller.abort();}
   })();

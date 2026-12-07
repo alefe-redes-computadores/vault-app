@@ -116,9 +116,9 @@ ok(
 );
 
 ok(
-  reconciler.includes(
-    "eligible.find"
-  ),
+  reconciler.includes("eligible.filter") &&
+  reconciler.includes("shouldCommunicateBrainRevision") &&
+  reconciler.includes("publishInternal(novel.slice(1))"),
   "insight em cooldown não bloqueia o próximo candidato"
 );
 
