@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10
+          ref: 5ea8fe69b9e55357a1988e0567c29e5b3f7e444e
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,40 +26,44 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "8cd6ac8e47a8e4c810d4176acf814cb2e1975d10"
-          test "$(git rev-parse HEAD^{tree})" = "ad28d89d1dfff0d02bb611012726eef1b38a8bc4"
+          test "$(git rev-parse HEAD)" = "5ea8fe69b9e55357a1988e0567c29e5b3f7e444e"
+          test "$(git rev-parse HEAD^{tree})" = "8053efc89f4b95a2d37aa2084d22cb91ec543b98"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           mkdir -p "$RUNNER_TEMP/cert" artifacts
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/cert/product-source.txt"
-      - name: Confirm V06 delta is scoped
+      - name: Scope of visual-only residual
         run: |
-          git diff --check 16373019c28675230746911f6206dd475f40b050 HEAD
-          git diff --name-only 16373019c28675230746911f6206dd475f40b050 HEAD
+          git diff --check 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10 HEAD
+          git diff --name-only 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10 HEAD
+          git diff --exit-code 8cd6ac8e47a8e4c810d4176acf814cb2e1975d10 HEAD -- supabase lib/repositories lib/notification-inbox lib/health-intelligence hooks
       - run: npm ci --no-audit --no-fund
-      - name: Verify revised catalog and origin contract
+      - name: Real renderers, visual contract and existing inbox causal tests
         run: |
-          set -euo pipefail
-          node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-ui360-r4-final.cjs | tee "$RUNNER_TEMP/cert/ui360-r4-final.log"
-      - name: V06 causal contract
-        run: node scripts/test-vault-pharmalens-v7.cjs
-      - name: Actual manufacturer and homonym browser evidence
-        run: |
-          set -euo pipefail
+          set -uo pipefail
           export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          export VAULT_BR07_EVIDENCE="$RUNNER_TEMP/cert/br07"
+          export VAULT_BRAIN_EVIDENCE="$RUNNER_TEMP/cert/brain"
+          export VAULT_CN02_EVIDENCE="$RUNNER_TEMP/cert/cn02"
           mkdir -p "$VAULT_BROWSER_MODULES"
-          npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
-          git show fa620ed77856db7c99bf2f0251b04d2f32fd9af5:scripts/p0-operational-browser/manufacturer-residual-lab.cjs > scripts/p0-operational-browser/manufacturer-residual-lab.cjs
-          git diff --exit-code HEAD -- app components lib hooks supabase
-          node scripts/p0-operational-browser/manufacturer-residual-lab.cjs | tee "$RUNNER_TEMP/cert/manufacturer.log"
+          npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0 || exit 1
+          git show 0eb5b2492c80e3f26650da379e2ee47092caa120:scripts/test-vault-br07-real-home-lab.cjs > scripts/test-vault-br07-real-home-lab.cjs || exit 1
+          git show 82cbbcb18800c91c884b3414faa435a21de19136:scripts/test-vault-cn02-visual-chromium.cjs > scripts/test-vault-cn02-visual-chromium.cjs || exit 1
+          git show ecd088321a2c278d4d702fc1ddba2ec010c009d1:scripts/test-vault-ce13-visual-chromium.cjs > scripts/test-vault-ce13-visual-chromium.cjs || exit 1
+          status=0
+          run_test(){ name="$1";shift; "$@" > "$RUNNER_TEMP/cert/$name.log" 2>&1; rc=$?; cat "$RUNNER_TEMP/cert/$name.log"; printf '%s\t%s\n' "$name" "$rc" >> "$RUNNER_TEMP/cert/status.tsv"; if [ "$rc" -ne 0 ];then status=1;fi; }
+          run_test br07 node scripts/test-vault-br07-real-home-lab.cjs
+          run_test cn02 node scripts/test-vault-cn02-visual-chromium.cjs
+          run_test brain node scripts/test-vault-ce13-visual-chromium.cjs
+          run_test organization node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-experience-residual-organization.cjs
+          run_test inbox-causal node scripts/test-vault-cn02-inbox.cjs
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vault-definitive-composition-final-contract
-          path: |
-            artifacts/
-            ${{ runner.temp }}/cert/
+          name: vault-physical-visual-closure-evidence
+          path: ${{ runner.temp }}/cert/
           if-no-files-found: error
           retention-days: 14
