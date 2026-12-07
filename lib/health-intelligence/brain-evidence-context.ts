@@ -49,7 +49,7 @@ const entityLabels = {
 } as const;
 
 type EntityKind = keyof typeof entityLabels;
-type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;description?: string;format?:string;colors?:string[];href?:string;revision?:number;digest?:string };
+type ScopedName = { id?: string; user_id?: string; person_id?: string; label?: string | null;description?: string;format?:string;colors?:string[];href?:string;revision?:number;digest?:string;documentType?:string };
 
 export type BrainProvenanceKind = "fato_registrado" | "evidencia_documental" | "observacao_calculada" |
   "inferencia_sustentada" | "hipotese" | "conhecimento_externo" | "evidencia_insuficiente";
@@ -83,7 +83,7 @@ export type BrainEvidenceContext = {
   windowDays: number | null;
   limitations: "has_material" | "insufficient";
   occurrences: Array<{ id:string; medicationId:string; label:string; date:string; at:string; detail:string; state:"taken"|"ignored" }>;
-  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;description?: string;format?:string;colors?:string[];contextual?:true;href?:string;revision?:number;digest?:string }>;
+  relations: Array<{ kind: EntityKind; id: string; label: string; kindLabel: string;description?: string;format?:string;colors?:string[];contextual?:true;href?:string;revision?:number;digest?:string;documentType?:string }>;
 };
 
 export function projectBrainEvidenceContext(
@@ -114,7 +114,7 @@ export function projectBrainEvidenceContext(
     registro: () => context.registrosSaude.map(row => ({ ...row, label: row.nome })),
     vital_meal: () => (context.vitalMeals??[]).flatMap(row=>{if(row.deleted_at||row.user_id!==userId||row.person_id!==personId)return [];try{return [{...row,label:"Refeição registrada",...mealFactRef({user_id:userId,person_id:personId},row)}];}catch{return [];}}),
     retirada: () => context.retiradas.map(row => ({ ...row, label: row.medicamento_nome })),
-    documento: () => (context.documentos ?? []).map(row => ({ ...row, label: row.title })),
+    documento: () => (context.documentos ?? []).map(row => ({ ...row, label: row.title, documentType: row.type })),
     renovacao: () => (context.renovacoes ?? []).map(row => ({ ...row, label: row.medicamento_nome })),
     dose_log: () => (context.doseLogs ?? []).map(row=>({...row,label:"Registro de dose"})),
     fornecimento: () => (context.fornecimento?.processos ?? []).map(row=>({...row,label:row.titulo})),
@@ -152,7 +152,7 @@ export function projectBrainEvidenceContext(
       indexes.set(type, index);
     }
     const row = index.get(ref.id);
-    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(row.description ? {description:row.description}:{}),...(row.href?{href:row.href}:{}),...(type==="medicamento"?{format:row.format,colors:row.colors}:{}),...(contextual?{contextual:true as const}:{}),...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
+    if (row&&(type!=="vital_meal"||row.revision===ref.revision&&row.digest===ref.digest)) relations.push({ kind: type, id: ref.id, kindLabel: entityLabels[type], label: row.label?.trim() || entityLabels[type],...(row.description ? {description:row.description}:{}),...(row.href?{href:row.href}:{}),...(type==='documento'&&row.documentType?{documentType:row.documentType}:{}),...(type==="medicamento"?{format:row.format,colors:row.colors}:{}),...(contextual?{contextual:true as const}:{}),...(type==="vital_meal"?{revision:ref.revision,digest:ref.digest}:{}) });
     else if(!contextual)unresolvedReferences++;
   }
   for(const ref of refs)resolveReference(ref);
