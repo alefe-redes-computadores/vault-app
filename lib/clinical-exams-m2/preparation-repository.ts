@@ -2,9 +2,9 @@ import {db} from '@/lib/db';
 import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
 import {enfileirarOperacao,solicitarProcessamentoSync} from '@/lib/sync/enfileirarOperacao';
 import type {ExamSessionM1} from '@/lib/clinical-exams-m1/types';
-import {readExamPreparationNoteM2,writeExamPreparationNoteM2,type ExamPreparationNoteM2} from './domain';
+import {projectExamPreparationM2,readExamPreparationNoteM2,writeExamPreparationNoteM2,type ExamPreparationNoteM2} from './domain';
 
-export type ExamPreparationActionM2={kind:'add';id:string;label:string;sourceAssetId:string|null}|{kind:'toggle';id:string;checked:boolean}|{kind:'report';confirmed:boolean}|{kind:'document-preparation';sourceAssetId:string;instructions:string;minutes:number|null;reminder:boolean;confirmed:true};
+export type ExamPreparationActionM2={kind:'add';id:string;label:string;sourceAssetId:string|null}|{kind:'toggle';id:string;checked:boolean}|{kind:'reminder';enabled:boolean}|{kind:'report';confirmed:boolean}|{kind:'document-preparation';sourceAssetId:string;instructions:string;minutes:number|null;reminder:boolean;confirmed:true};
 /** Atomic update of an existing scoped session. No clinical outcome mutation. */
 export async function updateExamPreparationM2(personId:string,sessionId:string,expectedUpdatedAt:string,action:ExamPreparationActionM2):Promise<void>{
   const {data,error}=await getLocalFirstAuthUser();
@@ -50,6 +50,12 @@ export async function updateExamPreparationM2(personId:string,sessionId:string,e
       await verifySource(action.sourceAssetId);
       next={...previous,instructionSourceAssetId:action.sourceAssetId};
       preparationPatch={prep_instructions:instructions,prep_minutes:action.minutes,prep_confirmed_by_user:true,prep_reminder_opt_in:action.reminder};
+    }else if(action.kind==='reminder'){
+      const now=Date.now();
+      const prep=projectExamPreparationM2(session,now);
+      if(action.enabled&&(prep.state!=='planned'||prep.startsAt===null||prep.startsAt<=now))throw Error('O aviso exige preparo conferido com início previsto no futuro.');
+      if(Boolean(session.prep_reminder_opt_in)===action.enabled)return;
+      preparationPatch={prep_reminder_opt_in:action.enabled};
     }else if(action.kind==='report'){
       if(!session.prep_confirmed_by_user||!session.prep_instructions?.trim())throw Error('Nenhuma orientação de preparo confirmada nesta sessão.');
       if(Boolean(previous.reportedAt)===action.confirmed)return;
