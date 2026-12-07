@@ -22,6 +22,17 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
 };m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f);return m.exports;}
 
 (async()=>{
+ const {uniqueCatalogDraftStrengthV26:strength}=load('lib/medications/catalog-review-projection.ts');
+ const source={id:'product-qa',regulatoryIdentity:{referenceType:'product',productId:'product-qa'},sources:[{authority:'anvisa'}],activeIngredients:['Synthetic substance']};
+ const reference=(...labels)=>({...source,presentations:labels.map(label=>({label,productId:'product-qa'}))});
+ assert.equal(strength(reference('10 mg cápsula','10 mg cápsula caixa 30')),'10 mg');
+ assert.equal(strength(reference('1.0 mg cápsula','10 mg cápsula')),null);
+ assert.equal(strength(reference('10 mg/mL','10 mg')),null);
+ assert.equal(strength(reference('10 mg + 20 mg')),null);
+ assert.equal(strength({...reference('10 mg'),activeIngredients:['Synthetic A','Synthetic B']}),null);
+ assert.equal(strength({...reference('10 mg'),regulatoryIdentity:{referenceType:'substance'}}),null);
+ assert.equal(strength({...reference('10 mg'),presentations:[{label:'10 mg',productId:'foreign-product'}]}),null);
+ console.log('V14 unique official strength and negative ambiguity contracts PASS');
  const {db}=load('lib/db/index.ts'),{medicamentosRepository:repo}=load('lib/repositories/medicamentos.ts'),transport=load('lib/sync/macro02-metadata-r5.ts'),units=load('lib/dose-premium/historical-unit.ts'),home=load('lib/dose-premium/home-review.ts');
  const assertQueue=async(kind,check)=>{
    const q=await db.syncQueue.toArray();assert.equal(q.length,1);const entry=q[0],intent=entry.payload.macro02_metadata;assert(intent);assert.equal(intent.changes.length,1);assert.equal(intent.changes[0].kind,kind);check(intent.changes[0]);

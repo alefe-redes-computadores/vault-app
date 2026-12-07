@@ -6433,7 +6433,7 @@ function EditarMedicamentoContent() {
                                               if(!selectionCurrent())return;
                                               if(!hydrated||hydrated.reference.id!==result.referenceId)throw Error('Referência indisponível.');
                                               setHydratedCatalogResult(hydrated);if(result.registrationLocator)setNome(hydrated.reference.canonicalName);markChanged();
-                                              const uniqueStrength=uniqueCatalogDraftStrengthV26(hydrated.reference,value=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,""));
+                                              const uniqueStrength=uniqueCatalogDraftStrengthV26(hydrated.reference);
                                               if(uniqueStrength)setDosagem(previous=>previous.trim()?previous:uniqueStrength);
 
                                               /*
