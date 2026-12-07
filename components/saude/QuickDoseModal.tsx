@@ -17,7 +17,7 @@ import { civilDoseInstant, quickAdministrationInstant } from "@/lib/dose-premium
 import { buildDoseSlotIndex, resolveDoseSlot } from "@/lib/dose-slot-authority";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { cycleIdentity, explicitStockUnit } from "@/lib/dose-premium/stock-cycle";
-import { medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
+import { medicationStockCountHref, medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { useAuth } from "@/hooks/useAuth";
 
 import {
@@ -1279,8 +1279,8 @@ export function PremiumQuickDoseModal({
           const feedback=administrationFeedback(savedEvidence.estoque_movimento,savedEvidence.synced===true);
           trigger(feedback.tone==="success"?"success":"vibrate");
           showToast(feedback.message, feedback.tone, feedback.reviewStock ? 9000 : undefined, feedback.reviewStock ? {
-            label: "Conferir estoque",
-            onClick: () => router.push(medicationStockCountHref(selectedMed.id!, `/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedMed.id!)}#medicamento-estoque`)),
+            label: "Conciliar estoque",
+            onClick: () => router.push(medicationStockReviewHref(selectedMed.id!, writeDay)),
           } : undefined);
         }else{
           trigger("success");
