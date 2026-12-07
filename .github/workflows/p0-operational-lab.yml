@@ -49,7 +49,7 @@ jobs:
           export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
           mkdir -p "$VAULT_BROWSER_MODULES"
           npm install --prefix "$VAULT_BROWSER_MODULES" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
-          git show 07d6fc3583b8e005e281a23143fdd2b472cf8c8d:scripts/p0-operational-browser/manufacturer-residual-lab.cjs > scripts/p0-operational-browser/manufacturer-residual-lab.cjs
+          git show 18247f472c3598f1a1f05c24223b57f66816e7ad:scripts/p0-operational-browser/manufacturer-residual-lab.cjs > scripts/p0-operational-browser/manufacturer-residual-lab.cjs
           git diff --exit-code HEAD -- app components lib hooks supabase
           node scripts/p0-operational-browser/manufacturer-residual-lab.cjs | tee "$RUNNER_TEMP/cert/manufacturer.log"
       - uses: actions/upload-artifact@v4
