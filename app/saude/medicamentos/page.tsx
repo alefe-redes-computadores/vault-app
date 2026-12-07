@@ -1480,9 +1480,13 @@ export default function MedicamentosListPage() {
                         : medicationRestockHref(med.id!, "/saude/medicamentos"));
                     }} />
                 ) : null;
+      // V17: collapse only the ordinary positive low-stock notice; unknown, zero,
+      // divergent stock and distinct Brain / prescription actions remain independent.
+      const compactLowStockReview = compactCards && isEstoqueCritico && !isEstoqueZerado && !stockEmpty && !stockUnknown && !stockNegative && !stockReview && !lifecycle360.historical && (!isSOS || alertPolicy360.showStock);
+      const redundantLowStockCare = compactLowStockReview && !brainAction && careDecision.stage === "stock_review" && careDecision.actionLabel === "Ver estoque" && careAction?.href===careDecision.actionHref;
       const actionLayoutM150P3 = medicationCardActionLayoutM150P3({
         dose: Boolean(quickActionButtonM150P3),
-        care: Boolean(careActionButtonM150P3),
+        care: Boolean(careActionButtonM150P3) && !redundantLowStockCare,
         stock: Boolean(stockActionButtonM150P3),
         suspended: isSuspenso || lifecycle360.historical || lifecycle360.state==="period_future",
         history: Boolean(historyActionButtonM150P3),
@@ -1493,12 +1497,12 @@ export default function MedicamentosListPage() {
         (actionLayoutM150P3.primary === "stock" && Boolean(stockActionButtonM150P3)) ||
         (actionLayoutM150P3.primary === "care" && Boolean(careActionButtonM150P3) && isRestockDestination(careAction?.href, med.id!) && withdrawalLinkP71B.state !== "review" && navigationP6.kind !== "review")
       );
-      const showStockBannerH01 = stockNegative || (!stockUnknown && (isEstoqueCritico || isEstoqueZerado) && !zeroRestockVisibleH01 && !lifecycle360.historical && (!isSOS || alertPolicy360.showStock));
+      const showStockBannerH01 = stockNegative || (!compactLowStockReview && !stockUnknown && (isEstoqueCritico || isEstoqueZerado) && !zeroRestockVisibleH01 && !lifecycle360.historical && (!isSOS || alertPolicy360.showStock));
       const stockReminderQuiet360=!stockNegative&&(lifecycle360.historical||isSOS&&!alertPolicy360.showStock&&!alertPolicy360.withdrawalOverdue);
       // Suppress only the exact action duplicate. Do not discard independent attention reasons.
       const cardAttentionH01 = (attentionReasonsM143.get(med.id||"")||[]).filter(reason =>
         !(reason === "Reposição necessária" && zeroRestockVisibleH01) &&
-        !(reason === "Estoque a revisar" && (stockReview || stockNegative)) &&
+        !(reason === "Estoque a revisar" && (stockReview || stockNegative || compactLowStockReview)) &&
         !(reason === "Dose ignorada para revisar" && !isSOS && !isSuspenso && dosesIgnoradasHoje > 0 && /ignorad/i.test(todayStatus.label))
       );
 
@@ -1747,7 +1751,7 @@ export default function MedicamentosListPage() {
               {/* VAULT_V318_OPERATIONAL_STRIP: resumo clinico unico, antes das acoes; sem painel duplicado. */}
               <div data-vault-r5-operational className={`${actionLayoutM150P3.primary ? (compactCards ? "grid grid-cols-[minmax(0,1fr)_auto]" : "grid grid-cols-[minmax(0,1fr)_88px]") : "flex"} min-w-0 items-end gap-1`}>
                 <div data-vault-h01-facts className="min-w-0 flex-1">
-              <MedicationOperationalStrip today={todayStatus} compact={compactCards} flowLayoutH01 alignedH01 completedBadgeH01={completedBadgeH01} stockDivergenceAlertH01={stockNegative && showStockBannerH01 && Boolean(stockReview || prescriptionReview360 || isEstoqueZerado)} stockReminderQuiet={stockReminderQuiet360}
+              <MedicationOperationalStrip today={todayStatus} compact={compactCards} flowLayoutH01 alignedH01 completedBadgeH01={completedBadgeH01} stockDivergenceAlertH01={stockNegative && showStockBannerH01 && Boolean(stockReview || prescriptionReview360 || isEstoqueZerado)} stockReminderQuiet={stockReminderQuiet360} onLowStockReview={compactLowStockReview ? ()=>openMedicationSheet360("estoque") : undefined}
               stockLabel={stockUnknown ? "Estoque não registrado" : medicationStockLabelM149(stockSnapshot, med.estoque_unidade_medida, humanizeStockText(textoEstoquePrincipal))}
               stockDetail={stockUnknown ? "Saldo ainda não informado" : textoEstoqueSecundario || estoqueStatus}
               stockTone={stockUnknown ? "unknown" : stockEmpty ? "empty" : isEstoqueCritico ? "low" : "known"}
