@@ -15,6 +15,7 @@ import { MedicationCustomColorEditorM138 } from "@/components/saude/MedicationCu
 import { MedicationAdditionalFormatsSheet } from "@/components/saude/MedicationAdditionalFormatsSheet";
 import { MedicationCatalogFormatNotice } from "@/components/saude/MedicationCatalogFormatNotice";
 import { MedicationCatalogQuickOption } from "@/components/saude/MedicationCatalogQuickOption";
+import { resolveMedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { MedicationCatalogIdentitySummary } from "@/components/saude/MedicationCatalogIdentitySummary";
 import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique-formats";
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
@@ -2876,6 +2877,7 @@ export default function NovoMedicamentoPage() {
    * Por enquanto o painel do cérebro mostra apenas a camada
    * regulatória para não duplicar alertas.
    */
+  const extractedRegulatoryEvidenceV14 = catalogReference ? resolveMedicationRegulatoryVisual({user_id:user?.id||"",nome,dosagem,formato,tipo_receita:tipoReceita,medico:"",data_receita:"",proxima_renovacao:""},catalogReference) : null;
   const catalogRegulatoryIssues =
     catalogValidation
       ?.issues
@@ -3386,6 +3388,9 @@ export default function NovoMedicamentoPage() {
                                 registrationNumber={catalogReference.regulatoryIdentity?.referenceType === 'product' ? catalogReference.regulatoryIdentity.registrationNumber : undefined}
                                 activeIngredients={catalogReference.activeIngredients}
                                 activeIngredient={catalogReference.activeIngredient}
+                                presentations={Array.from(new Set((catalogReference.presentations??[]).map(p=>p.label)))}
+                                officialForm={regulatoryContext?.pharmaceuticalForm}
+                                regulatoryEvidence={extractedRegulatoryEvidenceV14 ? {label:extractedRegulatoryEvidenceV14.label,classification:extractedRegulatoryEvidenceV14.classEvidence?.regulatoryClass,source:extractedRegulatoryEvidenceV14.sourceLabel,verified:extractedRegulatoryEvidenceV14.verified} : undefined}
                                 authorityLabel={catalogAuthority.label}
                                 divergent={catalogAuthority.state === "possible_divergence"}
                               />
