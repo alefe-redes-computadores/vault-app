@@ -973,6 +973,11 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-short] { display: inline; }
 }
 
+/* H01 V26: stock action uses the exact same compact tracks as the prior factual span. */
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > button[data-vault-h01-stock] { min-height: 0; padding: 0; border: 0; background: transparent; text-align: start; gap: 3px; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > button[data-vault-h01-stock] > span { min-width: 0; overflow-wrap: anywhere; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > button[data-vault-h01-stock] > svg { margin-block-start: 1px; }
+
 /* H01 FINAL PREMIUM POLISH — only the certified medication-list surface.
  * Shared internal baselines, factual stock projection, and semantic chips. */
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-manufacturer] {

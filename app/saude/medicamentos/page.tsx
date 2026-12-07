@@ -1679,7 +1679,7 @@ export default function MedicamentosListPage() {
                     {(showActiveIngredient || manufacturerH01) && <span data-vault-h01-identity-meta className={`block min-w-0 max-w-full break-words text-left font-normal text-ink-muted ${compactCards ? "text-[11px] leading-tight" : "text-xs leading-snug"}`}>
                       {showActiveIngredient && <span data-vault-r5-active-ingredient className={compactCards ? "text-[10px] leading-tight" : "text-xs leading-snug"} title={`Princípio ativo: ${activeIngredient}`} aria-hidden="true">{activeIngredient}</span>}
                       {showActiveIngredient && manufacturerH01 && ' '}
-                      {manufacturerH01 && <span data-vault-h01-manufacturer data-vault-guardian-laboratory-badge="true" data-vault-r5-context="fabricante" title={manufacturerEvidenceH01} className="inline-flex max-w-full align-middle"><MedicationProvenanceBadge name={manufacturerH01} source={latestAcquisition?"ultima_aquisicao":"etiqueta"}/></span>}
+                      {manufacturerH01 && <MedicationProvenanceBadge name={manufacturerH01} source={latestAcquisition?"ultima_aquisicao":"etiqueta"} listEvidence={manufacturerEvidenceH01}/>}
                     </span>}
                   </button>
                   </div>

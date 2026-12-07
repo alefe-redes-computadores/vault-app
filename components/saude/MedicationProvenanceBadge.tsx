@@ -8,7 +8,7 @@ type Source = "etiqueta" | "ultima_aquisicao";
  * Origem fica no ícone, tooltip e aria-label, nunca é inferida.
  * Nenhuma marca aqui prova a fabricante das embalagens físicas em uso.
  */
-export function MedicationProvenanceBadge({ name, source }: { name?: string | null; source: Source }) {
+export function MedicationProvenanceBadge({ name, source, listEvidence }: { name?: string | null; source: Source; listEvidence?: string }) {
   const raw = (name || "").trim();
   if (!raw) return null;
   const recognized = recognizedManufacturerM129(raw);
@@ -24,13 +24,14 @@ export function MedicationProvenanceBadge({ name, source }: { name?: string | nu
   return (
     <span
       data-provenance={source}
-      title={detail}
+      {...(listEvidence!==undefined?{"data-vault-h01-manufacturer":true,"data-vault-guardian-laboratory-badge":"true","data-vault-r5-context":"fabricante"}:{})}
+      title={listEvidence??detail}
       aria-label={detail}
-      className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold leading-snug"
+      className={listEvidence!==undefined?"font-medium text-ink-secondary":"inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold leading-snug"}
       style={{ color: identity.color, borderColor: `${identity.color}55`, backgroundColor: `${identity.color}13` }}
     >
       <Icon size={12} className="shrink-0" style={{ color: identity.color }} aria-hidden="true" data-vault-guardian-factory="true" />
-      <span className="min-w-0 truncate">{identity.label}</span>
+      {listEvidence!==undefined?identity.label:<span className="min-w-0 truncate">{identity.label}</span>}
     </span>
   );
 }
