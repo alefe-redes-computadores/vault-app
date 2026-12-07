@@ -19,7 +19,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
+import { medicationStockCountHref, medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertTriangle,
@@ -183,8 +183,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
       const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
       trigger(feedback.tone==="success"?"success":"vibrate");
       showToast(feedback.message, feedback.tone, feedback.reviewStock ? 9000 : undefined, feedback.reviewStock ? {
-        label: "Conferir estoque",
-        onClick: () => router.push(medicationStockCountHref(selectedMed.id!, `/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedMed.id!)}#medicamento-estoque`)),
+        label: "Conciliar estoque",
+        onClick: () => router.push(medicationStockReviewHref(selectedMed.id!, actualDay)),
       } : undefined);
       resetAndClose();
     } catch(error){
