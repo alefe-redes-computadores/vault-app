@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 74475a1feac2e3c032b34512ff6c3fe6c7175f22
+          ref: 8b08dea2b60ca6b735eec8ce88a669d81e1f6406
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,8 +26,8 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "74475a1feac2e3c032b34512ff6c3fe6c7175f22"
-          test "$(git rev-parse HEAD^{tree})" = "68a5539c79a32f034e6a0299fbb8cf561db0f16d"
+          test "$(git rev-parse HEAD)" = "8b08dea2b60ca6b735eec8ce88a669d81e1f6406"
+          test "$(git rev-parse HEAD^{tree})" = "22a56039b556d65279e677011468ed14317db5f0"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
