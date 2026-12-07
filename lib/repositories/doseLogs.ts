@@ -7,7 +7,7 @@ import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, type AtomicInten
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
-import {countChronologyFromPending,countChronologyFromReceipt,decideStockChronology,automaticAdministrationStock,type CountChronology} from "@/lib/dose-premium/stock-chronology";
+import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,automaticAdministrationStock,type CountChronology} from "@/lib/dose-premium/stock-chronology";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
@@ -721,10 +721,25 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   const stock=observedStockContext(med,{user_id:userId,person_id:personId,medicationId});
   if(!stock.basis||decideStockChronology(stock,med.updated_at,actualAt,new Date().toISOString(),null)==='debit')return null;
   const activeEpoch=requireMacro02AtomicEpoch(epoch);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
-  try{const {data,error}=await supabase.rpc('vault_macro02_read_active_receipts_r7',{p_epoch:activeEpoch,p_ids:[stock.basis]}).abortSignal(controller.signal);
-   return error?null:countChronologyFromReceipt(data,stock,activeEpoch);
-  }finally{clearTimeout(timer);}
+  // Pending receipts are checked before network; the transaction verifies the
+  // exact live chain again. A timeout cannot authorize a fabricated count.
+  const pending=countChronologyFromPending(await db.syncQueue.toArray(),stock,activeEpoch);
+  if(pending)return pending;
+  const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
+  try {
+   // One overall read deadline. Prefer the new cycle-scoped endpoint; exact-ID
+   // R7 remains a compatibility fallback for older backends and fixtures.
+   const recover=async()=>{
+    try{const {data,error}=await supabase.rpc('vault_macro02_read_stock_count_v51',{p_epoch:activeEpoch,p_person:personId,p_medication:medicationId,p_basis:stock.basis}).abortSignal(controller.signal);
+     if(!error&&!controller.signal.aborted){const proof=countChronologyFromCycleReceipt(data,stock,activeEpoch);if(proof)return proof;}
+    }catch{/* Compatibility fallback, never a write. */}
+    if(controller.signal.aborted)return null;
+    try{const {data,error}=await supabase.rpc('vault_macro02_read_active_receipts_r7',{p_epoch:activeEpoch,p_ids:[stock.basis]}).abortSignal(controller.signal);
+     return error||controller.signal.aborted?null:countChronologyFromReceipt(data,stock,activeEpoch);
+    }catch{return null;}
+   };
+   return await Promise.race([recover(),new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);})]);
+  }finally{if(timer)clearTimeout(timer);controller.abort();}
  }catch{return null;}
 }
 async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'expected'> & {identity:ClinicalWriteRequest['identity'];expected?:DoseSnapshot|null;automaticStock?:boolean;countProof?:CountChronology|null},existing:DoseLog|undefined,medication:Medicamento,authorityEpoch:unknown):Promise<string>{
@@ -744,7 +759,13 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   const prepared=prepareClinicalWrite({...request,...policy,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,conversion);
   // New administrations requesting movement cannot silently become no-movement facts.
   // Existing factual receipts are not rewritten by this guard.
-  if(request.status==='taken'&&!previous?.tomado_em&&adjust&&prepared.stockEvidence.state!=='applied')throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
+  if(request.status==='taken'&&!previous?.tomado_em&&(request.adjustStock||automatic)){
+    const evidence=prepared.stockEvidence;
+    // A requested debit either has a committed movement or a durable, explicit
+    // disposition. Never infer success from the post-policy adjust flag.
+    if(evidence.state!=='applied'&&(adjust||!automatic||evidence.state!=='not_applied'||!('automaticNoMovement' in policy)||evidence.reason!==policy.automaticNoMovement))
+      throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
+  }
   const timestamp=request.asOf;
   let saved:DoseLog|undefined;
   if(prepared.next){
