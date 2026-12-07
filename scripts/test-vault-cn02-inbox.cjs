@@ -98,5 +98,17 @@ const exam=(id,minutes,sid=session,order=origin)=>native(id,minutes,{type:'healt
  assert(await bridge.produceInternalBrainCommunication(uid,pid,{...extra,brainRevision:'qa-v2'},{title:'VAULT Brain',body:'Mudança material sintética'}));
  const nextRevision=domain.projectInboxRows(domain.inboxRows(await inbox.readNotificationInbox(uid),uid,pid,instant));
  assert(nextRevision.some(r=>r.category==='insights'&&r.source_key!==internal.source_key&&domain.isInboxUnread(r)));
+ const confidential=native(77,2,{...extra,brainRevision:'qa-v3'},'Aviso contextual','Texto seguro no dispositivo');
+ const secret={title:'Evento sintético relevante',body:'Detalhe sintético autenticado'};
+ let transported;
+ await bridge.scheduleWithInbox([confidential],async rows=>{transported=rows[0];},new Map([[77,secret]]));
+ assert.equal(transported.title,confidential.title);assert.equal(transported.body,confidential.body);
+ assert(!JSON.stringify(transported).includes(secret.body));
+ const exact=(await inbox.readNotificationInbox(uid)).find(r=>r.id===transported.extra.vaultInboxId);
+ assert.equal(exact.title,secret.title);assert.equal(exact.body,secret.body);
+ assert(exact.accepted_at&&!exact.delivered_at);
+ await bridge.observeInboxNative(transported.extra);
+ assert((await inbox.readNotificationInbox(uid)).find(r=>r.id===exact.id).delivered_at);
+ console.log('CN03-B actual native bridge: authenticated copy separate from OS; accepted distinct from delivered PASS');
  console.log('CN02 integrated: canonical Dexie/outbox/merge, independent reading, accepted vs observed delivery, future exclusion, cancellation/reschedule, scope, immutable originals, reopen, native failure PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await a.db.delete();await b.db.delete();});

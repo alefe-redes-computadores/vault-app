@@ -143,7 +143,7 @@ export function InsightNotificationReconciler() {
           const insight=insights.find(i=>i.id===row.insight_id);
           return insight&&brainV5MatchesCurrentEvaluation(row,insight)?[[row.insight_id,row] as const]:[];
         }));
-        const candidates=rankHealthInsightNotificationCandidates(insights).filter(candidate=>!snoozedIds.has(candidate.id)&&journeyPrimaryIds.has(candidate.id)&&currentRecords.has(candidate.id));
+        const candidates=rankHealthInsightNotificationCandidates(insights,Math.max(5,insights.length)).filter(candidate=>!snoozedIds.has(candidate.id)&&journeyPrimaryIds.has(candidate.id)&&currentRecords.has(candidate.id));
         const eligible = candidates.map(
           (candidate) => ({
             candidate,
@@ -166,11 +166,12 @@ export function InsightNotificationReconciler() {
           return !!current&&shouldCommunicateBrainRevision({decision:item.decision,previous:readHealthInsightMemory(activePersonId,item.candidate),revision:brainNoticeRevision(current),detectedAt:current.last_detected_at,alreadyCommunicated:!!key&&priorInternal.has(key),knownOtherRevision:!!key&&priorRows.some(row=>row.source_key&&row.source_key!==key&&row.destination.kind==="brain"&&!row.destination.parentId&&row.destination.id===item.candidate.id)});
         });
         const selected = novel[0];
+        const publishInternal=async(items:typeof novel)=>{for(const item of items){if(cancelled)return;const extra=insightExtra(item.candidate);if(extra)try{await produceInternalBrainCommunication(user.id,activePersonId,extra,getBrainInboxCopy(item.candidate));}catch{if(typeof window!=='undefined')window.dispatchEvent(new Event('vault:inbox-storage-error'));}}};
         if(cancelled)return;
         if(disabled){
           // In-app communication does not require notification permission.
           // Keep each genuine eligible revision, rather than a generic reminder.
-          for(const item of novel){if(cancelled)return;const extra=insightExtra(item.candidate);if(extra)await produceInternalBrainCommunication(user.id,activePersonId,extra,getBrainInboxCopy(item.candidate));}
+          await publishInternal(novel);
           if(!cancelled&&plan&&planDecision?.deliver&&planDecision.item&&careExtra&&careKey&&!priorInternal.has(careKey)){
             await produceInternalBrainCommunication(user.id,activePersonId,careExtra,{title:planDecision.item.title.slice(0,180),body:carePlanNotificationBody(planDecision.item)});
           }
@@ -198,11 +199,13 @@ export function InsightNotificationReconciler() {
         if(cancelled)return;
         // At most one contextual alarm pending. Do not flood the shade after an unrelated recomputation.
         const staleIds=new Set(stale.map(n=>n.id));
-        if(contextual.some(n=>!obsoleteIds.has(n.id)&&!staleIds.has(n.id)))return;
+        if(contextual.some(n=>!obsoleteIds.has(n.id)&&!staleIds.has(n.id))){await publishInternal(novel);return;}
         await ensureVaultNotificationChannel();
         if(cancelled||!isNotificationPreferenceEnabled()||!isVaultNotificationCategoryEnabled("insights"))return;
 
         if (plan && planDecision?.deliver && planDecision.item && (!careKey||!priorInternal.has(careKey)) && selected?.candidate.gravidadeSeguranca!=="critica") {
+          await publishInternal(novel);
+          if(cancelled)return;
           const item=planDecision.item;
           const scheduledAt=Date.now()+2500;
           const nextId=carePlanNotificationId(plan.ownerKey,item);
@@ -217,6 +220,10 @@ export function InsightNotificationReconciler() {
         }
 
         if (!selected) return;
+        // Preserve other new material observations inside the single inbox;
+        // the highest priority item alone competes for a native alarm.
+        await publishInternal(novel.slice(1));
+        if(cancelled)return;
         const { candidate, decision }=selected;
         const currentRecord=currentRecords.get(candidate.id);
         if(!currentRecord)return;
