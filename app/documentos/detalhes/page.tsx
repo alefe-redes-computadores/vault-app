@@ -1,6 +1,7 @@
 
 // app/documentos/detalhes/page.tsx
 "use client";
+import {clinicalAttachmentDisplayName} from "@/lib/health-documents/attachment-presentation-names";
 
 import {
   useCallback,
@@ -2182,7 +2183,7 @@ export default function DocumentDetailPage() {
                           )
                         }
                         className="group min-w-0 overflow-hidden rounded-[20px] border border-surface-border/45 bg-surface-raised/75 p-2.5 text-left transition-all active:scale-[0.985]"
-                        aria-label={`Abrir anexo ${attachment.name}`}
+                        aria-label={`Abrir anexo ${clinicalAttachmentDisplayName(attachment)}`}
                       >
                         {isImage ? (
                           <div className="relative aspect-[4/3] overflow-hidden rounded-[14px] bg-void/60">
@@ -2220,7 +2221,7 @@ export default function DocumentDetailPage() {
                         <div className="px-1 pb-0.5 pt-2.5">
                           <p className="break-words text-xs font-semibold leading-snug text-ink-primary">
                             {
-                              attachment.name
+                              clinicalAttachmentDisplayName(attachment)
                             }
                           </p>
 

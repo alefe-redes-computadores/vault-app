@@ -5,7 +5,7 @@ import {brainV5IsSnoozed, brainV5Lane, brainV5Presentation, brainV5PriorityReaso
 import type {BrainV5Alert, BrainV5Feedback} from "@/lib/health-intelligence/brain-v5";
 import {useLayoutEffect,useRef,useState} from "react";
 import {groupBrainRelations,type BrainRelationGroup} from "@/lib/health-intelligence/brain-relation-groups";
-import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
+import {ExperienceEntityIcon} from "@/components/saude/ExperienceEntityIcon";
 import {createPortal} from "react-dom";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import {useDialogGuard} from "@/hooks/useDialogGuard";
@@ -174,7 +174,8 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
                     const destination=relationDestination(entity.kind);
                     const href=brainContextDestination(entity.href??(destination?`${destination.path}?id=${encodeURIComponent(entity.id)}`:undefined));
                     const Icon=destination?.icon??Layers3;
-                    const content=<>{entity.kind==="medicamento"?<MedicationFormatIcon formato={entity.format} cores={entity.colors} size={22} className="shrink-0"/>:entity.kind==="tratamento"?<TreatmentIdentityIconR03 entity={{id:entity.id}} size={20} className="shrink-0"/>:<Icon size={18} className={`shrink-0 ${destination?.tone??"text-ink-secondary"}`}/>}<span className="min-w-0 flex-1 break-words text-sm"><span className="block text-xs text-ink-muted">{entity.kindLabel}{entity.contextual?" · contexto vinculado":""}</span>{entity.label}{entity.description&&<span className="block text-xs text-ink-muted">{entity.description}</span>}</span>{href&&<ChevronRight size={15} className="shrink-0 text-ink-muted"/>}</>;
+                    const identity=entity.kind==="medicamento"?"medication":entity.kind==="tratamento"?"treatment":entity.kind==="medico"?"professional":entity.kind==="farmacia"?"pharmacy":null;
+                    const content=<>{identity?<ExperienceEntityIcon item={{key:entity.id,category:"registros",state:"atual",label:entity.label,provenance:"Relação comprovada",href:href||"/inteligencia/alertas",priority:0,identity:{kind:identity,id:entity.id}}} fallbackIcon={Icon} fallbackTone={destination?.tone??"text-ink-secondary"}/>:<Icon size={18} className={`shrink-0 ${destination?.tone??"text-ink-secondary"}`}/>}<span className="min-w-0 flex-1 break-words text-sm"><span className="block text-xs text-ink-muted">{entity.kindLabel}{entity.contextual?" · contexto vinculado":""}</span>{entity.label}{entity.description&&<span className="block text-xs text-ink-muted">{entity.description}</span>}</span>{href&&<ChevronRight size={15} className="shrink-0 text-ink-muted"/>}</>;
                     const cls="flex min-h-12 w-full items-center gap-3 py-2.5 text-left";
                     return <li key={JSON.stringify([entity.kind,entity.id,entity.revision??null,entity.digest??null])}>{href?<button type="button" onClick={()=>navigate(href)} className={cls}>{content}</button>:<div className={cls}>{content}</div>}</li>;
                   })}

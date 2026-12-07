@@ -1,5 +1,6 @@
 // app/saude/documentos/editar/page.tsx
 "use client";
+import {useReturnContext} from "@/hooks/useReturnContext";
 import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 
 import {
@@ -1054,6 +1055,7 @@ function EditarDocumentoSaudeContent() {
 
   const searchParams =
     useSearchParams();
+  const {backTarget,preserveReturn}=useReturnContext("/saude/documentos");
 
   const id =
     searchParams.get(
@@ -4106,7 +4108,7 @@ function EditarDocumentoSaudeContent() {
             );
 
             router.replace(
-              `/saude/documentos/detalhes?id=${documentId}`
+              preserveReturn(`/saude/documentos/detalhes?id=${encodeURIComponent(documentId)}`)
             );
           } catch (
             error
@@ -4527,9 +4529,7 @@ function EditarDocumentoSaudeContent() {
           description="O endereço não contém um documento válido."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -4546,9 +4546,7 @@ function EditarDocumentoSaudeContent() {
           description="Selecione uma pessoa antes de editar documentos clínicos."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -4575,9 +4573,7 @@ function EditarDocumentoSaudeContent() {
           description="O documento não existe ou não pertence à pessoa ativa."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -4595,9 +4591,7 @@ function EditarDocumentoSaudeContent() {
           description="Este documento não pertence ao Acervo Clínico de Saúde."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -4616,9 +4610,7 @@ function EditarDocumentoSaudeContent() {
           description="Este arquivo não pertence aos tipos clínicos suportados por esta tela."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -4684,9 +4676,7 @@ function EditarDocumentoSaudeContent() {
                       prevStep();
                     } else {
                       router.replace(
-                    `/saude/documentos/detalhes?id=${encodeURIComponent(
-                      id
-                    )}`
+                    preserveReturn(`/saude/documentos/detalhes?id=${encodeURIComponent(id)}`)
                   );
                     }
                   }

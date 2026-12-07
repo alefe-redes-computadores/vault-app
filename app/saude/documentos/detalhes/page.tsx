@@ -5,6 +5,7 @@ import {documentsRepository} from "@/lib/repositories/documents";
 import {useRef} from "react";
 import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
 import {SupplyDocumentRelations} from "@/components/saude/SupplyDocumentRelations";
+import { ExperienceEntityIcon } from "@/components/saude/ExperienceEntityIcon";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import { withReturnTarget } from "@/lib/navigation/return-context";
@@ -2118,7 +2119,7 @@ function DocumentoSaudeDetalhesContent() {
         </header>
 
         <section className="mx-auto max-w-3xl space-y-4 px-5 pt-5">
-          <ClinicalSectionNav label="Áreas do documento clínico" items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.length?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
+          <ClinicalSectionNav label="Áreas do documento clínico" items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.some(item=>!isDateField(fields,item.key))?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.filter(item=>!isDateField(fields,item.key)).length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
           <span id="documento-saude-visao" className="block scroll-mt-24" aria-hidden="true"/>
           <motion.div
             initial={{
@@ -2283,15 +2284,8 @@ function DocumentoSaudeDetalhesContent() {
                 className="flex w-full items-center justify-between gap-3 rounded-[20px] border border-surface-border/40 bg-surface/70 p-3.5 text-left transition-all enabled:hover:border-violet-400/30 enabled:active:scale-[0.99] disabled:cursor-default"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-raised">
-                    <ClinicalEntityIcon
-                      size={
-                        17
-                      }
-                      className={
-                        clinicalEntity.colorClass
-                      }
-                    />
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-raised">
+                    {(document.entidade_tipo==="medicamento"||document.entidade_tipo==="tratamento")&&document.entidade_id?<ExperienceEntityIcon item={{key:document.entidade_id,category:"registros",state:"histórico",label:clinicalEntity.label,provenance:"Vínculo por ID",href:clinicalEntity.route||"/saude/documentos",priority:0,identity:{kind:document.entidade_tipo==="medicamento"?"medication":"treatment",id:document.entidade_id}}} fallbackIcon={ClinicalEntityIcon} fallbackTone={clinicalEntity.colorClass}/>:<ClinicalEntityIcon size={17} className={clinicalEntity.colorClass}/>}
                   </div>
 
                   <div className="min-w-0">
@@ -2597,7 +2591,7 @@ function DocumentoSaudeDetalhesContent() {
                   );
 
                   router.push(
-                    withReturnTarget(`/saude/documentos/editar?id=${encodeURIComponent(document.id!)}`, `/saude/documentos/detalhes?id=${encodeURIComponent(id)}`)
+                    withReturnTarget(`/saude/documentos/editar?id=${encodeURIComponent(document.id!)}`, backTarget)
                   );
                 }
               }
