@@ -29,7 +29,7 @@ ok(page.includes("Central de notificações") && page.includes("Seus lembretes p
 ok(page.includes("<VaultNotificationHub") && page.includes("<NotificationPreferencesPanel devicePermissions=")&&page.includes("timing={<") && page.includes("<NotificationBrainPanel />"),"três autoridades de apresentação reusadas");
 ok(page.indexOf("<VaultNotificationHub") < page.indexOf("VAULT_REMINDER_INTENT_UX_V67"),"configurações antes da lista de lembretes");
 ok(page.includes('id="vault-notification-settings"') && page.includes('preferencesView&&<>') && page.includes('Configurações avançadas') && page.includes('<details className="group mx-auto') && page.includes('onConfigure={()=>document.getElementById("vault-notification-settings")'),"preferências acessíveis e recolhidas sob demanda");
-ok(page.includes('Antecedência e repetição de avisos') && page.includes('<details className="group overflow-hidden'),"antecedência profunda não expande a tela de forma desnecessária");
+ok(page.includes('Horários e antecedência') && page.includes('<details className="group"><summary') && page.includes('<NotificationCommitmentPreferencesM3') && page.includes('<VaultDoseAlertPanelM99 />'),"antecedência profunda não expande a tela de forma desnecessária");
 ok(page.includes("expandReminderInterval(time, endTime, intervalHours)") && page.includes("createReminders(") && page.includes("updateReminder("),"agendamento de lembretes permanece canônico");
 ok(page.includes("pauseReminder(reminder.id") && page.includes("deleteReminder(reminder.id"),"pausa e exclusão de regras mantidas");
 ok(page.includes("getHealthReminderPermission") && page.includes("requestHealthReminderPermission"),"permissão do aparelho continua sendo consultada");
