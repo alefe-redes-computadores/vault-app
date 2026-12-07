@@ -1425,7 +1425,7 @@ export default function HomePage() {
           )}
 
           {/* VAULT_BRAIN_V5_4_R2_HOME_INTELLIGENCE_RAIL */}
-          
+
           {(activePriorityBrain.length > 0 || longitudinalHighlights.length > 0 ||
             Boolean(!quantityAlreadyInBrain && quantityFollowUpInsight) ||
             (!brainV5Pulse.isLoading &&
