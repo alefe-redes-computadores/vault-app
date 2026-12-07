@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: f9aeac6974f171b9d0cbe0f9e666c958c05cb0ec
+          ref: a6c0620b283edf3451f1ae1a17f7928dc5d91ebc
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -116,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: f9aeac6974f171b9d0cbe0f9e666c958c05cb0ec
+          ref: a6c0620b283edf3451f1ae1a17f7928dc5d91ebc
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -126,10 +126,10 @@ jobs:
       - name: Identity and preserved writers
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = f9aeac6974f171b9d0cbe0f9e666c958c05cb0ec
+          test "$(git rev-parse HEAD)" = a6c0620b283edf3451f1ae1a17f7928dc5d91ebc
           git merge-base --is-ancestor 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
           git diff --check 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
-          git diff --exit-code 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD -- lib/dose-premium lib/repositories/medicamentos.ts lib/sync components/saude/QuickDoseModal.tsx components/saude/SOSDoseModal.tsx supabase/migrations ':!lib/dose-premium/stock-chronology.ts'
+          git diff --exit-code 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD -- lib/dose-premium lib/repositories/medicamentos.ts lib/sync supabase/migrations ':!lib/dose-premium/stock-chronology.ts'
           python3 - <<'PY'
           import subprocess, pathlib
           base='834c2d27170302bf2b42f88edc0cf24645148454'
@@ -142,6 +142,11 @@ jobs:
           before=old(p); after=pathlib.Path(p).read_text()
           marker='export function countChronology(intent:'
           assert before.split(marker,1)[1]==after.split(marker,1)[1], 'chronology decision changed'
+          for p in ['components/saude/QuickDoseModal.tsx','components/saude/SOSDoseModal.tsx']:
+              before=old(p).splitlines(); after=pathlib.Path(p).read_text().splitlines()
+              assert len(before)==len(after), 'unexpected DA01 change: '+p
+              diffs=[(a,b) for a,b in zip(before,after) if a!=b]
+              assert len(diffs)==1 and 'Sem previsão de baixa' in diffs[0][0] and 'Saldo após registro ainda não calculável' in diffs[0][1], 'DA01 writer or non-preview content changed: '+p
           PY
           git rev-parse HEAD HEAD^{tree}
       - run: npm ci --no-audit --no-fund
