@@ -31,7 +31,7 @@ import { DoseHistoricalUnitField, unitDraftSnapshot, type UnitDraft } from "@/co
 import { readDoseUnit, describeHistoricalDose } from "@/lib/dose-premium/historical-unit";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { summarizeStockReviews,needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
-import { medicationStockReviewHref } from "@/lib/health-intelligence/medication-stock-review-navigation";
+import { medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import type { DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import type { Medicamento } from "@/lib/types";
@@ -1087,7 +1087,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
 
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
-        showToast(feedback.message,feedback.type);
+        showToast(feedback.message,feedback.tone);
       } else if (action === "custom") {
         if (!historicalCustomTakenAt) {
           showToast("Informe quando a dose foi tomada", "error");
@@ -1111,7 +1111,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
 
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
-        showToast(feedback.message,feedback.type);
+        showToast(feedback.message,feedback.tone);
       } else if (action === "ignored") {
         await writeHistorical("ignored");
 
@@ -1278,7 +1278,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         const unit=readDoseUnit(saved),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
         if(saved.ignorado_em||!actualAt||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||saved.quantidade!==resolution.confirmation?.quantity||unit.state!==expectedUnit.state||JSON.stringify(unit.fields)!==JSON.stringify(expectedUnit.fields))throw Error('Registro local requer conferência antes de nova tentativa.');
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
-        showToast(feedback.message,feedback.type);
+        showToast(feedback.message,feedback.tone);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
       }
       if(ignored)trigger('vibrate');
