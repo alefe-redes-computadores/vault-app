@@ -37,6 +37,8 @@ import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR0
 import { safeTreatmentColorP7 } from "@/lib/health-intelligence/medication-treatment-links-p7";
 import { buildMedicationDetailHubM148 } from "@/lib/health-intelligence/medication-detail-hub-m148";
 import { readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
+import {projectManufacturerContinuity} from "@/lib/medications/manufacturer-continuity";
+import {MedicationManufacturerOverviewM128} from "@/components/saude/MedicationManufacturerOverviewM128";
 import { MedicationDecisionAuthority } from "@/components/saude/MedicationDecisionAuthority";
 import { MedicationDecisionEvidenceContext } from "@/components/saude/MedicationDecisionEvidenceContext";
 import { MedicationCareNetworkDetails } from "@/components/saude/MedicationCareNetworkDetails";
@@ -1826,14 +1828,8 @@ function MedicamentoDetalhesContent() {
   // M148 P2: only the most recent CONFIRMED acquisition can describe its
   // own manufacturer. A future order, prescription or older lab never fills
   // the unknown manufacturer of a different, newer acquisition.
-  const latestConfirmedAcquisitionM148 = renovacoes
-    .filter(event => event.medicamento_id === med.id && event.user_id === med.user_id &&
-      (!event.person_id || event.person_id === med.person_id) &&
-      !isPrescriptionOnly(event) && !isFutureAcquisition(event, diaFinanceiro))
-    .sort((a,b) => renewalEventDate(b).localeCompare(renewalEventDate(a)))[0] ?? null;
-  const manufacturerOfLatestAcquisitionM148 = latestConfirmedAcquisitionM148
-    ? readManufacturerMetadata(latestConfirmedAcquisitionM148.observacoes).manufacturer ?? null
-    : null;
+  const manufacturerFacts=projectManufacturerContinuity(med,renovacoes,diaFinanceiro,catalogIdentity?.manufacturer);
+  const manufacturerOfLatestAcquisitionM148=manufacturerFacts.latestManufacturer;
   const detailHubM148 = buildMedicationDetailHubM148({
     snapshot: journeySnapshot,
     suspended: med.status === "descontinuado",
@@ -2828,7 +2824,7 @@ function MedicamentoDetalhesContent() {
 
                   {regulatoryProfile?.classEvidence && !regulatoryHeaderCopy.catalogClass && <details className="mt-1 min-w-0 [overflow-wrap:anywhere] text-xs text-ink-secondary"><summary className="min-h-11 cursor-pointer font-semibold">Classe documentada: {regulatoryProfile.classEvidence.label}</summary><p>{regulatoryProfile.classEvidence.sourceLabel} · {regulatoryProfile.classEvidence.scope==="substance"?"Substância":"Referência catalogada"}. A aplicabilidade ao cadastro precisa de conferência.</p></details>}
                   {regulatoryHeaderCopy.declared&&<p className="mt-1 text-xs text-ink-secondary">Tipo informado: {regulatoryHeaderCopy.declared}</p>}
-                  {med.laboratorio_etiqueta && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-sky-200" title={`Laboratório da etiqueta visual: ${med.laboratorio_etiqueta}`}><Factory size={12} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{med.laboratorio_etiqueta}</span></p>}
+                  {manufacturerFacts.summary && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-sky-200" title={manufacturerFacts.description}><Factory size={12} className="shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{manufacturerFacts.summary}</span></p>}
                   <p className="mt-1 text-sm font-medium leading-relaxed text-ink-secondary">
                     {formatMedicationDosageDisplay(med.nome,med.dosagem)}
                     <span>
@@ -3427,7 +3423,7 @@ function MedicamentoDetalhesContent() {
               <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-secondary">Conferir datas documentais</summary>
           <MedicationTreatmentJourneyD2
             prescriptionDate={med.data_receita}
-            acquisitionDate={latestConfirmedAcquisitionM148 ? renewalEventDate(latestConfirmedAcquisitionM148) : null}
+            acquisitionDate={manufacturerFacts.latestAcquisition ? renewalEventDate(manufacturerFacts.latestAcquisition) : null}
             firstRecordedDose={dosesTomadas.map(log => log.tomado_em).filter((date): date is string => Boolean(date)).sort()[0] || null}
             temporary={isTemporary}
           />
@@ -3436,7 +3432,7 @@ function MedicamentoDetalhesContent() {
           </ClinicalDisclosure>
           {med.id && med.person_id && activePersonId === med.person_id ? (
             <ClinicalDisclosure id="pharmalens-v7" title="PharmaLens · fabricantes" description="Trocas, experiências e evidências pessoais por fabricante" icon={<LineChart size={18}/>} iconClassName="text-emerald-300">
-              {() => <PharmaLensMedicationEntryV7 medicationId={med.id!} userId={med.user_id} personId={med.person_id!} referenceManufacturer={med.laboratorio_etiqueta}/>}
+              {() => <div className="space-y-3"><MedicationManufacturerOverviewM128 medicationId={med.id!} userId={med.user_id} personId={med.person_id!} showPreference={false}/><PharmaLensMedicationEntryV7 medicationId={med.id!} userId={med.user_id} personId={med.person_id!} referenceManufacturer={med.laboratorio_etiqueta}/></div>}
             </ClinicalDisclosure>
           ) : null}
           <ClinicalDisclosure id="medicamento-fornecimento" title="Fornecimento e documentos" description="Fornecimento público ou particular e documentos relacionados" icon={<Package size={18}/>} iconClassName="text-emerald-300">

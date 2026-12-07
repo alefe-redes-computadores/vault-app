@@ -11,9 +11,9 @@ import {captureStockCount,assertCountSnapshot,stockFieldsChanged,explicitStockUn
 import {getLocalTodayISO} from "@/lib/health-utils";
 import {sameMacro02JsonbWire} from "@/lib/dose-premium/cutover-storage-codec";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
-import {administrationPresentation} from "@/lib/dose-premium/home-review";
+import {administrationPresentation,sameAdministrationPresentation} from "@/lib/dose-premium/home-review";
 import {readDoseUnit,type DoseUnitFields} from "@/lib/dose-premium/historical-unit";
-import { normalizeMedicationClinicalContextM1 } from "@/lib/clinical/episode-m1";
+import { normalizeMedicationClinicalContextM1, normalizeManufacturerDeclarationV26, declaredMedicationManufacturerV26 } from "@/lib/clinical/episode-m1";
 import { getMedicationAlertPrefs } from "@/lib/health-intelligence/medication-alert-policy";
 // lib/repositories/medicamentos.ts
 
@@ -102,6 +102,7 @@ function withCanonicalVisualIdentity(
 
   return {
     ...medicamento,
+    ...(medicamento.contexto_clinico_m1?.laboratorio_etiqueta_v26!==undefined?{laboratorio_etiqueta:declaredMedicationManufacturerV26(medicamento)}:{}),
     ...(formato ? { formato } : {}),
     ...(cores.length > 0 ? { cores } : {}),
   };
@@ -385,6 +386,7 @@ export const medicamentosRepository = {
     const payload:
       Medicamento = {
       ...data,
+      ...(data.laboratorio_etiqueta?.trim()?{contexto_clinico_m1:{...normalizeMedicationClinicalContextM1(data.contexto_clinico_m1),laboratorio_etiqueta_v26:normalizeManufacturerDeclarationV26(data.laboratorio_etiqueta)}}:{}),
 
       id:
         data.id ||
@@ -532,13 +534,22 @@ export const medicamentosRepository = {
     const current=await db.medicamentos.get(id),auth=await getLocalFirstAuthUser();
     if(!current||current.person_id!==personId||current.user_id!==auth.data.user?.id)throw Error('Medicamento fora da pessoa ativa.');
     const live=administrationPresentation(current);
-    if(!live[0]||!live[1]||JSON.stringify(live)!==JSON.stringify(presentation))throw Error('Apresentação mudou. Reabra a revisão.');
+    if(!live[0]||!live[1]||!sameAdministrationPresentation(live,presentation))throw Error('Apresentação mudou. Reabra a revisão.');
     if(unit&&readDoseUnit(unit).state!=='known')throw Error('Confirme uma unidade válida.');
     const context=normalizeMedicationClinicalContextM1(current.contexto_clinico_m1);
     if(onlyIfAbsent&&context.dose_habitual_r02!==undefined)return id;
-    const habit=unit?{presentation,unit:readDoseUnit(unit).fields}:null;
+    const habit=unit?{presentation:live,unit:readDoseUnit(unit).fields}:null;
     if(JSON.stringify(context.dose_habitual_r02)===JSON.stringify(habit))return id;
     return this.update(id,personId,{contexto_clinico_m1:{...context,dose_habitual_r02:habit}},{expectedRevision:current.updated_at??null});
+  },
+  async savePreferredManufacturerV26(id:string,personId:string,value:string|null,onlyIfAbsent=false){
+    const current=await db.medicamentos.get(id),auth=await getLocalFirstAuthUser();
+    if(!current||current.person_id!==personId||current.user_id!==auth.data.user?.id)throw Error('Medicamento fora da pessoa ativa.');
+    const context=normalizeMedicationClinicalContextM1(current.contexto_clinico_m1);
+    if(onlyIfAbsent&&context.fabricante_preferido_v26!==undefined)return id;
+    const preferred=normalizeManufacturerDeclarationV26(value);
+    if(context.fabricante_preferido_v26===preferred)return id;
+    return this.update(id,personId,{contexto_clinico_m1:{...context,fabricante_preferido_v26:preferred}},{expectedRevision:current.updated_at??null});
   },
   async update(
     id: string,
@@ -562,6 +573,15 @@ export const medicamentosRepository = {
     }
 
     if(options&&(current.updated_at??null)!==options.expectedRevision)throw Error('Cadastro mudou. Reabra a revisão.');
+    // V13: keep the guarded legacy local field unchanged; explicit edits travel
+    // through the existing canonical JSONB metadata transaction.
+    if(data.laboratorio_etiqueta!==undefined){
+      const {laboratorio_etiqueta,...rest}=data;
+      data={...rest,contexto_clinico_m1:{
+        ...normalizeMedicationClinicalContextM1(rest.contexto_clinico_m1??current.contexto_clinico_m1),
+        laboratorio_etiqueta_v26:normalizeManufacturerDeclarationV26(laboratorio_etiqueta)
+      }};
+    }
     // CI360 M1: writes of clinical regimen/history MUST match both account and person.
     if (data.contexto_clinico_m1 !== undefined) {
       const auth = await getLocalFirstAuthUser();
@@ -570,7 +590,10 @@ export const medicamentosRepository = {
       const normalized=normalizeMedicationClinicalContextM1(data.contexto_clinico_m1);
       const previous=current.contexto_clinico_m1?.dose_habitual_r02;
       // Existing clinical-context editors must not accidentally drop the preference.
-      data={...data,contexto_clinico_m1:{...normalized,...(normalized.dose_habitual_r02===undefined&&previous!==undefined?{dose_habitual_r02:previous}:{})}};
+      const previousContext=current.contexto_clinico_m1;
+      data={...data,contexto_clinico_m1:{...normalized,...(normalized.dose_habitual_r02===undefined&&previous!==undefined?{dose_habitual_r02:previous}:{}),
+        ...(normalized.laboratorio_etiqueta_v26===undefined&&previousContext?.laboratorio_etiqueta_v26!==undefined?{laboratorio_etiqueta_v26:previousContext.laboratorio_etiqueta_v26}:{}),
+        ...(normalized.fabricante_preferido_v26===undefined&&previousContext?.fabricante_preferido_v26!==undefined?{fabricante_preferido_v26:previousContext.fabricante_preferido_v26}:{})}};
     }
 
     // An ordinary metadata form may round-trip plural or abbreviated spelling.

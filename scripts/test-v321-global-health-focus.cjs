@@ -23,7 +23,7 @@ assert(/<DoseMonthOverview\s+userId=\{user.id\}\s+personId=\{activePersonId\}\s+
 assert(today.includes('onClick={() => void handleTomarTodos()}')&&today.includes('dosesElegiveisLote.length > 1'),'ação em lote preservada');
 assert(today.includes('setMostrarConcluidas')&&today.includes('QuickDoseModal'),'ações de dose e histórico preservadas');
 assert(home.includes('VAULT_V321_HOME_EVIDENCE')&&home.includes('home-health-evidence'),'home organiza análise');
-assert(home.includes('homeBrainPriorityVisible=activePriorityBrain.slice(0,3)')&&home.includes('Ver mais {activePriorityBrain.length-3} sinais prioritários')&&home.includes('HomeAttentionRail alerts={visibleOperationalAlerts}'),'alertas prioritários da Home iniciam abertos');
+assert(home.includes('<HomeBrainPriorityCards')&&home.includes('records={activePriorityBrain}')&&home.includes('HomeAttentionRail alerts={visibleOperationalAlerts}')&&read('components/home/HomeBrainPriorityCards.tsx').includes('index<3||brainPrioritySurface(a).rank===4')&&read('components/home/HomeBrainPriorityCards.tsx').includes('aria-expanded={expanded}')&&read('components/home/HomeBrainPriorityCards.tsx').includes('remaining.map(row)'),'alertas prioritários da Home iniciam abertos');
 assert(home.includes('remainingBrainHighlights.map(')&&home.includes('setInsightExplicado('),'insights continuam explicáveis');
 assert(home.includes('suppressOperationalOverlap('),'deduplicação operacional preservada');
 assert(supply.includes('VAULT_V321_SUPPLY_FOCUS'));

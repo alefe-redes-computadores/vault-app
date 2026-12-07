@@ -48,5 +48,32 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(await transport.finalizeCompoundR6(q,receipt),false);assert.equal(accepted.size,1);
  assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,45);
  assert.equal(find(reconcileBrainV5(pid,await insights(),closed,new Date().toISOString())).state,'resolved');
+ // Physical V24 regression: factual acquisition with no legacy medication
+ // snapshot, already linked to a completed withdrawal; metadata-only edits
+ // must not generate stock movements, change history or reconcile planning.
+ const oldAcquisition=await db.renovacoes.get(rid);
+ await db.renovacoes.update(rid,{medicamento_nome:null,medicamento_dosagem:null});
+ const beforeEdit=await db.renovacoes.get(rid),beforeStock=await db.medicamentos.get(mid),beforeWithdrawal=await db.retiradas.get(wid);
+ const notes='Synthetic metadata correction';
+ failQueue=true;
+ await assert.rejects(repo.update(rid,pid,{observacoes:notes}),/synthetic outbox failure/);
+ failQueue=false;
+ assert.deepEqual(await db.renovacoes.get(rid),beforeEdit);
+ assert.equal(await db.syncQueue.count(),0);
+ await assert.rejects(repo.update(rid,id(99),{observacoes:notes}));
+ await repo.update(rid,pid,{observacoes:notes,medicamento_id:mid,data:beforeEdit.data,tipo_aquisicao:beforeEdit.tipo_aquisicao,exige_nova_receita:false});
+ const edited=await db.renovacoes.get(rid);
+ assert.equal(edited.observacoes,notes);
+ const withoutEditable=({observacoes,updated_at,synced,...protectedFields})=>protectedFields;
+ assert.deepEqual(withoutEditable(edited),withoutEditable(beforeEdit));
+ assert.deepEqual(await db.medicamentos.get(mid),beforeStock);
+ assert.deepEqual(await db.retiradas.get(wid),beforeWithdrawal);
+ const mq=(await db.syncQueue.toArray())[0],intent=mq.payload.macro02_metadata;
+ assert.equal(intent.changes.length,1);
+ assert.equal(intent.changes[0].kind,'prescription-edit');
+ assert.equal(intent.changes[0].after.quantidade,oldAcquisition.quantidade);
+ assert.equal(intent.changes[0].after.medicamento_nome,null);
+ assert.equal(await db.renovacoes.count(),1);
+ console.log('V24 existing acquisition metadata + real Dexie + rollback + outbox + historical links PASS');
  console.log('CE13 real acquisition + Dexie rollback + withdrawal idempotence + R6 lost response/ACK/finalization + actual Brain closure PASS (synthetic remote)');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>db.delete());

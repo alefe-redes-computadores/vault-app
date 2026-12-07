@@ -1,5 +1,8 @@
 // app/page.tsx
 "use client";
+import {administrationFeedback} from "@/lib/user-operation-feedback";
+import {HomeBrainPriorityCards} from "@/components/home/HomeBrainPriorityCards";
+import {HomeBrainLedgerDetail} from "@/components/home/HomeBrainLedgerDetail";
 import {NotificationQuickMenu} from "@/components/notifications/NotificationInboxExperience";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {buildTodayTimelineItems} from "@/lib/today/build-timeline-items";
@@ -1157,7 +1160,12 @@ export default function HomePage() {
           const saved=await doseLogsRepository.getById(id,scope.person_id);
           const actualUnit=readDoseUnit(saved??{}),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
           if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario||saved.ignorado_em||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||(resolution.confirmation!==undefined&&saved.quantidade!==resolution.confirmation.quantity)||actualUnit.state!==expectedUnit.state||JSON.stringify(actualUnit.fields)!==JSON.stringify(expectedUnit.fields))throw Error("Registro local requer conferência antes de nova tentativa.");
-          if(macro02Mode==='premium'&&saved.estoque_movimento?.state!=='applied')showToast('Tomada salva neste aparelho. Sem nova baixa; confira a contagem se necessário. Aguardando sincronização.','info');
+          if(macro02Mode==='premium'){
+            const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
+            showToast(feedback.message,feedback.tone);
+            trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
+            return;
+          }
         }
 
         trigger(
@@ -1472,18 +1480,7 @@ export default function HomePage() {
                 </button>
               </div>
 
-              {homeBrainPriorityVisible.length>0&&<section aria-label="Alertas ativos prioritários do Brain" data-vault-experience-brain-priority className="space-y-2">
-                {homeBrainPriorityVisible.map(alert=>{
-                  const ids=homeBrainMedicationIds(alert.snapshot);
-                  const med=ids.length===1?scopedBrainMedication(medicamentos,ids[0],user?.id,activePersonId):undefined;
-                  const presentation=brainV5Presentation(alert);
-                  return <button key={alert.key} data-brain-insight-id={alert.insight_id} type="button" onClick={()=>openHomeLedger(alert)} className="flex min-h-12 w-full min-w-0 items-start gap-2.5 rounded-[16px] border border-violet-400/20 bg-violet-400/[0.04] p-3 text-left transition-colors active:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300">{med?<MedicationFormatIcon formato={med.formato} cores={med.cores} size={24}/>:<Activity size={18}/>}</span>
-                    <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="rounded-md bg-violet-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">{homeBrainCategory(alert)}</span><span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${presentation.tone}`}>{presentation.label}</span></span><strong className="mt-1 block break-words text-xs text-ink-primary">{brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)}</strong><span data-home-brain-summary className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span></span><ChevronRight size={15} className="shrink-0 text-violet-300"/>
-                  </button>;
-                })}
-                {activePriorityBrain.length>3&&<button type="button" onClick={()=>navigateHomeBrain("/inteligencia/alertas")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-violet-400/20 px-3 text-xs font-semibold text-violet-300">Ver mais {activePriorityBrain.length-3} sinais prioritários<ChevronRight size={15}/></button>}
-              </section>}
+              {homeBrainPriorityVisible.length>0&&<HomeBrainPriorityCards key={brainOriginScope} records={activePriorityBrain} titleFor={alert=>brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)} medicationFor={alert=>{const ids=homeBrainMedicationIds(alert.snapshot);return ids.length===1?scopedBrainMedication(medicamentos,ids[0],user?.id,activePersonId):undefined;}} onOpen={openHomeLedger}/>}
 
           {/* M93: o mesmo insight de quantidade realmente confirmada, com consulta da pessoa ativa.
               Não gera nova interpretação nem substitui alertas de segurança. */}
@@ -2333,9 +2330,10 @@ export default function HomePage() {
             EXPLICABILIDADE DA INTELIGÊNCIA
         ===================================================== */}
 
+        {homeModalScopeValid&&homeSelectedLedger&&!mostrarFontesInteligencia&&<HomeBrainLedgerDetail key={homeSelectedLedger.key} alert={homeSelectedLedger} onClose={()=>{setHomeLedgerSelection(null);setInsightExplicado(null);}} onNavigate={navigateHomeBrain}/>}
         <HealthInsightExplanationSheet
           isOpen={
-            homeModalScopeValid&&(Boolean(insightExplicado)||mostrarFontesInteligencia)
+            homeModalScopeValid&&(!homeSelectedLedger||mostrarFontesInteligencia)&&(Boolean(insightExplicado)||mostrarFontesInteligencia)
           }
           mode={
             mostrarFontesInteligencia

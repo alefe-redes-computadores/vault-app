@@ -32,7 +32,46 @@ if(process.argv[3]==='verify'){
  for(const k of ['adjustment','acquisition','unquantified','prescription']){const f=fixtures[k],ack=JSON.parse(fs.readFileSync(path.join(dir,k+'.ack.json'),'utf8')),ledger=JSON.parse(fs.readFileSync(path.join(dir,k+'.ledger.json'),'utf8'));assertCompoundAckR6(f.c,ack);const q=compoundQueueAnchorR6(f.c);const rows={medicamentos:[f.after],renovacoes:f.rx?[f.rx]:[],retiradas:f.withdrawal?[f.withdrawal.after]:[],a1_prescription_links:f.link?[f.link]:[]};verifyExtendedBackupR7(uid,[q],rows);assert.deepEqual(classifyActiveBackupR7(uid,epoch,[q],ledger).confirmed,[f.c.operation_id]);}
  console.log('MACRO02_REAL_PG_WIRE_AND_BACKUP_RECEIPTS_PASS=4');process.exit(0);
 }
-const seed=[];for(const [name,f] of Object.entries(fixtures)){
+// V51: legacy operation UUID is deliberately different from count cycle UUID.
+// The only source of the proof is a real committed canonical stock envelope.
+const v51scope={user_id:uid,person_id:pid,medicationId:id(804)},v51basis=id(830),v51op=id(831);
+const v51before={...common,id:v51scope.medicationId,nome:'Synthetic V51',dosagem:'1 mg',estoque_quantidade:10,estoque_unidade_medida:'comprimido',macro02_stock_managed:false,estoque_ciclo_id:null,estoque_data_referencia:'2026-11-26'};
+const v51count={...v51before,estoque_quantidade:10,estoque_ciclo_id:v51basis,macro02_stock_managed:true,updated_at:later,synced:false};
+const {parseStockAtomicIntent,parseAtomicIntent,assertAtomicAck}=load('lib/dose-premium/atomic-envelope.ts');
+const count=parseStockAtomicIntent({version:2,mode:'count',operationId:v51op,previous:null,after:null,stockBefore:observedStockContext(v51before,v51scope),stockAfter:observedStockContext(v51count,v51scope),stockRevisionBefore:at,stockRevisionAfter:later,stockReferenceAfter:v51count.estoque_data_referencia,predecessor:null,sequence:1,beforeCount:captureStockCount(v51before),afterCount:captureStockCount(v51count),acquisition:null,countedCurrentStock:10,initialStockQuantity:null});
+const requestSql=(i)=>`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_commit_atomic_r5('${epoch}',${sqlj(i)});\n`;
+fs.writeFileSync(path.join(dir,'v51-count.sql'),requestSql(count));
+fs.writeFileSync(path.join(dir,'v51-count-proof.sql'),`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_read_stock_count_v51('${epoch}','${pid}','${v51scope.medicationId}','${v51basis}');\n`);
+const acquiredAt='2026-11-26T12:02:00Z',v51acquired={...v51count,estoque_quantidade:13,updated_at:acquiredAt};
+const v51acq=acquisitionWire({...common,id:id(805),medicamento_id:v51scope.medicationId,data:'2026-11-26',data_aquisicao:'2026-11-26',tipo_aquisicao:'comprado',quantidade:3,updated_at:acquiredAt,created_at:acquiredAt});
+const acquisition=parseStockAtomicIntent({version:2,mode:'acquisition',operationId:id(832),previous:null,after:null,stockBefore:observedStockContext(v51count,v51scope),stockAfter:observedStockContext(v51acquired,v51scope),stockRevisionBefore:later,stockRevisionAfter:acquiredAt,stockReferenceAfter:v51acquired.estoque_data_referencia,predecessor:v51op,sequence:2,beforeCount:captureStockCount(v51count),afterCount:captureStockCount(v51acquired),acquisition:v51acq,medicationPatch:{},countedCurrentStock:null,initialStockQuantity:null});
+fs.writeFileSync(path.join(dir,'v51-acquisition.sql'),requestSql(acquisition));
+// The browser-side actual instant falls between count and the latest medication
+// revision; only the legacy count receipt makes it comparable.
+const actual='2026-11-26T12:01:30Z',asOf='2026-11-26T12:03:00Z';
+const chrono=load('lib/dose-premium/stock-chronology.ts'),writer=load('lib/dose-premium/writer-contract.ts'),unit=load('lib/dose-premium/historical-unit.ts').declareDoseUnit('tablet','declared');
+const makeDose=proof=>{
+ const stock=observedStockContext(v51acquired,v51scope);
+ const policy=chrono.automaticAdministrationStock({stock,revision:acquiredAt,actualAt:actual,asOf,proof,quantity:1,unit});
+ assert.equal(policy.adjustStock,true);
+ const prepared=writer.prepareClinicalWrite({identity:{id:id(806),user_id:uid,person_id:pid,medicamento_id:v51scope.medicationId,data:'2026-11-26',horario:'12:01'},expected:null,status:'taken',actualAt:actual,quantity:1,unit,asOf,origin:'sos',...policy},null,stock);
+ const dose=parseAtomicIntent({version:1,operationId:id(833),previous:null,after:{...prepared.next,created_at:asOf,updated_at:asOf},stockBefore:stock,stockAfter:{...stock,balance:prepared.stockAfter},stockRevisionBefore:acquiredAt,stockRevisionAfter:asOf,stockReferenceAfter:v51acquired.estoque_data_referencia,delta:prepared.delta,sequence:3,predecessor:id(832)});
+ assert.equal(dose.delta,1);return dose;
+};
+if(process.argv[3]==='v51-prepare'){
+ const proof=chrono.countChronologyFromCycleReceipt(JSON.parse(fs.readFileSync(path.join(dir,'v51-proof.json'),'utf8')),observedStockContext(v51acquired,v51scope),epoch);
+ assert(proof&&proof.at===later);
+ const dose=makeDose(proof);
+ fs.writeFileSync(path.join(dir,'v51-dose.sql'),requestSql(dose));
+ fs.writeFileSync(path.join(dir,'v51-dose.json'),JSON.stringify(dose));process.exit(0);
+}
+if(process.argv[3]==='v51-verify'){
+ const dose=JSON.parse(fs.readFileSync(path.join(dir,'v51-dose.json'),'utf8')),ack=JSON.parse(fs.readFileSync(path.join(dir,'v51-dose-ack.json'),'utf8'));
+ assertAtomicAck(dose,ack);assert.equal(ack.stock.balance,12);
+ assert.deepEqual(ack,JSON.parse(fs.readFileSync(path.join(dir,'v51-dose-retry.json'),'utf8')));
+ console.log('V51_PG17_LEGACY_RECEIPT_ACQUISITION_RETRO_DOSE_RETRY_PASS');process.exit(0);
+}
+const seed=[insert('medicamentos',projectCompoundRow('medicamentos',v51before))];for(const [name,f] of Object.entries(fixtures)){
  seed.push(insert('medicamentos',name==='projected'?{...f.c.medication_before,tratamento_ids:[]}:f.c.medication_before));
  if(f.previous)seed.push(insert('renovacoes',f.previous));
  if(f.existingWithdrawal)seed.push(insert('retiradas',f.existingWithdrawal));

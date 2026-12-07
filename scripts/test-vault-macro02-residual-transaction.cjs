@@ -45,6 +45,16 @@ let n=0;async function test(name,fn){await fn();n++;console.log('PASS '+name);}
    assert.deepEqual(f.state,old);
   }
  });
+ await test('V13 V19 canonical declarations and habitual unit coexist without changing protected legacy field or stock',async()=>{
+  const f=fixture();f.state.rows.medicamentos[0]={...med,laboratorio_etiqueta:'Legacy'};
+  const before=clone(f.state.rows.medicamentos[0]);
+  const context={versao:1,regimes:[],revisoes:[],laboratorio_etiqueta_v26:'Synthetic new',fabricante_preferido_v26:'Synthetic preference',dose_habitual_r02:{presentation:['capsula','1mg','capsula',''],unit:{unidade_dose:'capsule',fonte_unidade:'declared'}}};
+  await f.run(async()=>f.write('medicamentos',updated(before,{contexto_clinico_m1:context,formato:'capsula',cores:['#FACC15','#FF0000']})),'medication-metadata');
+  const c=f.state.queue[0].payload.macro02_metadata.changes[0];
+  assert.deepEqual(c.after.contexto_clinico_m1,context);assert.equal(c.after.estoque_quantidade,before.estoque_quantidade);
+  assert.equal(f.state.rows.medicamentos[0].laboratorio_etiqueta,'Legacy');assert(!Object.hasOwn(c.after,'laboratorio_etiqueta'));
+  assert.deepEqual(c.after.cores,['#FACC15','#FF0000']);
+ });
  await test('medication discontinuation preserves stock and history',async()=>{const f=fixture();await f.run(async()=>f.write('medicamentos',updated(med,{status:'descontinuado',data_descontinuacao:'2026-11-26',motivo_descontinuacao:'Synthetic'})),'medication-discontinue');assert.equal(f.state.rows.medicamentos[0].estoque_quantidade,10);assert.equal(f.state.rows.doseLogs.length,1);});
  await test('prescription edit and delete only when no acquisition is erased',async()=>{for(const op of ['update','delete']){const f=fixture();await f.run(async()=>f.write('renovacoes',op==='delete'?rx:updated(rx,{observacoes:'Synthetic'}),op));assert.equal(f.state.queue[0].payload.macro02_metadata.changes[0].kind,op==='delete'?'prescription-delete':'prescription-edit');}const f=fixture();f.state.rows.renovacoes[0]={...rx,data_aquisicao:'2026-11-26',tipo_aquisicao:'sus',quantidade:2};const old=clone(f.state);await assert.rejects(f.run(async()=>f.write('renovacoes',f.state.rows.renovacoes[0],'delete')),/ACQUISITION_CORRECTION_REQUIRED/);assert.deepEqual(f.state,old);});
  await test('rescheduling withdrawal and mirrored SUS date in one envelope',async()=>{const f=fixture();await f.run(async()=>{f.write('retiradas',updated(withdrawal,{data:'2026-11-27'}));f.write('medicamentos',updated(med,{data_retorno_sus:'2026-11-27'}));});assert.equal(f.state.queue.length,1);assert.deepEqual(f.state.queue[0].payload.macro02_metadata.changes.map(x=>x.kind),['medication-metadata','withdrawal-plan']);});

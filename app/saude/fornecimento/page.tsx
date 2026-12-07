@@ -1287,7 +1287,7 @@ function Content({ supply }: { supply: ReturnType<typeof useHealthSupply> }) {
       </main>
     );
   return (
-    <main key={personId} className="min-h-screen w-full min-w-0 max-w-full overflow-x-hidden bg-void pb-32">
+    <main key={personId} className="min-h-screen w-full min-w-0 max-w-full overflow-x-hidden bg-void vault-adaptive-tail">
       <ListPageHeader
         title="Fornecimento"
         suppressCreate={creating || editing || !processes.length}

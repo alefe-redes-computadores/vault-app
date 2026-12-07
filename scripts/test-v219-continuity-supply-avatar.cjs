@@ -21,7 +21,13 @@ for (const file of ["app/page.tsx", "app/saude/retiradas/page.tsx", "hooks/useHe
 assert.match(read("app/saude/retiradas/page.tsx"), /border-emerald-400\/25 bg-emerald-400\/10/);
 const prep = read("components/saude/WithdrawalPreparationSummary.tsx");
 assert.match(prep, /r\.status === "agendada" && isPublicSupply/);
-assert.match(prep, /if \(!isPublicSupply\) return null/);
+// Private withdrawals may expose only an explicitly linked prescription; SUS preparation remains gated.
+assert.match(prep, /if \(!isPublicSupply && !sourceRx\) return null/);
+assert.match(prep, /med && r\.renovacao_origem_id \? buildPrescriptionLifecycle/);
+assert.match(prep, /find\(item=>item\.prescriptionId===r\.renovacao_origem_id\)/);
+assert.match(prep, /isPublicSupply && \(r\.status === "agendada"/);
+assert.match(prep, /isPublicSupply && r\.status !== "agendada"/);
+assert.match(prep, /m\.user_id===r\.user_id&&m\.person_id===r\.person_id/);
 const brain = read("lib/health-intelligence/medication-care-opportunities.ts");
 assert.match(brain, /const treatmentsById = indexTreatments\(tratamentos\)/);
 assert.match(brain, /entry\.order < active\.order/);

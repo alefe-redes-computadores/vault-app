@@ -159,3 +159,20 @@ export function projectMedicationCatalogChoices(
 
   return { catalogForms, catalogPresentationSuggestions };
 }
+
+/** Unique, verified product strength for an EMPTY draft. Never use a first match,
+ * infer component concentrations, or turn a package count into a dose. */
+export function uniqueCatalogDraftStrengthV26(reference:MedicationReference):string|null {
+  const identity=reference.regulatoryIdentity;
+  if(identity?.referenceType!=='product'||identity.productId!==reference.id||!reference.sources.some(s=>s.authority==='anvisa'||s.authority==='ministerio_saude'))return null;
+  const rows=reference.presentations??[];
+  if(!rows.length||rows.some(p=>p.productId!==undefined&&p.productId!==identity.productId))return null;
+  const values=rows.map(p=>{
+    const strengths=p.label.match(/\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|ug|g|ui|%)(?![a-z])/gi)??[];
+    // Combination concentrations are retained as source evidence for selection, not guessed.
+    if((reference.activeIngredients?.length??0)>1||strengths.length>1)return null;
+    return extractCatalogPresentationDosage(p.label);
+  });
+  if(values.some(v=>!v))return null;
+  return new Set(values.map(v=>v!.toLowerCase().replace(/\s+/g,""))).size===1?values[0]:null;
+}

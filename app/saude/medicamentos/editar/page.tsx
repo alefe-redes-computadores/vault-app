@@ -5,7 +5,7 @@ import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
 import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
 import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
-import { projectMedicationCatalogChoices } from "@/lib/medications/catalog-review-projection";
+import { projectMedicationCatalogChoices, uniqueCatalogDraftStrengthV26 } from "@/lib/medications/catalog-review-projection";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
 import { MedicationStableTimeInputM4P2 } from "@/components/saude/MedicationStableTimeInputM4P2";
@@ -19,6 +19,7 @@ import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129"
 import { MedicationAdditionalFormatsSheet } from "@/components/saude/MedicationAdditionalFormatsSheet";
 import { MedicationCatalogFormatNotice } from "@/components/saude/MedicationCatalogFormatNotice";
 import { MedicationCatalogQuickOption } from "@/components/saude/MedicationCatalogQuickOption";
+import { resolveMedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { MedicationCatalogIdentitySummary } from "@/components/saude/MedicationCatalogIdentitySummary";
 import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique-formats";
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
@@ -1898,6 +1899,10 @@ function EditarMedicamentoContent() {
                     0
                 );
 
+                void supabaseMedicationCatalogProvider.enrichQuickResults(results).then(enriched=>{
+                  if(cancelled)return;
+                  setCatalogResults(current=>current.map(row=>enriched.find(x=>x.referenceId===row.referenceId&&x.referenceType===row.referenceType)??row));
+                }).catch(()=>{/* Keep the original search result and exact selection identity. */});
                 void supabaseMedicationCatalogProvider.prefetchQuickResults(
                   results,
                   1
@@ -3189,8 +3194,8 @@ function EditarMedicamentoContent() {
               formato,
 
               cores,
-              // An untouched local-only label must keep its exact stored representation.
-              // The Premium residual guard still rejects actual local-only changes.
+              // Explicit label edits use the canonical context through the repository.
+              // The protected device-local legacy field remains untouched.
               ...(laboratorioEtiqueta.trim() !== (currentCatalogMedication.laboratorio_etiqueta ?? "").trim()
                 ? {laboratorio_etiqueta: laboratorioEtiqueta.trim() || null}
                 : {}),
@@ -3876,6 +3881,7 @@ function EditarMedicamentoContent() {
         )
       : null;
 
+  const extractedRegulatoryEvidenceV14 = catalogReference ? resolveMedicationRegulatoryVisual({user_id:user?.id||"",nome,dosagem,formato,tipo_receita:tipoReceita,medico:"",data_receita:"",proxima_renovacao:""},catalogReference) : null;
   const catalogRegulatoryIssues =
     catalogValidation
       ?.issues
@@ -4157,7 +4163,7 @@ function EditarMedicamentoContent() {
                 <p className="mb-2 text-sm font-medium text-ink-muted">
                   O que você deseja atualizar?
                 </p>
-                {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
+
 
                 <button
                   onClick={
@@ -5028,6 +5034,7 @@ function EditarMedicamentoContent() {
                 exit="exit"
                 className="space-y-6"
               >
+                {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
                 <MedicationAppearancePanel title="Aparência do Remédio">
                   <MedicationIdentityPreview name={nome} format={formato} colors={cores} laboratorio={laboratorioEtiqueta} />
                   <div className="mb-4 rounded-2xl border border-violet-300/15 bg-violet-300/[.035] p-3">
@@ -5050,8 +5057,9 @@ function EditarMedicamentoContent() {
                   />}
 
                   <MedicationAppearanceColors maxColors={formato === "capsula" ? 2 : 1}>
-                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" ownerId={user?.id} />
-                    <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} format={formato} ownerId={user?.id} />
+                    <MedicationIdentityColorPicker colors={cores} maxColors={formato === "capsula" ? 2 : 1} onToggleColor={toggleCor} density="compact" ownerId={user?.id}>
+                      <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} format={formato} ownerId={user?.id} />
+                    </MedicationIdentityColorPicker>
                   </MedicationAppearanceColors>
                 </MedicationAppearancePanel>
 
@@ -6425,6 +6433,8 @@ function EditarMedicamentoContent() {
                                               if(!selectionCurrent())return;
                                               if(!hydrated||hydrated.reference.id!==result.referenceId)throw Error('Referência indisponível.');
                                               setHydratedCatalogResult(hydrated);if(result.registrationLocator)setNome(hydrated.reference.canonicalName);markChanged();
+                                              const uniqueStrength=uniqueCatalogDraftStrengthV26(hydrated.reference);
+                                              if(uniqueStrength)setDosagem(previous=>previous.trim()?previous:uniqueStrength);
 
                                               /*
                                                * catalog-auto-format-v3
@@ -6514,6 +6524,9 @@ function EditarMedicamentoContent() {
                                 registrationNumber={catalogReference.regulatoryIdentity?.referenceType === 'product' ? catalogReference.regulatoryIdentity.registrationNumber : undefined}
                                 activeIngredients={catalogReference.activeIngredients}
                                 activeIngredient={catalogReference.activeIngredient}
+                                presentations={Array.from(new Set((catalogReference.presentations??[]).map(p=>p.label)))}
+                                officialForm={regulatoryContext?.pharmaceuticalForm}
+                                regulatoryEvidence={extractedRegulatoryEvidenceV14 ? {label:extractedRegulatoryEvidenceV14.label,classification:extractedRegulatoryEvidenceV14.classEvidence?.regulatoryClass,source:extractedRegulatoryEvidenceV14.sourceLabel,verified:extractedRegulatoryEvidenceV14.verified} : undefined}
                                 authorityLabel={catalogAuthority.label}
                                 divergent={catalogAuthority.state === "possible_divergence"}
                               />

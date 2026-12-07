@@ -2,7 +2,7 @@ import {db,safeAddSettings,safeUpdateSettings} from "@/lib/db";
 import {enfileirarOperacao,solicitarProcessamentoSync} from "@/lib/sync/enfileirarOperacao";
 import {requireLocalFirstUserId} from "@/lib/supabase/local-auth";
 import {selectSettingsWriteTarget} from "./settings";
-import {mergeInboxCommunications,markInboxRows,validInboxCommunication,type InboxCommunication} from "@/lib/notification-inbox/domain";
+import {mergeInboxCommunications,markInboxRows,validInboxCommunication,expandInboxSelection,inboxReceiptContains,type InboxCommunication} from "@/lib/notification-inbox/domain";
 
 export async function readNotificationInbox(userId:string){
  if(!userId)return [];
@@ -25,8 +25,8 @@ async function mutate(userId:string,personId:string,fn:(rows:InboxCommunication[
   if(target)await safeUpdateSettings(id,{notification_inbox:next});
   for(const r of rows)if(r.id!==id)await db.settings.update(r.id,{notification_inbox:next});
   const saved=await db.settings.get(id);
-  if(!saved)throw Error("Falha ao persistir comunicação.");
-  if(typeof window!=="undefined"&&window.__isCloudUpdate)throw Error("Sincronização em curso; histórico não atualizado.");
+  if(!saved||!inboxReceiptContains(next,saved.notification_inbox,userId))throw Error("Falha ao persistir comunicação.");
+  if(typeof window!=="undefined"&&window.__isCloudUpdate)throw Error("CN02_SYNC_BUSY");
   await enfileirarOperacao("settings",target?"update":"add",{id,user_id:userId,updated_at:saved.updated_at,notification_inbox:next},{dispatchSync:false});
   changed=true;
  });
@@ -37,7 +37,15 @@ export async function recordInboxCommunication(row:InboxCommunication){
  await mutate(row.user_id,row.person_id,all=>mergeInboxCommunications([all,[row]],row.user_id));
 }
 export async function markInboxCommunication(userId:string,personId:string,ids:readonly string[],action:"read"|"view"|"dismiss"|"open",at=new Date().toISOString()){
- await mutate(userId,personId,all=>action==="open"?markInboxRows(markInboxRows(all,userId,personId,ids,"view",at),userId,personId,ids,"read",at):markInboxRows(all,userId,personId,ids,action,at));
+ // Capture the selected IDs at the gesture, never a global read watermark.
+ // Retry only the anti-echo collision; all writes remain in the existing transaction/outbox.
+ for(let attempt=0;;attempt++)try{
+  await mutate(userId,personId,all=>{
+   const targets=expandInboxSelection(all,userId,personId,ids);
+   if(ids.length&&!targets.length)throw Error("Comunicação não localizada no escopo.");
+   return action==="open"?markInboxRows(markInboxRows(all,userId,personId,targets,"view",at),userId,personId,targets,"read",at):markInboxRows(all,userId,personId,targets,action,at);
+  });return;
+ }catch(error){if(!(error instanceof Error)||error.message!=="CN02_SYNC_BUSY"||attempt>=5)throw error;await new Promise(resolve=>setTimeout(resolve,100*2**attempt));}
 }
 export async function recordInboxNativeFact(userId:string,personId:string,id:string,field:"accepted_at"|"delivered_at"|"cancelled_at",at=new Date().toISOString()){
  await mutate(userId,personId,all=>all.map(r=>r.user_id===userId&&r.person_id===personId&&r.id===id?{...r,[field]:r[field]&&r[field]!<at?r[field]:at}:r));

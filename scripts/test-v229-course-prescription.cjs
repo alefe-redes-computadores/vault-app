@@ -33,7 +33,7 @@ const required = {
   'components/saude/AvatarCareWorkspace.tsx': ['MedicationContinuityAvatarSummary'],
   'components/saude/MedicationContinuityAvatarSummary.tsx': ['nextTemporaryCourse', 'medicationPortfolio?.temporary', '"dose aberta":"doses abertas"'],
   'components/PendingDosesModal.tsx': ['Tomei no horário programado'],
-  'components/saude/QuickDoseModal.tsx': ['Registrar tomada agora'],
+  'components/saude/QuickDoseModal.tsx': ['Registrar dose avulsa','Registrar tomada retroativa','Registrar explicitamente como dose extra','Justificativa obrigatória para dose extra','quickAdministrationInstant(writeDay, writeHour, useCurrentInstant, confirmedAt)'],
   'scripts/test-v63-release-gate.mjs': ['scripts/test-v229-course-prescription.cjs'],
 };
 for (const [file, anchors] of Object.entries(required)) {

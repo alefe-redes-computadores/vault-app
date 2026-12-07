@@ -394,7 +394,7 @@ function EditarRetiradaContent() {
 
   return (
     <PageTransition>
-      <main className="min-h-screen bg-void pb-32">
+      <main className="min-h-screen bg-void vault-adaptive-tail">
         <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/90 px-5 pb-4 pt-4 backdrop-blur-xl">
           <div className="flex items-center gap-3">
             <button
@@ -508,7 +508,7 @@ function EditarRetiradaContent() {
             <div className="mt-3 grid grid-cols-2 gap-3">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
                 Tipo
-                <HealthRelationPicker title="Selecionar opção"
+                <HealthRelationPicker title="Tipo de retirada" kind="withdrawal_type"
                   value={
                     tipo
                   }
@@ -540,7 +540,7 @@ function EditarRetiradaContent() {
 
               <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
                 Status
-                <HealthRelationPicker title="Selecionar opção"
+                <HealthRelationPicker title="Status da retirada" kind="status"
                   value={
                     status
                   }

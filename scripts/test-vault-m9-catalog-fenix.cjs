@@ -23,7 +23,7 @@ for(const [i,path] of forms.entries()){
  for(const token of ['<MedicationFormatPicker','<MedicationIdentityColorPicker','<MedicationAdditionalFormatsSheet','<MedicationCatalogFormatNotice'])ok(s.includes(token),`${mode}: módulo compartilhado M7/M8 ${token}`);
 }
 const q=read(fresh[0]),h=read(fresh[1]),lib=read(fresh[2]);
-ok(q.includes('aria-pressed={selected}')&&q.includes('aria-label={`Usar referência ${result.canonicalName}`}'), 'resultado acessível e seleção identificável');
+ok(q.includes('aria-pressed={selected}')&&q.includes('aria-label={`Usar referência ${result.canonicalName}')&&q.includes('preview?.manufacturer')&&q.includes('preview?.registrationNumber'), 'resultado acessível e seleção identificável');
 ok(q.includes('focus-visible:outline-violet-300')&&q.includes('break-words')&&q.includes('motion-reduce:transition-none'),'resultado legível e toque/foco responsivos');
 ok(h.includes('Referência selecionada')&&h.includes('Composição conhecida na referência:') && h.includes('Completude da composição não certificada.')&&h.includes('authorityLabel')&&h.includes('divergent'), 'resumo clínico mostra autoridade sem omitir evidências');
 ok(!/(?:fetch\(|\bsupabase\.|\.insert\(|\.update\(|\.delete\(|db\.|localStorage|setTimeout)/.test(q+'\n'+h+'\n'+lib),'módulos puros não consultam nem gravam dados');
@@ -34,7 +34,7 @@ const runtime={jsx,jsxs:jsx,Fragment:'Fragment'};
 const deps={
   'react':{memo:fn=>fn},
   'react/jsx-runtime':runtime,
-  'lucide-react':{Check:icon,FileSearch:icon},
+  'lucide-react':{Check:icon,FileSearch:icon,Pill:icon,Droplets:icon,Factory:icon},
   '@/lib/medications/catalog-presentation':{inferVaultFormatFromOfficialPresentation:value=>value.includes('CAP')?'capsula':value.includes('COM')?'comprimido':null}
 };
 const load=file=>{const mod=new Module(file,module);mod.require=id=>{if(id in deps)return deps[id];throw Error('M9: dependência inesperada '+id)};mod._compile(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,file);return mod.exports;};
@@ -51,6 +51,9 @@ const button=Button({result:entry,selected:false,onSelect:()=>{selected++}});
 ok(button.type==='button'&&button.props['aria-pressed']===false,'resultado monta botão sem pré-selecionar');
 button.props.onClick();ok(selected===1,'clique aciona callback original uma vez');
 ok(JSON.stringify(button).includes('Princípio ativo')&&JSON.stringify(button).includes('Comprimido A'),'identidade e referência da busca mantidas');
+const aProduct=Button({result:{referenceId:'product-a',referenceType:'product',canonicalName:'Homônimo',preview:{manufacturer:'Laboratório A',registrationNumber:'A-01',presentations:['Comprimido 10 mg'],ingredients:['Substância A']}},selected:false,onSelect:()=>selected++});
+const bProduct=Button({result:{referenceId:'product-b',referenceType:'product',canonicalName:'Homônimo',preview:{manufacturer:'Laboratório B',registrationNumber:'B-02',presentations:['Solução 5 mg/mL'],ingredients:['Substância B']}},selected:false,onSelect:()=>selected++});
+ok(aProduct.props['aria-label']!==bProduct.props['aria-label']&&JSON.stringify(aProduct).includes('10 mg')&&JSON.stringify(bProduct).includes('5 mg/mL')&&JSON.stringify(aProduct).includes('Substância A'),'homônimos distintos por fabricante, registro, composição e apresentação');
 const Summary=load(fresh[1]).MedicationCatalogIdentitySummary;
 const result=Summary({canonicalName:'Teste',activeIngredients:['A','B'],activeIngredient:'Antigo',authorityLabel:'A conferir',divergent:true});
 ok(JSON.stringify(result).includes('A + B')&&!JSON.stringify(result).includes('Antigo'),'múltiplos princípios ativos têm prioridade sobre o legado');

@@ -23,6 +23,8 @@ interface BottomSheetProps {
     React.ReactNode;
 
   title?: string;
+  titleIcon?: React.ReactNode;
+  subtitle?: React.ReactNode;
   footer?: React.ReactNode;
   compact?: boolean;
   hideFooterWhileTyping?: boolean;
@@ -40,6 +42,8 @@ export function BottomSheet({
   onClose,
   children,
   title,
+  titleIcon,
+  subtitle,
   footer,
   compact = false,
   hideFooterWhileTyping = false,
@@ -135,13 +139,12 @@ export function BottomSheet({
         <div className={`relative flex items-center justify-between border-b border-surface-border px-4 ${compact?"py-2":"py-4"}`}>
           <div aria-hidden="true" className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-surface-border" />
 
-          {title && (
-            <h2 className="min-w-0 flex-1 break-words font-display text-base font-semibold text-ink-primary sm:text-lg">
-              {
-                title
-              }
-            </h2>
-          )}
+          {title && (titleIcon || subtitle ? <div className="flex min-w-0 flex-1 items-center gap-3">
+            {titleIcon&&<span className="shrink-0 text-ice">{titleIcon}</span>}
+            <div className="min-w-0 flex-1"><h2 className="break-words font-display text-lg font-semibold text-ink-primary">{title}</h2>{subtitle&&<div className="mt-0.5 text-xs text-ink-muted">{subtitle}</div>}</div>
+          </div> : (
+            <h2 className="min-w-0 flex-1 break-words font-display text-base font-semibold text-ink-primary sm:text-lg">{title}</h2>
+          ))}
 
           <button
             type="button"

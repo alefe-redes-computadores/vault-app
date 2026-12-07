@@ -33,7 +33,9 @@ ok("tarja regulatória é lateral, textual e clicável", () => {
 ok("compacto preserva os metadados sem botões invisíveis e desloca procedência para Ficha", () => {
   const sheet360=read("components/saude/MedicationSheet360R3.tsx");
   assert.match(medications, /data-vault-compact-medication-meta className="sr-only"/);
-  assert.match(medications, /latestManufacturer \|\| med\.laboratorio_etiqueta/);
+  assert.match(medications, /manufacturerH01=manufacturerFacts\.compactLabel/);
+  assert.match(read('lib/medications/manufacturer-continuity.ts'), /Últ\. aquisição:/);
+  assert.match(medications, /<MedicationProvenanceBadge name=\{manufacturerH01\}/);
   assert.match(medications, /openMedicationSheet360\("ficha"\)/);
   assert.doesNotMatch(medications, /openMedicationContextP7R3\("regime"\)/);
   assert.match(medications, /catalogManufacturer: catalogIdentity\?\.manufacturer/);

@@ -33,7 +33,7 @@ ok(!card.includes('<Icon size={13} aria-hidden="true"/>{eyebrow}')&&card.include
 ok(!card.includes('line-clamp-2 break-words text-[11px]'),'descrição não corta a frase no card contextual');
 const more=read('app/mais/page.tsx');
 ok(more.includes('aria-label="Pessoa ativa no Vault"')&&more.includes('grid grid-cols-[minmax(0,1fr)_auto] items-end'),'seletor e edição alinhados');
-ok(more.includes('Prontidão, backup, recuperação, exportação e limpeza')&&more.includes('grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3'),'Ferramentas avançadas em coluna única');
+ok(more.includes('grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3')&&more.includes('grid grid-cols-1 gap-2 border-t border-violet-400/10 p-3')&&more.includes('id="mais-recurso-backup"')&&more.includes('id="mais-recurso-exportar"')&&more.includes('<OperationalReadinessM103')&&more.includes('>Manutenção local</summary>')&&more.includes('{isDiagnosticOwner && ('),'Ferramentas avançadas em coluna única; prontidão, backup, exportação e manutenção preservados sem acordeão intermediário');
 ok(!more.includes('className="truncate text-xs text-ink-muted">Sync, fila'),'segurança sem reticências artificiais');
 ok(read('app/saude/careflow/page.tsx').includes('ClinicalBackLinkP0'),'retorno seguro no hub');
 // D3 published independently — reject a parallel second engine.

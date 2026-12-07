@@ -1,5 +1,6 @@
 "use client";
 
+import {MedicationManufacturerOverviewM128} from "@/components/saude/MedicationManufacturerOverviewM128";
 import { MedicationCatalogPresentations360 } from "@/components/saude/MedicationCatalogPresentations360";
 import type { MedicationReference } from "@/lib/medication-intelligence/types";
 import type { MedicationRegulatoryClassEvidence } from "@/lib/medication-regulatory-visual";
@@ -15,6 +16,8 @@ export type Medication360Treatment = { id?: string; name: string; color?: string
 export type Medication360Conflict = { declared: string; reference: string; limitation?: string };
 export type Medication360Value = {
   id: string;
+  ownerId?:string;
+  personId?:string;
   name: string;
   dosage: string;
   activeIngredient: string;
@@ -139,22 +142,25 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
       </div>
       <div role="tabpanel" aria-labelledby={`med360-tab-${tab}`} id="med360-tabpanel" className="min-h-0 min-w-0 [overflow-wrap:anywhere] flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {tab==="ficha" && <>
-          <h3 className="text-sm font-semibold text-ink-primary">Ficha técnica e procedência</h3>
+          <h3 className="text-sm font-semibold text-ink-primary">Identidade e continuidade</h3>
+          <div className="grid grid-cols-2 gap-2" data-vault-h01-manufacturer-facts><Field icon={<Factory size={14}/>} label="Última aquisição" value={value.manufacturer || "Não informado"}/><Field icon={<Factory size={14}/>} label="Etiqueta declarada" value={value.declaredManufacturer || "Não informada"}/></div>
+          {value.ownerId&&value.personId&&<details className="rounded-xl border border-surface-border/50 bg-surface p-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Histórico e continuidade por fabricante</summary><MedicationManufacturerOverviewM128 medicationId={value.id} userId={value.ownerId} personId={value.personId} showPreference={false}/></details>}
+          <details className="space-y-3 rounded-2xl border border-surface-border/50 bg-surface p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><FileCheck2 size={16} className="text-sky-300"/>Dados técnicos e regulatórios</summary>
           <div className="grid grid-cols-2 gap-2">
-            <Field icon={<Factory size={14}/>} label="Fabricante" value={value.manufacturer || value.declaredManufacturer || "Não informado"}/>
+            <Field icon={<Factory size={14}/>} label="Fabricante da referência" value={value.catalogManufacturer || "Não identificado"}/>
             <Field icon={<Pill size={14}/>} label="Via de uso" value={value.route}/>
             <Field icon={<Pill size={14}/>} label="Dose cadastrada" value={value.dose || "Não informada"}/>
             <Field icon={<ShoppingBag size={14}/>} label="Origem" value={value.origin || "Não informada"}/>
           </div>
-          <p className="rounded-lg border border-surface-border/40 bg-surface/30 px-3 py-2 text-[11px] text-ink-muted">Fabricante no catálogo: {value.catalogManufacturer || "não identificado"} · {value.regulatory.authority}. Cadastro e aquisição são fontes diferentes; não presumir lote físico.</p>
+          <p className="rounded-lg border border-surface-border/40 bg-surface/30 px-3 py-2 text-[11px] text-ink-muted">{value.regulatory.authority}. A referência não identifica o lote físico; etiqueta e aquisição são fontes independentes.</p>
           <div className="rounded-xl border border-surface-border/45 bg-surface/45 p-3">
             <p className="flex items-center gap-2 text-xs font-semibold text-ink-primary"><FileCheck2 size={15} className="text-sky-300"/>Apresentações no catálogo</p>
             {presentationChipsP0(value.officialPresentations,value.dosage,value.form)}
             <p className="mt-1 text-[10px] text-ink-muted">{value.catalogCoverage === "verified" && catalogPackagesForMedicationUXR4(value.officialPresentations,value.dosage,value.form).options.length ? "Embalagens compatíveis com a referência" : value.catalogCoverage === "partial" ? "Referência parcial: confira concentração e forma" : "Dados declarados ou referência não disponível"}. A apresentação encontrada não determina a posologia.</p>
           </div>
           <MedicationCatalogPresentations360 reference={value.catalogReference||null}/>
-          {value.declaredManufacturer && value.manufacturer && value.declaredManufacturer!==value.manufacturer && <p className="rounded-lg border border-surface-border/45 p-2 text-[11px] text-ink-secondary">Fabricante da etiqueta: {value.declaredManufacturer}. A última aquisição pode ter outro fabricante.</p>}
           <div className="rounded-xl border border-surface-border/40 bg-surface/30 p-2.5">{value.provenance}</div>
+          </details>
 
           <section className="space-y-2 border-t border-surface-border/40 pt-3" aria-label="Tratamentos vinculados">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-ink-primary"><Brain size={16} className="text-ink-muted"/>Tratamentos vinculados</h3>

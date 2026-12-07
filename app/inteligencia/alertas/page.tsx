@@ -5,6 +5,7 @@ import { useEffect,useMemo,useRef,useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight,ScanEye,Package,Boxes,FileClock,GitCompareArrows,AlertTriangle,BrainCircuit,CalendarClock,ChevronLeft,ChevronRight,CircleCheck,Database,Filter,Gauge,Pill,Search,ShieldAlert,Sparkles,TrendingUp,X } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
+import {brainPrioritySurface} from "@/lib/ui/brain-priority-surface";
 import { BrainV5DetailSheet } from "@/components/vault-intelligence/BrainV5DetailSheet";
 import { BrainChangeSummary } from "@/components/vault-intelligence/BrainChangeSummary";
 import { CareEpisodesPreview } from "@/components/vault-intelligence/CareEpisodesPreview";
@@ -138,7 +139,7 @@ export default function BrainV5Central(){
           const related = (journeySize.get(brainV5JourneyKey(alert)) || 1) - 1;
           const historical = alert.state === "resolved";
           const prominent = !continuity && !historical && (comparison || medications.length > 1);
-          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 150px"}} className={`block w-full rounded-[22px] border bg-surface p-4 text-left ${continuity ? "border-amber-400/25" : prominent ? presentation.tone.split(" ")[0] : "border-surface-border"}`}>
+          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 150px"}} className={`block w-full rounded-[22px] border p-3 text-left ${historical?"border-surface-border bg-surface":brainPrioritySurface(alert).card}`}>
             <span className="flex items-start gap-3">
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${continuity ? "border-amber-400/20 bg-amber-400/10 text-amber-300" : presentation.tone}`}><Icon size={19}/></span>
               <span className="min-w-0 flex-1">
@@ -149,12 +150,12 @@ export default function BrainV5Central(){
               {continuity ? <ChevronRight size={17} className="mt-2 shrink-0 text-amber-300"/> :
                 !alert.last_seen_at && !historical && <span role="img" aria-label="NÃO VISTO" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-ice"/>}
             </span>
-            {comparison && <span className="mt-4 block">
+            {comparison && <span className="mt-2.5 block">
               <strong className="block text-base leading-snug text-ink-primary">{alert.snapshot.titulo}</strong>
-              <span className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                <span><span className="block text-xs text-ink-muted">{comparison.janelaAnterior}</span><span className="block text-2xl tabular-nums text-ink-primary">{comparison.valorAnterior}</span></span>
+              <span className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                <span><span className="block text-xs text-ink-muted">{comparison.janelaAnterior}</span><span className="block text-xl tabular-nums text-ink-primary">{comparison.valorAnterior}</span></span>
                 <ArrowRight aria-hidden="true" size={16} className="text-ink-muted"/>
-                <span><span className="block text-xs text-ink-muted">{comparison.janelaAtual}</span><span className={`block text-2xl tabular-nums ${presentation.tone.split(" ").at(-1)}`}>{comparison.valorAtual}</span></span>
+                <span><span className="block text-xs text-ink-muted">{comparison.janelaAtual}</span><span className={`block text-xl tabular-nums ${presentation.tone.split(" ").at(-1)}`}>{comparison.valorAtual}</span></span>
               </span>
             </span>}
             {medications.length > 1 && <span className="mt-3 flex flex-wrap items-stretch gap-2">
@@ -163,8 +164,8 @@ export default function BrainV5Central(){
                 <span className="flex min-w-[5rem] flex-1 flex-col gap-2 break-words rounded-xl bg-violet-400/10 p-2 text-xs text-ink-primary"><MedicationFormatIcon formato={entity.format} cores={entity.colors} size={20}/>{entity.label}</span>
               </span>)}
             </span>}
-            {!continuity && <span className="mt-3 block break-words text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
-            {!continuity && <span className="mt-3 flex items-center justify-between gap-2 border-t border-surface-border pt-3 text-sm font-semibold text-ice">{historical ? "Consultar episódio" : medications.length > 1 ? "Analisar medicamentos envolvidos" : "Entender e revisar"} <ChevronRight size={16} className="shrink-0"/></span>}
+            {!continuity && <span className="mt-2 block line-clamp-2 break-words text-xs leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
+            {!continuity && <span className="mt-2 flex items-center justify-between gap-2 border-t border-surface-border pt-2 text-xs font-semibold text-ice">{historical ? "Consultar episódio" : medications.length > 1 ? "Analisar medicamentos envolvidos" : "Entender e revisar"} <ChevronRight size={16} className="shrink-0"/></span>}
             {related>0 && <span className="mt-2 block text-xs text-ink-muted">{related} {related===1?"sinal relacionado":"sinais relacionados"}</span>}
           </button>;
           })}

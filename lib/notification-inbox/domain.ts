@@ -61,7 +61,29 @@ export function inboxRows(rows:readonly InboxCommunication[],userId:string,perso
   .sort((a,b)=>inboxDisplayTime(b).localeCompare(inboxDisplayTime(a))||a.id.localeCompare(b.id));
 }
 export const inboxDisplayTime=(r:InboxCommunication)=>r.produced_at||r.delivered_at||r.cancelled_at||r.scheduled_for||r.created_at;
-export const isInboxUnread=(r:InboxCommunication)=>!!(r.produced_at||r.delivered_at)&&!r.read_at&&!r.dismissed_at;
+export const isInboxUnread=(r:InboxCommunication)=>!!(r.produced_at||r.delivered_at)&&!r.cancelled_at&&!r.read_at&&!r.dismissed_at;
+/** One logical communication per Brain material revision; retain each original
+ * receipt in storage. Acknowledgement of the same purpose cannot resurrect
+ * another transport variant. A genuinely new revision has a new source key. */
+export function hasCommunicatedBrainSource(r:InboxCommunication):boolean{
+ return Boolean(r.category==="insights"&&(r.read_at||r.dismissed_at||r.delivered_at||(!r.cancelled_at&&(r.produced_at||r.accepted_at))));
+}
+export function projectInboxRows(rows:readonly InboxCommunication[]):InboxCommunication[]{
+ const groups=new Map<string,InboxCommunication[]>();
+ for(const r of rows){
+  const key=r.category==="insights"&&r.source_key?JSON.stringify([r.user_id,r.person_id,r.source_key]):r.id;
+  groups.set(key,[...(groups.get(key)??[]),r]);
+ }
+ return [...groups.values()].map(group=>{
+  const row=group.find(r=>!r.cancelled_at&&(r.produced_at||r.delivered_at))??group[0];
+  return {...row,read_at:group.reduce<string|undefined>((at,r)=>earliest(at,r.read_at),undefined),dismissed_at:group.reduce<string|undefined>((at,r)=>earliest(at,r.dismissed_at),undefined)};
+ }).sort((a,b)=>inboxDisplayTime(b).localeCompare(inboxDisplayTime(a))||a.id.localeCompare(b.id));
+}
+export function expandInboxSelection(rows:readonly InboxCommunication[],userId:string,personId:string,ids:readonly string[]){
+ const selected=new Set(ids),same=rows.filter(r=>r.user_id===userId&&r.person_id===personId);
+ const sources=new Set(same.filter(r=>selected.has(r.id)&&r.category==="insights"&&r.source_key).map(r=>r.source_key));
+ return same.filter(r=>selected.has(r.id)||r.category==="insights"&&r.source_key&&sources.has(r.source_key)).map(r=>r.id);
+}
 export function markInboxRows(rows:InboxCommunication[],userId:string,personId:string,ids:readonly string[],action:"read"|"view"|"dismiss",at:string){
  if(!instant(at))throw Error("Instante inválido.");
  const selected=new Set(ids);

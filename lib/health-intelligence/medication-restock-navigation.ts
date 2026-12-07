@@ -22,3 +22,12 @@ export function medicationScheduleSupplyHref(medicationId: string, kind: "sus" |
   const params = new URLSearchParams({ medicamento_id: medicationId, tipo: kind, return_to: returnTo });
   return `/saude/retiradas/nova?${params.toString()}`;
 }
+
+/** Preserve the exact clinical event and open the directed review, not a forced
+ * physical recount or a second dose registration. */
+export function medicationStockReviewHref(medicationId?:string,day?:string):string {
+ const params=new URLSearchParams({stock_review:"1"});
+ if(medicationId)params.set("id",medicationId);
+ if(day)params.set("day",day);
+ return `/saude/medicamentos/historico?${params.toString()}`;
+}

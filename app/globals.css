@@ -973,6 +973,11 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-heading-short] { display: inline; }
 }
 
+/* H01 V26: stock action uses the exact same compact tracks as the prior factual span. */
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > button[data-vault-h01-stock] { min-height: 0; padding: 0; border: 0; background: transparent; text-align: start; gap: 3px; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > button[data-vault-h01-stock] > span { min-width: 0; overflow-wrap: anywhere; }
+.vault-h01-medications-route .vault-h01-final-grid [data-vault-executive-density="compact"] [data-vault-h01-aligned-strip] > button[data-vault-h01-stock] > svg { margin-block-start: 1px; }
+
 /* H01 FINAL PREMIUM POLISH — only the certified medication-list surface.
  * Shared internal baselines, factual stock projection, and semantic chips. */
 .vault-h01-medications-route .vault-h01-final-grid [data-vault-h01-manufacturer] {
@@ -1165,3 +1170,24 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
 .vault-auth-surface {
   min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
+
+/* BR07-B: semantic surfaces, compiled independently of utility scanning. */
+.vault-br07-priority-4 { --br07-fill: #2b1922; --br07-border: #9c5263; --br07-ink: #f39aa9; --br07-tile: #482632; }
+html.light .vault-br07-priority-4 { --br07-fill: #fae9ef; --br07-border: #b66b7f; --br07-ink: #8b304a; --br07-tile: #f0d0db; }
+.vault-br07-priority-3 { --br07-fill: #251c25; --br07-border: #77505a; --br07-ink: #f4a58e; --br07-tile: #3a282f; }
+html.light .vault-br07-priority-3 { --br07-fill: #faeee9; --br07-border: #b88170; --br07-ink: #914a32; --br07-tile: #f4d9ce; }
+.vault-br07-priority-2 { --br07-fill: #242119; --br07-border: #635432; --br07-ink: #e3bf77; --br07-tile: #382f20; }
+html.light .vault-br07-priority-2 { --br07-fill: #f8f1df; --br07-border: #a28a4f; --br07-ink: #77520d; --br07-tile: #eee2bb; }
+.vault-br07-priority-1 { --br07-fill: #1d1c29; --br07-border: #4a405f; --br07-ink: #b4a0ec; --br07-tile: #30283f; }
+html.light .vault-br07-priority-1 { --br07-fill: #f1edf9; --br07-border: #9786bb; --br07-ink: #594087; --br07-tile: #e4dbf4; }
+.vault-br07-card { background-color: var(--br07-fill); border-color: var(--br07-border); }
+.vault-br07-ink { color: var(--br07-ink); }
+.vault-br07-tile { background-color: var(--br07-tile); }
+.vault-cn02-unread { background-color: #17242e; border-color: #365568; }
+.vault-cn02-icon { background-color: #232d39; }
+html.light .vault-cn02-unread { background-color: #e8f1f7; border-color: #9db9ca; }
+html.light .vault-cn02-icon { background-color: #dce8f1; }
+html.light .vault-cn02-icon, html.light .vault-cn02-accent { color: #365b78; }
+
+/* Compact BR07 preview; full evidence remains available in the drawer. */
+[data-home-brain-summary] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }

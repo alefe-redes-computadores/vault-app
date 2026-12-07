@@ -15,6 +15,10 @@ import { useMedicationCatalogProfiles } from '@/hooks/useMedicationRegulatoryPro
 import { medicationRegulatoryKnowledgeText } from '@/lib/medications/regulatory-copy-ux360';
 import { medicationDocumentarySummaryM153P4 } from '@/lib/medication-intelligence/knowledge-resolver-m153p4';
 import { projectBrainUniversalV7, shiftBrainDayV7 } from '@/lib/health-intelligence/brain-v7-universal';
+import { buildPharmaLensReportV7 } from '@/lib/health-intelligence/pharmalens-v7';
+import { buildPharmaLensObservationsV7 } from '@/lib/health-intelligence/pharmalens-observation-v7';
+import { makePharmaLensConsultationBriefV7 } from '@/lib/health-intelligence/pharmalens-brief-v7';
+import { PharmaLensCycleContextV7 } from '@/components/saude/PharmaLensObservationPanelV7';
 import { prepareBrainV7Dossier, type BrainV7Rationale } from '@/lib/health-intelligence/brain-v7-dossier';
 import { buildBrainClinicalReviewP6, brainClinicalReturnBriefP6 } from '@/lib/health-intelligence/brain-clinical-review-p6';
 import { BrainClinicalReviewMacro3 } from '@/components/saude/BrainClinicalReviewMacro3';
@@ -112,11 +116,20 @@ export function BrainV7UniversalConsole() {
     consultations:snapshot.consultations,withdrawals:snapshot.withdrawals,
     records:snapshot.records,doseLogs:snapshot.doseLogs,
   }):null,[ready,snapshot,uid,pid,today,nowISO,medicines]);
+  // V06: use the existing PharmaLens authority, not a new Brain alert producer.
+  const manufacturerContext=useMemo(()=>ready&&snapshot?medicines.flatMap(m=>{
+    const report=buildPharmaLensReportV7({userId:uid,personId:pid,medicationId:m.id,acquisitions:snapshot.acquisitions,todayISO:today});
+    if(!report.cycles.some(c=>c.startedAt))return [];
+    const observations=buildPharmaLensObservationsV7({report,userId:uid,personId:pid,medicationId:m.id,medications:medicines,doseLogs:snapshot.doseLogs,healthRecords:snapshot.records,consultations:snapshot.consultations,rangeDays:30,todayISO:today});
+    return observations.entries.some(e=>e.observedDays>0)?[{medication:m,report,observations}]:[];
+  }):[],[ready,snapshot,medicines,uid,pid,today]);
   const dossier=useMemo(()=>report&&snapshot?[prepareBrainV7Dossier({report,userId:uid,personId:pid,medications:medicines,
     acquisitions:snapshot.acquisitions,rationales:includedNotes,regulatoryDescriptions}),
     clinicalReviewP6?brainClinicalReturnBriefP6(clinicalReviewP6):'',
-    formatA4ClinicalDossier(a4Facts,12)].filter(Boolean).join('\n\n'):'',
-    [report,snapshot,uid,pid,medicines,includedNotes,clinicalReviewP6,a4Facts,regulatoryDescriptions]);
+    formatA4ClinicalDossier(a4Facts,12),
+    ...manufacturerContext.slice(0,12).map(x=>makePharmaLensConsultationBriefV7({medicationName:x.medication.nome,report:x.report,observations:x.observations,generatedOn:today})),
+    manufacturerContext.length>12?'Outros períodos disponíveis na interface.':''].filter(Boolean).join('\n\n'):'',
+    [report,snapshot,uid,pid,medicines,includedNotes,clinicalReviewP6,a4Facts,regulatoryDescriptions,manufacturerContext,today]);
   function saveSettings(nextAnchors: string[], nextNotes: BrainV7Rationale[]) {
     try {localStorage.setItem(storageKey,JSON.stringify({anchors:nextAnchors.slice(0,5),rationales:nextNotes.slice(-30)}));return true;}
     catch {setStatus('Não foi possível gravar no dispositivo. Verifique o armazenamento local.');return false;}
@@ -175,6 +188,13 @@ export function BrainV7UniversalConsole() {
         {clinicalReviewP6?<BrainClinicalReviewMacro3 review={clinicalReviewP6}/>:null}
         <TreatmentContinuityA4 context="brain" maxItems={4}/>
         <VitalEvidencePanel origin="/saude/brain-v7" brain/>
+        {manufacturerContext.length>0&&<details className={section}><summary className={`${title} min-h-11 cursor-pointer`}><BookHeart size={17} className="text-violet-300"/>Continuidade por fabricante · últimos 30 dias</summary>
+          <p className={subtle}>Períodos documentados, relatos pessoais e fatos do mesmo titular. Não são novos alertas nem comparações de eficácia.</p>
+          {manufacturerContext.map(x=><details key={x.medication.id} className="mt-2 rounded-xl border border-surface-border p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{x.medication.nome}</summary>
+            {x.report.cycles.filter(c=>x.observations.entries.some(e=>e.acquisitionId===c.acquisitionId&&e.observedDays>0)).map(c=><article key={c.acquisitionId} className="mt-2 rounded-xl bg-surface-raised p-2"><p className="text-xs font-semibold">{c.manufacturer||'Fabricante não informado'}</p><p className={subtle}>Início declarado: {dateBR(c.startedAt)} · {c.perceivedChange==='better'?'Melhora percebida':c.perceivedChange==='same'?'Sem mudança percebida':c.perceivedChange==='worse'?'Piora percebida':'Avaliação não documentada'} · {c.checkIns.length} relatos pessoais.</p><PharmaLensCycleContextV7 observation={x.observations.entries.find(e=>e.acquisitionId===c.acquisitionId)!} returnTo="/saude/brain-v7"/><Link className="inline-flex min-h-11 items-center text-xs font-semibold text-ice" href={`/saude/renovacao/detalhes?id=${encodeURIComponent(c.acquisitionId)}&return_to=%2Fsaude%2Fbrain-v7`}>Abrir aquisição e relatos</Link></article>)}
+            <Link className="inline-flex min-h-11 items-center text-xs font-semibold text-violet-200" href={`/saude/pharmalens?medicamento_id=${encodeURIComponent(x.medication.id)}`}>Abrir comparação no PharmaLens</Link>
+          </details>)}
+        </details>}
         <section className={section}>
           <h2 className={title}><HeartPulse size={17} className="text-emerald-300"/>Referências pessoais · tratamentos contínuos</h2>
           <p className={`mt-2 ${subtle}`}>Marque voluntariamente até 5 tratamentos contínuos como referência pessoal. Falta de registro NÃO equivale a falta de medicamento, e uma retomada não prova estabilidade farmacológica.</p>

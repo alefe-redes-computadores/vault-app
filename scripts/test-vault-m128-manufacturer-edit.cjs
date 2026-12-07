@@ -14,7 +14,7 @@ function load(name) {
   const compiled=ts.transpileModule(read(name),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
   assert.equal((compiled.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error).length,0,`parse ${name}`);
   checks++;
-  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));mod.require=id=>id.startsWith("@/")?load(id.slice(2)+".ts"):Module.prototype.require.call(mod,id);mod._compile(compiled.outputText,file);return mod.exports;
+  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));mod.require=id=>id.startsWith("@/")?load(id.slice(2)+".ts"):id.startsWith(".")?load(path.relative(root,path.resolve(path.dirname(file),id+".ts"))):Module.prototype.require.call(mod,id);mod._compile(compiled.outputText,file);return mod.exports;
 }
 const utility=load('lib/medications/manufacturer-experience.ts');
 const checkins=load('lib/medications/manufacturer-checkin-m127.ts');
@@ -145,9 +145,24 @@ ok(meds.includes('Saldo atual, fabricantes, valores e dispensação pública'),'
 const overview=read('components/saude/MedicationManufacturerOverviewM128.tsx');
 ok(overview.includes('db.renovacoes.where("medicamento_id")'),'consulta apenas eventos do medicamento');
 ok(overview.includes('row.user_id === userId && row.person_id === personId'),'escopo real de conta e pessoa');
-ok(overview.includes('!isPrescriptionOnly(row)'),'receita pura não inventa fabricante');
+const projection=load('lib/medications/manufacturer-continuity.ts').projectManufacturerContinuity;
+ok(overview.includes('projectManufacturerContinuity(med,owned,todayISO)')&&read('lib/medications/manufacturer-continuity.ts').includes('!isPrescriptionOnly(row)'),'receita pura não inventa fabricante');
+const scope={id:'med',user_id:'owner',person_id:'person',laboratorio_etiqueta:'EMS'};
+const acq=(id,day,manufacturer,extra={})=>Object.freeze({id,user_id:'owner',person_id:'person',medicamento_id:'med',tipo_aquisicao:'comprado',data_aquisicao:day,created_at:day+'T15:00:00Z',observacoes:utility.attachManufacturerMetadata('',{manufacturer}),...extra});
+const previous=acq('a','2026-11-01','Medley'),latest=acq('b','2026-11-15','Eurofarma');
+const mixed=Object.freeze([previous,latest,acq('foreign','2026-11-20','Cimed',{person_id:'other'}),acq('foreign-account','2026-11-20','Cimed',{user_id:'other'}),acq('foreign-med','2026-11-20','Cimed',{medicamento_id:'other'}),acq('future','2026-12-01','Cimed',{created_at:'2026-11-01T12:00:00Z'}),acq('rx','2026-11-30','Cimed',{tipo_aquisicao:undefined,data_aquisicao:undefined,created_at:'2026-11-30T12:00:00Z'})]);
+const original=JSON.stringify(mixed);
+const result=projection(scope,mixed,'2026-12-06','Cimed');
+ok(result.acquisitions.length===2&&result.latestAcquisition.id==='b'&&result.latestManufacturer==='Eurofarma'&&result.label==='EMS'&&result.catalog==='Cimed','projeção distingue três autoridades e exclui eventos fora de escopo, receita e plano vencido');
+ok(result.compactLabel==='Eurofarma'&&result.summary==='Últ. aquisição: Eurofarma'&&result.description.includes('não confirma início de uso'),'compra não prova uso');
+const unknown=projection(scope,[previous,acq('c','2026-11-20',undefined)],'2026-12-06');
+ok(projection({...scope,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],laboratorio_etiqueta_v26:'Novo fabricante'}},[],'2026-12-06').compactLabel==='Novo fabricante','declaração sincronizada prevalece sobre etiqueta legada');
+ok(projection({...scope,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],laboratorio_etiqueta_v26:null}},[],'2026-12-06').compactLabel===null,'remoção explícita não ressuscita etiqueta legada');
+ok(unknown.compactLabel===null&&unknown.latestManufacturer===null&&unknown.summary==='Últ. aquisição: não informado','última compra desconhecida não herda fabricante anterior');
+ok(projection(scope,[],'2026-12-06').compactLabel==='EMS'&&projection(scope,[],'2026-12-06').summary==='Etiqueta: EMS','sem aquisição, etiqueta explicitamente identificada');
+ok(JSON.stringify(mixed)===original,'projeção não grava histórico nem estoque');
 ok(overview.includes('readManufacturerMetadata(row.observacoes)'),'identidade vem do evento histórico');
-ok(overview.includes('apenas neste aparelho')&&overview.includes('Não é sincronizada'),'preferência local claramente identificada');
+ok(overview.includes('savePreferredManufacturerV26')&&overview.includes('Preferência pessoal sincronizada')&&overview.includes('current?.synced&&canonical===legacy.value'),'preferência canônica com migração local após ACK');
 ok(!overview.includes('updateMedicamento(')&&!overview.includes('estoque_quantidade ='),'painel não altera estoque ou cadastro clínico');
 const panel=read('components/saude/ManufacturerExperiencePanelM127.tsx');
 ok(panel.includes('historicalOtherLab')&&panel.includes('item.manufacturer'),'relatos antigos com laboratório anterior continuam visíveis');

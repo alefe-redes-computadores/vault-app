@@ -544,7 +544,7 @@ function NovaReceitaContent() {
 
   return (
     <PageTransition>
-      <main className="min-h-screen bg-void pb-10">
+      <main className="min-h-screen bg-void vault-adaptive-tail">
         <header className="sticky top-0 z-30 border-b border-surface-border/40 bg-void/90 px-5 pb-4 pt-4 header-safe-top backdrop-blur-xl">
           <div className="flex items-center gap-3">
             <button

@@ -5,6 +5,7 @@ import {verifyDoseSnapshotAck,type DoseSnapshot} from './compatibility';
 import {readDoseUnit,declareDoseUnit,unknownDoseUnit,type DoseUnitCode,type DoseUnitFields} from './historical-unit';
 import {validDay,validHour} from './center-view';
 import {explicitStockUnit} from './stock-cycle';
+import {automaticAdministrationStock} from './stock-chronology';
 
 type ReviewRow=Omit<DoseSnapshot,'id'|'person_id'>&{id?:string;person_id?:string};
 export type HomeDoseReview={scope:ScheduledSlotScope;expected:DoseSnapshot|null;blocked:string|null;suggestedQuantity:number|null;stockRow?:ScopedStockRow; habitual?:{presentation:readonly [string,string,string,string];unit:DoseUnitFields}|null; presentation?:readonly [string,string,string,string]};
@@ -90,7 +91,7 @@ export function applySelectedHomeQuantities(reviews:readonly HomeDoseReview[],se
 }
 export function canonicalHomeDoseDefault(review:HomeDoseReview):DoseUnitFields|null{
  const habit=review.habitual;
- if(!homeDoseDefaultKey(review)||!habit||JSON.stringify(habit.presentation)!==JSON.stringify(review.presentation))return null;
+ if(!homeDoseDefaultKey(review)||!habit||!sameAdministrationPresentation(habit.presentation,review.presentation))return null;
  const unit=readDoseUnit(habit.unit??{});
  return unit.state==='known'?unit.fields:null;
 }
@@ -114,7 +115,9 @@ export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'
  const key=homeDoseDefaultKey(review);
  if(!key)return null;
  try {
-  const raw=storage.getItem(key);
+  const presentation=review.presentation;
+  const legacyKey=presentation&&presentation[2]===presentation[0]?homeDoseDefaultKey({...review,presentation:[presentation[0],presentation[1],'',presentation[3]]}):null;
+  const raw=storage.getItem(key)??(legacyKey&&legacyKey!==key?storage.getItem(legacyKey):null);
   if(!raw||raw.length>500)return null;
   const unit=readDoseUnit(JSON.parse(raw));
   return unit.state==='known'?unit.fields:null;
@@ -151,8 +154,12 @@ export function assertHomeReviewScope(review:HomeDoseReview,current:{user_id:str
 /** Same durable medication preference for every administration surface. Scope and
  * exact presentation must match; stock unit/concentration alone are NOT dose evidence. */
 export type AdministrationMedication=ScopedStockRow&{forma_farmaceutica?:string|null;formato?:string|null;dosagem?:string|null;catalog_snapshot?:{lookup_key?:string|null}|null;contexto_clinico_m1?:{dose_habitual_r02?:HomeDoseReview['habitual']}|null};
+export function sameAdministrationPresentation(a:readonly string[]|undefined,b:readonly string[]|undefined):boolean{
+ const key=(v:readonly string[]|undefined)=>v?.length===4&&v[0]&&v[1]?JSON.stringify([v[0],v[1],v[2]||v[0],v[3]]):null;
+ const left=key(a);return left!==null&&left===key(b);
+}
 export function administrationPresentation(med:AdministrationMedication):readonly [string,string,string,string]{
- return [med.forma_farmaceutica?.trim()||med.formato?.trim()||'',med.dosagem?.trim()||'',med.formato?.trim()||'',med.catalog_snapshot?.lookup_key??''];
+ return [med.forma_farmaceutica?.trim()||med.formato?.trim()||'',med.dosagem?.trim()||'',med.formato?.trim()||med.forma_farmaceutica?.trim()||'',med.catalog_snapshot?.lookup_key??''];
 }
 export function administrationReview(med:AdministrationMedication|null|undefined,owner:{user_id:string;person_id:string},expected:DoseSnapshot|null=null,planned:unknown=null):HomeDoseReview{
  const scope={...owner,medicamento_id:med?.id??'',data:expected?.data??'',horario:expected?.horario??''};
@@ -168,4 +175,41 @@ export function preferredAdministrationDraft(review:HomeDoseReview,storage?:Pick
   return draft;
  }
  return preferredHomeDoseDraft(review,storage);
+}
+
+/** V49: a declared countable form and matching stock dimension can identify
+ * the unit of a NEW factual event, independently of habitual quantity.
+ * An explicit removal, incompatible preference or contradictory presentation
+ * still requires a deliberate choice. No historical inference or liquid conversion. */
+export function preferredNewAdministrationDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft {
+ const draft=preferredAdministrationDraft(review,storage);
+ if(review.blocked||review.expected||review.habitual!==undefined||canonicalHomeDoseDefault(review)||(storage&&readHomeDoseDefault(review,storage)))return draft;
+ const presentation=review.presentation, row=review.stockRow;
+ if(!row||!presentation||!review.scope.user_id||!review.scope.person_id||!review.scope.medicamento_id||row.id!==review.scope.medicamento_id||row.user_id!==review.scope.user_id||row.person_id!==review.scope.person_id)return draft;
+ const form=explicitStockUnit(presentation[0]),iconForm=explicitStockUnit(presentation[2]);
+ const compatible=(form==='tablet'||form==='capsule')&&form===explicitStockUnit(row.estoque_unidade_medida)&&(!iconForm||iconForm===form);
+ return {...draft,code:compatible?form:null,customLabel:'',unitReviewed:compatible};
+}
+
+/** V49: the stock decrement per habitual dose is only a quantity suggestion
+ * in the SAME unit, never an implicit conversion or a dosage recommendation. */
+export function compatibleNewDoseQuantity(review:HomeDoseReview,code:DoseUnitCode|null):number|null {
+ const row=review.stockRow;
+ return !review.blocked&&row&&code&&explicitStockUnit(row.estoque_unidade_medida)===code&&positive(row.estoque_unidade_por_dose)?row.estoque_unidade_por_dose:null;
+}
+
+/** DA01 forecast only for a new administration with a provable chronology.
+ * The canonical writer independently rereads stock, unit, queue and scope.
+ * Unknown/stale/insufficient balances and retroactive events have no forecast. */
+export function previewNewAdministrationStock(review:HomeDoseReview,quantity:number,unit:DoseUnitFields,now:string):{quantity:number;unit:NonNullable<ReturnType<typeof explicitStockUnit>>}|null {
+ const row=review.stockRow, scope=review.scope;
+ if(review.blocked||review.expected||!row||!Number.isFinite(Date.parse(now))||!row.updated_at||!Number.isFinite(Date.parse(row.updated_at))||Date.parse(row.updated_at)>=Date.parse(now))return null;
+ const stock=observedStockContext(row,{user_id:scope.user_id,person_id:scope.person_id,medicationId:scope.medicamento_id});
+ if(!stock.basis||!stock.unit||stock.balance===null)return null;
+ const conversion=observedStockConversion(row,stock);
+ if(!automaticAdministrationStock({stock,revision:row.updated_at,actualAt:now,asOf:now,proof:null,quantity,unit,conversion}).adjustStock)return null;
+ const debit=comparableDebit(quantity,unit,stock,conversion);
+ if(debit===null||debit>stock.balance)return null;
+ const balance=stock.balance-debit;
+ return Number.isFinite(balance)?{quantity:balance,unit:stock.unit}:null;
 }

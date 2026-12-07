@@ -1426,6 +1426,39 @@ export const renovacoesRepository = {
         data
       );
 
+    // V24: metadata-only edits must not synthesize a historical snapshot,
+    // rewrite protected facts or reconcile planning as a side effect.
+    const metadataKeys = new Set(["observacoes","anexo_url","document_id"]);
+    const metadataEntries = Object.entries(normalizedData).filter(([,value])=>value!==undefined);
+    const original = atual as unknown as Record<string,unknown>;
+    const changed = metadataEntries.filter(([key,value])=>
+      JSON.stringify(value??null)!==JSON.stringify(original[key]??null) &&
+      !(key==="exige_nova_receita"&&value===false&&original[key]==null));
+    if(changed.length===0)return;
+    if(changed.every(([key])=>metadataKeys.has(key))){
+      const authority=await prepareMacro02ClinicalWrite(userId);
+      await runMacro02ResidualWrite(authority,userId,[db.renovacoes,db.medicamentos,db.documents,db.syncQueue],async()=>{
+        await authority.assertCurrent();
+        const fresh=await db.renovacoes.get(safeId);
+        if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==atual.updated_at)throw Error('Aquisição alterada. Revise novamente.');
+        const source=await db.medicamentos.get(fresh.medicamento_id);
+        if(!source||source.user_id!==userId||source.person_id!==safePersonId||(authority.writer==='legacy'&&(source.estoque_ciclo_id!=null||source.macro02_stock_managed===true)))throw Error('Aquisição vinculada a estoque incompatível.');
+        if(normalizedData.document_id){
+          const doc=await db.documents.get(normalizedData.document_id);
+          if(!doc||doc.user_id!==userId||doc.person_id!==safePersonId)throw Error('Documento fora da conta ou pessoa ativa.');
+        }
+        const patch=Object.fromEntries(changed) as Pick<RenovacaoUpdateInput,"observacoes"|"anexo_url"|"document_id">;
+        const updated=await db.renovacoes.update(safeId,{...patch,updated_at:nowIso(),synced:false});
+        if(!updated)throw Error('Não foi possível atualizar a renovação.');
+        const saved=await db.renovacoes.get(safeId);
+        if(!saved||saved.user_id!==userId||saved.person_id!==safePersonId)throw Error('Falha ao reler a renovação atualizada.');
+        await enfileirarOperacao('renovacoes','update',saved,{dispatchSync:false});
+        await authority.assertCurrent();
+      },'prescription-edit');
+      solicitarProcessamentoSync();
+      return;
+    }
+
     // ========================================================
     // MEDICAMENTO
     // ========================================================

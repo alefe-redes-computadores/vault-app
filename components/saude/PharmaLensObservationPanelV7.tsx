@@ -6,6 +6,25 @@ import { ManufacturerBadge } from '@/components/saude/ManufacturerBadge';
 import type { PharmaLensReportV7 } from '@/lib/health-intelligence/pharmalens-v7';
 import type { PharmaLensObservationsV7, PharmaLensObservationV7 } from '@/lib/health-intelligence/pharmalens-observation-v7';
 
+/** Shared read-only view, used by PharmaLens and the existing Brain dossier. */
+export function PharmaLensCycleContextV7({observation,returnTo}:{observation:PharmaLensObservationV7;returnTo:string}){
+ const events=observation.contextEvents??[];
+ const symptoms=events.filter(e=>e.kind==='symptom').length,consults=events.filter(e=>e.kind==='consultation').length;
+ if(!observation.observedDays)return null;
+ const day=(v:string|null)=>v?v.split('-').reverse().join('/'):'Não confirmado';
+ return <div className="mt-3 rounded-xl border border-surface-border bg-surface/60 p-3 space-y-2">
+  <p className="flex items-center gap-2 text-xs font-semibold"><BookOpen size={15} className="shrink-0 text-violet-300"/>Continuidade no período documentado</p>
+  <p className="text-[11px] text-ink-muted">{day(observation.from)} a {day(observation.through)} · {observation.observedDays} dias de janela; {observation.doseRecordDays??0} dias com desfecho de dose registrado; {observation.healthRecordDays} dias com registros de saúde.</p>
+  <p className="text-[11px] text-ink-muted">{symptoms} sintomas registrados · {events.length-symptoms-consults} observações · {observation.consultationCoverage==='available'?consults+' consultas realizadas':'consultas não consultadas'}. Doses sem registro não indicam interrupção; origem física não confirmada.</p>
+  {events.length>0&&<details className="rounded-lg border border-surface-border/70 px-2"><summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-ice">Conferir registros e consultas ({events.length})</summary><div className="space-y-2 pb-2">{events.map(e=><div key={e.kind+':'+e.id} className="rounded-lg bg-surface-raised p-2 text-xs break-words">
+   <p className="font-semibold">{e.title}</p><p className="text-[11px] text-ink-muted">{day(e.day)} · {e.relation==='linked'?'Vínculo declarado ao medicamento':e.relation==='other'?'Contexto de outro medicamento':'Contexto temporal, sem vínculo declarado'}</p>
+   {e.note&&<p className="mt-1 whitespace-pre-wrap text-[11px] text-ink-secondary">{e.note}</p>}
+   <Link className="inline-flex min-h-11 items-center font-semibold text-ice" href={(e.kind==='consultation'?'/saude/consultas/detalhes':'/saude/registros/detalhes')+'?'+new URLSearchParams({id:e.id,return_to:returnTo}).toString()}>Abrir registro original</Link>
+  </div>)}</div></details>}
+  <p className="text-[10px] text-ink-muted">Contexto factual, não demonstra efeito do fabricante, cobertura completa, superioridade ou adesão.</p>
+ </div>;
+}
+
 export function PharmaLensObservationPanelV7({ report, observations, medicationId }: {
   report: PharmaLensReportV7;
   observations: PharmaLensObservationsV7;
@@ -50,6 +69,7 @@ export function PharmaLensObservationPanelV7({ report, observations, medicationI
             <p className="mt-2 flex items-start gap-1 text-[11px] text-ink-muted"><HeartPulse size={13} className="mt-0.5 shrink-0"/>Saúde documentada: {obs.healthRecordDays} dia{obs.healthRecordDays===1?"":"s"}; {obs.healthConnectRecordDays} registro{obs.healthConnectRecordDays===1?"":"s"} Health Connect; sono {obs.sleepRecordDays} dia{obs.sleepRecordDays===1?"":"s"}; FC {obs.heartRateRecordDays} dia{obs.heartRateRecordDays===1?"":"s"}.</p>
             {obs.concomitantIgnoredDays > 0 ? <p className="mt-2 flex items-start gap-1 text-[11px] text-amber-200"><AlertTriangle size={13} className="mt-0.5 shrink-0"/>Contexto concomitante: {obs.concomitantIgnoredDays} dia{obs.concomitantIgnoredDays===1?"":"s"} com doses ignoradas de outro tratamento contínuo; falta de estoque declarada em {obs.confirmedOtherStockGapDays} dia{obs.confirmedOtherStockGapDays===1?"":"s"}.</p> : <p className="mt-2 text-[11px] text-ink-muted">Sem interrupção de outro tratamento contínuo <em>explicitamente registrada</em> nesta janela. Isso não comprova adesão.</p>}
           </> : <p className="mt-2 text-[11px] text-amber-200">Sem período exclusivo confirmado para este ciclo. Não correlacionamos registros a uma compra sem início de uso.</p>}
+          {obs&&<PharmaLensCycleContextV7 observation={obs} returnTo={`/saude/pharmalens?medicamento_id=${encodeURIComponent(medicationId)}`}/>}
           {cycle.checkIns.length > 0 ? <details className="mt-2 rounded-xl border border-violet-400/15 bg-violet-400/[.025] px-3 py-1">
             <summary className="min-h-10 cursor-pointer py-2 text-[11px] font-semibold text-violet-200">Relatos pessoais D1, D3, D7 e D30 · {cycle.checkIns.length}</summary>
             <div className="space-y-2 pb-3">{cycle.checkIns.map((item,index) => <div key={`${item.day}-${item.manufacturer}-${index}`} className="rounded-lg border border-surface-border/50 bg-surface-raised/50 p-2">
