@@ -290,7 +290,11 @@ def check_sheet(p,kind,row,linked,diagnostics,receipt_screenshot=None,current_co
         expect(history).to_be_visible()
         history.click()
         expect(history.locator('xpath=..')).to_have_attribute('open','')
-        expect(history.locator('xpath=..').locator('ol')).to_be_visible()
+        history_body=history.locator('xpath=..')
+        if history_body.locator('ol > li').count():
+            expect(history_body.locator('ol > li').first).to_be_visible()
+        else:
+            expect(history_body.get_by_text('Nenhuma aquisição realizada neste histórico.',exact=True)).to_be_visible()
         # Native summary keyboard interaction must close and reopen the same information.
         summary.focus()
         summary.press('Enter')
