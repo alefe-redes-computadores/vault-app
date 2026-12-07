@@ -71,7 +71,7 @@ if(process.argv[3]==='v51-verify'){
  assert.deepEqual(ack,JSON.parse(fs.readFileSync(path.join(dir,'v51-dose-retry.json'),'utf8')));
  console.log('V51_PG17_LEGACY_RECEIPT_ACQUISITION_RETRO_DOSE_RETRY_PASS');process.exit(0);
 }
-const seed=[insert('medicamentos',v51before)];for(const [name,f] of Object.entries(fixtures)){
+const seed=[insert('medicamentos',projectCompoundRow('medicamentos',v51before))];for(const [name,f] of Object.entries(fixtures)){
  seed.push(insert('medicamentos',name==='projected'?{...f.c.medication_before,tratamento_ids:[]}:f.c.medication_before));
  if(f.previous)seed.push(insert('renovacoes',f.previous));
  if(f.existingWithdrawal)seed.push(insert('retiradas',f.existingWithdrawal));
