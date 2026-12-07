@@ -81,19 +81,19 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
   }
 
   return (
-    <section className="rounded-[28px] border border-violet-400/25 bg-violet-400/[.045] p-4 shadow-sm" aria-label="Fabricantes do medicamento">
-      <div className="flex items-center gap-2"><Factory size={17} className="text-violet-300"/><h3 className="text-sm font-bold text-ink-primary">Laboratórios e fabricantes</h3></div>
+    <section className="rounded-[28px] border border-surface-border bg-surface p-4 shadow-sm" aria-label="Fabricantes do medicamento">
+      <div className="flex items-center gap-2"><Factory size={19} className="text-ice"/><h3 className="text-sm font-bold text-ink-primary">Laboratórios e fabricantes</h3></div>
       {current===undefined?<p role="status" className="mt-3 text-xs text-ink-muted">Conferindo histórico autorizado…</p>:!facts?<p className="mt-3 text-xs text-ink-muted">Histórico indisponível para esta pessoa.</p>:<>
-        <div className="mt-3 space-y-2 rounded-2xl bg-surface p-3">
+        <div className="mt-3 space-y-2 rounded-2xl bg-surface-raised/60 p-3">
           <p className="text-xs text-ink-muted">Fabricante em uso</p>
-          <p className="text-sm font-semibold text-ink-primary">{starts.length?"Início de uso documentado · uso atual a confirmar":"Não confirmado"}</p>
+          <p className="flex items-center gap-2 text-sm font-semibold text-ink-primary"><Factory size={16} className="shrink-0 text-ice"/>{starts.length?"Início de uso documentado · uso atual a confirmar":"Não confirmado"}</p>
           {starts.map(e=><p key={e.id} className="text-xs text-ink-secondary">{e.manufacturer||"Não informado"} · início {day(e.cycle?.startedAt)}</p>)}
           {starts.length>1&&<p className="text-xs text-ink-muted">Podem existir estoques simultâneos; não há término presumido.</p>}
           <div className="border-t border-surface-border pt-2"><p className="text-xs text-ink-muted">Última aquisição realizada</p><p className="mt-1 text-sm font-semibold">{latest?latest.manufacturer||"Fabricante não informado":"Nenhuma registrada"}</p>{latest&&<p className="text-xs text-ink-muted">{day(latest.date)}</p>}</div>
           <p className="text-xs text-ink-muted">Etiqueta declarada: {facts.label||"não informada"}. A aquisição não confirma início de uso.</p>
         </div>
-        <details className="mt-3 rounded-xl border border-surface-border/50 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><History size={16} className="text-violet-300"/>Histórico de fabricantes ({events?.length??0})</summary>
-          <ol className="space-y-3 border-l border-violet-400/25 pl-3">{events?.map(e=><li key={e.id} className="space-y-1 border-b border-surface-border/40 pb-3 last:border-0">
+        <details className="mt-3 rounded-xl border border-surface-border/50 bg-void/20 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><History size={16} className="text-violet-300"/>Histórico de fabricantes ({events?.length??0})</summary>
+          <ol className="ml-2 space-y-3 border-l border-violet-400/30 pl-4">{events?.map(e=><li key={e.id} className="relative space-y-1 border-b border-surface-border/40 pb-3 last:border-0"><span aria-hidden="true" className="absolute -left-[21px] top-1.5 size-2.5 rounded-full border-2 border-surface bg-violet-300"/>
             <p className="text-sm font-semibold">{e.manufacturer||"Fabricante não informado"}</p>
             <p className="text-xs text-ink-muted">Aquisição · {day(e.date)}{e.quantity!=null?` · quantidade ${e.quantity}`:""}{e.dosage?` · ${e.dosage}`:""}</p>
             {e.pharmacy&&<Link className="text-xs text-emerald-300" href={`/saude/farmacias/detalhes?id=${encodeURIComponent(e.pharmacy.id||"")}`}>{e.pharmacy.name}</Link>}

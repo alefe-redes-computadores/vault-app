@@ -5,6 +5,7 @@ import { useEffect,useMemo,useRef,useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight,ScanEye,Package,Boxes,FileClock,GitCompareArrows,AlertTriangle,BrainCircuit,CalendarClock,ChevronLeft,ChevronRight,CircleCheck,Database,Filter,Gauge,Pill,Search,ShieldAlert,Sparkles,TrendingUp,X } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
+import {brainPrioritySurface} from "@/lib/ui/brain-priority-surface";
 import { BrainV5DetailSheet } from "@/components/vault-intelligence/BrainV5DetailSheet";
 import { BrainChangeSummary } from "@/components/vault-intelligence/BrainChangeSummary";
 import { CareEpisodesPreview } from "@/components/vault-intelligence/CareEpisodesPreview";
@@ -138,7 +139,7 @@ export default function BrainV5Central(){
           const related = (journeySize.get(brainV5JourneyKey(alert)) || 1) - 1;
           const historical = alert.state === "resolved";
           const prominent = !continuity && !historical && (comparison || medications.length > 1);
-          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 150px"}} className={`block w-full rounded-[22px] border p-3 text-left ${continuity ? "border-amber-400/25 bg-surface" : !historical&&brainV5RequiresAttention(alert) ? "border-coral/35 bg-coral/[.045]" : prominent ? presentation.tone.split(" ")[0]+" bg-surface" : "border-surface-border bg-surface"}`}>
+          return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 150px"}} className={`block w-full rounded-[22px] border p-3 text-left ${historical?"border-surface-border bg-surface":brainPrioritySurface(alert).card}`}>
             <span className="flex items-start gap-3">
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${continuity ? "border-amber-400/20 bg-amber-400/10 text-amber-300" : presentation.tone}`}><Icon size={19}/></span>
               <span className="min-w-0 flex-1">
