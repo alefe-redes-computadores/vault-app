@@ -125,8 +125,8 @@ export function WithdrawalPreparationView({
             href={`/saude/fornecimento?medicamento_id=${encodeURIComponent(
               r.medicamento_id
             )}&retirada_id=${encodeURIComponent(r.id!)}${
-              prep.process ? `&id=${encodeURIComponent(prep.process.id)}` : ""
-            }`}
+              r.fornecimento_id || prep.process ? `&id=${encodeURIComponent(r.fornecimento_id || prep.process!.id)}` : ""
+            }${r.fornecimento_ciclo_id ? `&ciclo_id=${encodeURIComponent(r.fornecimento_ciclo_id)}` : ""}`}
             className="flex min-h-[44px] items-center justify-between rounded-xl bg-surface-raised p-3 text-xs font-bold text-ink-primary"
           >
             {prep.process

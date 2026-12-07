@@ -29,6 +29,7 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Edit3,
   MapPin,
@@ -549,7 +550,11 @@ function DetalhesRetiradaContent() {
       }
     };
 
+  const receipt = renovacoes.find(row => row.id === retirada.renovacao_realizada_id && row.user_id === retirada.user_id && row.person_id === retirada.person_id && row.medicamento_id === retirada.medicamento_id);
+  const actualDate = receipt?.data_aquisicao && /^\d{4}-\d{2}-\d{2}$/.test(receipt.data_aquisicao) ? receipt.data_aquisicao : null;
+  const currentDetail = `/saude/retiradas/detalhes?id=${encodeURIComponent(retirada.id!)}&return_to=${encodeURIComponent(backTarget)}`;
   const info = [
+    medicamento?.id && medicamento.user_id===retirada.user_id && medicamento.person_id===retirada.person_id ? {icon:Pill,label:"Medicamento",value:medicamento.nome,href:`/saude/medicamentos/detalhes?id=${encodeURIComponent(medicamento.id)}`} : null,
     medico
       ? {
           icon:
@@ -610,7 +615,7 @@ function DetalhesRetiradaContent() {
     <PageTransition>
       <main className="min-h-screen bg-void pb-32">
         {/* V135 WITHDRAWAL: reverse link only when the real process id exists. */}
-        {retirada.fornecimento_id && <div className="px-5 pt-3"><button type="button" onClick={() => router.push(withReturnTarget(`/saude/fornecimento?id=${encodeURIComponent(retirada.fornecimento_id!)}`, `/saude/retiradas/detalhes?id=${encodeURIComponent(retirada.id!)}&return_to=${encodeURIComponent(backTarget)}`))} className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-3 text-left text-xs font-bold text-emerald-300"><span>Ver fornecimento vinculado</span><span aria-hidden="true">›</span></button></div>}
+        {retirada.fornecimento_id && retirada.tipo !== "sus" && <div className="px-5 pt-3"><button type="button" onClick={() => router.push(withReturnTarget(`/saude/fornecimento?id=${encodeURIComponent(retirada.fornecimento_id!)}`, `/saude/retiradas/detalhes?id=${encodeURIComponent(retirada.id!)}&return_to=${encodeURIComponent(backTarget)}`))} className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-3 text-left text-xs font-bold text-emerald-300"><span>Ver fornecimento vinculado</span><span aria-hidden="true">›</span></button></div>}
         <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/90 px-5 pb-4 pt-4 backdrop-blur-xl">
           <div className="flex items-center justify-between gap-3">
             <button
@@ -707,7 +712,7 @@ function DetalhesRetiradaContent() {
                     size={12}
                     className="text-ink-primary"
                   />
-                  Data
+                  Data planejada
                 </div>
 
                 <p className="mt-1 font-mono text-sm font-bold text-ink-primary">
@@ -725,7 +730,7 @@ function DetalhesRetiradaContent() {
                     size={12}
                     className="text-ink-primary"
                   />
-                  Horário
+                  Horário planejado
                 </div>
 
                 <p className="mt-1 font-mono text-sm font-bold text-ink-primary">
@@ -736,6 +741,7 @@ function DetalhesRetiradaContent() {
                 </p>
               </div>
             </div>
+            {retirada.status === "realizada" && <div className="mt-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[.06] px-3 py-2.5"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">Recebimento efetivo</p><p className="mt-1 text-xs font-semibold text-ink-primary">{actualDate ? formatDate(actualDate) : "Data do recebimento não comprovada no vínculo"}</p>{actualDate && actualDate < retirada.data && <p className="mt-1 text-[10px] text-ink-muted">Recebimento anterior à data planejada.</p>}</div>}
           </div>
 
           <div className="rounded-[24px] border border-surface-border/50 bg-surface p-4">
@@ -778,18 +784,18 @@ function DetalhesRetiradaContent() {
 
                     return (
                       <Link
-                        href={item.href}
+                        href={withReturnTarget(item.href,currentDetail)}
                         key={
                           item.label
                         }
-                        className="flex items-center gap-3 rounded-2xl bg-surface-raised px-3.5 py-3"
+                        className="flex min-h-11 items-center gap-3 rounded-2xl bg-surface-raised px-3.5 py-3"
                       >
                         <Icon
                           size={15}
                           className={item.label === "Médico" ? "text-lavender" : item.label === "Local" || item.label === "Hospital" ? "text-amber-300" : "text-emerald-400"}
                         />
 
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <p className="text-[9px] uppercase tracking-wide text-ink-faint">
                             {
                               item.label
@@ -802,6 +808,7 @@ function DetalhesRetiradaContent() {
                             }
                           </p>
                         </div>
+                        <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-muted"/>
                       </Link>
                     );
                   }
@@ -977,8 +984,6 @@ function DetalhesRetiradaContent() {
           )}
 
           {(() => {
-            const receipt = renovacoes.find(row => row.id === retirada.renovacao_realizada_id &&
-              row.user_id === retirada.user_id && row.person_id === retirada.person_id && row.medicamento_id === retirada.medicamento_id);
             const manufacturer = receipt && readManufacturerMetadata(receipt.observacoes).manufacturer;
             return manufacturer ? <p className="text-xs text-ink-secondary">Fabricante nesta retirada · {manufacturer}</p> : null;
           })()}

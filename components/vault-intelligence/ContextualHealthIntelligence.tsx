@@ -88,7 +88,10 @@ export function ContextualHealthIntelligence({
 
     const related = getInsightsForEntity(relatedEntityType, relatedEntityId, Number.MAX_SAFE_INTEGER);
     const seen = new Set<string>();
-    return [...direct, ...related]
+    // Renewal is an operational context: keep direct evidence and related supply/renewal signals.
+    // Protected safety observations remain visible even when unrelated to supply.
+    const relevantRelated = entityType === "renovacao" ? related.filter(item=>isProtectedContextualInsight(item)||item.categoria==="estoque"||item.categoria==="renovacao") : related;
+    return [...direct, ...relevantRelated]
       .filter((item) => {
         const identity=contextualObservationIdentity(item);
         if (seen.has(identity)) return false;
