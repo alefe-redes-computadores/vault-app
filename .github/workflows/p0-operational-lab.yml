@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: e5afaff646da90f003ed61677c7dfc22423b03e9
+          ref: 6c6b28d44c3eaad949cb765e2883ca45b1c400fe
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -26,8 +26,8 @@ jobs:
       - name: Verify exact product authority and whitespace
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "e5afaff646da90f003ed61677c7dfc22423b03e9"
-          test "$(git rev-parse HEAD^{tree})" = "926c13ed98307b29f871df1983e96e05f76ebcd6"
+          test "$(git rev-parse HEAD)" = "6c6b28d44c3eaad949cb765e2883ca45b1c400fe"
+          test "$(git rev-parse HEAD^{tree})" = "e4249d2c74b275ab882bad9ab7321c69eab0376c"
           git merge-base --is-ancestor 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 743ee8e2ad6072b9b4604ba0842cb86959197cd0 HEAD
           git diff --check 6794f8cc5390750af4e40aeb0f6d81027d50e070 HEAD
@@ -64,6 +64,17 @@ jobs:
           run_test cn02-causal node scripts/test-vault-cn02-inbox.cjs
           run_test brain-visual node scripts/test-vault-ce13-visual-chromium.cjs
           run_test cn02-visual node scripts/test-vault-cn02-visual-chromium.cjs
+          run_test m128-manufacturer-edit node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m128-manufacturer-edit.cjs
+          run_test m137-temporary-course-integrity node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m137-temporary-course-integrity.cjs
+          run_test m138-visual-identity node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m138-visual-identity.cjs
+          run_test m60-medication-form-ux node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m60-medication-form-ux.cjs
+          run_test m9-catalog-fenix node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m9-catalog-fenix.cjs
+          run_test m7-medication-appearance-fenix node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m7-medication-appearance-fenix.cjs
+          run_test m146-premium-ux node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m146-premium-ux.cjs
+          run_test m148-p2 node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m148-p2.cjs
+          run_test m153-p6-visual-recovery node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-m153-p6-visual-recovery.cjs
+          run_test ux360-r5-geometry node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-ux360-r5-geometry.cjs
+          run_test ui360-r4-final node --require ./scripts/vault-m2-test-alias-preload.cjs scripts/test-vault-ui360-r4-final.cjs
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
