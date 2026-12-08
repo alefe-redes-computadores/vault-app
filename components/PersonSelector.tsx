@@ -124,11 +124,12 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
                       {person.avatar_url ? (
                         <img
                           src={person.avatar_url}
-                          alt={person.name}
+                          alt=""
                           className="h-9 w-9 rounded-full object-cover border border-surface-border/50"
                         />
                       ) : (
                         <div
+                          aria-hidden="true"
                           className="h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-sm font-bold text-white"
                           style={{ backgroundColor: person.color || "#38BDF8" }}
                         >
@@ -150,7 +151,7 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
                           </span>
                         )}
                       </div>
-                      {isActive && <Check size={16} className="text-ice shrink-0" />}
+                      {isActive && <Check aria-hidden="true" size={16} className="text-ice shrink-0" />}
                     </button>
                   );
                 })}
