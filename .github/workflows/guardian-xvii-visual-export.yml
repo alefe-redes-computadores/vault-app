@@ -77,6 +77,18 @@ jobs:
           node scripts/test-vault-static-offline-guard.cjs
           node scripts/ci-build-web-resilient.cjs
           node scripts/verify-static-release-stability.cjs web
+      - name: SR01-R2 real contextual search — eight cells
+        id: sr01
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xvii_search.py --out out --evidence "$RUNNER_TEMP/guardian-xvii-visual/sr01" --sha "$GITHUB_SHA"
+      - name: Preserve SR01 report immediately
+        if: ${{ always() && steps.sr01.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xvii-sr01-evidence
+          path: ${{ runner.temp }}/guardian-xvii-visual/sr01/
+          if-no-files-found: error
+          retention-days: 7
       - name: H01 immutable R4 reference and full no-downgrade geometry
         if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: |
@@ -97,9 +109,6 @@ jobs:
       - name: Guardian XVII actual history receipt and stock drawer
         if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: python scripts/h01-recovery/qa_guardian_xvii_clinical.py --out out --evidence "$RUNNER_TEMP/guardian-xvii-visual/clinical" --sha "$GITHUB_SHA"
-      - name: SR01-R2 real contextual search — eight cells
-        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
-        run: python scripts/h01-recovery/qa_guardian_xvii_search.py --out out --evidence "$RUNNER_TEMP/guardian-xvii-visual/sr01" --sha "$GITHUB_SHA"
       - name: Android export and static guard — no signing or publication
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:
