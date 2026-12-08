@@ -38,8 +38,8 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/engineering/guardian-xvii-clinical-experience-gold
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor 62a4440a210dbb75f00957003459c0adc795e0e3 HEAD
-          git diff --check 62a4440a210dbb75f00957003459c0adc795e0e3 HEAD
+          git merge-base --is-ancestor f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140 HEAD
+          git diff --check f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140 HEAD
           mkdir -p "$RUNNER_TEMP/guardian-xvii-visual"
           git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-xvii-visual/tree.txt"
       - name: Locked dependencies
@@ -50,6 +50,17 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check playwright==1.57.0
           python -m playwright install --with-deps chromium
+      - name: J01 actual clinical modal and canonical IndexedDB writer
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/vault-browser" "$RUNNER_TEMP/guardian-xvii-visual/j01"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0 || exit 1
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          status=0
+          VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-xvii-visual/j01/full" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xvii-visual/j01/full.log" || status=1
+          VAULT_J01_AUTHORITY_ONLY=1 VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-xvii-visual/j01/authority" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xvii-visual/j01/authority.log" || status=1
+          exit "$status"
       - name: Web build and static guard
         id: web
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

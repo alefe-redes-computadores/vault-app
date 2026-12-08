@@ -35,8 +35,8 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/engineering/guardian-xvii-clinical-experience-gold
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor 62a4440a210dbb75f00957003459c0adc795e0e3 HEAD
-          git diff --check 62a4440a210dbb75f00957003459c0adc795e0e3 HEAD
+          git merge-base --is-ancestor f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140 HEAD
+          git diff --check f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140 HEAD
           mkdir -p "$RUNNER_TEMP/guardian-xvii"
           git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-xvii/tree.txt"
       - name: Install locked dependencies

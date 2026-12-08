@@ -32,9 +32,9 @@ export function ReviewTimeFieldsR3({row,today,choice,locked=false,onChoice}:{
 
 /** DP01-R2 visual vocabulary, DP01-R3 paths. No persistence, no default fact.
  * The host owns selection lifetime, live eligibility, explicit final confirmation and result. */
-export function PendingReviewPathsR3({scope,rows,selection,choices,today,locked=false,onSelection,onChoice,onIndividual,onReview}:{
+export function PendingReviewPathsR3({scope,rows,selection,choices,today,locked=false,error,onSelection,onChoice,onIndividual,onReview}:{
   scope:ReviewScopeR3;rows:readonly PendingReviewPathRowR3[];selection:ReviewSelectionR3|null;
-  choices:ReviewTemporalDraftR3;today:string;locked?:boolean;
+  choices:ReviewTemporalDraftR3;today:string;locked?:boolean;error?:string;
   /** resetChoices=true must clear previous temporal choices atomically with opening/closing. */
   onSelection:(value:ReviewSelectionR3|null,resetChoices:boolean)=>void;onChoice:(key:string,value:ReviewTimeChoiceR3|undefined)=>void;
   onIndividual:()=>void;onReview:()=>void;
@@ -82,10 +82,11 @@ export function PendingReviewPathsR3({scope,rows,selection,choices,today,locked=
               <input type="checkbox" checked={checked} disabled={locked} onChange={e=>toggle(row.key,e.target.checked)} className="size-5 shrink-0 accent-emerald-300"/>
               {row.icon}<span className="min-w-0 flex-1 break-words">{row.label}<span className="block text-xs text-ink-muted">Programada · {row.day.split('-').reverse().join('/')} · {row.hour}{row.detail?' · '+row.detail:''}</span></span>
             </label>
-            {checked&&<ReviewTimeFieldsR3 row={row} today={today} choice={choice} locked={locked} onChoice={value=>onChoice(row.key,value)}/>} 
+            {checked&&<ReviewTimeFieldsR3 row={row} today={today} choice={choice} locked={locked} onChoice={value=>onChoice(row.key,value)}/>}
           </div>;
         })}
         {valid&&!valid.ok&&valid.reason!=='empty'&&<p role="alert" className="text-xs text-coral">Os registros selecionados mudaram. Volte e confira a seleção.</p>}
+        {error&&<p data-collective-error role="alert" className="whitespace-pre-line break-words text-xs text-coral">{error}</p>}
         <button type="button" disabled={locked||!complete} onClick={onReview} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice disabled:opacity-40">Salvar {chosen.length} {chosen.length===1?'registro informado':'registros informados'}</button>
       </div>
       <button type="button" disabled={locked} onClick={()=>onSelection(null,true)} className="min-h-11 w-full text-sm font-semibold text-ink-secondary">Voltar à lista de pendências</button>

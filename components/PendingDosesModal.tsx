@@ -1274,10 +1274,9 @@ function PremiumPendingDosesModal({
         ) : (
           <>
             {remainingDoses.length===0&&!authorityPending?<div className="rounded-2xl bg-emerald-400/10 p-5 text-center text-emerald-300"><CheckCircle2 className="mx-auto mb-2" size={24}/>Tudo em dia</div>:null}
-            {!bulkResolutionOpen&&!stockConfirmationOpen&&<PendingReviewPathsR3 scope={reviewScope} rows={collectiveRows} selection={collectiveReview} choices={collectiveChoices} today={reviewToday} locked={existeProcessamento}
+            {!bulkResolutionOpen&&!stockConfirmationOpen&&<PendingReviewPathsR3 scope={reviewScope} rows={collectiveRows} selection={collectiveReview} choices={collectiveChoices} today={reviewToday} locked={existeProcessamento} error={collectiveError}
               onSelection={(selection,resetChoices)=>{setCollectiveReview(selection);setCollectiveError("");if(resetChoices)setCollectiveChoices({});}}
               onChoice={setReviewChoice} onIndividual={openIndividualReview} onReview={()=>void handleCollectiveResolution()}/>}
-            {collectiveOpen&&collectiveError&&<p data-collective-error role="alert" className="whitespace-pre-line break-words text-xs text-coral">{collectiveError}</p>}
             {!collectiveOpen&&!bulkResolutionOpen&&!stockConfirmationOpen&&remainingDoses.length>0&&<div ref={individualListRef} className="space-y-3" aria-label="Revisão individual">
               {Array.from(new Set(remainingDoses.map(d=>d.data))).sort().map(day=><section key={day} className="space-y-2" aria-label={day}>
                 <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-secondary"><CalendarClock size={17} className="text-sky-300"/>{dateLabel(remainingDoses.find(d=>d.data===day)!)}</h4>

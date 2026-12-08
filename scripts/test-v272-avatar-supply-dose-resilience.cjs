@@ -33,7 +33,7 @@ ok(!supply.includes("[requestedProcessId, requestedCycleId, medId, params]"),"ef
 
 const pending=read("components/PendingDosesModal.tsx");
 ok(pending.includes("Iniciar revisão")&&pending.includes("Confirme somente as ocorrências que realmente aconteceram")&&pending.includes("Selecione pelo menos uma ocorrência para salvar")&&pending.includes("Nenhuma tomada é registrada ao abrir este painel"),"lote de doses explica a segunda etapa antes de registrar");
-ok(pending.includes("Salvar e revisar próximo medicamento")&&pending.includes("disabled={existeProcessamento||!chosen}")&&pending.includes("Horário real:")&&!pending.includes("Confirmar como tomadas agora"),"ações finais de dose são inequívocas");
+ok(pending.includes("Salvar e revisar próximo medicamento")&&pending.includes("disabled={existeProcessamento||!chosen||missingTime}")&&pending.includes("resolveReviewTimeChoiceR3")&&read("components/hoje/PendingReviewPathsR3.tsx").includes("Horário real informado")&&!pending.includes("Confirmar como tomadas agora"),"ações finais de dose são inequívocas");
 
 const boundary=read("app/error.tsx");
 ok(boundary.includes("Tentar novamente")&&boundary.includes("window.location.reload()"),"falha transitória possui recuperação sem apagar dados");

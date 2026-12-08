@@ -9,7 +9,7 @@ ok(D.includes("const dose=liveDosesRef.current.find(row=>homeReviewKey(row.revie
 ok(D.includes("const handleResolveAll ="),"lote pendente ausente");
 ok(D.includes('await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:true}, "collective")'),"lote não reutiliza contrato individual");
 ok(D.includes("for(const target of targets)"),"lote não serial");
-ok(D.includes("Iniciar revisão")&&D.includes("Salvar e revisar próximo medicamento")&&D.includes("disabled={existeProcessamento||!chosen}")&&D.includes("batchSelected.includes(homeReviewKey(dose.review))"),"fluxo de confirmação em lote ausente");
+ok(D.includes("Iniciar revisão")&&D.includes("Salvar e revisar próximo medicamento")&&D.includes("disabled={existeProcessamento||!chosen||missingTime}")&&D.includes("batchSelected.includes(homeReviewKey(dose.review))"),"fluxo de confirmação em lote ausente");
 ok(D.includes("Abrir cronograma completo"),"cronograma ausente");
 ok(B.includes("VAULT_BIOMETRIC_POLICY_V66")&&!B.includes("appStateChange")&&!B.includes("authenticate("),"biometria seletiva V66 regrediu");
 ok(P.includes('Capacitor.getPlatform() !== "android"'),"V30.5 StatusBar regrediu");

@@ -309,6 +309,7 @@ const entry=[
     await verifyQuickDose();
     return;
   }
+  await p.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
   await p.goto(origin);await remaining(14);
   if(authorityOnly){
    await button('Iniciar revisão').click();await button('Tomei').first().click();await button('Alterar quantidade, unidade ou horário').first().click();const qty=p.getByRole('textbox',{name:'Quantidade real',exact:true}).first();await qty.fill('2');
@@ -328,7 +329,10 @@ const entry=[
   assert.equal((await state()).logs.length,0);
   await p.screenshot({path:path.join(evidence,'r01-guided.png')});
   await button('Marcar todas como tomadas').click();
+  assert(await p.getByRole('button',{name:/Salvar e revisar próximo medicamento/}).isDisabled());
+  assert.equal((await state()).logs.length,0);
   await button('Não tomei').nth(9).click();
+  await button('Usar horários programados nas selecionadas').click();
   await button('Alterar quantidade, unidade ou horário').first().click();
   await p.getByRole('textbox',{name:'Quantidade real',exact:true}).fill('2');
   await p.getByRole('button',{name:/Salvar e revisar próximo medicamento/}).click();
@@ -342,6 +346,8 @@ const entry=[
   await p.getByText(/Unidade salva no cadastro/).waitFor();
   assert.equal((await state()).meds[1].contexto_clinico_m1.dose_habitual_r02.unit.unidade_dose,'capsule');
   await button('Marcar todas como tomadas').click();
+  assert(await button('Salvar e concluir').isDisabled());
+  await button('Usar horários programados nas selecionadas').click();
   await button('Alterar quantidade, unidade ou horário').last().click();
   await p.getByRole('textbox',{name:'Quantidade real',exact:true}).fill('17');
   await button('Salvar e concluir').click();
@@ -394,37 +400,58 @@ const entry=[
   assert.equal((await same.evaluate(()=>window.qa.state())).logs.filter(row=>row.ignorado_em).length,2);
   await same.close();
   console.log('PENDING_ADAPTIVE_CHROMIUM_PASS: single and same-medication modes, explicit choices and IndexedDB receipts.');
-  for (const mode of ['scheduled','now','insufficient']) {
+  for (const mode of ['scheduled','now','insufficient','mixed','specific']) {
     const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
     await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+    await page.clock.setFixedTime(new Date('2026-11-26T16:05:48Z'));
     await page.goto(origin+'?slots=3&collective='+mode);
-    await page.getByRole('button',{name:'Confirmar doses em conjunto',exact:true}).click();
+    const paths=page.getByRole('region',{name:'Caminhos de revisão'});
+    await paths.getByRole('button',{name:'Revisar individualmente',exact:true}).waitFor();
+    // Explicit individual entry returns to the same list without mutation.
+    await paths.getByRole('button',{name:'Revisar individualmente',exact:true}).click();
+    assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+    const all=mode==='scheduled'||mode==='mixed';
+    await paths.getByRole('button',{name:all?/Revisar todas disponíveis/:/^Selecionar registros específicos$/}).click();
     const region=page.getByRole('region',{name:'Confirmação coletiva de doses'});
-    const choices=region.getByRole('checkbox');
-    await choices.nth(2).waitFor();
-    assert.equal(await region.getByRole('checkbox',{checked:true}).count(),0);
-    assert((await page.evaluate(()=>window.qa.state())).logs.length===0);
-    const scheduled=region.getByRole('button',{name:'Confirmei nos horários programados',exact:true});
-    const now=region.getByRole('button',{name:'Tomei agora',exact:true});
-    assert(await scheduled.isDisabled());assert(await now.isDisabled());
-    for(let i=0;i<3;i++)await choices.nth(i).check();
+    const choices=region.getByRole('checkbox');await choices.nth(2).waitFor();
+    assert.equal(await region.getByRole('checkbox',{checked:true}).count(),all?3:0);
+    const save=region.getByRole('button',{name:/^Salvar \d+ registros? informados?$/});
+    assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+    if(!all){for(let i=0;i<(mode==='specific'?2:3);i++)await choices.nth(i).check();}
+    assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
+    await region.getByRole('button',{name:mode==='now'?'Usar horário atual nas selecionadas':'Usar horários programados nas selecionadas',exact:true}).click();
+    if(mode==='mixed'){
+      await region.getByRole('button',{name:'Outro horário informado',exact:true}).first().click();
+      assert(await save.isDisabled());
+      const field=region.getByRole('textbox',{name:/Hora real de/}).first();
+      assert.equal(await field.inputValue(),'');assert(await field.isDisabled());
+      assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+      await region.getByRole('button',{name:'Horário atual',exact:true}).first().click();
+    }
+    assert(!(await save.isDisabled()));
     await page.screenshot({path:path.join(evidence,'collective-'+mode+'.png')});
-    await (mode==='now'?now:scheduled).click();
+    await save.click();
     if(mode==='insufficient'){
       await region.getByRole('alert').filter({hasText:'saldo não cobre todas'}).waitFor();
       const state=await page.evaluate(()=>window.qa.state());
       assert.equal(state.logs.length,0);assert.equal(state.queue.length,0);
       assert.deepEqual(balances(state),[1,16,0]);
+      assert.equal(await region.getByRole('checkbox',{checked:true}).count(),3);
     }else{
-      await page.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
+      const expected=mode==='specific'?2:3;
+      await page.waitForFunction(n=>document.querySelector('#remaining')?.textContent===String(3-n),expected);
       const state=await page.evaluate(()=>window.qa.state());
-      assert.equal(new Set(state.logs.map(row=>row.medicamento_id)).size,2,JSON.stringify(state.logs.map(row=>[row.medicamento_id,row.horario,row.data])));
-      assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,3);
-      assert.deepEqual(balances(state),[14,15,0]);
+      assert.equal(state.logs.length,expected);assert.equal(state.queue.length,expected);
+      assert.equal(new Set(state.logs.map(row=>row.medicamento_id)).size,mode==='specific'?1:2);
+      assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,expected);
+      assert.deepEqual(balances(state),mode==='specific'?[14,16,0]:[14,15,0]);
       if(mode==='now')assert.equal(new Set(state.logs.map(row=>row.tomado_em)).size,1);
-      else assert(state.logs.every(row=>new Date(row.tomado_em).toISOString().slice(11,16)===row.horario));
+      else if(mode==='mixed'){
+        assert.equal(state.logs.find(row=>row.horario==='00:00').tomado_em,'2026-11-26T16:05:48.000Z');
+        assert(state.logs.filter(row=>row.horario!=='00:00').every(row=>new Date(row.tomado_em).toISOString().slice(11,16)===row.horario));
+      }else assert(state.logs.every(row=>new Date(row.tomado_em).toISOString().slice(11,16)===row.horario));
       await page.reload();
-      await page.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
+      await page.waitForFunction(n=>document.querySelector('#remaining')?.textContent===String(3-n),expected);
       assert.deepEqual(await page.evaluate(()=>window.qa.state()),state);
     }
     await page.close();
