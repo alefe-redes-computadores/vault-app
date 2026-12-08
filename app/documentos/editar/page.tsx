@@ -46,6 +46,7 @@ import {
 import { useGeneralDocumentFormDossier } from "@/hooks/useGeneralDocumentFormDossier";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useToast } from "@/components/ToastProvider";
+import { operationFeedback } from "@/lib/user-operation-feedback";
 
 import {
   CATEGORIES,
@@ -434,6 +435,7 @@ export default function EditarDocumentoPage() {
 
   const {
     showToast,
+    hideToast,
   } =
     useToast();
 
@@ -483,6 +485,7 @@ export default function EditarDocumentoPage() {
     useRef(
       false
     );
+  const saveErrorToastRef = useRef<{ documentId: string; toastId: string } | null>(null);
 
   // ==========================================================
   // ESTADOS
@@ -1687,6 +1690,11 @@ export default function EditarDocumentoPage() {
           "success"
         );
 
+        // Only a confirmed write retires the failure from this same editor operation.
+        if (saveErrorToastRef.current?.documentId === id) {
+          hideToast(saveErrorToastRef.current.toastId);
+          saveErrorToastRef.current = null;
+        }
         showToast(
           "Documento atualizado",
           "success"
@@ -1715,23 +1723,22 @@ export default function EditarDocumentoPage() {
           );
         }
 
-        console.error(
-          "Erro ao atualizar documento:",
-          error
-        );
+        console.error("Falha na atualização do documento.");
 
         trigger(
           "error"
         );
 
-        showToast(
-          error instanceof
-              Error &&
-            error.message
-            ? error.message
-            : "Erro ao atualizar documento",
+        if (saveErrorToastRef.current?.documentId === id) {
+          hideToast(saveErrorToastRef.current.toastId);
+        }
+        const toastId = showToast(
+          operationFeedback(error, updateCommitted
+            ? "Documento atualizado; não foi possível concluir a abertura"
+            : "Não foi possível atualizar o documento", !updateCommitted),
           "error"
         );
+        saveErrorToastRef.current = { documentId: id, toastId };
 
         setUploadProgress(
           0
