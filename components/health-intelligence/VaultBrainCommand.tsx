@@ -6,17 +6,54 @@ import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, BrainCircuit, ChevronRight, Search, X } from "lucide-react";
+import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, X, CreditCard, FlaskConical } from "lucide-react";
 import { VaultBrainVoiceInput } from "@/components/health-intelligence/VaultBrainVoiceInput";
 import { usePrivacyMode } from "@/hooks/usePrivacyMode";
-import { searchVaultBrainCommands, type VaultBrainCommandData } from "@/lib/health-intelligence/vault-brain-commands";
+import { searchVaultBrainCommands, type VaultBrainCommandData, type VaultBrainCommandItem } from "@/lib/health-intelligence/vault-brain-commands";
+
+import { EmptyState } from "@/components/EmptyState";
+import { FilterSheet } from "@/components/ui/FilterSheet";
+import { Button } from "@/components/ui/Button";
+import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR03";
+
+const filters: { label: string; kinds?: VaultBrainCommandItem["kind"][] }[] = [
+  { label: "Todos", kinds: undefined },
+  { label: "Documentos", kinds: ["document"] },
+  { label: "Medicamentos", kinds: ["medication"] },
+  { label: "Tratamentos", kinds: ["treatment"] },
+  { label: "Consultas", kinds: ["appointment"] },
+  { label: "Rede de saúde", kinds: ["provider"] },
+  { label: "Pessoal e financeiro", kinds: ["credential", "card", "vault"] },
+];
+
+function resultIdentity(item: VaultBrainCommandItem) {
+  if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
+  if (item.href.startsWith("/hoje")) return { Icon: CalendarDays, label: "Rotina", tone: "text-emerald-300" };
+  if (item.href.startsWith("/saude/farmacias")) return { Icon: Store, label: "Farmácia", tone: "text-emerald-300" };
+  if (item.kind === "treatment") return { Icon: Activity, label: "Tratamento", tone: "text-violet-300" };
+  if (item.kind === "appointment") return { Icon: CalendarCheck, label: "Consulta", tone: "text-sky-300" };
+  if (item.kind === "exam") return { Icon: FlaskConical, label: "Exame", tone: "text-ice" };
+  if (item.kind === "medication" || item.href.startsWith("/saude/medicamentos")) return { Icon: Pill, label: "Medicamento", tone: "text-ice" };
+  if (item.kind === "provider") return { Icon: Hospital, label: "Rede de saúde", tone: "text-ice" };
+  if (item.kind === "credential") return { Icon: KeyRound, label: "Pessoal", tone: "text-violet-300" };
+  if (item.kind === "card") return { Icon: CreditCard, label: "Financeiro", tone: "text-emerald-300" };
+  if (item.kind === "vault") return { Icon: LockKeyhole, label: "Cofre", tone: "text-ice" };
+  if (item.kind === "surgery" || item.kind === "withdrawal" || item.kind === "supply") return { Icon: HeartPulse, label: item.kind === "surgery" ? "Cirurgia" : item.kind === "withdrawal" ? "Retirada" : "Fornecimento", tone: "text-coral" };
+  return { Icon: FileText, label: item.kind === "prescription" ? "Receita" : item.kind === "document" ? "Documento" : item.section ?? "Saúde", tone: "text-ice" };
+}
 
 /** M44: one discreet entry in the Home header; no second floating assistant. */
 export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
   const router = useRouter();
   const { isPrivate } = usePrivacyMode();
-  const [open, setOpen] = useState(false);
+  const [openedScope, setOpenedScope] = useState<string | null>(null);
+  const scope = JSON.stringify([data.userId, data.personId]);
+  const open = openedScope === scope;
+  const setOpen = (value: boolean) => setOpenedScope(value ? scope : null);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState(0);
+  const [draftFilter, setDraftFilter] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const deferredQuery = useDeferredValue(query);
@@ -39,8 +76,8 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
     credentials: privateReady ? personalSnapshot!.credentials : [],
     bankCards: privateReady ? personalSnapshot!.bankCards : [],
     vaults: privateReady ? personalSnapshot!.vaults : [],
-  }) : [], [
-    open, deferredQuery, data.userId, data.personId, data.medications, data.documents,
+  }, filters[filter].kinds).filter(item => filter === 0 || filters[filter].kinds?.includes(item.kind)) : [], [
+    open, filter, deferredQuery, data.userId, data.personId, data.medications, data.documents,
     data.treatments, data.appointments, data.exams, data.renewals,
     data.withdrawals, data.surgeries, data.doctors, data.pharmacies,
     data.hospitals, data.careLocations, data.supplyProcesses, personalSnapshot, privateReady,
@@ -51,15 +88,17 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open]);
-  useEffect(() => setSelected(0), [query]);
+  useEffect(() => setSelected(0), [query, filter]);
   // Identity change closes the dialog and discards even a partially dictated command.
   useEffect(() => {
-    setOpen(false); setQuery(""); setSelected(0);
+    setOpenedScope(null); setQuery(""); setSelected(0); setFilter(0); setFiltersOpen(false);
   }, [data.userId, data.personId]);
 
   function close() {
     setOpen(false);
     setQuery("");
+    setFilter(0);
+    setFiltersOpen(false);
     setSelected(0);
     requestAnimationFrame(() => triggerRef.current?.focus());
   }
@@ -68,13 +107,15 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
     if (!href.startsWith("/") || href.startsWith("//") || href.includes("\\")) return;
     setOpen(false);
     setQuery("");
+    setFilter(0);
+    setFiltersOpen(false);
     setSelected(0);
     router.push(href);
   }
 
   return <>
     <button ref={triggerRef} type="button" onClick={() => setOpen(true)}
-      aria-label="Pesquisar com VAULT Brain" aria-haspopup="dialog" aria-expanded={open}
+      aria-label="Buscar no VAULT" aria-haspopup="dialog" aria-expanded={open}
       className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface text-ink-secondary transition-colors motion-reduce:transition-none hover:border-violet-300/40 hover:text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
       <Search size={17} aria-hidden="true" />
     </button>
@@ -92,15 +133,15 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
         className="w-full max-w-lg overflow-hidden rounded-[26px] border border-violet-300/25 bg-void shadow-2xl shadow-black/60">
         <div className="flex items-center justify-between border-b border-surface-border/50 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2 text-violet-200">
-            <BrainCircuit size={17} aria-hidden="true" />
-            <h2 id="vault-brain-command-title" className="text-sm font-bold tracking-tight">VAULT Brain <span className="font-normal text-ink-muted">· Comandos</span></h2>
+            <Search size={21} aria-hidden="true" />
+            <h2 id="vault-brain-command-title" className="text-xl font-medium tracking-tight text-ink-primary">Buscar no VAULT</h2>
           </div>
-          <button type="button" onClick={close} aria-label="Fechar Comandos" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><X size={18}/></button>
+          <button type="button" onClick={close} aria-label="Fechar busca" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><X size={18}/></button>
         </div>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           <VaultSearchField inputRef={inputRef}
               aria-label="Pesquisar ou escrever um comando"
-              placeholder="Buscar saúde, senhas, cartões, cofres…"
+              placeholder="Buscar no seu espaço…"
 
               value={query} maxLength={160} onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {
@@ -114,23 +155,57 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
             setSelected(0);
             requestAnimationFrame(() => inputRef.current?.focus());
           }} />
+          <button type="button" aria-label="Filtros da busca" onClick={() => { setDraftFilter(filter); setFiltersOpen(true); }}
+            className="grid size-11 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-secondary focus-visible:outline focus-visible:outline-ice">
+            <SlidersHorizontal size={18} aria-hidden="true" />
+          </button>
         </div>
-        {!query.trim() ? <div className="mx-3 mb-2 rounded-xl border border-violet-400/15 bg-violet-400/5 px-3 py-2 text-xs text-ink-muted">
-          <p>Procure uma área ou um medicamento. Confira o resultado antes de abrir. As confirmações acontecem no formulário.</p>
-          <button type="button" onClick={() => navigate("/ajuda")} className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 font-semibold text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">Conhecer os Comandos e outros guias <ArrowUpRight size={14} aria-hidden="true" /></button>
-        </div> : null}
-        <div className="max-h-[min(52dvh,420px)] overflow-y-auto overscroll-contain px-3 pb-3" aria-live="polite" aria-busy={queryBusy}>
-          <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[.14em] text-ink-muted">{queryBusy ? "Atualizando resultados…" : query.trim() ? `${results.length} resultado(s) local(is)` : "Acessos rápidos"}</p>
-          {queryBusy ? <p role="status" className="rounded-xl bg-surface/50 px-3 py-4 text-xs text-ink-muted">Buscando no dispositivo…</p> : results.length ? <ul className="space-y-1.5" aria-label="Resultados dos Comandos">{results.map((item, index) => <li key={item.id}>
-            <button type="button" onMouseEnter={() => setSelected(index)} onClick={() => { if (!queryBusy) navigate(item.href); }}
-              className={`flex min-h-14 w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 ${selected === index ? "border-violet-300/30 bg-violet-300/[.08]" : "border-transparent bg-surface/50 hover:bg-surface-raised"}`}>
-              <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="rounded-md border border-violet-300/20 bg-violet-300/[.06] px-1.5 py-0.5 text-[10px] font-semibold text-violet-200">{item.section || (item.href.startsWith("/senhas") ? "Pessoal" : item.href.startsWith("/cartoes") || item.href.startsWith("/contas") ? "Financeiro" : item.href.startsWith("/vaults") ? "Cofres" : "Saúde")}</span><span className="break-words text-xs font-semibold text-ink-primary">{isPrivate && (item.kind==="credential" || item.kind==="card" || item.kind==="vault") ? "Item protegido · toque para abrir" : item.title}</span></span><span className="mt-0.5 block text-[11px] leading-relaxed text-ink-muted">{isPrivate && (item.kind==="credential" || item.kind==="card" || item.kind==="vault") ? "Informação oculta no modo privado" : item.detail}</span></span>
-              {item.kind === "prepare" ? <ArrowUpRight size={15} className="shrink-0 text-violet-200" aria-hidden="true" /> : <ChevronRight size={15} className="shrink-0 text-ink-muted" aria-hidden="true" />}
-            </button>
-          </li>)}</ul> : <div className="rounded-xl bg-surface/50 px-3 py-4 text-xs text-ink-muted"><p>Não encontrei registro correspondente nos dados locais desta pessoa. Tente outro nome ou uma área.</p><button type="button" onClick={() => navigate("/ajuda")} className="mt-2 min-h-11 font-semibold text-violet-200 underline underline-offset-2">Abrir Ajuda e guias</button></div>}
+        <p className="flex items-center gap-2 px-4 text-xs text-ink-muted"><ShieldCheck size={14} aria-hidden="true" />Pesquisa no contexto da pessoa ativa</p>
+        <div className="flex gap-2 overflow-x-auto px-4 py-3" role="group" aria-label="Categorias da busca">
+          {filters.map(({label}, index) => <button key={label} type="button" aria-pressed={filter === index}
+            onClick={() => setFilter(index)} className="min-h-11 shrink-0 rounded-full border border-surface-border bg-surface px-3 text-xs text-ink-secondary aria-pressed:border-emerald-300/40 aria-pressed:bg-emerald-300/10 aria-pressed:text-emerald-300">{label}</button>)}
         </div>
-        <p className="border-t border-surface-border/45 px-5 py-3 text-[10px] leading-relaxed text-ink-muted">Busca local da pessoa selecionada: Saúde, Pessoal, Financeiro e Cofres. Nenhuma senha ou número secreto é pesquisado; registros e movimentações exigem confirmação no formulário original.</p>
+        <div className="max-h-[min(52dvh,420px)] overflow-y-auto overscroll-contain px-4 pb-3" aria-busy={queryBusy}>
+          <p role="status" className="mb-2 flex justify-between text-xs text-ink-muted">
+            <span>{query.trim() || filter ? "Resultados" : "Comandos"}</span>
+            <span>{queryBusy ? "Atualizando…" : query.trim() || filter ? `${results.length} na lista` : "Acessos rápidos"}</span>
+          </p>
+          {results.length ? <ul className="divide-y divide-surface-border/60 overflow-hidden rounded-2xl border border-surface-border bg-surface" aria-label="Resultados da busca">
+            {results.map((item, index) => {
+              const { Icon, label, tone } = resultIdentity(item);
+              const shortcut = item.kind === "navigate" || item.kind === "prepare";
+              const masked = isPrivate && (item.kind === "credential" || item.kind === "card" || item.kind === "vault");
+              const EndIcon = shortcut ? ArrowUpRight : ChevronRight;
+              return <li key={item.id}>
+                <button type="button" disabled={queryBusy} onMouseEnter={() => setSelected(index)} onClick={() => navigate(item.href)}
+                  className={`flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${selected === index ? "bg-surface-raised" : "hover:bg-surface-raised"}`}>
+                  <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`} aria-hidden="true">
+                    {item.treatment ? <TreatmentIdentityIconR03 entity={item.treatment} size={20} /> : <Icon size={20} />}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">
+                    {!shortcut && <span className={`block text-xs ${tone}`}>{item.categoryLabel ?? label}</span>}
+                    <strong className="block text-sm font-medium text-ink-primary">{masked ? "Item protegido" : item.title}</strong>
+                    <span className="block text-xs text-ink-muted">{masked ? "Informação oculta no modo privado" : item.detail}</span>
+                    {item.relatedTreatment && <span className="block text-xs text-ink-muted">Vinculado ao tratamento {item.relatedTreatment}</span>}
+                  </span>
+                  <EndIcon size={17} className="shrink-0 text-ink-muted" aria-hidden="true" />
+                </button>
+              </li>;
+            })}
+          </ul> : !queryBusy && <EmptyState compact variant="no-results" icon={SearchX} title="Nenhum resultado"
+            description="Tente outro termo ou revise os filtros selecionados." actionLabel="Limpar busca e filtros"
+            onAction={() => { setQuery(""); setFilter(0); inputRef.current?.focus(); }} />}
+        </div>
+        <p className="flex items-center gap-2 border-t border-surface-border/45 px-4 py-3 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true" />Informações secretas não são pesquisadas.</p>
       </section>
     </div>, document.body)}
+    {open && filtersOpen && <FilterSheet onClose={() => setFiltersOpen(false)} onClear={() => setDraftFilter(0)}
+      onApply={() => { setFilter(draftFilter); setFiltersOpen(false); }}>
+      <fieldset><legend className="mb-2 text-sm font-medium">Categoria</legend>
+        <div className="flex flex-wrap gap-2">{filters.map(({ label }, index) =>
+          <Button key={label} variant={draftFilter === index ? "primary" : "secondary"} aria-pressed={draftFilter === index}
+            onClick={() => setDraftFilter(index)}>{label}</Button>)}</div>
+      </fieldset>
+    </FilterSheet>}
   </>;
 }

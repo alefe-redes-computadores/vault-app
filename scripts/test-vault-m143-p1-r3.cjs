@@ -18,7 +18,7 @@ assert.ok(detail.includes("<PrescriptionAttachmentViewerM143"));
 assert.ok(viewer.includes("Ajustar à tela"));
 assert.ok(viewer.includes('fileType !== "image"'));
 assert.ok(viewer.includes("onTouchMove"));
-assert.ok(meds.includes("setUnifiedList] = useState(true)"));
+assert.ok(read("lib/preferences/experience.ts").includes('medication_layout: "list"')&&meds.includes('const unifiedList=experience.medication_layout==="list"')&&meds.includes('changeExperience("medication_layout",next?"list":"groups")'));
 assert.ok(meds.includes("setUnifiedVisibleCount] = useState(24)"));
 assert.ok(meds.includes('aria-label="Pesquisar medicamentos"') && meds.includes('placeholder="Nome, princípio ativo, dose ou médico..."'));
 assert.ok(today.includes("Como você está se sentindo?"));

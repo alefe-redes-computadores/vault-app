@@ -33,8 +33,8 @@ for(const id of ['hoje-doses','hoje-agenda','hoje-cuidado','hoje-diario','hoje-b
 }
 ok(rail.includes('!("daily" in item) || dailySections') && today.includes('dailySections={isHoje && !retroReviewMode}'),'Daily destinations hidden for other dates and retro review');
 ok(rail.includes('pendingCount > 0')&&rail.includes('doses pendentes'),'pending only when real count exceeds zero');
-ok(rail.includes('document.getElementById(id)')&&rail.includes('target.scrollIntoView'),'anchors navigate to a real DOM section');
-ok(rail.includes('(prefers-reduced-motion: reduce)')&&rail.includes('? "auto" : "smooth"'),'honors reduced motion');
+ok(rail.includes('document.getElementById(id)')&&rail.includes('target = openTodayArea(id)') && rail.includes('sibling.open = false'),'anchors navigate to a real DOM section');
+ok(!rail.includes('scrollIntoView')&&rail.includes('motion-reduce:transition-none'),'honors reduced motion');
 ok(rail.includes('min-h-11')&&rail.includes('focus-visible:outline'),'44px targets and focus');
 ok(!/\bdb\.|fetch\(|\.put\(|\.update\(|marcarDose\(|ignorar\(/.test(rail),'navigation cannot write clinical data');
 ok(today.includes('TodayDateNavigation')&&today.includes('TodayRoutinePulse')&&today.includes('TodayNavigationContextM120'),'day/time/origin authorities intact');
@@ -42,15 +42,16 @@ ok(today.includes('visibleTimelineItems(')&&today.includes('<TodayDoseTimelineCa
 ok(today.includes('<CareFlowSummaryM2 returnTo={buildTimelineUrl(dataSelecionada)} onNavigate={href => navigateWithReturnM120(href, premiumSelection)} />')&&today.includes('<TodayAgendaOverview'),'careflow and agenda components preserved');
 ok(today.includes('pb-[calc(8rem+env(safe-area-inset-bottom,0px))]'),'Android bottom gesture inset reserved');
 // Documents: the sticky header no longer grows 45dvh; only one real filter state.
-ok(documents.includes('aria-controls="p5-filtros-cofre"')&&documents.includes('aria-expanded={showFilters}'),'filter announces state and controls correct region');
-ok(documents.includes('id="p5-filtros-cofre" role="region"')&&documents.includes('className="absolute inset-x-2 top-full z-30'),'filter region floats below sticky header');
-ok(documents.includes('max-h-[45dvh]')&&documents.includes('overflow-y-auto overscroll-y-contain'),'filter list scrolls locally');
-ok(documents.includes('Fechar filtros')&&documents.includes('setShowFilters(false)')&&documents.includes('getElementById("p5-toggle-filtros")?.focus()'),'real close action with focus restored');
+ok(documents.includes('aria-haspopup="dialog"')&&documents.includes('aria-expanded={showFilters}'),'filter announces modal and expansion');
+ok(documents.includes('id="p5-filtros-cofre"')&&documents.includes('<FilterSheet') && read('components/ui/FilterSheet.tsx').includes('<BottomSheet isOpen'),'FT01 uses canonical sheet');
+const sheet=read('components/ui/BottomSheet.tsx');
+ok(sheet.includes('overflow-y-auto')&&sheet.includes('useModalGuard'),'filter scrolls locally and the canonical guard restores focus');
+ok(read('components/ui/FilterSheet.tsx').includes('Aplicar filtros')&&documents.includes('setSelectedCategory(filterDraft.category)')&&documents.includes('setShowFilters(false)'),'filters apply from the draft and close');
 ok(documents.split('id="p5-toggle-filtros"').length===2,'one controlling filter button');
 ok(documents.split('id="p5-filtros-cofre"').length===2,'one filter region');
 ok(documents.includes('grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'),'one full-width document per row up to 479px');
 ok(!documents.includes('grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'),'old cramped 380px grid eliminated');
-for(const preserved of ['<ListSearch initiallyExpanded','setShowFilters((previous) => !previous)','onClick={openGallery}','onClick={toggleViewMode}','<ExportCardButton cards={getExportCards()}','filteredDocs.map','InfiniteScrollTrigger','exportDocumentSummariesToPDF(filteredDocs)'])ok(documents.includes(preserved),'Documents operation remains '+preserved);
+for(const preserved of ['<VaultSearchField aria-label="Buscar em Documentos"','setShowFilters(true)','onClick={openGallery}','onClick={toggleViewMode}','<ExportCardButton cards={getExportCards()}','filteredDocs.map','InfiniteScrollTrigger','exportDocumentSummariesToPDF(filteredDocs)'])ok(documents.includes(preserved),'Documents operation remains '+preserved);
 ok(legacy.includes('min-[480px]:grid-cols-2')&&legacy.includes('aria-expanded={showFilters}'),'legacy P3B contract tightened, not removed');
 // More remains a hub, not a second clinical record engine.
 ok(more.includes('aria-label="Pessoa ativa no Vault"')&&more.includes('<PersonSelector mode="compact"'),'active person selection intact');

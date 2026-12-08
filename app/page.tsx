@@ -1118,7 +1118,8 @@ export default function HomePage() {
       dose:
         PendingDose,
       resolution:
-        PendingDoseResolution
+        PendingDoseResolution,
+      feedbackMode?: "collective"
     ) => {
       const processingKey =
         [
@@ -1160,6 +1161,7 @@ export default function HomePage() {
           const saved=await doseLogsRepository.getById(id,scope.person_id);
           const actualUnit=readDoseUnit(saved??{}),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
           if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario||saved.ignorado_em||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||(resolution.confirmation!==undefined&&saved.quantidade!==resolution.confirmation.quantity)||actualUnit.state!==expectedUnit.state||JSON.stringify(actualUnit.fields)!==JSON.stringify(expectedUnit.fields))throw Error("Registro local requer conferência antes de nova tentativa.");
+          if (feedbackMode === "collective") return;
           if(macro02Mode==='premium'){
             const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
             showToast(feedback.message,feedback.tone);
@@ -1168,9 +1170,7 @@ export default function HomePage() {
           }
         }
 
-        trigger(
-          "success"
-        );
+        if (feedbackMode !== "collective") trigger("success");
       } catch (
         error
       ) {
@@ -1179,9 +1179,7 @@ export default function HomePage() {
           error
         );
 
-        trigger(
-          "error"
-        );
+        if (feedbackMode !== "collective") trigger("error");
         throw error;
       } finally {
         doseResolutionLockRef.current = false;

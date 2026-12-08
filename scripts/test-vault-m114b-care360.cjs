@@ -13,27 +13,12 @@ const home=read("components/home/HomeCommandCenter.tsx");
 const toggle=read('components/home/HomeEssentialToggleM118.tsx');
 const center=read('components/home/HomeCommandCenter.tsx');
 const pageHome=read('app/page.tsx');
-const k=toggle.match(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*["']vault:home:essential:v1["']/);
-assert(k,'M114B/M118: chave original deve ser constante do toggle');
-const key=k[1];
-const escapeRE=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-assert(new RegExp('(?:window\\.)?localStorage\\.getItem\\(\\s*'+escapeRE(key)+'\\s*\\)').test(toggle),
-  'M114B/M118: toggle lê a preferência ao montar/reabrir');
-assert(new RegExp('(?:window\\.)?localStorage\\.setItem\\(\\s*'+escapeRE(key)+'\\s*,').test(toggle),
-  'M114B/M118: toggle grava realmente a preferência');
-assert(toggle.includes('setEssential(next)')&&toggle.includes('onClick={()=>toggle(mode)}')&&toggle.includes('aria-pressed={essential===mode}')&&toggle.includes('([true,false] as const).map'),
-  'M114B/M118: controle de preferência funcional e acessível');
-const evt=toggle.match(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*["']vault:home:essential-changed["']/);
-assert(evt,'M114B/M118: evento de sincronização deve ser declarado');
-const eventName=evt[1];
-assert(new RegExp('dispatchEvent\\(new Event\\(\\s*'+escapeRE(eventName)+'\\s*\\)\\)').test(toggle),
-  'M114B/M118: alteração emite evento à Home');
-assert(/window\.addEventListener\("vault:home:essential-changed",\s*sync\)/.test(center) &&
-       /window\.removeEventListener\("vault:home:essential-changed",\s*sync\)/.test(center),
-  'M114B/M118: Central sincroniza e libera listener');
-assert(center.includes('localStorage.getItem("vault:home:essential:v1")')&&
-       center.includes('setEssential(localStorage.getItem('),
-  'M114B/M118: Central restaura estado por armazenamento');
+const prefs=read('lib/preferences/experience.ts'),provider=read('components/ExperiencePreferencesProvider.tsx');
+assert(prefs.includes('vault:home:essential:v1')&&prefs.includes('readLegacyExperience'),'M114B/M118: chave antiga preservada como fallback sem upload presumido');
+assert(toggle.includes('useExperiencePreferences()')&&toggle.includes('change("home_mode"')&&toggle.includes('onClick={()=>toggle(mode)}')&&toggle.includes('aria-pressed={essential===mode}')&&toggle.includes('([true,false] as const).map'),'M114B/M118: controle funcional e acessível');
+assert(center.includes('useExperiencePreferences()')&&center.includes('values.home_mode==="essential"&&!temporaryHomeComplete'),'M114B/M118: Central lê a mesma autoridade');
+assert(provider.includes('settingsRepository.setExperiencePreference')&&provider.includes('db.settings.where("user_id").equals(userId)'),'M114B/M118: persistência e isolamento no repositório');
+assert(toggle.includes('addEventListener("vault:home:request-complete",revealHome)')&&toggle.includes('removeEventListener("vault:home:request-complete",revealHome)'),'M114B/M118: acesso contextual sem sobrescrever preferência');
 assert((center.match(/!essential\s*\?\s*\(\s*<ClinicalDisclosure/g)||[]).length===2,
   'M114B/M118: duas áreas secundárias reagem ao modo Essencial');
 assert(center.includes('id="home-outras-areas"')&&center.includes('id="home-organizacao"'),

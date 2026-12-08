@@ -19,6 +19,11 @@ export function openTodayArea(id: string) {
   for (let element: HTMLElement | null = target; element; element = element.parentElement) {
     if (element instanceof HTMLDetailsElement) element.open = true;
   }
+  if (target.parentElement?.hasAttribute("data-today-areas")) {
+    for (const sibling of target.parentElement.children) {
+      if (sibling !== target && sibling instanceof HTMLDetailsElement) sibling.open = false;
+    }
+  }
   return target;
 }
 
@@ -42,7 +47,11 @@ export function TodayJourneyRailP5({isToday, dailySections, pendingCount, onInte
       const opened = changes.map(change => change.target).filter((target): target is HTMLDetailsElement =>
         target instanceof HTMLDetailsElement && target.parentElement === areas && target.open);
       if (opened.length) setSelected(opened.at(-1)!.id);
-      else syncOpen();
+      else {
+        const fallback = areas.querySelector<HTMLDetailsElement>("#hoje-doses");
+        if (!areas.querySelector(":scope > details[open]") && fallback) fallback.open = true;
+        syncOpen();
+      }
     });
     observer.observe(areas, { subtree: true, attributes: true, attributeFilter: ["open"] });
     return () => observer.disconnect();
@@ -53,16 +62,11 @@ export function TodayJourneyRailP5({isToday, dailySections, pendingCount, onInte
     if (!target) return;
     setSelected(id);
     onInteraction();
-    if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({
-      block: "start",
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
+
   }
 
   return (
-    <nav data-vault-ia20-p5="today-journey" aria-label="Ir para uma parte do dia"
+    <nav data-vault-ia20-p5="today-journey" aria-label="Áreas do dia"
       className={`${styles.rail} min-w-0 gap-1`}>
       {destinations.filter(item => !("daily" in item) || dailySections).map(({id, label, Icon, tone}) => (
         <button key={id} type="button" data-today-target={id} onClick={() => jump(id)}

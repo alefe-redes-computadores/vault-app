@@ -128,6 +128,12 @@ assert.equal(cp.spawnSync(fs.existsSync(tsc)?process.execPath:'tsc',fs.existsSyn
  }
  async function behavior(label,fn){await fn();n++;console.log('PASS '+label);}
  await behavior('Home actual handler confirms only matching readback',async()=>{const a=setup();await a.h(slot,confirmed);assert.equal(a.writes.length,1);assert.equal(a.writes[0].expected,null);assert.equal(a.writes[0].requireRegisteredStock,true);assert.equal(a.writes[0].automaticStock,true);assert.equal(a.notices.length,1);assert.equal(a.notices[0][1],'warning');assert.match(a.notices[0][0],/conciliação necessária/);assert.deepEqual(a.feedback,['vibrate']);assert.equal(a.lockRef.current,false);assert.equal(a.processing.at(-1),null);});
+ await behavior('Collective items persist and propagate failures silently for the batch summary',async()=>{
+   const ok=setup(); await ok.h(slot,confirmed,'collective');
+   assert.equal(ok.writes.length,1); assert.deepEqual(ok.notices,[]); assert.deepEqual(ok.feedback,[]);
+   const failed=setup({fail:true}); await assert.rejects(failed.h(slot,confirmed,'collective'),/write failed/);
+   assert.deepEqual(failed.notices,[]); assert.deepEqual(failed.feedback,[]); assert.equal(failed.lockRef.current,false);
+ });
  await behavior('Home actual handler distinguishes durable stock receipt from pending sync',async()=>{const a=setup({savedPatch:{estoque_movimento:{state:'applied'},synced:false}});await a.h(slot,confirmed);assert.equal(a.notices[0][1],'info');assert.match(a.notices[0][0],/Estoque atualizado.*Sincronização pendente/);assert.deepEqual(a.feedback,['success']);});
  await behavior('Home actual handler rejects contradictory or wrong-identity readback',async()=>{for(const savedPatch of [{id:'wrong'},{person_id:'other'},{quantidade:3},{tomado_em:'2026-11-25T13:00:00Z'},{unidade_dose:'drop'}]){const a=setup({savedPatch});await assert.rejects(a.h(slot,confirmed),/conferência/);assert.deepEqual(a.feedback,['error']);assert.equal(a.lockRef.current,false);}});
  await behavior('Home actual handler rejects overlap before writing and never emits success',async()=>{const a=setup({lock:true});await assert.rejects(a.h(slot,confirmed),/andamento/);assert.equal(a.writes.length,0);assert.equal(a.feedback.length,0);assert.equal(a.lockRef.current,true);});

@@ -68,7 +68,7 @@ function ButtonComponent(
         ${loading ? loadingStates[variant] : ""}
         ${sizes[size]}
         ${fullWidth ? "w-full" : ""}
-        min-h-11 rounded-xl font-medium transition-all duration-150
+        min-h-11 rounded-xl font-medium transition-colors duration-150 motion-reduce:transition-none
         disabled:opacity-50 disabled:cursor-not-allowed
         focus:outline-none focus:ring-2 focus:ring-ice/40 focus:ring-offset-2 focus:ring-offset-void
         ${className}
@@ -77,7 +77,7 @@ function ButtonComponent(
     >
       {loading ? (
         <span className="flex items-center justify-center gap-2">
-          <span aria-hidden="true" className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+          <span aria-hidden="true" className="w-4 h-4 border-2 border-current border-t-transparent rounded-full motion-safe:animate-spin" />
           {loadingLabel}
         </span>
       ) : (

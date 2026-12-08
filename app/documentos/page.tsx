@@ -3,6 +3,7 @@
 
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -24,7 +25,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  AnimatePresence,
   motion,
 } from "framer-motion";
 
@@ -47,7 +47,9 @@ import {
 import {
   Input,
 } from "@/components/ui/Input";
-import { ListSearch } from "@/components/list/ListSearch";
+import { VaultSearchField } from "@/components/ui/VaultSearchField";
+import { FilterSheet } from "@/components/ui/FilterSheet";
+import { Button } from "@/components/ui/Button";
 import {
   CardListSkeleton,
 } from "@/components/loading/CardListSkeleton";
@@ -232,42 +234,6 @@ const cardVariants = {
 // ============================================================
 // HELPERS
 // ============================================================
-
-function useDebounce(
-  value: string,
-  delay = 300
-) {
-  const [
-    debouncedValue,
-    setDebouncedValue,
-  ] =
-    useState(
-      value
-    );
-
-  useEffect(() => {
-    const timer =
-      window.setTimeout(
-        () => {
-          setDebouncedValue(
-            value
-          );
-        },
-        delay
-      );
-
-    return () => {
-      window.clearTimeout(
-        timer
-      );
-    };
-  }, [
-    value,
-    delay,
-  ]);
-
-  return debouncedValue;
-}
 
 function getDocumentExpiry(
   document: Document
@@ -490,6 +456,10 @@ export default function DocumentsPage() {
       "all"
     );
 
+  const [filterDraft, setFilterDraft] = useState<{
+    category: GeneralCategoryId | "all"; type: DocumentType | "all"; date: DateFilter;
+  }>({ category: "all", type: "all", date: "all" });
+
   const [
     showFilters,
     setShowFilters,
@@ -506,46 +476,7 @@ export default function DocumentsPage() {
       "list"
     );
 
-  /*
-   * O hook atual não expõe um loading inicial separado.
-   *
-   * Mantemos somente uma curta transição visual para evitar
-   * flash da tela vazia durante a primeira resolução local.
-   */
-  const [
-    initialVisualLoading,
-    setInitialVisualLoading,
-  ] =
-    useState(
-      true
-    );
-
-  const debouncedSearch =
-    useDebounce(
-      searchQuery
-    );
-
-  // ==========================================================
-  // LOADING VISUAL INICIAL
-  // ==========================================================
-
-  useEffect(() => {
-    const timer =
-      window.setTimeout(
-        () => {
-          setInitialVisualLoading(
-            false
-          );
-        },
-        320
-      );
-
-    return () => {
-      window.clearTimeout(
-        timer
-      );
-    };
-  }, []);
+  const deferredSearch = useDeferredValue(searchQuery);
 
   // ==========================================================
   // DOCUMENTOS
@@ -562,6 +493,9 @@ export default function DocumentsPage() {
     isLoadingMore,
 
     loadMore,
+    readStatus,
+    hasResolvedDocuments,
+    retryRead,
   } =
     usePaginatedDocuments({
       categoryId:
@@ -571,7 +505,7 @@ export default function DocumentsPage() {
           : undefined,
 
       searchQuery:
-        debouncedSearch,
+        deferredSearch,
 
       /*
        * Saúde possui seu próprio Acervo Clínico.
@@ -881,63 +815,6 @@ export default function DocumentsPage() {
       ]
     );
 
-  const handleCategoryFilter =
-    useCallback(
-      (
-        category:
-          GeneralCategoryId | "all"
-      ) => {
-        trigger(
-          "vibrate"
-        );
-
-        setSelectedCategory(
-          category
-        );
-      },
-      [
-        trigger,
-      ]
-    );
-
-  const handleTypeFilter =
-    useCallback(
-      (
-        type:
-          DocumentType | "all"
-      ) => {
-        trigger(
-          "vibrate"
-        );
-
-        setSelectedType(
-          type
-        );
-      },
-      [
-        trigger,
-      ]
-    );
-
-  const handleDateFilter =
-    useCallback(
-      (
-        filter:
-          DateFilter
-      ) => {
-        trigger(
-          "vibrate"
-        );
-
-        setDateFilter(
-          filter
-        );
-      },
-      [
-        trigger,
-      ]
-    );
-
   const hasActiveFilters =
     selectedCategory !==
       "all" ||
@@ -1094,18 +971,6 @@ export default function DocumentsPage() {
     );
 
   // ==========================================================
-  // LOADING
-  // ==========================================================
-
-  if (
-    initialVisualLoading
-  ) {
-    return (
-      <CardListSkeleton />
-    );
-  }
-
-  // ==========================================================
   // UI
   // ==========================================================
 
@@ -1129,7 +994,7 @@ export default function DocumentsPage() {
                 </h1>
 
                 <p className="mt-1 text-xs text-ink-muted">
-                  {displayedCount}{" "}
+                  {!hasResolvedDocuments ? (readStatus === "error" ? "Consulta indisponível" : readStatus === "unavailable" ? "Pessoa ativa indisponível" : "Consultando documentos…") : <>{displayedCount}{" "}
                   documento
                   {displayedCount !==
                   1
@@ -1142,7 +1007,7 @@ export default function DocumentsPage() {
                   {displayedCount !==
                   1
                     ? "s"
-                    : ""}
+                    : ""}</>}
                 </p>
               </div>
 
@@ -1157,9 +1022,9 @@ export default function DocumentsPage() {
             {/* VAULT_DOCUMENT_TOOLBAR_V80 */}
             <div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                {/* IA20_P3B_DOCS_TOOLS: busca completa em telas estreitas. */}
-               <ListSearch initiallyExpanded className="w-full min-w-0 sm:flex-1" value={searchQuery} onChange={setSearchQuery} placeholder="Buscar por nome, número ou nota..." />
+               <VaultSearchField aria-label="Buscar em Documentos" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Buscar em Documentos" />
                <div role="group" aria-label="Ferramentas do Cofre Pessoal" className="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto sm:shrink-0">
-              <button type="button" onClick={() => { trigger("vibrate"); setShowFilters((previous) => !previous); }} id="p5-toggle-filtros" aria-controls="p5-filtros-cofre" aria-expanded={showFilters} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border active:scale-95 ${hasActiveFilters || showFilters ? "border-ice/30 bg-ice/10 text-ice" : "border-surface-border/45 bg-surface-raised text-ink-muted"}`} aria-label="Abrir filtros" aria-pressed={showFilters}>
+              <button type="button" onClick={() => { setFilterDraft({ category: selectedCategory, type: selectedType, date: dateFilter }); setShowFilters(true); }} id="p5-toggle-filtros" aria-haspopup="dialog" aria-expanded={showFilters} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border active:scale-95 ${hasActiveFilters || showFilters ? "border-ice/30 bg-ice/10 text-ice" : "border-surface-border/45 bg-surface-raised text-ink-muted"}`} aria-label="Abrir filtros" aria-pressed={showFilters}>
                 <SlidersHorizontal size={16} />
                 {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-ice px-1 text-[9px] font-bold text-void">{activeFilterCount}</span>}
               </button>
@@ -1225,303 +1090,47 @@ export default function DocumentsPage() {
                 FILTROS
                 ================================================== */}
 
-            <AnimatePresence
-              initial={
-                false
-              }
-            >
-              {showFilters && (
-                <motion.div
-                  initial={{
-                    opacity:
-                      0,
-
-                    height:
-                      0,
-
-                    y:
-                      -4,
-                  }}
-                  animate={{
-                    opacity:
-                      1,
-
-                    height:
-                      "auto",
-
-                    y:
-                      0,
-                  }}
-                  exit={{
-                    opacity:
-                      0,
-
-                    height:
-                      0,
-
-                    y:
-                      -4,
-                  }}
-                  transition={{
-                    duration:
-                      0.22,
-
-                    ease: [
-                      0.16,
-                      1,
-                      0.3,
-                      1,
-                    ],
-                  }}
-                  className="absolute inset-x-2 top-full z-30 overflow-hidden rounded-b-2xl shadow-[0_18px_40px_rgba(0,0,0,0.5)]"
-                >
-                  <div id="p5-filtros-cofre" role="region" aria-label="Filtros do Cofre Pessoal" className="mt-1 max-h-[45dvh] space-y-4 overflow-y-auto overscroll-y-contain rounded-[18px] border border-surface-border/60 bg-void/95 p-4 shadow-sm">
-                    {/* ==========================================
-                        CATEGORIA
-                        ========================================== */}
-
-                    <div>
-                      <label className="mb-2.5 block font-mono text-xs uppercase tracking-[0.18em] text-ink-faint">
-                        Categoria
-                      </label>
-
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCategoryFilter(
-                              "all"
-                            )
-                          }
-                          className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                            selectedCategory ===
-                            "all"
-                              ? "border-ice/30 bg-ice/10 text-ice"
-                              : "border-surface-border/45 bg-surface-raised text-ink-muted"
-                          }`}
-                          aria-pressed={
-                            selectedCategory ===
-                            "all"
-                          }
-                        >
-                          Todas
-                        </button>
-
-                        {vaultCategories.map(
-                          (
-                            category
-                          ) => (
-                            <button
-                              type="button"
-                              key={
-                                category.id
-                              }
-                              onClick={() =>
-                                handleCategoryFilter(
-                                  category.id as
-                                    GeneralCategoryId
-                                )
-                              }
-                              className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                                selectedCategory ===
-                                category.id
-                                  ? "border-ice/30 bg-ice/10 text-ice"
-                                  : "border-surface-border/45 bg-surface-raised text-ink-muted"
-                              }`}
-                              aria-pressed={
-                                selectedCategory ===
-                                category.id
-                              }
-                            >
-                              <span
-                                className="h-2 w-2 rounded-full"
-                                style={{
-                                  backgroundColor:
-                                    category.color,
-                                }}
-                              />
-
-                              {
-                                category.name
-                              }
-                            </button>
-                          )
-                        )}
-                      </div>
-                    </div>
-
-                    {/* ==========================================
-                        TIPO
-                        ========================================== */}
-
-                    <div>
-                      <div className="mb-2.5 flex items-center justify-between gap-3">
-                        <label className="font-mono text-xs uppercase tracking-[0.18em] text-ink-faint">
-                          Tipo
-                        </label>
-
-                        {selectedCategory !==
-                          "all" && (
-                          <span className="text-[9px] text-ink-faint">
-                            {
-                              CATEGORIES[
-                                selectedCategory
-                              ].name
-                            }
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleTypeFilter(
-                              "all"
-                            )
-                          }
-                          className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                            selectedType ===
-                            "all"
-                              ? "border-ice/30 bg-ice/10 text-ice"
-                              : "border-surface-border/45 bg-surface-raised text-ink-muted"
-                          }`}
-                          aria-pressed={
-                            selectedType ===
-                            "all"
-                          }
-                        >
-                          Todos
-                        </button>
-
-                        {availableDocumentTypes.map(
-                          (
-                            type
-                          ) => (
-                            <button
-                              type="button"
-                              key={
-                                type.id
-                              }
-                              onClick={() =>
-                                handleTypeFilter(
-                                  type.id
-                                )
-                              }
-                              className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                                selectedType ===
-                                type.id
-                                  ? "border-ice/30 bg-ice/10 text-ice"
-                                  : "border-surface-border/45 bg-surface-raised text-ink-muted"
-                              }`}
-                              aria-pressed={
-                                selectedType ===
-                                type.id
-                              }
-                            >
-                              {
-                                type.label
-                              }
-                            </button>
-                          )
-                        )}
-                      </div>
-                    </div>
-
-                    {/* ==========================================
-                        VALIDADE
-                        ========================================== */}
-
-                    <div>
-                      <label className="mb-2.5 block font-mono text-xs uppercase tracking-[0.18em] text-ink-faint">
-                        Validade
-                      </label>
-
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDateFilter(
-                              "all"
-                            )
-                          }
-                          className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                            dateFilter ===
-                            "all"
-                              ? "border-ice/30 bg-ice/10 text-ice"
-                              : "border-surface-border/45 bg-surface-raised text-ink-muted"
-                          }`}
-                          aria-pressed={
-                            dateFilter ===
-                            "all"
-                          }
-                        >
-                          Todas
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDateFilter(
-                              "expiring"
-                            )
-                          }
-                          className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                            dateFilter ===
-                            "expiring"
-                              ? "border-ice/30 bg-ice/10 text-ice"
-                              : "border-surface-border/45 bg-surface-raised text-ink-muted"
-                          }`}
-                          aria-pressed={
-                            dateFilter ===
-                            "expiring"
-                          }
-                        >
-                          <Calendar
-                            size={
-                              12
-                            }
-                          />
-
-                          Vencendo em 7 dias
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleDateFilter(
-                              "expired"
-                            )
-                          }
-                          className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                            dateFilter ===
-                            "expired"
-                              ? "border-coral/30 bg-coral/10 text-coral"
-                              : "border-surface-border/45 bg-surface-raised text-ink-muted"
-                          }`}
-                          aria-pressed={
-                            dateFilter ===
-                            "expired"
-                          }
-                        >
-                          <Calendar
-                            size={
-                              12
-                            }
-                          />
-
-                          Vencidos
-                        </button>
-                      </div>
-                    </div>
-                    <button type="button" onClick={()=>{setShowFilters(false);requestAnimationFrame(()=>document.getElementById("p5-toggle-filtros")?.focus());}}
-                      className="mt-1 flex min-h-11 w-full items-center justify-center rounded-xl border border-ice/30 bg-ice/10 px-3 text-xs font-semibold text-ice focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-                      Fechar filtros
-                    </button>
+            {showFilters && <FilterSheet onClose={() => setShowFilters(false)}
+              onClear={() => setFilterDraft({ category: "all", type: "all", date: "all" })}
+              onApply={() => {
+                setSelectedCategory(filterDraft.category);
+                setSelectedType(filterDraft.type);
+                setDateFilter(filterDraft.date);
+                setShowFilters(false);
+              }}>
+              <div id="p5-filtros-cofre" className="space-y-5">
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium">Categoria</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {([{ id: "all", name: "Todas" }, ...vaultCategories] as const).map(category =>
+                      <Button key={category.id} aria-pressed={filterDraft.category === category.id}
+                        variant={filterDraft.category === category.id ? "primary" : "secondary"}
+                        onClick={() => setFilterDraft(draft => ({ ...draft, category: category.id as GeneralCategoryId | "all", type: "all" }))}>
+                        {category.name}
+                      </Button>)}
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium">Tipo de documento</legend>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant={filterDraft.type === "all" ? "primary" : "secondary"} aria-pressed={filterDraft.type === "all"}
+                      onClick={() => setFilterDraft(draft => ({ ...draft, type: "all" }))}>Todos</Button>
+                    {DOCUMENT_TYPES.filter(option => filterDraft.category === "all" || TYPE_CATEGORY_MAP[option.id]?.includes(filterDraft.category)).map(option =>
+                      <Button key={option.id} variant={filterDraft.type === option.id ? "primary" : "secondary"} aria-pressed={filterDraft.type === option.id}
+                        onClick={() => setFilterDraft(draft => ({ ...draft, type: option.id }))}>{option.label}</Button>)}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium">Validade</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {([["all", "Todos"], ["expiring", "Vencendo em 7 dias"], ["expired", "Vencidos"]] as const).map(([value, label]) =>
+                      <Button key={value} variant={filterDraft.date === value ? "primary" : "secondary"} aria-pressed={filterDraft.date === value}
+                        onClick={() => setFilterDraft(draft => ({ ...draft, date: value }))}>{label}</Button>)}
+                  </div>
+                </fieldset>
+              </div>
+            </FilterSheet>}
+
           </div>
         </header>
 
@@ -1534,14 +1143,23 @@ export default function DocumentsPage() {
               PONTE PARA ACERVO CLÍNICO
               ================================================== */}
 
-          <HealthDocsBanner />
+          {/* The cross-domain suggestion is useful in browsing, not inside an active
+              local search/filter task. Keep the result and its recovery CTA in view. */}
+          {!hasSearch && !hasActiveFilters && <HealthDocsBanner />}
 
           {/* ==================================================
               LISTAGEM
               ================================================== */}
 
-          <section className="px-5 pt-4">
-            {filteredDocs.length ===
+          <section className="px-5 pt-4" aria-busy={readStatus === "loading" && !hasResolvedDocuments}>
+            {readStatus === "error" && <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-coral/30 bg-surface p-4 text-sm text-ink-primary">
+              <span>{hasResolvedDocuments ? "Não foi possível atualizar os documentos. Exibindo a última consulta válida." : "Não foi possível consultar os documentos."}</span>
+              <button type="button" onClick={retryRead} className="min-h-11 rounded-xl border border-surface-border px-3 font-medium text-ice">Tentar novamente</button>
+            </div>}
+            {readStatus === "unavailable" ? <p role="status" className="rounded-2xl border border-surface-border bg-surface p-5 text-sm text-ink-muted">Selecione uma pessoa ativa para consultar seus documentos.</p>
+            : readStatus === "loading" && !hasResolvedDocuments ? <CardListSkeleton />
+            : readStatus === "error" && filteredDocs.length === 0 ? null
+            : filteredDocs.length ===
               0 &&
             hasLocalPaginationFilters &&
             hasMore ? (
@@ -1602,7 +1220,7 @@ export default function DocumentsPage() {
                   duration:
                     0.22,
                 }}
-                className="flex flex-col items-center justify-center rounded-[26px] border border-surface-border/40 bg-surface/85 px-6 py-12 text-center shadow-sm"
+                className={`flex flex-col items-center justify-center rounded-[26px] border border-surface-border/40 bg-surface/85 px-6 text-center shadow-sm ${hasSearch || hasActiveFilters ? "py-8" : "py-12"}`}
               >
                 <div className="flex h-16 w-16 items-center justify-center rounded-[22px] border border-ice/15 bg-ice/5">
                   {hasActiveFilters ||
@@ -1644,7 +1262,7 @@ export default function DocumentsPage() {
                     onClick={
                       clearFilters
                     }
-                    className="mt-5 inline-flex items-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-4 py-2.5 text-xs font-medium text-ink-muted transition-all active:scale-95"
+                    className="mt-5 inline-flex min-h-11 scroll-mb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] items-center justify-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-4 py-2.5 text-xs font-medium text-ink-muted transition-all active:scale-95"
                   >
                     <X
                       size={

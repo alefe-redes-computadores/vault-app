@@ -98,7 +98,7 @@ export function BottomSheet({
     <div
       data-keyboard-open={keyboardOpen ? "true" : "false"}
       style={layerStyle}
-      className="vault-modal-layer fixed inset-0 z-[100] flex items-end justify-center bg-black/75 px-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md animate-in fade-in duration-200 sm:p-4"
+      className="vault-modal-layer fixed inset-0 z-[100] flex items-end justify-center bg-black/75 px-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md animate-in fade-in duration-200 motion-reduce:animate-none sm:p-4"
       onPointerDown={
         (
           event
@@ -132,7 +132,7 @@ export function BottomSheet({
         className={`
           relative flex w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] sm:rounded-sheet
           border border-surface-border bg-surface-raised shadow-vault
-          animate-in slide-in-from-bottom duration-300
+          animate-in slide-in-from-bottom duration-300 motion-reduce:animate-none
           ${hideFooterWhileTyping && keyboardOpen ? "max-h-full" : heights[height]}
         `}
       >

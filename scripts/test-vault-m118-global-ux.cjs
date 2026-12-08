@@ -35,8 +35,8 @@ ok('Avatar preservado',health.includes('id="meu-avatar"')&&health.includes('<Hea
 
 const home=read('app/page.tsx');const homeCenter=read('components/home/HomeCommandCenter.tsx');
 const toggle=read('components/home/HomeEssentialToggleM118.tsx');
-ok('Modo Essencial visível na primeira dobra, reutilizando a autoridade existente',home.indexOf('<HomeEssentialToggleM118 />')<home.indexOf('id="home-agora"')&&toggle.includes('vault:home:essential:v1'));
-ok('um único controle de Modo Essencial',!homeCenter.includes('onClick={toggleEssential}')&&homeCenter.includes('vault:home:essential-changed'));
+ok('Modo Essencial visível na primeira dobra, reutilizando a autoridade existente',home.indexOf('<HomeEssentialToggleM118 />')<home.indexOf('id="home-agora"')&&toggle.includes('useExperiencePreferences()')&&read('lib/preferences/experience.ts').includes('vault:home:essential:v1'));
+ok('um único controle de Modo Essencial',!homeCenter.includes('onClick={toggleEssential}')&&homeCenter.includes('useExperiencePreferences()'));
 
 const plan=read('app/saude/plano-seguranca/page.tsx');
 ok('progresso do plano inclui contatos',plan.includes('const totalParts = sections.length + 1')&&plan.includes('aria-valuemax={totalParts}')&&plan.includes('completed / totalParts'));
