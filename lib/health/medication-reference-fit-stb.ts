@@ -139,3 +139,22 @@ export function catalogDescriptiveAuthoritySTB(m:Pick<CatalogMedicationSTB,'nome
  const direct=getMedicationCatalogAuthority(m.nome,r);
  return direct.state==='confirmed'||direct.state==='compatible'?direct:getMedicationCatalogAuthority(catalogLookupNameSTB(m),r);
 }
+
+/** H03: diagnose ambiguity in already-hydrated exact-name reference results.
+ * Never returns a product recommendation or transfers a fact across IDs. */
+export type CatalogIdentityReviewSTB = Readonly<{distinctProducts:number;hasDocumentaryEvidence:boolean}>;
+export function catalogIdentityReviewSTB(m:Pick<CatalogMedicationSTB,'nome'|'dosagem'>,refs:readonly MedicationReference[]):CatalogIdentityReviewSTB|null{
+ const key=normalizeMedicationText(catalogLookupNameSTB(m));
+ if(!key)return null;
+ const products=new Map<string,boolean>();
+ const sourced=(row:{authority?:string;active?:boolean})=>row.active!==false&&(row.authority==='anvisa'||row.authority==='ministerio_saude');
+ for(const ref of refs){
+  const id=ref.regulatoryIdentity;
+  if(id?.referenceType!=='product'||!id.productId||id.productId!==ref.id||!id.registrationNumber||
+   normalizeMedicationText(ref.canonicalName)!==key||!(ref.identitySources??ref.sources).some(sourced))continue;
+  const documented=Boolean(ref.ingredientEvidence?.some(link=>link.substanceId&&link.name&&link.sources.some(sourced)&&link.linkSources.some(sourced))||
+   ref.presentations?.some(row=>row.productId===ref.id&&row.sources?.some(sourced)));
+  products.set(ref.id,Boolean(products.get(ref.id)||documented));
+ }
+ return products.size>1?{distinctProducts:products.size,hasDocumentaryEvidence:[...products.values()].some(Boolean)}:null;
+}

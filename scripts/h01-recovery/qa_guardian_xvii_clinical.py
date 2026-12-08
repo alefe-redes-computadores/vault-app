@@ -91,6 +91,9 @@ def run(page,rows,dose,evidence,width):
     ]
     for density in ('Compactos','Conforto'):
         page.get_by_role('button',name=density,exact=True).click()
+        # MC01: keep the existing list geometry, no duplicated zero-dose estimate.
+        zero_card=h.card(page,rows['zero']['nome']);expect(zero_card).to_be_visible()
+        expect(zero_card.locator('[data-vault-h01-stock-note]').filter(has_text='≈ 0 doses')).to_have_count(0)
         for key,required,absent in cases:
             card=h.card(page,rows[key]['nome']);expect(card).to_be_visible(timeout=45000)
             card.locator('[data-vault-med360-entry="name"]').click()

@@ -177,6 +177,21 @@ async function catalogHookChecksSTB(){
  await asyncCheck('10 real hook cache isolates people and incompatible presentations',async()=>{const {hook,state,writes}=catalogHookHarnessSTB();state.refs=[pri];const m=cmed('PRISTIQ','100 mg','comprimido');assert.equal((await hook.ensureReference(m,'v1')).id,pri.id);assert(writes.length);assert.equal(writes[0][3],Cat.catalogScopeSTB(m));assert.equal(hook.knownReference({...m,person_id:'p2'}),null);assert.equal(hook.knownReference({...m,dosagem:'50mg'}),null);assert.equal(hook.knownReference({...m,user_id:'u2'}),null)});
  await asyncCheck('10 real hook offline retains compatible snapshot; catalog change releases negative cache',async()=>{const {hook,state}=catalogHookHarnessSTB();const m=cmed('PRISTIQ','100mg','comprimido');const snapshot={schema:1,lookup_key:'pristiq',reference:pri,quality:1000,match_kind:'exact',resolved_at:'2020-01-01T00:00:00.000Z',catalog_signature:'old'};state.offline=true;assert.equal((await hook.ensureReference({...m,catalog_snapshot:snapshot},'v2')).id,pri.id);state.offline=false;const cache=hook.loadCache();cache.catalogSignature='v1';cache.manifestCheckedAt=0;cache.manifestRetryAfter=0;cache.retryAfter['negative']=Date.now()+99999;state.signature='v2';await hook.refreshCatalogManifest();assert.equal(Object.keys(cache.retryAfter).length,0);assert.equal(hook.knownReference({...m,catalog_snapshot:snapshot}).reference.id,pri.id)});
  await asyncCheck('10 real hook rejects incompatible persisted snapshot',async()=>{const {hook}=catalogHookHarnessSTB();const m=cmed('PRISTIQ','50mg','comprimido');assert.equal(hook.knownReference({...m,catalog_snapshot:{schema:1,lookup_key:'pristiq',reference:pri,quality:1000,match_kind:'exact',resolved_at:'2026-11-25T00:00:00Z',catalog_signature:'v1'}}),null)});
+ await asyncCheck('H03 distinct same-name catalogue identities are not silently promoted',async()=>{
+  const {hook,state,writes}=catalogHookHarnessSTB();
+  const m=cmed('PRODUTO QA','1mg','comprimido');
+  const source={id:'qa-source',authority:'anvisa',active:true,label:'QA source'};
+  const a={...cref('PRODUTO QA','1 MG COM CT BL X 10','qa-a'),id:'qa-a',identitySources:[source],sources:[source],regulatoryIdentity:{referenceType:'product',productId:'qa-a',registrationNumber:'QA-A'},activeIngredients:[],ingredientEvidence:[]};
+  const b={...a,id:'qa-b',regulatoryIdentity:{referenceType:'product',productId:'qa-b',registrationNumber:'QA-B'},ingredientEvidence:[{substanceId:'qa-sub',name:'Componente QA',sources:[source],linkSources:[source]}]};
+  state.refs=[a,b,a];
+  assert.equal(await hook.ensureReference(m,'v1'),null);
+  assert.equal(writes.length,0);
+  assert.deepEqual(hook.loadCache().identityReviews[hook.catalogCacheKeyFor(m)],{distinctProducts:2,hasDocumentaryEvidence:true});
+  assert.equal(hook.loadCache().identityReviews[hook.catalogCacheKeyFor({...m,person_id:'other'})],undefined);
+  assert.equal(Cat.catalogIdentityReviewSTB(m,[a,a]),null);
+  assert.equal(Cat.catalogIdentityReviewSTB(m,[a,{...b,canonicalName:'OUTRO'}]),null);
+  assert.equal(Cat.catalogIdentityReviewSTB(m,[a,{...b,identitySources:[{...source,active:false}]}]),null);
+ });
  check('10 snapshot official guidance and hook share fit policy (structural)',()=>{const h=read('hooks/useMedicationRegulatoryProfiles.ts'),g=read('components/saude/MedicationOfficialGuidanceMacro1.tsx'),p=read('lib/medication-catalog/persisted-snapshot.ts');assert(h.includes('catalogReferenceUsableSTB'));assert(g.includes('catalogExactPresentationSTB'));assert(g.includes('exactOfficialProductId(snapshot)'));assert(p.includes('catalogScopeSTB(current) !== expectedScope'))});
 }
 

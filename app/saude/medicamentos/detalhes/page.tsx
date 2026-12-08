@@ -2863,11 +2863,13 @@ function MedicamentoDetalhesContent() {
                       )}
 
                       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink-muted/70">
-                        <span>{catalogIdentity.referenceType === "product" ? "Produto regulatório" : "Substância de referência"}</span>
+                        <span>{catalogIdentity.referenceType === "product" ? "Produto regulatório" : catalogIdentity.referenceType === "substance" ? "Substância de referência" : "Identidade não estabelecida"}</span>
                         {catalogIdentity.registrationNumber && <span>Registro {catalogIdentity.registrationNumber}</span>}
                         {catalogIdentity.presentationCount > 0 && <span>{catalogIdentity.presentationCount} apresentação{catalogIdentity.presentationCount === 1 ? "" : "ões"}</span>}
                         {catalogIdentity.sourceLabel && <span>Fonte · {catalogIdentity.sourceLabel}</span>}
                       </div>
+                      {catalogIdentity.referenceReview&&<p className="mt-2 text-xs leading-relaxed text-amber-200">{catalogIdentity.authorityDetail}</p>}
+                      {!catalogIdentity.referenceReview&&catalogIdentity.referenceEvidenceIncomplete&&<p className="mt-2 text-xs leading-relaxed text-ink-muted">Referência com evidências parciais. Os campos documentados são independentes.</p>}
                     </details>
                   )}
 

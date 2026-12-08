@@ -1538,6 +1538,8 @@ export default function MedicamentosListPage() {
           name: med.nome,
           dosage: med.dosagem || "",
           activeIngredient,
+          catalogIdentityReview:catalogIdentity?.referenceReview,
+          catalogEvidenceIncomplete:catalogIdentity?.referenceEvidenceIncomplete,
           icon: <MedicationFormatIcon formato={med.formato} cores={med.cores} size={23}/>,
           initialTab,
           manufacturer: latestManufacturer || null,
@@ -1714,7 +1716,7 @@ export default function MedicamentosListPage() {
                     {activeIngredient}
                   </span>}
                 {catalogIdentity?.authorityState === "possible_divergence" && (
-                  <button type="button" aria-label={`Conferir identidade divergente de ${med.nome}`} onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("ficha");}} className="pointer-events-auto relative z-20 inline-flex min-h-6 items-center rounded-md bg-amber-400/10 px-2 text-[11px] font-bold text-amber-300">Revisar identidade</button>
+                  <button type="button" aria-label={`Conferir identidade divergente de ${med.nome}`} onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("ficha");}} className="pointer-events-auto relative z-20 inline-flex min-h-6 items-center rounded-md bg-amber-400/10 px-2 text-[11px] font-bold text-amber-300">{catalogIdentity.referenceReview?"Identidade a conferir":"Revisar identidade"}</button>
                 )}
                 {careDecision.stage !== "stable" && !careAction && (!isSOS || sosHasOperationalException) && (
                   <button type="button" title={careDecision.explanation} aria-label={`Abrir ações para ${med.nome}: ${careDecision.label}`} onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("acoes");}} className={`pointer-events-auto relative z-20 inline-flex min-h-6 items-center rounded-md px-1.5 text-[10px] font-semibold ${carePresentation.badgeClass}`}>
@@ -1827,7 +1829,10 @@ export default function MedicamentosListPage() {
   const sheetManufacturer=sheetItem?projectManufacturerContinuity(sheetItem.med,renewalsByMedication.get(sheetItem.med.id||"")??[],hojeString,medicationReference360(sheetItem.med)?.registeredManufacturer):null;
   const reactiveSheet360=medicationSheet360 && sheetItem && sheetStock && sheetManufacturer?{
     ...medicationSheet360,
-    name:sheetItem.med.nome,dosage:sheetItem.med.dosagem||"",icon:<MedicationFormatIcon formato={sheetItem.med.formato} cores={sheetItem.med.cores} size={23}/>,
+    name:sheetItem.med.nome,dosage:sheetItem.med.dosagem||"",
+    catalogIdentityReview:catalogIdentities[sheetItem.med.id||""]?.referenceReview,
+    catalogEvidenceIncomplete:catalogIdentities[sheetItem.med.id||""]?.referenceEvidenceIncomplete,
+    icon:<MedicationFormatIcon formato={sheetItem.med.formato} cores={sheetItem.med.cores} size={23}/>,
     manufacturer:sheetManufacturer.latestManufacturer,declaredManufacturer:sheetManufacturer.label,catalogManufacturer:sheetManufacturer.catalog,
     stockLabel:sheetStock.state==="unknown"?"Saldo desconhecido":medicationStockLabelM149(sheetStock,sheetItem.med.estoque_unidade_medida,humanizeStockText(sheetItem.textoEstoquePrincipal)),
     stockDetail:sheetStock.state==="unknown"?"Estoque não informado no cadastro":sheetItem.textoEstoqueSecundario||(sheetStock.state==="negative"?"Saldo divergente":sheetItem.isEstoqueZerado?"Sem estoque":sheetItem.isEstoqueCritico?"Estoque baixo":"Estoque disponível"),
@@ -1996,7 +2001,7 @@ export default function MedicamentosListPage() {
               <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_layout")} aria-pressed={!unifiedList} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Grupos</button>
             </div>
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Escolher densidade dos cartões" data-vault-density-control="canonical-single" data-vault-density-options="one-group">
-              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={compactCards} onClick={()=>chooseCardDensity(true)} className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}><Pill size={13}/>Compactos</button>
+              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={compactCards} onClick={()=>chooseCardDensity(true)} className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Compactos</button>
               <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={!compactCards} onClick={()=>chooseCardDensity(false)} className={`min-h-11 rounded-lg px-2 text-[11px] font-semibold ${!compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Conforto</button>
             </div>
             <button type="button" aria-label="Abrir filtros de medicamentos" aria-expanded={visualFilterSheetOpenR1} onClick={()=>{trigger("vibrate");setVisualFilterSheetOpenR1(true);}} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl border border-surface-border/55 bg-surface-raised/30 px-2 text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><SlidersHorizontal size={18}/>{medicationFilter!=="todos"&&<span aria-label="Filtro ativo" className="size-1.5 rounded-full bg-amber-300"/>}</button>

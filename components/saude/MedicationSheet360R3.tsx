@@ -23,6 +23,8 @@ export type Medication360Value = {
   name: string;
   dosage: string;
   activeIngredient: string;
+  catalogIdentityReview?:Readonly<{distinctProducts:number;hasDocumentaryEvidence:boolean}>;
+  catalogEvidenceIncomplete?:boolean;
   icon: ReactNode;
   initialTab: Medication360Tab;
   manufacturer: string | null;
@@ -144,7 +146,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
         <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface text-ink-secondary">{value.icon}</span>
         <div className="min-w-0 flex-1">
           <h2 id="vault-med360-title" className="break-words font-display text-base font-bold uppercase tracking-[.018em] text-ink-primary">{value.name} <span className="font-medium text-ink-muted">{displayStrength360(value.dosage)}</span></h2>
-          <p className="mt-1 line-clamp-2 break-words text-[11px] text-ink-muted">{value.activeIngredient || "Princípio ativo não confirmado no catálogo"}</p>
+          <p className="mt-1 line-clamp-2 break-words text-[11px] text-ink-muted">{value.activeIngredient || (value.catalogIdentityReview?"Identidade do cadastro em conferência":"Princípio ativo não confirmado no catálogo")}</p>
           <span className={`mt-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${value.regulatory.verified && /notifica[cç][aã]o\s+a/i.test(value.regulatory.label) ? "border-amber-400/30 bg-amber-400/[.06] text-amber-200" : value.regulatory.verified && /notifica[cç][aã]o\s+b/i.test(value.regulatory.label) ? "border-sky-400/30 bg-sky-400/[.06] text-sky-200" : "border-surface-border/50 bg-surface/60 text-ink-secondary"}`}><ShieldCheck size={12}/>{value.regulatory.label}</span>
         </div>
         <button ref={closeRef} type="button" onClick={onClose} aria-label="Fechar Gaveta de medicamentos" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border text-ink-secondary active:scale-95"><X size={17}/></button>
@@ -155,6 +157,12 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
       </div>
       <div ref={panelRef} role="tabpanel" aria-labelledby={`med360-tab-${tab}`} id="med360-tabpanel" className="min-h-0 min-w-0 [overflow-wrap:anywhere] flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {tab==="ficha" && <>
+          {value.catalogIdentityReview&&<section aria-label="Identidade do catálogo em conferência" className="rounded-xl border border-amber-400/25 bg-amber-400/[.055] p-3 text-xs text-ink-secondary">
+            <h3 className="font-semibold text-amber-200">Identidade do cadastro em conferência</h3>
+            <p className="mt-1 leading-relaxed">{value.catalogIdentityReview.distinctProducts} registros distintos correspondem ao nome. {value.catalogIdentityReview.hasDocumentaryEvidence?"Existem evidências documentais, mas":"Ainda"} não há confirmação de qual registro corresponde ao cadastro pessoal.</p>
+            <p className="mt-1 leading-relaxed">Não foram transferidos fatos entre registros.</p>
+          </section>}
+          {!value.catalogIdentityReview&&value.catalogEvidenceIncomplete&&<p className="rounded-xl border border-surface-border/45 px-3 py-2 text-xs leading-relaxed text-ink-muted">A referência vinculada possui evidências parciais. Os campos comprovados permanecem disponíveis; a ausência dos demais não confirma uma divergência clínica.</p>}
           <h3 className="text-sm font-semibold text-ink-primary">Ficha técnica e procedência</h3>
           <div className="grid grid-cols-2 gap-2" data-vault-h01-manufacturer-facts>
             <button type="button" onClick={()=>{const el=dialogRef.current?.querySelector<HTMLDetailsElement>('[data-manufacturer-disclosure]');if(el){el.open=!el.open;if(el.open)el.scrollIntoView({block:"nearest"});}}} className="min-w-0 rounded-xl border border-surface-border/45 bg-surface/55 p-3 text-left" aria-label="Consultar procedência e fabricantes">
