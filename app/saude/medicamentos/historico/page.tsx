@@ -86,14 +86,13 @@ function formatQuantity(value: number): string {
   }).format(value);
 }
 
-function actualTime(value?: string): string | null {
+function actualTime(value?: string, slotDay?: string): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const day = [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+  const hour = date.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  return slotDay && day!==slotDay ? date.toLocaleDateString("pt-BR")+" às "+hour : hour;
 }
 
 function DayCell({
@@ -561,7 +560,8 @@ function HistoryContent() {
                   item.horario === slot && (item.kind === "scheduled_taken" || item.kind === "scheduled_ignored" || item.kind === "planned")
                 );
                 const slotState = selectedDay.slotStates[slot];
-                const takenTime = actualTime(event?.tomadoEm);
+                const takenTime = actualTime(event?.tomadoEm,selectedDay.date);
+                const decisionTime = actualTime(event?.ignoradoEm,selectedDay.date);
                 const stock = stockEvidenceLabel(event?.id);
                 return (
                   <div key={slot} className="flex items-center gap-3 rounded-2xl border border-surface-border/50 bg-surface-raised p-3">
@@ -575,14 +575,12 @@ function HistoryContent() {
                       {event?.kind === "scheduled_taken" ? <CheckCircle2 size={16} /> : <Clock3 size={16} />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-bold text-ink-primary">{slot}</p>
+                      <p className="font-mono text-xs font-bold text-ink-primary">Programada · {slot}</p>
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {event?.kind === "scheduled_taken"
-                          ? takenTime && takenTime !== slot
-                            ? "Tomada registrada às " + takenTime
-                            : "Tomada registrada"
+                          ? takenTime ? "Horário real: " + takenTime : "Horário real não informado"
                           : event?.kind === "scheduled_ignored"
-                            ? "Marcada como ignorada"
+                            ? decisionTime ? "Não tomada informada: " + decisionTime : "Não tomada registrada"
                             : slotState === "scheduled" ? "Programada" : slotState === "awaiting" ? "Aguardando registro" : "Sem confirmação"}
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
@@ -607,7 +605,9 @@ function HistoryContent() {
                     </div>
                     <div className="min-w-0 flex-1">
                       {!medication && <p className="break-words text-sm font-semibold">{medicationNames.get(logsById.get(event.id ?? "")?.medicamento_id ?? "") ?? event.pharmaceuticalSnapshot?.nome ?? "Medicamento indisponível"}</p>}
-                      <p className="font-mono text-xs font-bold text-ink-primary">{event.horario}{actualTime(event.tomadoEm) && ` · Tomada às ${actualTime(event.tomadoEm)}`}</p>
+                      <p className="font-mono text-xs font-bold text-ink-primary">{event.scheduledHour ? "Programada · "+event.scheduledHour : "Sem horário programado informado"}</p>
+                      {event.tomadoEm && <p className="text-[11px] text-ink-secondary">Horário real: {actualTime(event.tomadoEm,selectedDay.date)}</p>}
+                      {event.ignoradoEm && <p className="text-[11px] text-ink-secondary">Não tomada informada: {actualTime(event.ignoradoEm,selectedDay.date)}</p>}
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {event.kind === "avulsa"
                           ? event.origin === "extra"

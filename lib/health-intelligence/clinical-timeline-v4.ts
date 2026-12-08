@@ -29,14 +29,16 @@ export type ClinicalTimelineEvent = {
 function dateOnly(value?: string | null): string | null {
   const raw = String(value ?? "").trim();
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
-  return match?.[1] ?? null;
+  if (!match) return null;
+  const day=match[1], probe=new Date(day+"T00:00:00Z");
+  return !day.startsWith("0000")&&Number.isFinite(probe.valueOf())&&probe.toISOString().slice(0,10)===day ? day : null;
 }
 
 function isoAt(date?: string | null, time?: string | null): string | null {
   const day = dateOnly(date);
   if (!day) return null;
-  const safeTime = /^\d{2}:\d{2}/.test(String(time ?? "")) ? String(time).slice(0, 5) : "12:00";
-  return `${day}T${safeTime}:00`;
+  const safeTime = /^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(String(time ?? "")) ? String(time).slice(0, 5) : null;
+  return safeTime ? `${day}T${safeTime}:00` : day;
 }
 
 function eventId(type: string, id: unknown, fallback: string): string {
@@ -113,6 +115,7 @@ export function buildCanonicalClinicalTimeline(
   }
 
   for (const record of context.registrosSaude) {
+    if (record.person_id!==personId || (context.userId && record.user_id!==context.userId)) continue;
     const occurredAt = isoAt(record.data, record.horario);
     const date = dateOnly(record.data);
     if (!occurredAt || !date) continue;

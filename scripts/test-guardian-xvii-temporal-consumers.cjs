@@ -66,3 +66,31 @@ test('consultation prep counts documented outcomes rather than planned rows',()=
   assert.equal(result.sosExtra.count,1);
 });
 console.log('GUARDIAN XVII P0 consumers: 6 directed runtime cases.');
+
+const {buildMedicationDoseHistoryMonth: history} = load('lib/medication-dose-history.ts');
+const {clinicalTimelineTimeLabel: timeLabel} = load('lib/health-intelligence/clinical-temporal-evidence.ts');
+const med={id:'qa-med',user_id:userId,person_id:personId,tipo_uso:'continuo',estoque_horarios:['08:00'],created_at:'2026-11-01T00:00:00Z'};
+const events=logs=>history({medication:med,logs,monthKey:'2026-11',today:'2026-11-22'}).days.find(d=>d.date===day).events;
+test('history retains a real instant without inventing a missing slot',()=>{
+ const e=events([dose('invalid','scheduled',{horario:'25:00',tomado_em:actual})])[0];
+ assert.equal(e.horario,'');assert.equal(e.scheduledHour,null);assert.equal(e.tomadoEm,actual);
+});
+test('history with equivalent slot serialization does not count duplicates as confirmed',()=>{
+ const rows=events([dose('a','scheduled',{tomado_em:actual}),dose('b','planned',{horario:'08:00:00',tomado_em:actual})]);
+ assert.equal(rows.length,2);assert(rows.every(e=>e.kind==='conflict'&&!e.tomadoEm));
+});
+test('history never labels contradictory evidence a real occurrence',()=>{
+ const e=events([dose('conflict','extra',{tomado_em:actual,ignorado_em:actual})])[0];
+ assert.equal(e.kind,'conflict');assert.equal(e.tomadoEm,undefined);assert.equal(e.ignoradoEm,undefined);
+});
+test('timeline date-only events have no fabricated noon; explicit noon is retained',()=>{
+ const records=[{id:'r1',person_id:personId,user_id:userId,data:day,nome:'QA observation'},{id:'r2',person_id:personId,user_id:userId,data:day,horario:'12:00',nome:'QA observation'}];
+ const entries=timeline(context([],records));assert.equal(entries[0].occurredAt,day);assert.equal(timeLabel(entries[0]),'');assert.equal(timeLabel(entries[1]),'12:00');
+});
+test('dose timeline time label distinguishes factual, planned and unknown states',()=>{
+ const entries=timeline(context([dose('real','scheduled',{tomado_em:actual}),dose('plan','scheduled'),dose('unknown','extra'),dose('conflict','scheduled',{tomado_em:actual,ignorado_em:actual})]));
+ const get=id=>entries.find(e=>e.id==='dose:'+id);
+ assert.equal(timeLabel(get('real')),new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(actual)));
+ assert.equal(timeLabel(get('plan')),'08:00');assert.equal(timeLabel(get('unknown')),'');assert.equal(timeLabel(get('conflict')),'');
+});
+console.log('GUARDIAN XVII P0 history and timeline: 5 additional runtime cases.');

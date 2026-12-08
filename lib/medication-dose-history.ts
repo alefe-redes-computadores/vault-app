@@ -1,4 +1,5 @@
 import {classifyDoseRealization} from './dose-slot-authority';
+import {projectDoseTemporalEvidence} from './health-intelligence/clinical-temporal-evidence';
 // lib/medication-dose-history.ts
 import {historicalPharmaceuticalIdentity,type PharmaceuticalSnapshot} from './dose-premium/pharmaceutical-snapshot';
 import { summarizeHistoricalQuantities, type DoseUnitFields } from "./dose-premium/historical-unit";
@@ -19,7 +20,14 @@ export type DoseHistoryEventKind =
 export type DoseHistoryEvent = Partial<DoseUnitFields> & {
   pharmaceuticalSnapshot?: PharmaceuticalSnapshot | null;
   id?: string;
+  /** Canonical slot key for routine matching; empty means unavailable. */
   horario: string;
+  scheduledHour: string | null;
+  rowCreatedAt: string | null;
+  rowUpdatedAt: string | null;
+  registeredAt: string | null;
+  synchronizedAt: string | null;
+  syncState: 'synced' | 'pending' | 'unknown';
   tomadoEm?: string;
   ignoradoEm?: string;
   quantidade?: number;
@@ -135,10 +143,14 @@ function knownRoutineStart(medication: Medicamento): string | null {
 function eventFromLog(log: DoseLog, duplicateRoutine:boolean): DoseHistoryEvent {
   const routine=log.dose_kind==='scheduled'||log.dose_kind==='planned';
   const independent=log.dose_kind==='sos'||log.dose_kind==='extra';
-  const state=classifyDoseRealization(log).state;
+  const temporal=projectDoseTemporalEvidence(log);
+  const state=temporal.realization.state;
   const conflict=state==='conflict'||state==='unknown'||duplicateRoutine;
   const kind:DoseHistoryEventKind=conflict?'conflict':routine?(state==='taken'?'scheduled_taken':state==='ignored'?'scheduled_ignored':'planned'):independent&&state==='taken'?'avulsa':'unknown_origin';
-  return {pharmaceuticalSnapshot:historicalPharmaceuticalIdentity(log),id:log.id,horario:log.horario||"00:00",tomadoEm:log.tomado_em,ignoradoEm:log.ignorado_em,quantidade:log.quantidade,
+  return {pharmaceuticalSnapshot:historicalPharmaceuticalIdentity(log),id:log.id,horario:temporal.slotHour??"",
+    scheduledHour:temporal.scheduledHour,rowCreatedAt:temporal.rowCreatedAt,rowUpdatedAt:temporal.rowUpdatedAt,
+    registeredAt:temporal.registeredAt,synchronizedAt:temporal.synchronizedAt,syncState:temporal.syncState,
+    tomadoEm:conflict?undefined:temporal.actualAt??undefined,ignoradoEm:conflict?undefined:temporal.decisionAt??undefined,quantidade:log.quantidade,
     unidade_dose:log.unidade_dose,unidade_dose_rotulo:log.unidade_dose_rotulo,fonte_unidade:log.fonte_unidade,
     origin:log.dose_kind,motivo:log.motivo,kind};
 }
@@ -172,7 +184,8 @@ export function buildMedicationDoseHistoryMonth({
   const logsByDate = new Map<string, DoseLog[]>();
 
   for (const log of logs) {
-    if (!log.data || log.medicamento_id !== medication.id || log.user_id!==medication.user_id || log.person_id!==medication.person_id) continue;
+    if (!medication.id || !medication.user_id || !medication.person_id || !log.data ||
+      log.medicamento_id !== medication.id || log.user_id!==medication.user_id || log.person_id!==medication.person_id) continue;
     const current = logsByDate.get(log.data) || [];
     current.push(log);
     logsByDate.set(log.data, current);
@@ -196,11 +209,17 @@ export function buildMedicationDoseHistoryMonth({
       !afterRoutine;
 
     const dayLogs = (logsByDate.get(date) || []).sort((a, b) =>
-      String(a.horario || "00:00").localeCompare(String(b.horario || "00:00"))
+      (projectDoseTemporalEvidence(a).slotHour??"").localeCompare(projectDoseTemporalEvidence(b).slotHour??"")
     );
     const routineCounts=new Map<string,number>();
-    for(const log of dayLogs)if(log.dose_kind==='scheduled'||log.dose_kind==='planned')routineCounts.set(log.horario,(routineCounts.get(log.horario)??0)+1);
-    const events=dayLogs.map(log=>eventFromLog(log,(log.dose_kind==='scheduled'||log.dose_kind==='planned')&&(routineCounts.get(log.horario)??0)>1));
+    for(const log of dayLogs){
+      const slot=projectDoseTemporalEvidence(log).scheduledHour;
+      if(slot)routineCounts.set(slot,(routineCounts.get(slot)??0)+1);
+    }
+    const events=dayLogs.map(log=>{
+      const slot=projectDoseTemporalEvidence(log).scheduledHour;
+      return eventFromLog(log,Boolean(slot&&(routineCounts.get(slot)??0)>1));
+    });
     const expectedSlots = canExpect ? schedules : [];
     const slotStates: DoseHistoryDay["slotStates"] = {};
     for (const slot of expectedSlots) {

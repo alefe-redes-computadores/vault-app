@@ -33,3 +33,16 @@ export function isDocumentedAdministration(event: { type: string; facts: Record<
   return event.type === 'dose' && event.facts.tomada === true && event.facts.ignorada !== true &&
     event.facts.conflito !== true && doseConfirmationInstant(event.facts.instanteReal) !== null;
 }
+
+/** Display only: a civil slot never masquerades as the actual occurrence. */
+export function clinicalTimelineTimeLabel(event: { type: string; occurredAt: string; facts: Record<string, unknown> }): string {
+  if(event.type==='dose'){
+    if(event.facts.conflito===true)return '';
+    const value=event.facts.tomada===true?event.facts.instanteReal:event.facts.ignorada===true?event.facts.instanteDecisao:null;
+    const instant=doseConfirmationInstant(value);
+    if(instant)return new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(instant));
+    return event.facts.temporalidade==='prevista' && typeof event.facts.horarioPrevisto==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(event.facts.horarioPrevisto) ? event.facts.horarioPrevisto : '';
+  }
+  const civil=/^\d{4}-\d{2}-\d{2}T((?:[01]\d|2[0-3]):[0-5]\d):00$/.exec(event.occurredAt);
+  return civil?.[1]??'';
+}

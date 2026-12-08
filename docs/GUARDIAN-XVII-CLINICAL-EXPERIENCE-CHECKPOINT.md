@@ -24,3 +24,7 @@ Estado: candidata incompleta, sem autorização de merge ou publicação antecip
 - Nenhuma migration preparada ou aplicada neste checkpoint. Não reaplicar R07. A decisão sobre persistência dos novos instantes requer análise do escritor, CAS e recibos canônicos reconciliados.
 - DNS de clone integral indisponível no ambiente local; utilizar CI remoto. CI isolado não usa credenciais ou dados reais. Não publicar APK/Web.
 - Próxima ação: executar laboratório dirigido e gate completo; revisar falhas reais, corrigir; implementar superfícies B independentes; reconsultar PR 63 e reconciliar com a árvore certificada antes de qualquer promoção.
+
+## Continuidade P0 — histórico e timeline
+
+PR #64 aberta em rascunho. Laboratório 48166956048 (72730b12de8137abd5da29ab4c7ce8751a598f5a): identidade, dependências e testes dirigidos em três TZ concluídos com sucesso; gate V63/TypeScript ainda em execução na observação. O novo delta elimina fallback 00:00 no histórico e 12:00 na timeline sem evidência, normaliza segundos de slots e não exibe tempo real em conflito. Novos casos dirigidos preparados, não certificados. Nova árvore requer nova certificação. Ownership rechecado contra os 91 arquivos da PR 63, sem interseção nos arquivos alterados. Não cancelar laboratório anterior em execução por mero avanço de candidata.

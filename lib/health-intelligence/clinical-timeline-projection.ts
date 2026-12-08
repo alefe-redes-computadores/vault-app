@@ -27,6 +27,13 @@ export function clinicalCivilTime(value: string): number | null {
 }
 
 export function clinicalTimelineEventDetail(event: ClinicalTimelineEvent): string {
+  if (event.type==="dose") {
+    if(event.facts.conflito===true)return "Dose · registro conflitante";
+    if(event.facts.tomada===true && typeof event.facts.instanteReal==="string")return "Dose · horário real informado";
+    if(event.facts.ignorada===true && typeof event.facts.instanteDecisao==="string")return "Dose · não tomada informada";
+    if(event.facts.baseOrdenacao==="programada" && event.facts.temporalidade==="prevista")return "Dose · programada, sem confirmação";
+    return "Dose · temporalidade não confirmada";
+  }
   const status = typeof event.facts.status === "string" ? event.facts.status.replaceAll("_", " ") : "";
   const label = CLINICAL_TIMELINE_TYPE_LABEL[event.type];
   return status ? `${label} · ${status}` : label;
