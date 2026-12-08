@@ -441,14 +441,22 @@ const entry=[
   // A collapsed complementary field remains in the DOM but not on the visible surface.
   // Require exactly one visible label and the retained accessible editor after disclosure.
   assert.equal(await p.getByText('comprimido',{exact:true}).filter({visible:true}).count(),1);
-  const complementary=p.locator('details').filter({has:p.getByText('Informações complementares',{exact:true})});
-  assert.equal(await complementary.count(),1);
+  // The summary includes a subtitle; exact full-text matching is not its identity.
+  const summary=p.locator('summary').filter({hasText:/Informações complementares/});
+  assert.equal(await summary.count(),1);
+  assert.match(await summary.innerText(),/Unidade, motivo e estoque/);
+  const complementary=summary.locator('..');
+  assert.equal(await complementary.evaluate(e=>e.tagName),'DETAILS');
   assert.equal(await complementary.evaluate(e=>e.open),false);
-  assert.equal(await p.getByRole('button',{name:'comprimido',exact:true}).isVisible(),false);
-  await complementary.locator('summary').click();
-  assert.equal(await p.getByRole('button',{name:'comprimido',exact:true}).isVisible(),true);
-  await complementary.locator('summary').click();
+  const unitEditor=complementary.locator('button').filter({hasText:/^comprimido$/});
+  assert.equal(await unitEditor.count(),1,'retained real unit editor in closed disclosure');
+  assert.equal(await unitEditor.isVisible(),false);
+  await summary.click();
+  await complementary.getByRole('button',{name:'comprimido',exact:true}).waitFor({state:'visible'});
+  assert.equal(await complementary.evaluate(e=>e.open),true);
+  await summary.click();
   assert.equal(await complementary.evaluate(e=>e.open),false);
+  assert.equal(await unitEditor.isVisible(),false);
   assert.equal(await p.getByRole('checkbox',{name:/somente.*histórico/i}).count(),0);
   await p.screenshot({path:path.join(evidence,'r02-sos-prefill.png')});
   await button('Registrar dose SOS').click();
@@ -465,7 +473,9 @@ const entry=[
   // review must reject the requested debit and leave facts/queue/saldo intact.
   await p.evaluate(()=>window.qa.removeSOSCycle());await p.goto(origin+'?surface=sos');
   await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
-  await p.getByText(/Informações complementares/).click();
+  const stockSummary=p.locator('summary').filter({hasText:/Informações complementares/});
+  await stockSummary.waitFor();
+  if(!await stockSummary.locator('..').evaluate(e=>e.open))await stockSummary.click();
   await button('Regularizar estoque').waitFor();
   const before=await state();await button('Registrar dose SOS').click();await p.getByText(/Saldo mudou durante uma intenção pendente/).waitFor();assert.deepEqual(await state(),before);
   await p.screenshot({path:path.join(evidence,'r02-sos-missing-cycle.png')});

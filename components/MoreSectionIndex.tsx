@@ -1,7 +1,7 @@
 "use client";
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Bell, ChevronRight, CircleHelp, Database, Heart, Search, Settings, Shield, Users } from "lucide-react";
 
 const sections = [
@@ -26,30 +26,52 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const destination = `mais-destino-${id}`;
 
+  const previousOpen = useRef<boolean | undefined>(undefined);
+  const entryRef = useRef<HTMLAnchorElement>(null);
+  const entryScroll = useRef<number | undefined>(undefined);
+  const openDestination = useCallback(() => {
+    const region = regionRef.current;
+    if (!region) return;
+    previousOpen.current ??= region.open;
+    // Explicit navigation must win over the scoped disclosure memory.
+    region.dataset.vaultContextOpen = "1";
+    region.open = true;
+  }, []);
+
   useEffect(() => {
-    let previouslyOpen: boolean | undefined;
     const reveal = () => {
       const region = regionRef.current;
       if (!region) return;
       if (window.location.hash === `#${destination}`) {
-        previouslyOpen ??= region.open;
-        region.open = true;
+        openDestination();
         headingRef.current?.focus({ preventScroll: true });
-      } else if (previouslyOpen !== undefined) {
-        region.open = previouslyOpen;
-        previouslyOpen = undefined;
+      } else if (previousOpen.current !== undefined) {
+        const wasOpen = previousOpen.current;
+        previousOpen.current = undefined;
+        if (window.location.hash === "" || window.location.hash === "#mais-workspace") {
+          entryRef.current?.focus({ preventScroll: true });
+          if (entryScroll.current !== undefined) window.scrollTo(0, entryScroll.current);
+        }
+        entryScroll.current = undefined;
+        delete region.dataset.vaultContextOpen;
+        region.open = wasOpen;
       }
     };
     reveal();
     window.addEventListener("hashchange", reveal);
     return () => window.removeEventListener("hashchange", reveal);
-  }, [destination]);
+  }, [destination, openDestination]);
 
   if (!descriptor) throw new Error("Seção de Mais inválida");
   const {label, Icon, tone} = descriptor;
   return (
     <article id={destination} data-more-destination className="group/destination min-w-0 scroll-mt-24">
-      <a href={`#${destination}`}
+      <a ref={entryRef} href={`#${destination}`} onClick={event => {
+        if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        entryScroll.current = window.scrollY;
+        // Open before native fragment navigation so its content is ready.
+        openDestination();
+      }}
         className="flex min-h-14 items-center gap-3 rounded-[18px] border border-surface-border/60 bg-surface px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice group-target/destination:hidden">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised"><Icon size={20} className={tone} aria-hidden="true" /></span>
         <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span></span>

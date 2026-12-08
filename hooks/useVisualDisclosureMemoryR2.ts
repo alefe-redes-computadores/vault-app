@@ -11,12 +11,20 @@ export function useVisualDisclosureMemoryR2(scope: string, userId: string | unde
       if (scope !== "mais" || window.location.hash !== VAULT_UPDATE_FRAGMENT_M117) return false;
       return element.contains(document.getElementById(VAULT_UPDATE_FRAGMENT_M117.slice(1)));
     };
+    const isMoreDestinationTarget = (element: HTMLDetailsElement) => {
+      if (scope !== "mais") return false;
+      const destination = element.parentElement;
+      // Only the outer destination, never its nested progressive disclosures.
+      return !!destination?.matches("[data-more-destination]") && window.location.hash === `#${destination.id}`;
+    };
+    const isContextTargetAncestor = (element: HTMLDetailsElement) =>
+      isUpdateTargetAncestor(element) || isMoreDestinationTarget(element);
     const cleanups: Array<() => void> = [];
     for (const element of elements) {
       const key = element.dataset.vaultRememberR2;
       if (!key || !/^[a-z-]{1,32}$/.test(key)) continue;
       const storageKey = `vault:ui360:r2:${scope}:${userId}:${personId}:${key}`;
-      if (isUpdateTargetAncestor(element)) element.dataset.vaultContextOpen = "1";
+      if (isContextTargetAncestor(element)) element.dataset.vaultContextOpen = "1";
       try {
         const saved = sessionStorage.getItem(storageKey);
         if (element.dataset.vaultContextOpen === "1") element.open = true;
@@ -30,7 +38,7 @@ export function useVisualDisclosureMemoryR2(scope: string, userId: string | unde
         if (!event.defaultPrevented) manualToggle = true;
       };
       const remember = () => {
-        if (!manualToggle && element.open && isUpdateTargetAncestor(element)) {
+        if (!manualToggle && element.open && isContextTargetAncestor(element)) {
           element.dataset.vaultContextOpen = "1";
           return;
         }

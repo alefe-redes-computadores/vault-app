@@ -157,10 +157,15 @@ createRoot(document.getElementById('root')).render(<App/>);
   await p.screenshot({path:path.join(evidence,'care.png')});await p.goto(origin+'saude/minha-saude');await p.getByRole('heading',{name:'Sua rotina'}).waitFor();await shot('minha-saude');assert.equal(await p.getByRole('heading',{name:'Sua rotina'}).count(),1);await p.goto(origin+'mais');
   await p.getByRole('link',{name:/Preferências Tema/}).click();
   await p.getByRole('heading',{name:'Preferências',exact:true}).waitFor();
-  assert(await p.locator('#qa-theme').isVisible());
+  await p.locator('#qa-theme').waitFor({state:'visible'});
+  assert(await p.locator('#mais-preferencias').evaluate(e=>e.open));
   assert(!(await p.getByRole('searchbox').isVisible()));
   await shot('mais-preferencias');
+  await p.reload();
+  await p.locator('#qa-theme').waitFor({state:'visible'});
+  assert(await p.locator('#mais-preferencias').evaluate(e=>e.open),'direct fragment survives reload');
   await p.getByRole('link',{name:'Voltar para Mais'}).click();
+  await p.getByRole('searchbox').waitFor({state:'visible'});
   await p.getByRole('searchbox').fill('backup');assert.deepEqual(await style(),referenceStyle);await p.getByRole('link',{name:/Backup local/}).click();assert(await p.locator('#mais-dados').evaluate(e=>e.open));await shot('mais-search');await shot('r05-more');await p.goto(origin+'saude/medicamentos');await p.getByRole('searchbox',{name:'Buscar medicamento QA'}).waitFor();assert.deepEqual(await style(),referenceStyle);await p.getByRole('searchbox').fill('QA');await p.getByRole('searchbox').fill('');
   const hits=()=>p.locator('#qa-hit-events').evaluate(e=>JSON.parse(e.textContent));
   for(const kind of ['continuo','sos']){

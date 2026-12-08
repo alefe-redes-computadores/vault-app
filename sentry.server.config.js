@@ -1,10 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-// sentry.server.config.ts
-var Sentry = require("@sentry/nextjs");
+const Sentry = require("@sentry/nextjs");
+const { privacyOptions } = require("./lib/observability/sentry-privacy");
+
 Sentry.init({
-    dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
-    environment: process.env.NEXT_PUBLIC_VERCEL_ENV || 'development',
-    tracesSampleRate: 1.0,
-    enabled: process.env.NODE_ENV === 'production',
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  environment: process.env.NEXT_PUBLIC_VERCEL_ENV || "development",
+  enabled: process.env.NODE_ENV === "production" && !!process.env.NEXT_PUBLIC_SENTRY_DSN,
+  ...privacyOptions,
 });
