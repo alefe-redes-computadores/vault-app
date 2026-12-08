@@ -14,8 +14,11 @@ ok(!realtime.includes("auth.getUser"), "Realtime ainda faz validação remota du
 ok(!realtime.includes("onAuthStateChange"), "Realtime ainda instala listener de autenticação duplicado");
 ok(coordinator.includes("activePulls"), "coordenador single-flight ausente");
 ok(coordinator.includes("yieldToFirstPaint"), "primeiro paint não foi priorizado");
-ok(feedback.includes("ACTIVITY_DELAY_MS = 700"), "feedback não respeita janela silenciosa");
-ok(feedback.includes("animate-ping"), "indicador pulsante ausente");
+// UX11 replaces the timed activity indicator with silence on healthy sync.
+ok(feedback.includes('failedCount <= 0 && runtime.phase !== "error" && !queueUnavailable) return null'),
+  "sincronização saudável deve ficar silenciosa e erros devem permanecer acessíveis");
+ok(!feedback.includes("animate-ping") && feedback.includes('role="alert"'),
+  "o alerta de falha deve ser acessível sem indicador persistente de atividade");
 ok(feedback.includes('router.push("/diagnostico")'), "falha não leva ao diagnóstico");
 
 console.log("V85 SYNC PERFORMANCE — CONTRATO OK");
