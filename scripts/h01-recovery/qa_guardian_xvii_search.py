@@ -40,7 +40,7 @@ def run(p,ctx,rows,d):
     dialog.get_by_role('button',name=re.compile('Pesquisar em todo o VAULT')).click()
     global_dialog=p.get_by_role('dialog',name='Buscar no VAULT',exact=True)
     expect(global_dialog).to_be_visible()
-    expect(field).to_have_value(name)
+    expect(global_dialog.get_by_role('searchbox',name='Pesquisar ou escrever um comando')).to_have_value(name)
     expect(global_dialog.get_by_role('list',name='Resultados da busca')).to_contain_text('QA SR01 documento independente',timeout=20000)
     capture('global-expandido')
     global_dialog.get_by_role('button',name=re.compile('Voltar a Medicamentos')).click()
@@ -71,12 +71,15 @@ def run(p,ctx,rows,d):
         ('/documentos','Abrir pesquisa contextual','Buscar em Documentos'),
         ('/hoje','Pesquisar em Hoje','Buscar em Hoje'),
         ('/inteligencia/alertas','Abrir pesquisa contextual','Buscar no Brain'),
+        ('/saude/tratamentos','Abrir busca','Buscar em Tratamentos'),
+        ('/saude/consultas','Abrir busca','Buscar em Consultas'),
+        ('/saude/exames','Abrir busca','Buscar em Exames'),
     ]:
         go(route);dialog,field=launch(trigger,title)
         field.fill('QA SEM RESULTADO 999')
         expect(dialog.get_by_text('Nenhum resultado',exact=True)).to_be_visible(timeout=20000)
         capture('trigger-'+route.replace('/','-').strip('-')+'-empty');close(dialog)
-    return {'status':'PASS','contextExpansion':True,'filterPreservation':True,'offline':True,'localFilter':True,'actualTriggers':6}
+    return {'status':'PASS','contextExpansion':True,'filterPreservation':True,'offline':True,'localFilter':True,'actualTriggers':9}
 def main():
     a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--evidence',type=Path,required=True);a.add_argument('--sha',required=True);args=a.parse_args()
     q.ROOT=args.out.resolve();x.require((q.ROOT/'index.html').is_file(),'real export required')
