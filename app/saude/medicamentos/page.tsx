@@ -17,6 +17,7 @@ import { medicationListDisplayNameM150P3 } from "@/lib/medications/medication-li
 import { reconcileMedicationP6,medicationListEvidenceLabelP6 } from "@/lib/health-intelligence/pharmalens-reconciliation-p6";
 import {regulatoryCopyUX360, regulatoryReviewNoticeUX360} from "@/lib/medications/regulatory-copy-ux360";
 import { VaultSearchField } from "@/components/ui/VaultSearchField";
+import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import { medicationCardActionLayoutM150P3 } from "@/lib/medications/medication-card-action-layout-m150-p3";
 import { createMedicationDayComparatorM149 } from "@/lib/health-intelligence/medication-day-sort-m149";
 import { medicationStockLabelM149 } from "@/lib/health-intelligence/medication-stock-display-m149";
@@ -1929,9 +1930,7 @@ export default function MedicamentosListPage() {
                     "vibrate"
                   );
 
-                  setIsSearchOpen(
-                    true
-                  );
+                  if(!requestVaultContextSearch(searchQuery))setIsSearchOpen(true);
                 }}
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-all active:scale-95 ${
                   isSearchOpen ||
@@ -1940,6 +1939,7 @@ export default function MedicamentosListPage() {
                     : "border-surface-border/50 bg-surface-raised text-ink-muted"
                 }`}
                 aria-label="Pesquisar medicamentos"
+                aria-haspopup="dialog"
                 title="Pesquisar"
               >
                 <Search size={17} />
@@ -1954,6 +1954,7 @@ export default function MedicamentosListPage() {
           {isSearchOpen && (
             <div className="relative flex w-full items-center">
               <VaultSearchField
+                contextualSearch
                 reserveTrailing
                 inputRef={searchInputRef}
                 value={searchQuery}
