@@ -11,7 +11,8 @@ const ok=(label,pred)=>{assert.ok(pred,`P4: ${label}`);console.log('✓ P4 '+lab
 ok('Conta e pessoa no mesmo cartão',more.includes('Pessoa ativa no Vault')&&(more.match(/<PersonSelector mode="compact"/g)||[]).length===1);
 ok('Conta e pessoa têm autoridades distintas',more.includes('Conta Vault')&&more.includes('Os registros de saúde seguem este perfil, não a foto da conta.'));
 ok('Brain no domínio de Saúde',more.includes('aria-label="Acessos de saúde"')&&more.includes('router.push("/inteligencia")')&&!more.includes('Cofre pessoal e inteligência'));
-ok('Cofre mantém senhas, bancos, cartões e pessoas',['id: "senhas"','id: "cartoes"','id: "contas"','id: "cofres"','id: "pessoas"','id: "favoritos"'].every(x=>more.includes(x)));
+ok('Cofre mantém senhas, bancos, cartões e favoritos',['id: "senhas"','id: "cartoes"','id: "contas"','id: "cofres"','id: "favoritos"'].every(x=>more.includes(x)));
+ok('Pessoas tem destino próprio em Mais',more.includes('<MoreRouteEntry id="pessoas"')&&more.includes('router.push("/pessoas")')&&!more.includes('id: "pessoas"'));
 ok('Sync ao lado de recuperação e exportação',more.indexOf('Sincronização</h3>')>more.indexOf('<MoreArea id="dados"')&&more.includes('handleSync()')&&more.includes('pendingQueueCount > 0'));
 ok('Update Center preservado',more.includes('<MoreArea id="atualizacoes"')&&(more.match(/<VaultUpdateCenter \/>/g)||[]).length===1);
 ok('Tema em três alvos iguais',more.includes('grid grid-cols-3')&&more.includes('h-[72px] w-full min-w-0')&&more.includes('aria-pressed={selected}'));
