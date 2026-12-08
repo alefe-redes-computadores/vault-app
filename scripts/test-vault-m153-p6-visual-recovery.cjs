@@ -16,7 +16,12 @@ const home = read("app/page.tsx");
 ok("modal distingue caminho padrão da exceção", () => {
   assert.match(pending, /data-vault-dose-primary-action="scheduled"[^\n]*bg-ice[^\n]*text-void/);
   assert.match(pending, /data-vault-dose-secondary-action="custom-time"[^\n]*text-ice/);
-  assert.match(pending, /Horário real:[\s\S]*Salvar e revisar próximo medicamento/);
+  const fields=read("components/hoje/PendingReviewPathsR3.tsx");
+  assert.match(fields,/Horário real informado/);
+  assert.match(fields,/aria-pressed=\{choice\?\.kind==='scheduled'\}/);
+  assert.match(fields,/aria-pressed=\{choice\?\.kind==='custom'\}/);
+  assert.match(pending, /<ReviewTimeFieldsR3[\s\S]*Salvar e revisar próximo medicamento/);
+  assert.match(pending, /disabled=\{existeProcessamento\|\|!chosen\|\|missingTime\}/);
 });
 ok("modal preserva safe area e contraste", () => {
   assert.match(pending, /pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/);

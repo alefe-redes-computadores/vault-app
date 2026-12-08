@@ -149,6 +149,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { MedicationActionsSheetR4, type MedicationActionsR4 } from "@/components/saude/MedicationActionsSheetR4";
 import { MedicationSheet360R3, type Medication360Value, type Medication360Tab } from "@/components/saude/MedicationSheet360R3";
 import type {MedicationStockOccurrenceR06} from "@/lib/medications/contextual-stock-action-r06";
+import type { Medicamento } from "@/lib/types";
 import { resolveMedicationKnowledgeM153P4 } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
 import { medicationIngredientDisplayResidual } from "@/lib/medications/visual-copy";
 import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "@/components/saude/TreatmentIdentityR03";
