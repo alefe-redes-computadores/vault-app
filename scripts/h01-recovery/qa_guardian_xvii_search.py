@@ -136,7 +136,7 @@ def main():
             ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='"+str(scale)+"%')")
             p=ctx.new_page()
             try:
-                report['cases'][key]=run(p,ctx,rows,d);print('SR01 PASS',key,flush=True)
+                report['cases'][key]=run(p,ctx,rows,d);print('SR01 LEGACY',key,report['cases'][key]['status'],flush=True)
             except Exception as e:
                 report['cases'][key]={'status':'FAIL','error':str(e)};traceback.print_exc();p.screenshot(path=str(d/'failure.png'),full_page=True)
             finally:ctx.close()
