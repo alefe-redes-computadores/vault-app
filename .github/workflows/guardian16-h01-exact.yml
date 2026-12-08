@@ -1,0 +1,113 @@
+name: Guardian XVI — H01 exact candidate (no publication)
+on:
+  push:
+    branches: [vault-lab/xvi-h01-26531a57]
+permissions:
+  contents: read
+concurrency:
+  group: guardian16-h01-exact-26531a57
+  cancel-in-progress: false
+jobs:
+  geometry:
+    if: github.ref == 'refs/heads/vault-lab/xvi-h01-26531a57'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      VAULT_EXACT_SHA: '26531a57af41d0fb49acbaf1ad1e9b4f210929cb'
+      VAULT_EXACT_TREE: '97a95d166ebd5e2398ed3cb6d8b73c40237f6b71'
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      BASE: '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.VAULT_EXACT_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pin baseline and preserve evidence directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$VAULT_EXACT_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$VAULT_EXACT_TREE"
+          test "$(git rev-parse "$BASE^{tree}")" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
+          git merge-base --is-ancestor "$BASE" HEAD
+          mkdir -p "$RUNNER_TEMP/h01-evidence/before" "$RUNNER_TEMP/h01-evidence/after"
+          date +%F > "$RUNNER_TEMP/h01-evidence/day.txt"
+          git diff --stat "$BASE" HEAD > "$RUNNER_TEMP/h01-evidence/delta.txt"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/h01-evidence/candidate.txt"
+      - name: Install real Chromium
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/h01-browser"
+          "$RUNNER_TEMP/h01-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/h01-browser/bin/python" -m playwright install --with-deps chromium
+      - name: H01 deterministic historical and current drawer causal control
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/context-browser" artifacts
+          npm install --prefix "$RUNNER_TEMP/context-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/context-browser" node lab/h01-drawer-causal-control.cjs
+          cp artifacts/causal-control.json "$RUNNER_TEMP/h01-evidence/causal-control.json"
+          test -z "$(find lab -maxdepth 1 -type d -name 'h01-root-temp-*' -print)"
+      - name: Baseline — immutable certified real Web geometry
+        id: baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/h01-recovery/certified_r4_reference.py prepare --output "$RUNNER_TEMP/h01-evidence/before/measurements.json"
+          cp scripts/h01-recovery/reference-r4.json.zlib "$RUNNER_TEMP/h01-evidence/before/reference-r4.json.zlib"
+      - name: Candidate — actual export and no-downgrade geometry
+        if: ${{ !cancelled() && (steps.baseline.outcome == 'success' || steps.baseline.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          E="$RUNNER_TEMP/h01-evidence/after"
+          status=0
+          run_gate() {
+            local name="$1"; shift
+            "$@" 2>&1 | tee "$E/$name.log"
+            local rc=$?
+            printf '%s\t%s\n' "$name" "$rc" >> "$E/status.tsv"
+            if [ "$rc" != 0 ]; then status=1; fi
+            return "$rc"
+          }
+          if run_gate npm npm ci --no-audit --no-fund; then
+            run_gate m136 node scripts/test-vault-m136-visual-navigation.cjs || :
+            run_gate directed node scripts/test-vault-stability-h01-h04.cjs
+          run_gate macro02 node scripts/test-vault-macro02-operational-recovery.cjs
+          run_gate stability node scripts/test-vault-stability-360.cjs || :
+            if run_gate font-compat node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD" && run_gate build npm run build; then
+              run_gate static node scripts/verify-static-release-stability.cjs web || :
+              run_gate chromium "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E" --sha "$VAULT_EXACT_SHA" --baseline "$RUNNER_TEMP/h01-evidence/before/measurements.json" --day "$(cat "$RUNNER_TEMP/h01-evidence/day.txt")" || :
+              run_gate reference-comparison python3 scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/measurements.json" --sha "$VAULT_EXACT_SHA" --output "$E/immutable-reference-comparison.json" || :
+              if [ -f scripts/h01-recovery/qa_h01_design_fidelity.py ]; then
+                run_gate design "$RUNNER_TEMP/h01-browser/bin/python" scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$E/design" --sha "$VAULT_EXACT_SHA" || :
+              fi
+            else
+              printf 'static\tNOT_RUN_BUILD_FAILED\nchromium\tNOT_RUN_BUILD_FAILED\n' >> "$E/status.tsv"
+            fi
+          else
+            printf 'm136\tNOT_RUN_DEPENDENCIES_FAILED\ndirected\tNOT_RUN_DEPENDENCIES_FAILED\nbuild\tNOT_RUN_DEPENDENCIES_FAILED\nstatic\tNOT_RUN_DEPENDENCIES_FAILED\nchromium\tNOT_RUN_DEPENDENCIES_FAILED\n' >> "$E/status.tsv"
+          fi
+          cat "$E/status.tsv"
+          exit "$status"
+      - name: Preserve visual proof, including failures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Guardian-XVI-H01-exact-${{ env.VAULT_EXACT_SHA }}
+          path: ${{ runner.temp }}/h01-evidence/
+          if-no-files-found: error
+          retention-days: 30
