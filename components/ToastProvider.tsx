@@ -20,7 +20,7 @@ import {
   Toast,
   type ToastType,
 } from "./Toast";
-import { resolveToastDuration } from "@/lib/ui/toast-lifecycle";
+import { replaceOperationToast, resolveToastDuration } from "@/lib/ui/toast-lifecycle";
 
 // ============================================================
 // TIPOS
@@ -39,6 +39,7 @@ export interface ToastOptions {
 
 interface ToastData {
   id: string;
+  operationKey?: string;
   message: string;
   type: ToastType;
   duration?: number;
@@ -52,7 +53,8 @@ export interface ToastContextType {
     type?: ToastType,
     duration?: number,
     action?: ToastAction,
-    icon?: React.ElementType
+    icon?: React.ElementType,
+    operationKey?: string
   ) => string;
 
   /** Only confirmed automatic operations may use this channel; failures remain visible. */
@@ -170,6 +172,7 @@ export function ToastProvider({
             toast.id !== id
         )
       );
+      setDetails(current => current?.id === id ? null : current);
     },
     []
   );
@@ -220,13 +223,15 @@ export function ToastProvider({
       type: ToastType = "info",
       duration: number = 3000,
       action?: ToastAction,
-      icon?: React.ElementType
+      icon?: React.ElementType,
+      operationKey?: string
     ) => {
       const id =
         createToastId();
 
       const newToast: ToastData = {
         id,
+        operationKey,
         message: type === "error" ? presentErrorToast(message) : message,
         type,
         duration,
@@ -241,15 +246,13 @@ export function ToastProvider({
          * Isso evita uma pilha enorme de notificações
          * quando várias operações acontecem em sequência.
          */
-        const next = [
-          ...current,
-          newToast,
-        ];
+        const next = replaceOperationToast(current, newToast);
 
         const transient = next.filter((toast) => toast.type !== "error").slice(-MAX_VISIBLE_TOASTS);
         return next.filter((toast) => toast.type === "error" || transient.includes(toast));
       });
 
+      if (operationKey) setDetails(current => current?.operationKey === operationKey ? null : current);
       return id;
     },
     []
@@ -387,7 +390,7 @@ export function ToastProvider({
         <div className="w-full max-w-sm space-y-2">
           <AnimatePresence initial={false}>
             {visibleToasts.map((toast) => (
-              <motion.div key={toast.id} initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+              <motion.div key={toast.operationKey ?? toast.id} initial={reduceMotion ? false : { opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0 }}
                 transition={{ duration: reduceMotion ? 0 : 0.15 }}>
                 <Toast message={toast.message} type={toast.type} duration={details?.id === toast.id ? 0 : toast.duration}

@@ -134,6 +134,7 @@ jobs:
           status=0
           python scripts/h01-recovery/qa_experience_preferences.py --out out --evidence artifacts/guardian16/preferences --sha "$GITHUB_SHA" || status=1
           python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence artifacts/guardian16/residual --sha "$GITHUB_SHA" || status=1
+          python scripts/h01-recovery/qa_experience_visual_terminal.py --out out --evidence artifacts/guardian16/visual-terminal --sha "$GITHUB_SHA" || status=1
           exit "$status"
       - name: Paired performance evidence — baseline and exact candidate
         id: performance
@@ -185,6 +186,7 @@ jobs:
           test -s artifacts/guardian16/preferences/preferences.json
           test -s artifacts/guardian16/residual/guardian14-residual-browser.json
           test -s artifacts/guardian16/performance.json
+          test -s artifacts/guardian16/visual-terminal/visual.json
           echo 'GUARDIAN16_RECOVERY_LAB_PASS (synthetic browser and SQL; not publication or hosted ACK)'
       - uses: actions/upload-artifact@v4
         if: always()

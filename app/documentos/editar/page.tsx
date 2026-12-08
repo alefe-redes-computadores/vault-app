@@ -435,7 +435,6 @@ export default function EditarDocumentoPage() {
 
   const {
     showToast,
-    hideToast,
   } =
     useToast();
 
@@ -485,7 +484,6 @@ export default function EditarDocumentoPage() {
     useRef(
       false
     );
-  const saveErrorToastRef = useRef<{ documentId: string; toastId: string } | null>(null);
 
   // ==========================================================
   // ESTADOS
@@ -1611,6 +1609,8 @@ export default function EditarDocumentoPage() {
         return;
       }
 
+      // Stable across a form remount, but never across owner/person/document boundaries.
+      const feedbackScope = JSON.stringify(["document-update", user?.id ?? doc.user_id, doc.person_id, id]);
       submitLockRef.current =
         true;
 
@@ -1690,14 +1690,11 @@ export default function EditarDocumentoPage() {
           "success"
         );
 
-        // Only a confirmed write retires the failure from this same editor operation.
-        if (saveErrorToastRef.current?.documentId === id) {
-          hideToast(saveErrorToastRef.current.toastId);
-          saveErrorToastRef.current = null;
-        }
+        // Confirmed write replaces only feedback belonging to this document operation.
         showToast(
           "Documento atualizado",
-          "success"
+          "success",
+          3000, undefined, undefined, feedbackScope
         );
 
         router.replace(
@@ -1729,16 +1726,13 @@ export default function EditarDocumentoPage() {
           "error"
         );
 
-        if (saveErrorToastRef.current?.documentId === id) {
-          hideToast(saveErrorToastRef.current.toastId);
-        }
-        const toastId = showToast(
+        showToast(
           operationFeedback(error, updateCommitted
             ? "Documento atualizado; não foi possível concluir a abertura"
             : "Não foi possível atualizar o documento", !updateCommitted),
-          "error"
+          "error",
+          3000, undefined, undefined, feedbackScope
         );
-        saveErrorToastRef.current = { documentId: id, toastId };
 
         setUploadProgress(
           0
