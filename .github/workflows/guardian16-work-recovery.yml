@@ -108,9 +108,9 @@ jobs:
           VAULT_J01_AUTHORITY_ONLY=1 VAULT_J01_EVIDENCE="$PWD/artifacts/guardian16/j01-authority" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee artifacts/guardian16/j01-authority.log || status=1
           node scripts/test-one-vault-j02-j05-chromium.cjs 2>&1 | tee artifacts/guardian16/j02-j05.log || status=1
           exit "$status"
-      - name: Build Web after strict prerequisites
+      - name: Independent Web build diagnostic
         id: web
-        if: ${{ !cancelled() && steps.v63.outcome == 'success' && steps.types.outcome == 'success' && steps.sql.outcome == 'success' && steps.journeys.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
         env:
           CAPACITOR_BUILD: '0'
           VAULT_WEB_STATIC_BUILD: '1'
@@ -131,11 +131,13 @@ jobs:
           set -euo pipefail
           python -m pip install --disable-pip-version-check playwright==1.57.0
           python -m playwright install --with-deps chromium
-          python scripts/h01-recovery/qa_experience_preferences.py --out out --evidence artifacts/guardian16/preferences --sha "$GITHUB_SHA"
-          python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence artifacts/guardian16/residual --sha "$GITHUB_SHA"
+          status=0
+          python scripts/h01-recovery/qa_experience_preferences.py --out out --evidence artifacts/guardian16/preferences --sha "$GITHUB_SHA" || status=1
+          python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence artifacts/guardian16/residual --sha "$GITHUB_SHA" || status=1
+          exit "$status"
       - name: Android static export
         id: android
-        if: ${{ !cancelled() && steps.integrated.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
         env:
           CAPACITOR_BUILD: '1'
           VAULT_WEB_STATIC_BUILD: '0'

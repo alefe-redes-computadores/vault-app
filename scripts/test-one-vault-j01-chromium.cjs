@@ -438,8 +438,17 @@ const entry=[
   await button('Selecionar medicamento...').click();await p.getByRole('button',{name:/QA SOS/}).click();
   await p.getByRole('textbox',{name:'Quantidade realmente administrada'}).waitFor();
   assert.equal(await p.getByRole('textbox',{name:'Quantidade realmente administrada'}).inputValue(),'1');
-  assert.equal(await p.getByText('comprimido',{exact:true}).count(),1);
+  // A collapsed complementary field remains in the DOM but not on the visible surface.
+  // Require exactly one visible label and the retained accessible editor after disclosure.
+  assert.equal(await p.getByText('comprimido',{exact:true}).filter({visible:true}).count(),1);
+  const complementary=p.locator('details').filter({has:p.getByText('Informações complementares',{exact:true})});
+  assert.equal(await complementary.count(),1);
+  assert.equal(await complementary.evaluate(e=>e.open),false);
   assert.equal(await p.getByRole('button',{name:'comprimido',exact:true}).isVisible(),false);
+  await complementary.locator('summary').click();
+  assert.equal(await p.getByRole('button',{name:'comprimido',exact:true}).isVisible(),true);
+  await complementary.locator('summary').click();
+  assert.equal(await complementary.evaluate(e=>e.open),false);
   assert.equal(await p.getByRole('checkbox',{name:/somente.*histórico/i}).count(),0);
   await p.screenshot({path:path.join(evidence,'r02-sos-prefill.png')});
   await button('Registrar dose SOS').click();
