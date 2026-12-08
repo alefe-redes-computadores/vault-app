@@ -1,0 +1,67 @@
+name: Guardian XVI — supplemental visual real timer correction
+on:
+  push:
+    branches: [vault-lab/xvi-toast-real-clock-beacd5e2]
+permissions:
+  contents: read
+concurrency:
+  group: guardian16-toast-real-clock-beacd5e2
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VAULT_EXACT_SHA: 'beacd5e24ba154beaa179be34d0b8084350da13d'
+      VAULT_EXACT_TREE: 'f9327fcaf18ccb268ab96d7edcc01b71ea392e79'
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.VAULT_EXACT_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact product and no extra writers
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$VAULT_EXACT_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$VAULT_EXACT_TREE"
+          mkdir -p "$RUNNER_TEMP/xvi-real-clock"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/xvi-real-clock/tree.txt"
+          git show "$GITHUB_SHA:lab/xvi-terminal-visual.py" > "$RUNNER_TEMP/xvi-terminal-visual.py"
+      - name: Build actual Web export
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node scripts/h01-recovery/prepare-next-font-ci.cjs "$PWD"
+          npm run build
+          node scripts/verify-static-release-stability.cjs web
+      - name: Reproduce complete visual interaction matrix with real timers
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/xvi-browser"
+          "$RUNNER_TEMP/xvi-browser/bin/pip" install --disable-pip-version-check playwright==1.57.0
+          "$RUNNER_TEMP/xvi-browser/bin/python" -m playwright install --with-deps chromium
+          PYTHONPATH="$PWD/scripts/h01-recovery" "$RUNNER_TEMP/xvi-browser/bin/python" "$RUNNER_TEMP/xvi-terminal-visual.py" --out out --evidence "$RUNNER_TEMP/xvi-real-clock" --sha "$VAULT_EXACT_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Guardian-XVI-visual-real-clock-${{ env.VAULT_EXACT_SHA }}
+          path: ${{ runner.temp }}/xvi-real-clock/
+          if-no-files-found: error
+          retention-days: 30
