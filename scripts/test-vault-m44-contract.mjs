@@ -64,6 +64,45 @@ ok('SR01 filtra antes do limite e mantém relevância e escopo', () => {
   ]);
   assert.ok(engine.searchVaultBrainCommands('', dataset, ['medication']).every(row => row.kind === 'medication'));
 });
+
+ok('SR01-R2 — context is derived from canonical route, not a query',()=>{
+ for(const [route,scope] of [['/','global'],['/saude/medicamentos/','medications'],['/mais#mais-destino-dados','more'],['/hoje?status=pendentes','today'],['/documentos','documents'],['/saude/tratamentos','treatments'],['/saude/consultas','appointments'],['/saude/exames','exams'],['/inteligencia/alertas','brain']])assert.equal(engine.vaultSearchScopeForRoute(route),scope);
+ assert.equal(engine.vaultSearchScopeForRoute('/unknown'),null);
+});
+ok('SR01-R2 — filter scope before limit, identity links and direct relevance',()=>{
+ const med={id:'qa-m',user_id:'usr1',person_id:'p1',nome:'Aurora QA',dosagem:'documentary fixture',document_id:'qa-doc'};
+ const docs=Array.from({length:40},(_,i)=>({id:'other-'+i,user_id:'usr1',person_id:'p1',title:'Aurora QA',type:'outro'}));
+ const linked={id:'qa-doc',user_id:'usr1',person_id:'p1',title:'Aurora QA vínculo',type:'outro'};
+ const index=engine.buildVaultSearchIndex({...dataset,medications:[med,{...med,id:'foreign-med',person_id:'p2'}],documents:[...docs,linked],documentedMedicationTerms:{'qa-m':['Componente sintético']}});
+ const result=engine.queryVaultSearchIndex(index,'Aurora QA','medications');
+ assert.deepEqual(result.items.map(x=>x.id),['medication:qa-m','document:qa-doc']);assert.equal(result.total,2);
+ assert.equal(engine.queryVaultSearchIndex(index,'Aurora QA','global').total,42);
+ assert.equal(engine.queryVaultSearchIndex(index,'Aurora QA','global').items.length,18);
+ assert.equal(engine.queryVaultSearchIndex(index,'componente sintetico','medications').items[0].id,'medication:qa-m');
+ assert.equal(engine.queryVaultSearchIndex(index,'componente sintetico','documents').items.length,0);
+ assert.equal(engine.queryVaultSearchIndex(index,'Aurora QA','medications',['document']).items[0].id,'document:qa-doc');
+});
+ok('SR01-R2 — settings aliases navigate, do not invoke a sensitive action',()=>{
+ const index=engine.buildVaultSearchIndex(dataset);
+ for(const [term,href] of [['tema','/mais#mais-destino-preferencias'],['compacto','/mais#mais-destino-preferencias'],['sincronizar','/mais#mais-destino-dados'],['notificações','/mais#mais-destino-notificacoes']]){
+  const items=engine.queryVaultSearchIndex(index,term,'more').items;
+  assert(items.some(x=>x.href===href&&x.kind==='navigate'));
+  assert(!items.some(x=>x.kind!=='navigate'));
+ }
+});
+ok('SR01-R2 — exact observation episode and both identities are required',()=>{
+ const a={user_id:'usr1',person_id:'p1',insight_id:'qa-insight',alertKey:'qa-alert',episode:2,title:'Observação QA',detail:'Dado sintético',category:'QA'};
+ const index=engine.buildVaultSearchIndex({...dataset,brainObservations:[a,{...a,alertKey:'foreign',user_id:'other'},{...a,alertKey:'person-foreign',person_id:'p2'},{...a,alertKey:'invalid',episode:0}]});
+ const result=engine.queryVaultSearchIndex(index,'observacao qa','brain').items;
+ assert.equal(result.length,1);assert.equal(result[0].href,'/inteligencia/alertas?insight=qa-insight&alert_key=qa-alert&episode=2');
+});
+ok('SR01-R2 — empty contextual search returns only shortcuts; no credential indexing',()=>{
+ const index=engine.buildVaultSearchIndex({...dataset,credentials:[{id:'secret',user_id:'usr1',person_id:'p1',title:'Credencial QA secreta',category:'QA'}]});
+ assert(engine.queryVaultSearchIndex(index,'','medications').items.every(x=>x.kind==='navigate'));
+ assert(!engine.queryVaultSearchIndex(index,'Credencial QA secreta','global').items.length);
+ assert(!JSON.stringify(index).includes('Credencial QA secreta'));
+});
+
 const commandSource=source('lib/health-intelligence/vault-brain-commands.ts');
 const componentSource=source('components/health-intelligence/VaultBrainCommand.tsx');
 const home=source('app/page.tsx');const today=source('app/hoje/page.tsx');
