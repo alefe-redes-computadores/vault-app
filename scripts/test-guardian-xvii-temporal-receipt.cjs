@@ -1,0 +1,28 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
+const ts=require(process.env.VAULT_TYPESCRIPT||'typescript');
+const root=path.resolve(__dirname,'..'),cache=new Map();
+function load(rel){const file=path.join(root,rel);if(cache.has(file))return cache.get(file).exports;const mod=new Module(file,module);cache.set(file,mod);
+ mod.require=name=>{if(name.startsWith('.'))return load(path.relative(root,path.resolve(path.dirname(file),name))+'.ts');throw Error(name);};
+ const result=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+ assert.deepEqual(result.diagnostics,[]);mod._compile(result.outputText,file);return mod.exports;
+}
+const {projectDoseReceiptTemporalEvidence:project}=load('lib/dose-receipt-temporal-evidence.ts');
+const scope={user_id:'u',person_id:'p'};
+const created='2026-11-20T07:00:00Z',actual='2026-11-20T08:00:00Z',revision='2026-11-20T10:00:00Z',commit='2026-11-20T12:00:00Z';
+const before={...scope,id:'d',medicamento_id:'m',data:'2026-11-20',horario:'08:00',dose_kind:'planned',created_at:created,updated_at:created};
+const after={...before,tomado_em:actual,updated_at:revision};
+const proof={id:'d',user_id:'u',person_id:'p',medication_id:'m',committed_at:commit,ack:{version:1,operationId:'op',dose:after,deleted:false},previous:before};
+const empty={remoteCommittedAt:null,factRecordedAt:null};
+let count=0;const test=(name,fn)=>{fn();console.log('PASS '+(++count)+' '+name)};
+test('verified transition preserves separate actual record revision and remote commit',()=>assert.deepEqual(project(scope,after,proof),{remoteCommittedAt:commit,factRecordedAt:revision}));
+test('no proof is not sync confirmation',()=>assert.deepEqual(project(scope,{...after,synced:true},undefined),empty));
+test('foreign account or person never accepted',()=>{assert.deepEqual(project({...scope,person_id:'x'},after,proof),empty);assert.deepEqual(project(scope,after,{...proof,user_id:'x'}),empty)});
+test('stale or altered postimage rejected',()=>{for(const patch of [{updated_at:'2026-11-20T11:00:00Z'},{tomado_em:revision},{medicamento_id:'x'},{created_at:null}])assert.deepEqual(project(scope,{...after,...patch},proof),empty)});
+test('deleted and invalid commit proof rejected',()=>{assert.deepEqual(project(scope,after,{...proof,ack:{...proof.ack,deleted:true}}),empty);assert.deepEqual(project(scope,after,{...proof,committed_at:'2026-02-30T12:00:00Z'}),empty)});
+test('same fact metadata revision does not fabricate registration time',()=>assert.deepEqual(project(scope,after,{...proof,previous:{...after,updated_at:created}}),{remoteCommittedAt:commit,factRecordedAt:null}));
+test('unknown previous identity does not establish record time',()=>assert.deepEqual(project(scope,after,{...proof,previous:{...before,id:'x'}}),{remoteCommittedAt:commit,factRecordedAt:null}));
+test('new factual row needs identical created and revision times',()=>{const row={...after,created_at:revision};assert.deepEqual(project(scope,row,{...proof,previous:null,ack:{...proof.ack,dose:row}}),{remoteCommittedAt:commit,factRecordedAt:revision});assert.deepEqual(project(scope,after,{...proof,previous:null}),{remoteCommittedAt:commit,factRecordedAt:null})});
+test('pending record cannot qualify as occurrence',()=>assert.deepEqual(project(scope,before,{...proof,previous:null,ack:{...proof.ack,dose:before}}),{remoteCommittedAt:commit,factRecordedAt:null}));
+test('local pending flag does not become local ACK from server evidence',()=>assert.deepEqual(project(scope,{...after,synced:false},proof),{remoteCommittedAt:commit,factRecordedAt:revision}));
+console.log('GUARDIAN XVII temporal receipt projection: '+count+' cases passed');

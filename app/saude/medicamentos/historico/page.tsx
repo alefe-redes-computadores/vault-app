@@ -6,6 +6,7 @@ import {doseLogsRepository} from "@/lib/repositories/doseLogs";
 import {medicationStockCountHref} from "@/lib/health-intelligence/medication-restock-navigation";
 import { validDay } from "@/lib/dose-premium/center-view";
 import { describeHistoricalDose, summarizeHistoricalQuantities } from "@/lib/dose-premium/historical-unit";
+import {DoseTemporalEvidenceDetailsR3} from "@/components/saude/DoseTemporalEvidenceDetailsR3";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
 
 import {
@@ -220,6 +221,11 @@ function HistoryContent() {
     const item=id?reviewById.get(id):undefined;if(!item)return null;
     if(item.status==='applied'&&item.comparableQuantity!==null)return `Baixa registrada · ${describeHistoricalDose({quantidade:item.comparableQuantity,unidade_dose:item.stockUnit as import("@/lib/dose-premium/historical-unit").DoseUnitCode,fonte_unidade:"declared"})}`;
     return item.label;
+  };
+  const temporalDetails=(event?: {id?:string;kind:string;tomadoEm?:string;ignoradoEm?:string})=>{
+    const row=event?.id?logsById.get(event.id):undefined;
+    if(!row||!user?.id||!activePersonId||event?.kind==="conflict"||(!event?.tomadoEm&&!event?.ignoradoEm))return null;
+    return <DoseTemporalEvidenceDetailsR3 key={JSON.stringify([scopeKey,row.id,row.updated_at,row.tomado_em,row.ignorado_em])} row={row} userId={user.id} personId={activePersonId}/>;
   };
   const [visibleEvents, setVisibleEvents] = useState(40);
   const [nature, setNature] = useState<"all" | "scheduled" | "sos" | "extra" | "unknown">("all");
@@ -584,6 +590,7 @@ function HistoryContent() {
                             : slotState === "scheduled" ? "Programada" : slotState === "awaiting" ? "Aguardando registro" : "Sem confirmação"}
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
+                      {temporalDetails(event)}
                       {event?.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
                     </div>
                     {event?.quantidade !== undefined && (
@@ -616,6 +623,7 @@ function HistoryContent() {
                           : event.kind==='unknown_origin' ? (event.tomadoEm ? 'Tomada registrada · origem não informada' : event.ignoradoEm ? 'Não tomada registrada · origem não informada' : 'Registro com origem não informada') : event.kind==='conflict' ? 'Registros conflitantes · revisão necessária' : event.kind==='scheduled_taken' ? 'Tomada programada registrada' : event.kind==='scheduled_ignored' ? 'Marcada como ignorada' : event.kind==='planned' ? (event.origin==='scheduled'?'Pendência da rotina, sem confirmação':'Planejada, sem confirmação') : 'Registro fora da rotina atual' }
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
+                      {temporalDetails(event)}
                       {event.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
                     </div>
                     {event.quantidade !== undefined && (
