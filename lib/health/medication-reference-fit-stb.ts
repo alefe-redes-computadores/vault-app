@@ -158,3 +158,16 @@ export function catalogIdentityReviewSTB(m:Pick<CatalogMedicationSTB,'nome'|'dos
  }
  return products.size>1?{distinctProducts:products.size,hasDocumentaryEvidence:[...products.values()].some(Boolean)}:null;
 }
+
+/** Search only established documentary terms of an existing scoped record.
+ * No catalog discovery, ranking-based identity selection or personal prescription inference. */
+export function documentedMedicationSearchTermsSTB(m:Medicamento):string[]{
+ const reference=m.catalog_snapshot?.reference as MedicationReference|undefined;
+ if(!reference||!catalogReferenceUsableSTB(m,reference)||!reference.regulatoryIdentity)return [];
+ const identity=reference.regulatoryIdentity;
+ if(identity.referenceType==="product"&&(identity.productId!==reference.id||!identity.registrationNumber))return [];
+ const official=(x:{authority?:string;active?:boolean})=>x.active===true&&(x.authority==="anvisa"||x.authority==="ministerio_saude");
+ if(!reference.identitySources?.some(official))return [];
+ const declared=new Set((reference.activeIngredients??[]).map(normalizeMedicationText));
+ return [...new Set((reference.ingredientEvidence??[]).filter(link=>link.substanceId&&declared.has(normalizeMedicationText(link.name))&&link.sources.some(official)&&(identity.referenceType==="substance"||link.linkSources.some(official))).map(link=>link.name))];
+}
