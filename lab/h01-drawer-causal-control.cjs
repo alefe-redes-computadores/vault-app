@@ -39,7 +39,22 @@ fs.writeFileSync(path.join(dir,'entry.tsx'),entry);
  await build({entryPoints:[path.join(dir,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'bundle.js'),plugins:[{name:'isolated-nonstate-presentation-dependencies',setup(b){
  // Only unrelated catalog/treatment presentation dependencies are replaced.
  // The exact drawer state/effect, tab, date, document and close code is never changed.
- b.onResolve({filter:/^@\//},args=>({path:args.path,namespace:'presentation'}));
+ // The real R06 projection is a leaf, not a mocked result. Fail closed on
+ // any transitive import or runtime authority; all other allowlist rules stay.
+ const projection='@/lib/medications/contextual-stock-action-r06';
+ const projectionSource=git('show',current+':lib/medications/contextual-stock-action-r06.ts');
+ const ts=require('typescript');
+ const ast=ts.createSourceFile('contextual-stock-action-r06.ts',projectionSource,ts.ScriptTarget.Latest,true);
+ function inspect(n){
+   assert(!ts.isImportDeclaration(n)&&!ts.isImportEqualsDeclaration(n)&&!(ts.isExportDeclaration(n)&&n.moduleSpecifier),'R06 projection must remain a dependency-free leaf');
+   if(ts.isIdentifier(n))assert(!['require','import','fetch','XMLHttpRequest','indexedDB','localStorage','sessionStorage','navigator','document','window','globalThis','process','eval','Function'].includes(n.text),'R06 projection attempted runtime authority: '+n.text);
+   if(ts.isCallExpression(n))assert(n.expression.kind!==ts.SyntaxKind.ImportKeyword,'R06 dynamic import forbidden');
+   ts.forEachChild(n,inspect);
+ }
+ inspect(ast);
+ b.onResolve({filter:/.*/,namespace:'r06-leaf'},args=>{throw Error('Unexpected R06 dependency: '+args.path)});
+ b.onResolve({filter:/^@\//},args=>args.path===projection?{path:projection,namespace:'r06-leaf'}:{path:args.path,namespace:'presentation'});
+ b.onLoad({filter:/.*/,namespace:'r06-leaf'},()=>({contents:projectionSource,loader:'ts'}));
  b.onLoad({filter:/.*/,namespace:'presentation'},args=>{let contents;
  if(args.path.endsWith('TreatmentIdentityR03'))contents='export const TreatmentIdentityIconR03=()=>null;export const useTreatmentIdentityColorResolverR03=()=>()=>null;';
  else if(args.path.endsWith('catalog-packaging-ux-r4'))contents='export const catalogPackagesForMedicationUXR4=()=>({options:[]});';

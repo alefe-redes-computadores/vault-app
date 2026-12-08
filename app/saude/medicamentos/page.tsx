@@ -132,7 +132,7 @@ import {
   useMedicationCatalogProfiles,
 } from "@/hooks/useMedicationRegulatoryProfiles";
 import { medicationIgnoredStatus } from "@/lib/medication-availability";
-import { medicationStockUnitReview } from "@/lib/health-intelligence/medication-presentation-review";
+import { medicationStockUnitReview,medicationStockUnitIssue } from "@/lib/health-intelligence/medication-presentation-review";
 import { normalizeMedicationText } from "@/lib/medication-intelligence/normalize";
 import { getMedicationRegulatorySurface } from "@/lib/medication-regulatory-visual";
 import { medicationPersonalAccent, medicationPersonalAccentStyle } from "@/lib/medications/list-personal-accent";
@@ -1565,6 +1565,7 @@ export default function MedicamentosListPage() {
           stockLabel: stockUnknown ? "Saldo desconhecido" : medicationStockLabelM149(stockSnapshot, med.estoque_unidade_medida, humanizeStockText(textoEstoquePrincipal)),
           stockDetail: stockUnknown ? "Estoque não informado no cadastro" : textoEstoqueSecundario || estoqueStatus,
           stockReview: stockReview || null,
+          stockUnitIssue:medicationStockUnitIssue(med),
           stockRevision:med.updated_at??null,
           stockOccurrence:contextualStockOccurrenceR06(med,stockSnapshot,isEstoqueCritico,lifecycle360.historical,!isSOS||alertPolicy360.showStock),
           regulatory: { label: regulatoryCopy.knowledgeLabel, detail: regulatoryCopy.knowledgeDetail || regulatoryProfile?.detail || "Sem regra confirmada na referência", source: regulatoryCopy.source, verified: regulatoryCopy.official, authority: catalogIdentity?.authorityState === "confirmed" ? "Referência confirmada" : catalogIdentity?.authorityState === "compatible" ? "Referência compatível" : catalogIdentity?.authorityState === "possible_divergence" ? "Divergência a conferir" : "Não validada", declared: med.tipo_receita || null },
@@ -1831,6 +1832,7 @@ export default function MedicamentosListPage() {
     stockLabel:sheetStock.state==="unknown"?"Saldo desconhecido":medicationStockLabelM149(sheetStock,sheetItem.med.estoque_unidade_medida,humanizeStockText(sheetItem.textoEstoquePrincipal)),
     stockDetail:sheetStock.state==="unknown"?"Estoque não informado no cadastro":sheetItem.textoEstoqueSecundario||(sheetStock.state==="negative"?"Saldo divergente":sheetItem.isEstoqueZerado?"Sem estoque":sheetItem.isEstoqueCritico?"Estoque baixo":"Estoque disponível"),
     stockReview:medicationStockUnitReview(sheetItem.med)||null,
+    stockUnitIssue:medicationStockUnitIssue(sheetItem.med),
     stockRevision:sheetItem.med.updated_at??null,
     stockOccurrence:contextualStockOccurrenceR06(sheetItem.med,sheetStock,sheetItem.isEstoqueCritico,sheetItem.lifecycle360.historical,sheetItem.med.tipo_uso!=="sos"||decideMedicationAlerts({medication:sheetItem.med,withdrawals:retiradas,today:hojeString}).showStock),
   }:null;

@@ -8,9 +8,10 @@ export type MedicationActionEvidenceR06 = {
   id:string; ownerId?:string; personId?:string; stockRevision?:string|null;
   stockOccurrence?:MedicationStockOccurrenceR06|null;
   stockLabel:string; stockDetail:string; stockReview:string|null;
+  stockUnitIssue?:Readonly<{kind:'missing'|'mismatch';detail:string}>|null;
 };
 export function medicationStockActionR06(value:MedicationActionEvidenceR06):{
-  title:string; detail:string; unitReview:string|null; target:'estoque';
+  title:string; detail:string; unitReview:string|null; unitTitle:string|null; target:'estoque';
 }|null {
   if(!value.id||!value.ownerId||!value.personId)return null;
   const occurrence=value.stockOccurrence;
@@ -19,7 +20,9 @@ export function medicationStockActionR06(value:MedicationActionEvidenceR06):{
     ['low','empty','negative'].includes(occurrence.kind);
   const unitReview=value.stockReview?.trim()||null;
   if(!valid&&!unitReview)return null;
-  const title=valid ? (occurrence.kind==='negative'?'Saldo divergente':occurrence.kind==='empty'?'Saldo registrado zerado':'Estoque baixo') : 'Unidade do estoque a conferir';
+  const issue=value.stockUnitIssue;
+  const unitTitle=unitReview?(issue?.detail===value.stockReview&&issue.kind==='mismatch'?'Unidade do estoque diferente':issue?.detail===value.stockReview&&issue.kind==='missing'?'Unidade do estoque não informada':'Unidade do estoque a conferir'):null;
+  const title=valid ? (occurrence.kind==='negative'?'Saldo divergente':occurrence.kind==='empty'?'Saldo registrado zerado':'Estoque baixo') : unitTitle!;
   const detail=[value.stockLabel.trim(),value.stockDetail.trim()].filter(Boolean);
-  return {title,detail:[...new Set(detail)].join(' · '),unitReview,target:'estoque'};
+  return {title,detail:[...new Set(detail)].join(' · '),unitReview,unitTitle,target:'estoque'};
 }

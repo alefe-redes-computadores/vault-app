@@ -31,6 +31,18 @@ def fixtures():
     before=dict(dose);before.pop('tomado_em',None);before['updated_at']=before['created_at']
     PROOF={'id':dose['id'],'user_id':q.USER,'person_id':q.PERSON_A,'medication_id':dose['medicamento_id'],'committed_at':DAY+'T16:00:00Z',
            'ack':{'version':1,'operationId':h.uid(8,111),'dose':dict(dose),'deleted':False},'previous':before}
+    # Distinct real host fixtures: separate low/empty, unit-only, and zero+unit.
+    from copy import deepcopy
+    for key,source,n,quantity,unit in [
+        ('low','normal',981,1,'comprimido'),
+        ('unit_only','unit',982,35,'capsula'),
+        ('missing_unit','unit',983,35,None),
+    ]:
+        row=deepcopy(rows[source]);row.update(id=h.uid(3,n),nome='QA R06 '+key.upper(),estoque_quantidade=quantity,estoque_unidade_medida=unit)
+        if row.get('catalog_snapshot'):
+            row['catalog_snapshot']['reference']['canonicalName']=row['nome']
+            row['catalog_snapshot']['lookup_key']=row['nome'].lower()
+        rows[key]=row;q.TABLES['medicamentos'].append(row)
     return rows,dose
 
 def run(page,rows,dose,evidence,width):
@@ -66,27 +78,39 @@ def run(page,rows,dose,evidence,width):
     expect(device).to_contain_text('Não comprovado');expect(cloud).to_contain_text('Não comprovado')
     x.require(row_snapshot()==before,'missing receipt altered dose')
     PROOF_MODE='valid'
-    # The unit mismatch is a pre-existing canonical stock occurrence. Low/empty
-    # host wiring is deliberately not assumed before reconciliation with PR63.
+    # The host's factual states must remain independent, with one contextual destination.
     page.goto(q.ORIGIN+'/saude/medicamentos');q.wait_nav(page)
     page.get_by_role('button',name='Lista',exact=True).click()
-    card=h.card(page,rows['unit']['nome']);expect(card).to_be_visible(timeout=45000)
-    card.locator('[data-vault-med360-entry="name"]').click()
-    sheet=page.locator('[data-vault-med360-sheet]');expect(sheet).to_be_visible(timeout=15000)
-    expect(sheet.get_by_role('tab')).to_have_count(5)
-    sheet.get_by_role('tab',name='Ações',exact=True).click()
-    occurrence=sheet.locator('[data-vault-r06-stock-context]');expect(occurrence).to_be_visible()
-    expect(occurrence).to_contain_text('Unidade do estoque diferente')
-    # Stored zero and unit mismatch are independent facts, one contextual card.
-    expect(occurrence).to_contain_text('Saldo registrado zerado')
-    button=occurrence.get_by_role('button',name='Consultar estoque',exact=True)
-    x.require(button.bounding_box()['height']>=43,'stock target smaller than 44px')
-    occurrence.screenshot(path=str(evidence/f'{width}-stock-context.png'),animations='disabled')
-    button.click()
-    expect(sheet.get_by_role('tab',name='Estoque',exact=True)).to_have_attribute('aria-selected','true')
-    expect(sheet).to_be_visible();expect(sheet.get_by_role('tab',name='Estoque',exact=True)).to_be_focused()
-    x.require(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),'drawer overflow')
-    return {'historyReceipt':'PASS','missingReceipt':'PASS','readOnly':'PASS','stockContext':'PASS'}
+    cases=[
+        ('low',['Estoque baixo'],['Unidade do estoque diferente','Saldo registrado zerado']),
+        ('zero',['Saldo registrado zerado'],['Unidade do estoque diferente','Estoque baixo']),
+        ('unit_only',['Unidade do estoque diferente'],['Saldo registrado zerado','Estoque baixo']),
+        ('unit',['Saldo registrado zerado','Unidade do estoque diferente'],['Estoque baixo']),
+        ('missing_unit',['Unidade do estoque não informada'],['Unidade do estoque diferente','Saldo registrado zerado']),
+        ('negative',['Saldo divergente'],['Saldo registrado zerado','Estoque baixo']),
+    ]
+    for density in ('Compactos','Conforto'):
+        page.get_by_role('button',name=density,exact=True).click()
+        for key,required,absent in cases:
+            card=h.card(page,rows[key]['nome']);expect(card).to_be_visible(timeout=45000)
+            card.locator('[data-vault-med360-entry="name"]').click()
+            sheet=page.locator('[data-vault-med360-sheet]');expect(sheet).to_be_visible(timeout=15000)
+            expect(sheet.get_by_role('tab')).to_have_count(5)
+            sheet.get_by_role('tab',name='Ações',exact=True).click()
+            occurrence=sheet.locator('[data-vault-r06-stock-context]');expect(occurrence).to_have_count(1);expect(occurrence).to_be_visible()
+            for title in required:expect(occurrence.get_by_text(title,exact=True)).to_be_visible()
+            for title in absent:expect(occurrence.get_by_text(title,exact=True)).to_have_count(0)
+            if key in ('unit','unit_only'):expect(occurrence).to_contain_text('A divergência não comprova erro na dose.')
+            button=occurrence.get_by_role('button',name='Consultar estoque',exact=True);expect(button).to_have_count(1)
+            x.require(button.bounding_box()['height']>=43,'stock target smaller than 44px')
+            occurrence.screenshot(path=str(evidence/f'{width}-{density}-{key}-stock-context.png'),animations='disabled')
+            button.click()
+            expect(sheet.get_by_role('tab',name='Estoque',exact=True)).to_have_attribute('aria-selected','true')
+            expect(sheet).to_be_visible();expect(sheet.get_by_role('tab',name='Estoque',exact=True)).to_be_focused()
+            x.require(page.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),'drawer overflow')
+            sheet.get_by_role('button',name='Fechar Gaveta de medicamentos',exact=True).click()
+            expect(sheet).to_have_count(0)
+    return {'historyReceipt':'PASS','missingReceipt':'PASS','readOnly':'PASS','stockContext':'PASS','stockCases':len(cases)*2}
 
 def main():
     a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--evidence',type=Path,required=True);a.add_argument('--sha',required=True);args=a.parse_args()

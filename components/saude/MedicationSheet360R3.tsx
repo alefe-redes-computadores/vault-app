@@ -45,6 +45,7 @@ export type Medication360Value = {
   stockLabel: string;
   stockDetail: string;
   stockReview: string | null;
+  stockUnitIssue?:Readonly<{kind:"missing"|"mismatch";detail:string}>|null;
   /** Optional host-owned current occurrence, never inferred from display text. */
   stockRevision?:string|null;
   stockOccurrence?:MedicationStockOccurrenceR06|null;
@@ -246,7 +247,10 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
           {contextualStockAction && <section aria-label="Ocorrência de estoque" data-vault-r06-stock-context className="space-y-2 rounded-xl border border-amber-400/25 bg-amber-400/[.065] p-3">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-200"><AlertTriangle size={17} aria-hidden="true" className="shrink-0"/>{contextualStockAction.title}</h3>
             {contextualStockAction.detail&&<p className="break-words text-xs leading-relaxed text-ink-secondary">{contextualStockAction.detail}</p>}
-            {contextualStockAction.unitReview&&<p className="break-words text-xs text-amber-200">{contextualStockAction.unitReview}</p>}
+            {contextualStockAction.unitReview&&<div data-vault-r06-unit-review className="min-w-0 space-y-1">
+              {contextualStockAction.unitTitle!==contextualStockAction.title&&<h4 className="break-words text-xs font-semibold text-amber-200">{contextualStockAction.unitTitle}</h4>}
+              <p className="break-words text-xs leading-relaxed text-ink-secondary">{contextualStockAction.unitReview}</p>
+            </div>}
             <button type="button" onClick={openContextualStock} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-amber-400/35 px-3 text-left text-xs font-semibold text-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">Consultar estoque <ChevronRight size={15} aria-hidden="true"/></button>
           </section>}
           <h3 className="text-sm font-semibold text-ink-primary">Ações disponíveis</h3>
