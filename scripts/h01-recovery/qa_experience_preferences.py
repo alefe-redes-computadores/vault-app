@@ -18,6 +18,17 @@ def selected(scope,group,label):
 def run(page,evidence,width):
     q.login(page)
     h.seed_fixture(page)
+    page.goto(q.ORIGIN+"/documentos")
+    q.wait_nav(page)
+    expect(page.get_by_role("heading",name="Cofre Pessoal",exact=True)).to_be_visible()
+    expect(page.get_by_text("QA Documento pessoal A",exact=True)).to_be_visible(timeout=60000)
+    expect(page.get_by_text("QA Documento pessoal B",exact=True)).to_have_count(0)
+    search=page.get_by_role("searchbox",name="Buscar em Documentos")
+    search.fill("QA sem correspondência")
+    expect(page.get_by_text("Nenhum documento encontrado",exact=True)).to_be_visible()
+    expect(page.get_by_role("heading",name="Cofre Pessoal",exact=True)).to_be_visible()
+    search.fill("")
+    expect(page.get_by_text("QA Documento pessoal A",exact=True)).to_be_visible()
     page.goto(q.ORIGIN+"/")
     q.wait_nav(page)
     choose(page,"Visualização da Home","Essencial")
@@ -67,11 +78,13 @@ def run(page,evidence,width):
     q.wait_nav(page)
     selected(page,"Visualização da Home","Essencial")
     expect(page.get_by_text("Organização aberta temporariamente.",exact=True)).to_have_count(0)
-    return {"quick_to_more":"PASS","more_to_quick":"PASS","restart":"PASS","temporary_home":"PASS"}
+    return {"quick_to_more":"PASS","more_to_quick":"PASS","restart":"PASS","temporary_home":"PASS","document_scope_and_search":"PASS"}
 def main():
     ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,required=True);ap.add_argument("--evidence",type=Path,required=True);ap.add_argument("--sha",required=True);args=ap.parse_args()
     args.evidence.mkdir(parents=True,exist_ok=True);q.ROOT=args.out.resolve()
     h.fixtures(datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat())
+    for n,person,label in ((91,q.PERSON_A,"A"),(92,q.PERSON_B,"B")):
+        q.TABLES["documents"].append({"id":h.uid(6,n),"user_id":q.USER,"person_id":person,"category_id":"pessoal","type":"rg","title":"QA Documento pessoal "+label,"metadata":{},"attachments":[],"is_favorite":False,"created_at":q.NOW,"updated_at":q.NOW,"synced":True})
     server=q.ThreadingHTTPServer(("127.0.0.1",8765),q.Server);threading.Thread(target=server.serve_forever,daemon=True).start()
     result={"sha":args.sha,"synthetic":True,"widths":{},"limitations":["Synthetic loopback authority; local restart and UI sharing only, not actual hosted ACK or physical Android."]}
     try:
@@ -88,6 +101,6 @@ def main():
     finally:
         server.shutdown()
         (args.evidence/"preferences.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
-    assert len(result["widths"])==2 and all(all(r.get(k)=="PASS" for k in ("quick_to_more","more_to_quick","restart","temporary_home")) for r in result["widths"].values()),"Preferences browser gate failed"
+    assert len(result["widths"])==2 and all(all(r.get(k)=="PASS" for k in ("quick_to_more","more_to_quick","restart","temporary_home","document_scope_and_search")) for r in result["widths"].values()),"Preferences browser gate failed"
     print("ONE_VAULT_PREFERENCES_CHROMIUM_PASS")
 if __name__=="__main__":main()

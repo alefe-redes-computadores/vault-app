@@ -4,7 +4,6 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { LucideIcon, Plus, ArrowRight, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { useHapticFeedback } from "@/lib/haptics";
 
 interface EmptyStateProps {
   /** Ícone principal (Lucide) */
@@ -45,7 +44,6 @@ export function EmptyState({
 }: EmptyStateProps) {
   const reducedMotion = useReducedMotion();
   const animate = !disableAnimation && !reducedMotion;
-  const { trigger } = useHapticFeedback();
   const isSearch = variant === "no-results";
   const isCritical = variant === "error";
   const isOffline = variant === "offline";
@@ -59,15 +57,9 @@ export function EmptyState({
     ? "border-surface-border/60 bg-surface/75"
     : "border-surface-border/50 bg-surface";
 
-  const handleAction = () => {
-    trigger("vibrate");
-    onAction?.();
-  };
-
-  const handleSecondaryAction = () => {
-    trigger("vibrate");
-    onSecondaryAction?.();
-  };
+  // Button is the single owner of tactile feedback for these actions.
+  const handleAction = () => onAction?.();
+  const handleSecondaryAction = () => onSecondaryAction?.();
 
   const content = (
     <>

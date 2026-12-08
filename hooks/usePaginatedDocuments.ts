@@ -16,6 +16,7 @@ import {
 import {
   useActivePersonId,
 } from "./useActivePersonId";
+import { useAuth } from "./useAuth";
 
 import {
   documentsRepository,
@@ -40,6 +41,13 @@ const EMPTY_CATEGORIES:
 // ============================================================
 // TYPES
 // ============================================================
+
+type ScopedDocumentRead = {
+  userId: string;
+  personId: string;
+  status: "ready" | "error";
+  documents: Document[];
+};
 
 interface UsePaginatedDocumentsOptions {
   personId?:
@@ -142,9 +150,11 @@ export function usePaginatedDocuments({
   initialPage = 1,
 }: UsePaginatedDocumentsOptions = {}) {
   const {
-    activePersonId,
+    activePersonId, persons, loading: personLoading,
   } =
     useActivePersonId();
+  const { user, loading: authLoading } = useAuth();
+  const userId = user?.id;
 
   const targetPersonId =
     personId ||
@@ -214,23 +224,41 @@ export function usePaginatedDocuments({
   // QUERY
   // ==========================================================
 
-  const allDocuments =
-    useLiveQuery<Document[]>(
-      async () => {
-        if (
-          !targetPersonId
-        ) {
-          return [];
-        }
+  // A previous LiveQuery result is never authority for a new account/person.
+  const scopeAllowed = Boolean(userId && targetPersonId &&
+    persons.some(person => person.id === targetPersonId));
+  const [readAttempt, setReadAttempt] = useState(0);
+  const retryRead = useCallback(() => setReadAttempt(attempt => attempt + 1), []);
+  const queryResult = useLiveQuery<ScopedDocumentRead | null>(async () => {
+    if (!scopeAllowed || !userId || !targetPersonId) return null;
+    try {
+      const rows = await documentsRepository.getAll(targetPersonId);
+      return {
+        userId, personId: targetPersonId, status: "ready",
+        documents: rows.filter(row => row.user_id === userId && row.person_id === targetPersonId),
+      };
+    } catch {
+      return { userId, personId: targetPersonId, status: "error", documents: [] };
+    }
+  }, [scopeAllowed, userId, targetPersonId, readAttempt]);
 
-        return documentsRepository.getAll(
-          targetPersonId
-        );
-      },
-      [
-        targetPersonId,
-      ]
-    );
+  const scoped = scopeAllowed && queryResult &&
+    queryResult.userId === userId && queryResult.personId === targetPersonId
+    ? queryResult : null;
+  const [lastReady, setLastReady] = useState<ScopedDocumentRead | null>(null);
+  useEffect(() => {
+    if (scoped?.status === "ready") setLastReady(scoped);
+    else if (!scopeAllowed) setLastReady(null);
+  }, [scoped, scopeAllowed]);
+  const cached = scopeAllowed && lastReady &&
+    lastReady.userId === userId && lastReady.personId === targetPersonId
+    ? lastReady : null;
+  const readyRead = scoped?.status === "ready" ? scoped : cached;
+  const allDocuments = readyRead?.documents;
+  const hasResolvedDocuments = Boolean(readyRead);
+  const readStatus = !scopeAllowed
+    ? (authLoading || personLoading ? "loading" : "unavailable")
+    : scoped?.status ?? "loading";
 
   // ==========================================================
   // FILTER
@@ -384,6 +412,7 @@ export function usePaginatedDocuments({
       reset();
     },
     [
+      userId,
       targetPersonId,
       categoryId,
       excludeCategoriesKey,
@@ -510,5 +539,8 @@ export function usePaginatedDocuments({
     reset,
 
     allLoaded,
+    readStatus,
+    hasResolvedDocuments,
+    retryRead,
   };
 }

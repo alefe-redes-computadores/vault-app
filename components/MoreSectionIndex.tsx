@@ -35,6 +35,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
     previousOpen.current ??= region.open;
     // Explicit navigation must win over the scoped disclosure memory.
     region.dataset.vaultContextOpen = "1";
+    region.parentElement?.setAttribute("data-more-active", "true");
     region.open = true;
   }, []);
 
@@ -45,7 +46,9 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
       if (window.location.hash === `#${destination}`) {
         openDestination();
         headingRef.current?.focus({ preventScroll: true });
-      } else if (previousOpen.current !== undefined) {
+      } else {
+        region.parentElement?.removeAttribute("data-more-active");
+        if (previousOpen.current === undefined) return;
         const wasOpen = previousOpen.current;
         previousOpen.current = undefined;
         if (window.location.hash === "" || window.location.hash === "#mais-workspace") {
@@ -66,7 +69,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
   const {label, Icon, tone} = descriptor;
   return (
     <article id={destination} data-more-destination className="group/destination min-w-0 scroll-mt-24">
-      <a ref={entryRef} href={`#${destination}`} onClick={event => {
+      <a ref={entryRef} data-more-entry href={`#${destination}`} onClick={event => {
         if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         entryScroll.current = window.scrollY;
         // Open before native fragment navigation so its content is ready.
@@ -77,7 +80,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
         <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span></span>
         <ChevronRight size={18} className="shrink-0 text-ink-muted" aria-hidden="true" />
       </a>
-      <header className="mb-3 hidden flex-wrap items-center gap-3 group-target/destination:flex">
+      <header data-more-header className="mb-3 hidden flex-wrap items-center gap-3 group-target/destination:flex">
         <a href="#mais-workspace" aria-label="Voltar para Mais"
           className="grid size-11 place-items-center rounded-xl border border-surface-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
           <ArrowLeft size={18} aria-hidden="true" />

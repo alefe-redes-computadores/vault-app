@@ -1194,6 +1194,11 @@ html.light .vault-cn02-icon, html.light .vault-cn02-accent { color: #365b78; }
 
 
 /* A section destination keeps the rest of Mais mounted for return and search. */
-#mais-workspace:has(> [data-more-destination]:target) > :not(:target) {
+#mais-workspace:has(> [data-more-active="true"]) > :not([data-more-active="true"]) {
   display: none;
 }
+/* Fragment targets can mount after Chromium resolves the initial URL. The
+   explicit hash effect owns the presentation even after a cold reload. */
+[data-more-destination][data-more-active="true"] > [data-more-entry] { display: none; }
+[data-more-destination][data-more-active="true"] > [data-more-header] { display: flex; }
+[data-more-destination][data-more-active="true"] > details { display: block; }

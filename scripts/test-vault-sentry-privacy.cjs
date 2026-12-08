@@ -7,9 +7,9 @@ const sanitized=sanitizeSentryError(event);
 assert.equal(sanitized.message,'VAULT_RUNTIME_ERROR');
 assert.deepEqual(sanitized.exception.values[0].stacktrace.frames,[{filename:'/_next/static/chunks/1234-abcdef1234.js',lineno:7,colno:3}]);
 assert(!JSON.stringify(sanitized).includes(secret));
-assert.deepEqual(Object.keys(sanitized).sort(),['environment','event_id','exception','message','platform','release','timestamp']);
+assert.deepEqual(Object.keys(sanitized).sort(),['environment','event_id','exception','message','platform','release','timestamp','type']);
 assert.equal(sanitizeSentryError({exception:{values:[{value:'AbortError'}]}}),null);
-assert.deepEqual(sanitizeSentryError({message:secret,environment:secret,release:secret}),{platform:'javascript',message:'VAULT_RUNTIME_SIGNAL'});
+assert.deepEqual(sanitizeSentryError({message:secret,environment:secret,release:secret}),{type:undefined,platform:'javascript',message:'VAULT_RUNTIME_SIGNAL'});
 assert.equal(privacyOptions.sendDefaultPii,false);assert.equal(privacyOptions.tracesSampleRate,0);
 assert.equal(privacyOptions.beforeSendTransaction(event),null);assert.equal(privacyOptions.beforeBreadcrumb(event),null);
 for(const runtime of ['client','server','edge']){

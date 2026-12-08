@@ -511,46 +511,7 @@ export default function DocumentsPage() {
       "list"
     );
 
-  /*
-   * O hook atual não expõe um loading inicial separado.
-   *
-   * Mantemos somente uma curta transição visual para evitar
-   * flash da tela vazia durante a primeira resolução local.
-   */
-  const [
-    initialVisualLoading,
-    setInitialVisualLoading,
-  ] =
-    useState(
-      true
-    );
-
-  const debouncedSearch =
-    useDebounce(
-      searchQuery
-    );
-
-  // ==========================================================
-  // LOADING VISUAL INICIAL
-  // ==========================================================
-
-  useEffect(() => {
-    const timer =
-      window.setTimeout(
-        () => {
-          setInitialVisualLoading(
-            false
-          );
-        },
-        320
-      );
-
-    return () => {
-      window.clearTimeout(
-        timer
-      );
-    };
-  }, []);
+  const debouncedSearch = useDebounce(searchQuery);
 
   // ==========================================================
   // DOCUMENTOS
@@ -567,6 +528,9 @@ export default function DocumentsPage() {
     isLoadingMore,
 
     loadMore,
+    readStatus,
+    hasResolvedDocuments,
+    retryRead,
   } =
     usePaginatedDocuments({
       categoryId:
@@ -1042,18 +1006,6 @@ export default function DocumentsPage() {
     );
 
   // ==========================================================
-  // LOADING
-  // ==========================================================
-
-  if (
-    initialVisualLoading
-  ) {
-    return (
-      <CardListSkeleton />
-    );
-  }
-
-  // ==========================================================
   // UI
   // ==========================================================
 
@@ -1077,7 +1029,7 @@ export default function DocumentsPage() {
                 </h1>
 
                 <p className="mt-1 text-xs text-ink-muted">
-                  {displayedCount}{" "}
+                  {!hasResolvedDocuments ? (readStatus === "error" ? "Consulta indisponível" : readStatus === "unavailable" ? "Pessoa ativa indisponível" : "Consultando documentos…") : <>{displayedCount}{" "}
                   documento
                   {displayedCount !==
                   1
@@ -1090,7 +1042,7 @@ export default function DocumentsPage() {
                   {displayedCount !==
                   1
                     ? "s"
-                    : ""}
+                    : ""}</>}
                 </p>
               </div>
 
@@ -1232,8 +1184,15 @@ export default function DocumentsPage() {
               LISTAGEM
               ================================================== */}
 
-          <section className="px-5 pt-4">
-            {filteredDocs.length ===
+          <section className="px-5 pt-4" aria-busy={readStatus === "loading" && !hasResolvedDocuments}>
+            {readStatus === "error" && <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-coral/30 bg-surface p-4 text-sm text-ink-primary">
+              <span>{hasResolvedDocuments ? "Não foi possível atualizar os documentos. Exibindo a última consulta válida." : "Não foi possível consultar os documentos."}</span>
+              <button type="button" onClick={retryRead} className="min-h-11 rounded-xl border border-surface-border px-3 font-medium text-ice">Tentar novamente</button>
+            </div>}
+            {readStatus === "unavailable" ? <p role="status" className="rounded-2xl border border-surface-border bg-surface p-5 text-sm text-ink-muted">Selecione uma pessoa ativa para consultar seus documentos.</p>
+            : readStatus === "loading" && !hasResolvedDocuments ? <CardListSkeleton />
+            : readStatus === "error" && filteredDocs.length === 0 ? null
+            : filteredDocs.length ===
               0 &&
             hasLocalPaginationFilters &&
             hasMore ? (
