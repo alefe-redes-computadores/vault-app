@@ -11,8 +11,8 @@ for (const [file,code] of [['medicamentos/page.tsx',page],['ListCard.tsx',card]]
   assert.equal(source.parseDiagnostics.length,0,`${file}: JSX/TSX válido`);
 }
 assert.match(page,/density="compact"\s+compactTight=\{compactCards\}\s+medicationFlow\s+interactiveContent/, 'M132: cards recebem a preferencia de densidade sem perder a navegacao');
-assert.match(page,/const \[compactCards, setCompactCards\] = useState\(true\)/, 'M132: compacto permanece padrao');
-assert.match(page,/setCompactCards\(window\.localStorage\.getItem\("@vault:meds_density_v1"\) !== "comfortable"\)/, 'M132: preferencia Conforto e opt-in');
+assert(require('node:fs').readFileSync('lib/preferences/experience.ts','utf8').includes('medication_density: "compact"')&&page.includes('const compactCards=experience.medication_density==="compact"'), 'M132: compacto permanece padrao');
+assert(page.includes('changeExperience("medication_density",next?"compact":"comfortable")')&&require('node:fs').readFileSync('lib/preferences/experience.ts','utf8').includes('@vault:meds_density_v1'), 'M132: preferencia Conforto preservada');
 assert.match(page,/aria-pressed=\{compactCards\}/, 'M132: escolha de densidade acessivel');
 assert.match(card,/compactTight\?: boolean/);
 assert.match(card,/medicationFlow\?: boolean/);

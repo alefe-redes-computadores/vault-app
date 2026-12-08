@@ -3,6 +3,7 @@ import type { BrainV5Episode, BrainV5MaterialChange } from "@/lib/health-intelli
 // lib/repositories/settings.ts
 import { db } from "@/lib/db";
 import { mergeHomeContextPreferences, validHomeChoice, type HomeContextChoice } from "@/lib/home/context-preferences";
+import {mergeExperiencePreferences,nextExperiencePreference,validExperienceValue,type ExperienceKey,type ExperienceValue} from "@/lib/preferences/experience";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type { AppSettings, HealthIntelligenceDecision, SyncQueueItem } from "@/lib/types";
 
@@ -163,6 +164,7 @@ export function mergeIncomingSettings(local:AppSettings|undefined,remote:AppSett
     result.health_intelligence_decisions=mergeHealthIntelligenceDecisions([local,remote],userId);
   if(Array.isArray(local.notification_inbox)||Array.isArray(remote.notification_inbox)) result.notification_inbox=mergeInboxCommunications([local.notification_inbox,remote.notification_inbox],userId);
   if(Array.isArray(local.home_context_preferences)||Array.isArray(remote.home_context_preferences)) result.home_context_preferences=mergeHomeContextPreferences([local,remote],userId);
+  if(Array.isArray(local.experience_preferences)||Array.isArray(remote.experience_preferences)) result.experience_preferences=mergeExperiencePreferences([local,remote],userId);
   return result;
 }
 
@@ -178,6 +180,7 @@ export function buildSettingsLedgerPatch(queued:AppSettings,rows:readonly AppSet
   if(Object.prototype.hasOwnProperty.call(queued,"health_intelligence_decisions"))
     patch.health_intelligence_decisions=mergeHealthIntelligenceDecisions(candidates,queued.user_id);
   if(Object.prototype.hasOwnProperty.call(queued,"home_context_preferences")) patch.home_context_preferences=mergeHomeContextPreferences(candidates,queued.user_id);
+  if(Object.prototype.hasOwnProperty.call(queued,"experience_preferences")) patch.experience_preferences=mergeExperiencePreferences(candidates,queued.user_id);
   if(Object.prototype.hasOwnProperty.call(queued,"notification_inbox")) patch.notification_inbox=mergeInboxCommunications(candidates.filter(row=>row.user_id===queued.user_id).map(row=>row.notification_inbox),queued.user_id);
   // Even preference-only/no-op transport must prove the new writer: an old V4
   // queue can omit its decision from the request, and cannot receive a false ACK.
@@ -195,6 +198,26 @@ export function canReplayObsoleteSettingsWriter(item:SyncQueueItem,userId:string
 }
 
 export const settingsRepository = {
+  /** Presentation only; local transaction and existing settings outbox/CAS. */
+  async setExperiencePreference<K extends ExperienceKey>(userId:string,key:K,value:ExperienceValue<K>):Promise<boolean>{
+    if(!userId||!validExperienceValue(key,value))throw Error("Preferência inválida.");
+    const changed=await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
+      const rows=await db.settings.where("user_id").equals(userId).toArray();
+      const existing=selectSettingsWriteTarget(rows,userId);
+      const choices=mergeExperiencePreferences(rows,userId);
+      if(choices.some(item=>item.key===key&&item.value===value))return false;
+      const now=new Date().toISOString();
+      const choice=nextExperiencePreference(choices,key,value,now,crypto.randomUUID());
+      const experience_preferences=[...choices.filter(item=>item.key!==key),choice];
+      const payload={id:existing?.id??crypto.randomUUID(),user_id:userId,experience_preferences,updated_at:now,synced:false};
+      if(existing)await db.settings.update(existing.id,payload);
+      else await db.settings.add({...payload,created_at:now});
+      await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false});
+      return true;
+    });
+    if(changed)solicitarProcessamentoSync();
+    return changed;
+  },
   async setHomeContextPreference(userId:string,personId:string,choice:HomeContextChoice):Promise<void>{
     if(!userId||!personId||!validHomeChoice(choice))throw Error("Preferência inválida.");
     await db.transaction("rw",[db.settings,db.persons,db.syncQueue],async()=>{

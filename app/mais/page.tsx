@@ -1,5 +1,6 @@
 // app/mais/page.tsx
 "use client";
+import {ExperiencePreferencesPanel} from "@/components/ExperiencePreferencesPanel";
 import {NotificationSettingsEntry} from "@/components/notifications/NotificationSettingsEntry";
 import { Macro02EvidencePanel } from "@/components/diagnostics/Macro02EvidencePanel";
 import { EVIDENCE_OWNER_EMAIL } from "@/lib/diagnostics/macro02-evidence/owner-scope";
@@ -1044,6 +1045,7 @@ export default function MaisPage() {
             <h2 className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">
               Aparência
             </h2>
+            <ExperiencePreferencesPanel/>
 
             <div className="rounded-[22px] border border-surface-border/50 bg-surface p-3 shadow-sm">
               <div className="mb-3 flex items-center gap-3 px-1">

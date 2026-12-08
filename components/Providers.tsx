@@ -1,4 +1,5 @@
 "use client";
+import {ExperiencePreferencesProvider} from "@/components/ExperiencePreferencesProvider";
 import { VaultStartupState } from "@/components/SplashScreen";
 import { CardListSkeleton } from "@/components/loading/CardListSkeleton";
 import dynamic from "next/dynamic";
@@ -1342,6 +1343,7 @@ export function Providers({
 
   return (
       <ErrorBoundary>
+      <ExperiencePreferencesProvider userId={user.id}>
       <HealthIntelligenceProvider>
       <NotificationInboxObserver/>
       <ContextualNotificationEntry intent={contextualNotificationIntent} onConsume={setContextualNotificationIntent}/>
@@ -1380,6 +1382,7 @@ export function Providers({
         </div>
         </TreatmentIdentityProviderR03>
       </HealthIntelligenceProvider>
+      </ExperiencePreferencesProvider>
       </ErrorBoundary>
   );
 }

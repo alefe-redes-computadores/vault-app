@@ -18,6 +18,7 @@ const contracts = [
   "scripts/test-vault-m130-video-navigation-fenix.cjs",
   "scripts/test-vault-m131-home-medication-density.cjs",
   "scripts/test-vault-m132-mobile-medication-density.cjs",
+  "scripts/test-one-vault-experience-preferences.cjs",
   "scripts/test-vault-m133-home-brain-grouping.cjs",
   "scripts/test-vault-m134-fenix-branding.cjs",
   "scripts/test-vault-m135-sync-integrity.cjs",

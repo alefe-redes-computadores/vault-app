@@ -962,7 +962,7 @@ function PremiumPendingDosesModal({
               id="pending-doses-title"
               className="font-display text-lg font-bold text-ink-primary"
             >
-              {selectedDose?(nonTakeMode?"Registrar não tomada":"Confirmar dose"):"Doses pendentes"}
+              {selectedDose?(nonTakeMode?"Registrar não tomada":"Confirmar dose"):reviewCount===1?"Dose pendente":"Doses pendentes"}
             </h3>
 
             <p

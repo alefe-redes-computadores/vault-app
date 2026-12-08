@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useExperiencePreferences } from "@/components/ExperiencePreferencesProvider";
 import {
   Activity,
   Bell,
@@ -119,20 +119,8 @@ export function HomeCommandCenter({
     trigger("vibrate");
     router.push(path);
   };
-  const [essential, setEssential] = useState(false);
-  useEffect(() => {
-    const sync = () => {
-      try {
-        setEssential(localStorage.getItem("vault:home:essential:v1") === "1");
-      } catch {
-        setEssential(false);
-      }
-    };
-    sync();
-    window.addEventListener("vault:home:essential-changed", sync);
-    return () =>
-      window.removeEventListener("vault:home:essential-changed", sync);
-  }, []);
+  const {values,temporaryHomeComplete}=useExperiencePreferences();
+  const essential=values.home_mode==="essential"&&!temporaryHomeComplete;
 
   return (
     <section

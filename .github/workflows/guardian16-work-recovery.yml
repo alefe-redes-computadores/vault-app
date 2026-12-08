@@ -1,0 +1,170 @@
+name: Guardian XVI — Experience recovery certification
+on:
+  push:
+    branches:
+      - work/experience-performance-gold
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guardian16-work-recovery-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-only
+          POSTGRES_DB: vault_r07_lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - name: Checkout exact Work recovery tree
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Require correct branch and both proven ancestors
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/work/experience-performance-gold'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 62a4440a210dbb75f00957003459c0adc795e0e3 HEAD
+          git merge-base --is-ancestor 3496b5e11409c6a09ca8ff975ca82270e665f5be HEAD
+          git diff --check 62a4440a210dbb75f00957003459c0adc795e0e3 HEAD
+          mkdir -p artifacts/guardian16
+          git rev-parse HEAD HEAD^{tree} | tee artifacts/guardian16/tree.txt
+      - name: Install locked dependencies
+        id: deps
+        run: npm ci --no-audit --no-fund
+      - name: V63 strict complete collection
+        id: v63
+        env:
+          VAULT_V63_COLLECT_ALL: '1'
+        run: |
+          set -euo pipefail
+          node scripts/test-v63-release-gate.mjs 2>&1 | tee artifacts/guardian16/v63.log
+      - name: TypeScript
+        id: types
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          node node_modules/typescript/bin/tsc --noEmit 2>&1 | tee artifacts/guardian16/typescript.log
+      - name: Disposable PostgreSQL — R07 and existing CAS/RLS
+        id: sql
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: synthetic-only
+          PGDATABASE: vault_r07_lab
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/test-experience-preferences-postgres.sql 2>&1 | tee artifacts/guardian16/postgres.log
+      - name: Install existing pinned browser fixture dependencies
+        id: browser_deps
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright"
+          "$RUNNER_TEMP/vault-browser/node_modules/.bin/playwright-core" install --with-deps chromium --only-shell
+      - name: J01 and J02–J05 full independent browser fixtures
+        id: journeys
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/vault-playwright"
+          export VAULT_J01_EVIDENCE="$PWD/artifacts/guardian16/j01"
+          export VAULT_J02_EVIDENCE="$PWD/artifacts/guardian16/j02"
+          mkdir -p "$VAULT_J01_EVIDENCE" "$VAULT_J02_EVIDENCE"
+          status=0
+          node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee artifacts/guardian16/j01.log || status=1
+          VAULT_J01_AUTHORITY_ONLY=1 VAULT_J01_EVIDENCE="$PWD/artifacts/guardian16/j01-authority" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee artifacts/guardian16/j01-authority.log || status=1
+          node scripts/test-one-vault-j02-j05-chromium.cjs 2>&1 | tee artifacts/guardian16/j02-j05.log || status=1
+          exit "$status"
+      - name: Build Web after strict prerequisites
+        id: web
+        if: ${{ !cancelled() && steps.v63.outcome == 'success' && steps.types.outcome == 'success' && steps.sql.outcome == 'success' && steps.journeys.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-static-offline-guard.cjs
+          node scripts/ci-build-web-resilient.cjs
+          node scripts/verify-static-release-stability.cjs web
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() && steps.web.outcome == 'success' }}
+        with:
+          python-version: '3.11'
+      - name: Integrated Chromium and R07 restart checks
+        id: integrated
+        if: ${{ !cancelled() && steps.web.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          python scripts/h01-recovery/qa_experience_preferences.py --out out --evidence artifacts/guardian16/preferences --sha "$GITHUB_SHA"
+          python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence artifacts/guardian16/residual --sha "$GITHUB_SHA"
+      - name: Android static export
+        id: android
+        if: ${{ !cancelled() && steps.integrated.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '1'
+          VAULT_WEB_STATIC_BUILD: '0'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+        run: |
+          set -euo pipefail
+          rm -rf .next out
+          node scripts/ci-build-export-resilient.cjs
+          node scripts/verify-static-release-stability.cjs android
+      - name: Require every certification result
+        if: ${{ !cancelled() }}
+        env:
+          V63: ${{ steps.v63.outcome }}
+          TYPES: ${{ steps.types.outcome }}
+          SQL: ${{ steps.sql.outcome }}
+          JOURNEYS: ${{ steps.journeys.outcome }}
+          WEB: ${{ steps.web.outcome }}
+          INTEGRATED: ${{ steps.integrated.outcome }}
+          ANDROID: ${{ steps.android.outcome }}
+        run: |
+          set -euo pipefail
+          for result in "$V63" "$TYPES" "$SQL" "$JOURNEYS" "$WEB" "$INTEGRATED" "$ANDROID"; do test "$result" = success; done
+          test -s artifacts/guardian16/preferences/preferences.json
+          test -s artifacts/guardian16/residual/guardian14-residual-browser.json
+          echo 'GUARDIAN16_RECOVERY_LAB_PASS (synthetic browser and SQL; not publication or hosted ACK)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-XVI-Recovery-${{ github.sha }}
+          path: artifacts/guardian16/
+          if-no-files-found: warn
+          retention-days: 14

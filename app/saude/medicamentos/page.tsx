@@ -83,6 +83,7 @@ import {
   useMedicamentos,
 } from "@/hooks/useMedicamentos";
 import { useAuth } from "@/hooks/useAuth";
+import {useExperiencePreferences} from "@/components/ExperiencePreferencesProvider";
 import { db } from "@/lib/db";
 import { indexMedicationTreatmentsP7 } from "@/lib/health-intelligence/medication-treatment-links-p7";
 
@@ -169,7 +170,7 @@ type MedicationListFilter =
   | "historico";
 
 // In-memory navigation state only. No clinical query or ID is written to durable storage.
-type MedicationListSession360={key:string;query:string;searchOpen:boolean;filter:MedicationListFilter;unified:boolean;visibleCount:number;scrollY:number;groups:Record<string,ClinicalCollectionGroupViewState>;capturedAt:number};
+type MedicationListSession360={key:string;query:string;searchOpen:boolean;filter:MedicationListFilter;visibleCount:number;scrollY:number;groups:Record<string,ClinicalCollectionGroupViewState>;capturedAt:number};
 let medicationListSession360:MedicationListSession360|null=null;
 
 // ============================================================
@@ -419,20 +420,12 @@ export default function MedicamentosListPage() {
     useState<MedicationListFilter>("todos");
   // M80: view preference changes presentation only; the same filtered rows and
   // clinical actions remain authoritative in both modes.
-  const [unifiedList, setUnifiedList] = useState(true);
-  // M132: preferencia exclusivamente visual, sem mudar dados, filtros ou dose.
-  const [compactCards, setCompactCards] = useState(true);
+  const {values:experience,ready:experienceReady,busy:experienceBusy,change:changeExperience}=useExperiencePreferences();
+  const unifiedList=experience.medication_layout==="list";
+  const compactCards=experience.medication_density==="compact";
   const [visualFilterSheetOpenR1, setVisualFilterSheetOpenR1] = useState(false);
-  useEffect(() => {
-    try { setCompactCards(window.localStorage.getItem("@vault:meds_density_v1") !== "comfortable"); }
-    catch { /* preferencia opcional; privacidade/armazenamento bloqueado nao quebra a lista */ }
-  }, []);
-  const chooseCardDensity = (next: boolean) => {
-    trigger("vibrate");
-    setCompactCards(next);
-    try { window.localStorage.setItem("@vault:meds_density_v1", next ? "compact" : "comfortable"); }
-    catch { /* somente apresentacao, sem impacto clinico */ }
-  };
+  const setUnifiedList=(next:boolean)=>void changeExperience("medication_layout",next?"list":"groups");
+  const chooseCardDensity=(next:boolean)=>void changeExperience("medication_density",next?"compact":"comfortable");
   // M83: a lista única é incremental para evitar montar centenas de cards
   // no Android. Busca e filtros continuam operando no conjunto completo.
   const [unifiedVisibleCount, setUnifiedVisibleCount] = useState(24);
@@ -501,11 +494,11 @@ export default function MedicamentosListPage() {
     const saved=medicationListSession360?.key===viewKey360&&Date.now()-medicationListSession360.capturedAt<15*60*1000?medicationListSession360:null;
     medicationListSession360=null;
     groupViews360.current=saved?{...saved.groups}:{};
-    if(saved){setSearchQuery(saved.query);setIsSearchOpen(saved.searchOpen);setMedicationFilter(saved.filter);setUnifiedList(saved.unified);setUnifiedVisibleCount(saved.visibleCount);pendingScroll360.current=window.location.hash?null:saved.scrollY;}
+    if(saved){setSearchQuery(saved.query);setIsSearchOpen(saved.searchOpen);setMedicationFilter(saved.filter);setUnifiedVisibleCount(saved.visibleCount);pendingScroll360.current=window.location.hash?null:saved.scrollY;}
     else if(previous&&previous!==viewKey360){setSearchQuery("");setIsSearchOpen(false);setMedicationFilter("todos");setUnifiedVisibleCount(24);pendingScroll360.current=null;}
     setViewRevision360(v=>v+1);
   },[viewKey360]);
-  useEffect(()=>{latestView360.current=viewKey360?{key:viewKey360,query:searchQuery,searchOpen:isSearchOpen,filter:medicationFilter,unified:unifiedList,visibleCount:unifiedVisibleCount}:null;},[viewKey360,searchQuery,isSearchOpen,medicationFilter,unifiedList,unifiedVisibleCount]);
+  useEffect(()=>{latestView360.current=viewKey360?{key:viewKey360,query:searchQuery,searchOpen:isSearchOpen,filter:medicationFilter,visibleCount:unifiedVisibleCount}:null;},[viewKey360,searchQuery,isSearchOpen,medicationFilter,unifiedVisibleCount]);
   useEffect(()=>{
     if(!viewKey360)return;
     let y=window.scrollY;
@@ -1973,7 +1966,7 @@ export default function MedicamentosListPage() {
           )}
         </ListPageHeader>
 
-        {/* P7: one compact control surface, with stored density from @vault:meds_density_v1. */}
+        {/* P7: one compact control surface, with the account-scoped experience preference. */}
         <section data-vault-h01-controls className="mx-4 mt-1 rounded-[18px] border border-emerald-300/20 bg-gradient-to-br from-emerald-300/[.045] via-surface to-surface p-1.5 shadow-sm" aria-label="Organizar medicamentos">
           <div className="flex min-w-0 items-center justify-between gap-2 px-1">
             <span className="text-xs font-bold text-ink-primary">Medicamentos <span className="font-normal text-ink-muted">· rotina programada</span></span>
@@ -1984,12 +1977,12 @@ export default function MedicamentosListPage() {
           </div>
           <div data-vault-h01-control-grid className="relative mt-1.5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-surface-border/40 bg-void/95 p-1.5 shadow-lg backdrop-blur-xl">
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Exibição dos medicamentos">
-              <button type="button" aria-pressed={unifiedList} onClick={()=>setUnifiedList(true)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Lista</button>
-              <button type="button" aria-pressed={!unifiedList} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Grupos</button>
+              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_layout")} aria-pressed={unifiedList} onClick={()=>setUnifiedList(true)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Lista</button>
+              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_layout")} aria-pressed={!unifiedList} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Grupos</button>
             </div>
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Escolher densidade dos cartões" data-vault-density-control="canonical-single" data-vault-density-options="one-group">
-              <button type="button" aria-pressed={compactCards} onClick={()=>chooseCardDensity(true)} className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}><Pill size={13}/>Compactos</button>
-              <button type="button" aria-pressed={!compactCards} onClick={()=>chooseCardDensity(false)} className={`min-h-11 rounded-lg px-2 text-[11px] font-semibold ${!compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Conforto</button>
+              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={compactCards} onClick={()=>chooseCardDensity(true)} className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}><Pill size={13}/>Compactos</button>
+              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={!compactCards} onClick={()=>chooseCardDensity(false)} className={`min-h-11 rounded-lg px-2 text-[11px] font-semibold ${!compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Conforto</button>
             </div>
             <button type="button" aria-label="Abrir filtros de medicamentos" aria-expanded={visualFilterSheetOpenR1} onClick={()=>{trigger("vibrate");setVisualFilterSheetOpenR1(true);}} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl border border-surface-border/55 bg-surface-raised/30 px-2 text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><SlidersHorizontal size={18}/>{medicationFilter!=="todos"&&<span aria-label="Filtro ativo" className="size-1.5 rounded-full bg-amber-300"/>}</button>
           </div>
