@@ -32,3 +32,7 @@ PR #64 aberta em rascunho. Laboratório 48166956048 (72730b12de8137abd5da29ab4c7
 ## DP01-R3 / B1 — preparação independente
 
 Componente `PendingReviewPathsR3` e `review-temporal-r3` implementados na candidata. Três caminhos, seleção e escolhas por ocorrência sem horário pré-preenchido; o relógio de confirmação é fornecido pelo host somente no ato explícito. Reutiliza `civilDoseInstant`; valida escopo, versão da seleção, dia e futuro. Abertura/fechamento exige reset de escolhas pelo host. Nove testes dirigidos adicionados. Sem escrita, sem novo provider. Integração definitiva com `PendingDosesModal`, revisão de estoque e feedback coletivo da Fase A ainda reservada. Caderno B2405 pp. 7–9, 33–34 como referência DP01-R2; não declarar DP01-R3 homologado.
+
+## R06 — contexto de estoque
+
+Gaveta canônica preservada com cinco abas. A aba Ações reutiliza evidência de unidade já existente e permite consultar estoque na mesma gaveta, sem gravar nem marcar Inbox. O contrato opcional `stockOccurrence` exige conta/pessoa/medicamento e revisão atual; jamais extrai estado de texto. A ligação do alerta baixo/zerado/divergente à projeção reativa do host fica reservada para a reconciliação da listagem da A. Sete casos dirigidos adicionados; cotejo visual e H01 pendentes. Referência conceitual não homologada. A abertura direta original `openMedicationSheet360("estoque")` permanece intacta.
