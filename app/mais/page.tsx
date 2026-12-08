@@ -1028,13 +1028,14 @@ export default function MaisPage() {
             </div>
           </MoreArea>
           <h2 className="pt-2 text-sm text-ink-secondary">Preferências</h2>
-          <MoreArea id="preferencias" preview="Tema, biometria e notificações">
+          <MoreArea id="preferencias" preview="Aparência, notificações e segurança">
               <div className="space-y-3 border-t border-surface-border/35 pb-3 pt-3">
             <div>
-              <h2 className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">Preferências do aplicativo</h2>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">Segurança</h2>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" id="mais-recurso-biometria" data-more-search="Biometria" data-more-terms="digital autenticação desbloqueio" onClick={handleBiometricToggle} className="flex min-w-0 items-center gap-2 rounded-[18px] border border-violet-400/15 bg-violet-400/[0.035] p-3 text-left active:scale-[0.985]"><Fingerprint size={18} className={isBiometricEnabled ? "text-violet-300" : "text-ink-muted"} /><div className="min-w-0"><p className="truncate text-xs font-semibold text-ink-primary">Biometria</p><p className="truncate text-[11px] text-ink-muted">{isBiometricEnabled ? "Ativa" : "Inativa"}</p></div></button>
               </div>
+              <h3 className="mb-2 mt-4 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">Notificações e lembretes</h3>
               <NotificationSettingsEntry/>
               {isNativeApp && isNotificationsEnabled && activePersonId ? <NativeDoseAgendaInspection key={activePersonId} personId={activePersonId} /> : null}
             </div>

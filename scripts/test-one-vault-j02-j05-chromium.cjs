@@ -154,7 +154,14 @@ createRoot(document.getElementById('root')).render(<App/>);
   const signature=()=>identity(0).locator('svg').evaluate(e=>Array.from(e.querySelectorAll('stop')).map(s=>s.getAttribute('stop-color')));
   assert.deepEqual(await signature(),canonical);await shot('r06-fallback');
   await p.evaluate(()=>window.qa.syncIdentity());await identity(1).and(p.locator('[data-vault-context-identity="medication"]')).waitFor();assert.deepEqual(await identity(1).locator('svg').evaluate(e=>Array.from(e.querySelectorAll('stop')).map(s=>s.getAttribute('stop-color'))),canonical);await shot('r06-recovered');
-  await p.screenshot({path:path.join(evidence,'care.png')});await p.goto(origin+'saude/minha-saude');await p.getByRole('heading',{name:'Sua rotina'}).waitFor();await shot('minha-saude');assert.equal(await p.getByRole('heading',{name:'Sua rotina'}).count(),1);await p.goto(origin+'mais');await p.getByRole('searchbox').fill('backup');assert.deepEqual(await style(),referenceStyle);await p.getByRole('link',{name:/Backup local/}).click();assert(await p.locator('#mais-dados').evaluate(e=>e.open));await shot('mais-search');await shot('r05-more');await p.goto(origin+'saude/medicamentos');await p.getByRole('searchbox',{name:'Buscar medicamento QA'}).waitFor();assert.deepEqual(await style(),referenceStyle);await p.getByRole('searchbox').fill('QA');await p.getByRole('searchbox').fill('');
+  await p.screenshot({path:path.join(evidence,'care.png')});await p.goto(origin+'saude/minha-saude');await p.getByRole('heading',{name:'Sua rotina'}).waitFor();await shot('minha-saude');assert.equal(await p.getByRole('heading',{name:'Sua rotina'}).count(),1);await p.goto(origin+'mais');
+  await p.getByRole('link',{name:/Preferências Tema/}).click();
+  await p.getByRole('heading',{name:'Preferências',exact:true}).waitFor();
+  assert(await p.locator('#qa-theme').isVisible());
+  assert(!(await p.getByRole('searchbox').isVisible()));
+  await shot('mais-preferencias');
+  await p.getByRole('link',{name:'Voltar para Mais'}).click();
+  await p.getByRole('searchbox').fill('backup');assert.deepEqual(await style(),referenceStyle);await p.getByRole('link',{name:/Backup local/}).click();assert(await p.locator('#mais-dados').evaluate(e=>e.open));await shot('mais-search');await shot('r05-more');await p.goto(origin+'saude/medicamentos');await p.getByRole('searchbox',{name:'Buscar medicamento QA'}).waitFor();assert.deepEqual(await style(),referenceStyle);await p.getByRole('searchbox').fill('QA');await p.getByRole('searchbox').fill('');
   const hits=()=>p.locator('#qa-hit-events').evaluate(e=>JSON.parse(e.textContent));
   for(const kind of ['continuo','sos']){
    const card=p.locator('article').filter({has:p.getByRole('button',{name:kind+' detalhes',exact:true})});

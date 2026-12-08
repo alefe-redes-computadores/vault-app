@@ -1,8 +1,8 @@
 "use client";
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { Bell, ChevronDown, CircleHelp, Database, Heart, Search, Settings, Shield, Users } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Bell, ChevronRight, CircleHelp, Database, Heart, Search, Settings, Shield, Users } from "lucide-react";
 
 const sections = [
   { id: "conta", label: "Conta e pessoas", terms: "perfil pessoa ativa", Icon: Users, tone: "text-ice" },
@@ -22,17 +22,55 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
   id: typeof sections[number]["id"]; children: ReactNode; preview: ReactNode; accessibleLabel?: string; defaultOpen?: boolean;
 }) {
   const descriptor = sections.find(section => section.id === id);
+  const regionRef = useRef<HTMLDetailsElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const destination = `mais-destino-${id}`;
+
+  useEffect(() => {
+    let previouslyOpen: boolean | undefined;
+    const reveal = () => {
+      const region = regionRef.current;
+      if (!region) return;
+      if (window.location.hash === `#${destination}`) {
+        previouslyOpen ??= region.open;
+        region.open = true;
+        headingRef.current?.focus({ preventScroll: true });
+      } else if (previouslyOpen !== undefined) {
+        region.open = previouslyOpen;
+        previouslyOpen = undefined;
+      }
+    };
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, [destination]);
+
   if (!descriptor) throw new Error("Seção de Mais inválida");
   const {label, Icon, tone} = descriptor;
-  return <details id={`mais-${id}`} open={defaultOpen} aria-label={accessibleLabel} tabIndex={-1} data-vault-remember-r2={id === "preferencias" ? "preferences" : `area-${id}`}
-    data-vault-default-open={defaultOpen ? "1" : "0"} className="group/area min-w-0 scroll-mt-24 rounded-[18px] border border-surface-border/60 bg-surface">
-    <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-[22px] px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised"><Icon size={20} className={tone} aria-hidden="true"/></span>
-      <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span></span>
-      <ChevronDown size={18} className="shrink-0 text-ink-muted group-open/area:rotate-180" aria-hidden="true"/>
-    </summary>
-    <div className="min-w-0 space-y-3 border-t border-surface-border/40 p-2.5">{children}</div>
-  </details>;
+  return (
+    <article id={destination} data-more-destination className="group/destination min-w-0 scroll-mt-24">
+      <a href={`#${destination}`}
+        className="flex min-h-14 items-center gap-3 rounded-[18px] border border-surface-border/60 bg-surface px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice group-target/destination:hidden">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised"><Icon size={20} className={tone} aria-hidden="true" /></span>
+        <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span></span>
+        <ChevronRight size={18} className="shrink-0 text-ink-muted" aria-hidden="true" />
+      </a>
+      <header className="mb-3 hidden flex-wrap items-center gap-3 group-target/destination:flex">
+        <a href="#mais-workspace" aria-label="Voltar para Mais"
+          className="grid size-11 place-items-center rounded-xl border border-surface-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
+          <ArrowLeft size={18} aria-hidden="true" />
+        </a>
+        <h2 ref={headingRef} tabIndex={-1} className="font-display text-xl font-semibold text-ink-primary">{label}</h2>
+      </header>
+      <details ref={regionRef} id={`mais-${id}`} open={defaultOpen} aria-label={accessibleLabel ?? label}
+        tabIndex={-1} data-vault-remember-r2={id === "preferencias" ? "preferences" : `area-${id}`}
+        data-vault-default-open={defaultOpen ? "1" : "0"}
+        className="hidden min-w-0 scroll-mt-24 open:block group-target/destination:block">
+        <summary className="sr-only">{label}</summary>
+        <div className="min-w-0 space-y-3 rounded-[18px] border border-surface-border/60 bg-surface p-3">{children}</div>
+      </details>
+    </article>
+  );
 }
 
 type MoreSearchTarget = { id: string; label: string; terms: string; area: string };
@@ -111,10 +149,7 @@ export function MoreSectionIndex() {
       {visible.length>0&&<ul className="flex flex-wrap gap-1.5">
         {visible.map(({id, label, Icon, tone}) => (
           <li key={id} className="min-w-0">
-            <a href={`#mais-${id}`} onClick={() => {
-              const area = document.getElementById(`mais-${id}`);
-              if (area instanceof HTMLDetailsElement) area.open = true;
-            }} className="flex min-h-11 items-center gap-2 rounded-xl border border-surface-border/60 px-2 text-xs text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
+            <a href={`#mais-destino-${id}`} className="flex min-h-11 items-center gap-2 rounded-xl border border-surface-border/60 px-2 text-xs text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
               <Icon size={15} className={`shrink-0 ${tone}`} aria-hidden="true"/>
               {label}
             </a>

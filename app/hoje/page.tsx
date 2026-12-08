@@ -1256,7 +1256,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   const individualDoses=individualReview?doses.flatMap(item=>{
     const pending=pendingForItem(item);return pending&&pendingDoseKey(pending)===pendingDoseKey(individualReview.dose)?[pending]:[];
   }):[];
-  const resolveIndividualPending=async(dose:PendingDose,resolution:PendingDoseResolution)=>{
+  const resolveIndividualPending=async(dose:PendingDose,resolution:PendingDoseResolution,feedbackMode?: "collective")=>{
     if(individualLock.current||batchOperationLock.current||!individualReview)throw Error('Outra revisão está em andamento.');
     const scope=liveReviewScope.current;
     if(scope.authorityPending||committedTimeline.current?.scopeKey!==individualReview.context)throw Error('Aguarde a confirmação da pessoa e da autoridade.');
@@ -1277,11 +1277,12 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       }else{
         const unit=readDoseUnit(saved),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
         if(saved.ignorado_em||!actualAt||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||saved.quantidade!==resolution.confirmation?.quantity||unit.state!==expectedUnit.state||JSON.stringify(unit.fields)!==JSON.stringify(expectedUnit.fields))throw Error('Registro local requer conferência antes de nova tentativa.');
+        if (feedbackMode === "collective") return;
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         showToast(feedback.message,feedback.tone);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
       }
-      if(ignored)trigger('vibrate');
+      if(ignored && feedbackMode !== 'collective')trigger('vibrate');
     }finally{individualLock.current=false;setProcessandoDoseId(null);}
   };
   type BatchTimeMode = "now" | "scheduled" | "custom";

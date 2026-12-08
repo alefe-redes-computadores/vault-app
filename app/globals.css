@@ -1191,3 +1191,9 @@ html.light .vault-cn02-icon, html.light .vault-cn02-accent { color: #365b78; }
 
 /* Compact BR07 preview; full evidence remains available in the drawer. */
 [data-home-brain-summary] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+
+
+/* A section destination keeps the rest of Mais mounted for return and search. */
+#mais-workspace:has(> [data-more-destination]:target) > :not(:target) {
+  display: none;
+}

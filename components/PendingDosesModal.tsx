@@ -1,5 +1,6 @@
 // components/PendingDosesModal.tsx
 "use client";
+import { useToast } from "@/components/ToastProvider";
 import {operationFeedback} from "@/lib/user-operation-feedback";
 import {DormantPendingDosesModal} from "@/components/DormantPendingDosesModal";
 import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
@@ -129,7 +130,8 @@ interface PendingDosesModalProps {
       dose:
         PendingDose,
       resolution:
-        PendingDoseResolution
+        PendingDoseResolution,
+      feedback?: "collective"
     ) =>
       Promise<void>;
 
@@ -177,6 +179,18 @@ function PremiumPendingDosesModal({
   } =
     useHapticFeedback();
 
+  const { showToast } = useToast();
+  const reportBatch = (saved: number, total: number) => {
+    const pending = total - saved;
+    const details = pending ? { label: "Detalhes", onClick: () => {
+      const firstError = dialogRef.current?.querySelector<HTMLElement>("[data-occurrence-error], [data-collective-error]");
+      firstError?.scrollIntoView({ block: "nearest" });
+    } } : undefined;
+    const message = pending ? `${saved} salvos · ${pending} ${pending === 1 ? "pendente" : "pendentes"}`
+      : saved === 1 ? "1 registro salvo" : `${saved} registros salvos`;
+    showToast(message, pending ? "warning" : "success", pending ? 7000 : 3000, details);
+    trigger(pending ? "vibrate" : "success");
+  };
   const {layerStyle}=useAndroidModalViewport(isOpen);
   const [selectedDose, setSelectedDose] = useState<PendingDose | null>(null);
   const [adjusting,setAdjusting]=useState(false);
@@ -592,12 +606,13 @@ function PremiumPendingDosesModal({
     try {
       for (const dose of targets) {
         try {
-          await onResolveDose(dose, {kind:"ignored", motivo:"sem_estoque",requireKnownEmptyStock:true});
+          await onResolveDose(dose, {kind:"ignored", motivo:"sem_estoque",requireKnownEmptyStock:true}, "collective");
           resolvedKeysRef.current.add(pendingDoseKey(dose));
           successful.add(homeReviewKey(dose.review));
           setResolvedInSession(value => value + 1);
         } catch(error){const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[homeReviewKey(dose.review)]=message;failures.push(`${dose.nome} · ${dose.horario}: ${message}`);}
       }
+      reportBatch(successful.size, targets.length);
       setStockTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
       setStockSelected(keys=>keys.filter(key=>!successful.has(key)));
       setBatchDetails(failures);setOccurrenceErrors(errors);
@@ -704,13 +719,13 @@ function PremiumPendingDosesModal({
         try{
           const dose=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
           if(!dose)throw Error('A pendência mudou. Abra a revisão atual.');
-          if(batchIgnored.includes(key)){await onResolveDose(dose,{kind:'ignored',motivo:'nao_realizada'});}else{
+          if(batchIgnored.includes(key)){await onResolveDose(dose,{kind:'ignored',motivo:'nao_realizada'}, 'collective');}else{
           const confirmation=prepareHomeDoseConfirmation(dose.review,batchDraft(dose),dose.diaLabel==='Anterior',true);
           // Only the canonical transaction may decide whether the current count can be debited.
           // A stale preview must not override that transaction or create a stock cycle.
           const actual=batchTimes[key];
           const event:PendingDoseResolution=actual?{kind:'custom',takenAtLocal:actual}:resolution;
-          await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:true});}
+          await onResolveDose(dose,{...event,confirmation,requireRegisteredStock:true}, "collective");}
           successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(dose));
           setResolvedInSession(value=>value+1);
         }catch(error){const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[key]=message;failures.push(doseLabel(target)+': '+message);}
@@ -725,8 +740,9 @@ function PremiumPendingDosesModal({
       return {...next,...errors};
     });
     setBatchError(`${successful.size} registradas · ${failures.length} sem confirmação · ${bulkTargets.length-successful.size} permanecem pendentes neste medicamento.`);
-    if(!failures.length){trigger('vibrate');if(bulkTargets.length===1&&remainingDoses.length===1)onClose();else openGuidedStage(guidedOrder,guidedIndex+1);}
-    else{trigger('vibrate');requestAnimationFrame(()=>dialogRef.current?.querySelector('[data-occurrence-error]')?.scrollIntoView({block:'nearest'}));}
+    reportBatch(successful.size, targets.length);
+    if(!failures.length){if(bulkTargets.length===1&&remainingDoses.length===1)onClose();else openGuidedStage(guidedOrder,guidedIndex+1);}
+    else{requestAnimationFrame(()=>dialogRef.current?.querySelector('[data-occurrence-error]')?.scrollIntoView({block:'nearest'}));}
   };
 
   const handleCollectiveResolution = async (kind:"scheduled"|"now") => {
@@ -756,7 +772,7 @@ function PremiumPendingDosesModal({
       const failures:string[]=[];
       for(const {key,dose,confirmation} of proposals){
         try{
-          await onResolveDose(dose,{kind,confirmedAt,confirmation,requireRegisteredStock:true});
+          await onResolveDose(dose,{kind,confirmedAt,confirmation,requireRegisteredStock:true}, "collective");
           successful.add(key);
           resolvedKeysRef.current.add(pendingDoseKey(dose));
           setResolvedInSession(count=>count+1);
@@ -771,6 +787,7 @@ function PremiumPendingDosesModal({
     } catch(error){
       setCollectiveError(operationFeedback(error,"Não foi possível conferir a seleção"));
     } finally{
+      reportBatch(successful.size, collectiveSelection.length);
       setCollectiveSelection(keys=>keys.filter(key=>!successful.has(key)));
       resolutionLock.current=false;
       setIsProcessingAll(false);
@@ -1257,7 +1274,7 @@ function PremiumPendingDosesModal({
                   <span>{doseLabel(dose)}<span className="block text-xs text-ink-muted">{plannedDoseLabel(dose)}</span></span>
                 </label>;
               })}
-              {collectiveError&&<p role="alert" className="whitespace-pre-line text-xs text-coral">{collectiveError}</p>}
+              {collectiveError&&<p data-collective-error role="alert" className="whitespace-pre-line text-xs text-coral">{collectiveError}</p>}
               <button type="button" disabled={existeProcessamento||!collectiveSelection.length} onClick={()=>void handleCollectiveResolution("scheduled")} className="min-h-12 w-full rounded-xl bg-ice text-sm font-semibold text-void disabled:opacity-40">Confirmei nos horários programados</button>
               <button type="button" disabled={existeProcessamento||!collectiveSelection.length} onClick={()=>void handleCollectiveResolution("now")} className="min-h-12 w-full rounded-xl border border-ice/40 text-sm font-semibold disabled:opacity-40">Tomei agora</button>
               <button type="button" disabled={existeProcessamento} onClick={()=>{setCollectiveOpen(false);setCollectiveSelection([]);}} className="min-h-11 w-full text-sm text-ice">Revisar individualmente</button>
