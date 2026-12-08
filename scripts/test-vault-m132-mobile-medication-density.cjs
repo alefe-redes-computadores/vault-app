@@ -8,6 +8,11 @@ for(const path of paths){const src=read(path), parsed=ts.createSourceFile(path,s
 const page=read(paths[0]),tile=read(paths[1]),filter=read(paths[2]),group=read(paths[3]),strip=read(paths[4]);
 ok(page.includes('compactTight={compactCards}')&&page.includes('compact={compactCards}>')&&page.includes('"@vault:meds_density_v1"'),"modo compacto/conforto visual compartilhado por card e grupos");
 ok(page.includes('localStorage.setItem("@vault:meds_density_v1"')&&page.includes('catch { /* somente apresentacao'),"falha de armazenamento nao afeta dados clinicos");
+const sessionType=page.match(/type MedicationListSession360=\{([^}]+)\}/)?.[1]||"";
+const sessionCapture=page.split("\n").find(line=>line.includes("latestView360.current=viewKey360?"))||"";
+const sessionRestore=page.split("\n").find(line=>line.includes("if(saved){setSearchQuery(saved.query)"))||"";
+ok(Boolean(sessionType&&sessionCapture&&sessionRestore)&&!sessionType.includes("compact:")&&!sessionCapture.includes("compactCards")&&!sessionRestore.includes("setCompactCards")&&!page.includes("saved.compact"),"sessao temporaria nunca sobrescreve a densidade persistente");
+ok(page.includes('localStorage.getItem("@vault:meds_density_v1")')&&sessionRestore.includes("setMedicationFilter(saved.filter)")&&sessionRestore.includes("setUnifiedVisibleCount(saved.visibleCount)")&&sessionRestore.includes("saved.scrollY"),"preferencia recuperada da autoridade local sem perder filtro, pagina e retorno");
 ok(page.includes('aria-pressed={compactCards}')&&page.includes('aria-pressed={!compactCards}')&&page.includes('chooseCardDensity(true)')&&page.includes('chooseCardDensity(false)'),"selecao acessivel e reversivel");
 ok(page.includes('medsPrioridade.map(renderCard)')&&page.includes('medsEmDia.map(renderCard)')&&page.includes('medsSOS.map(renderCard)'),"grupos e suas autoridades mantidos");
 ok(page.includes('setQuickDoseMedId(med.id!)')&&page.includes('router.push(careAction.href)')&&page.includes('MedicationRestockAction name={med.nome}'),"dose, reposicao e decisao original intactas");

@@ -169,7 +169,7 @@ type MedicationListFilter =
   | "historico";
 
 // In-memory navigation state only. No clinical query or ID is written to durable storage.
-type MedicationListSession360={key:string;query:string;searchOpen:boolean;filter:MedicationListFilter;unified:boolean;compact:boolean;visibleCount:number;scrollY:number;groups:Record<string,ClinicalCollectionGroupViewState>;capturedAt:number};
+type MedicationListSession360={key:string;query:string;searchOpen:boolean;filter:MedicationListFilter;unified:boolean;visibleCount:number;scrollY:number;groups:Record<string,ClinicalCollectionGroupViewState>;capturedAt:number};
 let medicationListSession360:MedicationListSession360|null=null;
 
 // ============================================================
@@ -488,6 +488,7 @@ export default function MedicamentosListPage() {
   };
 
   // MED360: restore only the same account/person after a route round trip.
+  // Density is a durable visual preference, not a navigation-session snapshot.
   const viewKey360=treatmentOwner?.id&&activePersonId?JSON.stringify([treatmentOwner.id,activePersonId]):"";
   const viewScope360=useRef("");
   const groupViews360=useRef<Record<string,ClinicalCollectionGroupViewState>>({});
@@ -500,11 +501,11 @@ export default function MedicamentosListPage() {
     const saved=medicationListSession360?.key===viewKey360&&Date.now()-medicationListSession360.capturedAt<15*60*1000?medicationListSession360:null;
     medicationListSession360=null;
     groupViews360.current=saved?{...saved.groups}:{};
-    if(saved){setSearchQuery(saved.query);setIsSearchOpen(saved.searchOpen);setMedicationFilter(saved.filter);setUnifiedList(saved.unified);setCompactCards(saved.compact);setUnifiedVisibleCount(saved.visibleCount);pendingScroll360.current=window.location.hash?null:saved.scrollY;}
+    if(saved){setSearchQuery(saved.query);setIsSearchOpen(saved.searchOpen);setMedicationFilter(saved.filter);setUnifiedList(saved.unified);setUnifiedVisibleCount(saved.visibleCount);pendingScroll360.current=window.location.hash?null:saved.scrollY;}
     else if(previous&&previous!==viewKey360){setSearchQuery("");setIsSearchOpen(false);setMedicationFilter("todos");setUnifiedVisibleCount(24);pendingScroll360.current=null;}
     setViewRevision360(v=>v+1);
   },[viewKey360]);
-  useEffect(()=>{latestView360.current=viewKey360?{key:viewKey360,query:searchQuery,searchOpen:isSearchOpen,filter:medicationFilter,unified:unifiedList,compact:compactCards,visibleCount:unifiedVisibleCount}:null;},[viewKey360,searchQuery,isSearchOpen,medicationFilter,unifiedList,compactCards,unifiedVisibleCount]);
+  useEffect(()=>{latestView360.current=viewKey360?{key:viewKey360,query:searchQuery,searchOpen:isSearchOpen,filter:medicationFilter,unified:unifiedList,visibleCount:unifiedVisibleCount}:null;},[viewKey360,searchQuery,isSearchOpen,medicationFilter,unifiedList,unifiedVisibleCount]);
   useEffect(()=>{
     if(!viewKey360)return;
     let y=window.scrollY;
