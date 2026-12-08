@@ -65,6 +65,12 @@ def run(p,ctx,rows,d):
     capture('mais-tema')
     field.fill('sincronizar')
     expect(dialog.get_by_role('list',name='Resultados da busca')).to_contain_text('Dados e sincronização')
+    dialog.get_by_role('button',name=re.compile('Dados e sincronização')).click()
+    expect(p.locator('#mais-recurso-central-diagnostico')).to_be_visible(timeout=15000)
+    p.get_by_role('link',name='Voltar para Mais',exact=True).click()
+    expect(dialog).to_be_visible(timeout=15000)
+    expect(field).to_have_value('sincronizar')
+    capture('mais-return')
     close(dialog)
     for route,trigger,title in [
         ('/','Buscar no VAULT','Buscar no VAULT'),
@@ -74,12 +80,25 @@ def run(p,ctx,rows,d):
         ('/saude/tratamentos','Abrir busca','Buscar em Tratamentos'),
         ('/saude/consultas','Abrir busca','Buscar em Consultas'),
         ('/saude/exames','Abrir busca','Buscar em Exames'),
+        ('/saude/cids','Abrir busca','Buscar em Diagnósticos'),
+        ('/saude/timeline','Abrir busca','Buscar no Histórico clínico'),
+        ('/saude/medicos','Abrir busca','Buscar em Médicos'),
+        ('/saude/farmacias','Abrir busca','Buscar em Farmácias'),
+        ('/saude/hospitais','Abrir busca','Buscar em Hospitais'),
+        ('/saude/locais','Abrir busca','Buscar em Locais de saúde'),
+        ('/saude/renovacao','Abrir busca','Buscar em Receitas'),
+        ('/saude/retiradas','Abrir busca','Buscar em Retiradas'),
+        ('/saude/cirurgias','Abrir busca','Buscar em Cirurgias'),
+        ('/saude/registros','Abrir busca','Buscar em Registros'),
+        ('/saude/documentos','Abrir pesquisa contextual','Buscar em Documentos'),
+        ('/cartoes','Abrir busca','Buscar em Cartões'),
+        ('/contas','Abrir busca','Buscar em Contas'),
     ]:
         go(route);dialog,field=launch(trigger,title)
         field.fill('QA SEM RESULTADO 999')
         expect(dialog.get_by_text('Nenhum resultado',exact=True)).to_be_visible(timeout=20000)
         capture('trigger-'+route.replace('/','-').strip('-')+'-empty');close(dialog)
-    return {'status':'PASS','contextExpansion':True,'filterPreservation':True,'offline':True,'localFilter':True,'actualTriggers':9}
+    return {'status':'PASS','contextExpansion':True,'filterPreservation':True,'offline':True,'localFilter':True,'actualTriggers':22,'moreReturn':True}
 def main():
     a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--evidence',type=Path,required=True);a.add_argument('--sha',required=True);args=a.parse_args()
     q.ROOT=args.out.resolve();x.require((q.ROOT/'index.html').is_file(),'real export required')
