@@ -116,6 +116,15 @@ ok('SR01-R2 — concrete directory scopes, clinical relations and CID isolation'
  assert.equal(engine.queryVaultSearchIndex(index,'registro sintético','conditions').total,1);
  assert.equal(engine.vaultSearchScopeForRoute('/senhas'),null);
 });
+ok('SR01-R2 — preference and management chips isolate actual section destinations',()=>{
+ const index=engine.buildVaultSearchIndex(dataset);
+ const preferences=engine.queryVaultSearchIndex(index,'','more',undefined,18,['Preferências']);
+ const management=engine.queryVaultSearchIndex(index,'','more',undefined,18,['Gerenciamento']);
+ assert(preferences.total>=3&&preferences.items.every(x=>x.categoryGroup==='Preferências'));
+ assert(management.total>=1&&management.items.every(x=>x.categoryGroup==='Gerenciamento'));
+ assert.equal(engine.queryVaultSearchIndex(index,'tema','more',undefined,18,['Gerenciamento']).total,0);
+ assert(engine.queryVaultSearchIndex(index,'tema','more',undefined,18,['Preferências']).items.some(x=>x.href==='/mais#mais-destino-preferencias'));
+});
 const commandSource=source('lib/health-intelligence/vault-brain-commands.ts');
 const componentSource=source('components/health-intelligence/VaultBrainCommand.tsx');
 const home=source('app/page.tsx');const today=source('app/hoje/page.tsx');

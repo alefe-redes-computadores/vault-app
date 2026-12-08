@@ -13,6 +13,7 @@ export type VaultBrainCommandItem = {
   title: string;
   detail: string;
   categoryLabel?: string;
+  categoryGroup?: string;
   href: string;
   kind: "navigate" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault" | "brain" | "record" | "cid";
   treatment?: Tratamento;
@@ -266,7 +267,9 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
  for(const section of VAULT_MORE_SEARCH_SECTIONS){
   if(section.id==="avancadas")continue;
   const href="href" in section?section.href:"/mais#mais-destino-"+section.id;
-  add({...link("navigate","more:"+section.id,section.label,"Configuração ou destino de Mais",href),categoryLabel:"Configuração"},[section.terms],["more"]);
+  const preference=["preferencias","notificacoes","seguranca"].includes(section.id);
+  const categoryGroup=preference?"Preferências":"Gerenciamento";
+  add({...link("navigate","more:"+section.id,section.label,preference?"Preferências do aplicativo":"Configuração ou destino de Mais",href),categoryLabel:categoryGroup,categoryGroup},[section.terms],["more"]);
  }
  // Credential objects (including titles) are intentionally not indexed.
  // The fixed Senhas module remains navigable, with its own authentication.
@@ -289,7 +292,7 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const scopes:VaultSearchScope[]=["documents"];
   if(treatment)scopes.push("treatments");if(relatedMedication)scopes.push("medications");if(relatedAppointment)scopes.push("appointments");if(relatedExam)scopes.push("exams");if(doc.type==="receita")scopes.push("renewals");
   add({...link("document",doc.id,doc.title,"Documento · "+doc.type,(doc.category_id==="saude"?"/saude":"")+"/documentos/detalhes?id="+encodeURIComponent(doc.id),doc.category_id==="saude"?"Saúde":"Pessoal"),
-    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",relatedTreatment:treatment?.nome},[doc.description,doc.type,doc.category_id,treatment?.nome],scopes);
+    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",categoryGroup:doc.type==="receita"?"Receitas":doc.type==="laudo"?"Laudos":"Outros documentos",relatedTreatment:treatment?.nome},[doc.description,doc.type,doc.category_id,treatment?.nome],scopes);
  }
  for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t},[t.condicao],["treatments"]);
  for(const a of appointments)if(a.id)add(link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),[a.medico,a.data,a.motivo],clinicalScopes("appointments",a.data,a.tratamento_ids));
@@ -318,13 +321,13 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   add(link("brain",observation.alertKey,observation.title,"Observação do Brain","/inteligencia/alertas?insight="+encodeURIComponent(observation.insight_id)+"&alert_key="+encodeURIComponent(observation.alertKey)+"&episode="+observation.episode),[observation.category,observation.detail],["brain"]);
  return {userId,personId,rows};
 }
-export function queryVaultSearchIndex(index:VaultSearchIndex,raw:string,scope:VaultSearchScope,kinds?:readonly VaultBrainCommandItem["kind"][],limit=18):{items:VaultBrainCommandItem[];total:number}{
+export function queryVaultSearchIndex(index:VaultSearchIndex,raw:string,scope:VaultSearchScope,kinds?:readonly VaultBrainCommandItem["kind"][],limit=18,categoryGroups?:readonly string[]):{items:VaultBrainCommandItem[];total:number}{
  if(!index.userId||!index.personId)return {items:[],total:0};
  const term=queryNormalize(raw);
  // Filter before matching/ranking/limiting; contextual results never leak across scopes.
- const scoped=index.rows.filter(row=>(scope==="global"||row.scopes.includes(scope))&&(!kinds||kinds.includes(row.item.kind)));
+ const scoped=index.rows.filter(row=>(scope==="global"||row.scopes.includes(scope))&&(!kinds||kinds.includes(row.item.kind))&&(!categoryGroups||Boolean(row.item.categoryGroup&&categoryGroups.includes(row.item.categoryGroup))));
  const candidates=filterLocalSearchIndex(scoped.map(row=>({item:row,text:row.text})),term)
-   .filter(row=>term||kinds||row.item.kind==="navigate");
+   .filter(row=>term||kinds||categoryGroups||row.item.kind==="navigate");
  const ranked=candidates.map((row,order)=>({row,order,score:row.titleKey===term?3:row.titleKey.startsWith(term)?2:row.titleKey.includes(term)?1:0}));
  ranked.sort((a,b)=>b.score-a.score||a.order-b.order);
  const seen=new Set<string>(),items:VaultBrainCommandItem[]=[];

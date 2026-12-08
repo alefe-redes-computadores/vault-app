@@ -442,7 +442,9 @@ async function ensureReference(
         if(JSON.stringify(prior??null)!==JSON.stringify(review)){persistCache();emit();}
       }
       if (!resolved) {
-        loadCache().retryAfter[cacheKey] = Date.now() + RETRY_TTL_MS;
+        // An established diagnostic is not a transport failure; recheck on
+        // manifest change/edit or the bounded manifest TTL, avoiding repeated discovery.
+        loadCache().retryAfter[cacheKey] = Date.now() + (review!==undefined?MANIFEST_TTL_MS:RETRY_TTL_MS);
         persistCache();
         return known?.reference || null;
       }
@@ -474,7 +476,7 @@ async function ensureReference(
           matchKind: resolved.matchKind,
         };
         loadCache().entries[cacheKey] = next;
-        if(needsLegacyIdentityReview)loadCache().retryAfter[cacheKey]=Date.now()+RETRY_TTL_MS;
+        if(needsLegacyIdentityReview)loadCache().retryAfter[cacheKey]=Date.now()+(review!==undefined?MANIFEST_TTL_MS:RETRY_TTL_MS);
         else delete loadCache().retryAfter[cacheKey];
         persistCache();
         emit();
