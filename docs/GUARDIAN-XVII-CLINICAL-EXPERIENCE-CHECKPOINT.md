@@ -28,3 +28,7 @@ Estado: candidata incompleta, sem autorização de merge ou publicação antecip
 ## Continuidade P0 — histórico e timeline
 
 PR #64 aberta em rascunho. Laboratório 48166956048 (72730b12de8137abd5da29ab4c7ce8751a598f5a): identidade, dependências e testes dirigidos em três TZ concluídos com sucesso; gate V63/TypeScript ainda em execução na observação. O novo delta elimina fallback 00:00 no histórico e 12:00 na timeline sem evidência, normaliza segundos de slots e não exibe tempo real em conflito. Novos casos dirigidos preparados, não certificados. Nova árvore requer nova certificação. Ownership rechecado contra os 91 arquivos da PR 63, sem interseção nos arquivos alterados. Não cancelar laboratório anterior em execução por mero avanço de candidata.
+
+## DP01-R3 / B1 — preparação independente
+
+Componente `PendingReviewPathsR3` e `review-temporal-r3` implementados na candidata. Três caminhos, seleção e escolhas por ocorrência sem horário pré-preenchido; o relógio de confirmação é fornecido pelo host somente no ato explícito. Reutiliza `civilDoseInstant`; valida escopo, versão da seleção, dia e futuro. Abertura/fechamento exige reset de escolhas pelo host. Nove testes dirigidos adicionados. Sem escrita, sem novo provider. Integração definitiva com `PendingDosesModal`, revisão de estoque e feedback coletivo da Fase A ainda reservada. Caderno B2405 pp. 7–9, 33–34 como referência DP01-R2; não declarar DP01-R3 homologado.

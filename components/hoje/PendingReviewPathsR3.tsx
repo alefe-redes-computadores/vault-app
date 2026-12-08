@@ -1,0 +1,79 @@
+"use client";
+import { CalendarClock, CheckCircle2, ChevronRight, Clock3, ListChecks, Pencil, UserRound } from "lucide-react";
+import type { ReactNode } from "react";
+import { CustomDatePicker } from "@/components/DatePicker";
+import { HealthTimePicker } from "@/components/saude/HealthTimePicker";
+import { openReviewSelectionR3, validateReviewSelectionR3, type ReviewScopeR3, type ReviewSelectionR3 } from "@/lib/dose-premium/review-selection-r3";
+import type { ReviewTemporalCandidateR3, ReviewTemporalDraftR3, ReviewTimeChoiceR3 } from "@/lib/dose-premium/review-temporal-r3";
+
+export type PendingReviewPathRowR3 = ReviewTemporalCandidateR3 & {label:string;detail?:string;icon?:ReactNode};
+const button="flex min-h-12 w-full items-center gap-3 rounded-xl border border-surface-border/60 bg-surface/45 px-3 py-2.5 text-left text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice disabled:opacity-40";
+
+/** DP01-R2 visual vocabulary, DP01-R3 paths. No persistence, no default fact.
+ * The host owns selection lifetime, live eligibility, explicit final confirmation and result. */
+export function PendingReviewPathsR3({scope,rows,selection,choices,today,locked=false,onSelection,onChoice,onIndividual,onReview}:{
+  scope:ReviewScopeR3;rows:readonly PendingReviewPathRowR3[];selection:ReviewSelectionR3|null;
+  choices:ReviewTemporalDraftR3;today:string;locked?:boolean;
+  /** resetChoices=true must clear previous temporal choices atomically with opening/closing. */
+  onSelection:(value:ReviewSelectionR3|null,resetChoices:boolean)=>void;onChoice:(key:string,value:ReviewTimeChoiceR3|undefined)=>void;
+  onIndividual:()=>void;onReview:()=>void;
+}){
+  const eligible=rows.filter(r=>r.user_id===scope.user_id&&r.person_id===scope.person_id&&r.eligible);
+  if(!eligible.length&&!selection)return null;
+  const valid=selection?validateReviewSelectionR3(selection,scope,rows):null;
+  const selected=new Set(selection?.keys??[]);
+  const chosen=eligible.filter(r=>selected.has(r.key));
+  const complete=Boolean(valid?.ok&&chosen.every(r=>{
+    const choice=Object.hasOwn(choices,r.key)?choices[r.key]:undefined;
+    return choice?.kind==='scheduled'||choice?.kind==='now'&&r.day===today||choice?.kind==='custom'&&/^\d{4}-\d{2}-\d{2}$/.test(choice.day)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(choice.hour);
+  }));
+  const open=(path:'all'|'specific')=>onSelection(openReviewSelectionR3(scope,path,rows),true);
+  const toggle=(key:string,checked:boolean)=>{
+    if(!selection||locked)return;
+    const keys=checked?[...new Set([...selection.keys,key])]:selection.keys.filter(k=>k!==key);
+    if(!checked)onChoice(key,undefined);
+    onSelection({...selection,path:'specific',keys},false);
+  };
+  return <section data-vault-dp01-r3 aria-label="Caminhos de revisão" className="space-y-2">
+    {!selection ? <>
+      <button type="button" disabled={locked||eligible.length<2} className={button+" border-emerald-400/30 bg-emerald-400/[.07] text-emerald-300"} onClick={()=>open('all')}>
+        <CheckCircle2 size={19} aria-hidden="true" className="shrink-0"/><span className="min-w-0 flex-1">Revisar todos elegíveis<span className="block text-xs font-normal text-ink-muted">{eligible.length} registros para conferir</span></span><ChevronRight size={16} aria-hidden="true"/>
+      </button>
+      <button type="button" disabled={locked||eligible.length<2} className={button} onClick={()=>open('specific')}>
+        <ListChecks size={19} aria-hidden="true" className="shrink-0 text-ice"/><span className="flex-1">Selecionar registros específicos</span><ChevronRight size={16} aria-hidden="true"/>
+      </button>
+      <button type="button" disabled={locked} className={button} onClick={onIndividual}>
+        <UserRound size={19} aria-hidden="true" className="shrink-0 text-sky-300"/><span className="flex-1">Revisar individualmente</span><ChevronRight size={16} aria-hidden="true"/>
+      </button>
+    </> : <>
+      <div className="space-y-3 rounded-2xl border border-surface-border/60 bg-surface/45 p-3">
+        <h4 className="text-sm font-semibold text-ink-primary">Revisão coletiva</h4>
+        <p className="text-xs leading-relaxed text-ink-muted">A seleção apenas abre a revisão. Nenhum acontecimento é confirmado automaticamente.</p>
+        {eligible.map(row=>{
+          const checked=selected.has(row.key);
+          const choice=Object.hasOwn(choices,row.key)?choices[row.key]:undefined;
+          return <div key={row.key} className="space-y-2 border-t border-surface-border/40 pt-2">
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" checked={checked} disabled={locked} onChange={e=>toggle(row.key,e.target.checked)} className="size-5 shrink-0 accent-emerald-300"/>
+              {row.icon}<span className="min-w-0 flex-1 break-words">{row.label}<span className="block text-xs text-ink-muted">Programada · {row.day.split('-').reverse().join('/')} · {row.hour}{row.detail?' · '+row.detail:''}</span></span>
+            </label>
+            {checked&&<fieldset disabled={locked} aria-label={"Horário real de "+row.label+" "+row.day+" "+row.hour} className="space-y-2 rounded-xl border border-surface-border/50 p-2">
+              <legend className="px-1 text-xs font-semibold text-ink-secondary">Horário informado</legend>
+              <button type="button" aria-pressed={choice?.kind==='scheduled'} onClick={()=>onChoice(row.key,{kind:'scheduled'})} className={button+(choice?.kind==='scheduled'?' border-ice/50 text-ice':'')}><CalendarClock size={16} aria-hidden="true"/>Horário programado</button>
+              {row.day===today&&<button type="button" aria-pressed={choice?.kind==='now'} onClick={()=>onChoice(row.key,{kind:'now'})} className={button+(choice?.kind==='now'?' border-ice/50 text-ice':'')}><Clock3 size={16} aria-hidden="true"/>Horário atual</button>}
+              <button type="button" aria-pressed={choice?.kind==='custom'} onClick={()=>{if(choice?.kind!=='custom')onChoice(row.key,{kind:'custom',day:'',hour:''});}} className={button+(choice?.kind==='custom'?' border-ice/50 text-ice':'')}><Pencil size={16} aria-hidden="true"/>Outro horário informado</button>
+              {choice?.kind==='custom'&&<div className="space-y-2">
+                <CustomDatePicker label="Data real" value={choice.day} maxDate={today} disabled={locked} onChange={day=>onChoice(row.key,{...choice,day})}/>
+                <HealthTimePicker ariaLabel={"Hora real de "+row.label} value={choice.hour} disabled={locked||!choice.day} onChange={hour=>onChoice(row.key,{...choice,hour})}/>
+              </div>}
+            </fieldset>}
+          </div>;
+        })}
+        {valid&&!valid.ok&&valid.reason!=='empty'&&<p role="alert" className="text-xs text-coral">Os registros selecionados mudaram. Volte e confira a seleção.</p>}
+        <button type="button" disabled={locked||!complete} onClick={onReview} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice disabled:opacity-40">{chosen.length} {chosen.length===1?'registro selecionado':'registros selecionados'} · revisar</button>
+      </div>
+      <button type="button" disabled={locked} onClick={()=>onSelection(null,true)} className="min-h-11 w-full text-sm font-semibold text-ink-secondary">Voltar à lista de pendências</button>
+      <button type="button" disabled={locked} onClick={onIndividual} className="min-h-11 w-full text-sm font-semibold text-ice">Revisar individualmente</button>
+    </>}
+  </section>;
+}
