@@ -1,5 +1,6 @@
 import type { HealthInsightContext } from "@/lib/health-insights";
 import type { ClinicalTimelineEvent } from "@/lib/health-intelligence/clinical-timeline-v4";
+import { isDocumentedAdministration } from './clinical-temporal-evidence';
 
 export type LongitudinalSignalV4 = {
   id: string;
@@ -144,7 +145,7 @@ export function buildLongitudinalSignalsV4(
   }
 
 
-  const sos = timeline.filter((event) => event.type === "dose" && (event.facts.doseKind === "sos" || event.facts.doseKind === "extra"));
+  const sos = timeline.filter((event) => isDocumentedAdministration(event) && (event.facts.doseKind === "sos" || event.facts.doseKind === "extra"));
   const byMedication = new Map<string, typeof sos>();
   for (const event of sos) {
     const key = event.entityId || "sem-medicamento";
@@ -172,12 +173,8 @@ export function buildLongitudinalSignalsV4(
   // VAULT_BRAIN_V4_TEMPORAL_RELATION
   // Associação temporal não implica causalidade.
   // Apenas registra que dois tipos de evento apareceram próximos no tempo.
-  const healthEvents = timeline.filter((event) => event.type === "health_record");
-  const sosEvents = timeline.filter(
-    (event) =>
-      event.type === "dose" &&
-      (event.facts.doseKind === "sos" || event.facts.doseKind === "extra")
-  );
+  const healthEvents = timeline.filter((event) => event.type === "health_record" && typeof event.facts.horarioInformado === "string");
+  const sosEvents = sos;
 
   const relations = new Map();
 
@@ -186,7 +183,7 @@ export function buildLongitudinalSignalsV4(
     if (!Number.isFinite(recordTime)) continue;
 
     for (const dose of sosEvents) {
-      const doseTime = new Date(dose.occurredAt).getTime();
+      const doseTime = new Date(String(dose.facts.instanteReal)).getTime();
       if (!Number.isFinite(doseTime)) continue;
 
       const distanceHours = Math.abs(recordTime - doseTime) / 3_600_000;

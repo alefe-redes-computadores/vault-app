@@ -4,6 +4,7 @@ import type {
   BrainV4ReplayPoint,
 } from "@/lib/health-intelligence/brain-v4";
 import type { ClinicalTimelineEvent } from "@/lib/health-intelligence/clinical-timeline-v4";
+import { isDocumentedAdministration } from './clinical-temporal-evidence';
 
 export type BrainBriefItem = {
   id: string;
@@ -251,10 +252,11 @@ export function buildConsultationPrepV4(
   const effectiveDays = periodDays === "since_consultation" && lastConsultation ? Math.max(1, Math.min(365, daysAgo(lastConsultation.date, today) + 1)) : typeof periodDays === "number" ? periodDays : 30;
   const timeline = snapshot.timeline.filter((event) => inWindow(event, today, effectiveDays));
   const doseEvents = timeline.filter((event) => event.type === "dose");
-  const scheduled = doseEvents.filter((event) => event.facts.doseKind === "scheduled");
-  const taken = scheduled.filter((event) => event.facts.tomada === true);
-  const ignored = scheduled.filter((event) => event.facts.ignorada === true);
-  const sosExtra = doseEvents.filter((event) => event.facts.doseKind === "sos" || event.facts.doseKind === "extra");
+  const scheduled = doseEvents.filter((event) => (event.facts.doseKind === "scheduled" || event.facts.doseKind === "planned") &&
+    (isDocumentedAdministration(event) || (event.facts.ignorada === true && event.facts.conflito !== true && typeof event.facts.instanteDecisao === "string")));
+  const taken = scheduled.filter(isDocumentedAdministration);
+  const ignored = scheduled.filter((event) => event.facts.ignorada === true && !isDocumentedAdministration(event));
+  const sosExtra = doseEvents.filter((event) => isDocumentedAdministration(event) && (event.facts.doseKind === "sos" || event.facts.doseKind === "extra"));
   const records = timeline.filter((event) => event.type === "health_record");
 
   const recurringSubjects = snapshot.longitudinalSignals

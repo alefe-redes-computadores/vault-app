@@ -1,4 +1,4 @@
-import {classifyDoseRealization} from '../dose-slot-authority';
+import {projectDoseTemporalEvidence} from './clinical-temporal-evidence';
 import {historicalPharmaceuticalIdentity} from '../dose-premium/pharmaceutical-snapshot';
 import {readDoseUnit} from "../dose-premium/historical-unit";
 import type { HealthInsightContext } from "@/lib/health-insights";
@@ -64,12 +64,19 @@ export function buildCanonicalClinicalTimeline(
   const events: ClinicalTimelineEvent[] = [];
 
   for (const dose of context.doseLogs) {
-    const evidence=classifyDoseRealization(dose);
+    if (dose.person_id !== personId || (context.userId && dose.user_id !== context.userId)) continue;
+    const temporal=projectDoseTemporalEvidence(dose);
+    const evidence=temporal.realization;
     const contradictory=evidence.state==='conflict';
-    const actual=evidence.confirmedAt;
-    const occurredAt = actual || isoAt(dose.data, dose.horario);
-    const instant=actual?new Date(actual):null;
-    const date = instant&&Number.isFinite(instant.valueOf())?`${instant.getFullYear()}-${String(instant.getMonth()+1).padStart(2,'0')}-${String(instant.getDate()).padStart(2,'0')}`:dateOnly(dose.data);
+    const actual=temporal.actualAt;
+    const decision=temporal.decisionAt;
+    // occurredAt is the timeline ordering key, not necessarily a clinical occurrence.
+    const sortAt=actual || decision;
+    const plannedAt=temporal.scheduledDay && temporal.scheduledHour
+      ? `${temporal.scheduledDay}T${temporal.scheduledHour}:00` : null;
+    const occurredAt = sortAt || plannedAt || temporal.slotDay;
+    const instant=sortAt?new Date(sortAt):null;
+    const date = instant&&Number.isFinite(instant.valueOf())?`${instant.getFullYear()}-${String(instant.getMonth()+1).padStart(2,'0')}-${String(instant.getDate()).padStart(2,'0')}`:temporal.slotDay;
     const unit=readDoseUnit(dose),pharma=historicalPharmaceuticalIdentity(dose);
     if (!occurredAt || !date) continue;
     events.push({
@@ -89,10 +96,16 @@ export function buildCanonicalClinicalTimeline(
         unidade:unit.state==='known'?unit.fields.unidade_dose:null,
         unidadeRotulo:unit.state==='known'?unit.fields.unidade_dose_rotulo:null,
         fonteUnidade:unit.state==='known'?unit.fields.fonte_unidade:null,
-        dataPrevista:dose.data,horarioPrevisto:dose.horario,instanteReal:actual,
+        dataPrevista:temporal.scheduledDay,horarioPrevisto:temporal.scheduledHour,
+        dataSlot:temporal.slotDay,horarioSlot:temporal.slotHour,
+        instanteReal:actual,instanteDecisao:decision,
+        instanteRegistro:temporal.registeredAt,instanteSincronizacao:temporal.synchronizedAt,
+        registroCriadoEm:temporal.rowCreatedAt,registroAtualizadoEm:temporal.rowUpdatedAt,
+        estadoSincronizacao:temporal.syncState,
+        baseOrdenacao:actual?'real':decision?'decisao':plannedAt?'programada':'dia',
         tomada: evidence.state==='taken',
         ignorada: evidence.state==='ignored',
-        temporalidade: actual?'confirmada':evidence.state==='pending'?'prevista':'desconhecida',
+        temporalidade: actual?'confirmada':decision?'decisao_registrada':evidence.state==='pending'&&plannedAt?'prevista':'desconhecida',
         conflito:contradictory,
       }),
       source: "doseLogs",
@@ -118,6 +131,8 @@ export function buildCanonicalClinicalTimeline(
         categoria: record.categoria ?? null,
         tipo: record.tipo ?? null,
         intensidade: record.intensidade ?? null,
+        // A date-only record remains visible but cannot supply an hourly association.
+        horarioInformado: /^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(String(record.horario??'')) ? String(record.horario).slice(0,5) : null,
       }),
       source: "registros_saude",
     });
