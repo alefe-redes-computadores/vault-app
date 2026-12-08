@@ -71,6 +71,10 @@ jobs:
           NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
       - name: Verify static Web release
         run: node scripts/verify-static-release-stability.cjs web
+        env:
+          CAPACITOR_BUILD: "0"
+          VAULT_WEB_STATIC_BUILD: "1"
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
       - name: Real Chromium residual browser certification
         shell: bash
         run: |
