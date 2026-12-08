@@ -103,6 +103,19 @@ ok('SR01-R2 — empty contextual search returns only shortcuts; no credential in
  assert(!JSON.stringify(index).includes('Credencial QA secreta'));
 });
 
+ok('SR01-R2 — concrete directory scopes, clinical relations and CID isolation',()=>{
+ const doctor={id:'qa-doc',user_id:'usr1',nome:'Rede QA'};
+ const pharmacy={id:'qa-pharmacy',user_id:'usr1',nome:'Rede QA'};
+ const cid={id:'qa-cid',user_id:'usr1',person_id:'p1',codigo:'QA',descricao:'Registro sintético'};
+ const index=engine.buildVaultSearchIndex({...dataset,doctors:[doctor],pharmacies:[pharmacy],conditions:[cid,{...cid,id:'foreign',person_id:'p2'}]});
+ assert.equal(engine.queryVaultSearchIndex(index,'rede qa','doctors').items[0].id,'provider:medico:qa-doc');
+ assert.equal(engine.queryVaultSearchIndex(index,'rede qa','pharmacies').items[0].id,'provider:farmacia:qa-pharmacy');
+ assert.equal(engine.queryVaultSearchIndex(index,'rede qa','providers').total,2);
+ assert.equal(engine.queryVaultSearchIndex(index,'registro sintético','conditions').items[0].id,'cid:qa-cid');
+ assert.equal(engine.queryVaultSearchIndex(index,'registro sintético','timeline').items[0].id,'cid:qa-cid');
+ assert.equal(engine.queryVaultSearchIndex(index,'registro sintético','conditions').total,1);
+ assert.equal(engine.vaultSearchScopeForRoute('/senhas'),null);
+});
 const commandSource=source('lib/health-intelligence/vault-brain-commands.ts');
 const componentSource=source('components/health-intelligence/VaultBrainCommand.tsx');
 const home=source('app/page.tsx');const today=source('app/hoje/page.tsx');

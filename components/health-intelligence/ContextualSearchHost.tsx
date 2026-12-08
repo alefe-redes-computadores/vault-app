@@ -51,7 +51,9 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
    const prior=receipt.current;if(!prior)return;
    if(prior.key!==key||Date.now()-prior.at>30*60*1000){receipt.current=null;return;}
    const here=safeReturnTarget(window.location.pathname+window.location.search+window.location.hash,"");
-   if(here!==prior.origin)return;
+   // More's native "Voltar para Mais" returns to the same index anchor.
+   const sameMoreIndex=(prior.origin==="/mais"||prior.origin==="/mais#mais-workspace")&&(here==="/mais"||here==="/mais#mais-workspace");
+   if(here!==prior.origin&&!sameMoreIndex)return;
    receipt.current=null;
    setSession({...prior,id:++seq.current,applyLocal:undefined});
    requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:prior.originScroll,behavior:"instant"})));
@@ -63,7 +65,7 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
   if(!active||!userId||!personId)return null;
   try{
    const scoped=[userId,personId];
-   const [medications,documents,treatments,appointments,exams,renewals,withdrawals,surgeries,doctors,pharmacies,hospitals,careLocations,supplyProcesses,healthRecords]=await Promise.all([
+   const [medications,documents,treatments,appointments,exams,renewals,withdrawals,surgeries,doctors,pharmacies,hospitals,careLocations,supplyProcesses,healthRecords,conditions]=await Promise.all([
     db.medicamentos.where("[user_id+person_id]").equals(scoped).toArray(),
     db.documents.where("[user_id+person_id]").equals(scoped).toArray(),
     db.tratamentos.where("[user_id+person_id]").equals(scoped).toArray(),
@@ -78,8 +80,9 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
     db.locais.where("user_id").equals(userId).toArray(),
     db.fornecimentos.where("[user_id+person_id]").equals(scoped).toArray(),
     db.registros_saude.where("[user_id+person_id]").equals(scoped).toArray(),
+    db.cids.where("[user_id+person_id]").equals(scoped).toArray(),
    ]);
-   const data:VaultBrainCommandData={userId,personId,medications,documents,treatments,appointments,exams,renewals,withdrawals,surgeries,doctors,pharmacies,hospitals,careLocations,supplyProcesses,healthRecords,documentedMedicationTerms:Object.fromEntries(medications.filter(m=>m.id&&m.user_id===userId&&m.person_id===personId).map(m=>[m.id!,documentedMedicationSearchTermsSTB(m)]))};
+   const data:VaultBrainCommandData={userId,personId,medications,documents,treatments,appointments,exams,renewals,withdrawals,surgeries,doctors,pharmacies,hospitals,careLocations,supplyProcesses,healthRecords,conditions,documentedMedicationTerms:Object.fromEntries(medications.filter(m=>m.id&&m.user_id===userId&&m.person_id===personId).map(m=>[m.id!,documentedMedicationSearchTermsSTB(m)]))};
    return {key,data,error:false};
   }catch{return {key,data:null,error:true};}
  },[Boolean(active),key,userId,personId]);
@@ -93,7 +96,7 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
   onClose:()=>{receipt.current=null;setSession(null);requestAnimationFrame(()=>{if(active.trigger?.isConnected)active.trigger.focus({preventScroll:true});});},
   onNavigate:(href,initial)=>{
    const destination=safeReturnTarget(href,"");
-   if(destination&&destination.split(/[?#]/,1)[0]!==active.origin.split(/[?#]/,1)[0])receipt.current={...active,applyLocal:undefined,trigger:null,initial,destination,at:Date.now()};
+   if(destination&&destination!==active.origin)receipt.current={...active,applyLocal:undefined,trigger:null,initial,destination,at:Date.now()};
    else receipt.current=null;
    setSession(null);
   }}}/>;

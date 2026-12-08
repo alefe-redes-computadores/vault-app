@@ -5,7 +5,7 @@
  */
 import { normalizeLocalSearch, createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
 import { medicationRestockHref, medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
-import type { Medicamento, Document, Tratamento, Consulta, Exame, Renovacao, Retirada, Cirurgia, Medico, Farmacia, Hospital, LocalSaude, Credential, BankCard, Vault, RegistroSaude } from "@/lib/types";
+import type { Medicamento, Document, Tratamento, Consulta, Exame, Renovacao, Retirada, Cirurgia, Medico, Farmacia, Hospital, LocalSaude, Credential, BankCard, Vault, RegistroSaude, Cid } from "@/lib/types";
 import type { SupplyProcess } from "@/lib/health-supply/types";
 
 export type VaultBrainCommandItem = {
@@ -14,7 +14,7 @@ export type VaultBrainCommandItem = {
   detail: string;
   categoryLabel?: string;
   href: string;
-  kind: "navigate" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault" | "brain" | "record";
+  kind: "navigate" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault" | "brain" | "record" | "cid";
   treatment?: Tratamento;
   relatedTreatment?: string;
   section?: "Saúde" | "Pessoal" | "Financeiro" | "Cofres";
@@ -39,12 +39,13 @@ export type VaultBrainCommandData = {
   bankCards?: readonly BankCard[];
   vaults?: readonly Vault[];
   healthRecords?:readonly RegistroSaude[];
+  conditions?:readonly Cid[];
   /** Already verified person-scoped ledger; never a second Brain writer. */
   brainObservations?:readonly {user_id:string;person_id:string;insight_id:string;alertKey:string;episode:number;title:string;detail:string;category:string}[];
   /** Only proven terms from a compatible exact reference, not a remote lookup. */
   documentedMedicationTerms?:Readonly<Record<string,readonly string[]>>;
 };
-export type VaultSearchScope = "global"|"medications"|"more"|"today"|"documents"|"treatments"|"appointments"|"exams"|"brain"|"renewals"|"withdrawals"|"surgeries"|"providers"|"supply"|"records"|"finance"|"vaults";
+export type VaultSearchScope = "global"|"medications"|"more"|"today"|"documents"|"treatments"|"appointments"|"exams"|"brain"|"renewals"|"withdrawals"|"surgeries"|"providers"|"supply"|"records"|"finance"|"vaults"|"conditions"|"timeline"|"doctors"|"pharmacies"|"hospitals"|"careLocations"|"cards"|"accounts";
 export const VAULT_SEARCH_SCOPE:Readonly<Record<VaultSearchScope,{title:string;label:string}>>={
  global:{title:"Buscar no VAULT",label:"Todo o VAULT"},
  medications:{title:"Buscar em Medicamentos",label:"Medicamentos"},
@@ -63,6 +64,14 @@ export const VAULT_SEARCH_SCOPE:Readonly<Record<VaultSearchScope,{title:string;l
  records:{title:"Buscar em Registros",label:"Registros"},
  finance:{title:"Buscar em Contas e Cartões",label:"Finanças"},
  vaults:{title:"Buscar em Cofres",label:"Cofres"},
+ conditions:{title:"Buscar em Diagnósticos",label:"Diagnósticos"},
+ timeline:{title:"Buscar no Histórico clínico",label:"Histórico clínico"},
+ doctors:{title:"Buscar em Médicos",label:"Médicos"},
+ pharmacies:{title:"Buscar em Farmácias",label:"Farmácias"},
+ hospitals:{title:"Buscar em Hospitais",label:"Hospitais"},
+ careLocations:{title:"Buscar em Locais de saúde",label:"Locais de saúde"},
+ cards:{title:"Buscar em Cartões",label:"Cartões"},
+ accounts:{title:"Buscar em Contas",label:"Contas"},
 };
 const ROUTE_SCOPES:readonly [string,VaultSearchScope][]=[
  ["/saude/medicamentos","medications"],["/mais","more"],["/hoje","today"],
@@ -70,9 +79,9 @@ const ROUTE_SCOPES:readonly [string,VaultSearchScope][]=[
  ["/saude/tratamentos","treatments"],["/saude/consultas","appointments"],
  ["/saude/exames","exams"],["/inteligencia","brain"],["/saude/renovacao","renewals"],
  ["/saude/retiradas","withdrawals"],["/saude/cirurgias","surgeries"],
- ["/saude/medicos","providers"],["/saude/farmacias","providers"],["/saude/hospitais","providers"],["/saude/locais","providers"],
+ ["/saude/medicos","doctors"],["/saude/farmacias","pharmacies"],["/saude/hospitais","hospitals"],["/saude/locais","careLocations"],["/saude/rede","providers"],
  ["/saude/fornecimento","supply"],["/saude/registros","records"],
- ["/cartoes","finance"],["/contas","finance"],["/vaults","vaults"]
+ ["/cartoes","cards"],["/contas","accounts"],["/vaults","vaults"],["/saude/cids","conditions"],["/saude/timeline","timeline"],["/saude/brain-v7","brain"]
 ];
 export function vaultSearchScopeForRoute(route:string):VaultSearchScope|null{
  const path=route.split(/[?#]/,1)[0].replace(/\/+$/,"")||"/";
@@ -114,6 +123,9 @@ const MODULES: ReadonlyArray<{ id: string; label: string; href: string; aliases:
   { id: "medicos", label: "Médicos", href: "/saude/medicos", aliases: ["medicos", "medico", "profissionais"] },
   { id: "hospitais", label: "Hospitais", href: "/saude/hospitais", aliases: ["hospital", "hospitais"] },
   { id: "locais", label: "Locais de saúde", href: "/saude/locais", aliases: ["locais", "posto de saude", "ubs", "caps"] },
+  { id: "cids", label: "Diagnósticos registrados", href: "/saude/cids", aliases: ["cid", "diagnostico", "diagnosticos"] },
+  { id: "timeline", label: "Histórico clínico", href: "/saude/timeline", aliases: ["linha do tempo", "historico clinico"] },
+  { id: "rede", label: "Rede de saúde", href: "/saude/rede", aliases: ["rede de saude", "rede"] },
   { id: "tratamentos", label: "Tratamentos", href: "/saude/tratamentos", aliases: ["tratamentos", "tratamento"] },
   { id: "consultas", label: "Consultas", href: "/saude/consultas", aliases: ["consultas", "consulta", "medico"] },
   { id: "exames", label: "Exames", href: "/saude/exames", aliases: ["exames", "exame"] },
@@ -241,6 +253,8 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
  const bankCards=owned(input.bankCards??[],userId,personId),vaults=owned(input.vaults??[],userId,personId);
  const medicationById=new Map(medications.filter(m=>m.id).map(m=>[m.id!,m]));
  const treatmentById=new Map(treatments.filter(t=>t.id).map(t=>[t.id!,t]));
+ const linkedTreatment=(ids:readonly string[]|undefined)=>Boolean(ids?.some(id=>treatmentById.has(id)));
+ const clinicalScopes=(base:VaultSearchScope,when?:string,ids?:readonly string[]):VaultSearchScope[]=>[base,"timeline",...(when===day?["today" as const]:[]),...(linkedTreatment(ids)?["treatments" as const]:[])];
  const ownedNetwork=<T extends {user_id:string}>(items:readonly T[])=>items.filter(x=>x.user_id===userId);
  const today=new Date(),day=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
  for(const m of MODULES){
@@ -258,13 +272,13 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
  // The fixed Senhas module remains navigable, with its own authentication.
  for(const card of bankCards)if(card.id){
   const account=["conta_corrente","conta_poupanca","conta_digital"].includes(card.type);
-  add(link("card",card.id,card.title,(account?"Conta":"Cartão")+" · "+card.bank_name,(account?"/contas":"/cartoes")+"/detalhes?id="+encodeURIComponent(card.id),"Financeiro"),[card.bank_name,card.type],["finance"]);
+  add(link("card",card.id,card.title,(account?"Conta":"Cartão")+" · "+card.bank_name,(account?"/contas":"/cartoes")+"/detalhes?id="+encodeURIComponent(card.id),"Financeiro"),[card.bank_name,card.type],["finance",account?"accounts":"cards"]);
  }
  for(const v of vaults)if(v.id)add(link("vault",v.id,v.name,"Cofre da pessoa ativa","/vaults/detalhes?id="+encodeURIComponent(v.id),"Cofres"),[],["vaults"]);
  for(const med of medications)if(med.id){
   const scopes:VaultSearchScope[]=["medications"];
   const terms=input.documentedMedicationTerms?.[med.id]??[];
-  if((med.tratamento_ids??[]).some(id=>treatmentById.has(id)))scopes.push("treatments");
+  if(linkedTreatment(med.tratamento_ids)||treatments.some(t=>t.medicamento_ids?.includes(med.id!)))scopes.push("treatments");
   add(link("medication",med.id,med.nome,"Medicamento · "+(med.dosagem||""),"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id)),[med.dosagem,med.medico,...terms],scopes);
  }
  for(const doc of documents)if(doc.id){
@@ -275,29 +289,31 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const scopes:VaultSearchScope[]=["documents"];
   if(treatment)scopes.push("treatments");if(relatedMedication)scopes.push("medications");if(relatedAppointment)scopes.push("appointments");if(relatedExam)scopes.push("exams");if(doc.type==="receita")scopes.push("renewals");
   add({...link("document",doc.id,doc.title,"Documento · "+doc.type,(doc.category_id==="saude"?"/saude":"")+"/documentos/detalhes?id="+encodeURIComponent(doc.id),doc.category_id==="saude"?"Saúde":"Pessoal"),
-    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",relatedTreatment:treatment?.nome},[doc.description,doc.type,treatment?.nome],scopes);
+    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",relatedTreatment:treatment?.nome},[doc.description,doc.type,doc.category_id,treatment?.nome],scopes);
  }
  for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t},[t.condicao],["treatments"]);
- for(const a of appointments)if(a.id)add(link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),[a.medico,a.data],a.data===day?["appointments","today"]:["appointments"]);
- for(const e of exams)if(e.id)add(link("exam",e.id,e.nome,"Exame registrado","/saude/exames/detalhes?id="+encodeURIComponent(e.id)),["exame",e.laboratorio,e.data],e.data===day?["exams","today"]:["exams"]);
+ for(const a of appointments)if(a.id)add(link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),[a.medico,a.data,a.motivo],clinicalScopes("appointments",a.data,a.tratamento_ids));
+ for(const e of exams)if(e.id)add(link("exam",e.id,e.nome,"Exame registrado","/saude/exames/detalhes?id="+encodeURIComponent(e.id)),["exame",e.laboratorio,e.medico,e.data,e.motivo],clinicalScopes("exams",e.data,e.tratamento_ids));
  for(const rx of renewals)if(rx.id){
   const med=medicationById.get(rx.medicamento_id);
-  add(link("prescription",rx.id,med?"Registro de receita · "+med.nome:"Registro de receita","Receita registrada","/saude/renovacao/detalhes?id="+encodeURIComponent(rx.id)),[med?.nome,rx.data,"receita"],med?["renewals","medications"]:["renewals"]);
+  add(link("prescription",rx.id,med?"Registro de receita · "+med.nome:"Registro de receita","Receita registrada","/saude/renovacao/detalhes?id="+encodeURIComponent(rx.id)),[med?.nome,rx.data,"receita"],[...clinicalScopes("renewals",rx.data),...(med?["medications" as const]:[])]);
  }
  for(const w of withdrawals)if(w.id){
   const med=medicationById.get(w.medicamento_id),name=med?.nome||w.medicamento_nome||"medicamento";
-  add(link("withdrawal",w.id,"Retirada · "+name,w.data+" · "+w.status,"/saude/retiradas/detalhes?id="+encodeURIComponent(w.id)),["retirada sus agendamento",name,w.medicamento_dosagem,w.data,w.tipo,w.status,w.observacoes],["withdrawals",...(med?["medications" as const]:[]),...(w.data===day?["today" as const]:[])]);
+  add(link("withdrawal",w.id,"Retirada · "+name,w.data+" · "+w.status,"/saude/retiradas/detalhes?id="+encodeURIComponent(w.id)),["retirada sus agendamento",name,w.medicamento_dosagem,w.data,w.tipo,w.status,w.observacoes],[...clinicalScopes("withdrawals",w.data),...(med?["medications" as const]:[])]);
  }
- for(const c of surgeries)if(c.id)add(link("surgery",c.id,c.procedimento,"Cirurgia · "+c.data,"/saude/cirurgias/detalhes?id="+encodeURIComponent(c.id)),["cirurgia",c.data,c.status,c.observacoes],c.data===day?["surgeries","today"]:["surgeries"]);
+ for(const c of surgeries)if(c.id)add(link("surgery",c.id,c.procedimento,"Cirurgia · "+c.data,"/saude/cirurgias/detalhes?id="+encodeURIComponent(c.id)),["cirurgia",c.data,c.status,c.observacoes],clinicalScopes("surgeries",c.data,c.tratamento_ids));
  for(const p of supplies)if(p.id)add(link("supply",p.id,p.titulo,"Fornecimento · "+p.status,"/saude/fornecimento?id="+encodeURIComponent(p.id)),["fornecimento sus processo protocolo",p.protocolo,p.origem,p.status,p.observacoes],["supply"]);
- for(const d of ownedNetwork(input.doctors??[]))if(d.id)add(link("provider","medico:"+d.id,d.nome,"Médico · "+(d.especialidade||"rede de saúde"),"/saude/medicos/detalhes?id="+encodeURIComponent(d.id)),["medico profissional",d.especialidade,d.crm,d.observacoes],["providers",...(appointments.some(a=>a.medico_id===d.id)?["appointments" as const]:[]),...(medications.some(m=>m.medico_id===d.id)?["medications" as const]:[])]);
- for(const f of ownedNetwork(input.pharmacies??[]))if(f.id)add(link("provider","farmacia:"+f.id,f.nome,"Farmácia cadastrada","/saude/farmacias/detalhes?id="+encodeURIComponent(f.id)),["farmacia drogaria sus",f.endereco,f.tipo],["providers",...(medications.some(m=>m.farmacia_id===f.id)?["medications" as const]:[])]);
- for(const h of ownedNetwork(input.hospitals??[]))if(h.id)add(link("provider","hospital:"+h.id,h.nome,"Hospital cadastrado","/saude/hospitais/detalhes?id="+encodeURIComponent(h.id)),["hospital",h.endereco,h.tipo],["providers",...(appointments.some(a=>a.hospital_id===h.id)?["appointments" as const]:[]),...(medications.some(m=>m.hospital_id===h.id)?["medications" as const]:[])]);
- for(const l of ownedNetwork(input.careLocations??[]))if(l.id)add(link("provider","local:"+l.id,l.nome,"Local de saúde cadastrado","/saude/locais/detalhes?id="+encodeURIComponent(l.id)),["local de saude posto ubs caps clinica",l.endereco,l.tipo],["providers",...(appointments.some(a=>a.local_id===l.id)?["appointments" as const]:[]),...(medications.some(m=>m.local_id===l.id)?["medications" as const]:[])]);
+ for(const d of ownedNetwork(input.doctors??[]))if(d.id)add(link("provider","medico:"+d.id,d.nome,"Médico · "+(d.especialidade||"rede de saúde"),"/saude/medicos/detalhes?id="+encodeURIComponent(d.id)),["medico profissional",d.especialidade,d.crm,d.observacoes],["providers","doctors",...(appointments.some(a=>a.medico_id===d.id)?["appointments" as const]:[]),...(exams.some(e=>e.medico_id===d.id)?["exams" as const]:[]),...(medications.some(m=>m.medico_id===d.id)?["medications" as const]:[]),...(treatments.some(t=>t.medico_ids?.includes(d.id!))?["treatments" as const]:[])]);
+ for(const f of ownedNetwork(input.pharmacies??[]))if(f.id)add(link("provider","farmacia:"+f.id,f.nome,"Farmácia cadastrada","/saude/farmacias/detalhes?id="+encodeURIComponent(f.id)),["farmacia drogaria sus",f.endereco,f.tipo],["providers","pharmacies",...(medications.some(m=>m.farmacia_id===f.id)?["medications" as const]:[])]);
+ for(const h of ownedNetwork(input.hospitals??[]))if(h.id)add(link("provider","hospital:"+h.id,h.nome,"Hospital cadastrado","/saude/hospitais/detalhes?id="+encodeURIComponent(h.id)),["hospital",h.endereco,h.tipo],["providers","hospitals",...(appointments.some(a=>a.hospital_id===h.id)?["appointments" as const]:[]),...(medications.some(m=>m.hospital_id===h.id)?["medications" as const]:[]),...(treatments.some(t=>t.hospital_ids?.includes(h.id!))?["treatments" as const]:[])]);
+ for(const l of ownedNetwork(input.careLocations??[]))if(l.id)add(link("provider","local:"+l.id,l.nome,"Local de saúde cadastrado","/saude/locais/detalhes?id="+encodeURIComponent(l.id)),["local de saude posto ubs caps clinica",l.endereco,l.tipo],["providers","careLocations",...(appointments.some(a=>a.local_id===l.id)?["appointments" as const]:[]),...(exams.some(e=>e.local_id===l.id)?["exams" as const]:[]),...(medications.some(m=>m.local_id===l.id)?["medications" as const]:[]),...(treatments.some(t=>t.local_ids?.includes(l.id!))?["treatments" as const]:[])]);
  for(const record of owned(input.healthRecords??[],userId,personId))if(record.id){
   const med=record.medicamento_id?medicationById.get(record.medicamento_id):undefined;
-  add(link("record",record.id,record.nome,"Registro de saúde · "+record.data,"/saude/registros/detalhes?id="+encodeURIComponent(record.id)),[record.categoria,record.tipo,record.data],["records",...(med?["medications" as const]:[]),...(record.data===day?["today" as const]:[])]);
+  add(link("record",record.id,record.nome,"Registro de saúde · "+record.data,"/saude/registros/detalhes?id="+encodeURIComponent(record.id)),[record.categoria,record.tipo,record.data],[...clinicalScopes("records",record.data,record.tratamento_ids),...(med?["medications" as const]:[])]);
  }
+ for(const cid of owned(input.conditions??[],userId,personId))if(cid.id)
+  add(link("cid",cid.id,cid.codigo+" · "+cid.descricao,"Diagnóstico registrado","/saude/cids/detalhes?id="+encodeURIComponent(cid.id)),[cid.codigo,cid.descricao],["conditions","timeline",...(treatments.some(t=>t.cid_ids?.includes(cid.id!))?["treatments" as const]:[])]);
  for(const observation of input.brainObservations??[])if(observation.user_id===userId&&observation.person_id===personId&&observation.insight_id&&observation.alertKey&&Number.isInteger(observation.episode)&&observation.episode>=1)
   add(link("brain",observation.alertKey,observation.title,"Observação do Brain","/inteligencia/alertas?insight="+encodeURIComponent(observation.insight_id)+"&alert_key="+encodeURIComponent(observation.alertKey)+"&episode="+observation.episode),[observation.category,observation.detail],["brain"]);
  return {userId,personId,rows};

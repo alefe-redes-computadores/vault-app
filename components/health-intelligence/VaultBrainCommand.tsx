@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { createPortal } from "react-dom";
-import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, X, CreditCard, FlaskConical } from "lucide-react";
+import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, X, CreditCard, FlaskConical, Globe, Settings } from "lucide-react";
 import { VaultBrainVoiceInput } from "@/components/health-intelligence/VaultBrainVoiceInput";
 import { usePrivacyMode } from "@/hooks/usePrivacyMode";
 import { buildVaultSearchIndex,queryVaultSearchIndex,parseVaultBrainCommand,searchVaultBrainCommands,VAULT_SEARCH_SCOPE,type VaultSearchScope,type VaultBrainCommandData,type VaultBrainCommandItem } from "@/lib/health-intelligence/vault-brain-commands";
@@ -31,7 +31,9 @@ const globalFilters:SearchFilter[] = [
   { label: "Rede de saúde", kinds: ["provider"] },
   { label: "Exames", kinds: ["exam"] },
   { label: "Receitas", kinds: ["prescription"] },
-  { label: "Registros", kinds: ["record"] },
+  { label: "Registros", kinds: ["record","cid"] },
+  { label: "Cirurgias e retiradas", kinds: ["surgery","withdrawal"] },
+  { label: "Fornecimento", kinds: ["supply"] },
   { label: "Brain", kinds: ["brain"] },
   { label: "Configurações", kinds: ["navigate"] },
   { label: "Pessoal e financeiro", kinds: ["card", "vault"] },
@@ -47,11 +49,27 @@ const contextualFilters:Partial<Record<VaultSearchScope,SearchFilter[]>>={
  exams:[{label:"Todos"},{label:"Exames",kinds:["exam"]},{label:"Documentos",kinds:["document"]}],
  brain:[{label:"Todas"},{label:"Observações",kinds:["brain"]}],
  renewals:[{label:"Todas"},{label:"Receitas",kinds:["prescription","document"]}],
+ conditions:[{label:"Todos"},{label:"Diagnósticos",kinds:["cid"]}],
+ timeline:[{label:"Todos"},{label:"Consultas",kinds:["appointment"]},{label:"Exames",kinds:["exam"]},{label:"Registros",kinds:["record","cid"]},{label:"Cirurgias",kinds:["surgery"]}],
+ providers:[{label:"Todos"},{label:"Rede",kinds:["provider"]}],
+ doctors:[{label:"Todos"},{label:"Médicos",kinds:["provider"]}],
+ pharmacies:[{label:"Todas"},{label:"Farmácias",kinds:["provider"]}],
+ hospitals:[{label:"Todos"},{label:"Hospitais",kinds:["provider"]}],
+ careLocations:[{label:"Todos"},{label:"Locais",kinds:["provider"]}],
+ cards:[{label:"Todos"},{label:"Cartões",kinds:["card"]}],
+ accounts:[{label:"Todas"},{label:"Contas",kinds:["card"]}],
+ withdrawals:[{label:"Todas"},{label:"Retiradas",kinds:["withdrawal"]}],
+ surgeries:[{label:"Todas"},{label:"Cirurgias",kinds:["surgery"]}],
+ records:[{label:"Todos"},{label:"Registros",kinds:["record"]}],
+ supply:[{label:"Todos"},{label:"Fornecimento",kinds:["supply"]}],
+ vaults:[{label:"Todos"},{label:"Cofres",kinds:["vault"]}],
 };
 export type VaultSearchContinuation={query:string;expanded:boolean;filter:number;contextFilter:number;resultScroll:number};
 export type VaultSearchSession={origin:string;initialScope:VaultSearchScope;personLabel?:string;initial?:VaultSearchContinuation;loading?:boolean;loadError?:boolean;onApplyLocal?:(query:string)=>void;onClose:()=>void;onNavigate:(href:string,state:VaultSearchContinuation)=>void};
 
 function resultIdentity(item: VaultBrainCommandItem) {
+  if(item.categoryLabel==="Configuração")return {Icon:Settings,label:"Configuração",tone:"text-violet-300"};
+  if(item.kind==="cid"||item.kind==="record")return {Icon:Activity,label:item.kind==="cid"?"Diagnóstico":"Registro",tone:"text-sky-300"};
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
   if (item.href.startsWith("/hoje")) return { Icon: CalendarDays, label: "Rotina", tone: "text-emerald-300" };
   if (item.href.startsWith("/saude/farmacias")) return { Icon: Store, label: "Farmácia", tone: "text-emerald-300" };
@@ -97,7 +115,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
   const triggerRef = useRef<HTMLButtonElement>(null);
   // Load private metadata only while the search is open; never access encrypted fields.
   const personalSnapshot = useLiveQuery(async () => {
-    if (!open || !data.userId || !data.personId || isPrivate || !["global","finance","vaults"].includes(searchScope)) return null;
+    if (!open || !data.userId || !data.personId || isPrivate || !["global","finance","cards","accounts","vaults"].includes(searchScope)) return null;
     const userId=data.userId, personId=data.personId;
     const [bankCards,vaults]=await Promise.all([
       db.bankCards.where("[user_id+person_id]").equals([userId,personId]).toArray(),
@@ -108,7 +126,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
   const privateReady = Boolean(!isPrivate && open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
   const searchData=useMemo<VaultBrainCommandData>(()=>({
     ...data,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
-  }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.brainObservations,data.documentedMedicationTerms,privateReady,personalSnapshot]);
+  }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.documentedMedicationTerms,privateReady,personalSnapshot]);
   const index=useMemo(()=>open?buildVaultSearchIndex(searchData):null,[open,searchData]);
   const resultSet=useMemo(()=>{
     if(!index||!open)return {items:[],total:0};
@@ -168,7 +186,9 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
     if(session){
       const state={query,expanded,filter,contextFilter:contextFilter.current,resultScroll:resultsRef.current?.scrollTop??0};
       session.onNavigate(href,state);
-      router.push(href.startsWith("/mais#")?href:withReturnTarget(href,session.origin));
+      // Native fragment navigation fires More's existing disclosure contract.
+      if(href.startsWith("/mais#")&&window.location.pathname.replace(/\/$/,"")==="/mais")window.location.hash=href.slice(href.indexOf("#"));
+      else router.push(href.startsWith("/mais#")?href:withReturnTarget(href,session.origin));
     }else router.push(href);
   }
 
@@ -236,7 +256,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
                     {item.treatment ? <TreatmentIdentityIconR03 entity={item.treatment} size={20} /> : <Icon size={20} />}
                   </span>
                   <span className="min-w-0 flex-1 break-words">
-                    {!shortcut && <span className={`block text-xs ${tone}`}>{item.categoryLabel ?? label}</span>}
+                    {(!shortcut||item.categoryLabel) && <span className={`block text-xs ${tone}`}>{item.categoryLabel ?? label}</span>}
                     <strong className="block text-sm font-medium text-ink-primary">{masked ? "Item protegido" : item.title}</strong>
                     <span className="block text-xs text-ink-muted">{masked ? "Informação oculta no modo privado" : item.detail}</span>
                     {item.relatedTreatment && <span className="block text-xs text-ink-muted">Vinculado ao tratamento {item.relatedTreatment}</span>}
@@ -253,7 +273,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
         {initialScope!=="global"&&<div className="border-t border-surface-border/45 p-3 space-y-2">
           {!expanded&&session?.onApplyLocal&&<button type="button" onClick={()=>session.onApplyLocal?.(query)} className="min-h-11 w-full rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary">Filtrar nesta lista</button>}
           <button type="button" onClick={toggleScope} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-violet-300/30 bg-violet-300/[.07] px-3 text-left text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
-          <Search size={18} className="shrink-0" aria-hidden="true"/><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold">{expanded?"Voltar a "+VAULT_SEARCH_SCOPE[initialScope].label:"Pesquisar em todo o VAULT"}</strong><span className="block text-xs text-ink-muted">{expanded?"Retomar a pesquisa contextual":"Ampliar para todas as áreas autorizadas"}</span></span><ChevronRight size={16} className="shrink-0" aria-hidden="true"/>
+          <Globe size={18} className="shrink-0" aria-hidden="true"/><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold">{expanded?"Voltar a "+VAULT_SEARCH_SCOPE[initialScope].label:"Pesquisar em todo o VAULT"}</strong><span className="block text-xs text-ink-muted">{expanded?"Retomar a pesquisa contextual":"Ampliar para todas as áreas autorizadas"}</span></span><ChevronRight size={16} className="shrink-0" aria-hidden="true"/>
         </button></div>}
         <p className="flex items-center gap-2 border-t border-surface-border/45 px-4 py-3 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true" />Busca local e privada. Credenciais e segredos não são indexados.</p>
       </section>
