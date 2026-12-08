@@ -4,7 +4,7 @@ import {BrainCircuit,ChevronDown,AlertTriangle, CalendarClock, CheckCircle2, Che
 import {brainV5IsSnoozed, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, formatSnoozeDate} from "@/lib/health-intelligence/brain-v5";
 import type {BrainV5Alert, BrainV5Feedback} from "@/lib/health-intelligence/brain-v5";
 import {useLayoutEffect,useRef,useState} from "react";
-import {groupBrainRelations,type BrainRelationGroup} from "@/lib/health-intelligence/brain-relation-groups";
+import {groupBrainRelations,groupBrainRelationCards,type BrainRelationGroup} from "@/lib/health-intelligence/brain-relation-groups";
 import {ExperienceEntityIcon} from "@/components/saude/ExperienceEntityIcon";
 import {createPortal} from "react-dom";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
@@ -76,8 +76,13 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const [relationCategory,setRelationCategory]=useState<BrainRelationGroup>("medications");
   const [limits,setLimits]=useState<Partial<Record<BrainRelationGroup,number>>>({});
   const receiptKey=returnScope?JSON.stringify(["vault:brain-detail-return:v1",returnScope,alert.person_id,alert.key,alert.episode??1]):null;
+  const viewKey=JSON.stringify([returnScope??null,alert.person_id,alert.key,alert.episode??1]);
   useLayoutEffect(()=>{
-    if(!receiptKey||!sheetRef.current)return;
+    if(!sheetRef.current)return;
+    setLimits({});setShowAllRelated(false);setRelationCategory("medications");
+    sheetRef.current.scrollTop=0;
+    sheetRef.current.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure]").forEach(node=>{node.open=false;});
+    if(!receiptKey)return;
     try{
       const raw=sessionStorage.getItem(receiptKey);sessionStorage.removeItem(receiptKey);if(!raw)return;
       const saved=JSON.parse(raw);if(!Number.isFinite(saved.at)||saved.at>Date.now()||Date.now()-saved.at>30*60*1000)return;
@@ -91,12 +96,12 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
       const frame=requestAnimationFrame(()=>{root.scrollTop=saved.y;});
       return ()=>cancelAnimationFrame(frame);
     }catch{/* optional UI state */}
-  },[receiptKey]);
+  },[receiptKey,viewKey]);
   const navigate=(href:string)=>{
     if(receiptKey&&sheetRef.current){try{const root=sheetRef.current;sessionStorage.setItem(receiptKey,JSON.stringify({at:Date.now(),y:root.scrollTop,open:Array.from(root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure][open]")).map(node=>node.dataset.brainDisclosure),limits,showAllRelated,category:activeRelationCategory}));}catch{/* navigation remains available */}}
     onContext(href);
   };
-  const groupedRelations=groupBrainRelations(evidenceContext?.relations??[]).sort((a,b)=>Number(b.key==="medications")-Number(a.key==="medications"));
+  const groupedRelations=groupBrainRelationCards(groupBrainRelations(evidenceContext?.relations??[])).sort((a,b)=>Number(b.key==="medications")-Number(a.key==="medications"));
   const activeRelationCategory=groupedRelations.some(g=>g.key===relationCategory)?relationCategory:groupedRelations[0]?.key;
   const presentation = brainV5Presentation(alert);
   const urgent = brainV5RequiresAttention(alert);
@@ -111,7 +116,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const factors = alert.priority_factors;
   const comparison = alert.snapshot.comparacao;
   const sosComparison = Boolean(comparison && alert.snapshot.categoria==="uso_sos" && Number.isInteger(comparison.valorAnterior) && Number.isInteger(comparison.valorAtual) && comparison.valorAnterior>=0 && comparison.valorAtual>=0);
-  const medicines = evidenceContext?.relations.filter(entity => entity.kind === "medicamento") ?? [];
+  const medicines = groupedRelations.find(group=>group.key==="medications")?.items.map(card=>card.entity)??[];
   const association = medicines.length > 1;
   const regulatory = summarizeRegulatorySources(alert.snapshot.fontes_externas);
 
@@ -179,14 +184,26 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
               const limit=limits[group.key]??8;
               return <section key={group.key} aria-label={group.label} data-brain-relation-panel={group.key} className="rounded-xl border border-surface-border/60 bg-surface">
                 <ul className="divide-y divide-surface-border/60 border-t border-surface-border/60 px-3">
-                  {group.items.slice(0,limit).map(entity=>{
+                  {group.items.slice(0,limit).map(({entity,references})=>{
                     const destination=relationDestination(entity.kind);
                     const href=brainContextDestination(entity.href??(destination?`${destination.path}?id=${encodeURIComponent(entity.id)}`:undefined));
                     const Icon=destination?.icon??Layers3;
                     const identity=entity.kind==="medicamento"?"medication":entity.kind==="tratamento"?"treatment":entity.kind==="medico"?"professional":entity.kind==="farmacia"?"pharmacy":null;
                     const content=<>{identity?<ExperienceEntityIcon item={{key:entity.id,category:"registros",state:"atual",label:entity.label,provenance:"Relação comprovada",href:href||"/inteligencia/alertas",priority:0,identity:{kind:identity,id:entity.id}}} fallbackIcon={Icon} fallbackTone={destination?.tone??"text-ink-secondary"}/>:<Icon size={18} className={`shrink-0 ${destination?.tone??"text-ink-secondary"}`}/>}<span className="min-w-0 flex-1 break-words text-sm"><span className="block font-semibold">{entity.label}</span>{entity.description&&<span className="block text-xs text-ink-muted">{entity.description}</span>}</span>{href&&<ChevronRight size={15} className="shrink-0 text-ink-muted"/>}</>;
                     const cls="flex min-h-12 w-full items-center gap-3 py-2.5 text-left";
-                    return <li key={JSON.stringify([entity.kind,entity.id,entity.revision??null,entity.digest??null])}>{href?<button type="button" onClick={()=>navigate(href)} className={cls}>{content}</button>:<div className={cls}>{content}</div>}</li>;
+                    const entityKey=JSON.stringify([entity.kind,entity.id]);
+                    return <li key={entityKey}>{href?<button type="button" onClick={()=>navigate(href)} className={cls+" focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"}>{content}</button>:<div className={cls}>{content}</div>}
+                      {references.length>1&&<details data-brain-disclosure={"relation:"+entityKey} className="mb-2 rounded-xl border border-surface-border/50 px-2">
+                        <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-ink-secondary">{references.length} referências de evidência</summary>
+                        <ul className="divide-y divide-surface-border/40">
+                          {references.map((reference,index)=>{
+                            const referenceHref=brainContextDestination(reference.href);
+                            const detail=<span className="min-w-0 flex-1 break-words"><span className="block font-semibold">{reference.label}</span>{reference.description&&<span className="block text-ink-muted">{reference.description}</span>}</span>;
+                            return <li key={JSON.stringify([reference.revision??null,reference.digest??null,index])}>{referenceHref?<button type="button" onClick={()=>navigate(referenceHref)} className="flex min-h-11 w-full items-center gap-2 py-2 text-left text-xs">{detail}<ChevronRight size={14} aria-hidden="true"/></button>:<div className="flex min-h-11 items-center gap-2 py-2 text-xs">{detail}</div>}</li>;
+                          })}
+                        </ul>
+                      </details>}
+                    </li>;
                   })}
                 </ul>
                 {group.items.length>limit&&<button type="button" onClick={()=>setLimits(old=>({...old,[group.key]:limit+8}))} className="min-h-11 w-full border-t border-surface-border/60 px-3 text-xs font-semibold text-ice">Mostrar mais relações ({group.items.length-limit})</button>}

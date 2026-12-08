@@ -36,3 +36,11 @@ Componente `PendingReviewPathsR3` e `review-temporal-r3` implementados na candid
 ## R06 — contexto de estoque
 
 Gaveta canônica preservada com cinco abas. A aba Ações reutiliza evidência de unidade já existente e permite consultar estoque na mesma gaveta, sem gravar nem marcar Inbox. O contrato opcional `stockOccurrence` exige conta/pessoa/medicamento e revisão atual; jamais extrai estado de texto. A ligação do alerta baixo/zerado/divergente à projeção reativa do host fica reservada para a reconciliação da listagem da A. Sete casos dirigidos adicionados; cotejo visual e H01 pendentes. Referência conceitual não homologada. A abertura direta original `openMedicationSheet360("estoque")` permanece intacta.
+
+## R01 — agrupamento sem repetição
+
+A gaveta Brain preserva `groupBrainRelations` e o grafo canônico. A apresentação agrega referências por tipo+ID, mantém todas as revisões em divulgação progressiva e conta entidades, não revisões. O estado da gaveta é reiniciado ao mudar de episódio/contexto e restaurado apenas com recibo correspondente. Cinco casos dirigidos adicionados. BR09-R2 (Caderno pp. 15–18) é proposta documental; não declarar homologação. Cotejo visual pendente.
+
+## Evidência integral da primeira árvore B
+
+Run 48166956048, job 147834299214, SHA 72730b12de8137abd5da29ab4c7ce8751a598f5a, tree 9de800417b27f0e404a55162a3e26ba71966b290: V63 595/595, V70 e V70 Final, TypeScript e testes dirigidos em três fusos SUCCESS. Artifact 16221040859, digest sha256:0a1e3f980ce53783180ef37617f524172beeb8c1b78fb3896f25af3ea8d0e436. Não estender resultado às árvores posteriores. Run 48167676389 intermediário cancelado por fila de candidata posterior; não é PASS. Ainda sem Web/APK/H01/Chromium desta candidata.

@@ -49,7 +49,7 @@ jobs:
           set -uo pipefail
           failed=0
           for tz in UTC America/Sao_Paulo Asia/Tokyo; do
-            for test in scripts/test-guardian-xvii-review-selection.cjs scripts/test-guardian-xvii-temporal-evidence.cjs scripts/test-guardian-xvii-temporal-consumers.cjs scripts/test-guardian-xvii-review-temporal.cjs scripts/test-guardian-xvii-r06-stock-action.cjs; do
+            for test in scripts/test-guardian-xvii-review-selection.cjs scripts/test-guardian-xvii-temporal-evidence.cjs scripts/test-guardian-xvii-temporal-consumers.cjs scripts/test-guardian-xvii-review-temporal.cjs scripts/test-guardian-xvii-r06-stock-action.cjs scripts/test-guardian-xvii-r01-relations.cjs; do
               echo "=== $tz $test ===" | tee -a "$RUNNER_TEMP/guardian-xvii/directed.log"
               TZ="$tz" node "$test" 2>&1 | tee -a "$RUNNER_TEMP/guardian-xvii/directed.log" || failed=1
             done
