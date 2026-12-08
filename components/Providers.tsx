@@ -1361,7 +1361,7 @@ export function Providers({
       <GlobalSyncIssueAlert />
       <ContextualHelp userId={user.id} personId={activePersonId} />
         <TreatmentIdentityProviderR03>
-        <Suspense fallback={null}><ContextualSearchHost userId={user.id} personId={activePersonId} personLabel={persons.find(p=>p.id===activePersonId&&p.user_id===user.id)?.name}/></Suspense>
+        <Suspense fallback={null}><ContextualSearchHost userId={user.id} personId={activePersonId} personLabel={persons.find(p=>p.id===activePersonId)?.name}/></Suspense>
         <div className="min-h-screen pb-24 vault-app-shell-r03">
           <VaultAdaptiveFooterR03 />
           <Suspense
