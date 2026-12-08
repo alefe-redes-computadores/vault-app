@@ -31,7 +31,7 @@ ok(hydration.includes("Ausência não conta como zero"), "hidratação não conv
 ok(reminders.includes("VAULT_REMINDER_INTENT_UX_V67"), "lembretes guiados por intenção");
 ok(profile.includes("Protege senhas, cartões e ações sensíveis"), "perfil explica biometria seletiva");
 ok(
-  more.includes("Preferências do aplicativo") &&
+  more.includes('<MoreArea id="preferencias"') && more.includes("Segurança") &&
     more.includes("Biometria") &&
     more.includes("Biometria ativada para ações sensíveis"),
   "Mais preserva biometria seletiva na experiência compacta"

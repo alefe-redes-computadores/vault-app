@@ -159,7 +159,7 @@ ok('A32: modal mantém todos os hooks antes do retorno por isOpen',()=>{
   assert(prefix.includes(hook));assert(!after.includes(hook),'hook após retorno condicional: '+hook);
  }
  assert(s.includes('const resolutionLock = useRef(false)'));
- assert(s.includes('await onResolveDose(dose, {kind:"ignored", motivo:"sem_estoque",requireKnownEmptyStock:true})'));
+ assert(s.includes('await onResolveDose(dose, {kind:"ignored", motivo:"sem_estoque",requireKnownEmptyStock:true}, "collective")'));
  const home=read('app/page.tsx'),writer=read('lib/repositories/doseLogs.ts');
  assert(home.includes('requireKnownEmptyStock:resolution.requireKnownEmptyStock')&&writer.includes('if(requireKnownEmptyStock)')&&writer.includes('saldo mudou'),'revalidação de falta de estoque no escritor');
 });
