@@ -23,6 +23,6 @@ assert.match(brain, /Risco potencial identificado nos registros/);
 assert.match(brain, /não confirma um evento clínico/);
 assert.match(brain, /Orientação segura/);
 assert.match(brain, /Fontes regulatórias revisadas/);
-assert.match(brain, /<details className=/);
+assert.match(brain, /<details\b[^>]*className=/);
 
 console.log("V168 avatar immersion + intelligence hierarchy contract: OK");

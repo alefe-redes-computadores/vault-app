@@ -162,6 +162,11 @@ export interface Attachment {
   url: string;
   thumbnail_url?: string;
   name: string;
+  /** Optional synchronized presentation label; never the Storage object key. */
+  original_name?: string;
+  display_name?: string;
+  display_name_origin?: "document_context_v1" | "manual";
+  display_name_at?: string;
   type: "image" | "pdf";
   uploaded_at: string;
 }

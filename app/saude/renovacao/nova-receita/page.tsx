@@ -417,6 +417,7 @@ function NovaReceitaContent() {
             id: crypto.randomUUID(),
             url: uploadedStorageUrl,
             name: attachmentName || localFile.name,
+            original_name:localFile.name,
             type: localFile.type.startsWith("image/") ? "image" : "pdf",
             uploaded_at: new Date().toISOString(),
           }] : [],

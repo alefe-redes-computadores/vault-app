@@ -17,6 +17,26 @@ export function compareStockInstants(a:unknown,b:unknown):number|null {
  const x=micros(a),y=micros(b);return Number.isSafeInteger(x)&&Number.isSafeInteger(y)?Math.sign(x-y):null;
 }
 const scopeMatches=(proof:CountChronology,stock:StockContext)=>proof.user_id===stock.user_id&&proof.person_id===stock.person_id&&proof.medicationId===stock.medicationId&&proof.basis===stock.basis;
+/** Session-only memo of verified committed count receipts. No cache of absence
+ * or pending intentions. Scope, unit, basis and activation epoch are part of
+ * the key; the canonical transaction still rechecks current stock and proof. */
+export function createCountChronologyCache(ttlMs=15*60*1000,limit=64){
+ const entries=new Map<string,{proof:CountChronology;expires:number}>();
+ const key=(stock:StockContext,epoch:string)=>JSON.stringify([stock.user_id,stock.person_id,stock.medicationId,stock.basis,stock.unit,epoch]);
+ return {
+  key,
+  get(stock:StockContext,epoch:string,now=Date.now()):CountChronology|null{
+   const k=key(stock,epoch),entry=entries.get(k);
+   if(!entry||entry.expires<=now||!scopeMatches(entry.proof,stock)){entries.delete(k);return null;}
+   return {...entry.proof};
+  },
+  remember(stock:StockContext,epoch:string,proof:CountChronology,now=Date.now()){
+   if(!cycleIdentity(stock.basis)||!epoch||!scopeMatches(proof,stock)||!validInstant(proof.at))return;
+   const k=key(stock,epoch);entries.delete(k);entries.set(k,{proof:{...proof},expires:now+ttlMs});
+   while(entries.size>limit){const first=entries.keys().next();if(first.done)break;entries.delete(first.value);}
+  },
+ };
+}
 export function countChronology(intent:StockAtomicIntent,stock:StockContext):CountChronology|null {
  const a=parseStockAtomicIntent(intent),s=a.stockAfter;
  if(!cycleIdentity(stock.basis)||s.basis!==stock.basis||a.stockBefore.basis===s.basis||s.user_id!==stock.user_id||s.person_id!==stock.person_id||s.medicationId!==stock.medicationId||s.unit!==stock.unit||a.mode==='adjustment'||!a.stockRevisionAfter)return null;

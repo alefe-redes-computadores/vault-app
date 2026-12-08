@@ -14,6 +14,8 @@ export type InsightMemoryEntry = {
   lastUrgency: string;
   lastConfidence: string;
   lastSample: number;
+  /** Exact observed ledger revision accepted by the existing scheduler. */
+  lastRevision?: string;
 };
 
 export type InsightDeliveryDecision = {
@@ -150,6 +152,7 @@ export function readHealthInsightMemory(
       lastUrgency: String(parsed.lastUrgency ?? "nenhuma"),
       lastConfidence: String(parsed.lastConfidence ?? "baixa"),
       lastSample: Number(parsed.lastSample ?? 0),
+      ...(typeof parsed.lastRevision==='string'?{lastRevision:parsed.lastRevision}:{}),
     };
   } catch {
     return null;
@@ -197,11 +200,25 @@ export function shouldDeliverHealthInsight(
   return { deliver: false, reason: "cooldown_active", semanticKey, stateSignature, cooldownMs };
 }
 
+/** CN03-B. A clock tick alone never creates another communication.
+ * The legacy cooldown still informs the first migration from V61, but a
+ * verified material revision or resurfaced episode may legitimately be new. */
+export function shouldCommunicateBrainRevision(input:{
+ decision:InsightDeliveryDecision;previous:InsightMemoryEntry|null;revision:string;
+ detectedAt:string;alreadyCommunicated:boolean;knownOtherRevision:boolean;
+}):boolean{
+ const {decision,previous,revision,detectedAt,alreadyCommunicated,knownOtherRevision}=input;
+ if(alreadyCommunicated||previous?.lastRevision===revision)return false;
+ if(knownOtherRevision||previous?.lastRevision&&previous.lastRevision!==revision)return true;
+ if(previous&&Number.isFinite(Date.parse(detectedAt))&&Date.parse(detectedAt)>previous.lastScheduledFor)return true;
+ return decision.deliver&&decision.reason!=='cooldown_elapsed';
+}
 /** Historical name retained for V61 callers; records accepted scheduling, never OS delivery. */
 export function recordHealthInsightDelivery(
   personId: string,
   insight: HealthInsight,
-  scheduledFor = Date.now()
+  scheduledFor = Date.now(),
+  revision?:string
 ): void {
   if (typeof window === "undefined") return;
   const semanticKey = getHealthInsightSemanticKey(insight);
@@ -215,6 +232,7 @@ export function recordHealthInsightDelivery(
     lastUrgency: insight.urgencia ?? "nenhuma",
     lastConfidence: insight.confianca ?? "baixa",
     lastSample: Math.max(0, Number(insight.amostra) || 0),
+    ...(revision?{lastRevision:revision}:{}),
   };
 
   try {

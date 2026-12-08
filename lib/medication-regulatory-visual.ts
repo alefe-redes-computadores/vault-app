@@ -4,6 +4,7 @@ import type {
   MedicationRegulatoryPrescriptionModelCode,
 } from "@/lib/medication-intelligence/types";
 import { isMedicationRegulatoryRuleActive } from "@/lib/medication-catalog/regulatory";
+import { documentedSaleExemptionH03 } from "@/lib/medication-catalog/sale-exemption-h03";
 
 export type MedicationRegulatoryTone =
   | "neutral"
@@ -17,7 +18,7 @@ export type MedicationRegulatoryTone =
  * Applicability and product/presentation confidence remain independent. */
 export type MedicationRegulatoryClassEvidence = {
   label: string;
-  modelCode: MedicationRegulatoryPrescriptionModelCode;
+  modelCode: MedicationRegulatoryPrescriptionModelCode | "isento_prescricao";
   sourceLabel: string;
   scope: "product" | "substance" | "reference";
   railColor: string;
@@ -58,6 +59,7 @@ export function medicationRegulatoryShortLabel(
   if (/notifica[cç][aã]o\s+b2/i.test(label)) return "Notif. B2";
   if (/notifica[cç][aã]o\s+b/i.test(label)) return "Notif. B";
   if (/notifica[cç][aã]o\s+a/i.test(label)) return "Notif. A";
+  if (/isento de prescri[cç][aã]o/i.test(label)) return "Isento";
   if (/receita comum/i.test(label)) return "Comum";
   if (/especial|controle/i.test(label)) return "Especial";
   return "Receita";
@@ -78,6 +80,7 @@ const UNKNOWN: MedicationRegulatoryVisual = {
 export function medicationRegulatoryListIdentity(profile?: Pick<MedicationRegulatoryVisual, "label" | "verified" | "classEvidence"> | null) {
   const classes: Readonly<Record<string,{label:string;color:string}>> = {
     "Receita comum": {label:"Comum",color:"#94a3b8"},
+    "Isento de prescrição": {label:"Isento",color:"#94a3b8"},
     "Controle especial": {label:"Especial",color:"#cbd5e1"},
     "Notificação A": {label:"Amarela",color:"#eab308"},
     "Notificação B": {label:"Azul B",color:"#3b82f6"},
@@ -316,6 +319,10 @@ export function resolveMedicationRegulatoryVisual(
     );
   }
 
+  // An exemption from the exact association is descriptive, never a patient
+  // prescription or permission to replace a declared clinical record.
+  const exemption=documentedSaleExemptionH03(medication,reference,at);
+  if(exemption)return {tone:"neutral",label:exemption.label,detail:"Classificação de venda da apresentação confirmada; não altera a receita ou a orientação registrada.",verified:true,sourceLabel:exemption.sourceLabel,accent:"#94a3b8",badgeClass:"border-slate-300/25 bg-slate-300/10 text-slate-200",classEvidence:{label:exemption.label,modelCode:"isento_prescricao",sourceLabel:exemption.sourceLabel,scope:"product",railColor:"#94a3b8",verifiedAt:exemption.verifiedAt}};
   return visualForLegacy(
     medication.tipo_receita
   );

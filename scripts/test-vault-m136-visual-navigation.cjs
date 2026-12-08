@@ -10,7 +10,7 @@ const ok=(value,label)=>{assert.ok(value,'M136: '+label);console.log('✓ M136 '
 const paths=['app/page.tsx','components/home/HomeCommandCenter.tsx','components/home/HomeClinicalAreaTile.tsx','app/saude/medicamentos/page.tsx','app/saude/medicamentos/historico/page.tsx','app/saude/fornecimento/page.tsx','app/saude/retiradas/detalhes/page.tsx','components/saude/AvatarEvidenceLensM122.tsx','components/saude/HealthAvatar3D.tsx'];
 for(const p of paths){const f=ts.createSourceFile(p,read(p),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);ok(f.parseDiagnostics.length===0,'TSX parse '+p)}
 const [home,center,tile,med,hist,supply,withdrawal,lens,avatar]=paths.map(read);
-ok(home.indexOf('mode="primary"')<home.indexOf('id="home-atencao"'), 'Medicamentos e Minha Saúde acessíveis antes da atenção na Home');
+ok(home.indexOf('<HomeMedicationAccess ')>home.indexOf('<HomeDailyHero ')&&home.indexOf('<HomeMedicationAccess ')<home.indexOf('id="home-atencao"')&&home.indexOf('id="home-brain"')<home.indexOf('mode="primary"')&&home.includes('medicationAccessAlreadyShown'), 'Guardian XIV: medicamento privilegiado, atenção crítica e Brain antes dos demais acessos');
 ok(home.includes('<HomeDailyHero ')&&home.indexOf('<HomeDailyHero ')<home.indexOf('mode="primary"'), 'Hoje e decisão real abrem a primeira dobra');
 ok(center.includes('mode !== "secondary"')&&center.includes('mode !== "primary"')&&home.includes('mode="secondary"'), 'Home não duplica central principal na organização');
 ok(home.includes('<HomeQuickMetrics')&&home.includes('indicators={<HomeQuickMetrics')&&!home.includes('id="home-resumo-da-rotina"'), 'indicadores continuam sob demanda');

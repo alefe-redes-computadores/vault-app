@@ -51,7 +51,8 @@ export async function produceInternalBrainCommunication(userId:string,personId:s
  const at=new Date().toISOString();
  await recordInboxCommunication({id:source_key,user_id:userId,person_id:personId,...target,source_key,...copy,created_at:at,produced_at:at});return true;
 }
-async function prepareNative(rows:LocalNotificationSchema[]){
+type InboxCopy={title:string;body:string};
+async function prepareNative(rows:LocalNotificationSchema[],internalCopy?:ReadonlyMap<number,InboxCopy>){
  const {db}=await import("@/lib/db");
  const {requireLocalFirstUserId}=await import("@/lib/supabase/local-auth");
  const userId=await requireLocalFirstUserId(),now=new Date().toISOString();
@@ -68,19 +69,21 @@ async function prepareNative(rows:LocalNotificationSchema[]){
   const at=row.schedule?.at;
   if(!personId||person?.user_id!==userId||!(at instanceof Date)||!Number.isFinite(at.getTime())||row.schedule?.repeats||!row.title||row.title.length>200||(row.body??"").length>1000){notifications.push(row);continue;}
   const scheduled_for=at.toISOString();
-  const id=await inboxId([userId,personId,target.category,target.destination,row.id,scheduled_for,row.title,row.body??"",e.brainRevision??null,e.careOccurrence??null]);
+  const proposed=target.category==="insights"?internalCopy?.get(row.id):undefined;
+  const copy=proposed&&proposed.title.length>0&&proposed.title.length<=200&&proposed.body.length<=1000?proposed:{title:row.title,body:row.body??""};
+  const id=await inboxId([userId,personId,target.category,target.destination,row.id,scheduled_for,copy.title,copy.body,e.brainRevision??null,e.careOccurrence??null]);
   const source_key=await brainInboxSourceKey(userId,personId,e);
-  result.push({id,user_id:userId,person_id:personId,...target,...(source_key?{source_key}:{}),title:row.title,body:row.body??"",created_at:now,scheduled_for});
+  result.push({id,user_id:userId,person_id:personId,...target,...(source_key?{source_key}:{}),...copy,created_at:now,scheduled_for});
   notifications.push({...row,extra:{...e,userId,personId,[TRACK]:id}});
  }
  return {result,notifications};
 }
 /** Decorate the existing native call, never schedule a second alarm.
  * History failure is surfaced but must not suppress a legitimate medical reminder. */
-export async function scheduleWithInbox<T>(rows:LocalNotificationSchema[],schedule:(rows:LocalNotificationSchema[])=>Promise<T>):Promise<T>{
+export async function scheduleWithInbox<T>(rows:LocalNotificationSchema[],schedule:(rows:LocalNotificationSchema[])=>Promise<T>,internalCopy?:ReadonlyMap<number,InboxCopy>):Promise<T>{
  let prepared:Awaited<ReturnType<typeof prepareNative>>|undefined;
  try{
-  prepared=await prepareNative(rows);
+  prepared=await prepareNative(rows,internalCopy);
   if(prepared.result.length){const {recordInboxBatch}=await import("@/lib/repositories/notificationInbox");await recordInboxBatch(prepared.result);}
  }catch{warn();prepared=undefined;}
  const result=await schedule(prepared?.notifications??rows);

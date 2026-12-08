@@ -43,6 +43,7 @@ fs.writeFileSync(path.join(dir,'entry.tsx'),entry);
  b.onLoad({filter:/.*/,namespace:'presentation'},args=>{let contents;
  if(args.path.endsWith('TreatmentIdentityR03'))contents='export const TreatmentIdentityIconR03=()=>null;export const useTreatmentIdentityColorResolverR03=()=>()=>null;';
  else if(args.path.endsWith('catalog-packaging-ux-r4'))contents='export const catalogPackagesForMedicationUXR4=()=>({options:[]});';
+ else if(args.path.endsWith('MedicationProvenanceBadge'))contents='export const MedicationProvenanceBadge=({name})=>name;';
  else if(args.path.endsWith('MedicationCatalogPresentations360'))contents='export const MedicationCatalogPresentations360=()=>null;';
           // Independent manufacturer history is exercised by the directed real-component fixture.
           else if(args.path.endsWith('MedicationManufacturerOverviewM128'))contents='export const MedicationManufacturerOverviewM128=()=>null;';

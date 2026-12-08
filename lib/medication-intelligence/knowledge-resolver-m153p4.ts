@@ -1,4 +1,5 @@
 import {catalogExactPresentationSTB,catalogDescriptiveAuthoritySTB,catalogDocumentaryPresentationPartsSTB} from '@/lib/health/medication-reference-fit-stb';
+import {documentedSaleExemptionH03} from "@/lib/medication-catalog/sale-exemption-h03";
 import type { MedicationCatalogSnapshot, Medicamento, TipoReceita } from "@/lib/types";
 import type { MedicationReference, MedicationReferenceSource, MedicationRegulatoryReference } from "@/lib/medication-intelligence/types";
 
@@ -153,7 +154,9 @@ export function resolveMedicationKnowledgeM153P4(medication:Pick<Medicamento,"ti
    scope:rule.subjectId?"substance":scope==="substance"?"substance":"reference",subjectId:rule.subjectId??reference.id,applicability:condition?"conditional":selectedRule===rule?"documented_scope":"not_established"
   });
  }
- if(!rules.length)unavailable.push("Classificação regulatória — sem regra vinculada");
+ const exemption=dayValid(at)&&typeof medication.nome==="string"?documentedSaleExemptionH03(medication as Medicamento,reference,new Date(at+"T12:00:00Z")):null;
+ if(exemption)add("regulatory_class","Classificação de venda documentada",exemption.label,[exemption.source],"Isenção referente à apresentação documentada; não altera a receita pessoal nem a orientação clínica.",{scope:"product",subjectId:reference.id,authority:"official_exact",confidence:"high"});
+ if(!rules.length&&!exemption)unavailable.push("Classificação regulatória — sem regra vinculada");
  // These attributes are not present in the currently authorized reference schema.
  unavailable.push("Classe terapêutica","Bula e conservação");
  return{facts,conflicts,catalogMatched:true,catalogMatchKind:snapshot?.match_kind,coverage:"partial",unavailable};

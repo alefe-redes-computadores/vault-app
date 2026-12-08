@@ -50,7 +50,7 @@ ok(detail.includes('<PrescriptionAttachmentViewerM143'),'M143 viewer kept');
 const home=read(paths[5]);
 ok(home.includes('router.push("/saude/central-m144?return_to=%2F")'),'Home client navigation');
 ok(home.includes(': "Agenda de hoje"'),'no misleading upcoming heading');
-ok(home.indexOf('id="home-brain"')<home.indexOf('id="home-compromissos"')&&home.indexOf('id="home-compromissos"')<home.indexOf('id="home-atencao"')&&home.includes('homeBrainPriorityVisible=activePriorityBrain.slice(0,3)'),'Organization 360 priority order and compact limit preserved');
+ok(home.indexOf('<HomeMedicationAccess ')>home.indexOf('<HomeDailyHero ')&&home.indexOf('<HomeMedicationAccess ')<home.indexOf('id="home-atencao"')&&home.indexOf('id="home-atencao"')<home.indexOf('id="home-brain"')&&home.indexOf('id="home-brain"')<home.indexOf('mode="primary"')&&home.indexOf('mode="primary"')<home.indexOf('id="home-compromissos"')&&home.includes('homeBrainPriorityVisible=activePriorityBrain.slice(0,3)'),'Guardian XIV: rotina, medicamentos, atenção, Brain limitado, acessos e agenda');
 const today=read(paths[6]);
 ok(today.includes('navigateWithReturnM120("/saude/central-m144")') &&
    today.includes('const navigateWithReturnM120 = (href: string, premiumState?: DoseCenterSelection) =>') &&

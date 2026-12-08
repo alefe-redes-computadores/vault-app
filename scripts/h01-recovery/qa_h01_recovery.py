@@ -191,16 +191,33 @@ def check_modal(p,authority,automatic_stock=False):
     c=h.card(p,h.NAMES['normal']);b=c.locator('[data-vault-r4-main-action] > button');expect(b).to_be_visible()
     before=modal_clinical_snapshot(p) if automatic_stock else None
     b.click()
-    dialog=p.get_by_role('dialog',name='Registrar dose');expect(dialog).to_be_visible(timeout=30000)
+    # The current Premium quick-entry has no initialSlot: it opens an additional
+    # actual administration for this continuous fixture, not a scheduled dose.
+    # Legacy and the immutable historical reference retain their original title.
+    title='Dose extra' if automatic_stock and authority=='premium' else 'Registrar dose'
+    dialog=p.get_by_role('dialog',name=title,exact=True);expect(dialog).to_be_visible(timeout=30000)
     manual_override=dialog.get_by_role('button',name='Registrar somente o histórico, sem alterar o estoque')
     if automatic_stock:
-        stock=dialog.get_by_role('region',name='Unidade e movimentação',exact=True)
+        stock=dialog.locator('details[aria-label="Unidade e movimentação"]')
         if authority=='premium':
+            expect(dialog.get_by_role('heading',name=title,exact=True)).to_be_visible()
+            expect(dialog.get_by_role('region',name='Medicamento e saldo',exact=True)).to_contain_text(h.NAMES['normal'])
+            expect(dialog.get_by_text('Dose extra · evento adicional',exact=True)).to_be_visible()
+            expect(dialog.get_by_role('button',name='Agora',exact=True)).to_have_attribute('aria-pressed','true')
             expect(stock).to_be_visible(timeout=30000)
-            expect(stock).to_contain_text('contagem física identificada')
+            if stock.get_attribute('open') is None:
+                stock.locator('summary').click()
+            expect(stock).to_have_attribute('open','')
+            expect(stock).to_contain_text('O saldo cadastrado ainda não possui contagem confirmada')
+            expect(stock.get_by_role('button',name='Regularizar estoque',exact=True)).to_be_enabled()
+            expect(dialog.get_by_text(re.compile(r'Sem previsão de baixa: contagem ainda não comprovada'))).to_be_visible()
+            expect(dialog.get_by_text('Saldo previsto após registro',exact=True)).to_have_count(0)
             expect(dialog.get_by_role('button',name='Aumentar quantidade',exact=True)).to_be_enabled()
+            expect(dialog.get_by_role('button',name='Registrar dose extra',exact=True)).to_be_visible()
+            require(dialog.evaluate("e=>{const r=e.getBoundingClientRect();return r.width>0&&r.x>=-1&&r.right<=innerWidth+1}"),'DA01 dialog escapes viewport')
         else:
             expect(stock).to_have_count(0)
+            expect(dialog.get_by_role('region',name='Unidade e movimentação',exact=True)).to_have_count(0)
         expect(manual_override).to_have_count(0)
     elif authority=='premium':
         expect(manual_override).to_be_visible(timeout=30000)
@@ -230,14 +247,65 @@ def check_sheet(p,kind,row,linked,diagnostics,receipt_screenshot=None,current_co
     ficha=sheet.get_by_role('tab',name='Ficha',exact=True)
     expect(ficha).to_have_attribute('aria-selected','true',timeout=15000)
     panel=sheet.get_by_role('tabpanel')
-    # Candidate separates the label from the last acquisition; R4 used a generic manufacturer field.
-    manufacturer=panel.get_by_text('Etiqueta declarada' if current_contract else 'Fabricante',exact=True).locator('xpath=../..')
-    expect(manufacturer.get_by_text(expected_manufacturer,exact=True)).to_be_visible(timeout=15000)
+    # MF01-R3 / H17-H18: compact identity, explicit accessible disclosure.
+    # Keep R4 baseline unchanged. Test the real interaction, not hidden DOM content.
     if current_contract:
+        expect(sheet.get_by_role('tab')).to_have_count(5)
+        require(sheet.get_by_role('tab').all_text_contents()==['Ficha','Rotina','Estoque','Receita','Ações'],'five-tab contract changed')
         facts=panel.locator('[data-vault-h01-manufacturer-facts]')
-        expect(facts.get_by_text('Última aquisição',exact=True)).to_be_visible()
-        expect(facts.get_by_text('Etiqueta declarada',exact=True)).to_be_visible()
-        expect(panel.get_by_text('Histórico e continuidade por fabricante',exact=True)).to_be_visible()
+        trigger=facts.get_by_role('button',name='Consultar procedência e fabricantes',exact=True)
+        expect(trigger).to_be_visible()
+        expect(trigger).to_be_enabled()
+        badge=trigger.locator('[data-provenance]')
+        expect(badge).to_be_visible()
+        require(badge.get_attribute('data-provenance') in ('etiqueta','ultima_aquisicao'),'manufacturer badge missing source')
+        expect(badge.locator('svg[data-vault-guardian-factory="true"]')).to_be_visible()
+        disclosure=panel.locator('details[data-manufacturer-disclosure]')
+        expect(disclosure).to_have_count(1)
+        summary=disclosure.locator(':scope > summary')
+        expect(summary).to_have_text('Fabricantes e procedência')
+        expect(summary).to_be_visible()
+        grid=disclosure.locator(':scope > div.grid')
+        label=grid.get_by_text('Etiqueta declarada',exact=True)
+        expect(label).to_have_count(1)
+        require(not disclosure.evaluate('e=>e.open'),'manufacturer disclosure must start compact')
+        expect(label).not_to_be_visible()
+        trigger.click()
+        expect(disclosure).to_have_attribute('open','')
+        expect(label).to_be_visible()
+        manufacturer=label.locator('xpath=../..')
+        expect(manufacturer.get_by_text(expected_manufacturer,exact=True)).to_be_visible(timeout=15000)
+        for field in ('Última aquisição','Fabricante da referência','Origem'):
+            field_label=grid.get_by_text(field,exact=True)
+            expect(field_label).to_have_count(1)
+            expect(field_label).to_be_visible()
+            expect(field_label.locator('xpath=../..').locator('p')).not_to_have_text('')
+        expect(disclosure.get_by_text('A referência não identifica o lote físico',exact=False)).to_be_visible()
+        overview=disclosure.get_by_role('region',name='Fabricantes do medicamento',exact=True)
+        expect(overview.get_by_role('heading',name='Laboratórios e fabricantes')).to_be_visible()
+        expect(overview.get_by_text('Fabricante em uso',exact=True)).to_be_visible(timeout=15000)
+        expect(overview.get_by_text('Última aquisição realizada',exact=True)).to_be_visible()
+        history=overview.locator('summary').filter(has_text='Histórico de fabricantes')
+        expect(history).to_have_count(1)
+        expect(history).to_be_visible()
+        history.click()
+        expect(history.locator('xpath=..')).to_have_attribute('open','')
+        history_body=history.locator('xpath=..')
+        if history_body.locator('ol > li').count():
+            expect(history_body.locator('ol > li').first).to_be_visible()
+        else:
+            expect(history_body.get_by_text('Nenhuma aquisição realizada neste histórico.',exact=True)).to_be_visible()
+        # Native summary keyboard interaction must close and reopen the same information.
+        summary.focus()
+        summary.press('Enter')
+        expect(label).not_to_be_visible()
+        summary.press('Enter')
+        expect(label).to_be_visible()
+        expect(manufacturer.get_by_text(expected_manufacturer,exact=True)).to_be_visible()
+        diagnostics['manufacturerDisclosure']='PASS'
+    else:
+        manufacturer=panel.get_by_text('Fabricante',exact=True).locator('xpath=../..')
+        expect(manufacturer.get_by_text(expected_manufacturer,exact=True)).to_be_visible(timeout=15000)
     receita=sheet.get_by_role('tab',name='Receita',exact=True);receita.click()
     expect(receita).to_have_attribute('aria-selected','true',timeout=15000)
     diagnostics['receiptSelected']=True

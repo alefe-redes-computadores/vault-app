@@ -130,7 +130,7 @@ import {
   type PendingDoseResolution,
 } from "@/components/PendingDosesModal";
 import { HealthInsightExplanationSheet } from "@/components/health-intelligence/HealthInsightExplanationSheet";
-import { HomeCommandCenter } from "@/components/home/HomeCommandCenter";
+import { HomeCommandCenter, HomeMedicationAccess } from "@/components/home/HomeCommandCenter";
 import { useCareFlowM2 } from "@/hooks/useCareFlowM2";
 import { HomeEssentialToggleM118 } from "@/components/home/HomeEssentialToggleM118";
 import { buildHomeFinancialSummary } from "@/lib/home/financial-summary";
@@ -1099,8 +1099,8 @@ export default function HomePage() {
   const homeModalScopeValid=homeModalScope.current===brainOriginScope;
   const openHomeLedger=(alert:BrainV5Alert)=>{if(alert.person_id!==activePersonId)return;trigger("vibrate");setMostrarFontesInteligencia(false);setHomeLedgerSelection({scope:brainOriginScope,alert});setInsightExplicado(homeLedgerInsight(alert,brainContextTitle(alert,healthIntelligence.context,user?.id,activePersonId)));};
   useEffect(()=>{homeModalScope.current=brainOriginScope;setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);},[brainOriginScope]);
-  useEffect(()=>{if(!user?.id||!activePersonId||!homeClinicalReady)return;const key=`vault:home:brain-return:${brainOriginScope}`;try{const saved=sessionStorage.getItem(key);if(saved===null)return;sessionStorage.removeItem(key);const state=JSON.parse(saved);const y=typeof state==="number"?state:state?.y;if(Number.isFinite(y)&&y>=0)requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,y);if(typeof state?.insightId==="string"){const target=Array.from(document.querySelectorAll<HTMLButtonElement>("[data-brain-insight-id]")).find(node=>node.dataset.brainInsightId===state.insightId);target?.focus({preventScroll:true});}}));}catch{}},[brainOriginScope,homeClinicalReady]);
-  const navigateHomeBrain=(href:string)=>{try{sessionStorage.setItem(`vault:home:brain-return:${brainOriginScope}`,JSON.stringify({y:window.scrollY,insightId:homeSelectedLedger?.insight_id??null}));}catch{}setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);router.push(withReturnTarget(href,"/"));};
+  useEffect(()=>{if(!user?.id||!activePersonId||!homeClinicalReady||brainV5Pulse.isLoading)return;const key=`vault:home:brain-return:${brainOriginScope}`;try{const saved=sessionStorage.getItem(key);if(saved===null)return;sessionStorage.removeItem(key);const state=JSON.parse(saved);const y=typeof state==="number"?state:state?.y;const alert=typeof state?.key==="string"&&Number.isFinite(state.at)&&Date.now()>=state.at&&Date.now()-state.at<=30*60*1000?brainV5Pulse.records.find(a=>a.key===state.key&&a.person_id===activePersonId&&(a.episode??1)===state.episode):null;if(alert)openHomeLedger(alert);if(Number.isFinite(y)&&y>=0)requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,y);if(typeof state?.insightId==="string"){const target=Array.from(document.querySelectorAll<HTMLButtonElement>("[data-brain-insight-id]")).find(node=>node.dataset.brainInsightId===state.insightId);target?.focus({preventScroll:true});}}));}catch{}},[brainOriginScope,homeClinicalReady,brainV5Pulse.isLoading,brainV5Pulse.records]);
+  const navigateHomeBrain=(href:string)=>{try{sessionStorage.setItem(`vault:home:brain-return:${brainOriginScope}`,JSON.stringify({y:window.scrollY,insightId:homeSelectedLedger?.insight_id??null,key:homeSelectedLedger?.key??null,episode:homeSelectedLedger?.episode??1,at:Date.now()}));}catch{}setHomeLedgerSelection(null);setInsightExplicado(null);setMostrarFontesInteligencia(false);router.push(withReturnTarget(href,"/"));};
 
   const [
     processandoDoseId,
@@ -1346,8 +1346,6 @@ export default function HomePage() {
 
           <VaultUpdateHomePromptM117 />
           <HomeEssentialToggleM118 />
-          <VitalContextCard origin="/" day={hoje}/>
-          <ExamAgendaM2 compact />
           {/* VAULT_M144_HOME_ENTRY · M149: item integrado na grade de áreas da Home, não um botão solto. */}
           <p className="sr-only" role="note"><span className="sr-only">Home: prioridades e decisões · Hoje: horários e registros · Brain: explicações e evidências. </span>Prioridades de hoje · acessos principais · demais indicadores sob demanda.</p>
 
@@ -1367,13 +1365,14 @@ export default function HomePage() {
               duration: 0.24,
               delay: 0.02,
             }}
-            className="relative overflow-hidden rounded-[22px] border border-surface-border bg-gradient-to-br from-surface-raised/50 via-surface to-surface shadow-sm"
+            className="relative space-y-3"
           >
             <HomeActionNowCardP7R3 title={resumoContextual.title} description={resumoContextual.description}
               eyebrow={resumoContextual.eyebrow} kind={homeContextKind360}
               urgent={dosesPendentesAtrasadas.length > 0 || retiradasAtrasadas.length > 0 || primaryCareCommand?.lane === "now" || primaryMedicationCareOpportunity?.level === "urgent"}
               onAction={()=>{trigger("vibrate");if(resumoContextual.href==="/?open=pending-doses")setModalPendenciasAberto(true);else router.push(safeReturnTarget(resumoContextual.href, "/hoje"));}}/>
             {/* R4: rotina sem parágrafo, sem botão avulso, com indicadores abertos. */}
+            <div className="overflow-hidden rounded-[22px] border border-surface-border bg-gradient-to-br from-surface-raised/50 via-surface to-surface shadow-sm">
             <HomeDailyHero eyebrow="Rotina de hoje" title={routineContextP7R3.title}
               description={routineContextP7R3.description} color={resumoContextual.color}
               completed={dosesTomadasDaRotinaHoje} scheduled={totalDosesPlanejadasHoje}
@@ -1392,9 +1391,39 @@ export default function HomePage() {
                 onOpenPending={()=>{trigger("vibrate");if(doseProjectionReady)setModalPendenciasAberto(true);else router.push("/hoje?focus=doses");}}
               />}
             />
+            <div className="border-t border-surface-border/70 px-3 pb-3 pt-2"><HomeMedicationAccess onNavigate={href=>{trigger("vibrate");router.push(withReturnTarget(href,"/"));}}/></div>
+            </div>
           </motion.section>
+          {/* ===================================================
+              ATENÇÃO
+          =================================================== */}
 
+          {visibleOperationalAlerts.length >
+            0 && (
+            <motion.section
+              id="home-atencao"
+              initial={{
+                opacity: 0,
+                y: 10,
+              }}
+              animate={{
+                opacity: 1,
+                y: 0,
+              }}
+              transition={{
+                duration: 0.24,
+                delay: 0.04,
+              }}
+              className="space-y-3"
+            >
+              {/* P15 R8: renderização read-only; a autoridade e a ordem vêm de unifiedAlerts. */}
+              <HomeAttentionRail alerts={visibleOperationalAlerts} description={hasImmediateAttentionP7 ? "Há registros prioritários para conferir" : "O que merece prioridade agora"} expanded={mostrarTodosAlertas}
+                onToggle={() => { trigger("vibrate"); setMostrarTodosAlertas(previous => !previous); }}
+                renderAlert={alert => <AlertRow alert={{...alert, href: withReturnTarget(alert.href, "/")}} />} />
+            </motion.section>
+          )}
 
+          {/* VAULT_BRAIN_V5_4_R2_HOME_INTELLIGENCE_RAIL */}
 
           {(activePriorityBrain.length > 0 || longitudinalHighlights.length > 0 ||
             Boolean(!quantityAlreadyInBrain && quantityFollowUpInsight) ||
@@ -1517,7 +1546,7 @@ export default function HomePage() {
                   title="Ver observações do Brain"
                   description={`${homeBrainGroups.length} grupo${homeBrainGroups.length === 1 ? "" : "s"} · ${remainingBrainHighlights.length} análise${remainingBrainHighlights.length === 1 ? "" : "s"}`}
                   icon={<Activity size={18}/>}
-                  defaultOpen={false}
+                  defaultOpen={remainingBrainHighlights.some(item=>item.gravidadeSeguranca==="critica"||item.gravidadeSeguranca==="importante"||item.gravidadeSeguranca==="atencao")}
                 >
               {() => <>
               <div className="grid grid-cols-1 gap-2 min-[620px]:grid-cols-2" aria-label="Sinais do Brain organizados por prioridade">
@@ -1642,11 +1671,10 @@ export default function HomePage() {
           {/* M136: destino clínico mais frequente agora fica na primeira dobra. */}
           <HomeCommandCenter gastoMes={metricasFinanceiras.gastoMesAtual}
             diferencaMes={metricasFinanceiras.diff}
-            totalRede={medicos.length + farmacias.length + hospitais.length + locais.length} mode="primary"
+            totalRede={medicos.length + farmacias.length + hospitais.length + locais.length} mode="primary" medicationAccessAlreadyShown
             viva={{userId:user?.id||"",personId:activePersonId||"",today:hoje,medications:medicamentosAtivos,consultations:consultas,events:homeCareFlowEvents,evidenceFacts:homeContextFacts,operationalContext:homeOperationalShortcut(primaryCareCommand,healthIntelligence.careCommand?.plan.ownerKey,user?.id||"",activePersonId||"")}} />
           <CareFlowSummaryM2 />
-          {/* P6 P4-A: somente um acompanhamento opcional, evidência de consulta, sem mexer em Ação Agora. */}
-          <ClinicalEpisodePulseP4 />
+          <div data-vault-home-optional-p6="episodes"><ClinicalEpisodePulseP4 /></div>
 
           {/* M145: Compromissos reais primeiro; análises e cards de evidência vêm depois. */}
           {/* ===================================================
@@ -1875,36 +1903,6 @@ export default function HomePage() {
           )}
 
           {/* ===================================================
-              ATENÇÃO
-          =================================================== */}
-
-          {visibleOperationalAlerts.length >
-            0 && (
-            <motion.section
-              id="home-atencao"
-              initial={{
-                opacity: 0,
-                y: 10,
-              }}
-              animate={{
-                opacity: 1,
-                y: 0,
-              }}
-              transition={{
-                duration: 0.24,
-                delay: 0.04,
-              }}
-              className="space-y-3"
-            >
-              {/* P15 R8: renderização read-only; a autoridade e a ordem vêm de unifiedAlerts. */}
-              <HomeAttentionRail alerts={visibleOperationalAlerts} description={hasImmediateAttentionP7 ? "Há registros prioritários para conferir" : "O que merece prioridade agora"} expanded={mostrarTodosAlertas}
-                onToggle={() => { trigger("vibrate"); setMostrarTodosAlertas(previous => !previous); }}
-                renderAlert={alert => <AlertRow alert={{...alert, href: withReturnTarget(alert.href, "/")}} />} />
-            </motion.section>
-          )}
-
-          {/* VAULT_BRAIN_V5_4_R2_HOME_INTELLIGENCE_RAIL */}
-                    {/* ===================================================
               INTELIGÊNCIA DE SAÚDE — PULSO + RAIL PRIORIZADO
           =================================================== */}
 
@@ -2109,7 +2107,7 @@ export default function HomePage() {
               TRATAMENTOS
           =================================================== */}
 
-          <motion.section
+          <motion.section data-vault-home-optional-p6="treatments"
             initial={{
               opacity: 0,
               y: 10,
@@ -2304,7 +2302,7 @@ export default function HomePage() {
           =================================================== */}
 
           {/* V33: fatos próprios em widgets de leitura; não disputam a primeira dobra. */}
-          <div data-vault-v33="care-continuity" className="space-y-2">
+          <div data-vault-v33="care-continuity" data-vault-home-optional-p6="extended-care" className="space-y-2">
             <TreatmentContinuityA4 context="home" maxItems={2} />
             <RehabM5AgendaStrip />
             <HospitalizationA5AgendaStrip />
@@ -2312,6 +2310,8 @@ export default function HomePage() {
             <A9ReadOnlySummary360 context="home" />
             <A10ContextLink context="home" compact />
           </div>
+          <div data-vault-home-optional-p6="exam-agenda"><ExamAgendaM2 compact /></div>
+          <VitalContextCard origin="/" day={hoje}/>
           <div id="home-organizacao-secao" data-vault-home-optional-p6="organization" className="scroll-mt-24" role="region" aria-label="Acompanhamento de saúde">
             <HomeCommandCenter
               gastoMes={metricasFinanceiras.gastoMesAtual}

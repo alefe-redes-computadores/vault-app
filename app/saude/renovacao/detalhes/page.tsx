@@ -80,6 +80,7 @@ import {
 } from "@/components/PageTransition";
 
 import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
+import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 import { ClinicalSectionNav } from "@/components/saude/ClinicalSectionNav";
 
 import {
@@ -772,7 +773,7 @@ function DetalhesRenovacaoContent() {
             ==================================================== */}
 
         <section className="space-y-5 px-5 pt-6">
-          <ClinicalSectionNav label="Áreas da receita ou aquisição" items={[{id:"renovacao-visao",label:"Visão geral",icon:<Receipt size={14}/>},...(renovacao.tipo_aquisicao==="sus"?[{id:"renovacao-sus",label:"SUS",icon:<Building2 size={14}/>}]:[]),...((renovacao.lote||renovacao.validade_produto)?[{id:"renovacao-produto",label:"Produto",icon:<Package size={14}/>}]:[]),...((medico||farmacia||hospital||local)?[{id:"renovacao-rede",label:"Rede",icon:<Stethoscope size={14}/>}]:[]),...(historicoRenovacoes.length?[{id:"renovacao-historico",label:"Histórico",icon:<History size={14}/>,badge:historicoRenovacoes.length}]:[])]}/>
+          <ClinicalSectionNav label="Áreas da receita ou aquisição" items={[{id:"renovacao-visao",label:"Visão geral",icon:<Receipt size={14}/>},...((relationSnapshot?.documento||linkedWithdrawals.length>0)?[{id:"renovacao-relacoes",label:"Relações",icon:<FileText size={14}/>}]:[]),...(renovacao.tipo_aquisicao==="sus"?[{id:"renovacao-sus",label:"SUS",icon:<Building2 size={14}/>}]:[]),...((renovacao.lote||renovacao.validade_produto)?[{id:"renovacao-produto",label:"Produto",icon:<Package size={14}/>}]:[]),...((medico||farmacia||hospital||local)?[{id:"renovacao-rede",label:"Rede",icon:<Stethoscope size={14}/>}]:[]),...(historicoRenovacoes.length?[{id:"renovacao-historico",label:"Histórico",icon:<History size={14}/>,badge:historicoRenovacoes.length}]:[])]}/>
           <span id="renovacao-visao" className="block scroll-mt-24" aria-hidden="true"/>
           {/* ==================================================
               CARD PRINCIPAL
@@ -1040,6 +1041,7 @@ function DetalhesRenovacaoContent() {
               </a>
             )}
           </motion.div>
+        {(relationSnapshot?.documento || linkedWithdrawals.length > 0) && <section id="renovacao-relacoes" aria-label="Relações deste evento" className="scroll-mt-24 space-y-2 rounded-[24px] border border-surface-border/50 bg-surface p-4"><div><p className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-ink-muted">Relações comprovadas</p><h2 className="mt-1 text-sm font-semibold text-ink-primary">Documento e retiradas</h2></div>{relationSnapshot?.documento?.type==="receita" && <div className="rounded-xl bg-surface-raised p-3 text-xs text-ink-muted"><p>Emissão registrada: {prescriptionDay(relationSnapshot.documento.metadata?.prescription_date) ? formatDateDisplay(prescriptionDay(relationSnapshot.documento.metadata?.prescription_date)!) : "Não informada"}</p><p className="mt-1">Vencimento registrado no documento: {prescriptionDay(relationSnapshot.documento.metadata?.expiry_date) ? formatDateDisplay(prescriptionDay(relationSnapshot.documento.metadata?.expiry_date)!) : "Não informado"}</p><p className="mt-1 text-[10px]">Datas documentais não confirmam, por si só, validade legal ou disponibilidade para nova dispensação.</p></div>}{relationSnapshot?.documento?.id && <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/documentos/detalhes?id=${encodeURIComponent(relationSnapshot.documento!.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`))} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-3 text-left text-xs font-semibold text-violet-200"><FileText size={14}/><span className="flex-1">{relationSnapshot.documento.title||"Documento de saúde vinculado"}</span><ChevronRight size={14}/></button>}{linkedWithdrawals.map(item=><button type="button" key={item.id} onClick={()=>router.push(withReturnTarget(`/saude/retiradas/detalhes?id=${encodeURIComponent(item.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`))} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-3 text-left text-xs font-semibold text-emerald-300"><Receipt size={14}/><span className="flex-1">{item.renovacao_realizada_id===renovacao.id?"Recebimento":"Origem"} · retirada de {formatDateDisplay(item.data)}</span><ChevronRight size={14}/></button>)}</section>}
 
           {/* ==================================================
               SUS
@@ -1259,12 +1261,7 @@ function DetalhesRenovacaoContent() {
                     iconClassName="bg-ice/10 text-ice"
                     label="Médico"
                   >
-                    <p className="text-sm font-semibold text-ink-primary">
-                      Dr(a).{" "}
-                      {
-                        medico.nome
-                      }
-                    </p>
+                    <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/medicos/detalhes?id=${encodeURIComponent(medico.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(id)}#renovacao-rede`))} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-ink-primary"><span className="min-w-0 flex-1 break-words">{medico.nome}</span><ChevronRight size={15} className="shrink-0 text-ink-muted"/></button>
                   </DetailInfoRow>
                 )}
 
@@ -1285,11 +1282,7 @@ function DetalhesRenovacaoContent() {
                         : "Farmácia"
                     }
                   >
-                    <p className="text-sm font-semibold text-ink-primary">
-                      {
-                        farmacia.nome
-                      }
-                    </p>
+                    <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/farmacias/detalhes?id=${encodeURIComponent(farmacia.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(id)}#renovacao-rede`))} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-ink-primary"><span className="min-w-0 flex-1 break-words">{farmacia.nome}</span><ChevronRight size={15} className="shrink-0 text-ink-muted"/></button>
                   </DetailInfoRow>
                 )}
 
@@ -1305,11 +1298,7 @@ function DetalhesRenovacaoContent() {
                     iconClassName="bg-violet-400/10 text-violet-400"
                     label="Hospital"
                   >
-                    <p className="text-sm font-semibold text-ink-primary">
-                      {
-                        hospital.nome
-                      }
-                    </p>
+                    <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/hospitais/detalhes?id=${encodeURIComponent(hospital.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(id)}#renovacao-rede`))} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-ink-primary"><span className="min-w-0 flex-1 break-words">{hospital.nome}</span><ChevronRight size={15} className="shrink-0 text-ink-muted"/></button>
                   </DetailInfoRow>
                 )}
 
@@ -1325,11 +1314,7 @@ function DetalhesRenovacaoContent() {
                     iconClassName="bg-emerald-400/10 text-emerald-400"
                     label="Local / Posto"
                   >
-                    <p className="text-sm font-semibold text-ink-primary">
-                      {
-                        local.nome
-                      }
-                    </p>
+                    <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/locais/detalhes?id=${encodeURIComponent(local.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(id)}#renovacao-rede`))} className="flex min-h-11 w-full items-center gap-2 text-left text-sm font-semibold text-ink-primary"><span className="min-w-0 flex-1 break-words">{local.nome}</span><ChevronRight size={15} className="shrink-0 text-ink-muted"/></button>
                   </DetailInfoRow>
                 )}
               </div>
@@ -1342,29 +1327,7 @@ function DetalhesRenovacaoContent() {
 
           {historicoRenovacoes.length >
             0 && (
-            <motion.div id="renovacao-historico"
-              variants={
-                fadeUp
-              }
-              initial="initial"
-              animate="animate"
-              transition={{
-                delay:
-                  0.1,
-              }}
-              className="scroll-mt-24 space-y-3 [content-visibility:auto] [contain-intrinsic-size:320px]"
-            >
-              <SectionTitle
-                icon={
-                  <History
-                    size={
-                      15
-                    }
-                  />
-                }
-                title="Histórico de Renovações"
-              />
-
+            <ClinicalDisclosure id="renovacao-historico" title="Histórico de renovações" description={`${historicoRenovacoes.length} registros · consultar datas e situações documentadas`} icon={<History size={16}/> }>
               <div className="space-y-2">
                 {historicoRenovacoes.map(
                   (
@@ -1398,7 +1361,7 @@ function DetalhesRenovacaoContent() {
                             );
 
                             router.push(
-                              `/saude/renovacao/detalhes?id=${item.id}`
+                              withReturnTarget(`/saude/renovacao/detalhes?id=${encodeURIComponent(item.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(id)}#renovacao-historico`)
                             );
                           }
                         }
@@ -1456,7 +1419,7 @@ function DetalhesRenovacaoContent() {
                   }
                 )}
               </div>
-            </motion.div>
+            </ClinicalDisclosure>
           )}
 
           {/* ==================================================
@@ -1498,7 +1461,7 @@ function DetalhesRenovacaoContent() {
         </section>
 
         {eventPresentation?.planned&&!legacyCommitment&&renovacao.id&&<div className="mx-5 mt-4"><button type="button" onClick={()=>router.push("/saude/retiradas/nova?"+new URLSearchParams({medicamento_id:renovacao.medicamento_id,legacy_plan_id:renovacao.id!,tipo:renovacao.tipo_aquisicao==="sus"?"sus":"farmacia",return_to:`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`}).toString())} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-ice/25 bg-ice/10 px-3 text-left text-sm font-semibold text-ice"><Calendar size={17}/><span className="flex-1">Organizar compromisso de aquisição</span><ChevronRight size={16}/></button></div>}
-        {(relationSnapshot?.documento || linkedWithdrawals.length > 0) && <section aria-label="Relações deste evento" className="mx-5 mt-4 space-y-2 rounded-[24px] border border-surface-border/50 bg-surface p-4"><div><p className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-ink-muted">Relações comprovadas</p><h2 className="mt-1 text-sm font-semibold text-ink-primary">Documento e retiradas</h2></div>{relationSnapshot?.documento?.type==="receita" && <div className="rounded-xl bg-surface-raised p-3 text-xs text-ink-muted"><p>Emissão registrada: {prescriptionDay(relationSnapshot.documento.metadata?.prescription_date) ? formatDateDisplay(prescriptionDay(relationSnapshot.documento.metadata?.prescription_date)!) : "Não informada"}</p><p className="mt-1">Vencimento registrado no documento: {prescriptionDay(relationSnapshot.documento.metadata?.expiry_date) ? formatDateDisplay(prescriptionDay(relationSnapshot.documento.metadata?.expiry_date)!) : "Não informado"}</p><p className="mt-1 text-[10px]">Datas documentais não confirmam, por si só, validade legal ou disponibilidade para nova dispensação.</p></div>}{relationSnapshot?.documento?.id && <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/documentos/detalhes?id=${encodeURIComponent(relationSnapshot.documento!.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`))} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-3 text-left text-xs font-semibold text-violet-200"><FileText size={14}/><span className="flex-1">Abrir documento de saúde vinculado</span><ChevronRight size={14}/></button>}{linkedWithdrawals.map(item=><button type="button" key={item.id} onClick={()=>router.push(withReturnTarget(`/saude/retiradas/detalhes?id=${encodeURIComponent(item.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`))} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-3 text-left text-xs font-semibold text-emerald-300"><Receipt size={14}/><span className="flex-1">{item.renovacao_realizada_id===renovacao.id?"Recebimento":"Origem"} · retirada de {formatDateDisplay(item.data)}</span><ChevronRight size={14}/></button>)}</section>}
+
         {!relationSnapshot?.documento && renovacao.id && user?.id && activePersonId && <Macro02HistoricalReferenceNotice key={user.id+":"+activePersonId+":"+renovacao.id} uid={user.id} personId={activePersonId} renewalId={renovacao.id} medicationId={renovacao.medicamento_id} localMissing={Boolean(renovacao.document_id)}/>}
         {renovacao.id && renovacao.data_aquisicao && readManufacturerMetadata(renovacao.observacoes).manufacturer && (
           <div className="px-5">

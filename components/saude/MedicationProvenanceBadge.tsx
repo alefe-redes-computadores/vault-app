@@ -10,7 +10,7 @@ type Source = "etiqueta" | "ultima_aquisicao";
  */
 export function MedicationProvenanceBadge({ name, source, listEvidence }: { name?: string | null; source: Source; listEvidence?: string }) {
   const raw = (name || "").trim();
-  if (!raw) return null;
+  if (!raw || /^(?:n[aã]o informad[oa]|desconhecid[oa]|n[aã]o identificad[oa])$/i.test(raw)) return null;
   const recognized = recognizedManufacturerM129(raw);
   const identity = recognized
     ? { label: recognized.label, color: recognized.color }

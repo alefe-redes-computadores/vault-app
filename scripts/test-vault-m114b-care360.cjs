@@ -21,7 +21,7 @@ assert(new RegExp('(?:window\\.)?localStorage\\.getItem\\(\\s*'+escapeRE(key)+'\
   'M114B/M118: toggle lê a preferência ao montar/reabrir');
 assert(new RegExp('(?:window\\.)?localStorage\\.setItem\\(\\s*'+escapeRE(key)+'\\s*,').test(toggle),
   'M114B/M118: toggle grava realmente a preferência');
-assert(toggle.includes('setEssential(next)')&&toggle.includes('onClick={toggle}')&&toggle.includes('aria-pressed={essential}'),
+assert(toggle.includes('setEssential(next)')&&toggle.includes('onClick={()=>toggle(mode)}')&&toggle.includes('aria-pressed={essential===mode}')&&toggle.includes('([true,false] as const).map'),
   'M114B/M118: controle de preferência funcional e acessível');
 const evt=toggle.match(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*["']vault:home:essential-changed["']/);
 assert(evt,'M114B/M118: evento de sincronização deve ser declarado');
@@ -40,7 +40,7 @@ assert(center.includes('id="home-outras-areas"')&&center.includes('id="home-orga
   'M114B/M118: áreas do modo completo preservadas');
 assert(!center.includes('onClick={toggleEssential}') && !center.includes('>Modo Essencial</strong>'),
   'M114B/M118: sem duplicidade do controle dentro da Central');
-assert(pageHome.includes('<HomeEssentialToggleM118 />')&&toggle.includes('Modo Essencial'),
+assert(pageHome.includes('<HomeEssentialToggleM118 />')&&toggle.includes('aria-label="Visualização da Home"')&&toggle.includes('mode?"Essencial":"Completo"'),
   'M114B/M118: controle visível da Home e acessível');
 
 console.log("VAULT M114 B: contatos explícitos, check-in privado e mesma Home em modo essencial OK.");

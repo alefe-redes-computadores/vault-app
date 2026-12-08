@@ -1,7 +1,14 @@
 // app/saude/documentos/detalhes/page.tsx
 "use client";
+import {clinicalAttachmentDisplayName,contextualAttachmentName} from "@/lib/health-documents/attachment-presentation-names";
+import {documentsRepository} from "@/lib/repositories/documents";
+import {useRef} from "react";
 import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
 import {SupplyDocumentRelations} from "@/components/saude/SupplyDocumentRelations";
+import { ExperienceEntityIcon } from "@/components/saude/ExperienceEntityIcon";
+import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
+import { useReturnContext } from "@/hooks/useReturnContext";
+import { withReturnTarget } from "@/lib/navigation/return-context";
 import { ClinicalSectionNav } from "@/components/saude/ClinicalSectionNav";
 
 import {
@@ -405,6 +412,8 @@ function getFieldLabel(
     return configured.label;
   }
 
+  const aliases:Record<string,string>={medication_id:"Medicamento",medicamento_id:"Medicamento",medico_id:"Profissional",from_medico_id:"Profissional de origem",to_medico_id:"Profissional de destino",hospital_id:"Hospital",farmacia_id:"Farmácia",local_id:"Local",prescription_date:"Emissão da receita",expiry_date:"Validade registrada",issued_at:"Emissão",notes:"Observações",description:"Descrição"};
+  if(aliases[key])return aliases[key];
   return key
     .replace(
       /_/g,
@@ -511,7 +520,9 @@ function shouldHideMetadataItem(
     return true;
   }
 
-  return false;
+  const configured=(DOCUMENT_FIELDS[document.type]??[]).some(field=>field.key===key);
+  const knownReference=/^(medicamento_id|medication_id|medico_id|from_medico_id|to_medico_id|hospital_id|farmacia_id|local_id)$/.test(key);
+  return !configured&&!knownReference&&(/(?:^_|_id$|_hash$|_key$|^sync_|^storage_|^schema_|^version$|^created_at$|^updated_at$|^user_id$|^person_id$)/i.test(key));
 }
 
 function getSafeAttachmentUrl(
@@ -599,6 +610,7 @@ function DocumentoSaudeDetalhesContent() {
 
   const searchParams =
     useSearchParams();
+  const {backTarget}=useReturnContext("/saude/documentos");
 
   const id =
     searchParams.get(
@@ -708,6 +720,8 @@ function DocumentoSaudeDetalhesContent() {
       false
     );
 
+  const [namingBusy,setNamingBusy]=useState(false);
+  const namingLock=useRef(false);
   const [
     favoriting,
     setFavoriting,
@@ -1629,6 +1643,7 @@ function DocumentoSaudeDetalhesContent() {
                     break;
                 }
 
+                if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedValue)) return null;
                 if (
                   isDateField(
                     fields,
@@ -1888,9 +1903,7 @@ function DocumentoSaudeDetalhesContent() {
           "success"
         );
 
-        router.replace(
-          "/saude/documentos"
-        );
+        router.replace(backTarget);
       } catch (
         error
       ) {
@@ -1928,9 +1941,7 @@ function DocumentoSaudeDetalhesContent() {
           description="O endereço não contém um documento válido."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -1947,9 +1958,7 @@ function DocumentoSaudeDetalhesContent() {
           description="Selecione uma pessoa antes de acessar documentos clínicos."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -1976,9 +1985,7 @@ function DocumentoSaudeDetalhesContent() {
           description="O documento não existe ou não pertence à pessoa ativa."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -1996,9 +2003,7 @@ function DocumentoSaudeDetalhesContent() {
           description="Este documento não pertence ao Acervo Clínico."
           onBack={
             () =>
-              router.replace(
-                "/saude/documentos"
-              )
+              router.replace(backTarget)
           }
         />
       </PageTransition>
@@ -2010,6 +2015,14 @@ function DocumentoSaudeDetalhesContent() {
       document
     );
 
+  const nameSuggestions=attachments.flatMap(a=>{const label=contextualAttachmentName(document,a);return label?[{id:a.id,from:a.name,to:label}]:[]});
+  const regularizeNames=async()=>{
+    if(!document.id||!activePersonId||namingLock.current)return;
+    namingLock.current=true;setNamingBusy(true);
+    try{const changed=await documentsRepository.regularizeAttachmentNames(document.id,activePersonId,document.updated_at);trigger("success");showToast(changed?`${changed} nome(s) de apresentação salvos no aparelho. Aguardando sincronização.`:"Nenhum nome precisa de ajuste.","success");}
+    catch{trigger("error");showToast("Não foi possível regularizar os nomes. Confira o documento novamente.","error");}
+    finally{namingLock.current=false;setNamingBusy(false);}
+  };
   const createdAt =
     formatDateTimeBR(
       document.created_at
@@ -2026,8 +2039,8 @@ function DocumentoSaudeDetalhesContent() {
 
   return (
     <PageTransition>
-      <main className="min-h-[100dvh] bg-void pb-[calc(7rem+env(safe-area-inset-bottom))]">
-        <header className="sticky top-0 z-30 border-b border-surface-border/30 bg-void/88 px-5 pb-4 pt-4 backdrop-blur-xl">
+      <main className="min-h-[100dvh] bg-void vault-adaptive-tail">
+        <header className="sticky top-0 z-30 border-b border-surface-border/30 bg-void/88 px-5 pb-4 pt-4 header-safe-top backdrop-blur-xl">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -2038,9 +2051,7 @@ function DocumentoSaudeDetalhesContent() {
                       "vibrate"
                     );
 
-                    router.replace(
-                    "/saude/documentos"
-                  );
+                    router.replace(backTarget);
                   }
                 }
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised transition-transform active:scale-95"
@@ -2108,10 +2119,8 @@ function DocumentoSaudeDetalhesContent() {
         </header>
 
         <section className="mx-auto max-w-3xl space-y-4 px-5 pt-5">
-          <ClinicalSectionNav label="Áreas do documento clínico" items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.length?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
+          <ClinicalSectionNav label="Áreas do documento clínico" items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.some(item=>!isDateField(fields,item.key))?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.filter(item=>!isDateField(fields,item.key)).length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
           <span id="documento-saude-visao" className="block scroll-mt-24" aria-hidden="true"/>
-          <ContextualHealthIntelligence entityType="documento" entityId={document.id}/>
-          <SupplyDocumentRelations documentId={document.id!}/>
           <motion.div
             initial={{
               opacity:
@@ -2203,6 +2212,38 @@ function DocumentoSaudeDetalhesContent() {
             </div>
           </motion.div>
 
+          {expiryContext && (
+            <div
+              className={`rounded-[22px] border p-4 ${expiryContext.className}`}
+            >
+              <div className="flex items-start gap-3">
+                <Calendar
+                  size={
+                    17
+                  }
+                  className="mt-0.5 shrink-0"
+                />
+
+                <div>
+                  <p className="text-sm font-semibold">
+                    {
+                      expiryContext.label
+                    }
+                  </p>
+
+                  <p className="mt-1 text-xs leading-5 opacity-85">
+                    {
+                      expiryContext.description
+                    }
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {metadataItems.filter(item=>isDateField(fields,item.key)).length>0&&<section className="rounded-2xl border border-surface-border bg-surface p-3" aria-label="Datas documentadas"><h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink-primary"><Calendar size={16} className="text-ice"/>Datas documentadas</h2><div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2">{metadataItems.filter(item=>isDateField(fields,item.key)).map(item=><div key={item.key} className="rounded-xl bg-surface-raised px-3 py-2"><p className="text-xs text-ink-muted">{item.label}</p><p className="break-words text-sm font-semibold text-ink-primary">{item.value}</p></div>)}</div></section>}
+          <ContextualHealthIntelligence entityType="documento" entityId={document.id}/>
+          <SupplyDocumentRelations documentId={document.id!}/>
           {clinicalEntity && (
             <section id="documento-saude-vinculo" className="scroll-mt-24 rounded-[28px] border border-violet-400/20 bg-violet-400/5 p-4 [content-visibility:auto] [contain-intrinsic-size:240px]">
               <div className="mb-3 flex items-center gap-2">
@@ -2236,22 +2277,15 @@ function DocumentoSaudeDetalhesContent() {
                     );
 
                     router.push(
-                      clinicalEntity.route
+                      withReturnTarget(clinicalEntity.route, `/saude/documentos/detalhes?id=${encodeURIComponent(id)}#documento-saude-vinculo`)
                     );
                   }
                 }
                 className="flex w-full items-center justify-between gap-3 rounded-[20px] border border-surface-border/40 bg-surface/70 p-3.5 text-left transition-all enabled:hover:border-violet-400/30 enabled:active:scale-[0.99] disabled:cursor-default"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-raised">
-                    <ClinicalEntityIcon
-                      size={
-                        17
-                      }
-                      className={
-                        clinicalEntity.colorClass
-                      }
-                    />
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-raised">
+                    {(document.entidade_tipo==="medicamento"||document.entidade_tipo==="tratamento")&&document.entidade_id?<ExperienceEntityIcon item={{key:document.entidade_id,category:"registros",state:"histórico",label:clinicalEntity.label,provenance:"Vínculo por ID",href:clinicalEntity.route||"/saude/documentos",priority:0,identity:{kind:document.entidade_tipo==="medicamento"?"medication":"treatment",id:document.entidade_id}}} fallbackIcon={ClinicalEntityIcon} fallbackTone={clinicalEntity.colorClass}/>:<ClinicalEntityIcon size={17} className={clinicalEntity.colorClass}/>}
                   </div>
 
                   <div className="min-w-0">
@@ -2308,92 +2342,6 @@ function DocumentoSaudeDetalhesContent() {
             </div>
           )}
 
-          {expiryContext && (
-            <div
-              className={`rounded-[22px] border p-4 ${expiryContext.className}`}
-            >
-              <div className="flex items-start gap-3">
-                <Calendar
-                  size={
-                    17
-                  }
-                  className="mt-0.5 shrink-0"
-                />
-
-                <div>
-                  <p className="text-sm font-semibold">
-                    {
-                      expiryContext.label
-                    }
-                  </p>
-
-                  <p className="mt-1 text-xs leading-5 opacity-85">
-                    {
-                      expiryContext.description
-                    }
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {metadataItems.length >
-            0 && (
-            <section id="documento-saude-dados" className="scroll-mt-24 rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm [content-visibility:auto] [contain-intrinsic-size:220px]">
-              <div className="mb-4">
-                <p className="font-display text-sm font-semibold text-ink-primary">
-                  Dados do documento
-                </p>
-
-                <p className="mt-1 text-xs text-ink-muted">
-                  Informações registradas especificamente neste documento.
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                {metadataItems.map(
-                  (
-                    item
-                  ) => {
-                    const Icon =
-                      item.icon;
-
-                    return (
-                      <div
-                        key={
-                          item.key
-                        }
-                        className="flex items-start gap-3 rounded-[18px] border border-surface-border/35 bg-surface-raised/55 p-3.5"
-                      >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-ice">
-                          <Icon
-                            size={
-                              15
-                            }
-                          />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-ink-faint">
-                            {
-                              item.label
-                            }
-                          </p>
-
-                          <p className="mt-1 break-words text-sm font-medium text-ink-primary">
-                            {
-                              item.value
-                            }
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  }
-                )}
-              </div>
-            </section>
-          )}
-
           <section id="documento-saude-arquivos" className="scroll-mt-24 rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm [content-visibility:auto] [contain-intrinsic-size:320px]">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
@@ -2413,6 +2361,7 @@ function DocumentoSaudeDetalhesContent() {
               </span>
             </div>
 
+            {nameSuggestions.length>0&&<details className="mb-3 rounded-xl border border-ice/20 p-3"><summary className="min-h-11 cursor-pointer text-sm font-semibold text-ice">Nomes contextuais disponíveis ({nameSuggestions.length})</summary><p className="text-xs text-ink-muted">Somente arquivos com nome gerado e data documentada. O original e o armazenamento permanecem intactos.</p>{nameSuggestions.slice(0,8).map(item=><div key={item.id} className="mt-2 border-t border-surface-border pt-2 text-xs"><p className="break-words text-ink-muted">{item.from}</p><p className="break-words text-ink-primary">{item.to}</p></div>)}{nameSuggestions.length>8&&<p className="mt-2 text-xs text-ink-muted">Mais {nameSuggestions.length-8} sugestões seguem o mesmo contrato.</p>}<button type="button" disabled={namingBusy} onClick={()=>void regularizeNames()} className="mt-3 min-h-11 w-full rounded-xl border border-ice/25 bg-ice/10 text-sm font-semibold text-ice">{namingBusy?"Salvando nomes…":"Regularizar nomes de apresentação"}</button></details>}
             {attachments.length ===
             0 ? (
               <div className="rounded-[20px] border border-dashed border-surface-border/50 bg-surface-raised/30 px-5 py-8 text-center">
@@ -2464,7 +2413,7 @@ function DocumentoSaudeDetalhesContent() {
                           <div className="min-w-0">
                             <p className="break-words text-sm font-semibold leading-snug text-ink-primary">
                               {
-                                attachment.name
+                                clinicalAttachmentDisplayName(attachment)
                               }
                             </p>
 
@@ -2501,7 +2450,7 @@ function DocumentoSaudeDetalhesContent() {
                                 safeUrl
                               }
                               alt={
-                                attachment.name
+                                clinicalAttachmentDisplayName(attachment)
                               }
                               loading="lazy"
                               className="h-full w-full object-cover"
@@ -2519,7 +2468,7 @@ function DocumentoSaudeDetalhesContent() {
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-sm font-semibold leading-snug text-ink-primary">
                             {
-                              attachment.name
+                              clinicalAttachmentDisplayName(attachment)
                             }
                           </p>
 
@@ -2528,6 +2477,7 @@ function DocumentoSaudeDetalhesContent() {
                               ? "Imagem"
                               : "PDF"}
                           </p>
+                          {attachment.display_name&&<p className="mt-1 break-words text-xs text-ink-muted">Original: {attachment.original_name??attachment.name}</p>}
                         </div>
 
                         <ExternalLink
@@ -2544,10 +2494,54 @@ function DocumentoSaudeDetalhesContent() {
             )}
           </section>
 
-          <section id="documento-saude-registro" className="scroll-mt-24 rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm [content-visibility:auto] [contain-intrinsic-size:180px]">
-            <p className="font-display text-sm font-semibold text-ink-primary">
-              Registro no Vault
-            </p>
+          {metadataItems.filter(item=>!isDateField(fields,item.key)).length >
+            0 && (
+            <ClinicalDisclosure id="documento-saude-dados" title="Dados complementares" description="Informações registradas no documento. Referências resolvidas indicam o cadastro atual." icon={<Tag size={16}/>}>
+              <div className="space-y-2.5">
+                {metadataItems.filter(item=>!isDateField(fields,item.key)).map(
+                  (
+                    item
+                  ) => {
+                    const Icon =
+                      item.icon;
+
+                    return (
+                      <div
+                        key={
+                          item.key
+                        }
+                        className="flex items-start gap-3 rounded-[18px] border border-surface-border/35 bg-surface-raised/55 p-3.5"
+                      >
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-ice">
+                          <Icon
+                            size={
+                              15
+                            }
+                          />
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+                            {
+                              item.label
+                            }
+                          </p>
+
+                          <p className="mt-1 break-words text-sm font-medium text-ink-primary">
+                            {
+                              item.value
+                            }
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+                )}
+              </div>
+            </ClinicalDisclosure>
+          )}
+
+          <ClinicalDisclosure id="documento-saude-registro" title="Registro no Vault" description="Cadastro e última atualização do registro local." icon={<Calendar size={16}/>} >
 
             <div className="mt-4 space-y-3">
               <InfoRow
@@ -2584,7 +2578,7 @@ function DocumentoSaudeDetalhesContent() {
                   />
                 )}
             </div>
-          </section>
+          </ClinicalDisclosure>
 
           <section className="grid grid-cols-2 gap-3">
             <Button
@@ -2597,7 +2591,7 @@ function DocumentoSaudeDetalhesContent() {
                   );
 
                   router.push(
-                    `/saude/documentos/editar?id=${document.id}`
+                    withReturnTarget(`/saude/documentos/editar?id=${encodeURIComponent(document.id!)}`, backTarget)
                   );
                 }
               }

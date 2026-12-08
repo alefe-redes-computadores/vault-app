@@ -37,6 +37,7 @@ const laneMeta:Record<BrainDecisionLane,{label:string;description:string;icon:ty
 };
 
 
+let brainReturnSearch:{scope:string;key:string;at:number;q:string}|null=null;
 export default function BrainV5Central(){
  const router=useRouter(),brain=useBrainV5Alerts();
  const {backTarget,preserveReturn}=useReturnContext("/inteligencia");
@@ -46,22 +47,37 @@ export default function BrainV5Central(){
  const deepLinkScope=useRef<string|null>(null);
  const pendingScroll=useRef<{scope:string;insight:string;y:number}|null>(null);
  const restoredScroll=useRef<string|null>(null);
+ const restoredShown=useRef<number|null>(null);
  useEffect(()=>{setSelectedKey(null);setSelectedScope(null);},[brain.scopeKey]);
  const [shown,setShown]=useState(8);
- // One-time return receipt; scope and signal must match. Only numeric UI state, no clinical text.
+ // One-time, scoped return receipt. Search text stays in memory only; no clinical text in URLs or persistent storage.
  const returnStorageKey="vault:brain-central-return:v1";
  useEffect(()=>{
   if(!brain.scopeKey||brain.isLoading||typeof window==="undefined")return;
   const insight=new URLSearchParams(window.location.search).get("insight");
-  if(!insight||restoredScroll.current===brain.scopeKey+insight)return;
-  restoredScroll.current=brain.scopeKey+insight;
+  const restorationKey=JSON.stringify([brain.scopeKey,insight]);
+  if(restoredScroll.current===restorationKey)return;
+  restoredScroll.current=restorationKey;
   try{const raw=sessionStorage.getItem(returnStorageKey);if(!raw)return;sessionStorage.removeItem(returnStorageKey);const saved=JSON.parse(raw);
-   if(saved.scope!==brain.scopeKey||saved.insight!==insight||!Number.isFinite(saved.y)||saved.y<0||saved.y>1000000)return;
-   if(Number.isInteger(saved.shown)&&saved.shown>=8&&saved.shown<=1200)setShown(saved.shown);
-   pendingScroll.current={scope:saved.scope,insight,y:saved.y};
+   if(saved.scope!==brain.scopeKey||(insight&&saved.insight!==insight)||!Number.isFinite(saved.at)||Date.now()-saved.at>30*60*1000||saved.at>Date.now()||!Number.isFinite(saved.y)||saved.y<0||saved.y>1000000)return;
+   const alert=brain.records.find(a=>a.key===saved.key&&a.insight_id===saved.insight&&(a.episode??1)===saved.episode);
+   if(!alert)return;
+   const f=saved.filters;
+   if(f){
+    if(f.lane==="all"||Object.hasOwn(laneMeta,f.lane))setLane(f.lane);
+    if(f.family==="all"||Object.hasOwn(meta,f.family))setFamily(f.family);
+    if(["open","snoozed","all","monitoring","resolved"].includes(f.state))setState(f.state);
+    if(["all","attention"].includes(f.severity))setSeverity(f.severity);
+    if(["all","7","30"].includes(f.period))setPeriod(f.period);
+   }
+   const transient=brainReturnSearch;brainReturnSearch=null;
+   if(transient!==null&&transient.scope===brain.scopeKey&&transient.scope===saved.scope&&transient.key===alert.key&&transient.key===saved.key&&transient.at===saved.at)setQ(transient.q);
+   if(Number.isInteger(saved.shown)&&saved.shown>=8&&saved.shown<=1200){restoredShown.current=saved.shown;setShown(saved.shown);}
+   pendingScroll.current={scope:saved.scope,insight:alert.insight_id,y:saved.y};
+   openedInsight.current=JSON.stringify([saved.scope,alert.key]);setSelectedScope(saved.scope);setSelectedKey(alert.key);
   }catch{/* unavailable session storage is not a clinical failure */}
  },[brain.scopeKey,brain.isLoading]);
- useEffect(()=>setShown(8),[q,lane,family,state,severity,period]);
+ useEffect(()=>{if(restoredShown.current!==null){setShown(restoredShown.current);restoredShown.current=null;}else setShown(8);},[q,lane,family,state,severity,period]);
  const selected=useMemo(()=>brain.scopeKey && selectedScope===brain.scopeKey ? brain.records.find(x=>x.key===selectedKey)??null : null,[brain.records,brain.scopeKey,selectedKey,selectedScope]);
  const selectedJourney=useMemo(()=>selected?brain.journeys.find(item=>item.key===brainV5JourneyKey(selected))??null:null,[brain.journeys,selected]);
 
@@ -72,7 +88,7 @@ export default function BrainV5Central(){
  const journeySize=useMemo(()=>new Map(brain.journeys.map(item=>[item.key,item.total])),[brain.journeys]);
  const laneCounts=brain.portfolio.lanes;
  const closeDetail=()=>{const saved=pendingScroll.current;pendingScroll.current=null;const currentScope=brain.scopeKey;const fromScopedDeepLink=Boolean(currentScope&&selectedScope===currentScope&&selectedKey&&openedInsight.current===JSON.stringify([currentScope,selectedKey]));setSelectedKey(null);if(fromScopedDeepLink&&backTarget!=="/inteligencia"&&saved?.scope!==currentScope){router.replace(backTarget);return;}if(saved&&saved.scope===currentScope)requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:saved.y,behavior:"instant"})));};
- const navigateContext=(href:string,alert:BrainV5Alert)=>{if(brain.scopeKey){try{sessionStorage.setItem(returnStorageKey,JSON.stringify({scope:brain.scopeKey,insight:alert.insight_id,y:pendingScroll.current?.scope===brain.scopeKey?pendingScroll.current.y:window.scrollY,shown}));}catch{/* navigation still works */}}router.push(withReturnTarget(href, `/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`));};
+ const navigateContext=(href:string,alert:BrainV5Alert)=>{if(brain.scopeKey){try{const at=Date.now();brainReturnSearch={scope:brain.scopeKey,key:alert.key,at,q};sessionStorage.setItem(returnStorageKey,JSON.stringify({scope:brain.scopeKey,key:alert.key,episode:alert.episode??1,insight:alert.insight_id,at,y:pendingScroll.current?.scope===brain.scopeKey?pendingScroll.current.y:window.scrollY,shown,filters:{lane,family,state,severity,period}}));}catch{/* navigation still works */}}router.push(withReturnTarget(href, `/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`));};
  const open=(x:BrainV5Alert)=>{if(brain.scopeKey)pendingScroll.current={scope:brain.scopeKey,insight:x.insight_id,y:window.scrollY};setSelectedScope(brain.scopeKey);setSelectedKey(x.key);void brain.seen(x.key);};
  const activeFilterCount=(lane!=="all"?1:0)+(family!=="all"?1:0)+(state!=="open"?1:0)+(severity!=="all"?1:0)+(period!=="all"?1:0);
  const clearFilters=()=>{setLane("all");setFamily("all");setState("open");setSeverity("all");setPeriod("all");};
@@ -179,6 +195,8 @@ export default function BrainV5Central(){
    {!brain.isLoading&&<PatternAndSafetyM113 timeline={brain.patternTimeline} onOpen={href=>router.push(preserveReturn(href))}/>}
   {!brain.isLoading&&<details className="group mx-auto mt-3 max-w-2xl rounded-[20px] border border-cyan-300/15 bg-cyan-300/[.035] p-3.5"><summary className="flex cursor-pointer list-none items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-300"><Gauge size={17}/></span><span className="min-w-0 flex-1"><span className="block text-[9px] font-bold uppercase tracking-[.15em] text-cyan-300">Cobertura e qualidade</span><strong className="mt-1 block truncate text-xs">{brain.calibration.label} · {brain.portfolio.visibleJourneys} jornadas</strong></span>{brain.calibration.score!==null&&<span className="font-mono text-[9px] text-cyan-200">{brain.calibration.score}/100</span>}<ChevronRight size={15} className="text-ink-muted transition group-open:rotate-90"/></summary><div className="mt-3 border-t border-cyan-300/10 pt-3"><p className="text-xs leading-relaxed text-ink-muted">{brain.calibration.explanation}</p><div className="mt-3 flex flex-wrap gap-2 pb-1" aria-label="Filtrar por momento da decisão">{(Object.keys(laneMeta) as BrainDecisionLane[]).map(key=>{const item=laneMeta[key],Icon=item.icon;return <button type="button" key={key} aria-pressed={lane===key} onClick={()=>{setLane(lane===key?"all":key);setState("open");}} className={"flex min-w-fit items-center gap-2 rounded-full border px-3 py-2 text-[10px] font-bold "+(lane===key?"border-violet-400/50 bg-violet-400/10":"border-surface-border bg-surface")}><Icon size={14} className={item.tone}/>{item.label}<strong className={item.tone}>{laneCounts[key]}</strong></button>;})}</div>{brain.calibration.stale>0&&<p className="mt-2 rounded-xl border border-amber-300/15 bg-amber-300/[.04] px-3 py-2 text-xs text-amber-200">{brain.calibration.stale} {brain.calibration.stale===1?'jornada antiga permanece':'jornadas antigas permanecem'} no histórico sem prioridade artificial.</p>}{brain.safetyCoverage&&<div className="mt-3"><MedicationSafetyCoverage coverage={brain.safetyCoverage}/></div>}</div></details>}
   {selected && <BrainV5DetailSheet
+    key={selected.key}
+    returnScope={brain.scopeKey?`central:${brain.scopeKey}`:null}
     alert={selected}
     evidenceContext={brain.evidenceContext(selected,new Date().toISOString())}
     contextTitle={brain.contextTitle}

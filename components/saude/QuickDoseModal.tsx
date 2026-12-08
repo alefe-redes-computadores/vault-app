@@ -2312,7 +2312,7 @@ export function PremiumQuickDoseModal({
               </label>)}
           </details>}
 
-          {newAdministration&&selectedMed&&!cycleIdentity(selectedMed.estoque_ciclo_id)&&<p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-ink-muted">Sem previsão de baixa: contagem ainda não comprovada neste aparelho. O fato pode ser registrado; a conferência fica em Informações complementares.</p>}
+          {newAdministration&&selectedMed&&!stockPreview&&<p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-ink-muted">{!cycleIdentity(selectedMed.estoque_ciclo_id)?"Sem previsão de baixa: contagem ainda não comprovada neste aparelho.":"Saldo após registro ainda não calculável com segurança. A confirmação verifica unidade, cronologia e saldo."} O fato pode ser registrado; a conferência fica em Informações complementares.</p>}
           {stockPreview&&<div role="status" className="flex items-center gap-3 rounded-2xl bg-emerald-400/10 p-3"><PackageCheck size={21} className="shrink-0 text-emerald-300"/><div><p className="text-xs text-ink-muted">Saldo previsto após registro</p><p className="font-bold text-emerald-300 tabular-nums">{formatQuantity(Number(stockPreview.quantity.toFixed(6)))} {DOSE_UNITS[stockPreview.unit][stockPreview.quantity===1?0:1]}</p></div></div>}
 
           {selectedMed && willScheduleAdHoc && (

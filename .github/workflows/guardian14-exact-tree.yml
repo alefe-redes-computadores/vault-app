@@ -1,0 +1,240 @@
+name: Guardian XIV exact-tree certification
+on:
+  push:
+    branches:
+      - vault-lab/guardian14-definitive-residual-20261207
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guardian14-exact-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  exact-tree:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: "true"
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Pin, ancestry and scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/vault-lab/guardian14-definitive-residual-20261207"
+          git rev-parse HEAD HEAD^{tree}
+          git merge-base --is-ancestor 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
+          git diff --check 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
+          git status --short
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: V63 strict release gate and TypeScript
+        run: npm run test:release
+      - name: Guardian XIV and clinical writer directed contracts
+        id: directed
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/test-guardian14-residual-directed.cjs
+          node scripts/test-vault-macro02-canonical-writer.cjs
+          node scripts/test-vault-stability-h01-h04.cjs
+          node scripts/test-vault-macro02-operational-recovery.cjs
+          node scripts/test-vault-cn02-inbox.cjs
+          node scripts/test-vault-home-harmony.cjs
+          node scripts/test-v61-brain-memory-contract.mjs
+          node scripts/test-v61-final-contract.mjs
+      - name: Install real Chromium
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Build Web candidate
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-static-offline-guard.cjs
+          node scripts/ci-build-web-resilient.cjs
+        env:
+          CAPACITOR_BUILD: "0"
+          VAULT_WEB_STATIC_BUILD: "1"
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      - name: Verify static Web release
+        run: node scripts/verify-static-release-stability.cjs web
+        env:
+          CAPACITOR_BUILD: "0"
+          VAULT_WEB_STATIC_BUILD: "1"
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      - name: Real Chromium residual browser certification
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guardian14-browser"
+          python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence "$RUNNER_TEMP/guardian14-browser" --sha "$GITHUB_SHA"
+      # Independent native diagnostics: run even after Web failure, but never suppress the job failure.
+      - name: Build Android export from the same source tree
+        id: native_export
+        if: ${{ !cancelled() && steps.directed.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .next out
+          node scripts/ci-build-export-resilient.cjs
+        env:
+          CAPACITOR_BUILD: "1"
+          VAULT_WEB_STATIC_BUILD: "0"
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+      - name: Verify static Android release
+        id: native_static
+        if: ${{ !cancelled() && steps.native_export.outcome == 'success' }}
+        run: node scripts/verify-static-release-stability.cjs android
+        env:
+          CAPACITOR_BUILD: "1"
+          VAULT_WEB_STATIC_BUILD: "0"
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+      - name: Configure Java JDK 17
+        id: native_java
+        if: ${{ !cancelled() && steps.native_static.outcome == 'success' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Criar plataforma Android
+        id: native_platform
+        if: ${{ !cancelled() && steps.native_java.outcome == 'success' }}
+        run: |
+          if test -d android; then
+            npx cap sync android
+          else
+            npx cap add android
+          fi
+
+      - name: Configurar deep link de autenticação
+        id: native_link
+        if: ${{ !cancelled() && steps.native_platform.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+          tree = ET.parse(path)
+          root = tree.getroot()
+          activity = next(
+              item for item in root.findall("./application/activity")
+              if item.get(f"{{{android}}}name", "").endswith("MainActivity")
+          )
+          exists = any(
+              data.get(f"{{{android}}}scheme") == "vault"
+              and data.get(f"{{{android}}}host") == "callback"
+              for data in activity.findall("./intent-filter/data")
+          )
+          if not exists:
+              intent = ET.SubElement(activity, "intent-filter", {
+                  f"{{{android}}}label": "vault_auth",
+              })
+              ET.SubElement(intent, "action", {
+                  f"{{{android}}}name": "android.intent.action.VIEW",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.DEFAULT",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.BROWSABLE",
+              })
+              ET.SubElement(intent, "data", {
+                  f"{{{android}}}scheme": "vault",
+                  f"{{{android}}}host": "callback",
+              })
+              tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Gerar identidade visual Android
+        id: native_assets
+        if: ${{ !cancelled() && steps.native_link.outcome == 'success' }}
+        run: |
+          test -f assets/icon.png
+          test -f assets/splash.png
+          npx @capacitor/assets generate --android
+
+      - name: Sincronizar Capacitor
+        id: native_sync
+        if: ${{ !cancelled() && steps.native_assets.outcome == 'success' }}
+        run: npx cap sync android
+
+      - name: Validar bridge e plugins nativos V29
+        id: native_bridge
+        if: ${{ !cancelled() && steps.native_sync.outcome == 'success' }}
+        run: node scripts/validate-android-bridge-v29.mjs
+
+      - name: Aplicar edge-to-edge nativo
+        id: native_edge
+        if: ${{ !cancelled() && steps.native_bridge.outcome == 'success' }}
+        run: node scripts/patch-android-edge-to-edge-v28.mjs
+      - name: Configurar Health Connect e validar ferramentas Android
+        id: native_health
+        if: ${{ !cancelled() && steps.native_edge.outcome == 'success' }}
+        run: node scripts/patch-android-health-connect-v113.mjs
+
+      - name: Configurar alarmes exatos M99 com autorização especial
+        id: native_alarms
+        if: ${{ !cancelled() && steps.native_health.outcome == 'success' }}
+        run: node scripts/patch-android-exact-alarms-m99.mjs
+
+      - name: Integrar atualização nativa segura M111
+        id: native_updater
+        if: ${{ !cancelled() && steps.native_alarms.outcome == 'success' }}
+        run: |
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
+
+      - name: Instalar ícone de notificações Android
+        id: native_icon
+        if: ${{ !cancelled() && steps.native_updater.outcome == 'success' }}
+        run: |
+          test -f assets/android/ic_stat_vault.xml
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
+
+      - name: Compile Android debug APK
+        id: native_compile
+        if: ${{ !cancelled() && steps.native_icon.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Require complete certification artifacts
+        if: success()
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/guardian14-browser/guardian14-residual-browser.json"
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Preserve exact-tree certification and APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Guardian-XIV-exact-tree-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/guardian14-browser/
+            android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
+          retention-days: 30
