@@ -104,6 +104,7 @@ export type VaultBrainCommandIntent = {
 
 const MODULES: ReadonlyArray<{ id: string; label: string; href: string; aliases: readonly string[] }> = [
   { id: "ajuda", label: "Ajuda e guias do Vault", href: "/ajuda", aliases: ["ajuda", "como usar", "guias", "tutorial", "conhecer o vault"] },
+  { id: "brain", label: "VAULT Brain", href: "/inteligencia", aliases: ["brain", "inteligencia", "observacoes"] },
   { id: "hoje", label: "Hoje · doses e rotina", href: "/hoje", aliases: ["hoje", "doses", "rotina", "agenda de hoje"] },
   { id: "medicamentos", label: "Medicamentos", href: "/saude/medicamentos", aliases: ["medicamentos", "remedios", "remedio", "medicacao"] },
   { id: "receitas", label: "Receitas e aquisições", href: "/saude/renovacao", aliases: ["receita", "receitas", "renovacao", "prescricao", "aquisicoes"] },
@@ -183,12 +184,14 @@ export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandDa
   if (!input.personId || !input.userId) return [];
   const q = raw.trim().slice(0, 160);
   const scope=options?.scope??"global";
+  const provided=options?.index;
+  const index=provided?.userId===input.userId&&provided?.personId===input.personId?provided:undefined;
   if(scope!=="global"){
-    return queryVaultSearchIndex(options?.index??buildVaultSearchIndex(input),q,scope,kinds).items;
+    return queryVaultSearchIndex(index??buildVaultSearchIndex(input),q,scope,kinds).items;
   }
   if (!q && !kinds) return HOME_SHORTCUTS;
   const intent = kinds ? { kind: "search", term: normalize(q) } : parseVaultBrainCommand(q);
-  if(intent.kind==="search")return queryVaultSearchIndex(options?.index??buildVaultSearchIndex(input),intent.term,"global",kinds).items;
+  if(intent.kind==="search")return queryVaultSearchIndex(index??buildVaultSearchIndex(input),intent.term,"global",kinds).items;
   const medications = owned(input.medications, input.userId, input.personId);
   const documents = owned(input.documents, input.userId, input.personId);
   const renewals = owned(input.renewals, input.userId, input.personId);
@@ -218,7 +221,7 @@ export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandDa
     if (match) return [link("navigate", match.id, `Abrir ${match.label}`, "Navegação sem alterar registros", match.href,
       match.href.startsWith("/senhas") ? "Pessoal" : match.href.startsWith("/cartoes") || match.href.startsWith("/contas") ? "Financeiro" : match.href.startsWith("/vaults") ? "Cofres" : "Saúde")];
   }
-  return queryVaultSearchIndex(options?.index??buildVaultSearchIndex(input),intent.term,"global",kinds).items;
+  return queryVaultSearchIndex(index??buildVaultSearchIndex(input),intent.term,"global",kinds).items;
 }
 
 /** Single read-only search authority. Scope and ownership precede rank/limit.
@@ -262,7 +265,7 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const scopes:VaultSearchScope[]=["medications"];
   const terms=input.documentedMedicationTerms?.[med.id]??[];
   if((med.tratamento_ids??[]).some(id=>treatmentById.has(id)))scopes.push("treatments");
-  add(link("medication",med.id,med.nome,"Medicamento · "+(med.dosagem||""),"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id)),[med.dosagem,...terms],scopes);
+  add(link("medication",med.id,med.nome,"Medicamento · "+(med.dosagem||""),"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id)),[med.dosagem,med.medico,...terms],scopes);
  }
  for(const doc of documents)if(doc.id){
   const treatment=treatmentById.get((doc.entidade_tipo==="tratamento"?doc.entidade_id:typeof doc.metadata?.tratamento_id==="string"?doc.metadata.tratamento_id:undefined)??"");
@@ -276,7 +279,7 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
  }
  for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t},[t.condicao],["treatments"]);
  for(const a of appointments)if(a.id)add(link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),[a.medico,a.data],a.data===day?["appointments","today"]:["appointments"]);
- for(const e of exams)if(e.id)add(link("exam",e.id,e.nome,"Exame registrado","/saude/exames/detalhes?id="+encodeURIComponent(e.id)),[e.laboratorio,e.data],e.data===day?["exams","today"]:["exams"]);
+ for(const e of exams)if(e.id)add(link("exam",e.id,e.nome,"Exame registrado","/saude/exames/detalhes?id="+encodeURIComponent(e.id)),["exame",e.laboratorio,e.data],e.data===day?["exams","today"]:["exams"]);
  for(const rx of renewals)if(rx.id){
   const med=medicationById.get(rx.medicamento_id);
   add(link("prescription",rx.id,med?"Registro de receita · "+med.nome:"Registro de receita","Receita registrada","/saude/renovacao/detalhes?id="+encodeURIComponent(rx.id)),[med?.nome,rx.data,"receita"],med?["renewals","medications"]:["renewals"]);

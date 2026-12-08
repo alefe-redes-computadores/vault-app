@@ -97,6 +97,9 @@ jobs:
       - name: Guardian XVII actual history receipt and stock drawer
         if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: python scripts/h01-recovery/qa_guardian_xvii_clinical.py --out out --evidence "$RUNNER_TEMP/guardian-xvii-visual/clinical" --sha "$GITHUB_SHA"
+      - name: SR01-R2 real contextual search — eight cells
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xvii_search.py --out out --evidence "$RUNNER_TEMP/guardian-xvii-visual/sr01" --sha "$GITHUB_SHA"
       - name: Android export and static guard — no signing or publication
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:

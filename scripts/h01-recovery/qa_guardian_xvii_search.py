@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""SR01-R2 real export, synthetic local data. Eight viewport/font cells."""
+import argparse,json,threading,traceback,re
+from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from playwright.sync_api import sync_playwright,expect
+import qa_h01_recovery as x
+q=x.q
+h=x.h
+DAY='2026-11-28'
+def run(p,ctx,rows,d):
+    p.clock.set_fixed_time(datetime.fromisoformat(DAY+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
+    q.login(p);h.seed_fixture(p)
+    def go(route):
+        p.goto(q.ORIGIN+route);q.wait_nav(p)
+    def launch(label,title):
+        trigger=p.get_by_role('button',name=label,exact=True)
+        expect(trigger).to_be_visible(timeout=45000);trigger.click()
+        dialog=p.get_by_role('dialog',name=title,exact=True)
+        expect(dialog).to_be_visible(timeout=15000)
+        field=dialog.get_by_role('searchbox',name='Pesquisar ou escrever um comando')
+        expect(field).to_be_focused()
+        return dialog,field
+    def capture(name):
+        x.require(p.evaluate('document.documentElement.scrollWidth<=innerWidth+2'),'page overflow '+name)
+        p.screenshot(path=str(d/(name+'.png')),animations='disabled')
+    def close(dialog):
+        dialog.get_by_role('button',name='Fechar busca').click()
+        expect(dialog).to_have_count(0)
+    go('/saude/medicamentos')
+    dialog,field=launch('Pesquisar medicamentos','Buscar em Medicamentos')
+    name=rows['normal']['nome']
+    field.fill(name)
+    expect(dialog.get_by_role('list',name='Resultados da busca')).to_contain_text(name,timeout=20000)
+    expect(dialog.get_by_text('QA SR01 documento independente',exact=False)).to_have_count(0)
+    capture('medicamentos-contextual')
+    cats=dialog.get_by_role('group',name='Categorias da busca')
+    cats.get_by_role('button',name='Medicamentos',exact=True).click()
+    dialog.get_by_role('button',name=re.compile('Pesquisar em todo o VAULT')).click()
+    global_dialog=p.get_by_role('dialog',name='Buscar no VAULT',exact=True)
+    expect(global_dialog).to_be_visible()
+    expect(field).to_have_value(name)
+    expect(global_dialog.get_by_role('list',name='Resultados da busca')).to_contain_text('QA SR01 documento independente',timeout=20000)
+    capture('global-expandido')
+    global_dialog.get_by_role('button',name=re.compile('Voltar a Medicamentos')).click()
+    expect(dialog).to_be_visible();expect(field).to_have_value(name)
+    expect(cats.get_by_role('button',name='Medicamentos',exact=True)).to_have_attribute('aria-pressed','true')
+    expect(dialog.get_by_text('QA SR01 documento independente',exact=False)).to_have_count(0)
+    ctx.set_offline(True)
+    try:
+        field.fill('QA SEM RESULTADO 999')
+        expect(dialog.get_by_text('Nenhum resultado',exact=True)).to_be_visible()
+        field.fill(name)
+        expect(dialog.get_by_role('list',name='Resultados da busca')).to_contain_text(name)
+        capture('offline-contextual')
+    finally:ctx.set_offline(False)
+    dialog.get_by_role('button',name='Filtrar nesta lista').click()
+    expect(dialog).to_have_count(0)
+    expect(p.get_by_role('searchbox',name='Buscar medicamento',exact=True)).to_have_value(name)
+    go('/mais')
+    dialog,field=launch('Abrir pesquisa contextual','Buscar em Mais')
+    field.fill('tema')
+    expect(dialog.get_by_role('list',name='Resultados da busca')).to_contain_text('Aparência e experiência')
+    capture('mais-tema')
+    field.fill('sincronizar')
+    expect(dialog.get_by_role('list',name='Resultados da busca')).to_contain_text('Dados e sincronização')
+    close(dialog)
+    for route,trigger,title in [
+        ('/','Buscar no VAULT','Buscar no VAULT'),
+        ('/documentos','Abrir pesquisa contextual','Buscar em Documentos'),
+        ('/hoje','Pesquisar em Hoje','Buscar em Hoje'),
+        ('/inteligencia/alertas','Abrir pesquisa contextual','Buscar no Brain'),
+    ]:
+        go(route);dialog,field=launch(trigger,title)
+        field.fill('QA SEM RESULTADO 999')
+        expect(dialog.get_by_text('Nenhum resultado',exact=True)).to_be_visible(timeout=20000)
+        capture('trigger-'+route.replace('/','-').strip('-')+'-empty');close(dialog)
+    return {'status':'PASS','contextExpansion':True,'filterPreservation':True,'offline':True,'localFilter':True,'actualTriggers':6}
+def main():
+    a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--evidence',type=Path,required=True);a.add_argument('--sha',required=True);args=a.parse_args()
+    q.ROOT=args.out.resolve();x.require((q.ROOT/'index.html').is_file(),'real export required')
+    args.evidence.mkdir(parents=True,exist_ok=True)
+    rows=x.fixtures(DAY)
+    q.TABLES['documents'].append({'id':h.uid(6,997),'user_id':q.USER,'person_id':q.PERSON_A,'category_id':'pessoal','type':'outro','title':rows['normal']['nome']+' QA SR01 documento independente','metadata':{},'attachments':[],'is_favorite':False,'created_at':q.NOW,'updated_at':q.NOW,'synced':True})
+    server=q.ThreadingHTTPServer(('127.0.0.1',8765),x.Server);threading.Thread(target=server.serve_forever,daemon=True).start()
+    report={'sha':args.sha,'synthetic':True,'cases':{},'limitations':['Browser font simulation, not Android physical certification.','Screenshots require visual comparison; no automatic owner approval.']}
+    try:
+      with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True)
+        for width in (320,360,390,430):
+          for scale in (100,125):
+            key=f'{width}-{scale}';d=args.evidence/key;d.mkdir(exist_ok=True)
+            x.AUTH_MODE='legacy';ctx=q.new_context(browser,width)
+            ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='"+str(scale)+"%')")
+            p=ctx.new_page()
+            try:
+                report['cases'][key]=run(p,ctx,rows,d);print('SR01 PASS',key,flush=True)
+            except Exception as e:
+                report['cases'][key]={'status':'FAIL','error':str(e)};traceback.print_exc();p.screenshot(path=str(d/'failure.png'),full_page=True)
+            finally:ctx.close()
+        browser.close()
+    finally:
+        server.shutdown();(args.evidence/'search-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+    x.require(len(report['cases'])==8 and all(c['status']=='PASS' for c in report['cases'].values()),'SR01 matrix failed')
+if __name__=='__main__':main()

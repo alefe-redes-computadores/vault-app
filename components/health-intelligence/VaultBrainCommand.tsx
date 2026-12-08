@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR03";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {withReturnTarget} from "@/lib/navigation/return-context";
-import {triggerHaptic} from "@/lib/haptics";
+import {useHapticFeedback} from "@/lib/haptics";
 import {useModalGuard} from "@/hooks/useModalGuard";
 import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
 
@@ -70,6 +70,7 @@ function resultIdentity(item: VaultBrainCommandItem) {
 /** M44: one discreet entry in the Home header; no second floating assistant. */
 export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandData;session?:VaultSearchSession }) {
   const router = useRouter();
+  const {trigger:triggerHaptic}=useHapticFeedback();
   const { isPrivate } = usePrivacyMode();
   const [openedScope, setOpenedScope] = useState<string | null>(null);
   const scope = JSON.stringify([data.userId, data.personId]);
@@ -111,7 +112,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
   const index=useMemo(()=>open?buildVaultSearchIndex(searchData):null,[open,searchData]);
   const resultSet=useMemo(()=>{
     if(!index||!open)return {items:[],total:0};
-    const kinds=deferredQuery.trim()?filters[filter]?.kinds:undefined;
+    const kinds=filters[filter]?.kinds;
     if(searchScope==="global"&&filter===0){
       const intent=parseVaultBrainCommand(deferredQuery);
       if(!deferredQuery.trim()||intent.kind!=="search"){
@@ -186,7 +187,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
             <Search size={21} aria-hidden="true" />
             <h2 id="vault-brain-command-title" className="text-xl font-medium tracking-tight text-ink-primary">{searchTitle}</h2>
           </div>
-          <button type="button" onClick={close} aria-label="Fechar busca" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><X size={18}/></button>
+          <button type="button" onClick={close} aria-label="Fechar busca" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><X size={18}/></button>
         </div>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           <VaultSearchField inputRef={inputRef}

@@ -163,7 +163,9 @@ export function catalogIdentityReviewSTB(m:Pick<CatalogMedicationSTB,'nome'|'dos
  * No catalog discovery, ranking-based identity selection or personal prescription inference. */
 export function documentedMedicationSearchTermsSTB(m:Medicamento):string[]{
  const reference=m.catalog_snapshot?.reference as MedicationReference|undefined;
- if(!reference||!catalogReferenceUsableSTB(m,reference)||!reference.regulatoryIdentity)return [];
+ if(!reference||!Array.isArray(reference.sources)||!Array.isArray(reference.identitySources)||!Array.isArray(reference.activeIngredients)||!Array.isArray(reference.ingredientEvidence)||!reference.regulatoryIdentity)return [];
+ if(!reference.activeIngredients.every(x=>typeof x==="string")||!reference.ingredientEvidence.every(x=>x&&typeof x.name==="string"&&Array.isArray(x.sources)&&Array.isArray(x.linkSources)))return [];
+ if(!catalogReferenceUsableSTB(m,reference))return [];
  const identity=reference.regulatoryIdentity;
  if(identity.referenceType==="product"&&(identity.productId!==reference.id||!identity.registrationNumber))return [];
  const official=(x:{authority?:string;active?:boolean})=>x.active===true&&(x.authority==="anvisa"||x.authority==="ministerio_saude");
