@@ -18,6 +18,8 @@ import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR0
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {withReturnTarget} from "@/lib/navigation/return-context";
 import {triggerHaptic} from "@/lib/haptics";
+import {useModalGuard} from "@/hooks/useModalGuard";
+import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
 
 type SearchFilter={label:string;kinds?:VaultBrainCommandItem["kind"][]};
 const globalFilters:SearchFilter[] = [
@@ -47,7 +49,7 @@ const contextualFilters:Partial<Record<VaultSearchScope,SearchFilter[]>>={
  renewals:[{label:"Todas"},{label:"Receitas",kinds:["prescription","document"]}],
 };
 export type VaultSearchContinuation={query:string;expanded:boolean;filter:number;contextFilter:number;resultScroll:number};
-export type VaultSearchSession={origin:string;initialScope:VaultSearchScope;personLabel?:string;initial?:VaultSearchContinuation;loading?:boolean;loadError?:boolean;onClose:()=>void;onNavigate:(href:string,state:VaultSearchContinuation)=>void};
+export type VaultSearchSession={origin:string;initialScope:VaultSearchScope;personLabel?:string;initial?:VaultSearchContinuation;loading?:boolean;loadError?:boolean;onApplyLocal?:(query:string)=>void;onClose:()=>void;onNavigate:(href:string,state:VaultSearchContinuation)=>void};
 
 function resultIdentity(item: VaultBrainCommandItem) {
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
@@ -78,6 +80,9 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
   const filters=searchScope==="global"?globalFilters:contextualFilters[searchScope]??[{label:"Todos"}];
   const contextFilter=useRef(session?.initial?.contextFilter??0);
   const resultsRef=useRef<HTMLDivElement>(null);
+  const dialogRef=useRef<HTMLElement>(null);
+  useModalGuard({open,dialogRef,onClose:()=>close()});
+  const {layerStyle,keyboardOpen}=useAndroidModalViewport(open);
   const setOpen = (value: boolean) => setOpenedScope(value ? scope : null);
   const [query, setQuery] = useState(session?.initial?.query??"");
   const [filter, setFilter] = useState(session?.initial?.filter??0);
@@ -135,12 +140,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
     return () => cancelAnimationFrame(frame);
   }, [open]);
   useEffect(() => {setSelected(0);setLimit(18);}, [query, filter, searchScope]);
-  useEffect(()=>{
-    if(!open)return;
-    const overflow=document.body.style.overflow;
-    document.body.style.overflow="hidden";
-    return()=>{document.body.style.overflow=overflow;};
-  },[open]);
+
   // Identity change closes the dialog and discards even a partially dictated command.
   useEffect(() => {
     if(session)return;
@@ -177,17 +177,9 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
       className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface text-ink-secondary transition-colors motion-reduce:transition-none hover:border-violet-300/40 hover:text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
       <Search size={17} aria-hidden="true" />
     </button>}
-    {open && typeof document !== "undefined" && createPortal(<div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/75 px-3 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1rem)] backdrop-blur-sm"
+    {open && typeof document !== "undefined" && createPortal(<div data-keyboard-open={keyboardOpen?"true":"false"} style={layerStyle} className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/75 px-3 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1rem)] backdrop-blur-sm"
       role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="vault-brain-command-title"
-        onKeyDown={e => {
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
-          if (e.key !== "Tab") return;
-          const focusables = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'));
-          const first = focusables[0]; const last = focusables[focusables.length - 1];
-          if (e.shiftKey && document.activeElement === first && last) { e.preventDefault(); last.focus(); }
-          else if (!e.shiftKey && document.activeElement === last && first) { e.preventDefault(); first.focus(); }
-        }}
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="vault-brain-command-title"
         className="w-full max-w-lg overflow-hidden rounded-[26px] border border-violet-300/25 bg-void shadow-2xl shadow-black/60">
         <div className="flex items-center justify-between border-b border-surface-border/50 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2 text-violet-200">
@@ -257,7 +249,9 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
             onAction={() => { setQuery(""); setFilter(0); inputRef.current?.focus(); }} />}
           {resultSet.total>results.length&&limit<100&&<button type="button" className="mt-2 min-h-11 w-full rounded-xl border border-surface-border text-xs text-ink-secondary" onClick={()=>setLimit(n=>Math.min(100,n+18))}>Mostrar mais resultados</button>}
         </div>
-        {initialScope!=="global"&&<div className="border-t border-surface-border/45 p-3"><button type="button" onClick={toggleScope} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-violet-300/30 bg-violet-300/[.07] px-3 text-left text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
+        {initialScope!=="global"&&<div className="border-t border-surface-border/45 p-3 space-y-2">
+          {!expanded&&session?.onApplyLocal&&<button type="button" onClick={()=>session.onApplyLocal?.(query)} className="min-h-11 w-full rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary">Filtrar nesta lista</button>}
+          <button type="button" onClick={toggleScope} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-violet-300/30 bg-violet-300/[.07] px-3 text-left text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
           <Search size={18} className="shrink-0" aria-hidden="true"/><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold">{expanded?"Voltar a "+VAULT_SEARCH_SCOPE[initialScope].label:"Pesquisar em todo o VAULT"}</strong><span className="block text-xs text-ink-muted">{expanded?"Retomar a pesquisa contextual":"Ampliar para todas as áreas autorizadas"}</span></span><ChevronRight size={16} className="shrink-0" aria-hidden="true"/>
         </button></div>}
         <p className="flex items-center gap-2 border-t border-surface-border/45 px-4 py-3 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true" />Busca local e privada. Credenciais e segredos não são indexados.</p>

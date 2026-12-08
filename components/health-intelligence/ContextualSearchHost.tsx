@@ -10,7 +10,7 @@ import {VAULT_CONTEXT_SEARCH_EVENT,type VaultContextSearchRequest} from "@/lib/n
 import {safeReturnTarget} from "@/lib/navigation/return-context";
 import {documentedMedicationSearchTermsSTB} from "@/lib/health/medication-reference-fit-stb";
 
-type Session={key:string;id:number;origin:string;initialScope:VaultSearchScope;initial:VaultSearchContinuation;trigger:HTMLElement|null;originScroll:number};
+type Session={key:string;id:number;origin:string;initialScope:VaultSearchScope;initial:VaultSearchContinuation;trigger:HTMLElement|null;originScroll:number;applyLocal?:(query:string)=>void};
 type Receipt=Session&{at:number;destination:string};
 const empty={medications:[],documents:[],treatments:[],appointments:[],exams:[],renewals:[]} as const;
 
@@ -41,7 +41,7 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
    event.preventDefault();
    if(currentRef.current.active)return;
    receipt.current=null;
-   setSession({key:currentRef.current.key,id:++seq.current,origin,initialScope,initial:{query:request.query.slice(0,160),expanded:false,filter:0,contextFilter:0,resultScroll:0},trigger:request.trigger instanceof HTMLElement?request.trigger:null,originScroll:window.scrollY});
+   setSession({key:currentRef.current.key,id:++seq.current,origin,initialScope,initial:{query:request.query.slice(0,160),expanded:false,filter:0,contextFilter:0,resultScroll:0},trigger:request.trigger instanceof HTMLElement?request.trigger:null,originScroll:window.scrollY,applyLocal:typeof request.applyLocal==="function"?request.applyLocal:undefined});
   };
   window.addEventListener(VAULT_CONTEXT_SEARCH_EVENT,open);
   return()=>window.removeEventListener(VAULT_CONTEXT_SEARCH_EVENT,open);
@@ -53,7 +53,7 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
    const here=safeReturnTarget(window.location.pathname+window.location.search+window.location.hash,"");
    if(here!==prior.origin)return;
    receipt.current=null;
-   setSession({...prior,id:++seq.current});
+   setSession({...prior,id:++seq.current,applyLocal:undefined});
    requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:prior.originScroll,behavior:"instant"})));
   };
   restore();window.addEventListener("popstate",restore);window.addEventListener("hashchange",restore);
@@ -89,10 +89,11 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
  }),[rows,key,userId,personId,ledger.scopeKey,ledger.records]);
  if(!active)return null;
  return <VaultBrainCommand key={active.id} data={data} session={{origin:active.origin,initialScope:active.initialScope,personLabel,initial:active.initial,loading:rows?.key!==key,loadError:rows?.key===key&&rows.error,
+  onApplyLocal:active.applyLocal?(query)=>{if(currentRef.current.key!==active.key)return;active.applyLocal?.(query);receipt.current=null;setSession(null);}:undefined,
   onClose:()=>{receipt.current=null;setSession(null);requestAnimationFrame(()=>{if(active.trigger?.isConnected)active.trigger.focus({preventScroll:true});});},
   onNavigate:(href,initial)=>{
    const destination=safeReturnTarget(href,"");
-   if(destination&&destination.split(/[?#]/,1)[0]!==active.origin.split(/[?#]/,1)[0])receipt.current={...active,initial,destination,at:Date.now()};
+   if(destination&&destination.split(/[?#]/,1)[0]!==active.origin.split(/[?#]/,1)[0])receipt.current={...active,applyLocal:undefined,trigger:null,initial,destination,at:Date.now()};
    else receipt.current=null;
    setSession(null);
   }}}/>;

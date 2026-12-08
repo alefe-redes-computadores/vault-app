@@ -186,7 +186,7 @@ async function catalogHookChecksSTB(){
   state.refs=[a,b,a];
   assert.equal(await hook.ensureReference(m,'v1'),null);
   assert.equal(writes.length,0);
-  assert.deepEqual(hook.loadCache().identityReviews[hook.catalogCacheKeyFor(m)],{distinctProducts:2,hasDocumentaryEvidence:true});
+  assert.deepEqual(plain(hook.loadCache().identityReviews[hook.catalogCacheKeyFor(m)]),{distinctProducts:2,hasDocumentaryEvidence:true});
   assert.equal(hook.loadCache().identityReviews[hook.catalogCacheKeyFor({...m,person_id:'other'})],undefined);
   assert.equal(Cat.catalogIdentityReviewSTB(m,[a,a]),null);
   assert.equal(Cat.catalogIdentityReviewSTB(m,[a,{...b,canonicalName:'OUTRO'}]),null);

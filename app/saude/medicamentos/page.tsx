@@ -1930,7 +1930,7 @@ export default function MedicamentosListPage() {
                     "vibrate"
                   );
 
-                  if(!requestVaultContextSearch(searchQuery))setIsSearchOpen(true);
+                  if(!requestVaultContextSearch(searchQuery,next=>{setSearchQuery(next);setIsSearchOpen(true);}))setIsSearchOpen(true);
                 }}
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-all active:scale-95 ${
                   isSearchOpen ||

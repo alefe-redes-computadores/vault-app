@@ -112,7 +112,10 @@ def header(p,out,width,after):
   require(proof['background'].startswith('rgb('),'header not opaque')
  # Verify actual search handler remains reachable on scrolled header, then close.
  if after:
-  h.get_by_role('button',name='Pesquisar medicamentos',exact=True).click();expect(h.get_by_role('searchbox',name='Buscar medicamento')).to_be_visible();h.get_by_role('button',name='Fechar pesquisa').click()
+  h.get_by_role('button',name='Pesquisar medicamentos',exact=True).click()
+  sheet=p.get_by_role('dialog',name='Buscar em Medicamentos',exact=True);expect(sheet).to_be_visible(timeout=15000)
+  expect(sheet.get_by_role('searchbox',name='Pesquisar ou escrever um comando')).to_be_focused()
+  sheet.get_by_role('button',name='Fechar busca').click();expect(sheet).to_have_count(0)
  return proof
 
 def go_map(p):

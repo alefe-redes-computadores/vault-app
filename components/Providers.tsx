@@ -10,7 +10,7 @@ import { normalizeIa20Route, isVaultAuthEntryRoute } from "@/lib/navigation/ia20
 import {TreatmentIdentityProviderR03} from "@/components/saude/TreatmentIdentityR03";
 import {VaultAdaptiveFooterR03} from "@/components/VaultAdaptiveFooterR03";
 const ContextualHelp = dynamic(() => import("@/components/help/ContextualHelp").then(module => module.ContextualHelp));
-const ContextualSearchHost=dynamic(()=>import("@/components/health-intelligence/ContextualSearchHost").then(module=>module.ContextualSearchHost));
+import {ContextualSearchHost} from "@/components/health-intelligence/ContextualSearchHost";
 import { isVaultNative } from "@/lib/native-runtime";
 import { resolveDoseNotificationDestination, shouldSignalPendingDosesInPlace } from "@/lib/notification-dose-navigation";
 import { resolveHealthEventDestination, isSafeVaultNotificationRoute } from "@/lib/health-reminders/event-navigation";

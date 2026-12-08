@@ -44,7 +44,7 @@ export function ListSearch({ value, onChange, placeholder = "Buscar...", classNa
     return (
       <div className={`flex shrink-0 justify-end ${className}`}>
         {/* V334_VISIBLE_SEARCH_TRIGGER: discovery without guessing the magnifier. */}
-        <button ref={triggerRef} type="button" onClick={() => { if(!requestVaultContextSearch(value)){focusOnExpand.current=true;setExpanded(true);} }} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl border border-surface-border/60 bg-surface-raised/80 px-3.5 text-ink-secondary shadow-sm transition-all hover:border-ice/40 hover:bg-surface-raised hover:text-ice active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ice/70" aria-label="Abrir busca" aria-expanded={false}>
+        <button ref={triggerRef} type="button" onClick={() => { if(!requestVaultContextSearch(value,next=>{onChange(next);focusOnExpand.current=true;setExpanded(true);})){focusOnExpand.current=true;setExpanded(true);} }} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl border border-surface-border/60 bg-surface-raised/80 px-3.5 text-ink-secondary shadow-sm transition-all hover:border-ice/40 hover:bg-surface-raised hover:text-ice active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ice/70" aria-label="Abrir busca" aria-expanded={false}>
           <Search size={15} className="shrink-0" />
           <span className="text-xs font-semibold">Buscar</span>
           {value && <span className="max-w-28 truncate text-[10px] text-ice" title={`Filtro ativo: ${value}`}>Ativo · {value}</span>}
