@@ -1,0 +1,25 @@
+name: Guardian XVI — exact public Web parity (read only)
+on:
+  push:
+    branches: [vault-lab/xvi-web-release-f1b1a4a2]
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140'
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify both public Web origins for the certified main
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140'
+          test "$(git rev-parse HEAD^{tree})" = '6b6e7f20833eee3631a10e7bedd3ae58dfce0ac7'
+          node scripts/verify-web-publication-parity.cjs 'f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140'
