@@ -25,7 +25,6 @@ import {
   FileText,
   FolderOpen,
   Layers3,
-  Loader2,
   Paperclip,
   Save,
   ShieldCheck,
@@ -1380,11 +1379,9 @@ export default function EditarDocumentoPage() {
         ).length >
         0
       ) {
-        showToast(
-          "Revise os campos obrigatórios.",
-          "error"
-        );
-
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+        });
         return false;
       }
 
@@ -2817,38 +2814,12 @@ export default function EditarDocumentoPage() {
               onClick={
                 handleSubmit
               }
-              disabled={
-                loading
-              }
+              loading={loading}
+              loadingLabel={uploadProgress > 0 && uploadProgress < 100 ? `Enviando ${uploadProgress}%` : "Salvando…"}
               className="flex items-center justify-center gap-2"
             >
-              {loading ? (
-                <>
-                  <Loader2
-                    size={
-                      16
-                    }
-                    className="animate-spin"
-                  />
-
-                  {uploadProgress >
-                  0 &&
-                  uploadProgress <
-                    100
-                    ? `Enviando ${uploadProgress}%`
-                    : "Salvando..."}
-                </>
-              ) : (
-                <>
-                  <Save
-                    size={
-                      16
-                    }
-                  />
-
-                  Salvar alterações
-                </>
-              )}
+              <Save size={16} aria-hidden="true" />
+              Salvar alterações
             </Button>
           </div>
         </div>

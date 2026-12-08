@@ -19,12 +19,12 @@ const clinicalHeader=portion(clinical,'IA20_P3B_CLINICAL_TOOLS','{/* ===========
 ok(personal.includes('header-safe-top')&&personal.includes('pb-[calc(7.5rem+env(safe-area-inset-bottom))]'),'Cofre Pessoal respeita safe areas');
 ok(clinical.includes('header-safe-top')&&clinical.includes('pb-[calc(7.5rem+env(safe-area-inset-bottom))]'),'Acervo Clinico respeita safe areas');
 ok(personalHeader.includes('flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center'),'Cofre divide busca e ferramentas em telas compactas');
-ok(personalHeader.includes('<ListSearch initiallyExpanded className="w-full min-w-0 sm:flex-1"'),'busca pessoal visivel e utilizavel');
+ok(personalHeader.includes('<VaultSearchField aria-label="Buscar em Documentos"'),'busca pessoal visivel e utilizavel');
 ok(personalHeader.includes('role="group" aria-label="Ferramentas do Cofre Pessoal"'),'acoes pessoais com rotulo acessivel');
-for(const action of ['setShowFilters((previous) => !previous)','onClick={openGallery}','onClick={toggleViewMode}','<ExportCardButton cards={getExportCards()}'])ok(personalHeader.includes(action),`acao pessoal preservada ${action}`);
+for(const action of ['setShowFilters(true)','onClick={openGallery}','onClick={toggleViewMode}','<ExportCardButton cards={getExportCards()}'])ok(personalHeader.includes(action),`acao pessoal preservada ${action}`);
 ok((personalHeader.match(/h-11 w-11/g)||[]).length>=4,'quatro botoes da barra pessoal com piso 44');
 ok(personalHeader.includes('touchTarget="comfortable"'),'PDF pessoal pede area de toque 44');
-ok(personal.includes('max-h-[45dvh]')&&personal.includes('overscroll-y-contain')&&personal.includes('role="region" aria-label="Filtros do Cofre Pessoal"')&&personal.includes('aria-expanded={showFilters}')&&personal.includes('aria-controls="p5-filtros-cofre"'),'filtros do cofre rolam e anunciam expansao');
+ok(personal.includes('<FilterSheet')&&personal.includes('id="p5-filtros-cofre"')&&personal.includes('aria-expanded={showFilters}')&&personal.includes('aria-haspopup="dialog"')&&read('components/ui/FilterSheet.tsx').includes('Aplicar filtros'),'filtros do cofre rolam e anunciam expansao');
 ok(personal.includes('grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'),'grade mostra um documento por linha ate 479px, sem comprimir leitura');
 ok(personal.includes('viewMode ===')&&personal.includes('filteredDocs.map')&&personal.includes('InfiniteScrollTrigger'),'lista/grade e paginacao intactas');
 ok(personal.includes('exportDocumentSummariesToPDF(filteredDocs)')&&personal.includes('router.push(\n          "/documentos/novo"'),'exportacao e cadastro pessoal originais');

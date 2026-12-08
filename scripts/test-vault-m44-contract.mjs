@@ -52,12 +52,24 @@ ok('Rota de documentos é permitida',()=>assert.equal(search('abrir documentos')
 ok('Documento de saúde abre no módulo clínico',()=>{const docs=[{id:'healthdoc',user_id:'usr1',person_id:'p1',type:'receita',category_id:'saude',title:'Exame saúde'}]; const x=engine.searchVaultBrainCommands('Exame saúde',{...dataset,documents:docs});assert.ok(x.some(x=>x.href==='/saude/documentos/detalhes?id=healthdoc'));});
 ok('Documento pessoal usa módulo de documentos geral',()=>{const docs=[{id:'general',user_id:'usr1',person_id:'p1',type:'rg',category_id:'pessoal',title:'Identidade pessoal'}];const x=engine.searchVaultBrainCommands('Identidade pessoal',{...dataset,documents:docs});assert.ok(x.some(x=>x.href==='/documentos/detalhes?id=general'));});
 ok('Nenhum destino externo é gerado em comandos comuns',()=>assert.ok(['abrir exames','repor Venvanse','buscar hemograma','http://evil.test'].flatMap(search).every(x=>x.href.startsWith('/')&&!x.href.startsWith('//'))));
+ok('SR01 filtra antes do limite e mantém relevância e escopo', () => {
+  const docs = [{ ...dataset.documents[0], title: 'Aurora', entidade_tipo: 'tratamento', entidade_id: 't1' },
+    { ...dataset.documents[0], id: 'unlinked', title: 'Aurora e Tratamento X' },
+    { ...dataset.documents[0], id: 'foreign-link', title: 'Aurora externa', entidade_tipo: 'tratamento', entidade_id: 'foreign-t' }];
+  const results = engine.searchVaultBrainCommands('Aurora', {
+    ...dataset, documents: docs, treatments: [...dataset.treatments, { id: 'foreign-t', user_id: 'usr1', person_id: 'p2', nome: 'Privado' }],
+  }, ['document']);
+  assert.deepEqual(results.map(row => [row.id, row.relatedTreatment]), [
+    ['document:doc1', 'Tratamento X'], ['document:unlinked', undefined], ['document:foreign-link', undefined],
+  ]);
+  assert.ok(engine.searchVaultBrainCommands('', dataset, ['medication']).every(row => row.kind === 'medication'));
+});
 const commandSource=source('lib/health-intelligence/vault-brain-commands.ts');
 const componentSource=source('components/health-intelligence/VaultBrainCommand.tsx');
 const home=source('app/page.tsx');const today=source('app/hoje/page.tsx');
 ok('Motor não possui gravações nem rede',()=>{assert.doesNotMatch(commandSource,/(?:db\.|Repository\.)\w+\.(?:put|add|update|delete)\(|fetch\(|axios\.|localStorage|supabase/);});
 ok('Componente não tem gravação, voz automática nem histórico persistido',()=>{assert.doesNotMatch(componentSource,/\.put\(|\.add\(|fetch\(|localStorage|SpeechRecognition/);assert.match(componentSource,/aria-modal="true"/);assert.match(componentSource,/createPortal/);});
-ok('Única entrada contextual e discreta no cabeçalho',()=>{assert.match(home,/VaultBrainCommand data=/);assert.match(componentSource,/Pesquisar com VAULT Brain/);});
+ok('Única entrada contextual e discreta no cabeçalho',()=>{assert.match(home,/VaultBrainCommand data=/);assert.match(componentSource,/aria-label="Buscar no VAULT"/);});
 ok('A busca é isolada por usuário e pessoa na origem',()=>{assert.match(commandSource,/owned\(input\.medications/);assert.match(home,/userId: user\?\.id/);assert.match(home,/personId: activePersonId/);});
 ok('Deep-link Hoje aplica status sem alterar logs',()=>{assert.match(today,/commandDoseStatus !== "pendentes"/);assert.match(today,/setFiltroStatus\("pendentes"\)/);});
 ok('Nenhuma denominação equivocada foi introduzida',()=>assert.doesNotMatch([componentSource,commandSource].join(' '),/f[eê]nix/i));

@@ -1,5 +1,6 @@
 "use client";
 import { VaultStartupState } from "@/components/SplashScreen";
+import { CardListSkeleton } from "@/components/loading/CardListSkeleton";
 import dynamic from "next/dynamic";
 import { ShieldCheck, Loader2, WifiOff, AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -1361,12 +1362,12 @@ export function Providers({
           <VaultAdaptiveFooterR03 />
           <Suspense
             fallback={
-              <div className="min-h-screen bg-void" />
+              <div className="mx-auto max-w-5xl px-4 pt-safe" aria-busy="true">
+                <CardListSkeleton />
+              </div>
             }
           >
-            {
-              children
-            }
+            {children}
           </Suspense>
 
           <Suspense

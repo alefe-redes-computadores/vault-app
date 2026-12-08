@@ -12,8 +12,11 @@ export type VaultBrainCommandItem = {
   id: string;
   title: string;
   detail: string;
+  categoryLabel?: string;
   href: string;
   kind: "navigate" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault";
+  treatment?: Tratamento;
+  relatedTreatment?: string;
   section?: "Saúde" | "Pessoal" | "Financeiro" | "Cofres";
 };
 export type VaultBrainCommandData = {
@@ -114,18 +117,19 @@ const HOME_SHORTCUTS: VaultBrainCommandItem[] = [
   link("navigate", "today", "Ver rotina de hoje", "Horários, doses e compromissos", "/hoje"),
   link("navigate", "medications", "Abrir medicamentos", "Rotinas e estoque", "/saude/medicamentos"),
   link("navigate", "prescriptions", "Ver receitas", "Receitas e renovações registradas", "/saude/renovacao"),
-  link("navigate", "documents", "Buscar documentos", "Documentos da pessoa selecionada", "/documentos"),
+  link("navigate", "brain", "Abrir VAULT Brain", "Inteligência contextual", "/inteligencia"),
 ];
 
 /** Ação somente depois de toque explícito. Resultado não é uma decisão clínica. */
-export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandData): VaultBrainCommandItem[] {
+export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandData, kinds?: readonly VaultBrainCommandItem["kind"][]): VaultBrainCommandItem[] {
   if (!input.personId || !input.userId) return [];
   const q = raw.trim().slice(0, 160);
-  if (!q) return HOME_SHORTCUTS;
-  const intent = parseVaultBrainCommand(q);
+  if (!q && !kinds) return HOME_SHORTCUTS;
+  const intent = kinds ? { kind: "search", term: normalize(q) } : parseVaultBrainCommand(q);
   const medications = owned(input.medications, input.userId, input.personId);
   const documents = owned(input.documents, input.userId, input.personId);
   const treatments = owned(input.treatments, input.userId, input.personId);
+  const treatmentById = new Map(treatments.map(treatment => [treatment.id, treatment]));
   const appointments = owned(input.appointments, input.userId, input.personId);
   const exams = owned(input.exams, input.userId, input.personId);
   const renewals = owned(input.renewals, input.userId, input.personId);
@@ -168,44 +172,57 @@ export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandDa
     if (match) return [link("navigate", match.id, `Abrir ${match.label}`, "Navegação sem alterar registros", match.href,
       match.href.startsWith("/senhas") ? "Pessoal" : match.href.startsWith("/cartoes") || match.href.startsWith("/contas") ? "Financeiro" : match.href.startsWith("/vaults") ? "Cofres" : "Saúde")];
   }
-  if (!intent.term) return HOME_SHORTCUTS;
+  if (!intent.term && !kinds) return HOME_SHORTCUTS;
+  const matchesQuery = (...fields: unknown[]) => !intent.term || matches(intent.term, ...fields);
   const results: VaultBrainCommandItem[] = [];
-  for (const item of MODULES) if (item.aliases.some(alias => matches(intent.term, alias) || matches(alias, intent.term)))
+  for (const item of MODULES) if (item.aliases.some(alias => matchesQuery(alias) || matches(alias, intent.term)))
     results.push(link("navigate", item.id, item.label, "Abrir área", item.href));
   // M70 Busca 360: only owner/person metadata; never decrypt, index or reveal secret contents.
-  for (const credential of credentials) if (credential.id && matches(intent.term, credential.title, credential.category))
+  for (const credential of credentials) if (credential.id && matchesQuery(credential.title, credential.category))
     results.push(link("credential", credential.id, credential.title, "Senha protegida · título e categoria", `/senhas/detalhes?id=${encodeURIComponent(credential.id)}`, "Pessoal"));
-  for (const card of bankCards) if (card.id && matches(intent.term, card.title, card.bank_name, card.type)) {
+  for (const card of bankCards) if (card.id && matchesQuery(card.title, card.bank_name, card.type)) {
     const account = card.type === "conta_corrente" || card.type === "conta_poupanca" || card.type === "conta_digital";
     results.push(link("card", card.id, card.title, `${account ? "Conta" : "Cartão"} · ${card.bank_name}`, `${account ? "/contas" : "/cartoes"}/detalhes?id=${encodeURIComponent(card.id)}`, "Financeiro"));
   }
-  for (const vault of vaults) if (vault.id && matches(intent.term, vault.name, vault.description))
+  for (const vault of vaults) if (vault.id && matchesQuery(vault.name, vault.description))
     results.push(link("vault", vault.id, vault.name, "Cofre da pessoa ativa", `/vaults/detalhes?id=${encodeURIComponent(vault.id)}`, "Cofres"));
-  for (const med of medicationMatches(intent.term, medications)) results.push(link("medication", med.id!, med.nome, `Medicamento · ${med.dosagem}`, `/saude/medicamentos/detalhes?id=${encodeURIComponent(med.id!)}`));
-  for (const doc of documents) if (doc.id && matches(intent.term, doc.title, doc.description, doc.type))
-    results.push(link("document", doc.id, doc.title, `Documento · ${doc.type}`, `${doc.category_id === "saude" ? "/saude" : ""}/documentos/detalhes?id=${encodeURIComponent(doc.id)}`, doc.category_id === "saude" ? "Saúde" : "Pessoal"));
-  for (const treatment of treatments) if (treatment.id && matches(intent.term, treatment.nome, treatment.condicao))
-    results.push(link("treatment", treatment.id, treatment.nome, "Tratamento registrado", `/saude/tratamentos/detalhes?id=${encodeURIComponent(treatment.id)}`));
-  for (const consultation of appointments) if (consultation.id && matches(intent.term, consultation.especialidade, consultation.medico))
+  for (const med of medications.filter(item => item.id && matchesQuery(item.nome, item.dosagem))) results.push(link("medication", med.id!, med.nome, `Medicamento · ${med.dosagem}`, `/saude/medicamentos/detalhes?id=${encodeURIComponent(med.id!)}`));
+  for (const doc of documents) if (doc.id && matchesQuery(doc.title, doc.description, doc.type))
+    results.push({
+      ...link("document", doc.id, doc.title, `Documento · ${doc.type}`, `${doc.category_id === "saude" ? "/saude" : ""}/documentos/detalhes?id=${encodeURIComponent(doc.id)}`, doc.category_id === "saude" ? "Saúde" : "Pessoal"),
+      categoryLabel: doc.type === "receita" ? "Receita" : doc.type === "laudo" ? "Laudo" : "Documento",
+      relatedTreatment: treatmentById.get(doc.entidade_tipo === "tratamento" ? doc.entidade_id :
+        typeof doc.metadata?.tratamento_id === "string" ? doc.metadata.tratamento_id : undefined)?.nome,
+    });
+  for (const treatment of treatments) if (treatment.id && matchesQuery(treatment.nome, treatment.condicao))
+    results.push({ ...link("treatment", treatment.id, treatment.nome, "Tratamento registrado", `/saude/tratamentos/detalhes?id=${encodeURIComponent(treatment.id)}`), treatment });
+  for (const consultation of appointments) if (consultation.id && matchesQuery(consultation.especialidade, consultation.medico))
     results.push(link("appointment", consultation.id, consultation.especialidade, `Consulta · ${consultation.medico}`, `/saude/consultas/detalhes?id=${encodeURIComponent(consultation.id)}`));
-  for (const exam of exams) if (exam.id && matches(intent.term, "exame", exam.nome, exam.laboratorio))
+  for (const exam of exams) if (exam.id && matchesQuery("exame", exam.nome, exam.laboratorio))
     results.push(link("exam", exam.id, exam.nome, "Exame registrado", `/saude/exames/detalhes?id=${encodeURIComponent(exam.id)}`));
   for (const withdrawal of withdrawals) {
     const medicationName = medicationById.get(withdrawal.medicamento_id)?.nome || withdrawal.medicamento_nome || "medicamento";
-    if (withdrawal.id && matches(intent.term, "retirada sus agendamento", medicationName, withdrawal.medicamento_dosagem, withdrawal.data, withdrawal.tipo, withdrawal.status, withdrawal.observacoes))
+    if (withdrawal.id && matchesQuery("retirada sus agendamento", medicationName, withdrawal.medicamento_dosagem, withdrawal.data, withdrawal.tipo, withdrawal.status, withdrawal.observacoes))
       results.push(link("withdrawal", withdrawal.id, `Retirada · ${medicationName}`, `${withdrawal.data} · ${withdrawal.status}`, `/saude/retiradas/detalhes?id=${encodeURIComponent(withdrawal.id)}`));
   }
-  for (const surgery of surgeries) if (surgery.id && matches(intent.term, "cirurgia", surgery.procedimento, surgery.data, surgery.status, surgery.observacoes))
+  for (const surgery of surgeries) if (surgery.id && matchesQuery("cirurgia", surgery.procedimento, surgery.data, surgery.status, surgery.observacoes))
     results.push(link("surgery", surgery.id, surgery.procedimento, `Cirurgia · ${surgery.data}`, `/saude/cirurgias/detalhes?id=${encodeURIComponent(surgery.id)}`));
-  for (const supply of supplies) if (supply.id && matches(intent.term, "fornecimento sus processo protocolo", supply.titulo, supply.protocolo, supply.origem, supply.status, supply.observacoes))
+  for (const supply of supplies) if (supply.id && matchesQuery("fornecimento sus processo protocolo", supply.titulo, supply.protocolo, supply.origem, supply.status, supply.observacoes))
     results.push(link("supply", supply.id, supply.titulo, `Fornecimento · ${supply.status}`, `/saude/fornecimento?id=${encodeURIComponent(supply.id)}`));
-  for (const doctor of doctors) if (doctor.id && matches(intent.term, "medico profissional", doctor.nome, doctor.especialidade, doctor.crm, doctor.observacoes))
+  for (const doctor of doctors) if (doctor.id && matchesQuery("medico profissional", doctor.nome, doctor.especialidade, doctor.crm, doctor.observacoes))
     results.push(link("provider", `medico:${doctor.id}`, doctor.nome, `Médico · ${doctor.especialidade || "rede de saúde"}`, `/saude/medicos/detalhes?id=${encodeURIComponent(doctor.id)}`));
-  for (const pharmacy of pharmacies) if (pharmacy.id && matches(intent.term, "farmacia drogaria sus", pharmacy.nome, pharmacy.endereco, pharmacy.tipo))
+  for (const pharmacy of pharmacies) if (pharmacy.id && matchesQuery("farmacia drogaria sus", pharmacy.nome, pharmacy.endereco, pharmacy.tipo))
     results.push(link("provider", `farmacia:${pharmacy.id}`, pharmacy.nome, "Farmácia cadastrada", `/saude/farmacias/detalhes?id=${encodeURIComponent(pharmacy.id)}`));
-  for (const hospital of hospitals) if (hospital.id && matches(intent.term, "hospital", hospital.nome, hospital.endereco, hospital.tipo))
+  for (const hospital of hospitals) if (hospital.id && matchesQuery("hospital", hospital.nome, hospital.endereco, hospital.tipo))
     results.push(link("provider", `hospital:${hospital.id}`, hospital.nome, "Hospital cadastrado", `/saude/hospitais/detalhes?id=${encodeURIComponent(hospital.id)}`));
-  for (const local of careLocations) if (local.id && matches(intent.term, "local de saude posto ubs caps clinica", local.nome, local.endereco, local.tipo))
+  for (const local of careLocations) if (local.id && matchesQuery("local de saude posto ubs caps clinica", local.nome, local.endereco, local.tipo))
     results.push(link("provider", `local:${local.id}`, local.nome, "Local de saúde cadastrado", `/saude/locais/detalhes?id=${encodeURIComponent(local.id)}`));
-  return unique(results);
+  const term = normalize(intent.term);
+  const ranked = results.map(item => {
+    const title = normalize(item.title);
+    const score = title === term ? 3 : title.startsWith(term) ? 2 : title.includes(term) ? 1 : 0;
+    return { item, score };
+  });
+  return unique(ranked.sort((a, b) => b.score - a.score).map(row => row.item)
+    .filter(item => !kinds || kinds.includes(item.kind)));
 }

@@ -11,10 +11,10 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  AnimatePresence,
-  motion,
-} from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AlertCircle } from "lucide-react";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Button } from "@/components/ui/Button";
 
 import {
   Toast,
@@ -154,6 +154,8 @@ export function ToastProvider({
 }) {
   const [toasts, setToasts] =
     useState<ToastData[]>([]);
+  const [details, setDetails] = useState<ToastData | null>(null);
+  const reduceMotion = useReducedMotion();
   const automaticFeedback=useRef(new Map<string,{id:string;at:number}>());
 
   // ==========================================================
@@ -175,6 +177,8 @@ export function ToastProvider({
   const clearToasts =
     useCallback(() => {
       setToasts([]);
+      setDetails(null);
+      automaticFeedback.current.clear();
     }, []);
 
   // ==========================================================
@@ -242,9 +246,8 @@ export function ToastProvider({
           newToast,
         ];
 
-        return next.slice(
-          -MAX_VISIBLE_TOASTS
-        );
+        const transient = next.filter((toast) => toast.type !== "error").slice(-MAX_VISIBLE_TOASTS);
+        return next.filter((toast) => toast.type === "error" || transient.includes(toast));
       });
 
       return id;
@@ -369,6 +372,8 @@ export function ToastProvider({
   // RENDER
   // ==========================================================
 
+  const visibleToasts = [...toasts.filter(toast => toast.type === "error"), ...toasts.filter(toast => toast.type !== "error")].slice(0, MAX_VISIBLE_TOASTS);
+
   return (
     <ToastContext.Provider
       value={value}
@@ -376,80 +381,39 @@ export function ToastProvider({
       {children}
 
       <div
-        className="pointer-events-none fixed inset-x-0 z-[70] flex justify-center px-4" style={{ top: "calc(max(env(safe-area-inset-top, 0px), var(--vault-native-statusbar-fallback, 0px)) + 12px)" }}
-        aria-live="polite"
-        aria-atomic="false"
+        className="pointer-events-none fixed inset-x-0 z-[70] flex justify-center px-4"
+        style={{ top: "calc(max(env(safe-area-inset-top, 0px), var(--vault-native-statusbar-fallback, 0px)) + 12px)" }}
       >
-        <div className="w-full max-w-sm">
-          <AnimatePresence
-            initial={false}
-            mode="popLayout"
-          >
-            <motion.div
-              layout
-              className="space-y-2"
-            >
-              {toasts.map(
-                (toast) => (
-                  <motion.div
-                    key={
-                      toast.id
-                    }
-                    layout
-                    initial={{
-                      opacity: 0,
-                      y: -12,
-                      scale: 0.98,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      y: 0,
-                      scale: 1,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      y: -10,
-                      scale: 0.98,
-                    }}
-                    transition={{
-                      duration: 0.18,
-                      ease: [
-                        0.16,
-                        1,
-                        0.3,
-                        1,
-                      ],
-                    }}
-                  >
-                    <Toast
-                      message={
-                        toast.message
-                      }
-                      type={
-                        toast.type
-                      }
-                      duration={
-                        toast.duration
-                      }
-                      onClose={() =>
-                        hideToast(
-                          toast.id
-                        )
-                      }
-                      action={
-                        toast.action
-                      }
-                      icon={
-                        toast.icon
-                      }
-                    />
-                  </motion.div>
-                )
-              )}
-            </motion.div>
+        <div className="w-full max-w-sm space-y-2">
+          <AnimatePresence initial={false}>
+            {visibleToasts.map((toast) => (
+              <motion.div key={toast.id} initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0 }}
+                transition={{ duration: reduceMotion ? 0 : 0.15 }}>
+                <Toast message={toast.message} type={toast.type} duration={details?.id === toast.id ? 0 : toast.duration}
+                  onClose={() => hideToast(toast.id)} icon={toast.icon} action={toast.action}
+                  onDetails={toast.type === "error" ? () => setDetails(toast) : undefined} />
+              </motion.div>
+            ))}
           </AnimatePresence>
         </div>
       </div>
+      {details && (
+        <BottomSheet isOpen onClose={() => setDetails(null)} title="Não foi possível concluir"
+          titleIcon={<AlertCircle className="text-coral" size={22} aria-hidden="true" />}
+          footer={<Button fullWidth onClick={() => setDetails(null)}>Entendi</Button>}>
+          <section className="space-y-2 rounded-2xl bg-void p-4">
+            <h3 className="font-medium text-ink-primary">O que aconteceu?</h3>
+            <p className="break-words text-sm text-ink-secondary">{details.message}</p>
+          </section>
+          {details.action && <Button variant="secondary" className="mt-3" onClick={() => {
+            const action = details.action;
+            setDetails(null);
+            hideToast(details.id);
+            action?.onClick();
+          }}>{details.action.label}</Button>}
+        </BottomSheet>
+      )}
     </ToastContext.Provider>
   );
 }

@@ -1528,7 +1528,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
             isToday={isHoje}
             pendingCount={isHoje && premiumView.ready ? premiumPendingCount : 0}
             dailySections={isHoje && !retroReviewMode}
-            onInteraction={() => trigger("vibrate")}
+            onInteraction={() => trigger("light")}
           />
 
         {/* =========================================================

@@ -9,9 +9,9 @@ const sections = [
   { id: "cuidado", label: "Cuidado e inteligência", terms: "saúde brain mapa", Icon: Heart, tone: "text-coral" },
   { id: "cofre", label: "Cofre pessoal", terms: "ferramentas registros documentos", Icon: Shield, tone: "text-sky-300" },
   { id: "preferencias", label: "Preferências", terms: "notificações configuração categorias tema aparência biometria lembretes", Icon: Settings, tone: "text-violet-300" },
-  { id: "dados", label: "Dados e nuvem", terms: "sincronização backup exportação privacidade recuperação diagnóstico", Icon: Database, tone: "text-emerald-300" },
+  { id: "dados", label: "Dados e sincronização", terms: "sincronização backup exportação privacidade recuperação diagnóstico", Icon: Database, tone: "text-emerald-300" },
   { id: "atualizacoes", label: "Atualizações", terms: "versão apk", Icon: Bell, tone: "text-amber-300" },
-  { id: "ajuda", label: "Ajuda", terms: "suporte guias", Icon: CircleHelp, tone: "text-cyan-300" },
+  { id: "ajuda", label: "Ajuda e guias", terms: "suporte guias", Icon: CircleHelp, tone: "text-cyan-300" },
 ];
 
 function normalize(value: string) {
@@ -25,9 +25,9 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
   if (!descriptor) throw new Error("Seção de Mais inválida");
   const {label, Icon, tone} = descriptor;
   return <details id={`mais-${id}`} open={defaultOpen} aria-label={accessibleLabel} tabIndex={-1} data-vault-remember-r2={id === "preferencias" ? "preferences" : `area-${id}`}
-    data-vault-default-open={defaultOpen ? "1" : "0"} className="group/area min-w-0 scroll-mt-24 rounded-[22px] border border-surface-border/60 bg-surface/50">
+    data-vault-default-open={defaultOpen ? "1" : "0"} className="group/area min-w-0 scroll-mt-24 rounded-[18px] border border-surface-border/60 bg-surface">
     <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-[22px] px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-      <Icon size={20} className={`shrink-0 ${tone}`} aria-hidden="true"/>
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised"><Icon size={20} className={tone} aria-hidden="true"/></span>
       <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span></span>
       <ChevronDown size={18} className="shrink-0 text-ink-muted group-open/area:rotate-180" aria-hidden="true"/>
     </summary>
@@ -73,7 +73,7 @@ export function MoreSectionIndex() {
     const observer = new MutationObserver(update);
     observer.observe(root, {childList:true, subtree:true});
     return () => observer.disconnect();
-  }, [query]);
+  }, [Boolean(query.trim())]);
   const words = normalize(query).trim().split(/\s+/).filter(Boolean);
   const groups = sections.filter(({label, terms}) => {
     const searchable = normalize(`${label} ${terms}`);
@@ -88,7 +88,7 @@ export function MoreSectionIndex() {
   const visible = !words.length || renderedActions.length ? [] : groups;
   return (
     <nav aria-label="Seções de Mais" className="space-y-2">
-      <VaultSearchField aria-label="Buscar seção de Mais" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar recurso ou seção"/>
+      <VaultSearchField aria-label="Buscar seção de Mais" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar configuração ou recurso"/>
       {renderedActions.length > 0 && <ul aria-label="Recursos encontrados" className="grid gap-1.5">
         {renderedActions.map(target => {
           const area = sections.find(section => `mais-${section.id}` === target.area);
