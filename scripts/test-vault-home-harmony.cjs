@@ -23,6 +23,7 @@ function load(file) {
     if (id === 'react/jsx-runtime') return jsx;
     if (id === 'lucide-react') return icons;
     if (id === 'next/navigation') return { useRouter: () => ({ push: href => routes.push(href) }) };
+    if (id === '@/components/ExperiencePreferencesProvider') return {useExperiencePreferences:()=>({values:{home_mode:'complete'},temporaryHomeComplete:false})};
     if (id === '@/hooks/useHomeContextPreference') return {useHomeContextPreference:()=>({choice:{mode:'auto',primary:'symptoms',secondary:'pressure'},usage:{},ready:true})};
     if (id === './HomeShortcutPreferences' || id === '@/components/home/HomeShortcutPreferences') return {HomeShortcutPreferences:()=>null};
     if (id === '@/lib/haptics') return { useHapticFeedback: () => ({ trigger: kind => haptics.push(kind) }) };

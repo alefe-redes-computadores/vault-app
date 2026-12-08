@@ -13,8 +13,8 @@ export function TodayArea({ area, id, preview, defaultOpen = false, children }: 
 }) {
   const { label, Icon, tone } = todayAreas[area];
   return (
-    <details id={id} tabIndex={-1} open={defaultOpen} data-vault-remember-r2={area} data-vault-default-open={defaultOpen ? "1" : "0"}
-      className="group/area min-w-0 scroll-mt-24 rounded-[22px]">
+    <details {...{ name: "vault-dia-area" }} id={id} tabIndex={-1} open={defaultOpen} data-vault-remember-r2={area} data-vault-default-open={defaultOpen ? "1" : "0"}
+      className="group/area min-w-0 scroll-mt-24 rounded-[22px] [&>summary]:hidden">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-xl border border-surface-border/60 bg-surface px-3 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
         <Icon size={21} className={`shrink-0 ${tone}`} aria-hidden="true"/>
         <span className="min-w-0 flex-1">

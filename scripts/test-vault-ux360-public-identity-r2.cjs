@@ -32,8 +32,17 @@ ok(home.includes('homeContextKind360')&&card.includes('shortHomeEvidenceUX360')&
 ok(!card.includes('<Icon size={13} aria-hidden="true"/>{eyebrow}')&&card.includes('<Icon size={20}/>'),'ícone contextual não duplicado');
 ok(!card.includes('line-clamp-2 break-words text-[11px]'),'descrição não corta a frase no card contextual');
 const more=read('app/mais/page.tsx');
-ok(more.includes('aria-label="Pessoa ativa no Vault"')&&more.includes('grid grid-cols-[minmax(0,1fr)_auto] items-end'),'seletor e edição alinhados');
-ok(more.includes('grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3')&&more.includes('grid grid-cols-1 gap-2 border-t border-violet-400/10 p-3')&&more.includes('id="mais-recurso-backup"')&&more.includes('id="mais-recurso-exportar"')&&more.includes('<OperationalReadinessM103')&&more.includes('>Manutenção local</summary>')&&more.includes('{isDiagnosticOwner && ('),'Ferramentas avançadas em coluna única; prontidão, backup, exportação e manutenção preservados sem acordeão intermediário');
+ok(more.includes('aria-label="Pessoa ativa no Vault"')&&more.includes('grid grid-cols-[minmax(0,1fr)_auto] items-center')&&more.includes('aria-label="Editar pessoa ativa"'),'seletor e edição alinhados');
+const management = more.slice(more.indexOf('<MoreArea id="dados"'), more.indexOf('<MoreArea id="atualizacoes"'));
+const advanced = more.slice(more.indexOf('<MoreArea id="avancadas"'));
+ok(management.includes('grid grid-cols-1 gap-2') && management.includes('id="mais-recurso-exportar"') &&
+  management.includes('<OperationalReadinessM103') && management.includes('router.push("/diagnostico")') &&
+  management.includes('<MoreRouteEntry id="backup"') && management.includes('router.push("/recuperacao")'),
+  'Gerenciamento preserva prontidão, exportação, diagnóstico e destino direto de recuperação');
+ok(advanced.includes('grid grid-cols-1 gap-2') && advanced.includes('{isDiagnosticOwner && (') &&
+  advanced.includes('active={diagnosticOpen && isDiagnosticOwner}') && advanced.includes('>Manutenção local</summary>') &&
+  advanced.includes('setShowClearDataModal(true)'),
+  'Ferramentas avançadas preservam o diagnóstico do proprietário e a confirmação de manutenção');
 ok(!more.includes('className="truncate text-xs text-ink-muted">Sync, fila'),'segurança sem reticências artificiais');
 ok(read('app/saude/careflow/page.tsx').includes('ClinicalBackLinkP0'),'retorno seguro no hub');
 // D3 published independently — reject a parallel second engine.

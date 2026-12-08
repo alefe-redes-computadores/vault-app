@@ -6,7 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { ChevronDown, Check, Users, UserPlus } from "lucide-react";
+import { ChevronDown, Check, UserRound, Users, UserPlus } from "lucide-react";
 import { db } from "@/lib/db";
 import { useAuth } from "@/hooks/useAuth";
 import type { Person } from "@/lib/types";
@@ -55,6 +55,8 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
   };
   if (scopedPersons.length === 0) return null;
 
+  const compact = mode === "compact";
+
   return (
     <div className={`relative ${className}`}>
       <button
@@ -65,36 +67,46 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
           trigger("vibrate");
           setIsOpen((prev) => !prev);
         }}
-        className="flex min-h-11 items-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 transition-all hover:border-ice/30 active:scale-95"
-        style={{
+        aria-label={compact ? `Trocar pessoa. ${activePerson?.name ?? "Selecionar perfil"}` : undefined}
+        className={compact
+          ? "flex min-h-14 w-full items-center gap-2.5 rounded-xl px-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
+          : "flex min-h-11 items-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 transition-all hover:border-ice/30 active:scale-95"}
+        style={compact ? undefined : {
           borderColor: activePerson?.color ? `${activePerson.color}60` : undefined,
         }}
       >
-        {mode === "action" || mode === "compact" ? (
-          <Users size={16} className="text-ice" />
-        ) : activePerson?.avatar_url ? (
-          <img
-            src={activePerson.avatar_url}
-            alt={activePerson.name}
-            className="h-7 w-7 rounded-full object-cover border border-white/20"
-          />
+        {compact ? (
+          <>
+            {activePerson?.avatar_url ? (
+              <img src={activePerson.avatar_url} alt="" className="size-11 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-300/15 text-emerald-300">
+                <UserRound size={21} aria-hidden="true" />
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-ink-primary">{activePerson?.name ?? "Selecionar perfil"}</span>
+              {activePerson && <span className="flex items-center gap-1.5 text-[11px] text-ink-muted"><span className="size-1.5 rounded-full bg-emerald-300" aria-hidden="true" />Perfil ativo</span>}
+            </span>
+            <span className="text-xs font-medium text-ice">Trocar</span>
+          </>
         ) : (
-          <div
-            className="h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold text-white"
-            style={{ backgroundColor: activePerson?.color || "#38BDF8" }}
-          >
-            {activePerson?.name?.charAt(0).toUpperCase() || "?"}
-          </div>
+          <>
+            {mode === "action" ? (
+              <Users size={16} className="text-ice" />
+            ) : activePerson?.avatar_url ? (
+              <img src={activePerson.avatar_url} alt={activePerson.name} className="h-7 w-7 rounded-full border border-white/20 object-cover" />
+            ) : (
+              <span className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white" style={{ backgroundColor: activePerson?.color || "#38BDF8" }}>
+                {activePerson?.name?.charAt(0).toUpperCase() || "?"}
+              </span>
+            )}
+            <span className="max-w-[100px] truncate text-sm font-medium text-ink-primary">
+              {mode === "action" ? "Trocar pessoa" : activePerson?.name || "Selecionar"}
+            </span>
+          </>
         )}
-        <span className="text-sm font-medium text-ink-primary max-w-[100px] truncate">
-          {mode === "action" ? "Trocar pessoa" : activePerson?.name || "Selecionar"}
-        </span>
-        <ChevronDown
-          size={16}
-          className={`text-ink-muted transition-transform duration-200 ${
-            isOpen ? "rotate-180" : ""
-          }`}
-        />
+        <ChevronDown size={16} className={`shrink-0 text-ink-muted transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
 
       <BottomSheet isOpen={isOpen} onClose={()=>setIsOpen(false)} title="Pessoas" height="auto">
@@ -112,11 +124,12 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
                       {person.avatar_url ? (
                         <img
                           src={person.avatar_url}
-                          alt={person.name}
+                          alt=""
                           className="h-9 w-9 rounded-full object-cover border border-surface-border/50"
                         />
                       ) : (
                         <div
+                          aria-hidden="true"
                           className="h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-sm font-bold text-white"
                           style={{ backgroundColor: person.color || "#38BDF8" }}
                         >
@@ -138,7 +151,7 @@ export function PersonSelector({ className = "", mode = "identity" }: PersonSele
                           </span>
                         )}
                       </div>
-                      {isActive && <Check size={16} className="text-ice shrink-0" />}
+                      {isActive && <Check aria-hidden="true" size={16} className="text-ice shrink-0" />}
                     </button>
                   );
                 })}

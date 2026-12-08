@@ -1,10 +1,9 @@
 // components/EmptyState.tsx
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { LucideIcon, Plus, ArrowRight, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { useHapticFeedback } from "@/lib/haptics";
 
 interface EmptyStateProps {
   /** Ícone principal (Lucide) */
@@ -43,7 +42,8 @@ export function EmptyState({
   disableAnimation = false,
   variant = "default",
 }: EmptyStateProps) {
-  const { trigger } = useHapticFeedback();
+  const reducedMotion = useReducedMotion();
+  const animate = !disableAnimation && !reducedMotion;
   const isSearch = variant === "no-results";
   const isCritical = variant === "error";
   const isOffline = variant === "offline";
@@ -57,20 +57,14 @@ export function EmptyState({
     ? "border-surface-border/60 bg-surface/75"
     : "border-surface-border/50 bg-surface";
 
-  const handleAction = () => {
-    trigger("vibrate");
-    onAction?.();
-  };
+  // Button is the single owner of tactile feedback for these actions.
+  const handleAction = () => onAction?.();
+  const handleSecondaryAction = () => onSecondaryAction?.();
 
-  const handleSecondaryAction = () => {
-    trigger("vibrate");
-    onSecondaryAction?.();
-  };
-
-  const Content = () => (
+  const content = (
     <>
       <div
-        className={`${isSearch || isCritical || isOffline || variant === "calm" ? "" : "glow-ice"} flex items-center justify-center rounded-full border border-surface-border/60 bg-surface-raised ${
+        className={`${isSearch || isCritical || isOffline || variant === "calm" ? "" : "glow-ice"} flex items-center justify-center rounded-2xl border border-surface-border/60 bg-surface-raised ${
           compact ? "mb-3 h-16 w-16" : "mb-5 h-24 w-24"
         } ${iconClassName}`}
       >
@@ -123,15 +117,15 @@ export function EmptyState({
 
   return (
     <motion.div
-      initial={!disableAnimation ? { opacity: 0, y: 14, scale: 0.98 } : false}
-      animate={!disableAnimation ? { opacity: 1, y: 0, scale: 1 } : {}}
-      transition={!disableAnimation ? { duration: 0.28 } : {}}
+      initial={animate ? { opacity: 0, y: 14, scale: 0.98 } : false}
+      animate={animate ? { opacity: 1, y: 0, scale: 1 } : {}}
+      transition={animate ? { duration: 0.28 } : {}}
       role={isCritical ? "alert" : "status"}
       className={`flex flex-col items-center justify-center rounded-[24px] border ${wrapperTone} text-center shadow-sm ${
         compact ? "px-4 py-8" : "px-6 py-14"
       }`}
     >
-      <Content />
+      {content}
     </motion.div>
   );
 }

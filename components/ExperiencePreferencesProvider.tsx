@@ -1,0 +1,56 @@
+"use client";
+import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {useLiveQuery} from "dexie-react-hooks";
+import {db} from "@/lib/db";
+import {settingsRepository} from "@/lib/repositories/settings";
+import {useToast} from "@/components/ToastProvider";
+import {useHapticFeedback} from "@/lib/haptics";
+import {EXPERIENCE_DEFAULTS,mergeExperiencePreferences,projectExperience,readLegacyExperience,type ExperienceKey,type ExperienceValue,type ExperienceValues} from "@/lib/preferences/experience";
+type ExperienceContext = {
+  values:ExperienceValues; ready:boolean; busy:readonly ExperienceKey[];
+  temporaryHomeComplete:boolean; revealHome:()=>void; clearHomeReveal:()=>void;
+  change:<K extends ExperienceKey>(key:K,value:ExperienceValue<K>)=>Promise<void>;
+};
+const Context=createContext<ExperienceContext|null>(null);
+/** One account-scoped Dexie subscription for the app shell. */
+export function ExperiencePreferencesProvider({userId,children}:{userId:string;children:ReactNode}){
+  return <ScopedPreferences key={userId} userId={userId}>{children}</ScopedPreferences>;
+}
+function ScopedPreferences({userId,children}:{userId:string;children:ReactNode}){
+  const {showError}=useToast();
+  const {trigger}=useHapticFeedback();
+  const [legacy,setLegacy]=useState<ExperienceValues|null>(null);
+  const [temporaryHomeComplete,setTemporaryHomeComplete]=useState(false);
+  const pending=useRef(new Set<ExperienceKey>());
+  const [busy,setBusy]=useState<ExperienceKey[]>([]);
+  useEffect(()=>{
+    try{setLegacy(readLegacyExperience(window.localStorage));}
+    catch{setLegacy({...EXPERIENCE_DEFAULTS});}
+  },[]);
+  const scoped=useLiveQuery(async()=>{
+    const rows=await db.settings.where("user_id").equals(userId).toArray();
+    return {userId,choices:mergeExperiencePreferences(rows,userId)};
+  },[userId]);
+  const ready=Boolean(legacy&&scoped?.userId===userId);
+  const projected=projectExperience(scoped?.userId===userId?scoped.choices:[],legacy??EXPERIENCE_DEFAULTS);
+  const values=useMemo(()=>projected,[projected.home_mode,projected.medication_density,projected.medication_layout]);
+  const revealHome=useCallback(()=>setTemporaryHomeComplete(true),[]);
+  const clearHomeReveal=useCallback(()=>setTemporaryHomeComplete(false),[]);
+  const change=useCallback(async<K extends ExperienceKey>(key:K,value:ExperienceValue<K>)=>{
+    if(!ready||pending.current.has(key))return;
+    pending.current.add(key);setBusy([...pending.current]);
+    try{
+      const changed=await settingsRepository.setExperiencePreference(userId,key,value);
+      if(key==="home_mode")clearHomeReveal();
+      if(changed)trigger("vibrate");
+    }catch{showError("Não foi possível salvar a preferência.");}
+    finally{pending.current.delete(key);setBusy([...pending.current]);}
+  },[ready,userId,clearHomeReveal,trigger,showError]);
+  const context=useMemo(()=>({values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal}),[values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal]);
+  return <Context.Provider value={context}>{children}</Context.Provider>;
+}
+export function useExperiencePreferences(){
+  const context=useContext(Context);
+  if(!context)throw Error("Preferências fora do contexto da conta.");
+  return context;
+}

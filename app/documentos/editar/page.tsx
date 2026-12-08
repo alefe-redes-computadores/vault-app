@@ -25,7 +25,6 @@ import {
   FileText,
   FolderOpen,
   Layers3,
-  Loader2,
   Paperclip,
   Save,
   ShieldCheck,
@@ -47,6 +46,7 @@ import {
 import { useGeneralDocumentFormDossier } from "@/hooks/useGeneralDocumentFormDossier";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useToast } from "@/components/ToastProvider";
+import { operationFeedback } from "@/lib/user-operation-feedback";
 
 import {
   CATEGORIES,
@@ -1380,11 +1380,9 @@ export default function EditarDocumentoPage() {
         ).length >
         0
       ) {
-        showToast(
-          "Revise os campos obrigatórios.",
-          "error"
-        );
-
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+        });
         return false;
       }
 
@@ -1611,6 +1609,8 @@ export default function EditarDocumentoPage() {
         return;
       }
 
+      // Stable across a form remount, but never across owner/person/document boundaries.
+      const feedbackScope = JSON.stringify(["document-update", user?.id ?? doc.user_id, doc.person_id, id]);
       submitLockRef.current =
         true;
 
@@ -1690,9 +1690,11 @@ export default function EditarDocumentoPage() {
           "success"
         );
 
+        // Confirmed write replaces only feedback belonging to this document operation.
         showToast(
           "Documento atualizado",
-          "success"
+          "success",
+          3000, undefined, undefined, feedbackScope
         );
 
         router.replace(
@@ -1718,22 +1720,18 @@ export default function EditarDocumentoPage() {
           );
         }
 
-        console.error(
-          "Erro ao atualizar documento:",
-          error
-        );
+        console.error("Falha na atualização do documento.");
 
         trigger(
           "error"
         );
 
         showToast(
-          error instanceof
-              Error &&
-            error.message
-            ? error.message
-            : "Erro ao atualizar documento",
-          "error"
+          operationFeedback(error, updateCommitted
+            ? "Documento atualizado; não foi possível concluir a abertura"
+            : "Não foi possível atualizar o documento", !updateCommitted),
+          "error",
+          3000, undefined, undefined, feedbackScope
         );
 
         setUploadProgress(
@@ -2817,38 +2815,12 @@ export default function EditarDocumentoPage() {
               onClick={
                 handleSubmit
               }
-              disabled={
-                loading
-              }
+              loading={loading}
+              loadingLabel={uploadProgress > 0 && uploadProgress < 100 ? `Enviando ${uploadProgress}%` : "Salvando…"}
               className="flex items-center justify-center gap-2"
             >
-              {loading ? (
-                <>
-                  <Loader2
-                    size={
-                      16
-                    }
-                    className="animate-spin"
-                  />
-
-                  {uploadProgress >
-                  0 &&
-                  uploadProgress <
-                    100
-                    ? `Enviando ${uploadProgress}%`
-                    : "Salvando..."}
-                </>
-              ) : (
-                <>
-                  <Save
-                    size={
-                      16
-                    }
-                  />
-
-                  Salvar alterações
-                </>
-              )}
+              <Save size={16} aria-hidden="true" />
+              Salvar alterações
             </Button>
           </div>
         </div>

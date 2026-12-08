@@ -1705,6 +1705,7 @@ export type { ActiveProbe, ActiveProbeResponse } from "@/lib/health-intelligence
 export interface AppSettings {
   notification_inbox?: import("@/lib/notification-inbox/domain").InboxCommunication[];
   home_context_preferences?: import("@/lib/home/context-preferences").HomeContextPreference[];
+  experience_preferences?: import("@/lib/preferences/experience").ExperiencePreference[];
   id: string;
   user_id: string;
   default_person_id?: string;

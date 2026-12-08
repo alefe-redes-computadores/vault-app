@@ -13,3 +13,10 @@ export function resolveToastDuration(
   if (previousType === "loading" || !previousDuration) return nextType === "error" ? 4000 : 3000;
   return previousDuration;
 }
+
+/** An operation owns only its own transient feedback, including across form remounts.
+ * An unscoped error or another account/person/entity must never be cleared by a retry. */
+export function replaceOperationToast<T extends { operationKey?: string }>(current: readonly T[], next: T): T[] {
+  if (!next.operationKey) return [...current, next];
+  return [...current.filter(toast => toast.operationKey !== next.operationKey), next];
+}

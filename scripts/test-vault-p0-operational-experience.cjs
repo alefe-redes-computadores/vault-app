@@ -85,7 +85,7 @@ function recoveryAndDiagnostics(){
 (async()=>{await reactive();await enrollment();recoveryAndDiagnostics();
  const sheet=read('app/saude/medicamentos/page.tsx'),startup=read('components/SplashScreen.tsx'),provider=read('components/Providers.tsx'),quick=read('components/saude/QuickDoseModal.tsx'),form=read('app/saude/medicamentos/novo/page.tsx');
  assert(sheet.includes('stockLabel:sheetStock.state')&&sheet.includes('value={reactiveSheet360}'));
- assert(!startup.includes('setTimeout')&&startup.includes('motion-safe:animate-spin')&&startup.includes('phase==="error"'));
+ assert(!startup.includes('setTimeout')&&startup.includes('motion-safe:animate-spin')&&/phase\s*===\s*"error"/.test(startup)&&startup.includes('phase === "error" ? "alert" : "status"'));
  assert(provider.includes('phase={!isOnline?"offline":pullError?"error":"cloud"}'));
  assert(quick.includes('Última tomada documentada')&&quick.includes('describeHistoricalDose(lastDocumentedDose)')&&quick.includes('!log.ignorado_em')&&quick.includes('Date.parse(log.tomado_em)<=now'));
  assert(quick.includes('não indica que outra dose seja segura'));

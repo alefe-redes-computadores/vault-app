@@ -9,13 +9,13 @@ assert(home.includes('HomeAttentionRail alerts={visibleOperationalAlerts}')&&!ho
 assert(alerts.includes('item.dias !==\n                    null')&&!alerts.includes('item.dias >=\n                    0'));
 assert(alerts.includes('retirada.person_id === medicamento.person_id'));
 assert(alerts.includes('diasRetirada < 0')&&alerts.includes('Math.abs(diasRetirada)'));
-assert((meds.includes('BottomSheet isOpen={visualFilterSheetOpenR1}') && meds.includes('data-vault-filter-sheet="r1"'))&&meds.includes('@vault:meds_density_v1'));
+assert((meds.includes('BottomSheet isOpen={visualFilterSheetOpenR1}') && meds.includes('data-vault-filter-sheet="r1"'))&&meds.includes('useExperiencePreferences()'));
 assert(meds.includes('Por período')&&meds.includes('data-vault-r5-context="regime"')&&meds.includes('openMedicationSheet360("rotina")')&&meds.includes('aria-label={`Abrir rotina e regime de ${med.nome}`}'));
 assert(meds.includes('exactClosedWithdrawalP7')&&meds.includes('activeScheduledWithdrawalP5P4'));
 assert(!meds.includes('max-h-6 overflow-hidden')&&!meds.includes('writingMode: "vertical-rl"'));
 assert(!meds.includes('Organização e indicadores')&&meds.includes('Próximas doses de hoje'));
 const moreArea=read('components/MoreSectionIndex.tsx');
-assert(more.includes('<MoreArea id="cofre" accessibleLabel="Ferramentas do cofre pessoal"')&&moreArea.includes('<details id={`mais-${id}`}')&&moreArea.includes('group-open/area:rotate-180')&&moreArea.includes('data-vault-remember-r2='),'cofre mantém expansão, identidade acessível e chevron no componente compartilhado');
+assert(more.includes('<MoreArea id="cofre" accessibleLabel="Ferramentas do cofre pessoal"')&&moreArea.includes('id={`mais-${id}`}')&&moreArea.includes('<ChevronRight')&&moreArea.includes('data-vault-remember-r2='),'cofre mantém expansão, identidade acessível e chevron no componente compartilhado');
 assert(quantity.includes('Ações principais do acompanhamento')&&quantity.includes('Plano de segurança e apoio'));
 // P7 FIX9: a Agenda so recebe retiradas abertas e a deduplicacao usa o mesmo ID.
 const ts=require('typescript'),Module=require('module');

@@ -16,6 +16,7 @@ function load(path,deps={}){
   if(['@/lib/dose-premium/historical-unit','@/lib/dose-premium/pharmaceutical-snapshot'].includes(key))return loadMacro02Pure(key);
   if(key==='@/lib/notification-inbox/domain')return load('lib/notification-inbox/domain.ts');
   if(key==='@/lib/home/context-preferences')return load('lib/home/context-preferences.ts');
+  if(key==='@/lib/preferences/experience')return load('lib/preferences/experience.ts');
   throw new Error(`Importação inesperada ${key}`);
  });return m.exports;
 }

@@ -35,6 +35,7 @@ import {
 import type {
   DoseLog,
   Medicamento,
+  SyncQueueItem,
 } from "@/lib/types";
 import { temporaryCourseSlots, temporaryCourseNote, TEMPORARY_COURSE_PREFIX, type TemporaryCourse } from "@/lib/health-supply/temporary-course";
 
@@ -719,7 +720,7 @@ let committedCountChronology:ReturnType<typeof createCountChronologyCache>|undef
 const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
 /** Read-only proof, outside Dexie. The writer checks the returned scope
  * and cycle again inside its transaction. Missing proof is never a debit. */
-async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown):Promise<CountChronology|null>{
+async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown, pendingQueue?: readonly SyncQueueItem[]):Promise<CountChronology|null>{
  try{
   const med=await db.medicamentos.get(medicationId);
   if(!med||med.user_id!==userId||med.person_id!==personId)return null;
@@ -728,7 +729,7 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   const activeEpoch=requireMacro02AtomicEpoch(epoch);
   // Pending receipts are checked before network; the transaction verifies the
   // exact live chain again. A timeout cannot authorize a fabricated count.
-  const pending=countChronologyFromPending(await db.syncQueue.toArray(),stock,activeEpoch);
+  const pending=countChronologyFromPending(pendingQueue ?? await db.syncQueue.toArray(),stock,activeEpoch);
   if(pending)return pending;
   const cache=committedCountChronology??=createCountChronologyCache();
   const cached=cache.get(stock,activeEpoch);
@@ -1035,7 +1036,7 @@ export const doseLogsRepository = {
       const stock=observedStockContext(med,{...scope,medicationId:item.medicationId});
       const queue=await verifyPendingPremiumQueue(item.medicationId,scope);
       nextAtomicPosition(queue,stock,med.updated_at??null);
-      const proof=countChronologyFromPending(queue,stock,epoch)??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch);
+      const proof=countChronologyFromPending(queue,stock,epoch)??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,queue);
       const conversion=observedStockConversion(med,stock);
       const policy=automaticAdministrationStock({stock,revision:med.updated_at,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
       if(!policy.adjustStock)continue; // A verified physical count already covered this fact.
@@ -1107,21 +1108,10 @@ export const doseLogsRepository = {
       async () => {
         await authority.assertCurrent();
         const write=async()=>{
-        const medicamento =
-          await getMedicamentoForPerson(
-            safeMedicamentoId,
-            safePersonId,
-            user.id
-          );
-
-        const existing =
-          await getDoseLogForSlot(
-            safeMedicamentoId,
-            safePersonId,
-            targetDate,
-            safeHorario,
-            user.id
-          );
+        const [medicamento, existing] = await Promise.all([
+          getMedicamentoForPerson(safeMedicamentoId, safePersonId, user.id),
+          getDoseLogForSlot(safeMedicamentoId, safePersonId, targetDate, safeHorario, user.id),
+        ]);
 
         if (
           existing?.user_id &&

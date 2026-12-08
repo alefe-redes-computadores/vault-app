@@ -16,6 +16,7 @@ import {
 import {
   useActivePersonId,
 } from "./useActivePersonId";
+import { useAuth } from "./useAuth";
 
 import {
   documentsRepository,
@@ -40,6 +41,13 @@ const EMPTY_CATEGORIES:
 // ============================================================
 // TYPES
 // ============================================================
+
+type ScopedDocumentRead = {
+  userId: string;
+  personId: string;
+  status: "ready" | "error";
+  documents: Document[];
+};
 
 interface UsePaginatedDocumentsOptions {
   personId?:
@@ -142,9 +150,11 @@ export function usePaginatedDocuments({
   initialPage = 1,
 }: UsePaginatedDocumentsOptions = {}) {
   const {
-    activePersonId,
+    activePersonId, persons, loading: personLoading,
   } =
     useActivePersonId();
+  const { user, loading: authLoading } = useAuth();
+  const userId = user?.id;
 
   const targetPersonId =
     personId ||
@@ -214,138 +224,70 @@ export function usePaginatedDocuments({
   // QUERY
   // ==========================================================
 
-  const allDocuments =
-    useLiveQuery<Document[]>(
-      async () => {
-        if (
-          !targetPersonId
-        ) {
-          return [];
-        }
+  // A previous LiveQuery result is never authority for a new account/person.
+  const scopeAllowed = Boolean(userId && targetPersonId &&
+    persons.some(person => person.id === targetPersonId));
+  const [readAttempt, setReadAttempt] = useState(0);
+  const retryRead = useCallback(() => setReadAttempt(attempt => attempt + 1), []);
+  const queryResult = useLiveQuery<ScopedDocumentRead | null>(async () => {
+    if (!scopeAllowed || !userId || !targetPersonId) return null;
+    try {
+      const rows = await documentsRepository.getAll(targetPersonId);
+      return {
+        userId, personId: targetPersonId, status: "ready",
+        documents: rows.filter(row => row.user_id === userId && row.person_id === targetPersonId),
+      };
+    } catch {
+      return { userId, personId: targetPersonId, status: "error", documents: [] };
+    }
+  }, [scopeAllowed, userId, targetPersonId, readAttempt]);
 
-        return documentsRepository.getAll(
-          targetPersonId
-        );
-      },
-      [
-        targetPersonId,
-      ]
-    );
+  const scoped = scopeAllowed && queryResult &&
+    queryResult.userId === userId && queryResult.personId === targetPersonId
+    ? queryResult : null;
+  const [lastReady, setLastReady] = useState<ScopedDocumentRead | null>(null);
+  useEffect(() => {
+    if (scoped?.status === "ready") setLastReady(scoped);
+    else if (!scopeAllowed) setLastReady(null);
+  }, [scoped, scopeAllowed]);
+  const cached = scopeAllowed && lastReady &&
+    lastReady.userId === userId && lastReady.personId === targetPersonId
+    ? lastReady : null;
+  const readyRead = scoped?.status === "ready" ? scoped : cached;
+  const allDocuments = readyRead?.documents;
+  const hasResolvedDocuments = Boolean(readyRead);
+  const readStatus = !scopeAllowed
+    ? (authLoading || personLoading ? "loading" : "unavailable")
+    : scoped?.status ?? "loading";
 
   // ==========================================================
   // FILTER
   // ==========================================================
 
-  const filteredDocuments =
-    useMemo<Document[]>(
-      () => {
-        let docs:
-          Document[] = [
-            ...(allDocuments ??
-              []),
-          ];
-
-        if (
-          categoryId
-        ) {
-          docs =
-            docs.filter(
-              (
-                document
-              ) =>
-                document.category_id ===
-                categoryId
-            );
-        }
-
-        if (
-          excludedCategories.size >
-          0
-        ) {
-          docs =
-            docs.filter(
-              (
-                document
-              ) =>
-                !excludedCategories.has(
-                  document.category_id
-                )
-            );
-        }
-
-        const query =
-          normalizeSearch(
-            searchQuery
-          );
-
-        if (
-          query
-        ) {
-          docs =
-            docs.filter(
-              (
-                document
-              ) => {
-                const searchable =
-                  normalizeSearch(
-                    [
-                      document.title ||
-                        "",
-                      document.description ||
-                        "",
-                    ].join(
-                      " "
-                    )
-                  );
-
-                return searchable.includes(
-                  query
-                );
-              }
-            );
-        }
-
-        docs.sort(
-          (
-            a,
-            b
-          ) => {
-            const aValue =
-              getComparableValue(
-                a,
-                sortBy
-              );
-
-            const bValue =
-              getComparableValue(
-                b,
-                sortBy
-              );
-
-            const comparison =
-              aValue.localeCompare(
-                bValue,
-                "pt-BR"
-              );
-
-            return sortOrder ===
-              "asc"
-              ? comparison
-              : -comparison;
-          }
-        );
-
-        return docs;
-      },
-      [
-        allDocuments,
-        categoryId,
-        excludedCategories,
-        searchQuery,
-        sortBy,
-        sortOrder,
-      ]
+  const searchableDocuments = useMemo(() => {
+    const scopedDocuments = (allDocuments ?? []).filter(document =>
+      (!categoryId || document.category_id === categoryId) &&
+      !excludedCategories.has(document.category_id)
     );
+    const collator = new Intl.Collator("pt-BR");
+    scopedDocuments.sort((a, b) => {
+      const comparison = collator.compare(getComparableValue(a, sortBy), getComparableValue(b, sortBy));
+      return sortOrder === "asc" ? comparison : -comparison;
+    });
+
+    return scopedDocuments.map(document => ({
+      document,
+      searchText: normalizeSearch([document.title || "", document.description || ""].join(" ")),
+    }));
+  }, [allDocuments, categoryId, excludedCategories, sortBy, sortOrder]);
+
+  const filteredDocuments = useMemo(() => {
+    const query = normalizeSearch(searchQuery);
+    const matches = query
+      ? searchableDocuments.filter(({ searchText }) => searchText.includes(query))
+      : searchableDocuments;
+    return matches.map(({ document }) => document);
+  }, [searchableDocuments, searchQuery]);
 
   // ==========================================================
   // PAGE RESET
@@ -384,6 +326,7 @@ export function usePaginatedDocuments({
       reset();
     },
     [
+      userId,
       targetPersonId,
       categoryId,
       excludeCategoriesKey,
@@ -510,5 +453,8 @@ export function usePaginatedDocuments({
     reset,
 
     allLoaded,
+    readStatus,
+    hasResolvedDocuments,
+    retryRead,
   };
 }
