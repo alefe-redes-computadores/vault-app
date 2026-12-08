@@ -40,7 +40,7 @@ export type VaultBrainCommandData = {
   vaults?: readonly Vault[];
   healthRecords?:readonly RegistroSaude[];
   /** Already verified person-scoped ledger; never a second Brain writer. */
-  brainObservations?:readonly {person_id:string;insight_id:string;title:string;detail:string;category:string}[];
+  brainObservations?:readonly {user_id:string;person_id:string;insight_id:string;title:string;detail:string;category:string}[];
   /** Only proven terms from a compatible exact reference, not a remote lookup. */
   documentedMedicationTerms?:Readonly<Record<string,readonly string[]>>;
 };
@@ -295,7 +295,7 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const med=record.medicamento_id?medicationById.get(record.medicamento_id):undefined;
   add(link("record",record.id,record.nome,"Registro de saúde · "+record.data,"/saude/registros/detalhes?id="+encodeURIComponent(record.id)),[record.categoria,record.tipo,record.data],["records",...(med?["medications" as const]:[]),...(record.data===day?["today" as const]:[])]);
  }
- for(const observation of input.brainObservations??[])if(observation.person_id===personId&&observation.insight_id)
+ for(const observation of input.brainObservations??[])if(observation.user_id===userId&&observation.person_id===personId&&observation.insight_id)
   add(link("brain",observation.insight_id,observation.title,"Observação do Brain","/inteligencia/alertas?insight="+encodeURIComponent(observation.insight_id)),[observation.category,observation.detail],["brain"]);
  return {userId,personId,rows};
 }

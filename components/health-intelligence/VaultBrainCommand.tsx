@@ -9,22 +9,45 @@ import { createPortal } from "react-dom";
 import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, X, CreditCard, FlaskConical } from "lucide-react";
 import { VaultBrainVoiceInput } from "@/components/health-intelligence/VaultBrainVoiceInput";
 import { usePrivacyMode } from "@/hooks/usePrivacyMode";
-import { searchVaultBrainCommands, type VaultBrainCommandData, type VaultBrainCommandItem } from "@/lib/health-intelligence/vault-brain-commands";
+import { buildVaultSearchIndex,queryVaultSearchIndex,parseVaultBrainCommand,searchVaultBrainCommands,VAULT_SEARCH_SCOPE,type VaultSearchScope,type VaultBrainCommandData,type VaultBrainCommandItem } from "@/lib/health-intelligence/vault-brain-commands";
 
 import { EmptyState } from "@/components/EmptyState";
 import { FilterSheet } from "@/components/ui/FilterSheet";
 import { Button } from "@/components/ui/Button";
 import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR03";
+import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
+import {withReturnTarget} from "@/lib/navigation/return-context";
+import {triggerHaptic} from "@/lib/haptics";
 
-const filters: { label: string; kinds?: VaultBrainCommandItem["kind"][] }[] = [
+type SearchFilter={label:string;kinds?:VaultBrainCommandItem["kind"][]};
+const globalFilters:SearchFilter[] = [
   { label: "Todos", kinds: undefined },
   { label: "Documentos", kinds: ["document"] },
   { label: "Medicamentos", kinds: ["medication"] },
   { label: "Tratamentos", kinds: ["treatment"] },
   { label: "Consultas", kinds: ["appointment"] },
   { label: "Rede de saúde", kinds: ["provider"] },
-  { label: "Pessoal e financeiro", kinds: ["credential", "card", "vault"] },
+  { label: "Exames", kinds: ["exam"] },
+  { label: "Receitas", kinds: ["prescription"] },
+  { label: "Registros", kinds: ["record"] },
+  { label: "Brain", kinds: ["brain"] },
+  { label: "Configurações", kinds: ["navigate"] },
+  { label: "Pessoal e financeiro", kinds: ["card", "vault"] },
 ];
+
+const contextualFilters:Partial<Record<VaultSearchScope,SearchFilter[]>>={
+ medications:[{label:"Todas"},{label:"Medicamentos",kinds:["medication"]},{label:"Receitas",kinds:["prescription"]},{label:"Documentos",kinds:["document"]},{label:"Relacionados",kinds:["provider","withdrawal","record"]}],
+ more:[{label:"Todos"},{label:"Configurações",kinds:["navigate"]}],
+ today:[{label:"Todos"},{label:"Agenda",kinds:["appointment","exam","surgery","withdrawal"]},{label:"Registros",kinds:["record"]}],
+ documents:[{label:"Todos"},{label:"Documentos",kinds:["document"]}],
+ treatments:[{label:"Todos"},{label:"Tratamentos",kinds:["treatment"]},{label:"Medicamentos",kinds:["medication"]},{label:"Documentos",kinds:["document"]}],
+ appointments:[{label:"Todas"},{label:"Consultas",kinds:["appointment"]},{label:"Profissionais e locais",kinds:["provider"]},{label:"Documentos",kinds:["document"]}],
+ exams:[{label:"Todos"},{label:"Exames",kinds:["exam"]},{label:"Documentos",kinds:["document"]}],
+ brain:[{label:"Todas"},{label:"Observações",kinds:["brain"]}],
+ renewals:[{label:"Todas"},{label:"Receitas",kinds:["prescription","document"]}],
+};
+export type VaultSearchContinuation={query:string;expanded:boolean;filter:number;contextFilter:number;resultScroll:number};
+export type VaultSearchSession={origin:string;initialScope:VaultSearchScope;personLabel?:string;initial?:VaultSearchContinuation;loading?:boolean;onClose:()=>void;onNavigate:(href:string,state:VaultSearchContinuation)=>void};
 
 function resultIdentity(item: VaultBrainCommandItem) {
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
@@ -43,15 +66,22 @@ function resultIdentity(item: VaultBrainCommandItem) {
 }
 
 /** M44: one discreet entry in the Home header; no second floating assistant. */
-export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
+export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandData;session?:VaultSearchSession }) {
   const router = useRouter();
   const { isPrivate } = usePrivacyMode();
   const [openedScope, setOpenedScope] = useState<string | null>(null);
   const scope = JSON.stringify([data.userId, data.personId]);
-  const open = openedScope === scope;
+  const open = Boolean(session)||openedScope === scope;
+  const initialScope=session?.initialScope??"global";
+  const [expanded,setExpanded]=useState(session?.initial?.expanded??false);
+  const searchScope=expanded?"global":initialScope;
+  const filters=searchScope==="global"?globalFilters:contextualFilters[searchScope]??[{label:"Todos"}];
+  const contextFilter=useRef(session?.initial?.contextFilter??0);
+  const resultsRef=useRef<HTMLDivElement>(null);
   const setOpen = (value: boolean) => setOpenedScope(value ? scope : null);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState(0);
+  const [query, setQuery] = useState(session?.initial?.query??"");
+  const [filter, setFilter] = useState(session?.initial?.filter??0);
+  const [limit,setLimit]=useState(18);
   const [draftFilter, setDraftFilter] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -61,40 +91,58 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   // Load private metadata only while the search is open; never access encrypted fields.
   const personalSnapshot = useLiveQuery(async () => {
-    if (!open || !data.userId || !data.personId) return null;
+    if (!open || !data.userId || !data.personId || !["global","finance","vaults"].includes(searchScope)) return null;
     const userId=data.userId, personId=data.personId;
-    const [credentials,bankCards,vaults]=await Promise.all([
-      db.credentials.where("[user_id+person_id]").equals([userId,personId]).toArray(),
+    const [bankCards,vaults]=await Promise.all([
       db.bankCards.where("[user_id+person_id]").equals([userId,personId]).toArray(),
       db.vaults.where("person_id").equals(personId).toArray(),
     ]);
-    return {userId,personId,credentials,bankCards,vaults:vaults.filter(v=>v.user_id===userId&&v.person_id===personId)};
-  }, [open,data.userId,data.personId]);
+    return {userId,personId,bankCards,vaults:vaults.filter(v=>v.user_id===userId&&v.person_id===personId)};
+  }, [open,data.userId,data.personId,searchScope]);
   const privateReady = Boolean(open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
-  const results = useMemo(() => open ? searchVaultBrainCommands(deferredQuery, {
-    ...data,
-    credentials: privateReady ? personalSnapshot!.credentials : [],
-    bankCards: privateReady ? personalSnapshot!.bankCards : [],
-    vaults: privateReady ? personalSnapshot!.vaults : [],
-  }, filters[filter].kinds).filter(item => filter === 0 || filters[filter].kinds?.includes(item.kind)) : [], [
-    open, filter, deferredQuery, data.userId, data.personId, data.medications, data.documents,
-    data.treatments, data.appointments, data.exams, data.renewals,
-    data.withdrawals, data.surgeries, data.doctors, data.pharmacies,
-    data.hospitals, data.careLocations, data.supplyProcesses, personalSnapshot, privateReady,
-  ]);
+  const searchData=useMemo<VaultBrainCommandData>(()=>({
+    ...data,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
+  }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.brainObservations,data.documentedMedicationTerms,privateReady,personalSnapshot]);
+  const index=useMemo(()=>open?buildVaultSearchIndex(searchData):null,[open,searchData]);
+  const resultSet=useMemo(()=>{
+    if(!index||!open)return {items:[],total:0};
+    const kinds=deferredQuery.trim()?filters[filter]?.kinds:undefined;
+    if(searchScope==="global"&&filter===0){
+      const intent=parseVaultBrainCommand(deferredQuery);
+      if(!deferredQuery.trim()||intent.kind!=="search"){
+        const items=searchVaultBrainCommands(deferredQuery,searchData,undefined,{index});
+        return {items,total:items.length};
+      }
+      return queryVaultSearchIndex(index,intent.term,searchScope,kinds,limit);
+    }
+    return queryVaultSearchIndex(index,deferredQuery,searchScope,kinds,limit);
+  },[index,open,filter,deferredQuery,searchScope,limit,searchData]);
+  const results=resultSet.items;
+  const searchTitle=VAULT_SEARCH_SCOPE[searchScope].title;
+  const toggleScope=()=>{
+    triggerHaptic("light");
+    if(expanded){setExpanded(false);setFilter(contextFilter.current);}else{contextFilter.current=filter;setExpanded(true);setFilter(0);}
+    setFiltersOpen(false);setLimit(18);setSelected(0);
+    requestAnimationFrame(()=>inputRef.current?.focus({preventScroll:true}));
+  };
 
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      inputRef.current?.focus({preventScroll:true});
+      if(session?.initial&&resultsRef.current)resultsRef.current.scrollTop=session.initial.resultScroll;
+    });
     return () => cancelAnimationFrame(frame);
   }, [open]);
-  useEffect(() => setSelected(0), [query, filter]);
+  useEffect(() => {setSelected(0);setLimit(18);}, [query, filter, searchScope]);
   // Identity change closes the dialog and discards even a partially dictated command.
   useEffect(() => {
+    if(session)return;
     setOpenedScope(null); setQuery(""); setSelected(0); setFilter(0); setFiltersOpen(false);
   }, [data.userId, data.personId]);
 
   function close() {
+    if(session){session.onClose();return;}
     setOpen(false);
     setQuery("");
     setFilter(0);
@@ -110,15 +158,19 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
     setFilter(0);
     setFiltersOpen(false);
     setSelected(0);
-    router.push(href);
+    if(session){
+      const state={query,expanded,filter,contextFilter:contextFilter.current,resultScroll:resultsRef.current?.scrollTop??0};
+      session.onNavigate(href,state);
+      router.push(href.startsWith("/mais#")?href:withReturnTarget(href,session.origin));
+    }else router.push(href);
   }
 
   return <>
-    <button ref={triggerRef} type="button" onClick={() => setOpen(true)}
+    {!session&&<button ref={triggerRef} type="button" onClick={() => {triggerHaptic("light");if(!requestVaultContextSearch())setOpen(true);}}
       aria-label="Buscar no VAULT" aria-haspopup="dialog" aria-expanded={open}
       className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface text-ink-secondary transition-colors motion-reduce:transition-none hover:border-violet-300/40 hover:text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
       <Search size={17} aria-hidden="true" />
-    </button>
+    </button>}
     {open && typeof document !== "undefined" && createPortal(<div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/75 px-3 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1rem)] backdrop-blur-sm"
       role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="vault-brain-command-title"
@@ -134,14 +186,14 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
         <div className="flex items-center justify-between border-b border-surface-border/50 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2 text-violet-200">
             <Search size={21} aria-hidden="true" />
-            <h2 id="vault-brain-command-title" className="text-xl font-medium tracking-tight text-ink-primary">Buscar no VAULT</h2>
+            <h2 id="vault-brain-command-title" className="text-xl font-medium tracking-tight text-ink-primary">{searchTitle}</h2>
           </div>
           <button type="button" onClick={close} aria-label="Fechar busca" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-muted hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><X size={18}/></button>
         </div>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           <VaultSearchField inputRef={inputRef}
               aria-label="Pesquisar ou escrever um comando"
-              placeholder="Buscar no seu espaço…"
+              placeholder={searchScope==="global"?"Buscar no seu espaço…":"Buscar em "+VAULT_SEARCH_SCOPE[searchScope].label+"…"}
 
               value={query} maxLength={160} onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {
@@ -160,15 +212,16 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
             <SlidersHorizontal size={18} aria-hidden="true" />
           </button>
         </div>
-        <p className="flex items-center gap-2 px-4 text-xs text-ink-muted"><ShieldCheck size={14} aria-hidden="true" />Pesquisa no contexto da pessoa ativa</p>
+        <p className="flex items-center gap-2 px-4 text-xs text-ink-muted"><ShieldCheck size={14} aria-hidden="true" />{session?.personLabel?"Pessoa ativa: "+session.personLabel:"Pesquisa no contexto da pessoa ativa"}</p>
+        {initialScope!=="global"&&<div className="px-4 pt-2"><span className="rounded-full border border-violet-300/25 bg-violet-300/10 px-3 py-1 text-xs text-violet-200">Escopo: {VAULT_SEARCH_SCOPE[searchScope].label}</span></div>}
         <div className="flex gap-2 overflow-x-auto px-4 py-3" role="group" aria-label="Categorias da busca">
           {filters.map(({label}, index) => <button key={label} type="button" aria-pressed={filter === index}
             onClick={() => setFilter(index)} className="min-h-11 shrink-0 rounded-full border border-surface-border bg-surface px-3 text-xs text-ink-secondary aria-pressed:border-emerald-300/40 aria-pressed:bg-emerald-300/10 aria-pressed:text-emerald-300">{label}</button>)}
         </div>
-        <div className="max-h-[min(52dvh,420px)] overflow-y-auto overscroll-contain px-4 pb-3" aria-busy={queryBusy}>
+        <div ref={resultsRef} className="max-h-[min(48dvh,420px)] overflow-y-auto overscroll-contain px-4 pb-3" aria-busy={queryBusy||session?.loading}>
           <p role="status" className="mb-2 flex justify-between text-xs text-ink-muted">
             <span>{query.trim() || filter ? "Resultados" : "Comandos"}</span>
-            <span>{queryBusy ? "Atualizando…" : query.trim() || filter ? `${results.length} na lista` : "Acessos rápidos"}</span>
+            <span>{queryBusy||session?.loading ? "Atualizando…" : query.trim() || filter ? `${resultSet.total} resultado(s)` : "Acessos rápidos"}</span>
           </p>
           {results.length ? <ul className="divide-y divide-surface-border/60 overflow-hidden rounded-2xl border border-surface-border bg-surface" aria-label="Resultados da busca">
             {results.map((item, index) => {
@@ -192,11 +245,15 @@ export function VaultBrainCommand({ data }: { data: VaultBrainCommandData }) {
                 </button>
               </li>;
             })}
-          </ul> : !queryBusy && <EmptyState compact variant="no-results" icon={SearchX} title="Nenhum resultado"
-            description="Tente outro termo ou revise os filtros selecionados." actionLabel="Limpar busca e filtros"
+          </ul> : !queryBusy && !session?.loading && <EmptyState compact variant="no-results" icon={SearchX} title="Nenhum resultado"
+            description={searchScope==="global"?"Tente outro termo ou revise os filtros selecionados.":"Nenhum registro neste contexto. Experimente outro termo ou amplie a busca."} actionLabel="Limpar busca e filtros"
             onAction={() => { setQuery(""); setFilter(0); inputRef.current?.focus(); }} />}
+          {resultSet.total>results.length&&limit<100&&<button type="button" className="mt-2 min-h-11 w-full rounded-xl border border-surface-border text-xs text-ink-secondary" onClick={()=>setLimit(n=>Math.min(100,n+18))}>Mostrar mais resultados</button>}
         </div>
-        <p className="flex items-center gap-2 border-t border-surface-border/45 px-4 py-3 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true" />Informações secretas não são pesquisadas.</p>
+        {initialScope!=="global"&&<div className="border-t border-surface-border/45 p-3"><button type="button" onClick={toggleScope} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-violet-300/30 bg-violet-300/[.07] px-3 text-left text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
+          <Search size={18} className="shrink-0" aria-hidden="true"/><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold">{expanded?"Voltar a "+VAULT_SEARCH_SCOPE[initialScope].label:"Pesquisar em todo o VAULT"}</strong><span className="block text-xs text-ink-muted">{expanded?"Retomar a pesquisa contextual":"Ampliar para todas as áreas autorizadas"}</span></span><ChevronRight size={16} className="shrink-0" aria-hidden="true"/>
+        </button></div>}
+        <p className="flex items-center gap-2 border-t border-surface-border/45 px-4 py-3 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true" />Busca local e privada. Credenciais e segredos não são indexados.</p>
       </section>
     </div>, document.body)}
     {open && filtersOpen && <FilterSheet onClose={() => setFiltersOpen(false)} onClear={() => setDraftFilter(0)}
