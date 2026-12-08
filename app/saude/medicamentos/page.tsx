@@ -148,6 +148,7 @@ import { MedicationFilterBar } from "@/components/saude/MedicationFilterBar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { MedicationActionsSheetR4, type MedicationActionsR4 } from "@/components/saude/MedicationActionsSheetR4";
 import { MedicationSheet360R3, type Medication360Value, type Medication360Tab } from "@/components/saude/MedicationSheet360R3";
+import type {MedicationStockOccurrenceR06} from "@/lib/medications/contextual-stock-action-r06";
 import { resolveMedicationKnowledgeM153P4 } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
 import { medicationIngredientDisplayResidual } from "@/lib/medications/visual-copy";
 import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "@/components/saude/TreatmentIdentityR03";
@@ -1563,6 +1564,8 @@ export default function MedicamentosListPage() {
           stockLabel: stockUnknown ? "Saldo desconhecido" : medicationStockLabelM149(stockSnapshot, med.estoque_unidade_medida, humanizeStockText(textoEstoquePrincipal)),
           stockDetail: stockUnknown ? "Estoque não informado no cadastro" : textoEstoqueSecundario || estoqueStatus,
           stockReview: stockReview || null,
+          stockRevision:med.updated_at??null,
+          stockOccurrence:contextualStockOccurrenceR06(med,stockSnapshot,isEstoqueCritico,lifecycle360.historical,!isSOS||alertPolicy360.showStock),
           regulatory: { label: regulatoryCopy.knowledgeLabel, detail: regulatoryCopy.knowledgeDetail || regulatoryProfile?.detail || "Sem regra confirmada na referência", source: regulatoryCopy.source, verified: regulatoryCopy.official, authority: catalogIdentity?.authorityState === "confirmed" ? "Referência confirmada" : catalogIdentity?.authorityState === "compatible" ? "Referência compatível" : catalogIdentity?.authorityState === "possible_divergence" ? "Divergência a conferir" : "Não validada", declared: med.tipo_receita || null },
           prescriptionDate: med.data_receita || null,
           prescriptionDocumentLinked: reconciliationP6.hasDocumentEvidence,
@@ -1808,6 +1811,13 @@ export default function MedicamentosListPage() {
     );
   }
 
+  // R06 display bridge: use the canonical snapshot and the existing reminder policy.
+  // No new stock threshold, occurrence writer, notification or preference authority.
+  function contextualStockOccurrenceR06(med:Medicamento,stock:ReturnType<typeof getClinicalStockSnapshot>,low:boolean,historical:boolean,showStock:boolean):MedicationStockOccurrenceR06|null{
+    if(!med.id||!med.user_id||!med.person_id||!med.updated_at||stock.state==="unknown")return null;
+    const kind=stock.state==="negative"?"negative":!historical&&showStock?(stock.state==="empty"?"empty":low?"low":null):null;
+    return kind?{ownerId:med.user_id,personId:med.person_id,medicationId:med.id,revision:med.updated_at,kind}:null;
+  }
   // P14: the open sheet keeps its navigation context, but never a stale stock count.
   const sheetItem=medicationSheet360 && medicationSheet360.ownerId===treatmentOwner?.id && medicationSheet360.personId===activePersonId
     ? listaBase.find(item=>item.med.id===medicationSheet360.id) : undefined;
@@ -1820,6 +1830,8 @@ export default function MedicamentosListPage() {
     stockLabel:sheetStock.state==="unknown"?"Saldo desconhecido":medicationStockLabelM149(sheetStock,sheetItem.med.estoque_unidade_medida,humanizeStockText(sheetItem.textoEstoquePrincipal)),
     stockDetail:sheetStock.state==="unknown"?"Estoque não informado no cadastro":sheetItem.textoEstoqueSecundario||(sheetStock.state==="negative"?"Saldo divergente":sheetItem.isEstoqueZerado?"Sem estoque":sheetItem.isEstoqueCritico?"Estoque baixo":"Estoque disponível"),
     stockReview:medicationStockUnitReview(sheetItem.med)||null,
+    stockRevision:sheetItem.med.updated_at??null,
+    stockOccurrence:contextualStockOccurrenceR06(sheetItem.med,sheetStock,sheetItem.isEstoqueCritico,sheetItem.lifecycle360.historical,sheetItem.med.tipo_uso!=="sos"||decideMedicationAlerts({medication:sheetItem.med,withdrawals:retiradas,today:hojeString}).showStock),
   }:null;
   const totalAtivos = statsProgresso.ativos;
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.

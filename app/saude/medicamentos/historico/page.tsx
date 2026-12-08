@@ -570,7 +570,7 @@ function HistoryContent() {
                 const decisionTime = actualTime(event?.ignoradoEm,selectedDay.date);
                 const stock = stockEvidenceLabel(event?.id);
                 return (
-                  <div key={slot} className="flex items-center gap-3 rounded-2xl border border-surface-border/50 bg-surface-raised p-3">
+                  <div key={slot} className="grid min-w-0 grid-cols-[36px_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-surface-border/50 bg-surface-raised p-3">
                     <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " +
                       (event?.kind === "scheduled_taken"
                         ? "bg-emerald-400/10 text-emerald-400"
@@ -592,12 +592,8 @@ function HistoryContent() {
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
                       {temporalDetails(event)}
                       {event?.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
+                      {event?.quantidade !== undefined && <p className="mt-1 break-words text-[11px] font-semibold text-ink-muted">{describeHistoricalDose(event)}</p>}
                     </div>
-                    {event?.quantidade !== undefined && (
-                      <span className="text-[11px] font-semibold text-ink-muted">
-                        {describeHistoricalDose(event)}
-                      </span>
-                    )}
                   </div>
                 );
               })}
@@ -606,7 +602,7 @@ function HistoryContent() {
                 .map((event, index) => {
                   const stock = stockEvidenceLabel(event.id);
                   return (
-                  <div key={event.id || event.horario + index} className="flex items-center gap-3 rounded-2xl border border-violet-400/20 bg-violet-400/5 p-3">
+                  <div key={event.id || event.horario + index} className="grid min-w-0 grid-cols-[36px_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-violet-400/20 bg-violet-400/5 p-3">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-400">
                       <Zap size={16} />
                     </div>
@@ -625,12 +621,8 @@ function HistoryContent() {
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
                       {temporalDetails(event)}
                       {event.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
+                      {event.quantidade !== undefined && <p className="mt-1 break-words text-[11px] font-semibold text-violet-300">{describeHistoricalDose(event)}</p>}
                     </div>
-                    {event.quantidade !== undefined && (
-                      <span className="text-[11px] font-semibold text-violet-300">
-                        {describeHistoricalDose(event)}
-                      </span>
-                    )}
                   </div>
                 );})}
 
