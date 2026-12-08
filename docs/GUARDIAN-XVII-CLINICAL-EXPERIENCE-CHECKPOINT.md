@@ -56,3 +56,9 @@ R03/R04: preservada a geometria aprovada do Caderno MC01 e autoridade única de 
 ## Navegação e leitura B — prova Chromium dirigida
 
 Candidata anterior 13f078c6b1d9c9ff4d2dfb439c97405eef6c16c7 / tree bfe0dac200739180382f9921bf8f1616eaf98951: runs 48169871130 (dirigidos + V63/TS), 48169871332 (Web/visual/export). Resultados ainda não comprovados na observação. Adicionado qa_guardian_xvii_clinical.py à certificação visual para verificar no app exportado, em 320/360/390/430, horário real diferente do programado, recibo canônico exato/ausente, leitura sem alteração da dose, cinco abas e destino Estoque a partir da ocorrência de unidade já fornecida pelo host. Somente fixture sintética e loopback; não certifica RPC produtiva, DP01-R3 ainda não ligada ao modal, ou ligação de baixo/zero/divergente à listagem A. Novo teste exige nova árvore, sem reduzir gates anteriores.
+
+## Continuidade — proveniência offline
+
+Candidata 5efff3b535b87ef333f097d5a38eec8f6794d20b / tree 80ddd465a2a9ec6cc3b13ef4bcb5e2aa1c098f6e: run 48170447450 SUCCESS, V63 595/595, V70, TypeScript, dirigidos; artifact 16223585255 sha256:bd6ac8e75b0bcb5f386f28cda3de9ddbb15059aa88dc574098261e490b3c6bdd. Run 48169871332 da árvore 13f078c6 SUCCESS (Web, H01 conceito 32 células, Chromium residual, export Android), artifact 16222029027 sha256:f742281a0420c122ff4242718b3a776908b429499ee20b422850d99e4217d0ba. Run 48170447482: Web, H01 32 células, residual SUCCESS; prova clínica específica em andamento na observação.
+
+Projeção local usa apenas a outbox transacional existente, com identidade/revisão exatas, cadeia de estoque validada pelo contrato canônico e transição factual identificável. Leitura preguiçosa em transação Dexie somente quando os detalhes estão abertos; não envia, reordena ou altera a fila. Sem evidência, não supõe registro. Recibo remoto continua separado do ACK local. Seis novos casos; nova certificação exigida.

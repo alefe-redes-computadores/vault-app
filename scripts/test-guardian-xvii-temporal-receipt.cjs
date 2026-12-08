@@ -7,7 +7,7 @@ function load(rel){const file=path.join(root,rel);if(cache.has(file))return cach
  const result=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
  assert.deepEqual(result.diagnostics,[]);mod._compile(result.outputText,file);return mod.exports;
 }
-const {projectDoseReceiptTemporalEvidence:project}=load('lib/dose-receipt-temporal-evidence.ts');
+const {projectDoseReceiptTemporalEvidence:project,projectPendingDoseRecordingTime:pending}=load('lib/dose-receipt-temporal-evidence.ts');
 const scope={user_id:'u',person_id:'p'};
 const created='2026-11-20T07:00:00Z',actual='2026-11-20T08:00:00Z',revision='2026-11-20T10:00:00Z',commit='2026-11-20T12:00:00Z';
 const before={...scope,id:'d',medicamento_id:'m',data:'2026-11-20',horario:'08:00',dose_kind:'planned',created_at:created,updated_at:created};
@@ -26,3 +26,16 @@ test('new factual row needs identical created and revision times',()=>{const row
 test('pending record cannot qualify as occurrence',()=>assert.deepEqual(project(scope,before,{...proof,previous:null,ack:{...proof.ack,dose:before}}),{remoteCommittedAt:commit,factRecordedAt:null}));
 test('local pending flag does not become local ACK from server evidence',()=>assert.deepEqual(project(scope,{...after,synced:false},proof),{remoteCommittedAt:commit,factRecordedAt:revision}));
 console.log('GUARDIAN XVII temporal receipt projection: '+count+' cases passed');
+
+const stock={...scope,medicationId:'m',basis:'',unit:null,balance:null};
+const operation='10000000-0000-4000-8000-000000000001',operation2='10000000-0000-4000-8000-000000000002';
+const envelope={version:1,operationId:operation,previous:before,after,stockBefore:stock,stockAfter:stock,stockRevisionBefore:null,stockRevisionAfter:null,stockReferenceAfter:null,delta:0,predecessor:null,sequence:1};
+const queueItem=(intent)=>({table:'doseLogs',operation:'update',chave:'doseLogs:d:macro02:'+intent.operationId,payload:{...intent.after,macro02_atomic:intent}});
+const local={...after,synced:false};
+test('local outbox proves factual recording while offline without remote commit',()=>assert.equal(pending(scope,local,[queueItem(envelope)]),revision));
+test('synced or missing queue cannot prove local record timestamp',()=>{assert.equal(pending(scope,{...local,synced:true},[queueItem(envelope)]),null);assert.equal(pending(scope,local,[]),null);});
+test('foreign scope, changed revision and mismatched queue identity are rejected',()=>{assert.equal(pending({...scope,person_id:'q'},local,[queueItem(envelope)]),null);assert.equal(pending(scope,{...local,updated_at:commit},[queueItem(envelope)]),null);assert.equal(pending(scope,local,[{...queueItem(envelope),chave:'wrong'}]),null);});
+test('duplicate or unsupported intentions fail closed',()=>{const item=queueItem(envelope);assert.equal(pending(scope,local,[item,item]),null);assert.equal(pending(scope,local,[item,{...item,payload:{...item.payload,macro02_atomic:undefined}}]),null);assert.equal(pending(scope,local,[{...item,payload:{...item.payload,macro02_compound:{}}}]),null);});
+test('exact metadata revision follows the still-pending factual preimage',()=>{const next={...after,updated_at:commit,motivo:'QA edit'};const e={...envelope,operationId:operation2,sequence:2,predecessor:operation,previous:after,after:next};assert.equal(pending(scope,{...next,synced:false},[queueItem(envelope),queueItem(e)]),revision);assert.equal(pending(scope,{...next,synced:false},[queueItem(e)]),null);});
+test('broken medication chain cannot prove registration',()=>{const next={...after,updated_at:commit};const e={...envelope,operationId:operation2,sequence:3,predecessor:operation,previous:after,after:next};assert.equal(pending(scope,{...next,synced:false},[queueItem(envelope),queueItem(e)]),null);});
+console.log('GUARDIAN XVII local outbox temporal evidence: 6 additional cases.');
