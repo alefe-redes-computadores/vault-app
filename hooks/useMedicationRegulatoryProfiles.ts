@@ -22,7 +22,7 @@ import {
 // Persiste a referência farmacêutica que sustenta a UI, nunca apenas o selo visual.
 const CATALOG_CACHE_KEY = "@vault:medication_catalog_resolution:v98";
 const CATALOG_CACHE_SCHEMA = 98;
-const CATALOG_RESOLUTION_REVISION = 1;
+const CATALOG_RESOLUTION_REVISION = 2;
 const REFERENCE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MANIFEST_TTL_MS = 24 * 60 * 60 * 1000;
 const RETRY_TTL_MS = 15 * 60 * 1000;
@@ -296,11 +296,22 @@ async function resolveBestReference(
 ): Promise<ResolvedReference | null> {
   const persisted = snapshotReference(medication)?.reference;
   if(medication.catalog_snapshot?.selection==="user_confirmed"&&!persisted?.regulatoryIdentity)return null;
+  // A legacy automatic snapshot may be an incomplete historical identity.
+  // Refresh by its exact ID first; a different ID can never replace it implicitly.
+  let sameIdentity:ResolvedReference|null=null;
   if(persisted?.regulatoryIdentity){
-    const refreshed=await supabaseMedicationCatalogProvider.getByScopedId(persisted.id,persisted.regulatoryIdentity.referenceType);
-    if(!refreshed||!catalogReferenceUsableSTB(medication,refreshed)||!canRefreshSavedCatalogReference(persisted,refreshed))return null;
-    onReview?.(null);
-    return {reference:refreshed,...referenceQuality(medication,refreshed,refreshed.canonicalName,1)};
+    let refreshed:MedicationReference|null=null;
+    try{refreshed=await supabaseMedicationCatalogProvider.getByScopedId(persisted.id,persisted.regulatoryIdentity.referenceType);}catch{/* preserve durable snapshot */}
+    if(refreshed&&catalogReferenceUsableSTB(medication,refreshed)&&canRefreshSavedCatalogReference(persisted,refreshed))
+      sameIdentity={reference:refreshed,...referenceQuality(medication,refreshed,refreshed.canonicalName,1)};
+    const candidate=sameIdentity?.reference??persisted;
+    const incomplete=!candidate.activeIngredients?.length||!candidate.ingredientEvidence?.length||!candidate.presentations?.length;
+    if(medication.catalog_snapshot?.selection==="user_confirmed"||!incomplete){
+      if(sameIdentity)onReview?.(null);
+      return sameIdentity;
+    }
+    // Existing deterministic discovery is diagnostic only for this old snapshot.
+    // It may establish ambiguity, not transfer another product's evidence.
   }
   const queries = Array.from(new Set([
     medication.nome,
@@ -324,7 +335,7 @@ async function resolveBestReference(
   const deterministic = quick.filter((candidate) =>
     isDeterministicCandidate(medication, candidate)
   );
-  if (!deterministic.length) return null;
+  if (!deterministic.length) return sameIdentity;
 
   const settled = await Promise.allSettled(
     deterministic.map(async (candidate) => {
@@ -347,6 +358,12 @@ async function resolveBestReference(
     )
     .map((result) => result.value)
     .sort((left, right) => right.quality - left.quality);
+  if(persisted?.regulatoryIdentity){
+    const review=catalogIdentityReviewSTB(medication,[persisted,...ranked.map(row=>row.reference)]);
+    if(review){onReview?.(review);return null;}
+    if(sameIdentity&&searches.every(row=>row.status==="fulfilled")&&settled.every(row=>row.status==="fulfilled"))onReview?.(null);
+    return sameIdentity;
+  }
   const selected=chooseUnambiguousCatalogReferenceSTB(ranked,persisted);
   // Diagnostics are based only on existing results. Never widen discovery,
   // replace a persisted identity, or treat an ambiguous reference as selected.
@@ -402,7 +419,8 @@ async function ensureReference(
   const current = loadCache();
   const known = knownReference(medication);
   if (known) current.entries[cacheKey] = known;
-  if (known && referenceIsFresh(known, signature)) {
+  const needsLegacyIdentityReview=Boolean(known&&medication.catalog_snapshot?.selection!=="user_confirmed"&&(!known.reference.activeIngredients?.length||!known.reference.ingredientEvidence?.length||!known.reference.presentations?.length));
+  if (known && !needsLegacyIdentityReview && referenceIsFresh(known, signature)) {
     persistKnownReference(medication, known);
     return known.reference;
   }
@@ -456,7 +474,8 @@ async function ensureReference(
           matchKind: resolved.matchKind,
         };
         loadCache().entries[cacheKey] = next;
-        delete loadCache().retryAfter[cacheKey];
+        if(needsLegacyIdentityReview)loadCache().retryAfter[cacheKey]=Date.now()+RETRY_TTL_MS;
+        else delete loadCache().retryAfter[cacheKey];
         persistCache();
         emit();
         const snapshot: MedicationCatalogSnapshot = {
@@ -611,14 +630,16 @@ export function useMedicationCatalogProfiles(medications: Medicamento[], allowRe
       if (!medication.id) continue;
       const reference = knownReference(medication)?.reference || null;
       const baseIdentity = identityFor(medication, reference);
-      const review=!reference&&medication.catalog_snapshot?.selection!=="user_confirmed"?current.identityReviews[catalogCacheKeyFor(medication)]:undefined;
+      const review=medication.catalog_snapshot?.selection!=="user_confirmed"?current.identityReviews[catalogCacheKeyFor(medication)]:undefined;
       const identity:MedicationCatalogIdentity=review?{
-        ...baseIdentity,authorityState:"possible_divergence",authorityLabel:"Possível divergência",
+        ...baseIdentity,activeIngredient:null,activeIngredients:[],authorityState:"possible_divergence",authorityLabel:"Possível divergência",
         authorityDetail:"Há registros distintos para o mesmo nome; a identidade do cadastro não foi confirmada.",
-        referenceReview:review,regulatoryNeedsReview:true,
+        referenceReview:review,referenceEvidenceIncomplete:Boolean(reference&&(!reference.activeIngredients?.length||!reference.ingredientEvidence?.length||!reference.presentations?.length)),regulatoryNeedsReview:true,
       }:{...baseIdentity,referenceEvidenceIncomplete:Boolean(reference&&(!reference.activeIngredients?.length||!reference.presentations?.length))};
-      const regulatory = resolveMedicationRegulatoryVisual(medication, reference);
-      const reviewReasons=regulatoryReviewReasonsMED04(medication, reference);
+      // Ambiguous automatic identities remain durable historical evidence but
+      // must not become confirmed applicability in a personal record.
+      const regulatory = resolveMedicationRegulatoryVisual(medication, review?null:reference);
+      const reviewReasons=review?["identity-divergence"]:regulatoryReviewReasonsMED04(medication, reference);
       const presentationExact=Boolean(reference&&catalogExactPresentationSTB(medication,reference));
       // Raw catalogue class is descriptive; every consumer of the profile
       // receives applicability-gated authority, including Hoje and Retiradas.

@@ -2868,7 +2868,7 @@ function MedicamentoDetalhesContent() {
                         {catalogIdentity.presentationCount > 0 && <span>{catalogIdentity.presentationCount} apresentação{catalogIdentity.presentationCount === 1 ? "" : "ões"}</span>}
                         {catalogIdentity.sourceLabel && <span>Fonte · {catalogIdentity.sourceLabel}</span>}
                       </div>
-                      {catalogIdentity.referenceReview&&<p className="mt-2 text-xs leading-relaxed text-amber-200">{catalogIdentity.authorityDetail}</p>}
+                      {catalogIdentity.referenceReview&&<div className="mt-2 space-y-2 text-xs leading-relaxed text-amber-200"><p>{catalogIdentity.authorityDetail}</p><p className="text-ink-muted">A referência anterior permanece preservada. Confira os identificadores no documento ou na embalagem já registrada; uma referência de outro produto não será adotada automaticamente.</p></div>}
                       {!catalogIdentity.referenceReview&&catalogIdentity.referenceEvidenceIncomplete&&<p className="mt-2 text-xs leading-relaxed text-ink-muted">Referência com evidências parciais. Os campos documentados são independentes.</p>}
                     </details>
                   )}
