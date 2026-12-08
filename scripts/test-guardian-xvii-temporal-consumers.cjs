@@ -16,7 +16,7 @@ function load(rel) {
   mod._compile(compiled.outputText, file);
   return mod.exports;
 }
-const {buildCanonicalClinicalTimeline: timeline} = load('lib/health-intelligence/clinical-timeline-v4.ts');
+const {buildCanonicalClinicalTimeline: timeline,timelineWindow} = load('lib/health-intelligence/clinical-timeline-v4.ts');
 const {buildLongitudinalSignalsV4: longitudinal} = load('lib/health-intelligence/longitudinal-v4.ts');
 const {buildConsultationPrepV4: report} = load('lib/health-intelligence/experience-v4.ts');
 const userId='qa-owner', personId='qa-person', day='2026-11-20', actual='2026-11-20T12:00:00Z';
@@ -24,7 +24,7 @@ const dose=(id,kind,extra={})=>({id,user_id:userId,person_id:personId,medicament
 const context=(doseLogs=[],registrosSaude=[])=>({userId,personId,hoje:'2026-11-22',doseLogs,registrosSaude,consultas:[],exames:[],retiradas:[],renovacoes:[],tratamentos:[],medicamentos:[]});
 const test=(name,fn)=>{fn();console.log('PASS '+name);};
 test('real occurrence, decision, planned slot and row metadata do not alias',()=>{
-  const logs=[dose('taken','scheduled',{tomado_em:actual,created_at:'2026-11-19T08:00:00Z',synced:true}),dose('ignored','scheduled',{ignorado_em:actual}),dose('pending','scheduled'),dose('unknown',undefined,{tomado_em:actual}),dose('conflict','extra',{tomado_em:actual,ignorado_em:actual})];
+  const logs=[dose('taken','scheduled',{tomado_em:actual,created_at:'2026-11-19T08:00:00Z',synced:true}),dose('ignored','scheduled',{horario:'09:00',ignorado_em:actual}),dose('pending','scheduled',{horario:'10:00'}),dose('unknown',undefined,{tomado_em:actual}),dose('conflict','extra',{tomado_em:actual,ignorado_em:actual})];
   const events=new Map(timeline(context(logs)).map(e=>[e.id,e.facts]));
   assert.equal(events.get('dose:taken').instanteReal,actual);
   assert.equal(events.get('dose:taken').horarioPrevisto,'08:00');
@@ -57,7 +57,7 @@ test('date-only health records do not provide hourly association',()=>{
   assert.equal(longitudinal(ctx,timeline(ctx)).filter(s=>s.kind==='temporal_relation').length,0);
 });
 test('consultation prep counts documented outcomes rather than planned rows',()=>{
-  const ctx=context([...pending,dose('ok','scheduled',{tomado_em:actual}),dose('no','planned',{ignorado_em:actual}),dose('next','scheduled'),dose('extra-confirmed','extra',{tomado_em:actual})]);
+  const ctx=context([...pending,dose('ok','scheduled',{tomado_em:actual}),dose('no','planned',{horario:'09:00',ignorado_em:actual}),dose('next','scheduled',{horario:'10:00'}),dose('extra-confirmed','extra',{tomado_em:actual})]);
   const result=report(ctx,[],{timeline:timeline(ctx),longitudinalSignals:[],insightAudits:[]},30);
   assert.equal(result.adherence.scheduled,2);
   assert.equal(result.adherence.taken,1);
@@ -88,9 +88,27 @@ test('timeline date-only events have no fabricated noon; explicit noon is retain
  const entries=timeline(context([],records));assert.equal(entries[0].occurredAt,day);assert.equal(timeLabel(entries[0]),'');assert.equal(timeLabel(entries[1]),'12:00');
 });
 test('dose timeline time label distinguishes factual, planned and unknown states',()=>{
- const entries=timeline(context([dose('real','scheduled',{tomado_em:actual}),dose('plan','scheduled'),dose('unknown','extra'),dose('conflict','scheduled',{tomado_em:actual,ignorado_em:actual})]));
+ const entries=timeline(context([dose('real','scheduled',{tomado_em:actual}),dose('plan','scheduled',{medicamento_id:'qa-med-2'}),dose('unknown','extra'),dose('conflict','scheduled',{tomado_em:actual,ignorado_em:actual})]));
  const get=id=>entries.find(e=>e.id==='dose:'+id);
  assert.equal(timeLabel(get('real')),new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(actual)));
  assert.equal(timeLabel(get('plan')),'08:00');assert.equal(timeLabel(get('unknown')),'');assert.equal(timeLabel(get('conflict')),'');
 });
 console.log('GUARDIAN XVII P0 history and timeline: 5 additional runtime cases.');
+
+test('routine collision is a review state across timeline and report, not double fact',()=>{
+ const logs=[dose('a','scheduled',{tomado_em:actual}),dose('b','planned',{horario:'08:00:00',tomado_em:actual})];
+ const ctx=context(logs),entries=timeline(ctx);
+ assert.equal(entries.length,2);assert(entries.every(e=>e.facts.conflito&&!e.facts.tomada&&!e.facts.instanteReal));
+ assert.equal(report(ctx,[],{timeline:entries,longitudinalSignals:[],insightAudits:[]},30).adherence.scheduled,0);
+});
+test('timeline ordering uses real instant rather than ISO spelling and keeps date-only civil boundary',()=>{
+ const entries=timeline(context([dose('later','extra',{tomado_em:day+'T09:00:00-03:00'}),dose('earlier','extra',{tomado_em:day+'T11:00:00Z'})]));
+ assert.deepEqual(entries.map(e=>e.id),['dose:earlier','dose:later']);
+ const records=[{id:'before',person_id:personId,user_id:userId,data:'2026-11-19',nome:'QA observation'},{id:'on',person_id:personId,user_id:userId,data:day,nome:'QA observation'}];
+ assert.deepEqual(timelineWindow(timeline(context([],records)),day,1).map(e=>e.id),['health_record:on']);
+});
+test('foreign records cannot become longitudinal trends or timeline relations',()=>{
+ const ctx=context([],Array.from({length:7},(_,i)=>({id:'x'+i,user_id:'other',person_id:personId,data:day,categoria:'sintoma',intensidade:i})));
+ for(const field of ['consultas','exames','retiradas','renovacoes','tratamentos'])ctx[field]=[{id:field,user_id:'other',person_id:personId,data:day,data_inicio:day}];
+ assert.equal(timeline(ctx).length,0);assert.equal(longitudinal(ctx,[]).length,0);
+});

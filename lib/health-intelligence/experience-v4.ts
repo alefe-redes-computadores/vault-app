@@ -3,8 +3,8 @@ import type {
   BrainV4Snapshot,
   BrainV4ReplayPoint,
 } from "@/lib/health-intelligence/brain-v4";
-import type { ClinicalTimelineEvent } from "@/lib/health-intelligence/clinical-timeline-v4";
-import { isDocumentedAdministration } from './clinical-temporal-evidence';
+import { compareClinicalTimelineEvents,type ClinicalTimelineEvent } from "./clinical-timeline-v4";
+import { isDocumentedAdministration,clinicalCivilDayMs } from './clinical-temporal-evidence';
 
 export type BrainBriefItem = {
   id: string;
@@ -99,7 +99,7 @@ export type ConsultationPrepV4 = {
 const DAY = 86_400_000;
 
 function dayMs(value: string): number {
-  return new Date(`${value.slice(0, 10)}T12:00:00`).getTime();
+  return clinicalCivilDayMs(value.slice(0,10));
 }
 
 function daysAgo(date: string, today: string): number {
@@ -145,7 +145,7 @@ export function buildDailyBriefingV4(
     });
   }
 
-  const todayEvents = snapshot.timeline.filter((event) => event.date === today);
+  const todayEvents = snapshot.timeline.filter((event) => event.personId===context.personId&&event.date === today);
   if (todayEvents.length > 0 && items.length < 4) {
     items.push({
       id: "today-events",
@@ -184,7 +184,7 @@ export function buildWeeklyReviewV4(
   snapshot: BrainV4Snapshot
 ): BrainWeeklyReview {
   const today = referenceDate(context, snapshot);
-  const events = snapshot.timeline.filter((event) => inWindow(event, today, 7));
+  const events = snapshot.timeline.filter((event) => event.personId===context.personId&&inWindow(event, today, 7));
   const count = (type: ClinicalTimelineEvent["type"]) =>
     events.filter((event) => event.type === type).length;
   const activeDays = new Set(events.map((event) => event.date)).size;
@@ -248,9 +248,9 @@ export function buildConsultationPrepV4(
   periodDays: number | "since_consultation" = 30
 ): ConsultationPrepV4 {
   const today = referenceDate(context, snapshot);
-  const lastConsultation = snapshot.timeline.filter(event => event.type === "appointment" && event.date <= today && String(event.facts.status || "").toLowerCase() === "realizada").sort((a,b) => b.occurredAt.localeCompare(a.occurredAt))[0] ?? null;
+  const lastConsultation = snapshot.timeline.filter(event => event.personId===context.personId&&event.type === "appointment" && event.date <= today && String(event.facts.status || "").toLowerCase() === "realizada").sort((a,b) => compareClinicalTimelineEvents(b,a))[0] ?? null;
   const effectiveDays = periodDays === "since_consultation" && lastConsultation ? Math.max(1, Math.min(365, daysAgo(lastConsultation.date, today) + 1)) : typeof periodDays === "number" ? periodDays : 30;
-  const timeline = snapshot.timeline.filter((event) => inWindow(event, today, effectiveDays));
+  const timeline = snapshot.timeline.filter((event) => event.personId===context.personId&&inWindow(event, today, effectiveDays));
   const doseEvents = timeline.filter((event) => event.type === "dose");
   const scheduled = doseEvents.filter((event) => (event.facts.doseKind === "scheduled" || event.facts.doseKind === "planned") &&
     (isDocumentedAdministration(event) || (event.facts.ignorada === true && event.facts.conflito !== true && typeof event.facts.instanteDecisao === "string")));
@@ -309,12 +309,13 @@ export function buildConsultationPrepV4(
     periodDays: effectiveDays,
     currentTreatments: context.tratamentos
       .filter((item) => {
+        if(item.person_id!==context.personId||(context.userId&&item.user_id!==context.userId))return false;
         const raw = item as typeof item & { status?: string; nome?: string };
         return !raw.status || !["finalizado", "encerrado", "cancelado"].includes(String(raw.status).toLowerCase());
       })
       .map((item) => (item as typeof item & { nome?: string }).nome || "Tratamento")
       .slice(0, 10),
-    medicationCount: context.medicamentos.length,
+    medicationCount: context.medicamentos.filter(item=>item.person_id===context.personId&&(!context.userId||item.user_id===context.userId)).length,
     adherence: {
       scheduled: scheduled.length,
       taken: taken.length,
@@ -331,7 +332,7 @@ export function buildConsultationPrepV4(
       recurringSubjects,
     },
     recentEvents: [...timeline]
-      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+      .sort((a, b) => compareClinicalTimelineEvents(b,a))
       .slice(0, 12)
       .map((event) => ({ date: event.date, label: event.label, type: event.type })),
     importantInsights,

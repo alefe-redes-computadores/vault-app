@@ -46,3 +46,21 @@ export function clinicalTimelineTimeLabel(event: { type: string; occurredAt: str
   const civil=/^\d{4}-\d{2}-\d{2}T((?:[01]\d|2[0-3]):[0-5]\d):00$/.exec(event.occurredAt);
   return civil?.[1]??'';
 }
+
+/** A civil day is a calendar ordinal, not a UTC clinical occurrence. */
+export function clinicalCivilDayMs(value:string):number {
+  const day=doseConfirmationInstant(value+"T00:00Z");
+  return day?Date.parse(day):NaN;
+}
+/** Same read-side routine collision rule across history and Brain. Unknown
+ * origin and independent administrations do not become scheduled slots. */
+export function documentedRoutineSlotKey(row:DoseTemporalInput & {user_id?:string;person_id?:string;medicamento_id?:string}):string|null {
+  const t=projectDoseTemporalEvidence(row);
+  return row.user_id&&row.person_id&&row.medicamento_id&&t.scheduledDay&&t.scheduledHour
+    ?JSON.stringify([row.user_id,row.person_id,row.medicamento_id,t.scheduledDay,t.scheduledHour]):null;
+}
+export function countDocumentedRoutineSlots(rows:readonly (DoseTemporalInput & {user_id?:string;person_id?:string;medicamento_id?:string})[]):Map<string,number>{
+  const counts=new Map<string,number>();
+  for(const row of rows){const key=documentedRoutineSlotKey(row);if(key)counts.set(key,(counts.get(key)??0)+1);}
+  return counts;
+}

@@ -60,6 +60,10 @@ jobs:
           status=0
           VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-xvii-visual/j01/full" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xvii-visual/j01/full.log" || status=1
           VAULT_J01_AUTHORITY_ONLY=1 VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-xvii-visual/j01/authority" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xvii-visual/j01/authority.log" || status=1
+          VAULT_J02_EVIDENCE="$RUNNER_TEMP/guardian-xvii-visual/j02-j05" node scripts/test-one-vault-j02-j05-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xvii-visual/j02-j05.log" || status=1
+          mkdir -p artifacts
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" node lab/h01-drawer-causal-control.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xvii-visual/h01-causal.log" || status=1
+          if [ -f artifacts/causal-control.json ]; then cp artifacts/causal-control.json "$RUNNER_TEMP/guardian-xvii-visual/"; fi
           exit "$status"
       - name: Web build and static guard
         id: web
@@ -73,6 +77,17 @@ jobs:
           node scripts/test-vault-static-offline-guard.cjs
           node scripts/ci-build-web-resilient.cjs
           node scripts/verify-static-release-stability.cjs web
+      - name: H01 immutable R4 reference and full no-downgrade geometry
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/guardian-xvii-visual/h01-full"
+          mkdir -p "$E/before" "$E/after"
+          test "$(git rev-parse '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd^{tree}')" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
+          git merge-base --is-ancestor 5d76df41dfae7f2c3607eb18454aa5bf6fe64afd HEAD
+          python scripts/h01-recovery/certified_r4_reference.py prepare --output "$E/before/measurements.json"
+          python scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E/after" --sha "$GITHUB_SHA" --baseline "$E/before/measurements.json" --day "$(date +%F)"
+          python scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/after/measurements.json" --sha "$GITHUB_SHA" --output "$E/after/immutable-reference-comparison.json"
       - name: Approved H01 concept fidelity — 32 cells
         if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$RUNNER_TEMP/guardian-xvii-visual/h01-concept" --sha "$GITHUB_SHA"

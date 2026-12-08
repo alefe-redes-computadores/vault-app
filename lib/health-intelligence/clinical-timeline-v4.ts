@@ -1,4 +1,4 @@
-import {projectDoseTemporalEvidence} from './clinical-temporal-evidence';
+import {projectDoseTemporalEvidence,clinicalCivilDayMs,countDocumentedRoutineSlots,documentedRoutineSlotKey} from './clinical-temporal-evidence';
 import {historicalPharmaceuticalIdentity} from '../dose-premium/pharmaceutical-snapshot';
 import {readDoseUnit} from "../dose-premium/historical-unit";
 import type { HealthInsightContext } from "@/lib/health-insights";
@@ -65,13 +65,16 @@ export function buildCanonicalClinicalTimeline(
   const personId = context.personId;
   const events: ClinicalTimelineEvent[] = [];
 
-  for (const dose of context.doseLogs) {
-    if (dose.person_id !== personId || (context.userId && dose.user_id !== context.userId)) continue;
+  const owned=(row:{person_id?:string|null;user_id?:string|null})=>row.person_id===personId&&(!context.userId||row.user_id===context.userId);
+  const doses=context.doseLogs.filter(owned);
+  const routineCounts=countDocumentedRoutineSlots(doses);
+  for (const dose of doses) {
     const temporal=projectDoseTemporalEvidence(dose);
     const evidence=temporal.realization;
-    const contradictory=evidence.state==='conflict';
-    const actual=temporal.actualAt;
-    const decision=temporal.decisionAt;
+    const duplicate=(routineCounts.get(documentedRoutineSlotKey(dose)??"")??0)>1;
+    const contradictory=evidence.state==='conflict'||duplicate;
+    const actual=contradictory?null:temporal.actualAt;
+    const decision=contradictory?null:temporal.decisionAt;
     // occurredAt is the timeline ordering key, not necessarily a clinical occurrence.
     const sortAt=actual || decision;
     const plannedAt=temporal.scheduledDay && temporal.scheduledHour
@@ -105,9 +108,9 @@ export function buildCanonicalClinicalTimeline(
         registroCriadoEm:temporal.rowCreatedAt,registroAtualizadoEm:temporal.rowUpdatedAt,
         estadoSincronizacao:temporal.syncState,
         baseOrdenacao:actual?'real':decision?'decisao':plannedAt?'programada':'dia',
-        tomada: evidence.state==='taken',
-        ignorada: evidence.state==='ignored',
-        temporalidade: actual?'confirmada':decision?'decisao_registrada':evidence.state==='pending'&&plannedAt?'prevista':'desconhecida',
+        tomada: !contradictory&&evidence.state==='taken',
+        ignorada: !contradictory&&evidence.state==='ignored',
+        temporalidade: actual?'confirmada':decision?'decisao_registrada':!contradictory&&evidence.state==='pending'&&plannedAt?'prevista':'desconhecida',
         conflito:contradictory,
       }),
       source: "doseLogs",
@@ -142,6 +145,7 @@ export function buildCanonicalClinicalTimeline(
   }
 
   for (const item of context.consultas) {
+    if(!owned(item))continue;
     const date = dateOnly(item.data);
     const occurredAt = isoAt(item.data, item.horario);
     if (!date || !occurredAt) continue;
@@ -161,6 +165,7 @@ export function buildCanonicalClinicalTimeline(
   }
 
   for (const item of context.exames) {
+    if(!owned(item))continue;
     const raw = item as typeof item & { data?: string; data_exame?: string; horario?: string; status?: string; tratamento_id?: string; cid_id?: string; nome?: string };
     const sourceDate = raw.data_exame || raw.data;
     const date = dateOnly(sourceDate);
@@ -182,6 +187,7 @@ export function buildCanonicalClinicalTimeline(
   }
 
   for (const item of context.retiradas) {
+    if(!owned(item))continue;
     const raw = item as typeof item & { data_retirada?: string; data_agendada?: string; data?: string; horario?: string; status?: string; medicamento_id?: string; renovacao_id?: string };
     const sourceDate = raw.data_retirada || raw.data_agendada || raw.data;
     const date = dateOnly(sourceDate);
@@ -203,6 +209,7 @@ export function buildCanonicalClinicalTimeline(
   }
 
   for (const item of context.renovacoes) {
+    if(!owned(item))continue;
     const raw = item as typeof item & { data?: string; data_renovacao?: string; data_receita?: string; medicamento_id?: string; status?: string };
     const sourceDate = raw.data_renovacao || raw.data_receita || raw.data;
     const date = dateOnly(sourceDate);
@@ -224,6 +231,7 @@ export function buildCanonicalClinicalTimeline(
   }
 
   for (const item of context.tratamentos) {
+    if(!owned(item))continue;
     const raw = item as typeof item & { data_inicio?: string; inicio?: string; status?: string; nome?: string };
     const sourceDate = raw.data_inicio || raw.inicio;
     const date = dateOnly(sourceDate);
@@ -246,7 +254,7 @@ export function buildCanonicalClinicalTimeline(
 
   return events
     .filter((event) => event.personId === personId)
-    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id));
+    .sort(compareClinicalTimelineEvents);
 }
 
 export function timelineWindow(
@@ -254,10 +262,23 @@ export function timelineWindow(
   endDate: string,
   days: number
 ): ClinicalTimelineEvent[] {
-  const end = new Date(`${endDate}T23:59:59`).getTime();
-  const start = end - Math.max(1, days) * 86_400_000;
-  return timeline.filter((event) => {
-    const time = new Date(event.occurredAt).getTime();
-    return Number.isFinite(time) && time >= start && time <= end;
+  const end=clinicalCivilDayMs(endDate);
+  if(!Number.isFinite(end)||!Number.isFinite(days))return [];
+  const start=end-(Math.max(1,Math.floor(days))-1)*86_400_000;
+  return timeline.filter(event=>{
+    const ordinal=clinicalCivilDayMs(event.date);
+    return Number.isFinite(ordinal)&&ordinal>=start&&ordinal<=end;
   });
+}
+
+/** Chronological order by local civil day and actual instant when known.
+ * Date-only entries have no invented hour; ID is a deterministic tie-breaker. */
+export function compareClinicalTimelineEvents(a:ClinicalTimelineEvent,b:ClinicalTimelineEvent):number{
+  const day=a.date.localeCompare(b.date);if(day)return day;
+  const ta=a.occurredAt.length>10?Date.parse(a.occurredAt):NaN;
+  const tb=b.occurredAt.length>10?Date.parse(b.occurredAt):NaN;
+  if(Number.isFinite(ta)&&Number.isFinite(tb))return ta-tb||a.id.localeCompare(b.id);
+  if(Number.isFinite(ta))return 1;
+  if(Number.isFinite(tb))return -1;
+  return a.id.localeCompare(b.id);
 }

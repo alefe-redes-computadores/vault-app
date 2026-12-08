@@ -1,5 +1,5 @@
 import {classifyDoseRealization} from './dose-slot-authority';
-import {projectDoseTemporalEvidence} from './health-intelligence/clinical-temporal-evidence';
+import {projectDoseTemporalEvidence,countDocumentedRoutineSlots,documentedRoutineSlotKey} from './health-intelligence/clinical-temporal-evidence';
 // lib/medication-dose-history.ts
 import {historicalPharmaceuticalIdentity,type PharmaceuticalSnapshot} from './dose-premium/pharmaceutical-snapshot';
 import { summarizeHistoricalQuantities, type DoseUnitFields } from "./dose-premium/historical-unit";
@@ -211,13 +211,9 @@ export function buildMedicationDoseHistoryMonth({
     const dayLogs = (logsByDate.get(date) || []).sort((a, b) =>
       (projectDoseTemporalEvidence(a).slotHour??"").localeCompare(projectDoseTemporalEvidence(b).slotHour??"")
     );
-    const routineCounts=new Map<string,number>();
-    for(const log of dayLogs){
-      const slot=projectDoseTemporalEvidence(log).scheduledHour;
-      if(slot)routineCounts.set(slot,(routineCounts.get(slot)??0)+1);
-    }
+    const routineCounts=countDocumentedRoutineSlots(dayLogs);
     const events=dayLogs.map(log=>{
-      const slot=projectDoseTemporalEvidence(log).scheduledHour;
+      const slot=documentedRoutineSlotKey(log);
       return eventFromLog(log,Boolean(slot&&(routineCounts.get(slot)??0)>1));
     });
     const expectedSlots = canExpect ? schedules : [];
@@ -295,13 +291,11 @@ export function buildMedicationReviewDays(logs:readonly DoseLog[],scope:{userId:
   const start=new Date(scope.today+"T12:00:00");if(!Number.isFinite(start.getTime())||localIso(start)!==scope.today)return [];
   start.setDate(start.getDate()-Math.max(0,(scope.days??28)-1));const since=localIso(start);
   const owned=logs.filter(row=>row.user_id===scope.userId&&row.person_id===scope.personId&&row.data>=since&&row.data<=scope.today);
-  const routineCounts=new Map<string,number>(),routineKey=(row:DoseLog)=>JSON.stringify([row.medicamento_id,row.data,row.horario]);
-  const routine=(row:DoseLog)=>row.dose_kind==="scheduled"||row.dose_kind==="planned";
-  for(const row of owned)if(routine(row))routineCounts.set(routineKey(row),(routineCounts.get(routineKey(row))??0)+1);
+  const routineCounts=countDocumentedRoutineSlots(owned);
   const result=new Map<string,{date:string;total:number;sos:number}>();
   for(const row of owned){
     const day=new Date(row.data+"T12:00:00");if(!Number.isFinite(day.getTime())||localIso(day)!==row.data)continue;
-    const fact=classifyDoseRealization(row);if(fact.state!=="taken"||!fact.confirmedAt||Date.parse(fact.confirmedAt)>scope.asOf.getTime()||routine(row)&&(routineCounts.get(routineKey(row))??0)>1)continue;
+    const fact=classifyDoseRealization(row);if(fact.state!=="taken"||!fact.confirmedAt||Date.parse(fact.confirmedAt)>scope.asOf.getTime()||(routineCounts.get(documentedRoutineSlotKey(row)??"")??0)>1)continue;
     const entry=result.get(row.data)??{date:row.data,total:0,sos:0};entry.total++;if(row.dose_kind==="sos"||row.dose_kind==="extra")entry.sos++;result.set(row.data,entry);
   }
   return [...result.values()].sort((a,b)=>b.date.localeCompare(a.date));
