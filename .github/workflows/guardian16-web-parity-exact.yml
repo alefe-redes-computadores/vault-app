@@ -22,4 +22,27 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 'f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140'
           test "$(git rev-parse HEAD^{tree})" = '6b6e7f20833eee3631a10e7bedd3ae58dfce0ac7'
+          node --input-type=commonjs <<'NODE'
+          const {randomUUID}=require('node:crypto');
+          const {HOSTS,verifyIdentity}=require('./scripts/verify-web-publication-parity.cjs');
+          const expected='f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140';
+          (async()=> {
+            let failed=false;
+            for(const origin of HOSTS){
+              try {
+                const u=new URL('/vault-release.json',origin);
+                u.searchParams.set('check',randomUUID());
+                const response=await fetch(u,{redirect:'error',cache:'no-store',headers:{'cache-control':'no-cache'},signal:AbortSignal.timeout(15000)});
+                if(!response.ok||new URL(response.url).origin!==origin||!/application\/json/i.test(response.headers.get('content-type')||''))throw Error('invalid public identity response');
+                const value=await response.json();
+                const validSha=typeof value?.commit==='string'&&/^[0-9a-f]{40}$/.test(value.commit);
+                const noStore=/\bno-store\b/i.test(response.headers.get('cache-control')||'');
+                console.log('VAULT_HOST_IDENTITY '+JSON.stringify({origin,http:response.status,commit:validSha?value.commit:null,version:/^\d+\.\d+\.\d+$/.test(value?.version||'')?value.version:null,noStore,expected}));
+                if(!noStore)throw Error('identity can be stale');
+                verifyIdentity(value,expected);
+              } catch(e) { failed=true; console.error('VAULT_HOST_MISMATCH '+origin+' '+e.message); }
+            }
+            if(failed)process.exitCode=1;
+          })().catch(()=>{process.exitCode=1});
+          NODE
           node scripts/verify-web-publication-parity.cjs 'f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140'
