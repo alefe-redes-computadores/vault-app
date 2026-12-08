@@ -1,0 +1,26 @@
+# Guardian XVII — Clinical Experience Refinement, checkpoint de execução paralela
+
+Estado: candidata incompleta, sem autorização de merge ou publicação antecipada.
+
+- Baseline: 62a4440a210dbb75f00957003459c0adc795e0e3; tree 52c6181719a74bce2bccb5b859f5641303efc821.
+- PR 63 observada aberta: 74f83de3bf78b4a37d286a214ac14e3e787c0e4c. 91 arquivos; sem interseção com os três consumidores temporais recuperados.
+- Commits preservados: 2f706ccc2c52eab8a8527ca4199cbd0e9ff7b61e (seleção), 24f55690f33ad14827a7e8cf8429b7f61c952f08 (temporal), e909970917c8bc97d470f343c0b59fd62b90fe99 (consumidores; tree fb32c7397bf4b466d061de108dd763cab6aa8c4b).
+
+## Ownership
+| Superfície | Executor/estado |
+|---|---|
+| PendingDosesModal, Hoje, Home, doseLogs, types, sync, Toast, preferências, listagem medicamentos, VaultBrainCommand, estilos | A: reservar; não sobrescrever |
+| review-selection-r3, clinical-temporal-evidence e testes específicos | B: isolados |
+| clinical-timeline-v4, longitudinal-v4, experience-v4 | B: recuperados; certificar |
+| MedicationSheet360R3, BrainV5DetailSheet | B: sem interseção conhecida; preservar H01; alterações visuais apenas com referência e evidência suficientes |
+
+## Evidência e pendências
+- 12 contratos de seleção e 11 contratos temporais em três fusos reportados no checkpoint anterior. Não equivalem ao gate integral.
+- Consumidores temporais recuperados sem alteração do escritor: separar decisão, instante real, previsão e ordenação; não usar SOS/extra sem fato explícito como uso real; não usar hora inventada em associação longitudinal. Certificação pendente.
+- created_at de linha planejada não prova instante do registro de fato; updated_at não prova ACK; synced booleano não fornece hora. Instantes sem prova permanecem desconhecidos. Não criar backfill nem segunda autoridade.
+- R06: openMedicationSheet360("estoque") já existente; manter. Contrato visual final de alterações não presumido.
+- DP01-R3/B1: conectar seleção explícita ao modal canônico somente após reconciliação, com confirmação individual, exceções e resultado parcial; sem mudança clínica automática.
+- R03/R04/R01: preservar superfícies homologadas e preferências da A; cotejo visual pendente.
+- Nenhuma migration preparada ou aplicada neste checkpoint. Não reaplicar R07. A decisão sobre persistência dos novos instantes requer análise do escritor, CAS e recibos canônicos reconciliados.
+- DNS de clone integral indisponível no ambiente local; utilizar CI remoto. CI isolado não usa credenciais ou dados reais. Não publicar APK/Web.
+- Próxima ação: executar laboratório dirigido e gate completo; revisar falhas reais, corrigir; implementar superfícies B independentes; reconsultar PR 63 e reconciliar com a árvore certificada antes de qualquer promoção.
