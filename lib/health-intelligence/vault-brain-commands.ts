@@ -40,7 +40,7 @@ export type VaultBrainCommandData = {
   vaults?: readonly Vault[];
   healthRecords?:readonly RegistroSaude[];
   /** Already verified person-scoped ledger; never a second Brain writer. */
-  brainObservations?:readonly {user_id:string;person_id:string;insight_id:string;title:string;detail:string;category:string}[];
+  brainObservations?:readonly {user_id:string;person_id:string;insight_id:string;alertKey:string;episode:number;title:string;detail:string;category:string}[];
   /** Only proven terms from a compatible exact reference, not a remote lookup. */
   documentedMedicationTerms?:Readonly<Record<string,readonly string[]>>;
 };
@@ -295,8 +295,8 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const med=record.medicamento_id?medicationById.get(record.medicamento_id):undefined;
   add(link("record",record.id,record.nome,"Registro de saúde · "+record.data,"/saude/registros/detalhes?id="+encodeURIComponent(record.id)),[record.categoria,record.tipo,record.data],["records",...(med?["medications" as const]:[]),...(record.data===day?["today" as const]:[])]);
  }
- for(const observation of input.brainObservations??[])if(observation.user_id===userId&&observation.person_id===personId&&observation.insight_id)
-  add(link("brain",observation.insight_id,observation.title,"Observação do Brain","/inteligencia/alertas?insight="+encodeURIComponent(observation.insight_id)),[observation.category,observation.detail],["brain"]);
+ for(const observation of input.brainObservations??[])if(observation.user_id===userId&&observation.person_id===personId&&observation.insight_id&&observation.alertKey&&Number.isInteger(observation.episode)&&observation.episode>=1)
+  add(link("brain",observation.alertKey,observation.title,"Observação do Brain","/inteligencia/alertas?insight="+encodeURIComponent(observation.insight_id)+"&alert_key="+encodeURIComponent(observation.alertKey)+"&episode="+observation.episode),[observation.category,observation.detail],["brain"]);
  return {userId,personId,rows};
 }
 export function queryVaultSearchIndex(index:VaultSearchIndex,raw:string,scope:VaultSearchScope,kinds?:readonly VaultBrainCommandItem["kind"][],limit=18):{items:VaultBrainCommandItem[];total:number}{

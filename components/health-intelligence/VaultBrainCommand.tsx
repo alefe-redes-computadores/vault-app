@@ -47,7 +47,7 @@ const contextualFilters:Partial<Record<VaultSearchScope,SearchFilter[]>>={
  renewals:[{label:"Todas"},{label:"Receitas",kinds:["prescription","document"]}],
 };
 export type VaultSearchContinuation={query:string;expanded:boolean;filter:number;contextFilter:number;resultScroll:number};
-export type VaultSearchSession={origin:string;initialScope:VaultSearchScope;personLabel?:string;initial?:VaultSearchContinuation;loading?:boolean;onClose:()=>void;onNavigate:(href:string,state:VaultSearchContinuation)=>void};
+export type VaultSearchSession={origin:string;initialScope:VaultSearchScope;personLabel?:string;initial?:VaultSearchContinuation;loading?:boolean;loadError?:boolean;onClose:()=>void;onNavigate:(href:string,state:VaultSearchContinuation)=>void};
 
 function resultIdentity(item: VaultBrainCommandItem) {
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
@@ -91,15 +91,15 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
   const triggerRef = useRef<HTMLButtonElement>(null);
   // Load private metadata only while the search is open; never access encrypted fields.
   const personalSnapshot = useLiveQuery(async () => {
-    if (!open || !data.userId || !data.personId || !["global","finance","vaults"].includes(searchScope)) return null;
+    if (!open || !data.userId || !data.personId || isPrivate || !["global","finance","vaults"].includes(searchScope)) return null;
     const userId=data.userId, personId=data.personId;
     const [bankCards,vaults]=await Promise.all([
       db.bankCards.where("[user_id+person_id]").equals([userId,personId]).toArray(),
       db.vaults.where("person_id").equals(personId).toArray(),
     ]);
     return {userId,personId,bankCards,vaults:vaults.filter(v=>v.user_id===userId&&v.person_id===personId)};
-  }, [open,data.userId,data.personId,searchScope]);
-  const privateReady = Boolean(open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
+  }, [open,data.userId,data.personId,searchScope,isPrivate]);
+  const privateReady = Boolean(!isPrivate && open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
   const searchData=useMemo<VaultBrainCommandData>(()=>({
     ...data,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
   }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.brainObservations,data.documentedMedicationTerms,privateReady,personalSnapshot]);
@@ -135,6 +135,12 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
     return () => cancelAnimationFrame(frame);
   }, [open]);
   useEffect(() => {setSelected(0);setLimit(18);}, [query, filter, searchScope]);
+  useEffect(()=>{
+    if(!open)return;
+    const overflow=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    return()=>{document.body.style.overflow=overflow;};
+  },[open]);
   // Identity change closes the dialog and discards even a partially dictated command.
   useEffect(() => {
     if(session)return;
@@ -175,7 +181,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
       role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="vault-brain-command-title"
         onKeyDown={e => {
-          if (e.key === "Escape") { e.preventDefault(); close(); }
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
           if (e.key !== "Tab") return;
           const focusables = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'));
           const first = focusables[0]; const last = focusables[focusables.length - 1];
@@ -197,7 +203,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
 
               value={query} maxLength={160} onChange={e => setQuery(e.target.value)}
               onKeyDown={e => {
-                if (e.key === "Escape") { e.preventDefault(); close(); }
+                if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
                 else if (e.key === "ArrowDown") { e.preventDefault(); setSelected(i => Math.max(0, Math.min(i + 1, results.length - 1))); }
                 else if (e.key === "ArrowUp") { e.preventDefault(); setSelected(i => Math.max(0, i - 1)); }
                 else if (e.key === "Enter" && !queryBusy && results[selected]) { e.preventDefault(); navigate(results[selected].href); }
@@ -223,6 +229,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
             <span>{query.trim() || filter ? "Resultados" : "Comandos"}</span>
             <span>{queryBusy||session?.loading ? "Atualizando…" : query.trim() || filter ? `${resultSet.total} resultado(s)` : "Acessos rápidos"}</span>
           </p>
+          {session?.loadError&&<p role="alert" className="mb-2 rounded-xl border border-amber-300/25 p-2 text-xs text-amber-200">Não foi possível consultar os registros locais. A busca pode estar incompleta.</p>}
           {results.length ? <ul className="divide-y divide-surface-border/60 overflow-hidden rounded-2xl border border-surface-border bg-surface" aria-label="Resultados da busca">
             {results.map((item, index) => {
               const { Icon, label, tone } = resultIdentity(item);
@@ -245,7 +252,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
                 </button>
               </li>;
             })}
-          </ul> : !queryBusy && !session?.loading && <EmptyState compact variant="no-results" icon={SearchX} title="Nenhum resultado"
+          </ul> : !queryBusy && !session?.loading && !session?.loadError && <EmptyState compact variant="no-results" icon={SearchX} title="Nenhum resultado"
             description={searchScope==="global"?"Tente outro termo ou revise os filtros selecionados.":"Nenhum registro neste contexto. Experimente outro termo ou amplie a busca."} actionLabel="Limpar busca e filtros"
             onAction={() => { setQuery(""); setFilter(0); inputRef.current?.focus(); }} />}
           {resultSet.total>results.length&&limit<100&&<button type="button" className="mt-2 min-h-11 w-full rounded-xl border border-surface-border text-xs text-ink-secondary" onClick={()=>setLimit(n=>Math.min(100,n+18))}>Mostrar mais resultados</button>}
