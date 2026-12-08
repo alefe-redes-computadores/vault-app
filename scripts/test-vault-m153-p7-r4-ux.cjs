@@ -23,7 +23,7 @@ const help=read('app/ajuda/page.tsx'),update=read('components/updates/VaultUpdat
 const person=read('app/pessoas/editar/page.tsx');
 assert(!cal.includes('type="date"')&&cal.includes('aria-haspopup="dialog"')&&cal.includes('role="dialog"'),'custom date sheet no native picker');
 assert(cal.includes('Semana da data selecionada')&&cal.includes('Voltar para Hoje')&&cal.includes('onSelectDate(value)'),'week strip and direct day selection');
-assert(!page.includes('data-vault-p5p5-dose-shortcut="true"')&&page.includes('LINHA DO TEMPO'),'Today header minimal');
+assert(!page.includes('data-vault-p5p5-dose-shortcut="true"')&&page.includes('SUA ROTINA')&&page.includes('<TodayDateNavigation'),'Today header minimal');
 assert(pulse.includes('Entender o progresso')&&pulse.includes('Este total é da linha do tempo selecionada'),'progress explanation behind info');
 assert(/previewRows\s*=\s*overview.rows.filter\(\s*\(item\)\s*=>\s*item.kind\s*!==\s*"appointment"\s*\)/.test(agenda)&&page.includes('<TodayAppointmentCard'),'no duplicated appointment card identity');
 assert(page.includes('TodayActionCenter')&&page.includes('TodayAgendaOverview'),'Brain operational context kept');

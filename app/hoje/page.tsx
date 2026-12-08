@@ -1432,10 +1432,10 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-mono text-xs uppercase tracking-[0.14em] text-ice/80">
-                LINHA DO TEMPO
+                SUA ROTINA
               </p>
               <h1 className="font-display text-2xl font-semibold capitalize leading-tight text-ink-primary">
-                {dataSelecionadaLabel}
+                Hoje
               </h1>
             </div>
             {!isHoje && (
