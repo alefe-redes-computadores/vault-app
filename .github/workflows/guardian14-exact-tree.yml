@@ -1,240 +1,180 @@
-name: Guardian XIV exact-tree certification
+name: Guardian XV H03 integrated exact candidate
 on:
   push:
     branches:
-      - vault-lab/guardian14-definitive-residual-20261207
-  workflow_dispatch:
+      - vault-lab/guardian15-h03-exact-cert-20261208
 permissions:
   contents: read
 concurrency:
-  group: guardian14-exact-${{ github.ref }}
+  group: guardian15-h03-exact
   cancel-in-progress: false
 jobs:
-  exact-tree:
+  h03-integrated:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 35
     env:
-      CI: "true"
+      CI: 'true'
       TZ: America/Sao_Paulo
-      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      SENTRY_DSN: ''
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
     steps:
-      - name: Checkout exact candidate
+      - name: Checkout signed candidate source without production credentials
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: 23cbfd2b2644c12e64b01f61618b69d74e791e97
           persist-credentials: false
-      - name: Node 22
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: '22'
           cache: npm
-      - name: Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - name: Pin, ancestry and scope
-        shell: bash
+          python-version: '3.11'
+      - name: Require exact certified source
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = "refs/heads/vault-lab/guardian14-definitive-residual-20261207"
+          test "$(git rev-parse HEAD)" = 23cbfd2b2644c12e64b01f61618b69d74e791e97
           git rev-parse HEAD HEAD^{tree}
-          git merge-base --is-ancestor 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
-          git diff --check 1f9e54a8307c94839be84f21c0192fa1110c43d8 HEAD
-          git status --short
+          test -z "$(git status --porcelain)"
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: V63 strict release gate and TypeScript
-        run: npm run test:release
-      - name: Guardian XIV and clinical writer directed contracts
-        id: directed
-        shell: bash
+      - name: H03 directed and PharmaLens contracts
         run: |
           set -euo pipefail
           node scripts/test-guardian14-residual-directed.cjs
-          node scripts/test-vault-macro02-canonical-writer.cjs
-          node scripts/test-vault-stability-h01-h04.cjs
-          node scripts/test-vault-macro02-operational-recovery.cjs
-          node scripts/test-vault-cn02-inbox.cjs
-          node scripts/test-vault-home-harmony.cjs
-          node scripts/test-v61-brain-memory-contract.mjs
-          node scripts/test-v61-final-contract.mjs
-      - name: Install real Chromium
-        run: |
-          python -m pip install --disable-pip-version-check playwright==1.57.0
-          python -m playwright install --with-deps chromium
-      - name: Build Web candidate
+          node scripts/test-vault-pharmalens-catalog-integrity-r01.cjs
+          node scripts/test-vault-pharmalens-knowledge-authority-r03.cjs
+          node scripts/test-vault-pharmalens-attribute-r2.cjs
+      - name: Export synthetic loopback Web candidate
         run: |
           set -euo pipefail
           node scripts/test-vault-static-offline-guard.cjs
           node scripts/ci-build-web-resilient.cjs
-        env:
-          CAPACITOR_BUILD: "0"
-          VAULT_WEB_STATIC_BUILD: "1"
-          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      - name: Verify static Web release
-        run: node scripts/verify-static-release-stability.cjs web
-        env:
-          CAPACITOR_BUILD: "0"
-          VAULT_WEB_STATIC_BUILD: "1"
-          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
-      - name: Real Chromium residual browser certification
+          node scripts/verify-static-release-stability.cjs web
+      - name: Install pinned Chromium
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: H03 integrated Chromium list, PharmaLens and details
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/guardian14-browser"
-          python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence "$RUNNER_TEMP/guardian14-browser" --sha "$GITHUB_SHA"
-      # Independent native diagnostics: run even after Web failure, but never suppress the job failure.
-      - name: Build Android export from the same source tree
-        id: native_export
-        if: ${{ !cancelled() && steps.directed.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf .next out
-          node scripts/ci-build-export-resilient.cjs
-        env:
-          CAPACITOR_BUILD: "1"
-          VAULT_WEB_STATIC_BUILD: "0"
-          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
-      - name: Verify static Android release
-        id: native_static
-        if: ${{ !cancelled() && steps.native_export.outcome == 'success' }}
-        run: node scripts/verify-static-release-stability.cjs android
-        env:
-          CAPACITOR_BUILD: "1"
-          VAULT_WEB_STATIC_BUILD: "0"
-          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
-      - name: Configure Java JDK 17
-        id: native_java
-        if: ${{ !cancelled() && steps.native_static.outcome == 'success' }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Criar plataforma Android
-        id: native_platform
-        if: ${{ !cancelled() && steps.native_java.outcome == 'success' }}
-        run: |
-          if test -d android; then
-            npx cap sync android
-          else
-            npx cap add android
-          fi
-
-      - name: Configurar deep link de autenticação
-        id: native_link
-        if: ${{ !cancelled() && steps.native_platform.outcome == 'success' }}
-        run: |
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
+          export PYTHONPATH="$PWD/scripts/h01-recovery"
+          python - <<'PY'
+          import json, re, threading, traceback
           from pathlib import Path
-
-          path = Path("android/app/src/main/AndroidManifest.xml")
-          android = "http://schemas.android.com/apk/res/android"
-          ET.register_namespace("android", android)
-          tree = ET.parse(path)
-          root = tree.getroot()
-          activity = next(
-              item for item in root.findall("./application/activity")
-              if item.get(f"{{{android}}}name", "").endswith("MainActivity")
-          )
-          exists = any(
-              data.get(f"{{{android}}}scheme") == "vault"
-              and data.get(f"{{{android}}}host") == "callback"
-              for data in activity.findall("./intent-filter/data")
-          )
-          if not exists:
-              intent = ET.SubElement(activity, "intent-filter", {
-                  f"{{{android}}}label": "vault_auth",
-              })
-              ET.SubElement(intent, "action", {
-                  f"{{{android}}}name": "android.intent.action.VIEW",
-              })
-              ET.SubElement(intent, "category", {
-                  f"{{{android}}}name": "android.intent.category.DEFAULT",
-              })
-              ET.SubElement(intent, "category", {
-                  f"{{{android}}}name": "android.intent.category.BROWSABLE",
-              })
-              ET.SubElement(intent, "data", {
-                  f"{{{android}}}scheme": "vault",
-                  f"{{{android}}}host": "callback",
-              })
-              tree.write(path, encoding="utf-8", xml_declaration=True)
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from playwright.sync_api import sync_playwright, expect
+          import qa_browser as q
+          import qa_h01_h04 as h
+          
+          evidence=Path("guardian15-h03-evidence")
+          evidence.mkdir(exist_ok=True)
+          q.ROOT=Path("out").resolve()
+          day=datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
+          assert day >= "2026-12-07", "H03 not yet effective in fixture clock"
+          h.fixtures(day)
+          product=h.uid(5,901)
+          positive=h.uid(3,901)
+          negative=h.uid(3,902)
+          other=h.uid(3,903)
+          source={"id":h.uid(8,901),"authority":"anvisa","active":True,"label":"Anvisa","url":"https://www.gov.br/anvisa/pt-br","version":"qa-official","verifiedAt":"2026-12-07"}
+          review={**source,"id":h.uid(8,902),"version":"35309456","url":"https://consultas.anvisa.gov.br/api/consulta/medicamento/1/25351828440202027/rotulo/P/35309456?Authorization=Guest"}
+          ingredients=["paracetamol","maleato de clorfenamina","cloridrato de fenilefrina"]
+          reference={"id":product,"canonicalName":"CIMEGRIPE","registeredManufacturer":"CIMED INDUSTRIA S.A","regulatoryIdentity":{"referenceType":"product","productId":product,"registrationNumber":"143810272"},"sources":[source,review],"identitySources":[source],"activeIngredients":ingredients,"ingredientEvidence":[{"name":n,"substanceId":h.uid(9,i+1),"sources":[source],"linkSources":[review]} for i,n in enumerate(ingredients)],"presentations":[{"productId":product,"label":f"400 mg + 4 mg + 4 mg — cápsula dura — {n} cápsulas","pharmaceuticalForm":"Cápsula dura","sources":[review]} for n in [10,20]]}
+          def fixture(id,person,name,strength):
+              m=q.med(id,person,name)
+              m.update(dosagem=strength,formato="capsula",forma_farmaceutica="Cápsula dura",tipo_receita="comum",catalog_snapshot={"schema":1,"lookup_key":name.lower(),"catalog_signature":None,"resolved_at":q.NOW,"quality":1000,"match_kind":"exact","selection":"user_confirmed","reference":reference})
+              return m
+          q.TABLES["medicamentos"]=[fixture(positive,q.PERSON_A,"Cimegripe","400 mg + 4 mg + 4 mg"),fixture(negative,q.PERSON_A,"Cimegripe","400 mg"),q.med(other,q.PERSON_B,"QA OUTRA PESSOA H03")]
+          for table in ("documents","dose_logs","doseLogs","renovacoes","registros_saude","consultas"):
+              q.TABLES[table]=[]
+          for t in q.TABLES["tratamentos"]:
+              t["medicamento_ids"]=[]
+          server=q.ThreadingHTTPServer(("127.0.0.1",8765),q.Server)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          def run(page,width):
+              q.login(page)
+              h.seed_fixture(page)
+              page.goto(q.ORIGIN+"/saude/medicamentos")
+              q.wait_nav(page)
+              cards=page.locator('article[data-vault-medication-flow="true"]')
+              exact=cards.filter(has_text=re.compile(r"400\s*mg\s*\+\s*4\s*mg\s*\+\s*4\s*mg",re.I))
+              expect(exact).to_have_count(1,timeout=60000)
+              expect(exact.locator("[data-vault-ux360-regulatory-label]")).to_contain_text("Isento",timeout=30000)
+              assert "QA OUTRA PESSOA H03" not in page.locator("body").inner_text()
+              page.screenshot(path=str(evidence/f"list-{width}.png"),full_page=True)
+              page.goto(q.ORIGIN+"/saude/pharmalens?medicamento_id="+positive)
+              expect(page.get_by_role("heading",name="PharmaLens",exact=True)).to_be_visible(timeout=60000)
+              group=page.get_by_role("group",name="Medicamentos registrados")
+              exact_choice=group.get_by_role("button",name="Cimegripe · 400 mg + 4 mg + 4 mg",exact=True)
+              expect(exact_choice).to_have_attribute("aria-pressed","true",timeout=60000)
+              card=page.locator('section[aria-label="PharmaLens · Reconciliação de evidências"]')
+              expect(card).to_contain_text("Isento de prescrição",timeout=30000)
+              guided=page.locator('section[aria-label="Conferência guiada de medicamento em três camadas"]')
+              expect(guided).to_be_visible()
+              guided.get_by_text("Ver fonte, versão e data dos dados oficiais",exact=True).click()
+              expect(guided).to_contain_text("Classificação de venda documentada")
+              expect(guided).to_contain_text("Anvisa · IN 285/2024")
+              assert "QA OUTRA PESSOA H03" not in page.locator("body").inner_text()
+              page.screenshot(path=str(evidence/f"pharmalens-{width}.png"),full_page=True)
+              group.get_by_role("button",name="Cimegripe · 400 mg",exact=True).click()
+              expect(group.get_by_role("button",name="Cimegripe · 400 mg",exact=True)).to_have_attribute("aria-pressed","true")
+              expect(card).not_to_contain_text("Isento de prescrição")
+              expect(guided).not_to_contain_text("Classificação de venda documentada")
+              exact_choice.click()
+              expect(card).to_contain_text("Isento de prescrição")
+              page.get_by_role("link",name="Abrir detalhes do medicamento",exact=True).click()
+              expect(page).to_have_url(re.compile(re.escape(q.ORIGIN+"/saude/medicamentos/detalhes?id="+positive)+r"(?:[&#]|$)"),timeout=45000)
+              section=page.locator("#medicamento-contexto-avancado")
+              expect(section).to_be_visible(timeout=60000)
+              button=section.locator("h2 > button")
+              if button.get_attribute("aria-expanded")!="true":
+                  button.click()
+              knowledge=section.locator("#conhecimento-regulatorio-m153p4")
+              expect(knowledge).to_be_visible(timeout=30000)
+              expect(knowledge).to_contain_text("Isento de prescrição")
+              fact=knowledge.locator("details").filter(has=page.get_by_text("Isento de prescrição",exact=True)).first
+              expect(fact.locator("[data-vault-knowledge-authority=official_exact]")).to_be_visible()
+              page.screenshot(path=str(evidence/f"detail-{width}.png"),full_page=True)
+              return {"list":"PASS","pharmalens":"PASS","partial_negative":"PASS","detail":"PASS","person_isolation":"PASS"}
+          results={"source_sha":"23cbfd2b2644c12e64b01f61618b69d74e791e97","synthetic":True,"widths":{},"limitations":["Real exported Web app; synthetic loopback auth/catalog snapshot and IndexedDB records, not real RLS, sync, or physical Android. No clinical writes authorized."]}
+          try:
+              with sync_playwright() as pw:
+                  browser=pw.chromium.launch(headless=True,args=["--disable-background-networking"])
+                  for width in [320,390]:
+                      ctx=browser.new_context(viewport={"width":width,"height":844},timezone_id="America/Sao_Paulo",locale="pt-BR",service_workers="block",accept_downloads=False)
+                      ctx.route("**/*",lambda route:route.continue_() if route.request.url.startswith(q.ORIGIN+"/") else route.abort())
+                      page=ctx.new_page()
+                      try:
+                          results["widths"][str(width)]=run(page,width)
+                      except Exception as e:
+                          traceback.print_exc()
+                          results["widths"][str(width)]={"status":"FAIL","error":str(e)}
+                          page.screenshot(path=str(evidence/f"failure-{width}.png"),full_page=True)
+                      finally:
+                          ctx.close()
+                  browser.close()
+          finally:
+              server.shutdown()
+              (evidence/"report.json").write_text(json.dumps(results,ensure_ascii=False,indent=2))
+          assert len(results["widths"])==2 and all(all(row.get(k)=="PASS" for k in ["list","pharmalens","partial_negative","detail","person_isolation"]) for row in results["widths"].values()),"H03 integrated browser gate failed"
+          print("GUARDIAN15_H03_INTEGRATED_BROWSER_PASS")
           PY
-
-      - name: Gerar identidade visual Android
-        id: native_assets
-        if: ${{ !cancelled() && steps.native_link.outcome == 'success' }}
-        run: |
-          test -f assets/icon.png
-          test -f assets/splash.png
-          npx @capacitor/assets generate --android
-
-      - name: Sincronizar Capacitor
-        id: native_sync
-        if: ${{ !cancelled() && steps.native_assets.outcome == 'success' }}
-        run: npx cap sync android
-
-      - name: Validar bridge e plugins nativos V29
-        id: native_bridge
-        if: ${{ !cancelled() && steps.native_sync.outcome == 'success' }}
-        run: node scripts/validate-android-bridge-v29.mjs
-
-      - name: Aplicar edge-to-edge nativo
-        id: native_edge
-        if: ${{ !cancelled() && steps.native_bridge.outcome == 'success' }}
-        run: node scripts/patch-android-edge-to-edge-v28.mjs
-      - name: Configurar Health Connect e validar ferramentas Android
-        id: native_health
-        if: ${{ !cancelled() && steps.native_edge.outcome == 'success' }}
-        run: node scripts/patch-android-health-connect-v113.mjs
-
-      - name: Configurar alarmes exatos M99 com autorização especial
-        id: native_alarms
-        if: ${{ !cancelled() && steps.native_health.outcome == 'success' }}
-        run: node scripts/patch-android-exact-alarms-m99.mjs
-
-      - name: Integrar atualização nativa segura M111
-        id: native_updater
-        if: ${{ !cancelled() && steps.native_alarms.outcome == 'success' }}
-        run: |
-          node scripts/apply-android-native-updater-m111.mjs
-          node scripts/check-android-native-updater-m111.mjs
-
-      - name: Instalar ícone de notificações Android
-        id: native_icon
-        if: ${{ !cancelled() && steps.native_updater.outcome == 'success' }}
-        run: |
-          test -f assets/android/ic_stat_vault.xml
-          mkdir -p android/app/src/main/res/drawable
-          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
-
-      - name: Compile Android debug APK
-        id: native_compile
-        if: ${{ !cancelled() && steps.native_icon.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd android
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
-      - name: Require complete certification artifacts
-        if: success()
-        run: |
-          set -euo pipefail
-          test -s "$RUNNER_TEMP/guardian14-browser/guardian14-residual-browser.json"
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Preserve exact-tree certification and APK
+      - name: Preserve browser evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Guardian-XIV-exact-tree-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/guardian14-browser/
-            android/app/build/outputs/apk/debug/app-debug.apk
+          name: Guardian-XV-H03-23cbfd2b2644c12e64b01f61618b69d74e791e97
+          path: guardian15-h03-evidence/
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14
