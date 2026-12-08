@@ -48,6 +48,7 @@ jobs:
       - name: V63 strict release gate and TypeScript
         run: npm run test:release
       - name: Guardian XIV and clinical writer directed contracts
+        id: directed
         shell: bash
         run: |
           set -euo pipefail
@@ -64,7 +65,10 @@ jobs:
           python -m pip install --disable-pip-version-check playwright==1.57.0
           python -m playwright install --with-deps chromium
       - name: Build Web candidate
-        run: npm run build
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-static-offline-guard.cjs
+          node scripts/ci-build-web-resilient.cjs
         env:
           CAPACITOR_BUILD: "0"
           VAULT_WEB_STATIC_BUILD: "1"
@@ -81,17 +85,37 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/guardian14-browser"
           python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence "$RUNNER_TEMP/guardian14-browser" --sha "$GITHUB_SHA"
+      # Independent native diagnostics: run even after Web failure, but never suppress the job failure.
       - name: Build Android export from the same source tree
-        run: npm run build:export
+        id: native_export
+        if: ${{ !cancelled() && steps.directed.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .next out
+          node scripts/ci-build-export-resilient.cjs
         env:
           CAPACITOR_BUILD: "1"
+          VAULT_WEB_STATIC_BUILD: "0"
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+      - name: Verify static Android release
+        id: native_static
+        if: ${{ !cancelled() && steps.native_export.outcome == 'success' }}
+        run: node scripts/verify-static-release-stability.cjs android
+        env:
+          CAPACITOR_BUILD: "1"
+          VAULT_WEB_STATIC_BUILD: "0"
           NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
       - name: Configure Java JDK 17
+        id: native_java
+        if: ${{ !cancelled() && steps.native_static.outcome == 'success' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - name: Criar plataforma Android
+        id: native_platform
+        if: ${{ !cancelled() && steps.native_java.outcome == 'success' }}
         run: |
           if test -d android; then
             npx cap sync android
@@ -100,6 +124,8 @@ jobs:
           fi
 
       - name: Configurar deep link de autenticação
+        id: native_link
+        if: ${{ !cancelled() && steps.native_platform.outcome == 'success' }}
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
@@ -140,37 +166,55 @@ jobs:
           PY
 
       - name: Gerar identidade visual Android
+        id: native_assets
+        if: ${{ !cancelled() && steps.native_link.outcome == 'success' }}
         run: |
           test -f assets/icon.png
           test -f assets/splash.png
           npx @capacitor/assets generate --android
 
       - name: Sincronizar Capacitor
+        id: native_sync
+        if: ${{ !cancelled() && steps.native_assets.outcome == 'success' }}
         run: npx cap sync android
 
       - name: Validar bridge e plugins nativos V29
+        id: native_bridge
+        if: ${{ !cancelled() && steps.native_sync.outcome == 'success' }}
         run: node scripts/validate-android-bridge-v29.mjs
 
       - name: Aplicar edge-to-edge nativo
+        id: native_edge
+        if: ${{ !cancelled() && steps.native_bridge.outcome == 'success' }}
         run: node scripts/patch-android-edge-to-edge-v28.mjs
       - name: Configurar Health Connect e validar ferramentas Android
+        id: native_health
+        if: ${{ !cancelled() && steps.native_edge.outcome == 'success' }}
         run: node scripts/patch-android-health-connect-v113.mjs
 
       - name: Configurar alarmes exatos M99 com autorização especial
+        id: native_alarms
+        if: ${{ !cancelled() && steps.native_health.outcome == 'success' }}
         run: node scripts/patch-android-exact-alarms-m99.mjs
 
       - name: Integrar atualização nativa segura M111
+        id: native_updater
+        if: ${{ !cancelled() && steps.native_alarms.outcome == 'success' }}
         run: |
           node scripts/apply-android-native-updater-m111.mjs
           node scripts/check-android-native-updater-m111.mjs
 
       - name: Instalar ícone de notificações Android
+        id: native_icon
+        if: ${{ !cancelled() && steps.native_updater.outcome == 'success' }}
         run: |
           test -f assets/android/ic_stat_vault.xml
           mkdir -p android/app/src/main/res/drawable
           cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
 
       - name: Compile Android debug APK
+        id: native_compile
+        if: ${{ !cancelled() && steps.native_icon.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -178,6 +222,12 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Require complete certification artifacts
+        if: success()
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/guardian14-browser/guardian14-residual-browser.json"
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
       - name: Preserve exact-tree certification and APK
         if: always()
         uses: actions/upload-artifact@v4
