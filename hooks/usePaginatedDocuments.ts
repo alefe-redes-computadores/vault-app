@@ -264,116 +264,30 @@ export function usePaginatedDocuments({
   // FILTER
   // ==========================================================
 
-  const filteredDocuments =
-    useMemo<Document[]>(
-      () => {
-        let docs:
-          Document[] = [
-            ...(allDocuments ??
-              []),
-          ];
-
-        if (
-          categoryId
-        ) {
-          docs =
-            docs.filter(
-              (
-                document
-              ) =>
-                document.category_id ===
-                categoryId
-            );
-        }
-
-        if (
-          excludedCategories.size >
-          0
-        ) {
-          docs =
-            docs.filter(
-              (
-                document
-              ) =>
-                !excludedCategories.has(
-                  document.category_id
-                )
-            );
-        }
-
-        const query =
-          normalizeSearch(
-            searchQuery
-          );
-
-        if (
-          query
-        ) {
-          docs =
-            docs.filter(
-              (
-                document
-              ) => {
-                const searchable =
-                  normalizeSearch(
-                    [
-                      document.title ||
-                        "",
-                      document.description ||
-                        "",
-                    ].join(
-                      " "
-                    )
-                  );
-
-                return searchable.includes(
-                  query
-                );
-              }
-            );
-        }
-
-        docs.sort(
-          (
-            a,
-            b
-          ) => {
-            const aValue =
-              getComparableValue(
-                a,
-                sortBy
-              );
-
-            const bValue =
-              getComparableValue(
-                b,
-                sortBy
-              );
-
-            const comparison =
-              aValue.localeCompare(
-                bValue,
-                "pt-BR"
-              );
-
-            return sortOrder ===
-              "asc"
-              ? comparison
-              : -comparison;
-          }
-        );
-
-        return docs;
-      },
-      [
-        allDocuments,
-        categoryId,
-        excludedCategories,
-        searchQuery,
-        sortBy,
-        sortOrder,
-      ]
+  const searchableDocuments = useMemo(() => {
+    const scopedDocuments = (allDocuments ?? []).filter(document =>
+      (!categoryId || document.category_id === categoryId) &&
+      !excludedCategories.has(document.category_id)
     );
+    const collator = new Intl.Collator("pt-BR");
+    scopedDocuments.sort((a, b) => {
+      const comparison = collator.compare(getComparableValue(a, sortBy), getComparableValue(b, sortBy));
+      return sortOrder === "asc" ? comparison : -comparison;
+    });
+
+    return scopedDocuments.map(document => ({
+      document,
+      searchText: normalizeSearch([document.title || "", document.description || ""].join(" ")),
+    }));
+  }, [allDocuments, categoryId, excludedCategories, sortBy, sortOrder]);
+
+  const filteredDocuments = useMemo(() => {
+    const query = normalizeSearch(searchQuery);
+    const matches = query
+      ? searchableDocuments.filter(({ searchText }) => searchText.includes(query))
+      : searchableDocuments;
+    return matches.map(({ document }) => document);
+  }, [searchableDocuments, searchQuery]);
 
   // ==========================================================
   // PAGE RESET

@@ -3,6 +3,7 @@
 
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -233,42 +234,6 @@ const cardVariants = {
 // ============================================================
 // HELPERS
 // ============================================================
-
-function useDebounce(
-  value: string,
-  delay = 300
-) {
-  const [
-    debouncedValue,
-    setDebouncedValue,
-  ] =
-    useState(
-      value
-    );
-
-  useEffect(() => {
-    const timer =
-      window.setTimeout(
-        () => {
-          setDebouncedValue(
-            value
-          );
-        },
-        delay
-      );
-
-    return () => {
-      window.clearTimeout(
-        timer
-      );
-    };
-  }, [
-    value,
-    delay,
-  ]);
-
-  return debouncedValue;
-}
 
 function getDocumentExpiry(
   document: Document
@@ -511,7 +476,7 @@ export default function DocumentsPage() {
       "list"
     );
 
-  const debouncedSearch = useDebounce(searchQuery);
+  const deferredSearch = useDeferredValue(searchQuery);
 
   // ==========================================================
   // DOCUMENTOS
@@ -540,7 +505,7 @@ export default function DocumentsPage() {
           : undefined,
 
       searchQuery:
-        debouncedSearch,
+        deferredSearch,
 
       /*
        * Saúde possui seu próprio Acervo Clínico.

@@ -49,6 +49,18 @@ def run(page,evidence,width):
     expect(page.locator("#mais-destino-pessoas > a")).to_have_attribute("href","/pessoas")
     expect(page.locator("#mais-destino-backup > a")).to_have_attribute("href","/recuperacao")
     expect(page.get_by_role("button",name="Sair da conta",exact=True)).not_to_be_visible()
+    profile=page.locator("#mais-conta")
+    selector=profile.get_by_role("button",name="Trocar pessoa. "+q.NAME_A,exact=True)
+    expect(selector).to_be_visible()
+    expect(profile.get_by_text(q.EMAIL,exact=True)).to_have_count(0)
+    expect(profile.get_by_text("Perfil ativo",exact=True)).to_be_visible()
+    selector.click()
+    dialog=page.get_by_role("dialog",name="Pessoas")
+    expect(dialog.get_by_role("button",name=q.NAME_A,exact=True)).to_have_attribute("aria-pressed","true")
+    expect(dialog.get_by_role("button",name=q.NAME_B,exact=True)).to_be_visible()
+    dialog.get_by_role("button",name="Fechar",exact=True).click()
+    expect(dialog).not_to_be_visible()
+
     page.screenshot(path=str(evidence/f"mx01-index-{width}.png"),full_page=True)
     for destination,target in (("minha-conta","#mais-recurso-perfil"),("notificacoes","#mais-recurso-notificacoes"),("seguranca","#mais-recurso-biometria"),("dados","#mais-recurso-central-diagnostico"),("avancadas","#mais-recurso-manutencao")):
         page.locator("#mais-destino-"+destination+" > a").click()

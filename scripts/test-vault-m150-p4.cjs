@@ -8,7 +8,7 @@ const center=read('components/home/HomeCommandCenter.tsx'), hero=read('component
 const pulse=read('components/hoje/TodayRoutinePulse.tsx'), agenda=read('components/hoje/TodayAgendaOverview.tsx');
 const actions=read('components/hoje/TodayActionCenter.tsx'),gate=read('scripts/test-v63-release-gate.mjs');
 const ok=(label,pred)=>{assert.ok(pred,`P4: ${label}`);console.log('✓ P4 '+label)};
-ok('Conta e pessoa no mesmo cartão',more.includes('Pessoa ativa no Vault')&&(more.match(/<PersonSelector mode="compact"/g)||[]).length===1);
+ok('Cartão dedicado ao perfil ativo possui seletor único',more.includes('Pessoa ativa no Vault')&&(more.match(/<PersonSelector mode="compact"/g)||[]).length===1);
 ok('Conta e pessoa têm autoridades distintas',more.includes('Conta Vault')&&more.includes('Os registros de saúde seguem este perfil, não a foto da conta.'));
 ok('Brain no domínio de Saúde',more.includes('aria-label="Acessos de saúde"')&&more.includes('router.push("/inteligencia")')&&!more.includes('Cofre pessoal e inteligência'));
 ok('Cofre mantém senhas, bancos, cartões e favoritos',['id: "senhas"','id: "cartoes"','id: "contas"','id: "cofres"','id: "favoritos"'].every(x=>more.includes(x)));

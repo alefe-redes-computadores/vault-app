@@ -32,7 +32,7 @@ ok(home.includes('homeContextKind360')&&card.includes('shortHomeEvidenceUX360')&
 ok(!card.includes('<Icon size={13} aria-hidden="true"/>{eyebrow}')&&card.includes('<Icon size={20}/>'),'ícone contextual não duplicado');
 ok(!card.includes('line-clamp-2 break-words text-[11px]'),'descrição não corta a frase no card contextual');
 const more=read('app/mais/page.tsx');
-ok(more.includes('aria-label="Pessoa ativa no Vault"')&&more.includes('grid grid-cols-[minmax(0,1fr)_auto] items-end'),'seletor e edição alinhados');
+ok(more.includes('aria-label="Pessoa ativa no Vault"')&&more.includes('grid grid-cols-[minmax(0,1fr)_auto] items-center')&&more.includes('aria-label="Editar pessoa ativa"'),'seletor e edição alinhados');
 const management = more.slice(more.indexOf('<MoreArea id="dados"'), more.indexOf('<MoreArea id="atualizacoes"'));
 const advanced = more.slice(more.indexOf('<MoreArea id="avancadas"'));
 ok(management.includes('grid grid-cols-1 gap-2') && management.includes('id="mais-recurso-exportar"') &&

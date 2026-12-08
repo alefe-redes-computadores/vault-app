@@ -814,12 +814,7 @@ export default function MaisPage() {
   // PERFIL
   // ============================================================
 
-  const avatarUrl =
-    activePerson?.avatar_url ||
-    user?.user_metadata?.avatar_url;
-
   const displayName =
-    activePerson?.name ||
     user?.user_metadata?.full_name ||
     user?.email?.split("@")[0] ||
     "Usuário";
@@ -962,22 +957,11 @@ export default function MaisPage() {
 
           {/* VAULT_MORE_INFORMATION_ARCHITECTURE_V79 */}
           <section id="mais-conta" aria-label="Conta e pessoas" className="min-w-0 scroll-mt-24">
-            <div className="rounded-[20px] border border-surface-border/50 bg-surface p-2.5 shadow-sm">
-              <div className="flex items-center gap-2.5">
-                <div className="relative shrink-0">
-                  {avatarUrl ? <img src={avatarUrl} alt={displayName} loading="lazy" className="h-11 w-11 rounded-full border-2 border-ice/20 object-cover" /> : <div className="flex h-11 w-11 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised text-xl text-ink-muted">{displayName.charAt(0).toUpperCase()}</div>}
-                </div>
-                <div className="min-w-0 flex-1"><span className="block text-[10px] font-bold uppercase tracking-[.14em] text-ice">Conta Vault</span><strong className="block truncate font-display text-sm font-semibold text-ink-primary">{displayName}</strong><span className="block truncate text-[11px] text-ink-muted">{user?.email}</span></div>
-              </div>
-              {/* P4: uma identidade visual; conta autenticada e pessoa clínica seguem autoridades diferentes. */}
-              <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 border-t border-surface-border/40 pt-3" aria-label="Pessoa ativa no Vault">
-                <div className="min-w-0"><span className="mb-1 block text-[11px] font-semibold text-ink-secondary">Pessoa ativa<span className="sr-only">. Os registros de saúde seguem este perfil, não a foto da conta.</span></span>
-                  <PersonSelector mode="compact" className="w-full max-w-full min-w-0" />
-                </div>
-                {activePersonId && <button type="button" onClick={handleEditProfile} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 text-ink-muted" id="mais-recurso-editar-pessoa" data-more-search="Editar pessoa ativa" data-more-terms="perfil pessoa" aria-label="Editar pessoa ativa"><Pencil size={15}/></button>}
-              </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[20px] border border-surface-border/50 bg-surface p-2.5" aria-label="Pessoa ativa no Vault">
+              <span className="sr-only">Os registros de saúde seguem este perfil, não a foto da conta.</span>
+              <PersonSelector mode="compact" className="min-w-0" />
+              {activePersonId && <button type="button" onClick={handleEditProfile} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted" id="mais-recurso-editar-pessoa" data-more-search="Editar pessoa ativa" data-more-terms="perfil pessoa" aria-label="Editar pessoa ativa"><Pencil size={15}/></button>}
             </div>
-
           </section>
           <MoreSectionIndex />
           <h2 className="pt-2 text-sm text-ink-secondary">Seu espaço</h2>
@@ -1119,7 +1103,7 @@ export default function MaisPage() {
 
             </div>
             <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
-              <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={queueKnown?pendingQueueCount:null} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
+              <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.id === activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={queueKnown?pendingQueueCount:null} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
             </div>
           </MoreArea>
           {/* VAULT_RECOVERY_CENTER_V68: direct destination retained, no intermediate duplicate. */}
