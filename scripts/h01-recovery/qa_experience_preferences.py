@@ -39,6 +39,29 @@ def run(page,evidence,width):
     q.wait_nav(page)
     choose(page,"Escolher densidade dos cartões","Conforto")
     choose(page,"Exibição dos medicamentos","Grupos")
+    page.goto(q.ORIGIN+"/mais")
+    q.wait_nav(page)
+    expected=("minha-conta","pessoas","cofre","preferencias","notificacoes","seguranca","dados","backup","atualizacoes","cuidado","ajuda","avancadas")
+    for destination in expected:
+        entry=page.locator("#mais-destino-"+destination+" > [data-more-entry]")
+        expect(entry).to_be_visible(timeout=60000)
+        expect(entry).to_have_count(1)
+    expect(page.locator("#mais-destino-pessoas > a")).to_have_attribute("href","/pessoas")
+    expect(page.locator("#mais-destino-backup > a")).to_have_attribute("href","/recuperacao")
+    expect(page.get_by_role("button",name="Sair da conta",exact=True)).not_to_be_visible()
+    page.screenshot(path=str(evidence/f"mx01-index-{width}.png"),full_page=True)
+    for destination,target in (("minha-conta","#mais-recurso-perfil"),("notificacoes","#mais-recurso-notificacoes"),("seguranca","#mais-recurso-biometria"),("dados","#mais-recurso-central-diagnostico"),("avancadas","#mais-recurso-manutencao")):
+        page.locator("#mais-destino-"+destination+" > a").click()
+        expect(page.locator(target)).to_be_visible(timeout=60000)
+        expect(page.locator("#mais-workspace > [data-more-active=true]")).to_have_count(1)
+        expect(page.get_by_role("searchbox",name="Buscar seção de Mais")).not_to_be_visible()
+        if destination=="minha-conta":
+            expect(page.get_by_role("button",name="Sair da conta",exact=True)).to_be_visible()
+        if destination=="avancadas":
+            expect(page.get_by_text("Limpar dados locais",exact=True)).not_to_be_visible()
+        page.screenshot(path=str(evidence/f"mx01-{destination}-{width}.png"),full_page=True)
+        page.get_by_role("link",name="Voltar para Mais",exact=True).click()
+        expect(page.get_by_role("searchbox",name="Buscar seção de Mais")).to_be_visible()
     page.goto(q.ORIGIN+"/mais#mais-destino-preferencias")
     q.wait_nav(page)
     panel=page.get_by_role("region",name="Aparência e experiência",exact=True)
@@ -78,7 +101,7 @@ def run(page,evidence,width):
     q.wait_nav(page)
     selected(page,"Visualização da Home","Essencial")
     expect(page.get_by_text("Organização aberta temporariamente.",exact=True)).to_have_count(0)
-    return {"quick_to_more":"PASS","more_to_quick":"PASS","restart":"PASS","temporary_home":"PASS","document_scope_and_search":"PASS"}
+    return {"quick_to_more":"PASS","more_to_quick":"PASS","restart":"PASS","temporary_home":"PASS","document_scope_and_search":"PASS","mx01_destinations":"PASS"}
 def main():
     ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,required=True);ap.add_argument("--evidence",type=Path,required=True);ap.add_argument("--sha",required=True);args=ap.parse_args()
     args.evidence.mkdir(parents=True,exist_ok=True);q.ROOT=args.out.resolve()
@@ -90,7 +113,7 @@ def main():
     try:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True)
-            for width in (320,390):
+            for width in (320,360,390,430):
                 ctx=q.new_context(browser,width);page=ctx.new_page()
                 try:result["widths"][str(width)]=run(page,args.evidence,width)
                 except Exception as e:
@@ -101,6 +124,6 @@ def main():
     finally:
         server.shutdown()
         (args.evidence/"preferences.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
-    assert len(result["widths"])==2 and all(all(r.get(k)=="PASS" for k in ("quick_to_more","more_to_quick","restart","temporary_home","document_scope_and_search")) for r in result["widths"].values()),"Preferences browser gate failed"
+    assert len(result["widths"])==4 and all(all(r.get(k)=="PASS" for k in ("quick_to_more","more_to_quick","restart","temporary_home","document_scope_and_search","mx01_destinations")) for r in result["widths"].values()),"Preferences browser gate failed"
     print("ONE_VAULT_PREFERENCES_CHROMIUM_PASS")
 if __name__=="__main__":main()

@@ -9,7 +9,7 @@ import { isVaultNative } from "@/lib/native-runtime";
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { MoreArea, MoreSectionIndex } from "@/components/MoreSectionIndex";
+import { MoreArea, MoreRouteEntry, MoreSectionIndex } from "@/components/MoreSectionIndex";
 import { VaultUpdateDisclosureR4 } from "@/components/updates/VaultUpdateDisclosureR4";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -922,17 +922,6 @@ export default function MaisPage() {
       },
     },
     {
-      id: "pessoas",
-      icon: Users,
-      label: "Pessoas",
-      description: "Gerenciar pessoas",
-      tone: "border-orange-400/20 bg-orange-400/10 text-orange-300",
-      onClick: () => {
-        trigger("vibrate");
-        router.replace("/pessoas");
-      },
-    },
-    {
       id: "favoritos",
       icon: Star,
       label: "Favoritos",
@@ -962,7 +951,7 @@ export default function MaisPage() {
           </h1>
 
           <p className="mt-0.5 text-xs text-ink-muted">
-            Conta, preferências e dados do Vault
+            Seu espaço, suas preferências.
           </p>
         </header>
 
@@ -978,11 +967,7 @@ export default function MaisPage() {
                 <div className="relative shrink-0">
                   {avatarUrl ? <img src={avatarUrl} alt={displayName} loading="lazy" className="h-11 w-11 rounded-full border-2 border-ice/20 object-cover" /> : <div className="flex h-11 w-11 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised text-xl text-ink-muted">{displayName.charAt(0).toUpperCase()}</div>}
                 </div>
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/perfil?return_to=%2Fmais");}}
-                  id="mais-recurso-perfil" data-more-search="Perfil da conta" data-more-terms="nome email configuração" aria-label="Configurações da conta" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-                  <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold uppercase tracking-[.14em] text-ice">Conta Vault</span><strong className="block truncate font-display text-sm font-semibold text-ink-primary">{displayName}</strong><span className="block truncate text-[11px] text-ink-muted">{user?.email}</span></span>
-                  <Settings size={18} className="shrink-0 text-ink-muted" aria-hidden="true"/>
-                </button>
+                <div className="min-w-0 flex-1"><span className="block text-[10px] font-bold uppercase tracking-[.14em] text-ice">Conta Vault</span><strong className="block truncate font-display text-sm font-semibold text-ink-primary">{displayName}</strong><span className="block truncate text-[11px] text-ink-muted">{user?.email}</span></div>
               </div>
               {/* P4: uma identidade visual; conta autenticada e pessoa clínica seguem autoridades diferentes. */}
               <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 border-t border-surface-border/40 pt-3" aria-label="Pessoa ativa no Vault">
@@ -993,18 +978,21 @@ export default function MaisPage() {
               </div>
             </div>
 
-            <details className="mt-2 rounded-2xl border border-surface-border/60 bg-surface">
-              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-3 text-sm font-medium">
-                <Settings size={18} className="text-ice" aria-hidden="true" />Minha conta
-              </summary>
+          </section>
+          <MoreSectionIndex />
+          <h2 className="pt-2 text-sm text-ink-secondary">Seu espaço</h2>
+          <MoreArea id="minha-conta" preview="Perfil e informações pessoais">
+                <button type="button" onClick={()=>{trigger("vibrate");router.push("/perfil?return_to=%2Fmais");}}
+                  id="mais-recurso-perfil" data-more-search="Perfil da conta" data-more-terms="nome email configuração" aria-label="Configurações da conta" className="flex w-full min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
+                  <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold uppercase tracking-[.14em] text-ice">Conta Vault</span><strong className="block truncate font-display text-sm font-semibold text-ink-primary">{displayName}</strong><span className="block truncate text-[11px] text-ink-muted">{user?.email}</span></span>
+                  <Settings size={18} className="shrink-0 text-ink-muted" aria-hidden="true"/>
+                </button>
               <button type="button" onClick={() => setShowLogoutModal(true)}
                 className="flex min-h-11 w-full items-center gap-3 border-t border-surface-border/60 px-3 text-left text-sm text-coral">
                 <LogOut size={17} aria-hidden="true" />Sair da conta
               </button>
-            </details>
-          </section>
-          <MoreSectionIndex />
-          <h2 className="pt-2 text-sm text-ink-secondary">Seu espaço</h2>
+          </MoreArea>
+          <MoreRouteEntry id="pessoas" preview="Gerenciar perfis vinculados" onNavigate={()=>{trigger("vibrate");router.push("/pessoas");}}/>
           <MoreArea id="cofre" accessibleLabel="Ferramentas do cofre pessoal" preview={<>{vaultOverview.total} itens desta pessoa · documentos e ferramentas</>}>
             <div className="grid grid-cols-2 gap-2.5 border-t border-surface-border/35 py-3">
               {quickAccessItems.map((item) => {
@@ -1029,22 +1017,7 @@ export default function MaisPage() {
             </div>
           </MoreArea>
           <h2 className="pt-2 text-sm text-ink-secondary">Preferências</h2>
-          <MoreArea id="preferencias" preview="Aparência, notificações e segurança">
-              <div className="space-y-3 border-t border-surface-border/35 pb-3 pt-3">
-            <div>
-              <h2 className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">Segurança</h2>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" id="mais-recurso-biometria" data-more-search="Biometria" data-more-terms="digital autenticação desbloqueio" onClick={handleBiometricToggle} className="flex min-w-0 items-center gap-2 rounded-[18px] border border-violet-400/15 bg-violet-400/[0.035] p-3 text-left active:scale-[0.985]"><Fingerprint size={18} className={isBiometricEnabled ? "text-violet-300" : "text-ink-muted"} /><div className="min-w-0"><p className="truncate text-xs font-semibold text-ink-primary">Biometria</p><p className="truncate text-[11px] text-ink-muted">{isBiometricEnabled ? "Ativa" : "Inativa"}</p></div></button>
-              </div>
-              <h3 className="mb-2 mt-4 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">Notificações e lembretes</h3>
-              <NotificationSettingsEntry/>
-              {isNativeApp && isNotificationsEnabled && activePersonId ? <NativeDoseAgendaInspection key={activePersonId} personId={activePersonId} /> : null}
-            </div>
-
-              </div>
-            <h2 className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-ink-faint">
-              Aparência
-            </h2>
+          <MoreArea id="preferencias" preview="Tema e personalização">
             <ExperiencePreferencesPanel/>
 
             <div className="rounded-[22px] border border-surface-border/50 bg-surface p-3 shadow-sm">
@@ -1114,8 +1087,17 @@ export default function MaisPage() {
               </div>
             </div>
           </MoreArea>
+          <MoreArea id="notificacoes" preview="Comunicações e preferências">
+              <NotificationSettingsEntry/>
+              {isNativeApp && isNotificationsEnabled && activePersonId ? <NativeDoseAgendaInspection key={activePersonId} personId={activePersonId} /> : null}
+          </MoreArea>
+          <MoreArea id="seguranca" preview="Biometria e proteção">
+              <div className="grid grid-cols-1 gap-2">
+                <button type="button" id="mais-recurso-biometria" data-more-search="Biometria" data-more-terms="digital autenticação desbloqueio" onClick={handleBiometricToggle} className="flex min-w-0 items-center gap-2 rounded-[18px] border border-violet-400/15 bg-violet-400/[0.035] p-3 text-left active:scale-[0.985]"><Fingerprint size={18} className={isBiometricEnabled ? "text-violet-300" : "text-ink-muted"} /><div className="min-w-0"><p className="truncate text-xs font-semibold text-ink-primary">Biometria</p><p className="truncate text-[11px] text-ink-muted">{isBiometricEnabled ? "Ativa" : "Inativa"}</p></div></button>
+              </div>
+          </MoreArea>
           <h2 className="pt-2 text-sm text-ink-secondary">Gerenciamento do VAULT</h2>
-          <MoreArea id="dados" preview="Estado dos registros, backup e recuperação">
+          <MoreArea id="dados" preview="Estado dos seus registros">
             <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 [&_button]:min-w-0 [&_button]:text-left">
               {/* P4: fila e status de sincronização junto de recuperação, backup e exportação. */}
             <div className="col-span-full min-w-0">
@@ -1131,26 +1113,6 @@ export default function MaisPage() {
                 <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-ink-primary">Central de Diagnóstico</strong><span className="block text-xs text-ink-muted">Histórico de operações, pendências e falhas</span></span>
                 <ChevronRight size={16} className="shrink-0 text-ink-faint"/>
               </button>
-              {/* VAULT_RECOVERY_CENTER_V68 */}
-              <button
-                type="button"
-                id="mais-recurso-backup" data-more-search="Segurança e recuperação" data-more-terms="backup restaurar cópia"
-                onClick={() => {
-                  trigger("vibrate");
-                  router.push("/recuperacao");
-                }}
-                className="col-span-full flex w-full items-center gap-4 rounded-[22px] border border-ice/15 bg-ice/[0.035] p-3.5 text-left shadow-sm transition-all hover:bg-ice/[0.06] active:scale-[0.985]"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ice/20 bg-ice/10 text-ice">
-                  <Shield size={18} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink-primary">Segurança e recuperação</p>
-                  <p className="text-xs leading-snug text-ink-muted">Backup, proteção e recuperação dos dados</p>
-                </div>
-                <ChevronRight size={16} className="shrink-0 text-ink-faint" />
-              </button>
-
               {/* Exportar */}
               <div className="col-span-full min-w-0" id="mais-recurso-exportar" data-more-search="Exportar dados" data-more-terms="planilha arquivo download"><ExportButton variant="settings" /></div>
 
@@ -1158,6 +1120,72 @@ export default function MaisPage() {
             </div>
             <div className="grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3">
               <div className="col-span-full min-w-0"><OperationalReadinessM103 authenticated={Boolean(user?.id)} hasPerson={Boolean(activePersonId && activePerson?.user_id === user?.id)} online={isOnline} pending={queueKnown?pendingQueueCount:null} native={isNativeApp} onNavigate={href=>router.push(href)}/></div>
+            </div>
+          </MoreArea>
+          {/* VAULT_RECOVERY_CENTER_V68: direct destination retained, no intermediate duplicate. */}
+          <MoreRouteEntry id="backup" preview="Proteção e cópias de segurança" onNavigate={()=>{trigger("vibrate");router.push("/recuperacao");}}/>
+          {/* ===================================================
+              AJUDA
+          =================================================== */}
+
+          <MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo">
+              <details id="vault-updates-r4" data-more-search="Central de atualizações" data-more-terms="apk versão instalação" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" data-vault-remember-r2="updates" aria-label="VAULT Update Center recolhido">
+                <VaultUpdateDisclosureR4 />
+                <div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter /></div>
+              </details>
+          </MoreArea>
+          <h2 className="pt-2 text-sm text-ink-secondary">Recursos e suporte</h2>
+          <MoreArea id="cuidado" preview="Minha Saúde, recursos clínicos e Brain">
+            <div>
+              <button type="button" onClick={() => { trigger("vibrate"); router.push("/saude/mapa?return_to=%2Fmais"); }}
+                className="mb-2 flex min-h-12 w-full items-center gap-2.5 rounded-[16px] border border-emerald-300/25 bg-emerald-300/[.06] px-2.5 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+                id="mais-recurso-mapa" data-more-search="Explorar áreas de saúde" data-more-terms="mapa módulos" aria-label="Abrir mapa de todas as áreas de saúde">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-emerald-300"><Compass size={18}/></span>
+                <span className="min-w-0 flex-1"><strong className="block text-sm font-bold text-ink-primary">Explorar áreas de saúde</strong><span className="block text-[11px] text-ink-muted">Encontre todas as funções por tarefa</span></span>
+                <ChevronRight size={16} className="shrink-0 text-emerald-300"/>
+              </button>
+              {/* P4: Minha saúde e Brain são destinos de Saúde, fora do Cofre pessoal. */}
+              <div className="grid min-w-0 grid-cols-2 gap-2" aria-label="Acessos de saúde">
+                <button type="button" onClick={()=>{trigger("vibrate");router.push("/saude/minha-saude");}} id="mais-recurso-saude" data-more-search="Minha saúde" data-more-terms="fênix cuidados histórico" className="flex min-h-12 min-w-0 items-center gap-2 rounded-[15px] border border-coral/20 bg-coral/[0.045] px-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><Heart size={17} className="shrink-0 text-coral"/><span className="min-w-0 break-words text-xs font-semibold text-ink-primary">Minha saúde</span></button>
+                <button type="button" onClick={()=>{trigger("vibrate");router.push("/inteligencia");}} id="mais-recurso-brain" data-more-search="VAULT Brain" data-more-terms="inteligência prioridades contexto" className="flex min-h-12 min-w-0 items-center gap-2 rounded-[15px] border border-violet-400/20 bg-violet-400/[0.045] px-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><BrainCircuit size={17} className="shrink-0 text-violet-300"/><span className="min-w-0 break-words text-xs font-semibold text-ink-primary">VAULT Brain</span></button>
+              </div>
+            </div>
+
+          </MoreArea>
+          <MoreArea id="ajuda" preview="Guias e instruções de uso">
+            <button type="button" id="mais-recurso-guias" data-more-search="Ajuda e guias por área" data-more-terms="manual instruções suporte" onClick={() => { trigger("vibrate"); router.push("/ajuda"); }} className="mb-2 flex min-h-16 w-full items-center gap-3 rounded-[22px] border border-emerald-400/20 bg-surface p-3.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
+              <BookOpen size={20} className="shrink-0 text-emerald-300" aria-hidden="true" />
+              <span className="min-w-0 flex-1"><strong className="block text-sm">Ajuda e guias por área</strong><span className="mt-1 block text-xs text-ink-muted">Busque orientações e reveja os guias do Vault.</span></span>
+              <ChevronRight size={17} className="shrink-0 text-ink-muted" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                trigger("vibrate");
+                setHelpStep(0);
+                setHelpOpen(true);
+              }}
+              className="flex min-h-14 w-full items-center gap-3 rounded-[18px] border border-violet-400/20 bg-surface p-3 text-left shadow-sm transition-all hover:bg-violet-400/[0.06] active:scale-[0.985]"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/20 bg-violet-400/10 text-violet-300">
+                <BookOpen size={19} />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink-primary">
+                  Conheça o Vault
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Um guia rápido pelas funções principais
+                </p>
+              </div>
+
+              <ChevronRight size={16} className="text-ink-faint" />
+            </button>
+          </MoreArea>
+          <MoreArea id="avancadas" preview="Diagnóstico e manutenção" onLeave={()=>setDiagnosticOpen(false)}>
+            <div className="grid grid-cols-1 gap-2">
           {isDiagnosticOwner && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -1289,7 +1317,7 @@ export default function MaisPage() {
               </AnimatePresence>
             </motion.div>
           )}
-              <details className="rounded-[18px] border border-amber-400/15 bg-surface/35 px-3"><summary className="min-h-12 cursor-pointer py-3 text-xs font-semibold text-ink-muted">Manutenção local</summary>
+              <details id="mais-recurso-manutencao" data-more-close-on-leave data-more-search="Manutenção local" data-more-terms="limpar dados dispositivo" className="rounded-[18px] border border-amber-400/15 bg-surface/35 px-3"><summary className="min-h-12 cursor-pointer py-3 text-xs font-semibold text-ink-muted">Manutenção local</summary>
               {/* Limpar dados */}
 
               <button
@@ -1321,67 +1349,6 @@ export default function MaisPage() {
               </details>
             </div>
           </MoreArea>
-          {/* ===================================================
-              AJUDA
-          =================================================== */}
-
-          <MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo">
-              <details id="vault-updates-r4" data-more-search="Central de atualizações" data-more-terms="apk versão instalação" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" data-vault-remember-r2="updates" aria-label="VAULT Update Center recolhido">
-                <VaultUpdateDisclosureR4 />
-                <div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter /></div>
-              </details>
-          </MoreArea>
-          <h2 className="pt-2 text-sm text-ink-secondary">Recursos e suporte</h2>
-          <MoreArea id="cuidado" preview="Minha Saúde, recursos clínicos e Brain">
-            <div>
-              <button type="button" onClick={() => { trigger("vibrate"); router.push("/saude/mapa?return_to=%2Fmais"); }}
-                className="mb-2 flex min-h-12 w-full items-center gap-2.5 rounded-[16px] border border-emerald-300/25 bg-emerald-300/[.06] px-2.5 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
-                id="mais-recurso-mapa" data-more-search="Explorar áreas de saúde" data-more-terms="mapa módulos" aria-label="Abrir mapa de todas as áreas de saúde">
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-emerald-300"><Compass size={18}/></span>
-                <span className="min-w-0 flex-1"><strong className="block text-sm font-bold text-ink-primary">Explorar áreas de saúde</strong><span className="block text-[11px] text-ink-muted">Encontre todas as funções por tarefa</span></span>
-                <ChevronRight size={16} className="shrink-0 text-emerald-300"/>
-              </button>
-              {/* P4: Minha saúde e Brain são destinos de Saúde, fora do Cofre pessoal. */}
-              <div className="grid min-w-0 grid-cols-2 gap-2" aria-label="Acessos de saúde">
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/saude/minha-saude");}} id="mais-recurso-saude" data-more-search="Minha saúde" data-more-terms="fênix cuidados histórico" className="flex min-h-12 min-w-0 items-center gap-2 rounded-[15px] border border-coral/20 bg-coral/[0.045] px-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><Heart size={17} className="shrink-0 text-coral"/><span className="min-w-0 break-words text-xs font-semibold text-ink-primary">Minha saúde</span></button>
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/inteligencia");}} id="mais-recurso-brain" data-more-search="VAULT Brain" data-more-terms="inteligência prioridades contexto" className="flex min-h-12 min-w-0 items-center gap-2 rounded-[15px] border border-violet-400/20 bg-violet-400/[0.045] px-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><BrainCircuit size={17} className="shrink-0 text-violet-300"/><span className="min-w-0 break-words text-xs font-semibold text-ink-primary">VAULT Brain</span></button>
-              </div>
-            </div>
-
-          </MoreArea>
-          <MoreArea id="ajuda" preview="Guias e instruções de uso">
-            <button type="button" id="mais-recurso-guias" data-more-search="Ajuda e guias por área" data-more-terms="manual instruções suporte" onClick={() => { trigger("vibrate"); router.push("/ajuda"); }} className="mb-2 flex min-h-16 w-full items-center gap-3 rounded-[22px] border border-emerald-400/20 bg-surface p-3.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
-              <BookOpen size={20} className="shrink-0 text-emerald-300" aria-hidden="true" />
-              <span className="min-w-0 flex-1"><strong className="block text-sm">Ajuda e guias por área</strong><span className="mt-1 block text-xs text-ink-muted">Busque orientações e reveja os guias do Vault.</span></span>
-              <ChevronRight size={17} className="shrink-0 text-ink-muted" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                trigger("vibrate");
-                setHelpStep(0);
-                setHelpOpen(true);
-              }}
-              className="flex min-h-14 w-full items-center gap-3 rounded-[18px] border border-violet-400/20 bg-surface p-3 text-left shadow-sm transition-all hover:bg-violet-400/[0.06] active:scale-[0.985]"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/20 bg-violet-400/10 text-violet-300">
-                <BookOpen size={19} />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-ink-primary">
-                  Conheça o Vault
-                </p>
-                <p className="text-xs text-ink-muted">
-                  Um guia rápido pelas funções principais
-                </p>
-              </div>
-
-              <ChevronRight size={16} className="text-ink-faint" />
-            </button>
-          </MoreArea>
-
 
           {/* ===================================================
               RODAPÉ

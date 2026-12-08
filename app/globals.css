@@ -1202,3 +1202,11 @@ html.light .vault-cn02-icon, html.light .vault-cn02-accent { color: #365b78; }
 [data-more-destination][data-more-active="true"] > [data-more-entry] { display: none; }
 [data-more-destination][data-more-active="true"] > [data-more-header] { display: flex; }
 [data-more-destination][data-more-active="true"] > details { display: block; }
+
+/* MX01: adjacent entries form compact management groups; the destination
+   presentation still uses the existing explicit hash/disclosure contract. */
+#mais-workspace:not(:has(> [data-more-active="true"])) > article:has(> [data-more-entry]) + article:has(> [data-more-entry]) { margin-top: 0; }
+#mais-workspace:not(:has(> [data-more-active="true"])) > article:has(+ article > [data-more-entry]) > [data-more-entry] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+#mais-workspace:not(:has(> [data-more-active="true"])) > article:has(> [data-more-entry]) + article > [data-more-entry] { border-top-left-radius: 0; border-top-right-radius: 0; border-top-width: 0; }
+
+main:has(> #mais-workspace > [data-more-active="true"]) > header { display: none; }

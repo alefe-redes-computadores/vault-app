@@ -135,6 +135,27 @@ jobs:
           python scripts/h01-recovery/qa_experience_preferences.py --out out --evidence artifacts/guardian16/preferences --sha "$GITHUB_SHA" || status=1
           python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence artifacts/guardian16/residual --sha "$GITHUB_SHA" || status=1
           exit "$status"
+      - name: Paired performance evidence — baseline and exact candidate
+        id: performance
+        if: ${{ !cancelled() && steps.integrated.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+          VAULT_PERF_BASE: 62a4440a210dbb75f00957003459c0adc795e0e3
+        run: |
+          set -euo pipefail
+          BASE="$RUNNER_TEMP/vault-experience-baseline"
+          git worktree add --detach "$BASE" "$VAULT_PERF_BASE"
+          trap 'git worktree remove --force "$BASE" || true' EXIT
+          (
+            cd "$BASE"
+            test "$(git rev-parse HEAD)" = "$VAULT_PERF_BASE"
+            npm ci --no-audit --no-fund
+            node scripts/ci-build-web-resilient.cjs
+            node scripts/verify-static-release-stability.cjs web
+          ) 2>&1 | tee artifacts/guardian16/performance-baseline-build.log
+          python scripts/h01-recovery/qa_experience_performance.py --baseline "$BASE/out" --candidate "$PWD/out" --baseline-sha "$VAULT_PERF_BASE" --sha "$GITHUB_SHA" --evidence artifacts/guardian16/performance.json
       - name: Android static export
         id: android
         if: ${{ !cancelled() && steps.types.outcome == 'success' }}
@@ -157,11 +178,13 @@ jobs:
           WEB: ${{ steps.web.outcome }}
           INTEGRATED: ${{ steps.integrated.outcome }}
           ANDROID: ${{ steps.android.outcome }}
+          PERF: ${{ steps.performance.outcome }}
         run: |
           set -euo pipefail
-          for result in "$V63" "$TYPES" "$SQL" "$JOURNEYS" "$WEB" "$INTEGRATED" "$ANDROID"; do test "$result" = success; done
+          for result in "$V63" "$TYPES" "$SQL" "$JOURNEYS" "$WEB" "$INTEGRATED" "$ANDROID" "$PERF"; do test "$result" = success; done
           test -s artifacts/guardian16/preferences/preferences.json
           test -s artifacts/guardian16/residual/guardian14-residual-browser.json
+          test -s artifacts/guardian16/performance.json
           echo 'GUARDIAN16_RECOVERY_LAB_PASS (synthetic browser and SQL; not publication or hosted ACK)'
       - uses: actions/upload-artifact@v4
         if: always()
