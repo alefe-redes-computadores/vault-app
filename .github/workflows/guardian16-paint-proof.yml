@@ -1,0 +1,66 @@
+name: Guardian XVI — exact paint proof (no publication)
+on:
+  push:
+    branches: [vault-lab/xvi-paint-proof-74f83de3]
+permissions:
+  contents: read
+jobs:
+  paint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+      VAULT_EXACT_SHA: '74f83de3bf78b4a37d286a214ac14e3e787c0e4c'
+      VAULT_EXACT_TREE: 'ef94ca25c6f50a0f123b46fa30a063dfcd682856'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Isolate exact application tree from diagnostic wrapper
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$VAULT_EXACT_SHA"
+          cp scripts/h01-recovery/qa_xvi_paint_proof.py "$RUNNER_TEMP/qa_xvi_paint_proof.py"
+          git checkout --detach "$VAULT_EXACT_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$VAULT_EXACT_TREE"
+          mkdir -p "$RUNNER_TEMP/paint-evidence"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/paint-evidence/tree.txt"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Export exact application with synthetic authority
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node scripts/ci-build-web-resilient.cjs
+          node scripts/verify-static-release-stability.cjs web
+      - name: Verify painted search empty, actionable clear, error and retry with real timers
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          cp "$RUNNER_TEMP/qa_xvi_paint_proof.py" scripts/h01-recovery/qa_xvi_paint_proof.py
+          python scripts/h01-recovery/qa_xvi_paint_proof.py --out out --evidence "$RUNNER_TEMP/paint-evidence" --sha "$VAULT_EXACT_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Guardian-XVI-real-paint-74f83de3
+          path: ${{ runner.temp }}/paint-evidence/
+          if-no-files-found: error
+          retention-days: 30
