@@ -88,7 +88,7 @@ test('timeline date-only events have no fabricated noon; explicit noon is retain
  const entries=timeline(context([],records));assert.equal(entries[0].occurredAt,day);assert.equal(timeLabel(entries[0]),'');assert.equal(timeLabel(entries[1]),'12:00');
 });
 test('dose timeline time label distinguishes factual, planned and unknown states',()=>{
- const entries=timeline(context([dose('real','scheduled',{tomado_em:actual}),dose('plan','scheduled',{medicamento_id:'qa-med-2'}),dose('unknown','extra'),dose('conflict','scheduled',{tomado_em:actual,ignorado_em:actual})]));
+ const entries=timeline(context([dose('real','scheduled',{tomado_em:actual}),dose('plan','scheduled',{medicamento_id:'qa-med-2'}),dose('unknown','extra'),dose('conflict','scheduled',{medicamento_id:'qa-med-3',tomado_em:actual,ignorado_em:actual})]));
  const get=id=>entries.find(e=>e.id==='dose:'+id);
  assert.equal(timeLabel(get('real')),new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(actual)));
  assert.equal(timeLabel(get('plan')),'08:00');assert.equal(timeLabel(get('unknown')),'');assert.equal(timeLabel(get('conflict')),'');

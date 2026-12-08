@@ -92,9 +92,14 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
       setLimits(next);setShowAllRelated(saved.showAllRelated===true);
       if(["professionals","treatments","medications","pharmacies","prescriptions","documents","other"].includes(saved.category))setRelationCategory(saved.category);
       const root=sheetRef.current;
-      root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure]").forEach(node=>{node.open=saved.open.includes(node.dataset.brainDisclosure);});
-      const frame=requestAnimationFrame(()=>{root.scrollTop=saved.y;});
-      return ()=>cancelAnimationFrame(frame);
+      // Category and pagination are state updates; their DOM is not present
+      // until the reconciled render. Restore disclosure after that commit.
+      let scrollFrame=0;
+      const frame=requestAnimationFrame(()=>{
+        root.querySelectorAll<HTMLDetailsElement>("details[data-brain-disclosure]").forEach(node=>{node.open=saved.open.includes(node.dataset.brainDisclosure);});
+        scrollFrame=requestAnimationFrame(()=>{root.scrollTop=saved.y;});
+      });
+      return ()=>{cancelAnimationFrame(frame);if(scrollFrame)cancelAnimationFrame(scrollFrame);};
     }catch{/* optional UI state */}
   },[receiptKey,viewKey]);
   const navigate=(href:string)=>{
