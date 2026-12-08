@@ -1143,7 +1143,9 @@ export default function DocumentsPage() {
               PONTE PARA ACERVO CLÍNICO
               ================================================== */}
 
-          <HealthDocsBanner />
+          {/* The cross-domain suggestion is useful in browsing, not inside an active
+              local search/filter task. Keep the result and its recovery CTA in view. */}
+          {!hasSearch && !hasActiveFilters && <HealthDocsBanner />}
 
           {/* ==================================================
               LISTAGEM
@@ -1218,7 +1220,7 @@ export default function DocumentsPage() {
                   duration:
                     0.22,
                 }}
-                className="flex flex-col items-center justify-center rounded-[26px] border border-surface-border/40 bg-surface/85 px-6 py-12 text-center shadow-sm"
+                className={`flex flex-col items-center justify-center rounded-[26px] border border-surface-border/40 bg-surface/85 px-6 text-center shadow-sm ${hasSearch || hasActiveFilters ? "py-8" : "py-12"}`}
               >
                 <div className="flex h-16 w-16 items-center justify-center rounded-[22px] border border-ice/15 bg-ice/5">
                   {hasActiveFilters ||
@@ -1260,7 +1262,7 @@ export default function DocumentsPage() {
                     onClick={
                       clearFilters
                     }
-                    className="mt-5 inline-flex items-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-4 py-2.5 text-xs font-medium text-ink-muted transition-all active:scale-95"
+                    className="mt-5 inline-flex min-h-11 scroll-mb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] items-center justify-center gap-2 rounded-full border border-surface-border/50 bg-surface-raised px-4 py-2.5 text-xs font-medium text-ink-muted transition-all active:scale-95"
                   >
                     <X
                       size={
