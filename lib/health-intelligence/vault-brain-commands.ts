@@ -15,7 +15,7 @@ export type VaultBrainCommandItem = {
   categoryLabel?: string;
   categoryGroup?: string;
   href: string;
-  kind: "navigate" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault" | "brain" | "record" | "cid";
+  kind: "navigate" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault" | "brain" | "record" | "cid" | "dose";
   treatment?: Tratamento;
   relatedTreatment?: string;
   section?: "Saúde" | "Pessoal" | "Financeiro" | "Cofres";
@@ -43,6 +43,8 @@ export type VaultBrainCommandData = {
   conditions?:readonly Cid[];
   /** Already verified person-scoped ledger; never a second Brain writer. */
   brainObservations?:readonly {user_id:string;person_id:string;insight_id:string;alertKey:string;episode:number;title:string;detail:string;category:string}[];
+  /** Existing canonical timeline observations, with exact scoped dose IDs. */
+  timelineDoses?:readonly {user_id:string;person_id:string;eventId:string;medicationId:string;date:string;title:string;detail:string;terms:readonly string[]}[];
   /** Only proven terms from a compatible exact reference, not a remote lookup. */
   documentedMedicationTerms?:Readonly<Record<string,readonly string[]>>;
 };
@@ -294,7 +296,7 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   add({...link("document",doc.id,doc.title,"Documento · "+doc.type,(doc.category_id==="saude"?"/saude":"")+"/documentos/detalhes?id="+encodeURIComponent(doc.id),doc.category_id==="saude"?"Saúde":"Pessoal"),
     categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",categoryGroup:doc.type==="receita"?"Receitas":doc.type==="laudo"?"Laudos":"Outros documentos",relatedTreatment:treatment?.nome},[doc.description,doc.type,doc.category_id,treatment?.nome],scopes);
  }
- for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t},[t.condicao],["treatments"]);
+ for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t},[t.condicao,t.data_inicio],["treatments",...(t.data_inicio?["timeline" as const]:[])]);
  for(const a of appointments)if(a.id)add(link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),[a.medico,a.data,a.motivo],clinicalScopes("appointments",a.data,a.tratamento_ids));
  for(const e of exams)if(e.id)add(link("exam",e.id,e.nome,"Exame registrado","/saude/exames/detalhes?id="+encodeURIComponent(e.id)),["exame",e.laboratorio,e.medico,e.data,e.motivo],clinicalScopes("exams",e.data,e.tratamento_ids));
  for(const rx of renewals)if(rx.id){
@@ -317,6 +319,9 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
  }
  for(const cid of owned(input.conditions??[],userId,personId))if(cid.id)
   add(link("cid",cid.id,cid.codigo+" · "+cid.descricao,"Diagnóstico registrado","/saude/cids/detalhes?id="+encodeURIComponent(cid.id)),[cid.codigo,cid.descricao],["conditions","timeline",...(treatments.some(t=>t.cid_ids?.includes(cid.id!))?["treatments" as const]:[])]);
+ for(const dose of input.timelineDoses??[])if(dose.user_id===userId&&dose.person_id===personId&&dose.eventId.startsWith("dose:")&&dose.eventId.length>5&&dose.medicationId){
+  add(link("dose",dose.eventId,dose.title,dose.detail,"/saude/timeline?event="+encodeURIComponent(dose.eventId)),dose.terms,["timeline",...(dose.date===day?["today" as const]:[])]);
+ }
  for(const observation of input.brainObservations??[])if(observation.user_id===userId&&observation.person_id===personId&&observation.insight_id&&observation.alertKey&&Number.isInteger(observation.episode)&&observation.episode>=1)
   add(link("brain",observation.alertKey,observation.title,"Observação do Brain","/inteligencia/alertas?insight="+encodeURIComponent(observation.insight_id)+"&alert_key="+encodeURIComponent(observation.alertKey)+"&episode="+observation.episode),[observation.category,observation.detail],["brain"]);
  return {userId,personId,rows};

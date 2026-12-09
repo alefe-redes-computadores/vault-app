@@ -3,7 +3,9 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {usePathname,useSearchParams} from "next/navigation";
 import {useLiveQuery} from "dexie-react-hooks";
 import {db} from "@/lib/db";
-import {useSharedBrainLedger} from "@/contexts/HealthIntelligenceContext";
+import {useSharedBrainLedger,useSharedHealthIntelligence} from "@/contexts/HealthIntelligenceContext";
+import {clinicalTimelineEventDetail} from "@/lib/health-intelligence/clinical-timeline-projection";
+import {clinicalTimelineTimeLabel} from "@/lib/health-intelligence/clinical-temporal-evidence";
 import {VaultBrainCommand,type VaultSearchContinuation} from "@/components/health-intelligence/VaultBrainCommand";
 import {vaultSearchScopeForRoute,type VaultSearchScope,type VaultBrainCommandData} from "@/lib/health-intelligence/vault-brain-commands";
 import {VAULT_CONTEXT_SEARCH_EVENT,type VaultContextSearchRequest} from "@/lib/navigation/vault-context-search";
@@ -17,7 +19,7 @@ const empty={medications:[],documents:[],treatments:[],appointments:[],exams:[],
 /** One application-level host. Reads are lazy, scoped and observational;
  * query/return state stays only in memory, never in IndexedDB, storage or URL. */
 export function ContextualSearchHost({userId,personId,personLabel}:{userId:string;personId:string|null|undefined;personLabel?:string}){
- const pathname=usePathname(),params=useSearchParams(),ledger=useSharedBrainLedger();
+ const pathname=usePathname(),params=useSearchParams(),ledger=useSharedBrainLedger(),health=useSharedHealthIntelligence();
  const route=pathname+(params.toString()?"?"+params.toString():"");
  const key=personId?JSON.stringify([userId,personId]):"";
  const [session,setSession]=useState<Session|null>(null);
@@ -86,12 +88,30 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
    return {key,data,error:false};
   }catch{return {key,data:null,error:true};}
  },[Boolean(active),key,userId,personId]);
+ // The existing Brain snapshot is the timeline authority. Index only real scoped
+ // dose rows, never reconstruct slots, infer timestamps, or promote a fallback ID.
+ const timelineDoses=useMemo<NonNullable<VaultBrainCommandData["timelineDoses"]>>(()=>{
+  const context=health.context;
+  if(!active||!personId||context?.userId!==userId||context.personId!==personId)return [];
+  const ids=new Map(context.doseLogs.filter(row=>row.id&&row.user_id===userId&&row.person_id===personId).map(row=>["dose:"+row.id,row]));
+  const names=new Map(context.medicamentos.filter(row=>row.id&&row.user_id===userId&&row.person_id===personId).map(row=>[row.id,row.nome]));
+  return (health.brainV4?.timeline??[]).flatMap(event=>{
+   const row=ids.get(event.id);
+   if(event.type!=="dose"||event.personId!==personId||!row||event.entityId!==row.medicamento_id)return [];
+   const historic=typeof event.facts.medicamentoNoRegistro==="string"?event.facts.medicamentoNoRegistro:"";
+   const current=names.get(row.medicamento_id)||"";
+   const name=historic||current;
+   const description=clinicalTimelineEventDetail(event);
+   const time=clinicalTimelineTimeLabel(event);
+   return [{user_id:userId,person_id:personId,eventId:event.id,medicationId:row.medicamento_id,date:event.date,title:name?event.label+" · "+name:event.label,detail:[description,event.date,time,!historic&&current?"Nome do cadastro atual":""].filter(Boolean).join(" · "),terms:[historic,current,event.label,description,event.date,time]}];
+  });
+ },[Boolean(active),userId,personId,health.context,health.brainV4?.timeline]);
  const data=useMemo<VaultBrainCommandData>(()=>({
-  ...(rows?.key===key&&rows.data?rows.data:empty),userId,personId,
+  ...(rows?.key===key&&rows.data?rows.data:empty),userId,personId,timelineDoses,
   brainObservations:ledger.scopeKey===key?ledger.records.filter(a=>a.person_id===personId).map(a=>({user_id:userId,person_id:a.person_id,insight_id:a.insight_id,alertKey:a.key,episode:a.episode??1,title:a.snapshot.titulo,detail:a.snapshot.mensagem,category:a.snapshot.categoria})):[],
- }),[rows,key,userId,personId,ledger.scopeKey,ledger.records]);
+ }),[rows,key,userId,personId,ledger.scopeKey,ledger.records,timelineDoses]);
  if(!active)return null;
- return <VaultBrainCommand key={active.id} data={data} session={{origin:active.origin,initialScope:active.initialScope,personLabel,initial:active.initial,loading:rows?.key!==key,loadError:rows?.key===key&&rows.error,
+ return <VaultBrainCommand key={active.id} data={data} session={{origin:active.origin,initialScope:active.initialScope,personLabel,initial:active.initial,loading:rows?.key!==key||health.isLoading,loadError:Boolean((rows?.key===key&&rows.error)||health.error),
   onApplyLocal:active.applyLocal?(query)=>{if(currentRef.current.key!==active.key)return;active.applyLocal?.(query);receipt.current=null;setSession(null);}:undefined,
   onClose:()=>{receipt.current=null;setSession(null);requestAnimationFrame(()=>{if(active.trigger?.isConnected)active.trigger.focus({preventScroll:true});});},
   onNavigate:(href,initial)=>{

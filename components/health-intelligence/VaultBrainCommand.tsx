@@ -31,7 +31,7 @@ const globalFilters:SearchFilter[] = [
   { label: "Rede de saúde", kinds: ["provider"] },
   { label: "Exames", kinds: ["exam"] },
   { label: "Receitas", kinds: ["prescription"] },
-  { label: "Registros", kinds: ["record","cid"] },
+  { label: "Registros", kinds: ["record","cid","dose"] },
   { label: "Cirurgias e retiradas", kinds: ["surgery","withdrawal"] },
   { label: "Fornecimento", kinds: ["supply"] },
   { label: "Brain", kinds: ["brain"] },
@@ -42,7 +42,7 @@ const globalFilters:SearchFilter[] = [
 const contextualFilters:Partial<Record<VaultSearchScope,SearchFilter[]>>={
  medications:[{label:"Todas"},{label:"Medicamentos",kinds:["medication"]},{label:"Receitas",kinds:["prescription"]},{label:"Documentos",kinds:["document"]},{label:"Relacionados",kinds:["provider","withdrawal","record"]}],
  more:[{label:"Todos"},{label:"Preferências",categoryGroups:["Preferências"]},{label:"Gerenciamento",categoryGroups:["Gerenciamento"]}],
- today:[{label:"Todos"},{label:"Agenda",kinds:["appointment","exam","surgery","withdrawal"]},{label:"Registros",kinds:["record"]}],
+ today:[{label:"Todos"},{label:"Agenda",kinds:["appointment","exam","surgery","withdrawal"]},{label:"Registros",kinds:["record","dose"]},{label:"Doses",kinds:["dose"]}],
  documents:[{label:"Todos"},{label:"Documentos",kinds:["document"]},{label:"Receitas",categoryGroups:["Receitas"]},{label:"Laudos",categoryGroups:["Laudos"]}],
  treatments:[{label:"Todos"},{label:"Tratamentos",kinds:["treatment"]},{label:"Medicamentos",kinds:["medication"]},{label:"Documentos",kinds:["document"]}],
  appointments:[{label:"Todas"},{label:"Consultas",kinds:["appointment"]},{label:"Profissionais e locais",kinds:["provider"]},{label:"Documentos",kinds:["document"]}],
@@ -50,7 +50,7 @@ const contextualFilters:Partial<Record<VaultSearchScope,SearchFilter[]>>={
  brain:[{label:"Todas"},{label:"Observações",kinds:["brain"]}],
  renewals:[{label:"Todas"},{label:"Receitas",kinds:["prescription","document"]}],
  conditions:[{label:"Todos"},{label:"Diagnósticos",kinds:["cid"]}],
- timeline:[{label:"Todos"},{label:"Consultas",kinds:["appointment"]},{label:"Exames",kinds:["exam"]},{label:"Registros",kinds:["record","cid"]},{label:"Cirurgias",kinds:["surgery"]}],
+ timeline:[{label:"Todos"},{label:"Consultas",kinds:["appointment"]},{label:"Exames",kinds:["exam"]},{label:"Registros",kinds:["record","cid"]},{label:"Cirurgias",kinds:["surgery"]},{label:"Doses",kinds:["dose"]},{label:"Tratamentos",kinds:["treatment"]},{label:"Receitas",kinds:["prescription"]},{label:"Retiradas",kinds:["withdrawal"]}],
  providers:[{label:"Todos"},{label:"Rede",kinds:["provider"]}],
  doctors:[{label:"Todos"},{label:"Médicos",kinds:["provider"]}],
  pharmacies:[{label:"Todas"},{label:"Farmácias",kinds:["provider"]}],
@@ -76,6 +76,7 @@ function resultIdentity(item: VaultBrainCommandItem) {
     if(item.id==="navigate:more:backup")return {Icon:HardDrive,label:item.categoryGroup,tone:"text-amber-300"};
     return {Icon:Settings,label:item.categoryGroup,tone:"text-violet-300"};
   }
+  if(item.kind==="dose")return {Icon:Pill,label:"Registro de dose",tone:"text-emerald-300"};
   if(item.kind==="cid"||item.kind==="record")return {Icon:Activity,label:item.kind==="cid"?"Diagnóstico":"Registro",tone:"text-sky-300"};
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
   if (item.href.startsWith("/hoje")) return { Icon: CalendarDays, label: "Rotina", tone: "text-emerald-300" };
@@ -133,7 +134,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
   const privateReady = Boolean(!isPrivate && open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
   const searchData=useMemo<VaultBrainCommandData>(()=>({
     ...data,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
-  }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.documentedMedicationTerms,privateReady,personalSnapshot]);
+  }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.timelineDoses,data.documentedMedicationTerms,privateReady,personalSnapshot]);
   const index=useMemo(()=>open?buildVaultSearchIndex(searchData):null,[open,searchData]);
   const resultSet=useMemo(()=>{
     if(!index||!open)return {items:[],total:0};
@@ -258,7 +259,7 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
               const shortcut = item.kind === "navigate" || item.kind === "prepare";
               const masked = isPrivate && (item.kind === "credential" || item.kind === "card" || item.kind === "vault");
               const EndIcon = shortcut ? ArrowUpRight : ChevronRight;
-              return <li key={item.id} className="overflow-hidden rounded-2xl border border-surface-border bg-surface">
+              return <li key={item.id} data-vault-search-result-id={item.id} className="overflow-hidden rounded-2xl border border-surface-border bg-surface">
                 <button type="button" disabled={queryBusy} onMouseEnter={() => setSelected(index)} onClick={() => navigate(item.href)}
                   className={`flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${selected === index ? "bg-surface-raised" : "hover:bg-surface-raised"}`}>
                   <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`} aria-hidden="true">

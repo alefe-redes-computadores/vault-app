@@ -125,6 +125,15 @@ ok('SR01-R2 — preference and management chips isolate actual section destinati
  assert.equal(engine.queryVaultSearchIndex(index,'tema','more',undefined,18,['Gerenciamento']).total,0);
  assert(engine.queryVaultSearchIndex(index,'tema','more',undefined,18,['Preferências']).items.some(x=>x.href==='/mais#mais-destino-preferencias'));
 });
+ok('SR01-R2 — exact timeline dose IDs, scope and multiple events per medication',()=>{
+ const event={user_id:'usr1',person_id:'p1',eventId:'dose:qa-a',medicationId:'med1',date:'2026-11-28',title:'Registro QA dose',detail:'Temporalidade não confirmada',terms:['registro qa dose']};
+ const index=engine.buildVaultSearchIndex({...dataset,timelineDoses:[event,{...event,eventId:'dose:qa-b'},{...event,eventId:'dose:foreign',person_id:'p2'},{...event,eventId:'dose:external',user_id:'usr2'},{...event,eventId:'missing'}]});
+ const result=engine.queryVaultSearchIndex(index,'registro qa dose','timeline',['dose']);
+ assert.equal(result.total,2);
+ assert.deepEqual(result.items.map(x=>x.href),['/saude/timeline?event=dose%3Aqa-a','/saude/timeline?event=dose%3Aqa-b']);
+ assert.equal(engine.queryVaultSearchIndex(index,'registro qa dose','medications').total,0);
+ assert(result.items.every(x=>x.detail==='Temporalidade não confirmada'));
+});
 const commandSource=source('lib/health-intelligence/vault-brain-commands.ts');
 const componentSource=source('components/health-intelligence/VaultBrainCommand.tsx');
 const home=source('app/page.tsx');const today=source('app/hoje/page.tsx');

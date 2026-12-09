@@ -12,8 +12,19 @@ DAY='2026-11-28'
 def run(p,ctx,rows,d):
     p.clock.set_fixed_time(datetime.fromisoformat(DAY+'T12:00:00').replace(tzinfo=ZoneInfo('America/Sao_Paulo')))
     q.login(p);h.seed_fixture(p)
+    # These routes intentionally use their own header/Back instead of BottomNav.
+    # Do not weaken the generic authenticated navigation contract elsewhere.
+    focused_routes={'/inteligencia':'Central do Brain','/inteligencia/alertas':'Alertas e evidências','/saude/timeline':'Linha do tempo'}
     def go(route):
-        p.goto(q.ORIGIN+route);q.wait_nav(p)
+        response=p.goto(q.ORIGIN+route)
+        x.require(response is not None and response.ok,'route HTTP failure '+route)
+        p.wait_for_function("(route)=>location.pathname.replace(/\\/$/,'')===route.replace(/\\/$/,'')",arg=route,timeout=30000)
+        if route in focused_routes:
+            expect(p.get_by_role('heading',name=focused_routes[route],exact=True)).to_be_visible(timeout=60000)
+            expect(p.get_by_role('button',name='Voltar',exact=True)).to_be_visible(timeout=15000)
+            expect(p.get_by_role('navigation',name='Navegação principal')).to_have_count(0)
+            expect(p.locator('.vault-app-shell-r03')).to_be_visible()
+        else:q.wait_nav(p)
     def launch(label,title):
         trigger=p.get_by_role('button',name=label,exact=True)
         expect(trigger).to_be_visible(timeout=45000);trigger.click()
@@ -84,8 +95,35 @@ def run(p,ctx,rows,d):
         expect(field).to_have_value('sincronizar')
         capture('mais-return')
         close(dialog)
+    def timeline_journey():
+        go('/saude/timeline')
+        dialog,field=launch('Abrir busca','Buscar no Histórico clínico')
+        name=rows['taken']['nome']
+        event_id='dose:'+h.uid(7,999)
+        field.fill(name)
+        results=dialog.get_by_role('list',name='Resultados da busca')
+        result=results.locator('[data-vault-search-result-id="dose:'+event_id+'"]')
+        expect(result).to_be_visible(timeout=30000)
+        expect(result).to_contain_text(name)
+        expect(result).to_contain_text('horário real informado')
+        dialog.get_by_role('group',name='Categorias da busca').get_by_role('button',name='Doses',exact=True).click()
+        expect(result).to_be_visible()
+        capture('timeline-dose-result')
+        result.get_by_role('button').click()
+        p.wait_for_function("(id)=>new URLSearchParams(location.search).get('event')===id",arg=event_id,timeout=20000)
+        target=p.locator('[data-vault-timeline-event="'+event_id+'"]')
+        expect(target).to_be_visible(timeout=30000)
+        expect(target).to_contain_text('horário real informado')
+        expect(p.locator('[data-vault-timeline-event]')).to_have_count(1)
+        capture('timeline-exact-event')
+        p.get_by_role('button',name='Voltar',exact=True).click()
+        expect(dialog).to_be_visible(timeout=20000)
+        expect(field).to_have_value(name)
+        expect(dialog.get_by_role('group',name='Categorias da busca').get_by_role('button',name='Doses',exact=True)).to_have_attribute('aria-pressed','true')
+        close(dialog)
     attempt('medication-journey',medication_journey)
     attempt('more-journey',more_journey)
+    attempt('timeline-dose-journey',timeline_journey)
     routes=[
         ('/','Buscar no VAULT','Buscar no VAULT'),
         ('/documentos','Abrir pesquisa contextual','Buscar em Documentos'),
@@ -116,7 +154,7 @@ def run(p,ctx,rows,d):
         capture('trigger-'+(route.replace('/','-').strip('-') or 'home')+'-empty');close(dialog)
     for route,trigger,title in routes:
         attempt('trigger-'+(route.replace('/','-').strip('-') or 'home'),lambda route=route,trigger=trigger,title=title:probe(route,trigger,title))
-    return {'status':'PASS' if all(c['status']=='PASS' for c in results.values()) else 'FAIL','expectedJourneys':len(routes)+2,'journeys':results}
+    return {'status':'PASS' if all(c['status']=='PASS' for c in results.values()) else 'FAIL','expectedJourneys':len(routes)+3,'journeys':results}
 
 def main():
     a=argparse.ArgumentParser();a.add_argument('--out',type=Path,required=True);a.add_argument('--evidence',type=Path,required=True);a.add_argument('--sha',required=True);args=a.parse_args()
