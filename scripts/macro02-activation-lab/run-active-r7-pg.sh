@@ -116,3 +116,47 @@ psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-retry.json"
 node "$p/active-fixtures-r7.cjs" "$out" v51-verify
 psql_lab < "$p/stock-count-v51-tests.sql"
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS
+
+# The isolated PG17 benchmark is appended only on the temporary laboratory branch.
+psql_lab < "$p/guardian-xviii-v51-performance.sql"
+# Confirm the real V51 RPC retains its original account-level lock behavior.
+# No lock mode, migration or production service is touched.
+cat > "$out/lock-holder.sql" <<'SQL'
+\set ON_ERROR_STOP on
+SET application_name='xviii-v51-holder';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+BEGIN;
+SELECT jsonb_array_length(public.vault_macro02_read_stock_count_v51('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000804','00000000-0000-4000-8000-000000000830')->'rows');
+SELECT pg_sleep(2);
+COMMIT;
+SQL
+cat > "$out/lock-waiter.sql" <<'SQL'
+\set ON_ERROR_STOP on
+SET application_name='xviii-v51-waiter';
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+DO $$ DECLARE start_at timestamptz:=clock_timestamp(); r jsonb; BEGIN
+ r:=public.vault_macro02_read_stock_count_v51('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000804','00000000-0000-4000-8000-000000000830');
+ IF jsonb_array_length(r->'rows')<>1 THEN RAISE EXCEPTION 'XVIII_LOCK_RECEIPT'; END IF;
+ RAISE NOTICE 'XVIII_V51_SYNTHETIC_LOCK_WAIT_MS=%',round((extract(epoch FROM clock_timestamp()-start_at)*1000)::numeric,3);
+END $$;
+SQL
+psql_lab -qAt < "$out/lock-holder.sql" > "$out/lock-holder.log" 2>&1 & holder=$!
+observed=0
+for n in $(seq 1 30); do
+ if [[ $(psql_admin -qAtc "SELECT count(*) FROM pg_stat_activity WHERE application_name='xviii-v51-holder' AND wait_event='PgSleep'") = 1 ]]; then observed=1; break; fi
+ sleep .05
+done
+if [[ $observed != 1 ]]; then wait "$holder" || true; cat "$out/lock-holder.log"; echo 'XVIII_LOCK_HOLDER_UNOBSERVED';exit 1;fi
+psql_lab -qAt < "$out/lock-waiter.sql" > "$out/lock-waiter.log" 2>&1 & waiter=$!
+blocked=0
+for n in $(seq 1 20); do
+ if [[ $(psql_admin -qAtc "SELECT count(*) FROM pg_stat_activity a WHERE a.application_name='xviii-v51-waiter' AND a.wait_event_type='Lock' AND EXISTS(SELECT 1 FROM pg_stat_activity h WHERE h.application_name='xviii-v51-holder' AND h.pid=ANY(pg_blocking_pids(a.pid)))") = 1 ]]; then blocked=1; break; fi
+ sleep .05
+done
+wait "$holder"
+wait "$waiter"
+cat "$out/lock-waiter.log"
+if [[ $blocked != 1 ]]; then echo 'XVIII_LOCK_BLOCKER_UNOBSERVED';exit 1;fi
+echo XVIII_V51_ACCOUNT_LOCK_OBSERVED_PASS

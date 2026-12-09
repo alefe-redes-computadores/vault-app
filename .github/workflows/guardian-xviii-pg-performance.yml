@@ -1,0 +1,40 @@
+name: Guardian XVIII-R1 — isolated V51 server performance
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-pg-performance]
+permissions:
+  contents: read
+jobs:
+  pg-performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact scope and fixture dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor f5cb9424a4363a584338d6cb8e20db2684d48f83 HEAD
+          git diff --check f5cb9424a4363a584338d6cb8e20db2684d48f83 HEAD
+          git diff --exit-code f5cb9424a4363a584338d6cb8e20db2684d48f83 HEAD -- . ':(exclude)scripts/macro02-activation-lab/run-active-r7-pg.sh' ':(exclude)scripts/macro02-activation-lab/guardian-xviii-v51-performance.sql' ':(exclude).github/workflows/guardian-xviii-pg-performance.yml'
+          mkdir -p "$RUNNER_TEMP/xviii-pg-performance"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/xviii-pg-performance/tree.txt"
+          npm ci --no-audit --no-fund
+      - name: Disposable PostgreSQL real contract plus query performance and observed lock
+        run: |
+          set -euo pipefail
+          bash scripts/macro02-activation-lab/run-active-r7-pg.sh 2>&1 | tee "$RUNNER_TEMP/xviii-pg-performance/postgres.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-pg-performance-evidence
+          path: ${{ runner.temp }}/xviii-pg-performance/
+          retention-days: 7
+          if-no-files-found: error
