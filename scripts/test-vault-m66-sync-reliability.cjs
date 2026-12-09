@@ -30,9 +30,11 @@ status.noteRecentDoseRefreshError('u2');check(status.useRecentDoseRefreshStatus(
 (async()=>{
  const local=new Map([['same',{...med('same'),synced:true}],['unsent',{...med('unsent',{quantidade:8}),synced:false}],['newer',{...med('newer',{updated_at:'2026-11-04T13:00:00.000Z',quantidade:9}),synced:true}]]);
  const cloud=[med('same'),med('unsent'),med('queued'),med('newer'),med('added')],queue=[{table:'doseLogs',payload:{id:'queued'}}];
- let bulkWrites=0,dbCalls=0,queryMode='ok';
- const db={doseLogs:{bulkGet:async ids=>ids.map(id=>local.get(id)),bulkPut:async rows=>{bulkWrites++;rows.forEach(row=>local.set(row.id,row));}},syncQueue:{toArray:async()=>queue,filter:()=>({toArray:async()=>queue})},transaction:async(_mode,_dose,_queue,fn)=>fn()};
- const request={select(){return this},eq(){return this},gte(){return this},order(){return this},range(){dbCalls++;return Promise.resolve(queryMode==='null'?{data:null,error:null}:queryMode==='failure'?{data:null,error:{message:'timeout'}}:{data:cloud,error:null});}};
+ let bulkWrites=0,dbCalls=0,queryMode='ok',sessionUid='u',authListener=null,unsubscribed=0,aborted=0;
+ const auth={getSession:async()=>({data:{session:sessionUid?{user:{id:sessionUid}}:null},error:null}),onAuthStateChange:fn=>{assert.equal(authListener,null);authListener=fn;return {data:{subscription:{unsubscribe:()=>{authListener=null;unsubscribed++;}}}};}};
+ const switchBack=()=>{authListener('SIGNED_IN',{user:{id:'foreign'}});authListener('SIGNED_IN',{user:{id:'u'}});};
+ const db={doseLogs:{bulkGet:async ids=>ids.map(id=>local.get(id)),bulkPut:async rows=>{bulkWrites++;rows.forEach(row=>local.set(row.id,row));if(queryMode==='switch-during-write')switchBack();}},syncQueue:{toArray:async()=>queue,filter:()=>({toArray:async()=>queue})},transaction:async(_mode,_dose,_queue,fn)=>{const before=new Map(local);try{return await fn();}catch(error){local.clear();for(const [id,row] of before)local.set(id,row);throw error;}}};
+ const request={select(){return this},eq(){return this},gte(){return this},order(){return this},range(){return this},abortSignal(signal){assert(signal instanceof AbortSignal);dbCalls++;if(queryMode==='hang')return new Promise((_,reject)=>signal.addEventListener('abort',()=>{aborted++;reject(signal.reason);},{once:true}));if(queryMode==='switch')switchBack();if(queryMode==='renew')authListener('TOKEN_REFRESHED',{user:{id:'u'}});return Promise.resolve(queryMode==='null'?{data:null,error:null}:queryMode==='failure'?{data:null,error:{message:'timeout'}}:{data:cloud,error:null});}};
  let receiptCalls=0;const receiptClient={rpc:(name,args)=>({abortSignal:async signal=>{assert(signal instanceof AbortSignal);assert.equal(name,'vault_macro02_read_dose_receipts');assert(Array.isArray(args.p_ids));receiptCalls++;return {data:[],error:null};}})};
  const readReceipts=load('lib/sync/macro02-dose-receipts.ts',{'@/lib/supabase/client':{supabase:receiptClient},'./pull-request-deadline':load('lib/sync/pull-request-deadline.ts')});
  const boundedRead=load('lib/sync/macro02-dose-receipts.ts',{
@@ -52,7 +54,7 @@ status.noteRecentDoseRefreshError('u2');check(status.useRecentDoseRefreshStatus(
   './pull-request-deadline':load('lib/sync/pull-request-deadline.ts'),
  });
  check([...((await duplicateRead.readMacro02DoseReceipts('u',['repeat','foreign','owned','mixed-first','mixed-last'])).keys())].join(',')==='owned','somente recibo solicitado, proprio e univoco sobrevive');
- const refresh=load('lib/sync/recent-dose-refresh.ts',{'@/lib/db':{db},'@/lib/supabase/client':{supabase:{from:()=>request}},'@/lib/sync/macro02-dose-receipts':readReceipts,'@/lib/sync/recent-dose-merge':merge,'@/lib/sync/recent-dose-status':status});
+ const refresh=load('lib/sync/recent-dose-refresh.ts',{'@/lib/db':{db},'@/lib/supabase/client':{supabase:{auth,from:()=>request}},'./pull-request-deadline':{runPullReadWithDeadline:fn=>load('lib/sync/pull-request-deadline.ts').runPullReadWithDeadline(fn,5)},'@/lib/sync/macro02-dose-receipts':readReceipts,'@/lib/sync/recent-dose-merge':merge,'@/lib/sync/recent-dose-status':status});
  check(await refresh.refreshRecentCloudDoses('u')===1,'apenas nova dose remota atualiza banco');
  check(bulkWrites===1&&local.get('unsent').quantidade===8&&local.get('newer').quantidade===9,'fila e copia local recente preservadas');
  check(status.useRecentDoseRefreshStatus().protectedLocal===3&&status.useRecentDoseRefreshStatus().unchanged===1,'classificacao preservada e idempotencia corretas');
@@ -64,6 +66,16 @@ status.noteRecentDoseRefreshError('u2');check(status.useRecentDoseRefreshStatus(
  queryMode='ok';const protectedRow={...med('added'),synced:true,unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'};local.set('added',protectedRow);
  await assert.rejects(refresh.refreshRecentCloudDoses('u'),/Evidência de dose divergente/);
  check(receiptCalls===1&&bulkWrites===1&&local.get('added')===protectedRow,'sem recibo remoto, unidade protegida não é apagada');
+ const beforeRead=dbCalls;sessionUid='foreign';await assert.rejects(refresh.refreshRecentCloudDoses('u'),/conta mudou/);
+ check(dbCalls===beforeRead&&bulkWrites===1&&authListener===null,'sessao local estrangeira nao consulta nem grava');sessionUid='u';
+ queryMode='hang';await assert.rejects(refresh.refreshRecentCloudDoses('u'),/Tempo limite de leitura/);
+ check(aborted===1&&bulkWrites===1&&authListener===null,'pagina interrompida nao publica sucesso nem escreve e libera single flight');
+ queryMode='switch';await assert.rejects(refresh.refreshRecentCloudDoses('u'),/conta mudou/);
+ check(bulkWrites===1&&authListener===null,'troca de conta durante pagina invalida mesmo retornando ao dono original');
+ local.set('added',{...med('added'),synced:true});cloud.push(med('guarded'));
+ queryMode='switch-during-write';await assert.rejects(refresh.refreshRecentCloudDoses('u'),/conta mudou/);
+ check(!local.has('guarded')&&authListener===null&&status.useRecentDoseRefreshStatus().phase==='error','mudanca de conta durante bulkPut reverte transacao simulada');
+ queryMode='renew';check(await refresh.refreshRecentCloudDoses('u')===1&&local.has('guarded')&&authListener===null&&unsubscribed===10,'renovacao da mesma conta e retry legitimo preservados; listeners encerrados');
  const {createDoseNotificationPipeline}=load('lib/dose-notification-pipeline.ts');
  let release;const hold=new Promise(r=>release=r),events=[];
  const pipeline=createDoseNotificationPipeline(async()=>{events.push('scheduled');await hold;},async()=>{events.push('overdue')});
