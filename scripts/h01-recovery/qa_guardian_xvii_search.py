@@ -105,9 +105,11 @@ def h03_journey(p,d):
     x.require(snapshot.get('selection')=='user_confirmed' and snapshot['reference']['id']==H03_NEW,'exact selected identity not persisted')
     old_fields={k:v for k,v in before['med'].items() if k not in ('catalog_snapshot','updated_at','synced')}
     new_fields={k:v for k,v in after['med'].items() if k not in ('catalog_snapshot','updated_at','synced')}
-    x.require(old_fields==new_fields,'catalog-only path changed other medication fields')
+    changed_fields=sorted(k for k in set(old_fields)|set(new_fields) if k not in old_fields or k not in new_fields or old_fields[k]!=new_fields[k])
+    x.require(not changed_fields,'catalog-only path changed other medication fields: '+','.join(changed_fields))
     x.require(after['doses']==before['doses'],'catalog path changed clinical dose records')
     x.require(any(row['payload'].get('catalog_snapshot',{}).get('reference',{}).get('id')==H03_NEW and row['payload'].get('user_id')==q.USER and row['payload'].get('person_id')==q.PERSON_A for row in after['queue']),'canonical outbox proof absent')
+    p.screenshot(path=str(d/'h03-after-confirmation.png'),animations='disabled')
     p.goto(q.ORIGIN+'/saude/medicamentos/editar?id='+q.MED_B+'&intent=basico&review_catalog=1')
     expect(p.get_by_text('Medicamento não localizado nesta pessoa.',exact=True)).to_be_visible(timeout=30000)
     expect(p.get_by_label('Registro oficial documentado',exact=True)).to_have_count(0)
