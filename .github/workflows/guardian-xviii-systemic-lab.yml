@@ -225,6 +225,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Capacitor creates the native project later from the locked npm tree.
+          # Cache dependencies only, never reuse an APK or skip compilation.
+          cache: gradle
+          cache-dependency-path: |
+            package-lock.json
+            capacitor.config.json
+            .github/workflows/guardian-xviii-systemic-lab.yml
       - name: Criar plataforma Android
         id: native_platform
         if: ${{ !cancelled() && steps.native_java.outcome == 'success' }}
@@ -332,8 +339,23 @@ jobs:
           set -euo pipefail
           cd android
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
+          for attempt in 1 2 3; do
+            log="$RUNNER_TEMP/guardian-xviii-visual/gradle-attempt-$attempt.log"
+            rm -f app/build/outputs/apk/debug/app-debug.apk
+            if ./gradlew --no-daemon assembleDebug 2>&1 | tee "$log"; then
+              test -s app/build/outputs/apk/debug/app-debug.apk
+              exit 0
+            else
+              status=$?
+              # Retry only the observed external Maven rate limit; do not
+              # downgrade versions, switch repositories or bypass compilation.
+              if [ "$attempt" -eq 3 ] || ! grep -Eq 'Received status code 429.*Too Many Requests' "$log"; then
+                exit "$status"
+              fi
+              sleep "$((attempt * 60))"
+            fi
+          done
+          exit 1
       - name: Preserve synthetic visual evidence
         if: always()
         uses: actions/upload-artifact@v4
