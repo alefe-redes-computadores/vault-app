@@ -1361,12 +1361,11 @@ export const renovacoesRepository = {
         if(isPremium){
           if(!compoundBefore)throw Error('M02_COMPOUND_LOCAL_PREIMAGE');
           const afterMedication=await db.medicamentos.get(medicamentoId);if(!afterMedication)throw Error('M02_COMPOUND_MEDICATION');
-          const after=await captureCompoundLocalR6();
           const priorPlans=compoundBefore.rows.retiradas.filter(r=>r.renovacao_origem_id===id);
-          const nextPlans=after.rows.retiradas.filter(r=>r.renovacao_origem_id===id);
+          const nextPlans=await db.retiradas.where("renovacao_origem_id").equals(id).toArray();
           if(priorPlans.length>1||nextPlans.length>1)throw Error('M02_COMPOUND_PLAN_DUPLICATE');
           const plannedBefore=priorPlans[0]??null,plannedAfter=nextPlans[0]??null;
-          const changedPlan=(plannedBefore||plannedAfter)&&JSON.stringify(plannedBefore)!==JSON.stringify(plannedAfter)?{before:plannedBefore,after:plannedAfter}:undefined;
+          const changedPlan=(plannedBefore||plannedAfter)&&JSON.stringify(plannedBefore)!==JSON.stringify(plannedAfter)?{before:plannedBefore,after:plannedAfter ? {...plannedAfter} : null}:undefined;
           const link=linkedId?await db.a1_prescription_links.get(linkedId):undefined;
           if(linkedId&&!link)throw Error('M02_COMPOUND_LINK_MISSING');
           const compound=makeMacro02CompoundR6({kind:premiumStock?'acquisition':unquantified?'acquisition-unquantified':'prescription',uid:userId,epoch:requireMacro02AtomicEpoch(authority.epoch),before:{...currentMedication},after:{...afterMedication},stock:stockIntent,rx:somenteReceita||unquantified?{...cleanRenovacao}:undefined,withdrawal:changedPlan,link:link?{...link}:undefined,newId:()=>crypto.randomUUID()});

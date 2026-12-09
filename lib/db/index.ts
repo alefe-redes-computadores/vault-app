@@ -1582,6 +1582,9 @@ class VaultDB extends Dexie {
     this.version(60).stores({macro02_device_enrollment:'account_id'});
     // Macro03 R20: additive recipe stores; no capability activation.
     this.version(61).stores(VITAL_RECIPE_STORES);
+    this.version(62).stores({
+      syncQueue: "id, chave, table, operation, created_at, retry_count, failed, [payload.user_id+payload.person_id+payload.id], [payload.user_id+payload.person_id+payload.medicamento_id]",
+    });
 
   }
 }

@@ -1,5 +1,6 @@
 import {readAuthenticatedLegacyHistory} from './macro02-legacy-history';
 import {db} from '@/lib/db';
+import {readMacro02AuthorityQueue} from '@/lib/sync/macro02-authority-queue';
 import {supabase} from '@/lib/supabase/client';
 import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
 import {createMacro02DeviceAuthorityR5,parseMacro02DeviceR5,type DeviceEnrollmentR5} from '@/lib/dose-premium/cutover-device-authority-r5';
@@ -21,7 +22,7 @@ export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 
 let runtime:ReturnType<typeof createMacro02DeviceAuthorityR5>|undefined;
 export function macro02DeviceAuthorityR5(){
  if(typeof window==='undefined')throw Error('M02_R5_BROWSER');if(runtime)return runtime;
- const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:()=>db.syncQueue.toArray()});runtime=host;
+ const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue});runtime=host;
  const invalidate=()=>host.invalidate();supabase.auth.onAuthStateChange((event,session)=>{
   if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
   if(event!=='INITIAL_SESSION')invalidate();

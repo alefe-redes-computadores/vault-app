@@ -1,0 +1,466 @@
+name: Guardian XIX-R1 — C+D isolated compatibility (HOLD)
+on:
+  push:
+    branches: [vault-lab/guardian-xix-cd-compatibility-20261209]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-cd-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact candidate identity and ancestry
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vault-lab/guardian-xix-cd-compatibility-20261209
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "86bb2a4b7fde4b17c32b7e1d18c486f5f29f24fb"
+          test "$(git rev-parse HEAD^2)" = "73f52a498e5d3ca267cead22fac7e909381837ca"
+          git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          python3 - <<'PY'
+          import subprocess
+          def git(*args): return subprocess.check_output(["git",*args])
+          b,c,d="86660d329587e0b85a52de56fec547c178fc7b73","73f52a498e5d3ca267cead22fac7e909381837ca","86bb2a4b7fde4b17c32b7e1d18c486f5f29f24fb"
+          def paths(a,z): return set(git("diff","--name-only","-z",a,z).decode().strip("\0").split("\0"))
+          cp,dp=paths(b,c),paths(b,d)
+          assert len(cp)==43 and len(dp)==44 and not cp&dp
+          assert paths(b,"HEAD")==cp|dp|{".github/workflows/guardian-xix-cd-compatibility.yml"}
+          for ref,items in ((c,cp),(d,dp)):
+            for p in items:
+              assert git("ls-tree",ref,"--",p)==git("ls-tree","HEAD","--",p),p
+          print("EXACT_UNION=PASS; NO_PRODUCTION_DEPLOYMENT")
+          PY
+          git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          mkdir -p "$RUNNER_TEMP/guardian-cd"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-cd/tree.txt"
+      - name: Install locked dependencies
+        id: deps
+        run: npm ci --no-audit --no-fund
+      - name: Directed temporal and review tests in three time zones
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          failed=0
+          for tz in UTC America/Sao_Paulo Asia/Tokyo; do
+            for test in scripts/test-guardian-xvii-review-selection.cjs scripts/test-guardian-xvii-temporal-evidence.cjs scripts/test-guardian-xvii-temporal-consumers.cjs scripts/test-guardian-xvii-review-temporal.cjs scripts/test-guardian-xvii-r06-stock-action.cjs scripts/test-guardian-xvii-r01-relations.cjs scripts/test-guardian-xvii-temporal-receipt.cjs; do
+              echo "=== $tz $test ===" | tee -a "$RUNNER_TEMP/guardian-cd/directed.log"
+              TZ="$tz" node "$test" 2>&1 | tee -a "$RUNNER_TEMP/guardian-cd/directed.log" || failed=1
+            done
+          done
+          exit "$failed"
+      - name: Documentary and release directed contracts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          failed=0
+          for test in scripts/test-guardian-xix-foundations.cjs scripts/test-guardian-xix-native-flow.cjs scripts/test-vault-pharmalens-attribute-r2.cjs scripts/test-vault-update360-premium.cjs scripts/test-vault-m117-update-ux.cjs; do
+            echo "=== $test ===" | tee -a "$RUNNER_TEMP/guardian-cd/directed.log"
+            node "$test" 2>&1 | tee -a "$RUNNER_TEMP/guardian-cd/directed.log" || failed=1
+          done
+          exit "$failed"
+      - name: Full V63 and TypeScript
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          VAULT_FASTLANE_REPORT="$RUNNER_TEMP/guardian-cd/gate.txt" node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd/gate.log"
+      - name: Compare R5 live checks and indexed stock path with synthetic fixtures
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          VAULT_MACRO02_BENCHMARK: '1'
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-macro02-atomic-transport.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd/transaction-benchmark.log"
+      - name: Explicit V99 and CE13 regression evidence
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          node scripts/test-v99-canonical-medication-snapshot-contract.mjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd/v99.log"
+          node scripts/test-vault-ce13-acquisition-dexie.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd/ce13.log"
+      - name: Archive synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-cd-candidate-evidence
+          path: ${{ runner.temp }}/guardian-cd/
+          if-no-files-found: error
+          retention-days: 7
+  visual-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Identity and ancestry
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vault-lab/guardian-xix-cd-compatibility-20261209
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "86bb2a4b7fde4b17c32b7e1d18c486f5f29f24fb"
+          test "$(git rev-parse HEAD^2)" = "73f52a498e5d3ca267cead22fac7e909381837ca"
+          git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          python3 - <<'PY'
+          import subprocess
+          def git(*args): return subprocess.check_output(["git",*args])
+          b,c,d="86660d329587e0b85a52de56fec547c178fc7b73","73f52a498e5d3ca267cead22fac7e909381837ca","86bb2a4b7fde4b17c32b7e1d18c486f5f29f24fb"
+          def paths(a,z): return set(git("diff","--name-only","-z",a,z).decode().strip("\0").split("\0"))
+          cp,dp=paths(b,c),paths(b,d)
+          assert len(cp)==43 and len(dp)==44 and not cp&dp
+          assert paths(b,"HEAD")==cp|dp|{".github/workflows/guardian-xix-cd-compatibility.yml"}
+          for ref,items in ((c,cp),(d,dp)):
+            for p in items:
+              assert git("ls-tree",ref,"--",p)==git("ls-tree","HEAD","--",p),p
+          print("EXACT_UNION=PASS; NO_PRODUCTION_DEPLOYMENT")
+          PY
+          git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          mkdir -p "$RUNNER_TEMP/guardian-cd-visual"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-cd-visual/tree.txt"
+      - name: Locked dependencies
+        id: deps
+        run: npm ci --no-audit --no-fund
+      - name: Real Chromium
+        id: browser
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: J01 actual clinical modal and canonical IndexedDB writer
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/vault-browser" "$RUNNER_TEMP/guardian-cd-visual/j01"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0 || exit 1
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          status=0
+          VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-cd-visual/j01/full" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd-visual/j01/full.log" || status=1
+          VAULT_J01_AUTHORITY_ONLY=1 VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-cd-visual/j01/authority" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd-visual/j01/authority.log" || status=1
+          VAULT_J02_EVIDENCE="$RUNNER_TEMP/guardian-cd-visual/j02-j05" node scripts/test-one-vault-j02-j05-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd-visual/j02-j05.log" || status=1
+          mkdir -p artifacts
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" node lab/h01-drawer-causal-control.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-cd-visual/h01-causal.log" || status=1
+          if [ -f artifacts/causal-control.json ]; then cp artifacts/causal-control.json "$RUNNER_TEMP/guardian-cd-visual/"; fi
+          exit "$status"
+      - name: Web build and static guard
+        id: web
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-static-offline-guard.cjs
+          node scripts/ci-build-web-resilient.cjs
+          node scripts/verify-static-release-stability.cjs web
+      - name: XIX actual evolution and documentary journeys — eight cells
+        id: xix
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xix_evolution.py --out out --evidence "$RUNNER_TEMP/guardian-cd-visual/xix" --sha "$GITHUB_SHA"
+      - name: Preserve XIX evidence immediately
+        if: ${{ always() && steps.xix.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-cd-real-journeys
+          path: ${{ runner.temp }}/guardian-cd-visual/xix/
+          if-no-files-found: error
+          retention-days: 7
+      - name: SR01-R2 real contextual search — eight cells
+        id: sr01
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xvii_search.py --out out --evidence "$RUNNER_TEMP/guardian-cd-visual/sr01" --sha "$GITHUB_SHA"
+      - name: Preserve SR01 report immediately
+        if: ${{ always() && steps.sr01.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-cd-sr01-evidence
+          path: ${{ runner.temp }}/guardian-cd-visual/sr01/
+          if-no-files-found: error
+          retention-days: 7
+      - name: H01 immutable R4 reference and full no-downgrade geometry
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/guardian-cd-visual/h01-full"
+          mkdir -p "$E/before" "$E/after"
+          test "$(git rev-parse '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd^{tree}')" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
+          git merge-base --is-ancestor 5d76df41dfae7f2c3607eb18454aa5bf6fe64afd HEAD
+          python scripts/h01-recovery/certified_r4_reference.py prepare --output "$E/before/measurements.json"
+          python scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E/after" --sha "$GITHUB_SHA" --baseline "$E/before/measurements.json" --day "$(date +%F)"
+          python scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/after/measurements.json" --sha "$GITHUB_SHA" --output "$E/after/immutable-reference-comparison.json"
+      - name: Approved H01 concept fidelity — 32 cells
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$RUNNER_TEMP/guardian-cd-visual/h01-concept" --sha "$GITHUB_SHA"
+      - name: Existing residual Chromium contract
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence "$RUNNER_TEMP/guardian-cd-visual/residual" --sha "$GITHUB_SHA"
+      - name: Guardian XVII actual history receipt and stock drawer
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xvii_clinical.py --out out --evidence "$RUNNER_TEMP/guardian-cd-visual/clinical" --sha "$GITHUB_SHA"
+      - name: Paired authenticated reload and operational browser performance
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+          VAULT_PERF_BASE: 86660d329587e0b85a52de56fec547c178fc7b73
+        run: |
+          set -euo pipefail
+          BASE="$RUNNER_TEMP/vault-phase-b-baseline"
+          git worktree add --detach "$BASE" "$VAULT_PERF_BASE"
+          trap 'git worktree remove --force "$BASE" || true' EXIT
+          (
+            cd "$BASE"
+            test "$(git rev-parse HEAD)" = "$VAULT_PERF_BASE"
+            npm ci --no-audit --no-fund
+            node scripts/ci-build-web-resilient.cjs
+            node scripts/verify-static-release-stability.cjs web
+          ) 2>&1 | tee "$RUNNER_TEMP/guardian-cd-visual/performance-baseline-build.log"
+          python scripts/h01-recovery/qa_experience_performance.py --baseline "$BASE/out" --candidate "$PWD/out" --baseline-sha "$VAULT_PERF_BASE" --sha "$GITHUB_SHA" --evidence "$RUNNER_TEMP/guardian-cd-visual/performance.json"
+      - name: Android export and static guard — no signing or publication
+        id: native_static
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '1'
+          VAULT_WEB_STATIC_BUILD: '0'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+        run: |
+          set -euo pipefail
+          rm -rf .next out
+          node scripts/ci-build-export-resilient.cjs
+          node scripts/verify-static-release-stability.cjs android
+      - name: Configure Java JDK 17
+        id: native_java
+        if: ${{ !cancelled() && steps.native_static.outcome == 'success' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          # Capacitor creates the native project later from the locked npm tree.
+          # Cache dependencies only, never reuse an APK or skip compilation.
+          cache: gradle
+          cache-dependency-path: |
+            package-lock.json
+            capacitor.config.json
+            .github/workflows/guardian-xix-cd-compatibility.yml
+      - name: Criar plataforma Android
+        id: native_platform
+        if: ${{ !cancelled() && steps.native_java.outcome == 'success' }}
+        run: |
+          if test -d android; then
+            npx cap sync android
+          else
+            npx cap add android
+          fi
+
+      - name: Configurar deep link de autenticação
+        id: native_link
+        if: ${{ !cancelled() && steps.native_platform.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+          tree = ET.parse(path)
+          root = tree.getroot()
+          activity = next(
+              item for item in root.findall("./application/activity")
+              if item.get(f"{{{android}}}name", "").endswith("MainActivity")
+          )
+          exists = any(
+              data.get(f"{{{android}}}scheme") == "vault"
+              and data.get(f"{{{android}}}host") == "callback"
+              for data in activity.findall("./intent-filter/data")
+          )
+          if not exists:
+              intent = ET.SubElement(activity, "intent-filter", {
+                  f"{{{android}}}label": "vault_auth",
+              })
+              ET.SubElement(intent, "action", {
+                  f"{{{android}}}name": "android.intent.action.VIEW",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.DEFAULT",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.BROWSABLE",
+              })
+              ET.SubElement(intent, "data", {
+                  f"{{{android}}}scheme": "vault",
+                  f"{{{android}}}host": "callback",
+              })
+              tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Gerar identidade visual Android
+        id: native_assets
+        if: ${{ !cancelled() && steps.native_link.outcome == 'success' }}
+        run: |
+          test -f assets/icon.png
+          test -f assets/splash.png
+          npx @capacitor/assets generate --android
+
+      - name: Sincronizar Capacitor
+        id: native_sync
+        if: ${{ !cancelled() && steps.native_assets.outcome == 'success' }}
+        run: npx cap sync android
+
+      - name: Validar bridge e plugins nativos V29
+        id: native_bridge
+        if: ${{ !cancelled() && steps.native_sync.outcome == 'success' }}
+        run: node scripts/validate-android-bridge-v29.mjs
+
+      - name: Aplicar edge-to-edge nativo
+        id: native_edge
+        if: ${{ !cancelled() && steps.native_bridge.outcome == 'success' }}
+        run: node scripts/patch-android-edge-to-edge-v28.mjs
+      - name: Configurar Health Connect e validar ferramentas Android
+        id: native_health
+        if: ${{ !cancelled() && steps.native_edge.outcome == 'success' }}
+        run: node scripts/patch-android-health-connect-v113.mjs
+
+      - name: Configurar alarmes exatos M99 com autorização especial
+        id: native_alarms
+        if: ${{ !cancelled() && steps.native_health.outcome == 'success' }}
+        run: node scripts/patch-android-exact-alarms-m99.mjs
+
+      - name: Integrar atualização nativa segura M111
+        id: native_updater
+        if: ${{ !cancelled() && steps.native_alarms.outcome == 'success' }}
+        run: |
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
+
+      - name: Instalar ícone de notificações Android
+        id: native_icon
+        if: ${{ !cancelled() && steps.native_updater.outcome == 'success' }}
+        run: |
+          test -f assets/android/ic_stat_vault.xml
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
+
+      - name: Compile Android debug APK
+        id: native_compile
+        if: ${{ !cancelled() && steps.native_icon.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x ./gradlew
+          for attempt in 1 2 3; do
+            log="$RUNNER_TEMP/guardian-cd-visual/gradle-attempt-$attempt.log"
+            rm -f app/build/outputs/apk/debug/app-debug.apk
+            if ./gradlew --no-daemon assembleDebug 2>&1 | tee "$log"; then
+              test -s app/build/outputs/apk/debug/app-debug.apk
+              exit 0
+            else
+              status=$?
+              # Retry only the observed external Maven rate limit; do not
+              # downgrade versions, switch repositories or bypass compilation.
+              if [ "$attempt" -eq 3 ] || ! grep -Eq 'Received status code 429.*Too Many Requests' "$log"; then
+                exit "$status"
+              fi
+              sleep "$((attempt * 60))"
+            fi
+          done
+          exit 1
+      - name: Preserve synthetic visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-cd-visual-evidence
+          path: |
+            ${{ runner.temp }}/guardian-cd-visual/
+          if-no-files-found: error
+          retention-days: 7
+  postgres-isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact candidate and locked dependencies
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vault-lab/guardian-xix-cd-compatibility-20261209
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "86bb2a4b7fde4b17c32b7e1d18c486f5f29f24fb"
+          test "$(git rev-parse HEAD^2)" = "73f52a498e5d3ca267cead22fac7e909381837ca"
+          git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          python3 - <<'PY'
+          import subprocess
+          def git(*args): return subprocess.check_output(["git",*args])
+          b,c,d="86660d329587e0b85a52de56fec547c178fc7b73","73f52a498e5d3ca267cead22fac7e909381837ca","86bb2a4b7fde4b17c32b7e1d18c486f5f29f24fb"
+          def paths(a,z): return set(git("diff","--name-only","-z",a,z).decode().strip("\0").split("\0"))
+          cp,dp=paths(b,c),paths(b,d)
+          assert len(cp)==43 and len(dp)==44 and not cp&dp
+          assert paths(b,"HEAD")==cp|dp|{".github/workflows/guardian-xix-cd-compatibility.yml"}
+          for ref,items in ((c,cp),(d,dp)):
+            for p in items:
+              assert git("ls-tree",ref,"--",p)==git("ls-tree","HEAD","--",p),p
+          print("EXACT_UNION=PASS; NO_PRODUCTION_DEPLOYMENT")
+          PY
+          git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          mkdir -p "$RUNNER_TEMP/guardian-cd-pg"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-cd-pg/tree.txt"
+          npm ci --no-audit --no-fund
+      - name: Macro02 real isolated PostgreSQL R7 and cumulative receipts
+        run: |
+          set -euo pipefail
+          bash scripts/macro02-activation-lab/run-active-r7-pg.sh 2>&1 | tee "$RUNNER_TEMP/guardian-cd-pg/postgres.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-cd-pg-evidence
+          path: ${{ runner.temp }}/guardian-cd-pg/
+          if-no-files-found: error
+          retention-days: 7

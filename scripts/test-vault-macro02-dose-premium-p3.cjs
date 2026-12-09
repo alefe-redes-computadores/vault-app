@@ -61,6 +61,14 @@ test('automatic stock uses validated pending/remote count and exact clinical wri
  const row={table:'medicamentos',operation:'update',chave:A.atomicQueueKey(intent),payload:{id:after.medicationId,user_id:after.user_id,person_id:after.person_id,macro02_atomic:intent,macro02_epoch:epoch}};
  assert.deepEqual(Chronology.countChronologyFromPending([row],after,epoch),proof);
  assert.equal(Chronology.countChronologyFromPending([{...row,payload:{...row.payload,macro02_epoch:'other'}}],after,epoch),null);
+ const stale={...row,payload:{...row.payload,macro02_epoch:'other'}};
+ // A foreign row with the same operation ID must not lend its epoch to
+ // the otherwise valid local chain.
+ for(const foreign of [
+  {...row,payload:{...row.payload,user_id:'foreign'}},
+  {...row,payload:{...row.payload,person_id:'foreign'}},
+  {...row,payload:{...row.payload,id:'foreign'}},
+ ])assert.equal(Chronology.countChronologyFromPending([stale,foreign],after,epoch),null);
  assert.equal(Chronology.countChronologyFromReceipt({...raw,rows:[{...raw.rows[0],ack:{...ack,stock:{...after,balance:8}}}]},after,epoch),null);
  const unit=U.declareDoseUnit('ml','declared'),base={stock:after,revision:'2026-11-25T13:00:00Z',asOf,proof,quantity:1,unit};
  const write=(actualAt,policy)=>W.prepareClinicalWrite({identity:id,status:'taken',actualAt,quantity:1,unit,asOf,expected:null,...policy},null,after);

@@ -18,6 +18,6 @@ ok(hook.includes("persistKnownReference") && hook.includes("persistMedicationCat
 ok(hook.includes("persisted?.activeIngredient") && hook.includes("persisted?.activeIngredients"), "nome comercial e princípio ativo participam da resolução");
 ok(hook.includes("authoritativeTerms.some") && hook.includes("isPharmaceuticallyEquivalentName"), "autoridade exige vínculo exato ou equivalência determinística");
 ok(hook.includes("known?.reference || null") && hook.includes("preservesAuthority"), "falha e candidato inferior não apagam verdade conhecida");
-ok(persistence.includes("safeUpdateMedicamento") && persistence.includes("enfileirarOperacao"), "snapshot usa arquitetura local-first e fila de sincronização");
+ok(persistence.includes("runMacro02ResidualWrite(authority,current.user_id,[db.medicamentos,db.syncQueue]") && persistence.includes("db.medicamentos.update(medicationId,patch)") && persistence.includes('await enfileirarOperacao("medicamentos", "update", complete,{dispatchSync:false})'), "snapshot usa arquitetura local-first e fila de sincronização");
 ok(!persistence.includes("reconcileMedicationNotifications"), "persistência farmacêutica não toca agenda nem notificações");
 console.log("VAULT V99 CANONICAL MEDICATION SNAPSHOT: CONTRACT OK");
