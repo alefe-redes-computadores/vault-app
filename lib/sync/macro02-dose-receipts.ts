@@ -22,13 +22,15 @@ export async function readMacro02DoseReceipts(
       const requested = new Set(batch);
       const seen = new Set<string>();
       for (const row of data) {
-        if (!row || typeof row !== 'object' || row.user_id !== userId || !requested.has(row.id)) continue;
+        if (!row || typeof row !== 'object' || !requested.has(row.id)) continue;
+        // Any repeated requested identity is ambiguous, even if one row claims
+        // another account. Never let response ordering manufacture a proof.
         if (seen.has(row.id)) {
           result.delete(row.id);
           continue;
         }
         seen.add(row.id);
-        result.set(row.id, row as RemoteDoseReceipt);
+        if (row.user_id === userId) result.set(row.id, row as RemoteDoseReceipt);
       }
     } catch {
       // Missing evidence leaves the existing conflict decision in place.
