@@ -7,6 +7,7 @@ export type CuratedDelivery = Readonly<{build:number;version:string;commit:strin
 /** Curated explanations of actual published delivery receipts, never Actions runs.
  * Receipt PR #63 / issuecomment-7533661564: B2410 published after Web parity.
  * Receipt PR #64 / issuecomment-7553606364: B2411 published after protected revalidation.
+ * Receipt PR #65: B2412 published by protected run 48375165207; exact release identity read back.
  * Do not add an unpublished candidate, a speculative benefit or a lab percentage.
  */
 const deliveries:readonly CuratedDelivery[] = [{
@@ -25,6 +26,15 @@ const deliveries:readonly CuratedDelivery[] = [{
     {id:"b2411-navigation",category:"Experiência",title:"Encontre o que precisa no contexto certo",description:"A busca contextual cobre os módulos e mantém o caminho de retorno."},
     {id:"b2411-documentary",category:"Inteligência",title:"Referências de medicamentos em conferência",description:"Quando a identidade é ambígua, o cadastro permite conferir a referência documental sem alterar outras informações."},
     {id:"b2411-history",category:"Integridade",title:"Histórico com evidências distintas",description:"O planejamento, o registro confirmado e a situação da sincronização são apresentados separadamente."},
+  ],
+},{
+  // Protected publisher 48375165207, build 48372283200; immutable release vault-android-b2412.
+  build:2412,version:"1.4.0",commit:"f76f38fb94dfd36dda004c15ea120eda5d1902b6",publishedAt:"2026-12-09T19:05:46Z",
+  benefits:[
+    {id:"b2412-transactions",category:"Desempenho",title:"Conferências coletivas mais eficientes",description:"A preparação de operações coletivas reduz leituras repetidas e preserva a conferência de cada registro."},
+    {id:"b2412-profile",category:"Experiência",title:"Acesso direto ao gerenciamento local",description:"O Perfil encaminha ao gerenciamento de dados sem confirmação de navegação redundante; a exclusão mantém suas proteções."},
+    {id:"b2412-context",category:"Inteligência",title:"Referências com contexto preservado",description:"A reconciliação dos vínculos usa identificadores reais e mantém as informações existentes quando não há confirmação suficiente."},
+    {id:"b2412-history",category:"Integridade",title:"Histórico protegido durante a sincronização",description:"Uma atualização concorrente não deve substituir vínculos já confirmados; leituras incompletas preservam os registros e sinalizam a pendência."},
   ],
 }];
 export type EvolutionRuntimeXIX = Readonly<{

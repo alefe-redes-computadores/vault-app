@@ -32,6 +32,21 @@ check('web exact embedded build identity only',()=>assert.equal(evolution.resolv
 check('real filters preserve source list',()=>{for(const category of evolution.EVOLUTION_CATEGORIES_XIX.slice(1)){const items=evolution.filterEvolutionXIX(row.benefits,category);assert(items.length>0&&items.every(x=>x.category===category))}assert.equal(evolution.filterEvolutionXIX(row.benefits,'Todas').length,row.benefits.length)});
 const newer=evolution.evolutionHistoryXIX().find(r=>r.build===2411);assert(newer);
 check('B2411 exact published receipt retained',()=>assert.equal(newer.commit,'86660d329587e0b85a52de56fec547c178fc7b73'));
+check('B2412 exact protected receipt, historical fallback and identity boundaries',()=>{
+ const c=evolution.evolutionHistoryXIX().find(r=>r.build===2412);assert(c);
+ assert.equal(c.commit,'f76f38fb94dfd36dda004c15ea120eda5d1902b6');
+ assert.equal(c.publishedAt,'2026-12-09T19:05:46Z');
+ assert.equal(c.benefits.length,4);
+ const confirmed={build:c.build,version:c.version,commit:c.commit,tag:'vault-android-b2412'};
+ const input={runtime:'android',version:c.version,build:c.build,confirmedRelease:confirmed};
+ assert.equal(evolution.resolveInstalledEvolutionXIX(input),c);
+ assert.equal(evolution.resolveInstalledEvolutionXIX({...input,confirmedRelease:null}),null);
+ assert.equal(evolution.resolveInstalledEvolutionXIX({...input,build:2411}),null);
+ assert.equal(evolution.resolveInstalledEvolutionXIX({...input,confirmedRelease:{...confirmed,commit:'0'.repeat(40)}}),null);
+ assert.equal(evolution.resolveInstalledEvolutionXIX({...input,runtime:'web',build:null,embeddedCommit:c.commit,confirmedRelease:null}),c);
+ assert.equal(evolution.resolveInstalledEvolutionXIX({...input,runtime:'web',build:null,embeddedCommit:null}),null);
+ assert.equal(evolution.evolutionHistoryXIX(confirmed).filter(r=>r.build===2412).length,1);
+});
 check('same semantic version new certified build can announce once',()=>{const input={current:newer,runtime:'android',previousKey:evolution.installedEvolutionKeyXIX(row,'android'),seenKeys:[],enabled:true,storageAvailable:true,safeSurface:true};assert(evolution.shouldOfferPostUpdateXIX(input));assert(!evolution.shouldOfferPostUpdateXIX({...input,seenKeys:[evolution.installedEvolutionKeyXIX(newer,'android')]}));for(const key of ['enabled','storageAvailable','safeSurface'])assert(!evolution.shouldOfferPostUpdateXIX({...input,[key]:false}));});
 check('nonofficial co-source is not promoted',()=>{const fake={...source,id:'fake',authority:'other',url:'https://example.com'};const r={...resolved,facts:facts.map(f=>({...f,sources:[source,fake]}))};assert.equal(states(r,{...reference,identitySources:[fake]}).identity,'unknown')});
 check('foreign regulatory description not borrowed',()=>assert.equal(states(resolved,{...reference,regulatoryRules:[{...reference.regulatoryRules[0],regulatoryClass:'Other'}]}).regulatory,'unknown'));
@@ -61,12 +76,12 @@ const parse=m=>reg.parseVaultApprovedRelease({...raw,body:fields.concat('VAULT_E
 check('future reviewed benefits bind to actual published identity',()=>{const release=parse(manifest);assert.deepEqual(release.evolution,reviewed);assert.equal(evolution.resolveInstalledEvolutionXIX({runtime:'web',version:'1.4.0',build:null,embeddedCommit:nextSha,confirmedRelease:release}).build,nextBuild);assert.equal(evolution.resolveInstalledEvolutionXIX({runtime:'web',version:'1.4.0',build:null,embeddedCommit:'e'.repeat(40),confirmedRelease:release}),null);assert.equal(evolution.resolveInstalledEvolutionXIX({runtime:'android',version:'1.4.0',build:nextBuild,embeddedCommit:'e'.repeat(40),confirmedRelease:release}),null);assert.equal(evolution.evolutionHistoryXIX(release).at(-1).build,nextBuild)});
 check('history keeps intermediate published reviewed deliveries and rejects historical conflicts',()=>{
  const future=parse(manifest),intermediate={...future,build:9998,tag:'vault-android-b9998',commit:'f'.repeat(40)};
- assert.deepEqual(evolution.evolutionHistoryXIX(future,[intermediate,future]).map(x=>x.build),[2410,2411,9999,9998]);
+ assert.deepEqual(evolution.evolutionHistoryXIX(future,[intermediate,future]).map(x=>x.build),[2410,2411,2412,9999,9998]);
  const conflict={...future,commit:'e'.repeat(40)};
- assert.deepEqual(evolution.evolutionHistoryXIX(future,[conflict]).map(x=>x.build),[2410,2411]);
+ assert.deepEqual(evolution.evolutionHistoryXIX(future,[conflict]).map(x=>x.build),[2410,2411,2412]);
  const impostor={...future,build:row.build,tag:'vault-android-b'+row.build};
  assert.equal(evolution.resolveInstalledEvolutionXIX({...runtime,confirmedRelease:impostor}),null);
- assert.deepEqual(evolution.evolutionHistoryXIX(impostor).map(x=>x.build),[2410,2411]);
+ assert.deepEqual(evolution.evolutionHistoryXIX(impostor).map(x=>x.build),[2410,2411,2412]);
 });
 check('malformed or wrong SHA notes do not alter APK gate',()=>{for(const change of [{commit:'0'.repeat(40)},{version:'9.9.9'},{benefits:[...reviewed,...reviewed]},{benefits:[{...reviewed[0],category:'invalid'}]}]){const release=parse({...manifest,...change});assert(release);assert.equal(release.evolution,undefined)}});
 check('dynamic released future version remains once-only',()=>{const release=parse(manifest),future=evolution.resolveInstalledEvolutionXIX({runtime:'android',version:'1.4.0',build:nextBuild,embeddedCommit:nextSha,confirmedRelease:release});const store=new Map();const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};assert(!evolution.claimPostUpdateReceiptXIX(storage,newer,true,true));assert(evolution.claimPostUpdateReceiptXIX(storage,future,true,true));assert(!evolution.claimPostUpdateReceiptXIX(storage,future,true,true));assert(!evolution.claimPostUpdateReceiptXIX(storage,newer,true,true))});
