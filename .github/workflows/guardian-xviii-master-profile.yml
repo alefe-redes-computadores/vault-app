@@ -1,0 +1,38 @@
+name: Guardian XVIII MASTER profile navigation residual
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-master-profile]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Scope guard and contracts
+        run: |
+          git diff --exit-code f7ca01bfc6bb360c1c7c5c483b9c93e6a8b9b0c9 HEAD -- . ':(exclude)app/perfil/page.tsx' ':(exclude)scripts/audit-guardian-xviii-profile.cjs' ':(exclude).github/workflows/guardian-xviii-master-profile.yml'
+          git diff --exit-code f7ca01bfc6bb360c1c7c5c483b9c93e6a8b9b0c9 HEAD -- app/mais/page.tsx
+          npm ci --no-audit --no-fund
+          node scripts/test-vault-m153-p7-r4-ux.cjs
+          node scripts/test-v67-final-product-experience-contract.mjs
+          npx --no-install tsc --noEmit
+      - name: Actual profile Chromium navigation and preserved guards
+        run: |
+          mkdir -p evidence "$RUNNER_TEMP/vault-browser"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_AUDIT_EVIDENCE="$PWD/evidence" node scripts/audit-guardian-xviii-profile.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-master-profile
+          path: evidence
+          retention-days: 7
