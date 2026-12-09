@@ -11,9 +11,21 @@ import { supabase } from '@/lib/supabase/client';
 import {requireMacro02AtomicEpoch} from '@/lib/dose-premium/cutover-active-queue-r5';
 
 export const isMacro02Atomic=(item:PendingItem)=>item.payload.macro02_atomic!==undefined;
+async function readMedicationChain(scope: {user_id: string; person_id: string; medicationId: string}) {
+ const key = [scope.user_id, scope.person_id, scope.medicationId];
+ // Match medicationPending's exact selection, including malformed envelopes
+ // whose table disagrees with the intended operation.
+ const [medications, related] = await Promise.all([
+  db.syncQueue.where('[payload.user_id+payload.person_id+payload.id]').equals(key)
+   .and(row => row.table === 'medicamentos').toArray(),
+  db.syncQueue.where('[payload.user_id+payload.person_id+payload.medicamento_id]').equals(key)
+   .and(row => row.table !== 'medicamentos').toArray(),
+ ]);
+ return medicationPending([...medications, ...related], scope);
+}
 export async function pendingAtomicPredecessor(item:SyncQueueItem):Promise<boolean>{
  const intent=intentFromQueue(item);if(!intent)return false;
- const chain=medicationPending(await db.syncQueue.toArray(),intent.stockBefore);
+ const chain=await db.transaction("r", db.syncQueue, () => readMedicationChain(intent.stockBefore));
  const first=chain[0];if(!first)throw Error('Intenção acoplada não está mais na fila.');
  return first.operationId!==intent.operationId;
 }
@@ -58,7 +70,7 @@ export async function finalizeMacro02Atomic(item:SyncQueueItem,ack:AtomicAck,ass
  return db.transaction('rw',[db.syncQueue,db.doseLogs,db.medicamentos,db.persons,db.renovacoes,db.retiradas],async()=>{
   assertSession();const current=await db.syncQueue.get(item.id!);assertSession();if(!current||current.chave!==item.chave||current.updated_at!==item.updated_at||JSON.stringify(current.payload)!==JSON.stringify(item.payload))return false;
   const scope=intent.stockBefore,person=await db.persons.get(scope.person_id);if(!person||person.user_id!==scope.user_id)throw Error('Pessoa mudou durante a sincronização.');
-  const chain=medicationPending(await db.syncQueue.toArray(),scope);if(chain[0]?.operationId!==intent.operationId)return false;
+  const chain=await readMedicationChain(scope);if(chain[0]?.operationId!==intent.operationId)return false;
   assertSession();const remaining=chain.slice(1);
   if(intent.version===1){const identity=(intent.after??intent.previous)!;
    const sameDose=remaining.some(x=>x.version===1&&(x.after??x.previous)!.id===identity.id);

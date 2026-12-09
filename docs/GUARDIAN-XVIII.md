@@ -55,3 +55,21 @@ A PR #64 foi integrada em `86660d329587e0b85a52de56fec547c178fc7b73`. A paridade
 | Pesquisa, filtros e feedback | Em investigação | Fase B introduziu `ContextualSearchHost` e ampliou SR01-R2. Usar as jornadas XVII como regressão e medir busca de grandes coleções, retorno e atualização seletiva. |
 | Brain, Inbox, R07 e anexos | Em investigação | Preservar autoridade de settings, separar projeção de escrita e medir payloads e reconciliação. |
 | Bundle e acessibilidade | Em investigação | Certificar custo por rota, teclado, foco, redução de movimento e estabilidade H01 nas larguras oficiais. |
+
+### C-P02 · Índices de cadeia atômica
+
+Os leitores R5 de precedência e finalização consultam dois índices Dexie compostos por conta, pessoa e identificador do medicamento. O IndexedDB indexa os campos já persistidos ao atualizar da v61 para a v62. A migração não regrava payloads. Os ramos distinguem a tabela medicamento dos demais registros antes da validação canônica, que continua rejeitando envelopes incompatíveis, validando escopo e reconstruindo a ordem causal. A precedência lê os dois índices na mesma transação de leitura. O ACK continua lendo e removendo a intenção dentro da transação existente.
+
+O transporte isolado, com 10.000 itens não relacionados e sem atraso simulado, passou de P50 31,53 / P95 38,34 ms para 9,69 / 12,73 ms num ensaio de portas sintéticas. O mock ainda percorre a fila para simular o índice e exclui o custo real do navegador. A migração v61→v62 foi exercitada em Dexie sobre fake-indexeddb. O benchmark em Chromium/WebView e a extensão às capturas compostas permanecem pendentes.
+
+### Confirmações proporcionais ao risco
+
+| Jornada | Observação de código | Critério para mudança |
+|---|---|---|
+| Dose individual e coletiva | DP01-R3 distingue seleção, declaração de horário real e confirmação da tomada. Cada etapa pode carregar uma decisão distinta. | Contar ações por caminho e consolidar apenas passos que solicitem a mesma decisão. Preservar ausência de horário, exceções, escopo e resultado parcial. |
+| Regularização de estoque | A contagem física informa saldo observado. A declaração de não tomada é um fato diferente, mesmo com saldo zero. | Preservar ambos os atos quando necessários. Medir se a navegação repete a seleção após volta do fluxo de contagem. |
+| Edição de documentos | Validação de campo e gravação têm finalidades distintas. Já há foco no campo inválido e bloqueio de reenvio. | Confirmar em Chromium a quantidade de ações no sucesso e no retry. Preservar rascunho e aviso proporcional quando houver perda de dados. |
+| Busca, filtros e navegação | Ações reversíveis e sem escrita clínica. | Inspecionar passos para aplicar, limpar e voltar. Eliminar etapas equivalentes quando teste de retorno demonstrar preservação de estado. |
+| Sessão, exclusão, sincronização e recibos | Prova de identidade, confirmação do usuário e ACK são controles distintos. | Medir separadamente. Exigir equivalência de isolamento, estado após falha e proteção contra efeito irreversível antes de consolidar. |
+
+Estados: C-P02 implementada no caminho atômico R5, em certificação. Demais consumidores e a revisão de confirmações seguem em investigação.

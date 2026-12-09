@@ -16,7 +16,15 @@ const i1=item(a,1),i2=item(b,2),ack=i=>({version:1,operationId:i.operationId,dos
 let state,account,calls,response,depth=0,count=0,authEvents,afterRpc;const epoch='11111111-1111-4111-8111-111111111111';
 const copy=x=>structuredClone(x);
 const reset=()=>{state={queue:new Map([[1,copy(i1)],[2,copy(i2)]]),dose:new Map([['d1',copy(d1)],['d2',copy(d2)]]),med:{id:medId,user_id:u,person_id:p,estoque_ciclo_id:cycle,estoque_unidade_medida:'ml',estoque_quantidade:11.5,updated_at:t2,synced:false},person:{id:p,user_id:u}};account=u;calls=0;response={data:ack(a),error:null};authEvents=null;afterRpc=null;};
-const db={persons:{get:async id=>id===p?copy(state.person):undefined},syncQueue:{toArray:async()=>[...state.queue.values()].map(copy),get:async id=>copy(state.queue.get(id)),where:k=>({equals:v=>({toArray:async()=>[...state.queue.values()].filter(x=>x[k]===v).map(copy),first:async()=>copy([...state.queue.values()].find(x=>x[k]===v))})}),delete:async id=>{assert(depth);state.queue.delete(id);}},doseLogs:{get:async id=>copy(state.dose.get(id)),update:async(id,patch)=>{assert(depth);state.dose.set(id,{...state.dose.get(id),...patch});}},medicamentos:{get:async id=>id===medId?copy(state.med):undefined,update:async(id,patch)=>{assert(depth);Object.assign(state.med,patch);}},transaction:async(...args)=>{const backup=copy(state);depth++;try{return await args.at(-1)()}catch(e){state=backup;throw e;}finally{depth--;}}};
+function queueWhere(index) {
+ return {equals(key) {
+  const matches = () => [...state.queue.values()].filter(row => Array.isArray(key)
+   ? [row.payload.user_id,row.payload.person_id,row.payload[index.includes('payload.medicamento_id')?'medicamento_id':'id']].every((value,i)=>value===key[i])
+   : row[index]===key);
+  return {and:predicate=>({toArray:async()=>matches().filter(predicate).map(copy)}),first:async()=>copy(matches()[0])};
+ }};
+}
+const db={persons:{get:async id=>id===p?copy(state.person):undefined},syncQueue:{toArray:async()=>[...state.queue.values()].map(copy),get:async id=>copy(state.queue.get(id)),where:queueWhere,delete:async id=>{assert(depth);state.queue.delete(id);}},doseLogs:{get:async id=>copy(state.dose.get(id)),update:async(id,patch)=>{assert(depth);state.dose.set(id,{...state.dose.get(id),...patch});}},medicamentos:{get:async id=>id===medId?copy(state.med):undefined,update:async(id,patch)=>{assert(depth);Object.assign(state.med,patch);}},transaction:async(...args)=>{const backup=copy(state);depth++;try{return await args.at(-1)()}catch(e){state=backup;throw e;}finally{depth--;}}};
 const {createServer}=require('node:http'),{once}=require('node:events'),{createClient}=require('@supabase/supabase-js');
 const deadlineMod=new Module(path.join(root,'lib/sync/pull-request-deadline.ts'),module);deadlineMod._compile(ts.transpileModule(fs.readFileSync(deadlineMod.id,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,deadlineMod.id);
 let httpClient=null, measureAuth=null, measureRpc=null;
@@ -24,6 +32,11 @@ const filename=path.join(root,'lib/sync/macro02-atomic.ts'),mod=new Module(filen
 const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
 (async()=>{
  await check('real adapter blocks successor before head',async()=>{reset();assert.equal(await x.pendingAtomicPredecessor(i1),false);assert.equal(await x.pendingAtomicPredecessor(i2),true);});
+ await check('scoped indexed read still rejects a matching envelope on a wrong table',async()=>{
+  reset();state.queue.get(2).table='documents';
+  await assert.rejects(x.pendingAtomicPredecessor(i1),/Identidade da intenção divergente/);
+  assert.equal(state.queue.size,2);
+ });
  await check('one RPC receives exact scoped immutable intention',async()=>{reset();assert.deepEqual(await x.sendMacro02Atomic(i1,u),ack(a));assert.equal(calls,1);assert.equal(state.queue.size,2);});
  await check('missing RPC retains intention and never falls back',async()=>{reset();response={data:null,error:{message:'unknown function'}};await assert.rejects(x.sendMacro02Atomic(i1,u),/aguardam sincronização/);assert.equal(state.queue.size,2);assert.equal(calls,1);});
  await check('ID-only ACK is not proof',async()=>{reset();response={data:{id:'d1'},error:null};await assert.rejects(x.sendMacro02Atomic(i1,u),/não confirmados/);});
@@ -64,6 +77,23 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
  await check('divergent balance rolls back dose sync mark',async()=>{reset();state.med.estoque_quantidade=99;await assert.rejects(x.finalizeMacro02Atomic(i1,ack(a)));assert.equal(state.queue.size,2);assert.equal(state.dose.get('d1').synced,undefined);});
  await check('tampered predecessor cannot be consumed',()=>{const bad={...b,predecessor:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'};assert.throws(()=>atomic.medicationPending([i1,item(bad,2)],scope));});
  await check('historical totals only aggregate identical explicit units',()=>{const r=hist.summarizeHistoricalQuantities([d1,d2,{quantidade:1,...hist.declareDoseUnit('tablet','declared')},{quantidade:5}]);assert.equal(r.groups.length,2);assert.equal(r.unknown,1);assert.equal(r.complete,false);assert.equal(r.groups.find(g=>g.fields.unidade_dose==='drop').quantity,10);});
+ await check('Dexie upgrade indexes persisted payloads without rewriting their contents',async()=>{
+  require('fake-indexeddb/auto');
+  const Dexie=require('dexie'), name='macro02-index-'+Date.now();
+  const schema=fs.readFileSync(path.join(root,'lib/db/index.ts'),'utf8').match(/syncQueue: "(id, chave, table,[^"]+payload\.medicamento_id[^"]*)"/)[1];
+  const old=new Dexie(name);old.version(61).stores({syncQueue:'id,chave'});
+  const rows=[i1,i2,{...i2,id:3,table:'documents'},{...i2,id:4,payload:{...i2.payload,user_id:'foreign'}}];
+  await old.syncQueue.bulkAdd(rows);old.close();
+  const upgraded=new Dexie(name);upgraded.version(61).stores({syncQueue:'id,chave'});
+  upgraded.version(62).stores({syncQueue:schema});
+  try{
+   assert.deepEqual(await upgraded.syncQueue.toArray(),rows);
+   const index='[payload.user_id+payload.person_id+payload.medicamento_id]';
+   const found=await upgraded.syncQueue.where(index).equals([u,p,medId]).toArray();
+   assert.deepEqual(found.map(row=>row.id),[1,2,3]);
+   assert.throws(()=>atomic.medicationPending(found,scope),/Identidade da intenção divergente/);
+  }finally{await upgraded.delete();}
+ });
  if(process.env.VAULT_MACRO02_BENCHMARK === '1'){
   const {performance}=require('node:perf_hooks'),{setTimeout:delay}=require('node:timers/promises');
   const scenarios=[];
