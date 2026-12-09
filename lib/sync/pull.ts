@@ -5,6 +5,7 @@ import {
   beginPullDiagnostics,
   finishPullDiagnostics,
   recordPullTable,
+  recordOperationEvidence,
 } from "@/lib/sync/diagnostics";
 
 import { supabase } from "@/lib/supabase/client";
@@ -188,10 +189,27 @@ async function performPullAllData(userId: string): Promise<void> {
   };
   let pullFailure: {cause:unknown;result:'failed'|'unknown'}|undefined;
   const notePartialFailure=(cause:unknown)=>{ if(!pullFailure)pullFailure={cause,result:'unknown'}; };
+  // Only settled, transient gateway READ failures are eligible. Never retry a
+  // writer, auth refusal, rate limit, or expired request. Global bounded budget.
+  let gatewayRetryBudget = 2;
   const readPostgrest = async <T,>(query: { abortSignal(signal: AbortSignal): PromiseLike<T> }): Promise<T> => {
     try {
       assertCurrent();
-      const response = await runPullReadWithDeadline(signal => query.abortSignal(signal));
+      const response = await runPullReadWithDeadline(async signal => {
+        const first = await query.abortSignal(signal);
+        assertCurrent();
+        if (gatewayRetryBudget > 0 && !signal.aborted && first && typeof first === "object" &&
+            "status" in first && (first.status === 502 || first.status === 504) &&
+            "error" in first && first.error) {
+          gatewayRetryBudget--;
+          recordOperationEvidence(userId, "pull", "pull", "unknown", "timeout");
+          await new Promise<void>(resolve => setTimeout(resolve, 250));
+          assertCurrent();
+          if (signal.aborted) throw new PullReadDeadlineError();
+          return await query.abortSignal(signal);
+        }
+        return first;
+      });
       assertCurrent();
       return response;
     } catch (error) {
@@ -1508,14 +1526,26 @@ async function performPullAllData(userId: string): Promise<void> {
       }
       return data;
     };
+    type RelationRow = {id?: string;user_id?: string;person_id?: string;synced?: boolean;updated_at?: string;tratamento_ids?: string[];cid_ids?: string[]};
+    const relationFingerprint = (row: RelationRow, field: "tratamento_ids" | "cid_ids") =>
+      JSON.stringify([row.user_id, row.person_id, row.updated_at, row.synced, row[field] ?? []]);
+    const captureRelationBaseline = async (parentName: "exames" | "tratamentos", field: "tratamento_ids" | "cid_ids") => {
+      const table = db[parentName] as unknown as Table<RelationRow, string>;
+      assertCurrent();
+      const rows = await table.where("user_id").equals(userId).toArray();
+      assertCurrent();
+      return new Map(rows.flatMap(row => row.id ? [[row.id, relationFingerprint(row, field)] as const] : []));
+    };
     const relationStartedAt = performance.now();
     try {
+      const ownedMedications = await db.medicamentos.where("user_id").equals(userId).toArray();
+      const medicationBaseline = new Map(ownedMedications.flatMap(row => row.id ? [[row.id, relationFingerprint(row, "tratamento_ids")] as const] : []));
+      assertCurrent();
       const { data, error, count } = await readPostgrest(supabase
         .from("medicamento_tratamentos")
         .select("medicamento_id, tratamento_id", { count: "exact" }));
       if (error) throw new Error(error.message || "Falha ao consultar relacoes");
 
-      const ownedMedications = await db.medicamentos.where("user_id").equals(userId).toArray();
       const pendingIds = new Set<string>();
       for (const medication of ownedMedications) {
         if (medication.id && hasPendingOperation("medicamentos", medication.id)) pendingIds.add(medication.id);
@@ -1562,17 +1592,34 @@ async function performPullAllData(userId: string): Promise<void> {
       });
       // A fila e o registro sao revistos na mesma transacao: uma alteracao
       // local feita enquanto o pull aguardava rede nunca sera sobrescrita.
-      await db.transaction("rw", [db.medicamentos, db.syncQueue], async () => {
+      let relationConflict = false;
+      await db.transaction("rw", [db.medicamentos, db.syncQueue, db.tratamentos], async () => {
         assertCurrent();
         const queued = await db.syncQueue.toArray();
         const pendingMetadata=metadataPendingProtection(queued,userId);
         if(pendingMetadata.ambiguous)throw Error("Intenção clínica R3 não classificada; relações preservadas.");
         const latestPendingIds = new Set(queued.filter(item => item.table === "medicamentos")
           .map(getPayloadId).filter((id): id is string => Boolean(id)));
+        const targetIds = [...new Set(plan.updates.flatMap(update => update.tratamentoIds))];
+        const targetRows = await db.tratamentos.bulkGet(targetIds);
+        const targetById = new Map(targetIds.map((id, index) => [id, targetRows[index]]));
+        const targetPending = new Set<string>();
+        for (const item of queued) {
+          if (item.table !== "tratamentos") continue;
+          const id = getPayloadId(item);
+          if (!id) { relationConflict = true; return; }
+          targetPending.add(id);
+        }
         for (const update of plan.updates) {
           const current = await db.medicamentos.get(update.id);
           if (!current || current.user_id !== userId || current.person_id !== update.personId ||
               current.synced === false || pendingIds.has(update.id) || latestPendingIds.has(update.id) || pendingMetadata.has("medicamentos",update.id)) continue;
+          if (medicationBaseline.get(update.id) !== relationFingerprint(current, "tratamento_ids") ||
+              update.tratamentoIds.some(id => {
+                const target = targetById.get(id);
+                return !target || target.user_id !== userId || target.person_id !== current.person_id ||
+                  target.synced === false || targetPending.has(id) || hasPendingOperation("tratamentos", id);
+              })) { relationConflict = true; continue; }
           const oldIds = [...new Set(current.tratamento_ids ?? [])].sort();
           if (JSON.stringify(oldIds) === JSON.stringify(update.tratamentoIds)) continue;
           assertCurrent();
@@ -1580,6 +1627,7 @@ async function performPullAllData(userId: string): Promise<void> {
           assertCurrent();
         }
       });
+      if (relationConflict) throw new Error("Relações de medicamentos alteradas ou sem dependência confirmada; vínculos preservados.");
       recordPullTable("medicamento_tratamentos", performance.now() - relationStartedAt, true);
     } catch (error) {
       notePartialFailure(error);
@@ -1595,8 +1643,8 @@ async function performPullAllData(userId: string): Promise<void> {
       targetName: "tratamentos" | "cids",
       field: "tratamento_ids" | "cid_ids",
       relations: ReadonlyMap<string, string[]>,
+      baseline: ReadonlyMap<string, string>,
     ) => {
-      type RelationRow = {id?: string;user_id?: string;person_id?: string;synced?: boolean;tratamento_ids?: string[];cid_ids?: string[]};
       const parents = db[parentName] as unknown as Table<RelationRow, string>;
       const targets = db[targetName] as unknown as Table<RelationRow, string>;
       let ambiguous = false;
@@ -1614,18 +1662,18 @@ async function performPullAllData(userId: string): Promise<void> {
         const parentIds = [...relations.keys()];
         const localParents = await parents.bulkGet(parentIds);
         const targetIds = [...new Set([...relations.values()].flat())];
-        const localTargets = new Map(targetIds.map((id, index) => [id, undefined as RelationRow | undefined]));
         const observedTargets = await targets.bulkGet(targetIds);
-        targetIds.forEach((id, index) => localTargets.set(id, observedTargets[index]));
+        const localTargets = new Map(targetIds.map((id, index) => [id, observedTargets[index]]));
         for (let index = 0; index < parentIds.length; index++) {
           const id = parentIds[index], current = localParents[index];
           if (hasPendingOperation(parentName, id) || pending.has(parentName + ":" + id) || current?.synced === false) continue;
-          if (!current || current.user_id !== userId || !current.person_id) { ambiguous = true; continue; }
+          if (!current || current.user_id !== userId || !current.person_id ||
+              baseline.get(id) !== relationFingerprint(current, field)) { ambiguous = true; continue; }
           const ids = [...new Set(relations.get(id)!)];
           if (ids.some(targetId => {
             const target = localTargets.get(targetId);
             return !target || target.user_id !== userId || target.person_id !== current.person_id ||
-              hasPendingOperation(targetName, targetId) || pending.has(targetName + ":" + targetId);
+              target.synced === false || hasPendingOperation(targetName, targetId) || pending.has(targetName + ":" + targetId);
           })) { ambiguous = true; continue; }
           if (JSON.stringify(current[field] ?? []) === JSON.stringify(ids)) continue;
           assertCurrent();
@@ -1642,6 +1690,7 @@ async function performPullAllData(userId: string): Promise<void> {
     // ----------------------------------------------------------
 
     try {
+      const baseline = await captureRelationBaseline("exames", "tratamento_ids");
       const {
         data,
         error,
@@ -1696,7 +1745,7 @@ async function performPullAllData(userId: string): Promise<void> {
           );
         }
 
-        await reconcilePositiveRelations("exames", "tratamentos", "tratamento_ids", relations);
+        await reconcilePositiveRelations("exames", "tratamentos", "tratamento_ids", relations, baseline);
       }
     } catch (error) {
       notePartialFailure(error);
@@ -1711,6 +1760,7 @@ async function performPullAllData(userId: string): Promise<void> {
     // ----------------------------------------------------------
 
     try {
+      const baseline = await captureRelationBaseline("exames", "cid_ids");
       const {
         data,
         error,
@@ -1765,7 +1815,7 @@ async function performPullAllData(userId: string): Promise<void> {
           );
         }
 
-        await reconcilePositiveRelations("exames", "cids", "cid_ids", relations);
+        await reconcilePositiveRelations("exames", "cids", "cid_ids", relations, baseline);
         console.log(
           `✅ [Pull] exame_cids: relações reconstruídas para ${relations.size} exames`
         );
@@ -1783,6 +1833,7 @@ async function performPullAllData(userId: string): Promise<void> {
     // ----------------------------------------------------------
 
     try {
+      const baseline = await captureRelationBaseline("tratamentos", "cid_ids");
       const {
         data,
         error,
@@ -1837,7 +1888,7 @@ async function performPullAllData(userId: string): Promise<void> {
           );
         }
 
-        await reconcilePositiveRelations("tratamentos", "cids", "cid_ids", relations);
+        await reconcilePositiveRelations("tratamentos", "cids", "cid_ids", relations, baseline);
       }
     } catch (error) {
       notePartialFailure(error);
