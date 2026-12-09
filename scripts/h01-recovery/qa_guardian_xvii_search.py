@@ -75,7 +75,7 @@ def h03_journey(p,d):
     trigger=p.get_by_role('button',name='Conferir identidade divergente de '+H03_NAME,exact=True)
     expect(trigger).to_be_visible(timeout=60000)
     trigger.click()
-    expect(p.get_by_text('Identidade do cadastro em conferência',exact=True)).to_be_visible(timeout=15000)
+    expect(p.get_by_role('heading',name='Identidade do cadastro em conferência',exact=True)).to_be_visible(timeout=15000)
     p.get_by_role('button',name='Conferir registro oficial',exact=True).click()
     expect(p.get_by_role('heading',name='Conferir identidade do produto',exact=True)).to_be_visible(timeout=30000)
     proof=p.get_by_label('Registro oficial documentado',exact=True)
