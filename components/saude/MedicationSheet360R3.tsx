@@ -161,6 +161,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
             <h3 className="font-semibold text-amber-200">Identidade do cadastro em conferência</h3>
             <p className="mt-1 leading-relaxed">{value.catalogIdentityReview.distinctProducts} registros distintos correspondem ao nome. {value.catalogIdentityReview.hasDocumentaryEvidence?"Existem evidências documentais, mas":"Ainda"} não há confirmação de qual registro corresponde ao cadastro pessoal.</p>
             <p className="mt-1 leading-relaxed">Não foram transferidos fatos entre registros.</p>
+            <button type="button" onClick={()=>navigate("/saude/medicamentos/editar?id="+encodeURIComponent(value.id)+"&intent=basico&review_catalog=1&return_to="+encodeURIComponent("/saude/medicamentos"))} className="mt-2 min-h-11 w-full rounded-xl border border-amber-400/30 px-3 font-semibold text-amber-200">Conferir registro oficial</button>
           </section>}
           {!value.catalogIdentityReview&&value.catalogEvidenceIncomplete&&<p className="rounded-xl border border-surface-border/45 px-3 py-2 text-xs leading-relaxed text-ink-muted">A referência vinculada possui evidências parciais. Os campos comprovados permanecem disponíveis; a ausência dos demais não confirma uma divergência clínica.</p>}
           <h3 className="text-sm font-semibold text-ink-primary">Ficha técnica e procedência</h3>

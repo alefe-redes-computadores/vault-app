@@ -209,6 +209,16 @@ async function catalogHookChecksSTB(){
   assert.equal((await hook.resolveBestReference(pinned)).reference.id,a.id);
   assert.equal(writes.length,0);
  });
+ check('H03 documentary registration requires an exact active official product identity',()=>{
+  const source={id:'qa-source',authority:'anvisa',active:true,label:'QA source'};
+  const product={id:'qa-a',regulatoryIdentity:{referenceType:'product',productId:'qa-a',registrationNumber:'123456789'},identitySources:[source]};
+  assert(Cat.matchesCatalogRegistrationProofSTB('1.2345.6789',product));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('1234567890000',product));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456780',product));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456789',{...product,id:'qa-b'}));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456789',{...product,identitySources:[{...source,active:false}]}));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456789',{...product,regulatoryIdentity:{referenceType:'substance'}}));
+ });
  check('10 snapshot official guidance and hook share fit policy (structural)',()=>{const h=read('hooks/useMedicationRegulatoryProfiles.ts'),g=read('components/saude/MedicationOfficialGuidanceMacro1.tsx'),p=read('lib/medication-catalog/persisted-snapshot.ts');assert(h.includes('catalogReferenceUsableSTB'));assert(g.includes('catalogExactPresentationSTB'));assert(g.includes('exactOfficialProductId(snapshot)'));assert(p.includes('catalogScopeSTB(current) !== expectedScope'))});
 }
 

@@ -159,6 +159,21 @@ export function catalogIdentityReviewSTB(m:Pick<CatalogMedicationSTB,'nome'|'dos
  return products.size>1?{distinctProducts:products.size,hasDocumentaryEvidence:[...products.values()].some(Boolean)}:null;
 }
 
+/** H03: a typed registration is evidence only for the exact sourced product.
+ * Same nine-digit namespace as the catalogue registration lookup; never truncate
+ * presentation registration or GTIN and never infer applicability from identity. */
+export function catalogRegistrationProofSTB(raw:string):string {
+ const value=raw.trim();
+ if(/^\d{9}$/.test(value))return value;
+ if(/^\d\.\d{4}\.\d{4}$/.test(value))return value.replace(/\./g,"");
+ return "";
+}
+export function matchesCatalogRegistrationProofSTB(raw:string,ref:MedicationReference|null|undefined):boolean {
+ const proof=catalogRegistrationProofSTB(raw),id=ref?.regulatoryIdentity;
+ if(!proof||!ref||id?.referenceType!=="product"||id.productId!==ref.id||catalogRegistrationProofSTB(id.registrationNumber??"")!==proof)return false;
+ return Boolean((ref.identitySources??ref.sources??[]).some(source=>source.authority==="anvisa"&&source.active===true));
+}
+
 /** Search only established documentary terms of an existing scoped record.
  * No catalog discovery, ranking-based identity selection or personal prescription inference. */
 export function documentedMedicationSearchTermsSTB(m:Medicamento):string[]{
