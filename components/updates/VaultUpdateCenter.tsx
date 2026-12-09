@@ -68,6 +68,8 @@ export function VaultUpdateCenter() {
   const lastKnown = state.lastConfirmedRelease;
   const hasUpdate = native && state.phase === "ready" && state.decision === "available" && Boolean(release);
   const checking = state.phase === "checking";
+  const detailsPending=state.detailsPending===true;
+  const requestPending=checking||detailsPending;
   const runWarning = state.newestRunWarning;
   const failureCode = runWarning === "failed" && state.run
     ? `VAULT-UPD-BUILD-FAILED-${state.run.id}` : state.errorCode;
@@ -133,7 +135,7 @@ export function VaultUpdateCenter() {
 
   const actionIsNewer = Boolean(state.run && release && state.run.number > release.build);
   const actionTime = state.run?.createdAt ? humanDate(state.run.createdAt) : "Horário não informado";
-  const actionState = !state.run ? "Não foi possível consultar as execuções"
+  const actionState = !state.run ? (detailsPending?"Consultando detalhes…":"Não foi possível consultar as execuções")
     : state.run.status !== "completed" ? "Em andamento"
     : state.run.conclusion === "success" ? "Concluída com sucesso"
     : state.run.conclusion === "cancelled" ? "Cancelada"
@@ -215,9 +217,9 @@ export function VaultUpdateCenter() {
       {!native ? <p className="mt-2 text-xs text-ink-secondary">O PWA recebe atualizações pelo navegador. A versão web não é comparável ao build do APK Android.</p> : null}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => {setFeedback("");void checkVaultUpdates(true);}} disabled={checking}
+        <button type="button" onClick={() => {setFeedback("");void checkVaultUpdates(true);}} disabled={requestPending}
           className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-surface-border bg-surface-raised px-3 text-xs font-semibold text-ink-primary disabled:opacity-50">
-          <RefreshCw size={16} className={checking ? "animate-spin motion-reduce:animate-none" : ""}/> Procurar atualizações
+          <RefreshCw size={16} className={requestPending ? "animate-spin motion-reduce:animate-none" : ""}/> {detailsPending?"Consultando detalhes…":"Procurar atualizações"}
         </button>
         {(hasUpdate || (!native && Boolean(release) && state.phase === "ready")) ? <button type="button" onClick={()=>void openApk()}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-surface-border/60 px-3 text-xs font-semibold text-ink-secondary">
@@ -240,15 +242,15 @@ export function VaultUpdateCenter() {
           </div> : <p>Release certificada não está disponível ou ainda não foi confirmada pela consulta.</p>}
           <div className="min-w-0 rounded-xl border border-surface-border/50 bg-surface-raised/40 p-3">
             <p className="text-[11px] text-ink-muted">Última compilação</p>
-            <p className="mt-1 truncate text-base font-bold text-ink-primary">{state.run ? `Build ${state.run.number}` : "Não confirmada"}</p>
-            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : "Nenhuma execução revalidada"}</p>
+            <p className="mt-1 truncate text-base font-bold text-ink-primary">{state.run ? `Build ${state.run.number}` : detailsPending?"Consultando…":"Não confirmada"}</p>
+            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : detailsPending?"Consultando execução…":"Nenhuma execução revalidada"}</p>
           </div>
       <div className="mt-3 rounded-xl border border-surface-border/40 bg-surface-raised/20 px-3 py-2.5" aria-label="Situação da compilação no GitHub">
         <div className="flex items-start gap-2.5">
           <Clock3 size={17} className="mt-0.5 shrink-0 text-ink-secondary"/>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-ink-primary">{activeRun ? "Compilação em andamento" : "Última compilação consultada"}</p>
-            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : "Nenhuma execução identificada"}</p>
+            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : detailsPending?"Consulta em andamento…":"Nenhuma execução identificada"}</p>
             {state.run ? <p className="mt-1 text-[11px] text-ink-muted">Iniciada: {actionTime}</p> : null}
             {releaseRunGap ? <p className="mt-1 text-xs text-amber-200">Essa Action terminou com sucesso, mas o APK oferecido continua sendo o Build {release?.build}: ainda não foi confirmada uma release certificada dessa execução.</p> : null}
             {actionIsNewer && activeRun && release ? <p className="mt-1 text-xs text-amber-200">O Build {release.build} permanece o último APK certificado enquanto a compilação nova não é publicada.</p> : null}
@@ -259,13 +261,13 @@ export function VaultUpdateCenter() {
 
           <div className="border-t border-surface-border/30 pt-2">
             <p className="font-semibold text-ink-primary">Execução do GitHub Actions</p>
-            <p className="mt-1">{state.run ? `Action #${state.run.number} · ${actionState}` : "Não consultada"}. Esse processo não é o APK oferecido.</p>
+            <p className="mt-1">{state.run ? `Action #${state.run.number} · ${actionState}` : detailsPending?"Consultando…":"Não consultada"}. Esse processo não é o APK oferecido.</p>
             {state.run ? <button type="button" onClick={()=>void openTrusted(state.run!.url)} className="mt-2 min-h-11 text-emerald-300 underline">Ver execução no GitHub</button> : null}
           </div>
           <div className="border-t border-surface-border/30 pt-2">
             <p className="font-semibold text-ink-primary">Cópia temporária para testes</p>
             {state.artifact ? <p className="mt-1">{artifactStatus === "expired" ? "Expirada" : artifactStatus === "expiring" ? "Perto de expirar" : "Disponível no Actions"} · Expira em {humanDate(state.artifact.expiresAt)}. Esse prazo não afeta a release certificada.</p>
-              : <p className="mt-1">O prazo do arquivo temporário não foi confirmado. Nenhum prazo foi presumido.</p>}
+              : <p className="mt-1">{detailsPending?"Consultando detalhes do arquivo temporário…":"O prazo do arquivo temporário não foi confirmado. Nenhum prazo foi presumido."}</p>}
           </div>
           {failureCode ? <p className="text-xs text-ink-muted">Código para suporte: {failureCode}.</p> : null}
           <VaultUpdateHistory installedBuild={native ? state.installedBuild : null}/>

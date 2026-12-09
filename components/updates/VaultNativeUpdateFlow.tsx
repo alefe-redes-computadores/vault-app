@@ -10,7 +10,7 @@ import {
   getVaultNativeUpdater, nativeMetadataForRelease, type VaultNativeDownloadProgress,
 } from "@/lib/updates/native-apk-updater";
 
-type Stage = "idle" | "downloading" | "verified" | "permission" | "permitted" | "installing" | "opened" | "error";
+type Stage = "idle" | "preparing" | "downloading" | "cancelling" | "verified" | "permission" | "permitted" | "installing" | "opened" | "error";
 
 /** Read-only until explicitly tapped. Native plugin owns integrity, version and signer checks. */
 export function VaultNativeUpdateFlow({ release, installedBuild, available }: {
@@ -25,6 +25,7 @@ export function VaultNativeUpdateFlow({ release, installedBuild, available }: {
   const busy = useRef(false);
   const [working,setWorking]=useState(false);
   const cancelled=useRef(false);
+  const receivedHighWater=useRef(0);
   const mounted=useRef(false);
   const metadata = release ? nativeMetadataForRelease(release, installedBuild) : null;
   const native = getVaultNativeUpdater();
@@ -69,15 +70,18 @@ export function VaultNativeUpdateFlow({ release, installedBuild, available }: {
     if(!isCurrent(authorizationKey))return;
     busy.current = true;setWorking(true);
     let listener:PluginListenerHandle|null=null;
-    setProblem(""); setStage("downloading"); setProgress(0); setReceived(0);
+    receivedHighWater.current=0;
+    setProblem(""); setStage("preparing"); setProgress(0); setReceived(0);
     try {
       listener = await native.addListener("downloadProgress", (event: VaultNativeDownloadProgress) => {
         if(!isCurrent(authorizationKey))return;
         const actual=verifiedDownloadProgressXIX(metadata,event);
-        if(!actual)return;
+        if(!actual||actual.received<receivedHighWater.current)return;
+        receivedHighWater.current=actual.received;
         setProgress(actual.percent);setReceived(actual.received);
       });
       if(!isCurrent(authorizationKey))return;
+      setStage("downloading");
       const result = await native.downloadVerified(metadata);
       if (!result.verified || result.build !== metadata.build) throw new Error("O Android não confirmou a integridade do arquivo.");
       // Release revocation, refresh failure, unmount or cancellation cannot open the installer.
@@ -126,11 +130,12 @@ export function VaultNativeUpdateFlow({ release, installedBuild, available }: {
     finally { busy.current = false;if(mounted.current)setWorking(false); }
   }
   async function cancel() {
-    if (!native || stage !== "downloading" || !busy.current) return;
+    if (!native || !["preparing","downloading"].includes(stage) || !busy.current || cancelled.current) return;
     cancelled.current=true;
-    setProblem("Cancelando o download…");
+    setStage("cancelling");
+    setProblem("");
     try { await native.cancelDownload(); }
-    catch { if(mounted.current)setProblem("A instalação foi interrompida. Aguarde o encerramento do download."); }
+    catch { if(mounted.current&&busy.current&&cancelled.current)setProblem("Cancelamento solicitado. Aguarde o encerramento do download."); }
   }
 
   if (!available || !release) return null;
@@ -140,8 +145,13 @@ export function VaultNativeUpdateFlow({ release, installedBuild, available }: {
   return <section aria-label="Atualização nativa verificada" className="mt-3 space-y-2 rounded-[18px] border border-emerald-400/25 bg-gradient-to-br from-emerald-400/[.075] via-surface to-surface p-3">
     <div className="flex items-center gap-2 text-sm font-bold text-ink-primary"><Smartphone size={17} className="text-emerald-300"/> Atualizar dentro do VAULT</div>
     <p className="text-[11px] leading-relaxed text-ink-muted">Download privado e verificado: SHA-256, versão, identificador e assinatura. O instalador oficial do Android solicitará sua confirmação.</p>
+    {stage === "preparing" && <div className="space-y-2">
+      <p role="status" className="flex items-center gap-2 text-xs text-ink-secondary"><Loader2 size={15} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true"/>Preparando atualização…</p>
+      <button type="button" onClick={()=>void cancel()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary"><XCircle size={15}/> Cancelar download</button>
+    </div>}
+    {stage === "cancelling" && <p role="status" className="flex min-h-11 items-center gap-2 text-xs text-ink-secondary"><Loader2 size={15} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true"/>Encerrando atualização…</p>}
     {stage === "downloading" && <div className="space-y-1.5">
-      <div className="flex justify-between text-xs tabular-nums text-ink-secondary"><span>{progress===100?"Conferindo integridade…":"Baixando APK…"}</span><span>{progress}%</span></div>
+      <div className="flex justify-between text-xs tabular-nums text-ink-secondary"><span>{progress===100?"Conferindo integridade…":received===0?"Aguardando download…":"Baixando APK…"}</span><span>{progress}%</span></div>
       <div role="progressbar" aria-label="Progresso do download do APK" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-surface-border"><div className="h-full rounded-full bg-emerald-400 transition-[width] duration-200 motion-reduce:transition-none" style={{width:`${progress}%`}}/></div>
       <p className="text-[10px] text-ink-muted">{(received / 1048576).toFixed(1)} de {(metadata.bytes / 1048576).toFixed(1)} MB. Se a rede cair, você pode tentar novamente.</p>
       <button type="button" onClick={() => void cancel()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary"><XCircle size={15}/> Cancelar download</button>
