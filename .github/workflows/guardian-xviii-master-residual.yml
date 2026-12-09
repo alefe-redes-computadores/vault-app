@@ -1,0 +1,70 @@
+name: Guardian XVIII-R1 — Master residual audit — ACKed relations and bounded read recovery
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-master-residual]
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify identity and install
+        run: |
+          set -euo pipefail
+          git diff --check 73f52a498e5d3ca267cead22fac7e909381837ca HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/xviii-pull"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/xviii-pull/tree.txt"
+          npm ci --no-audit --no-fund
+      - name: Prove residual on exact previously certified source (negative control)
+        run: |
+          set -euo pipefail
+          cp lib/sync/pull.ts "$RUNNER_TEMP/xviii-pull/pull-candidate.ts"
+          trap 'cp "$RUNNER_TEMP/xviii-pull/pull-candidate.ts" lib/sync/pull.ts' EXIT
+          git show 73f52a498e5d3ca267cead22fac7e909381837ca:lib/sync/pull.ts > lib/sync/pull.ts
+          set +e
+          node scripts/test-vault-provider-recovery-lab.cjs > "$RUNNER_TEMP/xviii-pull/baseline-negative.log" 2>&1
+          status=$?
+          set -e
+          test "$status" -ne 0
+          grep -F 'ACKED_EDIT_MUST_SURVIVE_DELAYED_RELATION' "$RUNNER_TEMP/xviii-pull/baseline-negative.log"
+          cp "$RUNNER_TEMP/xviii-pull/pull-candidate.ts" lib/sync/pull.ts
+          git diff --exit-code -- lib/sync/pull.ts
+          rm "$RUNNER_TEMP/xviii-pull/pull-candidate.ts"
+          trap - EXIT
+      - name: Real HTTP, Dexie, fresh queue, account switch, and retry
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-provider-recovery-lab.cjs 2>&1 | tee "$RUNNER_TEMP/xviii-pull/recovery.log"
+      - name: Directed clinical ingress, relations, and transport regressions
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node scripts/test-v203-access-reschedule.cjs
+          node scripts/test-vault-macro02-restore-staging.cjs
+          node scripts/test-vault-macro02-ingress.cjs
+          node scripts/test-vault-m105-medication-links.cjs
+          node scripts/test-vault-stb11-cas-transport-r03.cjs
+          node scripts/test-vault-macro02-residual-transaction.cjs
+          node scripts/test-vault-m52-sync-resilience.cjs
+          node scripts/test-vault-pull-deadline-lab.cjs
+          node node_modules/typescript/bin/tsc --noEmit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-master-residual-evidence
+          path: ${{ runner.temp }}/xviii-pull/
+          retention-days: 7
+          if-no-files-found: error
