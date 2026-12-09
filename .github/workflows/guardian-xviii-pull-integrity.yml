@@ -1,0 +1,52 @@
+name: Guardian XVIII-R1 — isolated full pull session and historical relations
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-pull-integrity]
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify identity and install
+        run: |
+          set -euo pipefail
+          git diff --check 0f3f0855df3a8cc21229c724582019d591cdb062 HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/xviii-pull"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/xviii-pull/tree.txt"
+          npm ci --no-audit --no-fund
+      - name: Real HTTP, Dexie, fresh queue, account switch, and retry
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-provider-recovery-lab.cjs 2>&1 | tee "$RUNNER_TEMP/xviii-pull/recovery.log"
+      - name: Directed clinical ingress, relations, and transport regressions
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node scripts/test-v203-access-reschedule.cjs
+          node scripts/test-vault-macro02-restore-staging.cjs
+          node scripts/test-vault-macro02-ingress.cjs
+          node scripts/test-vault-m105-medication-links.cjs
+          node scripts/test-vault-stb11-cas-transport-r03.cjs
+          node scripts/test-vault-macro02-residual-transaction.cjs
+          node node_modules/typescript/bin/tsc --noEmit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-pull-integrity-evidence
+          path: ${{ runner.temp }}/xviii-pull/
+          retention-days: 7
+          if-no-files-found: error
