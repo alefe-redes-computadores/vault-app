@@ -53,7 +53,7 @@ const pull=fs.readFileSync('lib/sync/pull.ts','utf8');
 ok(pull.includes('planMedicationTreatmentReconciliationM105'),'real pull integrates planner');
 ok(pull.includes('hasPendingOperation("medicamentos"'),'M75 legacy pending protection preserved');
 ok(pull.includes('.in("medicamento_id", batch)'),'secondary targeted remote confirmation');
-ok(pull.includes('db.transaction("rw", [db.medicamentos, db.syncQueue]'),'atomic local owner/pending recheck');
+ok(pull.includes('db.transaction("rw", [db.medicamentos, db.syncQueue, db.tratamentos]'),'atomic local owner/pending and target recheck');
 ok(pull.includes('recordPullTable("medicamento_tratamentos"'),'relation failures become visible diagnostics');
 ok(pull.includes('current.user_id !== userId || current.person_id !== update.personId'),'owner checked at write boundary');
 const med=fs.readFileSync('app/saude/medicamentos/page.tsx','utf8');

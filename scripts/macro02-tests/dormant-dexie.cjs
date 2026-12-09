@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),Module=require('node:module');
 module.exports=async function(){
- require('fake-indexeddb/auto');const Dexie=require('dexie').default;const db=new Dexie('macro02-dormant-real-'+crypto.randomUUID());db.version(1).stores({macro02_device_enrollment:'account_id',medicamentos:'id,person_id,user_id',doseLogs:'id,medicamento_id,person_id,data,horario',syncQueue:'id,chave'});
+ require('fake-indexeddb/auto');const Dexie=require('dexie').default;const db=new Dexie('macro02-dormant-real-'+crypto.randomUUID());db.version(1).stores({macro02_device_enrollment:'account_id',medicamentos:'id,person_id,user_id',doseLogs:'id,medicamento_id,person_id,data,horario',syncQueue:'id, chave, table, operation, created_at, retry_count, failed, [payload.user_id+payload.person_id+payload.id], [payload.user_id+payload.person_id+payload.medicamento_id]'});
  const oldNavigator=Object.getOwnPropertyDescriptor(global,'navigator');const navigatorFixture={onLine:true};Object.defineProperty(global,'navigator',{value:navigatorFixture,configurable:true});
  global.window=new EventTarget();global.document=Object.assign(new EventTarget(),{visibilityState:'visible'});
  const account='00000000-0000-4000-8000-000000000901',foreign='00000000-0000-4000-8000-000000000902';
