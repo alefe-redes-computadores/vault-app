@@ -67,6 +67,7 @@ export function VaultUpdateCenter() {
   const release = state.release;
   const lastKnown = state.lastConfirmedRelease;
   const hasUpdate = native && state.phase === "ready" && state.decision === "available" && Boolean(release);
+  const confirmedCurrent = native && state.phase === "ready" && state.decision === "current" && release !== null && state.installedBuild === release.build && state.installedVersion === release.version;
   const checking = state.phase === "checking";
   const detailsPending=state.detailsPending===true;
   const requestPending=checking||detailsPending;
@@ -78,6 +79,7 @@ export function VaultUpdateCenter() {
     : state.phase === "error" ? "Consulta indisponível · atualização não confirmada"
     : !native ? "PWA · atualizações pela web"
     : state.decision === "available" ? "Atualização distribuída e instalável"
+    : state.decision === "current" && !confirmedCurrent ? "Identidade da versão instalada ainda não confirmada"
     : state.decision === "current" ? (state.run?.number && release && state.run.number > release.build && state.run.status === "completed" && state.run.conclusion === "success"
       ? "Última versão distribuída instalada · compilação mais recente não liberada" : "Última versão distribuída instalada")
     : state.decision === "preparing" ? "O APK está sendo preparado"
@@ -168,20 +170,18 @@ export function VaultUpdateCenter() {
       </div>
 
       <div className="mt-3 space-y-2 text-xs" aria-label="Estado do aplicativo e da distribuição">
-        <div className="grid grid-cols-1 gap-2">
-          <div className="min-w-0 rounded-xl border border-surface-border/50 bg-surface-raised/40 p-3">
-            <p className="text-[11px] text-ink-muted">{native ? "Instalado neste aparelho" : "Versão PWA"}</p>
-            <p className="mt-1 truncate text-base font-bold text-ink-primary">v{state.installedVersion || APP_VERSION}</p>
-            <p className="mt-1 text-xs text-ink-secondary">{native ? state.installedBuild ? `Build ${state.installedBuild}` : "Build não identificado" : "Distribuição web independente"}</p>
+        {hasUpdate ? null : <section aria-label="Versão do VAULT" className="min-w-0 space-y-3 rounded-[22px] border border-surface-border/70 bg-surface-raised/45 p-4">
+          <span className={`grid size-12 place-items-center rounded-2xl ${confirmedCurrent?"bg-emerald-400/10 text-emerald-300":"bg-violet-400/10 text-violet-300"}`}>{confirmedCurrent?<ShieldCheck size={24} aria-hidden="true"/>:<Smartphone size={24} aria-hidden="true"/>}</span>
+          <p className={`text-[11px] font-semibold uppercase tracking-wider ${confirmedCurrent?"text-emerald-300":"text-violet-300"}`}>{confirmedCurrent?"Versão atual":"Sua versão"}</p>
+          <h3 className="break-words font-display text-lg font-semibold text-ink-primary">{confirmedCurrent?"Seu VAULT está atualizado":!native?"Atualizações pelo navegador":"Consulte a versão disponível"}</h3>
+          <div className="space-y-2 border-t border-surface-border/60 pt-3">
+            <p className="text-xs text-ink-muted">{native?"Versão instalada":"Versão PWA"}</p>
+            <p className="break-words text-sm font-semibold text-ink-primary">{native?(state.installedBuild!==null?`${state.installedVersion} · B${state.installedBuild}`:"Não identificada"):`v${state.installedVersion || APP_VERSION}`}</p>
+            {confirmedCurrent?<p role="status" className="flex items-center gap-2 text-xs font-medium text-emerald-300"><CheckCircle2 size={16} aria-hidden="true"/> Nenhuma atualização pendente</p>:null}
+            {!confirmedCurrent && release ? <p className="text-xs text-ink-secondary">Última release distribuída: v{release.version} · Build {release.build}</p>:null}
+            {state.phase === "error" && lastKnown ? <p className="text-xs text-amber-200">Referência anterior: v{lastKnown.version} · Build {lastKnown.build}. Apenas informativa; não habilita instalação.</p> : null}
           </div>
-
-        </div>
-        <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.035] p-3">
-          <div className="flex items-center justify-between gap-2"><p className="font-semibold text-ink-primary">Última release distribuída</p><PackageCheck size={16} className="text-emerald-300"/></div>
-          <p className="mt-1 font-bold text-ink-primary">{release ? `v${release.version} · Build ${release.build}` : "Nenhuma release confirmada nesta consulta"}</p>
-          {releaseRunGap ? <p className="mt-1 text-amber-200">{getVaultReleaseRunGapMessage(state.installedBuild, release, state.run, native)}</p> : null}
-          {state.phase === "error" && lastKnown ? <p className="mt-1 text-amber-200">Referência anterior: v{lastKnown.version} · Build {lastKnown.build}. Apenas informativa; não habilita instalação.</p> : null}
-        </div>
+        </section>}
       </div>
       {state.phase === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">
         {state.errorCode === "VAULT-UPD-OFFLINE" ? "Sem conexão. Tente novamente ao voltar à internet." :
@@ -190,15 +190,20 @@ export function VaultUpdateCenter() {
         {state.lastConfirmedAt ? ` Última consulta confirmada em ${humanDate(state.lastConfirmedAt)}.` : " Ainda não há consulta confirmada."}
       </p> : null}
 
-      {release && state.phase === "ready" ? <p className="mt-2 text-xs text-ink-secondary">
+      {release && state.phase === "ready" && !hasUpdate && !confirmedCurrent ? <p className="mt-2 text-xs text-ink-secondary">
         Release certificada publicada em {humanDate(release.publishedAt)} · {humanSize(release.bytes)}.
         {native && state.installedBuild !== null && release.build <= state.installedBuild ? " Este aparelho já possui esse build ou um superior." : ""}
       </p> : null}
 
-      {native ? <VaultNativeUpdateFlow release={release} installedBuild={state.installedBuild} available={hasUpdate}/> : null}
+      {native ? <VaultNativeUpdateFlow release={release} installedBuild={state.installedBuild} installedVersion={state.installedVersion} available={hasUpdate}/> : null}
+      <a href="#mais-destino-evolucoes" className="mt-3 flex min-h-14 items-center gap-3 rounded-[18px] border border-surface-border/65 bg-surface-raised/40 p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><Sparkles size={20} aria-hidden="true"/></span>
+        <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">O que há de novo</strong><span className="block text-xs text-ink-muted">Conheça as evoluções do VAULT</span></span>
+        <ChevronRight size={17} className="shrink-0 text-ink-muted" aria-hidden="true"/>
+      </a>
 
-      {release && state.phase === "ready" ? <section aria-label="Novidades da atualização" className="mt-3 rounded-xl border border-surface-border/40 bg-surface-raised/20 p-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary"><Sparkles size={15} className="text-emerald-300"/> O que mudou nesta atualização</div>
+      {release && state.phase === "ready" ? <details aria-label="Novidades da atualização" className="mt-2 rounded-xl border border-surface-border/40 bg-surface-raised/20 px-3 pb-2">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-semibold text-ink-primary"><Sparkles size={15} className="text-violet-300"/> O que mudou nesta atualização</summary>
         {release.highlights.length ? <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-ink-secondary">
           {release.highlights.slice(0, 4).map((item, i) => <li key={`${release.tag}-${i}`}>• {item.replace(/^(?:feat|fix|chore|docs|refactor|perf|test)(?:\([^)]+\))?:\s*/i, "")}</li>)}
         </ul> : <p className="mt-2 text-xs text-ink-muted">Esta release ainda não possui um resumo público detalhado. Consulte o histórico certificado.</p>}
@@ -207,7 +212,7 @@ export function VaultUpdateCenter() {
           <ul className="space-y-1 pb-2 text-xs text-ink-secondary">{release.highlights.slice(4).map((item,i) => <li key={`${release.tag}-extra-${i}`}>• {item.replace(/^(?:feat|fix|chore|docs|refactor|perf|test)(?:\([^)]+\))?:\s*/i, "")}</li>)}</ul>
         </details> : null}
         <p className="mt-2 text-[11px] text-ink-muted">As novidades correspondem à release oferecida. O histórico recente de releases fica nos detalhes; versões antigas podem não aparecer.</p>
-      </section> : null}
+      </details> : null}
 
 
       {runWarning && !releaseRunGap ? <p role="note" className="mt-2 text-xs text-amber-200">
@@ -230,6 +235,7 @@ export function VaultUpdateCenter() {
       <details className="mt-3 rounded-xl border border-surface-border/45 px-3 py-1" aria-label="Detalhes técnicos e histórico">
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">Segurança, detalhes técnicos e histórico <ChevronRight size={16}/></summary>
         <div className="space-y-3 border-t border-surface-border/30 pb-3 pt-3 text-xs text-ink-secondary">
+          {releaseRunGap ? <p className="text-amber-200">{getVaultReleaseRunGapMessage(state.installedBuild, release, state.run, native)}</p> : null}
           {release ? <div className="space-y-2">
             <p className="font-semibold text-ink-primary"><PackageCheck size={14} className="mr-1 inline text-emerald-300"/> Release certificada · Build {release.build}</p>
             <p>Publicada em: {humanDate(release.publishedAt)}. Download oficial via GitHub Releases, sem expiração automática de 7 dias.</p>
