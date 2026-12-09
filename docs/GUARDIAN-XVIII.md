@@ -108,3 +108,7 @@ Amostras em ms, na ordem da execução:
 ```json
 {"scan": [17.083, 18.648, 16.143, 19.527, 16.987, 19.88, 16.984, 30.259, 16.545, 16.221, 18.219, 22.186, 15.758, 15.935, 17.971, 23.772, 16.325, 16.428, 15.89, 23.729, 41.58, 42.18, 18.973, 35.187], "index": [0.406, 0.617, 0.298, 0.49, 0.361, 0.485, 0.427, 0.431, 0.401, 0.326, 0.256, 0.445, 0.319, 0.343, 0.343, 0.533, 0.374, 0.529, 0.354, 0.497, 0.261, 0.698, 0.312, 0.498]}
 ```
+
+### Integridade histórica · consulta de recibos com prazo
+
+O pull e a atualização de doses recentes aguardavam o RPC de evidências por lote sem o mesmo prazo aplicado às demais leituras. A consulta passa a usar o prazo canônico de leitura, por lote. Em caso de interrupção, a ausência de prova preserva a classificação de conflito. Nenhuma dose é inferida ou corrigida pela ausência de resposta. O M66 cobre a interrupção com sinal real e a preservação da barreira existente diante de evidência divergente.

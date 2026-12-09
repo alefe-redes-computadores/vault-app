@@ -33,8 +33,15 @@ status.noteRecentDoseRefreshError('u2');check(status.useRecentDoseRefreshStatus(
  let bulkWrites=0,dbCalls=0,queryMode='ok';
  const db={doseLogs:{bulkGet:async ids=>ids.map(id=>local.get(id)),bulkPut:async rows=>{bulkWrites++;rows.forEach(row=>local.set(row.id,row));}},syncQueue:{toArray:async()=>queue,filter:()=>({toArray:async()=>queue})},transaction:async(_mode,_dose,_queue,fn)=>fn()};
  const request={select(){return this},eq(){return this},gte(){return this},order(){return this},range(){dbCalls++;return Promise.resolve(queryMode==='null'?{data:null,error:null}:queryMode==='failure'?{data:null,error:{message:'timeout'}}:{data:cloud,error:null});}};
- let receiptCalls=0;const receiptClient={rpc:async(name,args)=>{assert.equal(name,'vault_macro02_read_dose_receipts');assert(Array.isArray(args.p_ids));receiptCalls++;return {data:[],error:null};}};
- const readReceipts=load('lib/sync/macro02-dose-receipts.ts',{'@/lib/supabase/client':{supabase:receiptClient}});
+ let receiptCalls=0;const receiptClient={rpc:(name,args)=>({abortSignal:async signal=>{assert(signal instanceof AbortSignal);assert.equal(name,'vault_macro02_read_dose_receipts');assert(Array.isArray(args.p_ids));receiptCalls++;return {data:[],error:null};}})};
+ const readReceipts=load('lib/sync/macro02-dose-receipts.ts',{'@/lib/supabase/client':{supabase:receiptClient},'./pull-request-deadline':load('lib/sync/pull-request-deadline.ts')});
+ const boundedRead=load('lib/sync/macro02-dose-receipts.ts',{
+  '@/lib/supabase/client':{supabase:{rpc:()=>({abortSignal:signal=>new Promise((_,reject)=>{
+   signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  })})}},
+  './pull-request-deadline':{runPullReadWithDeadline:fn=>load('lib/sync/pull-request-deadline.ts').runPullReadWithDeadline(fn,5)},
+ });
+ check((await boundedRead.readMacro02DoseReceipts('u',['added'])).size===0,'recibo remoto interrompido nao produz prova');
  const refresh=load('lib/sync/recent-dose-refresh.ts',{'@/lib/db':{db},'@/lib/supabase/client':{supabase:{from:()=>request}},'@/lib/sync/macro02-dose-receipts':readReceipts,'@/lib/sync/recent-dose-merge':merge,'@/lib/sync/recent-dose-status':status});
  check(await refresh.refreshRecentCloudDoses('u')===1,'apenas nova dose remota atualiza banco');
  check(bulkWrites===1&&local.get('unsent').quantidade===8&&local.get('newer').quantidade===9,'fila e copia local recente preservadas');
