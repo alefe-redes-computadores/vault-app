@@ -144,7 +144,7 @@ export function VaultNativeUpdateFlow({ release, installedBuild, installedVersio
   const comparison=<div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-surface-border/60 pt-3" aria-label="Versões de origem e destino">
     <div className="min-w-0"><p className="text-xs text-ink-muted">Versão instalada</p><p className="mt-1 break-words text-sm font-medium text-ink-primary">{installedVersion||"Versão não identificada"} · {installedBuild===null?"Build não identificado":"B"+installedBuild}</p></div>
     <ArrowRight size={16} className="text-ink-muted" aria-hidden="true"/>
-    <div className="min-w-0"><p className="text-xs text-ink-muted">Nova versão</p><p className="mt-1 break-words text-sm font-medium text-violet-300">{release.version} · B{release.build}</p></div>
+    <div className="min-w-0"><p className="text-xs text-ink-muted">Nova versão</p><p className="mt-1 break-words text-sm font-medium text-violet-300">{`${release.version} · B${release.build}`}</p></div>
   </div>;
   if (!metadata || !native) return <section className="mt-3 space-y-3 rounded-[22px] border border-surface-border/70 bg-surface-raised/45 p-4"><p className="text-xs font-semibold text-violet-300">Nova versão</p><h3 className="font-display text-lg font-semibold text-ink-primary">Uma nova evolução chegou</h3>{comparison}<p className="text-xs text-amber-200">{!metadata?"Esta release não possui todos os metadados exigidos para instalação nativa. Use o download manual certificado.":"Este APK ainda não contém a ponte nativa M111. Instale esta versão manualmente; as próximas atualizações poderão ocorrer aqui."}</p></section>;
 
