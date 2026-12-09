@@ -70,3 +70,19 @@ export function shouldOfferPostUpdateXIX(input:{current:CuratedDelivery|null;run
   // visible semantic version. Downgrades and repeated builds never announce.
   return !!previous&&previous.build<input.current.build&&!input.seenKeys.includes(key);
 }
+
+const POST_UPDATE_KEY_XIX="vault:update:confirmed-installation:xix:v1";
+type ReceiptStoreXIX=Pick<Storage,"getItem"|"setItem">;
+/** A single local nonclinical high-water receipt. Claim before rendering. */
+export function claimPostUpdateReceiptXIX(storage:ReceiptStoreXIX|null,current:CuratedDelivery|null,enabled:boolean,safeSurface:boolean):boolean{
+ if(!storage||!current||!safeSurface)return false;
+ const key=installedEvolutionKeyXIX(current,"android");
+ try{
+  const prior=storage.getItem(POST_UPDATE_KEY_XIX);
+  const previous=deliveries.find(row=>installedEvolutionKeyXIX(row,"android")===prior);
+  if(previous&&previous.build>=current.build)return false;
+  const offer=shouldOfferPostUpdateXIX({current,runtime:"android",previousKey:prior,seenKeys:[],enabled,storageAvailable:true,safeSurface});
+  storage.setItem(POST_UPDATE_KEY_XIX,key);
+  return storage.getItem(POST_UPDATE_KEY_XIX)===key&&offer;
+ }catch{return false;}
+}
