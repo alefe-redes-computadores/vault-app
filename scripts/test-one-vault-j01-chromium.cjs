@@ -335,9 +335,18 @@ const entry=[
   await button('Usar horários programados nas selecionadas').click();
   await button('Alterar quantidade, unidade ou horário').first().click();
   await p.getByRole('textbox',{name:'Quantidade real',exact:true}).fill('2');
+  const batchStart=performance.now();
   await p.getByRole('button',{name:/Salvar e revisar próximo medicamento/}).click();
   await remaining(4);
+  const batchProjection=performance.now();
   await p.getByText('2 ocorrências pendentes',{exact:true}).waitFor();
+  const batchFeedback=performance.now();
+  fs.writeFileSync(path.join(evidence,'collective-local-latency.json'),JSON.stringify({
+   synthetic:true,sampleCount:1,expectedDurableLogs:10,
+   runnerActionToPendingProjectionMs:batchProjection-batchStart,
+   runnerActionToVisibleFeedbackMs:batchFeedback-batchStart,
+   includesPlaywrightActionAndPolling:true,remoteAckMeasured:false,
+  },null,2));
   assert.equal(await p.getByText(/10 registradas.*sem confirmação/).count(),0);
   let s=await state();assert.equal(s.logs.length,10);assert.equal(s.logs.filter(l=>l.tomado_em).length,9);assert.equal(s.logs.filter(l=>l.ignorado_em).length,1);assert.deepEqual(balances(s),[6,16,0]);assert.equal(s.queue.length,10);
   await button('Editar dose habitual').click();
