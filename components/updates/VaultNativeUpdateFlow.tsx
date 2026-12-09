@@ -100,7 +100,7 @@ export function VaultNativeUpdateFlow({ release, installedBuild, available }: {
     } finally {
       try{await listener?.remove();}catch{/* Native listener cleanup must not retain the lock. */}
       busy.current=false;
-      if(mounted.current){setWorking(false);if(cancelled.current&&currentKey.current===authorizationKey){setStage("idle");setProblem("");}}
+      if(mounted.current){setWorking(false);if(!isCurrent(authorizationKey)&&currentKey.current===authorizationKey){setStage("idle");setProblem("");}}
     }
   }
   async function install() {

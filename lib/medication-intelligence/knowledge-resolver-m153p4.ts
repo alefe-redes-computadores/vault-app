@@ -73,7 +73,7 @@ export function resolveMedicationKnowledgeM153P4(medication:Pick<Medicamento,"ti
  };
  // Even a historical reference needs a compatible identity before it can describe the current record.
  const named=reference&&typeof medication.nome==="string"?catalogDescriptiveAuthoritySTB(medication as Medicamento,reference):null;
- if(!reference||!named||!["confirmed","compatible"].includes(named.state)){
+ if(!reference||!named||!["confirmed","compatible"].includes(named.state)||reference.regulatoryIdentity?.referenceType==="product"&&(!reference.regulatoryIdentity.productId||reference.regulatoryIdentity.productId!==reference.id)){
   declaration();
   return{facts,conflicts,catalogMatched:false,coverage:facts.length?"declared_only":"unavailable",unavailable:["Identidade e composição catalogadas","Apresentações e classificação regulatória","Bula e conservação"]};
  }
