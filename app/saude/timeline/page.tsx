@@ -40,7 +40,7 @@ export default function ClinicalTimelinePage() {
   const focusedEvent=searchParams.get("event");
   const projection = useMemo(() => buildClinicalTimelineProjection({
     timeline: focusedEvent?(health.brainV4?.timeline??[]).filter(event=>event.id===focusedEvent):(health.brainV4?.timeline??[]),
-    type:focusedEvent?"all":type,period:focusedEvent?3650:period,query:focusedEvent?"":query,today:getLocalTodayISO()
+    type:focusedEvent?"all":type,period:focusedEvent?3650:period,query:focusedEvent?"":query,today: getLocalTodayISO()
   }), [health.brainV4?.timeline, focusedEvent, period, query, type]);
   const { events, groups, routeById, stats } = projection;
   const openEvent = (event: ClinicalTimelineEvent) => { const href = routeById.get(event.id); if (href) router.push(withReturnTarget(href, currentHref)); };
