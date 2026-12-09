@@ -1,8 +1,8 @@
-import type { VaultApprovedRelease } from "./release-registry";
+import type { VaultApprovedRelease, VaultReleaseBenefit } from "./release-registry";
 
 export const EVOLUTION_CATEGORIES_XIX = ["Todas","Desempenho","Experiência","Inteligência","Integridade"] as const;
 export type EvolutionCategoryXIX = typeof EVOLUTION_CATEGORIES_XIX[number];
-export type EvolutionBenefitXIX = Readonly<{id:string;category:Exclude<EvolutionCategoryXIX,"Todas">;title:string;description:string}>;
+export type EvolutionBenefitXIX = VaultReleaseBenefit;
 export type CuratedDelivery = Readonly<{build:number;version:string;commit:string;publishedAt:string;benefits:readonly EvolutionBenefitXIX[]}>;
 /** Curated explanations of actual published delivery receipts, never Actions runs.
  * Receipt PR #63 / issuecomment-7533661564: B2410 published after Web parity.
@@ -34,6 +34,7 @@ export type EvolutionRuntimeXIX = Readonly<{
   // Only accept a build-embedded Web commit, never a separately fetched
   // origin identity that might describe a newer deployment than cached code.
   embeddedWebCommit?:string|null;
+  embeddedCommit?:string|null;
   confirmedRelease:VaultApprovedRelease|null;
 }>;
 function sameDelivery(row:CuratedDelivery,release:VaultApprovedRelease):boolean {
@@ -41,17 +42,31 @@ function sameDelivery(row:CuratedDelivery,release:VaultApprovedRelease):boolean 
 }
 /** Android requires the exact distributed release plus the installed build.
  * Web may use the same certified parity receipt only with embedded code SHA. */
-export function resolveInstalledEvolutionXIX(runtime:EvolutionRuntimeXIX):CuratedDelivery|null {
-  const release=runtime.confirmedRelease;
-  if(runtime.runtime==="android"){
-    if(!release||release.build!==runtime.build||release.version!==runtime.version)return null;
-    return deliveries.find(row=>sameDelivery(row,release))??null;
-  }
-  return deliveries.find(row=>row.version===runtime.version&&row.commit===runtime.embeddedWebCommit)??null;
+function publishedEvolution(release:VaultApprovedRelease|null):CuratedDelivery|null{
+ if(!release)return null;
+ const known=deliveries.find(row=>sameDelivery(row,release));
+ if(known)return known;
+ if(!release.evolution?.length)return null;
+ return {build:release.build,version:release.version,commit:release.commit,publishedAt:release.publishedAt,benefits:release.evolution};
 }
-/** Historical records remain separate from the installed-version announcement.
- * Never interpret history as an installation or update entitlement. */
-export function evolutionHistoryXIX():readonly CuratedDelivery[] {return deliveries;}
+export function resolveInstalledEvolutionXIX(runtime:EvolutionRuntimeXIX):CuratedDelivery|null {
+ const release=runtime.confirmedRelease;
+ const embedded=runtime.embeddedCommit??runtime.embeddedWebCommit;
+ if(runtime.runtime==="android"){
+  if(runtime.build===null)return null;
+  const historical=embedded?deliveries.find(row=>row.commit===embedded&&row.build===runtime.build&&row.version===runtime.version):null;
+  if(historical)return historical;
+  if(!release||release.build!==runtime.build||release.version!==runtime.version||embedded&&release.commit!==embedded)return null;
+  return publishedEvolution(release);
+ }
+ if(!embedded)return null;
+ return evolutionHistoryXIX(release).find(row=>row.commit===embedded&&row.version===runtime.version)??null;
+}
+/** Historical entries do not establish installation or update entitlement. */
+export function evolutionHistoryXIX(release:VaultApprovedRelease|null=null):readonly CuratedDelivery[] {
+ const row=publishedEvolution(release);
+ return row&&!deliveries.some(d=>d.commit===row.commit||d.build===row.build)?[...deliveries,row]:deliveries;
+}
 export function filterEvolutionXIX(benefits:readonly EvolutionBenefitXIX[],category:EvolutionCategoryXIX):readonly EvolutionBenefitXIX[] {
   return category==="Todas"?benefits:benefits.filter(row=>row.category===category);
 }
@@ -65,12 +80,18 @@ export function installedEvolutionKeyXIX(row:CuratedDelivery,runtime:"web"|"andr
 export function shouldOfferPostUpdateXIX(input:{current:CuratedDelivery|null;runtime:"web"|"android";previousKey:string|null;seenKeys:readonly string[];enabled:boolean;storageAvailable:boolean;safeSurface:boolean}):boolean {
   if(!input.current||!input.enabled||!input.storageAvailable||!input.safeSurface||!input.previousKey)return false;
   const key=installedEvolutionKeyXIX(input.current,input.runtime);
-  const previous=deliveries.find(row=>installedEvolutionKeyXIX(row,input.runtime)===input.previousKey);
+  const previous=readInstallationKeyXIX(input.previousKey,input.runtime);
   // Previous identity must be proven. A new distributed build can have the same
   // visible semantic version. Downgrades and repeated builds never announce.
   return !!previous&&previous.build<input.current.build&&!input.seenKeys.includes(key);
 }
 
+function readInstallationKeyXIX(value:string|null,runtime:"android"|"web"):{build:number}|null{
+ if(!value)return null;
+ const parts=value.split(":");
+ if(parts.length!==4||parts[0]!==runtime||!/^\d+\.\d+\.\d+$/.test(parts[1])||! /^[1-9]\d{0,9}$/.test(parts[2])||! /^[a-f0-9]{40}$/.test(parts[3]))return null;
+ const build=Number(parts[2]);return Number.isSafeInteger(build)?{build}:null;
+}
 const POST_UPDATE_KEY_XIX="vault:update:confirmed-installation:xix:v1";
 type ReceiptStoreXIX=Pick<Storage,"getItem"|"setItem">;
 /** A single local nonclinical high-water receipt. Claim before rendering. */
@@ -79,7 +100,7 @@ export function claimPostUpdateReceiptXIX(storage:ReceiptStoreXIX|null,current:C
  const key=installedEvolutionKeyXIX(current,"android");
  try{
   const prior=storage.getItem(POST_UPDATE_KEY_XIX);
-  const previous=deliveries.find(row=>installedEvolutionKeyXIX(row,"android")===prior);
+  const previous=readInstallationKeyXIX(prior,"android");
   if(previous&&previous.build>=current.build)return false;
   const offer=shouldOfferPostUpdateXIX({current,runtime:"android",previousKey:prior,seenKeys:[],enabled,storageAvailable:true,safeSurface});
   storage.setItem(POST_UPDATE_KEY_XIX,key);

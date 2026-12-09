@@ -27,9 +27,9 @@ export function VaultEvolutionPanelXIX(){
   const router=useRouter();
   const [category,setCategory]=useState<EvolutionCategoryXIX>("Todas");
   const [historyOpen,setHistoryOpen]=useState(false);
-  const current=resolveInstalledEvolutionXIX({runtime:snapshot.runtime,version:snapshot.installedVersion,build:snapshot.installedBuild,confirmedRelease:snapshot.phase==="ready"?snapshot.release:null});
+  const current=resolveInstalledEvolutionXIX({runtime:snapshot.runtime,version:snapshot.installedVersion,build:snapshot.installedBuild,embeddedCommit:process.env.NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT||null,confirmedRelease:snapshot.phase==="ready"?snapshot.release:null});
   const status=releaseExperienceXIX(snapshot);
-  const known=evolutionHistoryXIX().slice().sort((a,b)=>b.build-a.build);
+  const known=evolutionHistoryXIX(snapshot.phase==="ready"?snapshot.release:null).slice().sort((a,b)=>b.build-a.build);
   const featured=current??known[0];
   return <section id="mais-recurso-evolucoes" tabIndex={-1} data-more-search="Evoluções do VAULT" data-more-terms="novidades histórico versões desempenho experiência inteligência integridade evolução" className="min-w-0 space-y-3">
     <header className="min-w-0 rounded-[20px] border border-violet-300/20 bg-gradient-to-br from-violet-300/[.08] via-surface to-surface p-4">
