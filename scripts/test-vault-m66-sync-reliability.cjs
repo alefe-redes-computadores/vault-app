@@ -42,6 +42,14 @@ status.noteRecentDoseRefreshError('u2');check(status.useRecentDoseRefreshStatus(
   './pull-request-deadline':{runPullReadWithDeadline:fn=>load('lib/sync/pull-request-deadline.ts').runPullReadWithDeadline(fn,5)},
  });
  check((await boundedRead.readMacro02DoseReceipts('u',['added'])).size===0,'recibo remoto interrompido nao produz prova');
+ const duplicateRead=load('lib/sync/macro02-dose-receipts.ts',{
+  '@/lib/supabase/client':{supabase:{rpc:()=>({abortSignal:async()=>({error:null,data:[
+   {id:'repeat',user_id:'u'},{id:'repeat',user_id:'u'},{id:'repeat',user_id:'u'},
+   {id:'foreign',user_id:'elsewhere'},{id:'unexpected',user_id:'u'},{id:'owned',user_id:'u'},
+  ]})})}},
+  './pull-request-deadline':load('lib/sync/pull-request-deadline.ts'),
+ });
+ check([...((await duplicateRead.readMacro02DoseReceipts('u',['repeat','foreign','owned'])).keys())].join(',')==='owned','somente recibo solicitado, proprio e univoco sobrevive');
  const refresh=load('lib/sync/recent-dose-refresh.ts',{'@/lib/db':{db},'@/lib/supabase/client':{supabase:{from:()=>request}},'@/lib/sync/macro02-dose-receipts':readReceipts,'@/lib/sync/recent-dose-merge':merge,'@/lib/sync/recent-dose-status':status});
  check(await refresh.refreshRecentCloudDoses('u')===1,'apenas nova dose remota atualiza banco');
  check(bulkWrites===1&&local.get('unsent').quantidade===8&&local.get('newer').quantidade===9,'fila e copia local recente preservadas');
