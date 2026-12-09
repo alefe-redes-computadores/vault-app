@@ -1,0 +1,60 @@
+name: Guardian XVIII-R1 — local-only collective fast path
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-collective-fastpath]
+permissions:
+  contents: read
+jobs:
+  local-and-historical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify exact source scope and install
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 47564a6541d0a8d886044d951488ebc9023bd684 HEAD
+          git diff --check 47564a6541d0a8d886044d951488ebc9023bd684 HEAD
+          git diff --exit-code 47564a6541d0a8d886044d951488ebc9023bd684 HEAD -- . ':(exclude)lib/repositories/doseLogs.ts' ':(exclude)scripts/test-vault-macro02-canonical-writer.cjs' ':(exclude)scripts/test-one-vault-j01-chromium.cjs' ':(exclude).github/workflows/guardian-xviii-collective-fastpath.yml'
+          mkdir -p "$RUNNER_TEMP/xviii-collective-fastpath"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/xviii-collective-fastpath/tree.txt"
+          npm ci --no-audit --no-fund
+      - name: Canonical writer local and remote-required preview contracts
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-macro02-canonical-writer.cjs 2>&1 | tee "$RUNNER_TEMP/xviii-collective-fastpath/writer.log"
+          node node_modules/typescript/bin/tsc --noEmit 2>&1 | tee "$RUNNER_TEMP/xviii-collective-fastpath/tsc.log"
+      - name: Chromium fixture dependencies
+        id: browser
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/vault-browser"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+      - name: Paired real IndexedDB benchmark including one selection
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_COLLECTIVE_BENCHMARK=1 VAULT_J01_EVIDENCE="$RUNNER_TEMP/xviii-collective-fastpath/benchmark" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/xviii-collective-fastpath/benchmark.log"
+      - name: Full real J01 Chromium and persistence
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_J01_EVIDENCE="$RUNNER_TEMP/xviii-collective-fastpath/j01" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/xviii-collective-fastpath/j01.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-collective-fastpath-evidence
+          path: ${{ runner.temp }}/xviii-collective-fastpath/
+          retention-days: 7
+          if-no-files-found: error
