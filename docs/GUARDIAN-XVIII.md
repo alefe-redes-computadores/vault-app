@@ -95,3 +95,16 @@ V63 atingiu 595/595 sem falhas na árvore deea96c, seguido de V70 Final. V99 avu
 ### Diário alimentar · confirmação proporcional
 
 O rascunho selado já mostra o prato revisado e exige manifestação explícita para gravar. A candidata usa um único botão de registro nessa tela, com a explicação antes do clique. O fluxo de revisão e selagem, o bloqueio de envio concorrente, a operação reaproveitada no retry, o recibo e a confirmação destrutiva de descarte permanecem. A etapa de registro após selagem passou de dois cliques para um por inspeção do fluxo. A latência e a apresentação em navegador ainda precisam de homologação. TypeScript e o gate Vital integral passaram.
+
+### C-P02 · Comparação direta no Dexie
+
+O benchmark opt-in testa a mesma cadeia em uma transação de leitura, alternando a ordem, com 10.000 itens não relacionados, três aquecimentos e 24 amostras. Usa Dexie sobre fake-indexeddb e compara os resultados completos a cada amostra.
+
+- Varredura: P50 17,97 ms, P95 41,58 ms.
+- Índices: P50 0,40 ms, P95 0,62 ms.
+
+Amostras em ms, na ordem da execução:
+
+```json
+{"scan": [17.083, 18.648, 16.143, 19.527, 16.987, 19.88, 16.984, 30.259, 16.545, 16.221, 18.219, 22.186, 15.758, 15.935, 17.971, 23.772, 16.325, 16.428, 15.89, 23.729, 41.58, 42.18, 18.973, 35.187], "index": [0.406, 0.617, 0.298, 0.49, 0.361, 0.485, 0.427, 0.431, 0.401, 0.326, 0.256, 0.445, 0.319, 0.343, 0.343, 0.533, 0.374, 0.529, 0.354, 0.497, 0.261, 0.698, 0.312, 0.498]}
+```

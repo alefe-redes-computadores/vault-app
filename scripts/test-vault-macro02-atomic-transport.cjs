@@ -92,6 +92,30 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
    const found=await upgraded.syncQueue.where(index).equals([u,p,medId]).toArray();
    assert.deepEqual(found.map(row=>row.id),[1,2,3]);
    assert.throws(()=>atomic.medicationPending(found,scope),/Identidade da intenção divergente/);
+   if(process.env.VAULT_MACRO02_BENCHMARK==='1'){
+    await upgraded.syncQueue.delete(3);
+    await upgraded.syncQueue.bulkAdd(Array.from({length:10000},(_,n)=>({id:n+10,table:'documents',payload:{id:'other-'+n,user_id:u,person_id:p}})));
+    const samples={scan:[],index:[]},key=[u,p,medId];
+    const read={
+     scan:()=>upgraded.syncQueue.toArray(),
+     index:async()=>{
+      const [meds,related]=await Promise.all([
+       upgraded.syncQueue.where('[payload.user_id+payload.person_id+payload.id]').equals(key).and(r=>r.table==='medicamentos').toArray(),
+       upgraded.syncQueue.where(index).equals(key).and(r=>r.table!=='medicamentos').toArray(),
+      ]);
+      return [...meds,...related];
+     },
+    };
+    for(let sample=0;sample<27;sample++){
+     for(const mode of sample%2?['index','scan']:['scan','index']){
+      const start=performance.now();
+      const chain=await upgraded.transaction('r',upgraded.syncQueue,async()=>atomic.medicationPending(await read[mode](),scope));
+      assert.deepEqual(chain,[a,b]);
+      if(sample>=3)samples[mode].push(performance.now()-start);
+     }
+    }
+    console.log('MACRO02_DEXIE_BENCHMARK '+JSON.stringify(samples));
+   }
   }finally{await upgraded.delete();}
  });
  if(process.env.VAULT_MACRO02_BENCHMARK === '1'){
