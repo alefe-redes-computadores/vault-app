@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+'use strict';
+// Actual React update components, release parser/store, Capacitor 6 JS runtime and
+// repository CSS. Only native bridge, release endpoint and Next route adapter are
+// synthetic. No external network, APK bytes, installer, account or clinical data.
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),{createRequire}=require('node:module'),{pathToFileURL}=require('node:url');
+const root=path.resolve(__dirname,'..'),external=process.env.VAULT_BROWSER_MODULES,evidence=process.env.VAULT_EC07_EVIDENCE;
+assert(external&&evidence&&/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA||''),'isolated modules, evidence and exact SHA required');
+const req=createRequire(path.join(external,'package.json')),esbuild=req('esbuild'),{chromium:pw}=req('playwright-core');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vault-ec07-'));
+fs.mkdirSync(evidence,{recursive:true});
+const repo='alefe-redes-computadores/vault-app',tag='vault-android-b9999',sha='c'.repeat(40),hash='a'.repeat(64),signer='b'.repeat(64),bytes=200000;
+const release={draft:false,prerelease:false,tag_name:tag,target_commitish:sha,html_url:'https://github.com/'+repo+'/releases/tag/'+tag,published_at:'2026-12-09T12:00:00Z',body:['VAULT_VERSION=1.4.0','VAULT_BUILD=9999','VAULT_COMMIT='+sha,'VAULT_APK_SHA256='+hash,'VAULT_APP_ID=com.alefejohsefe.vault','VAULT_CERT_SHA256='+signer].join('\n'),assets:[{name:'Vault-App.apk',size:bytes,digest:'sha256:'+hash,browser_download_url:'https://github.com/'+repo+'/releases/download/'+tag+'/Vault-App.apk'}]};
+const entry=String.raw`import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {MoreArea} from '@/components/MoreSectionIndex';
+import {VaultUpdateCenter} from '@/components/updates/VaultUpdateCenter';
+import {VaultUpdateDisclosureR4} from '@/components/updates/VaultUpdateDisclosureR4';
+import {VaultEvolutionPanelXIX} from '@/components/updates/VaultEvolutionPanelXIX';
+import {getVaultUpdateSnapshot} from '@/lib/updates/client';
+window.qa.snapshot=getVaultUpdateSnapshot;
+createRoot(document.getElementById('root')).render(<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><details id="vault-updates-r4" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" aria-label="VAULT Update Center recolhido"><VaultUpdateDisclosureR4/><div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter/></div></details></MoreArea><MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX/></MoreArea></main>);
+`;
+const bridge=String.raw`(()=>{
+ if(location.hostname!=='127.0.0.1')throw Error('nonlab origin');
+ const calls={listen:0,download:0,install:0,remove:0},pending={};
+ let info={name:'VAULT QA',id:'com.alefejohsefe.vault',version:'1.4.0',build:'9998'},progress;
+ const defer=key=>new Promise((resolve,reject)=>{if(pending[key])throw Error('duplicate '+key);pending[key]={resolve,reject}});
+ const settle=(key,value)=>{const p=pending[key];if(!p)throw Error('missing '+key);delete pending[key];p.resolve(value)};
+ const check=o=>{if(o.build!==9999||o.version!=='1.4.0'||o.sha256!=='a'.repeat(64)||o.bytes!==200000||o.certificateSha256!=='b'.repeat(64)||o.appId!=='com.alefejohsefe.vault')throw Error('invalid synthetic authorization')};
+ window.qa={calls,info:v=>{info=v},listener:()=>settle('listen','qa-listener'),emit:v=>{if(!progress)throw Error('no listener');progress(v)},verified:()=>settle('download',{verified:true,build:9999}),opened:()=>settle('install',{opened:true})};
+ window.CapacitorCustomPlatform={name:'android'};
+ window.Capacitor={
+  PluginHeaders:[
+   {name:'App',methods:[{name:'getInfo',rtype:'promise'}]},
+   {name:'VaultApkUpdater',methods:[{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'},...['downloadVerified','installVerified','cancelDownload','openInstallSettings','checkInstallPermission'].map(name=>({name,rtype:'promise'}))]}
+  ],
+  nativeCallback:(plugin,method,o,cb)=>{if(plugin!=='VaultApkUpdater'||method!=='addListener'||o.eventName!=='downloadProgress')throw Error('unexpected callback');calls.listen++;progress=cb;return defer('listen')},
+  nativePromise:async(plugin,method,o)=>{
+   if(plugin==='App'&&method==='getInfo')return info;
+   if(plugin!=='VaultApkUpdater')throw Error('unexpected plugin '+plugin);
+   if(method==='downloadVerified'){check(o);calls.download++;return defer('download')}
+   if(method==='installVerified'){check(o);calls.install++;return defer('install')}
+   if(method==='removeListener'){calls.remove++;progress=undefined;return {}}
+   if(method==='cancelDownload')return {requested:true};
+   if(method==='checkInstallPermission')return {granted:false};
+   if(method==='openInstallSettings')return {};
+   throw Error('unexpected method '+method);
+  }
+ };
+})();
+`;
+let server,browser;
+const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual components and CSS, not full app export or physical Android; native calls and release response are controlled fixtures.','Font-size simulation, not OS accessibility certification. No APK bytes or real installer.'],cases:{}};
+(async()=>{try{
+ await esbuild.build({stdin:{contents:entry,sourcefile:'ec07-fixture.tsx',resolveDir:root,loader:'tsx'},absWorkingDir:root,bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_VAULT_NATIVE_RUNTIME':'"web"','process.env.NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT':'""'},nodePaths:[path.join(root,'node_modules')],plugins:[{name:'isolated-router-only',setup(build){build.onResolve({filter:/^next\/navigation$/},()=>({path:'router',namespace:'qa'}));build.onLoad({filter:/.*/,namespace:'qa'},()=>({loader:'js',contents:"export const useRouter=()=>({push:href=>{const u=new URL(href,location.href);if(u.origin!==location.origin||u.pathname!=='/mais')throw Error('unexpected fixture navigation');location.hash=u.hash}});export const usePathname=()=>'/mais';export const useSearchParams=()=>new URLSearchParams(location.search);"}));}}]});
+ require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/tailwindcss'),['-i','app/globals.css','-o',path.join(dir,'ui.css'),'--minify'],{cwd:root,stdio:'ignore'});
+ const fonts=[['Inter','inter',400],['Inter','inter',500],['Inter','inter',600],['Inter','inter',700],['Inter','inter',800],['Space Grotesk','space-grotesk',500],['Space Grotesk','space-grotesk',600],['Space Grotesk','space-grotesk',700],['IBM Plex Mono','ibm-plex-mono',400],['IBM Plex Mono','ibm-plex-mono',500]];
+ const faces=fonts.map(([family,id,w])=>'@font-face{font-family:"'+family+'";font-weight:'+w+';font-display:block;src:url(data:font/woff2;base64,'+fs.readFileSync(path.join(external,'node_modules/@fontsource',id,'files',id+'-latin-'+w+'-normal.woff2')).toString('base64')+') format("woff2")}').join('\n');
+ fs.appendFileSync(path.join(dir,'ui.css'),'\n'+faces+'\n:root{--font-body:"Inter";--font-display:"Space Grotesk";--font-mono:"IBM Plex Mono"} body{font-family:var(--font-body),sans-serif;min-height:100dvh}');
+ fs.writeFileSync(path.join(dir,'bridge.js'),bridge);
+ fs.writeFileSync(path.join(dir,'index.html'),'<!doctype html><html lang="pt-BR"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"><script src="/bridge.js"></script></head><body class="min-h-[100dvh] bg-void font-body antialiased"><div id="root"></div><script src="/ui.js"></script></body></html>');
+ server=http.createServer((r,s)=>{const u=new URL(r.url,'http://127.0.0.1');const f=u.pathname==='/mais'?'index.html':u.pathname.slice(1);if(!['index.html','ui.js','ui.css','bridge.js'].includes(f)){s.writeHead(404).end();return} s.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':'text/html');s.end(fs.readFileSync(path.join(dir,f)))});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+ const chromium=process.env.VAULT_CHROMIUM_EXECUTABLE?null:(await import(pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;
+ browser=await pw.launch({headless:true,...(chromium?{executablePath:await chromium.executablePath(),args:chromium.args}:{executablePath:process.env.VAULT_CHROMIUM_EXECUTABLE,args:['--no-sandbox']})});
+ for(const width of [320,360,390,430])for(const scale of [1,1.25]){
+  const key=width+'-'+Math.round(scale*100),out=path.join(evidence,key);fs.mkdirSync(out,{recursive:true});
+  const ctx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,acceptDownloads:false,locale:'pt-BR',timezoneId:'America/Sao_Paulo',reducedMotion:'reduce',serviceWorkers:'block'});
+  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  let offline=false;
+  await p.route('**/*',r=>{
+   const url=r.request().url();
+   if(url.startsWith(origin+'/'))return r.continue();
+   if(url==='https://api.github.com/repos/'+repo+'/releases/latest')return offline?r.abort():r.fulfill({status:200,json:release,headers:{'access-control-allow-origin':'*'}});
+   if(url.startsWith('https://api.github.com/repos/'+repo+'/actions/workflows/build-android.yml/runs?'))return r.fulfill({status:200,json:{workflow_runs:[]},headers:{'access-control-allow-origin':'*'}});
+   return r.abort();
+  });
+  const center=p.getByRole('region',{name:'Central de atualizações do Vault'}),native=p.getByRole('region',{name:'Atualização nativa verificada'});
+  const visible=async loc=>loc.waitFor({state:'visible',timeout:15000});
+  const noCurrent=async()=>{assert.equal(await center.getByText('Seu VAULT está atualizado',{exact:true}).count(),0);assert.equal(await center.getByText('Nenhuma atualização pendente',{exact:true}).count(),0)};
+  const settled=async()=>p.waitForFunction(()=>window.qa.snapshot().phase==='ready'&&!window.qa.snapshot().detailsPending);
+  const capture=async(name,loc)=>{
+    await visible(loc);await p.evaluate(()=>document.fonts.ready);
+    await p.evaluate(f=>{const root=document.querySelector('#mais-workspace');for(const e of root.querySelectorAll('[data-qa-scale]')){e.style.removeProperty('font-size');e.style.removeProperty('line-height');e.removeAttribute('data-qa-scale')}if(f===1)return;const rows=[...root.querySelectorAll('h1,h2,h3,p,span,strong,a,button,summary')].filter(e=>!e.closest('svg')).map(e=>{const s=getComputedStyle(e);return[e,parseFloat(s.fontSize),s.lineHeight.endsWith('px')?parseFloat(s.lineHeight):null]});for(const [e,n,l] of rows){e.dataset.qaScale='1';e.style.setProperty('font-size',n*f+'px','important');if(l)e.style.setProperty('line-height',l*f+'px','important')}},scale);
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page overflow '+name);
+    await loc.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});
+  };
+  try{
+   await p.goto(origin+'/mais#mais-destino-atualizacoes');
+   await p.locator('#vault-updates-r4 > summary').click();
+   await settled();await visible(native.getByRole('heading',{name:'Uma nova evolução chegou',exact:true}));
+   assert.match(await native.innerText(),/B9998/);assert.match(await native.innerText(),/B9999/);
+   await noCurrent();await capture('01-available',center);
+   await native.getByRole('button',{name:'Atualizar VAULT · Build 9999',exact:true}).click();
+   await visible(native.getByRole('heading',{name:'Preparando atualização',exact:true}));await p.waitForFunction(()=>window.qa.calls.listen===1);
+   assert.equal(await native.getByRole('progressbar').count(),0);await capture('02-preparing',center);
+   await p.evaluate(()=>window.qa.listener());await p.waitForFunction(()=>window.qa.calls.download===1);
+   const bar=native.getByRole('progressbar');await visible(bar);
+   await p.evaluate(()=>window.qa.emit({build:9999,total:200000,received:130000,percent:99}));
+   await p.waitForFunction(()=>document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')==='65');
+   await p.evaluate(()=>window.qa.emit({build:9999,total:200000,received:50000,percent:25}));
+   assert.equal(await bar.getAttribute('aria-valuenow'),'65');await capture('03-progress',center);
+   await p.evaluate(()=>window.qa.verified());await p.waitForFunction(()=>window.qa.calls.install===1);
+   await visible(native.getByText('APK íntegro e assinatura conferida',{exact:true}));await noCurrent();await capture('04-verified',center);
+   await p.evaluate(()=>window.qa.opened());await visible(native.getByText(/Instalador aberto\. A versão instalada será confirmada/));await noCurrent();
+   assert.equal((await p.evaluate(()=>window.qa.snapshot())).installedBuild,9998);await capture('05-installer-opened',center);
+   const refresh=async(info)=>{await p.evaluate(i=>window.qa.info(i),info);await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();await settled()};
+   await refresh({build:'9999'});await visible(center.getByText('Versão não identificada · B9999',{exact:true}));await noCurrent();await capture('06-missing-version',center);
+   await refresh({build:'9999',version:'1.3.9'});await noCurrent();await capture('07-mismatched-version',center);
+   await refresh({build:'9999',version:'1.4.0'});await visible(center.getByRole('heading',{name:'Seu VAULT está atualizado',exact:true}));await visible(center.getByText('Nenhuma atualização pendente',{exact:true}));await capture('08-current',center);
+   await center.getByRole('link',{name:/O que há de novo/}).click();await p.waitForFunction(()=>location.hash==='#mais-destino-evolucoes');
+   const evol=p.locator('#mais-recurso-evolucoes');await visible(evol);await visible(evol.getByText('Última versão distribuída instalada',{exact:true}));await capture('09-evolutions',evol);
+   await evol.getByRole('button',{name:'Atualizações e histórico completo',exact:true}).waitFor({state:'attached'});
+   await p.goBack();await p.waitForFunction(()=>location.hash==='#mais-destino-atualizacoes');await visible(center);
+   offline=true;await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();
+   await p.waitForFunction(()=>window.qa.snapshot().phase==='error');await noCurrent();assert.equal(await native.count(),0);await capture('10-unconfirmed-network',center);
+   assert.deepEqual(errors,[]);assert.equal((await p.evaluate(()=>window.qa.calls)).install,1);
+   report.cases[key]={status:'PASS',available:true,preparing:true,realByteProjection:true,verifiedDistinct:true,installerDistinct:true,missingAndMismatchNeutral:true,current:true,noveltyReturn:true,networkFailClosed:true};console.log('EC07_CHROMIUM_PASS',key);
+  }catch(e){report.cases[key]={status:'FAIL',error:String(e)};console.error('EC07_CHROMIUM_FAIL',key,e);try{await p.screenshot({path:path.join(out,'failure.png'),fullPage:true})}catch{}}
+  finally{await ctx.close()}
+ }
+ assert.equal(Object.keys(report.cases).length,8);assert(Object.values(report.cases).every(x=>x.status==='PASS'),'EC07 matrix failed');
+}finally{fs.writeFileSync(path.join(evidence,'ec07-report.json'),JSON.stringify(report,null,2));if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});

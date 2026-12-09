@@ -89,6 +89,21 @@ jobs:
           path: ${{ runner.temp }}/guardian-xix-visual/xix/
           if-no-files-found: error
           retention-days: 7
+      - name: EC07 actual update components with isolated native bridge — eight cells
+        id: ec07
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.browser.outcome == 'success' }}
+        env:
+          VAULT_BROWSER_MODULES: ${{ runner.temp }}/vault-browser
+          VAULT_EC07_EVIDENCE: ${{ runner.temp }}/guardian-xix-visual/ec07
+        run: node scripts/test-guardian-xix-ec07-chromium.cjs
+      - name: Preserve EC07 evidence immediately
+        if: ${{ always() && steps.ec07.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xix-ec07-evidence
+          path: ${{ runner.temp }}/guardian-xix-visual/ec07/
+          if-no-files-found: error
+          retention-days: 7
       - name: SR01-R2 real contextual search — eight cells
         id: sr01
         if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
