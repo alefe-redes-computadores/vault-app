@@ -112,7 +112,7 @@ SELECT coalesce(jsonb_agg(jsonb_build_object('operation_id',l.operation_id,'stat
    AND l.request->'stockAfter'->>'medicationId'=p_medication::text;
 RETURN result;
 END $body$;
-CREATE FUNCTION pg_temp.xviii_measure_fresh(label text) RETURNS void LANGUAGE plpgsql AS $
+CREATE FUNCTION pg_temp.xviii_measure_fresh(label text) RETURNS void LANGUAGE plpgsql AS $fresh$
 DECLARE start_at timestamptz; r jsonb; expected jsonb;
 BEGIN
  SELECT proof INTO expected FROM xviii_expected;
@@ -122,7 +122,7 @@ BEGIN
   IF i>5 THEN INSERT INTO xviii_latency VALUES(label,extract(epoch FROM clock_timestamp()-start_at)*1000); END IF;
   IF r IS DISTINCT FROM expected THEN RAISE EXCEPTION 'XVIII_PROOF_CHANGED'; END IF;
  END LOOP;
-END $;
+END $fresh$;
 SELECT pg_temp.xviii_measure_fresh('candidate_fresh_plpgsql');
 SELECT pg_temp.xviii_measure('candidate_reused_plpgsql');
 SELECT 'XVIII_PG_LOOKUP_BENCHMARK='||jsonb_build_object('mode',mode,'n',count(*),'p50_ms',round(percentile_disc(.5) WITHIN GROUP(ORDER BY ms)::numeric,3),'p95_ms',round(percentile_disc(.95) WITHIN GROUP(ORDER BY ms)::numeric,3),'samples_ms',jsonb_agg(round(ms::numeric,3)))::text FROM xviii_latency GROUP BY mode ORDER BY mode;
