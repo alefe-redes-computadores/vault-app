@@ -29,12 +29,13 @@ export async function sendMacro02Atomic(item:SyncQueueItem,uid:string):Promise<A
  return assertAtomicAck(intent,data);
 }
 /** R5 never calls the old unbound RPC or rewrites a stored epoch. */
-export async function sendMacro02AtomicR5(item:SyncQueueItem,uid:string):Promise<AtomicAck>{
+async function withAtomicR5Receipt<T>(item:SyncQueueItem,uid:string,accept:(ack:AtomicAck,guard:()=>void)=>Promise<T>):Promise<T>{
  if(item.payload.macro02_compound!==undefined)throw Error("M02_COMPOUND_TRANSPORT_REQUIRED");
  const intent=intentFromQueue(item),epoch=requireMacro02AtomicEpoch(item.payload.macro02_epoch);
  if(!intent||intent.stockBefore.user_id!==uid)throw Error('M02_R5_ATOMIC_SCOPE');
  const person=await db.persons.get(intent.stockBefore.person_id);if(!person||person.user_id!==uid)throw Error('M02_R5_ATOMIC_PERSON');
  let invalid=false;const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION')invalid=true;});
+ const guard=()=>{if(invalid)throw Error('M02_R5_ATOMIC_ACCOUNT_CHANGED');};
  try{
   const before=await supabase.auth.getUser();if(invalid||before.error||before.data.user?.id!==uid)throw Error('M02_R5_ATOMIC_AUTH');
   const result=await (async()=>{try{return await runSyncWriteWithDeadline(signal=>supabase.rpc('vault_macro02_commit_atomic_r5',{p_epoch:epoch,p_intent:intent}).abortSignal(signal));}catch{throw Error('M02_R5_ATOMIC_REMOTE_UNAVAILABLE');}})();
@@ -43,8 +44,19 @@ export async function sendMacro02AtomicR5(item:SyncQueueItem,uid:string):Promise
   const after=await (async()=>{try{return await supabase.auth.getUser();}catch{throw Error('M02_R5_ATOMIC_ACCOUNT_CHANGED');}})();if(invalid||after.error||after.data.user?.id!==uid)throw Error('M02_R5_ATOMIC_ACCOUNT_CHANGED');
   // An HTTP success, null body or malformed receipt cannot prove or disprove commit.
   // Preserve the same operation ID and queue; never fall back to the legacy writer.
-  try{return assertAtomicAck(intent,result.data);}catch{throw Error('M02_R5_ATOMIC_ACK');}
- }finally{subscription.unsubscribe();}
+  let ack:AtomicAck;try{ack=assertAtomicAck(intent,result.data);}catch{throw Error('M02_R5_ATOMIC_ACK');}
+  guard();
+  // Keep the same live guard until the consumer has completed its local transaction.
+  return await accept(ack,guard);
+ }finally{invalid=true;subscription.unsubscribe();}
+}
+export async function sendMacro02AtomicR5(item:SyncQueueItem,uid:string):Promise<AtomicAck>{
+ return withAtomicR5Receipt(item,uid,async ack=>ack);
+}
+/** One uninterrupted remote proof + local CAS lifecycle. Independent finalizers
+ * still require their own live authentication. No proof survives this invocation. */
+export async function sendAndFinalizeMacro02AtomicR5(item:SyncQueueItem,uid:string):Promise<boolean>{
+ return withAtomicR5Receipt(item,uid,(ack,guard)=>finalizeMacro02Atomic(item,ack,guard));
 }
 function doseSnapshot(row:DoseLog|undefined):DoseSnapshot|null{
  if(!row)return null;if(!row.id||!row.person_id||!row.user_id)throw Error('Dose local perdeu escopo.');return {...row,id:row.id,person_id:row.person_id};

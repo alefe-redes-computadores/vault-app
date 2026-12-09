@@ -13,9 +13,9 @@ const intent=(id,after,before,post,rev,prevRev,predecessor,sequence)=>({version:
 const a=intent(op1,d1,12,11.75,t1,t0,null,1),b=intent(op2,d2,11.75,11.5,t2,t1,op1,2);
 const item=(i,n)=>({id:n,table:'doseLogs',operation:'update',chave:atomic.atomicQueueKey(i),updated_at:i.stockRevisionAfter,payload:{...i.after,macro02_atomic:i}});
 const i1=item(a,1),i2=item(b,2),ack=i=>({version:1,operationId:i.operationId,dose:i.after,stock:i.stockAfter,stockRevision:i.stockRevisionAfter,stockReference:i.stockReferenceAfter,deleted:false});
-let state,account,calls,response,depth=0,count=0,authEvents,afterRpc;const epoch='11111111-1111-4111-8111-111111111111';
+let state,account,calls,response,depth=0,count=0,authEvents,afterRpc,beforeLocalAuth;const epoch='11111111-1111-4111-8111-111111111111';
 const copy=x=>structuredClone(x);
-const reset=()=>{state={queue:new Map([[1,copy(i1)],[2,copy(i2)]]),dose:new Map([['d1',copy(d1)],['d2',copy(d2)]]),med:{id:medId,user_id:u,person_id:p,estoque_ciclo_id:cycle,estoque_unidade_medida:'ml',estoque_quantidade:11.5,updated_at:t2,synced:false},person:{id:p,user_id:u}};account=u;calls=0;response={data:ack(a),error:null};authEvents=null;afterRpc=null;};
+const reset=()=>{state={queue:new Map([[1,copy(i1)],[2,copy(i2)]]),dose:new Map([['d1',copy(d1)],['d2',copy(d2)]]),med:{id:medId,user_id:u,person_id:p,estoque_ciclo_id:cycle,estoque_unidade_medida:'ml',estoque_quantidade:11.5,updated_at:t2,synced:false},person:{id:p,user_id:u}};account=u;calls=0;response={data:ack(a),error:null};authEvents=null;afterRpc=null;beforeLocalAuth=null;};
 function queueWhere(index) {
  return {equals(key) {
   const matches = () => [...state.queue.values()].filter(row => Array.isArray(key)
@@ -28,7 +28,7 @@ const db={persons:{get:async id=>id===p?copy(state.person):undefined},syncQueue:
 const {createServer}=require('node:http'),{once}=require('node:events'),{createClient}=require('@supabase/supabase-js');
 const deadlineMod=new Module(path.join(root,'lib/sync/pull-request-deadline.ts'),module);deadlineMod._compile(ts.transpileModule(fs.readFileSync(deadlineMod.id,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,deadlineMod.id);
 let httpClient=null, measureAuth=null, measureRpc=null;
-const filename=path.join(root,'lib/sync/macro02-atomic.ts'),mod=new Module(filename,module);mod.require=name=>{if(name==='@/lib/sync/medication-chain'){const file=path.join(root,'lib/sync/medication-chain.ts'),child=new Module(file,mod);child.require=mod.require;child._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);return child.exports;}if(name==='@/lib/sync/pull-request-deadline')return {runSyncWriteWithDeadline:fn=>deadlineMod.exports.runSyncWriteWithDeadline(fn,800)};if(name.startsWith('@/lib/dose-premium/'))return require(path.join(dir,name.split('/').at(-1)+'.js'));if(name==='@/lib/db')return{db};if(name==='@/lib/supabase/local-auth')return{getLocalFirstAuthUser:async()=>({data:{user:{id:account}},error:null})};if(name==='@/lib/supabase/client')return{supabase:{auth:{getUser:async()=>{if(measureAuth)await measureAuth();return {data:{user:{id:account}},error:null};},onAuthStateChange:cb=>{authEvents=cb;return {data:{subscription:{unsubscribe:()=>{authEvents=null;}}}};}},rpc:(name,args)=>{if(httpClient)return httpClient.rpc(name,args);const run=async()=>{if(measureRpc)await measureRpc();calls++;assert.ok(['vault_macro02_commit_dose','vault_macro02_commit_atomic_r5'].includes(name));if(name==='vault_macro02_commit_atomic_r5')assert.equal(args.p_epoch,epoch);assert.equal(args.p_intent.operationId,op1);if(afterRpc)afterRpc();if(response instanceof Error)throw response;return response;};return name==='vault_macro02_commit_atomic_r5'?{abortSignal:signal=>{assert(signal instanceof AbortSignal);return run();}}:run();}}};throw Error(name);};mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);const x=mod.exports;
+const filename=path.join(root,'lib/sync/macro02-atomic.ts'),mod=new Module(filename,module);mod.require=name=>{if(name==='@/lib/sync/medication-chain'){const file=path.join(root,'lib/sync/medication-chain.ts'),child=new Module(file,mod);child.require=mod.require;child._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);return child.exports;}if(name==='@/lib/sync/pull-request-deadline')return {runSyncWriteWithDeadline:fn=>deadlineMod.exports.runSyncWriteWithDeadline(fn,800)};if(name.startsWith('@/lib/dose-premium/'))return require(path.join(dir,name.split('/').at(-1)+'.js'));if(name==='@/lib/db')return{db};if(name==='@/lib/supabase/local-auth')return{getLocalFirstAuthUser:async()=>{if(beforeLocalAuth)beforeLocalAuth();return {data:{user:{id:account}},error:null};}};if(name==='@/lib/supabase/client')return{supabase:{auth:{getUser:async()=>{if(measureAuth)await measureAuth();return {data:{user:{id:account}},error:null};},onAuthStateChange:cb=>{authEvents=cb;return {data:{subscription:{unsubscribe:()=>{authEvents=null;}}}};}},rpc:(name,args)=>{if(httpClient)return httpClient.rpc(name,args);const run=async()=>{if(measureRpc)await measureRpc();calls++;assert.ok(['vault_macro02_commit_dose','vault_macro02_commit_atomic_r5'].includes(name));if(name==='vault_macro02_commit_atomic_r5')assert.equal(args.p_epoch,epoch);assert.equal(args.p_intent.operationId,op1);if(afterRpc)afterRpc();if(response instanceof Error)throw response;return response;};return name==='vault_macro02_commit_atomic_r5'?{abortSignal:signal=>{assert(signal instanceof AbortSignal);return run();}}:run();}}};throw Error(name);};mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);const x=mod.exports;
 const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
 (async()=>{
  await check('real adapter blocks successor before head',async()=>{reset();assert.equal(await x.pendingAtomicPredecessor(i1),false);assert.equal(await x.pendingAtomicPredecessor(i2),true);});
@@ -44,6 +44,20 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
  await check('R5 null, HTML, empty or malformed successful receipt is uncertain and preserves the same queue',async()=>{for(const data of [null,'','<html>synthetic</html>',{id:'d1'}, {...ack(a),stock:stock(99)}]){reset();response={data,error:null};const before=copy(state);const item={...i1,payload:{...i1.payload,macro02_epoch:epoch}};await assert.rejects(x.sendMacro02AtomicR5(item,u),/^Error: M02_R5_ATOMIC_ACK$/);assert.deepEqual(state,before);assert.equal(calls,1);assert.equal(authEvents,null);}});
  await check('R5 transport rejection does not disclose payload and does not consume queue',async()=>{for(const failure of [new Error('fixture private transport detail'),{data:null,error:{message:'fixture private server detail'},status:502}]){reset();response=failure;const before=copy(state);await assert.rejects(x.sendMacro02AtomicR5({...i1,payload:{...i1.payload,macro02_epoch:epoch}},u),/^Error: M02_R5_ATOMIC_REMOTE_UNAVAILABLE$/);assert.deepEqual(state,before);assert.equal(calls,1);}});
  await check('R5 identity changes during response never acknowledge the operation',async()=>{reset();afterRpc=()=>{account='other';authEvents('SIGNED_OUT');};const before=copy(state);await assert.rejects(x.sendMacro02AtomicR5({...i1,payload:{...i1.payload,macro02_epoch:epoch}},u),/^Error: M02_R5_ATOMIC_ACCOUNT_CHANGED$/);assert.deepEqual(state,before);assert.equal(calls,1);});
+ await check('R5 continuous transport and finalization uses two live user proofs and preserves later chain',async()=>{
+  reset();const item={...i1,payload:{...i1.payload,macro02_epoch:epoch}};state.queue.set(1,copy(item));let authCount=0;measureAuth=async()=>{authCount++;};
+  try{assert.equal(await x.sendAndFinalizeMacro02AtomicR5(item,u),true);assert.equal(authCount,2);assert.equal(calls,1);assert.equal(state.queue.size,1);assert.equal(state.med.synced,false);assert.equal(state.dose.get('d1').synced,true);assert.equal(authEvents,null);}finally{measureAuth=null;}
+ });
+ await check('R5 continuous guard rejects even same-user return between receipt and local CAS',async()=>{
+  reset();const item={...i1,payload:{...i1.payload,macro02_epoch:epoch}};state.queue.set(1,copy(item));const before=copy(state);
+  beforeLocalAuth=()=>{assert.equal(typeof authEvents,'function');authEvents('SIGNED_OUT');authEvents('SIGNED_IN');};
+  await assert.rejects(x.sendAndFinalizeMacro02AtomicR5(item,u),/M02_R5_ATOMIC_ACCOUNT_CHANGED/);
+  assert.deepEqual(state,before);assert.equal(authEvents,null);
+ });
+ await check('R5 continuous path does not finalize uncertain receipt',async()=>{
+  reset();const item={...i1,payload:{...i1.payload,macro02_epoch:epoch}};state.queue.set(1,copy(item));const before=copy(state);response={data:null,error:null};
+  await assert.rejects(x.sendAndFinalizeMacro02AtomicR5(item,u),/M02_R5_ATOMIC_ACK/);assert.deepEqual(state,before);assert.equal(authEvents,null);
+ });
  await check('R5 lost ACK retry reuses immutable intent and exact operation ID',async()=>{reset();const item={...i1,payload:{...i1.payload,macro02_epoch:epoch}};response={data:null,error:null};await assert.rejects(x.sendMacro02AtomicR5(item,u),/M02_R5_ATOMIC_ACK/);response={data:ack(a),error:null};assert.deepEqual(await x.sendMacro02AtomicR5(item,u),ack(a));assert.equal(calls,2);assert.equal(state.queue.size,2);});
  await check('R5 real SDK HTTP faults and lost ACK retain immutable queue until exact replay receipt',async()=>{
   reset();const item={...i1,payload:{...i1.payload,macro02_epoch:epoch}},before=copy(state),seen=[];
@@ -121,7 +135,7 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
  if(process.env.VAULT_MACRO02_BENCHMARK === '1'){
   const {performance}=require('node:perf_hooks'),{setTimeout:delay}=require('node:timers/promises');
   const scenarios=[];
-  for(const [authMs,rpcMs,unrelated] of [[0,0,0],[0,0,10000],[10,20,0],[35,70,0]]){
+  for(const [authMs,rpcMs,unrelated] of [[0,0,0],[0,0,10000],[10,20,0],[35,70,0]])for(const mode of ['separate','continuous']){
    const samples=[];
    for(let run=0;run<27;run++){
     reset();
@@ -133,17 +147,20 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
     const start=performance.now();
     assert.equal(await x.pendingAtomicPredecessor(item),false);
     const predecessor=performance.now();
-    const receipt=await x.sendMacro02AtomicR5(item,u);
-    const received=performance.now();
-    assert.equal(await x.finalizeMacro02AtomicR5(item,receipt),true);
+    let received=null;
+    if(mode==='separate'){
+     const receipt=await x.sendMacro02AtomicR5(item,u);
+     received=performance.now();
+     assert.equal(await x.finalizeMacro02AtomicR5(item,receipt),true);
+    }else assert.equal(await x.sendAndFinalizeMacro02AtomicR5(item,u),true);
     const end=performance.now();
-    assert.equal(auth.length,3);assert.equal(rpc.length,1);
+    assert.equal(auth.length,mode==='separate'?3:2);assert.equal(rpc.length,1);
     measureAuth=null;measureRpc=null;
-    if(run>=3)samples.push({predecessor:predecessor-start,transport:received-predecessor,finalize:end-received,total:end-start,auth,rpc});
+    if(run>=3)samples.push({predecessor:predecessor-start,transport:received===null?null:received-predecessor,finalize:received===null?null:end-received,total:end-start,auth,rpc});
    }
    const ordered=samples.map(x=>x.total).sort((a,b)=>a-b);
    const percentile=p=>ordered[Math.ceil(p*ordered.length)-1];
-   scenarios.push({authMs,rpcMs,unrelated,p50:percentile(.5),p95:percentile(.95),samples});
+   scenarios.push({mode,authMs,rpcMs,unrelated,p50:percentile(.5),p95:percentile(.95),samples});
   }
   console.log('MACRO02_BENCHMARK '+JSON.stringify(scenarios));
  }
