@@ -52,6 +52,13 @@ assert.equal(stage.prepare(sample).rows[0].review_status,'draft');
 assert.throws(()=>stage.prepare({...sample,source:{...source,url:'https://anvisa.gov.br.evil.tld/steal'}}),/fonte/);
 assert.throws(()=>stage.prepare({...sample,facts:[sample.facts[0],sample.facts[0]]}),/duplicidade/);
 assert.throws(()=>stage.prepare({...sample,facts:[{...sample.facts[0],presentation_id:presentation}]}),/apresentação/);
+assert.throws(()=>stage.prepare({...sample,source:{...source,published_at:'2026-02-31'}}),/data inválida/);
+assert.throws(()=>stage.prepare({...sample,source:{...source,published_at:'2026-11-19'}}),/posterior/);
+for(const row of [{effective_from:'2026-02-30'},{effective_until:''},{effective_from:'2026-12-01',effective_until:'2026-11-01'}])assert.throws(()=>stage.prepare({...sample,facts:[{...sample.facts[0],...row}]}),/data inválida|intervalo contraditório/);
+assert.throws(()=>stage.prepare({...sample,facts:[{...sample.facts[0],presentation_id:presentation,presentation_product_verified:'true'}]}),/apresentação/);
+assert.throws(()=>stage.prepare({...sample,facts:[sample.facts[0],{...sample.facts[0],source_section:' '+sample.facts[0].source_section+' '}]}),/duplicidade/);
+assert.throws(()=>stage.prepare({...sample,facts:[null]}),/ID de produto/);
+const dated=stage.prepare({...sample,source:{...source,published_at:'2026-11-17'},facts:[{...sample.facts[0],effective_from:'2026-11-17',effective_until:'2027-01-01'}]}).rows[0];assert.equal(dated.source_published_at,'2026-11-17');assert.equal(dated.effective_from,'2026-11-17');assert.equal(dated.effective_until,'2027-01-01');assert.equal(dated.review_status,'draft');
 for(const p of ['components/saude/MedicationOfficialGuidanceMacro1.tsx','components/saude/MedicationKnowledgePanelM153P4.tsx']){
  const compiled=ts.transpileModule(read(p),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020},reportDiagnostics:true});assert.equal(compiled.diagnostics?.length||0,0,'JSX '+p);
 }
