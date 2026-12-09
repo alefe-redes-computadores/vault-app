@@ -47,7 +47,7 @@ jobs:
         run: |
           set -uo pipefail
           failed=0
-          for test in scripts/test-guardian-xix-foundations.cjs scripts/test-vault-pharmalens-attribute-r2.cjs scripts/test-vault-update360-premium.cjs scripts/test-vault-m117-update-ux.cjs; do
+          for test in scripts/test-guardian-xix-foundations.cjs scripts/test-guardian-xix-native-flow.cjs scripts/test-vault-pharmalens-attribute-r2.cjs scripts/test-vault-update360-premium.cjs scripts/test-vault-m117-update-ux.cjs; do
             echo "=== $test ===" | tee -a "$RUNNER_TEMP/guardian-xix/directed.log"
             node "$test" 2>&1 | tee -a "$RUNNER_TEMP/guardian-xix/directed.log" || failed=1
           done
