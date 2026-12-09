@@ -1,6 +1,6 @@
+import { readMedicationChain } from '@/lib/sync/medication-chain';
 import {runMacro02ResidualWrite} from '@/lib/sync/macro02-residual-write';
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
-import {medicationPending} from '@/lib/dose-premium/atomic-envelope';
 import { db } from "@/lib/db";
 import { exactMacro02ValueIdentity } from "@/lib/dose-premium/cutover-storage-codec";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
@@ -43,7 +43,7 @@ export function persistMedicationCatalogSnapshot(
     const fresh=await db.medicamentos.get(medicationId);if(!fresh||fresh.user_id!==current.user_id||fresh.person_id!==personId||fresh.updated_at!==current.updated_at)return;
     if(expectedScope&&catalogScopeSTB(fresh)!==expectedScope)return;
     if(expectedSnapshot!==undefined&&stableSnapshot(fresh.catalog_snapshot)!==expectedSnapshot)return;
-    if(medicationPending(await db.syncQueue.toArray(),{user_id:current.user_id,person_id:personId,medicationId}).length)return;
+    if((await readMedicationChain({user_id:current.user_id,person_id:personId,medicationId})).length)return;
     // This is the existing catalog-only Macro02 writer, not an ordinary
     // medication edit. The generic updater also normalizes the stock cycle
     // (including absent to null). Preserve the exact persisted representation.

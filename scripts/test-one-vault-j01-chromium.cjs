@@ -24,7 +24,7 @@ const fixture=[
 "function fixtureReceipt(id,balance,unit){const basis=basisFor(id),at=countAt(id),beforeAt='2026-11-23T00:00:00Z';const stock={user_id:USER,person_id:PERSON,medicationId:id,basis,unit,balance},before={...stock,basis:''};const snap=(ctx,updated_at)=>captureStockCount({estoque_quantidade:ctx.balance,estoque_unidade_medida:unit==='capsule'?'cápsulas':'comprimidos',estoque_data_referencia:'2026-11-24',estoque_ciclo_id:ctx.basis||null,updated_at});const request=parseStockAtomicIntent({version:2,operationId:basis,mode:'count',previous:null,after:null,stockBefore:before,stockAfter:stock,stockRevisionBefore:beforeAt,stockRevisionAfter:at,stockReferenceAfter:'2026-11-24',predecessor:null,sequence:1,beforeCount:snap(before,beforeAt),afterCount:snap(stock,at),acquisition:null,countedCurrentStock:balance,initialStockQuantity:null});return {operation_id:basis,status:'committed',request,ack:{version:2,operationId:basis,stock,stockRevision:at,stockReference:'2026-11-24',stockSnapshot:request.afterCount,acquisition:null}};}",
 "export const USER='10000000-0000-4000-8000-000000000001', PERSON='20000000-0000-4000-8000-000000000001', EPOCH='11111111-1111-4111-8111-111111111111';",
 "export const db=new Dexie('one-vault-j01-synthetic');",
-"db.version(1).stores({medicamentos:'id,user_id,person_id',doseLogs:'id,user_id,person_id,medicamento_id,data,horario,[user_id+person_id],[user_id+person_id+data]',syncQueue:'id,chave'});",
+"db.version(1).stores({medicamentos:'id,user_id,person_id',doseLogs:'id,user_id,person_id,medicamento_id,data,horario,[user_id+person_id],[user_id+person_id+data]',syncQueue:'id, chave, table, operation, created_at, retry_count, failed, [payload.user_id+payload.person_id+payload.id], [payload.user_id+payload.person_id+payload.medicamento_id]'});",
 "export const useAuth=()=>({user:{id:USER},loading:false});",
 "export const useMedicamentos=()=>({medicamentos:useLiveQuery(()=>db.table('medicamentos').toArray(),[],[])});",
 "export const useDoseLogs=(day)=>{const rows=useLiveQuery(()=>db.table('doseLogs').where('data').equals(day).toArray(),[day]);return {doseLogs:rows??[],isLoading:rows===undefined};};",
@@ -335,11 +335,20 @@ const entry=[
   await button('Usar horários programados nas selecionadas').click();
   await button('Alterar quantidade, unidade ou horário').first().click();
   await p.getByRole('textbox',{name:'Quantidade real',exact:true}).fill('2');
+  const batchStart=performance.now();
   await p.getByRole('button',{name:/Salvar e revisar próximo medicamento/}).click();
   await remaining(4);
+  const batchProjection=performance.now();
   await p.getByText('2 ocorrências pendentes',{exact:true}).waitFor();
+  const batchFeedback=performance.now();
   assert.equal(await p.getByText(/10 registradas.*sem confirmação/).count(),0);
   let s=await state();assert.equal(s.logs.length,10);assert.equal(s.logs.filter(l=>l.tomado_em).length,9);assert.equal(s.logs.filter(l=>l.ignorado_em).length,1);assert.deepEqual(balances(s),[6,16,0]);assert.equal(s.queue.length,10);
+  fs.writeFileSync(path.join(evidence,'collective-local-latency.json'),JSON.stringify({
+   synthetic:true,sampleCount:1,expectedDurableLogs:10,
+   runnerActionToPendingProjectionMs:batchProjection-batchStart,
+   runnerActionToVisibleFeedbackMs:batchFeedback-batchStart,
+   includesPlaywrightActionAndPolling:true,remoteAckMeasured:false,
+  },null,2));
   await button('Editar dose habitual').click();
   await button('cápsula').click();
   await button('Salvar unidade habitual no cadastro').click();
