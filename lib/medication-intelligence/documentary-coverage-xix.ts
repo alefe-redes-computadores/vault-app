@@ -31,7 +31,7 @@ function any(states:readonly State[]):State {
 export function documentaryCoverageXIX(resolution:MedicationKnowledgeResolution,reference:MedicationReference|null):Dimension[] {
   const facts=resolution.catalogMatched?resolution.facts:[];
   const identity=reference?.regulatoryIdentity;
-  const product=identity?.referenceType==="product"&&!!identity.productId&&identity.productId===reference?.id&&!!identity.registrationNumber;
+  const product=identity?.referenceType==="product"&&!!identity.productId&&identity.productId===reference?.id;
   const substance=identity?.referenceType==="substance"&&!!reference?.id;
   const linked=product||substance;
   const refId=reference?.id;
@@ -42,11 +42,11 @@ export function documentaryCoverageXIX(resolution:MedicationKnowledgeResolution,
     const proof=facts.filter(f=>f.kind==="active_ingredient"&&f.subjectId===link.substanceId&&f.value===link.name);
     const material=evidenceState(proof,sources(link.sources));
     const relationship=product?evidenceState(proof,sources(link.linkSources)):material;
-    return [both(identityState,both(material,relationship))];
+    return [both(material,relationship)];
   });
   const presentationStates=(Array.isArray(reference?.presentations)?reference.presentations:[]).flatMap(row=>{
     if(!product||!row||row.productId!==refId||!row.label)return [];
-    return [both(identityState,evidenceState(own("presentation"),sources(row.sources)))];
+    return [evidenceState(own("presentation"),sources(row.sources))];
   });
   const regulatoryStates=(Array.isArray(reference?.regulatoryRules)?reference.regulatoryRules:[]).flatMap(rule=>{
     if(!linked||!rule)return [];
@@ -55,16 +55,17 @@ export function documentaryCoverageXIX(resolution:MedicationKnowledgeResolution,
     const description=[rule.regulatoryClass,rule.prescriptionModel].filter(Boolean).join(" · ");
     if(!description)return [];
     const proof=facts.filter(f=>f.kind==="regulatory_class"&&f.subjectId===(rule.subjectId??refId)&&f.value===description);
-    if(rule.subjectId&&!(Array.isArray(reference?.ingredientEvidence)&&reference.ingredientEvidence.some(link=>link?.substanceId===rule.subjectId)))return [];
-    return [both(identityState,evidenceState(proof,sources(rule.sources)))];
+    if(rule.subjectId&&!(substance&&rule.subjectId===refId)&&!(Array.isArray(reference?.ingredientEvidence)&&reference.ingredientEvidence.some(link=>link?.substanceId===rule.subjectId)))return [];
+    return [evidenceState(proof,sources(rule.sources))];
   });
-  const strengthState=product?any((Array.isArray(reference?.presentations)?reference.presentations:[]).filter(row=>row?.productId===refId).map(row=>both(identityState,evidenceState(own("concentration"),sources(row.sources))))):"unknown";
+  const strengthState=product?any((Array.isArray(reference?.presentations)?reference.presentations:[]).filter(row=>row?.productId===refId).map(row=>evidenceState(own("concentration"),sources(row.sources)))):"unknown";
   const make=(id:string,label:string,state:State,detail:string):Dimension=>({id,label,state,detail});
   return [
     make("identity","Identidade da referência",identityState,"Identidade documental do catálogo, não da embalagem pessoal."),
-    make("ingredient","Princípios ativos / composição",any(ingredientStates),"Vínculos comprováveis individualmente; não certifica completude."),
+    make("registration","Registro regulatório da referência",product&&identity.registrationNumber?identityState:"unknown","Ausência de registro nesta referência não invalida outras dimensões documentadas."),
+    make("ingredient","Princípios ativos / composição",any(ingredientStates),"Ao menos um vínculo com proveniência própria; não certifica completude."),
     make("manufacturer","Fabricante no registro",product&&reference?.registeredManufacturer?both(identityState,evidenceState(own("manufacturer"),sources(reference.identitySources))):"unknown","Fabricante da referência, não confirmação da embalagem pessoal."),
-    make("presentations","Apresentações oficiais",any(presentationStates),"Somente linhas pertencentes ao mesmo identificador e com fonte própria."),
+    make("presentations","Apresentações oficiais",any(presentationStates),"Ao menos uma linha pertencente ao mesmo identificador e com fonte própria."),
     make("strength","Concentrações na referência",strengthState,"Informação comercial documentada; não representa quantidade individual prescrita."),
     make("regulatory","Referências regulatórias",any(regulatoryStates),"Existência de regra documentada; vigência e aplicabilidade individual são distintas."),
     make("personal-presentation","Apresentação específica cadastrada","not_assessed","A correspondência textual não estabelece a identidade exata da apresentação."),

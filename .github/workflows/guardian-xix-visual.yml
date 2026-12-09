@@ -1,0 +1,142 @@
+name: Guardian XIX — real evolution, Brain, cumulative H01 and export
+on:
+  push:
+    branches: [engineering/guardian-xix-intelligence-evolution-gold]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xix-visual-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  visual-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Identity and ancestry
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/engineering/guardian-xix-intelligence-evolution-gold
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          mkdir -p "$RUNNER_TEMP/guardian-xix-visual"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-xix-visual/tree.txt"
+      - name: Locked dependencies
+        id: deps
+        run: npm ci --no-audit --no-fund
+      - name: Real Chromium
+        id: browser
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: J01 actual clinical modal and canonical IndexedDB writer
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/vault-browser" "$RUNNER_TEMP/guardian-xix-visual/j01"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0 || exit 1
+          export VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser"
+          status=0
+          VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-xix-visual/j01/full" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xix-visual/j01/full.log" || status=1
+          VAULT_J01_AUTHORITY_ONLY=1 VAULT_J01_EVIDENCE="$RUNNER_TEMP/guardian-xix-visual/j01/authority" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xix-visual/j01/authority.log" || status=1
+          VAULT_J02_EVIDENCE="$RUNNER_TEMP/guardian-xix-visual/j02-j05" node scripts/test-one-vault-j02-j05-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xix-visual/j02-j05.log" || status=1
+          mkdir -p artifacts
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" node lab/h01-drawer-causal-control.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xix-visual/h01-causal.log" || status=1
+          if [ -f artifacts/causal-control.json ]; then cp artifacts/causal-control.json "$RUNNER_TEMP/guardian-xix-visual/"; fi
+          exit "$status"
+      - name: Web build and static guard
+        id: web
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '0'
+          VAULT_WEB_STATIC_BUILD: '1'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-static-offline-guard.cjs
+          node scripts/ci-build-web-resilient.cjs
+          node scripts/verify-static-release-stability.cjs web
+      - name: XIX actual evolution and documentary journeys — eight cells
+        id: xix
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xix_evolution.py --out out --evidence "$RUNNER_TEMP/guardian-xix-visual/xix" --sha "$GITHUB_SHA"
+      - name: Preserve XIX evidence immediately
+        if: ${{ always() && steps.xix.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xix-real-journeys
+          path: ${{ runner.temp }}/guardian-xix-visual/xix/
+          if-no-files-found: error
+          retention-days: 7
+      - name: SR01-R2 real contextual search — eight cells
+        id: sr01
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xvii_search.py --out out --evidence "$RUNNER_TEMP/guardian-xix-visual/sr01" --sha "$GITHUB_SHA"
+      - name: Preserve SR01 report immediately
+        if: ${{ always() && steps.sr01.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xix-sr01-evidence
+          path: ${{ runner.temp }}/guardian-xix-visual/sr01/
+          if-no-files-found: error
+          retention-days: 7
+      - name: H01 immutable R4 reference and full no-downgrade geometry
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          E="$RUNNER_TEMP/guardian-xix-visual/h01-full"
+          mkdir -p "$E/before" "$E/after"
+          test "$(git rev-parse '5d76df41dfae7f2c3607eb18454aa5bf6fe64afd^{tree}')" = 3817f3b2ddd7b9f7d6d8dbd9d9769642476cad27
+          git merge-base --is-ancestor 5d76df41dfae7f2c3607eb18454aa5bf6fe64afd HEAD
+          python scripts/h01-recovery/certified_r4_reference.py prepare --output "$E/before/measurements.json"
+          python scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence "$E/after" --sha "$GITHUB_SHA" --baseline "$E/before/measurements.json" --day "$(date +%F)"
+          python scripts/h01-recovery/certified_r4_reference.py compare --candidate "$E/after/measurements.json" --sha "$GITHUB_SHA" --output "$E/after/immutable-reference-comparison.json"
+      - name: Approved H01 concept fidelity — 32 cells
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence "$RUNNER_TEMP/guardian-xix-visual/h01-concept" --sha "$GITHUB_SHA"
+      - name: Existing residual Chromium contract
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian14_residual.py --out out --evidence "$RUNNER_TEMP/guardian-xix-visual/residual" --sha "$GITHUB_SHA"
+      - name: Guardian XVII actual history receipt and stock drawer
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python scripts/h01-recovery/qa_guardian_xvii_clinical.py --out out --evidence "$RUNNER_TEMP/guardian-xix-visual/clinical" --sha "$GITHUB_SHA"
+      - name: Android export and static guard — no signing or publication
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '1'
+          VAULT_WEB_STATIC_BUILD: '0'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+        run: |
+          set -euo pipefail
+          rm -rf .next out
+          node scripts/ci-build-export-resilient.cjs
+          node scripts/verify-static-release-stability.cjs android
+      - name: Preserve synthetic visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xix-visual-evidence
+          path: ${{ runner.temp }}/guardian-xix-visual/
+          if-no-files-found: error
+          retention-days: 7

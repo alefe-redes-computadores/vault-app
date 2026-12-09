@@ -115,7 +115,7 @@ export function resolveMedicationKnowledgeM153P4(medication:Pick<Medicamento,"ti
  // Group by identical documentary sources. A source for one row never certifies the others.
  const groups=new Map<string,typeof presentations>();
  for(const row of presentations){
-  const key=row.sources===undefined?"legacy":JSON.stringify((Array.isArray(row.sources)?row.sources:[]).filter(source=>source&&typeof source.id==="string").map(source=>[source.id,source.version,source.active]).sort());
+  const key=row.sources===undefined?"legacy":JSON.stringify((Array.isArray(row.sources)?row.sources:[]).filter(source=>source&&typeof source.id==="string").map(source=>[source.id,source.authority,source.version,source.url,source.active,source.verifiedAt,source.publishedAt]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
   const group=groups.get(key)||[];group.push(row);groups.set(key,group);
  }
  let strengthCount=0,formCount=0;
