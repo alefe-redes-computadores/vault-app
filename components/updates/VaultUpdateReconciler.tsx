@@ -9,7 +9,7 @@ export function VaultUpdateReconciler() {
     const maybeNotify = () => {
       const snapshot = getVaultUpdateSnapshot();
       if (snapshot.phase !== "ready") return;
-      void notifyVaultUpdateOnce(snapshot);
+      void notifyVaultUpdateOnce(snapshot,getVaultUpdateSnapshot);
       void reconcileVaultArtifactExpiryReminder(snapshot);
     };
     const unsubscribe = subscribeVaultUpdates(maybeNotify);

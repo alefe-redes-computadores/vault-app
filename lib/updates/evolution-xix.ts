@@ -68,12 +68,17 @@ export function resolveInstalledEvolutionXIX(runtime:EvolutionRuntimeXIX):Curate
 export function evolutionHistoryXIX(release:VaultApprovedRelease|null=null,history:readonly VaultApprovedRelease[]=[]):readonly CuratedDelivery[] {
  const result:CuratedDelivery[]=[...deliveries];
  const rows=[...(release?[release]:[]),...history];
- const conflicting=new Set<number>();
- for(const row of rows)if(rows.some(other=>other.build===row.build&&(other.commit!==row.commit||other.version!==row.version||other.tag!==row.tag||other.checksum!==row.checksum||other.bytes!==row.bytes||other.appId!==row.appId||other.signerSha256!==row.signerSha256)))conflicting.add(row.build);
- for(const candidate of rows){
+ const conflicting=new Set<number>(),seen=new Map<number,VaultApprovedRelease>();
+ for(const row of rows){
+  const other=seen.get(row.build);
+  if(other&&(other.commit!==row.commit||other.version!==row.version||other.tag!==row.tag||other.checksum!==row.checksum||other.bytes!==row.bytes||other.appId!==row.appId||other.signerSha256!==row.signerSha256))conflicting.add(row.build);
+  if(!other)seen.set(row.build,row);
+ }
+ const builds=new Set(result.map(d=>d.build)),commits=new Set(result.map(d=>d.commit));
+ for(const candidate of seen.values()){
   if(conflicting.has(candidate.build))continue;
   const row=publishedEvolution(candidate);
-  if(row&&!result.some(d=>d.commit===row.commit||d.build===row.build))result.push(row);
+  if(row&&!commits.has(row.commit)&&!builds.has(row.build)){result.push(row);commits.add(row.commit);builds.add(row.build)}
  }
  return result;
 }

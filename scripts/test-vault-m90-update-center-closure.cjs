@@ -177,8 +177,10 @@ function load(file, deps={}) {
   ok(historyFailure.phase==='error'&&historyFailure.rows.length===1&&historyFailure.failedPage===2,'failed page preserves confirmed historical rows');
   pageTwoFail=false;const finalHistory=await history.loadVaultReleaseHistoryXIX('retry');
   ok(finalHistory.phase==='ready'&&finalHistory.nextPage===null&&finalHistory.rows.map(x=>x.build).join(',')==='82,81','retry same page and deduplicate history');
-  const conflict={...finalHistory.rows[0],checksum:'c'.repeat(64)};
-  ok(history.mergeVaultHistoryXIX(finalHistory.rows,[conflict]).map(x=>x.build).join(',')==='81','conflicting same-tag metadata is excluded from history');
+  const conflict={...finalHistory.rows[0],checksum:'c'.repeat(64)},quarantine=new Set();
+  const clean=history.mergeVaultHistoryXIX(finalHistory.rows,[conflict],quarantine);
+  ok(clean.map(x=>x.build).join(',')==='81','conflicting same-tag metadata is excluded from history');
+  ok(history.mergeVaultHistoryXIX(clean,[finalHistory.rows[0]],quarantine).map(x=>x.build).join(',')==='81','later page cannot resurrect quarantined tag');
  } finally {
   global.fetch=oldFetch;
   if (oldWindow===undefined) delete global.window; else global.window=oldWindow;
@@ -228,6 +230,25 @@ function load(file, deps={}) {
    ok(issued.length===2,'novo estado relevante pode agendar após cancelamento');
    await noticeRuntime.setVaultUpdateNotificationsEnabled(false);
    ok(cancelled.length===2,'desativar notificações cancela lembrete Android');
+   await noticeRuntime.setVaultUpdateNotificationsEnabled(true);
+   let live={...ready,release:{build:81,tag:'qa-81',commit:'a'.repeat(40),checksum:'b'.repeat(64)}};
+   const permissionGate=deferred();
+   const oldCheck=localStub.checkPermissions;
+   localStub.checkPermissions=()=>permissionGate.promise;
+   const p1=noticeRuntime.notifyVaultUpdateOnce(live,()=>live);
+   const p2=noticeRuntime.notifyVaultUpdateOnce(live,()=>live);
+   ok(p1===p2,'parallel update notices share one native side effect');
+   await Promise.resolve();
+   live={...live,phase:'error'};
+   permissionGate.resolve({display:'granted'});await p1;
+   ok(issued.length===2,'obsolete release while awaiting permission emits no notice');
+   localStub.checkPermissions=oldCheck;live={...live,phase:'ready'};
+   await Promise.all([noticeRuntime.notifyVaultUpdateOnce(live,()=>live),noticeRuntime.notifyVaultUpdateOnce(live,()=>live)]);
+   ok(issued.length===3,'concurrent available notice scheduled once');
+   await noticeRuntime.notifyVaultUpdateOnce(live,()=>live);
+   ok(issued.length===3,'same or older build does not reannounce');
+   await noticeRuntime.setVaultUpdateNotificationsEnabled(false);
+   ok(cancelled.length===3,'explicit opt-out cancels scheduled update notice');
  } finally {
    if (priorWindow===undefined) delete global.window; else global.window=priorWindow;
    if (priorStorage) Object.defineProperty(global,'localStorage',priorStorage);

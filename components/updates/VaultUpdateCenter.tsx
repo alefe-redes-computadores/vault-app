@@ -125,7 +125,7 @@ export function VaultUpdateCenter() {
         : "Preferência atualizada neste aparelho.");
       if (enabled) {
         const snapshot = getVaultUpdateSnapshot();
-        void notifyVaultUpdateOnce(snapshot);
+        void notifyVaultUpdateOnce(snapshot,getVaultUpdateSnapshot);
         void reconcileVaultArtifactExpiryReminder(snapshot);
       }
     } catch { setFeedback("Não foi possível configurar as notificações agora."); }

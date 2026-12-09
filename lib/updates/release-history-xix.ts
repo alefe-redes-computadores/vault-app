@@ -5,9 +5,10 @@ type HistoryPhase = "idle" | "loading" | "ready" | "error";
 type HistoryMode = "initial" | "more" | "retry";
 export type VaultReleaseHistoryXIX = Readonly<{
   phase:HistoryPhase; rows:readonly VaultApprovedRelease[]; nextPage:number|null; failedPage:number|null;
+  conflictingTags:readonly string[];
 }>;
 const PAGE_SIZE=20;
-const EMPTY:VaultReleaseHistoryXIX={phase:"idle",rows:[],nextPage:1,failedPage:null};
+const EMPTY:VaultReleaseHistoryXIX={phase:"idle",rows:[],nextPage:1,failedPage:null,conflictingTags:[]};
 let state=EMPTY;
 let pending:Promise<VaultReleaseHistoryXIX>|null=null;
 const listeners=new Set<()=>void>();
@@ -18,9 +19,8 @@ export function subscribeVaultReleaseHistoryXIX(notify:()=>void){
 }
 function publish(next:VaultReleaseHistoryXIX){state=next;for(const notify of listeners)notify()}
 /** Historical display only. Never supplies update/installation authorization. */
-export function mergeVaultHistoryXIX(previous:readonly VaultApprovedRelease[], incoming:readonly VaultApprovedRelease[]):VaultApprovedRelease[]{
+export function mergeVaultHistoryXIX(previous:readonly VaultApprovedRelease[], incoming:readonly VaultApprovedRelease[], blocked=new Set<string>()):VaultApprovedRelease[]{
   const rows=new Map<string,VaultApprovedRelease>();
-  const blocked=new Set<string>();
   for(const row of [...previous,...incoming]){
     const old=rows.get(row.tag);
     if(old&&(old.commit!==row.commit||old.build!==row.build||old.version!==row.version||old.checksum!==row.checksum||
@@ -48,7 +48,9 @@ export function loadVaultReleaseHistoryXIX(mode:HistoryMode="initial"):Promise<V
       if(controller.signal.aborted||!Array.isArray(raw)||raw.length>PAGE_SIZE)throw Error("Resposta inesperada");
       const valid=raw.map(parseVaultApprovedRelease).filter((row):row is VaultApprovedRelease=>row!==null);
       // A page with rejected entries still consumes the original API page.
-      publish({phase:"ready",rows:mergeVaultHistoryXIX(previous.rows,valid),nextPage:raw.length===PAGE_SIZE?page+1:null,failedPage:null});
+      const blocked=new Set(previous.conflictingTags);
+      const rows=mergeVaultHistoryXIX(previous.rows,valid,blocked);
+      publish({phase:"ready",rows,nextPage:raw.length===PAGE_SIZE?page+1:null,failedPage:null,conflictingTags:[...blocked]});
     }catch{
       publish({...previous,phase:"error",failedPage:page});
     }finally{window.clearTimeout(timeout)}

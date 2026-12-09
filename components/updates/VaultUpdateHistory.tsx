@@ -23,7 +23,7 @@ export function VaultUpdateHistory({installedBuild = null}: {installedBuild?: nu
       <p className="text-[10px] text-ink-muted">Histórico de releases públicas verificadas nesta consulta, sem Actions não distribuídas.</p>
       <button type="button" className="min-h-11 text-[11px] font-semibold text-ice" onClick={() => void Browser.open({url:`https://github.com/${VAULT_REPO}/releases`})}>Ver histórico integral no GitHub</button>
       {[...versionsSinceInstalled,...historicalRows].map(release => <div key={release.tag} className="rounded-xl border border-surface-border/40 bg-surface p-2.5">
-        <div className="flex items-center justify-between gap-2"><strong className="text-xs text-ink-primary">v{release.version} · Build {release.build}{installedBuild===release.build?" · Instalado":""}</strong><button type="button" onClick={() => void Browser.open({url:release.releaseUrl})} className="flex min-h-10 items-center gap-1 text-[11px] font-semibold text-ice"><ExternalLink size={13}/> Release</button></div>
+        <div className="flex items-center justify-between gap-2"><strong className="text-xs text-ink-primary">v{release.version} · Build {release.build}{installedBuild===release.build?" · Mesmo número de build":""}</strong><button type="button" onClick={() => void Browser.open({url:release.releaseUrl})} className="flex min-h-10 items-center gap-1 text-[11px] font-semibold text-ice"><ExternalLink size={13}/> Release</button></div>
         <p className="text-[10px] text-ink-muted">{new Date(release.publishedAt).toLocaleDateString("pt-BR")}</p>
         {release.highlights.map((note,index) => <p key={index} className="mt-1 text-[11px] leading-snug text-ink-secondary">• {note}</p>)}
       </div>)}
