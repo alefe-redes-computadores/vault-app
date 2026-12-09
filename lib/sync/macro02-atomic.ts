@@ -1,6 +1,7 @@
+import { readMedicationChain } from '@/lib/sync/medication-chain';
 import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 /** Adapter for the existing SyncQueue processor. It does not own a timer, database or session. */
-import { assertAtomicAck,intentFromQueue,medicationPending,sameStock,sameCount,sameAcquisition,type AtomicAck,type PendingItem } from '@/lib/dose-premium/atomic-envelope';
+import { assertAtomicAck,intentFromQueue,sameStock,sameCount,sameAcquisition,type AtomicAck,type PendingItem } from '@/lib/dose-premium/atomic-envelope';
 import {acquisitionWire,withdrawalReceiptWire} from '@/lib/dose-premium/acquisition-wire';
 import { sameClinicalInstant,verifyDoseSnapshotAck,type DoseSnapshot } from '@/lib/dose-premium/compatibility';
 import { observedStockContext } from '@/lib/dose-premium/stock-context';
@@ -11,18 +12,6 @@ import { supabase } from '@/lib/supabase/client';
 import {requireMacro02AtomicEpoch} from '@/lib/dose-premium/cutover-active-queue-r5';
 
 export const isMacro02Atomic=(item:PendingItem)=>item.payload.macro02_atomic!==undefined;
-async function readMedicationChain(scope: {user_id: string; person_id: string; medicationId: string}) {
- const key = [scope.user_id, scope.person_id, scope.medicationId];
- // Match medicationPending's exact selection, including malformed envelopes
- // whose table disagrees with the intended operation.
- const [medications, related] = await Promise.all([
-  db.syncQueue.where('[payload.user_id+payload.person_id+payload.id]').equals(key)
-   .and(row => row.table === 'medicamentos').toArray(),
-  db.syncQueue.where('[payload.user_id+payload.person_id+payload.medicamento_id]').equals(key)
-   .and(row => row.table !== 'medicamentos').toArray(),
- ]);
- return medicationPending([...medications, ...related], scope);
-}
 export async function pendingAtomicPredecessor(item:SyncQueueItem):Promise<boolean>{
  const intent=intentFromQueue(item);if(!intent)return false;
  const chain=await db.transaction("r", db.syncQueue, () => readMedicationChain(intent.stockBefore));

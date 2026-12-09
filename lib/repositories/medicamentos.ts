@@ -1,3 +1,4 @@
+import { readMedicationChain } from '@/lib/sync/medication-chain';
 import {captureCompoundLocalR6,stageCompoundR6,compoundTablesR6} from '@/lib/sync/macro02-compound-r6';
 import {makeMacro02CompoundR6} from '@/lib/dose-premium/cutover-compound-r6';
 import {metadataPendingProtection} from '@/lib/dose-premium/cutover-metadata-pending';
@@ -771,7 +772,7 @@ export const medicamentosRepository = {
     const registroCompleto=await runMacro02ResidualWrite(authority,medicamento.user_id,[db.medicamentos,db.syncQueue],async()=>{
       await authority.assertCurrent();
       const latest=await db.medicamentos.get(id);if(!latest||latest.user_id!==medicamento.user_id||latest.person_id!==personId||latest.updated_at!==medicamento.updated_at)throw Error('Cadastro mudou. Revise antes de descontinuar.');
-      if(medicationPending(await db.syncQueue.toArray(),{user_id:medicamento.user_id,person_id:personId,medicationId:id}).length)throw Error('Medicamento possui operação acoplada pendente. Preserve a fila antes de descontinuar.');
+      if((await readMedicationChain({user_id:medicamento.user_id,person_id:personId,medicationId:id})).length)throw Error('Medicamento possui operação acoplada pendente. Preserve a fila antes de descontinuar.');
       await safeUpdateMedicamento(id,descontinuado);const saved=await db.medicamentos.get(id);if(!saved||saved.user_id!==medicamento.user_id||saved.person_id!==personId)throw Error('Histórico não confirmado localmente.');
       await enfileirarOperacao('medicamentos','update',saved,{dispatchSync:false});await authority.assertCurrent();await authority.assertFinalQueue?.();return saved;
     },'medication-discontinue');solicitarProcessamentoSync();

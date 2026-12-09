@@ -73,3 +73,9 @@ O transporte isolado, com 10.000 itens não relacionados e sem atraso simulado, 
 | Sessão, exclusão, sincronização e recibos | Prova de identidade, confirmação do usuário e ACK são controles distintos. | Medir separadamente. Exigir equivalência de isolamento, estado após falha e proteção contra efeito irreversível antes de consolidar. |
 
 Estados: C-P02 implementada no caminho atômico R5, em certificação. Demais consumidores e a revisão de confirmações seguem em investigação.
+
+### C-P02 · Consumidores de verificação da cadeia
+
+R5, a finalização composta R6, a projeção do catálogo e a descontinuação passam a consultar a mesma função indexada. As consultas permanecem nas transações dos chamadores. A validação de escopo, identidade e precedência continua em medicationPending. Varreduras de delta e de proteção global de metadados continuam necessárias enquanto a prova equivalente não estiver disponível. O gate CE13 cobre a finalização composta e as consequências sobre estoque e histórico. A projeção de catálogo e a descontinuação preservam o bloqueio diante de uma cadeia pendente.
+
+Para a próxima intervenção, separar a procura de cadeias atômicas da proteção de intenções de metadados: verifyPendingPremiumQueue exige as duas e a segunda pode incluir dependências fora dos índices de medicamento. O histórico deve se recuperar por replay do mesmo ID e por recibo exato. Divergência ou lacuna deve permanecer sinalizada em vez de inventar uma tomada ou corrigir saldo por inferência.

@@ -1,3 +1,4 @@
+import { readMedicationChain } from '@/lib/sync/medication-chain';
 import { compoundResponseDiagnostic } from '@/lib/sync/compound-rejection';
 import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 import {db} from '@/lib/db';
@@ -5,7 +6,7 @@ import {supabase} from '@/lib/supabase/client';
 import type {SyncQueueItem} from '@/lib/types';
 import {compoundFromQueueR6,compoundQueueAnchorR6,checkCompoundLocalDeltaR6,compoundPostimagesR6,projectCompoundRow,assertCompoundAckR6,exactCompoundQueueUnchanged,type CompoundIntentR6,type CompoundLocalSnapshotR6} from '@/lib/dose-premium/cutover-compound-r6';
 import {cutoverCanonical} from '@/lib/dose-premium/cutover-recovery';
-import {sameAcquisition,medicationPending} from '@/lib/dose-premium/atomic-envelope';
+import {sameAcquisition} from '@/lib/dose-premium/atomic-envelope';
 import type {ClinicalWriteAuthority} from '@/lib/dose-premium/dormant-release-authority';
 export const compoundTablesR6=['medicamentos','renovacoes','retiradas','a1_prescription_links'] as const;
 export async function captureCompoundLocalR6():Promise<CompoundLocalSnapshotR6>{
@@ -52,7 +53,7 @@ export async function finalizeCompoundR6(item:SyncQueueItem,ack:unknown){
  return withSession(c.account_id,(guard)=>db.transaction('rw',[...compoundTablesR6.map(t=>db.table(t)),db.syncQueue,db.persons],async()=>{
   guard();const current=await db.syncQueue.get(item.id!);if(!current||current.updated_at!==item.updated_at||!exactCompoundQueueUnchanged(current,item))return false;
   const person=await db.persons.get(String(c.medication_before.person_id));if(!person||person.user_id!==c.account_id)throw Error('M02_COMPOUND_PERSON');
-  if(c.stock){const chain=medicationPending(await db.syncQueue.toArray(),c.stock.stockBefore);if(chain.length!==1||chain[0].operationId!==c.stock.operationId)throw Error('M02_COMPOUND_CHAIN');}
+  if(c.stock){const chain=await readMedicationChain(c.stock.stockBefore);if(chain.length!==1||chain[0].operationId!==c.stock.operationId)throw Error('M02_COMPOUND_CHAIN');}
   const images=compoundPostimagesR6(c);
   for(const x of images){guard();const row=await db.table(x.table).get(x.id);if(x.row===null){if(row!==undefined)throw Error('M02_COMPOUND_DELETE_CHANGED');continue;}
    if(!row||row.user_id!==c.account_id||row.person_id!==c.medication_before.person_id)throw Error('M02_COMPOUND_LOCAL_SCOPE');
