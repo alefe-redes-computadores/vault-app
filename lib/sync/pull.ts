@@ -1487,11 +1487,32 @@ async function performPullAllData(userId: string): Promise<void> {
 
     // M105: duas observacoes para zero vinculos; resposta vazia isolada nao
     // e autoridade suficiente durante um delete+insert de outro aparelho.
+    // A positive subset is not authority to replace an entire relation list.
+    // PostgREST may cap results below the requested range. Require its exact
+    // count and validate every returned edge before applying any projection.
+    const requireCompleteRelations = <T extends object>(
+      data: T[] | null, count: number | null, parentKey: keyof T, targetKey: keyof T,
+    ): T[] => {
+      if (!Array.isArray(data) || count === null || !Number.isSafeInteger(count) || count !== data.length) {
+        throw new Error("Leitura incompleta de relações históricas; vínculos preservados.");
+      }
+      const identities = new Set<string>();
+      for (const row of data) {
+        const parent = row?.[parentKey], target = row?.[targetKey];
+        if (typeof parent !== "string" || !parent.trim() || typeof target !== "string" || !target.trim()) {
+          throw new Error("Identidade de relação histórica inválida; vínculos preservados.");
+        }
+        const edge = JSON.stringify([parent, target]);
+        if (identities.has(edge)) throw new Error("Relação histórica duplicada; vínculos preservados.");
+        identities.add(edge);
+      }
+      return data;
+    };
     const relationStartedAt = performance.now();
     try {
-      const { data, error } = await readPostgrest(supabase
+      const { data, error, count } = await readPostgrest(supabase
         .from("medicamento_tratamentos")
-        .select("medicamento_id, tratamento_id"));
+        .select("medicamento_id, tratamento_id", { count: "exact" }));
       if (error) throw new Error(error.message || "Falha ao consultar relacoes");
 
       const ownedMedications = await db.medicamentos.where("user_id").equals(userId).toArray();
@@ -1499,7 +1520,7 @@ async function performPullAllData(userId: string): Promise<void> {
       for (const medication of ownedMedications) {
         if (medication.id && hasPendingOperation("medicamentos", medication.id)) pendingIds.add(medication.id);
       }
-      const firstRows = data ?? [];
+      const firstRows = requireCompleteRelations(data, count, "medicamento_id", "tratamento_id");
       // A PostgREST query truncated by server cap is NOT authoritative.
       if (firstRows.length >= 900) throw new Error("Relacoes extensas: paginacao segura necessaria antes de reconciliar");
       const initial = planMedicationTreatmentReconciliationM105({
@@ -1517,13 +1538,13 @@ async function performPullAllData(userId: string): Promise<void> {
         for (let index = 0; index < initial.needConfirmation.length; index += 75) {
           const batch = initial.needConfirmation.slice(index, index + 75);
           const followUp = await readPostgrest(supabase.from("medicamento_tratamentos")
-            .select("medicamento_id, tratamento_id")
+            .select("medicamento_id, tratamento_id", { count: "exact" })
             .in("medicamento_id", batch));
           if (followUp.error) {
             throw new Error(followUp.error.message || "Falha na segunda leitura de relacoes");
           }
           const seen = new Set<string>();
-          for (const row of followUp.data ?? []) {
+          for (const row of requireCompleteRelations(followUp.data, followUp.count, "medicamento_id", "tratamento_id")) {
             if (typeof row.medicamento_id !== "string" ||
                 typeof row.tratamento_id !== "string" || !row.tratamento_id) continue;
             seen.add(row.medicamento_id);
@@ -1624,13 +1645,14 @@ async function performPullAllData(userId: string): Promise<void> {
       const {
         data,
         error,
+        count,
       } =
         await readPostgrest(supabase
           .from(
             "exame_tratamentos"
           )
           .select(
-            "exame_id, tratamento_id"
+            "exame_id, tratamento_id", { count: "exact" }
           ));
 
       if (error) {
@@ -1648,7 +1670,7 @@ async function performPullAllData(userId: string): Promise<void> {
 
         for (
           const row of
-            data ?? []
+            requireCompleteRelations(data, count, "exame_id", "tratamento_id")
         ) {
           if (
             typeof row.exame_id !==
@@ -1674,7 +1696,8 @@ async function performPullAllData(userId: string): Promise<void> {
           );
         }
 
-        await reconcilePositiveRelations("exames", "tratamentos", "tratamento_ids", relations);      }
+        await reconcilePositiveRelations("exames", "tratamentos", "tratamento_ids", relations);
+      }
     } catch (error) {
       notePartialFailure(error);
       console.error(
@@ -1691,13 +1714,14 @@ async function performPullAllData(userId: string): Promise<void> {
       const {
         data,
         error,
+        count,
       } =
         await readPostgrest(supabase
           .from(
             "exame_cids"
           )
           .select(
-            "exame_id, cid_id"
+            "exame_id, cid_id", { count: "exact" }
           ));
 
       if (error) {
@@ -1715,7 +1739,7 @@ async function performPullAllData(userId: string): Promise<void> {
 
         for (
           const row of
-            data ?? []
+            requireCompleteRelations(data, count, "exame_id", "cid_id")
         ) {
           if (
             typeof row.exame_id !==
@@ -1762,13 +1786,14 @@ async function performPullAllData(userId: string): Promise<void> {
       const {
         data,
         error,
+        count,
       } =
         await readPostgrest(supabase
           .from(
             "tratamento_cids"
           )
           .select(
-            "tratamento_id, cid_id"
+            "tratamento_id, cid_id", { count: "exact" }
           ));
 
       if (error) {
@@ -1786,7 +1811,7 @@ async function performPullAllData(userId: string): Promise<void> {
 
         for (
           const row of
-            data ?? []
+            requireCompleteRelations(data, count, "tratamento_id", "cid_id")
         ) {
           if (
             typeof row.tratamento_id !==
@@ -1812,7 +1837,8 @@ async function performPullAllData(userId: string): Promise<void> {
           );
         }
 
-        await reconcilePositiveRelations("tratamentos", "cids", "cid_ids", relations);      }
+        await reconcilePositiveRelations("tratamentos", "cids", "cid_ids", relations);
+      }
     } catch (error) {
       notePartialFailure(error);
       console.error(
