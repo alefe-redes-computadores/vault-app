@@ -1,64 +1,87 @@
-// hooks/useAndroidModalViewport.ts
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
-type ModalViewport = {
-  height: number | null;
-  offsetTop: number;
+const INITIAL: {
   keyboardOpen: boolean;
-};
+  layerStyle: { height: string; top: string; bottom: string } | undefined;
+} = { keyboardOpen: false, layerStyle: undefined };
+let snapshot = INITIAL;
+let stopObserving: (() => void) | undefined;
+const listeners = new Set<() => void>();
 
-const INITIAL: ModalViewport = { height: null, offsetTop: 0, keyboardOpen: false };
+function observeViewport() {
+  const viewport = window.visualViewport;
+  let height: number | undefined;
+  let offsetTop: number | undefined;
+  let focusTimer: number | undefined;
 
-/**
- * Autoridade compartilhada para modais no Android/PWA.
- * visualViewport encolhe quando o teclado abre; 100dvh sozinho não é
- * confiável em todas as versões do WebView. Não bloqueia zoom/acessibilidade.
- */
-export function useAndroidModalViewport(open: boolean) {
-  const [state, setState] = useState<ModalViewport>(INITIAL);
+  function update() {
+    const nextHeight = Math.max(240, Math.round(viewport?.height ?? window.innerHeight));
+    const nextTop = Math.max(0, Math.round(viewport?.offsetTop ?? 0));
+    const keyboardOpen = window.innerHeight - nextHeight > 120;
+    if (height === nextHeight && offsetTop === nextTop && snapshot.keyboardOpen === keyboardOpen) return;
 
-  useEffect(() => {
-    if (!open || typeof window === "undefined") {
-      setState(INITIAL);
-      return;
+    height = nextHeight;
+    offsetTop = nextTop;
+    snapshot = {
+      keyboardOpen,
+      layerStyle: { height: `${height}px`, top: `${offsetTop}px`, bottom: "auto" },
+    };
+    listeners.forEach(notify => notify());
+  }
+
+  function onFocusIn(event: FocusEvent) {
+    window.clearTimeout(focusTimer);
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.matches("input, textarea, [contenteditable='true']")) return;
+    focusTimer = window.setTimeout(() => {
+      if (!target.isConnected || document.activeElement !== target) return;
+      target.scrollIntoView({
+        block: "center",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    }, 80);
+  }
+
+  viewport?.addEventListener("resize", update);
+  viewport?.addEventListener("scroll", update);
+  window.addEventListener("resize", update);
+  window.addEventListener("orientationchange", update);
+  document.addEventListener("focusin", onFocusIn);
+  update();
+
+  return () => {
+    viewport?.removeEventListener("resize", update);
+    viewport?.removeEventListener("scroll", update);
+    window.removeEventListener("resize", update);
+    window.removeEventListener("orientationchange", update);
+    document.removeEventListener("focusin", onFocusIn);
+    window.clearTimeout(focusTimer);
+    snapshot = INITIAL;
+  };
+}
+
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  stopObserving ??= observeViewport();
+  return () => {
+    listeners.delete(notify);
+    if (listeners.size === 0) {
+      stopObserving?.();
+      stopObserving = undefined;
     }
-    const viewport = window.visualViewport;
-    const update = () => {
-      const height = Math.max(240, Math.round(viewport?.height ?? window.innerHeight));
-      const offsetTop = Math.max(0, Math.round(viewport?.offsetTop ?? 0));
-      const keyboardOpen = window.innerHeight - height > 120;
-      setState({ height, offsetTop, keyboardOpen });
-    };
-    update();
-    viewport?.addEventListener("resize", update);
-    viewport?.addEventListener("scroll", update);
-    window.addEventListener("orientationchange", update);
-    return () => {
-      viewport?.removeEventListener("resize", update);
-      viewport?.removeEventListener("scroll", update);
-      window.removeEventListener("orientationchange", update);
-    };
-  }, [open]);
+  };
+}
 
-  useEffect(() => {
-    if (!open) return;
-    const onFocusIn = (event: FocusEvent) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement) || !target.matches("input, textarea, [contenteditable='true']")) return;
-      window.setTimeout(() => target.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
-    };
-    document.addEventListener("focusin", onFocusIn);
-    return () => document.removeEventListener("focusin", onFocusIn);
-  }, [open]);
+function getServerSnapshot() {
+  return INITIAL;
+}
 
-  return useMemo(() => ({
-    keyboardOpen: state.keyboardOpen,
-    layerStyle: state.height == null ? undefined : {
-      height: `${state.height}px`,
-      top: `${state.offsetTop}px`,
-      bottom: "auto",
-    },
-  }), [state]);
+/** Gavetas abertas compartilham a mesma geometria do teclado, inclusive quando aninhadas. */
+export function useAndroidModalViewport(open: boolean) {
+  const subscribeIfOpen = useCallback((notify: () => void) => {
+    return open ? subscribe(notify) : () => {};
+  }, [open]);
+  return useSyncExternalStore(subscribeIfOpen, () => open ? snapshot : INITIAL, getServerSnapshot);
 }

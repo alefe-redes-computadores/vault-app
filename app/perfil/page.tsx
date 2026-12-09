@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { db } from "@/lib/db";
 import { PageTransition } from "@/components/PageTransition";
 import { useToast } from "@/components/ToastProvider";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useBiometricPreference } from "@/hooks/useBiometricPreference";
 import { useBiometric } from "@/hooks/useBiometric";
 import { isVaultNative } from "@/lib/native-runtime";
@@ -40,7 +40,7 @@ export default function ProfilePage() {
   const { isEnabled: isBiometricEnabled, toggle: toggleBiometric } = useBiometricPreference();
   const { isAvailable: biometricAvailable, isLoading: biometricChecking } = useBiometric();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [showClearDataModal, setShowClearDataModal] = useState(false);
+  const openingData = useRef(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogout = async () => {
@@ -59,7 +59,9 @@ export default function ProfilePage() {
 
   // Nunca executa db.delete() a partir de Perfil. A exclusão depende de
   // uma única rota de segurança com confirmação rigorosa em Mais.
-  const clearLocalData = async () => {
+  const openLocalDataManagement = async () => {
+    if (openingData.current || isLoading) return;
+    openingData.current = true;
     setIsLoading(true);
     try {
       const pending = await db.syncQueue.count();
@@ -67,14 +69,12 @@ export default function ProfilePage() {
         showToast(`Há ${pending} operação(ões) locais aguardando sincronização. Revise a fila antes de qualquer limpeza.`, "error", 6500);
         return;
       }
-      setShowClearDataModal(false);
-      showToast("Para limpar dados locais, confirme a operação em Mais > Zona sensível.", "info", 5500);
       router.push("/mais");
     } catch {
       showToast("Não foi possível conferir a fila. Nenhum dado foi apagado.", "error", 5000);
     } finally {
+      openingData.current = false;
       setIsLoading(false);
-      setShowClearDataModal(false);
     }
   };
 
@@ -247,7 +247,9 @@ export default function ProfilePage() {
             </div>
 
             <button
-              onClick={() => setShowClearDataModal(true)}
+              type="button"
+              disabled={isLoading}
+              onClick={() => void openLocalDataManagement()}
               className="flex w-full items-center gap-3 rounded-2xl border border-coral/20 bg-coral/8 px-4 py-4 text-left transition-all active:scale-[0.99]"
             >
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-coral/12 text-coral">
@@ -255,9 +257,9 @@ export default function ProfilePage() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-coral">Limpar dados locais</p>
+                <p className="text-sm font-medium text-coral">Gerenciar dados locais</p>
                 <p className="mt-0.5 text-xs text-ink-muted">
-                  Remove o armazenamento local deste dispositivo
+                  Abre a área de segurança em Mais. Nenhum dado será apagado aqui.
                 </p>
               </div>
 
@@ -294,17 +296,6 @@ export default function ProfilePage() {
           type="warning"
         />
 
-        <ConfirmationModal
-          isOpen={showClearDataModal}
-          onClose={() => setShowClearDataModal(false)}
-          onConfirm={clearLocalData}
-          title="Gerenciar dados locais"
-          message="A exclusão exige verificação da fila, confirmação rigorosa e, no APK configurado, biometria. Continuar para Mais?"
-          confirmLabel="Ir para Mais"
-          cancelLabel="Cancelar"
-          isLoading={isLoading}
-          type="danger"
-        />
       </main>
     </PageTransition>
   );

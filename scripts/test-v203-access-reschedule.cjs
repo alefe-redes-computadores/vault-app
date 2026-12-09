@@ -5,7 +5,7 @@ const account="00000000-0000-4000-8000-000000000203";
 Object.defineProperty(global,"navigator",{value:{onLine:true},configurable:true});
 global.window=new EventTarget();global.document=Object.assign(new EventTarget(),{visibilityState:'visible'});
 const authEvents=[];const supabase={rpc:async name=>{assert.equal(name,'vault_macro02_read_enrollment_r5');return {data:{format:'macro02-enrollment-r3',account_id:account,state:'legacy',epoch:null,minimum_protocol:3,generation:0},error:null};},auth:{getUser:async()=>({data:{user:{id:account}},error:null}),onAuthStateChange:fn=>{authEvents.push(fn);return {data:{subscription:{unsubscribe(){}}}};}}};
-const db=new Dexie('v203-access');db.version(1).stores({medicamentos:'id,person_id,user_id',retiradas:'id,person_id,medicamento_id,renovacao_origem_id',syncQueue:'id,chave',renovacoes:'id,user_id,person_id',farmacias:'id',locais:'id',macro02_device_enrollment:'account_id'});
+const db=new Dexie('v203-access');db.version(1).stores({medicamentos:'id,person_id,user_id',retiradas:'id,person_id,medicamento_id,renovacao_origem_id',syncQueue:'id, chave, table, operation, created_at, retry_count, failed, [payload.user_id+payload.person_id+payload.id], [payload.user_id+payload.person_id+payload.medicamento_id]',renovacoes:'id,user_id,person_id',farmacias:'id',locais:'id',macro02_device_enrollment:'account_id'});
 let fail=false;const cache=new Map();
 function load(file){const f=path.resolve(file);if(cache.has(f))return cache.get(f).exports;const m=new Module(f,module);m.paths=Module._nodeModulePaths(path.dirname(f));cache.set(f,m);m.require=n=>{
 if(n==='@/lib/db')return {db};

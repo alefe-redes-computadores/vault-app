@@ -88,12 +88,15 @@ export async function syncCanonicalVital(item:SyncQueueItem,uid:string){
  return pushVital({remote:transport,acks},table,s,item.payload);
 }
 /** Full canonical pull after persons; no independent timer, no new sync engine. */
-export async function pullCanonicalVital(uid:string){
+export async function pullCanonicalVital(uid:string,assertCurrent:()=>void=()=>{}){
+ assertCurrent();
  if(await localUser()!==uid)throw Error('Conta Vital divergente.');
  const people=await db.persons.where('user_id').equals(uid).toArray();
  let conflicts=0,imported=0,preserved=0,failed=0;
  for(const person of people){if(person.user_id!==uid||!person.id)continue;const s=requireScope({user_id:uid,person_id:person.id});for(const table of allVitalSyncPriority){
-  try{const rows=await pullVitalRows(transport,table,s);for(const row of rows){const result=await merge(table,s,row);if(result==='conflict')conflicts++;else if(result==='preserve_local')preserved++;else if(result==='accept')imported++;}}catch{failed++;}
+  assertCurrent();
+  try{const rows=await pullVitalRows(transport,table,s);assertCurrent();for(const row of rows){const result=await merge(table,s,row,assertCurrent);if(result==='conflict')conflicts++;else if(result==='preserve_local')preserved++;else if(result==='accept')imported++;}}catch{failed++;}
+  assertCurrent();
  }}
  if(conflicts||failed)throw Error(`Vital: ${conflicts} conflitos preservados; ${failed} leituras incompletas.`);
  return {imported,preserved,conflicts};

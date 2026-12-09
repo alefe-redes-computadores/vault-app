@@ -69,9 +69,12 @@ export function intentFromQueue(item:PendingItem):MedicationAtomicIntent|null {
  if(item.table!==table||item.operation!=='update'||item.chave!==atomicQueueKey(intent)||item.payload.id!==entity.id||item.payload.user_id!==s.user_id||item.payload.person_id!==s.person_id||(table!=='medicamentos'&&item.payload.medicamento_id!==s.medicationId))throw Error('Identidade da intenção divergente.');
  return intent;
 }
+export function medicationQueueMatches(row:PendingItem,scope:{user_id:string;person_id:string;medicationId:string}):boolean {
+ return row.payload.user_id===scope.user_id&&row.payload.person_id===scope.person_id&&(row.table==='medicamentos'?row.payload.id:row.payload.medicamento_id)===scope.medicationId;
+}
 export function medicationPending(rows:readonly PendingItem[],scope:{user_id:string;person_id:string;medicationId:string}):MedicationAtomicIntent[]{
  const intents:MedicationAtomicIntent[]=[];
- for(const row of rows){if(row.payload.macro02_atomic===undefined||row.payload.user_id!==scope.user_id||row.payload.person_id!==scope.person_id||(row.table==='medicamentos'?row.payload.id:row.payload.medicamento_id)!==scope.medicationId)continue;intents.push(intentFromQueue(row)!);}
+ for(const row of rows){if(row.payload.macro02_atomic===undefined||!medicationQueueMatches(row,scope))continue;intents.push(intentFromQueue(row)!);}
  intents.sort((a,b)=>a.sequence-b.sequence);
  for(let i=1;i<intents.length;i++)if(intents[i].sequence!==intents[i-1].sequence+1||intents[i].predecessor!==intents[i-1].operationId||!sameStock(intents[i].stockBefore,intents[i-1].stockAfter)||!sameClinicalInstant(intents[i].stockRevisionBefore,intents[i-1].stockRevisionAfter))throw Error('Fila de estoque perdeu continuidade; preserve as intenções.');
  return intents;
