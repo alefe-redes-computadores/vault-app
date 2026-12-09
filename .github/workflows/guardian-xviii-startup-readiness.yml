@@ -1,0 +1,76 @@
+name: Guardian XVIII-R1 — isolated actual shell readiness and resource attribution
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-startup-readiness]
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      CAPACITOR_BUILD: '0'
+      VAULT_WEB_STATIC_BUILD: '1'
+      NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify exact source tree and isolated fixture scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          git diff --exit-code 86c467b8420312a3818ec420a56fad097002db18 HEAD -- . ':(exclude)scripts/h01-recovery/qa_guardian_xviii_startup_readiness.py' ':(exclude).github/workflows/guardian-xviii-startup-readiness.yml'
+          mkdir -p "$RUNNER_TEMP/xviii-web-perf"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/xviii-web-perf/tree.txt"
+          python -m py_compile scripts/h01-recovery/qa_guardian_xviii_startup_readiness.py
+          npm ci --no-audit --no-fund
+      - name: Chromium
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+      - name: Exact candidate static Web
+        run: |
+          set -euo pipefail
+          node scripts/ci-build-web-resilient.cjs 2>&1 | tee "$RUNNER_TEMP/xviii-web-perf/candidate-build.log"
+          node scripts/verify-static-release-stability.cjs web
+      - name: Exact Phase B baseline and independent readiness measurement
+        run: |
+          set -euo pipefail
+          BASE="$RUNNER_TEMP/phase-b"
+          git worktree add --detach "$BASE" 86660d329587e0b85a52de56fec547c178fc7b73
+          trap 'git worktree remove --force "$BASE" || true' EXIT
+          (
+            cd "$BASE"
+            test "$(git rev-parse HEAD)" = "86660d329587e0b85a52de56fec547c178fc7b73"
+            npm ci --no-audit --no-fund
+            node scripts/ci-build-web-resilient.cjs
+            node scripts/verify-static-release-stability.cjs web
+          ) 2>&1 | tee "$RUNNER_TEMP/xviii-web-perf/baseline-build.log"
+          python scripts/h01-recovery/qa_guardian_xviii_startup_readiness.py --baseline "$BASE/out" --candidate "$PWD/out" --baseline-sha 86660d329587e0b85a52de56fec547c178fc7b73 --sha "$GITHUB_SHA" --evidence "$RUNNER_TEMP/xviii-web-perf/performance.json" 2>&1 | tee "$RUNNER_TEMP/xviii-web-perf/benchmark.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-startup-readiness-evidence
+          path: ${{ runner.temp }}/xviii-web-perf/
+          retention-days: 7
+          if-no-files-found: error
