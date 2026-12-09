@@ -10,8 +10,10 @@ import { experiencePreferencesAcknowledged } from "@/lib/preferences/experience"
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
 import {allowMacro02QueueR5} from "@/lib/dose-premium/cutover-active-queue-r5";
+import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
+import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
-import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendMacro02AtomicR5, finalizeMacro02Atomic, finalizeMacro02AtomicR5 } from "@/lib/sync/macro02-atomic";
+import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
 import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envelope";
 import {isMacro02Metadata} from "@/lib/dose-premium/cutover-metadata-transport-r5";
 import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro02-metadata-r5";
@@ -5912,9 +5914,9 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   }
                   // The server fence is authoritative. No offline/legacy
                   // fallback, no adoption of a stale epoch or incompatible outbox.
-                  if(['doseLogs','medicamentos','renovacoes','retiradas'].includes(item.table)){
+                  if(isMacro02AuthorityTable(item.table)){
                     const enrollment=await readMacro02EnrollmentR5(authenticatedUser.id).catch(()=>null);
-                    if(!enrollment||!allowMacro02QueueR5(enrollment,item,await db.syncQueue.toArray(),authenticatedUser.id)){result.processed--;addLog('Macro02: intenção clínica preservada para revisão de autoridade.','info');continue;}
+                    if(!enrollment||!allowMacro02QueueR5(enrollment,item,await readMacro02AuthorityQueue(),authenticatedUser.id)){result.processed--;addLog('Macro02: intenção clínica preservada para revisão de autoridade.','info');continue;}
                   }
                   if (
                     item.operation !==
@@ -5959,9 +5961,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       return finalizeMacro02MetadataR5(item,ack);
                     }
                     if(isMacro02Atomic(item)){
-                      const ack=await sendMacro02AtomicR5(item,authenticatedUser.id);
-                      if(!ack||typeof ack!=='object')throw Error('Confirmação acoplada ausente; preserve a fila.');
-                      return finalizeMacro02AtomicR5(item,ack);
+                      return sendAndFinalizeMacro02AtomicR5(item,authenticatedUser.id);
                     }
                     if(item.table==='registros_saude'&&item.payload.hc_canonical!==undefined){
                       const {processCanonicalHealthQueue}=await import('../lib/repositories/healthCanonicalWrite');

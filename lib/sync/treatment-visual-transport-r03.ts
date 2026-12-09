@@ -8,10 +8,12 @@ type Row=Record<string,unknown>;
 const asRow=(v:object)=>v as Row;
 export class TreatmentVisualConflictR03 extends Error {}
 /** Re-read inside the same Dexie transaction as the write. Never replace a clinical pending row. */
-export async function mergeTreatmentRemoteR03(remote:Row,userId:string):Promise<void>{
+export async function mergeTreatmentRemoteR03(remote:Row,userId:string,assertCurrent:()=>void=()=>{}):Promise<void>{
+  assertCurrent();
   if(typeof remote.id!=='string'||!remote.id||remote.user_id!==userId)throw Error('Tratamento remoto fora da conta.');
   const id=remote.id;
   await db.transaction('rw',[db.tratamentos,db.syncQueue],async()=>{
+    assertCurrent();
     const local=await db.tratamentos.get(id);
     if(local&&local.user_id!==userId)throw Error('Tratamento local fora da conta.');
     const clinical=await db.syncQueue.where('chave').equals(`tratamentos:${id}`).first();
@@ -20,11 +22,13 @@ export async function mergeTreatmentRemoteR03(remote:Row,userId:string):Promise<
     const localTime=Date.parse(local?.updated_at??''),remoteTime=Date.parse(typeof remote.updated_at==='string'?remote.updated_at:'');
     const keepClinical=!!clinical||local?.synced===false||(Number.isFinite(localTime)&&Number.isFinite(remoteTime)&&localTime>=remoteTime);
     if(keepClinical){
-      if(local){const next=mergeVisualProjectionR03(remote,asRow(local));if(JSON.stringify(next)!==JSON.stringify(local))await db.tratamentos.put(next as unknown as Tratamento);}
+      if(local){const next=mergeVisualProjectionR03(remote,asRow(local));assertCurrent();if(JSON.stringify(next)!==JSON.stringify(local))await db.tratamentos.put(next as unknown as Tratamento);assertCurrent();}
       return;
     }
     const next=preserveA0Tratamento(remote,local?asRow(local):undefined);
+    assertCurrent();
     await db.tratamentos.put({...next,synced:true} as unknown as Tratamento);
+    assertCurrent();
   });
 }
 export async function syncTreatmentVisualIntentR03(item:SyncQueueItem,client:typeof supabase):Promise<boolean>{
