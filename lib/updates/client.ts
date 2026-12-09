@@ -70,11 +70,12 @@ async function getInstalled() {
     const parsed = Number(info.build);
     return {
       runtime: "android" as const,
-      version: info.version || APP_VERSION,
+      // Android identity must come from the bridge, not the embedded JS version.
+      version: typeof info.version === "string" ? info.version.trim() : "",
       build: Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null,
     };
   } catch {
-    return {runtime: "android" as const, version: APP_VERSION, build: null};
+    return {runtime: "android" as const, version: "", build: null};
   }
 }
 

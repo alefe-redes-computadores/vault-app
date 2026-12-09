@@ -99,6 +99,7 @@ function load(file, deps={}) {
  let networkMode='valid',requests=[];
  const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
  let installedGate,runGate,artifactGate;
+ let installedInfo={version:'1.2.0',build:'80'};
  const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve()};
  const oldFetch=global.fetch,oldWindow=global.window,oldNavigator=global.navigator;
  try {
@@ -117,7 +118,7 @@ function load(file, deps={}) {
     throw new Error('Unexpected URL: '+url);
   };
   const client=load('lib/updates/client.ts', {
-    '@capacitor/app':{App:{getInfo:async()=>{if(installedGate)await installedGate.promise;return {version:'1.2.0',build:'80'}}}},
+    '@capacitor/app':{App:{getInfo:async()=>{if(installedGate)await installedGate.promise;if(installedInfo===null)throw Error('QA bridge unavailable');return installedInfo}}},
     '@/lib/native-runtime':{isVaultAndroid:()=>true},
     '@/lib/app-version':{APP_VERSION:'1.2.0'},
     './release-registry':registry,
@@ -155,6 +156,16 @@ function load(file, deps={}) {
   networkMode='offline';
   const failed=await client.checkVaultUpdates(true);
   ok(failed.phase==='error'&&failed.release===null&&failed.artifact===null, 'falha crítica remove links e prazos possivelmente obsoletos');
+  // An equal build with no native version is not proof of installed currency.
+  networkMode='valid';const experience=load('lib/updates/release-experience-xix.ts');
+  installedInfo={build:'81'};const missingVersion=await client.checkVaultUpdates(true);
+  ok(missingVersion.installedBuild===81&&missingVersion.installedVersion===''&&experience.releaseExperienceXIX(missingVersion)==='unconfirmed','missing bridge version cannot inherit JS version or certify same build');
+  installedInfo={build:'81',version:'1.1.9'};const mismatch=await client.checkVaultUpdates(true);
+  ok(mismatch.installedVersion==='1.1.9'&&experience.releaseExperienceXIX(mismatch)==='unconfirmed','same build divergent native version remains unconfirmed');
+  installedInfo={build:'81',version:'1.2.0'};const exact=await client.checkVaultUpdates(true);
+  ok(experience.releaseExperienceXIX(exact)==='current','exact native version and build confirm latest published release');
+  installedInfo=null;const noBridge=await client.checkVaultUpdates(true);
+  ok(noBridge.installedVersion===''&&noBridge.installedBuild===null&&experience.releaseExperienceXIX(noBridge)==='unknown_installed','bridge error never inherits embedded JS identity');
   // Same history cache is consumed by both surfaces; no network outside this stub.
   const history=load('lib/updates/release-history-xix.ts',{'./release-registry':registry});
   requests=[];const pageGate=deferred();

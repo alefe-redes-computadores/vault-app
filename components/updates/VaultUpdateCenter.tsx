@@ -67,7 +67,8 @@ export function VaultUpdateCenter() {
   const release = state.release;
   const lastKnown = state.lastConfirmedRelease;
   const hasUpdate = native && state.phase === "ready" && state.decision === "available" && Boolean(release);
-  const confirmedCurrent = native && state.phase === "ready" && state.decision === "current" && release !== null && state.installedBuild === release.build && state.installedVersion === release.version;
+  const experience=releaseExperienceXIX(state);
+  const confirmedCurrent = experience === "current";
   const checking = state.phase === "checking";
   const detailsPending=state.detailsPending===true;
   const requestPending=checking||detailsPending;
@@ -75,7 +76,7 @@ export function VaultUpdateCenter() {
   const failureCode = runWarning === "failed" && state.run
     ? `VAULT-UPD-BUILD-FAILED-${state.run.id}` : state.errorCode;
   const artifactStatus = getVaultTemporaryArtifactStatus(state.artifact);
-  const status = releaseExperienceXIX(state)==="ahead" ? "Versão instalada superior à última distribuição confirmada" : checking ? "Verificando atualização…"
+  const status = experience==="ahead" ? "Versão instalada superior à última distribuição confirmada" : checking ? "Verificando atualização…"
     : state.phase === "error" ? "Consulta indisponível · atualização não confirmada"
     : !native ? "PWA · atualizações pela web"
     : state.decision === "available" ? "Atualização distribuída e instalável"
@@ -90,7 +91,7 @@ export function VaultUpdateCenter() {
   async function copyDiagnostic() {
     const summary = [
       "VAULT UPDATE DIAGNÓSTICO", `Código: ${failureCode || "VAULT-UPD-STATUS"}`,
-      `App: ${native ? "Android" : "PWA"} ${state.installedVersion || APP_VERSION}`,
+      `App: ${native ? "Android" : "PWA"} ${state.installedVersion || (native ? "não identificada" : APP_VERSION)}`,
       `Build instalado: ${state.installedBuild ?? "não identificado"}`,
       `Release consultada: ${release?.tag || "não confirmada nesta consulta"}`,
       `Última release antes da falha: ${state.lastConfirmedRelease?.tag || "sem referência"}`,
@@ -176,7 +177,7 @@ export function VaultUpdateCenter() {
           <h3 className="break-words font-display text-lg font-semibold text-ink-primary">{confirmedCurrent?"Seu VAULT está atualizado":!native?"Atualizações pelo navegador":"Consulte a versão disponível"}</h3>
           <div className="space-y-2 border-t border-surface-border/60 pt-3">
             <p className="text-xs text-ink-muted">{native?"Versão instalada":"Versão PWA"}</p>
-            <p className="break-words text-sm font-semibold text-ink-primary">{native?(state.installedBuild!==null?`${state.installedVersion} · B${state.installedBuild}`:"Não identificada"):`v${state.installedVersion || APP_VERSION}`}</p>
+            <p className="break-words text-sm font-semibold text-ink-primary">{native?(state.installedBuild!==null?`${state.installedVersion || "Versão não identificada"} · B${state.installedBuild}`:"Não identificada"):`v${state.installedVersion || APP_VERSION}`}</p>
             {confirmedCurrent?<p role="status" className="flex items-center gap-2 text-xs font-medium text-emerald-300"><CheckCircle2 size={16} aria-hidden="true"/> Nenhuma atualização pendente</p>:null}
             {!confirmedCurrent && release ? <p className="text-xs text-ink-secondary">Última release distribuída: v{release.version} · Build {release.build}</p>:null}
             {state.phase === "error" && lastKnown ? <p className="text-xs text-amber-200">Referência anterior: v{lastKnown.version} · Build {lastKnown.build}. Apenas informativa; não habilita instalação.</p> : null}
@@ -235,7 +236,7 @@ export function VaultUpdateCenter() {
       <details className="mt-3 rounded-xl border border-surface-border/45 px-3 py-1" aria-label="Detalhes técnicos e histórico">
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">Segurança, detalhes técnicos e histórico <ChevronRight size={16}/></summary>
         <div className="space-y-3 border-t border-surface-border/30 pb-3 pt-3 text-xs text-ink-secondary">
-          {releaseRunGap ? <p className="text-amber-200">{getVaultReleaseRunGapMessage(state.installedBuild, release, state.run, native)}</p> : null}
+          {releaseRunGap ? <p className="text-amber-200">{native && release?.build===state.installedBuild && !confirmedCurrent ? "O número do build coincide com a última distribuição, mas a identidade da versão instalada não foi confirmada. A compilação mais recente ainda não foi liberada." : getVaultReleaseRunGapMessage(state.installedBuild, release, state.run, native)}</p> : null}
           {release ? <div className="space-y-2">
             <p className="font-semibold text-ink-primary"><PackageCheck size={14} className="mr-1 inline text-emerald-300"/> Release certificada · Build {release.build}</p>
             <p>Publicada em: {humanDate(release.publishedAt)}. Download oficial via GitHub Releases, sem expiração automática de 7 dias.</p>

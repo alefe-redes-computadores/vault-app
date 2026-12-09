@@ -41,7 +41,7 @@ export function VaultEvolutionPanelXIX(){
       <p className="mt-2 text-[10px] font-semibold uppercase tracking-widest text-violet-300">Sua experiência</p>
       <h2 className="mt-1 break-words font-display text-lg font-semibold text-ink-primary">Mais integrado. Mais útil.</h2>
       <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{current?"Conheça as melhorias documentadas da sua versão instalada.":"Conheça as melhorias já publicadas no VAULT."}</p>
-      <p className="mt-3 text-xs font-semibold text-ink-primary">{snapshot.phase==="idle"?"Identificando versão instalada…":snapshot.runtime==="android"?snapshot.installedBuild===null?"Build instalado não identificado":`Versão ${snapshot.installedVersion} · Android ${snapshot.installedBuild}`:`Versão ${snapshot.installedVersion} · Web`}</p>
+      <p className="mt-3 text-xs font-semibold text-ink-primary">{snapshot.phase==="idle"?"Identificando versão instalada…":snapshot.runtime==="android"?snapshot.installedBuild===null?"Build instalado não identificado":`${snapshot.installedVersion ? `Versão ${snapshot.installedVersion}` : "Versão não identificada"} · Android ${snapshot.installedBuild}`:`Versão ${snapshot.installedVersion} · Web`}</p>
       <p role="status" className="mt-1 text-xs text-ink-muted">{releaseExperienceLabelsXIX[status]}</p>
       {status==="available"?<button type="button" onClick={()=>openVaultUpdateDestinationM117(router.push)} className="mt-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-emerald-300/25 bg-emerald-400/10 px-3 text-sm font-semibold text-emerald-300">Ver atualização <ArrowUpRight size={17}/></button>:null}
     </header>

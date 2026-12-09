@@ -9,7 +9,8 @@ export function releaseExperienceXIX(s:VaultUpdateSnapshot):ReleaseExperienceXIX
   if(s.release){
     if(s.release.build>s.installedBuild)return "available";
     if(s.release.build<s.installedBuild)return "ahead";
-    return "current";
+    // A build number alone cannot certify the installed release identity.
+    return s.decision==="current" && Boolean(s.installedVersion) && s.installedVersion===s.release.version ? "current" : "unconfirmed";
   }
   if(s.decision==="preparing")return "preparing";
   if(s.decision==="failed")return "failed";
