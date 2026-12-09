@@ -31,6 +31,7 @@ interface PersonContextType {
   activePersonId: string | null;
   changePerson: (id: string) => Promise<void>;
   loading: boolean;
+  personsReady: boolean;
   persons: PersonContextPerson[];
 }
 
@@ -93,6 +94,14 @@ export function PersonProvider({
   // APLICAR COR
   // ==========================================================
 
+  // The owner-scoped live result already contains the selected person's color.
+  // Do not read the same row again while hydrating an existing profile.
+  const applyObservedColor = useCallback((personId: string | null) => {
+    if (accountRef.current !== user?.id) return;
+    const person = personId && personsReady ? persons.find(p => p.id === personId) : undefined;
+    document.documentElement.style.setProperty("--person-accent", person?.color || "#38BDF8");
+  }, [user?.id, personsReady, persons]);
+
   const applyPersonColor =
     useCallback(
       async (
@@ -116,6 +125,7 @@ export function PersonProvider({
               personId
             );
 
+          if (accountRef.current !== user.id) return;
           if (
             !person ||
             person.user_id !==
@@ -135,6 +145,7 @@ export function PersonProvider({
               "#38BDF8"
           );
         } catch (error) {
+          if (accountRef.current !== user?.id) return;
           console.error(
             "Erro ao aplicar cor da pessoa:",
             error
@@ -182,31 +193,18 @@ export function PersonProvider({
         }
         if (activePersonId && validPersonIds.has(activePersonId)) {
           setLoading(false);
-          await applyPersonColor(activePersonId);
+          applyObservedColor(activePersonId);
           return;
         }
         setLoading(true);
 
         try {
-          // Se já temos uma pessoa ativa válida
-          // para este usuário, preservamos.
-          if (
-            activePersonId &&
-            validPersonIds.has(
-              activePersonId
-            )
-          ) {
-            await applyPersonColor(
-              activePersonId
-            );
-
-            return;
-          }
-
           const defaultId =
             await settingsRepository.getDefaultPersonId(
               user.id
             );
+          // The preference read may finish after account or snapshot changed.
+          if (cancelled || accountRef.current !== user.id) return;
 
           if (
             defaultId &&
@@ -220,9 +218,7 @@ export function PersonProvider({
               );
             }
 
-            await applyPersonColor(
-              defaultId
-            );
+            applyObservedColor(defaultId);
 
             return;
           }
@@ -244,9 +240,7 @@ export function PersonProvider({
               );
             }
 
-            await applyPersonColor(
-              firstPerson.id
-            );
+            applyObservedColor(firstPerson.id);
 
             try {
               await settingsRepository.setDefaultPersonId(
@@ -272,9 +266,7 @@ export function PersonProvider({
             );
           }
 
-          await applyPersonColor(
-            null
-          );
+          if (!cancelled) applyObservedColor(null);
         } catch (error) {
           console.error(
             "Erro ao carregar pessoa padrão:",
@@ -287,9 +279,7 @@ export function PersonProvider({
             );
           }
 
-          await applyPersonColor(
-            null
-          );
+          if (!cancelled) applyObservedColor(null);
         } finally {
           if (!cancelled) {
             setLoading(false);
@@ -308,7 +298,7 @@ export function PersonProvider({
     validPersonIds,
     personsReady,
     activePersonId,
-    applyPersonColor,
+    applyObservedColor,
   ]);
 
   // ==========================================================
@@ -407,6 +397,7 @@ export function PersonProvider({
         activePersonId:personsReady&&activePersonId&&validPersonIds.has(activePersonId)?activePersonId:null,
         changePerson,
         loading: loading || !personsReady || Boolean(activePersonId && !validPersonIds.has(activePersonId)),
+        personsReady,
         persons,
       }),
       [activePersonId, changePerson, loading, persons, personsReady, validPersonIds]

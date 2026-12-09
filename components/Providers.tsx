@@ -296,6 +296,7 @@ export function Providers({
     activePersonId,
     changePerson,
     loading: activePersonLoading,
+    personsReady,
     persons,
   } =
     useActivePersonId();
@@ -349,17 +350,20 @@ export function Providers({
   // Dexie live queries retain the last result while dependency changes hydrate.
   // A zero from anonymous boot or another account is not proof of an empty Vault.
   const profileOwner = user?.id ?? null;
+  // PersonContext already materializes the complete owner-scoped list.
+  // Positive evidence can reuse it; a zero is never inferred from hydration.
+  const knownLocalCount = profileOwner && personsReady && persons.length > 0 ? persons.length : undefined;
   const ownedPersonResult = useLiveQuery(async () => {
-    if (!profileOwner) return undefined;
+    if (!profileOwner || !personsReady || knownLocalCount !== undefined) return undefined;
     const count = await db.persons.where("user_id").equals(profileOwner).count();
-    return { owner: profileOwner, count, pullOwner: pullDoneOwner };
-  }, [profileOwner, pullDoneOwner]);
-  const ownedPersonCount = profileOwner && ownedPersonResult?.owner === profileOwner
-    ? ownedPersonResult.count : undefined;
-  // Dexie may still expose the pre-pull zero until the next live query settles.
-  // Require a count observed after the same owner's completed pull before
-  // opening first-profile creation; existing local profiles stay usable.
-  const confirmedOwnerLookup = isPullDone && ownedPersonResult?.owner === profileOwner && ownedPersonResult?.pullOwner === profileOwner;
+    return { owner: profileOwner, count, pullOwner: pullDoneOwner, observedPersons: persons };
+  }, [profileOwner, personsReady, knownLocalCount, pullDoneOwner, persons]);
+  const ownedPersonCount = knownLocalCount ?? (profileOwner && personsReady && ownedPersonResult?.owner === profileOwner && ownedPersonResult.observedPersons === persons
+    ? ownedPersonResult.count : undefined);
+  // Only the independently observed count can authorize first-profile creation.
+  // Require a count observed after the same owner's completed pull.
+  const confirmedOwnerLookup = isPullDone && personsReady && knownLocalCount === undefined &&
+    ownedPersonResult?.owner === profileOwner && ownedPersonResult?.pullOwner === profileOwner && ownedPersonResult.observedPersons === persons;
 
   const [profileGateReady, setProfileGateReady] = useState(false);
   const [profileGateOpen, setProfileGateOpen] = useState(false);
