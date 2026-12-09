@@ -1,9 +1,9 @@
 import type { MedicationReference, MedicationReferenceSource } from "@/lib/medication-intelligence/types";
-import type { MedicationKnowledgeResolution, MedicationKnowledgeFact } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
+import { officialSource, type MedicationKnowledgeResolution, type MedicationKnowledgeFact } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
 
 /** Presentation-only audit of the existing resolver's evidence.
  * No new classification, applicability rule, catalogue query or clinical fact. */
-type State = "documented" | "historical" | "unknown";
+type State = "documented" | "historical" | "unknown" | "not_assessed";
 type Dimension = Readonly<{id:string;label:string;state:State;detail:string}>;
 const sources = (value:unknown):MedicationReferenceSource[] => Array.isArray(value)
   ? value.filter((row):row is MedicationReferenceSource=>!!row&&typeof row==="object"&&typeof row.id==="string") : [];
@@ -17,7 +17,7 @@ function evidenceState(facts:readonly MedicationKnowledgeFact[], rows:readonly M
   // The existing resolver establishes official provenance. Match that source
   // to the exact evidence row; never promote an aggregate legacy source.
   const accepted=new Set(facts.filter(f=>f.authority==="official_exact"||f.authority==="official_inferred")
-    .flatMap(f=>sources(f.sources??(f.source?[f.source]:[]))).map(provenanceKey));
+    .flatMap(f=>sources(f.sources??(f.source?[f.source]:[]))).filter(officialSource).map(provenanceKey));
   const matching=rows.filter(s=>accepted.has(provenanceKey(s))&&hasVersion(s));
   return matching.some(s=>s.active===true)?"documented":matching.some(s=>s.active===false)?"historical":"unknown";
 }
@@ -52,18 +52,22 @@ export function documentaryCoverageXIX(resolution:MedicationKnowledgeResolution,
     if(!linked||!rule)return [];
     // Only mark a rule's documentary provenance; this does not establish
     // applicability, present validity or an individual prescription.
-    const proof=facts.filter(f=>f.kind==="regulatory_class"&&f.subjectId===(rule.subjectId??refId));
-    if(rule.subjectId&&!reference?.ingredientEvidence?.some(link=>link?.substanceId===rule.subjectId))return [];
+    const description=[rule.regulatoryClass,rule.prescriptionModel].filter(Boolean).join(" · ");
+    if(!description)return [];
+    const proof=facts.filter(f=>f.kind==="regulatory_class"&&f.subjectId===(rule.subjectId??refId)&&f.value===description);
+    if(rule.subjectId&&!(Array.isArray(reference?.ingredientEvidence)&&reference.ingredientEvidence.some(link=>link?.substanceId===rule.subjectId)))return [];
     return [both(identityState,evidenceState(proof,sources(rule.sources)))];
   });
+  const strengthState=product?any((Array.isArray(reference?.presentations)?reference.presentations:[]).filter(row=>row?.productId===refId).map(row=>both(identityState,evidenceState(own("concentration"),sources(row.sources))))):"unknown";
   const make=(id:string,label:string,state:State,detail:string):Dimension=>({id,label,state,detail});
   return [
     make("identity","Identidade da referência",identityState,"Identidade documental do catálogo, não da embalagem pessoal."),
     make("ingredient","Princípios ativos / composição",any(ingredientStates),"Vínculos comprováveis individualmente; não certifica completude."),
     make("manufacturer","Fabricante no registro",product&&reference?.registeredManufacturer?both(identityState,evidenceState(own("manufacturer"),sources(reference.identitySources))):"unknown","Fabricante da referência, não confirmação da embalagem pessoal."),
     make("presentations","Apresentações oficiais",any(presentationStates),"Somente linhas pertencentes ao mesmo identificador e com fonte própria."),
+    make("strength","Concentrações na referência",strengthState,"Informação comercial documentada; não representa quantidade individual prescrita."),
     make("regulatory","Referências regulatórias",any(regulatoryStates),"Existência de regra documentada; vigência e aplicabilidade individual são distintas."),
-    make("personal-presentation","Apresentação específica cadastrada","unknown","A correspondência textual não estabelece a identidade exata da apresentação."),
-    make("personal-prescription","Receita pessoal vinculada","unknown","A existência e validade do documento exigem conferência própria; esta projeção não as avalia."),
+    make("personal-presentation","Apresentação específica cadastrada","not_assessed","A correspondência textual não estabelece a identidade exata da apresentação."),
+    make("personal-prescription","Receita pessoal vinculada","not_assessed","A existência e validade do documento exigem conferência própria; esta projeção não as avalia."),
   ];
 }

@@ -1,0 +1,67 @@
+name: Guardian XIX — intelligence and evolution candidate
+on:
+  push:
+    branches: [engineering/guardian-xix-intelligence-evolution-gold]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xix-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact candidate identity and ancestry
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/engineering/guardian-xix-intelligence-evolution-gold
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          mkdir -p "$RUNNER_TEMP/guardian-xix"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-xix/tree.txt"
+      - name: Install locked dependencies
+        id: deps
+        run: npm ci --no-audit --no-fund
+      - name: Documentary and release directed contracts
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          failed=0
+          for test in scripts/test-guardian-xix-foundations.cjs scripts/test-vault-pharmalens-attribute-r2.cjs scripts/test-vault-update360-premium.cjs scripts/test-vault-m117-update-ux.cjs; do
+            echo "=== $test ===" | tee -a "$RUNNER_TEMP/guardian-xix/directed.log"
+            node "$test" 2>&1 | tee -a "$RUNNER_TEMP/guardian-xix/directed.log" || failed=1
+          done
+          exit "$failed"
+      - name: Full V63 and TypeScript
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          VAULT_FASTLANE_REPORT="$RUNNER_TEMP/guardian-xix/gate.txt" node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xix/gate.log"
+      - name: Archive synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xix-candidate-evidence
+          path: ${{ runner.temp }}/guardian-xix/
+          if-no-files-found: error
+          retention-days: 7

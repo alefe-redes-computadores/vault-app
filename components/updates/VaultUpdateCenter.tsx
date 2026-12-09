@@ -21,6 +21,7 @@ import { revealMoreTarget } from "@/components/MoreSectionIndex";
 import { VAULT_UPDATE_FRAGMENT_M117, VAULT_UPDATE_REVEAL_EVENT_M117 } from "@/lib/updates/update-navigation-m117";
 import { VaultUpdateHistory } from "@/components/updates/VaultUpdateHistory";
 import { getVaultReleaseRunGapMessage } from "@/lib/updates/release-registry";
+import { releaseExperienceXIX } from "@/lib/updates/release-experience-xix";
 
 const humanDate = (date: string): string => {
   const parsed = new Date(date);
@@ -71,7 +72,7 @@ export function VaultUpdateCenter() {
   const failureCode = runWarning === "failed" && state.run
     ? `VAULT-UPD-BUILD-FAILED-${state.run.id}` : state.errorCode;
   const artifactStatus = getVaultTemporaryArtifactStatus(state.artifact);
-  const status = checking ? "Verificando atualização…"
+  const status = releaseExperienceXIX(state)==="ahead" ? "Versão instalada superior à última distribuição confirmada" : checking ? "Verificando atualização…"
     : state.phase === "error" ? "Consulta indisponível · atualização não confirmada"
     : !native ? "PWA · atualizações pela web"
     : state.decision === "available" ? "Atualização distribuída e instalável"
@@ -165,17 +166,13 @@ export function VaultUpdateCenter() {
       </div>
 
       <div className="mt-3 space-y-2 text-xs" aria-label="Estado do aplicativo e da distribuição">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <div className="min-w-0 rounded-xl border border-surface-border/50 bg-surface-raised/40 p-3">
             <p className="text-[11px] text-ink-muted">{native ? "Instalado neste aparelho" : "Versão PWA"}</p>
             <p className="mt-1 truncate text-base font-bold text-ink-primary">v{state.installedVersion || APP_VERSION}</p>
             <p className="mt-1 text-xs text-ink-secondary">{native ? state.installedBuild ? `Build ${state.installedBuild}` : "Build não identificado" : "Distribuição web independente"}</p>
           </div>
-          <div className="min-w-0 rounded-xl border border-surface-border/50 bg-surface-raised/40 p-3">
-            <p className="text-[11px] text-ink-muted">Última compilação</p>
-            <p className="mt-1 truncate text-base font-bold text-ink-primary">{state.run ? `Build ${state.run.number}` : "Não confirmada"}</p>
-            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : "Nenhuma execução revalidada"}</p>
-          </div>
+
         </div>
         <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.035] p-3">
           <div className="flex items-center justify-between gap-2"><p className="font-semibold text-ink-primary">Última release distribuída</p><PackageCheck size={16} className="text-emerald-300"/></div>
@@ -210,24 +207,11 @@ export function VaultUpdateCenter() {
         <p className="mt-2 text-[11px] text-ink-muted">As novidades correspondem à release oferecida. O histórico recente de releases fica nos detalhes; versões antigas podem não aparecer.</p>
       </section> : null}
 
-      <div className="mt-3 rounded-xl border border-surface-border/40 bg-surface-raised/20 px-3 py-2.5" aria-label="Situação da compilação no GitHub">
-        <div className="flex items-start gap-2.5">
-          <Clock3 size={17} className="mt-0.5 shrink-0 text-ink-secondary"/>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-ink-primary">{activeRun ? "Compilação em andamento" : "Última compilação consultada"}</p>
-            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : "Nenhuma execução identificada"}</p>
-            {state.run ? <p className="mt-1 text-[11px] text-ink-muted">Iniciada: {actionTime}</p> : null}
-            {releaseRunGap ? <p className="mt-1 text-xs text-amber-200">Essa Action terminou com sucesso, mas o APK oferecido continua sendo o Build {release?.build}: ainda não foi confirmada uma release certificada dessa execução.</p> : null}
-            {actionIsNewer && activeRun && release ? <p className="mt-1 text-xs text-amber-200">O Build {release.build} permanece o último APK certificado enquanto a compilação nova não é publicada.</p> : null}
-            <p className="mt-1 text-[11px] text-ink-muted">Verificado em: {checkedLabel}</p>
-          </div>
-        </div>
-      </div>
 
       {runWarning && !releaseRunGap ? <p role="note" className="mt-2 text-xs text-amber-200">
         {runWarning === "failed" ? "A última compilação apresentou falha; uma release certificada anterior continua independente." : "A nova compilação não é, por si só, uma atualização pronta."}
       </p> : null}
-      {failureCode ? <p role="alert" className="mt-2 text-xs text-coral">Consulta com atenção. Código para suporte: {failureCode}.</p> : null}
+      {failureCode ? <p role="alert" className="mt-2 text-xs text-amber-200">A consulta requer atenção. Você pode tentar novamente ou consultar os detalhes de suporte.</p> : null}
       {!native ? <p className="mt-2 text-xs text-ink-secondary">O PWA recebe atualizações pelo navegador. A versão web não é comparável ao build do APK Android.</p> : null}
 
       <div className="mt-3 flex flex-wrap gap-2">
@@ -254,6 +238,25 @@ export function VaultUpdateCenter() {
               <button type="button" onClick={()=>void openTrusted(release.releaseUrl)} className="min-h-11 rounded-lg border border-surface-border/60 px-2 text-xs">Ver release</button>
             </div>
           </div> : <p>Release certificada não está disponível ou ainda não foi confirmada pela consulta.</p>}
+          <div className="min-w-0 rounded-xl border border-surface-border/50 bg-surface-raised/40 p-3">
+            <p className="text-[11px] text-ink-muted">Última compilação</p>
+            <p className="mt-1 truncate text-base font-bold text-ink-primary">{state.run ? `Build ${state.run.number}` : "Não confirmada"}</p>
+            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : "Nenhuma execução revalidada"}</p>
+          </div>
+      <div className="mt-3 rounded-xl border border-surface-border/40 bg-surface-raised/20 px-3 py-2.5" aria-label="Situação da compilação no GitHub">
+        <div className="flex items-start gap-2.5">
+          <Clock3 size={17} className="mt-0.5 shrink-0 text-ink-secondary"/>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-ink-primary">{activeRun ? "Compilação em andamento" : "Última compilação consultada"}</p>
+            <p className="mt-1 text-xs text-ink-secondary">{state.run ? `Action #${state.run.number} · ${actionState}` : "Nenhuma execução identificada"}</p>
+            {state.run ? <p className="mt-1 text-[11px] text-ink-muted">Iniciada: {actionTime}</p> : null}
+            {releaseRunGap ? <p className="mt-1 text-xs text-amber-200">Essa Action terminou com sucesso, mas o APK oferecido continua sendo o Build {release?.build}: ainda não foi confirmada uma release certificada dessa execução.</p> : null}
+            {actionIsNewer && activeRun && release ? <p className="mt-1 text-xs text-amber-200">O Build {release.build} permanece o último APK certificado enquanto a compilação nova não é publicada.</p> : null}
+            <p className="mt-1 text-[11px] text-ink-muted">Verificado em: {checkedLabel}</p>
+          </div>
+        </div>
+      </div>
+
           <div className="border-t border-surface-border/30 pt-2">
             <p className="font-semibold text-ink-primary">Execução do GitHub Actions</p>
             <p className="mt-1">{state.run ? `Action #${state.run.number} · ${actionState}` : "Não consultada"}. Esse processo não é o APK oferecido.</p>
@@ -264,6 +267,7 @@ export function VaultUpdateCenter() {
             {state.artifact ? <p className="mt-1">{artifactStatus === "expired" ? "Expirada" : artifactStatus === "expiring" ? "Perto de expirar" : "Disponível no Actions"} · Expira em {humanDate(state.artifact.expiresAt)}. Esse prazo não afeta a release certificada.</p>
               : <p className="mt-1">O prazo do arquivo temporário não foi confirmado. Nenhum prazo foi presumido.</p>}
           </div>
+          {failureCode ? <p className="text-xs text-ink-muted">Código para suporte: {failureCode}.</p> : null}
           <VaultUpdateHistory installedBuild={native ? state.installedBuild : null}/>
           <button type="button" onClick={()=>void copyDiagnostic()} className="flex min-h-11 w-full items-center justify-between gap-2 border-t border-surface-border/30 pt-2 text-ink-secondary"><span className="flex items-center gap-2"><Copy size={16}/> Copiar diagnóstico técnico</span><ChevronRight size={15}/></button>
         </div>

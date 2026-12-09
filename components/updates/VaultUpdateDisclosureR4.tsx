@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { ChevronDown, DownloadCloud, CheckCircle2, AlertTriangle } from "lucide-react";
 import { getVaultUpdateServerSnapshot, getVaultUpdateSnapshot, subscribeVaultUpdates } from "@/lib/updates/client";
 import { APP_VERSION } from "@/lib/app-version";
+import { releaseExperienceXIX } from "@/lib/updates/release-experience-xix";
 
 /** R4: header of the native disclosure. Installed version/status are sourced from the
  * update runtime. No claim of APK currency is made while the version is unknown. */
@@ -11,7 +12,7 @@ export function VaultUpdateDisclosureR4() {
   const state = useSyncExternalStore(subscribeVaultUpdates, getVaultUpdateSnapshot, getVaultUpdateServerSnapshot);
   const native = state.runtime === "android";
   const needsUpdate = native && state.phase === "ready" && state.decision === "available";
-  const status = state.phase === "checking" ? "Verificando atualização"
+  const status = releaseExperienceXIX(state)==="ahead" ? "Versão instalada superior à última distribuição confirmada" : state.phase === "checking" ? "Verificando atualização"
     : state.phase === "error" ? "Consulta indisponível"
     : !native ? "PWA · atualizações pela web"
     : state.decision === "current" ? "Última versão distribuída instalada"

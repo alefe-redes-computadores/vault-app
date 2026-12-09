@@ -4,7 +4,7 @@ import {VAULT_MORE_SEARCH_SECTIONS} from "@/lib/health-intelligence/vault-brain-
 import {normalizeLocalSearch} from "@/lib/local-search";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Bell, ChevronRight, CircleHelp, Database, Heart, Search, Settings, Shield, Users, UserRound, HardDrive, Fingerprint, Wrench } from "lucide-react";
+import { ArrowLeft, Bell, ChevronRight, CircleHelp, Database, Heart, Search, Settings, Shield, Users, UserRound, HardDrive, Fingerprint, Wrench, Sparkles } from "lucide-react";
 
 const visuals={
  "minha-conta":{Icon:UserRound,tone:"text-ice"},
@@ -16,6 +16,7 @@ const visuals={
  seguranca:{Icon:Fingerprint,tone:"text-sky-300"},
  dados:{Icon:Database,tone:"text-emerald-300"},
  backup:{Icon:HardDrive,tone:"text-sky-300"},
+ evolucoes:{Icon:Sparkles,tone:"text-violet-300"},
  atualizacoes:{Icon:Bell,tone:"text-amber-300"},
  ajuda:{Icon:CircleHelp,tone:"text-cyan-300"},
  avancadas:{Icon:Wrench,tone:"text-ink-muted"},
@@ -104,7 +105,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
       }}
         className="flex min-h-14 items-center gap-3 rounded-[18px] border border-surface-border/60 bg-surface px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice group-target/destination:hidden">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised"><Icon size={20} className={tone} aria-hidden="true" /></span>
-        <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span></span>
+        <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{id==="evolucoes"?"O VAULT está evoluindo":label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span>{id==="evolucoes"&&<span className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-[10px] font-semibold"><span className="text-amber-300">Desempenho</span><span className="text-sky-300">Experiência</span><span className="text-violet-300">Inteligência</span></span>}</span>
         <ChevronRight size={18} className="shrink-0 text-ink-muted" aria-hidden="true" />
       </a>
       <header data-more-header className="mb-3 hidden flex-wrap items-center gap-3 group-target/destination:flex">

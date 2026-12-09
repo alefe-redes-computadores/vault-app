@@ -102,7 +102,8 @@ export const VAULT_MORE_SEARCH_SECTIONS=[
  {id:"seguranca",label:"Segurança e privacidade",terms:"biometria proteção digital autenticação"},
  {id:"dados",label:"Dados e sincronização",terms:"sincronização sincronizar sync exportação estado fila diagnóstico"},
  {id:"backup",label:"Backup e recuperação",terms:"proteção cópia restaurar segurança",href:"/recuperacao"},
- {id:"atualizacoes",label:"Atualizações",terms:"versão apk"},
+ {id:"evolucoes",label:"Evoluções do VAULT",terms:"novidades histórico versões evolução desempenho experiência inteligência integridade"},
+ {id:"atualizacoes",label:"Atualizações",terms:"versão apk instalação"},
  {id:"ajuda",label:"Ajuda e guias",terms:"suporte guias"},
  {id:"avancadas",label:"Ferramentas avançadas",terms:"diagnóstico manutenção logs limpeza"},
 ] as const;

@@ -46,10 +46,11 @@ export function MedicationKnowledgePanelM153P4({
       <details className="mt-3 min-w-0 rounded-xl border border-surface-border/60 bg-surface/45 p-3">
         <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 py-2 text-xs font-semibold text-ink-primary">
           <span>Cobertura documental por dimensão</span>
-          <span className="text-ink-secondary">{dimensions.filter(row=>row.state==="documented").length} de {dimensions.length} documentadas</span>
+          <span className="text-ink-secondary">{dimensions.filter(row=>row.state==="documented").length} com evidência</span>
         </summary>
+        <div className="mb-3 flex h-1.5 overflow-hidden rounded-full bg-surface-border" aria-hidden="true">{dimensions.filter(row=>row.state!=="not_assessed").map(row=><span key={row.id} className={`flex-1 ${row.state==="documented"?"bg-emerald-400":row.state==="historical"?"bg-sky-300":"bg-amber-300/60"}`}/>)}</div>
         <dl className="space-y-2 text-xs">
-          {dimensions.map(row=><div key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-surface-border/40 pt-2"><dt className="text-ink-secondary">{row.label}</dt><dd className={row.state==="documented"?"text-emerald-300":row.state==="historical"?"text-sky-300":"text-amber-200"}>{row.state==="documented"?"Documentada":row.state==="historical"?"Histórica":"Não confirmada"}</dd><p className="w-full text-[11px] text-ink-muted">{row.detail}</p></div>)}
+          {dimensions.map(row=><div key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-surface-border/40 pt-2"><dt className="text-ink-secondary">{row.label}</dt><dd className={row.state==="documented"?"text-emerald-300":row.state==="historical"?"text-sky-300":row.state==="not_assessed"?"text-ink-muted":"text-amber-200"}>{row.state==="documented"?"Documentada":row.state==="historical"?"Histórica":row.state==="not_assessed"?"Não avaliada":"Não confirmada"}</dd><p className="w-full text-[11px] text-ink-muted">{row.detail}</p></div>)}
         </dl>
         <p className="mt-3 text-[11px] text-ink-muted">Cobertura documental não confirma completude, segurança terapêutica nem validade de prescrição. Cada dimensão é independente.</p>
       </details>

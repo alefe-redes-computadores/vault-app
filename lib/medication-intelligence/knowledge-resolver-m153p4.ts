@@ -27,7 +27,7 @@ function asReference(snapshot?:MedicationCatalogSnapshot|null):MedicationReferen
  return typeof candidate.canonicalName==="string"&&Array.isArray(candidate.sources)?candidate as MedicationReference:null;
 }
 // A product name match is not proof of complete composition or of regulatory applicability.
-const officialSource=(s:MedicationReferenceSource|undefined):boolean=>{if(!s||s.authority!=="anvisa"||!s.version?.trim()||!s.url)return false;try{const u=new URL(s.url);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&(u.hostname==="anvisa.gov.br"||u.hostname.endsWith(".anvisa.gov.br")||u.hostname==="www.gov.br"&&u.pathname.startsWith("/anvisa/"));}catch{return false}};
+export const officialSource=(s:MedicationReferenceSource|undefined):boolean=>{if(!s||s.authority!=="anvisa"||typeof s.version!=="string"||!s.version.trim()||typeof s.url!=="string"||!s.url)return false;try{const u=new URL(s.url);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&(u.hostname==="anvisa.gov.br"||u.hostname.endsWith(".anvisa.gov.br")||u.hostname==="www.gov.br"&&u.pathname.startsWith("/anvisa/"));}catch{return false}};
 const dayValid=(s:string):boolean=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+"T12:00:00Z"))&&new Date(s+"T12:00:00Z").toISOString().slice(0,10)===s;
 function activeRule(reference:MedicationReference,day:string){
  if(!dayValid(day)||!Array.isArray(reference.regulatoryRules))return null;
