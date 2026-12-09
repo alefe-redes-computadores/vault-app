@@ -13,10 +13,15 @@ function useAuthState() {
   useEffect(() => {
     let mounted = true;
 
-    // The SDK already restores persisted storage before INITIAL_SESSION.
+    // Race the SDK's persisted-session read with its initial notification.
+    // The snapshot is only a local UI bootstrap, never remote authorization.
+    // Once any explicit session event wins, a delayed snapshot is discarded.
     let receivedSessionChange = false;
+    let receivedInitial = false;
+    const initialRead = supabase.auth.getSession();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted || (event === "INITIAL_SESSION" && receivedSessionChange)) return;
+      if (event === "INITIAL_SESSION") receivedInitial = true;
       if (event !== "INITIAL_SESSION" && (session?.user || event === "SIGNED_OUT")) {
         receivedSessionChange = true;
       }
@@ -27,6 +32,14 @@ function useAuthState() {
       }
       setLoading(false);
     });
+
+    void initialRead.then(({ data, error }) => {
+      // A missing/failed snapshot never implies logout. Only the event
+      // stream decides that. No callback awaits SDK work or re-enters its lock.
+      if (!mounted || receivedSessionChange || receivedInitial || error || !data.session?.user) return;
+      setUser(data.session.user);
+      setLoading(false);
+    }).catch(() => { /* INITIAL_SESSION remains authoritative. */ });
 
     return () => {
       mounted = false;
