@@ -118,9 +118,15 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  await check('actual pending coupled intentions remain immutable and ordered',async()=>{reset();await confirm();const first=clone([...state.queue.values()][0]);await confirm({quantidade:8});assert.equal(state.queue.size,2);assert.deepEqual(state.queue.get(first.chave),first);const chain=atomic.medicationPending([...state.queue.values()],{user_id:'u',person_id:'p',medicationId:'m'});assert.equal(chain[1].predecessor,chain[0].operationId);assert.equal(chain[1].sequence,2);assert.equal(chain[1].stockBefore.balance,11.75);assert.equal(state.med.estoque_quantidade,11.6);});
  const preview=(selected,scope={user_id:'u',person_id:'p'})=>repo.assertCollectiveStock(scope,selected,'2026-11-25T23:00:00Z');
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
- await check('collective preview uses two coherent local images for ten occurrences without writes',async()=>{
-   reset();for(let i=0;i<10000;i++)state.queue.set('unrelated:'+i,{table:'documents',payload:{id:'unrelated:'+i,user_id:'u',person_id:'p'}});
-   const before=clone(state);await preview(selection(10));assert.equal(queueReads,2);assert.equal(medReads,2);assert.equal(v51Calls.length,0);assert.deepEqual(state,before);assert.equal(dispatch,0);
+ await check('collective preview uses one coherent local image when no network proof is required',async()=>{
+   for(const n of [1,10]){
+    reset();for(let i=0;i<10000;i++)state.queue.set('unrelated:'+i,{table:'documents',payload:{id:'unrelated:'+i,user_id:'u',person_id:'p'}});
+    const before=clone(state);await preview(selection(n));assert.equal(queueReads,1);assert.equal(medReads,1);assert.equal(v51Calls.length,0);assert.equal(authorityChecks,1);assert.deepEqual(state,before);assert.equal(dispatch,0);
+   }
+ });
+ const historicalSelection=()=>selection(2).map(item=>({...item,actualAt:retroDay+'T13:00:00Z'}));
+ await check('collective preview obtains historical proof outside transaction and revalidates two coherent local images',async()=>{
+   retroFixture(501,true);const before=clone(state);await preview(historicalSelection());assert.equal(queueReads,2);assert.equal(medReads,2);assert.equal(v51Calls.length,1);assert.equal(authorityChecks,2);assert.deepEqual(state,before);assert.equal(dispatch,0);
  });
  await check('collective preview rejects cumulative insufficiency before any write',async()=>{
    reset({...med,estoque_quantidade:.3});const before=clone(state);await assert.rejects(preview(selection(2)),/saldo não cobre/);assert.deepEqual(state,before);assert.equal(dispatch,0);
@@ -136,8 +142,8 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
    await assert.rejects(preview(selection(1)),/alteração antiga/);assert.equal(dispatch,0);
  });
  await check('collective preview detects changed stock or outbox before independent writers can start',async()=>{
-   reset();onQueueRead=n=>{if(n===2)state.med.estoque_quantidade=11;};await assert.rejects(preview(selection(2)),/estoque ou a fila mudou/);assert.equal(state.logs.size,0);assert.equal(dispatch,0);
-   reset();onQueueRead=n=>{if(n===2)state.queue.set('legacy',{table:'doseLogs',payload:{id:'d',user_id:'u',person_id:'p',medicamento_id:'m'}});};await assert.rejects(preview(selection(2)),/alteração antiga/);assert.equal(state.logs.size,0);assert.equal(dispatch,0);
+   retroFixture(502,true);onQueueRead=n=>{if(n===2)state.med.estoque_quantidade=11;};await assert.rejects(preview(historicalSelection()),/estoque ou a fila mudou/);assert.equal(v51Calls.length,1);assert.equal(state.logs.size,0);assert.equal(dispatch,0);
+   retroFixture(503,true);onQueueRead=n=>{if(n===2)state.queue.set('legacy',{table:'doseLogs',payload:{id:'d',user_id:'u',person_id:'p',medicamento_id:'m'}});};await assert.rejects(preview(historicalSelection()),/alteração antiga/);assert.equal(v51Calls.length,1);assert.equal(state.logs.size,0);assert.equal(dispatch,0);
  });
  await check('collective preview keeps authority invalidation fail closed',async()=>{
    reset();failAuthorityAt=1;await assert.rejects(preview(selection(1)),/authority invalidated/);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);assert.equal(dispatch,0);

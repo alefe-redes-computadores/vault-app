@@ -1040,7 +1040,8 @@ export const doseLogsRepository = {
     const ids=[...new Set(selected.map(item=>item.medicationId))];
     // One coherent local read per phase, not a global outbox scan per item.
     // Never hold a Dexie transaction across receipt RPCs.
-    const capture=async(expected?:ReadonlyMap<string,string>)=>db.transaction('r',[db.medicamentos,db.syncQueue],async()=>{
+    // Called exclusively inside the caller's read-only Dexie transaction.
+    const capture=async(expected?:ReadonlyMap<string,string>)=>{
       if(expected)await authority.assertCurrent();
       const rows=await db.syncQueue.toArray(),metadata=metadataPendingProtection(rows,scope.user_id);
       const buckets=new Map(ids.map(id=>[id,[] as SyncQueueItem[]]));
@@ -1063,22 +1064,47 @@ export const doseLogsRepository = {
       });
       if(expected)await authority.assertCurrent();
       return new Map(contexts);
-    });
-    const snapshot=await capture(),required=new Map<string,number>();
-    for(const item of selected){
-      const {med,stock,queue,conversion,pendingProof}=snapshot.get(item.medicationId)!;
-      const proof=pendingProof??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,queue,med);
+    };
+    type Context=Awaited<ReturnType<typeof capture>> extends Map<string,infer C>?C:never;
+    const evaluate=(item:(typeof selected)[number],{med,stock,conversion}:Context,proof:CountChronology|null,required:Map<string,number>)=>{
       const policy=automaticAdministrationStock({stock,revision:med.updated_at,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
-      if(!policy.adjustStock)continue; // A verified physical count already covered this fact.
+      if(!policy.adjustStock)return; // A verified physical count already covered this fact.
       const debit=comparableDebit(item.quantity,item.unit,stock,conversion);
       if(debit===null||stock.balance===null)throw Error(med.nome+": estoque ou unidade mudou. Confira individualmente.");
       const total=(required.get(item.medicationId)??0)+debit;
       if(total>stock.balance)throw Error(med.nome+": o saldo não cobre todas as doses selecionadas.");
       required.set(item.medicationId,total);
+    };
+    const snapshot=await db.transaction('r',[db.medicamentos,db.syncQueue],async()=>{
+      const local=await capture();
+      // These are exactly the pre-network cases of readStockChronology. A
+      // pending proof is already checked against this immutable local image.
+      const localOnly=selected.every(item=>{
+        const {med,stock,pendingProof}=local.get(item.medicationId)!;
+        return !!pendingProof||!stock.basis||decideStockChronology(stock,med.updated_at,item.actualAt,new Date().toISOString(),null)==='debit';
+      });
+      if(!localOnly)return local;
+      const required=new Map<string,number>();
+      for(const item of selected){
+        const context=local.get(item.medicationId)!;
+        evaluate(item,context,context.pendingProof,required);
+      }
+      // Authority and the entire preview share a single read transaction.
+      // There is no network wait or stale cross-transaction image to compare.
+      await authority.assertCurrent();
+      return null;
+    });
+    if(!snapshot)return;
+    const required=new Map<string,number>();
+    for(const item of selected){
+      const context=snapshot.get(item.medicationId)!;
+      const proof=context.pendingProof??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,context.queue,context.med);
+      evaluate(item,context,proof,required);
     }
-    // Reject stale local images before the UI starts its independent writers.
-    // Every writer still revalidates live facts, scope, queue and stock.
-    await capture(new Map([...snapshot].map(([id,context])=>[id,context.fingerprint])));
+    // A remote receipt may have awaited an independent writer; validate a
+    // second coherent local image and the authority before starting writes.
+    // Each canonical writer still rechecks its live facts and stock.
+    await db.transaction('r',[db.medicamentos,db.syncQueue],()=>capture(new Map([...snapshot].map(([id,context])=>[id,context.fingerprint]))));
   },
 
   async setStatus({
