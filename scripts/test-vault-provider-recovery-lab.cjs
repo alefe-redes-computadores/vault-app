@@ -45,6 +45,7 @@ function moduleLoader(overrides) {
   let hangReads = 0;
   let hangClosed = false;
   let additional = new Map();
+  let responseCounts = new Map();
   let beforeReply = async () => {};
   const listeners = new Set();
   const emit=(event,uid)=>listeners.forEach(fn=>fn(event,uid?{user:{id:uid}}:null));
@@ -59,10 +60,16 @@ function moduleLoader(overrides) {
     }
     await beforeReply(table);
     response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify(additional.has(table)?additional.get(table):table === 'health_profiles' ? [
+    const rows=additional.has(table)?additional.get(table):table === 'health_profiles' ? [
       { id: 'existing', user_id: account, person_id: 'p', marker: 'remote' },
       { id: 'new', user_id: account, person_id: 'p', marker: 'remote' },
-    ] : table === 'persons' ? [{ id: 'profile', user_id: account, name: 'Synthetic profile', is_default: true }] : []));
+    ] : table === 'persons' ? [{ id: 'profile', user_id: account, name: 'Synthetic profile', is_default: true }] : [];
+    if(request.headers.prefer?.includes('count=exact')){
+      const count=responseCounts.has(table)?responseCounts.get(table):rows.length;
+      if(count!==null)response.setHeader('Content-Range',rows.length?`0-${rows.length-1}/${count}`:`*/${count}`);
+      if(count>rows.length)response.statusCode=206;
+    }
+    response.end(JSON.stringify(rows));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -211,6 +218,33 @@ function moduleLoader(overrides) {
     assert.deepEqual((await db.exames.get('good')).tratamento_ids,['t']);
     assert.equal(listeners.size,0);
     console.log('XVIII_HISTORICAL_RELATION_TRANSACTION_ROLLBACK_AND_RETRY_PASS');
+    // Exact PostgREST count, not length heuristics: test cap below 900,
+    // unavailable count, malformed target, duplicate edge and recovery.
+    const beforeIncomplete=await db.exames.get('good');
+    const beforeIncompleteQueue=await db.syncQueue.toArray();
+    await db.tratamentos.put(own('t-second'));
+    const cases=[
+      {rows:[{exame_id:'good',tratamento_id:'t-second'}],count:2},
+      {rows:[{exame_id:'good',tratamento_id:'t-second'}],count:null},
+      {rows:[{exame_id:'good',tratamento_id:'t-second'},{exame_id:'good',tratamento_id:null}],count:2},
+      {rows:[{exame_id:'good',tratamento_id:'t-second'},{exame_id:'good',tratamento_id:'t-second'}],count:2},
+    ];
+    for(const c of cases){
+      additional=new Map([['exame_tratamentos',c.rows]]);
+      responseCounts=new Map([['exame_tratamentos',c.count]]);
+      await pullAllData(account);
+      assert.deepEqual(await db.exames.get('good'),beforeIncomplete);
+      assert.deepEqual(await db.syncQueue.toArray(),beforeIncompleteQueue);
+      assert.equal(listeners.size,0);
+      assert.equal(load('lib/sync/diagnostics.ts').getPullDiagnostics().incomplete,true);
+    }
+    responseCounts.clear();
+    additional=new Map([['exame_tratamentos',[{exame_id:'good',tratamento_id:'t'},{exame_id:'good',tratamento_id:'t-second'}]]]);
+    await pullAllData(account);
+    assert.deepEqual((await db.exames.get('good')).tratamento_ids,['t','t-second']);
+    assert.deepEqual(await db.syncQueue.toArray(),beforeIncompleteQueue);
+    assert.equal(listeners.size,0);
+    console.log('XVIII_RELATION_COMPLETENESS_AND_RETRY_PASS=5');
   } finally {
     server.closeAllConnections();
     server.close();
