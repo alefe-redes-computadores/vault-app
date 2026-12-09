@@ -91,3 +91,7 @@ A revisão documental já renderiza a identidade, a composição e as apresenta�
 | Interações, contraindicações e reações | O painel consultado exibe apenas fatos aceitos pelo seletor existente. A cobertura das demais fontes e consumidores segue em investigação. Exigir origem, produto, vigência e distinção explícita entre material documental e orientação profissional. |
 
 V63 atingiu 595/595 sem falhas na árvore deea96c, seguido de V70 Final. V99 avulso ainda citava o antigo escritor do catálogo. A expectativa agora verifica o escritor residual, sua transação com a outbox e enfileiramento sem despacho antecipado.
+
+### Diário alimentar · confirmação proporcional
+
+O rascunho selado já mostra o prato revisado e exige manifestação explícita para gravar. A candidata usa um único botão de registro nessa tela, com a explicação antes do clique. O fluxo de revisão e selagem, o bloqueio de envio concorrente, a operação reaproveitada no retry, o recibo e a confirmação destrutiva de descarte permanecem. A etapa de registro após selagem passou de dois cliques para um por inspeção do fluxo. A latência e a apresentação em navegador ainda precisam de homologação. TypeScript e o gate Vital integral passaram.
