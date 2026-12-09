@@ -30,24 +30,25 @@ export function VaultEvolutionPanelXIX(){
   const current=resolveInstalledEvolutionXIX({runtime:snapshot.runtime,version:snapshot.installedVersion,build:snapshot.installedBuild,confirmedRelease:snapshot.phase==="ready"?snapshot.release:null});
   const status=releaseExperienceXIX(snapshot);
   const known=evolutionHistoryXIX().slice().sort((a,b)=>b.build-a.build);
+  const featured=current??known[0];
   return <section id="mais-recurso-evolucoes" tabIndex={-1} data-more-search="Evoluções do VAULT" data-more-terms="novidades histórico versões desempenho experiência inteligência integridade evolução" className="min-w-0 space-y-3">
     <header className="min-w-0 rounded-[20px] border border-violet-300/20 bg-gradient-to-br from-violet-300/[.08] via-surface to-surface p-4">
       <Sparkles size={25} className="text-violet-300" aria-hidden="true"/>
       <p className="mt-3 text-[10px] font-semibold uppercase tracking-widest text-violet-300">Sua experiência</p>
       <h2 className="mt-1 break-words font-display text-lg font-semibold text-ink-primary">Mais integrado. Mais útil.</h2>
       <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{current?"Conheça as melhorias documentadas da sua versão instalada.":"Consulte as evoluções já publicadas. A identidade completa da versão instalada ainda não foi confirmada para este resumo."}</p>
-      <p className="mt-3 text-xs font-semibold text-ink-primary">Versão {snapshot.installedVersion}{snapshot.runtime==="android"&&snapshot.installedBuild!==null?` · Android ${snapshot.installedBuild}`:" · Web"}</p>
+      <p className="mt-3 text-xs font-semibold text-ink-primary">{snapshot.phase==="idle"?"Identificando versão instalada…":snapshot.runtime==="android"?snapshot.installedBuild===null?"Build instalado não identificado":`Versão ${snapshot.installedVersion} · Android ${snapshot.installedBuild}`:`Versão ${snapshot.installedVersion} · Web`}</p>
       <p role="status" className="mt-1 text-xs text-ink-muted">{releaseExperienceLabelsXIX[status]}</p>
       {status==="available"?<button type="button" onClick={()=>openVaultUpdateDestinationM117(router.push)} className="mt-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-emerald-300/25 bg-emerald-400/10 px-3 text-sm font-semibold text-emerald-300">Ver atualização <ArrowUpRight size={17}/></button>:null}
     </header>
     <div role="group" aria-label="Filtrar evoluções" className="flex gap-1.5 overflow-x-auto pb-1">
       {EVOLUTION_CATEGORIES_XIX.map(item=><button type="button" key={item} aria-pressed={category===item} onClick={()=>setCategory(item)} className={`min-h-11 shrink-0 rounded-full border px-3 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${category===item?"border-emerald-300/35 bg-emerald-400/15 text-emerald-300":"border-surface-border/60 bg-surface-raised text-ink-secondary"}`}>{item}</button>)}
     </div>
-    {current?<Benefits delivery={current} category={category}/>:<p className="rounded-xl border border-surface-border/60 bg-surface p-3 text-xs text-ink-muted">O histórico abaixo contém somente entregas publicadas. Uma nova compilação não é uma versão disponível.</p>}
+    {featured&&<section aria-label="Entrega em destaque" className="space-y-2"><h3 className="text-xs font-semibold text-ink-secondary">{current?"Sua entrega confirmada":"Entrega publicada no histórico"} · {featured.build}</h3>{!current&&<p className="text-[11px] text-ink-muted">Esta apresentação histórica não comprova que a entrega está instalada ou é a mais recente disponível.</p>}<Benefits delivery={featured} category={category}/></section>}
     <details open={historyOpen} onToggle={event=>setHistoryOpen(event.currentTarget.open)} className="group min-w-0 rounded-[18px] border border-surface-border/60 bg-surface p-3">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-ink-secondary"><History size={17} className="shrink-0 text-emerald-300"/><span className="min-w-0 flex-1">Consultar versões anteriores e evoluções</span><ChevronDown size={16} className="shrink-0 group-open:rotate-180"/></summary>
       <div className="mt-2 space-y-4 border-t border-surface-border/50 pt-3">
-        {known.filter(delivery=>delivery.commit!==current?.commit).map(delivery=><section key={delivery.commit} className="space-y-2"><h3 className="text-sm font-semibold text-ink-primary">Versão {delivery.version} · Entrega {delivery.build}</h3><p className="text-xs text-ink-muted">Publicada em {new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(delivery.publishedAt))}</p><Benefits delivery={delivery} category={category}/></section>)}
+        {known.filter(delivery=>delivery.commit!==featured?.commit).map(delivery=><section key={delivery.commit} className="space-y-2"><h3 className="text-sm font-semibold text-ink-primary">Versão {delivery.version} · Entrega {delivery.build}</h3><p className="text-xs text-ink-muted">Publicada em {new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(delivery.publishedAt))}</p><Benefits delivery={delivery} category={category}/></section>)}
         <p className="text-xs text-ink-muted">O histórico técnico completo permanece na central de atualizações.</p>
         <button type="button" onClick={()=>openVaultUpdateDestinationM117(router.push)} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary">Atualizações e histórico completo <ArrowUpRight size={16}/></button>
       </div>

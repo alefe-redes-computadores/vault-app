@@ -52,8 +52,12 @@ export type CatalogPresentationGroup360 = {key:string;strength:string|null;form:
 /** Group only by structured facts; do not parse a package into clinical units. */
 export function catalogPresentationGroups360(reference: MedicationReference|null): CatalogPresentationGroup360[] {
   const groups=new Map<string,CatalogPresentationGroup360>();
+  const identity=reference?.regulatoryIdentity;
+  if(identity?.referenceType==="product"&&(!identity.productId||identity.productId!==reference?.id))return [];
   for(const row of Array.isArray(reference?.presentations)?reference.presentations:[]) {
     if(!row || typeof row.label!=="string" || !row.label.trim())continue;
+    // A product-specific row from another product must never enter the visible list.
+    if(identity?.referenceType==="product"&&row.productId&&row.productId!==identity.productId)continue;
     const strength=typeof row.value==="number"&&Number.isFinite(row.value)&&typeof row.unit==="string"&&row.unit.trim()?String(row.value).replace(".",",")+" "+row.unit:null;
     const form=typeof row.pharmaceuticalForm==="string"&&row.pharmaceuticalForm.trim()?row.pharmaceuticalForm:null;
     const key=JSON.stringify([strength,form]);
