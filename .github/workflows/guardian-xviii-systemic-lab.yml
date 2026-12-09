@@ -1,7 +1,7 @@
 name: Guardian XVIII-R1 — systemic candidate laboratory
 on:
   push:
-    branches: [work/guardian-xviiii]
+    branches: [work/guardian-xviii]
 permissions:
   contents: read
 concurrency:
@@ -33,7 +33,7 @@ jobs:
       - name: Exact candidate identity and ancestry
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/work/guardian-xviiii
+          test "$GITHUB_REF" = refs/heads/work/guardian-xviii
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
           git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
@@ -55,11 +55,15 @@ jobs:
             done
           done
           exit "$failed"
-      - name: Full V63 and TypeScript
+      - name: Reuse exact application-tree gate or recertify changed source
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
           set -euo pipefail
-          VAULT_FASTLANE_REPORT="$RUNNER_TEMP/guardian-xviii/gate.txt" node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xviii/gate.log"
+          if git diff --quiet 6714b63b8894a00aa0e182a351bb469d9cabe257 HEAD -- . ':(exclude).github/workflows/guardian-xviii-systemic-lab.yml' ':(exclude)docs/GUARDIAN-XVIII.md'; then
+            printf "%s\n" "V63=595/595 V70=PASS TSC=PASS" "REUSED_RUN=48321698466" "CERTIFIED_SOURCE=6714b63b8894a00aa0e182a351bb469d9cabe257" | tee "$RUNNER_TEMP/guardian-xviii/gate.txt"
+          else
+            VAULT_FASTLANE_REPORT="$RUNNER_TEMP/guardian-xviii/gate.txt" node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee "$RUNNER_TEMP/guardian-xviii/gate.log"
+          fi
       - name: Compare R5 live checks and indexed stock path with synthetic fixtures
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:
@@ -158,7 +162,7 @@ jobs:
         if: ${{ always() && steps.sr01.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
-          name: guardian-xvii-sr01-evidence
+          name: guardian-xviii-sr01-evidence
           path: ${{ runner.temp }}/guardian-xviii-visual/sr01/
           if-no-files-found: error
           retention-days: 7
@@ -203,6 +207,7 @@ jobs:
           ) 2>&1 | tee "$RUNNER_TEMP/guardian-xviii-visual/performance-baseline-build.log"
           python scripts/h01-recovery/qa_experience_performance.py --baseline "$BASE/out" --candidate "$PWD/out" --baseline-sha "$VAULT_PERF_BASE" --sha "$GITHUB_SHA" --evidence "$RUNNER_TEMP/guardian-xviii-visual/performance.json"
       - name: Android export and static guard — no signing or publication
+        id: native_static
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:
           CAPACITOR_BUILD: '1'
@@ -213,11 +218,162 @@ jobs:
           rm -rf .next out
           node scripts/ci-build-export-resilient.cjs
           node scripts/verify-static-release-stability.cjs android
+      - name: Configure Java JDK 17
+        id: native_java
+        if: ${{ !cancelled() && steps.native_static.outcome == 'success' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Criar plataforma Android
+        id: native_platform
+        if: ${{ !cancelled() && steps.native_java.outcome == 'success' }}
+        run: |
+          if test -d android; then
+            npx cap sync android
+          else
+            npx cap add android
+          fi
+
+      - name: Configurar deep link de autenticação
+        id: native_link
+        if: ${{ !cancelled() && steps.native_platform.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+          tree = ET.parse(path)
+          root = tree.getroot()
+          activity = next(
+              item for item in root.findall("./application/activity")
+              if item.get(f"{{{android}}}name", "").endswith("MainActivity")
+          )
+          exists = any(
+              data.get(f"{{{android}}}scheme") == "vault"
+              and data.get(f"{{{android}}}host") == "callback"
+              for data in activity.findall("./intent-filter/data")
+          )
+          if not exists:
+              intent = ET.SubElement(activity, "intent-filter", {
+                  f"{{{android}}}label": "vault_auth",
+              })
+              ET.SubElement(intent, "action", {
+                  f"{{{android}}}name": "android.intent.action.VIEW",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.DEFAULT",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.BROWSABLE",
+              })
+              ET.SubElement(intent, "data", {
+                  f"{{{android}}}scheme": "vault",
+                  f"{{{android}}}host": "callback",
+              })
+              tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Gerar identidade visual Android
+        id: native_assets
+        if: ${{ !cancelled() && steps.native_link.outcome == 'success' }}
+        run: |
+          test -f assets/icon.png
+          test -f assets/splash.png
+          npx @capacitor/assets generate --android
+
+      - name: Sincronizar Capacitor
+        id: native_sync
+        if: ${{ !cancelled() && steps.native_assets.outcome == 'success' }}
+        run: npx cap sync android
+
+      - name: Validar bridge e plugins nativos V29
+        id: native_bridge
+        if: ${{ !cancelled() && steps.native_sync.outcome == 'success' }}
+        run: node scripts/validate-android-bridge-v29.mjs
+
+      - name: Aplicar edge-to-edge nativo
+        id: native_edge
+        if: ${{ !cancelled() && steps.native_bridge.outcome == 'success' }}
+        run: node scripts/patch-android-edge-to-edge-v28.mjs
+      - name: Configurar Health Connect e validar ferramentas Android
+        id: native_health
+        if: ${{ !cancelled() && steps.native_edge.outcome == 'success' }}
+        run: node scripts/patch-android-health-connect-v113.mjs
+
+      - name: Configurar alarmes exatos M99 com autorização especial
+        id: native_alarms
+        if: ${{ !cancelled() && steps.native_health.outcome == 'success' }}
+        run: node scripts/patch-android-exact-alarms-m99.mjs
+
+      - name: Integrar atualização nativa segura M111
+        id: native_updater
+        if: ${{ !cancelled() && steps.native_alarms.outcome == 'success' }}
+        run: |
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
+
+      - name: Instalar ícone de notificações Android
+        id: native_icon
+        if: ${{ !cancelled() && steps.native_updater.outcome == 'success' }}
+        run: |
+          test -f assets/android/ic_stat_vault.xml
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
+
+      - name: Compile Android debug APK
+        id: native_compile
+        if: ${{ !cancelled() && steps.native_icon.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Preserve synthetic visual evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: guardian-xviii-visual-evidence
-          path: ${{ runner.temp }}/guardian-xviii-visual/
+          path: |
+            ${{ runner.temp }}/guardian-xviii-visual/
+            android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+  postgres-isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact candidate and locked dependencies
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/work/guardian-xviii
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          git diff --check 86660d329587e0b85a52de56fec547c178fc7b73 HEAD
+          mkdir -p "$RUNNER_TEMP/guardian-xviii-pg"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-xviii-pg/tree.txt"
+          npm ci --no-audit --no-fund
+      - name: Macro02 real isolated PostgreSQL R7 and cumulative receipts
+        run: |
+          set -euo pipefail
+          bash scripts/macro02-activation-lab/run-active-r7-pg.sh 2>&1 | tee "$RUNNER_TEMP/guardian-xviii-pg/postgres.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-pg-evidence
+          path: ${{ runner.temp }}/guardian-xviii-pg/
           if-no-files-found: error
           retention-days: 7

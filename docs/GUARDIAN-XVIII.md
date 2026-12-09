@@ -140,3 +140,8 @@ Checkpoint recebido e preservado: `3b252d15e990896f0ba05cc69c17ba847c2ddd4a`. A 
 ### Regra de integração
 
 Sem merge, promoção, alteração produtiva, migração adicional ou assinatura nesta etapa. O ambiente do sucessor não resolve github.com para clonagem; as alterações foram realizadas pelo conector GitHub com leitura de volta e commits ancestrais, não por force-push. A certificação integral deve ser executada em runner remoto de custo autorizado, com fixtures sintéticas. Se a árvore ou o ambiente mudar, revalidar os resultados aplicáveis. Rollback de código por revert seletivo/revisado dos commits XVIII-R1 ou candidata anterior preservada; nenhuma intervenção produtiva de dados históricos foi efetuada.
+
+
+### Certificação cumulativa da sucessão · 09/12/2026
+
+Run [48321698466](https://github.com/alefe-redes-computadores/vault-app/actions/runs/48321698466), job 148365660647, SHA 6714b63b8894a00aa0e182a351bb469d9cabe257, tree 838694fd9cb0821dd3a774b012d6dacbea0937a4: V63 595/595, V70 PASS, TypeScript PASS, zero falhas; transporte atômico 26 testes, dispatch 9/9, CE13 aprovado em fixtures sintéticas. Artefato 16295290004 preservado. Esta evidência não equivale a Chromium, PostgreSQL real, APK ou homologação física. O laboratório residual corrige filtro de branch com um i excedente, reaproveita esse gate somente quando a árvore de aplicação é idêntica, acrescenta o laboratório PG17 isolado existente e compila APK de diagnóstico sem assinatura de release ou promoção. Nenhuma alteração de código de aplicação neste checkpoint.
