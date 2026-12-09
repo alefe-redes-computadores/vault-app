@@ -22,7 +22,8 @@ export function persistMedicationCatalogSnapshot(
   personId: string | undefined,
   snapshot: MedicationCatalogSnapshot,
   expectedScope?: string,
-  expectedSnapshot?: string
+  expectedSnapshot?: string,
+  expectedRevision?: string | null
 ): Promise<void> {
   if (!medicationId || !personId) return Promise.resolve();
   const existing = writes.get(medicationId);
@@ -32,6 +33,7 @@ export function persistMedicationCatalogSnapshot(
     const current = await db.medicamentos.get(medicationId);
     if (!current || current.person_id !== personId || (expectedScope && catalogScopeSTB(current) !== expectedScope)) return;
     if (expectedSnapshot !== undefined && stableSnapshot(current.catalog_snapshot) !== expectedSnapshot) return;
+    if (expectedRevision !== undefined && (current.updated_at ?? null) !== expectedRevision) return;
     if (stableSnapshot(current.catalog_snapshot) === stableSnapshot(snapshot)) return;
 
     const authority=await prepareMacro02ClinicalWrite(current.user_id);
@@ -48,6 +50,10 @@ export function persistMedicationCatalogSnapshot(
 
     const complete = await db.medicamentos.get(medicationId);
     if (complete) await enfileirarOperacao("medicamentos", "update", complete,{dispatchSync:false});
+    if(expectedRevision!==undefined){
+      const queued=await db.syncQueue.where("chave").equals("medicamentos:"+medicationId).first();
+      if(!complete||stableSnapshot(complete.catalog_snapshot)!==stableSnapshot(snapshot)||!queued||queued.payload.user_id!==current.user_id||queued.payload.person_id!==personId||queued.payload.id!==medicationId||queued.payload.updated_at!==complete.updated_at||JSON.stringify(queued.payload.catalog_snapshot)!==stableSnapshot(snapshot))throw Error("Referência sem confirmação na fila local.");
+    }
     await authority.assertCurrent();
     },'medication-metadata');solicitarProcessamentoSync();
   })().finally(() => writes.delete(medicationId));

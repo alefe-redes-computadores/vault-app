@@ -21,6 +21,7 @@ import { MedicationCatalogFormatNotice } from "@/components/saude/MedicationCata
 import { MedicationCatalogQuickOption } from "@/components/saude/MedicationCatalogQuickOption";
 import { resolveMedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { MedicationCatalogIdentitySummary } from "@/components/saude/MedicationCatalogIdentitySummary";
+import { MedicationCatalogDocumentaryReview } from "@/components/saude/MedicationCatalogDocumentaryReview";
 import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique-formats";
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
 
@@ -39,7 +40,7 @@ import { validateMedication } from "@/lib/medication-intelligence/validate";
 import { getMedicationCatalogAuthority } from "@/lib/medication-catalog/authority";
 import { selectedMedicationCatalogSnapshot } from "@/lib/medication-catalog/selected-reference";
 import { sameMacro02JsonbWire } from "@/lib/dose-premium/cutover-storage-codec";
-import { catalogReferenceUsableSTB,catalogRegistrationProofSTB,matchesCatalogRegistrationProofSTB } from "@/lib/health/medication-reference-fit-stb";
+import { catalogReferenceUsableSTB } from "@/lib/health/medication-reference-fit-stb";
 import { medicationReference360 } from "@/lib/medications/medication-experience-360";
 import { invalidateEditedCatalogReference } from "@/hooks/useMedicationRegulatoryProfiles";
 import {
@@ -296,9 +297,6 @@ function EditarMedicamentoContent() {
   const searchParams =
     useSearchParams();
 
-  const reviewCatalog=searchParams.get("review_catalog")==="1";
-  const [catalogRegistrationProof,setCatalogRegistrationProof]=useState("");
-  const [catalogReviewError,setCatalogReviewError]=useState("");
   const id =
     searchParams.get(
       "id"
@@ -1233,7 +1231,6 @@ function EditarMedicamentoContent() {
   useEffect(
     () => {
       ++catalogSelectionEpoch.current;
-      setCatalogRegistrationProof("");setCatalogReviewError("");
       loadedCatalogScope.current = null;
       setSelectedCatalogReferenceId(null);
       setHydratedCatalogResult(null);
@@ -1855,7 +1852,7 @@ function EditarMedicamentoContent() {
   useEffect(
     () => {
       const query =
-        (reviewCatalog&&catalogRegistrationProof.trim())?catalogRegistrationProofSTB(catalogRegistrationProof):nome.trim();
+        nome.trim();
 
       if (
         query.length < 4
@@ -1951,7 +1948,7 @@ function EditarMedicamentoContent() {
       };
     },
     [
-      nome,reviewCatalog,catalogRegistrationProof,
+      nome,
     ]
   );
 
@@ -2769,9 +2766,6 @@ function EditarMedicamentoContent() {
   const handleSubmit =
     async () => {
       if(isCatalogHydrating || !catalogEditScope || loadedCatalogScope.current !== catalogEditScope || catalogEditScopeRef.current !== catalogEditScope)return;
-      if(reviewCatalog&&(!selectedCatalogReferenceId||!hydratedCatalogResult||!matchesCatalogRegistrationProofSTB(catalogRegistrationProof,hydratedCatalogResult.reference))){
-        setCatalogReviewError("Confirme o registro documental exato e selecione a referência antes de salvar.");trigger("error");return;
-      }
       if (
         !validate()
       ) {
@@ -3176,7 +3170,6 @@ function EditarMedicamentoContent() {
             const currentCatalogMedication=await getMedicamento(id);
             if(!currentCatalogMedication||currentCatalogMedication.user_id!==user?.id||currentCatalogMedication.person_id!==safePersonId)throw Error('Medicamento não pertence à conta e pessoa ativas.');
             const updatedCatalogMedication={...currentCatalogMedication,nome:nome.trim(),dosagem:dosagemFinal,formato,tipo_receita:tipoReceita};
-            if(reviewCatalog&&(!hydratedCatalogResult||!matchesCatalogRegistrationProofSTB(catalogRegistrationProof,hydratedCatalogResult.reference)))throw Error("A identidade documental selecionada não foi confirmada.");
             const selectedSnapshot=selectedCatalogReferenceId&&hydratedCatalogResult?selectedMedicationCatalogSnapshot(updatedCatalogMedication,hydratedCatalogResult,selectedCatalogReferenceId):undefined;
             // New hydrated catalog snapshots have optional undefined object keys.
             // Match the strict JSONB wire before staging; never rewrite historical snapshots.
@@ -6282,15 +6275,6 @@ function EditarMedicamentoContent() {
                       </p>
                     </div>
 
-                    {reviewCatalog&&<section aria-label="Conferência documental da referência" className="mb-3 space-y-2 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-ink-secondary">
-                      <h2 className="font-semibold text-amber-200">Conferir identidade do produto</h2>
-                      <p>Use o número de registro oficial que consta na documentação deste produto. Nome igual ou catálogo mais completo não comprovam identidade. Se o registro não estiver disponível, mantenha a referência anterior.</p>
-                      <label htmlFor="catalog-proof" className="block font-semibold">Registro oficial documentado</label>
-                      <input id="catalog-proof" value={catalogRegistrationProof} inputMode="numeric" autoComplete="off" maxLength={24} onChange={event=>{++catalogSelectionEpoch.current;setCatalogRegistrationProof(event.target.value);setCatalogReviewError("");setSelectedCatalogReferenceId(null);setHydratedCatalogResult(null);setIsCatalogHydrating(false);}} className="min-h-11 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-sm text-ink-primary" placeholder="Número de registro"/>
-                      {catalogReviewError&&<p role="alert" className="text-amber-200">{catalogReviewError}</p>}
-                      {catalogRegistrationProof&&!catalogRegistrationProofSTB(catalogRegistrationProof)&&<p className="text-amber-200">Informe os nove dígitos do registro do produto, sem usar código de barras ou registro de apresentação.</p>}
-                      <p className="text-ink-muted">A confirmação do produto não confirma a apresentação, a classificação aplicável ou a receita pessoal. Nenhum campo será alterado ao consultar.</p>
-                    </section>}
                     <Input
                       label="Nome Oficial"
                       placeholder="Nome comercial ou princípio ativo"
@@ -6419,8 +6403,6 @@ function EditarMedicamentoContent() {
                                             );
 
                                             if (!catalogEditScope || loadedCatalogScope.current !== catalogEditScope || catalogEditScopeRef.current !== catalogEditScope) return;
-                                            if(reviewCatalog&&!catalogRegistrationProofSTB(catalogRegistrationProof)){setCatalogReviewError("Informe o registro oficial documentado antes de escolher.");return;}
-                                            setCatalogReviewError("");
                                             const selectionEpoch=++catalogSelectionEpoch.current;
                                             const selectionCurrent=()=>selectionEpoch===catalogSelectionEpoch.current && catalogEditScopeRef.current===catalogEditScope && loadedCatalogScope.current===catalogEditScope;
                                             setSelectedCatalogReferenceId(result.referenceId);
@@ -6451,13 +6433,7 @@ function EditarMedicamentoContent() {
 
                                               if(!selectionCurrent())return;
                                               if(!hydrated||hydrated.reference.id!==result.referenceId)throw Error('Referência indisponível.');
-                                              if(reviewCatalog&&!matchesCatalogRegistrationProofSTB(catalogRegistrationProof,hydrated.reference)){
-                                                setCatalogReviewError("O registro informado não corresponde à identidade oficial desta referência. A referência anterior não foi alterada.");
-                                                setSelectedCatalogReferenceId(null);setHydratedCatalogResult(null);setIsCatalogOpen(true);return;
-                                              }
-                                              setHydratedCatalogResult(hydrated);markChanged();
-                                              if(reviewCatalog)return; // Documentary confirmation does not change clinical draft fields.
-                                              if(result.registrationLocator)setNome(hydrated.reference.canonicalName);
+                                              setHydratedCatalogResult(hydrated);if(result.registrationLocator)setNome(hydrated.reference.canonicalName);markChanged();
                                               const uniqueStrength=uniqueCatalogDraftStrengthV26(hydrated.reference);
                                               if(uniqueStrength)setDosagem(previous=>previous.trim()?previous:uniqueStrength);
 
@@ -6491,7 +6467,6 @@ function EditarMedicamentoContent() {
                                               error
                                             ) {
                                               if(!selectionCurrent())return;
-                                              if(reviewCatalog)setCatalogReviewError("Não foi possível verificar a referência oficial. A referência anterior permanece preservada.");
                                               console.warn(
                                                 "[Medication Intelligence] falha ao hidratar referência:",
                                                 error
@@ -7854,6 +7829,11 @@ function EditarMedicamentoContent() {
 // PAGE
 // ============================================================
 
+function MedicationEditRoute() {
+  const params=useSearchParams();
+  return params.get("review_catalog")==="1"?<MedicationCatalogDocumentaryReview medicationId={params.get("id")||""}/>:<EditarMedicamentoContent />;
+}
+
 export default function EditarMedicamentoPage() {
   return (
     <Suspense
@@ -7861,7 +7841,7 @@ export default function EditarMedicamentoPage() {
         <DetailSkeleton />
       }
     >
-      <EditarMedicamentoContent />
+      <MedicationEditRoute />
     </Suspense>
   );
 }
