@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { signIn, signUp, signOut } from "@/lib/supabase/auth";
 import type { User } from "@supabase/supabase-js";
@@ -50,7 +50,8 @@ function useAuthState() {
     setUser(null);
   }, []);
 
-  return { user, loading, isSyncing, login, register, logout };
+  return useMemo(() => ({ user, loading, isSyncing, login, register, logout }),
+    [user, loading, isSyncing, login, register, logout]);
 }
 
 type AuthContextValue = ReturnType<typeof useAuthState>;

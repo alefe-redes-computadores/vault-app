@@ -19,8 +19,8 @@ const reset=()=>{state={queue:new Map([[1,copy(i1)],[2,copy(i2)]]),dose:new Map(
 const db={persons:{get:async id=>id===p?copy(state.person):undefined},syncQueue:{toArray:async()=>[...state.queue.values()].map(copy),get:async id=>copy(state.queue.get(id)),where:k=>({equals:v=>({toArray:async()=>[...state.queue.values()].filter(x=>x[k]===v).map(copy),first:async()=>copy([...state.queue.values()].find(x=>x[k]===v))})}),delete:async id=>{assert(depth);state.queue.delete(id);}},doseLogs:{get:async id=>copy(state.dose.get(id)),update:async(id,patch)=>{assert(depth);state.dose.set(id,{...state.dose.get(id),...patch});}},medicamentos:{get:async id=>id===medId?copy(state.med):undefined,update:async(id,patch)=>{assert(depth);Object.assign(state.med,patch);}},transaction:async(...args)=>{const backup=copy(state);depth++;try{return await args.at(-1)()}catch(e){state=backup;throw e;}finally{depth--;}}};
 const {createServer}=require('node:http'),{once}=require('node:events'),{createClient}=require('@supabase/supabase-js');
 const deadlineMod=new Module(path.join(root,'lib/sync/pull-request-deadline.ts'),module);deadlineMod._compile(ts.transpileModule(fs.readFileSync(deadlineMod.id,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,deadlineMod.id);
-let httpClient=null;
-const filename=path.join(root,'lib/sync/macro02-atomic.ts'),mod=new Module(filename,module);mod.require=name=>{if(name==='@/lib/sync/pull-request-deadline')return {runSyncWriteWithDeadline:fn=>deadlineMod.exports.runSyncWriteWithDeadline(fn,800)};if(name.startsWith('@/lib/dose-premium/'))return require(path.join(dir,name.split('/').at(-1)+'.js'));if(name==='@/lib/db')return{db};if(name==='@/lib/supabase/local-auth')return{getLocalFirstAuthUser:async()=>({data:{user:{id:account}},error:null})};if(name==='@/lib/supabase/client')return{supabase:{auth:{getUser:async()=>({data:{user:{id:account}},error:null}),onAuthStateChange:cb=>{authEvents=cb;return {data:{subscription:{unsubscribe:()=>{authEvents=null;}}}};}},rpc:(name,args)=>{if(httpClient)return httpClient.rpc(name,args);const run=async()=>{calls++;assert.ok(['vault_macro02_commit_dose','vault_macro02_commit_atomic_r5'].includes(name));if(name==='vault_macro02_commit_atomic_r5')assert.equal(args.p_epoch,epoch);assert.equal(args.p_intent.operationId,op1);if(afterRpc)afterRpc();if(response instanceof Error)throw response;return response;};return name==='vault_macro02_commit_atomic_r5'?{abortSignal:signal=>{assert(signal instanceof AbortSignal);return run();}}:run();}}};throw Error(name);};mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);const x=mod.exports;
+let httpClient=null, measureAuth=null, measureRpc=null;
+const filename=path.join(root,'lib/sync/macro02-atomic.ts'),mod=new Module(filename,module);mod.require=name=>{if(name==='@/lib/sync/pull-request-deadline')return {runSyncWriteWithDeadline:fn=>deadlineMod.exports.runSyncWriteWithDeadline(fn,800)};if(name.startsWith('@/lib/dose-premium/'))return require(path.join(dir,name.split('/').at(-1)+'.js'));if(name==='@/lib/db')return{db};if(name==='@/lib/supabase/local-auth')return{getLocalFirstAuthUser:async()=>({data:{user:{id:account}},error:null})};if(name==='@/lib/supabase/client')return{supabase:{auth:{getUser:async()=>{if(measureAuth)await measureAuth();return {data:{user:{id:account}},error:null};},onAuthStateChange:cb=>{authEvents=cb;return {data:{subscription:{unsubscribe:()=>{authEvents=null;}}}};}},rpc:(name,args)=>{if(httpClient)return httpClient.rpc(name,args);const run=async()=>{if(measureRpc)await measureRpc();calls++;assert.ok(['vault_macro02_commit_dose','vault_macro02_commit_atomic_r5'].includes(name));if(name==='vault_macro02_commit_atomic_r5')assert.equal(args.p_epoch,epoch);assert.equal(args.p_intent.operationId,op1);if(afterRpc)afterRpc();if(response instanceof Error)throw response;return response;};return name==='vault_macro02_commit_atomic_r5'?{abortSignal:signal=>{assert(signal instanceof AbortSignal);return run();}}:run();}}};throw Error(name);};mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);const x=mod.exports;
 const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
 (async()=>{
  await check('real adapter blocks successor before head',async()=>{reset();assert.equal(await x.pendingAtomicPredecessor(i1),false);assert.equal(await x.pendingAtomicPredecessor(i2),true);});
@@ -64,5 +64,34 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
  await check('divergent balance rolls back dose sync mark',async()=>{reset();state.med.estoque_quantidade=99;await assert.rejects(x.finalizeMacro02Atomic(i1,ack(a)));assert.equal(state.queue.size,2);assert.equal(state.dose.get('d1').synced,undefined);});
  await check('tampered predecessor cannot be consumed',()=>{const bad={...b,predecessor:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'};assert.throws(()=>atomic.medicationPending([i1,item(bad,2)],scope));});
  await check('historical totals only aggregate identical explicit units',()=>{const r=hist.summarizeHistoricalQuantities([d1,d2,{quantidade:1,...hist.declareDoseUnit('tablet','declared')},{quantidade:5}]);assert.equal(r.groups.length,2);assert.equal(r.unknown,1);assert.equal(r.complete,false);assert.equal(r.groups.find(g=>g.fields.unidade_dose==='drop').quantity,10);});
+ if(process.env.VAULT_MACRO02_BENCHMARK === '1'){
+  const {performance}=require('node:perf_hooks'),{setTimeout:delay}=require('node:timers/promises');
+  const scenarios=[];
+  for(const [authMs,rpcMs,unrelated] of [[0,0,0],[0,0,10000],[10,20,0],[35,70,0]]){
+   const samples=[];
+   for(let run=0;run<27;run++){
+    reset();
+    for(let n=0;n<unrelated;n++)state.queue.set(n+3,{id:n+3,table:'documents',payload:{id:'fixture-'+n,user_id:u}});
+    const auth=[],rpc=[],item={...i1,payload:{...i1.payload,macro02_epoch:epoch}};
+    state.queue.set(1,copy(item));
+    const timed=async(ms,array)=>{const start=performance.now();if(ms)await delay(ms);array.push(performance.now()-start);};
+    measureAuth=()=>timed(authMs,auth);measureRpc=()=>timed(rpcMs,rpc);
+    const start=performance.now();
+    assert.equal(await x.pendingAtomicPredecessor(item),false);
+    const predecessor=performance.now();
+    const receipt=await x.sendMacro02AtomicR5(item,u);
+    const received=performance.now();
+    assert.equal(await x.finalizeMacro02AtomicR5(item,receipt),true);
+    const end=performance.now();
+    assert.equal(auth.length,3);assert.equal(rpc.length,1);
+    measureAuth=null;measureRpc=null;
+    if(run>=3)samples.push({predecessor:predecessor-start,transport:received-predecessor,finalize:end-received,total:end-start,auth,rpc});
+   }
+   const ordered=samples.map(x=>x.total).sort((a,b)=>a-b);
+   const percentile=p=>ordered[Math.ceil(p*ordered.length)-1];
+   scenarios.push({authMs,rpcMs,unrelated,p50:percentile(.5),p95:percentile(.95),samples});
+  }
+  console.log('MACRO02_BENCHMARK '+JSON.stringify(scenarios));
+ }
  console.log(`MACRO02_ATOMIC_TRANSPORT_DOUBLES_PASS=${count}`);
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));

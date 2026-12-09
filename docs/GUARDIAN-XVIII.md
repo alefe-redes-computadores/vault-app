@@ -22,3 +22,20 @@ Base Web B2410 `f1b1a4a22bc05ba0b1ffe0f4bfcd825d02937140`, confirmada nos dois d
 - `scripts/h01-recovery/qa_experience_performance.py` é o ponto inicial reproduzível. O laboratório anterior da Fase A 48145435150 usou 3 aquecimentos e 12 amostras a 390 px. Reload p50 394,72 → 396,83 ms e p95 448,36 → 470,38 ms em árvore anterior à B2410 final. A diferença justifica investigar, mas não atribui causalidade à autenticação.
 - `scripts/test-vault-macro02-atomic-transport.cjs` exercita o adaptador real, teste de falhas com SDK HTTP, e estende cobertura de ACK e fila. As portas de banco e autenticação são simuladas. O próximo ensaio deve guardar amostras brutas por fase e contagens, sem credenciais, IDs reais ou payloads clínicos.
 - Usar a mesma fixture, navegador e configuração para baseline histórica elegível, B2410, Fase B definitiva e candidata C. Separar sessão válida/expirada, frio/aquecido, rede normal/lenta/offline, individual/coletivo e durabilidade local/ACK. A referência pré-Macro02 precisa de equivalência comportamental antes de uma comparação percentual.
+
+## P0 · Medições do transporte atômico e redução de leitura em aquisição
+
+Reproduzir com `VAULT_MACRO02_BENCHMARK=1 node scripts/test-vault-macro02-atomic-transport.cjs`. A linha `MACRO02_BENCHMARK` contém amostras individuais de predecessor, transporte, finalização, autenticação e RPC. São três aquecimentos e 24 amostras por cenário. Executa adaptador R5, validação do recibo e finalização em portas sintéticas. Cada amostra verificou três chamadas de usuário e um RPC. A medição exclui interação, renderização, IndexedDB real e PostgreSQL.
+
+| Porta de autenticação / RPC | Outros itens na fila | P50 | P95 |
+|---|---:|---:|---:|
+| 0 / 0 ms | 0 | 0,37 ms | 0,48 ms |
+| 0 / 0 ms | 10.000 | 31,53 ms | 38,34 ms |
+| 10 / 20 ms | 0 | 51,10 ms | 51,38 ms |
+| 35 / 70 ms | 0 | 176,36 ms | 179,12 ms |
+
+A leitura materializada da fila é sensível ao volume mesmo sem atraso remoto. As chamadas sequenciais multiplicam o custo de cada ida e volta no cenário controlado. Preservar todas as verificações até demonstrar que um contrato alternativo detecta troca de contexto e mantém a fila quando o recibo é incerto. A comparação não mede o custo real de banco ou da rede produtiva.
+
+Em aquisição, a captura intermediária completa servia apenas para encontrar retiradas pelo ID de renovação. A candidata usa o índice existente `renovacao_origem_id`, dentro da mesma transação, sem retirar as duas capturas que certificam o delta global. A validação de duplicidade continua sobre todos os registros do vínculo. Ensaio de leitura isolada com Dexie e fake-indexeddb, 10.000 registros, três aquecimentos e 24 amostras: P50 14,27 → 0,13 ms, P95 36,82 → 3,71 ms. O resultado mede a consulta sintética isolada, não a aquisição completa. O gate CE13 manteve cobertura de rollback, estoque, idempotência e ACK perdido.
+
+O contexto Auth passou a reutilizar seu valor quando a sessão e as ações permanecem iguais, evitando propagar renderizações do provider apenas por identidade do objeto. Falta medir renderizações de consumidores em Chromium e WebView.

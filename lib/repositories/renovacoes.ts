@@ -1361,9 +1361,8 @@ export const renovacoesRepository = {
         if(isPremium){
           if(!compoundBefore)throw Error('M02_COMPOUND_LOCAL_PREIMAGE');
           const afterMedication=await db.medicamentos.get(medicamentoId);if(!afterMedication)throw Error('M02_COMPOUND_MEDICATION');
-          const after=await captureCompoundLocalR6();
           const priorPlans=compoundBefore.rows.retiradas.filter(r=>r.renovacao_origem_id===id);
-          const nextPlans=after.rows.retiradas.filter(r=>r.renovacao_origem_id===id);
+          const nextPlans=await db.retiradas.where("renovacao_origem_id").equals(id).toArray();
           if(priorPlans.length>1||nextPlans.length>1)throw Error('M02_COMPOUND_PLAN_DUPLICATE');
           const plannedBefore=priorPlans[0]??null,plannedAfter=nextPlans[0]??null;
           const changedPlan=(plannedBefore||plannedAfter)&&JSON.stringify(plannedBefore)!==JSON.stringify(plannedAfter)?{before:plannedBefore,after:plannedAfter}:undefined;
