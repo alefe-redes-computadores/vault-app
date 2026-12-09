@@ -111,8 +111,11 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
    await refresh({build:'9999',version:'1.4.0'});await visible(center.getByRole('heading',{name:'Seu VAULT está atualizado',exact:true}));await visible(center.getByText('Nenhuma atualização pendente',{exact:true}));await capture('08-current',center);
    await center.getByRole('link',{name:/O que há de novo/}).click();await p.waitForFunction(()=>location.hash==='#mais-destino-evolucoes');
    const evol=p.locator('#mais-recurso-evolucoes');await visible(evol);await visible(evol.getByText('Última versão distribuída instalada',{exact:true}));await capture('09-evolutions',evol);
-   await evol.getByRole('button',{name:'Atualizações e histórico completo',exact:true}).waitFor({state:'attached'});
-   await p.goBack();await p.waitForFunction(()=>location.hash==='#mais-destino-atualizacoes');await visible(center);
+   // The history CTA is inside a closed native <details>; open it as a user would.
+   await evol.locator('details > summary').click();
+   const historyReturn=evol.getByRole('button',{name:'Atualizações e histórico completo',exact:true});
+   await visible(historyReturn);await historyReturn.click();
+   await p.waitForFunction(()=>location.hash==='#vault-updates');await visible(center);
    offline=true;await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();
    await p.waitForFunction(()=>window.qa.snapshot().phase==='error');await noCurrent();assert.equal(await native.count(),0);await capture('10-unconfirmed-network',center);
    assert.deepEqual(errors,[]);assert.equal((await p.evaluate(()=>window.qa.calls)).install,1);
