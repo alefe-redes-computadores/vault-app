@@ -149,5 +149,5 @@ test('unknown latest acquisition never falls back to old label',()=>{for(const c
 test('no manufacturer invented',()=>{for(const compact of [true,false]){const {tree,value}=render(compact,false,false,'','');assert.equal(find(tree,'data-vault-h01-manufacturer').length,0);assert.equal(value.manufacturer,null);assert.equal(value.declaredManufacturer,null);}});
 }
 
-assert.equal(n,84,'All original checks plus unknown latest acquisition regression must execute');
+assert.equal(n,85,'All original checks, unknown latest acquisition regression and official source provenance test must execute');
 console.log('RESIDUAL_CONSUMERS_PASS='+n+' (real source/AST and JSX mocks; no DOM/Android)');
