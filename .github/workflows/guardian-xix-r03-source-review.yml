@@ -1,0 +1,98 @@
+name: Guardian XIX — official R03 source recovery R2 — diagnostic review only (HOLD)
+on:
+  push:
+    branches: [vault-lab/guardian-xix-r03-source-recovery-r2-20261209]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xix-r03-source-recovery-r2
+  cancel-in-progress: false
+jobs:
+  source-review:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/vault-lab/guardian-xix-r03-source-recovery-r2-20261209'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact isolated lab identity and no deployment
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = c5e668d48287e0b4c18a2c89fa63970d45d29678
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/guardian-xix-r03-source-review.yml"
+          git diff --check HEAD^ HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          mkdir -m 700 "$RUNNER_TEMP/xix-source-evidence"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/xix-source-evidence/identity.txt"
+      - name: Collect official sources and independent lexical review
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          ROOT="$RUNNER_TEMP/xix-r03"
+          EVIDENCE="$RUNNER_TEMP/xix-source-evidence"
+          mkdir -m 700 "$ROOT"
+          # Existing R03 collector, official HTTPS origins and strict TLS unchanged.
+          # Keep source bytes, headers, raw parser errors and ledger off public artifacts.
+          collect=0
+          timeout 14m python3 scripts/medication-catalog/collect-pharmalens-sources.py "$ROOT/raw" --supplemental > "$ROOT/collect.log" 2>&1 || collect=$?
+          ledger=125
+          if [ "$collect" = 0 ]; then
+            ledger=0
+            timeout 6m python3 scripts/medication-catalog/propose-catalog-lexical-ledger-r03.py "$ROOT/raw" "$ROOT/review" > "$ROOT/lexical.log" 2>&1 || ledger=$?
+          fi
+          python3 - "$ROOT" "$EVIDENCE" "$collect" "$ledger" <<'PY'
+          import sys,json,pathlib,hashlib,re
+          root,out=map(pathlib.Path,sys.argv[1:3])
+          collect,lexical=map(int,sys.argv[3:5])
+          manifest=root/'raw/SOURCE-MANIFEST.json'
+          ledger=root/'review/FROZEN-LEXICAL-LEDGER.json'
+          result={'mode':'REVIEW_ONLY','publication':'LOCKED','productionWrites':0,'sourceApproval':False,'collectExit':collect,'lexicalExit':lexical,'manifestSHA256':None,'ledgerSHA256':None,'sources':[],'lexicalSources':[]}
+          if manifest.is_file():
+            data=json.loads(manifest.read_text())
+            result['manifestSHA256']=hashlib.sha256(manifest.read_bytes()).hexdigest()
+            result['status']=data.get('status')
+            result['supplementalStatus']=data.get('supplementalStatus')
+            result['retrievedAt']=data.get('retrievedAt')
+            for s in data['sources']:
+              row={k:s.get(k) for k in ('name','url','status','sha256','bytes','effectiveUrl','historicalVersionSHA256','changedSinceImported','headersSHA256')}
+              if s.get('status')!='DOWNLOADED':
+                err=str(s.get('error',''))
+                match=re.search(r'returned non-zero exit status (\d+)',err)
+                row['curlExit']=int(match.group(1)) if match else None
+                row['failureClass']=('curl_nonzero' if match else 'empty' if 'Fonte vazia' in err else 'unexpected_html' if 'Resposta HTML' in err else 'origin_mismatch' if 'Destino efetivo' in err else 'unclassified')
+              if s.get('status')=='DOWNLOADED':
+                p=root/'raw'/s['name']
+                row['rawReadbackMatch']=p.is_file() and p.stat().st_size==s['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==s['sha256']
+              result['sources'].append(row)
+          if ledger.is_file():
+            data=json.loads(ledger.read_text())
+            result['ledgerSHA256']=hashlib.sha256(ledger.read_bytes()).hexdigest()
+            for s in data['sources']:
+              result['lexicalSources'].append({k:s.get(k) for k in ('name','rawSHA256','overlaySHA256','reversedSHA256','fieldDigest','editsSHA256','counts','dualPass')})
+          log=root/'collect.log'
+          result['curlErrorCodes']=sorted(set(int(m) for m in re.findall(r'curl: \((\d+)\)',log.read_text(errors='replace')))) if log.is_file() else []
+          result['sourceReviewComplete']=collect==0 and lexical==0 and result.get('status')=='COMPLETE' and result.get('supplementalStatus')=='COMPLETE' and len(result['sources'])==7 and all(s.get('rawReadbackMatch') for s in result['sources']) and len(result['lexicalSources'])==3 and all(s.get('dualPass') is True for s in result['lexicalSources'])
+          result['limitations']=['No live catalogue snapshot, dry run or database connection in this lab.','Lexical agreement does not establish official field meaning, clinical applicability, license approval or authorization to import.','Raw sources and candidate repairs are not redistributed.']
+          (out/'source-review-summary.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+          print('R03_SOURCE_REVIEW_COMPLETE='+str(result['sourceReviewComplete']).upper())
+          print('SOURCE_COUNT='+str(len(result['sources'])))
+          print('LEXICAL_SOURCE_COUNT='+str(len(result['lexicalSources'])))
+          print('PRODUCTION_WRITES=0; PUBLICATION=LOCKED')
+          sys.exit(0 if result['sourceReviewComplete'] else 3)
+          PY
+      - name: Preserve aggregate evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xix-r03-source-review-summary
+          path: ${{ runner.temp }}/xix-source-evidence/
+          if-no-files-found: error
+          retention-days: 7
