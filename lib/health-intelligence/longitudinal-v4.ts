@@ -1,5 +1,6 @@
 import type { HealthInsightContext } from "@/lib/health-insights";
 import type { ClinicalTimelineEvent } from "@/lib/health-intelligence/clinical-timeline-v4";
+import { isDocumentedAdministration,clinicalCivilDayMs } from './clinical-temporal-evidence';
 
 export type LongitudinalSignalV4 = {
   id: string;
@@ -16,7 +17,7 @@ export type LongitudinalSignalV4 = {
 const DAY = 86_400_000;
 
 function dateMs(value: string): number {
-  return new Date(`${value.slice(0, 10)}T12:00:00`).getTime();
+  return clinicalCivilDayMs(value.slice(0,10));
 }
 
 function normalize(value: unknown): string {
@@ -32,7 +33,7 @@ export function buildLongitudinalSignalsV4(
   timeline: ClinicalTimelineEvent[]
 ): LongitudinalSignalV4[] {
   const today = dateMs(context.hoje || new Date().toISOString().slice(0, 10));
-  const records = context.registrosSaude.filter((item) => item.data && (item.categoria === "sintoma" || typeof item.intensidade === "number"));
+  const records = context.registrosSaude.filter((item) => item.person_id===context.personId&&(!context.userId||item.user_id===context.userId)&&item.data && (item.categoria === "sintoma" || typeof item.intensidade === "number"));
   const groups = new Map<string, typeof records>();
 
   for (const record of records) {
@@ -54,8 +55,8 @@ export function buildLongitudinalSignalsV4(
     const values = recent.map((item) => item.intensidade).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
     const ordered = [...recent].sort((a, b) => String(a.data).localeCompare(String(b.data)));
     const midpoint = Math.floor(ordered.length / 2);
-    const first = ordered.slice(0, midpoint).map((i) => i.intensidade).filter((v): v is number => typeof v === "number");
-    const second = ordered.slice(midpoint).map((i) => i.intensidade).filter((v): v is number => typeof v === "number");
+    const first = ordered.slice(0, midpoint).map((i) => i.intensidade).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    const second = ordered.slice(midpoint).map((i) => i.intensidade).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
     const avg = (arr: number[]) => arr.length ? arr.reduce((sum, value) => sum + value, 0) / arr.length : null;
     const a = avg(first);
     const b = avg(second);
@@ -100,7 +101,7 @@ export function buildLongitudinalSignalsV4(
   for (const [key, items] of groups) {
     const recent = [...items]
       .filter((item) => {
-        if (!item.data || typeof item.intensidade !== "number") return false;
+        if (!item.data || typeof item.intensidade !== "number" || !Number.isFinite(item.intensidade)) return false;
         const age = Math.floor((today - dateMs(item.data)) / DAY);
         return age >= 0 && age < 30;
       })
@@ -144,7 +145,7 @@ export function buildLongitudinalSignalsV4(
   }
 
 
-  const sos = timeline.filter((event) => event.type === "dose" && (event.facts.doseKind === "sos" || event.facts.doseKind === "extra"));
+  const sos = timeline.filter((event) => event.personId===context.personId&&isDocumentedAdministration(event) && (event.facts.doseKind === "sos" || event.facts.doseKind === "extra"));
   const byMedication = new Map<string, typeof sos>();
   for (const event of sos) {
     const key = event.entityId || "sem-medicamento";
@@ -172,12 +173,8 @@ export function buildLongitudinalSignalsV4(
   // VAULT_BRAIN_V4_TEMPORAL_RELATION
   // Associação temporal não implica causalidade.
   // Apenas registra que dois tipos de evento apareceram próximos no tempo.
-  const healthEvents = timeline.filter((event) => event.type === "health_record");
-  const sosEvents = timeline.filter(
-    (event) =>
-      event.type === "dose" &&
-      (event.facts.doseKind === "sos" || event.facts.doseKind === "extra")
-  );
+  const healthEvents = timeline.filter((event) => event.personId===context.personId&&event.type === "health_record" && typeof event.facts.horarioInformado === "string");
+  const sosEvents = sos;
 
   const relations = new Map();
 
@@ -186,7 +183,7 @@ export function buildLongitudinalSignalsV4(
     if (!Number.isFinite(recordTime)) continue;
 
     for (const dose of sosEvents) {
-      const doseTime = new Date(dose.occurredAt).getTime();
+      const doseTime = new Date(String(dose.facts.instanteReal)).getTime();
       if (!Number.isFinite(doseTime)) continue;
 
       const distanceHours = Math.abs(recordTime - doseTime) / 3_600_000;

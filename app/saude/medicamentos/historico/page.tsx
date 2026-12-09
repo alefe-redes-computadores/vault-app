@@ -6,6 +6,7 @@ import {doseLogsRepository} from "@/lib/repositories/doseLogs";
 import {medicationStockCountHref} from "@/lib/health-intelligence/medication-restock-navigation";
 import { validDay } from "@/lib/dose-premium/center-view";
 import { describeHistoricalDose, summarizeHistoricalQuantities } from "@/lib/dose-premium/historical-unit";
+import {DoseTemporalEvidenceDetailsR3} from "@/components/saude/DoseTemporalEvidenceDetailsR3";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
 
 import {
@@ -86,14 +87,13 @@ function formatQuantity(value: number): string {
   }).format(value);
 }
 
-function actualTime(value?: string): string | null {
+function actualTime(value?: string, slotDay?: string): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const day = [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+  const hour = date.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  return slotDay && day!==slotDay ? date.toLocaleDateString("pt-BR")+" às "+hour : hour;
 }
 
 function DayCell({
@@ -221,6 +221,11 @@ function HistoryContent() {
     const item=id?reviewById.get(id):undefined;if(!item)return null;
     if(item.status==='applied'&&item.comparableQuantity!==null)return `Baixa registrada · ${describeHistoricalDose({quantidade:item.comparableQuantity,unidade_dose:item.stockUnit as import("@/lib/dose-premium/historical-unit").DoseUnitCode,fonte_unidade:"declared"})}`;
     return item.label;
+  };
+  const temporalDetails=(event?: {id?:string;kind:string;tomadoEm?:string;ignoradoEm?:string})=>{
+    const row=event?.id?logsById.get(event.id):undefined;
+    if(!row||!user?.id||!activePersonId||event?.kind==="conflict"||(!event?.tomadoEm&&!event?.ignoradoEm))return null;
+    return <DoseTemporalEvidenceDetailsR3 key={JSON.stringify([scopeKey,row.id,row.updated_at,row.tomado_em,row.ignorado_em])} row={row} userId={user.id} personId={activePersonId}/>;
   };
   const [visibleEvents, setVisibleEvents] = useState(40);
   const [nature, setNature] = useState<"all" | "scheduled" | "sos" | "extra" | "unknown">("all");
@@ -561,10 +566,11 @@ function HistoryContent() {
                   item.horario === slot && (item.kind === "scheduled_taken" || item.kind === "scheduled_ignored" || item.kind === "planned")
                 );
                 const slotState = selectedDay.slotStates[slot];
-                const takenTime = actualTime(event?.tomadoEm);
+                const takenTime = actualTime(event?.tomadoEm,selectedDay.date);
+                const decisionTime = actualTime(event?.ignoradoEm,selectedDay.date);
                 const stock = stockEvidenceLabel(event?.id);
                 return (
-                  <div key={slot} className="flex items-center gap-3 rounded-2xl border border-surface-border/50 bg-surface-raised p-3">
+                  <div key={slot} className="grid min-w-0 grid-cols-[36px_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-surface-border/50 bg-surface-raised p-3">
                     <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " +
                       (event?.kind === "scheduled_taken"
                         ? "bg-emerald-400/10 text-emerald-400"
@@ -575,24 +581,19 @@ function HistoryContent() {
                       {event?.kind === "scheduled_taken" ? <CheckCircle2 size={16} /> : <Clock3 size={16} />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-bold text-ink-primary">{slot}</p>
+                      <p className="font-mono text-xs font-bold text-ink-primary">Programada · {slot}</p>
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {event?.kind === "scheduled_taken"
-                          ? takenTime && takenTime !== slot
-                            ? "Tomada registrada às " + takenTime
-                            : "Tomada registrada"
+                          ? takenTime ? "Horário real: " + takenTime : "Horário real não informado"
                           : event?.kind === "scheduled_ignored"
-                            ? "Marcada como ignorada"
+                            ? decisionTime ? "Não tomada informada: " + decisionTime : "Não tomada registrada"
                             : slotState === "scheduled" ? "Programada" : slotState === "awaiting" ? "Aguardando registro" : "Sem confirmação"}
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
+                      {temporalDetails(event)}
                       {event?.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
+                      {event?.quantidade !== undefined && <p className="mt-1 break-words text-[11px] font-semibold text-ink-muted">{describeHistoricalDose(event)}</p>}
                     </div>
-                    {event?.quantidade !== undefined && (
-                      <span className="text-[11px] font-semibold text-ink-muted">
-                        {describeHistoricalDose(event)}
-                      </span>
-                    )}
                   </div>
                 );
               })}
@@ -601,13 +602,15 @@ function HistoryContent() {
                 .map((event, index) => {
                   const stock = stockEvidenceLabel(event.id);
                   return (
-                  <div key={event.id || event.horario + index} className="flex items-center gap-3 rounded-2xl border border-violet-400/20 bg-violet-400/5 p-3">
+                  <div key={event.id || event.horario + index} className="grid min-w-0 grid-cols-[36px_minmax(0,1fr)] items-start gap-3 rounded-2xl border border-violet-400/20 bg-violet-400/5 p-3">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-400">
                       <Zap size={16} />
                     </div>
                     <div className="min-w-0 flex-1">
                       {!medication && <p className="break-words text-sm font-semibold">{medicationNames.get(logsById.get(event.id ?? "")?.medicamento_id ?? "") ?? event.pharmaceuticalSnapshot?.nome ?? "Medicamento indisponível"}</p>}
-                      <p className="font-mono text-xs font-bold text-ink-primary">{event.horario}{actualTime(event.tomadoEm) && ` · Tomada às ${actualTime(event.tomadoEm)}`}</p>
+                      <p className="font-mono text-xs font-bold text-ink-primary">{event.scheduledHour ? "Programada · "+event.scheduledHour : "Sem horário programado informado"}</p>
+                      {event.tomadoEm && <p className="text-[11px] text-ink-secondary">Horário real: {actualTime(event.tomadoEm,selectedDay.date)}</p>}
+                      {event.ignoradoEm && <p className="text-[11px] text-ink-secondary">Não tomada informada: {actualTime(event.ignoradoEm,selectedDay.date)}</p>}
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {event.kind === "avulsa"
                           ? event.origin === "extra"
@@ -616,13 +619,10 @@ function HistoryContent() {
                           : event.kind==='unknown_origin' ? (event.tomadoEm ? 'Tomada registrada · origem não informada' : event.ignoradoEm ? 'Não tomada registrada · origem não informada' : 'Registro com origem não informada') : event.kind==='conflict' ? 'Registros conflitantes · revisão necessária' : event.kind==='scheduled_taken' ? 'Tomada programada registrada' : event.kind==='scheduled_ignored' ? 'Marcada como ignorada' : event.kind==='planned' ? (event.origin==='scheduled'?'Pendência da rotina, sem confirmação':'Planejada, sem confirmação') : 'Registro fora da rotina atual' }
                       </p>
                       {stock && <p className="mt-1 text-xs text-ink-muted">{stock}</p>}
+                      {temporalDetails(event)}
                       {event.pharmaceuticalSnapshot && <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted"><MedicationFormatIcon formato={event.pharmaceuticalSnapshot.formato} cores={event.pharmaceuticalSnapshot.cores} size={18} className="shrink-0"/><span className="min-w-0 break-words">{event.pharmaceuticalSnapshot.nome} · {event.pharmaceuticalSnapshot.dosagem || 'Concentração não informada'} · Cadastro no registro</span></p>}
+                      {event.quantidade !== undefined && <p className="mt-1 break-words text-[11px] font-semibold text-violet-300">{describeHistoricalDose(event)}</p>}
                     </div>
-                    {event.quantidade !== undefined && (
-                      <span className="text-[11px] font-semibold text-violet-300">
-                        {describeHistoricalDose(event)}
-                      </span>
-                    )}
                   </div>
                 );})}
 

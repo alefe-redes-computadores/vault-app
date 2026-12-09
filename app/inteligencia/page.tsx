@@ -2,6 +2,8 @@
 import dynamic from "next/dynamic";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 import { BRAIN_NAME } from "@/lib/health-intelligence/version";
+import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
+import {Search as ContextSearchIcon} from "lucide-react";
 // VAULT_INTELLIGENCE_COMPACT_V70
 // Mais -> Central de atenção -> Saúde longitudinal.
 
@@ -118,6 +120,7 @@ export default function VaultIntelligencePage() {
     <header className="mx-auto flex max-w-2xl items-start gap-3">
       <button type="button" onClick={() => router.replace(backTarget)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface text-ink-muted" aria-label="Voltar"><ChevronLeft size={20}/></button>
       <div className="min-w-0"><p className="font-mono text-xs uppercase tracking-[0.16em] text-ice">VAULT Brain</p><h1 className="font-display text-2xl font-bold tracking-tight text-ink-primary">Central do Brain</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Um próximo passo em destaque. Evidências, plano e histórico disponíveis sob demanda, sem presumir que algo foi realizado.</p></div>
+      <button type="button" aria-label="Pesquisar no Brain" aria-haspopup="dialog" onClick={()=>requestVaultContextSearch()} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface-raised text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><ContextSearchIcon size={17} aria-hidden="true"/></button>
     </header>
 
     <div className="mx-auto mt-5 max-w-2xl space-y-3">

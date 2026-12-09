@@ -10,7 +10,8 @@ import { displayStrength360 } from "@/lib/medications/medication-experience-360"
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "@/components/saude/TreatmentIdentityR03";
 import { catalogPackagesForMedicationUXR4 } from "@/lib/medications/catalog-packaging-ux-r4";
-import { ArrowUpRight, Brain, CalendarClock, ChevronRight, Clock3, Factory, FileCheck2, FilePenLine, History, Layers3, Package, Pill, Repeat2, ShieldCheck, ShoppingBag, X } from "lucide-react";
+import { medicationStockActionR06, type MedicationStockOccurrenceR06 } from "@/lib/medications/contextual-stock-action-r06";
+import { AlertTriangle, ArrowUpRight, Brain, CalendarClock, ChevronRight, Clock3, Factory, FileCheck2, FilePenLine, History, Layers3, Package, Pill, Repeat2, ShieldCheck, ShoppingBag, X } from "lucide-react";
 
 export type Medication360Tab = "ficha" | "rotina" | "estoque" | "receita" | "acoes";
 export type Medication360Treatment = { id?: string; name: string; color?: string | null };
@@ -22,6 +23,8 @@ export type Medication360Value = {
   name: string;
   dosage: string;
   activeIngredient: string;
+  catalogIdentityReview?:Readonly<{distinctProducts:number;hasDocumentaryEvidence:boolean}>;
+  catalogEvidenceIncomplete?:boolean;
   icon: ReactNode;
   initialTab: Medication360Tab;
   manufacturer: string | null;
@@ -44,6 +47,10 @@ export type Medication360Value = {
   stockLabel: string;
   stockDetail: string;
   stockReview: string | null;
+  stockUnitIssue?:Readonly<{kind:"missing"|"mismatch";detail:string}>|null;
+  /** Optional host-owned current occurrence, never inferred from display text. */
+  stockRevision?:string|null;
+  stockOccurrence?:MedicationStockOccurrenceR06|null;
   regulatory: { label: string; detail: string; source: string | null; verified: boolean; authority: string; declared: string | null };
   prescriptionDate: string | null;
   /** Presentation only: document linkage is not proof of current validity. */
@@ -103,6 +110,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
   const [keptConflictKeys,setKeptConflictKeys]=useState<string[]>([]);
   const closeRef=useRef<HTMLButtonElement>(null);
   const dialogRef=useRef<HTMLElement>(null);
+  const panelRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if(!value)return;
     setTab(value.initialTab);
@@ -123,6 +131,12 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
   },[value?.id,value?.initialTab,onClose]);
   if(!value)return null;
   const navigate=(href:string)=>{onClose();onNavigate(href);};
+  const contextualStockAction=medicationStockActionR06(value);
+  const openContextualStock=()=>{
+    setTab("estoque");
+    panelRef.current?.scrollTo({top:0,behavior:"auto"});
+    dialogRef.current?.querySelector<HTMLButtonElement>("#med360-tab-estoque")?.focus();
+  };
   return <div className="fixed inset-0 z-[105] flex items-end justify-center bg-black/75 px-2 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(.5rem,env(safe-area-inset-bottom))] backdrop-blur-sm min-[520px]:items-center"
       role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="vault-med360-title" data-vault-med360-sheet
@@ -132,7 +146,7 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
         <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface text-ink-secondary">{value.icon}</span>
         <div className="min-w-0 flex-1">
           <h2 id="vault-med360-title" className="break-words font-display text-base font-bold uppercase tracking-[.018em] text-ink-primary">{value.name} <span className="font-medium text-ink-muted">{displayStrength360(value.dosage)}</span></h2>
-          <p className="mt-1 line-clamp-2 break-words text-[11px] text-ink-muted">{value.activeIngredient || "Princípio ativo não confirmado no catálogo"}</p>
+          <p className="mt-1 line-clamp-2 break-words text-[11px] text-ink-muted">{value.activeIngredient || (value.catalogIdentityReview?"Identidade do cadastro em conferência":"Princípio ativo não confirmado no catálogo")}</p>
           <span className={`mt-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${value.regulatory.verified && /notifica[cç][aã]o\s+a/i.test(value.regulatory.label) ? "border-amber-400/30 bg-amber-400/[.06] text-amber-200" : value.regulatory.verified && /notifica[cç][aã]o\s+b/i.test(value.regulatory.label) ? "border-sky-400/30 bg-sky-400/[.06] text-sky-200" : "border-surface-border/50 bg-surface/60 text-ink-secondary"}`}><ShieldCheck size={12}/>{value.regulatory.label}</span>
         </div>
         <button ref={closeRef} type="button" onClick={onClose} aria-label="Fechar Gaveta de medicamentos" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border text-ink-secondary active:scale-95"><X size={17}/></button>
@@ -141,8 +155,15 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
         {sections.map(({id,title,Icon})=><button key={id} role="tab" id={`med360-tab-${id}`} type="button" aria-selected={tab===id} aria-controls="med360-tabpanel" onClick={()=>setTab(id)}
           className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border px-1 text-[10px] font-semibold transition-colors active:scale-[.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${tab===id?"border-emerald-300/30 bg-emerald-300/[.12] text-emerald-200 shadow-sm":"border-surface-border/50 bg-surface/45 text-ink-secondary"}`}><Icon size={13} className="hidden min-[410px]:block"/>{title}</button>)}
       </div>
-      <div role="tabpanel" aria-labelledby={`med360-tab-${tab}`} id="med360-tabpanel" className="min-h-0 min-w-0 [overflow-wrap:anywhere] flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div ref={panelRef} role="tabpanel" aria-labelledby={`med360-tab-${tab}`} id="med360-tabpanel" className="min-h-0 min-w-0 [overflow-wrap:anywhere] flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {tab==="ficha" && <>
+          {value.catalogIdentityReview&&<section aria-label="Identidade do catálogo em conferência" className="rounded-xl border border-amber-400/25 bg-amber-400/[.055] p-3 text-xs text-ink-secondary">
+            <h3 className="font-semibold text-amber-200">Identidade do cadastro em conferência</h3>
+            <p className="mt-1 leading-relaxed">{value.catalogIdentityReview.distinctProducts} registros distintos correspondem ao nome. {value.catalogIdentityReview.hasDocumentaryEvidence?"Existem evidências documentais, mas":"Ainda"} não há confirmação de qual registro corresponde ao cadastro pessoal.</p>
+            <p className="mt-1 leading-relaxed">Não foram transferidos fatos entre registros.</p>
+            <button type="button" onClick={()=>navigate("/saude/medicamentos/editar?id="+encodeURIComponent(value.id)+"&intent=basico&review_catalog=1&return_to="+encodeURIComponent("/saude/medicamentos"))} className="mt-2 min-h-11 w-full rounded-xl border border-amber-400/30 px-3 font-semibold text-amber-200">Conferir registro oficial</button>
+          </section>}
+          {!value.catalogIdentityReview&&value.catalogEvidenceIncomplete&&<p className="rounded-xl border border-surface-border/45 px-3 py-2 text-xs leading-relaxed text-ink-muted">A referência vinculada possui evidências parciais. Os campos comprovados permanecem disponíveis; a ausência dos demais não confirma uma divergência clínica.</p>}
           <h3 className="text-sm font-semibold text-ink-primary">Ficha técnica e procedência</h3>
           <div className="grid grid-cols-2 gap-2" data-vault-h01-manufacturer-facts>
             <button type="button" onClick={()=>{const el=dialogRef.current?.querySelector<HTMLDetailsElement>('[data-manufacturer-disclosure]');if(el){el.open=!el.open;if(el.open)el.scrollIntoView({block:"nearest"});}}} className="min-w-0 rounded-xl border border-surface-border/45 bg-surface/55 p-3 text-left" aria-label="Consultar procedência e fabricantes">
@@ -232,6 +253,15 @@ export function MedicationSheet360R3({value,onClose,onNavigate}:{value:Medicatio
           <p className="text-[11px] text-ink-muted">A fonte pode indicar o receituário esperado, mas não confirma documento pessoal anexado, validade atual ou retirada concluída. Se o cadastro diferir, mantenha seu valor ou revise no editor — nenhuma alteração é automática.</p>
         </>}
         {tab==="acoes" && <>
+          {contextualStockAction && <section aria-label="Ocorrência de estoque" data-vault-r06-stock-context className="space-y-2 rounded-xl border border-amber-400/25 bg-amber-400/[.065] p-3">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-200"><AlertTriangle size={17} aria-hidden="true" className="shrink-0"/>{contextualStockAction.title}</h3>
+            {contextualStockAction.detail&&<p className="break-words text-xs leading-relaxed text-ink-secondary">{contextualStockAction.detail}</p>}
+            {contextualStockAction.unitReview&&<div data-vault-r06-unit-review className="min-w-0 space-y-1">
+              {contextualStockAction.unitTitle!==contextualStockAction.title&&<h4 className="break-words text-xs font-semibold text-amber-200">{contextualStockAction.unitTitle}</h4>}
+              <p className="break-words text-xs leading-relaxed text-ink-secondary">{contextualStockAction.unitReview}</p>
+            </div>}
+            <button type="button" onClick={openContextualStock} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-amber-400/35 px-3 text-left text-xs font-semibold text-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">Consultar estoque <ChevronRight size={15} aria-hidden="true"/></button>
+          </section>}
           <h3 className="text-sm font-semibold text-ink-primary">Ações disponíveis</h3>
           {value.controls.length>0 ? <div onClickCapture={()=>{window.setTimeout(onClose,0);}} className="grid grid-cols-2 gap-2 [&_button]:min-h-12 [&_button]:w-full [&_button]:whitespace-normal [&_button]:text-xs">{value.controls.map((c,i)=><div key={i} className="min-w-0">{c}</div>)}</div> : <p className="rounded-xl border border-surface-border/50 bg-surface/40 p-3 text-xs text-ink-muted">Nenhuma ação clínica rápida disponível neste estado.</p>}
           <p className="text-[11px] text-ink-muted">As ações acima reutilizam os botões e permissões originais; abrir este painel não registra eventos.</p>

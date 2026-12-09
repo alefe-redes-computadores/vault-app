@@ -1,6 +1,8 @@
 // app/hoje/page.tsx
 "use client";
 import { useDocuments } from "@/hooks/useDocuments";
+import { Search as ContextSearchIcon } from "lucide-react";
+import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {operationFeedback,administrationFeedback} from "@/lib/user-operation-feedback";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
@@ -1443,6 +1445,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                 {isPassado ? "Histórico" : "Planejado"}
               </span>
             )}
+              <button type="button" aria-label="Pesquisar em Hoje" aria-haspopup="dialog" onClick={()=>{trigger("vibrate");requestVaultContextSearch();}} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface-raised text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><ContextSearchIcon size={17} aria-hidden="true"/></button>
               <TodayFilterPanel
                 status={filtroStatus}
                 open={filtersOpen}

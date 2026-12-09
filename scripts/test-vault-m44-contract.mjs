@@ -64,6 +64,76 @@ ok('SR01 filtra antes do limite e mantém relevância e escopo', () => {
   ]);
   assert.ok(engine.searchVaultBrainCommands('', dataset, ['medication']).every(row => row.kind === 'medication'));
 });
+
+ok('SR01-R2 — context is derived from canonical route, not a query',()=>{
+ for(const [route,scope] of [['/','global'],['/saude/medicamentos/','medications'],['/mais#mais-destino-dados','more'],['/hoje?status=pendentes','today'],['/documentos','documents'],['/saude/tratamentos','treatments'],['/saude/consultas','appointments'],['/saude/exames','exams'],['/inteligencia/alertas','brain']])assert.equal(engine.vaultSearchScopeForRoute(route),scope);
+ assert.equal(engine.vaultSearchScopeForRoute('/unknown'),null);
+});
+ok('SR01-R2 — filter scope before limit, identity links and direct relevance',()=>{
+ const med={id:'qa-m',user_id:'usr1',person_id:'p1',nome:'Aurora QA',dosagem:'documentary fixture',document_id:'qa-doc'};
+ const docs=Array.from({length:40},(_,i)=>({id:'other-'+i,user_id:'usr1',person_id:'p1',title:'Aurora QA',type:'outro'}));
+ const linked={id:'qa-doc',user_id:'usr1',person_id:'p1',title:'Aurora QA vínculo',type:'outro'};
+ const index=engine.buildVaultSearchIndex({...dataset,medications:[med,{...med,id:'foreign-med',person_id:'p2'}],documents:[...docs,linked],documentedMedicationTerms:{'qa-m':['Componente sintético']}});
+ const result=engine.queryVaultSearchIndex(index,'Aurora QA','medications');
+ assert.deepEqual(result.items.map(x=>x.id),['medication:qa-m','document:qa-doc']);assert.equal(result.total,2);
+ assert.equal(engine.queryVaultSearchIndex(index,'Aurora QA','global').total,42);
+ assert.equal(engine.queryVaultSearchIndex(index,'Aurora QA','global').items.length,18);
+ assert.equal(engine.queryVaultSearchIndex(index,'componente sintetico','medications').items[0].id,'medication:qa-m');
+ assert.equal(engine.queryVaultSearchIndex(index,'componente sintetico','documents').items.length,0);
+ assert.equal(engine.queryVaultSearchIndex(index,'Aurora QA','medications',['document']).items[0].id,'document:qa-doc');
+});
+ok('SR01-R2 — settings aliases navigate, do not invoke a sensitive action',()=>{
+ const index=engine.buildVaultSearchIndex(dataset);
+ for(const [term,href] of [['tema','/mais#mais-destino-preferencias'],['compacto','/mais#mais-destino-preferencias'],['sincronizar','/mais#mais-destino-dados'],['notificações','/mais#mais-destino-notificacoes']]){
+  const items=engine.queryVaultSearchIndex(index,term,'more').items;
+  assert(items.some(x=>x.href===href&&x.kind==='navigate'));
+  assert(!items.some(x=>x.kind!=='navigate'));
+ }
+});
+ok('SR01-R2 — exact observation episode and both identities are required',()=>{
+ const a={user_id:'usr1',person_id:'p1',insight_id:'qa-insight',alertKey:'qa-alert',episode:2,title:'Observação QA',detail:'Dado sintético',category:'QA'};
+ const index=engine.buildVaultSearchIndex({...dataset,brainObservations:[a,{...a,alertKey:'foreign',user_id:'other'},{...a,alertKey:'person-foreign',person_id:'p2'},{...a,alertKey:'invalid',episode:0}]});
+ const result=engine.queryVaultSearchIndex(index,'observacao qa','brain').items;
+ assert.equal(result.length,1);assert.equal(result[0].href,'/inteligencia/alertas?insight=qa-insight&alert_key=qa-alert&episode=2');
+});
+ok('SR01-R2 — empty contextual search returns only shortcuts; no credential indexing',()=>{
+ const index=engine.buildVaultSearchIndex({...dataset,credentials:[{id:'secret',user_id:'usr1',person_id:'p1',title:'Credencial QA secreta',category:'QA'}]});
+ assert(engine.queryVaultSearchIndex(index,'','medications').items.every(x=>x.kind==='navigate'));
+ assert(!engine.queryVaultSearchIndex(index,'Credencial QA secreta','global').items.length);
+ assert(!JSON.stringify(index).includes('Credencial QA secreta'));
+});
+
+ok('SR01-R2 — concrete directory scopes, clinical relations and CID isolation',()=>{
+ const doctor={id:'qa-doc',user_id:'usr1',nome:'Rede QA'};
+ const pharmacy={id:'qa-pharmacy',user_id:'usr1',nome:'Rede QA'};
+ const cid={id:'qa-cid',user_id:'usr1',person_id:'p1',codigo:'QA',descricao:'Registro sintético'};
+ const index=engine.buildVaultSearchIndex({...dataset,doctors:[doctor],pharmacies:[pharmacy],conditions:[cid,{...cid,id:'foreign',person_id:'p2'}]});
+ assert.equal(engine.queryVaultSearchIndex(index,'rede qa','doctors').items[0].id,'provider:medico:qa-doc');
+ assert.equal(engine.queryVaultSearchIndex(index,'rede qa','pharmacies').items[0].id,'provider:farmacia:qa-pharmacy');
+ assert.equal(engine.queryVaultSearchIndex(index,'rede qa','providers').total,2);
+ assert.equal(engine.queryVaultSearchIndex(index,'registro sintético','conditions').items[0].id,'cid:qa-cid');
+ assert.equal(engine.queryVaultSearchIndex(index,'registro sintético','timeline').items[0].id,'cid:qa-cid');
+ assert.equal(engine.queryVaultSearchIndex(index,'registro sintético','conditions').total,1);
+ assert.equal(engine.vaultSearchScopeForRoute('/senhas'),null);
+});
+ok('SR01-R2 — preference and management chips isolate actual section destinations',()=>{
+ const index=engine.buildVaultSearchIndex(dataset);
+ const preferences=engine.queryVaultSearchIndex(index,'','more',undefined,18,['Preferências']);
+ const management=engine.queryVaultSearchIndex(index,'','more',undefined,18,['Gerenciamento']);
+ assert(preferences.total>=3&&preferences.items.every(x=>x.categoryGroup==='Preferências'));
+ assert(management.total>=1&&management.items.every(x=>x.categoryGroup==='Gerenciamento'));
+ assert.equal(engine.queryVaultSearchIndex(index,'tema','more',undefined,18,['Gerenciamento']).total,0);
+ assert(engine.queryVaultSearchIndex(index,'tema','more',undefined,18,['Preferências']).items.some(x=>x.href==='/mais#mais-destino-preferencias'));
+});
+ok('SR01-R2 — exact timeline dose IDs, scope and multiple events per medication',()=>{
+ const event={user_id:'usr1',person_id:'p1',eventId:'dose:qa-a',medicationId:'med1',date:'2026-11-28',title:'Registro QA dose',detail:'Temporalidade não confirmada',terms:['registro qa dose']};
+ const index=engine.buildVaultSearchIndex({...dataset,timelineDoses:[event,{...event,eventId:'dose:qa-b'},{...event,eventId:'dose:foreign',person_id:'p2'},{...event,eventId:'dose:external',user_id:'usr2'},{...event,eventId:'missing'}]});
+ const result=engine.queryVaultSearchIndex(index,'registro qa dose','timeline',['dose']);
+ assert.equal(result.total,2);
+ assert.deepEqual(result.items.map(x=>x.href),['/saude/timeline?event=dose%3Aqa-a','/saude/timeline?event=dose%3Aqa-b']);
+ assert.equal(engine.queryVaultSearchIndex(index,'registro qa dose','medications').total,0);
+ assert(result.items.every(x=>x.detail==='Temporalidade não confirmada'));
+});
 const commandSource=source('lib/health-intelligence/vault-brain-commands.ts');
 const componentSource=source('components/health-intelligence/VaultBrainCommand.tsx');
 const home=source('app/page.tsx');const today=source('app/hoje/page.tsx');

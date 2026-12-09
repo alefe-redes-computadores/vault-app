@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const src=fs.readFileSync(path.resolve(__dirname,'../lib/health-intelligence/brain-relation-groups.ts'),'utf8'),mod={exports:{}};
+new Function('module','exports',ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod,mod.exports);
+const {groupBrainRelations:group,groupBrainRelationCards:cards}=mod.exports;
+const med={kind:'medicamento',id:'m',label:'Sintético',kindLabel:'Medicamento',revision:1,digest:'a'};
+const versions=[med,{...med,revision:2,digest:'b',description:'Outra evidência'},{...med}];
+let n=0;const test=(name,fn)=>{fn();console.log('PASS '+(++n)+' '+name);};
+test('one entity card preserves every distinct evidence reference',()=>{const g=cards(group(versions));assert.equal(g[0].items.length,1);assert.deepEqual(g[0].items[0].references,versions.slice(0,2));});
+test('same-name entities with distinct IDs remain separate',()=>{const rows=[...versions,{...med,id:'other'}];assert.equal(cards(group(rows))[0].items.length,2);});
+test('equal ID with different entity kind is not a duplicate',()=>{const g=cards(group([med,{...med,kind:'tratamento'}]));assert.equal(g.flatMap(x=>x.items).length,2);});
+test('same document across two categories remains one entity with both references',()=>{const a={kind:'documento',id:'d',label:'Doc',kindLabel:'Documento',revision:1,documentType:'receita'},b={...a,revision:2,documentType:'laudo'};const g=cards(group([a,b]));assert.equal(g.flatMap(x=>x.items).length,1);assert.deepEqual(g[0].items[0].references,[a,b]);});
+test('input reference graph stays unchanged and missing ID remains excluded',()=>{const rows=[...versions,{...med,id:''}];const before=JSON.stringify(rows);cards(group(rows));assert.equal(JSON.stringify(rows),before);assert.equal(cards(group(rows)).flatMap(g=>g.items).length,1);});
+console.log('GUARDIAN XVII R01: '+n+' directed presentation cases.');

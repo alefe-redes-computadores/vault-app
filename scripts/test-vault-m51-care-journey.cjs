@@ -35,7 +35,7 @@ const reactSlots=[];let cursor=0;
 const fakeReact={useState(initial){const i=cursor++;if(!reactSlots[i])reactSlots[i]={value:initial};return [reactSlots[i].value,v=>{reactSlots[i].value=typeof v==='function'?v(reactSlots[i].value):v}]},useRef(initial){return {current:initial}}};
 const standIn={...ui,react:fakeReact};
 const triage={matchesCareSearch:(term,...values)=>!term||values.some(v=>String(v??'').toLowerCase().includes(term.toLowerCase())),summarizeWithdrawalProgress:()=>({overdue:0,scheduled:1,realized:0,notRealized:0,cancelled:0})};
-const searchField=load('components/ui/VaultSearchField.tsx',standIn);
+const searchField=load('components/ui/VaultSearchField.tsx',{...standIn,'@/lib/navigation/vault-context-search':load('lib/navigation/vault-context-search.ts')});
 const care=load(paths[1],{...standIn,'@/components/ui/VaultSearchField':searchField,
  '@/components/saude/TreatmentLinkedMetrics':{TreatmentLinkedMetrics:()=>null},
  '@/lib/health-supply/types':{SUPPLY_ORIGIN_LABELS:{sus:'SUS'}},

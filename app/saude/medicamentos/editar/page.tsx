@@ -21,6 +21,7 @@ import { MedicationCatalogFormatNotice } from "@/components/saude/MedicationCata
 import { MedicationCatalogQuickOption } from "@/components/saude/MedicationCatalogQuickOption";
 import { resolveMedicationRegulatoryVisual } from "@/lib/medication-regulatory-visual";
 import { MedicationCatalogIdentitySummary } from "@/components/saude/MedicationCatalogIdentitySummary";
+import { MedicationCatalogDocumentaryReview } from "@/components/saude/MedicationCatalogDocumentaryReview";
 import { catalogUniquelyInferredFormats } from "@/lib/medications/catalog-unique-formats";
 import { useMedicationCatalogDismiss } from "@/hooks/useMedicationCatalogDismiss";
 
@@ -7828,6 +7829,11 @@ function EditarMedicamentoContent() {
 // PAGE
 // ============================================================
 
+function MedicationEditRoute() {
+  const params=useSearchParams();
+  return params.get("review_catalog")==="1"?<MedicationCatalogDocumentaryReview medicationId={params.get("id")||""}/>:<EditarMedicamentoContent />;
+}
+
 export default function EditarMedicamentoPage() {
   return (
     <Suspense
@@ -7835,7 +7841,7 @@ export default function EditarMedicamentoPage() {
         <DetailSkeleton />
       }
     >
-      <EditarMedicamentoContent />
+      <MedicationEditRoute />
     </Suspense>
   );
 }

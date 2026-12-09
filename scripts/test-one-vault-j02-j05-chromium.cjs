@@ -55,6 +55,9 @@ import {VitalScreen} from '@/components/vital/VitalScreen';
 import {ExperienceContextPanel} from '@/components/saude/ExperienceContextPanel';
 import {HealthHubLauncherR5} from '@/components/saude/HealthHubLauncherR5';
 import {VaultBrainCommand} from '@/components/health-intelligence/VaultBrainCommand';
+import {BrainV5DetailSheet} from '@/components/vault-intelligence/BrainV5DetailSheet';
+import type {BrainV5Alert} from '@/lib/health-intelligence/brain-v5';
+import type {BrainEvidenceContext} from '@/lib/health-intelligence/brain-evidence-context';
 import {MedicationFormatIcon} from '@/components/saude/MedicationFormatIcon';
 import {ListCard} from '@/components/list/ListCard';
 import {VaultSearchField} from '@/components/ui/VaultSearchField';
@@ -70,11 +73,29 @@ function HitboxFixture(){
  <div data-vault-h01-final-base><div data-vault-h01-context-stack><span data-qa-free={kind} className="block py-2">Saldo e contexto do medicamento</span></div><div data-vault-r4-main-action data-vault-h01-action-kind="dose"><button data-vault-h01-dose-cta={compact?'scheduled':'sos'} className="pointer-events-auto relative z-20 flex min-h-11 w-full" onClick={()=>hit(kind+':dose')}>{compact?'Tomar':'SOS'}</button></div></div>
  </div></ListCard>})}</main>;
 }
+function BrainReturnFixture(){
+ const router=useRouter(),now='2026-11-25T12:00:00Z';
+ const relations:BrainEvidenceContext['relations']=[
+  {kind:'medicamento',id:'qa-med-0',label:'Medicamento QA A',kindLabel:'Medicamento'},
+  {kind:'medicamento',id:'qa-med-1',label:'Medicamento QA B',kindLabel:'Medicamento'},
+  {kind:'medico',id:'qa-medico',label:'Profissional QA',kindLabel:'Profissional de saúde'},
+  {kind:'farmacia',id:'qa-farmacia',label:'Farmácia QA',kindLabel:'Farmácia'},
+  {kind:'tratamento',id:'qa-tratamento',label:'Tratamento QA',kindLabel:'Tratamento'},
+  {kind:'consulta',id:'qa-consulta',label:'Consulta QA',kindLabel:'Consulta'},
+  ...Array.from({length:10},(_,i)=>({kind:'documento' as const,id:'qa-doc-'+i,label:'Documento QA '+i,kindLabel:'Documento',revision:1,digest:'revision-'+i})),
+  {kind:'documento',id:'qa-doc-8',label:'Documento QA 8',kindLabel:'Documento',description:'Evidência QA revisão 2',revision:2,digest:'revision-8-2',href:'/saude/documentos/detalhes?id=qa-doc-8'},
+ ];
+ const alert:BrainV5Alert={key:'qa-alert',person_id:PERSON,insight_id:'qa-insight',family:'pattern',state:'active',first_detected_at:now,last_detected_at:now,occurrences:1,episode:1,severity_rank:100,material_fingerprint:'qa-fingerprint',lane:'follow_up',snapshot:{kind:'pattern',categoria:'dados',titulo:'Sinal QA relacional',mensagem:'Dados sintéticos para navegação.',urgencia:'baixa',confianca:'media',amostra:1,evidencias:[],fontes_internas:[],fontes_externas:[]}};
+ const context:BrainEvidenceContext={relations,provenance:[],temporal:{firstDetectionAt:now,materialChangeAt:now,lastEvaluationAt:now,eventAt:null,recordCreatedAt:null},lifecycle:{ledgerState:'active',unseen:false,recurringEpisode:false,deferred:false,clinicalResolution:'not_established',closureReason:null},unresolvedReferences:0,action:null,analysisAgeDays:0,windowDays:null,limitations:'has_material',occurrences:[]};
+ return <BrainV5DetailSheet alert={alert} evidenceContext={context} familyLabel="QA" stateLabel="QA" returnScope={USER+':'+PERSON} onClose={()=>router.back()} onContext={href=>router.push(href)} onFeedback={()=>{}} onSnooze={()=>{}} onReview={()=>{}}/>;
+}
 function App(){const [ready,setReady]=useState(false),route=usePathname(),router=useRouter();useEffect(()=>{Promise.all([db.table('persons').put({id:PERSON,user_id:USER}),db.table('medicamentos').put({id:'qa-med-0',user_id:USER,person_id:PERSON,formato:'capsula',cores:['#35bdb0','#ffffff'],nome:'QA medicamento'}),db.table('medicamentos').put({id:'qa-med-2',user_id:USER,person_id:PERSON,nome:'QA incompleto'})]).then(()=>setReady(true));},[]);if(!ready)return null;
 if(route==='/')return <main><VaultBrainCommand data={{userId:USER,personId:PERSON,medications:[],documents:[],treatments:[],appointments:[],exams:[],renewals:[]}}/><div data-qa-canonical-med><MedicationFormatIcon formato="capsula" cores={['#35bdb0','#ffffff']} size={24}/></div><button onClick={()=>router.push('/saude/vital?return_to=%2F')}>Abrir Vital</button><ExperienceContextPanel compact origin="/" showSummary={false}/></main>;
 if(route==='/saude/minha-saude')return <main className="mx-auto max-w-lg space-y-3 p-4"><h1 className="text-xl font-semibold">Minha Saúde</h1><HealthHubLauncherR5 userId={USER} personId={PERSON} onOpenPersonalSection={()=>{}}/></main>;
 if(route==='/saude/careflow')return <main><ExperienceContextPanel compact origin='/saude/careflow'/></main>;
 if(route==='/saude/medicamentos')return <HitboxFixture/>;
+if(route==='/saude/brain-qa')return <BrainReturnFixture/>;
+if(route.endsWith('/detalhes')&&new URLSearchParams(location.search).get('id')?.startsWith('qa-'))return <main><button onClick={()=>router.back()}>Voltar à análise QA</button><output id="qa-destination">{location.pathname+location.search}</output></main>;
 if(route==='/mais')return <main id="mais-workspace" className="mx-auto max-w-lg space-y-3 p-4"><h1 className="text-xl font-semibold">Mais</h1><MoreSectionIndex/><MoreArea id="dados" preview="Sincronização e privacidade"><button id="qa-backup" data-more-search="Backup local" data-more-terms="recuperação" className="min-h-11">Backup local</button></MoreArea><MoreArea id="preferencias" preview="Tema e notificações"><button id="qa-theme" data-more-search="Aparência" className="min-h-11">Aparência</button></MoreArea></main>;
 if(!route.startsWith('/saude/vital'))return <main>Destino QA</main>;
 const area=route.endsWith('/treinos')?'training':route.endsWith('/nutricao')?'nutrition':route.endsWith('/planos')?'plans':route.endsWith('/evolucao')?'progress':'hub';return <VitalScreen area={area}/>;}
@@ -182,6 +203,36 @@ createRoot(document.getElementById('root')).render(<App/>);
    const before=await hits();await card.getByRole('button',{name:kind+' tarja',exact:true}).tap();assert.deepEqual(await hits(),[...before,kind+':rail']);
   }
   await shot('hitbox');console.log('HITBOX_CHROMIUM_PASS: real ListCard with representative H01 medication markup, touch points, separate name/menu/dose/rail actions, compact and comfort.');
+  for(const width of [320,360,390,430]){
+   await p.setViewportSize({width,height:844});await p.goto(origin+'saude/brain-qa');
+   const dialog=p.getByRole('dialog',{name:'Sinal QA relacional'});
+   await dialog.waitFor();const categories=dialog.getByRole('group',{name:'Categorias de relações'});
+   assert.equal(await categories.locator('[data-brain-relation-category="medications"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await dialog.getByText('2 medicamentos envolvidos · consulte as relações abaixo.',{exact:true}).count(),1);
+   const cases=[['medications','Medicamento QA A','/saude/medicamentos/detalhes?id=qa-med-0'],['professionals','Profissional QA','/saude/medicos/detalhes?id=qa-medico'],['pharmacies','Farmácia QA','/saude/farmacias/detalhes?id=qa-farmacia'],['treatments','Tratamento QA','/saude/tratamentos/detalhes?id=qa-tratamento'],['other','Consulta QA','/saude/consultas/detalhes?id=qa-consulta']];
+   for(const [category,label,destination] of cases){
+    const select=categories.locator('[data-brain-relation-category="'+category+'"]');
+    await select.click();
+    await dialog.locator('[data-brain-relation-panel="'+category+'"]').getByRole('button',{name:label,exact:false}).click();
+    await p.locator('#qa-destination').waitFor();assert.equal(await p.locator('#qa-destination').textContent(),destination);
+    await button('Voltar à análise QA').click();await dialog.waitFor();await p.waitForFunction(k=>document.querySelector('[data-brain-relation-category="'+k+'"]')?.getAttribute('aria-pressed')==='true',category);
+   }
+   await categories.locator('[data-brain-relation-category="documents"]').click();
+   const docs=dialog.locator('[data-brain-relation-panel="documents"]');
+   assert.equal(await docs.locator(':scope > ul > li').count(),8);
+   await docs.getByRole('button',{name:/Mostrar mais relações/}).click();
+   assert.equal(await docs.locator(':scope > ul > li').count(),10,'identity cards must not duplicate a revision');
+   const references=docs.locator('details[data-brain-disclosure]').first();
+   await references.locator('summary').click();assert(await references.evaluate(e=>e.open));
+   assert.equal(await references.locator('li').count(),2);
+   await references.getByRole('button',{name:/Evidência QA revisão 2/}).click();
+   await p.locator('#qa-destination').waitFor();assert.equal(await p.locator('#qa-destination').textContent(),'/saude/documentos/detalhes?id=qa-doc-8');
+   await p.goBack();await dialog.waitFor();await p.waitForFunction(()=>document.querySelector('[data-brain-relation-category="documents"]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('[data-brain-relation-panel="documents"] details[data-brain-disclosure]')?.open===true);
+   assert.equal(await docs.locator(':scope > ul > li').count(),10);assert(await references.evaluate(e=>e.open));
+   assert(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+   await shot('r01-brain-relations-'+width);
+  }
+  console.log('R01_BRAIN_SHEET_CHROMIUM_PASS: real sheet; 4 widths, 6 destinations, exact identity, reference preservation, category, pagination and disclosure return; isolated destination fixture, not Android.');
   assert.deepEqual(errors,[]);console.log('R05_R06_CHROMIUM_PASS: canonical style equality Brain/More/Vital, scoped medication identity, missing/incomplete fallback and Dexie reactive recovery.');console.log('J02_J03_J04_FIXTURE_PASS: persisted training, local, meal; back, tabs, context. No real server/native authority.');
  }finally{await browser?.close();await new Promise(r=>server?server.close(r):r());fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});

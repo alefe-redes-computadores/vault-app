@@ -121,6 +121,8 @@ import { useBrainV5Pulse } from "@/hooks/useBrainV5Pulse";
 import { useSharedHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { TodayActionCenter } from "@/components/hoje/TodayActionCenter";
 import { TodayFilterPanel } from "@/components/hoje/TodayFilterPanel";
+import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
+import {Search as ContextSearchIcon} from "lucide-react";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 import {
   filterTimelineItems,
@@ -1588,6 +1590,7 @@ export default function DormantHojePage() {
                 {isPassado ? "Histórico" : "Planejado"}
               </span>
             )}
+            <button type="button" aria-label="Pesquisar em Hoje" aria-haspopup="dialog" onClick={()=>{trigger("vibrate");requestVaultContextSearch();}} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface-raised text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><ContextSearchIcon size={17} aria-hidden="true"/></button>
           </div>
           <TodayDateNavigation
             label="Escolher data da linha do tempo"

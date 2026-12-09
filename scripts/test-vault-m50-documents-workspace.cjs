@@ -95,7 +95,7 @@ const motion=new Proxy({}, {get:(_,key)=>`motion.${String(key)}`});
 const Icon=()=>null;
 const icons=new Proxy({}, {get:()=>Icon});
 const runtime={'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},react,'framer-motion':{motion,AnimatePresence:'AnimatePresence'},'lucide-react':icons};
-const searchField=load('components/ui/VaultSearchField.tsx',runtime);
+const searchField=load('components/ui/VaultSearchField.tsx',{...runtime,'@/lib/navigation/vault-context-search':load('lib/navigation/vault-context-search.ts')});
 const components=load('components/DocumentTypeSelector.tsx',{...runtime,'@/components/ui/VaultSearchField':searchField,'@/lib/documents/document-type-search':{filterDocumentTypeOptions:filter}});
 const chosen=[];const sel=components.DocumentTypeSelector({selected:'rg',isOpen:true,onChange:id=>chosen.push(id),onClose:()=>chosen.push('close')});
 function walk(node,visit){if(node===null||node===undefined)return;if(Array.isArray(node)){node.forEach(x=>walk(x,visit));return;}if(typeof node==='object'){visit(node);walk(node.props?.children,visit)}}
