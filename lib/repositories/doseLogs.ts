@@ -1,9 +1,10 @@
 import {metadataPendingProtection} from '@/lib/dose-premium/cutover-metadata-pending';
+import {readMedicationQueueRows} from '@/lib/sync/medication-chain';
 import {requireMacro02AtomicEpoch} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {capturePharmaceuticalSnapshot} from '@/lib/dose-premium/pharmaceutical-snapshot';
-import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, type AtomicIntent } from "@/lib/dose-premium/atomic-envelope";
+import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, medicationQueueMatches, type AtomicIntent } from "@/lib/dose-premium/atomic-envelope";
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
@@ -714,7 +715,10 @@ async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:stri
     q.table==='medicamentos'&&q.payload.id===medicationId&&q.payload.macro02_atomic===undefined ||
     q.table==='doseLogs'&&q.payload.medicamento_id===medicationId&&q.payload.macro02_atomic===undefined
   )))throw Error('Há uma alteração antiga de dose ou estoque aguardando sincronização. Preserve a fila antes de alterar novamente.');
-  return rows;
+  // The metadata proof is global; the atomic/legacy chain is not. Keep every
+  // globally relevant metadata envelope in the check above, then narrow only
+  // the rows consumed by subsequent stock-position and chronology checks.
+  return rows.filter(row=>medicationQueueMatches(row,{...scope,medicationId}));
 }
 let committedCountChronology:ReturnType<typeof createCountChronologyCache>|undefined;
 const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
@@ -729,7 +733,7 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   const activeEpoch=requireMacro02AtomicEpoch(epoch);
   // Pending receipts are checked before network; the transaction verifies the
   // exact live chain again. A timeout cannot authorize a fabricated count.
-  const pending=countChronologyFromPending(pendingQueue ?? await db.syncQueue.toArray(),stock,activeEpoch);
+  const pending=countChronologyFromPending(pendingQueue ?? await db.transaction('r',db.syncQueue,()=>readMedicationQueueRows(stock)),stock,activeEpoch);
   if(pending)return pending;
   const cache=committedCountChronology??=createCountChronologyCache();
   const cached=cache.get(stock,activeEpoch);

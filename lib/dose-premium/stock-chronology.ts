@@ -1,4 +1,4 @@
-import {assertAtomicAck,parseStockAtomicIntent,medicationPending,type PendingItem,type StockAtomicIntent} from './atomic-envelope';
+import {assertAtomicAck,parseStockAtomicIntent,medicationPending,medicationQueueMatches,type PendingItem,type StockAtomicIntent} from './atomic-envelope';
 import {cycleIdentity} from './stock-cycle';
 import {comparableDebit,type StockContext,type Conversion,type AutomaticNoMovementReason} from './stock-evidence';
 import {readDoseUnit,type DoseUnitFields} from './historical-unit';
@@ -99,7 +99,7 @@ export function countChronologyFromPending(rows:readonly PendingItem[],stock:Sto
  const candidates=medicationPending(rows,stock).filter((a):a is StockAtomicIntent=>a.version===2&&a.stockAfter.basis===stock.basis&&a.stockBefore.basis!==stock.basis);
  if(candidates.length!==1)return null;
  const a=candidates[0];
- if(!rows.some(row=>row.payload.macro02_epoch===epoch&&(row.payload.macro02_atomic as {operationId?:string}|undefined)?.operationId===a.operationId))return null;
+ if(!rows.some(row=>medicationQueueMatches(row,stock)&&row.payload.macro02_epoch===epoch&&(row.payload.macro02_atomic as {operationId?:string}|undefined)?.operationId===a.operationId))return null;
  return countChronology(a,stock);
 }
 

@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { medicationPending } from '@/lib/dose-premium/atomic-envelope';
 
-export async function readMedicationChain(scope: {user_id: string; person_id: string; medicationId: string}) {
+export async function readMedicationQueueRows(scope: {user_id: string; person_id: string; medicationId: string}) {
  const key = [scope.user_id, scope.person_id, scope.medicationId];
  // Match medicationPending's exact selection, including malformed envelopes
  // whose table disagrees with the intended operation.
@@ -11,5 +11,9 @@ export async function readMedicationChain(scope: {user_id: string; person_id: st
   db.syncQueue.where('[payload.user_id+payload.person_id+payload.medicamento_id]').equals(key)
    .and(row => row.table !== 'medicamentos').toArray(),
  ]);
- return medicationPending([...medications, ...related], scope);
+ return [...medications, ...related];
+}
+
+export async function readMedicationChain(scope: {user_id: string; person_id: string; medicationId: string}) {
+ return medicationPending(await readMedicationQueueRows(scope), scope);
 }
