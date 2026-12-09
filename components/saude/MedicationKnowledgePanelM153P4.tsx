@@ -10,6 +10,7 @@ import {
 } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
 import { MedicationOfficialGuidanceMacro1 } from "@/components/saude/MedicationOfficialGuidanceMacro1";
 import { humanizeOfficialPresentation } from "@/lib/medications/visual-copy";
+import { documentaryCoverageXIX } from "@/lib/medication-intelligence/documentary-coverage-xix";
 export function MedicationKnowledgePanelM153P4({
   medication,
 }: {
@@ -20,6 +21,7 @@ export function MedicationKnowledgePanelM153P4({
     medication.data_receita || undefined
   );
   const reference=resolution.catalogMatched?medicationReference360(medication):null;
+  const dimensions = documentaryCoverageXIX(resolution,reference);
   if (!resolution.facts.length && !reference)
     return <MedicationOfficialGuidanceMacro1 medication={medication} />;
   return (
@@ -41,6 +43,16 @@ export function MedicationKnowledgePanelM153P4({
           </p>
         </div>
       </div>
+      <details className="mt-3 min-w-0 rounded-xl border border-surface-border/60 bg-surface/45 p-3">
+        <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 py-2 text-xs font-semibold text-ink-primary">
+          <span>Cobertura documental por dimensão</span>
+          <span className="text-ink-secondary">{dimensions.filter(row=>row.state==="documented").length} de {dimensions.length} documentadas</span>
+        </summary>
+        <dl className="space-y-2 text-xs">
+          {dimensions.map(row=><div key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-surface-border/40 pt-2"><dt className="text-ink-secondary">{row.label}</dt><dd className={row.state==="documented"?"text-emerald-300":row.state==="historical"?"text-sky-300":"text-amber-200"}>{row.state==="documented"?"Documentada":row.state==="historical"?"Histórica":"Não confirmada"}</dd><p className="w-full text-[11px] text-ink-muted">{row.detail}</p></div>)}
+        </dl>
+        <p className="mt-3 text-[11px] text-ink-muted">Cobertura documental não confirma completude, segurança terapêutica nem validade de prescrição. Cada dimensão é independente.</p>
+      </details>
       {reference && <details className="mt-3 min-w-0 rounded-xl border border-surface-border/60 bg-surface/45 p-3"><summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-ink-primary">Identidade da referência · {reference.canonicalName}</summary><div className="space-y-1 text-xs text-ink-secondary"><p>Escopo: {reference.regulatoryIdentity?.referenceType==="product"?"Produto da referência":reference.regulatoryIdentity?.referenceType==="substance"?"Substância":"Escopo não documentado"}. Não confirma por si só a apresentação cadastrada.</p>{reference.regulatoryIdentity?.referenceType==="product"&&reference.regulatoryIdentity.registrationNumber&&<p>Registro regulatório da referência: <span className="select-all">{reference.regulatoryIdentity.registrationNumber}</span></p>}{Boolean(reference.pharmaceuticalForms?.length)&&<p>Formas documentadas: {reference.pharmaceuticalForms?.join(" · ")}</p>}{Boolean(reference.aliases?.length)&&<details className="mt-2"><summary className="min-h-11 cursor-pointer py-2">Outros nomes registrados ({reference.aliases?.length})</summary><p>{reference.aliases?.join(" · ")}</p></details>}</div></details>}
       <div className="mt-3 space-y-2">
         {resolution.facts.map((fact, index) => (

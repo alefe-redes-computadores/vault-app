@@ -1,0 +1,69 @@
+import type { MedicationReference, MedicationReferenceSource } from "@/lib/medication-intelligence/types";
+import type { MedicationKnowledgeResolution, MedicationKnowledgeFact } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
+
+/** Presentation-only audit of the existing resolver's evidence.
+ * No new classification, applicability rule, catalogue query or clinical fact. */
+type State = "documented" | "historical" | "unknown";
+type Dimension = Readonly<{id:string;label:string;state:State;detail:string}>;
+const sources = (value:unknown):MedicationReferenceSource[] => Array.isArray(value)
+  ? value.filter((row):row is MedicationReferenceSource=>!!row&&typeof row==="object"&&typeof row.id==="string") : [];
+function provenanceKey(s:MedicationReferenceSource) {
+  return JSON.stringify([s.id,s.authority,s.version,s.url,s.active,s.verifiedAt]);
+}
+function hasVersion(s:MedicationReferenceSource):boolean {
+  return typeof s.version==="string"&&!!s.version.trim()&&typeof s.verifiedAt==="string"&&Number.isFinite(Date.parse(s.verifiedAt));
+}
+function evidenceState(facts:readonly MedicationKnowledgeFact[], rows:readonly MedicationReferenceSource[]):State {
+  // The existing resolver establishes official provenance. Match that source
+  // to the exact evidence row; never promote an aggregate legacy source.
+  const accepted=new Set(facts.filter(f=>f.authority==="official_exact"||f.authority==="official_inferred")
+    .flatMap(f=>sources(f.sources??(f.source?[f.source]:[]))).map(provenanceKey));
+  const matching=rows.filter(s=>accepted.has(provenanceKey(s))&&hasVersion(s));
+  return matching.some(s=>s.active===true)?"documented":matching.some(s=>s.active===false)?"historical":"unknown";
+}
+function both(a:State,b:State):State {
+  if(a==="unknown"||b==="unknown")return "unknown";
+  return a==="historical"||b==="historical"?"historical":"documented";
+}
+function any(states:readonly State[]):State {
+  return states.includes("documented")?"documented":states.includes("historical")?"historical":"unknown";
+}
+export function documentaryCoverageXIX(resolution:MedicationKnowledgeResolution,reference:MedicationReference|null):Dimension[] {
+  const facts=resolution.catalogMatched?resolution.facts:[];
+  const identity=reference?.regulatoryIdentity;
+  const product=identity?.referenceType==="product"&&!!identity.productId&&identity.productId===reference?.id&&!!identity.registrationNumber;
+  const substance=identity?.referenceType==="substance"&&!!reference?.id;
+  const linked=product||substance;
+  const refId=reference?.id;
+  const own=(kind:MedicationKnowledgeFact["kind"])=>facts.filter(f=>f.kind===kind&&f.scope!=="personal"&&f.subjectId===refId);
+  const identityState=linked?evidenceState(own("identity"),sources(reference?.identitySources)):"unknown";
+  const ingredientStates=(Array.isArray(reference?.ingredientEvidence)?reference.ingredientEvidence:[]).flatMap(link=>{
+    if(!linked||!link||!link.substanceId||!link.name)return [];
+    const proof=facts.filter(f=>f.kind==="active_ingredient"&&f.subjectId===link.substanceId&&f.value===link.name);
+    const material=evidenceState(proof,sources(link.sources));
+    const relationship=product?evidenceState(proof,sources(link.linkSources)):material;
+    return [both(identityState,both(material,relationship))];
+  });
+  const presentationStates=(Array.isArray(reference?.presentations)?reference.presentations:[]).flatMap(row=>{
+    if(!product||!row||row.productId!==refId||!row.label)return [];
+    return [both(identityState,evidenceState(own("presentation"),sources(row.sources)))];
+  });
+  const regulatoryStates=(Array.isArray(reference?.regulatoryRules)?reference.regulatoryRules:[]).flatMap(rule=>{
+    if(!linked||!rule)return [];
+    // Only mark a rule's documentary provenance; this does not establish
+    // applicability, present validity or an individual prescription.
+    const proof=facts.filter(f=>f.kind==="regulatory_class"&&f.subjectId===(rule.subjectId??refId));
+    if(rule.subjectId&&!reference?.ingredientEvidence?.some(link=>link?.substanceId===rule.subjectId))return [];
+    return [both(identityState,evidenceState(proof,sources(rule.sources)))];
+  });
+  const make=(id:string,label:string,state:State,detail:string):Dimension=>({id,label,state,detail});
+  return [
+    make("identity","Identidade da referência",identityState,"Identidade documental do catálogo, não da embalagem pessoal."),
+    make("ingredient","Princípios ativos / composição",any(ingredientStates),"Vínculos comprováveis individualmente; não certifica completude."),
+    make("manufacturer","Fabricante no registro",product&&reference?.registeredManufacturer?both(identityState,evidenceState(own("manufacturer"),sources(reference.identitySources))):"unknown","Fabricante da referência, não confirmação da embalagem pessoal."),
+    make("presentations","Apresentações oficiais",any(presentationStates),"Somente linhas pertencentes ao mesmo identificador e com fonte própria."),
+    make("regulatory","Referências regulatórias",any(regulatoryStates),"Existência de regra documentada; vigência e aplicabilidade individual são distintas."),
+    make("personal-presentation","Apresentação específica cadastrada","unknown","A correspondência textual não estabelece a identidade exata da apresentação."),
+    make("personal-prescription","Receita pessoal vinculada","unknown","A existência e validade do documento exigem conferência própria; esta projeção não as avalia."),
+  ];
+}

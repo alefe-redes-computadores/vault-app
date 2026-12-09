@@ -1,0 +1,32 @@
+# Guardian XIX — INTELLIGENCE & KNOWLEDGE EVOLUTION 360 GOLD
+Activated 2026-12-09. Owner Álefe, coordination Guardian MASTER. Independent candidate only, no merge or production action.
+
+## Recovered authority
+- Main 86660d329587e0b85a52de56fec547c178fc7b73, inherited certified tree de1909ccbe1c4e7c28312b90a7324b35e4225d12 (Phase B PR64). GitHub compare 0/0.
+- Phase B official build 48300660232 artifacts identity 16285316548, audit 16284592571, APK 16284586601. Promotion 48302860088 failure at publisher revalidation. Public Web identities and latest GitHub Release were inaccessible through this session's public retrieval; do not assert B2411 published. Preserve B2410 prior publication receipt PR63 issuecomment-7533661564. Release authority remains with XVII/MASTER; no production change or retry by XIX.
+- Phase C work/guardian-xviii head observed 3b252d15e990896f0ba05cc69c17ba847c2ddd4a, 13 ahead/0 behind main, docs/GUARDIAN-XVIII.md recovered. Changed 22 files. Reserved: auth, DB, medication and acquisition repositories, persisted catalogue snapshot writer, chain/atomic/compound/receipt transports, official guidance panel, Android viewport, Vital journey and related tests. Ongoing semantic dependencies: Brain/Inbox performance, shared search/navigation/filters/toasts, preferences, documents, bundle. Do not modify those paths while XVIII is active. Recheck overlap each batch.
+- Exact requested visual PDF libfile_5cce157ac35c81918a0c89f68444bae0 (135341 bytes, sha256 0c7bd00944764d86b0f75b1f4c09e50e27314271479f06a849dc5bc777170ffb) not recoverable through authorized materialization at observation. Auxiliary copy libfile_5745ec786bb081919fea6d373b213a64, 104435 bytes, 8 pages, sha256 dda7a7e1a484fe30fbc76c0c4437104d867adb14b5818a058d700c64289d564e was extracted and visually inspected. Not substitute for exact edition. H01 reference located but raw materialization unavailable. No final visual approval claimed.
+
+## Existing knowledge inventory and opportunities
+- MedicationReference has identitySources, ingredientEvidence (source and relation provenance), presentations (productId and source), registeredManufacturer, historical commercialIdentity, regulatoryRules and validity/conditional limits. M153P4 resolver already projects documentary facts and separates declared facts, source-qualified evidence and conflicts. Existing knowledge panel and consultation/report/Brain consumers use it. H03 confirmation and persistence writer preserved. Existing selected-reference refresh protects previous source and identity.
+- Knowledge panel currently renders facts independently but lacks a per-dimension coverage audit. Implement a read-only projection on the existing resolver output, only matching exact source metadata at each documentary row; legacy aggregate provenance is not promoted. No clinical writes, alerts, new classification, queries or inference of personal presentation/prescription. Historical evidence distinguished. Existing details remain unchanged.
+- M87 approved release parser, update client single-flight, M117 canonical update destination, M90 history and release preferences exist. APP_VERSION 1.4.0 alone cannot distinguish builds. Public Web identity endpoint describes origin, not necessarily installed/cached JS. Android App.getInfo supplies build. Use exact published identity + installed build for curated explanations; Web requires build-embedded SHA. Never turn successful Actions into release. B2410 receipt provides initial historical curated content; B2411 not announced.
+- New D09/D10 data projection and filter/prompt policy separated from existing update authority. UI mounting, exact visual comparison, embedded Web build identity, historical unified consumer and preference/seen receipt integration remain pending. No second notification mechanism.
+
+## Executive closure matrix
+| Contract | Evidence / intervention | Dependencies / risk | State / acceptance |
+|---|---|---|---|
+| D01 | Existing M153P4, catalogue provenance, selected-reference, update registry recovered; dimension coverage projection | Inventory of Brain/Inbox/documents and other producer paths incomplete | Partial implementation; directed tests pending |
+| D02 | Per-dimension source-qualified audit, exact product scope, partial/historical/unknown | Preserve H03, no new clinical decisions; actual Chromium | Implemented initial projection; not certified |
+| D03 | Existing catalogue structures located | Official coverage, incremental import/dedup, current provenance and C ownership; no clinical dataset read | Investigation incomplete; no migration |
+| D04 | Existing documentary resolver, H03, knowledge panel | Existing rule/identity contracts; no automatic edit | Coverage projection only; review journeys pending |
+| D05 | Existing Brain/report consumers identified | No inferred interactions, symptom causalities, therapeutic advice; C shared Brain | Not implemented; source/consumer audit required |
+| D06/EC06 | Auxiliary page 03 inspected, existing Brain authority | Exact visual edition and C Brain boundary | Hold UI changes; functional evidence navigation pending |
+| D07 | Existing ONE BRAIN / ONE INBOX distinction | C performance and shared scope/dedup | Inventory partial, no new notifications |
+| D08 | Per-row source key, version, historical state, strict product and scope | Need revalidation history and conflict testing, C persisted snapshot writer | Initial read-only implementation |
+| D09/EC01–03 | Existing update infrastructure and auxiliary pages 04–07 inspected, category filtering projection | Exact visual reference, shared Mais/SR01-R2 | Data layer implemented; visual integration not certified |
+| D10/EC04–05 | Curated published delivery B2410, exact installed release resolution, history, conservative prompt policy | Build-embedded Web identity, durable preference/seen integration, historical UI | Data layer implemented; no prompt mounted, no B2411 claims |
+| D11 | Existing MoreSectionIndex, routes, contextual search recovered | C semantic overlap; visual reference missing | No shared changes; integration pending |
+| D12 | Synthetic tests added; exact candidate CI to be run | Full V63/TSC, H01, Chromium 8 cells, cumulative build/export, C reconciliation | Pending; zero false green |
+
+No new service, clinical table read, migration, infrastructure change or cost commitment. No user medical data. Never confuse independent candidate with final integrated certification.
