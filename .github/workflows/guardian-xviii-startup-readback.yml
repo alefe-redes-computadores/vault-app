@@ -1,0 +1,47 @@
+name: Guardian XVIII-R1 — read-only startup evidence attribution
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-startup-readback]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact Phase B versus Fase C paired evidence
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48332232504
+          name: guardian-xviii-counterbalanced-web-performance
+          path: ${{ runner.temp }}/xviii-readback/phase
+      - name: Download exact bootstrap experiment evidence
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48338091689
+          name: guardian-xviii-counterbalanced-web-performance
+          path: ${{ runner.temp }}/xviii-readback/auth
+      - name: Download exact profile experiment evidence
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48341602162
+          name: guardian-xviii-counterbalanced-web-performance
+          path: ${{ runner.temp }}/xviii-readback/profile
+      - name: Analyze paired raw readiness timing evidence (no new builds)
+        run: |
+          set -euo pipefail
+          python3 scripts/h01-recovery/qa_guardian_xviii_startup_readback.py "$RUNNER_TEMP/xviii-readback"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-startup-readback
+          path: ${{ runner.temp }}/xviii-readback/summary.json
+          retention-days: 7
+          if-no-files-found: error
