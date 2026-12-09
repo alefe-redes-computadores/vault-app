@@ -33,7 +33,12 @@ const context={userId:'u1',personId:'p',medications:[],documents:[],treatments:[
 {id:'mine',user_id:'u1',person_id:'p',title:'Alvorada',category:'email',password_encrypted:'segredo_unico'},
 {id:'foreign_user',user_id:'u2',person_id:'p',title:'Alvorada',category:'email'},
 {id:'foreign_person',user_id:'u1',person_id:'p2',title:'Alvorada',category:'email'}]};
-const results=search('Alvorada',context).filter(x=>x.kind==='credential');assert.equal(results.length,1);assert.match(results[0].href,/mine/);assert(!JSON.stringify(results).includes('segredo_unico'));assert.equal(search('Alvorada',{...context,userId:'u2'}).filter(x=>x.kind==='credential').length,1);
+// SR01-R2 privacy supersedes the old metadata exception: even a credential
+// title/category is not indexed. Navigation to the protected module remains.
+for(const owner of ['u1','u2'])for(const term of ['Alvorada','email','segredo_unico']){
+ const results=search(term,{...context,userId:owner});assert(!results.some(x=>x.kind==='credential'||/mine|foreign_user|foreign_person|segredo_unico/.test(x.href)));
+}
+assert(search('abrir senhas',context).some(x=>x.href==='/senhas'&&x.kind==='navigate'));
 await db.syncQueue.clear();await clearGuardedLocalData(db,clear);assert.equal(await db.persons.count(),0);assert.equal(await db.documents.count(),0);assert.equal(await db.health_reminders.count(),0);assert.equal(await db.health_connect_imports.count(),0);assert.equal(await db.health_connect_connections.count(),0);
 console.log('M74: IndexedDB real isolado: fila, tabelas não revisadas, rollback de limpeza, lote e isolamento OK');
 })().finally(()=>db.delete()).catch(error=>{console.error(error);process.exitCode=1});

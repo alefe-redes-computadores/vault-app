@@ -1022,7 +1022,7 @@ export default function DocumentsPage() {
             {/* VAULT_DOCUMENT_TOOLBAR_V80 */}
             <div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                {/* IA20_P3B_DOCS_TOOLS: busca completa em telas estreitas. */}
-               <VaultSearchField aria-label="Buscar em Documentos" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Buscar em Documentos" />
+               <VaultSearchField aria-label="Buscar em Documentos" contextualSearch value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Buscar em Documentos" />
                <div role="group" aria-label="Ferramentas do Cofre Pessoal" className="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto sm:shrink-0">
               <button type="button" onClick={() => { setFilterDraft({ category: selectedCategory, type: selectedType, date: dateFilter }); setShowFilters(true); }} id="p5-toggle-filtros" aria-haspopup="dialog" aria-expanded={showFilters} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border active:scale-95 ${hasActiveFilters || showFilters ? "border-ice/30 bg-ice/10 text-ice" : "border-surface-border/45 bg-surface-raised text-ink-muted"}`} aria-label="Abrir filtros" aria-pressed={showFilters}>
                 <SlidersHorizontal size={16} />

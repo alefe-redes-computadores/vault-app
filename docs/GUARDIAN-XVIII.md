@@ -39,3 +39,19 @@ A leitura materializada da fila é sensível ao volume mesmo sem atraso remoto. 
 Em aquisição, a captura intermediária completa servia apenas para encontrar retiradas pelo ID de renovação. A candidata usa o índice existente `renovacao_origem_id`, dentro da mesma transação, sem retirar as duas capturas que certificam o delta global. A validação de duplicidade continua sobre todos os registros do vínculo. Ensaio de leitura isolada com Dexie e fake-indexeddb, 10.000 registros, três aquecimentos e 24 amostras: P50 14,27 → 0,13 ms, P95 36,82 → 3,71 ms. O resultado mede a consulta sintética isolada, não a aquisição completa. O gate CE13 manteve cobertura de rollback, estoque, idempotência e ACK perdido.
 
 O contexto Auth passou a reutilizar seu valor quando a sessão e as ações permanecem iguais, evitando propagar renderizações do provider apenas por identidade do objeto. Falta medir renderizações de consumidores em Chromium e WebView.
+
+## Reconciliação e matriz de encerramento
+
+A PR #64 foi integrada em `86660d329587e0b85a52de56fec547c178fc7b73`. A paridade pública ainda devolveu `f1b1a4a` ao comparar com a Fase B. A reconciliação usa o merge como baseline de código para certificação isolada. O registro não comprova publicação.
+
+| Frente | Estado | Evidência e critério de encerramento |
+|---|---|---|
+| C-P01 Aquisição | Em certificação | Consulta intermediária indexada. Na captura R6, a leitura da outbox agora é solicitada junto às quatro tabelas dentro da transação do chamador. O IndexedDB pode executar pedidos em série. O efeito mensurável esperado é menor espera entre lotes de pedidos, ainda sem P95. Aprovar somente após CE13, rollback e medição do fluxo completo. |
+| C-P02 Outbox | Solução fundamentada | Os dois leitores R5 e consumidores de estoque usam `medicationPending`, que restringe o escopo e rejeita envelopes incompatíveis com a tabela. Filtrar apenas pelas tabelas esperadas esconderia esse último caso. Avaliar índice de escopo derivado do payload, cobrindo registros históricos no upgrade e todas as formas de enfileirar e restaurar. Certificar parity da seleção, registros malformados, troca de conta, rollback e 10.000 itens. |
+| C-P03 Auth/RPC | Causa identificada | A primeira verificação precede a mutação remota, a segunda antecede o aceite do recibo e a terceira ocorre na entrada independente da finalização. Consolidar somente com prova equivalente de continuidade entre as fases, incluindo troca de conta e retomada após restart. Ainda sem medição do servidor. |
+| C-P04 Reload | Implementada | Restauração SDK única e estabilidade do valor de contexto. Falta amostragem pareada do tempo até navegação utilizável e hidratação no mesmo ambiente com sessão válida, expirada e offline. |
+| C-P05 Operação integral | Em investigação | Amostras R5 existentes medem transporte, precedência e finalização com portas sintéticas. Medir também clique, commit Dexie, feedback local, atualização de projeções e latência de PostgreSQL em ambiente descartável. Comparar individual e coletivo. |
+| Navegação, teclado e memória | Em certificação | Redução de listeners já quantificada. Falta ensaio do Android físico, retomada, foco e heap após ciclos repetidos. |
+| Pesquisa, filtros e feedback | Em investigação | Fase B introduziu `ContextualSearchHost` e ampliou SR01-R2. Usar as jornadas XVII como regressão e medir busca de grandes coleções, retorno e atualização seletiva. |
+| Brain, Inbox, R07 e anexos | Em investigação | Preservar autoridade de settings, separar projeção de escrita e medir payloads e reconciliação. |
+| Bundle e acessibilidade | Em investigação | Certificar custo por rota, teclado, foco, redução de movimento e estabilidade H01 nas larguras oficiais. |

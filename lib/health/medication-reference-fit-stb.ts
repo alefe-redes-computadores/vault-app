@@ -139,3 +139,58 @@ export function catalogDescriptiveAuthoritySTB(m:Pick<CatalogMedicationSTB,'nome
  const direct=getMedicationCatalogAuthority(m.nome,r);
  return direct.state==='confirmed'||direct.state==='compatible'?direct:getMedicationCatalogAuthority(catalogLookupNameSTB(m),r);
 }
+
+/** H03: diagnose ambiguity in already-hydrated exact-name reference results.
+ * Never returns a product recommendation or transfers a fact across IDs. */
+export type CatalogIdentityReviewSTB = Readonly<{distinctProducts:number;hasDocumentaryEvidence:boolean}>;
+export function catalogIdentityReviewSTB(m:Pick<CatalogMedicationSTB,'nome'|'dosagem'>,refs:readonly MedicationReference[]):CatalogIdentityReviewSTB|null{
+ const key=normalizeMedicationText(catalogLookupNameSTB(m));
+ if(!key)return null;
+ const products=new Map<string,boolean>();
+ const sourced=(row:{authority?:string;active?:boolean})=>row.active!==false&&(row.authority==='anvisa'||row.authority==='ministerio_saude');
+ for(const ref of refs){
+  const id=ref.regulatoryIdentity;
+  if(id?.referenceType!=='product'||!id.productId||id.productId!==ref.id||!id.registrationNumber||
+   normalizeMedicationText(ref.canonicalName)!==key||!(ref.identitySources??ref.sources).some(sourced))continue;
+  const documented=Boolean(ref.ingredientEvidence?.some(link=>link.substanceId&&link.name&&link.sources.some(sourced)&&link.linkSources.some(sourced))||
+   ref.presentations?.some(row=>row.productId===ref.id&&row.sources?.some(sourced)));
+  products.set(ref.id,Boolean(products.get(ref.id)||documented));
+ }
+ return products.size>1?{distinctProducts:products.size,hasDocumentaryEvidence:[...products.values()].some(Boolean)}:null;
+}
+
+/** H03: a typed registration is evidence only for the exact sourced product.
+ * Same nine-digit namespace as the catalogue registration lookup; never truncate
+ * presentation registration or GTIN and never infer applicability from identity. */
+export function catalogRegistrationProofSTB(raw:string):string {
+ const value=raw.trim();
+ if(/^\d{9}$/.test(value))return value;
+ if(/^\d\.\d{4}\.\d{4}$/.test(value))return value.replace(/\./g,"");
+ return "";
+}
+export function matchesCatalogRegistrationProofSTB(raw:string,ref:MedicationReference|null|undefined):boolean {
+ const proof=catalogRegistrationProofSTB(raw),id=ref?.regulatoryIdentity;
+ if(!proof||!ref||id?.referenceType!=="product"||id.productId!==ref.id||catalogRegistrationProofSTB(id.registrationNumber??"")!==proof)return false;
+ return Boolean((ref.identitySources??ref.sources??[]).some(source=>source.authority==="anvisa"&&source.active===true));
+}
+
+/** Search only established documentary terms of an existing scoped record.
+ * No catalog discovery, ranking-based identity selection or personal prescription inference. */
+export function documentedMedicationSearchTermsSTB(m:Medicamento):string[]{
+ // A malformed legacy reference must not disable search for the remaining records.
+ try{
+ const reference=m.catalog_snapshot?.reference as MedicationReference|undefined;
+ if(!reference||!Array.isArray(reference.sources)||!Array.isArray(reference.identitySources)||!Array.isArray(reference.activeIngredients)||!Array.isArray(reference.ingredientEvidence)||!reference.regulatoryIdentity)return [];
+ if(!reference.activeIngredients.every(x=>typeof x==="string")||!reference.ingredientEvidence.every(x=>x&&typeof x.name==="string"&&Array.isArray(x.sources)&&Array.isArray(x.linkSources)))return [];
+ if(!catalogReferenceUsableSTB(m,reference))return [];
+ const identity=reference.regulatoryIdentity;
+ if(identity.referenceType==="product"&&(identity.productId!==reference.id||!identity.registrationNumber))return [];
+ const official=(x:{authority?:string;active?:boolean}|null|undefined)=>Boolean(x&&x.active===true&&(x.authority==="anvisa"||x.authority==="ministerio_saude"));
+ if(!reference.identitySources?.some(official))return [];
+ const declared=new Set((reference.activeIngredients??[]).map(normalizeMedicationText));
+ const proved=[...new Set((reference.ingredientEvidence??[]).filter(link=>link.substanceId&&declared.has(normalizeMedicationText(link.name))&&link.sources.some(official)&&(identity.referenceType==="substance"||link.linkSources.some(official))).map(link=>link.name))];
+ // Do not index a partial composition as a confirmed equivalent of the record.
+ if(!declared.size||!Array.from(declared).every(name=>proved.some(value=>normalizeMedicationText(value)===name)))return [];
+ return proved;
+ }catch{return [];}
+}

@@ -9,7 +9,11 @@ import {sameAcquisition,medicationPending} from '@/lib/dose-premium/atomic-envel
 import type {ClinicalWriteAuthority} from '@/lib/dose-premium/dormant-release-authority';
 export const compoundTablesR6=['medicamentos','renovacoes','retiradas','a1_prescription_links'] as const;
 export async function captureCompoundLocalR6():Promise<CompoundLocalSnapshotR6>{
- return {rows:Object.fromEntries(await Promise.all(compoundTablesR6.map(async t=>[t,await db.table(t).toArray()]))),queue:await db.syncQueue.toArray()} as unknown as CompoundLocalSnapshotR6;
+ const [tables, queue] = await Promise.all([
+  Promise.all(compoundTablesR6.map(async table => [table, await db.table(table).toArray()] as const)),
+  db.syncQueue.toArray(),
+ ]);
+ return { rows: Object.fromEntries(tables), queue } as unknown as CompoundLocalSnapshotR6;
 }
 /** Caller owns a Dexie rw transaction containing all four stores and outbox. */
 export async function stageCompoundR6(c:CompoundIntentR6,before:CompoundLocalSnapshotR6,authority:ClinicalWriteAuthority){

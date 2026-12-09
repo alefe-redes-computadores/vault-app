@@ -56,10 +56,10 @@ ok(insights.every(x=>!(/\bvoce esta desidratado\b/i.test(x.mensagem))),'Brain ne
 ok(hydration.buildHydrationInsights([],'2026-11-05',{goalMl:2100,reference:estimate}).length===0,'no water record means no consumption verdict');
 const search=read('lib/health-intelligence/vault-brain-commands.ts');
 const component=read('components/health-intelligence/VaultBrainCommand.tsx');
-ok(search.includes('credentials = owned(')&&search.includes('bankCards = owned(')&&search.includes('vaults = owned('),'private records are restricted to owner/person');
+ok(!search.includes('input.credentials')&&search.includes('bankCards=owned(')&&search.includes('vaults=owned('),'SR01-R2 excludes credentials and restricts financial/vault records to owner/person');
 ok(!search.includes('password_encrypted')&&!search.includes('card_number_encrypted')&&!search.includes('cvv_encrypted')&&!search.includes('decryptPassword'),'search never indexes secrets');
-ok(component.includes('useLiveQuery')&&component.includes('if (!open || !data.userId || !data.personId) return null'),'Personal search only queries while open');
-ok(component.includes('credentials: privateReady ?')&&component.includes('bankCards: privateReady ?')&&component.includes('vaults: privateReady ?'),'Search passes only owner-scoped metadata');
+ok(component.includes('useLiveQuery')&&component.includes('if (!open || !data.userId || !data.personId || isPrivate')&&!component.includes('db.credentials'),'Personal search only queries authorized metadata while open and outside private mode');
+ok(component.includes('credentials:[]')&&component.includes('bankCards:privateReady?')&&component.includes('vaults:privateReady?'),'Search passes only owner-scoped noncredential metadata');
 ok(read('components/health-intelligence/VaultBrainCommand.tsx').includes('Financeiro')&&read('components/health-intelligence/VaultBrainCommand.tsx').includes('Saúde'),'results show section labels');
 const reminders=read('app/saude/lembretes/page.tsx');
 ok(reminders.includes('expandReminderInterval(time, endTime, intervalHours)')&&reminders.includes('await createReminders(times.map(at => ({ ...data, time: at })))'),'every interval slot is an ordinary synchronized reminder');

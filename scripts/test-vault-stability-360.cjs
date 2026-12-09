@@ -163,7 +163,7 @@ async function reminderBenchSTB(){
 // Hook functions are exported only in this test's in-memory compilation. Actual source is unmodified.
 function catalogHookHarnessSTB(){
  const store=new Map(), requests=[], writes=[], state={signature:'v1',offline:false,refs:[]};
- const provider={getStatus:async()=>{if(state.offline)throw Error('offline');return {sources:[{id:'anvisa',version:state.signature}]}},searchLight:async q=>{requests.push(q);if(state.offline)throw Error('offline');return state.refs.map(reference=>({canonicalName:reference.canonicalName,matchedText:reference.canonicalName,score:1,reference}))},hydrateQuickResult:async x=>{if(state.offline)throw Error('offline');return x}};
+ const provider={getByScopedId:async(id,type)=>{if(state.offline)throw Error('offline');return state.refs.find(r=>r.id===id&&r.regulatoryIdentity?.referenceType===type)??null;},getStatus:async()=>{if(state.offline)throw Error('offline');return {sources:[{id:'anvisa',version:state.signature}]}},searchLight:async q=>{requests.push(q);if(state.offline)throw Error('offline');return state.refs.map(reference=>({canonicalName:reference.canonicalName,matchedText:reference.canonicalName,score:1,reference}))},hydrateQuickResult:async x=>{if(state.offline)throw Error('offline');return x}};
  const orig=global.window;global.window={localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)}};
  try{
   const src=read('hooks/useMedicationRegulatoryProfiles.ts')+'\nexport {ensureReference,resolveBestReference,knownReference,identityFor,loadCache,refreshCatalogManifest,catalogCacheKeyFor};';
@@ -177,6 +177,48 @@ async function catalogHookChecksSTB(){
  await asyncCheck('10 real hook cache isolates people and incompatible presentations',async()=>{const {hook,state,writes}=catalogHookHarnessSTB();state.refs=[pri];const m=cmed('PRISTIQ','100 mg','comprimido');assert.equal((await hook.ensureReference(m,'v1')).id,pri.id);assert(writes.length);assert.equal(writes[0][3],Cat.catalogScopeSTB(m));assert.equal(hook.knownReference({...m,person_id:'p2'}),null);assert.equal(hook.knownReference({...m,dosagem:'50mg'}),null);assert.equal(hook.knownReference({...m,user_id:'u2'}),null)});
  await asyncCheck('10 real hook offline retains compatible snapshot; catalog change releases negative cache',async()=>{const {hook,state}=catalogHookHarnessSTB();const m=cmed('PRISTIQ','100mg','comprimido');const snapshot={schema:1,lookup_key:'pristiq',reference:pri,quality:1000,match_kind:'exact',resolved_at:'2020-01-01T00:00:00.000Z',catalog_signature:'old'};state.offline=true;assert.equal((await hook.ensureReference({...m,catalog_snapshot:snapshot},'v2')).id,pri.id);state.offline=false;const cache=hook.loadCache();cache.catalogSignature='v1';cache.manifestCheckedAt=0;cache.manifestRetryAfter=0;cache.retryAfter['negative']=Date.now()+99999;state.signature='v2';await hook.refreshCatalogManifest();assert.equal(Object.keys(cache.retryAfter).length,0);assert.equal(hook.knownReference({...m,catalog_snapshot:snapshot}).reference.id,pri.id)});
  await asyncCheck('10 real hook rejects incompatible persisted snapshot',async()=>{const {hook}=catalogHookHarnessSTB();const m=cmed('PRISTIQ','50mg','comprimido');assert.equal(hook.knownReference({...m,catalog_snapshot:{schema:1,lookup_key:'pristiq',reference:pri,quality:1000,match_kind:'exact',resolved_at:'2026-11-25T00:00:00Z',catalog_signature:'v1'}}),null)});
+ await asyncCheck('H03 distinct same-name catalogue identities are not silently promoted',async()=>{
+  const {hook,state,writes}=catalogHookHarnessSTB();
+  const m=cmed('PRODUTO QA','1mg','comprimido');
+  const source={id:'qa-source',authority:'anvisa',active:true,label:'QA source'};
+  const a={...cref('PRODUTO QA','1 MG COM CT BL X 10','qa-a'),id:'qa-a',identitySources:[source],sources:[source],regulatoryIdentity:{referenceType:'product',productId:'qa-a',registrationNumber:'QA-A'},activeIngredients:[],ingredientEvidence:[]};
+  const b={...a,id:'qa-b',regulatoryIdentity:{referenceType:'product',productId:'qa-b',registrationNumber:'QA-B'},ingredientEvidence:[{substanceId:'qa-sub',name:'Componente QA',sources:[source],linkSources:[source]}]};
+  state.refs=[a,b,a];
+  assert.equal(await hook.ensureReference(m,'v1'),null);
+  assert.equal(writes.length,0);
+  assert.deepEqual(plain(hook.loadCache().identityReviews[hook.catalogCacheKeyFor(m)]),{distinctProducts:2,hasDocumentaryEvidence:true});
+  assert.equal(hook.loadCache().identityReviews[hook.catalogCacheKeyFor({...m,person_id:'other'})],undefined);
+  assert.equal(Cat.catalogIdentityReviewSTB(m,[a,a]),null);
+  assert.equal(Cat.catalogIdentityReviewSTB(m,[a,{...b,canonicalName:'OUTRO'}]),null);
+  assert.equal(Cat.catalogIdentityReviewSTB(m,[a,{...b,identitySources:[{...source,active:false}]}]),null);
+ });
+ await asyncCheck('H03 stale automatic snapshot retains exact historical ID while surfacing competing references',async()=>{
+  const {hook,state,writes}=catalogHookHarnessSTB();
+  const m=cmed('DOCUMENTO QA','1mg','comprimido');
+  const source={id:'qa-source',authority:'anvisa',active:true,label:'QA source'};
+  const a={...cref('DOCUMENTO QA','1 MG COM CT BL X 10','qa-old'),id:'qa-old',identitySources:[source],sources:[source],regulatoryIdentity:{referenceType:'product',productId:'qa-old',registrationNumber:'QA-OLD'},activeIngredients:[],ingredientEvidence:[]};
+  const b={...a,id:'qa-new',regulatoryIdentity:{referenceType:'product',productId:'qa-new',registrationNumber:'QA-NEW'},activeIngredients:['Componente QA'],ingredientEvidence:[{substanceId:'qa-sub',name:'Componente QA',sources:[source],linkSources:[source]}]};
+  const snapshot={schema:1,lookup_key:'documento qa',reference:a,quality:1000,match_kind:'exact',resolved_at:new Date().toISOString(),catalog_signature:'v1'};
+  state.refs=[a,b];
+  const row={...m,catalog_snapshot:snapshot};
+  assert.equal((await hook.ensureReference(row,'v1')).id,a.id);
+  assert.equal(writes.length,0);
+  assert.deepEqual(plain(hook.loadCache().identityReviews[hook.catalogCacheKeyFor(row)]),{distinctProducts:2,hasDocumentaryEvidence:true});
+  assert.equal(hook.knownReference(row).reference.id,a.id);
+  const pinned={...row,catalog_snapshot:{...snapshot,selection:'user_confirmed'}};
+  assert.equal((await hook.resolveBestReference(pinned)).reference.id,a.id);
+  assert.equal(writes.length,0);
+ });
+ check('H03 documentary registration requires an exact active official product identity',()=>{
+  const source={id:'qa-source',authority:'anvisa',active:true,label:'QA source'};
+  const product={id:'qa-a',regulatoryIdentity:{referenceType:'product',productId:'qa-a',registrationNumber:'123456789'},identitySources:[source]};
+  assert(Cat.matchesCatalogRegistrationProofSTB('1.2345.6789',product));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('1234567890000',product));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456780',product));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456789',{...product,id:'qa-b'}));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456789',{...product,identitySources:[{...source,active:false}]}));
+  assert(!Cat.matchesCatalogRegistrationProofSTB('123456789',{...product,regulatoryIdentity:{referenceType:'substance'}}));
+ });
  check('10 snapshot official guidance and hook share fit policy (structural)',()=>{const h=read('hooks/useMedicationRegulatoryProfiles.ts'),g=read('components/saude/MedicationOfficialGuidanceMacro1.tsx'),p=read('lib/medication-catalog/persisted-snapshot.ts');assert(h.includes('catalogReferenceUsableSTB'));assert(g.includes('catalogExactPresentationSTB'));assert(g.includes('exactOfficialProductId(snapshot)'));assert(p.includes('catalogScopeSTB(current) !== expectedScope'))});
 }
 

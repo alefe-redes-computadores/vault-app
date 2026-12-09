@@ -92,7 +92,7 @@ const fakeReact={
  useEffect(){},useId(){return 'm49-search-id';},
 };
 const Search=load('components/list/ListSearch.tsx',{
- ...runtime,react:fakeReact,'@/components/ui/VaultSearchField':{VaultSearchField:'input'}
+ ...runtime,react:fakeReact,'@/components/ui/VaultSearchField':{VaultSearchField:'input'},'@/lib/navigation/vault-context-search':{requestVaultContextSearch:()=>false}
 }).ListSearch;
 const renderSearch=()=>{idx=0;return Search({value:query,onChange:value=>{query=value;},showClear:false,placeholder:'Buscar medicamento'});};
 let output=renderSearch();let close=flatten(output).find(x=>x.props?.['aria-label']==='Fechar busca');

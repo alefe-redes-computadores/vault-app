@@ -32,3 +32,22 @@ export function groupBrainRelations(rows:readonly Relation[]){
  }
  return brainRelationGroups.flatMap(g=>{const items=groups.get(g.key);return items?.length?[{...g,items}]:[]});
 }
+
+/** R01 presentation: a single identity card, with every distinct canonical
+ * evidence reference still available. Does not alter the relation graph. */
+export type BrainRelationCard = { entity: Relation; references: Relation[] };
+export function groupBrainRelationCards(groups:ReturnType<typeof groupBrainRelations>){
+ const cards=new Map<string,BrainRelationCard>();
+ const categories=new Map<BrainRelationGroup,BrainRelationCard[]>();
+ for(const group of groups)for(const entity of group.items){
+  const key=JSON.stringify([entity.kind,entity.id]);
+  const existing=cards.get(key);
+  if(existing){existing.references.push(entity);continue;}
+  const card={entity,references:[entity]};
+  cards.set(key,card);
+  const items=categories.get(group.key)??[];items.push(card);categories.set(group.key,items);
+ }
+ return brainRelationGroups.flatMap(group=>{
+  const items=categories.get(group.key);return items?.length?[{...group,items}]:[];
+ });
+}

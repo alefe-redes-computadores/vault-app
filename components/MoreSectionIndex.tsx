@@ -1,26 +1,29 @@
 "use client";
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
+import {VAULT_MORE_SEARCH_SECTIONS} from "@/lib/health-intelligence/vault-brain-commands";
+import {normalizeLocalSearch} from "@/lib/local-search";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Bell, ChevronRight, CircleHelp, Database, Heart, Search, Settings, Shield, Users, UserRound, HardDrive, Fingerprint, Wrench } from "lucide-react";
 
-const sections = [
-  { id: "minha-conta", label: "Minha conta", terms: "perfil informações pessoais sair", Icon: UserRound, tone: "text-ice" },
-  { id: "pessoas", label: "Pessoas", terms: "perfil pessoa ativa gerenciar vinculados", Icon: Users, tone: "text-ice", href: "/pessoas" },
-  { id: "cuidado", label: "Cuidado e inteligência", terms: "saúde brain mapa", Icon: Heart, tone: "text-coral" },
-  { id: "cofre", label: "Cofre pessoal", terms: "ferramentas registros documentos", Icon: Shield, tone: "text-sky-300" },
-  { id: "preferencias", label: "Aparência e experiência", terms: "preferências configuração tema aparência personalização densidade", Icon: Settings, tone: "text-violet-300" },
-  { id: "notificacoes", label: "Notificações e lembretes", terms: "comunicações preferências alarmes categorias permissões", Icon: Bell, tone: "text-emerald-300" },
-  { id: "seguranca", label: "Segurança e privacidade", terms: "biometria proteção digital autenticação", Icon: Fingerprint, tone: "text-sky-300" },
-  { id: "dados", label: "Dados e sincronização", terms: "sincronização exportação estado fila diagnóstico", Icon: Database, tone: "text-emerald-300" },
-  { id: "backup", label: "Backup e recuperação", terms: "proteção cópia restaurar segurança", Icon: HardDrive, tone: "text-sky-300", href: "/recuperacao" },
-  { id: "atualizacoes", label: "Atualizações", terms: "versão apk", Icon: Bell, tone: "text-amber-300" },
-  { id: "ajuda", label: "Ajuda e guias", terms: "suporte guias", Icon: CircleHelp, tone: "text-cyan-300" },
-  { id: "avancadas", label: "Ferramentas avançadas", terms: "diagnóstico manutenção logs limpeza", Icon: Wrench, tone: "text-ink-muted" },
-];
+const visuals={
+ "minha-conta":{Icon:UserRound,tone:"text-ice"},
+ pessoas:{Icon:Users,tone:"text-ice"},
+ cuidado:{Icon:Heart,tone:"text-coral"},
+ cofre:{Icon:Shield,tone:"text-sky-300"},
+ preferencias:{Icon:Settings,tone:"text-violet-300"},
+ notificacoes:{Icon:Bell,tone:"text-emerald-300"},
+ seguranca:{Icon:Fingerprint,tone:"text-sky-300"},
+ dados:{Icon:Database,tone:"text-emerald-300"},
+ backup:{Icon:HardDrive,tone:"text-sky-300"},
+ atualizacoes:{Icon:Bell,tone:"text-amber-300"},
+ ajuda:{Icon:CircleHelp,tone:"text-cyan-300"},
+ avancadas:{Icon:Wrench,tone:"text-ink-muted"},
+} as const;
+const sections=VAULT_MORE_SEARCH_SECTIONS.map(row=>({...row,href:"href" in row?row.href:undefined,...visuals[row.id]}));
 
 function normalize(value: string) {
-  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+  return normalizeLocalSearch(value);
 }
 
 export function MoreRouteEntry({id,preview,onNavigate}: {id: "pessoas" | "backup";preview: ReactNode;onNavigate:()=>void}) {
@@ -178,7 +181,7 @@ export function MoreSectionIndex() {
   const visible = !words.length || renderedActions.length ? [] : groups;
   return (
     <nav aria-label="Seções de Mais" className="space-y-2">
-      <VaultSearchField aria-label="Buscar seção de Mais" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar configuração ou recurso"/>
+      <VaultSearchField contextualSearch aria-label="Buscar seção de Mais" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar configuração ou recurso"/>
       {renderedActions.length > 0 && <ul aria-label="Recursos encontrados" className="grid gap-1.5">
         {renderedActions.map(target => {
           const area = sections.find(section => `mais-${section.id}` === target.area);

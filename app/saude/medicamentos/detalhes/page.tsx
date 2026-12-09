@@ -2863,11 +2863,13 @@ function MedicamentoDetalhesContent() {
                       )}
 
                       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink-muted/70">
-                        <span>{catalogIdentity.referenceType === "product" ? "Produto regulatório" : "Substância de referência"}</span>
+                        <span>{catalogIdentity.referenceType === "product" ? "Produto regulatório" : catalogIdentity.referenceType === "substance" ? "Substância de referência" : "Identidade não estabelecida"}</span>
                         {catalogIdentity.registrationNumber && <span>Registro {catalogIdentity.registrationNumber}</span>}
                         {catalogIdentity.presentationCount > 0 && <span>{catalogIdentity.presentationCount} apresentação{catalogIdentity.presentationCount === 1 ? "" : "ões"}</span>}
                         {catalogIdentity.sourceLabel && <span>Fonte · {catalogIdentity.sourceLabel}</span>}
                       </div>
+                      {catalogIdentity.referenceReview&&<div className="mt-2 space-y-2 text-xs leading-relaxed text-amber-200"><p>{catalogIdentity.authorityDetail}</p><p className="text-ink-muted">A referência anterior permanece preservada. Confira os identificadores no documento ou na embalagem já registrada; uma referência de outro produto não será adotada automaticamente.</p><button type="button" onClick={()=>router.push(withReturnTarget("/saude/medicamentos/editar?id="+encodeURIComponent(med.id!)+"&intent=basico&review_catalog=1","/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id!)))} className="min-h-11 w-full rounded-xl border border-amber-400/30 px-3 font-semibold text-amber-200">Conferir registro oficial</button></div>}
+                      {!catalogIdentity.referenceReview&&catalogIdentity.referenceEvidenceIncomplete&&<p className="mt-2 text-xs leading-relaxed text-ink-muted">Referência com evidências parciais. Os campos documentados são independentes.</p>}
                     </details>
                   )}
 

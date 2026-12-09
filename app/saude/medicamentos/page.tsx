@@ -17,6 +17,7 @@ import { medicationListDisplayNameM150P3 } from "@/lib/medications/medication-li
 import { reconcileMedicationP6,medicationListEvidenceLabelP6 } from "@/lib/health-intelligence/pharmalens-reconciliation-p6";
 import {regulatoryCopyUX360, regulatoryReviewNoticeUX360} from "@/lib/medications/regulatory-copy-ux360";
 import { VaultSearchField } from "@/components/ui/VaultSearchField";
+import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import { medicationCardActionLayoutM150P3 } from "@/lib/medications/medication-card-action-layout-m150-p3";
 import { createMedicationDayComparatorM149 } from "@/lib/health-intelligence/medication-day-sort-m149";
 import { medicationStockLabelM149 } from "@/lib/health-intelligence/medication-stock-display-m149";
@@ -132,7 +133,7 @@ import {
   useMedicationCatalogProfiles,
 } from "@/hooks/useMedicationRegulatoryProfiles";
 import { medicationIgnoredStatus } from "@/lib/medication-availability";
-import { medicationStockUnitReview } from "@/lib/health-intelligence/medication-presentation-review";
+import { medicationStockUnitReview,medicationStockUnitIssue } from "@/lib/health-intelligence/medication-presentation-review";
 import { normalizeMedicationText } from "@/lib/medication-intelligence/normalize";
 import { getMedicationRegulatorySurface } from "@/lib/medication-regulatory-visual";
 import { medicationPersonalAccent, medicationPersonalAccentStyle } from "@/lib/medications/list-personal-accent";
@@ -148,6 +149,8 @@ import { MedicationFilterBar } from "@/components/saude/MedicationFilterBar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { MedicationActionsSheetR4, type MedicationActionsR4 } from "@/components/saude/MedicationActionsSheetR4";
 import { MedicationSheet360R3, type Medication360Value, type Medication360Tab } from "@/components/saude/MedicationSheet360R3";
+import type {MedicationStockOccurrenceR06} from "@/lib/medications/contextual-stock-action-r06";
+import type { Medicamento } from "@/lib/types";
 import { resolveMedicationKnowledgeM153P4 } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
 import { medicationIngredientDisplayResidual } from "@/lib/medications/visual-copy";
 import { TreatmentIdentityIconR03, useTreatmentIdentityColorResolverR03 } from "@/components/saude/TreatmentIdentityR03";
@@ -1536,6 +1539,8 @@ export default function MedicamentosListPage() {
           name: med.nome,
           dosage: med.dosagem || "",
           activeIngredient,
+          catalogIdentityReview:catalogIdentity?.referenceReview,
+          catalogEvidenceIncomplete:catalogIdentity?.referenceEvidenceIncomplete,
           icon: <MedicationFormatIcon formato={med.formato} cores={med.cores} size={23}/>,
           initialTab,
           manufacturer: latestManufacturer || null,
@@ -1563,6 +1568,9 @@ export default function MedicamentosListPage() {
           stockLabel: stockUnknown ? "Saldo desconhecido" : medicationStockLabelM149(stockSnapshot, med.estoque_unidade_medida, humanizeStockText(textoEstoquePrincipal)),
           stockDetail: stockUnknown ? "Estoque não informado no cadastro" : textoEstoqueSecundario || estoqueStatus,
           stockReview: stockReview || null,
+          stockUnitIssue:medicationStockUnitIssue(med),
+          stockRevision:med.updated_at??null,
+          stockOccurrence:contextualStockOccurrenceR06(med,stockSnapshot,isEstoqueCritico,lifecycle360.historical,!isSOS||alertPolicy360.showStock),
           regulatory: { label: regulatoryCopy.knowledgeLabel, detail: regulatoryCopy.knowledgeDetail || regulatoryProfile?.detail || "Sem regra confirmada na referência", source: regulatoryCopy.source, verified: regulatoryCopy.official, authority: catalogIdentity?.authorityState === "confirmed" ? "Referência confirmada" : catalogIdentity?.authorityState === "compatible" ? "Referência compatível" : catalogIdentity?.authorityState === "possible_divergence" ? "Divergência a conferir" : "Não validada", declared: med.tipo_receita || null },
           prescriptionDate: med.data_receita || null,
           prescriptionDocumentLinked: reconciliationP6.hasDocumentEvidence,
@@ -1709,7 +1717,7 @@ export default function MedicamentosListPage() {
                     {activeIngredient}
                   </span>}
                 {catalogIdentity?.authorityState === "possible_divergence" && (
-                  <button type="button" aria-label={`Conferir identidade divergente de ${med.nome}`} onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("ficha");}} className="pointer-events-auto relative z-20 inline-flex min-h-6 items-center rounded-md bg-amber-400/10 px-2 text-[11px] font-bold text-amber-300">Revisar identidade</button>
+                  <button type="button" aria-label={`Conferir identidade divergente de ${med.nome}`} onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("ficha");}} className="pointer-events-auto relative z-20 inline-flex min-h-6 items-center rounded-md bg-amber-400/10 px-2 text-[11px] font-bold text-amber-300">{catalogIdentity.referenceReview?"Identidade a conferir":"Revisar identidade"}</button>
                 )}
                 {careDecision.stage !== "stable" && !careAction && (!isSOS || sosHasOperationalException) && (
                   <button type="button" title={careDecision.explanation} aria-label={`Abrir ações para ${med.nome}: ${careDecision.label}`} onClick={event=>{event.preventDefault();event.stopPropagation();openMedicationSheet360("acoes");}} className={`pointer-events-auto relative z-20 inline-flex min-h-6 items-center rounded-md px-1.5 text-[10px] font-semibold ${carePresentation.badgeClass}`}>
@@ -1808,6 +1816,13 @@ export default function MedicamentosListPage() {
     );
   }
 
+  // R06 display bridge: use the canonical snapshot and the existing reminder policy.
+  // No new stock threshold, occurrence writer, notification or preference authority.
+  function contextualStockOccurrenceR06(med:Medicamento,stock:ReturnType<typeof getClinicalStockSnapshot>,low:boolean,historical:boolean,showStock:boolean):MedicationStockOccurrenceR06|null{
+    if(!med.id||!med.user_id||!med.person_id||!med.updated_at||stock.state==="unknown")return null;
+    const kind=stock.state==="negative"?"negative":!historical&&showStock?(stock.state==="empty"?"empty":low?"low":null):null;
+    return kind?{ownerId:med.user_id,personId:med.person_id,medicationId:med.id,revision:med.updated_at,kind}:null;
+  }
   // P14: the open sheet keeps its navigation context, but never a stale stock count.
   const sheetItem=medicationSheet360 && medicationSheet360.ownerId===treatmentOwner?.id && medicationSheet360.personId===activePersonId
     ? listaBase.find(item=>item.med.id===medicationSheet360.id) : undefined;
@@ -1815,11 +1830,17 @@ export default function MedicamentosListPage() {
   const sheetManufacturer=sheetItem?projectManufacturerContinuity(sheetItem.med,renewalsByMedication.get(sheetItem.med.id||"")??[],hojeString,medicationReference360(sheetItem.med)?.registeredManufacturer):null;
   const reactiveSheet360=medicationSheet360 && sheetItem && sheetStock && sheetManufacturer?{
     ...medicationSheet360,
-    name:sheetItem.med.nome,dosage:sheetItem.med.dosagem||"",icon:<MedicationFormatIcon formato={sheetItem.med.formato} cores={sheetItem.med.cores} size={23}/>,
+    name:sheetItem.med.nome,dosage:sheetItem.med.dosagem||"",
+    catalogIdentityReview:catalogIdentities[sheetItem.med.id||""]?.referenceReview,
+    catalogEvidenceIncomplete:catalogIdentities[sheetItem.med.id||""]?.referenceEvidenceIncomplete,
+    icon:<MedicationFormatIcon formato={sheetItem.med.formato} cores={sheetItem.med.cores} size={23}/>,
     manufacturer:sheetManufacturer.latestManufacturer,declaredManufacturer:sheetManufacturer.label,catalogManufacturer:sheetManufacturer.catalog,
     stockLabel:sheetStock.state==="unknown"?"Saldo desconhecido":medicationStockLabelM149(sheetStock,sheetItem.med.estoque_unidade_medida,humanizeStockText(sheetItem.textoEstoquePrincipal)),
     stockDetail:sheetStock.state==="unknown"?"Estoque não informado no cadastro":sheetItem.textoEstoqueSecundario||(sheetStock.state==="negative"?"Saldo divergente":sheetItem.isEstoqueZerado?"Sem estoque":sheetItem.isEstoqueCritico?"Estoque baixo":"Estoque disponível"),
     stockReview:medicationStockUnitReview(sheetItem.med)||null,
+    stockUnitIssue:medicationStockUnitIssue(sheetItem.med),
+    stockRevision:sheetItem.med.updated_at??null,
+    stockOccurrence:contextualStockOccurrenceR06(sheetItem.med,sheetStock,sheetItem.isEstoqueCritico,sheetItem.lifecycle360.historical,sheetItem.med.tipo_uso!=="sos"||decideMedicationAlerts({medication:sheetItem.med,withdrawals:retiradas,today:hojeString}).showStock),
   }:null;
   const totalAtivos = statsProgresso.ativos;
   // P14 R2: projeção textual pura; dados permanecem nos hooks existentes.
@@ -1909,9 +1930,7 @@ export default function MedicamentosListPage() {
                     "vibrate"
                   );
 
-                  setIsSearchOpen(
-                    true
-                  );
+                  if(!requestVaultContextSearch(searchQuery,next=>{setSearchQuery(next);setIsSearchOpen(true);}))setIsSearchOpen(true);
                 }}
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-all active:scale-95 ${
                   isSearchOpen ||
@@ -1920,6 +1939,7 @@ export default function MedicamentosListPage() {
                     : "border-surface-border/50 bg-surface-raised text-ink-muted"
                 }`}
                 aria-label="Pesquisar medicamentos"
+                aria-haspopup="dialog"
                 title="Pesquisar"
               >
                 <Search size={17} />
@@ -1934,6 +1954,7 @@ export default function MedicamentosListPage() {
           {isSearchOpen && (
             <div className="relative flex w-full items-center">
               <VaultSearchField
+                contextualSearch
                 reserveTrailing
                 inputRef={searchInputRef}
                 value={searchQuery}
@@ -1981,7 +2002,7 @@ export default function MedicamentosListPage() {
               <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_layout")} aria-pressed={!unifiedList} onClick={()=>setUnifiedList(false)} className={`min-h-11 rounded-lg px-3 text-[11px] font-semibold ${!unifiedList?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Grupos</button>
             </div>
             <div className="inline-flex rounded-xl border border-surface-border/60 bg-surface-raised/30 p-0.5" role="group" aria-label="Escolher densidade dos cartões" data-vault-density-control="canonical-single" data-vault-density-options="one-group">
-              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={compactCards} onClick={()=>chooseCardDensity(true)} className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}><Pill size={13}/>Compactos</button>
+              <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={compactCards} onClick={()=>chooseCardDensity(true)} className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Compactos</button>
               <button type="button" disabled={!experienceReady||experienceBusy.includes("medication_density")} aria-pressed={!compactCards} onClick={()=>chooseCardDensity(false)} className={`min-h-11 rounded-lg px-2 text-[11px] font-semibold ${!compactCards?"bg-emerald-300/10 text-emerald-200":"text-ink-muted"}`}>Conforto</button>
             </div>
             <button type="button" aria-label="Abrir filtros de medicamentos" aria-expanded={visualFilterSheetOpenR1} onClick={()=>{trigger("vibrate");setVisualFilterSheetOpenR1(true);}} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl border border-surface-border/55 bg-surface-raised/30 px-2 text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><SlidersHorizontal size={18}/>{medicationFilter!=="todos"&&<span aria-label="Filtro ativo" className="size-1.5 rounded-full bg-amber-300"/>}</button>
