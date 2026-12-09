@@ -1,10 +1,10 @@
 import {compoundFromQueueR6} from './cutover-compound-r6';
 import {intentFromQueue,type PendingItem} from './atomic-envelope';
-import {countMacro02Pending} from './authority-session';
+import {countMacro02Pending,isMacro02AuthorityTable} from './authority-session';
 import {metadataIntentFromQueue} from './cutover-metadata-transport-r5';
 import {parseMacro02Enrollment,type Enrollment} from './cutover-enrollment-authority';
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
-const protectedTable=(t:string)=>['doseLogs','medicamentos','renovacoes','retiradas'].includes(t);
+const protectedTable=isMacro02AuthorityTable;
 export function requireMacro02AtomicEpoch(epoch:unknown):string{if(!uuid(epoch))throw Error('M02_R5_ATOMIC_EPOCH_REQUIRED');return epoch;}
 /** The R2 classifier remains unchanged for archived receipts. R5 accepts only
  * immutable intents already bound to the authenticated current epoch. A legacy
