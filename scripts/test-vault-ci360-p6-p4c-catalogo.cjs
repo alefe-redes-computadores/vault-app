@@ -17,7 +17,7 @@ const macro=transpile('lib/medication-catalog/use-evidence-macro1.ts');
 const m=transpile(core,{'@/lib/medication-catalog/use-evidence-macro1':macro});
 const UUID='f468c6b0-40a2-4fa4-8d37-86fa88002345';
 const base={schema:1,lookup_key:'teste',catalog_signature:'versao-17',resolved_at:'2026-08-12T14:30:00Z',quality:1,match_kind:'exact',reference:{
- id:'ref',canonicalName:'MEDICAMENTO DEMO',regulatoryIdentity:{referenceType:'product',productId:UUID},
+ id:UUID,canonicalName:'MEDICAMENTO DEMO',regulatoryIdentity:{referenceType:'product',productId:UUID},
  sources:[{id:'fonte1',label:'Dados Anvisa importados',authority:'anvisa',url:'https://www.gov.br/anvisa/pt-br/sistemas/consulta-a-registro',version:'anvisa-2026',verifiedAt:'2026-07-02T00:00:00Z'}],
  regulatoryRules:[{prescriptionModel:'Modelo 1',effectiveFrom:'2025-01-01',effectiveUntil:'2026-12-31',sources:[]}],
  commercialIdentity:{id:'id',canonicalName:'MEDICAMENTO DEMO',historicalProducts:[{id:'old',name:'Nome antigo',registrationNumber:'x',manufacturer:'fabricante antigo',active:false,relationship:'historical',confidence:'high',presentations:[]}]},
@@ -25,6 +25,7 @@ const base={schema:1,lookup_key:'teste',catalog_signature:'versao-17',resolved_a
 const today='2026-11-18';const clone=x=>JSON.parse(JSON.stringify(x));
 ok('referência exata é somente leitura e tem versão rastreável',()=>{const input=clone(base),frozen=JSON.stringify(input),x=m.auditCatalogSourcesP4C(input,today);assert.equal(JSON.stringify(input),frozen);assert.equal(x.identity,'exact_product');assert.equal(x.sources.length,1);assert.equal(x.sources[0].state,'documented');assert.equal(x.historicalProducts,1);assert(x.warnings.some(w=>w.includes('histórico')))});
 ok('coincidência de substância não fabrica identidade de produto',()=>{const a=clone(base);a.match_kind='pharmaceutical_equivalence';assert.equal(m.auditCatalogSourcesP4C(a,today).identity,'nonexact_reference');a.reference.regulatoryIdentity={referenceType:'substance'};a.match_kind='exact';assert.equal(m.auditCatalogSourcesP4C(a,today).identity,'nonexact_reference')});
+ok('identidade contraditória preserva trilha descritiva sem autoridade exata',()=>{const a=clone(base);a.reference.id='foreign';const result=m.auditCatalogSourcesP4C(a,today);assert.equal(result.identity,'nonexact_reference');assert.equal(result.productIdInternal,null);assert.equal(result.sources.length,1);assert(result.reviewRequired)});
 ok('ausência de referência não equivale a regulação negativa',()=>{const a=m.auditCatalogSourcesP4C(null,today);assert.equal(a.identity,'no_reference');assert(a.warnings.some(x=>x.includes('Nenhuma referência')));assert.equal(a.sources.length,0)});
 ok('inexistência de URL não cria link',()=>{const a=clone(base);a.reference.sources[0].url='https://evil.example/redirect';assert.equal(m.auditCatalogSourcesP4C(a,today).sources[0].url,null)});
 ok('URL enganosamente similar à Anvisa não é usada',()=>{const a=clone(base);a.reference.sources[0].url='https://anvisa.gov.br.evil.example';assert.equal(m.auditCatalogSourcesP4C(a,today).sources[0].url,null)});
