@@ -1,0 +1,61 @@
+name: Guardian XVIII-R1 — coherent collective read laboratory
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-collective-read]
+permissions:
+  contents: read
+jobs:
+  scoped-read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify exact source and scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor f5cb9424a4363a584338d6cb8e20db2684d48f83 HEAD
+          git diff --check f5cb9424a4363a584338d6cb8e20db2684d48f83 HEAD
+          git diff --exit-code f5cb9424a4363a584338d6cb8e20db2684d48f83 HEAD -- . ':(exclude)lib/repositories/doseLogs.ts' ':(exclude)scripts/test-vault-macro02-canonical-writer.cjs' ':(exclude).github/workflows/guardian-xviii-collective-read.yml'
+          mkdir -p "$RUNNER_TEMP/collective-read"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/collective-read/tree.txt"
+      - run: npm ci --no-audit --no-fund
+      - name: Canonical writer and coherent preview contracts
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-macro02-canonical-writer.cjs 2>&1 | tee "$RUNNER_TEMP/collective-read/writer.log"
+      - name: Retest recent-dose recovery
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-m66-sync-reliability.cjs 2>&1 | tee "$RUNNER_TEMP/collective-read/m66.log"
+          node scripts/test-vault-macro02-ingress.cjs 2>&1 | tee "$RUNNER_TEMP/collective-read/ingress.log"
+      - name: TypeScript
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node node_modules/typescript/bin/tsc --noEmit 2>&1 | tee "$RUNNER_TEMP/collective-read/tsc.log"
+      - name: J01 real browser and IndexedDB
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vault-browser"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_J01_EVIDENCE="$RUNNER_TEMP/collective-read/j01" node scripts/test-one-vault-j01-chromium.cjs 2>&1 | tee "$RUNNER_TEMP/collective-read/j01.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-collective-read-evidence
+          path: ${{ runner.temp }}/collective-read/
+          retention-days: 7
+          if-no-files-found: error

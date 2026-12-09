@@ -708,25 +708,28 @@ async function commitDormantLegacyDose(request:Omit<ClinicalWriteRequest,'expect
  return id.id;
 }
 
+/** The metadata proof must see the entire outbox, including compound or
+ * malformed envelopes whose anchor is not the selected medication. Only the
+ * medication-specific legacy and atomic chain can be narrowed. */
+function assertScopedPremiumQueue(medicationId:string,rows:readonly SyncQueueItem[],metadata:ReturnType<typeof metadataPendingProtection>){
+  if(metadata.has('medicamentos',medicationId))throw Error('Intenção clínica anterior aguarda confirmação.');
+  if(rows.some(q=>(q.table==='medicamentos'||q.table==='doseLogs')&&q.payload.macro02_atomic===undefined))
+    throw Error('Há uma alteração antiga de dose ou estoque aguardando sincronização. Preserve a fila antes de alterar novamente.');
+}
 async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:string;person_id:string}){
   const rows=await db.syncQueue.toArray();
-  if(metadataPendingProtection(rows,scope.user_id).has('medicamentos',medicationId))throw Error('Intenção clínica anterior aguarda confirmação.');
-  if(rows.some(q=>q.payload.user_id===scope.user_id&&q.payload.person_id===scope.person_id&&(
-    q.table==='medicamentos'&&q.payload.id===medicationId&&q.payload.macro02_atomic===undefined ||
-    q.table==='doseLogs'&&q.payload.medicamento_id===medicationId&&q.payload.macro02_atomic===undefined
-  )))throw Error('Há uma alteração antiga de dose ou estoque aguardando sincronização. Preserve a fila antes de alterar novamente.');
-  // The metadata proof is global; the atomic/legacy chain is not. Keep every
-  // globally relevant metadata envelope in the check above, then narrow only
-  // the rows consumed by subsequent stock-position and chronology checks.
-  return rows.filter(row=>medicationQueueMatches(row,{...scope,medicationId}));
+  const metadata=metadataPendingProtection(rows,scope.user_id);
+  const scoped=rows.filter(row=>medicationQueueMatches(row,{...scope,medicationId}));
+  assertScopedPremiumQueue(medicationId,scoped,metadata);
+  return scoped;
 }
 let committedCountChronology:ReturnType<typeof createCountChronologyCache>|undefined;
 const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
 /** Read-only proof, outside Dexie. The writer checks the returned scope
  * and cycle again inside its transaction. Missing proof is never a debit. */
-async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown, pendingQueue?: readonly SyncQueueItem[]):Promise<CountChronology|null>{
+async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown, pendingQueue?: readonly SyncQueueItem[],observedMedication?:Medicamento):Promise<CountChronology|null>{
  try{
-  const med=await db.medicamentos.get(medicationId);
+  const med=observedMedication??await db.medicamentos.get(medicationId);
   if(!med||med.user_id!==userId||med.person_id!==personId)return null;
   const stock=observedStockContext(med,{user_id:userId,person_id:personId,medicationId});
   if(!stock.basis||(actualAt&&decideStockChronology(stock,med.updated_at,actualAt,new Date().toISOString(),null)==='debit'))return null;
@@ -1029,19 +1032,42 @@ export const doseLogsRepository = {
     asOf:string,
   ){
     const auth=await getLocalFirstAuthUser();
-    if(auth.data.user?.id!==scope.user_id||!scope.person_id)throw Error("O contexto mudou. Abra novamente a revisão.");
+    if(auth.error||auth.data.user?.id!==scope.user_id||!scope.person_id)throw Error("O contexto mudou. Abra novamente a revisão.");
     const authority=await prepareMacro02ClinicalWrite(scope.user_id);
     if(authority.writer!=="premium")throw Error("Aguarde a autoridade de estoque antes de confirmar.");
     const epoch=requireMacro02AtomicEpoch(authority.epoch);
-    const required=new Map<string,number>();
+    if(!selected.length){await authority.assertCurrent();return;}
+    const ids=[...new Set(selected.map(item=>item.medicationId))];
+    // One coherent local read per phase, not a global outbox scan per item.
+    // Never hold a Dexie transaction across receipt RPCs.
+    const capture=async(expected?:ReadonlyMap<string,string>)=>db.transaction('r',[db.medicamentos,db.syncQueue],async()=>{
+      if(expected)await authority.assertCurrent();
+      const rows=await db.syncQueue.toArray(),metadata=metadataPendingProtection(rows,scope.user_id);
+      const buckets=new Map(ids.map(id=>[id,[] as SyncQueueItem[]]));
+      for(const row of rows){
+        const id=row.table==='medicamentos'?row.payload.id:row.payload.medicamento_id;
+        if(typeof id==='string'&&buckets.has(id)&&medicationQueueMatches(row,{...scope,medicationId:id}))buckets.get(id)!.push(row);
+      }
+      const medications=await db.medicamentos.bulkGet(ids);
+      const contexts=ids.map((medicationId,i)=>{
+        const med=medications[i];
+        if(!med||med.id!==medicationId||med.user_id!==scope.user_id||med.person_id!==scope.person_id)throw Error("Estoque fora do contexto da revisão.");
+        const stock=observedStockContext(med,{...scope,medicationId}),queue=buckets.get(medicationId)!;
+        assertScopedPremiumQueue(medicationId,queue,metadata);
+        nextAtomicPosition(queue,stock,med.updated_at??null);
+        const conversion=observedStockConversion(med,stock);
+        const fingerprint=JSON.stringify([stock,med.updated_at??null,conversion,queue]);
+        if(expected&&expected.get(medicationId)!==fingerprint)throw Error("O estoque ou a fila mudou durante a conferência. Abra novamente a revisão.");
+        const pendingProof=countChronologyFromPending(queue,stock,epoch);
+        return [medicationId,{med,stock,queue,conversion,fingerprint,pendingProof}] as const;
+      });
+      if(expected)await authority.assertCurrent();
+      return new Map(contexts);
+    });
+    const snapshot=await capture(),required=new Map<string,number>();
     for(const item of selected){
-      const med=await db.medicamentos.get(item.medicationId);
-      if(!med||med.id!==item.medicationId||med.user_id!==scope.user_id||med.person_id!==scope.person_id)throw Error("Estoque fora do contexto da revisão.");
-      const stock=observedStockContext(med,{...scope,medicationId:item.medicationId});
-      const queue=await verifyPendingPremiumQueue(item.medicationId,scope);
-      nextAtomicPosition(queue,stock,med.updated_at??null);
-      const proof=countChronologyFromPending(queue,stock,epoch)??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,queue);
-      const conversion=observedStockConversion(med,stock);
+      const {med,stock,queue,conversion,pendingProof}=snapshot.get(item.medicationId)!;
+      const proof=pendingProof??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,queue,med);
       const policy=automaticAdministrationStock({stock,revision:med.updated_at,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
       if(!policy.adjustStock)continue; // A verified physical count already covered this fact.
       const debit=comparableDebit(item.quantity,item.unit,stock,conversion);
@@ -1050,7 +1076,9 @@ export const doseLogsRepository = {
       if(total>stock.balance)throw Error(med.nome+": o saldo não cobre todas as doses selecionadas.");
       required.set(item.medicationId,total);
     }
-    await authority.assertCurrent();
+    // Reject stale local images before the UI starts its independent writers.
+    // Every writer still revalidates live facts, scope, queue and stock.
+    await capture(new Map([...snapshot].map(([id,context])=>[id,context.fingerprint])));
   },
 
   async setStatus({
