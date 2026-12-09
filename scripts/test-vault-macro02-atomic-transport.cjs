@@ -142,6 +142,61 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
    }
   }finally{await upgraded.delete();}
  });
+ await check('authority-only indexed read preserves complete classifier domain and rejects malformed protected scope',async()=>{
+  require('fake-indexeddb/auto');
+  const Dexie=require('dexie'), name='macro02-authority-index-'+Date.now();
+  const schema=fs.readFileSync(path.join(root,'lib/db/index.ts'),'utf8').match(/syncQueue: "(id, chave, table,[^"]+payload\.medicamento_id[^"]*)"/)[1];
+  const real=new Dexie(name);real.version(62).stores({syncQueue:schema});
+  const {countMacro02Pending,MACRO02_AUTHORITY_TABLES}=require(path.join(dir,'authority-session.js'));
+  const {countMacro02ActivePending,allowMacro02QueueR5}=require(path.join(dir,'cutover-active-queue-r5.js'));
+  const filename=path.join(root,'lib/sync/macro02-authority-queue.ts'),h=new Module(filename,module);
+  h.require=n=>n==='@/lib/db'?{db:real}:n==='@/lib/dose-premium/authority-session'?require(path.join(dir,'authority-session.js')):require(n);
+  h._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
+  const read=h.exports.readMacro02AuthorityQueue;
+  const premium={...i1,payload:{...i1.payload,macro02_epoch:epoch}};
+  const enrollment={format:'macro02-enrollment-r3',account_id:u,state:'premium',epoch,minimum_protocol:3,generation:2};
+  const sets=[
+   [],
+   [premium],
+   [premium,{...i2,id:2,payload:{...i2.payload,macro02_epoch:epoch}}],
+   [premium,{id:3,table:'medicamentos',payload:{id:'legacy',user_id:u}}],
+   [premium,{id:3,table:'renovacoes',payload:{macro02_metadata:{bad:true}}}],
+   [premium,{id:3,table:'retiradas',payload:null}],
+   [premium,{id:3,table:'doseLogs',payload:{user_id:'foreign',macro02_atomic:{bad:true}}}],
+   [premium,{id:3,table:'doseLogs',payload:{user_id:u,macro02_atomic:{bad:true},macro02_epoch:epoch}}],
+   [premium,{id:3,table:'doseLogs',payload:{...i2.payload,macro02_epoch:'foreign'}}],
+  ];
+  const irrelevant=[{id:90,table:'documents',payload:{macro02_metadata:{bad:true}}},{id:91,table:'settings',payload:null},{id:92,payload:{user_id:u}},{id:93,table:['doseLogs'],payload:{}}];
+  const assertEquivalent=async()=>{
+   const all=await real.syncQueue.toArray(),indexed=await read();
+   assert.deepEqual(indexed.map(x=>x.id).sort(),all.filter(x=>MACRO02_AUTHORITY_TABLES.includes(x.table)).map(x=>x.id).sort());
+   assert.deepEqual(countMacro02Pending(indexed,u),countMacro02Pending(all,u));
+   assert.deepEqual(countMacro02ActivePending(indexed,u,epoch),countMacro02ActivePending(all,u,epoch));
+   assert.equal(allowMacro02QueueR5(enrollment,premium,indexed,u),allowMacro02QueueR5(enrollment,premium,all,u));
+  };
+  try{
+   for(const rows of sets){await real.syncQueue.clear();await real.syncQueue.bulkAdd([...rows,...irrelevant]);await real.transaction('r',real.syncQueue,assertEquivalent);}
+   await real.syncQueue.clear();await real.syncQueue.add(premium);
+   await real.transaction('rw',real.syncQueue,async()=>{await real.syncQueue.add({id:4,table:'doseLogs',payload:{}});assert.equal(countMacro02ActivePending(await read(),u,epoch).unclassified,1);await real.syncQueue.delete(4);});
+   assert.equal(countMacro02ActivePending(await read(),u,epoch).unclassified,0);
+   if(process.env.VAULT_AUTHORITY_INDEX_BENCHMARK==='1'){
+    const samples=[];
+    for(const n of [0,10000]){
+     if(n)await real.syncQueue.bulkAdd(Array.from({length:n},(_,i)=>({id:100+i,table:'documents',payload:{id:'unrelated-'+i,user_id:u,person_id:p}})));
+     const times={scan:[],index:[]};
+     for(let i=0;i<27;i++)for(const mode of i%2?['index','scan']:['scan','index']){
+      const start=performance.now();
+      const result=await real.transaction('r',real.syncQueue,async()=>countMacro02ActivePending(await (mode==='index'?read():real.syncQueue.toArray()),u,epoch));
+      assert.deepEqual(result,{legacy:0,premium:1,unclassified:0});
+      if(i>=3)times[mode].push(performance.now()-start);
+     }
+     const summary=v=>{const x=[...v].sort((a,b)=>a-b);return {n:x.length,p50:x[Math.ceil(.5*x.length)-1],p95:x[Math.ceil(.95*x.length)-1]};};
+     samples.push({unrelated:n,scan:summary(times.scan),index:summary(times.index)});
+    }
+    console.log('XVIII_AUTHORITY_INDEX_BENCHMARK='+JSON.stringify(samples));
+   }
+  }finally{await real.delete();}
+ });
  if(process.env.VAULT_MACRO02_BENCHMARK === '1'){
   const {performance}=require('node:perf_hooks'),{setTimeout:delay}=require('node:timers/promises');
   const scenarios=[];

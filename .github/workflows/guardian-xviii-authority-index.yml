@@ -1,0 +1,50 @@
+name: Guardian XVIII-R1 — indexed authority-only queue
+on:
+  push:
+    branches: [vault/lab/guardian-xviii-authority-index]
+permissions:
+  contents: read
+jobs:
+  authority:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact candidate scope and locked dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor b797ba348bc54750fb40a8ee4243a7b8d73d11fb HEAD
+          git diff --check b797ba348bc54750fb40a8ee4243a7b8d73d11fb HEAD
+          mkdir -p "$RUNNER_TEMP/xviii-authority-index"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/xviii-authority-index/tree.txt"
+          npm ci --no-audit --no-fund
+      - name: Transport and IndexedDB classifier equivalence
+        run: |
+          set -euo pipefail
+          VAULT_AUTHORITY_INDEX_BENCHMARK=1 node scripts/test-vault-macro02-atomic-transport.cjs 2>&1 | tee "$RUNNER_TEMP/xviii-authority-index/transport.log"
+      - name: Device and queue authority contracts
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node scripts/macro02-activation-lab/device-authority-r5.cjs
+          node scripts/macro02-activation-lab/metadata-transport-r5.cjs
+          node scripts/test-vault-macro02-stability-reconciliation.cjs
+          node node_modules/typescript/bin/tsc --noEmit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xviii-authority-index-evidence
+          path: ${{ runner.temp }}/xviii-authority-index/
+          retention-days: 7
+          if-no-files-found: error

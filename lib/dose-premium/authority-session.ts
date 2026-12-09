@@ -1,6 +1,10 @@
 import {acceptMacro02Capability,type AuthorityContext,type AuthorityEvidence,type AuthoritySnapshot,type PendingAuthority} from './account-authority';
 import {intentFromQueue,type PendingItem} from './atomic-envelope';
 
+/** Exact domain consumed by both authority classifiers, never a payload or owner filter. */
+export const MACRO02_AUTHORITY_TABLES = ['doseLogs','medicamentos','renovacoes','retiradas'] as const;
+export const isMacro02AuthorityTable=(table:string)=>MACRO02_AUTHORITY_TABLES.some(t=>t===table);
+
 /** Fail-closed count for the complete clinical outbox. Ambiguous scope or
  * protected fields without an atomic intent require reconciliation, not legacy
  * fallback. Ordinary metadata updates still need a separate clinical/visual
@@ -8,7 +12,7 @@ import {intentFromQueue,type PendingItem} from './atomic-envelope';
 export function countMacro02Pending(rows:readonly PendingItem[],accountId:string):PendingAuthority{
  let legacy=0,premium=0,unclassified=0;
  for(const row of rows){
-  if(!['doseLogs','medicamentos','renovacoes','retiradas'].includes(row.table))continue;
+  if(!isMacro02AuthorityTable(row.table))continue;
   if(!row.payload||typeof row.payload!=='object'||Array.isArray(row.payload)){unclassified++;continue;}
   if(typeof row.payload.user_id!=='string'||!row.payload.user_id){unclassified++;continue;}
   if(row.payload.user_id!==accountId)continue;
