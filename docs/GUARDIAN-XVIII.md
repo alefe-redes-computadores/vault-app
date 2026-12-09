@@ -79,3 +79,15 @@ Estados: C-P02 implementada no caminho atômico R5, em certificação. Demais co
 R5, a finalização composta R6, a projeção do catálogo e a descontinuação passam a consultar a mesma função indexada. As consultas permanecem nas transações dos chamadores. A validação de escopo, identidade e precedência continua em medicationPending. Varreduras de delta e de proteção global de metadados continuam necessárias enquanto a prova equivalente não estiver disponível. O gate CE13 cobre a finalização composta e as consequências sobre estoque e histórico. A projeção de catálogo e a descontinuação preservam o bloqueio diante de uma cadeia pendente.
 
 Para a próxima intervenção, separar a procura de cadeias atômicas da proteção de intenções de metadados: verifyPendingPremiumQueue exige as duas e a segunda pode incluir dependências fora dos índices de medicamento. O histórico deve se recuperar por replay do mesmo ID e por recibo exato. Divergência ou lacuna deve permanecer sinalizada em vez de inventar uma tomada ou corrigir saldo por inferência.
+
+### Proveniência documental e atrito
+
+A revisão documental já renderiza a identidade, a composição e as apresentações da referência selecionada, inclusive quando seu vínculo cadastral ainda requer conferência. Em contraste, o painel de bula usa a identificação exata do produto para atribuir orientações específicas. Manter essa separação evita tanto ocultar o catálogo quanto atribuir a bula de outro produto. O painel repetia a mesma condição de uso no resumo e nos detalhes expandidos. A condição continua no resumo, visível durante a expansão, e os detalhes ficam com trecho, fonte, vigência e revisão.
+
+| Frente | Evidência e próxima certificação |
+|---|---|
+| Medicamentos e busca | documentedMedicationSearchTermsSTB exige prova oficial da composição completa para indexar um registro como correspondência documental. Testar a busca e a revisão de divergência separadamente antes de alterar critérios de descoberta. |
+| Brain, Inbox e histórico | Antes de apresentar novas afirmações documentais, demonstrar referência inequívoca, escopo individual e vigência. Confirmar que a ausência de dados permanece explícita e que a apresentação não altera o histórico nem produz decisão clínica. |
+| Interações, contraindicações e reações | O painel consultado exibe apenas fatos aceitos pelo seletor existente. A cobertura das demais fontes e consumidores segue em investigação. Exigir origem, produto, vigência e distinção explícita entre material documental e orientação profissional. |
+
+V63 atingiu 595/595 sem falhas na árvore deea96c, seguido de V70 Final. V99 avulso ainda citava o antigo escritor do catálogo. A expectativa agora verifica o escritor residual, sua transação com a outbox e enfileiramento sem despacho antecipado.
