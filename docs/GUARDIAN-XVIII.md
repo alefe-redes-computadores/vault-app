@@ -112,3 +112,31 @@ Amostras em ms, na ordem da execução:
 ### Integridade histórica · consulta de recibos com prazo
 
 O pull e a atualização de doses recentes aguardavam o RPC de evidências por lote sem o mesmo prazo aplicado às demais leituras. A consulta passa a usar o prazo canônico de leitura, por lote. Em caso de interrupção, a ausência de prova preserva a classificação de conflito. Nenhuma dose é inferida ou corrigida pela ausência de resposta. O M66 cobre a interrupção com sinal real e a preservação da barreira existente diante de evidência divergente.
+
+
+## Sucessão XVIII-R1 · 09/12/2026
+
+Checkpoint recebido e preservado: `3b252d15e990896f0ba05cc69c17ba847c2ddd4a`. A comparação remota inicial confirmou 13 commits à frente de `86660d329587e0b85a52de56fec547c178fc7b73`, zero atrás e 22 arquivos. A Fase D tem autoridade independente; a comparação inicial de sua branch indicou alterações no painel de conhecimento, cobertura documental, evolução de versão e respectivos testes. Não houve escrita nessa branch ou na main.
+
+| Frente | Estado real na sucessão | Evidência e proteção preservada | Encerramento ainda necessário |
+|---|---|---|---|
+| C-P03 R5 Auth/RPC | Implementada, em certificação | `454cab8`: caminho integrado mantém o mesmo listener de identidade desde a prova remota anterior ao RPC até a finalização local. Duas chamadas remotas de getUser em vez de três, sem substituir por sessão local; os caminhos independentes mantêm suas próprias provas. Mesmo RPC, recibo integral, CAS, cadeia, transação e fila. | Gate integral, falhas SDK reais, logout, renovação, concorrência, ACK perdido, rollback. Medir caminho integral, não extrapolar contagens. |
+| C-P02 fila e cronologia | Implementada, em certificação | `8b58d29`: proteção global de metadados permanece sobre a fila completa. Os consumidores subsequentes recebem apenas linhas do medicamento; a leitura de cronologia fora desse caminho usa os dois índices v62. A época da intenção de contagem agora exige a mesma conta, pessoa e medicamento; uma linha estrangeira não pode corroborar uma época local. Nenhuma nova migração ou regravação. | CE13, P3, escritor canônico, M66, V63, concorrência e benchmark comparável. A leitura global de metadados continua sendo custo aberto. |
+| C-P09 recibos históricos | Implementada, ensaio focal sintético | `0001d44` e `86e8422`: qualquer ID solicitado repetido é ambíguo, inclusive se uma linha pertence a outra conta. Em fixture focal, a versão anterior aceitava dois IDs com proprietários divergentes mais um ID próprio único; a nova aceita apenas o único próprio, nas duas ordens. Não se alteram fatos ou saldos. | M66, regressões cumulativas, diagnóstico histórico e reparo simulado ainda não concluídos. |
+| C-P03 rollback | Testes ampliados, não certificados | `684649f`: eventos durante a exclusão da fila devem reverter marcas de sincronização e exclusão; finalizador independente ainda exige usuário remoto correto. | Executar o teste completo com o adaptador e os gates reais. |
+| C-P04 reload autenticado | Implementação anterior preservada | Restauração pelo SDK e contexto estável, sem nova leitura inicial explícita. | Amostras pareadas, sessão expirada/offline e retomada; não há medida de melhora integral nesta árvore. |
+| C-P01 captura R6 e aquisição | Implementação anterior preservada | Índice de renovação e solicitação conjunta das leituras. | Medição de captura completa e contenção, limites de delta. |
+| P0 servidor | Em investigação | Nenhuma alteração produtiva SQL; separação das esperas do transporte. | Planos e locks em PostgreSQL isolado, fixtures e comparação. |
+| P1 experiências, histórico e padronização | Em investigação | Contratos anteriores, teclado, gaveta, confirmação proporcional e H01 preservados. | Matriz transversal, autenticação de retomada, busca, filtros, navegação, formulários, toasts, Brain, Inbox, anexos, preferências e testes de ciclo prolongado. |
+| P2 bundle e Android | Em investigação | Sem alteração de versionCode, assinatura ou distribuição. | Build Web, exportação Android, H01, medidas por rota, homologação física. |
+| EC07 infraestrutura compartilhada | Dependência coordenada | A experiência visual e o Evolution Center são exclusivos de XIX. Nenhum mecanismo concorrente ou publicação Fase B assumidos. | Auditar desempenho da infraestrutura, identidade instalada/disponibilizada e paridade sem alterar contratos de XIX. |
+
+### Ensaios focais executados
+
+- Recibos mistos: comparação da lógica extraída antes/depois, com RPC e deadline simulados; a prova unívoca própria foi a única sobrevivente após a alteração. Não equivale ao M66 integral.
+- Guarda contínua: execução de equivalente JavaScript extraído da função R5, com cinco cenários de fronteira simulada. Sucesso com 2 getUser, 1 RPC e 1 assinatura encerrada; troca durante RPC, troca durante finalização, identidade divergente na segunda prova e recibo nulo não retornaram sucesso. Não mede tempo real, não certifica CAS/Dexie real nem RLS.
+- Scripts CJS alterados tiveram análise sintática JavaScript focal; dependências, compilação TypeScript e suites completas ainda não executadas pelo sucessor. As amostras originais do Work permanecem acima sem reinterpretação.
+
+### Regra de integração
+
+Sem merge, promoção, alteração produtiva, migração adicional ou assinatura nesta etapa. O ambiente do sucessor não resolve github.com para clonagem; as alterações foram realizadas pelo conector GitHub com leitura de volta e commits ancestrais, não por force-push. A certificação integral deve ser executada em runner remoto de custo autorizado, com fixtures sintéticas. Se a árvore ou o ambiente mudar, revalidar os resultados aplicáveis. Rollback de código por revert seletivo/revisado dos commits XVIII-R1 ou candidata anterior preservada; nenhuma intervenção produtiva de dados históricos foi efetuada.
