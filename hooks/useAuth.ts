@@ -2,7 +2,7 @@
 
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase/client";
-import { signIn, signUp, signOut, getPersistedSession } from "@/lib/supabase/auth";
+import { signIn, signUp, signOut } from "@/lib/supabase/auth";
 import type { User } from "@supabase/supabase-js";
 
 function useAuthState() {
@@ -13,22 +13,13 @@ function useAuthState() {
   useEffect(() => {
     let mounted = true;
 
-    const restoreSession = async () => {
-      try {
-        const { session, error } = await getPersistedSession();
-        if (error) throw error;
-        if (mounted) setUser(session?.user || null);
-      } catch (error) {
-        console.error("Erro ao restaurar sessão local:", error);
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
-    void restoreSession();
-
+    // The SDK already restores persisted storage before INITIAL_SESSION.
+    let receivedSessionChange = false;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!mounted) return;
+      if (!mounted || (event === "INITIAL_SESSION" && receivedSessionChange)) return;
+      if (event !== "INITIAL_SESSION" && (session?.user || event === "SIGNED_OUT")) {
+        receivedSessionChange = true;
+      }
       if (session?.user) {
         setUser(session.user);
       } else if (event === "SIGNED_OUT" || event === "INITIAL_SESSION") {

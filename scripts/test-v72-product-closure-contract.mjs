@@ -125,7 +125,7 @@ ok(
 );
 
 ok(
-  auth.includes("getPersistedSession") &&
+  auth.includes("INITIAL_SESSION") && !auth.includes("getSession(") &&
     !auth.includes("getUser("),
   "boot continua local-first"
 );
