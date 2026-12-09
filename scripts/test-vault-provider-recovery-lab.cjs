@@ -186,6 +186,31 @@ function moduleLoader(overrides) {
     assert.equal((await db.health_profiles.get('late-remote')).marker,'late');
     assert.equal(listeners.size,0);
     console.log('XVIII_FULL_PULL_SESSION_INVALIDATION_AND_RETRY_PASS');
+    // Use real Dexie updating hooks to invalidate the session while a write
+    // has entered IndexedDB, not merely before the HTTP response is returned.
+    additional = new Map([['exame_tratamentos',[{exame_id:'good',tratamento_id:'t'}]]]);
+    await db.exames.update('good',{tratamento_ids:['original-before-rollback']});
+    const beforeExam=await db.exames.get('good');
+    const beforeQueue=await db.syncQueue.toArray();
+    let invalidatedInsideWrite=false;
+    const rotateDuringUpdate=(changes,id)=>{
+      if(id==='good'&&Object.hasOwn(changes,'tratamento_ids')){
+        invalidatedInsideWrite=true;
+        emit('SIGNED_OUT',null);
+        emit('SIGNED_IN',account);
+      }
+    };
+    db.exames.hook('updating',rotateDuringUpdate);
+    try {await assert.rejects(pullAllData(account),/Conta alterada/);}
+    finally {db.exames.hook('updating').unsubscribe(rotateDuringUpdate);}
+    assert.equal(invalidatedInsideWrite,true);
+    assert.deepEqual(await db.exames.get('good'),beforeExam);
+    assert.deepEqual(await db.syncQueue.toArray(),beforeQueue);
+    assert.equal(listeners.size,0);
+    await pullAllData(account);
+    assert.deepEqual((await db.exames.get('good')).tratamento_ids,['t']);
+    assert.equal(listeners.size,0);
+    console.log('XVIII_HISTORICAL_RELATION_TRANSACTION_ROLLBACK_AND_RETRY_PASS');
   } finally {
     server.closeAllConnections();
     server.close();

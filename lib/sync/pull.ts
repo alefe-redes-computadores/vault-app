@@ -1608,7 +1608,7 @@ async function performPullAllData(userId: string): Promise<void> {
           })) { ambiguous = true; continue; }
           if (JSON.stringify(current[field] ?? []) === JSON.stringify(ids)) continue;
           assertCurrent();
-          await parents.update(id, { [field]: ids });
+          await parents.update(id, field === "tratamento_ids" ? { tratamento_ids: ids } : { cid_ids: ids });
           assertCurrent();
         }
         assertCurrent();
