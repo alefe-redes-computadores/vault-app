@@ -153,40 +153,47 @@ const check=async(name,fn)=>{await fn();count++;console.log('PASS '+name);};
   h.require=n=>n==='@/lib/db'?{db:real}:n==='@/lib/dose-premium/authority-session'?require(path.join(dir,'authority-session.js')):require(n);
   h._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
   const read=h.exports.readMacro02AuthorityQueue;
-  const premium={...i1,payload:{...i1.payload,macro02_epoch:epoch}};
-  const enrollment={format:'macro02-enrollment-r3',account_id:u,state:'premium',epoch,minimum_protocol:3,generation:2};
+  const owner='00000000-0000-4000-8000-000000000101';
+  const owned=row=>{
+   const r=JSON.parse(JSON.stringify(row).replaceAll(JSON.stringify(u),JSON.stringify(owner)));
+   r.payload.macro02_epoch=epoch;
+   r.chave=atomic.atomicQueueKey(r.payload.macro02_atomic);
+   return r;
+  };
+  const premium=owned(i1),second=owned(i2);
+  const enrollment={format:'macro02-enrollment-r3',account_id:owner,state:'premium',epoch,minimum_protocol:3,generation:2};
   const sets=[
    [],
    [premium],
-   [premium,{...i2,id:2,payload:{...i2.payload,macro02_epoch:epoch}}],
-   [premium,{id:3,table:'medicamentos',payload:{id:'legacy',user_id:u}}],
+   [premium,second],
+   [premium,{id:3,table:'medicamentos',payload:{id:'legacy',user_id:owner}}],
    [premium,{id:3,table:'renovacoes',payload:{macro02_metadata:{bad:true}}}],
    [premium,{id:3,table:'retiradas',payload:null}],
    [premium,{id:3,table:'doseLogs',payload:{user_id:'foreign',macro02_atomic:{bad:true}}}],
-   [premium,{id:3,table:'doseLogs',payload:{user_id:u,macro02_atomic:{bad:true},macro02_epoch:epoch}}],
-   [premium,{id:3,table:'doseLogs',payload:{...i2.payload,macro02_epoch:'foreign'}}],
+   [premium,{id:3,table:'doseLogs',payload:{user_id:owner,macro02_atomic:{bad:true},macro02_epoch:epoch}}],
+   [premium,{id:3,table:'doseLogs',payload:{...second.payload,macro02_epoch:'foreign'}}],
   ];
-  const irrelevant=[{id:90,table:'documents',payload:{macro02_metadata:{bad:true}}},{id:91,table:'settings',payload:null},{id:92,payload:{user_id:u}},{id:93,table:['doseLogs'],payload:{}}];
+  const irrelevant=[{id:90,table:'documents',payload:{macro02_metadata:{bad:true}}},{id:91,table:'settings',payload:null},{id:92,payload:{user_id:owner}},{id:93,table:['doseLogs'],payload:{}}];
   const assertEquivalent=async()=>{
    const all=await real.syncQueue.toArray(),indexed=await read();
    assert.deepEqual(indexed.map(x=>x.id).sort(),all.filter(x=>MACRO02_AUTHORITY_TABLES.includes(x.table)).map(x=>x.id).sort());
-   assert.deepEqual(countMacro02Pending(indexed,u),countMacro02Pending(all,u));
-   assert.deepEqual(countMacro02ActivePending(indexed,u,epoch),countMacro02ActivePending(all,u,epoch));
-   assert.equal(allowMacro02QueueR5(enrollment,premium,indexed,u),allowMacro02QueueR5(enrollment,premium,all,u));
+   assert.deepEqual(countMacro02Pending(indexed,owner),countMacro02Pending(all,owner));
+   assert.deepEqual(countMacro02ActivePending(indexed,owner,epoch),countMacro02ActivePending(all,owner,epoch));
+   assert.equal(allowMacro02QueueR5(enrollment,premium,indexed,owner),allowMacro02QueueR5(enrollment,premium,all,owner));
   };
   try{
    for(const rows of sets){await real.syncQueue.clear();await real.syncQueue.bulkAdd([...rows,...irrelevant]);await real.transaction('r',real.syncQueue,assertEquivalent);}
    await real.syncQueue.clear();await real.syncQueue.add(premium);
-   await real.transaction('rw',real.syncQueue,async()=>{await real.syncQueue.add({id:4,table:'doseLogs',payload:{}});assert.equal(countMacro02ActivePending(await read(),u,epoch).unclassified,1);await real.syncQueue.delete(4);});
-   assert.equal(countMacro02ActivePending(await read(),u,epoch).unclassified,0);
+   await real.transaction('rw',real.syncQueue,async()=>{await real.syncQueue.add({id:4,table:'doseLogs',payload:{}});assert.equal(countMacro02ActivePending(await read(),owner,epoch).unclassified,1);await real.syncQueue.delete(4);});
+   assert.equal(countMacro02ActivePending(await read(),owner,epoch).unclassified,0);
    if(process.env.VAULT_AUTHORITY_INDEX_BENCHMARK==='1'){
     const samples=[];
     for(const n of [0,10000]){
-     if(n)await real.syncQueue.bulkAdd(Array.from({length:n},(_,i)=>({id:100+i,table:'documents',payload:{id:'unrelated-'+i,user_id:u,person_id:p}})));
+     if(n)await real.syncQueue.bulkAdd(Array.from({length:n},(_,i)=>({id:100+i,table:'documents',payload:{id:'unrelated-'+i,user_id:owner,person_id:p}})));
      const times={scan:[],index:[]};
      for(let i=0;i<27;i++)for(const mode of i%2?['index','scan']:['scan','index']){
       const start=performance.now();
-      const result=await real.transaction('r',real.syncQueue,async()=>countMacro02ActivePending(await (mode==='index'?read():real.syncQueue.toArray()),u,epoch));
+      const result=await real.transaction('r',real.syncQueue,async()=>countMacro02ActivePending(await (mode==='index'?read():real.syncQueue.toArray()),owner,epoch));
       assert.deepEqual(result,{legacy:0,premium:1,unclassified:0});
       if(i>=3)times[mode].push(performance.now()-start);
      }
