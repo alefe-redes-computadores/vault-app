@@ -10,7 +10,7 @@ import {
 } from "@/lib/medication-intelligence/knowledge-resolver-m153p4";
 import { MedicationOfficialGuidanceMacro1 } from "@/components/saude/MedicationOfficialGuidanceMacro1";
 import { humanizeOfficialPresentation } from "@/lib/medications/visual-copy";
-import { documentaryCoverageXIX } from "@/lib/medication-intelligence/documentary-coverage-xix";
+import { documentaryCoverageXIX, documentarySourceIdentityXIX, documentarySourceLinkXIX } from "@/lib/medication-intelligence/documentary-coverage-xix";
 export function MedicationKnowledgePanelM153P4({
   medication,
 }: {
@@ -100,7 +100,7 @@ export function MedicationKnowledgePanelM153P4({
               ) : null}
               {fact.scope && <p>Escopo: {({personal:"Cadastro pessoal",product:"Produto da referência",substance:"Substância",reference:"Referência"})[fact.scope]}.</p>}
               {fact.actuality==="historical"&&<p>Fonte histórica; vigência atual não confirmada.</p>}
-              {fact.sources&&fact.sources.length>1&&<details className="mt-2"><summary className="min-h-9 cursor-pointer text-ink-secondary">Fontes por vínculo</summary>{Array.from(new Map(fact.sources.map(source=>[source.id,source])).values()).map(source=><p key={source.id}>{source.label} · {source.version||"Versão não informada"}</p>)}</details>}
+              {fact.sources&&fact.sources.length>1&&<details className="mt-2"><summary className="min-h-11 cursor-pointer text-ink-secondary">Fontes por vínculo</summary><div className="space-y-2">{Array.from(new Map(fact.sources.map(source=>[documentarySourceIdentityXIX(source),source])).values()).map(source=>{const link=documentarySourceLinkXIX(source);return <div key={documentarySourceIdentityXIX(source)} className="break-words rounded-lg border border-surface-border/40 p-2"><p>{source.label} · {source.version||"Versão não informada"}</p><p>{source.active===false?"Fonte histórica":source.active===true?"Versão marcada ativa no catálogo":"Estado da fonte não confirmado"}</p>{source.publishedAt&&<p>Publicação informada: {formatRegulatoryVerificationDate(source.publishedAt)}</p>}{source.verifiedAt&&<p>Registro no catálogo: {formatRegulatoryVerificationDate(source.verifiedAt)}</p>}{link&&<a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs font-semibold text-sky-200 underline underline-offset-2">Consultar fonte oficial</a>}</div>})}</div></details>}
               {fact.source ? (
                 <p className="mt-1">
                   Origem: {fact.source.label}
@@ -112,10 +112,13 @@ export function MedicationKnowledgePanelM153P4({
               ) : null}
               {fact.verifiedAt ? (
                 <p>
-                  Referência verificada/importada em{" "}
+                  Data registrada de verificação/importação:{" "}
                   {formatRegulatoryVerificationDate(fact.verifiedAt)}
                 </p>
               ) : null}
+              {fact.source?.publishedAt&&<p>Publicação informada pela fonte: {formatRegulatoryVerificationDate(fact.source.publishedAt)}</p>}
+              {fact.source&&documentarySourceLinkXIX(fact.source)&&<a href={documentarySourceLinkXIX(fact.source)!} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-xs font-semibold text-sky-200 underline underline-offset-2">Consultar fonte oficial</a>}
+              {(fact.source||fact.verifiedAt)&&<p className="mt-1">A data de verificação ou importação não comprova a vigência atual da fonte.</p>}
               {fact.declaredValue && fact.officialValue ? (
                 <p className="mt-1">
                   Declarado: {fact.declaredValue} · Catálogo:{" "}

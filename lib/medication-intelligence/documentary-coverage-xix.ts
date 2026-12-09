@@ -7,8 +7,12 @@ type State = "documented" | "historical" | "unknown" | "not_assessed";
 type Dimension = Readonly<{id:string;label:string;state:State;detail:string}>;
 const sources = (value:unknown):MedicationReferenceSource[] => Array.isArray(value)
   ? value.filter((row):row is MedicationReferenceSource=>!!row&&typeof row==="object"&&typeof row.id==="string") : [];
-function provenanceKey(s:MedicationReferenceSource) {
-  return JSON.stringify([s.id,s.authority,s.version,s.url,s.active,s.verifiedAt]);
+export function documentarySourceIdentityXIX(s:MedicationReferenceSource) {
+  return JSON.stringify([s.id,s.authority,s.version,s.url,s.active,s.verifiedAt,s.publishedAt]);
+}
+/** Only the existing canonical official-source policy permits navigation. */
+export function documentarySourceLinkXIX(s:MedicationReferenceSource):string|null {
+  return officialSource(s)&&typeof s.url==='string'?s.url:null;
 }
 function hasVersion(s:MedicationReferenceSource):boolean {
   return typeof s.version==="string"&&!!s.version.trim()&&typeof s.verifiedAt==="string"&&Number.isFinite(Date.parse(s.verifiedAt));
@@ -17,8 +21,8 @@ function evidenceState(facts:readonly MedicationKnowledgeFact[], rows:readonly M
   // The existing resolver establishes official provenance. Match that source
   // to the exact evidence row; never promote an aggregate legacy source.
   const accepted=new Set(facts.filter(f=>f.authority==="official_exact"||f.authority==="official_inferred")
-    .flatMap(f=>sources(f.sources??(f.source?[f.source]:[]))).filter(officialSource).map(provenanceKey));
-  const matching=rows.filter(s=>accepted.has(provenanceKey(s))&&hasVersion(s));
+    .flatMap(f=>sources(f.sources??(f.source?[f.source]:[]))).filter(officialSource).map(documentarySourceIdentityXIX));
+  const matching=rows.filter(s=>accepted.has(documentarySourceIdentityXIX(s))&&hasVersion(s));
   return matching.some(s=>s.active===true)?"documented":matching.some(s=>s.active===false)?"historical":"unknown";
 }
 function both(a:State,b:State):State {
