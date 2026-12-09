@@ -80,9 +80,23 @@ def evolution(p,ctx,d,factor):
         capture(p,d,'ec03-'+category,featured.locator('article'))
     filters.get_by_role('button',name='Todas',exact=True).click()
     hist=panel.locator('details')
+    # Synthetic reviewed release appears only through the shared history endpoint.
+    # The latest/installed update authority is not replaced by historical fixtures.
+    tag='vault-android-b9998'; sha='d'*40; repo='alefe-redes-computadores/vault-app'
+    notes={'schema':1,'commit':sha,'version':'1.4.0','benefits':[{'id':'qa-history','category':'Integridade','title':'Evolução histórica QA','description':'Entrega sintética exclusivamente para este laboratório.'}]}
+    release={'draft':False,'prerelease':False,'tag_name':tag,'target_commitish':sha,'html_url':f'https://github.com/{repo}/releases/tag/{tag}','published_at':'2026-12-09T14:00:00Z','body':'\n'.join(['VAULT_VERSION=1.4.0','VAULT_BUILD=9998','VAULT_COMMIT='+sha,'VAULT_APK_SHA256='+'a'*64,'VAULT_EVOLUTION_V1='+json.dumps(notes,separators=(',',':'))]),'assets':[{'name':'Vault-App.apk','size':200000,'browser_download_url':f'https://github.com/{repo}/releases/download/{tag}/Vault-App.apk'}]}
+    def history_route(route):
+        route.fulfill(status=200,json=[release])
+    p.route('https://api.github.com/repos/'+repo+'/releases?*',history_route)
     hist.locator('summary').click()
     expect(hist).to_contain_text('Entrega 2410')
-    expect(hist.locator('article')).to_have_count(4)
+    expect(hist.get_by_text('Evolução histórica QA',exact=True)).to_be_visible(timeout=20000)
+    expect(hist.locator('article')).to_have_count(5)
+    expect(featured).to_contain_text('Entrega publicada no histórico')
+    expect(featured).not_to_contain_text('Evolução histórica QA')
+    filters.get_by_role('button',name='Integridade',exact=True).click()
+    expect(hist.locator('article')).to_have_count(2)
+    filters.get_by_role('button',name='Todas',exact=True).click()
     capture(p,d,'ec05-history',hist.locator('summary'))
     ctx.set_offline(True)
     try:
@@ -151,7 +165,7 @@ def main():
     q.ROOT=args.out.resolve();x.require((q.ROOT/'index.html').is_file(),'actual export required')
     args.evidence.mkdir(parents=True,exist_ok=True);fixture()
     server=q.ThreadingHTTPServer(('127.0.0.1',8765),x.Server);threading.Thread(target=server.serve_forever,daemon=True).start()
-    report={'sha':args.sha,'synthetic':True,'cases':{},'limitations':['Chromium and simulated font size, not physical Android.','Approved exact PDF still requires visual comparison.']}
+    report={'sha':args.sha,'synthetic':True,'cases':{},'limitations':['Chromium and simulated font size, not physical Android.','Sovereign Phase D PDF recovered; final integrated visual comparison remains separate.']}
     try:
       with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)

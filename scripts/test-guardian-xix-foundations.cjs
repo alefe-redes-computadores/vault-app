@@ -59,6 +59,15 @@ const raw={draft:false,prerelease:false,tag_name:tag,target_commitish:nextSha,ht
 const manifest={schema:1,commit:nextSha,version:'1.4.0',benefits:reviewed};
 const parse=m=>reg.parseVaultApprovedRelease({...raw,body:fields.concat('VAULT_EVOLUTION_V1='+JSON.stringify(m)).join('\n')});
 check('future reviewed benefits bind to actual published identity',()=>{const release=parse(manifest);assert.deepEqual(release.evolution,reviewed);assert.equal(evolution.resolveInstalledEvolutionXIX({runtime:'web',version:'1.4.0',build:null,embeddedCommit:nextSha,confirmedRelease:release}).build,nextBuild);assert.equal(evolution.resolveInstalledEvolutionXIX({runtime:'web',version:'1.4.0',build:null,embeddedCommit:'e'.repeat(40),confirmedRelease:release}),null);assert.equal(evolution.resolveInstalledEvolutionXIX({runtime:'android',version:'1.4.0',build:nextBuild,embeddedCommit:'e'.repeat(40),confirmedRelease:release}),null);assert.equal(evolution.evolutionHistoryXIX(release).at(-1).build,nextBuild)});
+check('history keeps intermediate published reviewed deliveries and rejects historical conflicts',()=>{
+ const future=parse(manifest),intermediate={...future,build:9998,tag:'vault-android-b9998',commit:'f'.repeat(40)};
+ assert.deepEqual(evolution.evolutionHistoryXIX(future,[intermediate,future]).map(x=>x.build),[2410,2411,9999,9998]);
+ const conflict={...future,commit:'e'.repeat(40)};
+ assert.deepEqual(evolution.evolutionHistoryXIX(future,[conflict]).map(x=>x.build),[2410,2411]);
+ const impostor={...future,build:row.build,tag:'vault-android-b'+row.build};
+ assert.equal(evolution.resolveInstalledEvolutionXIX({...runtime,confirmedRelease:impostor}),null);
+ assert.deepEqual(evolution.evolutionHistoryXIX(impostor).map(x=>x.build),[2410,2411]);
+});
 check('malformed or wrong SHA notes do not alter APK gate',()=>{for(const change of [{commit:'0'.repeat(40)},{version:'9.9.9'},{benefits:[...reviewed,...reviewed]},{benefits:[{...reviewed[0],category:'invalid'}]}]){const release=parse({...manifest,...change});assert(release);assert.equal(release.evolution,undefined)}});
 check('dynamic released future version remains once-only',()=>{const release=parse(manifest),future=evolution.resolveInstalledEvolutionXIX({runtime:'android',version:'1.4.0',build:nextBuild,embeddedCommit:nextSha,confirmedRelease:release});const store=new Map();const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};assert(!evolution.claimPostUpdateReceiptXIX(storage,newer,true,true));assert(evolution.claimPostUpdateReceiptXIX(storage,future,true,true));assert(!evolution.claimPostUpdateReceiptXIX(storage,future,true,true));assert(!evolution.claimPostUpdateReceiptXIX(storage,newer,true,true))});
 check('absence of registration does not hide separately sourced links',()=>{const r={...reference,regulatoryIdentity:{...reference.regulatoryIdentity,registrationNumber:undefined}};const v=states(resolved,r);assert.equal(v.registration,'unknown');assert.equal(v.ingredient,'documented');assert.equal(v.presentations,'documented')});

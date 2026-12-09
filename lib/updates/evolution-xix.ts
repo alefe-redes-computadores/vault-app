@@ -46,6 +46,8 @@ function publishedEvolution(release:VaultApprovedRelease|null):CuratedDelivery|n
  if(!release)return null;
  const known=deliveries.find(row=>sameDelivery(row,release));
  if(known)return known;
+ // A conflicting historical identity is not a new delivery.
+ if(release.tag!=="vault-android-b"+release.build||deliveries.some(row=>row.build===release.build||row.commit===release.commit))return null;
  if(!release.evolution?.length)return null;
  return {build:release.build,version:release.version,commit:release.commit,publishedAt:release.publishedAt,benefits:release.evolution};
 }
@@ -63,9 +65,17 @@ export function resolveInstalledEvolutionXIX(runtime:EvolutionRuntimeXIX):Curate
  return evolutionHistoryXIX(release).find(row=>row.commit===embedded&&row.version===runtime.version)??null;
 }
 /** Historical entries do not establish installation or update entitlement. */
-export function evolutionHistoryXIX(release:VaultApprovedRelease|null=null):readonly CuratedDelivery[] {
- const row=publishedEvolution(release);
- return row&&!deliveries.some(d=>d.commit===row.commit||d.build===row.build)?[...deliveries,row]:deliveries;
+export function evolutionHistoryXIX(release:VaultApprovedRelease|null=null,history:readonly VaultApprovedRelease[]=[]):readonly CuratedDelivery[] {
+ const result:CuratedDelivery[]=[...deliveries];
+ const rows=[...(release?[release]:[]),...history];
+ const conflicting=new Set<number>();
+ for(const row of rows)if(rows.some(other=>other.build===row.build&&(other.commit!==row.commit||other.version!==row.version||other.tag!==row.tag||other.checksum!==row.checksum||other.bytes!==row.bytes||other.appId!==row.appId||other.signerSha256!==row.signerSha256)))conflicting.add(row.build);
+ for(const candidate of rows){
+  if(conflicting.has(candidate.build))continue;
+  const row=publishedEvolution(candidate);
+  if(row&&!result.some(d=>d.commit===row.commit||d.build===row.build))result.push(row);
+ }
+ return result;
 }
 export function filterEvolutionXIX(benefits:readonly EvolutionBenefitXIX[],category:EvolutionCategoryXIX):readonly EvolutionBenefitXIX[] {
   return category==="Todas"?benefits:benefits.filter(row=>row.category===category);

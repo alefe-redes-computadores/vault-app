@@ -155,6 +155,30 @@ function load(file, deps={}) {
   networkMode='offline';
   const failed=await client.checkVaultUpdates(true);
   ok(failed.phase==='error'&&failed.release===null&&failed.artifact===null, 'falha crítica remove links e prazos possivelmente obsoletos');
+  // Same history cache is consumed by both surfaces; no network outside this stub.
+  const history=load('lib/updates/release-history-xix.ts',{'./release-registry':registry});
+  requests=[];const pageGate=deferred();
+  const secondRelease={...approvedRelease,tag_name:'vault-android-b82',html_url:approvedRelease.html_url.replace('b81','b82'),body:approvedRelease.body.replace('VAULT_BUILD=81','VAULT_BUILD=82'),assets:approvedRelease.assets.map(a=>({...a,browser_download_url:a.browser_download_url.replace('b81','b82')}))};
+  let pageTwoFail=true;
+  global.fetch=async url=>{
+   requests.push(url);
+   const page=new URL(url).searchParams.get('page');
+   if(page==='1'){await pageGate.promise;return {ok:true,json:async()=>[approvedRelease,...Array.from({length:19},()=>({draft:true}))]}}
+   if(page==='2')return pageTwoFail?{ok:false}:{ok:true,json:async()=>[secondRelease,approvedRelease]};
+   throw Error('unexpected history page');
+  };
+  const firstHistory=history.loadVaultReleaseHistoryXIX();
+  ok(firstHistory===history.loadVaultReleaseHistoryXIX(),'history surfaces share a single in-flight request');
+  pageGate.resolve();const firstPage=await firstHistory;
+  ok(firstPage.rows.length===1&&firstPage.nextPage===2&&requests.length===1,'pagination uses raw page length, not approved row count');
+  await history.loadVaultReleaseHistoryXIX();
+  ok(requests.length===1,'reopening history does not fetch same page again');
+  const historyFailure=await history.loadVaultReleaseHistoryXIX('more');
+  ok(historyFailure.phase==='error'&&historyFailure.rows.length===1&&historyFailure.failedPage===2,'failed page preserves confirmed historical rows');
+  pageTwoFail=false;const finalHistory=await history.loadVaultReleaseHistoryXIX('retry');
+  ok(finalHistory.phase==='ready'&&finalHistory.nextPage===null&&finalHistory.rows.map(x=>x.build).join(',')==='82,81','retry same page and deduplicate history');
+  const conflict={...finalHistory.rows[0],checksum:'c'.repeat(64)};
+  ok(history.mergeVaultHistoryXIX(finalHistory.rows,[conflict]).map(x=>x.build).join(',')==='81','conflicting same-tag metadata is excluded from history');
  } finally {
   global.fetch=oldFetch;
   if (oldWindow===undefined) delete global.window; else global.window=oldWindow;
