@@ -6,7 +6,7 @@ import {ArrowLeft,FileSearch,ShieldCheck} from "lucide-react";
 import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
 import {useSubmitAction} from "@/hooks/useSubmitAction";
-import {readMedicationRowForOwner} from "@/lib/repositories/medicamentos";
+import {db} from "@/lib/db";
 import {supabaseMedicationCatalogProvider,type MedicationCatalogSearchResult} from "@/lib/medication-catalog";
 import type {MedicationCatalogQuickSearchResult} from "@/lib/medication-catalog/supabase-provider";
 import type {MedicationReference} from "@/lib/medication-intelligence/types";
@@ -30,10 +30,17 @@ export function MedicationCatalogDocumentaryReview({medicationId}:{medicationId:
  const back=safeReturnTarget(params.get("return_to"),fallback);
  return <ScopedReview key={JSON.stringify([user?.id,activePersonId,medicationId])} owner={user?.id||""} person={activePersonId||""} id={medicationId} back={back}/>;
 }
+// Use the exact persisted row for compare-and-set scope; the visual projection
+// may normalize legacy form fields and must not alter the write precondition.
+async function readScoped(owner:string,person:string,id:string){
+ if(!owner||!person||!id)return undefined;
+ const row=await db.medicamentos.get(id);
+ return row?.user_id===owner&&row.person_id===person?row:undefined;
+}
 function ScopedReview({owner,person,id,back}:{owner:string;person:string;id:string;back:string}){
  const router=useRouter(),{run,isSubmitting}=useSubmitAction();
  const observed=useLiveQuery(async()=>{
-  try{return {row:await readMedicationRowForOwner(owner,person,id),error:false};}
+  try{return {row:await readScoped(owner,person,id),error:false};}
   catch{return {row:undefined,error:true};}
  },[owner,person,id]);
  const med=observed?.row;
@@ -81,7 +88,7 @@ function ScopedReview({owner,person,id,back}:{owner:string;person:string;id:stri
   if(!candidate||!selected||!usable||!confirmed||busy||isSubmitting)return;
   const selection=candidate,op=epoch.current;
   void run(async()=>{
-   const current=await readMedicationRowForOwner(owner,person,id);
+   const current=await readScoped(owner,person,id);
    if(!alive.current||epoch.current!==op||!current||current.user_id!==owner||current.person_id!==person||catalogScopeSTB(current)!==selection.scope||(current.updated_at??null)!==selection.revision||(current.catalog_snapshot?JSON.stringify(current.catalog_snapshot):"")!==selection.previous)throw Error("Cadastro mudou. Confira novamente a identidade.");
    if(!matchesCatalogRegistrationProofSTB(selection.proof,selection.result.reference))throw Error("Identidade documental não confirmada.");
    const prior=current.catalog_snapshot?.reference as MedicationReference|undefined;
@@ -94,7 +101,7 @@ function ScopedReview({owner,person,id,back}:{owner:string;person:string;id:stri
    // Reuse the one established catalog metadata writer; no full edit, stock,
    // schedule, attachment, dose log, or notification reconciliation.
    await persistMedicationCatalogSnapshot(id,person,snapshot,selection.scope,selection.previous,selection.revision);
-   const saved=await readMedicationRowForOwner(owner,person,id);
+   const saved=await readScoped(owner,person,id);
    if(!saved||!sameMacro02JsonbWire(saved.catalog_snapshot,snapshot))throw Error("A referência não foi confirmada no cadastro local. Confira antes de repetir.");
    invalidateEditedCatalogReference(saved);
   },{successMessage:"Referência confirmada no cadastro local",errorMessage:"Não foi possível confirmar a referência",successUrl:back});
