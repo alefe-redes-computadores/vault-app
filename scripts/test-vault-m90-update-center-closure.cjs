@@ -97,6 +97,9 @@ function load(file, deps={}) {
  const run={workflow_runs:[{id:runId,run_number:81,status:'completed',conclusion:'success',head_sha:'a'.repeat(40),html_url:`https://github.com/alefe-redes-computadores/vault-app/actions/runs/${runId}`}]};
  const registry=load('lib/updates/release-registry.ts');
  let networkMode='valid',requests=[];
+ const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
+ let installedGate,runGate,artifactGate;
+ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve()};
  const oldFetch=global.fetch,oldWindow=global.window,oldNavigator=global.navigator;
  try {
   global.window={setTimeout,clearTimeout};
@@ -104,16 +107,17 @@ function load(file, deps={}) {
   global.fetch=async url=>{
     requests.push(url);
     if (networkMode==='offline') throw new Error('No network');
-    if (url.includes('/releases/latest')) return {ok:true,status:200,json:async()=>approvedRelease};
-    if (url.includes('/workflows/build-android.yml/runs')) return {ok:true,status:200,json:async()=>run};
+    if (url.includes('/releases/latest')) return networkMode==='missing-release'?{ok:false,status:404}:{ok:true,status:200,json:async()=>networkMode==='invalid-release'?{...approvedRelease,draft:true}:approvedRelease};
+    if (url.includes('/workflows/build-android.yml/runs')) {if(runGate)await runGate.promise;return {ok:true,status:200,json:async()=>run};}
     if (url.includes('/runs/314159/artifacts')) {
+      if (artifactGate)await artifactGate.promise;
       if (networkMode==='artifact-error') return {ok:false,status:403};
       return {ok:true,status:200,json:async()=>fixture};
     }
     throw new Error('Unexpected URL: '+url);
   };
   const client=load('lib/updates/client.ts', {
-    '@capacitor/app':{App:{getInfo:async()=>({version:'1.2.0',build:'80'})}},
+    '@capacitor/app':{App:{getInfo:async()=>{if(installedGate)await installedGate.promise;return {version:'1.2.0',build:'80'}}}},
     '@/lib/native-runtime':{isVaultAndroid:()=>true},
     '@/lib/app-version':{APP_VERSION:'1.2.0'},
     './release-registry':registry,
@@ -125,6 +129,29 @@ function load(file, deps={}) {
   networkMode='artifact-error';
   const graceful=await client.checkVaultUpdates(true);
   ok(graceful.phase==='ready'&&graceful.decision==='available'&&graceful.artifact===null&&Boolean(graceful.release), 'endpoint do artefato falhou: download certificado preservado');
+  // Hold optional responses: real client/parser must publish approved release before CI metadata.
+  networkMode='valid'; requests=[]; installedGate=deferred();runGate=deferred();artifactGate=deferred();
+  let reentrant,seen=[];
+  const unsub=client.subscribeVaultUpdates(()=>{const s=client.getVaultUpdateSnapshot();seen.push(s);if(s.phase==='checking')reentrant=client.checkVaultUpdates(true)});
+  const inFlight=client.checkVaultUpdates(true);
+  ok(inFlight===reentrant && inFlight===client.checkVaultUpdates(true),'single-flight claimed before synchronous subscriber reentry');
+  await flush();
+  ok(requests.length===2&&client.getVaultUpdateSnapshot().phase==='checking'&&client.getVaultUpdateSnapshot().release===null,'parallel identity/release/run and stale authorization cleared');
+  installedGate.resolve();await flush();
+  const early=client.getVaultUpdateSnapshot();
+  ok(early.phase==='ready'&&early.detailsPending===true&&early.decision==='available'&&early.release?.build===81&&early.run===null&&early.artifact===null,'approved release actionable before optional run or artifact');
+  runGate.resolve();await flush();
+  ok(client.getVaultUpdateSnapshot()===early&&requests.length===3,'artifact wait cannot change release authority');
+  artifactGate.resolve();const complete=await inFlight;unsub();
+  ok(complete.detailsPending===false&&complete.release===early.release&&complete.artifact?.id===asset.id&&complete.checkedAt===early.checkedAt,'optional metadata completes same release without changing check identity');
+  ok(seen.filter(s=>s.phase==='ready').length===2,'one authority publication and one optional completion');
+  installedGate=undefined;runGate=undefined;artifactGate=undefined;
+  networkMode='invalid-release';const invalid=await client.checkVaultUpdates(true);
+  ok(invalid.phase==='error'&&invalid.errorCode==='VAULT-UPD-MANIFEST'&&invalid.release===null&&!invalid.detailsPending,'invalid release fails closed even when CI succeeds');
+  networkMode='missing-release';runGate=deferred();const absent=client.checkVaultUpdates(true);await flush();
+  ok(client.getVaultUpdateSnapshot().phase==='checking'&&client.getVaultUpdateSnapshot().release===null,'no early ready from missing release');
+  runGate.resolve();const noRelease=await absent;runGate=undefined;
+  ok(noRelease.phase==='ready'&&noRelease.decision==='unavailable'&&noRelease.release===null,'successful CI never grants installation');
   networkMode='offline';
   const failed=await client.checkVaultUpdates(true);
   ok(failed.phase==='error'&&failed.release===null&&failed.artifact===null, 'falha crítica remove links e prazos possivelmente obsoletos');
@@ -166,6 +193,9 @@ function load(file, deps={}) {
    ok(issued[0].notifications[0].schedule.at.getTime()>Date.now(),'agendamento é futuro, não é enviado sem evidência');
    await noticeRuntime.reconcileVaultArtifactExpiryReminder(ready);
    ok(issued.length===1,'mesma versão não agenda duas vezes');
+   await noticeRuntime.reconcileVaultArtifactExpiryReminder({...ready,detailsPending:true,run:null,artifact:null});
+   await noticeRuntime.notifyVaultUpdateOnce({...ready,detailsPending:true});
+   ok(cancelled.length===0&&issued.length===1,'optional pending metadata neither cancels reminder nor emits another notification');
    await noticeRuntime.reconcileVaultArtifactExpiryReminder({...ready,installedBuild:81});
    ok(cancelled.length===1,'build atualizado cancela lembrete antigo');
    await noticeRuntime.reconcileVaultArtifactExpiryReminder({...ready,artifact:null});

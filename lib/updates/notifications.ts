@@ -23,7 +23,7 @@ export async function setVaultUpdateNotificationsEnabled(enabled: boolean): Prom
 
 /** Only on native, after explicit opt-in. This is foreground discovery, not remote push. */
 export async function notifyVaultUpdateOnce(s: VaultUpdateSnapshot): Promise<void> {
-  if (!isVaultAndroid() || s.phase !== "ready" || s.decision !== "available" || !s.release ||
+  if (!isVaultAndroid() || s.phase !== "ready" || s.detailsPending || s.decision !== "available" || !s.release ||
       !vaultUpdateNotificationsEnabled()) return;
   const build = s.release.build;
   try {
@@ -68,7 +68,7 @@ export function reconcileVaultArtifactExpiryReminder(s: VaultUpdateSnapshot): Pr
   return expiryReminderInFlight;
 }
 async function reconcileExpiryInner(s: VaultUpdateSnapshot): Promise<void> {
-  if (!isVaultAndroid() || s.phase !== "ready") return;
+  if (!isVaultAndroid() || s.phase !== "ready" || s.detailsPending) return;
   const artifact = s.artifact;
   const certifiedBuild = s.release?.build ?? null;
   const runId = s.run?.id ?? null;
