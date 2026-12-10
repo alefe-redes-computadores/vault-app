@@ -69,7 +69,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
     const reveal = () => {
       const region = regionRef.current;
       if (!region) return;
-      if (window.location.hash === `#${destination}`) {
+      if (window.location.hash === `#${destination}` || (id === "atualizacoes" && window.location.hash === "#vault-updates")) {
         openDestination();
         headingRef.current?.focus({ preventScroll: true });
       } else {
@@ -91,7 +91,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
     reveal();
     window.addEventListener("hashchange", reveal);
     return () => window.removeEventListener("hashchange", reveal);
-  }, [destination, openDestination]);
+  }, [destination, id, openDestination]);
 
   if (!descriptor) throw new Error("Seção de Mais inválida");
   const {label, Icon, tone} = descriptor;
@@ -120,7 +120,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
         data-vault-default-open={defaultOpen ? "1" : "0"}
         className="hidden min-w-0 scroll-mt-24 open:block group-target/destination:block">
         <summary className="sr-only">{label}</summary>
-        <div className="min-w-0 space-y-3 rounded-[18px] border border-surface-border/60 bg-surface p-3">{children}</div>
+        <div className={id === "atualizacoes" ? "min-w-0 space-y-3" : "min-w-0 space-y-3 rounded-[18px] border border-surface-border/60 bg-surface p-3"}>{children}</div>
       </details>
     </article>
   );

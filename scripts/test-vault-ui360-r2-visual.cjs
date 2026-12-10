@@ -29,7 +29,8 @@ ok(med.includes('data-vault-filter-sheet="r1"')&&med.includes('Limpar filtros')&
 ok(med.includes('setQuickDoseMedId(med.id!)') && med.includes('router.push(careAction.href)') && med.includes('MedicationRestockAction'),'Tomar/SOS, retirada e estoque permanecem distintos');
 ok(med.includes('setSelectedRegulatory(regulatoryProfile)')&&med.includes('railSize="label"'),'Faixa regulatoria abre autoridade');
 ok(panorama.includes('condensedInList')&&med.includes('condensedInList')&&panorama.includes('MedicationScopeReconciliation')&&panorama.includes('onNavigate(decision.href!)'),'Panorama nao duplica barra na lista mas preserva decisao e diferencas');
-ok(more.includes('data-vault-remember-r2="preferences"')&&more.includes('data-vault-remember-r2="advanced"')&&more.includes('data-vault-remember-r2="updates"'),'Mais lembra acordeoes');
+ok(more.includes('data-vault-remember-r2="preferences"')&&more.includes('data-vault-remember-r2="advanced"')&&!more.includes('data-vault-remember-r2="updates"')&&readMoreUpdateArea(),'Mais lembra acordeoes complementares, EC07 direto');
+function readMoreUpdateArea(){return r('components/MoreSectionIndex.tsx').includes('data-vault-remember-r2={id === "preferencias" ? "preferences" : `area-${id}`}')&&more.includes('<MoreArea id="atualizacoes"')&&more.includes('<VaultUpdateCenter />');}
 ok((more.match(/<OperationalReadinessM103/g)||[]).length===1&&more.indexOf('<OperationalReadinessM103')>more.indexOf('Ferramentas avançadas'),'Prontidao recolhida uma vez, ainda acessivel');
 ok(more.includes('isDiagnosticOwner')&&more.includes('<VaultUpdateCenter />')&&more.includes('<ExportButton')&&more.includes('setShowClearDataModal(true)'),'Mais preserva diagnostico, update, exportacao, limpeza protegida');
 ok(memory.includes('sessionStorage')&&memory.includes('userId')&&memory.includes('personId')&&!memory.includes('localStorage.clear'),'Memoria visual separada por usuario/pessoa sem limpeza');

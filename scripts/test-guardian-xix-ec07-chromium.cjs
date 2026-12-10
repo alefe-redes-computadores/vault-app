@@ -15,11 +15,10 @@ const entry=String.raw`import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {MoreArea} from '@/components/MoreSectionIndex';
 import {VaultUpdateCenter} from '@/components/updates/VaultUpdateCenter';
-import {VaultUpdateDisclosureR4} from '@/components/updates/VaultUpdateDisclosureR4';
 import {VaultEvolutionPanelXIX} from '@/components/updates/VaultEvolutionPanelXIX';
 import {getVaultUpdateSnapshot} from '@/lib/updates/client';
 window.qa.snapshot=getVaultUpdateSnapshot;
-createRoot(document.getElementById('root')).render(<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><details id="vault-updates-r4" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" aria-label="VAULT Update Center recolhido"><VaultUpdateDisclosureR4/><div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter/></div></details></MoreArea><MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX/></MoreArea></main>);
+createRoot(document.getElementById('root')).render(<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><VaultUpdateCenter/></MoreArea><MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX/></MoreArea></main>);
 `;
 const bridge=String.raw`(()=>{
  if(location.hostname!=='127.0.0.1')throw Error('nonlab origin');
@@ -194,10 +193,13 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   };
   try{
    await p.goto(origin+'/mais#mais-destino-atualizacoes');
-   await p.locator('#vault-updates-r4 > summary').click();
+   await visible(center);
+   assert.equal(await p.locator('#vault-updates-r4').count(),0,'EC07-R2 no intermediary accordion');
+   assert(await p.locator('#mais-destino-atualizacoes').getAttribute('data-more-active')==='true','direct destination active');
    await settled();await visible(native.getByRole('heading',{name:'Uma nova evolução chegou',exact:true}));
    assert.match(await native.innerText(),/B9998/);assert.match(await native.innerText(),/B9999/);
-   await noCurrent();await capture('01-available',center);
+   const assertAligned=async()=>{const g=await center.evaluate(el=>{const a=el.querySelector('[aria-label="Atualização nativa verificada"],[aria-label="Versão do VAULT"]'),b=el.querySelector('a[href="#mais-destino-evolucoes"]'),d=el.querySelector('[aria-label="Detalhes técnicos e histórico"]');if(!a||!b||!d)throw Error('missing main cards');return [a,b,d].map(e=>{const r=e.getBoundingClientRect();return {x:r.left,w:r.width}})});assert(g.every(x=>Math.abs(x.x-g[0].x)<=1&&Math.abs(x.w-g[0].w)<=1),'EC07-R2 inconsistent card width '+JSON.stringify(g));};
+   await assertAligned();await noCurrent();await capture('01-available',center);
    await native.getByRole('button',{name:'Atualizar VAULT · Build 9999',exact:true}).click();
    await visible(native.getByRole('heading',{name:'Preparando atualização',exact:true}));await p.waitForFunction(()=>window.qa.calls.listen===1);
    assert.equal(await native.getByRole('progressbar').count(),0);await capture('02-preparing',center);
@@ -214,7 +216,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
    const refresh=async(info)=>{await p.evaluate(i=>window.qa.info(i),info);await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();await settled()};
    await refresh({build:'9999'});await visible(center.getByText('Versão não identificada · B9999',{exact:true}));await noCurrent();await capture('06-missing-version',center);
    await refresh({build:'9999',version:'1.3.9'});await noCurrent();await capture('07-mismatched-version',center);
-   await refresh({build:'9999',version:'1.4.0'});await visible(center.getByRole('heading',{name:'Seu VAULT está atualizado',exact:true}));await visible(center.getByText('Nenhuma atualização pendente',{exact:true}));await capture('08-current',center);
+   await refresh({build:'9999',version:'1.4.0'});await visible(center.getByRole('heading',{name:'Seu VAULT está atualizado',exact:true}));await visible(center.getByText('Nenhuma atualização pendente',{exact:true}));await assertAligned();await capture('08-current',center);
    await center.getByRole('link',{name:/O que há de novo/}).click();await p.waitForFunction(()=>location.hash==='#mais-destino-evolucoes');
    const evol=p.locator('#mais-recurso-evolucoes');await visible(evol);await visible(evol.getByText('Última versão distribuída instalada',{exact:true}));await capture('09-evolutions',evol);
    // The history CTA is inside a closed native <details>; open it as a user would.
@@ -222,6 +224,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
    const historyReturn=evol.getByRole('button',{name:'Atualizações e histórico completo',exact:true});
    await visible(historyReturn);await historyReturn.click();
    await p.waitForFunction(()=>location.hash==='#vault-updates');await visible(center);
+   await p.waitForFunction(()=>document.querySelector('#mais-destino-atualizacoes')?.getAttribute('data-more-active')==='true');
    offline=true;await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();
    await p.waitForFunction(()=>window.qa.snapshot().phase==='error');await noCurrent();assert.equal(await native.count(),0);await capture('10-unconfirmed-network',center);
    assert.deepEqual(errors,[]);assert.equal((await p.evaluate(()=>window.qa.calls)).install,1);
