@@ -11,7 +11,7 @@ jobs:
   directed:
     if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/engineering/guardian-xx-one-storage-edge-gold'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 65
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
@@ -34,7 +34,7 @@ jobs:
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           git rev-parse HEAD HEAD^{tree}
       - name: Synthetic transport and worker tests
-        run: node --test lab/pharmalens-edge/client-ack.test.mjs lab/pharmalens-edge/edge.test.mjs
+        run: node --test lab/pharmalens-edge/client-ack.test.mjs lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/runtime-policy.test.mjs
       - name: Locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Persistent queue and M3 contracts
@@ -45,3 +45,5 @@ jobs:
           node --test scripts/test-guardian-xx-storage-runtime.cjs
       - name: TypeScript
         run: node node_modules/typescript/bin/tsc --noEmit --incremental false
+      - name: Canonical cumulative release matrix
+        run: node scripts/fastlane-aggregate-release-m150-p3.cjs
