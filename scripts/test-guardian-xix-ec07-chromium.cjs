@@ -51,7 +51,7 @@ const bridge=String.raw`(()=>{
 })();
 `;
 let server,browser;
-const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual components and CSS, not full app export or physical Android; native calls and release response are controlled fixtures.','Per-capture exact font-size projection with cleanup; not OS accessibility certification. Journeys execute against the unmodified app between captures. No APK bytes or real installer.'],cases:{}};
+const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual components and CSS, not full app export or physical Android; native calls and release response are controlled fixtures.','Per-capture exact font-size projection and temporary transition freeze with verified cleanup; not OS accessibility certification. Journeys execute against the unmodified app between captures. No APK bytes or real installer.'],cases:{}};
 (async()=>{try{
  await esbuild.build({stdin:{contents:entry,sourcefile:'ec07-fixture.tsx',resolveDir:root,loader:'tsx'},absWorkingDir:root,bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_VAULT_NATIVE_RUNTIME':'"web"','process.env.NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT':'""'},nodePaths:[path.join(root,'node_modules')],plugins:[{name:'isolated-router-only',setup(build){build.onResolve({filter:/^next\/navigation$/},()=>({path:'router',namespace:'qa'}));build.onLoad({filter:/.*/,namespace:'qa'},()=>({loader:'js',contents:"export const useRouter=()=>({push:href=>{const u=new URL(href,location.href);if(u.origin!==location.origin||u.pathname!=='/mais')throw Error('unexpected fixture navigation');location.hash=u.hash}});export const usePathname=()=>'/mais';export const useSearchParams=()=>new URLSearchParams(location.search);"}));}}]});
  require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/tailwindcss'),['-i','app/globals.css','-o',path.join(dir,'ui.css'),'--minify'],{cwd:root,stdio:'ignore'});
@@ -89,13 +89,22 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
     try{
       const typography=await p.evaluate(f=>{
         const root=document.querySelector('#mais-workspace');
-        if(!root||window.__ec07QaFontRows)throw Error('stale EC07 typography overlay');
+        if(!root||window.__ec07QaFontRows||document.getElementById('ec07-qa-motion'))throw Error('stale EC07 typography overlay');
         // Capture every baseline before touching any node, including inherited
         // text in nested elements. Preserve the exact original inline style.
         const rows=[...root.querySelectorAll('h1,h2,h3,p,span,strong,a,button,summary,label,li')].filter(e=>!e.closest('svg')).map(e=>{
-          const css=getComputedStyle(e);return {e,size:parseFloat(css.fontSize),line:css.lineHeight.endsWith('px')?parseFloat(css.lineHeight):null,original:e.getAttribute('style')};
+          const css=getComputedStyle(e);return {e,size:parseFloat(css.fontSize),line:css.lineHeight.endsWith('px')?parseFloat(css.lineHeight):null,original:e.getAttribute('style'),transitionProperty:css.transitionProperty,transitionDuration:css.transitionDuration};
         });
         window.__ec07QaFontRows=rows;
+        // Reduced-motion CSS sets a nonzero transition-duration globally. Even a
+        // plain heading defaults to transition-property:all, so an immediate
+        // computed-font read sees the previous value. Hidden details also may
+        // never advance their transition. Freeze transitions ONLY during the
+        // screenshot projection and its restoration, not during user journeys.
+        const motion=document.createElement('style');motion.id='ec07-qa-motion';
+        motion.textContent='#mais-workspace, #mais-workspace * {transition-property:none!important;transition-duration:0s!important}';
+        document.head.appendChild(motion);
+        for(const r of rows)if(getComputedStyle(r.e).transitionProperty!=='none')throw Error('EC07 transition suppression not applied');
         if(f!==1)for(const r of rows){
           r.e.style.setProperty('font-size',(r.size*f)+'px','important');
           if(r.line!==null)r.e.style.setProperty('line-height',(r.line*f)+'px','important');
@@ -104,7 +113,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
         for(const r of rows)maxError=Math.max(maxError,Math.abs(parseFloat(getComputedStyle(r.e).fontSize)-r.size*f));
         const heading=root.querySelector('#vault-updates h2');
         const headingRow=rows.find(r=>r.e===heading);
-        return {count:rows.length,maxError,headingBase:headingRow?.size??null,headingActual:headingRow?parseFloat(getComputedStyle(heading).fontSize):null};
+        return {count:rows.length,maxError,transitionSuppressed:true,headingBase:headingRow?.size??null,headingActual:headingRow?parseFloat(getComputedStyle(heading).fontSize):null};
       },scale);
       assert(typography.count>0&&typography.maxError<=0.15,'incorrect font projection '+name+': '+JSON.stringify(typography));
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page overflow '+name);
@@ -162,8 +171,18 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
           if(actual!==r.original||(computed!==null&&Math.abs(computed-r.size)>0.15))
             bad.push({tag:r.e.tagName,original:r.original,actual,base:r.size,computed,connected:r.e.isConnected});
         }
+        // Verify restored typography while the capture-only motion freeze is
+        // still active. Then remove it and prove the original transition
+        // properties and computed font sizes have returned before any action.
+        document.getElementById('ec07-qa-motion')?.remove();
+        for(const r of rows){
+          if(!r.e.isConnected)continue;
+          const css=getComputedStyle(r.e);
+          if(css.transitionProperty!==r.transitionProperty||css.transitionDuration!==r.transitionDuration||Math.abs(parseFloat(css.fontSize)-r.size)>0.15)
+            bad.push({tag:r.e.tagName,stage:'motion-restore',base:r.size,computed:css.fontSize,expectedTransition:r.transitionProperty,actualTransition:css.transitionProperty,expectedDuration:r.transitionDuration,actualDuration:css.transitionDuration});
+        }
         delete window.__ec07QaFontRows;
-        return {ok:bad.length===0&&!window.__ec07QaFontRows,bad:bad.slice(0,10),count:bad.length};
+        return {ok:bad.length===0&&!window.__ec07QaFontRows&&!document.getElementById('ec07-qa-motion'),bad:bad.slice(0,10),count:bad.length};
       });
       if(!clean.ok){
         const cleanupError=new Error('EC07 typography cleanup failed '+name+': '+JSON.stringify(clean));
