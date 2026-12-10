@@ -73,7 +73,10 @@ ok(!java.includes('Environment.getExternalStorage')&&!java.includes('ACTION_INST
 const ui=read('components/updates/VaultUpdateCenter.tsx');
 ok(ui.includes('<VaultNativeUpdateFlow')&&ui.includes('<VaultUpdateHistory')&&ui.includes('Baixar manualmente')&&ui.includes('Copiar diagnóstico'),'Fluxo nativo, histórico e fallback manual na Central existente');
 ok(read('components/updates/VaultNativeUpdateFlow.tsx').includes('role="progressbar"')&&read('components/updates/VaultNativeUpdateFlow.tsx').includes('cancelDownload()'),'Progresso acessível e interrupção explícita');
-ok(read('components/updates/VaultUpdateHistory.tsx').includes('parseVaultApprovedRelease')&&!read('components/updates/VaultUpdateHistory.tsx').includes('supabase'),'Histórico apenas de releases certificadas, sem dados pessoais');
+const historyUI=read('components/updates/VaultUpdateHistory.tsx');
+const evolutionUI=read('components/updates/VaultEvolutionPanelXIX.tsx');
+const historyService=read('lib/updates/release-history-xix.ts');
+ok([historyUI,evolutionUI].every(s=>s.includes('loadVaultReleaseHistoryXIX')&&s.includes('subscribeVaultReleaseHistoryXIX'))&&historyService.includes('raw.map(parseVaultApprovedRelease).filter')&&historyService.includes('https://api.github.com/repos/${VAULT_REPO}/releases?')&&[historyUI,evolutionUI,historyService].every(s=>!s.includes('supabase')),'Histórico apenas de releases certificadas, sem dados pessoais; ambas as interfaces usam o serviço compartilhado');
 const gate=read('scripts/test-v63-release-gate.mjs');
 ok(gate.includes('"scripts/test-vault-m111-native-updates.cjs"')&&gate.includes('"scripts/test-vault-m109-medication-list-density.cjs"'),'Contrato M111 no gate sem apagar M109');
 // Generated Android fixture: the same script executes against an ephemeral Capacitor-like project.

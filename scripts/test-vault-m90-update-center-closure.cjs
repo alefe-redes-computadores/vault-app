@@ -97,6 +97,10 @@ function load(file, deps={}) {
  const run={workflow_runs:[{id:runId,run_number:81,status:'completed',conclusion:'success',head_sha:'a'.repeat(40),html_url:`https://github.com/alefe-redes-computadores/vault-app/actions/runs/${runId}`}]};
  const registry=load('lib/updates/release-registry.ts');
  let networkMode='valid',requests=[];
+ const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
+ let installedGate,runGate,artifactGate;
+ let installedInfo={version:'1.2.0',build:'80'};
+ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve()};
  const oldFetch=global.fetch,oldWindow=global.window,oldNavigator=global.navigator;
  try {
   global.window={setTimeout,clearTimeout};
@@ -104,16 +108,17 @@ function load(file, deps={}) {
   global.fetch=async url=>{
     requests.push(url);
     if (networkMode==='offline') throw new Error('No network');
-    if (url.includes('/releases/latest')) return {ok:true,status:200,json:async()=>approvedRelease};
-    if (url.includes('/workflows/build-android.yml/runs')) return {ok:true,status:200,json:async()=>run};
+    if (url.includes('/releases/latest')) return networkMode==='missing-release'?{ok:false,status:404}:{ok:true,status:200,json:async()=>networkMode==='invalid-release'?{...approvedRelease,draft:true}:approvedRelease};
+    if (url.includes('/workflows/build-android.yml/runs')) {if(runGate)await runGate.promise;return {ok:true,status:200,json:async()=>run};}
     if (url.includes('/runs/314159/artifacts')) {
+      if (artifactGate)await artifactGate.promise;
       if (networkMode==='artifact-error') return {ok:false,status:403};
       return {ok:true,status:200,json:async()=>fixture};
     }
     throw new Error('Unexpected URL: '+url);
   };
   const client=load('lib/updates/client.ts', {
-    '@capacitor/app':{App:{getInfo:async()=>({version:'1.2.0',build:'80'})}},
+    '@capacitor/app':{App:{getInfo:async()=>{if(installedGate)await installedGate.promise;if(installedInfo===null)throw Error('QA bridge unavailable');return installedInfo}}},
     '@/lib/native-runtime':{isVaultAndroid:()=>true},
     '@/lib/app-version':{APP_VERSION:'1.2.0'},
     './release-registry':registry,
@@ -125,9 +130,68 @@ function load(file, deps={}) {
   networkMode='artifact-error';
   const graceful=await client.checkVaultUpdates(true);
   ok(graceful.phase==='ready'&&graceful.decision==='available'&&graceful.artifact===null&&Boolean(graceful.release), 'endpoint do artefato falhou: download certificado preservado');
+  // Hold optional responses: real client/parser must publish approved release before CI metadata.
+  networkMode='valid'; requests=[]; installedGate=deferred();runGate=deferred();artifactGate=deferred();
+  let reentrant,seen=[];
+  const unsub=client.subscribeVaultUpdates(()=>{const s=client.getVaultUpdateSnapshot();seen.push(s);if(s.phase==='checking')reentrant=client.checkVaultUpdates(true)});
+  const inFlight=client.checkVaultUpdates(true);
+  ok(inFlight===reentrant && inFlight===client.checkVaultUpdates(true),'single-flight claimed before synchronous subscriber reentry');
+  await flush();
+  ok(requests.length===2&&client.getVaultUpdateSnapshot().phase==='checking'&&client.getVaultUpdateSnapshot().release===null,'parallel identity/release/run and stale authorization cleared');
+  installedGate.resolve();await flush();
+  const early=client.getVaultUpdateSnapshot();
+  ok(early.phase==='ready'&&early.detailsPending===true&&early.decision==='available'&&early.release?.build===81&&early.run===null&&early.artifact===null,'approved release actionable before optional run or artifact');
+  runGate.resolve();await flush();
+  ok(client.getVaultUpdateSnapshot()===early&&requests.length===3,'artifact wait cannot change release authority');
+  artifactGate.resolve();const complete=await inFlight;unsub();
+  ok(complete.detailsPending===false&&complete.release===early.release&&complete.artifact?.id===asset.id&&complete.checkedAt===early.checkedAt,'optional metadata completes same release without changing check identity');
+  ok(seen.filter(s=>s.phase==='ready').length===2,'one authority publication and one optional completion');
+  installedGate=undefined;runGate=undefined;artifactGate=undefined;
+  networkMode='invalid-release';const invalid=await client.checkVaultUpdates(true);
+  ok(invalid.phase==='error'&&invalid.errorCode==='VAULT-UPD-MANIFEST'&&invalid.release===null&&!invalid.detailsPending,'invalid release fails closed even when CI succeeds');
+  networkMode='missing-release';runGate=deferred();const absent=client.checkVaultUpdates(true);await flush();
+  ok(client.getVaultUpdateSnapshot().phase==='checking'&&client.getVaultUpdateSnapshot().release===null,'no early ready from missing release');
+  runGate.resolve();const noRelease=await absent;runGate=undefined;
+  ok(noRelease.phase==='ready'&&noRelease.decision==='unavailable'&&noRelease.release===null,'successful CI never grants installation');
   networkMode='offline';
   const failed=await client.checkVaultUpdates(true);
   ok(failed.phase==='error'&&failed.release===null&&failed.artifact===null, 'falha crítica remove links e prazos possivelmente obsoletos');
+  // An equal build with no native version is not proof of installed currency.
+  networkMode='valid';const experience=load('lib/updates/release-experience-xix.ts');
+  installedInfo={build:'81'};const missingVersion=await client.checkVaultUpdates(true);
+  ok(missingVersion.installedBuild===81&&missingVersion.installedVersion===''&&experience.releaseExperienceXIX(missingVersion)==='unconfirmed','missing bridge version cannot inherit JS version or certify same build');
+  installedInfo={build:'81',version:'1.1.9'};const mismatch=await client.checkVaultUpdates(true);
+  ok(mismatch.installedVersion==='1.1.9'&&experience.releaseExperienceXIX(mismatch)==='unconfirmed','same build divergent native version remains unconfirmed');
+  installedInfo={build:'81',version:'1.2.0'};const exact=await client.checkVaultUpdates(true);
+  ok(experience.releaseExperienceXIX(exact)==='current','exact native version and build confirm latest published release');
+  installedInfo=null;const noBridge=await client.checkVaultUpdates(true);
+  ok(noBridge.installedVersion===''&&noBridge.installedBuild===null&&experience.releaseExperienceXIX(noBridge)==='unknown_installed','bridge error never inherits embedded JS identity');
+  // Same history cache is consumed by both surfaces; no network outside this stub.
+  const history=load('lib/updates/release-history-xix.ts',{'./release-registry':registry});
+  requests=[];const pageGate=deferred();
+  const secondRelease={...approvedRelease,tag_name:'vault-android-b82',html_url:approvedRelease.html_url.replace('b81','b82'),body:approvedRelease.body.replace('VAULT_BUILD=81','VAULT_BUILD=82'),assets:approvedRelease.assets.map(a=>({...a,browser_download_url:a.browser_download_url.replace('b81','b82')}))};
+  let pageTwoFail=true;
+  global.fetch=async url=>{
+   requests.push(url);
+   const page=new URL(url).searchParams.get('page');
+   if(page==='1'){await pageGate.promise;return {ok:true,json:async()=>[approvedRelease,...Array.from({length:19},()=>({draft:true}))]}}
+   if(page==='2')return pageTwoFail?{ok:false}:{ok:true,json:async()=>[secondRelease,approvedRelease]};
+   throw Error('unexpected history page');
+  };
+  const firstHistory=history.loadVaultReleaseHistoryXIX();
+  ok(firstHistory===history.loadVaultReleaseHistoryXIX(),'history surfaces share a single in-flight request');
+  pageGate.resolve();const firstPage=await firstHistory;
+  ok(firstPage.rows.length===1&&firstPage.nextPage===2&&requests.length===1,'pagination uses raw page length, not approved row count');
+  await history.loadVaultReleaseHistoryXIX();
+  ok(requests.length===1,'reopening history does not fetch same page again');
+  const historyFailure=await history.loadVaultReleaseHistoryXIX('more');
+  ok(historyFailure.phase==='error'&&historyFailure.rows.length===1&&historyFailure.failedPage===2,'failed page preserves confirmed historical rows');
+  pageTwoFail=false;const finalHistory=await history.loadVaultReleaseHistoryXIX('retry');
+  ok(finalHistory.phase==='ready'&&finalHistory.nextPage===null&&finalHistory.rows.map(x=>x.build).join(',')==='82,81','retry same page and deduplicate history');
+  const conflict={...finalHistory.rows[0],checksum:'c'.repeat(64)},quarantine=new Set();
+  const clean=history.mergeVaultHistoryXIX(finalHistory.rows,[conflict],quarantine);
+  ok(clean.map(x=>x.build).join(',')==='81','conflicting same-tag metadata is excluded from history');
+  ok(history.mergeVaultHistoryXIX(clean,[finalHistory.rows[0]],quarantine).map(x=>x.build).join(',')==='81','later page cannot resurrect quarantined tag');
  } finally {
   global.fetch=oldFetch;
   if (oldWindow===undefined) delete global.window; else global.window=oldWindow;
@@ -166,6 +230,9 @@ function load(file, deps={}) {
    ok(issued[0].notifications[0].schedule.at.getTime()>Date.now(),'agendamento é futuro, não é enviado sem evidência');
    await noticeRuntime.reconcileVaultArtifactExpiryReminder(ready);
    ok(issued.length===1,'mesma versão não agenda duas vezes');
+   await noticeRuntime.reconcileVaultArtifactExpiryReminder({...ready,detailsPending:true,run:null,artifact:null});
+   await noticeRuntime.notifyVaultUpdateOnce({...ready,detailsPending:true});
+   ok(cancelled.length===0&&issued.length===1,'optional pending metadata neither cancels reminder nor emits another notification');
    await noticeRuntime.reconcileVaultArtifactExpiryReminder({...ready,installedBuild:81});
    ok(cancelled.length===1,'build atualizado cancela lembrete antigo');
    await noticeRuntime.reconcileVaultArtifactExpiryReminder({...ready,artifact:null});
@@ -174,6 +241,25 @@ function load(file, deps={}) {
    ok(issued.length===2,'novo estado relevante pode agendar após cancelamento');
    await noticeRuntime.setVaultUpdateNotificationsEnabled(false);
    ok(cancelled.length===2,'desativar notificações cancela lembrete Android');
+   await noticeRuntime.setVaultUpdateNotificationsEnabled(true);
+   let live={...ready,release:{build:81,tag:'qa-81',commit:'a'.repeat(40),checksum:'b'.repeat(64)}};
+   const permissionGate=deferred();
+   const oldCheck=localStub.checkPermissions;
+   localStub.checkPermissions=()=>permissionGate.promise;
+   const p1=noticeRuntime.notifyVaultUpdateOnce(live,()=>live);
+   const p2=noticeRuntime.notifyVaultUpdateOnce(live,()=>live);
+   ok(p1===p2,'parallel update notices share one native side effect');
+   await Promise.resolve();
+   live={...live,phase:'error'};
+   permissionGate.resolve({display:'granted'});await p1;
+   ok(issued.length===2,'obsolete release while awaiting permission emits no notice');
+   localStub.checkPermissions=oldCheck;live={...live,phase:'ready'};
+   await Promise.all([noticeRuntime.notifyVaultUpdateOnce(live,()=>live),noticeRuntime.notifyVaultUpdateOnce(live,()=>live)]);
+   ok(issued.length===3,'concurrent available notice scheduled once');
+   await noticeRuntime.notifyVaultUpdateOnce(live,()=>live);
+   ok(issued.length===3,'same or older build does not reannounce');
+   await noticeRuntime.setVaultUpdateNotificationsEnabled(false);
+   ok(cancelled.length===3,'explicit opt-out cancels scheduled update notice');
  } finally {
    if (priorWindow===undefined) delete global.window; else global.window=priorWindow;
    if (priorStorage) Object.defineProperty(global,'localStorage',priorStorage);

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "1.4.0",
+  "benefits": [
+    {
+      "id": "xix-history",
+      "category": "Experiência",
+      "title": "Evoluções e histórico em um só lugar",
+      "description": "Consulte entregas publicadas e filtre melhorias por categoria, sem confundir o histórico com a versão instalada."
+    },
+    {
+      "id": "xix-update",
+      "category": "Experiência",
+      "title": "Atualizações com progresso real",
+      "description": "Preparação, transferência, verificação e abertura do instalador aparecem separadamente, com opção de cancelar e tentar novamente."
+    },
+    {
+      "id": "xix-documentary",
+      "category": "Inteligência",
+      "title": "Conhecimento documental mais transparente",
+      "description": "As referências exibem separadamente informações documentadas, históricas e não confirmadas, com origem e contexto próprios."
+    },
+    {
+      "id": "xix-brain",
+      "category": "Inteligência",
+      "title": "Consulta contextual das referências",
+      "description": "O Brain direciona para a referência correspondente ao registro e à pessoa em contexto, sem alterar os dados automaticamente."
+    },
+    {
+      "id": "xix-readiness",
+      "category": "Desempenho",
+      "title": "Verificação de atualizações sem esperas auxiliares",
+      "description": "A disponibilidade da entrega publicada não depende da conclusão das consultas informativas de compilação e artefatos."
+    },
+    {
+      "id": "xix-provenance",
+      "category": "Integridade",
+      "title": "Vínculos e proveniência mais consistentes",
+      "description": "Referências incompatíveis e informações de origem insuficiente não são tratadas como evidência confirmada."
+    },
+    {
+      "id": "xix-release",
+      "category": "Integridade",
+      "title": "Identidade e continuidade das entregas",
+      "description": "O histórico preserva entregas publicadas, separa informações conflitantes e respeita a identidade da versão e os controles de atualização."
+    }
+  ]
+}

@@ -81,6 +81,7 @@ import { syncAttemptFeedback } from "@/lib/sync/attempt-feedback";
 import { useLiveQuery } from "dexie-react-hooks";
 import { APP_VERSION } from "@/lib/app-version";
 import { VaultUpdateCenter } from "@/components/updates/VaultUpdateCenter";
+import { VaultEvolutionPanelXIX } from "@/components/updates/VaultEvolutionPanelXIX";
 import type {
   Document,
   Medicamento,
@@ -964,6 +965,7 @@ export default function MaisPage() {
             </div>
           </section>
           <MoreSectionIndex />
+          <MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX /></MoreArea>
           <h2 className="pt-2 text-sm text-ink-secondary">Seu espaço</h2>
           <MoreArea id="minha-conta" preview="Perfil e informações pessoais">
                 <button type="button" onClick={()=>{trigger("vibrate");router.push("/perfil?return_to=%2Fmais");}}

@@ -21,6 +21,8 @@ export type VaultUpdateSnapshot = {
   newestRunWarning: ReturnType<typeof getVaultLatestRunWarning>;
   checkedAt: string | null;
   errorCode: string | null;
+  /** Release authority is ready; optional CI/artifact details are still being read. */
+  detailsPending?: boolean;
   /** Informational last confirmed state; NEVER authorize installation from these fields. */
   lastConfirmedAt: string | null;
   lastConfirmedRelease: VaultApprovedRelease | null;
@@ -68,11 +70,12 @@ async function getInstalled() {
     const parsed = Number(info.build);
     return {
       runtime: "android" as const,
-      version: info.version || APP_VERSION,
+      // Android identity must come from the bridge, not the embedded JS version.
+      version: typeof info.version === "string" ? info.version.trim() : "",
       build: Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null,
     };
   } catch {
-    return {runtime: "android" as const, version: APP_VERSION, build: null};
+    return {runtime: "android" as const, version: "", build: null};
   }
 }
 
@@ -83,19 +86,27 @@ export function checkVaultUpdates(force = false): Promise<VaultUpdateSnapshot> {
       Math.min(SIX_HOURS, state.run && state.run.status !== "completed" ? 60_000 : 10 * 60_000)) return Promise.resolve(state);
   // Foreground checks refresh more often while retaining the legacy cache ceiling.
   if (typeof window === "undefined") return Promise.resolve(state);
-  publish({phase:"checking", errorCode:null});
-  pending = (async () => {
-    const installed = await getInstalled();
+  // Claim the shared promise before notifying subscribers (including reentrant checks).
+  pending = Promise.resolve().then(async () => {
+    const installedRequest = getInstalled();
     try {
       if (navigator.onLine === false) throw new Error("VAULT-UPD-OFFLINE");
-      const [rawRelease, rawRun] = await Promise.all([
-        githubJson(VAULT_RELEASE_API, true),
-        githubJson(VAULT_RUN_API, true).catch(() => null),
-      ]);
+      const releaseRequest = githubJson(VAULT_RELEASE_API, true);
+      const runRequest = githubJson(VAULT_RUN_API, true).catch(() => null);
+      const [installed, rawRelease] = await Promise.all([installedRequest, releaseRequest]);
       // An invalid release is never interpreted as an approved APK.
       const release = parseVaultApprovedRelease(rawRelease);
       if (rawRelease !== null && !release) throw new Error("VAULT-UPD-MANIFEST");
-      const run = parseVaultWorkflowRun(rawRun);
+      // Only a parsed published release makes the decision independent of the CI run.
+      const confirmedAt = new Date().toISOString();
+      if (release) {
+        const decision = installed.runtime === "web" ? "web" : getVaultUpdateDecision(installed.build, release, null);
+        publish({phase:"ready", runtime:installed.runtime, installedVersion:installed.version,
+          installedBuild:installed.build, release, run:null, artifact:null, decision,
+          newestRunWarning:null, checkedAt:confirmedAt, errorCode:null, detailsPending:true,
+          lastConfirmedAt:confirmedAt, lastConfirmedRelease:release, lastConfirmedRun:null});
+      }
+      const run = parseVaultWorkflowRun(await runRequest);
       // The temporary Actions artifact is informational only. Failure to read it must
       // never hide a valid GitHub Release or turn an unapproved run into a download.
       const rawArtifact = run && run.status === "completed" && run.conclusion === "success"
@@ -106,19 +117,21 @@ export function checkVaultUpdates(force = false): Promise<VaultUpdateSnapshot> {
       publish({phase:"ready", runtime:installed.runtime, installedVersion:installed.version,
         installedBuild:installed.build, release, run, artifact, decision,
         newestRunWarning:getVaultLatestRunWarning(release,run),
-        checkedAt:new Date().toISOString(), errorCode:null,
-        lastConfirmedAt:new Date().toISOString(), lastConfirmedRelease:release, lastConfirmedRun:run});
+        checkedAt:confirmedAt, errorCode:null, detailsPending:false,
+        lastConfirmedAt:confirmedAt, lastConfirmedRelease:release, lastConfirmedRun:run});
       lastRequestMs = Date.now();
     } catch (error) {
+      const installed = await installedRequest;
       const code = error instanceof Error && /^VAULT-UPD-[A-Z0-9-]+$/.test(error.message)
         ? error.message : "VAULT-UPD-NETWORK";
       // Keep the last confirmed *reference* in the snapshot, but clear actionable
       // release and mark phase=error. Never install based on a stale response.
       publish({phase:"error", runtime:installed.runtime, installedVersion:installed.version,
         installedBuild:installed.build, release:null, run:null, artifact:null, decision:"unavailable",
-        newestRunWarning:null, errorCode:code, checkedAt:new Date().toISOString()});
+        newestRunWarning:null, errorCode:code, detailsPending:false, checkedAt:new Date().toISOString()});
     }
     return state;
-  })().finally(() => { pending = null; });
+  }).finally(() => { pending = null; });
+  publish({phase:"checking", errorCode:null, detailsPending:false, release:null, run:null, artifact:null, decision:"unavailable", newestRunWarning:null});
   return pending;
 }

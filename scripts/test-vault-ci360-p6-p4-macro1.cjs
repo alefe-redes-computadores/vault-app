@@ -10,13 +10,16 @@ const product='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8
 const row=(over={})=>({id:'a',product_id:product,presentation_id:null,fact_kind:'food_relation',statement:'Seguir a orientação da bula para o uso com refeições.',qualification:null,
  source_url:'https://www.gov.br/anvisa/pt-br/sistemas/bulario-eletronico',source_section:'Cuidados de administração',
  source_document_sha256:'a'.repeat(64),source_version:'bula revisada 2026',reviewed_at:'2026-11-17',source_published_at:null,effective_from:null,effective_until:null,review_status:'verified',...over});
-const exact={match_kind:'exact',reference:{sources:[{authority:'anvisa'}],regulatoryIdentity:{referenceType:'product',productId:product}}};
+const exact={match_kind:'exact',reference:{id:product,sources:[{authority:'anvisa'}],regulatoryIdentity:{referenceType:'product',productId:product}}};
 const selected=rows=>engine.selectVerifiedUseFactsM1({productId:product,rows,today:'2026-11-18'});
 assert.equal(engine.exactOfficialProductId(exact),product);
 assert.equal(engine.exactOfficialProductId({...exact,match_kind:'pharmaceutical_equivalence'}),null);
 assert.equal(engine.exactOfficialProductId({...exact,reference:{...exact.reference,sources:[{authority:'catalogo_local'}]}}),null);
 assert.equal(engine.exactOfficialProductId({...exact,reference:{...exact.reference,regulatoryIdentity:{referenceType:'substance'}}}),null);
 assert.equal(engine.exactOfficialProductId(null),null);
+assert.equal(engine.exactOfficialProductId({...exact,reference:{...exact.reference,id:other}}),null);
+assert.equal(engine.exactOfficialProductId({...exact,reference:{...exact.reference,id:undefined}}),null);
+assert.equal(engine.exactOfficialProductId({...exact,reference:{...exact.reference,sources:[null]}}),null);
 assert(engine.safeOfficialUrl('https://www.gov.br/anvisa/pt-br/sistemas/bulario-eletronico'));
 assert(!engine.safeOfficialUrl('https://gov.br.evil.test/anvisa'));
 assert(!engine.safeOfficialUrl('https://www.gov.br.evil.test/anvisa'));
@@ -36,6 +39,8 @@ assert.equal(selected([row({effective_from:'2026-11-20'})]).state,'no_verified_f
 assert.equal(selected([row({effective_until:'2026-11-10'})]).state,'no_verified_facts');
 assert.equal(selected([row({source_document_sha256:'xyz'})]).state,'no_verified_facts');
 assert.equal(selected([row({source_url:'https://evil.example/'})]).state,'no_verified_facts');
+for(const malformed of [{effective_from:'2026-02-31'},{effective_until:'2027-02-31'},{effective_from:'2026-11-18',effective_until:'2026-11-17'},{source_published_at:'2026-11-18'},{source_published_at:'2026-02-30'},{reviewed_at:null},{statement:null},{qualification:42},{source_version:null},{source_section:null}])assert.equal(selected([row(malformed)]).state,'no_verified_facts');
+assert.equal(selected([null]).state,'no_verified_facts');
 assert.equal(selected([row(),row({id:'b',statement:'Informação incompatível sobre refeições'})]).state,'conflict');
 assert.equal(selected([row(),row({id:'b',fact_kind:'light_protection',statement:'Manter protegido da luz conforme a bula.'})]).facts.length,2);
 assert.equal(engine.selectVerifiedUseFactsM1({productId:null,rows:[row()],today:'2026-11-18'}).state,'needs_exact_identity');
@@ -47,6 +52,13 @@ assert.equal(stage.prepare(sample).rows[0].review_status,'draft');
 assert.throws(()=>stage.prepare({...sample,source:{...source,url:'https://anvisa.gov.br.evil.tld/steal'}}),/fonte/);
 assert.throws(()=>stage.prepare({...sample,facts:[sample.facts[0],sample.facts[0]]}),/duplicidade/);
 assert.throws(()=>stage.prepare({...sample,facts:[{...sample.facts[0],presentation_id:presentation}]}),/apresentação/);
+assert.throws(()=>stage.prepare({...sample,source:{...source,published_at:'2026-02-31'}}),/data inválida/);
+assert.throws(()=>stage.prepare({...sample,source:{...source,published_at:'2026-11-19'}}),/posterior/);
+for(const row of [{effective_from:'2026-02-30'},{effective_until:''},{effective_from:'2026-12-01',effective_until:'2026-11-01'}])assert.throws(()=>stage.prepare({...sample,facts:[{...sample.facts[0],...row}]}),/data inválida|intervalo contraditório/);
+assert.throws(()=>stage.prepare({...sample,facts:[{...sample.facts[0],presentation_id:presentation,presentation_product_verified:'true'}]}),/apresentação/);
+assert.throws(()=>stage.prepare({...sample,facts:[sample.facts[0],{...sample.facts[0],source_section:' '+sample.facts[0].source_section+' '}]}),/duplicidade/);
+assert.throws(()=>stage.prepare({...sample,facts:[null]}),/ID de produto/);
+const dated=stage.prepare({...sample,source:{...source,published_at:'2026-11-17'},facts:[{...sample.facts[0],effective_from:'2026-11-17',effective_until:'2027-01-01'}]}).rows[0];assert.equal(dated.source_published_at,'2026-11-17');assert.equal(dated.effective_from,'2026-11-17');assert.equal(dated.effective_until,'2027-01-01');assert.equal(dated.review_status,'draft');
 for(const p of ['components/saude/MedicationOfficialGuidanceMacro1.tsx','components/saude/MedicationKnowledgePanelM153P4.tsx']){
  const compiled=ts.transpileModule(read(p),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020},reportDiagnostics:true});assert.equal(compiled.diagnostics?.length||0,0,'JSX '+p);
 }

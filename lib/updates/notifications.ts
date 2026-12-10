@@ -17,31 +17,51 @@ export async function setVaultUpdateNotificationsEnabled(enabled: boolean): Prom
     if (permission.display !== "granted") return false;
   }
   try { localStorage.setItem(OPT_IN, enabled ? "1" : "0"); } catch { return false; }
-  if (!enabled) await clearPriorExpiryReminder();
+  if (!enabled) {
+    noticeEpoch++;
+    await clearPriorExpiryReminder();
+    try {
+      const last=Number(localStorage.getItem(LAST_BUILD));
+      if(Number.isSafeInteger(last)&&last>0)await LocalNotifications.cancel({notifications:[{id:scheduledNoticeId(last)}]});
+    }catch{/* Noncritical: opt-out remains stored. */}
+  }
   return enabled;
 }
 
+let noticeInFlight:Promise<void>|null=null;
+let noticeEpoch=0;
+const scheduledNoticeId=(build:number)=>1867000000+(build%100000);
+function noticeIdentity(s:VaultUpdateSnapshot):string|null{
+  if(!isVaultAndroid()||s.phase !== "ready"||s.detailsPending||s.decision !== "available"||!s.release||!vaultUpdateNotificationsEnabled())return null;
+  const r=s.release;
+  return JSON.stringify([s.installedBuild,r.build,r.tag,r.commit,r.version,r.checksum,r.bytes,r.appId,r.signerSha256]);
+}
 /** Only on native, after explicit opt-in. This is foreground discovery, not remote push. */
-export async function notifyVaultUpdateOnce(s: VaultUpdateSnapshot): Promise<void> {
-  if (!isVaultAndroid() || s.phase !== "ready" || s.decision !== "available" || !s.release ||
-      !vaultUpdateNotificationsEnabled()) return;
-  const build = s.release.build;
-  try {
-    if (localStorage.getItem(LAST_BUILD) === String(build)) return;
-    const permissions = await LocalNotifications.checkPermissions();
-    if (permissions.display !== "granted") return;
-    await LocalNotifications.schedule({notifications: [{
-      id: 1867000000 + (build % 100000),
-      title: "Atualização do VAULT disponível",
-      body: `Build ${build} pronto. Toque para abrir a Central de Atualizações.`,
-      schedule: {at: new Date(Date.now() + 2500)},
-      smallIcon: "ic_stat_vault",
-      extra: {type:"vault_update_available"},
-    }]});
-    localStorage.setItem(LAST_BUILD, String(build));
-  } catch {
-    // Noncritical: notifications must never block clinical app startup.
-  }
+export function notifyVaultUpdateOnce(s:VaultUpdateSnapshot,readLive:()=>VaultUpdateSnapshot=()=>s):Promise<void>{
+  if(noticeInFlight)return noticeInFlight;
+  const identity=noticeIdentity(s);
+  if(!identity||!s.release)return Promise.resolve();
+  const build=s.release.build,epoch=noticeEpoch;
+  const live=()=>epoch===noticeEpoch&&noticeIdentity(readLive())===identity;
+  noticeInFlight=Promise.resolve().then(async()=>{
+    try{
+      if(!live()||Number(localStorage.getItem(LAST_BUILD))>=build)return;
+      const permissions=await LocalNotifications.checkPermissions();
+      if(permissions.display!=="granted"||!live()||Number(localStorage.getItem(LAST_BUILD))>=build)return;
+      await LocalNotifications.schedule({notifications:[{
+        id:scheduledNoticeId(build),
+        title:"Atualização do VAULT disponível",
+        body:`Build ${build} pronto. Toque para abrir a Central de Atualizações.`,
+        schedule:{at:new Date(Date.now()+2500)},smallIcon:"ic_stat_vault",extra:{type:"vault_update_available"},
+      }]});
+      if(!live()){
+        await LocalNotifications.cancel({notifications:[{id:scheduledNoticeId(build)}]});
+        return;
+      }
+      localStorage.setItem(LAST_BUILD,String(build));
+    }catch{/* Noncritical: notifications must never block clinical app startup. */}
+  }).finally(()=>{noticeInFlight=null});
+  return noticeInFlight;
 }
 
 // M90: a legacy Actions ZIP expiry is NOT the end of availability of a
@@ -68,7 +88,7 @@ export function reconcileVaultArtifactExpiryReminder(s: VaultUpdateSnapshot): Pr
   return expiryReminderInFlight;
 }
 async function reconcileExpiryInner(s: VaultUpdateSnapshot): Promise<void> {
-  if (!isVaultAndroid() || s.phase !== "ready") return;
+  if (!isVaultAndroid() || s.phase !== "ready" || s.detailsPending) return;
   const artifact = s.artifact;
   const certifiedBuild = s.release?.build ?? null;
   const runId = s.run?.id ?? null;

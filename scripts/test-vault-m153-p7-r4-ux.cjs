@@ -30,7 +30,33 @@ assert(page.includes('TodayActionCenter')&&page.includes('TodayAgendaOverview'),
 assert(page.includes('SmilePlus')&&page.includes('Registrar sintoma'),'check-in semantics');
 assert(page.includes('vault:today:r4-return')&&/saved.person\s*!==\s*activePersonId/.test(page),'same owner/date scroll only');
 assert(more.includes('<VaultUpdateDisclosureR4')&&more.includes('<VaultUpdateCenter />')&&more.includes('id="vault-updates-r4"')&&update.includes('return <summary'),'update diagnostics preserved, direct official center under collapsed accordion');
-assert(update.includes('state.installedVersion||APP_VERSION'),'no made-up APK version');
+// Preserve the original no-made-up-version requirement as a behavioral gate.
+// The old literal accepted the Web JS fallback as native identity.
+const Module=require('node:module');
+function isolated(file,deps={}){
+ const m=new Module(file,module);m.require=id=>{assert(Object.hasOwn(deps,id),'unexpected dependency '+id);return deps[id]};
+ m._compile(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,file);return m.exports;
+}
+const experience=isolated('lib/updates/release-experience-xix.ts');
+let nativeState;
+const jsx=(type,props)=>({type,props});
+const walk=(n,out=[])=>{if(Array.isArray(n))n.forEach(v=>walk(v,out));else if(n&&typeof n==='object'){out.push(n);walk(n.props?.children,out)}return out};
+const words=n=>Array.isArray(n)?n.map(words).join(' '):typeof n==='string'||typeof n==='number'?String(n):n&&typeof n==='object'?words(n.props?.children):'';
+const disclosure=isolated('components/updates/VaultUpdateDisclosureR4.tsx',{
+ react:{useSyncExternalStore:()=>nativeState},'react/jsx-runtime':{jsx,jsxs:jsx},
+ 'lucide-react':new Proxy({},{get:(_,name)=>name}),
+ '@/lib/updates/client':{getVaultUpdateServerSnapshot(){},getVaultUpdateSnapshot(){},subscribeVaultUpdates(){}},
+ '@/lib/app-version':{APP_VERSION:'1.4.0'},'@/lib/updates/release-experience-xix':experience
+}).VaultUpdateDisclosureR4;
+const same={phase:'ready',runtime:'android',decision:'current',installedBuild:2412,release:{build:2412,version:'1.4.0'}};
+for(const version of ['',undefined,'1.3.9']){
+ nativeState={...same,installedVersion:version};const view=disclosure();
+ assert(!words(view).includes('Última versão distribuída instalada')&&!walk(view).some(n=>n.type==='CheckCircle2'),'no made-up APK version or green status');
+ if(!version){assert(words(view).includes('Versão não identificada'));assert(!words(view).includes('v1.4.0'),'Web fallback must not masquerade as Android');}
+}
+nativeState={...same,installedVersion:'1.4.0'};assert(words(disclosure()).includes('Última versão distribuída instalada')&&walk(disclosure()).some(n=>n.type==='CheckCircle2'),'exact observed identity is current');
+nativeState={...nativeState,installedBuild:2413};assert(!walk(disclosure()).some(n=>n.type==='CheckCircle2'),'ahead is not current');
+nativeState={...same,runtime:'web',installedVersion:''};assert(words(disclosure()).includes('v1.4.0')&&!walk(disclosure()).some(n=>n.type==='CheckCircle2'),'Web fallback remains separate');
 assert(more.includes('grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 [&_button]:min-w-0')&&more.includes('grid grid-cols-1 gap-2 border-t border-surface-border/35 pb-3 pt-3'),'data grid');
 assert(more.includes('return_to=%2Fmais')&&profile.includes('Voltar para Mais')&&person.includes('fromMoreR4 ? "/mais" : "/pessoas"'),'canonical return Mais');
 assert(help.includes('topicGroupsR4')&&help.includes('searchHelpTopics(query)'),'help semantic groups and search');
