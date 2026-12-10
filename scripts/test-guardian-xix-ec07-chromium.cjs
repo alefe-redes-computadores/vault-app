@@ -80,7 +80,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   const visible=async loc=>loc.waitFor({state:'visible',timeout:15000});
   const noCurrent=async()=>{assert.equal(await center.getByText('Seu VAULT está atualizado',{exact:true}).count(),0);assert.equal(await center.getByText('Nenhuma atualização pendente',{exact:true}).count(),0)};
   const settled=async()=>p.waitForFunction(()=>window.qa.snapshot().phase==='ready'&&!window.qa.snapshot().detailsPending);
-  // A fresh removable stylesheet per capture: never mutate product inline styles.
+  // Apply a temporary exact inline projection, then restore the original style attribute before the next action.
   // The previous matrix checked root overflow only and missed compounded type sizes.
   const fontAudit={};
   const capture=async(name,loc)=>{
@@ -88,19 +88,17 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
     try{
       const typography=await p.evaluate(f=>{
         const root=document.querySelector('#mais-workspace');
-        if(!root||document.getElementById('ec07-qa-font-overlay')||root.querySelector('[data-ec07-qa-font]'))throw Error('stale EC07 typography overlay');
+        if(!root||window.__ec07QaFontRows)throw Error('stale EC07 typography overlay');
+        // Capture every baseline before touching any node, including inherited
+        // text in nested elements. Preserve the exact original inline style.
         const rows=[...root.querySelectorAll('h1,h2,h3,p,span,strong,a,button,summary,label,li')].filter(e=>!e.closest('svg')).map(e=>{
-          const css=getComputedStyle(e);return {e,size:parseFloat(css.fontSize),line:css.lineHeight.endsWith('px')?parseFloat(css.lineHeight):null};
+          const css=getComputedStyle(e);return {e,size:parseFloat(css.fontSize),line:css.lineHeight.endsWith('px')?parseFloat(css.lineHeight):null,original:e.getAttribute('style')};
         });
-        const style=document.createElement('style');style.id='ec07-qa-font-overlay';
-        // Keep the unmodified baseline outside React; measure all nodes before any
-        // rule is applied, including nested text with inherited font sizes.
         window.__ec07QaFontRows=rows;
-        style.textContent=rows.map((r,i)=>{
-          r.e.setAttribute('data-ec07-qa-font',String(i));
-          return '[data-ec07-qa-font="'+i+'"]{font-size:'+(r.size*f)+'px!important;'+(r.line===null?'':'line-height:'+(r.line*f)+'px!important;')+'}';
-        }).join('\n');
-        document.head.appendChild(style);
+        if(f!==1)for(const r of rows){
+          r.e.style.setProperty('font-size',(r.size*f)+'px','important');
+          if(r.line!==null)r.e.style.setProperty('line-height',(r.line*f)+'px','important');
+        }
         let maxError=0;
         for(const r of rows)maxError=Math.max(maxError,Math.abs(parseFloat(getComputedStyle(r.e).fontSize)-r.size*f));
         const heading=root.querySelector('#vault-updates h2');
@@ -143,13 +141,15 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
       assert(still<=0.15,'font changed during screenshot '+name);
       fontAudit[name]={...typography,...geometry,scale};
     }finally{
-      // Remove CSS before the next state transition. Restore only our marker,
-      // never overwrite or remove a style owned by the app.
+      // Restore exactly the captured inline style before the next state transition.
       const clean=await p.evaluate(()=>{
-        document.getElementById('ec07-qa-font-overlay')?.remove();
-        for(const r of window.__ec07QaFontRows||[])r.e.removeAttribute('data-ec07-qa-font');
+        const rows=window.__ec07QaFontRows||[];
+        for(const r of rows){
+          if(r.original===null)r.e.removeAttribute('style');
+          else r.e.setAttribute('style',r.original);
+        }
         delete window.__ec07QaFontRows;
-        return !document.getElementById('ec07-qa-font-overlay')&&!document.querySelector('[data-ec07-qa-font]');
+        return rows.every(r=>r.e.getAttribute('style')===r.original)&&!window.__ec07QaFontRows;
       });
       assert(clean,'EC07 typography cleanup failed '+name);
     }
