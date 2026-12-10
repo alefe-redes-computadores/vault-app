@@ -85,6 +85,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   const fontAudit={};
   const capture=async(name,loc)=>{
     await visible(loc);await p.evaluate(()=>document.fonts.ready);
+    let captureError=null;
     try{
       const typography=await p.evaluate(f=>{
         const root=document.querySelector('#mais-workspace');
@@ -140,18 +141,36 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
       },scale);
       assert(still<=0.15,'font changed during screenshot '+name);
       fontAudit[name]={...typography,...geometry,scale};
-    }finally{
+    }catch(error){captureError=error;throw error}finally{
       // Restore exactly the captured inline style before the next state transition.
       const clean=await p.evaluate(()=>{
         const rows=window.__ec07QaFontRows||[];
+        // Chromium can lazily serialize an empty CSSOM declaration back to style=""
+        // after removeAttribute. Flush CSSOM first, then remove the empty attribute.
+        // Keep the exact original attribute contract, rather than accepting mismatch.
         for(const r of rows){
-          if(r.original===null)r.e.removeAttribute('style');
-          else r.e.setAttribute('style',r.original);
+          if(r.original===null){
+            r.e.removeAttribute('style');
+            void r.e.style.cssText;
+            if(r.e.getAttribute('style')==='')r.e.removeAttribute('style');
+          }else r.e.setAttribute('style',r.original);
+        }
+        const bad=[];
+        for(const r of rows){
+          const actual=r.e.getAttribute('style');
+          const computed=r.e.isConnected?parseFloat(getComputedStyle(r.e).fontSize):null;
+          if(actual!==r.original||(computed!==null&&Math.abs(computed-r.size)>0.15))
+            bad.push({tag:r.e.tagName,original:r.original,actual,base:r.size,computed,connected:r.e.isConnected});
         }
         delete window.__ec07QaFontRows;
-        return rows.every(r=>r.e.getAttribute('style')===r.original)&&!window.__ec07QaFontRows;
+        return {ok:bad.length===0&&!window.__ec07QaFontRows,bad:bad.slice(0,10),count:bad.length};
       });
-      assert(clean,'EC07 typography cleanup failed '+name);
+      if(!clean.ok){
+        const cleanupError=new Error('EC07 typography cleanup failed '+name+': '+JSON.stringify(clean));
+        if(captureError)throw new AggregateError([captureError,cleanupError],String(captureError)+'; '+String(cleanupError));
+        throw cleanupError;
+      }
+      if(fontAudit[name])fontAudit[name].cleanupVerified=true;
     }
   };
   try{
