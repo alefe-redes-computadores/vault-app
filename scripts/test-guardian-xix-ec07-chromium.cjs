@@ -51,7 +51,7 @@ const bridge=String.raw`(()=>{
 })();
 `;
 let server,browser;
-const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual components and CSS, not full app export or physical Android; native calls and release response are controlled fixtures.','Font-size simulation, not OS accessibility certification. No APK bytes or real installer.'],cases:{}};
+const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual components and CSS, not full app export or physical Android; native calls and release response are controlled fixtures.','Per-capture exact font-size projection with cleanup; not OS accessibility certification. Journeys execute against the unmodified app between captures. No APK bytes or real installer.'],cases:{}};
 (async()=>{try{
  await esbuild.build({stdin:{contents:entry,sourcefile:'ec07-fixture.tsx',resolveDir:root,loader:'tsx'},absWorkingDir:root,bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(dir,'ui.js'),define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_VAULT_NATIVE_RUNTIME':'"web"','process.env.NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT':'""'},nodePaths:[path.join(root,'node_modules')],plugins:[{name:'isolated-router-only',setup(build){build.onResolve({filter:/^next\/navigation$/},()=>({path:'router',namespace:'qa'}));build.onLoad({filter:/.*/,namespace:'qa'},()=>({loader:'js',contents:"export const useRouter=()=>({push:href=>{const u=new URL(href,location.href);if(u.origin!==location.origin||u.pathname!=='/mais')throw Error('unexpected fixture navigation');location.hash=u.hash}});export const usePathname=()=>'/mais';export const useSearchParams=()=>new URLSearchParams(location.search);"}));}}]});
  require('node:child_process').execFileSync(path.join(root,'node_modules/.bin/tailwindcss'),['-i','app/globals.css','-o',path.join(dir,'ui.css'),'--minify'],{cwd:root,stdio:'ignore'});
@@ -80,11 +80,79 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   const visible=async loc=>loc.waitFor({state:'visible',timeout:15000});
   const noCurrent=async()=>{assert.equal(await center.getByText('Seu VAULT está atualizado',{exact:true}).count(),0);assert.equal(await center.getByText('Nenhuma atualização pendente',{exact:true}).count(),0)};
   const settled=async()=>p.waitForFunction(()=>window.qa.snapshot().phase==='ready'&&!window.qa.snapshot().detailsPending);
+  // A fresh removable stylesheet per capture: never mutate product inline styles.
+  // The previous matrix checked root overflow only and missed compounded type sizes.
+  const fontAudit={};
   const capture=async(name,loc)=>{
     await visible(loc);await p.evaluate(()=>document.fonts.ready);
-    await p.evaluate(f=>{const root=document.querySelector('#mais-workspace');for(const e of root.querySelectorAll('[data-qa-scale]')){e.style.removeProperty('font-size');e.style.removeProperty('line-height');e.removeAttribute('data-qa-scale')}if(f===1)return;const rows=[...root.querySelectorAll('h1,h2,h3,p,span,strong,a,button,summary')].filter(e=>!e.closest('svg')).map(e=>{const s=getComputedStyle(e);return[e,parseFloat(s.fontSize),s.lineHeight.endsWith('px')?parseFloat(s.lineHeight):null]});for(const [e,n,l] of rows){e.dataset.qaScale='1';e.style.setProperty('font-size',n*f+'px','important');if(l)e.style.setProperty('line-height',l*f+'px','important')}},scale);
-    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page overflow '+name);
-    await loc.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});
+    try{
+      const typography=await p.evaluate(f=>{
+        const root=document.querySelector('#mais-workspace');
+        if(!root||document.getElementById('ec07-qa-font-overlay')||root.querySelector('[data-ec07-qa-font]'))throw Error('stale EC07 typography overlay');
+        const rows=[...root.querySelectorAll('h1,h2,h3,p,span,strong,a,button,summary,label,li')].filter(e=>!e.closest('svg')).map(e=>{
+          const css=getComputedStyle(e);return {e,size:parseFloat(css.fontSize),line:css.lineHeight.endsWith('px')?parseFloat(css.lineHeight):null};
+        });
+        const style=document.createElement('style');style.id='ec07-qa-font-overlay';
+        // Keep the unmodified baseline outside React; measure all nodes before any
+        // rule is applied, including nested text with inherited font sizes.
+        window.__ec07QaFontRows=rows;
+        style.textContent=rows.map((r,i)=>{
+          r.e.setAttribute('data-ec07-qa-font',String(i));
+          return '[data-ec07-qa-font="'+i+'"]{font-size:'+(r.size*f)+'px!important;'+(r.line===null?'':'line-height:'+(r.line*f)+'px!important;')+'}';
+        }).join('\n');
+        document.head.appendChild(style);
+        let maxError=0;
+        for(const r of rows)maxError=Math.max(maxError,Math.abs(parseFloat(getComputedStyle(r.e).fontSize)-r.size*f));
+        const heading=root.querySelector('#vault-updates h2');
+        const headingRow=rows.find(r=>r.e===heading);
+        return {count:rows.length,maxError,headingBase:headingRow?.size??null,headingActual:headingRow?parseFloat(getComputedStyle(heading).fontSize):null};
+      },scale);
+      assert(typography.count>0&&typography.maxError<=0.15,'incorrect font projection '+name+': '+JSON.stringify(typography));
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page overflow '+name);
+      const geometry=await loc.evaluate(root=>{
+        const bounds=root.getBoundingClientRect(),bad=[];
+        const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+        let n;
+        while((n=walker.nextNode())){
+          const e=n.parentElement;if(!e||!n.textContent.trim()||e.closest('svg,[aria-hidden="true"],.sr-only'))continue;
+          if(getComputedStyle(e).visibility!=='visible')continue;
+          const range=document.createRange();range.selectNodeContents(n);
+          const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+          if(!rects.length)continue;
+          // Intentionally scrollable horizontal filter rails may contain offscreen
+          // chips; never exempt overflow:hidden cards or ordinary controls.
+          let min=Math.max(0,bounds.left),max=Math.min(innerWidth,bounds.right),rail=false;
+          for(let a=e;a&&a!==root;a=a.parentElement){
+            const cs=getComputedStyle(a),b=a.getBoundingClientRect();
+            if((cs.overflowX==='auto'||cs.overflowX==='scroll')&&a.scrollWidth>a.clientWidth+2){rail=true;break;}
+            if(cs.overflowX==='hidden'||cs.overflowX==='clip'){min=Math.max(min,b.left);max=Math.min(max,b.right);}
+          }
+          if(rail)continue;
+          if(rects.some(r=>r.left<min-3||r.right>max+3))bad.push(n.textContent.trim().slice(0,70));
+        }
+        return {width:bounds.width,height:bounds.height,clipped:bad.slice(0,20),clippedCount:bad.length};
+      });
+      assert.equal(geometry.clippedCount,0,'horizontal text clipping '+name+': '+JSON.stringify(geometry));
+      assert(Number.isFinite(geometry.height)&&geometry.height>0,'empty capture '+name);
+      await loc.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});
+      const still=await p.evaluate(f=>{
+        const rows=window.__ec07QaFontRows||[];
+        let maxError=0;for(const r of rows)if(r.e.isConnected)maxError=Math.max(maxError,Math.abs(parseFloat(getComputedStyle(r.e).fontSize)-r.size*f));
+        return maxError;
+      },scale);
+      assert(still<=0.15,'font changed during screenshot '+name);
+      fontAudit[name]={...typography,...geometry,scale};
+    }finally{
+      // Remove CSS before the next state transition. Restore only our marker,
+      // never overwrite or remove a style owned by the app.
+      const clean=await p.evaluate(()=>{
+        document.getElementById('ec07-qa-font-overlay')?.remove();
+        for(const r of window.__ec07QaFontRows||[])r.e.removeAttribute('data-ec07-qa-font');
+        delete window.__ec07QaFontRows;
+        return !document.getElementById('ec07-qa-font-overlay')&&!document.querySelector('[data-ec07-qa-font]');
+      });
+      assert(clean,'EC07 typography cleanup failed '+name);
+    }
   };
   try{
    await p.goto(origin+'/mais#mais-destino-atualizacoes');
@@ -119,7 +187,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
    offline=true;await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();
    await p.waitForFunction(()=>window.qa.snapshot().phase==='error');await noCurrent();assert.equal(await native.count(),0);await capture('10-unconfirmed-network',center);
    assert.deepEqual(errors,[]);assert.equal((await p.evaluate(()=>window.qa.calls)).install,1);
-   report.cases[key]={status:'PASS',available:true,preparing:true,realByteProjection:true,verifiedDistinct:true,installerDistinct:true,missingAndMismatchNeutral:true,current:true,noveltyReturn:true,networkFailClosed:true};console.log('EC07_CHROMIUM_PASS',key);
+   report.cases[key]={status:'PASS',available:true,preparing:true,realByteProjection:true,verifiedDistinct:true,installerDistinct:true,missingAndMismatchNeutral:true,current:true,noveltyReturn:true,networkFailClosed:true,fontAudit};assert.equal(Object.keys(fontAudit).length,10,'missing typography audit');console.log('EC07_CHROMIUM_PASS',key);
   }catch(e){report.cases[key]={status:'FAIL',error:String(e)};console.error('EC07_CHROMIUM_FAIL',key,e);try{await p.screenshot({path:path.join(out,'failure.png'),fullPage:true})}catch{}}
   finally{await ctx.close()}
  }
