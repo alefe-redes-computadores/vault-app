@@ -58,3 +58,8 @@ EC07-R2 exact previous candidate 70693bee298f7c82ae7200964699913c5ed6580e, run 4
 ## XX-R2 — M54 and DP01-R4 integrated candidate
 
 Prior exact head 73ba52924406e3e18f46d09cce48e79ae39abb41, run 48598032963: Chromium and Edge/PostgreSQL SUCCESS; TSC PASS; cumulative 594/595, only M54 expected protected Escape not consumed. Preserve product guard, require no closure AND consumed event, add nested and native Back checks. DP01: older slots enter draft only with conservative scoped preview, explicit time, quantity/unit, verified stock eligibility and strict canonical receipt-based chronology. No inferred factual event or writer change. Group dates, accurate session counts, explicit selection before time review, single entry reuses individual review, guided path preserved under optional disclosure; verified local readback summary with live remaining and retained failures, not remote ACK. Real UI synthetic J01 adds historical dates and receipt/stock assertions. Pending complete candidate gates, K10/EC08 and physical Android. No live provider or R03 changes.
+
+
+## XX-R2 — J01 laboratory correction
+
+Run 48604579587 on 7287750cf7f7173a95619e891bb9eebab0834481: directed (canonical cumulative + TSC) and edge-postgresql SUCCESS; EC07 visual matrix and BS01/TO01 actual-component checks PASS. New J01 invocation failed before browser launch because inner `const entry` shadows top-level fixture string inside async block (temporal dead zone at line 80). Rename only locator; specific selection test uses synthetic medication identity instead of positional row index and adds explicit no-movement state assertion for historical receipt. No product change and no relaxation of checks. Exact candidate full rerun required.

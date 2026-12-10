@@ -384,14 +384,14 @@ const entry=[
   await compact.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   await compact.goto(origin+'?slots=1');
   await compact.getByRole('heading',{name:'Dose pendente',exact:true}).waitFor();
-  const entry=compact.getByRole('button',{name:/Revisar ocorrência/});
-  await entry.waitFor();
+  const singleEntryButton=compact.getByRole('button',{name:/Revisar ocorrência/});
+  await singleEntryButton.waitFor();
   assert.equal((await compact.evaluate(()=>window.qa.state())).logs.length,0);
   assert.equal(await compact.getByText(/Etapa 1 de 1/).count(),0);
   assert.equal(await compact.getByRole('button',{name:/Marcar todas|^Voltar$/}).count(),0);
   assert.equal((await compact.evaluate(()=>window.qa.state())).logs.length,0);
   await compact.screenshot({path:path.join(evidence,'single-occurrence.png')});
-  await entry.click();await compact.getByRole('heading',{name:'Confirmar dose',exact:true}).waitFor();
+  await singleEntryButton.click();await compact.getByRole('heading',{name:'Confirmar dose',exact:true}).waitFor();
   await compact.getByRole('button',{name:'Não tomei / Ignorar',exact:true}).click();
   await compact.getByRole('button',{name:'Não tomei',exact:true}).click();
   await compact.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
@@ -429,7 +429,7 @@ const entry=[
     const save=region.getByRole('button',{name:/^Salvar \d+ registros? informados?$/});
     if(all)assert(await save.isDisabled());else assert.equal(await save.count(),0);
     assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
-    if(!all){for(let i=0;i<(mode==='specific'?2:3);i++)await choices.nth(i).check();await region.getByRole('button',{name:/registros selecionados.*Próxima etapa/}).click();}
+    if(!all){const selectedRows=mode==='specific'?region.getByRole('checkbox',{name:/QA A/}):choices;const wanted=mode==='specific'?2:3;assert.equal(await selectedRows.count(),wanted);for(let i=0;i<wanted;i++)await selectedRows.nth(i).check();await region.getByRole('button',{name:/registros selecionados.*Próxima etapa/}).click();}
     assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
     await region.getByRole('button',{name:mode==='now'?'Usar horário atual nas selecionadas':'Usar horários programados nas selecionadas',exact:true}).click();
     if(mode==='mixed'){
@@ -457,7 +457,7 @@ const entry=[
       assert.equal(new Set(state.logs.map(row=>row.medicamento_id)).size,mode==='specific'?1:2);
       assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,mode==='historical'?2:expected);
       assert.deepEqual(balances(state),mode==='historical'?[15,15,0]:mode==='specific'?[14,16,0]:[14,15,0]);
-      if(mode==='historical'){assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.reason,'historical_review');assert.equal(new Set(state.logs.map(row=>row.data)).size,3);}
+      if(mode==='historical'){assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.reason,'historical_review');assert.equal(new Set(state.logs.map(row=>row.data)).size,3);assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.state,'not_applied');}
       await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
       await page.screenshot({path:path.join(evidence,'collective-result-'+mode+'.png')});
       if(mode==='now')assert.equal(new Set(state.logs.map(row=>row.tomado_em)).size,1);
