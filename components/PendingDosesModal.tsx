@@ -325,6 +325,7 @@ function PremiumPendingDosesModal({
 
   const [isProcessingAll, setIsProcessingAll] = useState(false);
   const [collectiveReview,setCollectiveReview]=useState<ReviewSelectionR3|null>(null);
+  const [collectiveResult,setCollectiveResult]=useState<{saved:number;errors:string[]}|null>(null);
   const collectiveOpen=collectiveReview!==null;
   const [collectiveChoices,setCollectiveChoices]=useState<ReviewTemporalDraftR3>({});
   const individualListRef=useRef<HTMLDivElement>(null);
@@ -399,7 +400,9 @@ function PremiumPendingDosesModal({
   };
   const reviewScope={user_id:reviewOwner?.id??"",person_id:reviewPerson??""};
   const eligibleCollective=(dose:PendingDose,today:string,asOf:string)=>{
-    if(dose.data!==today||dose.stockUnavailable||!canUsePlanned(dose)||resolvedKeysRef.current.has(pendingDoseKey(dose)))return false;
+    // Eligibility only admits a draft; keep strict quantity/unit/stock preview
+    // and actual-time receipt-based preflight for every selected occurrence.
+    if(dose.data>today||dose.stockUnavailable||!canUsePlanned(dose)||resolvedKeysRef.current.has(pendingDoseKey(dose)))return false;
     try{
       assertHomeReviewScope(dose.review,reviewScope,dose);
       civilDoseInstant(dose.data,dose.horario,asOf);
@@ -407,9 +410,11 @@ function PremiumPendingDosesModal({
     }catch{return false;}
   };
   const reviewToday=getLocalTodayISO();
+  const reviewAsOf=new Date().toISOString();
+  const reviewDays=new Set([...remainingDoses.map(d=>d.data),...[...resolvedKeysRef.current].map(key=>key.slice(0,10))]).size;
   const collectiveRows=remainingDoses.map(dose=>({
     ...dose.review.scope,key:homeReviewKey(dose.review),day:dose.data,hour:dose.horario,
-    eligible:eligibleCollective(dose,reviewToday,new Date().toISOString()),label:dose.nome,detail:plannedDoseLabel(dose),
+    eligible:eligibleCollective(dose,reviewToday,reviewAsOf),label:dose.nome,detail:plannedDoseLabel(dose),
     icon:<MedicationFormatIcon formato={dose.formato} cores={dose.cores} size={23}/>,
   }));
   const setReviewChoice=(key:string,value:ReviewTimeChoiceR3|undefined)=>setCollectiveChoices(old=>({...old,[key]:value}));
@@ -481,7 +486,7 @@ function PremiumPendingDosesModal({
         return;
       }
 
-      setCollectiveReview(null);setCollectiveChoices({});setCollectiveError("");
+      setCollectiveReview(null);setCollectiveChoices({});setCollectiveError("");setCollectiveResult(null);
       setStockConfirmationOpen(false);
       setStockTargets([]);setStockSelected([]);
       setBulkResolutionOpen(false);
@@ -602,16 +607,6 @@ function PremiumPendingDosesModal({
     setSelectedDose({...dose});setNonTakeMode(initialIntent==='ignored');
     setAdjusting(!canUsePlanned(dose));setCustomTakenAt("");
   },[isOpen,authorityPending,initialDoseKey,initialIntent,doses]);
-  const singleStageOpened = useRef(false);
-  useEffect(() => {
-    if (!isOpen) {
-      singleStageOpened.current = false;
-      return;
-    }
-    if (authorityPending || initialDoseKey || singleStageOpened.current || remainingDoses.length !== 1 || medicationGroups.length !== 1) return;
-    singleStageOpened.current = true;
-    openGuidedStage([medicationGroups[0][0]], 0);
-  }, [isOpen, authorityPending, initialDoseKey, remainingDoses, medicationGroups]);
 
   const handleStockBatch = async () => {
     if (existeProcessamento || resolutionLock.current || !stockSelected.length) return;
@@ -646,6 +641,7 @@ function PremiumPendingDosesModal({
   }
 
   const reviewCount = bulkResolutionOpen ? bulkTargets.length : stockConfirmationOpen ? stockTargets.length : remainingDoses.length;
+  const singleEntry=!selectedDose&&!collectiveOpen&&!collectiveResult&&!bulkResolutionOpen&&!stockConfirmationOpen&&remainingDoses.length===1;
 
   const handleClose =
     () => {
@@ -773,6 +769,7 @@ function PremiumPendingDosesModal({
     const live=liveDosesRef.current.filter(dose=>!resolvedKeysRef.current.has(pendingDoseKey(dose)));
     resolutionLock.current=true;setIsProcessingAll(true);setCollectiveError("");
     const successful=new Set<string>();
+    const failures:string[]=[];
     try{
       const rows=live.map(dose=>({...dose.review.scope,key:homeReviewKey(dose.review),day:dose.data,hour:dose.horario,eligible:eligibleCollective(dose,today,confirmedAt)}));
       const temporal=buildReviewTemporalProposalsR3({selection,scope:reviewScope,live:rows,choices:collectiveChoices,today,confirmedAt});
@@ -780,14 +777,13 @@ function PremiumPendingDosesModal({
         const dose=live.find(row=>homeReviewKey(row.review)===proposal.key);
         if(!dose)throw Error("As pendências mudaram. Confira a seleção.");
         assertHomeReviewScope(dose.review,reviewScope,dose);
-        const confirmation=prepareHomeDoseConfirmation(dose.review,plannedDraft(dose),false,true);
+        const confirmation=prepareHomeDoseConfirmation(dose.review,plannedDraft(dose),dose.data<today,true);
         if(reviewUnusualQuantity(dose,confirmation))throw Error("Confira individualmente a quantidade deste registro.");
         return {...proposal,dose,confirmation};
       });
       await doseLogsRepository.assertCollectiveStock(reviewScope,proposals.map(({dose,confirmation,actualAt})=>({
         medicationId:dose.medicamentoId,actualAt,quantity:confirmation.quantity,unit:confirmation.unit,
       })),confirmedAt);
-      const failures:string[]=[];
       for(const {key,dose,confirmation,resolution} of proposals){
         try{
           const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
@@ -802,9 +798,10 @@ function PremiumPendingDosesModal({
         }
       }
       if(failures.length)setCollectiveError(failures.join("\n"));
-    }catch(error){setCollectiveError(operationFeedback(error,"Não foi possível conferir a seleção"));}
+    }catch(error){const message=operationFeedback(error,"Não foi possível conferir a seleção");failures.push(message);setCollectiveError(message);}
     finally{
       reportBatch(successful.size,selection.keys.length);
+      if(successful.size)setCollectiveResult({saved:successful.size,errors:failures});
       const next=retainUnfinishedReviewR3(selection,reviewScope,[...successful]);
       setCollectiveReview(next?.keys.length?next:null);
       setCollectiveChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>!successful.has(key))));
@@ -977,7 +974,7 @@ function PremiumPendingDosesModal({
               id="pending-doses-title"
               className="font-display text-lg font-bold text-ink-primary"
             >
-              {selectedDose?(nonTakeMode?"Registrar não tomada":"Confirmar dose"):reviewCount===1?"Dose pendente":"Doses pendentes"}
+              {selectedDose?(nonTakeMode?"Registrar não tomada":"Confirmar dose"):collectiveResult?"Resumo da revisão":reviewCount===1?"Dose pendente":"Doses pendentes"}
             </h3>
 
             <p
@@ -1012,14 +1009,14 @@ function PremiumPendingDosesModal({
           </button>
         </div>
 
-        {!selectedDose && !bulkResolutionOpen && !stockConfirmationOpen && remainingDoses.length > 0 && <div className="space-y-3 rounded-2xl border border-surface-border/60 bg-void/25 p-3" aria-label="Resumo das doses pendentes">
-          <div className="grid grid-cols-2 gap-3"><div><span className="text-xs text-ink-muted">A revisar</span><strong className="mt-1 block text-2xl font-semibold text-amber-300">{remainingDoses.length}</strong></div><div><span className="text-xs text-ink-muted">Revisadas</span><strong className="mt-1 block text-2xl font-semibold text-emerald-300">{resolvedInSession}</strong></div></div>
+        {!selectedDose && !bulkResolutionOpen && !stockConfirmationOpen && !singleEntry && (remainingDoses.length>0||resolvedInSession>0) && <div className="space-y-3 rounded-2xl border border-surface-border/60 bg-void/25 p-3" aria-label="Resumo das doses pendentes">
+          <div className="grid grid-cols-3 gap-2"><div><span className="text-xs text-ink-muted">A revisar</span><strong className="mt-1 block text-xl font-semibold text-amber-300">{remainingDoses.length}</strong></div><div><span className="text-xs text-ink-muted">Revisadas</span><strong className="mt-1 block text-xl font-semibold text-emerald-300">{resolvedInSession}</strong></div><div><span className="text-xs text-ink-muted">Dias</span><strong className="mt-1 block text-xl font-semibold text-sky-300">{reviewDays}</strong></div></div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-label="Progresso da revisão" aria-valuemin={0} aria-valuemax={remainingDoses.length+resolvedInSession} aria-valuenow={resolvedInSession}><div className="h-full rounded-full bg-ice" style={{width:(resolvedInSession/Math.max(1,remainingDoses.length+resolvedInSession)*100)+"%"}}/></div>
           {unavailableDoses.length>0&&<p className="text-xs text-amber-200">{unavailableDoses.length} ocorrências com estoque indisponível · revisar individualmente</p>}
           <p className="text-[10px] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro. Confirme somente o que aconteceu.</p>
         </div>}
 
-        {resolvedInSession > 0 && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
+        {resolvedInSession > 0 && (selectedDose||bulkResolutionOpen||stockConfirmationOpen) && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
 
         {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Conferindo autoridade de gravação…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
         {saving && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin"/>Salvando sem duplicar dose ou estoque…</p>}
@@ -1276,18 +1273,32 @@ function PremiumPendingDosesModal({
           </div>
         ) : (
           <>
-            {remainingDoses.length===0&&!authorityPending?<div className="rounded-2xl bg-emerald-400/10 p-5 text-center text-emerald-300"><CheckCircle2 className="mx-auto mb-2" size={24}/>Tudo em dia</div>:null}
-            {!bulkResolutionOpen&&!stockConfirmationOpen&&<PendingReviewPathsR3 scope={reviewScope} rows={collectiveRows} selection={collectiveReview} choices={collectiveChoices} today={reviewToday} locked={existeProcessamento} error={collectiveError}
-              onSelection={(selection,resetChoices)=>{setCollectiveReview(selection);setCollectiveError("");if(resetChoices)setCollectiveChoices({});}}
+            {!collectiveResult&&remainingDoses.length===0&&!authorityPending?<div className="rounded-2xl bg-emerald-400/10 p-5 text-center text-emerald-300"><CheckCircle2 className="mx-auto mb-2" size={24}/>Tudo em dia</div>:null}
+            {collectiveResult&&<section data-vault-dp01-result aria-label="Resultado da revisão" className="space-y-3">
+              <div role="status" className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-center text-emerald-300"><CheckCircle2 size={26} className="mx-auto mb-2" aria-hidden="true"/><strong className="block text-base">{collectiveResult.saved} {collectiveResult.saved===1?"registro revisado":"registros revisados"}</strong><p className="mt-1 text-xs text-ink-secondary">Registro local confirmado. Consulte a sincronização no histórico.</p></div>
+              {remainingDoses.length>0&&<div className="flex gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-3"><Clock3 size={20} className="shrink-0 text-amber-300"/><div><strong className="block text-sm">{remainingDoses.length} {remainingDoses.length===1?"registro restante":"registros restantes"}</strong><p className="text-xs text-ink-muted">Preservados para revisão posterior.</p></div></div>}
+              {collectiveResult.errors.length>0&&<p role="alert" className="whitespace-pre-line break-words text-xs text-coral">{collectiveResult.errors.join("\n")}</p>}
+              {collectiveReview?.keys.length?<button type="button" disabled={existeProcessamento} onClick={()=>setCollectiveResult(null)} className="min-h-11 w-full rounded-xl border border-ice/30 text-sm text-ice">Conferir registros sem confirmação</button>:null}
+              <button type="button" disabled={existeProcessamento} onClick={()=>{setCollectiveResult(null);setCollectiveReview(null);setCollectiveChoices({});setCollectiveError("");requestAnimationFrame(()=>{if(dialogRef.current)dialogRef.current.scrollTop=listScroll.current;});}} className="min-h-12 w-full rounded-xl bg-surface-raised text-sm font-semibold">Voltar às pendências</button>
+            </section>}
+            {singleEntry&&(()=>{const dose=remainingDoses[0];return <section aria-label="Pendência individual" className="space-y-3">
+              <div className="rounded-2xl border border-surface-border/60 bg-surface-raised/60 p-3"><div className="flex items-center gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface"><MedicationFormatIcon formato={dose.formato} cores={dose.cores} size={25}/></span><div className="min-w-0 flex-1"><strong className="block break-words text-sm">{dose.nome}</strong><p className="text-xs text-ink-muted">{dateLabel(dose)} · {dose.diaLabel}</p></div></div><details className="mt-2 border-t border-surface-border/60 pt-1"><summary className="min-h-10 cursor-pointer py-2 text-xs text-ink-secondary">Informações cadastradas</summary><p className="text-xs text-ink-muted">{plannedDoseLabel(dose)} · Programada às {dose.horario}</p>{dose.stockUnavailable&&<p className="mt-1 text-xs text-amber-200">Estoque indisponível</p>}{dose.review.blocked&&<p role="alert" className="text-xs text-coral">{dose.review.blocked}</p>}</details></div>
+              <h4 className="text-sm font-semibold">O que aconteceu?</h4>
+              <button type="button" disabled={existeProcessamento} onClick={()=>handleSelectDose(dose)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-ice/35 bg-ice/10 p-3 text-left"><CheckCircle2 size={20} className="shrink-0 text-ice"/><span className="min-w-0 flex-1"><strong className="block text-sm">Revisar ocorrência</strong><span className="block text-xs text-ink-muted">Conferir as informações do registro</span></span><ChevronRight size={17}/></button>
+              <button type="button" disabled={existeProcessamento} onClick={handleExpand} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-surface-border/60 bg-surface-raised/50 p-3 text-left"><CalendarClock size={20} className="shrink-0 text-sky-300"/><span className="min-w-0 flex-1"><strong className="block text-sm">Consultar cronograma</strong><span className="block text-xs text-ink-muted">Visualizar o contexto completo</span></span><ChevronRight size={17}/></button>
+              <button type="button" disabled={saving} onClick={handleClose} className="min-h-11 w-full text-xs text-ink-muted">Revisar depois</button>
+            </section>})()}
+            {!singleEntry&&!collectiveResult&&!bulkResolutionOpen&&!stockConfirmationOpen&&<PendingReviewPathsR3 scope={reviewScope} rows={collectiveRows} selection={collectiveReview} choices={collectiveChoices} today={reviewToday} locked={existeProcessamento} error={collectiveError}
+              onSelection={(selection,resetChoices)=>{if(selection&&!collectiveReview)listScroll.current=dialogRef.current?.scrollTop??0;setCollectiveReview(selection);setCollectiveError("");if(resetChoices)setCollectiveChoices({});if(!selection)requestAnimationFrame(()=>{if(dialogRef.current)dialogRef.current.scrollTop=listScroll.current;});}}
               onChoice={setReviewChoice} onIndividual={openIndividualReview} onReview={()=>void handleCollectiveResolution()}/>}
-            {!collectiveOpen&&!bulkResolutionOpen&&!stockConfirmationOpen&&remainingDoses.length>0&&<div ref={individualListRef} className="space-y-3" aria-label="Revisão individual">
-              {Array.from(new Set(remainingDoses.map(d=>d.data))).sort().map(day=><section key={day} className="space-y-2" aria-label={day}>
-                <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-secondary"><CalendarClock size={17} className="text-sky-300"/>{dateLabel(remainingDoses.find(d=>d.data===day)!)}</h4>
+            {!singleEntry&&!collectiveResult&&!collectiveOpen&&!bulkResolutionOpen&&!stockConfirmationOpen&&remainingDoses.length>0&&<div role="region" ref={individualListRef} className="space-y-3" aria-label="Revisão individual">
+              {Array.from(new Set(remainingDoses.map(d=>d.data))).sort().reverse().map(day=><section key={day} className="space-y-2" aria-label={day}>
+                <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-secondary"><CalendarClock size={17} className="text-sky-300"/>{dateLabel(remainingDoses.find(d=>d.data===day)!)}<span className="ml-auto text-xs font-medium text-amber-300">{remainingDoses.filter(d=>d.data===day).length} pendentes</span></h4>
                 <div className="divide-y divide-surface-border/60 overflow-hidden rounded-2xl border border-surface-border bg-surface-raised/40">
                   {remainingDoses.filter(d=>d.data===day).sort((a,b)=>a.horario.localeCompare(b.horario)).map(dose=><button key={homeReviewKey(dose.review)} type="button" disabled={existeProcessamento} onClick={()=>handleSelectDose(dose)} className="flex min-h-[64px] w-full items-center gap-3 p-3 text-left disabled:opacity-40"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface"><MedicationFormatIcon formato={dose.formato} cores={dose.cores} size={25}/></span><span className="min-w-0 flex-1"><strong className="block break-words text-sm">{dose.nome}</strong><span className="block text-xs text-ink-muted">{plannedDoseLabel(dose)} · Programada às {dose.horario}</span>{dose.stockUnavailable&&<span className="block text-xs text-amber-200">Estoque indisponível</span>}</span><ChevronRight size={18} className="shrink-0 text-ink-muted"/></button>)}
                 </div>
               </section>)}
-              {medicationGroups.length>0&&<button type="button" disabled={existeProcessamento} onClick={()=>startGuided()} className="min-h-12 w-full rounded-2xl bg-ice px-3 font-semibold text-void disabled:opacity-40">Iniciar revisão</button>}
+              {medicationGroups.length>0&&<details className="rounded-xl border border-surface-border/50 px-3"><summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-ink-secondary">Opções de revisão por medicamento</summary><button type="button" disabled={existeProcessamento} onClick={()=>startGuided()} className="mb-2 min-h-12 w-full rounded-2xl bg-ice px-3 font-semibold text-void disabled:opacity-40">Iniciar revisão</button></details>}
               {unavailableDoses.length>0&&<button type="button" disabled={existeProcessamento} onClick={()=>openGuidedStage([],0)} className="flex min-h-14 w-full items-center gap-2 rounded-2xl border border-amber-400/35 bg-amber-400/10 p-3 text-left text-amber-200 disabled:opacity-40"><PackageX size={20}/><span className="flex-1"><strong className="block text-sm">Medicamentos sem estoque</strong><span className="text-xs">{unavailableDoses.length} ocorrências · revisar faltas</span></span><ChevronRight size={17}/></button>}
             </div>}
             {bulkResolutionOpen&&bulkTargets.length>0&&(()=>{
@@ -1341,7 +1352,7 @@ function PremiumPendingDosesModal({
               {stockTargets.map(dose=>{const key=homeReviewKey(dose.review);return <div key={key} className="space-y-2 rounded-xl border border-surface-border p-3"><p className="text-sm font-semibold">{dose.nome}</p><p className="text-xs text-ink-muted">{dateLabel(dose)} · {dose.horario}</p><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={stockSelected.includes(key)} disabled={existeProcessamento||!!dose.review.blocked} onChange={e=>setStockSelected(keys=>e.target.checked?[...keys,key]:keys.filter(k=>k!==key))}/>Não tomei por falta</label><button type="button" disabled={existeProcessamento} onClick={()=>handleSelectDose(dose)} className="min-h-11 w-full rounded-xl border border-ice/40 text-sm text-ice">Tomei / outra situação</button>{occurrenceErrors[key]&&<p data-occurrence-error role="alert" className="rounded-lg bg-coral/10 p-2 text-xs text-coral">{occurrenceErrors[key]}</p>}</div>})}
               <div className="sticky bottom-0 z-10 space-y-2 bg-surface p-2">{batchError&&<p role="status" className="text-xs">{batchError}</p>}<button type="button" disabled={existeProcessamento||!stockSelected.length} onClick={()=>void handleStockBatch()} className="min-h-12 w-full rounded-2xl bg-amber-200 font-semibold text-void disabled:opacity-35">Confirmar faltas ({stockSelected.length})</button><button type="button" disabled={existeProcessamento} onClick={()=>setStockConfirmationOpen(false)} className="min-h-11 w-full text-xs text-ink-secondary">Revisar depois</button></div>
             </section>}
-            <button
+            {!singleEntry&&!collectiveResult&&<button
               type="button"
               onClick={handleExpand}
               disabled={existeProcessamento}
@@ -1349,12 +1360,12 @@ function PremiumPendingDosesModal({
             >
               Abrir cronograma completo
               <ChevronRight size={14} />
-            </button>
+            </button>}
 
-            {!bulkResolutionOpen && !stockConfirmationOpen && doses.length >
+            {!collectiveResult&&!bulkResolutionOpen && !stockConfirmationOpen && doses.length >
               1 && (
               <p className="text-center text-[9px] leading-relaxed text-ink-faint">
-                O lote preserva dia e horário programados. Use a revisão individual quando o horário real tiver sido diferente.
+                A seleção não registra nenhuma ocorrência. Cada registro mantém sua própria revisão.
               </p>
             )}
           </>

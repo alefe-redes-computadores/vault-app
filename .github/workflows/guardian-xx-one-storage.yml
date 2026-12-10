@@ -140,6 +140,11 @@ jobs:
           git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/ec07-r2-evidence/identity.txt"
           npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
           VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_EC07_EVIDENCE="$RUNNER_TEMP/ec07-r2-evidence" node scripts/test-guardian-xix-ec07-chromium.cjs
+      - name: DP01 actual UI, synthetic authority and canonical IndexedDB receipts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ec07-r2-evidence/j01"
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_J01_EVIDENCE="$RUNNER_TEMP/ec07-r2-evidence/j01" node scripts/test-one-vault-j01-chromium.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

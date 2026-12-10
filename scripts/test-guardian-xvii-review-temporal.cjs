@@ -26,4 +26,12 @@ test('historical now is not an inferred occurrence',()=>{const old={...a,day:'20
 test('changed scope and stale snapshot fail closed',()=>{for(const patch of [{scope:{...scope,person_id:'other'}},{live:[{...a,key:'new'},b]},{live:[{...a,eligible:false},b]}])assert.throws(()=>run({a:{kind:'scheduled'},b:{kind:'scheduled'}},patch));});
 test('day boundary requires explicit review again',()=>assert.throws(()=>run({a:{kind:'scheduled'},b:{kind:'scheduled'}},{today:'2026-11-21'}),/dia mudou/));
 test('inherited values cannot manufacture a choice',()=>{const choices=Object.create({a:{kind:'scheduled'}});choices.b={kind:'scheduled'};assert.throws(()=>run(choices),/horário real/);});
+test('multiple civil days preserve explicit facts, identity and clock',()=>{
+ const prior={...a,day:'2026-11-19'},older={...b,key:'c',day:'2026-11-18'};
+ const candidates=[prior,b,older],selected=open(scope,'all',candidates);
+ assert.throws(()=>build({scope,live:candidates,selection:selected,choices:{a:{kind:'scheduled'},b:{kind:'now'}},today,confirmedAt:clock}),/horário real/);
+ const result=build({scope,live:candidates,selection:selected,choices:{a:{kind:'scheduled'},b:{kind:'now'},c:{kind:'custom',day:'2026-11-18',hour:'09:25'}},today,confirmedAt:clock});
+ assert.deepEqual(result.map(r=>r.actualAt),[new Date('2026-11-19T08:00:00').toISOString(),clock,new Date('2026-11-18T09:25:00').toISOString()]);
+ assert.throws(()=>build({scope,live:[prior,b,{...older,eligible:false}],selection:selected,choices:{a:{kind:'scheduled'},b:{kind:'now'},c:{kind:'scheduled'}},today,confirmedAt:clock}));
+});
 console.log('GUARDIAN XVII DP01-R3 temporal proposal: '+count+' cases; no writer.');

@@ -59,9 +59,9 @@ const entry=[
 "import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe,basisFor,countAt} from './fixture';",
 "const day=getLocalTodayISO();",
 "const ids=['30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000003'];",
-"const collective=new URLSearchParams(location.search).get('collective');const slots=Array.from({length:Number(new URLSearchParams(location.search).get('slots')||14)},(_,i)=>({id:ids[collective?(i===2?1:0):i<10?0:i<12?1:2],hour:String(i).padStart(2,'0')+':00'}));",
+"const collective=new URLSearchParams(location.search).get('collective');const slots=Array.from({length:Number(new URLSearchParams(location.search).get('slots')||14)},(_,i)=>({id:ids[collective?(i===2?1:0):i<10?0:i<12?1:2],day:collective==='historical'?(i===0?'2026-11-23':i===1?'2026-11-25':day):day,hour:String(i).padStart(2,'0')+':00'}));",
 "async function init(){if(await db.table('medicamentos').count())return;for(let i=0;i<3;i++)await db.table('medicamentos').add({id:ids[i],user_id:USER,person_id:PERSON,nome:'QA '+['A','B','C'][i],dosagem:'1 mg',forma_farmaceutica:'capsula',formato:'capsula',contexto_clinico_m1:i===0||collective?{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['capsula','1 mg','capsula',''],unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'}}}:undefined,tipo_uso:'continuo',status:'ativo',estoque_quantidade:collective==='insufficient'&&i===0?1:[16,16,0][i],estoque_ciclo_id:basisFor(ids[i]),estoque_unidade_medida:'cápsulas',updated_at:countAt(ids[i]),synced:true});}",
-"async function load(){const meds=await db.table('medicamentos').toArray(),logs=await db.table('doseLogs').toArray();return slots.flatMap(s=>{if(logs.some(x=>x.medicamento_id===s.id&&x.horario===s.hour&&(x.tomado_em||x.ignorado_em)))return [];const med=meds.find(x=>x.id===s.id);return [{medicamentoId:s.id,nome:med.nome,formato:'capsula',data:day,horario:s.hour,diaLabel:'Hoje',stockUnavailable:med.estoque_quantidade===0,review:{...captureHomeDoseReview({user_id:USER,person_id:PERSON,medicamento_id:s.id,data:day,horario:s.hour},logs,1),stockRow:med,habitual:med.contexto_clinico_m1?.dose_habitual_r02,presentation:['capsula','1 mg','capsula','']}}];});}",
+"async function load(){const meds=await db.table('medicamentos').toArray(),logs=await db.table('doseLogs').toArray();return slots.flatMap(s=>{if(logs.some(x=>x.medicamento_id===s.id&&x.data===s.day&&x.horario===s.hour&&(x.tomado_em||x.ignorado_em)))return [];const med=meds.find(x=>x.id===s.id);return [{medicamentoId:s.id,nome:med.nome,formato:'capsula',data:s.day,horario:s.hour,diaLabel:s.day===day?'Hoje':s.day==='2026-11-25'?'Ontem':'Anterior',stockUnavailable:med.estoque_quantidade===0,review:{...captureHomeDoseReview({user_id:USER,person_id:PERSON,medicamento_id:s.id,data:s.day,horario:s.hour},logs,1),stockRow:med,habitual:med.contexto_clinico_m1?.dose_habitual_r02,presentation:['capsula','1 mg','capsula','']}}];});}",
 "async function resolve(d,r){const at=r.kind==='scheduled'?new Date(d.data+'T'+d.horario+':00Z').toISOString():r.kind==='custom'?new Date(r.takenAtLocal).toISOString():(r.confirmedAt??new Date().toISOString());const id=await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:d.medicamentoId,data:d.data,horario:d.horario,status:r.kind==='ignored'?'ignored':'taken',motivo:r.kind==='ignored'?r.motivo:undefined,tomadoEm:r.kind==='ignored'?undefined:at,quantidade:r.confirmation?.quantity,unit:r.confirmation?.unit,expected:d.review.expected,onlyIfPending:true,adjustStock:r.confirmation?.adjustStock??false,automaticStock:r.kind!=='ignored',requireRegisteredStock:r.requireRegisteredStock,requireKnownEmptyStock:r.requireKnownEmptyStock});const row=await db.table('doseLogs').get(id);if(!row||row.person_id!==PERSON||row.medicamento_id!==d.medicamentoId)throw Error('fixture readback failed');}",
 "window.qa={authorityScenario,authorityProbe,state:async()=>({meds:await db.table('medicamentos').toArray(),logs:await db.table('doseLogs').toArray(),queue:await db.table('syncQueue').toArray()}),duplicate:async()=>{const s=slots[0];try{await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:s.id,data:day,horario:s.hour,status:'taken',tomadoEm:day+'T00:00:00Z',quantidade:1,unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'},expected:null,onlyIfPending:true,adjustStock:true,requireRegisteredStock:true});return false}catch{return true}}};",
 "const sosId='30000000-0000-4000-8000-000000000004';",
@@ -312,7 +312,7 @@ const entry=[
   await p.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
   await p.goto(origin);await remaining(14);
   if(authorityOnly){
-   await button('Iniciar revisão').click();await button('Tomei').first().click();await button('Alterar quantidade, unidade ou horário').first().click();const qty=p.getByRole('textbox',{name:'Quantidade real',exact:true}).first();await qty.fill('2');
+   await p.getByText('Opções de revisão por medicamento',{exact:true}).click();await button('Iniciar revisão').click();await button('Tomei').first().click();await button('Alterar quantidade, unidade ou horário').first().click();const qty=p.getByRole('textbox',{name:'Quantidade real',exact:true}).first();await qty.fill('2');
    assert.equal(await p.evaluate(()=>window.qa.authorityProbe()),'premium');
    await p.evaluate(()=>window.qa.authorityScenario('unavailable'));await p.getByText('Conferindo autoridade de gravação…',{exact:true}).waitFor();assert(await qty.isDisabled());await p.getByText(/Sessão indisponível/).waitFor();assert(await qty.isDisabled());assert.equal(await qty.inputValue(),'2');assert.equal(await p.evaluate(()=>window.qa.authorityProbe()),'blocked');assert.equal(await p.getByText('Salvando sem duplicar dose ou estoque…',{exact:true}).count(),0);assert.equal(await p.getByText('Tudo em dia',{exact:true}).count(),0);await p.screenshot({path:path.join(evidence,'authority-unavailable.png')});
    await p.evaluate(()=>window.qa.authorityScenario('premium',false));await button('Tentar novamente').click();await p.waitForFunction(()=>!Array.from(document.querySelectorAll('input')).find(x=>x.value==='2')?.disabled);assert.equal(await qty.inputValue(),'2');assert.equal(await p.evaluate(()=>window.qa.authorityProbe()),'premium');
@@ -321,7 +321,7 @@ const entry=[
   }
   await p.evaluate(()=>document.fonts.ready);
   await p.screenshot({path:path.join(evidence,'r01-overview.png')});
-  await button('Iniciar revisão').click();
+  await p.getByText('Opções de revisão por medicamento',{exact:true}).click();await button('Iniciar revisão').click();
   await p.getByText('10 ocorrências pendentes',{exact:true}).waitFor();
   assert.equal(await button('Tomei').count(),10);
   assert.equal(await p.locator('button[aria-pressed="true"]').count(),0);
@@ -384,22 +384,23 @@ const entry=[
   await compact.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   await compact.goto(origin+'?slots=1');
   await compact.getByRole('heading',{name:'Dose pendente',exact:true}).waitFor();
-  const confirm=compact.getByRole('button',{name:'Salvar e concluir',exact:true});
-  await confirm.waitFor();
-  assert(await confirm.isDisabled());
+  const entry=compact.getByRole('button',{name:/Revisar ocorrência/});
+  await entry.waitFor();
+  assert.equal((await compact.evaluate(()=>window.qa.state())).logs.length,0);
   assert.equal(await compact.getByText(/Etapa 1 de 1/).count(),0);
   assert.equal(await compact.getByRole('button',{name:/Marcar todas|^Voltar$/}).count(),0);
   assert.equal((await compact.evaluate(()=>window.qa.state())).logs.length,0);
   await compact.screenshot({path:path.join(evidence,'single-occurrence.png')});
+  await entry.click();await compact.getByRole('heading',{name:'Confirmar dose',exact:true}).waitFor();
+  await compact.getByRole('button',{name:'Não tomei / Ignorar',exact:true}).click();
   await compact.getByRole('button',{name:'Não tomei',exact:true}).click();
-  await confirm.click();
   await compact.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
   assert((await compact.evaluate(()=>window.qa.state())).logs[0]?.ignorado_em);
   await compact.close();
   const same=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
   await same.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   await same.goto(origin+'?slots=2');
-  await same.getByRole('button',{name:'Iniciar revisão',exact:true}).click();
+  await same.getByText('Opções de revisão por medicamento',{exact:true}).click();await same.getByRole('button',{name:'Iniciar revisão',exact:true}).click();
   assert.equal(await same.getByRole('button',{name:'Tomei',exact:true}).count(),2);
   assert(await same.getByRole('button',{name:'Salvar ocorrências',exact:true}).isDisabled());
   await same.getByRole('button',{name:'Marcar todas como não tomadas',exact:true}).click();
@@ -409,24 +410,26 @@ const entry=[
   assert.equal((await same.evaluate(()=>window.qa.state())).logs.filter(row=>row.ignorado_em).length,2);
   await same.close();
   console.log('PENDING_ADAPTIVE_CHROMIUM_PASS: single and same-medication modes, explicit choices and IndexedDB receipts.');
-  for (const mode of ['scheduled','now','insufficient','mixed','specific']) {
+  for (const mode of ['scheduled','now','insufficient','mixed','specific','historical']) {
     const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
     await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
     await page.clock.setFixedTime(new Date('2026-11-26T16:05:48Z'));
     await page.goto(origin+'?slots=3&collective='+mode);
     const paths=page.getByRole('region',{name:'Caminhos de revisão'});
-    await paths.getByRole('button',{name:'Revisar individualmente',exact:true}).waitFor();
-    // Explicit individual entry returns to the same list without mutation.
-    await paths.getByRole('button',{name:'Revisar individualmente',exact:true}).click();
+    await paths.getByRole('button',{name:/Revisar todas disponíveis/}).waitFor();
+    const individual=page.getByRole('region',{name:'Revisão individual'});
+    await individual.getByRole('button').first().click();
     assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
-    const all=mode==='scheduled'||mode==='mixed';
+    await page.getByRole('button',{name:'Voltar para pendências',exact:true}).last().click();
+    const all=mode==='scheduled'||mode==='mixed'||mode==='historical';
     await paths.getByRole('button',{name:all?/Revisar todas disponíveis/:/^Selecionar registros específicos$/}).click();
     const region=page.getByRole('region',{name:'Confirmação coletiva de doses'});
     const choices=region.getByRole('checkbox');await choices.nth(2).waitFor();
     assert.equal(await region.getByRole('checkbox',{checked:true}).count(),all?3:0);
     const save=region.getByRole('button',{name:/^Salvar \d+ registros? informados?$/});
-    assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
-    if(!all){for(let i=0;i<(mode==='specific'?2:3);i++)await choices.nth(i).check();}
+    if(all)assert(await save.isDisabled());else assert.equal(await save.count(),0);
+    assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+    if(!all){for(let i=0;i<(mode==='specific'?2:3);i++)await choices.nth(i).check();await region.getByRole('button',{name:/registros selecionados.*Próxima etapa/}).click();}
     assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
     await region.getByRole('button',{name:mode==='now'?'Usar horário atual nas selecionadas':'Usar horários programados nas selecionadas',exact:true}).click();
     if(mode==='mixed'){
@@ -452,8 +455,11 @@ const entry=[
       const state=await page.evaluate(()=>window.qa.state());
       assert.equal(state.logs.length,expected);assert.equal(state.queue.length,expected);
       assert.equal(new Set(state.logs.map(row=>row.medicamento_id)).size,mode==='specific'?1:2);
-      assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,expected);
-      assert.deepEqual(balances(state),mode==='specific'?[14,16,0]:[14,15,0]);
+      assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,mode==='historical'?2:expected);
+      assert.deepEqual(balances(state),mode==='historical'?[15,15,0]:mode==='specific'?[14,16,0]:[14,15,0]);
+      if(mode==='historical'){assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.reason,'historical_review');assert.equal(new Set(state.logs.map(row=>row.data)).size,3);}
+      await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
+      await page.screenshot({path:path.join(evidence,'collective-result-'+mode+'.png')});
       if(mode==='now')assert.equal(new Set(state.logs.map(row=>row.tomado_em)).size,1);
       else if(mode==='mixed'){
         assert.equal(state.logs.find(row=>row.horario==='00:00').tomado_em,'2026-11-26T16:05:48.000Z');
@@ -576,7 +582,7 @@ const entry=[
   try{
    cold=await launch();await cold.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
    const first=cold.pages()[0]||await cold.newPage();await first.goto(origin+'?slots=1');await first.getByRole('heading',{name:'Dose pendente',exact:true}).waitFor();
-   await first.getByRole('button',{name:'Não tomei',exact:true}).click();await first.getByRole('button',{name:'Salvar e concluir',exact:true}).click();await first.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
+   await first.getByRole('button',{name:/Revisar ocorrência/}).click();await first.getByRole('button',{name:'Não tomei / Ignorar',exact:true}).click();await first.getByRole('button',{name:'Não tomei',exact:true}).click();await first.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
    checkpoint=await first.evaluate(()=>window.qa.state());assert.equal(checkpoint.logs.length,1);assert.equal(checkpoint.queue.length,1);assert(checkpoint.logs[0].ignorado_em);
    await cold.close();cold=null;
    cold=await launch();await cold.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
