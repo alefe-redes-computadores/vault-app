@@ -1,0 +1,196 @@
+name: Guardian XIX — isolated native compile exact candidate
+on:
+  push:
+    branches: [vault-lab/guardian-xix-native-exact-b6f7451]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xix-native-final
+  cancel-in-progress: false
+jobs:
+  native-only:
+    # Official standard runner alternate to the previous 24.04 rate-limited jobs.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      CI: 'true'
+      TZ: America/Sao_Paulo
+      NEXT_TELEMETRY_DISABLED: '1'
+      SENTRY_TELEMETRY: 'false'
+      SENTRY_AUTH_TOKEN: ''
+      SENTRY_DSN: ''
+      NEXT_PUBLIC_SENTRY_DSN: ''
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      EXPECTED_CANDIDATE: 'b6f7451b90b99d70c74a866f2c46e27362b3ebee'
+      EXPECTED_TREE: '23450d71b629504092c5241a91fff9c14e19f639'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify lab-only delta and checkout exact candidate
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vault-lab/guardian-xix-native-exact-b6f7451
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_CANDIDATE"
+          test "$(git diff --name-only "$EXPECTED_CANDIDATE" HEAD)" = '.github/workflows/guardian-xix-native-final.yml'
+          git checkout --detach "$EXPECTED_CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          git merge-base --is-ancestor f76f38fb94dfd36dda004c15ea120eda5d1902b6 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          mkdir -p "$RUNNER_TEMP/guardian-xix-native"
+          git rev-parse HEAD HEAD^{tree} | tee "$RUNNER_TEMP/guardian-xix-native/identity.txt"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Locked dependencies
+        id: deps
+        run: npm ci --no-audit --no-fund
+      - name: Android export and static guard — no signing or publication
+        id: native_static
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        env:
+          CAPACITOR_BUILD: '1'
+          VAULT_WEB_STATIC_BUILD: '0'
+          NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android
+        run: |
+          set -euo pipefail
+          rm -rf .next out
+          node scripts/ci-build-export-resilient.cjs
+          node scripts/verify-static-release-stability.cjs android
+      - name: Configure Java JDK 17
+        id: native_java
+        if: ${{ !cancelled() && steps.native_static.outcome == 'success' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          # Capacitor creates the native project later from the locked npm tree.
+          # Cache dependencies only, never reuse an APK or skip compilation.
+          cache: gradle
+          cache-dependency-path: |
+            package-lock.json
+            capacitor.config.json
+      - name: Criar plataforma Android
+        id: native_platform
+        if: ${{ !cancelled() && steps.native_java.outcome == 'success' }}
+        run: |
+          if test -d android; then
+            npx cap sync android
+          else
+            npx cap add android
+          fi
+
+      - name: Configurar deep link de autenticação
+        id: native_link
+        if: ${{ !cancelled() && steps.native_platform.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+          tree = ET.parse(path)
+          root = tree.getroot()
+          activity = next(
+              item for item in root.findall("./application/activity")
+              if item.get(f"{{{android}}}name", "").endswith("MainActivity")
+          )
+          exists = any(
+              data.get(f"{{{android}}}scheme") == "vault"
+              and data.get(f"{{{android}}}host") == "callback"
+              for data in activity.findall("./intent-filter/data")
+          )
+          if not exists:
+              intent = ET.SubElement(activity, "intent-filter", {
+                  f"{{{android}}}label": "vault_auth",
+              })
+              ET.SubElement(intent, "action", {
+                  f"{{{android}}}name": "android.intent.action.VIEW",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.DEFAULT",
+              })
+              ET.SubElement(intent, "category", {
+                  f"{{{android}}}name": "android.intent.category.BROWSABLE",
+              })
+              ET.SubElement(intent, "data", {
+                  f"{{{android}}}scheme": "vault",
+                  f"{{{android}}}host": "callback",
+              })
+              tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Gerar identidade visual Android
+        id: native_assets
+        if: ${{ !cancelled() && steps.native_link.outcome == 'success' }}
+        run: |
+          test -f assets/icon.png
+          test -f assets/splash.png
+          npx @capacitor/assets generate --android
+
+      - name: Sincronizar Capacitor
+        id: native_sync
+        if: ${{ !cancelled() && steps.native_assets.outcome == 'success' }}
+        run: npx cap sync android
+
+      - name: Validar bridge e plugins nativos V29
+        id: native_bridge
+        if: ${{ !cancelled() && steps.native_sync.outcome == 'success' }}
+        run: node scripts/validate-android-bridge-v29.mjs
+
+      - name: Aplicar edge-to-edge nativo
+        id: native_edge
+        if: ${{ !cancelled() && steps.native_bridge.outcome == 'success' }}
+        run: node scripts/patch-android-edge-to-edge-v28.mjs
+      - name: Configurar Health Connect e validar ferramentas Android
+        id: native_health
+        if: ${{ !cancelled() && steps.native_edge.outcome == 'success' }}
+        run: node scripts/patch-android-health-connect-v113.mjs
+
+      - name: Configurar alarmes exatos M99 com autorização especial
+        id: native_alarms
+        if: ${{ !cancelled() && steps.native_health.outcome == 'success' }}
+        run: node scripts/patch-android-exact-alarms-m99.mjs
+
+      - name: Integrar atualização nativa segura M111
+        id: native_updater
+        if: ${{ !cancelled() && steps.native_alarms.outcome == 'success' }}
+        run: |
+          node scripts/apply-android-native-updater-m111.mjs
+          node scripts/check-android-native-updater-m111.mjs
+
+      - name: Instalar ícone de notificações Android
+        id: native_icon
+        if: ${{ !cancelled() && steps.native_updater.outcome == 'success' }}
+        run: |
+          test -f assets/android/ic_stat_vault.xml
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/android/ic_stat_vault.xml android/app/src/main/res/drawable/ic_stat_vault.xml
+
+      - name: Compile Android debug APK
+        id: native_compile
+        if: ${{ !cancelled() && steps.native_icon.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x ./gradlew
+          rm -f app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew --no-daemon assembleDebug 2>&1 | tee "$RUNNER_TEMP/guardian-xix-native/gradle.log"
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/guardian-xix-native/debug-apk.sha256"
+          echo 'LAB_ONLY: never sign or distribute this APK' | tee "$RUNNER_TEMP/guardian-xix-native/receipt.txt"
+      - name: Preserve native lab receipt, never APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-xix-native-exact-receipt
+          path: ${{ runner.temp }}/guardian-xix-native/
+          if-no-files-found: error
+          retention-days: 7
