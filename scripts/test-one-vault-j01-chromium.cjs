@@ -36,7 +36,7 @@ const fixture=[
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
 "export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});",
-"export const supabase={auth:{getUser:getLocalFirstAuthUser,onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>({abortSignal:async()=>{const trace={stage:'receipt-rpc',name,outcome:'started'};qaTrace.push(trace);try{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1){trace.outcome='unsupported';throw Error('fixture RPC scope')}if(new URLSearchParams(location.search).has('without-receipt')){trace.outcome='absent';return {data:null,error:'fixture without receipt'}}const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0]){trace.outcome='unknown';return {data:null,error:'unknown count'}}const receipt=fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule');const data={account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[receipt]};const proof=countChronologyFromReceipt(data,receipt.request.stockAfter,EPOCH);if(!proof||!proof.physical||proof.at!==countAt(id))throw Error('fixture receipt does not establish exact physical chronology');trace.outcome='verified';trace.at=proof.at;return {error:null,data};}catch(error){trace.error=String(error);throw error;}}})};",
+"export const supabase={auth:{getUser:getLocalFirstAuthUser,onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>({abortSignal:async()=>{const trace={stage:'receipt-rpc',name,outcome:'started'};qaTrace.push(trace);const start=performance.now();try{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1){trace.outcome='unsupported';throw Error('fixture RPC scope')}if(new URLSearchParams(location.search).has('without-receipt')){trace.outcome='absent';return {data:null,error:'fixture without receipt'}}const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0]){trace.outcome='unknown';return {data:null,error:'unknown count'}}const delay=Number(new URLSearchParams(location.search).get('receipt-delay')||0);if(delay>0&&delay<=1000)await new Promise(resolve=>setTimeout(resolve,delay));const receipt=fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule');const data={account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[receipt]};const proof=countChronologyFromReceipt(data,receipt.request.stockAfter,EPOCH);if(!proof||!proof.physical||proof.at!==countAt(id))throw Error('fixture receipt does not establish exact physical chronology');trace.outcome='verified';trace.at=proof.at;return {error:null,data};}catch(error){trace.error=String(error);throw error;}finally{trace.ms=performance.now()-start;}}})};",
 "let scenario='premium';const enrollment={format:'macro02-enrollment-r3',account_id:USER,state:'premium',epoch:EPOCH,minimum_protocol:3,generation:2};const marker={format:'macro02-device-r5',account_id:USER,epoch:EPOCH,generation:2,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)};",
 "const core=createMacro02DeviceAuthorityR5({localAccount:async()=>USER,online:()=>true,readRemote:async()=>{await new Promise(r=>setTimeout(r,100));if(scenario==='unavailable')throw Error('fixture transport offline');return enrollment;},readDevice:async()=>scenario==='hold'?null:scenario==='invalid-marker'?{...marker,account_id:PERSON}:marker,queue:()=>db.table('syncQueue').toArray()});export const macro02DeviceAuthorityR5=()=>core;let observedMode=null;export const getObservedMacro02UIMode=()=>observedMode;export const rememberMacro02UIMode=(_uid,mode)=>{observedMode=mode==='premium'||mode==='legacy'?mode:null};",
 "for(const e of ['online','offline','pageshow','pagehide','vault:macro02-device'])window.addEventListener(e,()=>{if(e==='vault:macro02-device')observedMode=null;core.invalidate();});document.addEventListener('visibilitychange',()=>core.invalidate());",
@@ -493,6 +493,38 @@ const entry=[
     }
   }
   console.log('PENDING_COLLECTIVE_CHROMIUM_PASS: multi-medication scheduled and now, no implicit selection, accumulated stock rejection, historical proof and durable receipts.');
+  // DP01-P repeated actual UI and IndexedDB; controlled fixture receipt port
+  // latency is not cloud transport, an ACK or a physical-device benchmark.
+  const dp01Samples={local:[],historicalReceipt:[]};
+  const stats=values=>{assert(values.length===20&&values.every(v=>Number.isFinite(v)&&v>=0));const ordered=values.slice().sort((a,b)=>a-b);return {n:ordered.length,p50:ordered[Math.ceil(.5*ordered.length)-1],p95:ordered[Math.ceil(.95*ordered.length)-1],min:ordered[0],max:ordered.at(-1)};};
+  try{
+    for(let sample=0;sample<20;sample++){
+      for(const kind of ['local','historicalReceipt']){
+        const historical=kind==='historicalReceipt',page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+        try{
+          await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+          await page.clock.setFixedTime(new Date('2026-11-26T16:05:48Z'));
+          await page.goto(origin+'?slots=3&collective='+(historical?'historical&receipt-delay=80':'scheduled'));
+          const paths=page.getByRole('region',{name:'Caminhos de revisão'});await paths.getByRole('button',{name:/Revisar todas disponíveis/}).click();
+          const region=page.getByRole('region',{name:'Confirmação coletiva de doses'});
+          const save=region.getByRole('button',{name:/^Salvar 3 registros informados$/});
+          assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+          await region.getByRole('button',{name:'Usar horários programados nas selecionadas',exact:true}).click();assert(!(await save.isDisabled()));
+          const start=performance.now();await save.click();await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
+          const actionToVisibleMs=performance.now()-start;
+          const {state,trace}=await page.evaluate(async()=>({state:await window.qa.state(),trace:window.qa.trace()}));
+          assert.equal(state.logs.length,3);assert.equal(state.queue.length,3);assert.deepEqual(balances(state),historical?[15,15,0]:[14,15,0]);
+          const preflight=trace.filter(t=>t.stage==='preflight'),writers=trace.filter(t=>t.stage==='writer'),reads=trace.filter(t=>t.stage==='receipt-rpc'&&t.outcome==='verified');
+          assert(preflight.length===1&&preflight[0].outcome==='ok');assert(writers.length===3&&writers.every(t=>t.outcome==='ok'));
+          assert.equal(reads.length,historical?2:0);
+          dp01Samples[kind].push({sample,actionToVisibleMs,preflightMs:preflight[0].ms,writerTotalMs:writers.reduce((s,t)=>s+t.ms,0),receiptPortTotalMs:reads.reduce((s,t)=>s+t.ms,0)});
+        }catch(error){console.error('DP01_P_FAILURE',kind,sample,String(error));await page.screenshot({path:path.join(evidence,'dp01-p-failure-'+kind+'.png')}).catch(()=>{});throw error;}
+        finally{await page.close();}
+      }
+    }
+    const metrics=Object.fromEntries(Object.entries(dp01Samples).map(([kind,samples])=>[kind,Object.fromEntries(['actionToVisibleMs','preflightMs','writerTotalMs','receiptPortTotalMs'].map(stage=>[stage,stats(samples.map(s=>s[stage]))]))]));
+    console.log('DP01_P_SYNTHETIC_PERCENTILES',JSON.stringify(metrics));fs.writeFileSync(path.join(evidence,'dp01-p-percentiles.json'),JSON.stringify({synthetic:true,remoteAckMeasured:false,realDeviceMeasured:false,controlledReceiptDelayMs:80,metrics},null,2));
+  }finally{fs.writeFileSync(path.join(evidence,'dp01-p-raw.json'),JSON.stringify(dp01Samples,null,2));}
   await verifyQuickDose();
   // Transverse consumers use their actual production components and the same
   // real repository / IndexedDB. Only auth and medication metadata ports are fixture substitutes.
