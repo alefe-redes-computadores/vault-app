@@ -13,9 +13,9 @@ const cycle='11111111-1111-4111-8111-111111111111',otherCycle='22222222-2222-422
 const med={id:'m',user_id:'u',person_id:'p',nome:'Synthetic',tipo_uso:'continuo',estoque_quantidade:12,estoque_ciclo_id:cycle,estoque_unidade_medida:'ml',estoque_gotas_por_ml:20,estoque_unidade_por_dose:5,updated_at:'2026-11-25T00:00:00Z',synced:true};
 const currentDate='2026-11-25',takenAt='2026-11-25T11:00:00Z',declared=unit.declareDoseUnit('drop','declared');
 let v51Receipt=null,v51Calls=[];
-let state,depth=0,dispatch=0,failQueue=false,skipQueue=false,corruptStock=false,corruptDose=false,writer='premium',failAuthorityAt=0,authorityChecks=0,queueReads=0,medReads=0,onQueueRead=null;
+let state,depth=0,dispatch=0,failQueue=false,skipQueue=false,corruptStock=false,corruptDose=false,writer='premium',failAuthorityAt=0,authorityChecks=0,queueReads=0,medReads=0,onQueueRead=null,previewDepth=false;
 const clone=x=>structuredClone(x);
-function reset(m=med,logs=[]){v51Receipt=null;v51Calls=[];state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;queueReads=0;medReads=0;onQueueRead=null;}
+function reset(m=med,logs=[]){v51Receipt=null;v51Calls=[];state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;queueReads=0;medReads=0;onQueueRead=null;previewDepth=false;}
 const db={medicamentos:{get:async id=>{medReads++;return id===state.med.id?clone(state.med):undefined;},bulkGet:async ids=>{assert(depth);medReads++;return ids.map(id=>id===state.med.id?clone(state.med):undefined);},update:async(id,changes)=>{assert(depth);assert.equal(id,state.med.id);state.med={...state.med,...clone(changes)};if(corruptStock)state.med.estoque_quantidade+=.01;return 1;}},doseLogs:{get:async id=>clone(state.logs.get(id)),add:async row=>{assert(depth);assert(!state.logs.has(row.id));state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},put:async row=>{assert(depth);state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},delete:async id=>{assert(depth);state.logs.delete(id);},where:k=>({equals:v=>({filter:f=>({toArray:async()=>[...state.logs.values()].filter(r=>r[k]===v&&f(r)).map(clone)})})})},syncQueue:{toArray:async()=>{queueReads++;onQueueRead?.(queueReads);return [...state.queue.values()].map(clone);},where:k=>({equals:v=>({first:async()=>clone([...state.queue.values()].find(x=>x[k]===v)),and:f=>({toArray:async()=>[...state.queue.values()].filter(x=>{const field=k.includes('payload.medicamento_id')?'medicamento_id':'id';return Array.isArray(v)&&[x.payload.user_id,x.payload.person_id,x.payload[field]].every((value,i)=>value===v[i])&&f(x);}).map(clone)})})})},transaction:async(...a)=>{const backup=clone(state);depth++;try{return await a.at(-1)()}catch(e){state=backup;throw e;}finally{depth--;}}};
 const atomic=require(path.join(dir,'atomic-envelope.js'));
 const activeQueue=require(path.join(dir,'cutover-active-queue-r5.js'));
@@ -25,7 +25,7 @@ m.require=name=>{
  if(name.startsWith('@/lib/dose-premium/'))return require(path.join(dir,name.split('/').at(-1)+'.js'));
  if(name==='@/lib/sync/medication-chain'){const file=path.join(root,'lib/sync/medication-chain.ts'),child=new Module(file,m);child.require=m.require;child._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);return child.exports;}
  if(name==='@/lib/sync/macro02-residual-write')return {runMacro02ResidualWrite:()=>{throw Error('unexpected residual writer in canonical dose contract');}};
- if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async uid=>{assert.equal(uid,'u');assert.equal(depth,0);return {writer,epoch:writer==='premium'?cycle:undefined,assertCurrent:async()=>{assert(depth);if(++authorityChecks===failAuthorityAt)throw Error('authority invalidated');}};}};
+ if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async uid=>{assert.equal(uid,'u');assert.equal(depth,0);return {writer,epoch:writer==='premium'?cycle:undefined,assertCurrent:async()=>{assert.equal(depth>0,!previewDepth,'preview authority outside IDB; writer authority inside atomic transaction');if(++authorityChecks===failAuthorityAt)throw Error('authority invalidated');}};}};
  if(name==='@/lib/db')return {db,safeSetDoseLog:()=>{throw Error('unexpected legacy writer');},safeUpdateMedicamento:()=>{throw Error('unexpected ordinary stock writer');}};
  if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:'u'}},error:null})};
  if(name==='@/lib/supabase/client')return {supabase:{rpc:(name,args)=>({abortSignal:async signal=>{assert.equal(depth,0);assert(!signal.aborted);v51Calls.push({name,args});return {data:name==='vault_macro02_read_stock_count_v51'?v51Receipt:null,error:null};}})}};
@@ -116,7 +116,7 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  await check('legacy factual correction never backfills a newly captured cadastro',async()=>{reset(med,[old]);const id=await confirm({expected:old,adjustStock:false});assert.equal(state.logs.get(id).farmaco_snapshot,undefined);});
  await check('actual future taken instant fails closed',async()=>{reset();await assert.rejects(confirm({tomadoEm:'2099-01-01T00:00:00Z'}),/não futuro/);assert.equal(state.logs.size,0);});
  await check('actual pending coupled intentions remain immutable and ordered',async()=>{reset();await confirm();const first=clone([...state.queue.values()][0]);await confirm({quantidade:8});assert.equal(state.queue.size,2);assert.deepEqual(state.queue.get(first.chave),first);const chain=atomic.medicationPending([...state.queue.values()],{user_id:'u',person_id:'p',medicationId:'m'});assert.equal(chain[1].predecessor,chain[0].operationId);assert.equal(chain[1].sequence,2);assert.equal(chain[1].stockBefore.balance,11.75);assert.equal(state.med.estoque_quantidade,11.6);});
- const preview=(selected,scope={user_id:'u',person_id:'p'})=>repo.assertCollectiveStock(scope,selected,'2026-11-25T23:00:00Z');
+ const preview=async(selected,scope={user_id:'u',person_id:'p'})=>{previewDepth=true;try{return await repo.assertCollectiveStock(scope,selected,'2026-11-25T23:00:00Z');}finally{previewDepth=false;}};
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
  await check('collective preview uses one coherent local image when no network proof is required',async()=>{
    for(const n of [1,10]){
@@ -126,7 +126,7 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  });
  const historicalSelection=()=>selection(2).map(item=>({...item,actualAt:retroDay+'T13:00:00Z'}));
  await check('collective preview obtains historical proof outside transaction and revalidates two coherent local images',async()=>{
-   retroFixture(501,true);const before=clone(state);await preview(historicalSelection());assert.equal(queueReads,2);assert.equal(medReads,2);assert.equal(v51Calls.length,1);assert.equal(authorityChecks,2);assert.deepEqual(state,before);assert.equal(dispatch,0);
+   retroFixture(501,true);const before=clone(state);await preview(historicalSelection());assert.equal(queueReads,2);assert.equal(medReads,2);assert.equal(v51Calls.length,1);assert.equal(authorityChecks,3);assert.deepEqual(state,before);assert.equal(dispatch,0);
  });
  await check('collective preview rejects cumulative insufficiency before any write',async()=>{
    reset({...med,estoque_quantidade:.3});const before=clone(state);await assert.rejects(preview(selection(2)),/saldo não cobre/);assert.deepEqual(state,before);assert.equal(dispatch,0);
@@ -147,6 +147,11 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  });
  await check('collective preview keeps authority invalidation fail closed',async()=>{
    reset();failAuthorityAt=1;await assert.rejects(preview(selection(1)),/authority invalidated/);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);assert.equal(dispatch,0);
+   for(const point of [1,2,3]){
+     retroFixture(550+point,true);failAuthorityAt=point;const before=clone(state);
+     await assert.rejects(preview(historicalSelection()),/authority invalidated/);
+     assert.deepEqual(state,before);assert.equal(dispatch,0);
+   }
  });
  await check('coupled outbox transport remains blocked instead of splitting clinical facts',()=>{const s=fs.readFileSync(path.join(root,'hooks/useSyncQueue.ts'),'utf8');assert(s.includes('sendMacro02Atomic'));assert(s.includes('finalizeMacro02Atomic'));assert(s.includes('saldo acoplado a dose pendente'));});
  console.log(`MACRO02_CANONICAL_WRITER_DOUBLES_PASS=${count}`);

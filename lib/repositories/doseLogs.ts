@@ -1042,14 +1042,15 @@ export const doseLogsRepository = {
     // Never hold a Dexie transaction across receipt RPCs.
     // Called exclusively inside the caller's read-only Dexie transaction.
     const capture=async(expected?:ReadonlyMap<string,string>)=>{
-      if(expected)await authority.assertCurrent();
-      const rows=await db.syncQueue.toArray(),metadata=metadataPendingProtection(rows,scope.user_id);
+      // Start IndexedDB requests synchronously in the transaction zone.
+      // Authority may await external promises; keep it outside this read.
+      const [rows,medications]=await Promise.all([db.syncQueue.toArray(),db.medicamentos.bulkGet(ids)]);
+      const metadata=metadataPendingProtection(rows,scope.user_id);
       const buckets=new Map(ids.map(id=>[id,[] as SyncQueueItem[]]));
       for(const row of rows){
         const id=row.table==='medicamentos'?row.payload.id:row.payload.medicamento_id;
         if(typeof id==='string'&&buckets.has(id)&&medicationQueueMatches(row,{...scope,medicationId:id}))buckets.get(id)!.push(row);
       }
-      const medications=await db.medicamentos.bulkGet(ids);
       const contexts=ids.map((medicationId,i)=>{
         const med=medications[i];
         if(!med||med.id!==medicationId||med.user_id!==scope.user_id||med.person_id!==scope.person_id)throw Error("Estoque fora do contexto da revisão.");
@@ -1062,7 +1063,6 @@ export const doseLogsRepository = {
         const pendingProof=countChronologyFromPending(queue,stock,epoch);
         return [medicationId,{med,stock,queue,conversion,fingerprint,pendingProof}] as const;
       });
-      if(expected)await authority.assertCurrent();
       return new Map(contexts);
     };
     type Context=Awaited<ReturnType<typeof capture>> extends Map<string,infer C>?C:never;
@@ -1089,11 +1089,11 @@ export const doseLogsRepository = {
         const context=local.get(item.medicationId)!;
         evaluate(item,context,context.pendingProof,required);
       }
-      // Authority and the entire preview share a single read transaction.
-      // There is no network wait or stale cross-transaction image to compare.
-      await authority.assertCurrent();
       return null;
     });
+    // The first authority check can read the active queue asynchronously.
+    // Do not suspend a read-only IndexedDB transaction on an external promise.
+    await authority.assertCurrent();
     if(!snapshot)return;
     const required=new Map<string,number>();
     for(const item of selected){
@@ -1104,7 +1104,12 @@ export const doseLogsRepository = {
     // A remote receipt may have awaited an independent writer; validate a
     // second coherent local image and the authority before starting writes.
     // Each canonical writer still rechecks its live facts and stock.
-    await db.transaction('r',[db.medicamentos,db.syncQueue],()=>capture(new Map([...snapshot].map(([id,context])=>[id,context.fingerprint]))));
+    await authority.assertCurrent();
+    const expected=new Map([...snapshot].map(([id,context])=>[id,context.fingerprint]));
+    await db.transaction('r',[db.medicamentos,db.syncQueue],async()=>{
+      await capture(expected);
+    });
+    await authority.assertCurrent();
   },
 
   async setStatus({
