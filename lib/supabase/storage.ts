@@ -1,5 +1,6 @@
 // lib/supabase/storage.ts
 import { supabase } from "./client";
+import { resolveLegacyStorageObjectA11 } from "@/lib/a11/storage-compat";
 
 const DEFAULT_BUCKET = "vault-attachments";
 
@@ -44,7 +45,7 @@ export async function uploadFile(
       .from(bucketName)
       .upload(filePath, file, {
         cacheControl: "3600",
-        upsert: true,
+        upsert: false,
       });
 
     if (error) throw error;
@@ -55,8 +56,7 @@ export async function uploadFile(
 
     return { url: urlData.publicUrl, error: null };
   } catch (error) {
-    console.error("Erro no upload:", error);
-    return { url: "", error: error as Error };
+    return { url: "", error: new Error("Não foi possível enviar o arquivo.") };
   }
 }
 
@@ -65,47 +65,17 @@ export async function uploadFile(
  */
 export async function deleteFile(url: string, bucket: string = DEFAULT_BUCKET): Promise<{ error: Error | null }> {
   try {
-    let path: string;
-
-    if (url.includes('/storage/v1/object/public/')) {
-      const parts = url.split('/storage/v1/object/public/');
-      if (parts.length === 2) {
-        path = parts[1];
-        const pathParts = path.split('/');
-        if (pathParts.length > 1 && (pathParts[0] === DEFAULT_BUCKET || pathParts[0] === 'avatars')) {
-          bucket = pathParts[0]; 
-          pathParts.shift(); 
-          path = pathParts.join('/');
-        }
-      } else {
-        const segments = url.split('/').filter(s => s);
-        const fileName = segments.pop();
-        const userId = segments.pop();
-        path = `${userId}/${fileName}`;
-      }
-    } else {
-      const segments = url.split('/').filter(s => s);
-      if (segments[0] === DEFAULT_BUCKET || segments[0] === 'avatars') {
-        bucket = segments[0];
-        segments.shift();
-      }
-      path = segments.join('/');
-    }
-
-    if (!path || path.length < 5) {
-      console.warn('Caminho inválido para deletar arquivo:', url);
-      return { error: new Error('Caminho inválido') };
-    }
-
-    const { error } = await supabase.storage
-      .from(bucket)
-      .remove([path]);
-
-    if (error) throw error;
-    return { error: null };
-  } catch (error) {
-    console.error('Erro ao deletar arquivo:', error);
-    return { error: error as Error };
+    const {data,error}=await supabase.auth.getUser();
+    const owner=data.user?.id;
+    if(error||!owner) return {error:new Error('Sessão não validada para remover arquivo.')};
+    const target=resolveLegacyStorageObjectA11(url,process.env.NEXT_PUBLIC_SUPABASE_URL??'',owner);
+    if(!target||(bucket!==DEFAULT_BUCKET&&bucket!==target.bucket))
+      return {error:new Error('Referência de arquivo não reconhecida.')};
+    const result=await supabase.storage.from(target.bucket).remove([target.path]);
+    if(result.error)throw result.error;
+    return {error:null};
+  }catch{
+    return {error:new Error('Não foi possível confirmar a remoção do arquivo.')};
   }
 }
 
@@ -140,7 +110,6 @@ export async function deleteFolder(userId: string, folder: DocumentFolder = "doc
     if (error) throw error;
     return { error: null };
   } catch (error) {
-    console.error('Erro ao deletar pasta:', error);
-    return { error: error as Error };
+    return { error: new Error('Não foi possível confirmar a remoção da pasta.') };
   }
 }

@@ -28,3 +28,21 @@ export const A11_STORAGE_POLICY = Object.freeze({
   legacyMustStayReadableUntilMigrated:true,publicDownloadDoesNotRequireRlsSelect:true,
   noAutomaticBucketChange:true,privateMigrationRequiresLive2x2:true,
 });
+
+/** Destructive legacy callers must resolve an exact first-party public locator.
+ * Classification alone is not authorization. Never guess from foreign, signed or relative URLs. */
+export function resolveLegacyStorageObjectA11(raw:unknown,expectedOrigin:string,owner:string):{bucket:'vault-attachments'|'avatars';path:string}|null{
+ if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner))return null;
+ const kind=classifyVaultStorageUrl(raw,expectedOrigin);
+ if(typeof raw!=='string'||(kind!=='public_legacy_clinical'&&kind!=='public_avatar'))return null;
+ try{
+   const prefix=new URL(expectedOrigin).origin+'/storage/v1/object/public/';
+   if(!raw.startsWith(prefix)||raw.includes('?')||raw.includes('#')||raw.includes('\\'))return null;
+   const [bucket,...encoded]=raw.slice(prefix.length).split('/');
+   if(bucket!=='vault-attachments'&&bucket!=='avatars')return null;
+   const parts=encoded.map(p=>decodeURIComponent(p));
+   if(parts.length<(bucket==='avatars'?2:3)||parts[0]!==owner||
+      parts.some(p=>!p||p==='.'||p==='..'||/[\\/%\u0000-\u001f\u007f]/.test(p)))return null;
+   return {bucket,path:parts.join('/')};
+ }catch{return null;}
+}

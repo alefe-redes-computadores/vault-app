@@ -10,7 +10,7 @@ import type { ClinicalAssetM1, ClinicalAssetLinkM1 } from '@/lib/clinical-exams-
 import {
   PRIVATE_BUCKET_M3, MAX_CLINICAL_FILE_M3, inspectClinicalFileM3, storagePathM3,
   isAssetOwnedM3, canOpenAssetM3, normalizedFileNameM3, uniqueTargetsM3,
-  deduplicateAssetsM3, type TargetM3, type RoleM3,
+  deduplicateAssetsM3, sameAssetContentM3, type TargetM3, type RoleM3,
 } from './policy';
 import { writeClinicalCacheM3, readClinicalCacheM3, cachedClinicalUriM3, hasNativeClinicalCacheM3 } from './cache';
 
@@ -57,14 +57,30 @@ async function validateBlobM3(file:File):Promise<string>{
   inspectClinicalFileM3(file,new Uint8Array(await file.slice(0,16).arrayBuffer()));
   return sha256M3(file);
 }
-async function markAssetM3(uid:string,pid:string,id:string,status:ClinicalAssetM1['upload_status'],uploadedAt?:string):Promise<void>{
-  await db.transaction('rw',[db.clinical_assets,db.syncQueue],async()=>{
-    const old=await db.clinical_assets.get(id);
-    if(!old||!isAssetOwnedM3(old,uid,pid))throw Error('Arquivo mudou de titular durante o envio.');
+async function assertCurrentAssetM3(expected:ClinicalAssetM1):Promise<ClinicalAssetM1>{
+  const uid=await ownerM3(expected.person_id);
+  const current=await db.clinical_assets.get(expected.id);
+  if(uid!==expected.user_id||!current||!sameAssetContentM3(expected,current))
+    throw Error('Arquivo ou sessão mudou durante a operação.');
+  return current;
+}
+async function markAssetM3(expected:ClinicalAssetM1,status:ClinicalAssetM1['upload_status'],uploadedAt?:string):Promise<ClinicalAssetM1>{
+  await assertCurrentAssetM3(expected);
+  const result=await db.transaction('rw',[db.persons,db.clinical_assets,db.syncQueue],async()=>{
+    const old=await db.clinical_assets.get(expected.id);
+    const person=await db.persons.get(expected.person_id);
+    if(!old||person?.user_id!==expected.user_id||!sameAssetContentM3(expected,old))
+      throw Error('Arquivo mudou durante o envio.');
+    if(old.upload_status==='synced')return {asset:old,changed:false};
+    if(status==='failed'&&(old.updated_at!==expected.updated_at||old.upload_status!==expected.upload_status))
+      return {asset:old,changed:false};
     const updated:ClinicalAssetM1={...old,upload_status:status,uploaded_at:uploadedAt??old.uploaded_at,updated_at:now(),synced:false};
     await db.clinical_assets.put(updated);
     await enfileirarOperacao('clinical_assets','update',updated,{dispatchSync:false});
-  });solicitarProcessamentoSync();
+    return {asset:updated,changed:true};
+  });
+  if(result.changed)solicitarProcessamentoSync();
+  return result.asset;
 }
 function duplicateStorageResponseM3(error:{statusCode?:string|number;code?:string;message?:string}):boolean{
   return String(error.statusCode||'')==='409'||error.code==='AssetAlreadyExists'||/already exists|duplicate/i.test(error.message||'');
@@ -77,38 +93,41 @@ async function verifyRemoteM3(asset:ClinicalAssetM1):Promise<boolean>{
   return (await sha256M3(response.data))===asset.sha256;
 }
 async function uploadOnceM3(uid:string,pid:string,id:string,original?:File):Promise<boolean>{
-  let asset:ClinicalAssetM1|undefined=await db.clinical_assets.get(id);
-  if(!asset||!canOpenAssetM3(asset,uid,pid))throw Error('Arquivo não pertence à pessoa ou caminho remoto divergente.');
-  if(asset.upload_status==='synced')return true;
-  const blob=original||await readClinicalCacheM3(uid,pid,id,asset.mime_type);
-  if(!blob)throw Error('Arquivo binário não está mais neste dispositivo. Selecione o mesmo PDF para retomar.');
-  if(blob.size!==asset.size_bytes||(await sha256M3(blob))!==asset.sha256)throw Error('Arquivo local diferente do checksum registrado.');
-  const remoteAuth=await supabase.auth.getUser();
-  if(remoteAuth.error||remoteAuth.data.user?.id!==uid)throw Error('Sessão remota não validada. Envio ficará pendente.');
-  await markAssetM3(uid,pid,id,'uploading');
-  asset=await db.clinical_assets.get(id);
-  if(!asset||!canOpenAssetM3(asset,uid,pid)||!asset.storage_path)throw Error('Caminho privado de upload indisponível.');
-  const result=await supabase.storage.from(PRIVATE_BUCKET_M3).upload(asset.storage_path,blob,{
-    contentType:asset.mime_type,upsert:false,cacheControl:'0',
-  });
-  if(result.error){
-    if(!duplicateStorageResponseM3(result.error)||!(await verifyRemoteM3(asset)))
-      throw Error('Upload privado não confirmado; o original local permanece preservado.');
+  const initial=await db.clinical_assets.get(id);
+  if(!initial||!canOpenAssetM3(initial,uid,pid))throw Error('Arquivo não pertence à pessoa ou caminho remoto divergente.');
+  if(initial.upload_status==='synced')return true;
+  let attempt=initial;
+  try{
+    const blob=original||await readClinicalCacheM3(uid,pid,id,initial.mime_type);
+    if(!blob)throw Error('Arquivo binário não está mais neste dispositivo. Selecione o mesmo PDF para retomar.');
+    if(blob.size!==initial.size_bytes||(await sha256M3(blob))!==initial.sha256)throw Error('Arquivo local diferente do checksum registrado.');
+    const remoteAuth=await supabase.auth.getUser();
+    if(remoteAuth.error||remoteAuth.data.user?.id!==uid)throw Error('Sessão remota não validada. Envio ficará pendente.');
+    attempt=await markAssetM3(initial,'uploading');
+    const asset=await assertCurrentAssetM3(attempt);
+    if(asset.upload_status==='synced')return true;
+    if(!canOpenAssetM3(asset,uid,pid)||!asset.storage_path)throw Error('Caminho privado de upload indisponível.');
+    const result=await supabase.storage.from(PRIVATE_BUCKET_M3).upload(asset.storage_path,blob,{
+      contentType:asset.mime_type,upsert:false,cacheControl:'0',
+    });
+    if(result.error){
+      if(!duplicateStorageResponseM3(result.error)||!(await verifyRemoteM3(asset)))
+        throw Error('Upload privado não confirmado; o original local permanece preservado.');
+    }
+    const confirmed=await supabase.auth.getUser();
+    if(confirmed.error||confirmed.data.user?.id!==uid)throw Error('Sessão alterada antes da confirmação do envio.');
+    await markAssetM3(attempt,'synced',now());
+    return true;
+  }catch(error){
+    try{await markAssetM3(attempt,'failed');}catch{/* preserve original error and any newer asset */}
+    throw error;
   }
-  await markAssetM3(uid,pid,id,'synced',now());
-  return true;
 }
 /** Explicit retry is safe even if upload succeeded remotely but the response was lost. */
 export async function retryClinicalAssetM3(personId:string,id:string,original?:File):Promise<boolean>{
   const uid=await ownerM3(personId);const key=`${uid}:${personId}:${id}`;
   const previous=inFlight.get(key);if(previous)return previous;
-  const operation=(async()=>{
-    try{return await uploadOnceM3(uid,personId,id,original);}
-    catch(error){
-      try{await markAssetM3(uid,personId,id,'failed');}catch{/* preserve original error */}
-      throw error;
-    }
-  })();inFlight.set(key,operation);
+  const operation=uploadOnceM3(uid,personId,id,original);inFlight.set(key,operation);
   try{return await operation;}finally{inFlight.delete(key);}
 }
 
@@ -184,7 +203,9 @@ export async function openClinicalAssetBlobM3(personId:string,id:string):Promise
  const asset:ClinicalAssetM1|undefined=await db.clinical_assets.get(id);
  if(!asset||!canOpenAssetM3(asset,uid,personId))throw Error('Arquivo clínico indisponível neste perfil.');
  const cached=await readClinicalCacheM3(uid,personId,id,asset.mime_type);
- if(cached&&cached.size===asset.size_bytes&&(await sha256M3(cached))===asset.sha256)return cached;
+ if(cached&&cached.size===asset.size_bytes&&(await sha256M3(cached))===asset.sha256){
+  await assertCurrentAssetM3(asset);return cached;
+ }
  if(asset.upload_status!=='synced'||!asset.storage_path)throw Error('Arquivo ainda não sincronizado; reabra no dispositivo de origem.');
  const remoteAuth=await supabase.auth.getUser();if(remoteAuth.error||remoteAuth.data.user?.id!==uid)
   throw Error('Não foi possível validar o acesso remoto ao documento.');
@@ -192,7 +213,11 @@ export async function openClinicalAssetBlobM3(personId:string,id:string):Promise
  if(response.error||!response.data)throw Error('Não foi possível obter o documento privado.');
  if(response.data.size!==asset.size_bytes||(await sha256M3(response.data))!==asset.sha256)
   throw Error('Documento retornado não corresponde ao checksum salvo.');
+ const confirmed=await supabase.auth.getUser();
+ if(confirmed.error||confirmed.data.user?.id!==uid)throw Error('Sessão alterada antes da abertura do documento.');
+ await assertCurrentAssetM3(asset);
  if(hasNativeClinicalCacheM3())await writeClinicalCacheM3(uid,personId,id,asset.mime_type,response.data);
+ await assertCurrentAssetM3(asset);
  return response.data;
 }
 /** Explicit external disclosure only after a user taps the share control. */
@@ -204,5 +229,6 @@ export async function shareClinicalAssetM3(personId:string,id:string):Promise<vo
  const uri=await cachedClinicalUriM3(uid,personId,id,asset.mime_type);
  if(!uri)throw Error('Não foi possível preparar o arquivo para compartilhamento.');
  const {Share}=await import('@capacitor/share');
+ await assertCurrentAssetM3(asset);
  await Share.share({title:asset.filename,url:uri,dialogTitle:'Compartilhar documento clínico'});
 }

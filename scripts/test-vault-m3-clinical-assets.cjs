@@ -74,3 +74,8 @@ const gate=read('scripts/test-v63-release-gate.mjs');
 check(gate.split('"scripts/test-vault-m3-clinical-assets.cjs"').length===2,'contrato novo único no V63');
 for(const old of ['test-vault-m1-exames-offline.cjs','test-vault-m2-exams-360.cjs','test-v112-lifestyle-insights.mjs','test-vault-r5-integracao-clinica.cjs'])check(gate.includes(old),'gate legado preservado '+old);
 console.log(`M3_CONTRATOS_OK | ${count} verificacoes | 1 PDF / 12 itens | isolamento | cache | zero escrita real`);
+
+check(p.sameAssetContentM3(asset,{...asset,filename:'new-title.pdf',updated_at:'2026-11-21T00:00:00Z'}),'ACK preserves immutable content across presentation changes');
+for(const mismatch of [{sha256:'b'.repeat(64)},{size_bytes:1025},{mime_type:'image/png'},{storage_path:null},{person_id:other},{user_id:other},{storage_bucket:'documents'},{deleted_at:stamp}])
+ check(!p.sameAssetContentM3(asset,{...asset,...mismatch}),'stale or cross-scope ACK rejected');
+check(!p.sameAssetContentM3(asset,undefined),'missing asset cannot receive ACK');
