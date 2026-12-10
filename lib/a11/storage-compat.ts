@@ -42,7 +42,7 @@ export function resolveLegacyStorageObjectA11(raw:unknown,expectedOrigin:string,
    if(bucket!=='vault-attachments'&&bucket!=='avatars')return null;
    const parts=encoded.map(p=>decodeURIComponent(p));
    if(parts.length<(bucket==='avatars'?2:3)||parts[0]!==owner||
-      parts.some(p=>!p||p==='.'||p==='..'||/[\\/%\u0000-\u001f\u007f]/.test(p)))return null;
+      parts.some(p=>!p||p==='.'||p==='..'||/[\\/%?#\u0000-\u001f\u007f]/.test(p)))return null;
    return {bucket,path:parts.join('/')};
  }catch{return null;}
 }

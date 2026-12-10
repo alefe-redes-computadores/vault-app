@@ -42,5 +42,6 @@ jobs:
           node --test lab/pharmalens-edge/queue.test.mjs
           node scripts/test-vault-m3-clinical-assets.cjs
           node scripts/test-vault-a11-integral-360.cjs
+          node --test scripts/test-guardian-xx-storage-runtime.cjs
       - name: TypeScript
         run: node node_modules/typescript/bin/tsc --noEmit --incremental false

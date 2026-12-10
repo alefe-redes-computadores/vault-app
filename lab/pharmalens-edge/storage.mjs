@@ -1,10 +1,8 @@
+import { selectStorageProvider } from '../../lib/storage/provider.mjs';
 // The provider is persisted by the authority. Failures never select another provider.
 export function storageAdapter({ r2, supabase }) {
   const providers = { r2, supabase };
-  return (name) => {
-    if (!Object.hasOwn(providers, name) || !providers[name]) throw Error('provider unavailable');
-    return providers[name];
-  };
+  return name => selectStorageProvider(providers,name);
 }
 
 export function r2Storage(bucket) {

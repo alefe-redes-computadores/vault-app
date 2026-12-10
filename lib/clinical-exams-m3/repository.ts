@@ -13,6 +13,8 @@ import {
   deduplicateAssetsM3, sameAssetContentM3, type TargetM3, type RoleM3,
 } from './policy';
 import { writeClinicalCacheM3, readClinicalCacheM3, cachedClinicalUriM3, hasNativeClinicalCacheM3 } from './cache';
+import { sha256M3 } from './integrity';
+import { selectStorageProvider, clinicalBucketProvider } from '@/lib/storage/provider.mjs';
 
 const uuid=()=>crypto.randomUUID();
 const now=()=>new Date().toISOString();
@@ -47,10 +49,9 @@ async function validateTargetsM3(uid:string,pid:string,targets:readonly TargetM3
       throw Error('Um dos vínculos não pertence à pessoa ativa ou foi removido.');
   }
 }
-async function sha256M3(blob:Blob):Promise<string>{
-  if(!globalThis.crypto?.subtle)throw Error('Criptografia SHA-256 indisponível neste aparelho.');
-  const sum=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
-  return Array.from(new Uint8Array(sum)).map(n=>n.toString(16).padStart(2,'0')).join('');
+function storageForAssetM3(asset:ClinicalAssetM1){
+  const provider=clinicalBucketProvider(asset.storage_bucket);
+  return selectStorageProvider({supabase:supabase.storage.from(PRIVATE_BUCKET_M3)},provider);
 }
 async function validateBlobM3(file:File):Promise<string>{
   if(file.size>MAX_CLINICAL_FILE_M3)throw Error('Arquivo acima de 12 MB; reduza antes de anexar.');
@@ -88,7 +89,7 @@ function duplicateStorageResponseM3(error:{statusCode?:string|number;code?:strin
 /** Verify content after a lost response. Never overwrite an unknown remote blob. */
 async function verifyRemoteM3(asset:ClinicalAssetM1):Promise<boolean>{
   if(!asset.storage_path)return false;
-  const response=await supabase.storage.from(PRIVATE_BUCKET_M3).download(asset.storage_path);
+  const response=await storageForAssetM3(asset).download(asset.storage_path);
   if(response.error||!response.data||response.data.size!==asset.size_bytes)return false;
   return (await sha256M3(response.data))===asset.sha256;
 }
@@ -98,7 +99,7 @@ async function uploadOnceM3(uid:string,pid:string,id:string,original?:File):Prom
   if(initial.upload_status==='synced')return true;
   let attempt=initial;
   try{
-    const blob=original||await readClinicalCacheM3(uid,pid,id,initial.mime_type);
+    const blob=original||await readClinicalCacheM3(uid,pid,id,initial.mime_type,initial.sha256,initial.size_bytes);
     if(!blob)throw Error('Arquivo binário não está mais neste dispositivo. Selecione o mesmo PDF para retomar.');
     if(blob.size!==initial.size_bytes||(await sha256M3(blob))!==initial.sha256)throw Error('Arquivo local diferente do checksum registrado.');
     const remoteAuth=await supabase.auth.getUser();
@@ -107,12 +108,14 @@ async function uploadOnceM3(uid:string,pid:string,id:string,original?:File):Prom
     const asset=await assertCurrentAssetM3(attempt);
     if(asset.upload_status==='synced')return true;
     if(!canOpenAssetM3(asset,uid,pid)||!asset.storage_path)throw Error('Caminho privado de upload indisponível.');
-    const result=await supabase.storage.from(PRIVATE_BUCKET_M3).upload(asset.storage_path,blob,{
+    const result=await storageForAssetM3(asset).upload(asset.storage_path,blob,{
       contentType:asset.mime_type,upsert:false,cacheControl:'0',
     });
     if(result.error){
       if(!duplicateStorageResponseM3(result.error)||!(await verifyRemoteM3(asset)))
         throw Error('Upload privado não confirmado; o original local permanece preservado.');
+    }else if(result.data?.path!==asset.storage_path&&!(await verifyRemoteM3(asset))){
+      throw Error('Confirmação do caminho remoto divergente; o original local permanece preservado.');
     }
     const confirmed=await supabase.auth.getUser();
     if(confirmed.error||confirmed.data.user?.id!==uid)throw Error('Sessão alterada antes da confirmação do envio.');
@@ -146,8 +149,13 @@ export async function registerClinicalAssetM3(input:RegisterClinicalAssetInputM3
   if(input.intentId&&(!/^[a-f0-9-]{36}$/i.test(input.intentId)))throw Error('Intenção estável de arquivo inválida.');
   const assetId=prior?.id||input.intentId||uuid();
   const storagePath=storagePathM3(uid,pid,assetId,input.file.type);
-  // Native cache first, so a failed network request never discards the user's only copy.
-  if(hasNativeClinicalCacheM3())await writeClinicalCacheM3(uid,pid,assetId,input.file.type,input.file);
+  // Reject an already-bound conflicting intent before touching cache. The digest-addressed
+  // cache also prevents a concurrent different payload from overwriting the valid copy.
+  const bound=await db.clinical_assets.get(assetId);
+  if(bound&&(!isAssetOwnedM3(bound,uid,pid)||bound.sha256!==sha||bound.mime_type!==input.file.type||
+      bound.size_bytes!==input.file.size||bound.storage_path!==storagePath))
+    throw Error('Arquivo com identidade incompatível. Cadastro interrompido.');
+  if(hasNativeClinicalCacheM3())await writeClinicalCacheM3(uid,pid,assetId,input.file.type,input.file,sha);
   let linked=0;
   await db.transaction('rw',[db.persons,db.exam_orders,db.exam_order_items,db.exam_sessions,
     db.consultas,db.rehab_programs_m5,db.rehab_sessions_m5,db.hospitalizations_a5,db.hospitalization_events_a5,db.hospitalization_discharge_a5,db.vaccination_events_a8,db.procedure_events_a9,db.sensitivity_events_a9,db.surgery_journey_events_a7,db.surgical_intents_a7m5,db.rehab_milestones_m5,db.clinical_assets,db.clinical_asset_links,db.syncQueue],async()=>{
@@ -202,21 +210,21 @@ export async function openClinicalAssetBlobM3(personId:string,id:string):Promise
  const uid=await ownerM3(personId);
  const asset:ClinicalAssetM1|undefined=await db.clinical_assets.get(id);
  if(!asset||!canOpenAssetM3(asset,uid,personId))throw Error('Arquivo clínico indisponível neste perfil.');
- const cached=await readClinicalCacheM3(uid,personId,id,asset.mime_type);
+ const cached=await readClinicalCacheM3(uid,personId,id,asset.mime_type,asset.sha256,asset.size_bytes);
  if(cached&&cached.size===asset.size_bytes&&(await sha256M3(cached))===asset.sha256){
   await assertCurrentAssetM3(asset);return cached;
  }
  if(asset.upload_status!=='synced'||!asset.storage_path)throw Error('Arquivo ainda não sincronizado; reabra no dispositivo de origem.');
  const remoteAuth=await supabase.auth.getUser();if(remoteAuth.error||remoteAuth.data.user?.id!==uid)
   throw Error('Não foi possível validar o acesso remoto ao documento.');
- const response=await supabase.storage.from(PRIVATE_BUCKET_M3).download(asset.storage_path);
+ const response=await storageForAssetM3(asset).download(asset.storage_path);
  if(response.error||!response.data)throw Error('Não foi possível obter o documento privado.');
  if(response.data.size!==asset.size_bytes||(await sha256M3(response.data))!==asset.sha256)
   throw Error('Documento retornado não corresponde ao checksum salvo.');
  const confirmed=await supabase.auth.getUser();
  if(confirmed.error||confirmed.data.user?.id!==uid)throw Error('Sessão alterada antes da abertura do documento.');
  await assertCurrentAssetM3(asset);
- if(hasNativeClinicalCacheM3())await writeClinicalCacheM3(uid,personId,id,asset.mime_type,response.data);
+ if(hasNativeClinicalCacheM3())await writeClinicalCacheM3(uid,personId,id,asset.mime_type,response.data,asset.sha256);
  await assertCurrentAssetM3(asset);
  return response.data;
 }
@@ -226,7 +234,7 @@ export async function shareClinicalAssetM3(personId:string,id:string):Promise<vo
  if(!asset||!canOpenAssetM3(asset,uid,personId))throw Error('Documento não autorizado.');
  if(!hasNativeClinicalCacheM3())throw Error('Use o botão Abrir/Salvar no navegador.');
  await openClinicalAssetBlobM3(personId,id);
- const uri=await cachedClinicalUriM3(uid,personId,id,asset.mime_type);
+ const uri=await cachedClinicalUriM3(uid,personId,id,asset.mime_type,asset.sha256,asset.size_bytes);
  if(!uri)throw Error('Não foi possível preparar o arquivo para compartilhamento.');
  const {Share}=await import('@capacitor/share');
  await assertCurrentAssetM3(asset);
