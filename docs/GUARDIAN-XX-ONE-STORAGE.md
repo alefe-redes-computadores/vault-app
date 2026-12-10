@@ -33,3 +33,7 @@ The candidate workflow now includes the existing canonical cumulative release ma
 ## Isolated recovery certification gate
 
 Reuse the existing `run-isolated.sh`, without applying SQL to the remote LAB or production. The candidate workflow provisions only an ephemeral hosted runner with PostgreSQL 17, pinned PostgREST v16.8 (official binary SHA-256 checked), and the historical Miniflare version 4.20260730.0; it records the resolved temporary dependency lock digest. Three existing suites exercise real local PostgreSQL/PostgREST plus emulated R2, including recovery, leases, tombstones and revocation. This is a new certification attempt with recorded tools; it is not a real remote Cloudflare test. Its outcome must be checked, not assumed.
+
+## PostgreSQL runner bootstrap correction
+
+Run 48543591080 failed before any database suite executed: Ubuntu APT returned `Unable to locate package postgresql-17`. Preserve PostgreSQL 17 as the required major version; add the official PGDG noble repository with its verified signing-key fingerprint, only on the disposable CI runner. Capture candidate identity before tool installation so a bootstrap failure still has evidence. No SQL, recovery assertion or certification requirement is removed. Reference: https://www.postgresql.org/download/linux/ubuntu/ and https://wiki.postgresql.org/wiki/Apt .
