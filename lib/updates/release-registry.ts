@@ -3,6 +3,21 @@ export const VAULT_REPO = "alefe-redes-computadores/vault-app";
 export const VAULT_RELEASE_API = `https://api.github.com/repos/${VAULT_REPO}/releases/latest`;
 export const VAULT_RUN_API = `https://api.github.com/repos/${VAULT_REPO}/actions/workflows/build-android.yml/runs?branch=main&per_page=10`;
 
+export type VaultReleaseBenefit = Readonly<{id:string;category:"Desempenho"|"Experiência"|"Inteligência"|"Integridade";title:string;description:string}>;
+/** Optional product copy, not a separate authority for installation. */
+export function parseVaultReleaseEvolution(value:unknown):readonly VaultReleaseBenefit[]{
+ if(!Array.isArray(value)||value.length===0||value.length>24)return [];
+ const categories=new Set(["Desempenho","Experiência","Inteligência","Integridade"]),ids=new Set<string>();
+ const rows:VaultReleaseBenefit[]=[];
+ for(const raw of value){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).sort().join(",")!=="category,description,id,title")return [];
+  const row=raw as Record<string,unknown>;
+  if(typeof row.id!=="string"||! /^[a-z0-9][a-z0-9-]{0,63}$/.test(row.id)||ids.has(row.id)||typeof row.category!=="string"||!categories.has(row.category))return [];
+  if(typeof row.title!=="string"||row.title.length<4||row.title.length>96||typeof row.description!=="string"||row.description.length<8||row.description.length>300||/[\u0000-\u001f\u007f<>]/.test(row.title+row.description)||row.title.trim()!==row.title||row.description.trim()!==row.description)return [];
+  ids.add(row.id);rows.push({id:row.id,category:row.category as VaultReleaseBenefit["category"],title:row.title,description:row.description});
+ }
+ return rows;
+}
 export type VaultApprovedRelease = {
   tag: string;
   build: number;
@@ -17,6 +32,7 @@ export type VaultApprovedRelease = {
   publishedAt: string;
   bytes: number;
   highlights: string[];
+  evolution?: readonly VaultReleaseBenefit[];
 };
 export type VaultWorkflowRun = {
   id: number;
@@ -77,9 +93,19 @@ export function parseVaultApprovedRelease(raw: unknown): VaultApprovedRelease | 
   const highlights = newSection.split(/^## /m)[0].split(/\r?\n/)
     .filter(line => /^- /u.test(line)).map(line => line.slice(2).trim())
     .filter(Boolean).map(item => item.slice(0, 300));
+  let evolution:readonly VaultReleaseBenefit[]=[];
+  // Optional copy must be tied to the already validated immutable release SHA.
+  // Malformed copy does not change APK eligibility.
+  try{
+    const raw=field("VAULT_EVOLUTION_V1");
+    if(raw&&raw.length<=16000){
+      const envelope=obj(JSON.parse(raw));
+      if(envelope?.schema===1&&envelope.commit===commit&&envelope.version===version)evolution=parseVaultReleaseEvolution(envelope.benefits);
+    }
+  }catch{/* Product copy is optional. */}
   return {tag, build, version, commit, checksum: checksum.toLowerCase(),
     appId: appId || null, signerSha256: signerSha256 ? signerSha256.toLowerCase() : null,
-    apkUrl, releaseUrl, publishedAt, bytes, highlights};
+    apkUrl, releaseUrl, publishedAt, bytes, highlights,...(evolution.length?{evolution}:{})};
 }
 
 export function parseVaultWorkflowRun(raw: unknown): VaultWorkflowRun | null {

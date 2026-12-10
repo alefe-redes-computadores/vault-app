@@ -68,6 +68,7 @@ check(reg.parseVaultApprovedRelease({...raw,html_url:'https://evil.example'})===
 const center=read('components/updates/VaultUpdateCenter.tsx');
 check(center.includes('Última compilação') && center.includes('Última release distribuída') && center.includes('getVaultReleaseRunGapMessage'),'estados CI, release e aviso contextual distintos');
 check(center.includes('VaultNativeUpdateFlow') && center.includes('VaultUpdateHistory'),'mantém bridge e histórico canônicos');
+check(center.includes('const requestPending=checking||detailsPending')&&center.includes('disabled={requestPending}')&&center.includes('detailsPending?"Consultando…":"Não confirmada"')&&center.includes('detailsPending?"Consultando detalhes do arquivo temporário…":'),'detalhes opcionais pendentes não são apresentados como consulta concluída');
 check(center.includes('Copiar SHA-256') && center.includes('Procurar atualizações'),'mantém diagnóstico e busca manual');
 const flow=read('components/updates/VaultNativeUpdateFlow.tsx');
 for(const text of ['downloadVerified','installVerified','cancelDownload','openInstallSettings','downloadProgress','busy.current']) check(flow.includes(text),'fluxo M111 mantém '+text);

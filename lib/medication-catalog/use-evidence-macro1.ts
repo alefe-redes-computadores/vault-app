@@ -18,7 +18,9 @@ export type UseEvidenceSelection = {state:UseEvidenceState;facts:MedicationUseFa
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
 const KIND:ReadonlySet<string>=new Set(['food_relation','fasting','drowsiness','refrigeration','light_protection','after_open','administration_route']);
-const isDay=(v:string):boolean=>DAY.test(v)&&!Number.isNaN(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
+const isDay=(v:unknown):v is string=>typeof v==='string'&&DAY.test(v)&&!Number.isNaN(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
+const optionalDay=(v:unknown):boolean=>v===null||v===undefined||isDay(v);
+const nonempty=(v:unknown):v is string=>typeof v==='string'&&!!v.trim();
 const daysBetween=(a:string,b:string)=>Math.floor((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/86400000);
 export const useFactLabels:Record<UseFactKind,string>={
  food_relation:'Relação com alimentos',fasting:'Orientação sobre jejum',drowsiness:'Atenção à sonolência',
@@ -35,8 +37,8 @@ export function safeOfficialUrl(url:string):boolean{
 export function exactOfficialProductId(snapshot:MedicationCatalogSnapshot|null|undefined):string|null{
  if(!snapshot||snapshot.match_kind!=='exact'||!snapshot.reference||typeof snapshot.reference!=='object')return null;
  const r=snapshot.reference as Partial<MedicationReference>;
- if(r.regulatoryIdentity?.referenceType!=='product'||!UUID.test(r.regulatoryIdentity.productId))return null;
- if(!Array.isArray(r.sources)||!r.sources.some(s=>s.authority==='anvisa'))return null;
+ if(r.regulatoryIdentity?.referenceType!=='product'||typeof r.regulatoryIdentity.productId!=='string'||!UUID.test(r.regulatoryIdentity.productId)||r.id!==r.regulatoryIdentity.productId)return null;
+ if(!Array.isArray(r.sources)||!r.sources.some(s=>s?.authority==='anvisa'))return null;
  return r.regulatoryIdentity.productId;
 }
 export function selectVerifiedUseFactsM1(input:{productId:string|null;presentationId?:string|null;rows:readonly MedicationUseFactM1[];today:string;maxAgeDays?:number}):UseEvidenceSelection{
@@ -44,13 +46,16 @@ export function selectVerifiedUseFactsM1(input:{productId:string|null;presentati
  if(!productId||!UUID.test(productId))return {state:'needs_exact_identity',facts:[],limitations:['Identidade de produto exata não confirmada; nenhuma orientação é atribuída por nome parecido.']};
  if(!isDay(today))return {state:'unavailable',facts:[],limitations:['Data atual inválida; não é seguro avaliar a vigência da evidência.']};
  const presentationId=input.presentationId&&UUID.test(input.presentationId)?input.presentationId:null;
- const eligible=rows.filter(r=>r.product_id===productId&&r.review_status==='verified'&&KIND.has(r.fact_kind)&&
+ const eligible=rows.filter(r=>r&&r.product_id===productId&&r.review_status==='verified'&&KIND.has(r.fact_kind)&&
   (r.presentation_id===null||Boolean(presentationId&&r.presentation_id===presentationId))&&
-  r.statement.trim().length>0&&r.statement.length<=520&&
-  safeOfficialUrl(r.source_url)&&/^[0-9a-f]{64}$/i.test(r.source_document_sha256)&&
-  Boolean(r.source_section.trim())&&Boolean(r.source_version.trim())&&
-  isDay(r.reviewed_at.slice(0,10))&&
-  (!r.effective_from||r.effective_from<=today)&&(!r.effective_until||r.effective_until>=today));
+  nonempty(r.statement)&&r.statement.length<=520&&(r.qualification===null||typeof r.qualification==='string')&&
+  nonempty(r.source_url)&&safeOfficialUrl(r.source_url)&&typeof r.source_document_sha256==='string'&&/^[0-9a-f]{64}$/i.test(r.source_document_sha256)&&
+  nonempty(r.source_section)&&nonempty(r.source_version)&&
+  typeof r.reviewed_at==='string'&&isDay(r.reviewed_at.slice(0,10))&&
+  optionalDay(r.effective_from)&&optionalDay(r.effective_until)&&optionalDay(r.source_published_at)&&
+  (!r.effective_from||r.effective_from<=today)&&(!r.effective_until||r.effective_until>=today)&&
+  (!r.effective_from||!r.effective_until||r.effective_from<=r.effective_until)&&
+  (!r.source_published_at||r.source_published_at<=r.reviewed_at.slice(0,10)));
  if(!eligible.length)return{state:'no_verified_facts',facts:[],limitations:['Nenhuma orientação específica confirmada para este produto; isso NÃO significa ausência de restrições.']};
  const byKind=new Map<UseFactKind,MedicationUseFactM1[]>();
  for(const r of eligible){const arr=byKind.get(r.fact_kind)||[];arr.push(r);byKind.set(r.fact_kind,arr);}

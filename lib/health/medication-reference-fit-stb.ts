@@ -68,6 +68,12 @@ const visualForm=(v:string):string|null=>{
 const compare=(declared:string|null,official:string|null):CatalogFitSTB=>!declared&&!official?'match':!declared||!official?'unknown':declared===official?'match':'conflict';
 const combine=(x:CatalogFitSTB[]):CatalogFitSTB=>x.includes('conflict')?'conflict':x.includes('unknown')?'unknown':'match';
 const compareForm=(a:string|null,b:string|null):CatalogFitSTB=>a==='gota'&&(b==='solucao'||b==='suspensao')?'unknown':compare(a,b);
+function scopedPresentationRowsSTB(r:MedicationReference):NonNullable<MedicationReference['presentations']>{
+ const identity=r.regulatoryIdentity;
+ if(identity?.referenceType==='product'&&(!identity.productId||identity.productId!==r.id))return [];
+ return (Array.isArray(r.presentations)?r.presentations:[]).filter(p=>p&&typeof p.label==='string'&&p.label.trim()&&
+  (identity?.referenceType!=='product'||!p.productId||p.productId===identity.productId));
+}
 export function catalogPresentationFitSTB(m:CatalogMedicationSTB,r:MedicationReference):CatalogFitSTB {
  const strength=declaredStrengthSTB(m.dosagem||'');
  const text=[m.formato||'',m.forma_farmaceutica||''].join(' '), form=visualForm(m.formato||m.forma_farmaceutica||'');
@@ -76,7 +82,7 @@ export function catalogPresentationFitSTB(m:CatalogMedicationSTB,r:MedicationRef
  const statedRelease=release(text), explicitRoute=route(text), activeRoute=activeRoutes.size===1?[...activeRoutes][0]:null;
  const statedRoute=explicitRoute||activeRoute;
  if(explicitRoute&&activeRoute&&explicitRoute!==activeRoute)return 'conflict';
- const rows=r.presentations||[];
+ const rows=scopedPresentationRowsSTB(r);
  if(!rows.length)return 'unknown';
  const results=rows.map(p=>{
   const officialText=[p.pharmaceuticalForm||'',p.label||''].join(' ');
@@ -94,7 +100,7 @@ export function catalogAuthorityForMedicationSTB(m:CatalogMedicationSTB,r:Medica
  if(actual.state!=='possible_divergence'){
   return actual;
  }
- if(stripped===m.nome.trim()||!strength||!(r.presentations||[]).some(p=>{const evidence=presentationStrength(p);return Boolean(evidence)&&compareStrengthSTB(strength,evidence)!=='conflict';}))return actual;
+ if(stripped===m.nome.trim()||!strength||!scopedPresentationRowsSTB(r).some(p=>{const evidence=presentationStrength(p);return Boolean(evidence)&&compareStrengthSTB(strength,evidence)!=='conflict';}))return actual;
  const base=getMedicationCatalogAuthority(stripped,r);
  if(base.state!=='confirmed'&&base.state!=='compatible')return actual;
  return {...base,state:'compatible' as const,label:'Compatível' as const,detail:'Nome e concentração compatíveis com a referência. A apresentação exata não foi confirmada.'};
@@ -105,7 +111,7 @@ export function catalogReferenceUsableSTB(m:CatalogMedicationSTB,r:MedicationRef
 }
 /** Product evidence is stricter than ingredient identity. No promotion based on partial strength. */
 export function catalogExactPresentationSTB(m:CatalogMedicationSTB,r:MedicationReference|null|undefined):boolean {
- return Boolean(r&&r.regulatoryIdentity?.referenceType==='product'&&r.sources?.some(s=>s.authority==='anvisa')&&catalogReferenceUsableSTB(m,r)&&catalogPresentationFitSTB(m,r)==='match');
+ return Boolean(r&&r.regulatoryIdentity?.referenceType==='product'&&r.regulatoryIdentity.productId===r.id&&r.sources?.some(s=>s.authority==='anvisa')&&catalogReferenceUsableSTB(m,r)&&catalogPresentationFitSTB(m,r)==='match');
 }
 /** Scope includes presentation and clinical route context; not a clinical classification. */
 export function catalogScopeSTB(m:CatalogMedicationSTB):string {

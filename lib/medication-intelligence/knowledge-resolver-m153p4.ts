@@ -27,7 +27,7 @@ function asReference(snapshot?:MedicationCatalogSnapshot|null):MedicationReferen
  return typeof candidate.canonicalName==="string"&&Array.isArray(candidate.sources)?candidate as MedicationReference:null;
 }
 // A product name match is not proof of complete composition or of regulatory applicability.
-const officialSource=(s:MedicationReferenceSource|undefined):boolean=>{if(!s||s.authority!=="anvisa"||!s.version?.trim()||!s.url)return false;try{const u=new URL(s.url);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&(u.hostname==="anvisa.gov.br"||u.hostname.endsWith(".anvisa.gov.br")||u.hostname==="www.gov.br"&&u.pathname.startsWith("/anvisa/"));}catch{return false}};
+export const officialSource=(s:MedicationReferenceSource|undefined):boolean=>{if(!s||s.authority!=="anvisa"||typeof s.version!=="string"||!s.version.trim()||typeof s.url!=="string"||!s.url)return false;try{const u=new URL(s.url);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&(u.hostname==="anvisa.gov.br"||u.hostname.endsWith(".anvisa.gov.br")||u.hostname==="www.gov.br"&&u.pathname.startsWith("/anvisa/"));}catch{return false}};
 const dayValid=(s:string):boolean=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+"T12:00:00Z"))&&new Date(s+"T12:00:00Z").toISOString().slice(0,10)===s;
 function activeRule(reference:MedicationReference,day:string){
  if(!dayValid(day)||!Array.isArray(reference.regulatoryRules))return null;
@@ -73,7 +73,7 @@ export function resolveMedicationKnowledgeM153P4(medication:Pick<Medicamento,"ti
  };
  // Even a historical reference needs a compatible identity before it can describe the current record.
  const named=reference&&typeof medication.nome==="string"?catalogDescriptiveAuthoritySTB(medication as Medicamento,reference):null;
- if(!reference||!named||!["confirmed","compatible"].includes(named.state)){
+ if(!reference||!named||!["confirmed","compatible"].includes(named.state)||reference.regulatoryIdentity?.referenceType==="product"&&(!reference.regulatoryIdentity.productId||reference.regulatoryIdentity.productId!==reference.id)){
   declaration();
   return{facts,conflicts,catalogMatched:false,coverage:facts.length?"declared_only":"unavailable",unavailable:["Identidade e composição catalogadas","Apresentações e classificação regulatória","Bula e conservação"]};
  }
@@ -115,7 +115,7 @@ export function resolveMedicationKnowledgeM153P4(medication:Pick<Medicamento,"ti
  // Group by identical documentary sources. A source for one row never certifies the others.
  const groups=new Map<string,typeof presentations>();
  for(const row of presentations){
-  const key=row.sources===undefined?"legacy":JSON.stringify((Array.isArray(row.sources)?row.sources:[]).filter(source=>source&&typeof source.id==="string").map(source=>[source.id,source.version,source.active]).sort());
+  const key=row.sources===undefined?"legacy":JSON.stringify((Array.isArray(row.sources)?row.sources:[]).filter(source=>source&&typeof source.id==="string").map(source=>[source.id,source.authority,source.version,source.url,source.active,source.verifiedAt,source.publishedAt]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
   const group=groups.get(key)||[];group.push(row);groups.set(key,group);
  }
  let strengthCount=0,formCount=0;
