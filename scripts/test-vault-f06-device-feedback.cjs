@@ -34,3 +34,8 @@ for (const [name, run] of checks) {
   console.log('PASS', name);
 }
 console.log(checks.length + '/' + checks.length + ' passed');
+
+// Exact authored stock-proof failure is useful; untrusted or altered text is not.
+const historicalProofMessage="A movimentação desta tomada não está comprovada. Revise individualmente; nenhum débito foi criado.";
+if(f(new Error(historicalProofMessage),"Não foi possível conferir a seleção")!==historicalProofMessage)throw Error("Missing factual historical rejection feedback");
+if(f(new Error(historicalProofMessage+" PRIVATE_BACKEND_PAYLOAD"),"Não foi possível conferir a seleção").includes("PRIVATE_BACKEND_PAYLOAD"))throw Error("Untrusted detail leaked");

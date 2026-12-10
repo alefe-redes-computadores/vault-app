@@ -60,7 +60,7 @@ def capture(p,d,name,loc):
 def evolution(p,ctx,d,factor):
     p.goto(q.ORIGIN+'/mais');q.wait_nav(p)
     entry=p.locator('#mais-destino-evolucoes > a[data-more-entry]')
-    expect(entry).to_contain_text('O VAULT está evoluindo')
+    expect(entry).to_contain_text('Evoluções do VAULT')
     capture(p,d,'ec01-more',entry)
     entry.click()
     expect(p.get_by_role('heading',name='Evoluções do VAULT',exact=True)).to_be_visible()

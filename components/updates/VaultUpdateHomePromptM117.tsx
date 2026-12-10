@@ -1,10 +1,8 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { BellRing, ChevronRight, Sparkles, X } from "lucide-react";
+import { BellRing, ChevronRight, X } from "lucide-react";
 import { getVaultUpdateServerSnapshot, getVaultUpdateSnapshot, subscribeVaultUpdates } from "@/lib/updates/client";
-import { claimPostUpdateReceiptXIX,resolveInstalledEvolutionXIX,type CuratedDelivery } from "@/lib/updates/evolution-xix";
-import { vaultUpdateNotificationsEnabled } from "@/lib/updates/notifications";
 import {
   openVaultUpdateDestinationM117, ignoreUpdateBuildM117, readIgnoredUpdateBuildM117,
   shouldShowUpdatePromptM117,
@@ -19,16 +17,9 @@ export function VaultUpdateHomePromptM117() {
   useEffect(() => {
     setIgnoredBuild(readIgnoredUpdateBuildM117(localReceiptStorage()));
   }, []);
-  const [postUpdate,setPostUpdate]=useState<CuratedDelivery|null>(null);
-  useEffect(()=>{
-    if(snapshot.runtime!=="android"||snapshot.phase!=="ready")return;
-    const current=resolveInstalledEvolutionXIX({runtime:"android",version:snapshot.installedVersion,build:snapshot.installedBuild,embeddedCommit:process.env.NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT||null,confirmedRelease:snapshot.release});
-    if(claimPostUpdateReceiptXIX(localReceiptStorage(),current,vaultUpdateNotificationsEnabled(),true))setPostUpdate(current);
-  },[snapshot]);
-  if (ignoredBuild === undefined || !shouldShowUpdatePromptM117(snapshot, ignoredBuild)) {
-    if(!postUpdate||snapshot.runtime!=="android"||snapshot.phase!=="ready"||snapshot.installedBuild!==postUpdate.build||snapshot.installedVersion!==postUpdate.version)return null;
-    return <section aria-label="Evolução instalada do VAULT" className="rounded-[20px] border border-violet-300/25 bg-violet-300/[.055] p-3"><div className="flex items-start gap-2.5"><Sparkles size={18} className="mt-0.5 shrink-0 text-violet-300" aria-hidden="true"/><div className="min-w-0 flex-1"><strong className="text-xs font-bold text-ink-primary">O VAULT evoluiu</strong><p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Entrega {postUpdate.build} confirmada neste aparelho. Conheça as melhorias publicadas.</p></div><button type="button" aria-label="Dispensar aviso de evolução" onClick={()=>setPostUpdate(null)} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted"><X size={17}/></button></div><button type="button" onClick={()=>{setPostUpdate(null);router.push("/mais#mais-destino-evolucoes");}} className="mt-2 flex min-h-11 w-full items-center justify-between rounded-xl border border-violet-300/25 px-3 text-xs font-bold text-violet-200">Conhecer melhorias <ChevronRight size={15}/></button></section>;
-  }
+  // EC08 owns passive release discovery in Mais. Keep only a legitimate
+  // update-available prompt here, independent of the evolution read receipt.
+  if (ignoredBuild === undefined || !shouldShowUpdatePromptM117(snapshot, ignoredBuild)) return null;
   const build = snapshot.release!.build;
   return <section aria-label="Nova atualização do VAULT" className="rounded-[20px] border border-emerald-400/25 bg-emerald-400/[.055] p-3 shadow-sm">
     <div className="flex items-start gap-2.5">

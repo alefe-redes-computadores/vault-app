@@ -18,10 +18,13 @@ import {BottomSheet} from '@/components/ui/BottomSheet';
 import {ToastProvider,useToast} from '@/components/ToastProvider';
 import {VaultUpdateCenter} from '@/components/updates/VaultUpdateCenter';
 import {VaultEvolutionPanelXIX} from '@/components/updates/VaultEvolutionPanelXIX';
+import {VaultEvolutionBannerXX} from '@/components/updates/VaultEvolutionBannerXX';
 import {getVaultUpdateSnapshot} from '@/lib/updates/client';
 window.qa.snapshot=getVaultUpdateSnapshot;
 function OverlayLab(){const [open,setOpen]=useState(false),[nested,setNested]=useState(false),[hits,setHits]=useState(0),[ancestor,setAncestor]=useState(0);const {showToast}=useToast();return <main onClick={()=>setAncestor(n=>n+1)}><output id="hits">{hits}</output><output id="ancestor">{ancestor}</output><button id="behind" style={{position:'fixed',top:30,left:20,width:120,height:60}} onClick={()=>setHits(n=>n+1)}>Fundo</button><button id="open" style={{position:'fixed',top:120,left:20}} onClick={()=>setOpen(true)}>Abrir gaveta</button><button id="toast" style={{position:'fixed',top:180,left:20}} onClick={()=>showToast('Tomada registrada.','info',0,undefined,undefined,undefined,['Persistência local concluída.','Sincronização pendente no momento do registro.'])}>Recibo sintético</button><BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Trocar pessoa"><button id="nest" onClick={()=>setNested(true)}>Editor protegido</button><BottomSheet isOpen={nested} onClose={()=>setNested(false)} title="Editor protegido" dismissible={false}><button id="done" onClick={()=>setNested(false)}>Concluir edição</button></BottomSheet></BottomSheet></main>}
-createRoot(document.getElementById('root')).render(location.search.includes('overlay=1')?<ToastProvider><OverlayLab/></ToastProvider>:<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><VaultUpdateCenter/></MoreArea><MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX/></MoreArea></main>);
+const account=new URLSearchParams(location.search).get('account');
+const hideEvolution=new URLSearchParams(location.search).has('failed-open');
+createRoot(document.getElementById('root')).render(location.search.includes('overlay=1')?<ToastProvider><OverlayLab/></ToastProvider>:<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><VaultEvolutionBannerXX accountId={account}/><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><VaultUpdateCenter/></MoreArea>{!hideEvolution&&<MoreArea id="evolucoes" preview="Novidades e histórico de versões"><VaultEvolutionPanelXIX accountId={account}/></MoreArea>}</main>);
 `;
 const bridge=String.raw`(()=>{
  if(location.hostname!=='127.0.0.1')throw Error('nonlab origin');
@@ -269,4 +272,29 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   }finally{await ctx.close()}
  }
  report.overlay=overlayEvidence;assert.equal(overlayEvidence.length,2);console.log('BS01_TO01_CHROMIUM_PASS',JSON.stringify(overlayEvidence));
+ const evolutionEvidence=[];
+ const benefits=[{id:'qa-performance',category:'Desempenho',title:'Melhoria sintética um',description:'Descrição sintética publicada para conferir a experiência.'},{id:'qa-experience',category:'Experiência',title:'Melhoria sintética dois',description:'Descrição sintética publicada sem comprovar instalação.'}];
+ const withBenefits={...release,body:release.body+'\nVAULT_EVOLUTION_V1='+JSON.stringify({schema:1,commit:sha,version:'1.4.0',benefits})};
+ for(const width of [320,430]){
+  const ctx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  try{
+   const p=await ctx.newPage();await p.route('**/*',r=>{const url=r.request().url();if(url.startsWith(origin+'/'))return r.continue();if(url==='https://api.github.com/repos/'+repo+'/releases/latest')return r.fulfill({status:200,json:withBenefits,headers:{'access-control-allow-origin':'*'}});if(url.startsWith('https://api.github.com/repos/'+repo+'/actions/workflows/build-android.yml/runs?'))return r.fulfill({status:200,json:{workflow_runs:[]},headers:{'access-control-allow-origin':'*'}});return r.abort()});
+   const banner=p.locator('[data-vault-ec08-banner]'),permanent=p.locator('#mais-destino-evolucoes > a[data-more-entry]');
+   const receipts=()=>p.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('vault:evolution-read:xx:v1:')));
+   await p.goto(origin+'/mais?account=qa-a&failed-open=1');await banner.waitFor();assert.equal((await receipts()).length,0);
+   assert(await banner.getByText('2 melhorias publicadas para conhecer',{exact:true}).isVisible());
+   await banner.click();await p.waitForFunction(()=>location.hash==='#mais-destino-evolucoes');assert.equal((await receipts()).length,0);
+   await p.goto(origin+'/mais?account=qa-a');await banner.waitFor();assert.equal((await receipts()).length,0);await permanent.waitFor();
+   await p.screenshot({path:path.join(evidence,'ec08-unread-'+width+'.png')});
+   await banner.click();await p.getByText('Melhoria sintética um',{exact:true}).waitFor();await p.waitForFunction(()=>Object.keys(localStorage).filter(k=>k.startsWith('vault:evolution-read:xx:v1:')).length===1);
+   assert.equal(await p.getByText('Atualização disponível',{exact:true}).count(),1);
+   await p.getByRole('link',{name:'Voltar para Mais',exact:true}).click();await permanent.waitFor();assert.equal(await banner.count(),0);
+   await p.reload();await p.waitForFunction(()=>window.qa.snapshot().phase==='ready');assert.equal(await banner.count(),0);await permanent.waitFor();
+   await p.screenshot({path:path.join(evidence,'ec08-read-'+width+'.png')});
+   await p.goto(origin+'/mais?account=qa-b');await banner.waitFor();assert.equal((await receipts()).length,1);
+   await p.goto(origin+'/mais');await p.waitForFunction(()=>window.qa.snapshot().phase==='ready');assert.equal(await banner.count(),0);
+   evolutionEvidence.push({width,status:'PASS',failedNavigationUnread:true,publishedNotInstalled:true,durableRead:true,accountIsolation:true});
+  }finally{await ctx.close()}
+ }
+ report.ec08=evolutionEvidence;assert.equal(evolutionEvidence.length,2);console.log('EC08_CHROMIUM_PASS',JSON.stringify(evolutionEvidence));
 }finally{fs.writeFileSync(path.join(evidence,'ec07-report.json'),JSON.stringify(report,null,2));if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});

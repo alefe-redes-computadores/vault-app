@@ -82,6 +82,8 @@ const clinicalValidationCopy = new Set<string>([
   "Unidade histórica inconsistente. Revise no histórico.",
   "Sem unidade confirmada, registre somente o histórico individual.",
   "Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.",
+  "A movimentação desta tomada não está comprovada. Revise individualmente; nenhum débito foi criado.",
+  "O estoque ou a fila mudou durante a conferência. Abra novamente a revisão.",
   "Estoque registrado insuficiente. Confira a dose individualmente.",
   "Confira o histórico antes de repetir a tomada.",
   "Registro local requer conferência antes de nova tentativa.",
