@@ -1,10 +1,16 @@
+import { MAX_BYTES, boundedBytes } from './content.mjs';
+
 /** Transport for the caller's existing offline queue. It does not own a session or persist tokens. */
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const successStates = Object.freeze({
+  reserve: ['reserved','active'], upload: ['staged'], finalize: ['active'], erase: ['deleted'],
+});
 export function edgeAttachmentClient({ endpoint, getAccessToken, fetcher=fetch }) {
   const base=new URL(endpoint);
   if(base.protocol!=='https:'||base.username||base.password||base.pathname!=='/'||base.search||base.hash)
     throw Error('invalid Edge endpoint');
   const call=async (id,operation,method,body,contentType,expectedToken)=>{
-    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw Error('invalid operation id');
+    if (!uuid.test(id)) throw Error('invalid operation id');
     try {
       const token=await getAccessToken();
       if(!token || (expectedToken && token!==expectedToken)) return {state:'needs_session'};
@@ -13,8 +19,21 @@ export function edgeAttachmentClient({ endpoint, getAccessToken, fetcher=fetch }
         headers:{authorization:'Bearer '+token,...(contentType?{'content-type':contentType}:{})},
       });
       if(response.ok){
-        if(operation==='download') return {state:'active',file:await response.blob()};
-        return await response.json();
+        // Do not acknowledge a different intention, an unexpected phase, or a malformed 2xx.
+        // A changed credential cannot complete a request belonging to the earlier session.
+        let result;
+        if(operation==='download'){
+          if(response.headers.get('content-type')!=='image/png') return {state:'retry'};
+          const bytes=await boundedBytes(response.body,MAX_BYTES);
+          result={state:'active',file:new Blob([bytes],{type:'image/png'})};
+        }else{
+          if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??'')) return {state:'retry'};
+          const data=JSON.parse(new TextDecoder().decode(await boundedBytes(response.body,4096)));
+          if(!data||data.id!==id||!successStates[operation]?.includes(data.state)) return {state:'retry'};
+          result={id,state:data.state,...(typeof data.expiresAt==='string'?{expiresAt:data.expiresAt}:{})};
+        }
+        if(await getAccessToken()!==token) return {state:'needs_session'};
+        return result;
       }
       if(response.status===429||response.status>=500) return {state:'retry'};
       if(response.status===401) return {state:'needs_session'};

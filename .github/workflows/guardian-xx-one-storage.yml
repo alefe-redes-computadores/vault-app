@@ -1,0 +1,45 @@
+name: Guardian XX — ONE STORAGE directed laboratory
+on:
+  push:
+    branches: [engineering/guardian-xx-one-storage-edge-gold]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xx-one-storage
+  cancel-in-progress: false
+jobs:
+  directed:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/engineering/guardian-xx-one-storage-edge-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact candidate and production isolation
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor f76f38fb94dfd36dda004c15ea120eda5d1902b6 HEAD
+          git diff --check f76f38fb94dfd36dda004c15ea120eda5d1902b6 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          git rev-parse HEAD HEAD^{tree}
+      - name: Synthetic transport and worker tests
+        run: node --test lab/pharmalens-edge/client-ack.test.mjs lab/pharmalens-edge/edge.test.mjs
+      - name: Locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Persistent queue and M3 contracts
+        run: |
+          node --test lab/pharmalens-edge/queue.test.mjs
+          node scripts/test-vault-m3-clinical-assets.cjs
+      - name: TypeScript
+        run: node node_modules/typescript/bin/tsc --noEmit --incremental false
