@@ -63,3 +63,8 @@ Prior exact head 73ba52924406e3e18f46d09cce48e79ae39abb41, run 48598032963: Chro
 ## XX-R2 — J01 laboratory correction
 
 Run 48604579587 on 7287750cf7f7173a95619e891bb9eebab0834481: directed (canonical cumulative + TSC) and edge-postgresql SUCCESS; EC07 visual matrix and BS01/TO01 actual-component checks PASS. New J01 invocation failed before browser launch because inner `const entry` shadows top-level fixture string inside async block (temporal dead zone at line 80). Rename only locator; specific selection test uses synthetic medication identity instead of positional row index and adds explicit no-movement state assertion for historical receipt. No product change and no relaxation of checks. Exact candidate full rerun required.
+
+
+## XX-R2 — historical case evidence and DP01 projection
+
+Run 48606715030, exact 79108966928fe4a909b0839d0b29be9fec041dc1: directed and edge SUCCESS; EC07 8/8, BS01/TO01 mouse/touch PASS. Downloaded artifact 16433454797: historical capture exists, successful result captures for scheduled/now/mixed/specific, insufficient capture, single/guided and one local action-to-feedback sample 288.59 ms (not a percentile or real ACK). Historical case timed out at remaining-count wait; no post-failure UI evidence in prior artifact. Do not infer cause or weaken writer. Extend synthetic fixture with exact validated count receipt, coherent reference, per-stage trace (preflight, receipt, writer), case failure capture and missing-proof rejection. Persist partial timings even on failure, not a certification of P50/P95 or real ACK. Group by date once instead of repeated filters; no writer, scope, quantity, timestamp, stock policy or ACK change. All gates remain mandatory.

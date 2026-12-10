@@ -42,7 +42,9 @@ export function PendingReviewPathsR3({scope,rows,selection,choices,today,locked=
   const eligible=rows.filter(r=>r.user_id===scope.user_id&&r.person_id===scope.person_id&&r.eligible);
   const [editingTimes,setEditingTimes]=useState(false);
   useEffect(()=>{if(!selection)setEditingTimes(false)},[selection]);
-  const groups=Array.from(new Set(eligible.map(r=>r.day))).sort().reverse();
+  const byDay=new Map<string,PendingReviewPathRowR3[]>();
+  for(const row of eligible){const group=byDay.get(row.day);if(group)group.push(row);else byDay.set(row.day,[row]);}
+  const groups=[...byDay.entries()].sort(([a],[b])=>b.localeCompare(a));
   if(!rows.length&&!selection)return null;
   const valid=selection?validateReviewSelectionR3(selection,scope,rows):null;
   const selected=new Set(selection?.keys??[]);
@@ -75,7 +77,7 @@ export function PendingReviewPathsR3({scope,rows,selection,choices,today,locked=
           <button type="button" disabled={locked} onClick={()=>chosen.forEach(row=>onChoice(row.key,{kind:'scheduled'}))} className={button}>Usar horários programados nas selecionadas</button>
           {chosen.every(row=>row.day===today)&&<button type="button" disabled={locked} onClick={()=>chosen.forEach(row=>onChoice(row.key,{kind:'now'}))} className={button}>Usar horário atual nas selecionadas</button>}
         </div>}
-        {groups.map(day=><section key={day} className="space-y-2" aria-label={"Registros "+day}><h5 className="flex items-center gap-2 text-xs font-semibold text-ink-secondary"><CalendarClock size={16} className="text-sky-300"/>{day.split('-').reverse().join('/')}<span className="ml-auto text-amber-300">{eligible.filter(r=>r.day===day).length} pendentes</span></h5>{eligible.filter(r=>r.day===day).map(row=>{
+        {groups.map(([day,dayRows])=><section key={day} className="space-y-2" aria-label={"Registros "+day}><h5 className="flex items-center gap-2 text-xs font-semibold text-ink-secondary"><CalendarClock size={16} className="text-sky-300"/>{day.split('-').reverse().join('/')}<span className="ml-auto text-amber-300">{dayRows.length} {dayRows.length===1?"pendente":"pendentes"}</span></h5>{dayRows.map(row=>{
           const checked=selected.has(row.key);
           const choice=Object.hasOwn(choices,row.key)?choices[row.key]:undefined;
           return <div key={row.key} className="space-y-2 border-t border-surface-border/40 pt-2">

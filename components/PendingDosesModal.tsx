@@ -411,7 +411,12 @@ function PremiumPendingDosesModal({
   };
   const reviewToday=getLocalTodayISO();
   const reviewAsOf=new Date().toISOString();
-  const reviewDays=new Set([...remainingDoses.map(d=>d.data),...[...resolvedKeysRef.current].map(key=>key.slice(0,10))]).size;
+  const datedPending=useMemo(()=>{
+    const byDay=new Map<string,PendingDose[]>();
+    for(const dose of remainingDoses){const group=byDay.get(dose.data);if(group)group.push(dose);else byDay.set(dose.data,[dose]);}
+    return [...byDay.entries()].sort(([a],[b])=>b.localeCompare(a)).map(([day,rows])=>({day,rows:rows.sort((a,b)=>a.horario.localeCompare(b.horario))}));
+  },[remainingDoses]);
+  const reviewDays=new Set([...datedPending.map(group=>group.day),...[...resolvedKeysRef.current].map(key=>key.slice(0,10))]).size;
   const collectiveRows=remainingDoses.map(dose=>({
     ...dose.review.scope,key:homeReviewKey(dose.review),day:dose.data,hour:dose.horario,
     eligible:eligibleCollective(dose,reviewToday,reviewAsOf),label:dose.nome,detail:plannedDoseLabel(dose),
@@ -1292,10 +1297,10 @@ function PremiumPendingDosesModal({
               onSelection={(selection,resetChoices)=>{if(selection&&!collectiveReview)listScroll.current=dialogRef.current?.scrollTop??0;setCollectiveReview(selection);setCollectiveError("");if(resetChoices)setCollectiveChoices({});if(!selection)requestAnimationFrame(()=>{if(dialogRef.current)dialogRef.current.scrollTop=listScroll.current;});}}
               onChoice={setReviewChoice} onIndividual={openIndividualReview} onReview={()=>void handleCollectiveResolution()}/>}
             {!singleEntry&&!collectiveResult&&!collectiveOpen&&!bulkResolutionOpen&&!stockConfirmationOpen&&remainingDoses.length>0&&<div role="region" ref={individualListRef} className="space-y-3" aria-label="Revisão individual">
-              {Array.from(new Set(remainingDoses.map(d=>d.data))).sort().reverse().map(day=><section key={day} className="space-y-2" aria-label={day}>
-                <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-secondary"><CalendarClock size={17} className="text-sky-300"/>{dateLabel(remainingDoses.find(d=>d.data===day)!)}<span className="ml-auto text-xs font-medium text-amber-300">{remainingDoses.filter(d=>d.data===day).length} pendentes</span></h4>
+              {datedPending.map(({day,rows})=><section key={day} className="space-y-2" aria-label={day}>
+                <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-secondary"><CalendarClock size={17} className="text-sky-300"/>{dateLabel(rows[0])}<span className="ml-auto text-xs font-medium text-amber-300">{rows.length} {rows.length===1?"pendente":"pendentes"}</span></h4>
                 <div className="divide-y divide-surface-border/60 overflow-hidden rounded-2xl border border-surface-border bg-surface-raised/40">
-                  {remainingDoses.filter(d=>d.data===day).sort((a,b)=>a.horario.localeCompare(b.horario)).map(dose=><button key={homeReviewKey(dose.review)} type="button" disabled={existeProcessamento} onClick={()=>handleSelectDose(dose)} className="flex min-h-[64px] w-full items-center gap-3 p-3 text-left disabled:opacity-40"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface"><MedicationFormatIcon formato={dose.formato} cores={dose.cores} size={25}/></span><span className="min-w-0 flex-1"><strong className="block break-words text-sm">{dose.nome}</strong><span className="block text-xs text-ink-muted">{plannedDoseLabel(dose)} · Programada às {dose.horario}</span>{dose.stockUnavailable&&<span className="block text-xs text-amber-200">Estoque indisponível</span>}</span><ChevronRight size={18} className="shrink-0 text-ink-muted"/></button>)}
+                  {rows.map(dose=><button key={homeReviewKey(dose.review)} type="button" disabled={existeProcessamento} onClick={()=>handleSelectDose(dose)} className="flex min-h-[64px] w-full items-center gap-3 p-3 text-left disabled:opacity-40"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface"><MedicationFormatIcon formato={dose.formato} cores={dose.cores} size={25}/></span><span className="min-w-0 flex-1"><strong className="block break-words text-sm">{dose.nome}</strong><span className="block text-xs text-ink-muted">{plannedDoseLabel(dose)} · Programada às {dose.horario}</span>{dose.stockUnavailable&&<span className="block text-xs text-amber-200">Estoque indisponível</span>}</span><ChevronRight size={18} className="shrink-0 text-ink-muted"/></button>)}
                 </div>
               </section>)}
               {medicationGroups.length>0&&<details className="rounded-xl border border-surface-border/50 px-3"><summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-ink-secondary">Opções de revisão por medicamento</summary><button type="button" disabled={existeProcessamento} onClick={()=>startGuided()} className="mb-2 min-h-12 w-full rounded-2xl bg-ice px-3 font-semibold text-void disabled:opacity-40">Iniciar revisão</button></details>}
