@@ -1089,7 +1089,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
 
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
-        showToast(feedback.message,feedback.tone);
+        showToast(feedback.message,feedback.tone,feedback.reviewStock?9000:undefined,undefined,undefined,undefined,feedback.detailLines);
       } else if (action === "custom") {
         if (!historicalCustomTakenAt) {
           showToast("Informe quando a dose foi tomada", "error");
@@ -1113,7 +1113,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
 
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
-        showToast(feedback.message,feedback.tone);
+        showToast(feedback.message,feedback.tone,feedback.reviewStock?9000:undefined,undefined,undefined,undefined,feedback.detailLines);
       } else if (action === "ignored") {
         await writeHistorical("ignored");
 
@@ -1281,7 +1281,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         if(saved.ignorado_em||!actualAt||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||saved.quantidade!==resolution.confirmation?.quantity||unit.state!==expectedUnit.state||JSON.stringify(unit.fields)!==JSON.stringify(expectedUnit.fields))throw Error('Registro local requer conferência antes de nova tentativa.');
         if (feedbackMode === "collective") return;
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
-        showToast(feedback.message,feedback.tone);
+        showToast(feedback.message,feedback.tone,feedback.reviewStock?9000:undefined,undefined,undefined,undefined,feedback.detailLines);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
       }
       if(ignored && feedbackMode !== 'collective')trigger('vibrate');

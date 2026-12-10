@@ -40,6 +40,7 @@ export interface ToastOptions {
 interface ToastData {
   id: string;
   operationKey?: string;
+  detailLines?: readonly string[];
   message: string;
   type: ToastType;
   duration?: number;
@@ -54,7 +55,8 @@ export interface ToastContextType {
     duration?: number,
     action?: ToastAction,
     icon?: React.ElementType,
-    operationKey?: string
+    operationKey?: string,
+    detailLines?: readonly string[]
   ) => string;
 
   /** Only confirmed automatic operations may use this channel; failures remain visible. */
@@ -224,7 +226,8 @@ export function ToastProvider({
       duration: number = 3000,
       action?: ToastAction,
       icon?: React.ElementType,
-      operationKey?: string
+      operationKey?: string,
+      detailLines?: readonly string[]
     ) => {
       const id =
         createToastId();
@@ -232,6 +235,7 @@ export function ToastProvider({
       const newToast: ToastData = {
         id,
         operationKey,
+        detailLines:detailLines?.slice(),
         message: type === "error" ? presentErrorToast(message) : message,
         type,
         duration,
@@ -395,19 +399,20 @@ export function ToastProvider({
                 transition={{ duration: reduceMotion ? 0 : 0.15 }}>
                 <Toast message={toast.message} type={toast.type} duration={details?.id === toast.id ? 0 : toast.duration}
                   onClose={() => hideToast(toast.id)} icon={toast.icon} action={toast.action}
-                  onDetails={toast.type === "error" ? () => setDetails(toast) : undefined} />
+                  onDetails={toast.type === "error" || toast.detailLines?.length ? () => setDetails(toast) : undefined} />
               </motion.div>
             ))}
           </AnimatePresence>
         </div>
       </div>
       {details && (
-        <BottomSheet isOpen onClose={() => setDetails(null)} title="Não foi possível concluir"
-          titleIcon={<AlertCircle className="text-coral" size={22} aria-hidden="true" />}
+        <BottomSheet isOpen onClose={() => setDetails(null)} title={details.type==="error"?"Não foi possível concluir":"Detalhes do registro"}
+          titleIcon={<AlertCircle className={details.type==="error"?"text-coral":details.type==="warning"?"text-amber-200":"text-ice"} size={22} aria-hidden="true" />}
           footer={<Button fullWidth onClick={() => setDetails(null)}>Entendi</Button>}>
           <section className="space-y-2 rounded-2xl bg-void p-4">
-            <h3 className="font-medium text-ink-primary">O que aconteceu?</h3>
-            <p className="break-words text-sm text-ink-secondary">{details.message}</p>
+            <h3 className="font-medium text-ink-primary">{details.type==="error"?"O que aconteceu?":details.message}</h3>
+            {details.type==="error"&&<p className="break-words text-sm text-ink-secondary">{details.message}</p>}
+            {details.detailLines?.length? <ul className="space-y-3 border-t border-surface-border/50 pt-3">{details.detailLines.map((line,i)=><li key={i} className="break-words text-sm leading-relaxed text-ink-secondary">{line}</li>)}</ul>:null}
           </section>
           {details.action && <Button variant="secondary" className="mt-3" onClick={() => {
             const action = details.action;

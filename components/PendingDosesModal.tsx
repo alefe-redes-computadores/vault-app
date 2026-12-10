@@ -181,9 +181,12 @@ function PremiumPendingDosesModal({
       const firstError = dialogRef.current?.querySelector<HTMLElement>("[data-occurrence-error], [data-collective-error]");
       firstError?.scrollIntoView({ block: "nearest" });
     } } : undefined;
-    const message = pending ? `${saved} salvos · ${pending} ${pending === 1 ? "pendente" : "pendentes"}`
-      : saved === 1 ? "1 registro salvo" : `${saved} registros salvos`;
-    showToast(message, pending ? "warning" : "success", pending ? 7000 : 3000, details);
+    const message = pending ? (saved ? "Revisão parcialmente concluída." : "Revisão não concluída.") : "Revisão concluída.";
+    showToast(message, pending ? "warning" : "success", pending ? 7000 : 3000, details,undefined,undefined,[
+      `${saved} ${saved===1?"registro revisado":"registros revisados"} com leitura local confirmada.`,
+      `${pending} ${pending===1?"registro selecionado sem confirmação":"registros selecionados sem confirmação"}.`,
+      "O estado de sincronização de cada registro permanece disponível no histórico."
+    ]);
     trigger(pending ? "vibrate" : "success");
   };
   const {layerStyle}=useAndroidModalViewport(isOpen);

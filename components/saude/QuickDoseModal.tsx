@@ -1281,7 +1281,7 @@ export function PremiumQuickDoseModal({
           showToast(feedback.message, feedback.tone, feedback.reviewStock ? 9000 : undefined, feedback.reviewStock ? {
             label: "Conciliar estoque",
             onClick: () => router.push(medicationStockReviewHref(selectedMed.id!, writeDay)),
-          } : undefined);
+          } : undefined,undefined,undefined,feedback.detailLines);
         }else{
           trigger("success");
           showToast(`Não tomada de ${selectedMed.nome} registrada. ${savedEvidence.synced?'Sincronização confirmada.':'Aguardando sincronização.'}`,"success");

@@ -185,7 +185,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
       showToast(feedback.message, feedback.tone, feedback.reviewStock ? 9000 : undefined, feedback.reviewStock ? {
         label: "Conciliar estoque",
         onClick: () => router.push(medicationStockReviewHref(selectedMed.id!, actualDay)),
-      } : undefined);
+      } : undefined,undefined,undefined,feedback.detailLines);
       resetAndClose();
     } catch(error){
       trigger("error");

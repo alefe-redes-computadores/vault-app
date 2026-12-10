@@ -11,14 +11,17 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vault-ec07-'));
 fs.mkdirSync(evidence,{recursive:true});
 const repo='alefe-redes-computadores/vault-app',tag='vault-android-b9999',sha='c'.repeat(40),hash='a'.repeat(64),signer='b'.repeat(64),bytes=200000;
 const release={draft:false,prerelease:false,tag_name:tag,target_commitish:sha,html_url:'https://github.com/'+repo+'/releases/tag/'+tag,published_at:'2026-12-09T12:00:00Z',body:['VAULT_VERSION=1.4.0','VAULT_BUILD=9999','VAULT_COMMIT='+sha,'VAULT_APK_SHA256='+hash,'VAULT_APP_ID=com.alefejohsefe.vault','VAULT_CERT_SHA256='+signer].join('\n'),assets:[{name:'Vault-App.apk',size:bytes,digest:'sha256:'+hash,browser_download_url:'https://github.com/'+repo+'/releases/download/'+tag+'/Vault-App.apk'}]};
-const entry=String.raw`import React from 'react';
+const entry=String.raw`import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MoreArea} from '@/components/MoreSectionIndex';
+import {BottomSheet} from '@/components/ui/BottomSheet';
+import {ToastProvider,useToast} from '@/components/ToastProvider';
 import {VaultUpdateCenter} from '@/components/updates/VaultUpdateCenter';
 import {VaultEvolutionPanelXIX} from '@/components/updates/VaultEvolutionPanelXIX';
 import {getVaultUpdateSnapshot} from '@/lib/updates/client';
 window.qa.snapshot=getVaultUpdateSnapshot;
-createRoot(document.getElementById('root')).render(<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><VaultUpdateCenter/></MoreArea><MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX/></MoreArea></main>);
+function OverlayLab(){const [open,setOpen]=useState(false),[nested,setNested]=useState(false),[hits,setHits]=useState(0),[ancestor,setAncestor]=useState(0);const {showToast}=useToast();return <main onClick={()=>setAncestor(n=>n+1)}><output id="hits">{hits}</output><output id="ancestor">{ancestor}</output><button id="behind" style={{position:'fixed',top:30,left:20,width:120,height:60}} onClick={()=>setHits(n=>n+1)}>Fundo</button><button id="open" style={{position:'fixed',top:120,left:20}} onClick={()=>setOpen(true)}>Abrir gaveta</button><button id="toast" style={{position:'fixed',top:180,left:20}} onClick={()=>showToast('Tomada registrada.','info',0,undefined,undefined,undefined,['Persistência local concluída.','Sincronização pendente no momento do registro.'])}>Recibo sintético</button><BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Trocar pessoa"><button id="nest" onClick={()=>setNested(true)}>Editor protegido</button><BottomSheet isOpen={nested} onClose={()=>setNested(false)} title="Editor protegido" dismissible={false}><button id="done" onClick={()=>setNested(false)}>Concluir edição</button></BottomSheet></BottomSheet></main>}
+createRoot(document.getElementById('root')).render(location.search.includes('overlay=1')?<ToastProvider><OverlayLab/></ToastProvider>:<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><VaultUpdateCenter/></MoreArea><MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX/></MoreArea></main>);
 `;
 const bridge=String.raw`(()=>{
  if(location.hostname!=='127.0.0.1')throw Error('nonlab origin');
@@ -233,4 +236,37 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   finally{await ctx.close()}
  }
  assert.equal(Object.keys(report.cases).length,8);assert(Object.values(report.cases).every(x=>x.status==='PASS'),'EC07 matrix failed');
+ const overlayEvidence=[];
+ for(const touch of [false,true]){
+  const ctx=await browser.newContext({viewport:{width:390,height:780},isMobile:touch,hasTouch:touch,reducedMotion:'reduce'});
+  try{
+   const page=await ctx.newPage();await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+   await page.goto(origin+'/mais?overlay=1');
+   const open=page.locator('#open'),sheet=page.getByRole('dialog',{name:'Trocar pessoa',exact:true}),hits=page.locator('#hits');
+   await open.click();await sheet.waitFor();
+   const before=await page.locator('#ancestor').textContent();
+   if(touch)await page.touchscreen.tap(45,55);
+   else {await page.mouse.move(45,55);await page.mouse.down();assert(await sheet.isVisible(),'must remain mounted until full click');await page.mouse.up();}
+   await sheet.waitFor({state:'hidden'});assert.equal(await hits.textContent(),'0');assert.equal(await page.locator('#ancestor').textContent(),before);
+   await open.click();await sheet.waitFor();
+   if(!touch){await page.mouse.move(45,55);await page.mouse.down();await page.mouse.move(85,95);await page.mouse.up();assert(await sheet.isVisible(),'drag not dismissal');}
+   await page.locator('.vault-modal-layer').evaluate(el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:41,isPrimary:true,button:0,bubbles:true,clientX:45,clientY:55}));el.dispatchEvent(new PointerEvent('pointercancel',{pointerId:41,bubbles:true}));el.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));});
+   assert(await sheet.isVisible(),'cancelled gesture not dismissal');
+   await page.locator('#nest').click();const nested=page.getByRole('dialog',{name:'Editor protegido',exact:true});await nested.waitFor();
+   await page.keyboard.press('Escape');assert(await nested.isVisible(),'protected Escape consumed');
+   if(touch)await page.touchscreen.tap(45,55);else await page.mouse.click(45,55);
+   assert(await nested.isVisible());assert(await sheet.isVisible());assert.equal(await hits.textContent(),'0');
+   await page.locator('#done').click();await nested.waitFor({state:'hidden'});
+   await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
+   await page.locator('#toast').click();const toast=page.getByText('Tomada registrada.',{exact:true});await toast.waitFor();
+   assert.equal(await page.getByText('Sincronização pendente no momento do registro.',{exact:true}).count(),0);
+   await page.getByRole('button',{name:'Detalhes',exact:true}).click();const receipt=page.getByRole('dialog',{name:'Detalhes do registro',exact:true});await receipt.waitFor();
+   await receipt.getByText('Sincronização pendente no momento do registro.',{exact:true}).waitFor();
+   await page.screenshot({path:path.join(evidence,'bs01-to01-'+(touch?'touch':'mouse')+'.png')});
+   await receipt.getByRole('button',{name:'Entendi',exact:true}).click();await receipt.waitFor({state:'hidden'});
+   await page.getByRole('button',{name:'Fechar toast'}).click();await toast.waitFor({state:'hidden'});
+   overlayEvidence.push({touch,status:'PASS',noClickThrough:true,cancel:true,protectedNested:true,receiptDetails:true});
+  }finally{await ctx.close()}
+ }
+ report.overlay=overlayEvidence;assert.equal(overlayEvidence.length,2);console.log('BS01_TO01_CHROMIUM_PASS',JSON.stringify(overlayEvidence));
 }finally{fs.writeFileSync(path.join(evidence,'ec07-report.json'),JSON.stringify(report,null,2));if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});

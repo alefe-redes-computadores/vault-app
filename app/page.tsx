@@ -1164,7 +1164,7 @@ export default function HomePage() {
           if (feedbackMode === "collective") return;
           if(macro02Mode==='premium'){
             const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
-            showToast(feedback.message,feedback.tone);
+            showToast(feedback.message,feedback.tone,feedback.reviewStock?9000:undefined,undefined,undefined,undefined,feedback.detailLines);
             trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
             return;
           }
