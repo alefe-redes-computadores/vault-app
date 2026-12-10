@@ -63,3 +63,11 @@ test('erase cannot acknowledge an unrelated object or unexpected state',async()=
   assert.deepEqual(await rig(()=>ok('active')).client.erase(id),{state:'retry'});
   assert.deepEqual(await rig(()=>ok('deleted')).client.erase(id),{id,state:'deleted'});
 });
+
+test('session change takes precedence over malformed ACK or failure response',async()=>{
+  for(const response of [()=>Response.json({state:'reserved'}),()=>new Response('bad',{status:503}),()=>ok('reserved',other)]){
+    const {client,calls}=rig((_phase,_options,rotate)=>{rotate();return response();});
+    assert.deepEqual(await client.resume(intent),{state:'needs_session'});
+    assert.deepEqual(calls,['reserve']);
+  }
+});

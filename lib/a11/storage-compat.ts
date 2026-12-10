@@ -46,3 +46,17 @@ export function resolveLegacyStorageObjectA11(raw:unknown,expectedOrigin:string,
    return {bucket,path:parts.join('/')};
  }catch{return null;}
 }
+
+/** Safe creation scope for legacy consumers. Preserve category IDs and old object reads. */
+export function legacyUploadScopeA11(owner:string,folder:string):boolean {
+ return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner)&&
+   typeof folder==='string'&&folder.length>0&&folder.length<=128&&
+   folder!=='.'&&folder!=='..'&&!/[\\/%?#\u0000-\u001f\u007f]/.test(folder);
+}
+export function legacyFileNameA11(name:string,mime:string,uuid:string,thumbnail=false):string {
+ if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(uuid))throw Error('Identidade de arquivo inválida.');
+ const byMime:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'};
+ const suffix=name.includes('.')?name.split('.').pop()??'':'';
+ const ext=byMime[mime]||(/^[a-zA-Z0-9]{1,16}$/.test(suffix)?suffix.toLowerCase():'bin');
+ return (thumbnail?'thumb_':'')+uuid+'.'+ext;
+}

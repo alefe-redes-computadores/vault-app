@@ -8,9 +8,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePersons } from "@/hooks/usePersons";
-import { safeAddDocument, safeAddAnexoClinico } from "@/lib/db";
+import { db, safeAddDocument, safeAddAnexoClinico } from "@/lib/db";
 import { useToast } from "@/components/ToastProvider";
-import { supabase } from "@/lib/supabase/client";
+import { uploadLegacyFile } from "@/lib/supabase/storage";
+import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import { compressImage, generateThumbnail } from "@/lib/imageCompression";
 import { useModalGuard } from "@/hooks/useModalGuard";
 
@@ -38,6 +39,8 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   const [titulo, setTitulo] = useState("");
   
   const [isUploading, setIsUploading] = useState(false);
+  const uploadLock = useRef(false);
+  const fileSelection = useRef(0);
 
   // Limpeza de memória (Evita vazamento do createObjectURL)
   useEffect(() => {
@@ -47,6 +50,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   }, [preview]);
 
   const resetState = () => {
+    fileSelection.current++;
     setFile(null);
     setThumbnailFile(null);
     if (preview) URL.revokeObjectURL(preview);
@@ -66,7 +70,11 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
-    if (!selectedFile) return;
+    if (!selectedFile || uploadLock.current) return;
+    const selection=++fileSelection.current;
+    setFile(null);
+    setThumbnailFile(null);
+    setPreview(null);
 
     try {
       const isImage = selectedFile.type.startsWith("image/");
@@ -75,6 +83,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       const finalFile = await compressImage(selectedFile, 1600, 0.8);
       const thumbFile = isImage ? await generateThumbnail(selectedFile) : null;
       
+      if(selection!==fileSelection.current)return;
       setFile(finalFile);
       setThumbnailFile(thumbFile);
       
@@ -85,8 +94,9 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
         setPreview(null);
       }
     } catch (error) {
-      console.error("Erro ao processar arquivo:", error);
+      if(selection!==fileSelection.current)return;
       setFile(selectedFile);
+      setThumbnailFile(null);
       if (selectedFile.type.startsWith("image/")) {
         setPreview(URL.createObjectURL(selectedFile));
       }
@@ -94,47 +104,33 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   };
 
   const handleUpload = async () => {
+    if(uploadLock.current)return;
     if (!user?.id || !file || !personId || !titulo.trim()) {
       showToast("Preencha todos os campos obrigatórios", "error");
       return;
     }
 
+    uploadLock.current=true;
     setIsUploading(true);
 
     try {
       const isImage = file.type.startsWith("image/");
-      const fileExt = file.name.split('.').pop();
-      const baseUuid = crypto.randomUUID();
-      
-      const fileName = `${baseUuid}.${fileExt}`;
-      const filePath = `${user.id}/${categoria}/${fileName}`;
-
-      // 1. Upload do Arquivo Principal
-      const { error: uploadError } = await supabase.storage
-        .from('vault-attachments')
-        .upload(filePath, file);
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('vault-attachments')
-        .getPublicUrl(filePath);
-
-      let thumbnailPublicUrl = undefined;
-
-      // 2. Upload da Miniatura (Se for imagem)
-      if (isImage && thumbnailFile) {
-        const thumbPath = `${user.id}/${categoria}/thumb_${fileName}`;
-        const { error: thumbError } = await supabase.storage
-          .from('vault-attachments')
-          .upload(thumbPath, thumbnailFile);
-          
-        if (!thumbError) {
-          const { data: thumbData } = supabase.storage
-            .from('vault-attachments')
-            .getPublicUrl(thumbPath);
-          thumbnailPublicUrl = thumbData.publicUrl;
-        }
+      const assertScope=async()=>{
+        const [{data,error},person]=await Promise.all([getLocalFirstAuthUser(),db.persons.get(personId)]);
+        if(error||data.user?.id!==user.id||person?.user_id!==user.id)
+          throw Error('Conta ou pessoa alterada durante o envio.');
+      };
+      await assertScope();
+      const baseUuid=crypto.randomUUID();
+      const primary=await uploadLegacyFile(user.id,file,categoria,{id:baseUuid});
+      if(primary.error||!primary.url)throw Error('Envio não confirmado.');
+      const publicUrl=primary.url;
+      let thumbnailPublicUrl:string|undefined;
+      if(isImage&&thumbnailFile){
+        const thumbnail=await uploadLegacyFile(user.id,thumbnailFile,categoria,{id:baseUuid,thumbnail:true});
+        if(!thumbnail.error&&thumbnail.url)thumbnailPublicUrl=thumbnail.url;
       }
+      await assertScope();
 
       // 3. Roteamento Inteligente no Dexie (Salvando Original + Thumbnail)
       if (categoria === "pessoal") {
@@ -174,9 +170,9 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       onClose();
 
     } catch (error) {
-      console.error("Erro no upload:", error);
       showToast("Erro ao enviar arquivo", "error");
     } finally {
+      uploadLock.current=false;
       setIsUploading(false);
     }
   };
@@ -237,7 +233,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                     </div>
                   )}
                   <button 
-                    onClick={() => { setFile(null); setThumbnailFile(null); setPreview(null); }}
+                    onClick={() => { if(uploadLock.current)return; fileSelection.current++; setFile(null); setThumbnailFile(null); setPreview(null); }}
                     className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-void/80 text-white backdrop-blur-md"
                   >
                     <X size={14} />

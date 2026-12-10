@@ -19,7 +19,7 @@ function load(path){
 }
 const {auditA11Certification,A11_TRACKS,redactA11Report}=load('lib/a11/certification-policy.ts');
 const {compareA11Parity,checkTwoDeviceScheduling}=load('lib/a11/parity-oracle.ts');
-const {classifyVaultStorageUrl,summarizeA11StorageReferences,A11_STORAGE_POLICY,resolveLegacyStorageObjectA11}=load('lib/a11/storage-compat.ts');
+const {classifyVaultStorageUrl,summarizeA11StorageReferences,A11_STORAGE_POLICY,resolveLegacyStorageObjectA11,legacyUploadScopeA11,legacyFileNameA11}=load('lib/a11/storage-compat.ts');
 const sha='0123456789abcdef0123456789abcdef01234567';
 const status=auditA11Certification([],sha);
 eq(status.passed,0);eq(status.unverified,14);ok(!status.ready,'Sem provas não certificar');
@@ -151,4 +151,19 @@ console.log('VAULT_A11_DIRIGIDO_OK | '+checked+' verificacoes | 2x2 sintetico | 
  prefix+'vault-attachments/'+owner+'/docs/a%252fb.pdf',prefix+'vault-attachments/'+path+'?x=1',
  prefix+'clinical-private/'+path,prefix+'documents/'+path,'https://foreign.example/storage/v1/object/public/vault-attachments/'+path,path])
    eq(resolveLegacyStorageObjectA11(raw,origin,owner),null);
+}
+
+{
+ const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
+ ok(legacyUploadScopeA11(owner,'saude'),'legacy category stays supported');
+ ok(legacyUploadScopeA11(owner,id),'real category ID stays supported');
+ for(const folder of ['','..','a/b','a%2fb','a?b','a#b','a\\b'])ok(!legacyUploadScopeA11(owner,folder),'unsafe folder rejected');
+ ok(!legacyUploadScopeA11('other','docs'),'owner must be a UUID');
+ eq(legacyFileNameA11('old.png','image/jpeg',id),id+'.jpg');
+ eq(legacyFileNameA11('old.png','image/jpeg',id,true),'thumb_'+id+'.jpg');
+ eq(legacyFileNameA11('anything','application/pdf',id),id+'.pdf');
+ eq(legacyFileNameA11('bad.%2f','',id),id+'.bin');
+ const gallery=read('components/UploadGaleriaModal.tsx');
+ ok(gallery.includes('await uploadLegacyFile(')&&!gallery.includes('getPublicUrl('),'gallery uses one transport');
+ ok(gallery.includes('await assertScope()')&&gallery.includes('uploadLock.current'),'gallery checks scope and concurrent submission');
 }

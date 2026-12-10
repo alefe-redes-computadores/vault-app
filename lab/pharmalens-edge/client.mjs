@@ -18,6 +18,11 @@ export function edgeAttachmentClient({ endpoint, getAccessToken, fetcher=fetch }
         method, body, redirect:'error', cache:'no-store', signal:AbortSignal.timeout(10_000),
         headers:{authorization:'Bearer '+token,...(contentType?{'content-type':contentType}:{})},
       });
+      // Credential change takes precedence over any transport result, including a malformed ACK.
+      if(await getAccessToken()!==token) {
+        try { await response.body?.cancel(); } catch { /* no response from old session is used */ }
+        return {state:'needs_session'};
+      }
       if(response.ok){
         // Do not acknowledge a different intention, an unexpected phase, or a malformed 2xx.
         // A changed credential cannot complete a request belonging to the earlier session.

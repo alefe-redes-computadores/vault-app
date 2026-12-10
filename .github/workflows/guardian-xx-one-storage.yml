@@ -34,7 +34,7 @@ jobs:
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
           git rev-parse HEAD HEAD^{tree}
       - name: Synthetic transport and worker tests
-        run: node --test lab/pharmalens-edge/client-ack.test.mjs lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/runtime-policy.test.mjs
+        run: node --test lab/pharmalens-edge/client-ack.test.mjs lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/runtime-policy.test.mjs lab/pharmalens-edge/terminal.test.mjs
       - name: Locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Persistent queue and M3 contracts
