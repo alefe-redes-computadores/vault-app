@@ -33,10 +33,12 @@ ok(reg.getVaultUpdateDecision(null,release,run)==='unknown_installed','sem build
 ok(reg.parseVaultWorkflowRun({workflow_runs:[{...makeRun(2203,'completed','success'),html_url:'https://evil.invalid'}]})===null,'Actions URL externa não aceita');
 ok(reg.parseVaultWorkflowRun({workflow_runs:[{...makeRun(2203,'completed','success'),created_at:'garbage'}]}).createdAt===null,'timestamp inválido não é mostrado como data');
 const ui=read('components/updates/VaultUpdateCenter.tsx');
-for(const word of ['Instalado neste aparelho','O que mudou nesta atualização','Compilação em andamento','Release certificada','Expira em','Copiar SHA-256','Ver release','Baixar manualmente','Procurar atualizações','VaultNativeUpdateFlow','VaultUpdateHistory','checkedLabel','releaseRunGap','aria-pressed={notifyEnabled}']) ok(ui.includes(word),'central preserva '+word);
+ok(ui.includes('{native?"Versão instalada":"Versão PWA"}'),'central distingue identidade instalada Android e versão PWA');
+for(const word of ['O que mudou nesta atualização','Compilação em andamento','Release certificada','Expira em','Copiar SHA-256','Ver release','Baixar manualmente','Procurar atualizações','VaultNativeUpdateFlow','VaultUpdateHistory','checkedLabel','releaseRunGap','aria-pressed={notifyEnabled}']) ok(ui.includes(word),'central preserva '+word);
 ok(ui.indexOf('O que mudou nesta atualização')<ui.indexOf('Cópia temporária para testes'),'novidades antes de informações efêmeras');
 ok(ui.indexOf('VaultNativeUpdateFlow release=')<ui.indexOf('Cópia temporária para testes'),'download nativo antecede artefato teste');
 const native=read('components/updates/VaultNativeUpdateFlow.tsx');
+ok(native.includes('Versão instalada') && native.includes('Nova versão'),'fluxo de atualização distingue instalação local e versão oferecida');
 ok(native.includes('downloadVerified')&&native.includes('installVerified')&&native.includes('cancelDownload'),'ponte segura nativa não removida');
 const client=read('lib/updates/client.ts');
 ok(client.includes('SIX_HOURS')&&client.includes('parseVaultTemporaryArtifact')&&client.includes('release:null'),'fonte instalada/cache/erro fechado');
