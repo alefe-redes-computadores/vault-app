@@ -3,6 +3,7 @@ import {readMedicationQueueRows} from '@/lib/sync/medication-chain';
 import {requireMacro02AtomicEpoch} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
+import {exactMacro02ValueIdentity} from "@/lib/dose-premium/cutover-storage-codec";
 import {capturePharmaceuticalSnapshot} from '@/lib/dose-premium/pharmaceutical-snapshot';
 import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, medicationQueueMatches, type AtomicIntent } from "@/lib/dose-premium/atomic-envelope";
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
@@ -50,6 +51,7 @@ type DoseStatus =
   | "clear";
 
 interface SetDoseStatusInput {
+  collectivePreparation?:CollectiveDosePreparation;
   automaticStock?:boolean;
   unit?: DoseUnitFields;
   expected?: DoseSnapshot | null;
@@ -97,6 +99,30 @@ interface SetDoseStatusInput {
    */
   adjustStock?: boolean;
   motivo?: string;
+}
+
+// PERF11: one explicit, bounded confirmation wave. No persisted/completed
+// authorization cache. All prepares start concurrently, using only R5's
+// existing in-flight authenticated request sharing. Each opaque ticket
+// belongs to exactly one selected occurrence and is consumed once.
+export type CollectiveDosePreparation=Readonly<{kind:'collective-dose-preparation'}>;
+type PreparedCollectiveDose={owner:string;identity:string;authority:Awaited<ReturnType<typeof prepareMacro02ClinicalWrite>>;wall:number;mono:number};
+const collectiveDosePreparations=new WeakMap<CollectiveDosePreparation,PreparedCollectiveDose>();
+const MAX_COLLECTIVE_WAVE=4;
+const MAX_PREPARED_AGE_MS=500;
+function collectiveDoseIdentity(input:SetDoseStatusInput){
+ if(input.status!=='taken'||input.automaticStock!==true||input.onlyIfPending!==true||input.requireRegisteredStock!==true||input.expected===undefined||!input.tomadoEm||input.requireKnownEmptyStock===true||input.motivo!==undefined)throw Error('Confirme os dados da revisão coletiva.');
+ return exactMacro02ValueIdentity([requirePersonId(input.personId),requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario),normalizeTakenAt(input.tomadoEm),input.quantidade,input.unit,input.expected,input.adjustStock??true]);
+}
+function collectivePreparationFresh(p:PreparedCollectiveDose){
+ const wall=Date.now()-p.wall,mono=performance.now()-p.mono;
+ return wall>=0&&mono>=0&&wall<=MAX_PREPARED_AGE_MS&&mono<=MAX_PREPARED_AGE_MS;
+}
+function consumeCollectivePreparation(ticket:CollectiveDosePreparation,uid:string,input:SetDoseStatusInput){
+ const p=collectiveDosePreparations.get(ticket);
+ collectiveDosePreparations.delete(ticket);
+ if(!p||p.owner!==uid||p.identity!==collectiveDoseIdentity(input))throw Error('A revisão coletiva mudou. Confira o registro antes de continuar.');
+ return p;
 }
 
 interface RegistrarTomadaAvulsaInput {
@@ -1130,7 +1156,32 @@ export const doseLogsRepository = {
     await authority.assertCurrent();
   },
 
+  /** Prepare distinct selected writes concurrently, then the caller consumes
+   * them sequentially through setStatus. The same authenticated in-flight
+   * read can serve these overlapping preparations. No arbitrary authority
+   * injection, no optimistic result, no write here. */
+  async prepareCollectiveStatusWave(scope:{user_id:string;person_id:string},inputs:readonly SetDoseStatusInput[]):Promise<CollectiveDosePreparation[]>{
+    if(!inputs.length||inputs.length>MAX_COLLECTIVE_WAVE||!scope.user_id||!scope.person_id)throw Error('Confira a seleção de registros.');
+    const user=await requireAuthenticatedUser();
+    if(user.id!==scope.user_id||inputs.some(input=>input.personId!==scope.person_id||input.collectivePreparation!==undefined))throw Error('O contexto da revisão mudou.');
+    const identities=inputs.map(collectiveDoseIdentity);
+    const slots=inputs.map(input=>JSON.stringify([requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario)]));
+    if(new Set(slots).size!==slots.length)throw Error('Há registros repetidos na revisão.');
+    const authorities=await Promise.all(inputs.map(()=>prepareMacro02ClinicalWrite(user.id)));
+    const wall=Date.now(),mono=performance.now();
+    if(authorities.some(a=>a.writer!=='premium'||a.epoch!==authorities[0].epoch))throw Error('A autoridade da revisão mudou.');
+    return identities.map((identity,i)=>{
+      const ticket=Object.freeze({kind:'collective-dose-preparation' as const});
+      collectiveDosePreparations.set(ticket,{owner:user.id,identity,authority:authorities[i],wall,mono});
+      return ticket;
+    });
+  },
+  releaseCollectiveStatusWave(tickets:readonly CollectiveDosePreparation[]){
+    for(const ticket of tickets)collectiveDosePreparations.delete(ticket);
+  },
+
   async setStatus({
+    collectivePreparation,
     personId,
     medicamentoId,
     data,
@@ -1177,8 +1228,16 @@ export const doseLogsRepository = {
     const user =
       await requireAuthenticatedUser();
 
-    const authority=await prepareMacro02ClinicalWrite(user.id);
+    const prepared=collectivePreparation?consumeCollectivePreparation(collectivePreparation,user.id,{personId,medicamentoId,data,horario,status,quantidade,tomadoEm,requireRegisteredStock,requireKnownEmptyStock,onlyIfPending,adjustStock,automaticStock,motivo,unit,expected}):null;
+    let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id);
+    if(prepared&&(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch))throw Error('A autoridade da revisão mudou.');
     const countProof=automaticStock&&status==='taken'&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,safeTakenAt,authority.epoch):null;
+    // A receipt recovery or earlier item may have taken time. Never carry
+    // a prepared wave across an extended wait; renew against the server.
+    if(prepared&&authority===prepared.authority&&!collectivePreparationFresh(prepared)){
+      authority=await prepareMacro02ClinicalWrite(user.id);
+      if(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch)throw Error('A autoridade da revisão mudou.');
+    }
     const result = await db.transaction(
       "rw",
       [

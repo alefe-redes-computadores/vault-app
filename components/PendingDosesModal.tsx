@@ -53,7 +53,7 @@ import {db} from "@/lib/db";
 import {useLiveQuery} from "dexie-react-hooks";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
-import { doseLogsRepository } from "@/lib/repositories/doseLogs";
+import { doseLogsRepository, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
 import { medicationPending } from "@/lib/dose-premium/atomic-envelope";
 import {captureStockCount,explicitStockUnit,cycleIdentity,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
@@ -85,7 +85,7 @@ export type PendingDose = {
     | "Anterior";
 };
 
-export type PendingDoseResolution = { requireRegisteredStock?: boolean; requireKnownEmptyStock?:boolean; confirmation?:HomeDoseConfirmation; confirmedAt?:string } & (
+export type PendingDoseResolution = { requireRegisteredStock?: boolean; requireKnownEmptyStock?:boolean; confirmation?:HomeDoseConfirmation; confirmedAt?:string; collectivePreparation?:CollectiveDosePreparation } & (
   | {
       kind:
         "scheduled";
@@ -810,12 +810,21 @@ function PremiumPendingDosesModal({
         medicationId:dose.medicamentoId,actualAt,quantity:confirmation.quantity,unit:confirmation.unit,
       })),confirmedAt);
       setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"writing"});
-      for(const {key,dose,confirmation,resolution} of proposals){
+      for(let offset=0;offset<proposals.length;offset+=4){
+        const wave=proposals.slice(offset,offset+4);
+        // Start distinct per-occurrence prepares together; writes stay ordered.
+        const tickets=await doseLogsRepository.prepareCollectiveStatusWave(reviewScope,wave.map(({dose,confirmation,actualAt})=>({
+          personId:reviewScope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'taken',
+          tomadoEm:actualAt,quantidade:confirmation.quantity,unit:confirmation.unit,expected:dose.review.expected,
+          onlyIfPending:true,automaticStock:true,adjustStock:confirmation.adjustStock,requireRegisteredStock:true,
+        })));
+        try{
+        for(const [index,{key,dose,confirmation,resolution}] of wave.entries()){
         try{
           const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
           if(!current||resolvedKeysRef.current.has(pendingDoseKey(current)))throw Error("A pendência mudou. Abra a revisão atual.");
           assertHomeReviewScope(current.review,reviewScope,current);
-          await onResolveDose(current,{...resolution,confirmedAt,confirmation,requireRegisteredStock:true},"collective");
+          await onResolveDose(current,{...resolution,confirmedAt,confirmation,requireRegisteredStock:true,collectivePreparation:tickets[index]},"collective");
           successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));setResolvedInSession(count=>count+1);
         }catch(error){
           const message=operationFeedback(error,"Não foi possível confirmar o registro");
@@ -823,6 +832,8 @@ function PremiumPendingDosesModal({
           setOccurrenceErrors(previous=>({...previous,[key]:message}));
         }
         setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing"});
+        }
+        }finally{doseLogsRepository.releaseCollectiveStatusWave(tickets);}
       }
       if(failures.length)setCollectiveError(failures.join("\n"));
     }catch(error){const message=operationFeedback(error,"Não foi possível conferir a seleção");failures.push(message);setCollectiveError(message);}

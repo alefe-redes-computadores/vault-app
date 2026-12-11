@@ -13,9 +13,9 @@ const cycle='11111111-1111-4111-8111-111111111111',otherCycle='22222222-2222-422
 const med={id:'m',user_id:'u',person_id:'p',nome:'Synthetic',tipo_uso:'continuo',estoque_quantidade:12,estoque_ciclo_id:cycle,estoque_unidade_medida:'ml',estoque_gotas_por_ml:20,estoque_unidade_por_dose:5,updated_at:'2026-11-25T00:00:00Z',synced:true};
 const currentDate='2026-11-25',takenAt='2026-11-25T11:00:00Z',declared=unit.declareDoseUnit('drop','declared');
 let v51Receipt=null,v51Calls=[];
-let state,depth=0,dispatch=0,failQueue=false,skipQueue=false,corruptStock=false,corruptDose=false,writer='premium',failAuthorityAt=0,authorityChecks=0,queueReads=0,medReads=0,onQueueRead=null,previewDepth=false;
+let state,depth=0,dispatch=0,failQueue=false,skipQueue=false,corruptStock=false,corruptDose=false,writer='premium',failAuthorityAt=0,authorityChecks=0,authorityPrepares=0,queueReads=0,medReads=0,onQueueRead=null,previewDepth=false;
 const clone=x=>structuredClone(x);
-function reset(m=med,logs=[]){v51Receipt=null;v51Calls=[];state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;queueReads=0;medReads=0;onQueueRead=null;previewDepth=false;}
+function reset(m=med,logs=[]){v51Receipt=null;v51Calls=[];state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;authorityPrepares=0;queueReads=0;medReads=0;onQueueRead=null;previewDepth=false;}
 const db={medicamentos:{get:async id=>{medReads++;return id===state.med.id?clone(state.med):undefined;},bulkGet:async ids=>{assert(depth);medReads++;return ids.map(id=>id===state.med.id?clone(state.med):undefined);},update:async(id,changes)=>{assert(depth);assert.equal(id,state.med.id);state.med={...state.med,...clone(changes)};if(corruptStock)state.med.estoque_quantidade+=.01;return 1;}},doseLogs:{get:async id=>clone(state.logs.get(id)),add:async row=>{assert(depth);assert(!state.logs.has(row.id));state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},put:async row=>{assert(depth);state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},delete:async id=>{assert(depth);state.logs.delete(id);},where:k=>({equals:v=>({filter:f=>({toArray:async()=>[...state.logs.values()].filter(r=>r[k]===v&&f(r)).map(clone)})})})},syncQueue:{toArray:async()=>{queueReads++;onQueueRead?.(queueReads);return [...state.queue.values()].map(clone);},where:k=>({equals:v=>({first:async()=>clone([...state.queue.values()].find(x=>x[k]===v)),and:f=>({toArray:async()=>[...state.queue.values()].filter(x=>{const field=k.includes('payload.medicamento_id')?'medicamento_id':'id';return Array.isArray(v)&&[x.payload.user_id,x.payload.person_id,x.payload[field]].every((value,i)=>value===v[i])&&f(x);}).map(clone)})})})},transaction:async(...a)=>{const backup=clone(state);depth++;try{return await a.at(-1)()}catch(e){state=backup;throw e;}finally{depth--;}}};
 const atomic=require(path.join(dir,'atomic-envelope.js'));
 const activeQueue=require(path.join(dir,'cutover-active-queue-r5.js'));
@@ -25,7 +25,7 @@ m.require=name=>{
  if(name.startsWith('@/lib/dose-premium/'))return require(path.join(dir,name.split('/').at(-1)+'.js'));
  if(name==='@/lib/sync/medication-chain'){const file=path.join(root,'lib/sync/medication-chain.ts'),child=new Module(file,m);child.require=m.require;child._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);return child.exports;}
  if(name==='@/lib/sync/macro02-residual-write')return {runMacro02ResidualWrite:()=>{throw Error('unexpected residual writer in canonical dose contract');}};
- if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async uid=>{assert.equal(uid,'u');assert.equal(depth,0);return {writer,epoch:writer==='premium'?cycle:undefined,assertCurrent:async()=>{assert.equal(depth>0,!previewDepth,'preview authority outside IDB; writer authority inside atomic transaction');if(++authorityChecks===failAuthorityAt)throw Error('authority invalidated');}};}};
+ if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async uid=>{assert.equal(uid,'u');assert.equal(depth,0);authorityPrepares++;return {writer,epoch:writer==='premium'?cycle:undefined,assertCurrent:async()=>{assert.equal(depth>0,!previewDepth,'preview authority outside IDB; writer authority inside atomic transaction');if(++authorityChecks===failAuthorityAt)throw Error('authority invalidated');}};}};
  if(name==='@/lib/db')return {db,safeSetDoseLog:()=>{throw Error('unexpected legacy writer');},safeUpdateMedicamento:()=>{throw Error('unexpected ordinary stock writer');}};
  if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:'u'}},error:null})};
  if(name==='@/lib/supabase/client')return {supabase:{rpc:(name,args)=>({abortSignal:async signal=>{assert.equal(depth,0);assert(!signal.aborted);v51Calls.push({name,args});return {data:name==='vault_macro02_read_stock_count_v51'?v51Receipt:null,error:null};}})}};
@@ -141,6 +141,21 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  await check('actual future taken instant fails closed',async()=>{reset();await assert.rejects(confirm({tomadoEm:'2099-01-01T00:00:00Z'}),/não futuro/);assert.equal(state.logs.size,0);});
  await check('actual pending coupled intentions remain immutable and ordered',async()=>{reset();await confirm();const first=clone([...state.queue.values()][0]);await confirm({quantidade:8});assert.equal(state.queue.size,2);assert.deepEqual(state.queue.get(first.chave),first);const chain=atomic.medicationPending([...state.queue.values()],{user_id:'u',person_id:'p',medicationId:'m'});assert.equal(chain[1].predecessor,chain[0].operationId);assert.equal(chain[1].sequence,2);assert.equal(chain[1].stockBefore.balance,11.75);assert.equal(state.med.estoque_quantidade,11.6);});
  const preview=async(selected,scope={user_id:'u',person_id:'p'})=>{previewDepth=true;try{return await repo.assertCollectiveStock(scope,selected,'2026-11-25T23:00:00Z');}finally{previewDepth=false;}};
+ await check('PERF11 bounded collective prepares are exact, one-use, ordered, and revocable',async()=>{
+  reset();const inputs=[{...base,expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true},{...base,horario:'09:00',expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true}];
+  // The real runtime separately verifies concurrent same-account in-flight
+  // sharing. Here exercise actual repository ticket validation + atomic write.
+  const tickets=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
+  assert.equal(authorityPrepares,2);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);
+  const first=await repo.setStatus({...inputs[0],collectivePreparation:tickets[0]});assert(state.logs.has(first));assert.equal(authorityPrepares,2);
+  await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:tickets[0]}),/revisão coletiva mudou/);
+  const saved=clone(state);await assert.rejects(repo.setStatus({...inputs[1],quantidade:6,collectivePreparation:tickets[1]}),/revisão coletiva mudou/);assert.deepEqual(state,saved);
+  await assert.rejects(repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[1],inputs[1]]),/repetidos/);
+  const next=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[1]]);
+  repo.releaseCollectiveStatusWave(next);await assert.rejects(repo.setStatus({...inputs[1],collectivePreparation:next[0]}),/revisão coletiva mudou/);
+  reset();const revoked=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[0]]);failAuthorityAt=1;const before=clone(state);
+  await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:revoked[0]}),/authority invalidated/);assert.deepEqual(state,before);assert.equal(dispatch,0);
+ });
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
  await check('collective preview uses one coherent local image when no network proof is required',async()=>{
    for(const n of [1,10]){
