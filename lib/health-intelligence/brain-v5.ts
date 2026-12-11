@@ -247,3 +247,16 @@ export function brainV5AllowsUserLifecyclePatch(x:BrainV5Alert,patch:Partial<Pic
  // Keep reading metadata separate; only the evaluator may close/reopen a protected condition.
  return patch.state===undefined&&patch.feedback===undefined&&patch.snoozed_until===undefined&&patch.closure_reason===undefined;
 }
+
+/** BR04: the overview is a read-only projection of the shared ledger.
+ * An exact person fence is repeated here; account ownership is supplied by
+ * the shared provider. Reading, legacy deferral and feedback never remove a
+ * protected open condition. No claim that a ledger snapshot is a fresh exam. */
+export function brainAttentionOverview(records:readonly BrainV5Alert[],personId:string|null|undefined){
+ if(!personId)return [];
+ const severity=(row:BrainV5Alert)=>row.snapshot.gravidade_seguranca==="critica"?3:row.snapshot.gravidade_seguranca==="importante"?2:row.snapshot.gravidade_seguranca==="atencao"?1:0;
+ return rankBrainV5(records.filter(row=>row.person_id===personId&&row.state!=="resolved"&&brainV5ProtectsCondition(row))).sort((a,b)=>severity(b)-severity(a));
+}
+export function brainExactAnalysisHref(row:BrainV5Alert){
+ return "/inteligencia/alertas?"+new URLSearchParams({insight:row.insight_id,alert_key:row.key,episode:String(row.episode||1)}).toString();
+}

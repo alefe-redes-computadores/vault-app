@@ -18,9 +18,9 @@ function Opportunity({item,scope,onNavigate,compact=false}:{item:FeatureOpportun
  const state=useCareOpportunityDismissal(scope,item.signature,item.id);
  const {trigger}=useHapticFeedback();
  if(!state.ready||state.dismissed)return null;
- return <article className="rounded-[18px] border border-surface-border bg-surface p-3" data-feature-opportunity={item.id}>
+ return <article className="rounded-[18px] border border-violet-400/20 bg-surface p-3" data-feature-opportunity={item.id}>
   <div className="flex items-start gap-3"><FeatureIcon tone={item.tone}/><div className="min-w-0 flex-1"><p className="flex items-center gap-1 text-[10px] font-semibold text-violet-300"><BrainCircuit size={12} aria-hidden="true"/> Oportunidade</p><h3 className="mt-1 break-words text-sm font-semibold">{item.label}</h3></div></div>
-  {!compact&&<details className="mt-2 text-xs text-ink-muted"><summary className="min-h-11 cursor-pointer py-3">Por que estou vendo isso?</summary><p className="pb-2 leading-relaxed">{item.reason}</p></details>}
+  {compact?<p className="mt-2 text-xs leading-relaxed text-ink-muted">{item.reason}</p>:<details className="mt-2 text-xs text-ink-muted"><summary className="min-h-11 cursor-pointer py-3">Por que estou vendo isso?</summary><p className="pb-2 leading-relaxed">{item.reason}</p></details>}
   <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-surface-border pt-2"><button type="button" onClick={()=>{trigger("light");onNavigate(item.href)}} className="flex min-h-11 flex-1 items-center justify-between gap-2 rounded-xl bg-surface-raised px-3 text-left text-xs font-semibold text-ink-primary">Consultar<ChevronRight size={16}/></button><button type="button" onClick={()=>{trigger("light");state.dismiss()}} className="min-h-11 rounded-xl px-3 text-xs text-ink-muted">Agora não</button></div>
  </article>;
 }

@@ -58,6 +58,14 @@ const reopenedChanges=v5.reconcileBrainV5("p",[shortage],closedChanges,new Date(
 assert.deepEqual(reopenedChanges.previous_episodes[0].material_changes,changedRows[0].episode_material_changes);
 assert.equal(reopenedChanges.episode_material_changes,undefined);
 assert.equal(firstShortage[0].episode_material_changes,undefined);
+// BR04 overview uses the same protected state projection, even before legacy
+// suppression is healed; exact episode is carried to the existing detail.
+const overview=v5.brainAttentionOverview([oldSuppressed,{...oldSuppressed,person_id:"foreign",key:"foreign"},{...oldSuppressed,state:"resolved",key:"closed"}],"p");
+assert.equal(overview.length,1);assert.equal(overview[0],oldSuppressed);
+assert.equal(v5.brainAttentionOverview([oldSuppressed],null).length,0);
+assert.equal(v5.brainAttentionOverview([{...oldSuppressed,last_seen_at:t2,reviewed_at:t2}],"p").length,1);
+const exact=new URL(v5.brainExactAnalysisHref(current),"https://vault.local");
+assert.equal(exact.pathname,"/inteligencia/alertas");assert.equal(exact.searchParams.get("insight"),current.insight_id);assert.equal(exact.searchParams.get("alert_key"),current.key);assert.equal(exact.searchParams.get("episode"),String(current.episode));
 const seen={...rows[0],last_seen_at:t1};
 rows=v5.reconcileBrainV5("p",[base],[seen],t2);
 assert.equal(rows[0].state,"active");assert.equal(rows[0].last_seen_at,t1);assert.equal(rows[0].occurrences,1);

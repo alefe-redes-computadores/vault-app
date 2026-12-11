@@ -48,7 +48,13 @@ function owned<T extends Owned>(rows:readonly T[],scope:Scope):Array<T&{id:strin
  for(const id of ambiguous)ids.delete(id);
  return [...ids.values()];
 }
-const newest=<T extends {id:string}>(rows:readonly T[],date:(row:T)=>string)=>[...rows].sort((a,b)=>date(b).localeCompare(date(a))||a.id.localeCompare(b.id))[0];
+// PERF: retain exactly the original date-descending / id-ascending tie rule
+// without allocating and sorting an entire copy for a single winner.
+function newest<T extends {id:string}>(rows:readonly T[],date:(row:T)=>string):T|undefined{
+ let best:T|undefined,bestDate="";
+ for(const row of rows){const day=date(row);if(!best||day.localeCompare(bestDate)>0||(day===bestDate&&row.id.localeCompare(best.id)<0)){best=row;bestDate=day;}}
+ return best;
+}
 const target=(path:string,id:string)=>path+"?id="+encodeURIComponent(id);
 export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:Scope):FeatureOpportunity[]{
  if(!ctx||!scope.user_id||!scope.person_id||ctx.userId!==scope.user_id||ctx.personId!==scope.person_id||!civil(ctx.hoje))return [];
