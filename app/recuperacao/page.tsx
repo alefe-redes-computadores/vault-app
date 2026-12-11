@@ -248,7 +248,7 @@ export default function RecoveryCenterPage() {
             <Download size={16} className="text-violet-300" />
             <div>
               <h2 className="text-sm font-semibold">Backup portátil</h2>
-              <p className="text-xs text-ink-muted">Snapshot lógico dos dados da conta neste dispositivo.</p>
+              <p className="text-xs text-ink-muted">Cópia dos dados desta conta disponíveis neste aparelho.</p>
             </div>
           </div>
           <div className="mt-3">

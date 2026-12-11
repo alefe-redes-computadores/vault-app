@@ -71,7 +71,12 @@ export async function runManualVaultSync<T extends ManualSyncQueueResult>({
     throw cause;
   }
   };
-  const operation = execute();
+  // Install the joinable promise before execute publishes synchronous runtime changes.
+  // Preserve the established synchronous start of the first manual pull.
+  let start: (() => void) | undefined;
+  const operation = owner ? new Promise<ManualSyncResult<T>>((resolve, reject) => {
+    start = () => { void execute().then(resolve, reject); };
+  }) : execute();
   if (owner) {
     const stored = operation as Promise<ManualSyncResult<ManualSyncQueueResult>>;
     activeManualSyncs.set(owner, stored);
@@ -79,6 +84,7 @@ export async function runManualVaultSync<T extends ManualSyncQueueResult>({
       () => { if (activeManualSyncs.get(owner) === stored) activeManualSyncs.delete(owner); },
       () => { if (activeManualSyncs.get(owner) === stored) activeManualSyncs.delete(owner); },
     );
+    start?.();
   }
   return operation;
 }

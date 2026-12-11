@@ -72,7 +72,8 @@ export function projectInboxRows(rows:readonly InboxCommunication[]):InboxCommun
  const groups=new Map<string,InboxCommunication[]>();
  for(const r of rows){
   const key=r.category==="insights"&&r.source_key?JSON.stringify([r.user_id,r.person_id,r.source_key]):r.id;
-  groups.set(key,[...(groups.get(key)??[]),r]);
+  const group=groups.get(key);
+  if(group)group.push(r);else groups.set(key,[r]);
  }
  return [...groups.values()].map(group=>{
   const row=group.find(r=>!r.cancelled_at&&(r.produced_at||r.delivered_at))??group[0];
@@ -98,4 +99,17 @@ export function markInboxRows(rows:InboxCommunication[],userId:string,personId:s
 export async function inboxId(parts:readonly unknown[]):Promise<string>{
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(parts)));
  return "cn02-"+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+/** Read-only clock boundary: communication state and civil date labels only.
+ * It does not schedule notifications, infer delivery or acknowledge records. */
+export function nextInboxRefreshAt(rows:readonly InboxCommunication[],userId:string,personId:string,now:number):number{
+ const date=new Date(now);
+ let next=new Date(date.getFullYear(),date.getMonth(),date.getDate()+1).getTime();
+ for(const row of rows){
+  if(row.user_id!==userId||row.person_id!==personId||!validInboxCommunication(row)||row.delivered_at||row.cancelled_at||!row.accepted_at||!row.scheduled_for)continue;
+  const scheduled=Date.parse(row.scheduled_for);
+  if(scheduled>now&&scheduled<next)next=scheduled;
+ }
+ return next;
 }

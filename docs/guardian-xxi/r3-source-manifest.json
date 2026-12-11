@@ -1,0 +1,87 @@
+{
+  "baseline": "814a0e32818fecad3e5bd45e50dd1fa83939a57b",
+  "tree": "6d2902eb96bec2d303926cd279450fb3053e268e",
+  "parts": {
+    "inbox": [
+      "lib/notification-inbox/domain.ts",
+      "hooks/useNotificationInbox.ts"
+    ],
+    "vital": [
+      "components/vital/VitalScreen.tsx",
+      "hooks/useLocalDay.ts"
+    ],
+    "language": [
+      "app/recuperacao/page.tsx",
+      "components/saude/BrainFollowUpM102.tsx",
+      "components/saude/SupplyContinuityA3.tsx",
+      "components/vault-intelligence/BrainV5DetailSheet.tsx"
+    ],
+    "sync-reentrancy": [
+      "lib/sync/coordinator.ts",
+      "lib/sync/manual-sync.ts"
+    ]
+  },
+  "files": [
+    {
+      "path": "app/recuperacao/page.tsx",
+      "baselineGitBlob": "54eb0fc783931210a9bc2d101da5116bd78f3a97",
+      "baselineSHA256": "c8b57c53b28e9582d8b7ec3101aedde9bb0fe2913dff2eb38a35f8185d4c3748",
+      "candidateSHA256": "8134e62c5a909d672d5055fbdc8d8334fe07f7f4c0ead9b041ff2bf3b1792a60"
+    },
+    {
+      "path": "components/saude/BrainFollowUpM102.tsx",
+      "baselineGitBlob": "3c431f347efb05a0a7dd6eba11ba29a75757298f",
+      "baselineSHA256": "e6e109b5ffab941c4cd9a512349c7653dd509c9ea90eafa24c9123d891c587c0",
+      "candidateSHA256": "635544d751f6d881109370b4959b16914da90210f05195db39e60f8794e68dce"
+    },
+    {
+      "path": "components/saude/SupplyContinuityA3.tsx",
+      "baselineGitBlob": "2d6a1068f7c45a6956d492359f3ede52bc0a1a38",
+      "baselineSHA256": "63a696eb475dee46f5241bbc5d03c4ae75d11efde5a2458ab2a6218464bbf655",
+      "candidateSHA256": "10acf6b6cb5a3b196927ed10547b824fbfd2cbda7cade8ba96ad5549e38e275f"
+    },
+    {
+      "path": "components/vault-intelligence/BrainV5DetailSheet.tsx",
+      "baselineGitBlob": "026a6f1a11e8e2321866aafe8854161a8227868a",
+      "baselineSHA256": "a7edaedf20e5a21eba66990768a4184d60ce6441dd7a6f229b7b49f978712ff8",
+      "candidateSHA256": "cf88d322427e9128ec5b872a34684f77c0006d149878d533128d67e2a3ee5695"
+    },
+    {
+      "path": "components/vital/VitalScreen.tsx",
+      "baselineGitBlob": "53d97bff8b62539a99742cfdf8ad29d78ea002a0",
+      "baselineSHA256": "182e381f4d620f35533669c1414800f2c60cad9432948de2c72e848ef796c215",
+      "candidateSHA256": "3f486542023f4e7b0edf756cbcb672abbdef7b859a65e7e1026e295e88f4fd22"
+    },
+    {
+      "path": "hooks/useLocalDay.ts",
+      "baselineGitBlob": "eef00deaf6eb392f20b123884ccdb1a928bdbb1e",
+      "baselineSHA256": "ae97800b8648de034caf0092e93efe102711c6a9115dd51906178ac2ac09a835",
+      "candidateSHA256": "a22b71cf4e81b5c534a1507a7a4656341b96c88f6458e701a72aa8f592ad71fc"
+    },
+    {
+      "path": "hooks/useNotificationInbox.ts",
+      "baselineGitBlob": "69e1f81d1fc4358176874fed19b17571b2666c6e",
+      "baselineSHA256": "1477964946894eb9734772a96793835729d35add1d869c7cde1c699e4b20fe4d",
+      "candidateSHA256": "3becab4f5df0cc9b5c02fe2e7ab667b1b18eb3e89126039aa96f15c542a5f680"
+    },
+    {
+      "path": "lib/notification-inbox/domain.ts",
+      "baselineGitBlob": "264ab8f1f1675120ff978b207f5173971248ac07",
+      "baselineSHA256": "846c14eea9ba0b297d77c57d7e28b7d0915b339abc26f0d93b36257a8fa41d54",
+      "candidateSHA256": "831f1981217c5fe8072a6f39e70b15b640d3cf7af2261d350cf8580f95226302"
+    },
+    {
+      "path": "lib/sync/coordinator.ts",
+      "baselineGitBlob": "83fa9253ebfc8204bed318530fc64d7b0a82560b",
+      "baselineSHA256": "c75b0929ae6b5518c1c0fe2fe06ab61973882f326a3f06bca2e9388bc5521871",
+      "candidateSHA256": "9d8d4b0f9b00f9cf2fdce27abc390a859557af14de399d1c855299a5482931aa"
+    },
+    {
+      "path": "lib/sync/manual-sync.ts",
+      "baselineGitBlob": "d6419ac99b137e3df46c490e4005a5c3a71c3abb",
+      "baselineSHA256": "e81cfee8f6ac1645645312eebf82b8c8f6cf85c67d4c3666fc8e5435cbaeaed3",
+      "candidateSHA256": "50ce348cbd09485f34b09da41bce8fd321f80d5421b144a29f571be316c5c4ca"
+    }
+  ],
+  "revision": "terminal corrected manual compatibility"
+}
