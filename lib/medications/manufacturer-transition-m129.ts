@@ -106,7 +106,7 @@ export function findPreviousManufacturerM129(current: Renovacao, history: readon
   const candidates = ownedMedicationRenewals(history,{id:current.medicamento_id,user_id:current.user_id,person_id:current.person_id}).filter(row =>
     row.id && row.id !== current.id && isRecordedManufacturerAcquisition(row,acquisitionDate) &&
     row.data_aquisicao && validClinicalDayM129(row.data_aquisicao) &&
-    row.data_aquisicao < acquisitionDate &&
+    (row.data_aquisicao < acquisitionDate || (row.data_aquisicao===acquisitionDate&&Number.isFinite(Date.parse(row.created_at||""))&&Number.isFinite(Date.parse(current.created_at||""))&&Date.parse(row.created_at!)<Date.parse(current.created_at!))) &&
     readManufacturerMetadata(row.observacoes).manufacturer
   ).sort((a, b) => (b.data_aquisicao || '').localeCompare(a.data_aquisicao || '') ||
     (b.created_at || '').localeCompare(a.created_at || '') || String(b.id).localeCompare(String(a.id)));

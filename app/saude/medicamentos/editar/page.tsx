@@ -335,7 +335,6 @@ function EditarMedicamentoContent() {
   const [verifiedAcquisitionScope,setVerifiedAcquisitionScope]=useState<string|null>(null);
   useEffect(()=>{let cancelled=false;if(!acquisitionId||!user?.id||!activePersonId)return;void renovacoesRepository.getById(acquisitionId,activePersonId).then(row=>{const now=new Date();const day=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");if(!cancelled&&row?.id===acquisitionId&&row.medicamento_id===id&&row.user_id===user.id&&row.person_id===activePersonId&&isRecordedManufacturerAcquisition(row,day))setVerifiedAcquisitionScope(acquisitionScope);}).catch(()=>{});return()=>{cancelled=true;};},[acquisitionScope,acquisitionId,user?.id,activePersonId,id]);
   const receiptReturn=verifiedAcquisitionScope===acquisitionScope&&acquisitionId?(()=>{const safe=safeReturnTarget(searchParams.get("return_to"),"");const url=new URL(safe||"/","https://vault.local");if(url.pathname==="/saude/renovacao/detalhes"&&url.searchParams.get("id")===acquisitionId)return safe;return acquisitionResultHref({acquisitionId,origin:"/saude/renovacao"});})():null;
-  useEffect(()=>{if(!receiptReturn||editIntent!=="posologia")return;const target=document.getElementById("acquisition-appearance");if(target)target.scrollIntoView({block:"start"});},[receiptReturn,editIntent]);
   const {
     run: runSave,
     isSubmitting:
@@ -3837,6 +3836,7 @@ function EditarMedicamentoContent() {
   // LOADING / NOT FOUND
   // ==========================================================
 
+  useEffect(()=>{if(!receiptReturn||editIntent!=="posologia"||isLoading||!catalogEditScope||loadedCatalogScope.current!==catalogEditScope)return;const frame=requestAnimationFrame(()=>document.getElementById("acquisition-appearance")?.scrollIntoView({block:"start"}));return()=>cancelAnimationFrame(frame);},[receiptReturn,editIntent,isLoading,catalogEditScope,notFound,nome]);
   const catalogReference =
     catalogEditScope && loadedCatalogScope.current===catalogEditScope && (!selectedCatalogReferenceId || hydratedCatalogResult?.reference.id===selectedCatalogReferenceId)
       ? hydratedCatalogResult?.reference ?? null

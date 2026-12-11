@@ -52,6 +52,8 @@ ok(transitions.findPreviousManufacturerM129(base,[other,otherPerson,otherMed,fut
 ok(transitions.findPreviousManufacturerM129({...base,data_aquisicao:null},[prior])===null,'receita pura nunca vira aquisição');
 ok(transitions.findPreviousManufacturerM129(base,[other,otherPerson])===null,'propriedade de pessoa e conta protegida');
 ok(transitions.findPreviousManufacturerM129(base,[future])===null,'aquisições futuras ignoradas');
+ok(transitions.findPreviousManufacturerM129(base,[{...prior,created_at:'2026-10-01T12:00:00Z'}])===null,'plano legado anterior à data não vira aquisição');
+ok(transitions.findPreviousManufacturerM129({...base,created_at:'2026-11-11T16:00:00Z'},[{...prior,data_aquisicao:'2026-11-11',created_at:'2026-11-11T08:00:00Z'}])==='Medley','mesmo dia com ordem de gravação conhecida preserva evento anterior');
 ok(transitions.describeManufacturerChangeM129('EMS','Medley').changed,'troca explícita');
 ok(!transitions.describeManufacturerChangeM129('Neo Quimica','Neo Química').changed,'alias não cria falsa troca');
 ok(!transitions.describeManufacturerChangeM129('EMS',null).hasComparison,'não inventa fabricante anterior');
@@ -83,7 +85,7 @@ assert.throws(()=>transitions.writeManufacturerTransitionM129('',{...item,starte
 ok(transitions.appearanceBeforeM129({formato:'capsula',cores:['#AABBCC','#F1F1F1']})?.colors.length===2,'snapshot de aparência declarada, sem mutação');
 ok(transitions.appearanceBeforeM129(null)===undefined,'não inventa aparência');
 const code=read('app/saude/renovacao/detalhes/page.tsx');
-ok(code.includes('ManufacturerTransitionPanelM129')&&code.includes('history={historicoRenovacoes}')&&code.includes('medication={medicamento}'),'contexto usa relações autorizadas V313');
+ok(code.includes('ManufacturerTransitionPanelM129')&&code.includes('history={relationSnapshot?.manufacturerHistory??historicoRenovacoes}')&&code.includes('medication={medicamento}'),'contexto usa relações autorizadas V313');
 ok((code.match(/useLiveQuery\(/g)||[]).length===1,'V313: detalhe permanece com uma assinatura Dexie');
 ok(!code.includes('useRenovacoes()'),'V313: sem assinatura global');
 const panel=read('components/saude/ManufacturerTransitionPanelM129.tsx');
