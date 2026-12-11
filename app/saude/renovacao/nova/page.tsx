@@ -1721,6 +1721,7 @@ function NovaRenovacaoContent() {
               },
               {
                 somenteAquisicao: true,
+                captureManufacturerAppearance: Boolean(fabricante.trim()),
                 prescriptionDocumentId: receiptDocumentId || undefined,
                 retiradaId: selectedWithdrawalId || undefined,
                 ...(useCurrentCount

@@ -177,6 +177,15 @@ const preview=(extra={})=>nav.acquisitionStockPreview({registered:10,received:5,
 ok(preview().expected===15&&preview({mode:'counted',counted:'12'}).expected===12,'ST03 additive and counted representations never double count');
 ok(preview({registered:null,initial:''}).expected===null&&preview({unitKnown:false}).expected===null&&preview({received:undefined}).expected===null,'unknown facts do not become stock');
 ok(preview({registered:null,initial:'0'}).expected===5&&preview({mode:'counted',counted:'0'}).expected===0,'explicit zero remains distinct from missing quantity');
+const baseAppearance=nav.acquisitionAppearanceDraft({formato:'capsula',cores:['#AABBCC','#112233'],laboratorio_etiqueta:'EMS'});
+const visualCurrent={formato:'capsula',cores:['#AABBCC','#112233'],laboratorio_etiqueta:'EMS',estoque_quantidade:8,dosagem:'synthetic'};
+const visualPatch=nav.acquisitionAppearancePatch(baseAppearance,{...baseAppearance,label:'Aché'},visualCurrent);
+ok(JSON.stringify(visualPatch)===JSON.stringify({laboratorio_etiqueta:'Aché'}),'AQ03 label-only patch has no stock, treatment, format or prescription side effects');
+ok(Object.keys(nav.acquisitionAppearancePatch(nav.acquisitionAppearanceDraft({}),nav.acquisitionAppearanceDraft({}),{})).length===0,'AQ03 UI defaults never become unrequested metadata');
+ok(nav.acquisitionAppearanceReadback({...visualCurrent,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],laboratorio_etiqueta_v26:'Aché'}},visualPatch),'AQ03 readback uses canonical declaration, not legacy field');
+assert.throws(()=>nav.acquisitionAppearancePatch(baseAppearance,{...baseAppearance,label:'Aché'},{...visualCurrent,laboratorio_etiqueta:'Teuto'}),/mudou/);checks++;
+const appearanceEditor=read('app/saude/medicamentos/editar/page.tsx');
+ok(appearanceEditor.includes('medicamentosRepository.update(id,activePersonId,patch,{expectedRevision:latest.updated_at??null})')&&appearanceEditor.includes('acquisitionAppearanceReadback(saved,patch)')&&appearanceEditor.includes('{!appearanceOnly&&<>'),'AQ03 existing editor saves only explicit appearance patch with revision guard and local readback');
 const createPage=read('app/saude/renovacao/nova/page.tsx');
 ok(createPage.includes('manufacturerProjection?.manufacturerHistory')&&createPage.indexOf('aria-label="Quantidade registrada"')<createPage.indexOf('aria-label="Conferência final do estoque"'),'AQ01/AQ02 use shared projection and final stock review');
 ok(createPage.includes('quantityMode==="packages"&&!evidenceForMedication')&&createPage.includes('setQuantidadeAdicionar("");setPackageEvidence(null)'),'unconfirmed package representation cannot reuse a stale total');

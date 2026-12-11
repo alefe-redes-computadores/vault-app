@@ -9,7 +9,9 @@ import { projectMedicationCatalogChoices, uniqueCatalogDraftStrengthV26 } from "
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import {renovacoesRepository} from "@/lib/repositories/renovacoes";
 import {isRecordedManufacturerAcquisition} from "@/lib/medications/manufacturer-continuity";
-import {acquisitionResultHref} from "@/lib/medications/acquisition-continuation";
+import {acquisitionResultHref,acquisitionAppearanceDraft,acquisitionAppearancePatch,acquisitionAppearanceReadback,type AcquisitionAppearanceDraft} from "@/lib/medications/acquisition-continuation";
+import {medicamentosRepository} from "@/lib/repositories/medicamentos";
+import {declaredMedicationManufacturerV26} from "@/lib/clinical/episode-m1";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
 import { MedicationStableTimeInputM4P2 } from "@/components/saude/MedicationStableTimeInputM4P2";
 import { MedicationAppearanceColors, MedicationAppearancePanel } from "@/components/saude/MedicationAppearancePanel";
@@ -316,8 +318,7 @@ function EditarMedicamentoContent() {
     setEditIntent,
   ] =
     useState<EditIntent>(
-      intentParam ||
-        "menu"
+      searchParams.has("acquisition_id") ? "posologia" : (intentParam || "menu")
     );
 
   const {
@@ -331,10 +332,13 @@ function EditarMedicamentoContent() {
     useActivePersonId();
 
   const acquisitionId=searchParams.get("acquisition_id");
+  const appearanceOnly=searchParams.has("acquisition_id");
   const acquisitionScope=JSON.stringify([user?.id,activePersonId,id,acquisitionId]);
-  const [verifiedAcquisitionScope,setVerifiedAcquisitionScope]=useState<string|null>(null);
-  useEffect(()=>{let cancelled=false;if(!acquisitionId||!user?.id||!activePersonId)return;void renovacoesRepository.getById(acquisitionId,activePersonId).then(row=>{const now=new Date();const day=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");if(!cancelled&&row?.id===acquisitionId&&row.medicamento_id===id&&row.user_id===user.id&&row.person_id===activePersonId&&isRecordedManufacturerAcquisition(row,day))setVerifiedAcquisitionScope(acquisitionScope);}).catch(()=>{});return()=>{cancelled=true;};},[acquisitionScope,acquisitionId,user?.id,activePersonId,id]);
-  const receiptReturn=verifiedAcquisitionScope===acquisitionScope&&acquisitionId?(()=>{const safe=safeReturnTarget(searchParams.get("return_to"),"");const url=new URL(safe||"/","https://vault.local");if(url.pathname==="/saude/renovacao/detalhes"&&url.searchParams.get("id")===acquisitionId)return safe;return acquisitionResultHref({acquisitionId,origin:"/saude/renovacao"});})():null;
+  const [receiptVerification,setReceiptVerification]=useState<{scope:string;valid:boolean}|null>(null);
+  const appearanceBaseRef=useRef<{scope:string;value:AcquisitionAppearanceDraft}|null>(null);
+  const validAppearanceReceipt=(row:Awaited<ReturnType<typeof renovacoesRepository.getById>>)=>!!(acquisitionId&&row?.id===acquisitionId&&row.medicamento_id===id&&row.user_id===user?.id&&row.person_id===activePersonId&&isRecordedManufacturerAcquisition(row,getLocalTodayISO()));
+  useEffect(()=>{let cancelled=false;if(!appearanceOnly||!user?.id||!activePersonId)return;setReceiptVerification(null);if(!acquisitionId){setReceiptVerification({scope:acquisitionScope,valid:false});return;}void renovacoesRepository.getById(acquisitionId,activePersonId).then(row=>{if(!cancelled)setReceiptVerification({scope:acquisitionScope,valid:validAppearanceReceipt(row)});}).catch(()=>{if(!cancelled)setReceiptVerification({scope:acquisitionScope,valid:false});});return()=>{cancelled=true;};},[appearanceOnly,acquisitionScope,acquisitionId,user?.id,activePersonId,id]);
+  const receiptReturn=receiptVerification?.scope===acquisitionScope&&receiptVerification.valid&&acquisitionId?(()=>{const safe=safeReturnTarget(searchParams.get("return_to"),"");const url=new URL(safe||"/","https://vault.local");if(url.pathname==="/saude/renovacao/detalhes"&&url.searchParams.get("id")===acquisitionId)return safe;return acquisitionResultHref({acquisitionId,origin:"/saude/renovacao"});})():null;
   const {
     run: runSave,
     isSubmitting:
@@ -1368,7 +1372,8 @@ function EditarMedicamentoContent() {
                   ]
             );
 
-            setLaboratorioEtiqueta(item.laboratorio_etiqueta || "");
+            setLaboratorioEtiqueta(declaredMedicationManufacturerV26(item) || "");
+            appearanceBaseRef.current={scope:catalogEditScope,value:acquisitionAppearanceDraft(item)};
 
             setTipoUso(
               item.tipo_uso ||
@@ -2774,6 +2779,28 @@ function EditarMedicamentoContent() {
   const handleSubmit =
     async () => {
       if(isCatalogHydrating || !catalogEditScope || loadedCatalogScope.current !== catalogEditScope || catalogEditScopeRef.current !== catalogEditScope)return;
+      if(appearanceOnly){
+        if(!receiptReturn||!acquisitionId||!activePersonId||!user?.id||isSubmitLocked.current||isSaving)return;
+        const base=appearanceBaseRef.current;
+        if(!base||base.scope!==catalogEditScope)return;
+        const draft={format:formato,colors:cores,label:laboratorioEtiqueta};
+        isSubmitLocked.current=true;
+        await runSave(async()=>{
+          const receipt=await renovacoesRepository.getById(acquisitionId,activePersonId);
+          if(!validAppearanceReceipt(receipt)||catalogEditScopeRef.current!==catalogEditScope)throw Error("Aquisição indisponível para a conta e pessoa ativas.");
+          const latest=await getMedicamento(id);
+          if(!latest||latest.user_id!==user.id||latest.person_id!==activePersonId||catalogEditScopeRef.current!==catalogEditScope)throw Error("Medicamento não pertence à conta e pessoa ativas.");
+          const patch=acquisitionAppearancePatch(base.value,draft,latest);
+          if(Object.keys(patch).length){
+            await medicamentosRepository.update(id,activePersonId,patch,{expectedRevision:latest.updated_at??null});
+            const saved=await getMedicamento(id);
+            if(!saved||saved.user_id!==user.id||saved.person_id!==activePersonId||!acquisitionAppearanceReadback(saved,patch))throw Error("A aparência não foi confirmada. Confira o cadastro antes de repetir.");
+          }
+          if(catalogEditScopeRef.current!==catalogEditScope)throw Error("Pessoa ou conta alterada. Reabra o cadastro.");
+          setHasChanges(false);
+        },{successMessage:"Aparência conferida neste aparelho.",errorMessage:"Não foi possível salvar a aparência",successUrl:receiptReturn}).finally(()=>{isSubmitLocked.current=false;});
+        return;
+      }
       if (
         !validate()
       ) {
@@ -3205,7 +3232,7 @@ function EditarMedicamentoContent() {
               cores,
               // Explicit label edits use the canonical context through the repository.
               // The protected device-local legacy field remains untouched.
-              ...(laboratorioEtiqueta.trim() !== (currentCatalogMedication.laboratorio_etiqueta ?? "").trim()
+              ...(laboratorioEtiqueta.trim() !== (declaredMedicationManufacturerV26(currentCatalogMedication) ?? "").trim()
                 ? {laboratorio_etiqueta: laboratorioEtiqueta.trim() || null}
                 : {}),
 
@@ -3816,6 +3843,7 @@ function EditarMedicamentoContent() {
         false
       );
 
+      if(receiptReturn){router.replace(receiptReturn);return;}
       setEditIntent(
         "menu"
       );
@@ -3836,7 +3864,7 @@ function EditarMedicamentoContent() {
   // LOADING / NOT FOUND
   // ==========================================================
 
-  useEffect(()=>{if(!receiptReturn||editIntent!=="posologia"||isLoading||!catalogEditScope||loadedCatalogScope.current!==catalogEditScope)return;const frame=requestAnimationFrame(()=>document.getElementById("acquisition-appearance")?.scrollIntoView({block:"start"}));return()=>cancelAnimationFrame(frame);},[receiptReturn,editIntent,isLoading,catalogEditScope,notFound,nome]);
+  // Appearance continuation renders its canonical panel first; no recurring scroll on edits.
   const catalogReference =
     catalogEditScope && loadedCatalogScope.current===catalogEditScope && (!selectedCatalogReferenceId || hydratedCatalogResult?.reference.id===selectedCatalogReferenceId)
       ? hydratedCatalogResult?.reference ?? null
@@ -3942,6 +3970,8 @@ function EditarMedicamentoContent() {
       catalogForms
     );
 
+  if(appearanceOnly&&receiptVerification?.scope!==acquisitionScope)return <DetailSkeleton/>;
+  if(appearanceOnly&&!receiptReturn)return <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 bg-void px-5 text-center"><AlertTriangle size={28} className="text-amber-300"/><h1 className="text-lg font-semibold">Aquisição não disponível</h1><p className="text-sm text-ink-muted">Confira a aquisição e a pessoa selecionada antes de personalizar.</p><button type="button" onClick={()=>router.replace("/saude/medicamentos")} className="min-h-11 rounded-xl bg-ice px-5 text-sm font-semibold text-void">Voltar aos medicamentos</button></main>;
   if (
     isLoading || (!!catalogEditScope && loadedCatalogScope.current!==catalogEditScope && !notFound)
   ) {
@@ -5046,7 +5076,7 @@ function EditarMedicamentoContent() {
                 exit="exit"
                 className="space-y-6"
               >
-                {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
+                {!appearanceOnly&&medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
                 <div id="acquisition-appearance" className="scroll-mt-24">{receiptReturn&&<div className="mb-3 rounded-xl border border-ice/25 bg-ice/5 p-3 text-xs text-ink-secondary"><p>Personalização vinculada à aquisição registrada. Não altera o fabricante histórico.</p><button type="button" onClick={handleBack} className="mt-2 min-h-11 font-semibold text-ice">Voltar à aquisição</button></div>}
                 <MedicationAppearancePanel title="Aparência do Remédio">
                   <MedicationIdentityPreview name={nome} format={formato} colors={cores} laboratorio={laboratorioEtiqueta} />
@@ -5076,6 +5106,7 @@ function EditarMedicamentoContent() {
                   </MedicationAppearanceColors>
                 </MedicationAppearancePanel></div>
 
+                {!appearanceOnly&&<>
                 {isGotas && (
                   <CalculadoraGotas
                     applyMode="explicit"
@@ -5422,6 +5453,7 @@ function EditarMedicamentoContent() {
                     </div>
                   )}
                 </div>
+                </>}
               </motion.div>
             )}
 
@@ -6988,7 +7020,7 @@ function EditarMedicamentoContent() {
                           }
                         />
 
-                        Salvar Alterações
+                        {appearanceOnly?"Salvar aparência":"Salvar Alterações"}
                       </>
                     )}
                   </Button>

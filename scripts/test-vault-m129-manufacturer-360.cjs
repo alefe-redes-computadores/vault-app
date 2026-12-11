@@ -52,6 +52,15 @@ ok(transitions.findPreviousManufacturerM129(base,[other,otherPerson,otherMed,fut
 ok(transitions.findPreviousManufacturerM129({...base,data_aquisicao:null},[prior])===null,'receita pura nunca vira aquisição');
 ok(transitions.findPreviousManufacturerM129(base,[other,otherPerson])===null,'propriedade de pessoa e conta protegida');
 ok(transitions.findPreviousManufacturerM129(base,[future])===null,'aquisições futuras ignoradas');
+const snapshotMed={id:'m',user_id:'user',person_id:'person',formato:'capsula',cores:['#AABBCC','#112233']};
+const snapshotNotes=transitions.captureReceiptAppearanceM129(base,snapshotMed,'2026-11-11','2026-11-11T18:00:00Z');
+const snapshotRecord=transitions.readManufacturerTransitionM129(snapshotNotes,base.id);
+ok(snapshotRecord?.startedAt===null&&snapshotRecord.assessment==='unknown'&&snapshotRecord.appearanceBefore.colors[0]==='#AABBCC','new receipt captures cadastro appearance without use or assessment inference');
+ok(transitions.captureReceiptAppearanceM129({...base,observacoes:snapshotNotes},{...snapshotMed,cores:['#FFFFFF']},'2026-11-11','2026-11-11T19:00:00Z')===snapshotNotes,'existing historical appearance is never overwritten');
+ok(transitions.captureReceiptAppearanceM129(base,{...snapshotMed,id:'different'},'2026-11-11','2026-11-11T18:00:00Z')===base.observacoes,'foreign medication cannot supply appearance');
+ok(transitions.captureReceiptAppearanceM129({...base,created_at:'2026-11-01T12:00:00Z'},snapshotMed,'2026-11-11','2026-11-11T18:00:00Z')===base.observacoes,'plan cannot create receipt appearance');
+const receiptWriter=read('lib/repositories/renovacoes.ts');
+ok(receiptWriter.includes('captureReceiptAppearanceM129(cleanRenovacao,currentMedication,getLocalTodayISO(),timestamp)')&&receiptWriter.indexOf('captureReceiptAppearanceM129(cleanRenovacao')<receiptWriter.indexOf('await db.renovacoes.add(')&&receiptWriter.includes('resultId=existing.id!; return;'),'snapshot uses same canonical transaction and existing idempotent return');
 ok(transitions.findPreviousManufacturerM129(base,[{...prior,created_at:'2026-10-01T12:00:00Z'}])===null,'plano legado anterior à data não vira aquisição');
 ok(transitions.findPreviousManufacturerM129({...base,created_at:'2026-11-11T16:00:00Z'},[{...prior,data_aquisicao:'2026-11-11',created_at:'2026-11-11T08:00:00Z'}])==='Medley','mesmo dia com ordem de gravação conhecida preserva evento anterior');
 ok(transitions.describeManufacturerChangeM129('EMS','Medley').changed,'troca explícita');

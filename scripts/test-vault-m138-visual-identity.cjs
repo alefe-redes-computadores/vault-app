@@ -52,7 +52,7 @@ for (const [file,content] of [['novo',create],['editar',edit]]) {
 }
 ok(types.includes('laboratorio_etiqueta?: string | null;')&&types.includes('separada do fabricante por aquisição'),'etiqueta visual modelada separadamente da aquisição');
 ok(create.includes('ManufacturerFieldM129')&&create.includes('MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor}')&&create.includes('laboratorio_etiqueta: laboratorioEtiqueta.trim() || undefined')&&create.includes('setLaboratorioEtiqueta'),'criacao preenche e salva etiqueta e HEX');
-ok(edit.includes('setLaboratorioEtiqueta(item.laboratorio_etiqueta || "")')&&edit.includes('MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor}')&&edit.includes('laboratorio_etiqueta: laboratorioEtiqueta.trim() || null'),'edicao carrega, limpa e salva etiqueta e HEX');
+ok(edit.includes('setLaboratorioEtiqueta(declaredMedicationManufacturerV26(item) || "")')&&edit.includes('MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor}')&&edit.includes('laboratorio_etiqueta: laboratorioEtiqueta.trim() || null'),'edicao carrega, limpa e salva etiqueta e HEX');
 ok(edit.includes('markChanged();')&&edit.includes('ManufacturerFieldM129 label="Laboratório na etiqueta (opcional)"'),'edicao marca mudanca real sem duplicar campo');
 const provenanceM138=read('components/saude/MedicationProvenanceBadge.tsx');
 ok(list.includes('<MedicationProvenanceLineM150P3') && list.includes('declaredManufacturer={med.laboratorio_etiqueta}') && read('lib/medications/medication-list-provenance-m150-p3.ts').includes('Laboratório declarado na etiqueta do cadastro') &&

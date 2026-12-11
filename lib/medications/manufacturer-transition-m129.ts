@@ -145,3 +145,13 @@ export function appearanceBeforeM129(medication?: Medicamento | null): { format:
     colors: (medication.cores || []).filter(c => /^#[0-9a-fA-F]{6}$/.test(c)).slice(0, 2),
   };
 }
+
+/** Capture the existing cadastro appearance on a newly created real receipt.
+ * No start date, assessment, physical package identity or causal claim is inferred.
+ * Reuse the historical M129 event envelope; never replace an existing snapshot. */
+export function captureReceiptAppearanceM129(receipt:Renovacao,medication:Medicamento,today:string,recordedAt:string):string|null|undefined{
+ if(!receipt.id||receipt.medicamento_id!==medication.id||receipt.user_id!==medication.user_id||receipt.person_id!==medication.person_id||!isRecordedManufacturerAcquisition(receipt,today))return receipt.observacoes;
+ const manufacturer=readManufacturerMetadata(receipt.observacoes).manufacturer;
+ if(!manufacturer?.trim()||readManufacturerTransitionM129(receipt.observacoes,receipt.id))return receipt.observacoes;
+ return writeManufacturerTransitionM129(receipt.observacoes,{acquisitionId:receipt.id,sourceManufacturer:manufacturer,startedAt:null,assessment:"unknown",recordedAt,appearanceBefore:appearanceBeforeM129(medication)});
+}

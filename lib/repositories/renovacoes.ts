@@ -1,3 +1,4 @@
+import {captureReceiptAppearanceM129} from "@/lib/medications/manufacturer-transition-m129";
 import { isFutureAcquisition, isPrescriptionOnly, isExplicitPrescriptionDocument } from "@/lib/health-supply/renewal-event";
 import {captureCompoundLocalR6,stageCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {makeMacro02CompoundR6} from '@/lib/dose-premium/cutover-compound-r6';
@@ -123,6 +124,8 @@ export type RenovacaoCreateOptions = {
    * Preserva prescrição, validade e planejamento do medicamento.
    */
   somenteAquisicao?: boolean;
+  /** AQ03: snapshot the current visual cadastro in the same new receipt, not the physical package. */
+  captureManufacturerAppearance?: boolean;
 
   /** Explicit user-counted stock before the acquisition (including zero).
    * Required when the prior balance is unknown; never inferred from purchase quantity. */
@@ -1301,6 +1304,12 @@ export const renovacoesRepository = {
               medicamentoAtualizado.estoque_quantidade = (knownBalance ? (currentBalance as number) : initial!) + quantidade;
             }
           }
+        }
+        // Existing idempotent receipt return above bypasses this new-event capture.
+        // Capture the transaction's authorized medication preimage, before any edit.
+        if(somenteAquisicao&&options.captureManufacturerAppearance){
+          const observed=captureReceiptAppearanceM129(cleanRenovacao,currentMedication,getLocalTodayISO(),timestamp);
+          if(observed!==undefined)cleanRenovacao.observacoes=observed;
         }
         await db.renovacoes.add(
           cleanRenovacao
