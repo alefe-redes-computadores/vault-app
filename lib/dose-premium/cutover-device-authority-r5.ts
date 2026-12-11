@@ -36,17 +36,40 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
   const started=generation;if(!uid||await host.localAccount()!==uid||started!==generation)throw Error('M02_R5_DEVICE_AUTH');
   const online=host.online();let remote:unknown=null;
   if(online)try{remote=await host.readRemote(uid);}catch{if(started===generation)invalidate();throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');}
-  const device=await host.readDevice(uid),queue=await host.queue();
+  // A positively observed authenticated contradiction must survive even
+  // if a later IndexedDB queue read fails or the network drops. A denial is
+  // not a grant and is scoped to the authenticated account.
+  const deny=()=>{
+   offlineDenied.add(uid);invalidate();
+   host.offlineDenial?.write(uid,true);
+  };
+  let device:unknown;
+  let observed:Enrollment|null=null;
+  if(online&&remote!=null){
+   try{observed=parseMacro02Enrollment(remote,uid);}
+   catch(error){if(started===generation)invalidate();throw error;}
+   if(observed.state==='hold'||observed.state==='frozen'){
+    deny();return {mode:'hold' as const,enrollment:observed,generation,online};
+   }
+  }
+  try{device=await host.readDevice(uid);}
+  catch(error){if(observed)deny();else if(started===generation)invalidate();throw error;}
+  const marker=parseMacro02DeviceR5(device,uid);
+  if(observed&&marker&&(observed.state!=='premium'||observed.epoch!==marker.epoch||observed.generation!==marker.generation)){
+   deny();return {mode:'hold' as const,enrollment:observed,generation,online};
+  }
+  let queue:readonly PendingItem[];
+  try{queue=await host.queue();}
+  catch(error){if(started===generation)invalidate();throw error;}
   if(await host.localAccount()!==uid||started!==generation||online!==host.online())throw Error('M02_R5_DEVICE_CHANGED');
   let result=selectMacro02DeviceR5({uid,online,remote,device,queue});
   if(online&&result.enrollment){
-   const marker=parseMacro02DeviceR5(device,uid),e=result.enrollment;
-   if(e.state!=='premium'||!marker||e.epoch!==marker.epoch||e.generation!==marker.generation){
+   const e=result.enrollment;
+   if(e.state!=='premium'||!marker){
     offlineDenied.add(uid);
-    // Persist a denial only; never persist or synthesize a grant.
-    if(marker){try{host.offlineDenial?.write(uid,true);}catch(error){invalidate();throw error;}}
    }else{
-    // A fresh authenticated matching enrollment is the only clearing path.
+    // Clear only after the fresh authenticated matching enrollment and
+    // current session/queue observation; no completed grant is cached.
     try{host.offlineDenial?.write(uid,false);}catch(error){invalidate();throw error;}
     offlineDenied.delete(uid);
    }

@@ -29,6 +29,28 @@ let pass=0;async function test(n,fn){await fn();pass++;console.log('PASS '+n);}
  await test('AU02 failure to persist denial never grants in the current runtime',async()=>{const f=fixture();const host={...f.host,offlineDenial:{read:()=>true,write:()=>{throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');}}};const r=createMacro02DeviceAuthorityR5(host);f.state.remote={...active,state:'hold'};await assert.rejects(r.prepareWrite(uid),/REVIEW_REQUIRED/);f.state.online=false;await assert.rejects(r.prepareWrite(uid),/REVIEW_REQUIRED/);});
  await test('AU02 witnessed contradiction invalidates already prepared writer even if denial storage fails',async()=>{const f=fixture();let fail=false;const host={...f.host,offlineDenial:{read:()=>false,write:()=>{if(fail)throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');}}};const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareWrite(uid);await a.assertCurrent();fail=true;f.state.remote={...active,state:'hold'};await assert.rejects(r.prepareWrite(uid),/REVIEW_REQUIRED/);await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);});
  await test('AU02 previously prepared offline writer sees new cross-runtime denial at final check',async()=>{const f=fixture(),denied=new Set();f.state.online=false;const host={...f.host,offlineDenial:{read:u=>denied.has(u),write:(u,d)=>d?denied.add(u):denied.delete(u)}};const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareWrite(uid);await a.assertCurrent();denied.add(uid);await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);});
+ await test('AU02 remote hold survives a queue read failure and restart',async()=>{
+  const f=fixture(),denied=new Set();let failQueue=false,readQueue=0;
+  const host={...f.host,queue:async()=>{readQueue++;if(failQueue)throw Error('queue unavailable');return f.state.queue;},offlineDenial:{read:u=>denied.has(u),write:(u,d)=>d?denied.add(u):denied.delete(u)}};
+  const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareWrite(uid);await a.assertCurrent();
+  f.state.remote={...active,state:'hold'};failQueue=true;const before=readQueue;
+  await assert.rejects(r.prepareWrite(uid),/REVIEW_REQUIRED/);assert.equal(readQueue,before);assert(denied.has(uid));
+  await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);
+  f.state.online=false;failQueue=false;await assert.rejects(createMacro02DeviceAuthorityR5(host).prepareWrite(uid),/REVIEW_REQUIRED/);
+ });
+ await test('AU02 mismatched generation is durable before queue read or network change',async()=>{
+  const f=fixture(),denied=new Set();let failQueue=false;
+  const host={...f.host,queue:async()=>{if(failQueue)throw Error('queue unavailable');return f.state.queue;},offlineDenial:{read:u=>denied.has(u),write:(u,d)=>d?denied.add(u):denied.delete(u)}};
+  const r=createMacro02DeviceAuthorityR5(host);await r.prepareWrite(uid);f.state.remote={...active,generation:3};failQueue=true;
+  await assert.rejects(r.prepareWrite(uid),/REVIEW_REQUIRED/);assert(denied.has(uid));
+  f.state.online=false;failQueue=false;await assert.rejects(createMacro02DeviceAuthorityR5(host).prepareWrite(uid),/REVIEW_REQUIRED/);
+ });
+ await test('AU02 failed device read after authenticated remote observation cannot permit offline restart',async()=>{
+  const f=fixture(),denied=new Set();let failDevice=true;
+  const host={...f.host,readDevice:async()=>{if(failDevice)throw Error('device unavailable');return f.state.device;},offlineDenial:{read:u=>denied.has(u),write:(u,d)=>d?denied.add(u):denied.delete(u)}};
+  await assert.rejects(createMacro02DeviceAuthorityR5(host).prepareWrite(uid),/device unavailable/);assert(denied.has(uid));
+  f.state.online=false;failDevice=false;await assert.rejects(createMacro02DeviceAuthorityR5(host).prepareWrite(uid),/REVIEW_REQUIRED/);
+ });
  await test('AU03 exact full verification may advance same epoch generation, never downgrade or adopt epoch',async()=>{assert.doesNotThrow(()=>assertMacro02VerifiedMarkerSuccessor(marker,{...marker,generation:3},uid));assert.throws(()=>assertMacro02VerifiedMarkerSuccessor({...marker,generation:3},marker,uid),/NO_DOWNGRADE/);assert.throws(()=>assertMacro02VerifiedMarkerSuccessor(marker,{...marker,epoch:id(9),generation:3},uid),/NO_DOWNGRADE/);const f=fixture();f.state.remote.generation=3;await assert.rejects(f.runtime.prepareWrite(uid),/REVIEW_REQUIRED/);});
  console.log(`M02_ACTIVE_DEVICE_R5_DOUBLES_PASS=${pass}`);
 })().catch(e=>{console.error(e);process.exitCode=1;});
