@@ -1,5 +1,5 @@
 "use client";
-import {useMemo} from "react";
+import {useMemo,useState} from "react";
 import {BrainCircuit,ChevronRight,Compass,FileText,HeartPulse,Package,Pill} from "lucide-react";
 import {ClinicalDisclosure} from "@/components/saude/ClinicalDisclosure";
 import {useCareOpportunityDismissal} from "@/lib/care-continuity/discovery";
@@ -30,9 +30,11 @@ export function BrainFeatureDiscovery({context,ready,onNavigate}:{context:Health
  const scope=useMemo(()=>({user_id:uid,person_id:pid}),[uid,pid]);
  const prefs=useVaultDiscoveryPreferences(uid,pid);
  const opportunities=useMemo(()=>ready&&prefs.ready&&prefs.values.brain?projectFeatureOpportunities(context,scope):[],[context,scope,ready,prefs.ready,prefs.values.brain]);
+ const scopeKey=JSON.stringify([uid,pid]),[expandedScope,setExpandedScope]=useState<string|null>(null);
+ const expanded=expandedScope===scopeKey;
  if(!uid||!pid||!ready||context?.userId!==uid||context.personId!==pid)return null;
  return <div className="mx-auto mt-3 max-w-2xl space-y-3" key={JSON.stringify([uid,pid])}>
- {prefs.ready&&prefs.values.brain&&opportunities.length>0&&<ClinicalDisclosure id="insight-opportunities" title="Oportunidades" description="Recursos relacionados aos seus registros, sem prioridade clínica." icon={<BrainCircuit size={19}/>} iconClassName="text-violet-300">{()=> <div className="space-y-2"><p className="text-xs text-ink-muted">Sugestões opcionais. Dispensar não altera os registros.</p>{opportunities.map(item=><Opportunity key={item.id} item={item} scope={scope} onNavigate={onNavigate}/>)}</div>}</ClinicalDisclosure>}
+ {prefs.ready&&prefs.values.brain&&opportunities.length>0&&<ClinicalDisclosure id="insight-opportunities" defaultOpen title="Oportunidades" description="Recursos relacionados aos seus registros, sem prioridade clínica." icon={<BrainCircuit size={19}/>} iconClassName="text-violet-300">{()=> <div className="space-y-2"><p className="text-xs text-ink-muted">Sugestões opcionais. Dispensar não altera os registros.</p>{(expanded?opportunities:opportunities.slice(0,3)).map(item=><Opportunity key={item.id} item={item} scope={scope} onNavigate={onNavigate}/>)}{opportunities.length>3&&<button type="button" aria-expanded={expanded} onClick={()=>setExpandedScope(expanded?null:scopeKey)} className="min-h-11 w-full rounded-xl border border-surface-border text-xs font-semibold text-violet-300">{expanded?"Mostrar menos":"Ver outras oportunidades"}</button>}</div>}</ClinicalDisclosure>}
  <ClinicalDisclosure id="insight-explore" title="Explore seu VAULT" description="Descubra recursos por finalidade, no seu ritmo." icon={<Compass size={19}/>} iconClassName="text-violet-300">
  {()=> <><p className="text-xs leading-relaxed text-ink-muted">Escolha o que deseja fazer. Estes recursos não são tarefas obrigatórias nem alertas clínicos.</p>
  <div className="space-y-2">{FEATURE_GROUPS.map(group=><details key={group.id} className="group rounded-[15px] border border-surface-border bg-surface"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold"><span>{group.title}</span><ChevronRight size={16} className="shrink-0 text-ink-muted group-open:rotate-90"/></summary><div className="divide-y divide-surface-border border-t border-surface-border px-3">{group.items.map(item=><button key={item.id} type="button" onClick={()=>onNavigate(item.href)} className={"flex w-full items-center gap-3 text-left focus-visible:outline focus-visible:outline-ice "+(values.medication_density==="comfortable"?"min-h-20 py-3":"min-h-14 py-2")}><FeatureIcon tone={item.tone}/><span className="min-w-0 flex-1"><strong className="block break-words text-xs">{item.label}</strong><span className="mt-1 block text-[11px] leading-relaxed text-ink-muted">{item.purpose}</span></span><ChevronRight size={15} className="shrink-0 text-ink-muted"/></button>)}</div></details>)}</div>

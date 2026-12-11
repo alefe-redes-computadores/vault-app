@@ -2,7 +2,7 @@
 
 import { Activity, ArrowUpRight, History } from "lucide-react";
 import { brainV5IsSnoozed, brainV5JourneyKey, type BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
-import { brainV5Momentum } from "@/lib/health-intelligence/brain-portfolio";
+import { brainV5MaterialChange } from "@/lib/health-intelligence/brain-portfolio";
 
 type Change = { item: BrainV5Alert; label: string; weight: number };
 
@@ -21,11 +21,10 @@ export function BrainChangeSummary({records,onOpen}:{
     if (item.state === "resolved" || brainV5IsSnoozed(item)) continue;
     const timestamp = Date.parse(item.last_detected_at);
     if (!Number.isFinite(timestamp) || timestamp < cutoff || timestamp > Date.now() + 86400000) continue;
-    const momentum = brainV5Momentum(item);
-    if (momentum === "stable") continue;
+    const momentum = brainV5MaterialChange(item);
     const change: Change = {item,
       label: momentum === "recurrent" ? "Sinal recorrente" :
-        momentum === "updated" ? "Evidência atualizada" : "Ainda não revisado",
+        momentum === "updated" ? "Evidência atualizada" : "Primeira observação registrada",
       weight: momentum === "recurrent" ? 3 : momentum === "updated" ? 2 : 1,
     };
     const journeyKey = brainV5JourneyKey(item);
@@ -41,13 +40,13 @@ export function BrainChangeSummary({records,onOpen}:{
         <h2 className="text-sm font-bold text-ink-primary">O que mudou no Brain</h2>
         <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">Janela de 30 dias · histórico registrado, não diagnóstico nem confirmação de cuidado.</p>
       </div>
-      {changes.length>0&&<span className="shrink-0 rounded-lg border border-violet-400/20 px-2 py-1 text-xs font-bold tabular-nums text-violet-200" aria-label={`${changes.length} jornadas para revisar`}>{changes.length}</span>}
+      {changes.length>0&&<span className="shrink-0 rounded-lg border border-violet-400/20 px-2 py-1 text-xs font-bold tabular-nums text-violet-200" aria-label={`${changes.length} jornadas com mudanças registradas`}>{changes.length}</span>}
     </div>
     {changes.length ? <div className="mt-2 space-y-1.5">{changes.slice(0,3).map(({item,label})=><button key={item.key} type="button" onClick={()=>onOpen(item)} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-surface-border/45 bg-surface/60 px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
       <History size={15} className="shrink-0 text-violet-300" aria-hidden="true"/>
       <span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-violet-200">{label}</span><span className="mt-0.5 block truncate text-xs text-ink-primary" title={item.snapshot.titulo}>{item.snapshot.titulo}</span></span>
       <ArrowUpRight size={15} className="shrink-0 text-ink-muted" aria-hidden="true"/>
-    </button>)}{changes.length>3&&<p className="px-1 pt-1 text-xs text-ink-muted">Outros {changes.length-3} jornadas continuam acessíveis na lista completa.</p>}</div>
+    </button>)}{changes.length>3&&<p className="px-1 pt-1 text-xs text-ink-muted">Outras {changes.length-3} jornadas continuam acessíveis na lista completa.</p>}</div>
     : <p className="mt-2 text-xs leading-relaxed text-ink-muted">Nenhuma mudança material recente identificada na memória disponível. Isso não comprova ausência de acontecimentos fora do Vault.</p>}
   </section>;
 }

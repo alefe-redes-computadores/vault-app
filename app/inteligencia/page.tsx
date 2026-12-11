@@ -24,6 +24,8 @@ import type { HealthInsight } from "@/lib/health-insights";
 import { useVaultIntelligence } from "@/hooks/useVaultIntelligence";
 import type { VaultGeneralInsight, VaultInsightKind } from "@/lib/vault-intelligence/types";
 import { useReturnContext } from "@/hooks/useReturnContext";
+import {useAuth} from "@/hooks/useAuth";
+import {useActivePersonId} from "@/hooks/useActivePersonId";
 import { CareForecastAgenda } from "@/components/saude/CareForecastAgenda";
 import { BrainCarePlan } from "@/components/health-intelligence/BrainCarePlan";
 import { BrainNextStep } from "@/components/health-intelligence/BrainNextStep";
@@ -51,6 +53,7 @@ const kindMeta: Record<VaultInsightKind, { label: string; classes: string }> = {
 
 export default function VaultIntelligencePage() {
   const router = useRouter();
+  const {user}=useAuth(),{activePersonId}=useActivePersonId();
   const { backTarget, preserveReturn } = useReturnContext("/mais");
   const intelligence = useVaultIntelligence();
   const health = useHealthIntelligence({ includeAudit: false });
@@ -140,7 +143,7 @@ export default function VaultIntelligencePage() {
       ]}/>
     </div>
 
-    <BrainAttentionOverview userId={health.context?.userId} personId={health.context?.personId} contextReady={!health.isLoading&&!health.error} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#brain-attention"))}/>
+    <BrainAttentionOverview userId={user?.id} personId={activePersonId} contextReady={!health.isLoading&&!health.error&&health.context?.userId===user?.id&&health.context?.personId===activePersonId} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#brain-attention"))}/>
     <BrainFeatureDiscovery context={health.context} ready={!health.isLoading&&!health.error} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#insight-explore"))}/>
 
     <details className="group mx-auto mt-4 max-w-2xl overflow-hidden rounded-[22px] border border-surface-border/70 bg-gradient-to-br from-emerald-400/[0.06] via-surface to-violet-400/[0.05]">

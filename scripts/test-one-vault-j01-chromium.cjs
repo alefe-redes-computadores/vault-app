@@ -447,7 +447,7 @@ const entry=[
     await page.clock.setFixedTime(new Date('2026-11-26T16:05:48Z'));
     try{
     console.log('DP01_CASE_START',mode);
-    await page.goto(origin+'?slots=3&collective='+mode+(mode==='historical-unproven'?'&without-receipt':''));
+    await page.goto(origin+'?slots=3&collective='+mode+(mode==='historical-unproven'?'&without-receipt':mode==='historical'?'&receipt-gate=1':''));
     const paths=page.getByRole('region',{name:'Caminhos de revisão'});
     await paths.getByRole('button',{name:/Revisar todas disponíveis/}).waitFor();
     const individual=page.getByRole('region',{name:'Revisão individual'});
@@ -475,8 +475,19 @@ const entry=[
     }
     assert(!(await save.isDisabled()));
     await page.screenshot({path:path.join(evidence,'collective-'+mode+'.png')});
+    if(mode==='historical')await page.waitForFunction(()=>window.qa.trace().filter(t=>t.stage==='receipt-rpc'&&t.outcome==='started').length===2);
     const actionStart=performance.now();
     await save.click();
+    if(mode==='historical'){
+      // Hold the fixture proof, not the actual writer, for a real capture
+      // of the pre-persistence state. Do not include this screenshot hold
+      // in the separately measured DP01-P sample loop.
+      const processing=page.getByRole('region',{name:'Processamento da revisão'});await processing.waitFor();
+      assert.equal(await processing.getByRole('progressbar').getAttribute('aria-valuenow'),'0');
+      assert.equal(await region.isVisible(),false);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+      await page.screenshot({path:path.join(evidence,'dp01-r5-processing-held-proof.png')});
+      await page.evaluate(()=>window.qa.openReceiptGate());
+    }
     if(mode==='historical-unproven'){
       await region.getByRole('alert').filter({hasText:/não está comprovada/}).waitFor();
       const state=await page.evaluate(()=>window.qa.state());assert.equal(state.logs.length,0);assert.equal(state.queue.length,0);assert.deepEqual(balances(state),[16,16,0]);
@@ -496,8 +507,12 @@ const entry=[
       assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,mode==='historical'?2:expected);
       assert.deepEqual(balances(state),mode==='historical'?[15,15,0]:mode==='specific'?[14,16,0]:[14,15,0]);
       if(mode==='historical'){assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.reason,'historical_review');assert.equal(new Set(state.logs.map(row=>row.data)).size,3);assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.state,'not_applied');}
-      await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
-      const trace=await page.evaluate(()=>window.qa.trace());collectiveMeasurements.push({mode,expected,runnerActionToVisibleResultMs:performance.now()-actionStart,preflight:trace.filter(x=>x.stage==='preflight'),writes:trace.filter(x=>x.stage==='writer'),receiptCalls:trace.filter(x=>x.stage==='receipt-rpc')});
+      const outcome=page.getByRole('region',{name:'Resultado da revisão'});await outcome.waitFor();
+      assert.equal(await outcome.getByRole('heading',{name:mode==='specific'?'Revisão parcial':'Revisão concluída'}).count(),1);
+      assert.equal(await outcome.getByRole('button',{name:mode==='specific'?'Voltar às pendências':'Concluir',exact:true}).count(),1);
+      assert.equal(await outcome.getByText('Sincronização',{exact:true}).count(),1);
+      assert.equal(await page.getByRole('region',{name:'Processamento da revisão'}).count(),0);
+      const trace=await page.evaluate(()=>window.qa.trace());collectiveMeasurements.push({mode,expected,runnerActionToVisibleResultMs:mode==='historical'?null:performance.now()-actionStart,controlledScreenshotHold:mode==='historical',preflight:trace.filter(x=>x.stage==='preflight'),writes:trace.filter(x=>x.stage==='writer'),receiptCalls:trace.filter(x=>x.stage==='receipt-rpc')});
       await page.screenshot({path:path.join(evidence,'collective-result-'+mode+'.png')});
       if(mode==='now')assert.equal(new Set(state.logs.map(row=>row.tomado_em)).size,1);
       else if(mode==='mixed'){

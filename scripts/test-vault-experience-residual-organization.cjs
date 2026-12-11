@@ -75,10 +75,11 @@ assert.ok(nav.includes('groupExperienceCompose(composeOptions)')&&nav.includes('
 const {buildBrainPortfolio}=require('../lib/health-intelligence/brain-portfolio.ts');
 const one=buildBrainPortfolio([item('copy-a','critica')]);
 assert.equal(one.headline,'1 decisão para revisar agora');
-assert.ok(one.summary.includes('1 jornada ainda não vista'));
+assert.ok(one.summary.includes('1 jornada em aberto'));assert.equal(one.newCount,1);
 const two=buildBrainPortfolio([item('copy-a','critica'),item('copy-b','importante')]);
 assert.equal(two.headline,'2 decisões para revisar agora');
-assert.ok(two.summary.includes('2 jornadas ainda não vistas'));
+assert.ok(two.summary.includes('2 jornadas em aberto'));assert.equal(two.newCount,2);
+const readTwo=buildBrainPortfolio([item('copy-a','critica',{last_seen_at:now}),item('copy-b','importante',{last_seen_at:now,reviewed_at:now})]);assert.equal(readTwo.summary,two.summary);assert.equal(readTwo.visibleJourneys,two.visibleJourneys);
 const {withReturnTarget,safeReturnTarget}=require('../lib/navigation/return-context.ts');
 const deepLink=withReturnTarget('/inteligencia/alertas?insight=exact%3Aid','/');
 assert.equal(new URL(deepLink,'https://vault.local').searchParams.get('insight'),'exact:id');

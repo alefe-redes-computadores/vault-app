@@ -13,11 +13,13 @@ export function BrainAttentionOverview({userId,personId,contextReady,onNavigate}
  const rows=useMemo(()=>scoped?brainAttentionOverview(ledger.records,personId):[],[ledger.records,personId,scoped]);
  const [expandedScope,setExpandedScope]=useState<string|null>(null);
  const expanded=!!expected&&expandedScope===expected;
- const visible=expanded?rows:rows.slice(0,3);
+ const initialVisible=useMemo(()=>rows.filter((row,index)=>index<3||row.snapshot.gravidade_seguranca==="critica"),[rows]);
+ const visible=expanded?rows:initialVisible;
+ const hidden=rows.length-initialVisible.length;
  const pending=!scoped||ledger.isLoading||!contextReady;
  return <section id="brain-attention" aria-labelledby="brain-attention-heading" className="mx-auto mt-4 max-w-2xl scroll-mt-24 space-y-3">
   <h2 id="brain-attention-heading" className="flex items-center gap-2 text-lg font-semibold"><ShieldAlert size={20} aria-hidden="true" className="text-coral"/>Atenção prioritária</h2>
-  {(pending||ledger.error)&&<p role="status" className="rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-muted">{ledger.error?"Não foi possível atualizar todas as análises. Consulte as evidências já registradas.":"Atualizando o contexto. As condições já registradas continuam disponíveis."}</p>}
+  {(pending||ledger.error)&&<p role="status" className="rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-muted">{ledger.error?"Não foi possível atualizar todas as análises. Consulte as evidências já registradas.":scoped?"Atualizando o contexto. As condições já registradas continuam disponíveis.":"Carregando a análise da pessoa ativa."}</p>}
   {!rows.length&&!pending&&!ledger.error&&<p className="rounded-xl border border-surface-border bg-surface p-3 text-sm text-ink-muted">Nenhuma condição prioritária registrada nesta análise. Isso não representa uma avaliação clínica completa.</p>}
   {visible.map(row=>{
    const surface=brainPrioritySurface(row),presentation=brainV5Presentation(row),operational=row.snapshot.categoria==="estoque"||row.snapshot.categoria==="renovacao";
@@ -29,7 +31,7 @@ export function BrainAttentionOverview({userId,personId,contextReady,onNavigate}
     <button type="button" onClick={()=>onNavigate(brainExactAnalysisHref(row))} className={"mt-3 flex min-h-12 w-full items-center justify-between gap-2 border-t border-current/15 pt-2 text-left text-sm font-semibold focus-visible:outline focus-visible:outline-ice "+surface.ink}>Consultar análise e evidências<ChevronRight size={18} className="shrink-0" aria-hidden="true"/></button>
    </article>;
   })}
-  {rows.length>3&&<button type="button" aria-expanded={expanded} onClick={()=>setExpandedScope(expanded?null:expected)} className="min-h-11 w-full rounded-xl border border-surface-border bg-surface text-sm text-ink-secondary">{expanded?"Mostrar menos":"Mostrar outras "+(rows.length-3)+" condições"}</button>}
+  {hidden>0&&<button type="button" aria-expanded={expanded} onClick={()=>setExpandedScope(expanded?null:expected)} className="min-h-11 w-full rounded-xl border border-surface-border bg-surface text-sm text-ink-secondary">{expanded?"Mostrar menos":"Mostrar outras "+hidden+" condições"}</button>}
   <button type="button" onClick={()=>onNavigate("/inteligencia/alertas")} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-surface-border px-3 text-left text-sm text-violet-300">Consultar todas as análises<ChevronRight size={17} aria-hidden="true"/></button>
  </section>;
 }

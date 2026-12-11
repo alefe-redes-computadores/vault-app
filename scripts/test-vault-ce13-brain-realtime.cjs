@@ -66,6 +66,17 @@ assert.equal(v5.brainAttentionOverview([oldSuppressed],null).length,0);
 assert.equal(v5.brainAttentionOverview([{...oldSuppressed,last_seen_at:t2,reviewed_at:t2}],"p").length,1);
 const exact=new URL(v5.brainExactAnalysisHref(current),"https://vault.local");
 assert.equal(exact.pathname,"/inteligencia/alertas");assert.equal(exact.searchParams.get("insight"),current.insight_id);assert.equal(exact.searchParams.get("alert_key"),current.key);assert.equal(exact.searchParams.get("episode"),String(current.episode));
+// Preserve exact prior ranking order for the same input; only one rank per
+// record is needed. A protected supporting signal must never be hidden by an
+// optional deferred primary of the same typed entity.
+const mixedSafety={...current,key:"protected-follow",insight_id:"protected-follow",lane:"follow_up",snapshot:{...current.snapshot,entidade_tipo:"medicamento",entidade_id:"qa-shared"}};
+const optionalPrimary={...current,key:"optional-next",insight_id:"optional-next",lane:"next",snoozed_until:"2099-01-01T00:00:00Z",snapshot:{...current.snapshot,gravidade_seguranca:"informativa",entidade_tipo:"medicamento",entidade_id:"qa-shared"}};
+const mixedJourney=v5.brainV5Journeys([optionalPrimary,mixedSafety])[0];
+assert.equal(mixedJourney.primary.key,mixedSafety.key);assert.equal(mixedJourney.requires_attention,true);assert.equal(mixedJourney.supporting[0].key,optionalPrimary.key);assert.equal(v5.brainV5DecisionBrief([optionalPrimary,mixedSafety]).total,1);
+const rankedFixture=Array.from({length:180},(_,i)=>({...current,key:"rank-"+String(i).padStart(4,"0"),lane:["now","next","follow_up","review_data"][i%4],state:["active","monitoring","acknowledged","resolved"][i%4],feedback:["useful","dismissed",undefined][i%3],severity_rank:i%11,episode:i%5+1,snapshot:{...current.snapshot,gravidade_seguranca:["informativa","atencao","importante","critica"][i%4]}}));
+const lp={now:4,next:3,follow_up:2,review_data:1},sp={active:3,monitoring:2,acknowledged:1,resolved:0};
+const oldRank=[...rankedFixture].sort((a,b)=>lp[v5.brainV5Lane(b)]-lp[v5.brainV5Lane(a)]||(b.state!=="resolved"&&v5.brainV5ProtectsCondition(b)?sp.active:sp[b.state])-(a.state!=="resolved"&&v5.brainV5ProtectsCondition(a)?sp.active:sp[a.state])||v5.brainV5PriorityScore(b)-v5.brainV5PriorityScore(a)||b.last_detected_at.localeCompare(a.last_detected_at)||a.key.localeCompare(b.key));
+assert.deepEqual(v5.rankBrainV5(rankedFixture).map(x=>x.key),oldRank.map(x=>x.key));
 const seen={...rows[0],last_seen_at:t1};
 rows=v5.reconcileBrainV5("p",[base],[seen],t2);
 assert.equal(rows[0].state,"active");assert.equal(rows[0].last_seen_at,t1);assert.equal(rows[0].occurrences,1);

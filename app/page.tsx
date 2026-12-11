@@ -789,7 +789,7 @@ export default function HomePage() {
     );
 
   // M133: somente projeção visual; todos os insights originais permanecem na lista.
-  const activePriorityBrain=useMemo(()=>brainV5Pulse.isLoading?[]:activeHomeBrainPriority(brainV5Pulse.records,activePersonId,new Date().toISOString()),[brainV5Pulse.records,brainV5Pulse.isLoading,activePersonId,horaAtual]);
+  const activePriorityBrain=useMemo(()=>user?.id&&activePersonId&&brainV5Pulse.scopeKey===JSON.stringify([user.id,activePersonId])?activeHomeBrainPriority(brainV5Pulse.records,activePersonId,new Date().toISOString()):[],[brainV5Pulse.records,brainV5Pulse.scopeKey,user?.id,activePersonId,horaAtual]);
   const promotedBrainIds=useMemo(()=>new Set(activePriorityBrain.map(item=>item.insight_id)),[activePriorityBrain]);
   const homeBrainPriorityVisible=activePriorityBrain.slice(0,3);
   const remainingBrainHighlights=useMemo(()=>longitudinalHighlights.filter(item=>!promotedBrainIds.has(item.id)),[longitudinalHighlights,promotedBrainIds]);
@@ -1483,7 +1483,7 @@ export default function HomePage() {
                       className="text-violet-400"
                     />
 
-                    <button type="button" onClick={() => navigateHomeBrain("/inteligencia/alertas")} className="flex items-center gap-1.5 text-left active:scale-[0.98]" aria-label="Abrir Central de Inteligência">
+                    <button type="button" onClick={() => navigateHomeBrain("/inteligencia")} className="flex items-center gap-1.5 text-left active:scale-[0.98]" aria-label="Abrir Central de Inteligência">
                       <h2 className="font-display text-base font-semibold tracking-tight text-ink-primary">VAULT Brain</h2>
                       <ChevronRight size={13} className="text-violet-300" />
                     </button>
@@ -1495,7 +1495,7 @@ export default function HomePage() {
                   <span className="sr-only">
                     {healthIntelligence.maturity.totalRecords} registros analisados
                     {brainV5Pulse.journeys.some(item => item.requires_attention) ? ` · ${brainV5Pulse.journeys.filter(item => item.requires_attention).length} decisões em atenção` : brainV5Pulse.brief.total > 0 ? ` · ${brainV5Pulse.brief.total} decisões acompanhadas` : ""}
-                    {brainV5Pulse.counters.new > 0 ? ` · ${brainV5Pulse.counters.new} novo${brainV5Pulse.counters.new === 1 ? "" : "s"}` : ""}
+                    {/* BR04: unread metadata is not a new clinical observation or a priority counter. */}
                   </span>
                 </div>
 

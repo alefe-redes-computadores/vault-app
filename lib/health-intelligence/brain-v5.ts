@@ -171,12 +171,19 @@ export function brainV5PriorityScore(x:BrainV5Alert){
 export function brainV5PriorityReason(x:BrainV5Alert){
   const lane={now:"ação prioritária",next:"próxima ação",follow_up:"acompanhamento",review_data:"qualidade dos dados"}[brainV5Lane(x)];
   const quality={strong:"evidência forte",moderate:"evidência moderada",limited:"evidência limitada"}[x.evidence_quality??"limited"];
-  const memory=x.state!=="resolved"&&brainV5ProtectsCondition(x)?"condição em acompanhamento":brainV5IsSnoozed(x)?`adiado até ${formatSnoozeDate(x.snoozed_until!)}`:x.state==="monitoring"||x.feedback==="review_later"?"adiado por você":x.state==="acknowledged"?"já revisado":!x.last_seen_at?"novo":"ativo";
+  const memory=x.state!=="resolved"&&brainV5ProtectsCondition(x)?"condição em acompanhamento":brainV5IsSnoozed(x)?`adiado até ${formatSnoozeDate(x.snoozed_until!)}`:x.state==="monitoring"||x.feedback==="review_later"?"adiado por você":x.state==="acknowledged"?"revisão registrada":"observação disponível";
   return `${lane} · ${quality} · ${memory}`;
 }
 export function brainV5IsSnoozed(x:BrainV5Alert,now=new Date().toISOString()){return Boolean(!brainV5ProtectsCondition(x)&&x.snoozed_until&&x.snoozed_until>now);}
 export function formatSnoozeDate(iso:string){const date=new Date(iso);return Number.isFinite(date.getTime())?date.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}):"data escolhida";}
-export function rankBrainV5(items:BrainV5Alert[]){const lp:Record<BrainDecisionLane,number>={now:4,next:3,follow_up:2,review_data:1};return [...items].sort((a,b)=>lp[brainV5Lane(b)]-lp[brainV5Lane(a)]||(b.state!=="resolved"&&brainV5ProtectsCondition(b)?statePriority.active:statePriority[b.state])-(a.state!=="resolved"&&brainV5ProtectsCondition(a)?statePriority.active:statePriority[a.state])||brainV5PriorityScore(b)-brainV5PriorityScore(a)||b.last_detected_at.localeCompare(a.last_detected_at)||a.key.localeCompare(b.key));}
+export function rankBrainV5(items:BrainV5Alert[]){
+  const lp:Record<BrainDecisionLane,number>={now:4,next:3,follow_up:2,review_data:1};
+  // Compute each existing rank once per input, rather than rebuilding
+  // semantic factors repeatedly inside the sorting comparator.
+  return items.map(item=>({item,lane:lp[brainV5Lane(item)],state:item.state!=="resolved"&&brainV5ProtectsCondition(item)?statePriority.active:statePriority[item.state],score:brainV5PriorityScore(item)}))
+    .sort((a,b)=>b.lane-a.lane||b.state-a.state||b.score-a.score||b.item.last_detected_at.localeCompare(a.item.last_detected_at)||a.item.key.localeCompare(b.item.key))
+    .map(x=>x.item);
+}
 export function brainV5JourneyKey(item:BrainV5Alert){
   const snapshot = item.snapshot;
   // CE13: group only V52 co-occurrences sharing the same explicitly linked stimulant dose set.
@@ -203,15 +210,16 @@ export function brainV5Journeys(items:BrainV5Alert[]):BrainV5Journey[]{
     const key=brainV5JourneyKey(item), bucket=groups.get(key);
     if(bucket)bucket.push(item);else groups.set(key,[item]);
   }
-  return [...groups].map(([key,signals])=>{
-    const ranked=rankBrainV5(signals),primary=ranked[0];
-    return {key,label:primary.snapshot.titulo,primary,supporting:ranked.slice(1),total:ranked.length,lane:brainV5Lane(primary),requires_attention:ranked.some(brainV5ProtectsCondition)};
-  }).sort((a,b)=>{
-    const ranked=rankBrainV5([a.primary,b.primary]);
-    if(ranked[0]===a.primary&&ranked[1]===b.primary)return -1;
-    if(ranked[0]===b.primary&&ranked[1]===a.primary)return 1;
-    return a.key.localeCompare(b.key);
+  const journeys=[...groups].map(([key,signals])=>{
+    const ranked=rankBrainV5(signals);
+    // A deferred optional observation cannot become the sole projection of
+    // a journey that also contains an open protected condition.
+    const protectedPrimary=ranked.find(brainV5ProtectsCondition);
+    const primary=protectedPrimary??ranked[0];
+    return {key,label:primary.snapshot.titulo,primary,supporting:ranked.filter(item=>item!==primary),total:ranked.length,lane:brainV5Lane(primary),requires_attention:!!protectedPrimary};
   });
+  const order=new Map(rankBrainV5(journeys.map(j=>j.primary)).map((item,index)=>[item,index]));
+  return journeys.sort((a,b)=>order.get(a.primary)!-order.get(b.primary)!||a.key.localeCompare(b.key));
 }
 export function brainV5DecisionBrief(items:BrainV5Alert[]){
   const journeys=brainV5Journeys(items),open=journeys.map(x=>x.primary).filter(x=>!brainV5IsSnoozed(x));

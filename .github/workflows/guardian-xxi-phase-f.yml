@@ -73,7 +73,7 @@ jobs:
           echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
           echo "VAULT_CHROMIUM_EXECUTABLE=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux*/chrome' | head -1)" >> "$GITHUB_ENV"
           git rev-parse HEAD HEAD^{tree} > artifacts/xxi-browser/identity.txt
-      - name: RC01 approved card and workspace, eight cells
+      - name: RC01, Discovery and BR04 actual-component browser matrix
         run: VAULT_XXI_EVIDENCE="$PWD/artifacts/xxi-browser/rc01" node scripts/test-guardian-xxi-care-chromium.cjs
       - name: Existing canonical clinical writer and modal journeys
         run: |
@@ -99,19 +99,23 @@ jobs:
           python scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence artifacts/xxi-browser/h01/after --sha "$GITHUB_SHA" --baseline artifacts/xxi-browser/h01/before/measurements.json --day "$(date +%F)"
           python scripts/h01-recovery/certified_r4_reference.py compare --candidate artifacts/xxi-browser/h01/after/measurements.json --sha "$GITHUB_SHA" --output artifacts/xxi-browser/h01/after/immutable-reference-comparison.json
           python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence artifacts/xxi-browser/h01-concept --sha "$GITHUB_SHA"
-      - name: Paired B2415 and candidate Web performance
+      - name: Matched B2415 and candidate Web and confirmation performance
         env: {CAPACITOR_BUILD: '0', VAULT_WEB_STATIC_BUILD: '1', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web}
         run: |
           set -euo pipefail
           BASE="$RUNNER_TEMP/vault-b2415-baseline"
-          git worktree add --detach "$BASE" 814a0e32818fecad3e5bd45e50dd1fa83939a57b
+          EVIDENCE="$PWD/artifacts/xxi-browser"
+          BASE_SHA=814a0e32818fecad3e5bd45e50dd1fa83939a57b
+          git worktree add --detach "$BASE" "$BASE_SHA"
           trap 'git worktree remove --force "$BASE" || true' EXIT
           (
             cd "$BASE"
             npm ci --no-audit --no-fund
             node scripts/ci-build-web-resilient.cjs
             node scripts/verify-static-release-stability.cjs web
+            VAULT_J01_EVIDENCE="$EVIDENCE/perf09-b2415" node scripts/test-one-vault-j01-chromium.cjs
           ) 2>&1 | tee artifacts/xxi-browser/performance-baseline-build.log
+          node scripts/compare-guardian-xxi-perf09.cjs "$EVIDENCE/perf09-b2415/dp01-p-percentiles.json" "$EVIDENCE/j01/dp01-p-percentiles.json" "$EVIDENCE/perf09-paired-confirmations.json" "$BASE_SHA" "$GITHUB_SHA"
           python scripts/h01-recovery/qa_experience_performance.py --baseline "$BASE/out" --candidate "$PWD/out" --baseline-sha 814a0e32818fecad3e5bd45e50dd1fa83939a57b --sha "$GITHUB_SHA" --evidence artifacts/xxi-browser/performance.json
       - name: Android static export, no signing or publication
         env: {CAPACITOR_BUILD: '1', VAULT_WEB_STATIC_BUILD: '0', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android}

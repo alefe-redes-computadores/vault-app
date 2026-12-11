@@ -14,7 +14,7 @@ import { PatternAndSafetyM113 } from "@/components/vault-intelligence/PatternAnd
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import { useBrainV5Alerts } from "@/hooks/useBrainV5Alerts";
-import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, brainV5ProtectsCondition } from "@/lib/health-intelligence/brain-v5";
+import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, brainV5ProtectsCondition, brainExactAnalysisHref } from "@/lib/health-intelligence/brain-v5";
 import type { BrainV5Alert,BrainV5Family,BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import type { BrainDecisionLane } from "@/lib/health-intelligence/brain-next";
 import { createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
@@ -89,7 +89,7 @@ export default function BrainV5Central(){
  const journeySize=useMemo(()=>new Map(brain.journeys.map(item=>[item.key,item.total])),[brain.journeys]);
  const laneCounts=brain.portfolio.lanes;
  const closeDetail=()=>{const saved=pendingScroll.current;pendingScroll.current=null;const currentScope=brain.scopeKey;const fromScopedDeepLink=Boolean(currentScope&&selectedScope===currentScope&&selectedKey&&openedInsight.current===JSON.stringify([currentScope,selectedKey]));setSelectedKey(null);if(fromScopedDeepLink&&backTarget!=="/inteligencia"&&saved?.scope!==currentScope){router.replace(backTarget);return;}if(saved&&saved.scope===currentScope)requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:saved.y,behavior:"instant"})));};
- const navigateContext=(href:string,alert:BrainV5Alert)=>{if(brain.scopeKey){try{const at=Date.now();brainReturnSearch={scope:brain.scopeKey,key:alert.key,at,q};sessionStorage.setItem(returnStorageKey,JSON.stringify({scope:brain.scopeKey,key:alert.key,episode:alert.episode??1,insight:alert.insight_id,at,y:pendingScroll.current?.scope===brain.scopeKey?pendingScroll.current.y:window.scrollY,shown,filters:{lane,family,state,severity,period}}));}catch{/* navigation still works */}}router.push(withReturnTarget(href, `/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`));};
+ const navigateContext=(href:string,alert:BrainV5Alert)=>{if(brain.scopeKey){try{const at=Date.now();brainReturnSearch={scope:brain.scopeKey,key:alert.key,at,q};sessionStorage.setItem(returnStorageKey,JSON.stringify({scope:brain.scopeKey,key:alert.key,episode:alert.episode??1,insight:alert.insight_id,at,y:pendingScroll.current?.scope===brain.scopeKey?pendingScroll.current.y:window.scrollY,shown,filters:{lane,family,state,severity,period}}));}catch{/* navigation still works */}}router.push(withReturnTarget(href,brainExactAnalysisHref(alert)));};
  const open=(x:BrainV5Alert)=>{if(brain.scopeKey)pendingScroll.current={scope:brain.scopeKey,insight:x.insight_id,y:window.scrollY};setSelectedScope(brain.scopeKey);setSelectedKey(x.key);void brain.seen(x.key);};
  const activeFilterCount=(lane!=="all"?1:0)+(family!=="all"?1:0)+(state!=="open"?1:0)+(severity!=="all"?1:0)+(period!=="all"?1:0);
  const clearFilters=()=>{setLane("all");setFamily("all");setState("open");setSeverity("all");setPeriod("all");};
