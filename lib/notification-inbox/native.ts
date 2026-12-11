@@ -31,7 +31,7 @@ export function nativeInboxDestination(e:Extra):{category:InboxCategory;destinat
   if(kind==="consulta"&&event)return {category:"consultas",destination:{kind:"consulta",id:event}};
   if((kind==="exame"||kind==="retorno")&&event)return {category:"exames",destination:{kind:"exame",id:event}};
   if(kind==="retirada"&&event)return {category:"retiradas",destination:{kind:"retirada",id:event}};
-  if(kind==="retirada"&&Array.isArray(e.eventIds)&&e.eventIds.length)return {category:"retiradas",destination:{kind:"rotina",id:"retiradas"}};
+  if(kind==="retirada"&&Array.isArray(e.eventIds)&&e.eventIds.length){const day=typeof e.eventDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(e.eventDate)&&Number.isFinite(Date.parse(e.eventDate))&&new Date(e.eventDate+"T12:00:00Z").toISOString().slice(0,10)===e.eventDate?e.eventDate:null;return {category:"retiradas",destination:{kind:"rotina",id:"retiradas",...(day?{parentId:day}:{})}};}
   if(kind==="receita"&&event)return {category:"renovacoes",destination:{kind:"documento",id:event}};
  }
  return null;
@@ -69,7 +69,7 @@ async function prepareNative(rows:LocalNotificationSchema[],internalCopy?:Readon
   const at=row.schedule?.at;
   if(!personId||person?.user_id!==userId||!(at instanceof Date)||!Number.isFinite(at.getTime())||row.schedule?.repeats||!row.title||row.title.length>200||(row.body??"").length>1000){notifications.push(row);continue;}
   const scheduled_for=at.toISOString();
-  const proposed=target.category==="insights"?internalCopy?.get(row.id):undefined;
+  const proposed=internalCopy?.get(row.id);
   const copy=proposed&&proposed.title.length>0&&proposed.title.length<=200&&proposed.body.length<=1000?proposed:{title:row.title,body:row.body??""};
   const id=await inboxId([userId,personId,target.category,target.destination,row.id,scheduled_for,copy.title,copy.body,e.brainRevision??null,e.careOccurrence??null]);
   const source_key=await brainInboxSourceKey(userId,personId,e);

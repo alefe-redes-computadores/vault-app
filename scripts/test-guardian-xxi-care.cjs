@@ -61,3 +61,27 @@ eq(discovery.projectFeatureOpportunities({...context,retiradas:[{...context.reti
 care.dismissCareSuggestion(scope,'feature-material','linked-prescription');eq(care.isCareSuggestionDismissed(scope,'feature-material','linked-prescription'),true);eq(care.isCareSuggestionDismissed(scope,'feature-material','future-withdrawal'),false);eq(care.isCareSuggestionDismissed(scope,'feature-material'),false);
 const capabilityIds=new Set();for(const group of discovery.FEATURE_GROUPS)for(const item of group.items){assert(!capabilityIds.has(item.id));capabilityIds.add(item.id);const route=item.href.split('?')[0];assert(fs.existsSync(path.join(root,'app',route==='/'?'page.tsx':route.slice(1)+'/page.tsx')),'Missing capability route '+route);assertions+=2;}
 console.log(JSON.stringify({assertions,scope:'Extended synthetic CN03/CN05, CD07/CX01, route existence, isolation, immutable projection and independent dismissal slots'},null,2));
+
+const preference=load('lib/notification-preferences.ts');
+eq(preference.normalizeDiscoveryPreferences({brain:false,home:'false',doses:false}),{brain:false,home:true});
+eq(preference.normalizeDiscoveryPreferences(null),{brain:true,home:true});
+eq(preference.discoveryPreferenceKey('a',''),null);
+eq(preference.discoveryPreferenceKey('a:b','c')===preference.discoveryPreferenceKey('a','b:c'),false);
+eq(preference.getVaultDiscoveryPreferences('u','p'),{brain:true,home:true});
+eq(preference.setVaultDiscoveryPreference('u','p','brain',false),false);
+const expandedContext={...context,documentos:[...context.documentos,fixture('exam-doc',{category_id:'saude',type:'laudo'}),fixture('surgery-doc',{category_id:'saude',type:'prontuario'})],exames:[fixture('exam',{data:'2026-12-09',document_id:'exam-doc'})],cirurgias:[fixture('surgery',{data:'2026-12-08',status:'realizada',document_id:'surgery-doc'})],registrosSaude:[...context.registrosSaude,fixture('steps',{tipo:'passos',source:'health_connect',source_record_id:'com.sec.android.app.shealth:passos:qa',data:'2026-12-10',horario:'09:00'})]};
+const expanded=discovery.projectFeatureOpportunities(expandedContext,scope);
+eq(expanded.length,8);
+eq(expanded.find(x=>x.id==='exam-document').href,'/saude/documentos/detalhes?id=exam-doc');
+eq(expanded.find(x=>x.id==='surgery-document').href,'/saude/documentos/detalhes?id=surgery-doc');
+eq(expanded.find(x=>x.id==='imported-record').href,'/saude/registros/detalhes?id=steps');
+eq(discovery.projectFeatureOpportunities({...expandedContext,exames:[{...expandedContext.exames[0],document_id:'doc'}]},scope).filter(x=>x.href==='/saude/documentos/detalhes?id=doc').length,1);
+eq(discovery.projectFeatureOpportunities({...expandedContext,cirurgias:[{...expandedContext.cirurgias[0],status:'agendada'}]},scope).some(x=>x.id==='surgery-document'),false);
+const originPresentation=load('lib/health-connect/record-origin-presentation.ts');
+const recorded={...expandedContext.registrosSaude[0],device_id:'device'};
+const device={...scope,id:'device',name:'Aparelho QA',capabilities:['sono']};
+eq(originPresentation.recordOriginPresentation(recorded,device,scope.user_id,scope.person_id),{origin:'Samsung Health',linked:'Aparelho QA',limitation:'O aparelho físico de origem não é confirmado por este registro.'});
+eq(originPresentation.recordOriginPresentation(recorded,{...device,person_id:'foreign'},scope.user_id,scope.person_id).linked,null);
+eq(originPresentation.recordOriginPresentation(recorded,device,'foreign',scope.person_id),null);
+eq(originPresentation.recordOriginPresentation({...recorded,source_record_id:'unknown:sono:qa'},device,scope.user_id,scope.person_id).origin,'Importação de saúde conectada');
+console.log(JSON.stringify({assertions,scope:'Discovery preferences, document relationships, deduplication, source provenance, exact destinations'},null,2));

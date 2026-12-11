@@ -22,6 +22,16 @@ export const FEATURE_GROUPS=[
   {id:"records",label:"Consultar registros de saúde",purpose:"Veja observações e medições registradas, sem presumir dados ausentes.",href:"/saude/registros",tone:"record"},
   {id:"journal",label:"Conhecer o diário privado",purpose:"Um espaço opcional para escrever com suas palavras, sem análise automática.",href:"/saude/diario",tone:"record"},
   {id:"evidence",label:"Consultar alertas e evidências",purpose:"Veja as observações e limitações do Brain em sua central existente.",href:"/inteligencia/alertas",tone:"brain"},
+  {id:"history",label:"Consultar a linha clínica",purpose:"Explore fatos registrados por data e categoria.",href:"/saude/linha-clinica",tone:"record"},
+  {id:"rehab",label:"Organizar reabilitação",purpose:"Consulte programas e acompanhamentos cadastrados.",href:"/saude/reabilitacao",tone:"record"},
+  {id:"surgeries",label:"Rever cirurgias registradas",purpose:"Consulte procedimentos, histórico e documentos relacionados.",href:"/saude/cirurgias",tone:"record"},
+ ]},
+ {id:"connected",title:"Encontrar registros e ferramentas de saúde conectada",items:[
+  {id:"health",label:"Consultar Minha Saúde",purpose:"Veja as medições e origens registradas no painel existente.",href:"/saude/minha-saude",tone:"record"},
+  {id:"vital",label:"Conhecer o Vital",purpose:"Consulte as ferramentas de organização e registros disponíveis no Vital.",href:"/saude/vital",tone:"record"},
+  {id:"network",label:"Encontrar minha rede de saúde",purpose:"Acesse profissionais, estabelecimentos e demais cadastros da rede.",href:"/saude/rede",tone:"record"},
+  {id:"reminders",label:"Gerenciar lembretes",purpose:"Consulte os controles de horários e preferências já existentes.",href:"/saude/lembretes",tone:"routine"},
+  {id:"exams-order",label:"Organizar pedidos de exames",purpose:"Consulte pedidos, sessões e resultados na área correspondente.",href:"/saude/exames/pedidos",tone:"record"},
  ]},
 ] as const;
 export type DiscoveryTone="routine"|"supply"|"document"|"record"|"brain";
@@ -66,5 +76,13 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  // Do not infer Watch/Ring identity from a configured metric device.
  const sleep=newest(owned(ctx.registrosSaude,scope).filter(row=>row.tipo==="sono"&&row.source==="health_connect"&&typeof row.source_record_id==="string"&&row.source_record_id.startsWith("com.sec.android.app.shealth:sono:")&&civil(row.data)&&row.data<=day),row=>row.data+" "+row.horario);
  if(sleep)add("imported-sleep","Consultar registro de sono","Há um registro de sono importado do Samsung Health. O aparelho de origem não está identificado por esta informação.",target("/saude/registros/detalhes",sleep.id),"record",[sleep.id,sleep.source_record_id,sleep.data,sleep.horario]);
- return result;
+ const exam=newest(owned(ctx.exames??[],scope).filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
+ if(exam&&exam.document_id)add("exam-document","Consultar documento de exame","Um exame registrado possui um documento de saúde vinculado. Consulte o arquivo original, sem presumir resultado.",target("/saude/documentos/detalhes",exam.document_id),"document",[exam.id,exam.document_id,exam.data]);
+ const surgery=newest(owned(ctx.cirurgias??[],scope).filter(row=>row.status==="realizada"&&civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
+ if(surgery&&surgery.document_id)add("surgery-document","Consultar documento de procedimento","Há um procedimento registrado como realizado com documento de saúde relacionado.",target("/saude/documentos/detalhes",surgery.document_id),"document",[surgery.id,surgery.document_id,surgery.data]);
+ const registered=newest(owned(ctx.registrosSaude,scope).filter(row=>row.tipo!=="sono"&&row.source==="health_connect"&&typeof row.source_record_id==="string"&&row.source_record_id.startsWith("com.sec.android.app.shealth:"+row.tipo+":")&&civil(row.data)&&row.data<=day),row=>row.data+" "+row.horario);
+ if(registered)add("imported-record","Consultar registro recebido","Há um registro importado do Samsung Health. O aparelho físico não é identificado por esta origem.",target("/saude/registros/detalhes",registered.id),"record",[registered.id,registered.source_record_id,registered.data,registered.horario]);
+ // Do not present two cards for the same destination even when independent
+ // verified relationships lead to it. No claim that either relationship ceased.
+ const seen=new Set<string>();return result.filter(item=>{if(seen.has(item.href))return false;seen.add(item.href);return true;});
 }

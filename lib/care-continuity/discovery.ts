@@ -2,11 +2,22 @@
 import {useEffect,useState} from 'react';
 import type {ReviewScopeR3} from '@/lib/dose-premium/review-selection-r3';
 import {dismissCareSuggestion,isCareSuggestionDismissed} from './review';
-/** Persist only an opaque context digest. Never persist raw clinical signatures. */
+const CHANGE='vault:care-opportunity-dismissed';
+/** Same identity and dismissal across Home and Brain. Only opaque digests
+ * enter storage or browser events, never clinical signatures. */
 export function useCareOpportunityDismissal(scope:ReviewScopeR3,signature:string,slot='care'){
  const key='vault:care-opportunity:v1:'+JSON.stringify([scope.user_id,scope.person_id])+(slot==='care'?'':':'+slot);
  const [identity,setIdentity]=useState<{key:string;signature:string;digest:string;dismissed:boolean}|null>(null);
- useEffect(()=>{let active=true;void(async()=>{try{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');let dismissed=isCareSuggestionDismissed(scope,signature,slot);try{dismissed= dismissed||localStorage.getItem(key)===digest;}catch{}if(active)setIdentity({key,signature,digest,dismissed});}catch{if(active)setIdentity({key,signature,digest:'',dismissed:isCareSuggestionDismissed(scope,signature,slot)});}})();return()=>{active=false;};},[key,signature]);
- const dismiss=()=>{dismissCareSuggestion(scope,signature,slot);if(identity?.key===key&&identity.signature===signature){if(identity.digest)try{localStorage.setItem(key,identity.digest);}catch{}setIdentity({...identity,dismissed:true});}};
- return {ready:identity?.key===key&&identity.signature===signature,dismissed:identity?.key===key&&identity.signature===signature&&identity.dismissed,dismiss};
+ useEffect(()=>{
+  if(!scope.user_id||!scope.person_id||!signature)return;
+  let active=true;
+  const refresh=async()=>{try{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');let dismissed=isCareSuggestionDismissed(scope,signature,slot);try{dismissed=dismissed||localStorage.getItem(key)===digest;}catch{}if(active)setIdentity({key,signature,digest,dismissed});}catch{if(active)setIdentity({key,signature,digest:'',dismissed:isCareSuggestionDismissed(scope,signature,slot)});}};
+  const changed=(event:Event)=>{if((event as CustomEvent).detail===key)void refresh();};
+  const storage=(event:StorageEvent)=>{if(event.key===key||event.key===null)void refresh();};
+  void refresh();window.addEventListener(CHANGE,changed);window.addEventListener('storage',storage);
+  return()=>{active=false;window.removeEventListener(CHANGE,changed);window.removeEventListener('storage',storage);};
+ },[key,signature,slot,scope.user_id,scope.person_id]);
+ const ready=!!scope.user_id&&!!scope.person_id&&!!signature&&identity?.key===key&&identity.signature===signature;
+ const dismiss=()=>{if(!ready||!identity)return;dismissCareSuggestion(scope,signature,slot);if(identity.digest)try{localStorage.setItem(key,identity.digest);}catch{}setIdentity({...identity,dismissed:true});window.dispatchEvent(new CustomEvent(CHANGE,{detail:key}));};
+ return {ready,dismissed:ready&&!!identity?.dismissed,dismiss};
 }

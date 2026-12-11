@@ -75,6 +75,9 @@ const exam=(id,minutes,sid=session,order=origin)=>native(id,minutes,{type:'healt
  const failed=(await inbox.readNotificationInbox(uid)).find(x=>x.scheduled_for===fail.schedule.at.toISOString());
  assert(failed&&!failed.accepted_at&&!failed.delivered_at&&!failed.produced_at);assert(!domain.inboxRows([failed],uid,pid,instant).length);
  assert.equal(bridge.nativeInboxDestination({type:'health_event',eventKind:'exame_m2',eventId:'other',targetRoute:'/saude/exames/pedidos?id=qa-order&sessao=qa-session'}),null);
+ assert.deepEqual(bridge.nativeInboxDestination({type:'health_event',eventKind:'retirada',eventIds:['r1','r2'],eventDate:'2026-12-14'}),{category:'retiradas',destination:{kind:'rotina',id:'retiradas',parentId:'2026-12-14'}});
+ assert.deepEqual(bridge.nativeInboxDestination({type:'health_event',eventKind:'retirada',eventIds:['r1','r2'],eventDate:'2026-02-30'}),{category:'retiradas',destination:{kind:'rotina',id:'retiradas'}});
+ assert.equal(await a.nav.resolveInboxDestination({...original,category:'retiradas',destination:{kind:'rotina',id:'retiradas',parentId:'2026-12-14'}},uid,pid),null);
  assert.deepEqual(bridge.nativeInboxDestination({type:'health_event',eventKind:'cirurgia',eventId:'qa-surgery'}),{category:'consultas',destination:{kind:'cirurgia',id:'qa-surgery'}});
  assert.deepEqual(bridge.nativeInboxDestination({type:'health_event',eventKind:'compra',eventId:'qa-purchase'}),{category:'renovacoes',destination:{kind:'renovacao',id:'qa-purchase'}});
  assert.deepEqual(bridge.nativeInboxDestination({type:'health_event',eventKind:'checkin',eventId:'qa-invitation',targetRoute:'/saude/lembretes?checkin=qa-consultation&dia=2'}),{category:'lembretes_saude',destination:{kind:'checkin',id:'qa-consultation',parentId:'2'}});

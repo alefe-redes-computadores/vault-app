@@ -9,6 +9,7 @@ import type {PendingDose} from '@/components/PendingDosesModal';
 import type {ReviewScopeR3} from '@/lib/dose-premium/review-selection-r3';
 import {careReviewProgress,careReviewSelection,careSuggestionSignature,projectCareContinuity,validCarePeriod,type CarePeriod,type CareSession} from '@/lib/care-continuity/review';
 import {useCareOpportunityDismissal} from '@/lib/care-continuity/discovery';
+import {useVaultDiscoveryPreferences} from '@/hooks/useVaultDiscoveryPreferences';
 import {useCareSessionState} from '@/lib/care-continuity/session';
 import {useExperiencePreferences} from '@/components/ExperiencePreferencesProvider';
 import dynamic from 'next/dynamic';
@@ -34,6 +35,7 @@ export function CareContinuity({scope,today,ready,doses,verifiedKeys,returnRevis
  const full=useMemo(()=>projectCareContinuity(doses,scope,today),[doses,scope.user_id,scope.person_id,today]);
  const signature=useMemo(()=>careSuggestionSignature(full.pending,scope,today),[full,scope.user_id,scope.person_id,today]);
  const opportunity=useCareOpportunityDismissal(scope,signature);
+ const discovery=useVaultDiscoveryPreferences(scope.user_id,scope.person_id);
  const [open,setOpen]=useState(false),[groupBy,setGroupBy]=useScopedState<'date'|'medication'>('groupBy','date');
  const [period,setPeriod]=useScopedState<CarePeriod|null>('period',null),[session,setSession]=useScopedState<CareSession|null>('session',null),[selected,setSelected]=useScopedState<readonly string[]>('selected',[]),[adding,setAdding]=useState(false),[periodEditing,setPeriodEditing]=useState(false),[issue,setIssue]=useState('');
  const scrollPosition=useRef(0);
@@ -68,7 +70,7 @@ export function CareContinuity({scope,today,ready,doses,verifiedKeys,returnRevis
  const reviewOne=(key:string)=>{try{careReviewSelection(view.pending,scope,[key]);onReview([key]);setOpen(false);trigger('light');}catch(error){setIssue(error instanceof Error?error.message:'Confira o registro novamente.');}};
  const availableMedications=medications.filter(m=>m.id&&m.user_id===scope.user_id&&m.person_id===scope.person_id);
  const dateLabel=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',...(day.slice(0,4)!==today.slice(0,4)?{year:'numeric' as const}:{})});
- const visible=ready&&full.pending.length>0&&opportunity.ready&&!opportunity.dismissed;
+ const visible=ready&&full.pending.length>0&&opportunity.ready&&!opportunity.dismissed&&discovery.ready&&discovery.values.home;
  return <>
   {visible&&<section data-vault-care-continuity className="space-y-3 rounded-[22px] border border-violet-300/35 bg-violet-400/[.06] p-4">
    <div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-violet-400/15 text-violet-300"><CalendarDays size={22}/></span><div className="min-w-0"><h2 className="font-display text-base font-semibold text-ink-primary">Retome sua rotina</h2><p className="mt-1 text-xs text-ink-muted">Existem registros anteriores para revisar.</p></div></div>

@@ -55,7 +55,8 @@ export function planVaultNotificationReconciliation(
  */
 export function reconcileVaultNotificationSet(
   desired: LocalNotificationSchema[],
-  owns: (notification: OwnedNotification) => boolean
+  owns: (notification: OwnedNotification) => boolean,
+  internalCopy?: ReadonlyMap<number,{title:string;body:string}>
 ): Promise<{ desired: number; scheduled: number; cancelled: number; kept: number }> {
   return withVaultNotificationReconciliation(async () => {
     const pending = await LocalNotifications.getPending();
@@ -68,7 +69,7 @@ export function reconcileVaultNotificationSet(
     }
     if (plan.schedule.length > 0) {
       const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
-      await scheduleWithInbox(plan.schedule,notifications=>LocalNotifications.schedule({notifications}));
+      await scheduleWithInbox(plan.schedule,notifications=>LocalNotifications.schedule({notifications}),internalCopy);
     }
 
     return {

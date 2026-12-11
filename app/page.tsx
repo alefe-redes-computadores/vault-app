@@ -1,6 +1,7 @@
 // app/page.tsx
 "use client";
 import {CareContinuity} from "@/components/care-continuity/CareContinuity";
+import {HomeFeatureOpportunity} from "@/components/health-intelligence/BrainFeatureDiscovery";
 import {administrationFeedback} from "@/lib/user-operation-feedback";
 import {HomeBrainPriorityCards} from "@/components/home/HomeBrainPriorityCards";
 import {HomeBrainLedgerDetail} from "@/components/home/HomeBrainLedgerDetail";
@@ -1449,6 +1450,8 @@ export default function HomePage() {
                 renderAlert={alert => <AlertRow alert={{...alert, href: withReturnTarget(alert.href, "/")}} />} />
             </motion.section>
           )}
+
+          <HomeFeatureOpportunity context={healthIntelligence.context} ready={homeClinicalReady&&!healthIntelligence.isLoading&&!healthIntelligence.error&&!hasImmediateAttentionP7&&activePriorityBrain.length===0} excludedHref={resumoContextual.href} onNavigate={href=>router.push(withReturnTarget(href,"/"))}/>
 
           {/* VAULT_BRAIN_V5_4_R2_HOME_INTELLIGENCE_RAIL */}
 
