@@ -37,6 +37,10 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   await run('narrow laboratory candidate',patch);
   const post=await acl();assert.deepEqual(post.map(({body,...x})=>x),prior.map(({body,...x})=>x));assert.notDeepEqual(post.map(x=>x.body),prior.map(x=>x.body));
   await run('idempotent candidate installation',patch);assert.deepEqual(await acl(),post);
+  const docAcl=(await db.query("SELECT has_any_column_privilege('vault_macro02_worker','public.documents','INSERT,UPDATE') AS writable,has_table_privilege('vault_macro02_worker','public.documents','DELETE,TRUNCATE') AS destructive,has_column_privilege('vault_macro02_worker','public.documents','metadata','SELECT') AS scoped_read,relrowsecurity FROM pg_class WHERE oid='public.documents'::regclass")).rows[0];
+  assert.deepEqual(docAcl,{writable:false,destructive:false,scoped_read:true,relrowsecurity:true});
+  const wrongAttachment=request(newDoc,9722);wrongAttachment.changes[1].after.anexo_url='synthetic-missing-attachment';
+  await assert.rejects(call(wrongAttachment),e=>e.message==='RX04_CURRENT_DOCUMENT_RELATION');assert.deepEqual(await read(),before);
   for(const [doc,op] of [[foreignDoc,9711],[wrongDate,9712],[wrongDose,9713]]){
    await assert.rejects(call(request(doc,op)),e=>e.message==='RX04_CURRENT_DOCUMENT_RELATION');assert.deepEqual(await read(),before);
   }

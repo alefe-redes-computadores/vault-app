@@ -36,7 +36,11 @@ BEGIN
 END $route$;
 DO $$ BEGIN
  IF has_schema_privilege('vault_macro02_worker','vault_macro02_private','CREATE') THEN RAISE EXCEPTION 'RX04_UNEXPECTED_WORKER_CREATE'; END IF;
-END $$;
+END $;
+-- Existing worker has SELECT(id,user_id,person_id) and account-restricted
+-- RLS on documents. Extend only the columns needed to validate this exact
+-- relation; no document insert/update/delete or new public RPC privilege.
+GRANT SELECT(category_id,type,entidade_tipo,entidade_id,metadata,attachments) ON public.documents TO vault_macro02_worker;
 GRANT CREATE ON SCHEMA vault_macro02_private TO vault_macro02_worker;
 SET LOCAL ROLE vault_macro02_worker;
 DO $writer$
@@ -61,8 +65,8 @@ DECLARE
       AND d.metadata->>'dosage'=m->'after'->>'dosagem'
       AND d.metadata->>'prescription_date'=rx->'after'->>'data'
       AND (rx->'after'->>'anexo_url' IS NULL OR EXISTS(
-       SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.attachments)='array' THEN d.attachments ELSE '[]'::jsonb END) a
-       WHERE a->>'url'=rx->'after'->>'anexo_url'))
+       SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.attachments)='array' THEN d.attachments ELSE '[]'::jsonb END) AS rx04_attachment(value)
+       WHERE rx04_attachment.value->>'url'=rx->'after'->>'anexo_url'))
     )
  ) THEN RAISE EXCEPTION 'RX04_CURRENT_DOCUMENT_RELATION'; END IF;
  -- Dependency order: delete children first; create parents first. Ordinary$new$;
@@ -78,6 +82,8 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA vault_macro02_private FROM vault_macro02_worker;
 DO $$ BEGIN
  IF has_schema_privilege('vault_macro02_worker','vault_macro02_private','CREATE')
+ OR has_any_column_privilege('vault_macro02_worker','public.documents','INSERT,UPDATE')
+ OR has_table_privilege('vault_macro02_worker','public.documents','DELETE,TRUNCATE')
  OR NOT (SELECT pg_get_userbyid(proowner)='vault_macro02_worker' AND prosecdef
     AND NOT has_function_privilege('anon',oid,'EXECUTE')
     AND has_function_privilege('authenticated',oid,'EXECUTE')
