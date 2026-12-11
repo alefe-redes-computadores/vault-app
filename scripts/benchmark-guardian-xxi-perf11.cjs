@@ -18,7 +18,7 @@ async function worker(ref,latency){
  const supabase={auth:{getUser:()=>measured('remoteAuth',async()=>{await pause();return {data:{user},error:null};}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:(name)=>measured('enrollmentRpc',async()=>{assert.equal(name,'vault_macro02_read_enrollment_r5');await pause();return {data:{format:'macro02-enrollment-r3',account_id:uid,state:'legacy',epoch:null,minimum_protocol:3,generation:0},error:null};})};
  const modules=new Map(),sources=new Map();
  function source(file){if(!sources.has(file)){let value;try{value=git('show',ref+':'+file);}catch{value=null;}sources.set(file,value);}return sources.get(file);}
- function resolve(name,from){const base=name.startsWith('@/')?name.slice(2):path.posix.normalize(path.posix.join(path.posix.dirname(from),name));for(const p of [base,base+'.ts',base+'.tsx',base+'/index.ts',base+'.js',base+'.mjs'])if(source(p)!==null)return p;throw Error('PERF11 dependency unavailable: '+base);}
+ function resolve(name,from){const base=name.startsWith('@/')?name.slice(2):path.posix.normalize(path.posix.join(path.posix.dirname(from),name));for(const p of (/\.(?:ts|tsx|js|mjs|cjs)$/.test(base)?[base]:[base+'.ts',base+'.tsx',base+'/index.ts',base+'.js',base+'.mjs',base+'/index.js']))if(source(p)!==null)return p;throw Error('PERF11 dependency unavailable: '+base);}
  function load(file){
   if(modules.has(file))return modules.get(file).exports;
   const content=source(file);if(content===null)throw Error('PERF11 missing source '+file);
