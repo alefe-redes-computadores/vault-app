@@ -16,7 +16,7 @@ fs.writeFileSync(path.join(tmp,'entry.tsx'),entry);let server,browser;const fail
  for(const width of [320,360,390,430])for(const font of [100,125])for(const density of ['compact','comfortable']){
  const page=await browser.newPage({viewport:{width,height:900},isMobile:true,hasTouch:true});page.on('pageerror',e=>failures.push(e.message));await page.goto(base+'/?discovery=1&density='+density);await page.addStyleTag({content:'html{font-size:'+font+'%}'});
  await page.getByRole('button',{name:/Explore seu VAULT/}).waitFor();await page.locator('[data-feature-opportunity="visit-document"]').waitFor();
- await page.getByRole('button',{name:/Oportunidades Recursos/}).click();
+ await page.locator('#insight-opportunities button[aria-expanded]').click();
  await page.waitForFunction(()=>document.querySelectorAll('[data-feature-opportunity="visit-document"]').length===2);
  await page.getByRole('button',{name:/Explore seu VAULT/}).click();await page.getByText('Preparar consultas e organizar documentos',{exact:true}).click();
  check(await page.getByRole('button',{name:/Organizar informações para uma consulta/}).count()===1,'real feature entry available');
@@ -24,8 +24,9 @@ fs.writeFileSync(path.join(tmp,'entry.tsx'),entry);let server,browser;const fail
  await page.screenshot({path:path.join(evidence,'cd07-'+width+'-'+font+'-'+density+'.png'),fullPage:true});
  await page.locator('[data-feature-opportunity="visit-document"]').first().getByRole('button',{name:'Consultar',exact:true}).click();check(await page.evaluate(()=>window.qa.navigation[0])==='/saude/documentos/detalhes?id=qa-doc','exact contextual destination');
  await page.locator('[data-feature-opportunity="visit-document"]').first().getByRole('button',{name:'Agora não',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-feature-opportunity="visit-document"]').length===0);
- await page.getByRole('button',{name:/Preferências de descoberta Escolha/}).click();await page.getByRole('switch',{name:'Oportunidades na Central'}).click();await page.getByRole('switch',{name:'Destaques na página inicial'}).click();
- await page.reload();await page.getByRole('button',{name:/Explore seu VAULT/}).click();await page.getByRole('button',{name:/Preferências de descoberta Escolha/}).click();
+ await page.locator('#insight-discovery-preferences button[aria-expanded]').click();await page.getByRole('switch',{name:'Oportunidades na Central'}).click();await page.getByRole('switch',{name:'Destaques na página inicial'}).click();
+ await page.reload();await page.getByRole('button',{name:/Explore seu VAULT/}).click();await page.locator('#insight-discovery-preferences button[aria-expanded]').click();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('[role=switch]')).filter(x=>x.getAttribute('aria-checked')==='false'&&!x.hasAttribute('disabled')).length===2);
  check(await page.getByRole('switch',{name:'Oportunidades na Central'}).getAttribute('aria-checked')==='false','Brain preference survives restart');
  check(await page.getByRole('switch',{name:'Destaques na página inicial'}).getAttribute('aria-checked')==='false','Home preference survives restart');
  check(await page.locator('[data-feature-opportunity="visit-document"]').count()===0,'unchanged opportunity not shown after restart');check(await page.evaluate(()=>window.qa.writes)===0,'discovery performs no clinical write');

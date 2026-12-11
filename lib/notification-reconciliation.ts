@@ -56,7 +56,7 @@ export function planVaultNotificationReconciliation(
 export function reconcileVaultNotificationSet(
   desired: LocalNotificationSchema[],
   owns: (notification: OwnedNotification) => boolean,
-  internalCopy?: ReadonlyMap<number,{title:string;body:string}>
+  internalCopy?: ReadonlyMap<number,{title:string;body:string;userId?:string;personId?:string;fingerprint?:string}>
 ): Promise<{ desired: number; scheduled: number; cancelled: number; kept: number }> {
   return withVaultNotificationReconciliation(async () => {
     const pending = await LocalNotifications.getPending();
