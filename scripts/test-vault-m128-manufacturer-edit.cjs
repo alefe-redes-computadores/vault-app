@@ -177,6 +177,11 @@ const preview=(extra={})=>nav.acquisitionStockPreview({registered:10,received:5,
 ok(preview().expected===15&&preview({mode:'counted',counted:'12'}).expected===12,'ST03 additive and counted representations never double count');
 ok(preview({registered:null,initial:''}).expected===null&&preview({unitKnown:false}).expected===null&&preview({received:undefined}).expected===null,'unknown facts do not become stock');
 ok(preview({registered:null,initial:'0'}).expected===5&&preview({mode:'counted',counted:'0'}).expected===0,'explicit zero remains distinct from missing quantity');
+const receiptExpectation={id:'two',userId:'owner',personId:'person',medicationId:'med',date:'2026-11-07',quantity:4,kind:'comprado',manufacturer:'Ache',today:'2026-12-11'};
+const verifiedReceipt={...historyRows[1],quantidade:4};
+ok(nav.acquisitionReceiptReadback(verifiedReceipt,receiptExpectation).verified&&nav.acquisitionReceiptReadback(verifiedReceipt,receiptExpectation).manufacturerMatches,'AQ03 exact local receipt and canonical alias readback');
+ok(!nav.acquisitionReceiptReadback({...verifiedReceipt,medicamento_id:'foreign'},receiptExpectation).verified&&!nav.acquisitionReceiptReadback({...verifiedReceipt,quantidade:8},receiptExpectation).verified,'AQ03 never routes an unrelated or inconsistent local receipt');
+ok(nav.acquisitionReceiptReadback(verifiedReceipt,{...receiptExpectation,manufacturer:'Teuto'}).verified&&!nav.acquisitionReceiptReadback(verifiedReceipt,{...receiptExpectation,manufacturer:'Teuto'}).manufacturerMatches,'idempotently returned receipt cannot pretend requested manufacturer was recorded');
 const baseAppearance=nav.acquisitionAppearanceDraft({formato:'capsula',cores:['#AABBCC','#112233'],laboratorio_etiqueta:'EMS'});
 const visualCurrent={formato:'capsula',cores:['#AABBCC','#112233'],laboratorio_etiqueta:'EMS',estoque_quantidade:8,dosagem:'synthetic'};
 const visualPatch=nav.acquisitionAppearancePatch(baseAppearance,{...baseAppearance,label:'Aché'},visualCurrent);

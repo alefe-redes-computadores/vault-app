@@ -56,6 +56,11 @@ function knownFeedback(message: string, fallback: string, draft: string): string
 
 // Explicit authored validation copy, not an acceptance of arbitrary exception strings.
 const clinicalValidationCopy = new Set<string>([
+  "Aquisição sem confirmação local. Confira o histórico antes de registrar novamente.",
+  "A aparência mudou desde a abertura. Confira novamente antes de salvar.",
+  "Confira o formato e as cores da aparência.",
+  "Confira o nome da etiqueta visual.",
+  "A aparência não foi confirmada. Confira o cadastro antes de repetir.",
   "Confira o cadastro anterior antes de iniciar outro.",
   "Confira a recuperação do cadastro anterior antes de continuar.",
   "Não foi possível preparar a recuperação do cadastro neste aparelho.",

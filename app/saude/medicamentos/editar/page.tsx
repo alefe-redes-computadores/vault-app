@@ -2798,7 +2798,7 @@ function EditarMedicamentoContent() {
           }
           if(catalogEditScopeRef.current!==catalogEditScope)throw Error("Pessoa ou conta alterada. Reabra o cadastro.");
           setHasChanges(false);
-        },{successMessage:"Aparência conferida neste aparelho.",errorMessage:"Não foi possível salvar a aparência",successUrl:receiptReturn}).finally(()=>{isSubmitLocked.current=false;});
+        },{successMessage:"Aparência conferida neste aparelho.",errorMessage:"Não foi possível salvar a aparência",successUrl:receiptReturn,shouldPresentOutcome:()=>catalogEditScopeRef.current===catalogEditScope}).finally(()=>{isSubmitLocked.current=false;});
         return;
       }
       if (

@@ -1,10 +1,14 @@
 import {safeReturnTarget,withReturnTarget} from "@/lib/navigation/return-context";
 import {declaredMedicationManufacturerV26} from "@/lib/clinical/episode-m1";
-import type {Medicamento} from "@/lib/types";
+import type {Medicamento,Renovacao} from "@/lib/types";
+import {isRecordedManufacturerAcquisition} from "./manufacturer-continuity";
+import {readManufacturerMetadata} from "./manufacturer-experience";
+import {manufacturerComparisonKeyM129,recognizedManufacturerM129} from "./manufacturer-catalog-m129";
 export type AcquisitionStockReviewMode="added"|"counted";
-export function acquisitionResultHref(input:{acquisitionId:string;origin:string;stockMode?:AcquisitionStockReviewMode}):string {
+export function acquisitionResultHref(input:{acquisitionId:string;origin:string;stockMode?:AcquisitionStockReviewMode;manufacturerReview?:boolean}):string {
  const params=new URLSearchParams({id:input.acquisitionId,receipt_result:"1",receipt_origin:safeReturnTarget(input.origin,"/saude/renovacao")});
  if(input.stockMode)params.set("stock_review",input.stockMode);
+ if(input.manufacturerReview)params.set("manufacturer_review","1");
  return "/saude/renovacao/detalhes?"+params.toString();
 }
 export function acquisitionAppearanceHref(input:{medicationId:string;acquisitionId:string;origin:string;stockMode?:AcquisitionStockReviewMode}):string {
@@ -41,4 +45,14 @@ export function acquisitionAppearancePatch(base:AcquisitionAppearanceDraft,draft
 }
 export function acquisitionAppearanceReadback(med:AppearanceMedication,patch:ReturnType<typeof acquisitionAppearancePatch>){
  return (patch.formato===undefined||med.formato===patch.formato)&&(patch.cores===undefined||sameColors(med.cores??[],patch.cores))&&(patch.laboratorio_etiqueta===undefined||declaredMedicationManufacturerV26(med)===patch.laboratorio_etiqueta);
+}
+
+/** The repository may idempotently return an existing linked receipt. Verify
+ * the actual persisted event before announcing a receipt or routing its editor. */
+export function acquisitionReceiptReadback(row:Renovacao|undefined,input:{id:string;userId:string;personId:string;medicationId:string;date:string;quantity:number|undefined;kind:string;manufacturer:string;manufacturerId?:string;today:string}){
+ if(!row||row.id!==input.id||row.user_id!==input.userId||row.person_id!==input.personId||row.medicamento_id!==input.medicationId||row.data_aquisicao!==input.date||row.quantidade!==input.quantity||row.tipo_aquisicao!==input.kind||!isRecordedManufacturerAcquisition(row,input.today))return {verified:false,manufacturerMatches:false};
+ const actual=readManufacturerMetadata(row.observacoes);
+ const sameName=manufacturerComparisonKeyM129(actual.manufacturer)===manufacturerComparisonKeyM129(input.manufacturer);
+ const sameIdentity=!input.manufacturer.trim()||!!recognizedManufacturerM129(input.manufacturer)||!input.manufacturerId||actual.manufacturerId===input.manufacturerId;
+ return {verified:true,manufacturerMatches:sameName&&sameIdentity};
 }

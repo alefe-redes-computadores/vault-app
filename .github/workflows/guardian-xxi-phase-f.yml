@@ -99,6 +99,8 @@ jobs:
           python scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence artifacts/xxi-browser/h01/after --sha "$GITHUB_SHA" --baseline artifacts/xxi-browser/h01/before/measurements.json --day "$(date +%F)"
           python scripts/h01-recovery/certified_r4_reference.py compare --candidate artifacts/xxi-browser/h01/after/measurements.json --sha "$GITHUB_SHA" --output artifacts/xxi-browser/h01/after/immutable-reference-comparison.json
           python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence artifacts/xxi-browser/h01-concept --sha "$GITHUB_SHA"
+      - name: AQ01-AQ03 and ST03 actual exported route continuity
+        run: python scripts/h01-recovery/qa_acquisition_continuity.py --out out --evidence artifacts/xxi-browser/acquisition-routes --sha "$GITHUB_SHA"
       - name: Matched B2415 and candidate Web and confirmation performance
         env: {CAPACITOR_BUILD: '0', VAULT_WEB_STATIC_BUILD: '1', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web}
         run: |

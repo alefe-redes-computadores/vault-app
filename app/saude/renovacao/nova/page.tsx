@@ -21,7 +21,7 @@ import { catalogPresentationFitSTB, catalogReferenceUsableSTB } from "@/lib/heal
 import { projectManufacturerContinuity,isRecordedManufacturerAcquisition } from "@/lib/medications/manufacturer-continuity";
 import {AcquisitionManufacturerHistory} from "@/components/saude/AcquisitionManufacturerHistory";
 import {ManufacturerBadge} from "@/components/saude/ManufacturerBadge";
-import {acquisitionResultHref,acquisitionAppearanceHref,acquisitionStockPreview} from "@/lib/medications/acquisition-continuation";
+import {acquisitionResultHref,acquisitionAppearanceHref,acquisitionStockPreview,acquisitionReceiptReadback} from "@/lib/medications/acquisition-continuation";
 import { manufacturerComparisonKeyM129, manufacturerKeyM129, recognizedManufacturerM129 } from "@/lib/medications/manufacturer-catalog-m129";
 import { attachManufacturerMetadata, readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
@@ -445,7 +445,7 @@ function parsePositiveNumber(
 // PAGE
 // ============================================================
 
-function NovaRenovacaoContent() {
+function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const {
     trigger,
   } =
@@ -484,6 +484,7 @@ function NovaRenovacaoContent() {
     useRef(
       false
     );
+  const [pendingReceiptId,setPendingReceiptId]=useState<string|null>(null);
 
   const {
     user,
@@ -502,6 +503,7 @@ function NovaRenovacaoContent() {
 
   const {
     addRenovacao,
+    getRenovacao,
     renovacoes,
   } =
     useRenovacoes();
@@ -864,8 +866,7 @@ function NovaRenovacaoContent() {
   const appearanceScope=JSON.stringify([user?.id,activePersonId,medicamentoId,manufacturerComparisonKeyM129(fabricante)]);
   const appearanceReview=appearanceChoice===appearanceScope;
   const setAppearanceReview=(enabled:boolean)=>setAppearanceChoice(enabled?appearanceScope:null);
-  const receiptOwner=JSON.stringify([user?.id,activePersonId]),lastReceiptOwner=useRef(receiptOwner);
-  useEffect(()=>{if(lastReceiptOwner.current===receiptOwner)return;lastReceiptOwner.current=receiptOwner;setMedicamentoId("");setFabricante("");setSelectedManufacturerId(null);setSelectedHistoryKey(null);setCatalogManufacturerProduct(null);setAppearanceChoice(null);setQuantidadeAdicionar("");setPackageEvidence(null);setQuantityMode("units");},[receiptOwner]);
+
   const manufacturerField = (
     <section aria-label="Fabricante" className="space-y-3 rounded-[22px] border border-surface-border/60 bg-surface p-3.5">
       <ManufacturerFieldM129 label="Laboratório fabricante (opcional)" value={fabricante} onChange={editManufacturer} />
@@ -1502,7 +1503,7 @@ function NovaRenovacaoContent() {
 
       if (
         isSubmitLocked.current ||
-        isSubmitting
+        isSubmitting || pendingReceiptId || !scopeGuard()
       ) {
         return;
       }
@@ -1517,10 +1518,11 @@ function NovaRenovacaoContent() {
         true;
 
       let createdAcquisitionId:string|undefined;
+      let manufacturerMatches=false;
       run(
         async () => {
           if (
-            !activePersonId
+            !activePersonId || !user?.id || !scopeGuard()
           ) {
             throw new Error(
               "Pessoa ativa não identificada."
@@ -1585,6 +1587,7 @@ function NovaRenovacaoContent() {
 
           let uploadedStorageUrl:
             string | undefined;
+          let submittedManufacturerId:string|undefined;
 
           try {
             // ==================================================
@@ -1646,6 +1649,11 @@ function NovaRenovacaoContent() {
             // A página NÃO atualiza mais medicamento diretamente.
             // ==================================================
 
+            if(!scopeGuard())throw Error("Pessoa ou conta alterada. Reabra a aquisição.");
+            const requestedManufacturerId=selectedManufacturerId ?? (knownManufacturer
+                    ? `catalogo:${manufacturerKeyM129(knownManufacturer.label)}`
+                    : fabricante.trim() ? `declarado:${crypto.randomUUID()}` : undefined);
+            submittedManufacturerId=requestedManufacturerId;
             createdAcquisitionId=await addRenovacao(
               {
                 medicamento_id:
@@ -1715,9 +1723,7 @@ function NovaRenovacaoContent() {
 
                 observacoes: attachManufacturerMetadata(observacoes, {
                   manufacturer: fabricante,
-                  manufacturerId: selectedManufacturerId ?? (knownManufacturer
-                    ? `catalogo:${manufacturerKeyM129(knownManufacturer.label)}`
-                    : fabricante.trim() ? `declarado:${crypto.randomUUID()}` : undefined),
+                  manufacturerId: requestedManufacturerId,
                   catalogProductId: catalogManufacturer?.id === catalogManufacturerProduct ? catalogManufacturerProduct ?? undefined : undefined,
                 }),
               },
@@ -1735,6 +1741,8 @@ function NovaRenovacaoContent() {
                     : {}),
               }
             );
+            // Keep the returned identity even if the subsequent readback is interrupted.
+            if(createdAcquisitionId)setPendingReceiptId(createdAcquisitionId);
             if (liquidDraftKey) {
               try { sessionStorage.removeItem(liquidDraftKey); } catch { /* The acquisition is already saved. */ }
             }
@@ -1774,6 +1782,14 @@ function NovaRenovacaoContent() {
             throw error;
           }
 
+          // Outside the upload/transaction catch: a returned receipt is not rolled back
+          // by a failed UI read. Never suggest creating another receipt in that case.
+          if(!createdAcquisitionId||!scopeGuard())throw Error("Aquisição sem confirmação local. Confira o histórico antes de registrar novamente.");
+          const persisted=await getRenovacao(createdAcquisitionId);
+          const confirmation=acquisitionReceiptReadback(persisted,{id:createdAcquisitionId,userId:user.id,personId:activePersonId,medicationId:medicamentoId,date:dataAquisicaoISO,quantity:quantidadeNum,kind:tipoAquisicao,manufacturer:fabricante,manufacturerId:submittedManufacturerId,today:getLocalTodayISO()});
+          if(!confirmation.verified)throw Error("Aquisição sem confirmação local. Confira o histórico antes de registrar novamente.");
+          manufacturerMatches=confirmation.manufacturerMatches;
+          if(uploadedStorageUrl&&persisted?.anexo_url!==uploadedStorageUrl){try{await deleteFile(uploadedStorageUrl);}catch{/* No deletion of the persisted receipt or its attachment. */}}
           if (
             attachment?.url?.startsWith(
               "blob:"
@@ -1785,8 +1801,9 @@ function NovaRenovacaoContent() {
           }
         },
         {
+          shouldPresentOutcome:scopeGuard,
           successMessage:
-            "Aquisição salva neste aparelho. A sincronização pode ser acompanhada em Mais.",
+            "Aquisição conferida neste aparelho. A sincronização pode ser acompanhada em Mais.",
 
           errorMessage:
             "Erro ao registrar aquisição",
@@ -1794,7 +1811,7 @@ function NovaRenovacaoContent() {
           successUrl: () => {
             if(!createdAcquisitionId)return returnTo;
             const continuation={acquisitionId:createdAcquisitionId,medicationId:medicamentoId,origin:returnTo,stockMode:isBackdatedAcquisition?(useCurrentCount?"counted" as const:"added" as const):undefined};
-            return appearanceReview&&manufacturerChanged?acquisitionAppearanceHref(continuation):acquisitionResultHref(continuation);
+            return appearanceReview&&manufacturerMatches?acquisitionAppearanceHref(continuation):acquisitionResultHref({...continuation,manufacturerReview:!manufacturerMatches});
           },
         }
       ).finally(
@@ -3061,6 +3078,7 @@ function NovaRenovacaoContent() {
             FOOTER
             ==================================================== */}
 
+        {pendingReceiptId&&!isSubmitting&&<section role="status" className="mx-5 mt-4 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-ink-secondary"><p>Existe um registro a conferir. Não repita a aquisição.</p><button type="button" className="mt-2 min-h-11 font-semibold text-ice" onClick={()=>router.replace(acquisitionResultHref({acquisitionId:pendingReceiptId,origin:returnTo}))}>Consultar registro</button></section>}
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-border/40 bg-void/88 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl vault-form-footer-r03">
           <Button
             variant="primary"
@@ -3070,7 +3088,7 @@ function NovaRenovacaoContent() {
               handleSubmit
             }
             disabled={
-              isSubmitting ||
+              isSubmitting || !!pendingReceiptId ||
               !activePersonId
             }
             className="flex items-center justify-center gap-2 shadow-lg shadow-ice/10"
@@ -3489,6 +3507,13 @@ function NovaRenovacaoContent() {
 // PAGE
 // ============================================================
 
+function ScopedNovaRenovacaoContent(){
+ const {user}=useAuth();const {activePersonId}=useActivePersonId();
+ const scope=JSON.stringify([user?.id,activePersonId]);
+ const live=useRef<string|null>(scope);live.current=scope;
+ useEffect(()=>{live.current=scope;return()=>{if(live.current===scope)live.current=null;};},[scope]);
+ return <NovaRenovacaoContent key={scope} scopeGuard={()=>live.current===scope&&!!user?.id&&!!activePersonId}/>;
+}
 export default function NovaRenovacaoPage() {
   return (
     <Suspense
@@ -3503,7 +3528,7 @@ export default function NovaRenovacaoPage() {
         </div>
       }
     >
-      <NovaRenovacaoContent />
+      <ScopedNovaRenovacaoContent />
     </Suspense>
   );
 }
