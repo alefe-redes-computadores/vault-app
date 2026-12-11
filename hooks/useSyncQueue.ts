@@ -1937,43 +1937,26 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
             });
 
             if (dependency === "enqueue_parent" && localDocument) {
-              await enfileirarOperacao(
-                "documents",
-                "add",
-                localDocument,
-                { dispatchSync: false }
-              );
+              await db.transaction("rw",[db.documents,db.medicamentos,db.syncQueue],async()=>{
+                const fresh=await db.documents.get(localDocument.id!);
+                const source=med.id?await db.medicamentos.get(med.id):undefined;
+                if(!fresh||fresh.user_id!==med.user_id||fresh.person_id!==personId||
+                   !source||source.user_id!==med.user_id||source.person_id!==personId||source.document_id!==fresh.id)
+                  throw new SyncDependencyDeferredError("Vínculo documental alterado. Confira a próxima sincronização.");
+                const pending=await db.syncQueue.where("chave").equals("documents:"+fresh.id).first();
+                if(!pending)await enfileirarOperacao("documents","add",fresh,{dispatchSync:false});
+                // A pending deletion or update is not a new creation request.
+              });
 
               throw new SyncDependencyDeferredError(
                 "Medicamento aguardando o documento vinculado ser enviado primeiro."
               );
             }
 
-            if (dependency === "unlink_orphan" && med.id) {
-              const repairedMedication: Medicamento = {
-                ...med,
-                updated_at: new Date().toISOString(),
-                synced: false,
-              };
-
-              delete repairedMedication.document_id;
-
-              await db.medicamentos.put(repairedMedication);
-              await enfileirarOperacao(
-                "medicamentos",
-                "update",
-                repairedMedication,
-                { dispatchSync: false }
-              );
-
-              med = repairedMedication;
-
-              if (typeof window !== "undefined") {
-                setTimeout(
-                  () => window.dispatchEvent(new Event("sync:process")),
-                  300
-                );
-              }
+            if (dependency === "review_missing_parent") {
+              // Absence is not proof that a clinical relation can be erased.
+              // Never mutate the local medication or immutable queue to repair it.
+              throw Error("Documento vinculado não confirmado. O medicamento e o histórico foram preservados para revisão.");
             }
           }
 

@@ -19,10 +19,6 @@ import {
 } from "@/lib/supabase/client";
 
 import {
-  deleteFile,
-} from "@/lib/supabase/storage";
-
-import {
   cancelDocumentExpiryNotification,
   scheduleDocumentExpiryNotification,
 } from "@/lib/notifications";
@@ -128,12 +124,6 @@ interface EntityReference {
 // ============================================================
 // CONSTANTES
 // ============================================================
-
-const ATTACHMENTS_BUCKET =
-  "vault-attachments";
-
-const PUBLIC_STORAGE_MARKER =
-  "/storage/v1/object/public/";
 
 // ============================================================
 // HELPERS
@@ -349,7 +339,8 @@ async function validateHealthEntityReference(
   reference:
     EntityReference,
   personId:
-    string
+    string,
+  userId:string
 ): Promise<void> {
   const entidadeTipo =
     normalizeOptionalId(
@@ -390,6 +381,7 @@ async function validateHealthEntityReference(
   let entity:
     | {
         person_id?: string;
+        user_id?:string;
       }
     | undefined;
 
@@ -456,7 +448,7 @@ async function validateHealthEntityReference(
   if (
     !entity ||
     entity.person_id !==
-      personId
+      personId || entity.user_id!==userId
   ) {
     throw new Error(
       "A entidade clínica vinculada ao documento não pertence à pessoa ativa."
@@ -661,133 +653,10 @@ async function reconcileDocumentExpiryNotification(
 // STORAGE
 // ============================================================
 
-function isVaultAttachmentUrl(
-  url?: string
-): boolean {
-  if (
-    !url ||
-    url.startsWith(
-      "blob:"
-    )
-  ) {
-    return false;
-  }
-
-  /*
-   * uploadFile() gera URL pública do bucket:
-   *
-   * /storage/v1/object/public/vault-attachments/...
-   */
-  return url.includes(
-    `${PUBLIC_STORAGE_MARKER}${ATTACHMENTS_BUCKET}/`
-  );
-}
-
-function getRemovedStorageUrls(
-  previous:
-    Document["attachments"],
-  next:
-    Document["attachments"]
-): string[] {
-  const nextUrls =
-    new Set(
-      (
-        next ||
-        []
-      )
-        .map(
-          (
-            attachment
-          ) =>
-            attachment.url
-        )
-        .filter(
-          Boolean
-        )
-    );
-
-  return Array.from(
-    new Set(
-      (
-        previous ||
-        []
-      )
-        .map(
-          (
-            attachment
-          ) =>
-            attachment.url
-        )
-        .filter(
-          (
-            url
-          ): url is string =>
-            isVaultAttachmentUrl(
-              url
-            ) &&
-            !nextUrls.has(
-              url
-            )
-        )
-    )
-  );
-}
-
-async function cleanupStorageUrls(
-  urls:
-    string[]
-): Promise<void> {
-  const uniqueUrls =
-    Array.from(
-      new Set(
-        urls.filter(
-          isVaultAttachmentUrl
-        )
-      )
-    );
-
-  for (
-    const url of
-    uniqueUrls
-  ) {
-    try {
-      /*
-       * deleteFile() NÃO lança necessariamente.
-       * O contrato real devolve { error }.
-       */
-      const {
-        error,
-      } =
-        await deleteFile(
-          url
-        );
-
-      if (
-        error
-      ) {
-        console.error(
-          "[documentsRepository] Falha ao limpar arquivo do Storage:",
-          url,
-          error
-        );
-      }
-    } catch (
-      error
-    ) {
-      /*
-       * Defesa adicional caso o implementation mude no futuro.
-       *
-       * Uma falha física de Storage nunca desfaz um commit
-       * clínico já concluído localmente.
-       */
-      console.error(
-        "[documentsRepository] Erro inesperado ao limpar arquivo do Storage:",
-        url,
-        error
-      );
-    }
-  }
-}
+// Previously committed attachments are not temporary uploads. A local edit
+// or delete does not prove remote CAS/ACK or absence of references in other
+// documents and clinical history. Keep the physical object until a separately
+// authorized, server-side reference-safe reclamation contract exists.
 
 // ============================================================
 // REPOSITORY
@@ -920,7 +789,7 @@ export const documentsRepository = {
               entidade_id:
                 entidadeId,
             },
-            personId
+            personId,userId
           )
         : Promise.resolve(),
     ]);
@@ -1198,7 +1067,7 @@ export const documentsRepository = {
               entidade_id:
                 entidadeId,
             },
-            safePersonId
+            safePersonId,userId
           )
         : Promise.resolve(),
     ]);
@@ -1219,13 +1088,6 @@ export const documentsRepository = {
 
     const oldAttachmentIds=new Set((existing.attachments||[]).map(a=>a.id));
     const nextAttachments=planClinicalAttachmentNames({type:data.type??existing.type,title:data.title??existing.title,metadata:data.metadata??existing.metadata,category_id:targetCategory},preserveClinicalAttachmentNames(existing.attachments||[],incomingAttachments),new Date().toISOString(),new Set(incomingAttachments.filter(a=>!oldAttachmentIds.has(a.id)).map(a=>a.id))).attachments;
-    const removedStorageUrls =
-      getRemovedStorageUrls(
-        existing.attachments ||
-          [],
-        nextAttachments
-      );
-
     // ========================================================
     // PAYLOAD
     // ========================================================
@@ -1341,6 +1203,9 @@ export const documentsRepository = {
         db.syncQueue,
       ],
       async () => {
+        const fresh=await db.documents.get(safeId);
+        if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==existing.updated_at)
+          throw Error("O documento mudou. Confira novamente antes de salvar.");
         const updated =
           await db.documents.update(
             safeId,
@@ -1395,23 +1260,7 @@ export const documentsRepository = {
       persistedDocument
     );
 
-    /*
-     * Limpeza física somente DEPOIS do commit local.
-     *
-     * Assim:
-     * - falha no Dexie => arquivo continua existindo;
-     * - commit local OK + falha no Storage => no máximo sobra
-     *   arquivo órfão, nunca documento apontando para arquivo
-     *   apagado.
-     */
-    if (
-      removedStorageUrls.length >
-      0
-    ) {
-      await cleanupStorageUrls(
-        removedStorageUrls
-      );
-    }
+    // No physical reclamation based solely on a local commit.
 
     return safeId;
   },
@@ -1453,33 +1302,6 @@ export const documentsRepository = {
       );
     }
 
-    /*
-     * Guardamos as URLs antes de excluir o registro.
-     */
-    const storageUrls =
-      Array.from(
-        new Set(
-          (
-            document.attachments ||
-            []
-          )
-            .map(
-              (
-                attachment
-              ) =>
-                attachment.url
-            )
-            .filter(
-              (
-                url
-              ): url is string =>
-                isVaultAttachmentUrl(
-                  url
-                )
-            )
-        )
-      );
-
     await db.transaction(
       "rw",
       [
@@ -1498,7 +1320,7 @@ export const documentsRepository = {
         if (
           !current ||
           current.person_id !==
-            safePersonId
+            safePersonId || current.user_id!==userId || current.updated_at!==document.updated_at
         ) {
           throw new Error(
             "Documento não encontrado para a pessoa ativa."
@@ -1560,17 +1382,7 @@ export const documentsRepository = {
       safeId
     );
 
-    /*
-     * Storage é best-effort e pós-commit.
-     */
-    if (
-      storageUrls.length >
-      0
-    ) {
-      await cleanupStorageUrls(
-        storageUrls
-      );
-    }
+    // A logical deletion is queued; it is not proof of safe physical erasure.
 
     return safeId;
   },

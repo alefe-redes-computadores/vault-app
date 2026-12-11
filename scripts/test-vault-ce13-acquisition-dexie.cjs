@@ -8,7 +8,7 @@ const db=new Dexie('vault-ce13-acquisition');
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),epoch=id(3),mid=id(4),wid=id(5);
 const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts'];
 db.version(1).stores(Object.fromEntries(stores.map(t=>[t,'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
-let failQueue=false,failRemote=false,badAck=false;const accepted=new Map();
+let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0;const accepted=new Map();
 db.syncQueue.hook('creating',()=>{if(failQueue)throw Error('synthetic outbox failure');});
 const ack=c=>({format:'macro02-compound-ack-r6',account_id:uid,epoch,operation_id:c.operation_id,request:c,committed:true,stock:c.stock?{version:2,operationId:c.stock.operationId,stock:c.stock.stockAfter,stockRevision:c.stock.stockRevisionAfter,stockReference:c.stock.stockReferenceAfter,stockSnapshot:c.stock.afterCount,acquisition:c.stock.acquisition,medicationPatch:c.stock.medicationPatch??{},withdrawal:c.stock.withdrawalAfter??null}:null,metadata:c.metadata.map(m=>({format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:m.operation_id,request:m,committed:true}))});
 const supabase={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user:{id:uid}},error:null})},rpc(name,{p_intent:c}){assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
@@ -18,6 +18,7 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async()=>({writer:'premium',epoch,assertCurrent:async()=>{},assertFinalQueue:async()=>{}})};
  if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:uid}},error:null})};
  if(name==='@/lib/supabase/client')return {supabase};
+ if(name==='@/lib/supabase/storage')return {deleteFile:async()=>{physicalDeletes++;return {error:null};}};
  if(name==='@/lib/sync/enfileirarOperacao'){const real=load('lib/sync/enfileirarOperacao.ts');return {...real,enfileirarOperacao:async(...args)=>{return real.enfileirarOperacao(...args);}};}
  if(name.startsWith('@/')||name.startsWith('.')){const base=name.startsWith('@/')?path.resolve(name.slice(2)):path.resolve(path.dirname(file),name);const resolved=[base+'.ts',base+'.tsx',path.join(base,'index.ts'),base].find(p=>fs.existsSync(p)&&fs.statSync(p).isFile());if(!resolved)throw Error('Unknown dependency '+name);return load(resolved);}
  return require(name);};m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,file);return m.exports;}
@@ -67,7 +68,19 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await assert.rejects(genericDocRepo.delete(genericDoc.id,pid),/vinculado/);assert(await db.documents.get(genericDoc.id));assert.deepEqual(await db.syncQueue.toArray(),genericQueue);
  // Reset this isolated synthetic fixture only; production has no such reset.
  await db.syncQueue.clear();await db.documents.delete(genericDoc.id);await db.medicamentos.put(genericBefore);
- console.log('RX04 generic document canonical metadata and linked-delete preservation PASS');
+ const storedDoc={...genericDoc,id:id(98),type:'outro',entidade_tipo:undefined,entidade_id:undefined,metadata:{},attachments:[{id:id(99),url:'https://synthetic.invalid/storage/v1/object/public/vault-attachments/synthetic/qa.pdf',name:'qa.pdf',type:'pdf',uploaded_at:at}]};
+ await genericDocRepo.create(storedDoc);
+ const beforeStorageUpdate=await db.documents.get(storedDoc.id);
+ failQueue=true;
+ // Queue creation for a fresh revision is checked below after isolated ACK simulation.
+ failQueue=false;await db.syncQueue.clear();
+ failQueue=true;await assert.rejects(genericDocRepo.update(storedDoc.id,pid,{attachments:[]}),/synthetic outbox failure/);failQueue=false;
+ assert.deepEqual(await db.documents.get(storedDoc.id),beforeStorageUpdate);
+ assert.equal(physicalDeletes,0);
+ await genericDocRepo.update(storedDoc.id,pid,{attachments:[]});assert.equal(physicalDeletes,0);
+ await genericDocRepo.delete(storedDoc.id,pid);assert.equal(physicalDeletes,0);
+ await db.syncQueue.clear(); // isolated fixture only
+ console.log('RX04 generic document canonical metadata, linked-delete and physical attachment preservation PASS');
  await db.retiradas.add({...common,id:wid,medicamento_id:mid,medicamento_nome:med.nome,medicamento_dosagem:med.dosagem,data:day,tipo:'sus',status:'agendada',reagendamentos:[],a3_location_changes:[]});
  const manufacturer=load('lib/medications/manufacturer-experience.ts'),transition=load('lib/medications/manufacturer-transition-m129.ts');
  const input={person_id:pid,medicamento_id:mid,data:day,data_aquisicao:day,quantidade:45,tipo_aquisicao:'sus',observacoes:manufacturer.attachManufacturerMetadata('Synthetic receipt',{manufacturer:'Aché'})},opts={somenteAquisicao:true,retiradaId:wid,captureManufacturerAppearance:true};
