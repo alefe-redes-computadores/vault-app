@@ -41,7 +41,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentActions } from "@/hooks/useDocuments";
-import { uploadFile } from "@/lib/supabase/storage";
+import { uploadPrescriptionAttachment } from "@/lib/supabase/storage";
+import {db} from "@/lib/db";
+import {validatePrescriptionAttachment} from "@/lib/health-documents/prescription-attachment";
+import {loadPrescriptionRequestRX04,reservePrescriptionRequestRX04,completePrescriptionRequestRX04,prescriptionRequestFields,type PrescriptionRequestRX04} from "@/lib/health-documents/prescription-request-rx04";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import { isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
@@ -374,7 +377,7 @@ function parseCurrency(
 // CONTENT
 // ============================================================
 
-function EditarRenovacaoContent() {
+function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const {
     trigger,
   } =
@@ -402,6 +405,9 @@ function EditarRenovacaoContent() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [newAttachment, setNewAttachment] = useState<File | null>(null);
   const [removeAttachment, setRemoveAttachment] = useState(false);
+  const editRequest=useRef<PrescriptionRequestRX04|null>(null);
+  const [pendingEdit,setPendingEdit]=useState(false);
+  const [editRecoveryError,setEditRecoveryError]=useState("");
 
   const {
     getRenovacao,
@@ -732,7 +738,7 @@ function EditarRenovacaoContent() {
 
           if (
             !id ||
-            !activePersonId
+            !activePersonId || !user?.id
           ) {
             if (
               !cancelled
@@ -756,7 +762,7 @@ function EditarRenovacaoContent() {
               );
 
             if (
-              cancelled
+              cancelled || !scopeGuard()
             ) {
               return;
             }
@@ -764,7 +770,7 @@ function EditarRenovacaoContent() {
             if (
               !data ||
               data.person_id !==
-                activePersonId
+                activePersonId || data.user_id!==user.id
             ) {
               setRenovacao(
                 null
@@ -777,6 +783,9 @@ function EditarRenovacaoContent() {
               return;
             }
 
+            const recovered=await loadPrescriptionRequestRX04({user_id:user.id,person_id:activePersonId,record_id:id},()=>!cancelled&&scopeGuard());
+            if(cancelled||!scopeGuard())return;
+            if(editRequest.current)return;
             setRenovacao(
               data
             );
@@ -865,6 +874,14 @@ function EditarRenovacaoContent() {
             );
             setNewAttachment(null);
             setRemoveAttachment(false);
+            if(recovered){
+              const fields=prescriptionRequestFields(recovered.signature,id);
+              if(fields[0]!==data.medicamento_id)throw Error("Confira o registro interrompido.");
+              editRequest.current=recovered;setPendingEdit(true);
+              setMedicoId(fields[2]);setFarmaciaId(fields[4]);setHospitalId(fields[5]);setLocalId(fields[6]);
+              setDataDisplay(fields[11]);setTipoAquisicao(fields[12] as "comprado"|"sus");setDataProximaRetirada(fields[13]);setExigeNovaReceita(fields[14]==="true");setPreco(fields[15]);setObservacoes(fields[16]);setFabricante(fields[17]);setAnexoUrl(fields[18]);setRemoveAttachment(fields[19]==="true");setNewAttachment(recovered.file);
+              setEditRecoveryError("Edição interrompida recuperada. Retome o mesmo registro.");
+            }
 
             setErrors(
               {}
@@ -905,7 +922,7 @@ function EditarRenovacaoContent() {
     [
       id,
       activePersonId,
-      getRenovacao,
+      getRenovacao,user?.id,
     ]
   );
 
@@ -1032,7 +1049,7 @@ function EditarRenovacaoContent() {
 
           if (
             renovacao.person_id !==
-            activePersonId
+            activePersonId || !user?.id || renovacao.user_id!==user.id || !scopeGuard()
           ) {
             throw new Error(
               "Renovação não pertence à pessoa ativa."
@@ -1117,28 +1134,47 @@ function EditarRenovacaoContent() {
                 : null
               : null;
 
+          const journalScope={user_id:user.id,person_id:activePersonId,record_id:id};
+          const assertScope=()=>{if(!scopeGuard())throw Error("Conta ou pessoa alterada. Reabra a edição.");};
           let uploadedStorageUrl: string | undefined;
           let createdDocumentId: string | undefined;
           try {
             if (newAttachment) {
-              if (!user||!selectedMedicamento) throw new Error("Entre na conta e confira o medicamento antes de anexar a receita.");
-              const authority=await prepareMacro02ClinicalWrite(user.id);await authority.assertCurrent();
-              const uploaded = await uploadFile(user.id, newAttachment, "receitas");
-              if (uploaded.error || !uploaded.url) throw new Error("Não foi possível enviar o anexo.");
-              uploadedStorageUrl = uploaded.url;
-              createdDocumentId = await createDocument({
+              if (!selectedMedicamento||selectedMedicamento.user_id!==user.id||selectedMedicamento.person_id!==activePersonId) throw new Error("Confira o medicamento antes de anexar a receita.");
+              const attachmentError=validatePrescriptionAttachment(newAttachment);if(attachmentError)throw Error(attachmentError);
+              const originalRevision=editRequest.current?prescriptionRequestFields(editRequest.current.signature,id)[9]:(renovacao.updated_at||"");
+              const signature=JSON.stringify([medicamentoId,selectedMedicamento.dosagem,medicoId,dataISO,farmaciaId,hospitalId,localId,newAttachment.name,id,originalRevision,"edit",dataDisplay,tipoAquisicao,dataProximaRetirada,String(exigeNovaReceita),preco,observacoes,fabricante,anexoUrl,String(removeAttachment)]);
+              const request=editRequest.current??{id:crypto.randomUUID(),signature,file:newAttachment,returnTo:"/saude/renovacao"};
+              if(request.signature!==signature||request.file!==newAttachment)throw Error("Retome a edição interrompida com os mesmos dados.");
+              editRequest.current=request;setPendingEdit(true);
+              request.uploadedUrl=await reservePrescriptionRequestRX04(journalScope,scopeGuard,request);assertScope();
+              const authority=await prepareMacro02ClinicalWrite(user.id);assertScope();await authority.assertCurrent();
+              if(!request.uploadedUrl){
+                const uploaded=await uploadPrescriptionAttachment(user.id,newAttachment,request.id);
+                if(uploaded.error||!uploaded.url)throw Error("Envio ainda não confirmado. Retome o mesmo anexo.");
+                request.uploadedUrl=uploaded.url;await reservePrescriptionRequestRX04(journalScope,scopeGuard,request);assertScope();
+              }
+              uploadedStorageUrl=request.uploadedUrl;
+              const observed=await db.documents.get(request.id);assertScope();
+              if(observed){
+                if(observed.user_id!==user.id||observed.person_id!==activePersonId||observed.category_id!=="saude"||observed.type!=="receita"||observed.entidade_tipo!=="medicamento"||observed.entidade_id!==medicamentoId||observed.metadata?.medicamento_id!==medicamentoId||observed.metadata?.dosage!==selectedMedicamento.dosagem||observed.metadata?.prescription_date!==dataISO||observed.attachments?.[0]?.url!==uploadedStorageUrl)throw Error("Confira o documento interrompido.");
+                createdDocumentId=observed.id;
+              }else createdDocumentId = await createDocument({
+                id:request.id,
                 category_id: "saude",
                 type: "receita",
                 title: `Receita — ${selectedMedicamento?.nome || renovacao.medicamento_nome || "Medicamento"}`,
                 description: observacoes.trim() || undefined,
                 metadata: { prescription_date: dataISO, medicamento_id: medicamentoId,dosage:selectedMedicamento.dosagem },
-                attachments: [{ id: crypto.randomUUID(), url: uploadedStorageUrl, name: newAttachment.name, type: newAttachment.type.startsWith("image/") ? "image" : "pdf", uploaded_at: new Date().toISOString() }],
+                attachments: [{ id: request.id, url: uploadedStorageUrl, name: newAttachment.name, type: newAttachment.type.startsWith("image/") ? "image" : "pdf", uploaded_at: new Date().toISOString() }],
                 is_favorite: false,
                 medico_id: medicoId || undefined,
                 entidade_tipo: "medicamento",
                 entidade_id: medicamentoId,
               },{deferPrescriptionPromotion:true});
-            }
+              assertScope();if(createdDocumentId!==request.id)throw Error("Documento interrompido não confirmado.");
+            }else if(editRequest.current){throw Error("Retome o anexo preservado antes de continuar.");}
+          assertScope();
           await updateRenovacao(
             id,
             {
@@ -1199,12 +1235,20 @@ function EditarRenovacaoContent() {
                 uploadedStorageUrl || anexoUrl.trim() ||
                 null,
               document_id: createdDocumentId || (removeAttachment ? null : undefined),
-            }
+            },
+            {expectedRevision:editRequest.current?(prescriptionRequestFields(editRequest.current.signature,id)[9]||null):(renovacao.updated_at??null)}
           );
+          assertScope();
+          if(editRequest.current){
+            const observed=await db.renovacoes.get(id);assertScope();
+            if(!observed||observed.user_id!==user.id||observed.person_id!==activePersonId||observed.medicamento_id!==medicamentoId||observed.document_id!==editRequest.current.id||observed.anexo_url!==uploadedStorageUrl)throw Error("Edição ainda não confirmada.");
+            await completePrescriptionRequestRX04(journalScope,scopeGuard,editRequest.current.id);assertScope();editRequest.current=null;setPendingEdit(false);setEditRecoveryError("");
+          }
           } catch (error) {
             // An uncertain update is not proof of rollback. Preserve the
             // document and attachment; never erase a possibly committed fact.
-            if(createdDocumentId||uploadedStorageUrl)throw Error("O anexo foi preservado. Confira o documento e o registro antes de repetir a edição.");
+            if(editRequest.current&&scopeGuard()){setEditRecoveryError("Edição e anexo preservados. Confira e retome o mesmo registro.");}
+            if(createdDocumentId||uploadedStorageUrl)throw Error("O anexo foi preservado. Retome o mesmo registro.");
             throw error;
           }
         },
@@ -2375,10 +2419,11 @@ function EditarRenovacaoContent() {
 
               <input ref={fileInputRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) { setNewAttachment(file); setRemoveAttachment(false); } event.target.value = ""; }} />
               <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) { setNewAttachment(file); setRemoveAttachment(false); } event.target.value = ""; }} />
+              {editRecoveryError&&<p role="status" className="mt-2 rounded-xl border border-violet-400/25 bg-violet-400/10 px-3 py-2 text-xs text-violet-200">{editRecoveryError}</p>}
               {newAttachment && <p className="mt-2 truncate rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-200">Novo anexo: {newAttachment.name}</p>}
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => fileInputRef.current?.click()} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-violet-400/25 bg-violet-400/10 px-2 text-xs font-semibold text-violet-200"><Upload size={15} /> {anexoUrl || newAttachment ? "Trocar arquivo" : "Escolher arquivo"}</button>
-                <button type="button" onClick={() => cameraInputRef.current?.click()} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-2 text-xs font-semibold text-emerald-200"><Camera size={15} /> Fotografar</button>
+                <button type="button" disabled={pendingEdit||isSaving} onClick={() => fileInputRef.current?.click()} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-violet-400/25 bg-violet-400/10 px-2 text-xs font-semibold text-violet-200"><Upload size={15} /> {anexoUrl || newAttachment ? "Trocar arquivo" : "Escolher arquivo"}</button>
+                <button type="button" disabled={pendingEdit||isSaving} onClick={() => cameraInputRef.current?.click()} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-2 text-xs font-semibold text-emerald-200"><Camera size={15} /> Fotografar</button>
               </div>
 
               <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
@@ -2758,6 +2803,12 @@ function EditarRenovacaoContent() {
 // PAGE
 // ============================================================
 
+function ScopedEditarRenovacaoContent(){
+  const {user}=useAuth();const {activePersonId}=useActivePersonId();const id=useSearchParams().get("id")||"";
+  const scope=JSON.stringify([user?.id,activePersonId,id]),live=useRef<string|null>(scope);live.current=scope;
+  useEffect(()=>{live.current=scope;return()=>{if(live.current===scope)live.current=null;};},[scope]);
+  return <EditarRenovacaoContent key={scope} scopeGuard={()=>live.current===scope&&!!user?.id&&!!activePersonId&&!!id}/>;
+}
 export default function EditarRenovacaoPage() {
   return (
     <Suspense
@@ -2765,7 +2816,7 @@ export default function EditarRenovacaoPage() {
         <DetailSkeleton />
       }
     >
-      <EditarRenovacaoContent />
+      <ScopedEditarRenovacaoContent />
     </Suspense>
   );
 }

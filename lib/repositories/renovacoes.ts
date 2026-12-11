@@ -1412,7 +1412,8 @@ export const renovacoesRepository = {
     id: string,
     personId: string,
     data:
-      RenovacaoUpdateInput
+      RenovacaoUpdateInput,
+    options?:{expectedRevision:string|null}
   ): Promise<void> {
     const safeId =
       requireRenovacaoId(
@@ -1457,6 +1458,7 @@ export const renovacoesRepository = {
       JSON.stringify(value??null)!==JSON.stringify(original[key]??null) &&
       !(key==="exige_nova_receita"&&value===false&&original[key]==null));
     if(changed.length===0)return;
+    if(options&&(atual.updated_at??null)!==options.expectedRevision)throw Error("O registro mudou. Confira a edição antes de continuar.");
     if(changed.every(([key])=>metadataKeys.has(key))){
       const authority=await prepareMacro02ClinicalWrite(userId);
       await runMacro02ResidualWrite(authority,userId,[db.renovacoes,db.medicamentos,db.documents,db.syncQueue],async()=>{
@@ -1465,9 +1467,9 @@ export const renovacoesRepository = {
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==atual.updated_at)throw Error('Aquisição alterada. Revise novamente.');
         const source=await db.medicamentos.get(fresh.medicamento_id);
         if(!source||source.user_id!==userId||source.person_id!==safePersonId||(authority.writer==='legacy'&&(source.estoque_ciclo_id!=null||source.macro02_stock_managed===true)))throw Error('Aquisição vinculada a estoque incompatível.');
-        if(normalizedData.document_id){
+        if(normalizedData.document_id&&normalizedData.document_id!==fresh.document_id){
           const doc=await db.documents.get(normalizedData.document_id);
-          if(!doc||doc.user_id!==userId||doc.person_id!==safePersonId)throw Error('Documento fora da conta ou pessoa ativa.');
+          if(!isExplicitPrescriptionDocument(doc,source)||doc.category_id!=="saude")throw Error("Documento fora do medicamento, conta ou pessoa ativa.");
         }
         const patch=Object.fromEntries(changed) as Pick<RenovacaoUpdateInput,"observacoes"|"anexo_url"|"document_id">;
         const updated=await db.renovacoes.update(safeId,{...patch,updated_at:nowIso(),synced:false});
@@ -1671,7 +1673,7 @@ export const renovacoesRepository = {
         db.retiradas,
         db.a1_prescription_links,
         db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens,
-        db.medicamentos,
+        db.medicamentos,db.documents,
         db.syncQueue,
       ],
       async () => {
@@ -1690,6 +1692,10 @@ export const renovacoesRepository = {
         }
         const source=await db.medicamentos.get(fresh.medicamento_id);
         if(!source||source.user_id!==userId||source.person_id!==safePersonId||(authority.writer==='legacy'&&(source.estoque_ciclo_id!=null||('macro02_stock_managed' in source&&source.macro02_stock_managed===true))))throw Error('Aquisição vinculada a estoque incompatível.');
+        if(normalizedData.document_id&&normalizedData.document_id!==fresh.document_id){
+          const target=await db.medicamentos.get(nextEvent.medicamento_id),doc=await db.documents.get(normalizedData.document_id);
+          if(!isExplicitPrescriptionDocument(doc,target)||doc.category_id!=="saude"||target?.user_id!==userId||target?.person_id!==safePersonId)throw Error("Documento fora do medicamento, conta ou pessoa ativa.");
+        }
         // A1 is the single prescription-version ledger: do not mutate a linked
         // prescription into an acquisition or move its historical date/medicine.
         const a1Relations=await db.a1_prescription_links.where("person_id").equals(safePersonId)

@@ -43,6 +43,14 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await assert.rejects(journal.completePrescriptionRequestRX04(jscope,()=>true,id(91)));
  await journal.completePrescriptionRequestRX04(jscope,()=>true,request.id);
  assert.equal(await journal.loadPrescriptionRequestRX04(jscope,()=>true),null);
+ const editScope={...jscope,record_id:id(95)},edit={...request,id:id(96),signature:JSON.stringify([mid,med.dosagem,'',day,'','','','qa.pdf',id(95),at,'edit',day,'comprado','','false','','notes','','','false'])};
+ await journal.reservePrescriptionRequestRX04(editScope,()=>true,edit);
+ assert.equal(await journal.loadPrescriptionRequestRX04(jscope,()=>true),null);
+ db.close();await db.open();
+ assert.equal((await journal.loadPrescriptionRequestRX04(editScope,()=>true)).id,edit.id);
+ assert.equal(await (await journal.loadPrescriptionRequestRX04(editScope,()=>true)).file.text(),'synthetic bytes');
+ assert.equal(await journal.loadPrescriptionRequestRX04({...jscope,record_id:id(97)},()=>true),null);
+ await journal.completePrescriptionRequestRX04(editScope,()=>true,edit.id);
  console.log('RX04 local durable request + attachment + reopen + scope + identity PASS');
  const genericDocRepo=load('lib/repositories/documents.ts').documentsRepository;
  const genericDoc={id:id(92),person_id:pid,category_id:'saude',type:'receita',title:'Synthetic generic prescription',metadata:{prescription_date:day,dosage:med.dosagem,medicamento_id:mid},attachments:[],is_favorite:false,entidade_tipo:'medicamento',entidade_id:mid};
@@ -97,7 +105,9 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.deepEqual(await db.renovacoes.get(rid),beforeEdit);
  assert.equal(await db.syncQueue.count(),0);
  await assert.rejects(repo.update(rid,id(99),{observacoes:notes}));
- await repo.update(rid,pid,{observacoes:notes,medicamento_id:mid,data:beforeEdit.data,tipo_aquisicao:beforeEdit.tipo_aquisicao,exige_nova_receita:false});
+ await assert.rejects(repo.update(rid,pid,{observacoes:notes},{expectedRevision:"stale"}),/registro mudou/);
+ assert.deepEqual(await db.renovacoes.get(rid),beforeEdit);
+ await repo.update(rid,pid,{observacoes:notes,medicamento_id:mid,data:beforeEdit.data,tipo_aquisicao:beforeEdit.tipo_aquisicao,exige_nova_receita:false},{expectedRevision:beforeEdit.updated_at});
  const edited=await db.renovacoes.get(rid);
  assert.equal(edited.observacoes,notes);assert.equal(manufacturer.stripManufacturerMetadata(edited.observacoes),'Synthetic metadata correction');assert.deepEqual(transition.readManufacturerTransitionM129(edited.observacoes,rid),visualSnapshot);
  const withoutEditable=({observacoes,updated_at,synced,...protectedFields})=>protectedFields;
