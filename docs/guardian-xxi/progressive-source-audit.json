@@ -124,15 +124,15 @@
     },
     {
       "file": "components/care-continuity/CareContinuity.tsx",
-      "sha256": "0961a537d848ee1a00fb69d8ce42b8379ac2dee5fd0040fc665dcadbd6e60b4a",
-      "lines": 97,
+      "sha256": "9c977257127e382e01a96c669e04672c368f6824173effbf080288f73fc947b3",
+      "lines": 99,
       "disclosures": 1,
       "conditionalFragments": 16,
       "limits": 8
     },
     {
       "file": "components/saude/QuickDoseModal.tsx",
-      "sha256": "d2e03776064d042d713afd93dade828f72d7a6a7b8783fe7a80b10feda7c2179",
+      "sha256": "7e5d8065b090b3c76ca60b18fb9664dd40e1a997cddb2f3741d82925c254d7e6",
       "lines": 2440,
       "disclosures": 3,
       "conditionalFragments": 13,

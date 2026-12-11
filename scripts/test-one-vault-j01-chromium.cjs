@@ -112,7 +112,7 @@ const entry=[
     await care.goto(origin+'?surface=care-session');
     await care.getByRole('button',{name:'Organizar registros anteriores',exact:true}).click();
     await care.getByRole('button',{name:'Adicionar outro registro ocorrido',exact:true}).click();
-    await care.getByRole('combobox',{name:'Medicamento do registro'}).selectOption('30000000-0000-4000-8000-000000000004');
+    await care.getByRole('button',{name:'Medicamento do registro',exact:true}).click();await care.getByRole('button',{name:'QA SOS',exact:true}).click();
     await care.getByRole('textbox',{name:'Data do acontecimento',exact:true}).click();
     await care.locator('.react-datepicker__day--024:not(.react-datepicker__day--outside-month)').click();
     await care.getByRole('textbox',{name:'Horário. Exemplo: 15:00',exact:true}).fill('0800');

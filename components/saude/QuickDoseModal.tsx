@@ -701,7 +701,7 @@ export function PremiumQuickDoseModal({
         setRegisterAsExtra(preservedDraft.extra);
         setDoseReason(preservedDraft.reason);
         setUnitChoice(preservedDraft.unitChoice);
-        if(sessionDraft&&!historyDraft){setQuantityInput(sessionDraft.quantityText??null);setActualDraft(sessionDraft.actualDraft??null);}
+        if(sessionDraft){setQuantityInput(sessionDraft.quantityText??null);setActualDraft(sessionDraft.actualDraft??null);}
         return;
       }
       if (transition.reset==="session") {
