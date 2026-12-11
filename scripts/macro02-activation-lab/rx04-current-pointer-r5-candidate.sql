@@ -36,7 +36,7 @@ BEGIN
 END $route$;
 DO $$ BEGIN
  IF has_schema_privilege('vault_macro02_worker','vault_macro02_private','CREATE') THEN RAISE EXCEPTION 'RX04_UNEXPECTED_WORKER_CREATE'; END IF;
-END $;
+END $$;
 -- Existing worker has SELECT(id,user_id,person_id) and account-restricted
 -- RLS on documents. Extend only the columns needed to validate this exact
 -- relation; no document insert/update/delete or new public RPC privilege.
