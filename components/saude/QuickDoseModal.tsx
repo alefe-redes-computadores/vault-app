@@ -113,6 +113,11 @@ interface QuickDoseModalProps {
   initialSlot?: {day:string;hour:string};
 
   onSuccess?: () => void;
+  /** In-memory care-session draft. No persistence or alternate clinical writer. */
+  sessionDraft?: QuickDoseSessionDraft | null;
+  onSessionDraft?: (draft: QuickDoseSessionDraft) => void;
+  onReviewed?: () => void;
+  onPersisted?: (record: Readonly<DoseLog>) => void;
 }
 
 type QuickDoseHistoryDraft = {
@@ -129,6 +134,10 @@ type QuickDoseHistoryDraft = {
   extra: boolean;
   reason: string;
   unitChoice: { key: string; draft: UnitDraft; touched: boolean } | null;
+};
+export type QuickDoseSessionDraft = Omit<QuickDoseHistoryDraft,'token'|'expiresAt'|'origin'> & {
+  quantityText?: string | null;
+  actualDraft?: {context:string;value:string} | null;
 };
 let pausedHistoryDraft: QuickDoseHistoryDraft | null = null;
 
@@ -398,7 +407,7 @@ export function PremiumQuickDoseModal({
   preselectedMedicamentoId,
   initialSlot,
   onSuccess,
-  historyDraft,
+  historyDraft, sessionDraft, onSessionDraft, onReviewed, onPersisted,
 }: QuickDoseModalProps & { historyDraft?: QuickDoseHistoryDraft | null }) {
   const router=useRouter();
   const saveLock=useRef(false);
@@ -641,6 +650,11 @@ export function PremiumQuickDoseModal({
     unitLabel: doseUnit === "custom" ? customUnitLabel || "unidade informada" : doseUnit ? DOSE_UNITS[doseUnit][1] : "unidade não informada",
   });
 
+  const sessionDraftCallback=useRef(onSessionDraft);sessionDraftCallback.current=onSessionDraft;
+  const sessionSnapshot=useRef<QuickDoseSessionDraft|null>(null);
+  if(user?.id&&activePersonId&&selectedMed?.id)sessionSnapshot.current={accountId:user.id,personId:activePersonId,medicationId:selectedMed.id,day:doseDate,hour:doseHora,now:useCurrentInstant,quantity:doseQtd,extra:registerAsExtra,reason:doseReason,unitChoice:currentUnitChoice,quantityText:quantityInput,actualDraft};
+  useEffect(()=>()=>{if(sessionSnapshot.current)sessionDraftCallback.current?.(sessionSnapshot.current);},[]);
+
   // ==========================================================
   // RESET / ABERTURA
   // ==========================================================
@@ -673,18 +687,20 @@ export function PremiumQuickDoseModal({
       setRegisterAsExtra(false);
       setDoseReason("");
       setExtraReasonErrorM1(false);
-      if (transition.reset === "session" && historyDraft &&
-          historyDraft.accountId === user?.id && historyDraft.personId === activePersonId &&
-          (!preselectedMedicamentoId || preselectedMedicamentoId === historyDraft.medicationId)) {
-        draftSessionSTB.current = editQuickDoseQuantitySTB(selectQuickDoseMedicationSTB(transition.session, historyDraft.medicationId));
-        setDoseMedId(historyDraft.medicationId);
-        setDoseDate(historyDraft.day);
-        setDoseHora(historyDraft.hour);
-        setUseCurrentInstant(historyDraft.now);
-        setDoseQtd(historyDraft.quantity);
-        setRegisterAsExtra(historyDraft.extra);
-        setDoseReason(historyDraft.reason);
-        setUnitChoice(historyDraft.unitChoice);
+      const preservedDraft=historyDraft??sessionDraft;
+      if (transition.reset === "session" && preservedDraft &&
+          preservedDraft.accountId === user?.id && preservedDraft.personId === activePersonId &&
+          (!preselectedMedicamentoId || preselectedMedicamentoId === preservedDraft.medicationId)) {
+        draftSessionSTB.current = editQuickDoseQuantitySTB(selectQuickDoseMedicationSTB(transition.session, preservedDraft.medicationId));
+        setDoseMedId(preservedDraft.medicationId);
+        setDoseDate(preservedDraft.day);
+        setDoseHora(preservedDraft.hour);
+        setUseCurrentInstant(preservedDraft.now);
+        setDoseQtd(preservedDraft.quantity);
+        setRegisterAsExtra(preservedDraft.extra);
+        setDoseReason(preservedDraft.reason);
+        setUnitChoice(preservedDraft.unitChoice);
+        if(sessionDraft&&!historyDraft){setQuantityInput(sessionDraft.quantityText??null);setActualDraft(sessionDraft.actualDraft??null);}
         return;
       }
       if (transition.reset==="session") {
@@ -711,6 +727,7 @@ export function PremiumQuickDoseModal({
       activePersonId,
       today,
       historyDraft,
+      sessionDraft,
       user?.id,
     ]
   );
@@ -1131,6 +1148,7 @@ export function PremiumQuickDoseModal({
         }
 
       }
+      onReviewed?.();
       const savingSessionSTB=draftSessionSTB.current;
       saveLock.current=true;
       setIsSaving(
@@ -1287,6 +1305,7 @@ export function PremiumQuickDoseModal({
           showToast(`Não tomada de ${selectedMed.nome} registrada. ${savedEvidence.synced?'Sincronização confirmada.':'Aguardando sincronização.'}`,"success");
         }
 
+        onPersisted?.(savedEvidence);
         onSuccess?.();
 
         onClose();

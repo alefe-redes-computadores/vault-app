@@ -19,4 +19,12 @@ const keys=p.pending.map(x=>homeReviewKey(x.review)),session={scope,period:p.per
 eq(care.careReviewSelection(p.pending,scope,keys).keys,keys);for(const selected of [[],[keys[0],keys[0]],['unknown']]){assert.throws(()=>care.careReviewSelection(p.pending,scope,selected));assertions++}
 const signature=care.careSuggestionSignature(p.pending,scope,today);eq(signature,care.careSuggestionSignature([...p.pending].reverse(),scope,today));eq(care.isCareSuggestionDismissed(scope,signature),false);care.dismissCareSuggestion(scope,signature);eq(care.isCareSuggestionDismissed(scope,signature),true);eq(care.isCareSuggestionDismissed({...scope,person_id:'other'},signature),false);eq(care.isCareSuggestionDismissed(scope,signature+'changed'),false);
 let seed=713;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};for(let n=0;n<120;n++){const input=Array.from({length:Math.floor(rnd()*90)},(_,i)=>Object.freeze(row('m'+(i%13),'2026-12-'+String(1+Math.floor(rnd()*10)).padStart(2,'0'),String(i%24).padStart(2,'0')+':00')));Object.freeze(input);const before=JSON.stringify(input),result=care.projectCareContinuity(input,scope,today);eq(result.byDate.flatMap(g=>g.items).map(x=>homeReviewKey(x.review)).sort(),result.byMedication.flatMap(g=>g.items).map(x=>homeReviewKey(x.review)).sort());eq(JSON.stringify(input),before)}
+const loose=load('lib/care-continuity/drafts.ts');
+const draft={id:'draft-a',scope,medicationId:'a',day:'2026-12-08',hour:'09:00',status:'draft'};
+const staged=loose.addCareLooseDraft([],draft,scope,today);eq(staged.length,1);eq(loose.looseDraftProgress(staged,scope),{drafts:1,reviewed:0,persisted:0});
+for(const invalid of [{...draft,scope:{...scope,person_id:'other'}},{...draft,day:today},{...draft,hour:'25:00'},{...draft,status:'persisted'}]){assert.throws(()=>loose.addCareLooseDraft([],invalid,scope,today));assertions++}
+assert.throws(()=>loose.addCareLooseDraft(staged,{...draft,id:'duplicate'},scope,today));assertions++;
+eq(loose.looseDraftProgress([{...draft,status:'reviewed'},{...draft,id:'unverified',status:'persisted'}],scope).persisted,0);
+eq(loose.looseDraftProgress([{...draft,status:'persisted',receipt:{id:'verified-local-receipt',day:draft.day,hour:draft.hour}}],scope).persisted,1);
+eq(loose.looseDraftProgress(staged,{...scope,user_id:'other'}),{drafts:0,reviewed:0,persisted:0});
 console.log(JSON.stringify({assertions,baseline:'814a0e32818fecad3e5bd45e50dd1fa83939a57b',scope:'Actual read-only care projection, versioned selection and explicit-progress domain; synthetic rows only'},null,2));

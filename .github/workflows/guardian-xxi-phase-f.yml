@@ -99,6 +99,20 @@ jobs:
           python scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence artifacts/xxi-browser/h01/after --sha "$GITHUB_SHA" --baseline artifacts/xxi-browser/h01/before/measurements.json --day "$(date +%F)"
           python scripts/h01-recovery/certified_r4_reference.py compare --candidate artifacts/xxi-browser/h01/after/measurements.json --sha "$GITHUB_SHA" --output artifacts/xxi-browser/h01/after/immutable-reference-comparison.json
           python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence artifacts/xxi-browser/h01-concept --sha "$GITHUB_SHA"
+      - name: Paired B2415 and candidate Web performance
+        env: {CAPACITOR_BUILD: '0', VAULT_WEB_STATIC_BUILD: '1', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web}
+        run: |
+          set -euo pipefail
+          BASE="$RUNNER_TEMP/vault-b2415-baseline"
+          git worktree add --detach "$BASE" 814a0e32818fecad3e5bd45e50dd1fa83939a57b
+          trap 'git worktree remove --force "$BASE" || true' EXIT
+          (
+            cd "$BASE"
+            npm ci --no-audit --no-fund
+            node scripts/ci-build-web-resilient.cjs
+            node scripts/verify-static-release-stability.cjs web
+          ) 2>&1 | tee artifacts/xxi-browser/performance-baseline-build.log
+          python scripts/h01-recovery/qa_experience_performance.py --baseline "$BASE/out" --candidate "$PWD/out" --baseline-sha 814a0e32818fecad3e5bd45e50dd1fa83939a57b --sha "$GITHUB_SHA" --evidence artifacts/xxi-browser/performance.json
       - name: Android static export, no signing or publication
         env: {CAPACITOR_BUILD: '1', VAULT_WEB_STATIC_BUILD: '0', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android}
         run: |

@@ -1,0 +1,15 @@
+import {validDay,validHour} from '@/lib/dose-premium/center-view';
+import type {ReviewScopeR3} from '@/lib/dose-premium/review-selection-r3';
+import type {QuickDoseSessionDraft} from '@/components/saude/QuickDoseModal';
+export type CareLooseDraft={id:string;scope:ReviewScopeR3;medicationId:string;day:string;hour:string;status:'draft'|'reviewed'|'persisted';paused?:QuickDoseSessionDraft;receipt?:{id:string;day:string;hour:string};linkedPendingKey?:string};
+export const looseDraftSlot=(row:Pick<CareLooseDraft,'scope'|'medicationId'|'day'|'hour'>)=>JSON.stringify([row.scope.user_id,row.scope.person_id,row.medicationId,row.day,row.hour]);
+export function addCareLooseDraft(rows:readonly CareLooseDraft[],draft:CareLooseDraft,scope:ReviewScopeR3,today:string):CareLooseDraft[]{
+ if(!scope.user_id||!scope.person_id||draft.scope.user_id!==scope.user_id||draft.scope.person_id!==scope.person_id||!draft.id||!draft.medicationId||!validDay(draft.day)||draft.day>=today||!validHour(draft.hour)||draft.status!=='draft')throw Error('Confira a pessoa, o medicamento e o horário anterior.');
+ if(rows.some(row=>row.id===draft.id||looseDraftSlot(row)===looseDraftSlot(draft)))throw Error('Esse medicamento e horário já estão na sessão. Edite o rascunho existente.');
+ return [...rows,draft];
+}
+/** A reviewed draft is still not a persisted fact. Only the host's verified canonical read-back supplies a receipt. */
+export function looseDraftProgress(rows:readonly CareLooseDraft[],scope:ReviewScopeR3){
+ const owned=rows.filter(row=>row.scope.user_id===scope.user_id&&row.scope.person_id===scope.person_id);
+ return {drafts:owned.filter(row=>row.status==='draft').length,reviewed:owned.filter(row=>row.status==='reviewed').length,persisted:owned.filter(row=>row.status==='persisted'&&!!row.receipt?.id).length};
+}

@@ -23,3 +23,16 @@ RC03 passes the actual selected keys into the same PendingDosesModal. Eligible g
 PERF changes in the same surface are bounded to private grouping arrays, selected-intent Sets and one synchronous preview lookup index. The live per-occurrence lookup/revalidation AFTER asynchronous work is intentionally preserved. No snapshot index is retained as write authority.
 
 Directed read-only care-domain fixture: 276 checks, synthetic data, actual application modules. Integrated remote gate and DOM/visual/export evidence are required before acceptance. Existing R3 and prior phases remain preserved.
+
+
+## Progressive workspace and contextual discovery — 11 December 2026
+
+Owner reinforcement incorporated into the same PR #69, without a parallel executive branch. RC01 now offers collapsible date/medication groups, explicit individual and collective selection, thirty-row progressive rendering, and canonical account density. Empty historical projections retain an optional working entry for ad-hoc facts; absence is never interpreted as absence of care.
+
+A volatile scoped session retains period, grouping, selection, expansion, draft metadata and verified progress. Multiple ad-hoc medication/date/time drafts can be staged without a database write. Each is handed to the existing Macro02 QuickDose form; its existing transaction, temporal/unit validation, duplicate protection, and verified read-back remain authoritative. Reviewed drafts are not persisted facts. Only the successful canonical read-back supplies a local receipt; no remote ACK is inferred. A selected queue opens the next form after explicit successful confirmation. Session memory is not durable after process termination; no clinical draft is placed in telemetry or public logs.
+
+The Brain contextual-note form is disclosed on request while recorded notes and clinical warnings remain visible. Evolution Center history benefits mount only while its existing history disclosure is expanded. Existing published-release discovery/read receipts and the Home Brain relevance pipeline are preserved; no additional recommendation service, push transport, polling timer, or clinical severity scale was added.
+
+First integrated run 48793947776 is preserved as unfavorable evidence: TypeScript passed; 595 V63 entries completed with four source-shape fixture failures after the Set optimization and Home wrapper extraction. The fixtures are reconciled to the new representation and strengthened with behavioral tests, preserving asynchronous live-row checks. Browser run failed an immediate post-setState identity assertion; the fixture now waits for React's committed scope before checking isolation. Neither failed run is represented as certification.
+
+New browser matrix: four widths, two font scales, two existing density modes, actual compact/grouped workspace DOM and synthetic scope/host ports. Canonical writer journeys remain separate J01 coverage. CI additionally compares B2415 and candidate static-Web operational performance; Node lab numbers remain isolated evidence, never physical Android or global application performance.

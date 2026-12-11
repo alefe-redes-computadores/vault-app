@@ -1207,7 +1207,7 @@ export default function HomePage() {
     await persistResolveDosePendente(dose,resolution,feedback);
     // The existing callback has already verified the canonical local read-back.
     // Never credit another person, a vanished row or merely selected intent.
-    if(careIdentityRef.current===scope)setCareVerified(previous=>({scope,keys:[...new Set([...(previous.scope===scope?previous.keys:[]),key])]}));
+    if(careIdentityRef.current===scope&&careSelection?.scope===scope)setCareVerified(previous=>({scope,keys:[...new Set([...(previous.scope===scope?previous.keys:[]),key])]}));
   };
 
 
