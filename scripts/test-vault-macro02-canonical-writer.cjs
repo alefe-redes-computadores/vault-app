@@ -147,14 +147,26 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
   // sharing. Here exercise actual repository ticket validation + atomic write.
   const tickets=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
   assert.equal(authorityPrepares,2);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);
-  const first=await repo.setStatus({...inputs[0],collectivePreparation:tickets[0]});assert(state.logs.has(first));assert.equal(authorityPrepares,2);
+  const first=await repo.setStatus({...inputs[0],collectivePreparation:tickets[0]});assert(state.logs.has(first));assert.equal(authorityPrepares,2);assert.equal(state.queue.size,1);assert.equal(dispatch,0);
   await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:tickets[0]}),/revisão coletiva mudou/);
   const saved=clone(state);await assert.rejects(repo.setStatus({...inputs[1],quantidade:6,collectivePreparation:tickets[1]}),/revisão coletiva mudou/);assert.deepEqual(state,saved);
+  repo.releaseCollectiveStatusWave(tickets);assert.equal(dispatch,1); // partial success wakes once even after rejection
+  repo.releaseCollectiveStatusWave(tickets);assert.equal(dispatch,1);
   await assert.rejects(repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[1],inputs[1]]),/repetidos/);
   const next=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[1]]);
   repo.releaseCollectiveStatusWave(next);await assert.rejects(repo.setStatus({...inputs[1],collectivePreparation:next[0]}),/revisão coletiva mudou/);
   reset();const revoked=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[0]]);failAuthorityAt=1;const before=clone(state);
-  await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:revoked[0]}),/authority invalidated/);assert.deepEqual(state,before);assert.equal(dispatch,0);
+  await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:revoked[0]}),/authority invalidated/);assert.deepEqual(state,before);repo.releaseCollectiveStatusWave(revoked);assert.equal(dispatch,0);
+  reset();const good=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
+  try{await repo.setStatus({...inputs[0],collectivePreparation:good[0]});await repo.setStatus({...inputs[1],collectivePreparation:good[1]});assert.equal(state.queue.size,2);assert.equal(dispatch,0);}
+  finally{repo.releaseCollectiveStatusWave(good);}
+  assert.equal(dispatch,1);
+  reset();const expired=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
+  await repo.setStatus({...inputs[0],collectivePreparation:expired[0]});assert.equal(state.queue.size,1);
+  await new Promise(resolve=>setTimeout(resolve,150));assert.equal(dispatch,1);
+  try{await repo.setStatus({...inputs[1],collectivePreparation:expired[1]});assert.equal(dispatch,2);}
+  finally{repo.releaseCollectiveStatusWave(expired);}
+  assert.equal(dispatch,2);assert.equal(state.queue.size,2);
  });
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
  await check('collective preview uses one coherent local image when no network proof is required',async()=>{

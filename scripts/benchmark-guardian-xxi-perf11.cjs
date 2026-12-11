@@ -12,6 +12,7 @@ async function worker(ref,latency,mode='legacy'){
  global.localStorage=window.localStorage;global.document=Object.assign(new EventTarget(),{visibilityState:'visible'});Object.defineProperty(global,'navigator',{value:{onLine:true},configurable:true});
  global.fetch=async()=>{throw Error('PERF11 network prohibited');};
  let sample=null;
+ window.addEventListener('sync:process',()=>{if(sample)sample.syncWakeCalls++;});
  async function measured(name,fn){const started=performance.now();try{return await fn();}finally{if(sample){sample[name+'Ms']=(sample[name+'Ms']??0)+performance.now()-started;sample[name+'Calls']=(sample[name+'Calls']??0)+1;}}}
  const pause=()=>latency?new Promise(resolve=>setTimeout(resolve,latency)):Promise.resolve();
  const user={id:uid},premium=mode!=='legacy',epoch='90000000-0000-4000-8000-000000000004';
@@ -66,7 +67,7 @@ async function worker(ref,latency,mode='legacy'){
    for(let i=0;i<iterations;i++){
     // Synthetic database reset OUTSIDE timing. No production data/network.
     await db.doseLogs.clear();await db.syncQueue.clear();await db.medicamentos.bulkPut(seeds);
-    sample={localSessionMs:0,localSessionCalls:0,localIdentityMs:0,localIdentityCalls:0,remoteAuthMs:0,remoteAuthCalls:0,enrollmentRpcMs:0,enrollmentRpcCalls:0,authorityMs:0,authorityCalls:0,transactionMs:0,transactionCalls:0,outboxMs:0,outboxCalls:0};
+    sample={syncWakeCalls:0,localSessionMs:0,localSessionCalls:0,localIdentityMs:0,localIdentityCalls:0,remoteAuthMs:0,remoteAuthCalls:0,enrollmentRpcMs:0,enrollmentRpcCalls:0,authorityMs:0,authorityCalls:0,transactionMs:0,transactionCalls:0,outboxMs:0,outboxCalls:0};
     const start=performance.now(),saved=[];
     if(count>1)await repo.assertCollectiveStock({user_id:uid,person_id:pid},inputs.map(x=>({medicationId:x.medicamentoId,actualAt:x.tomadoEm,quantity:x.quantidade,unit:x.unit})),new Date().toISOString());
     if(count>1&&typeof repo.prepareCollectiveStatusWave==='function'){
@@ -128,7 +129,9 @@ async function main(){
   };
   const comparisons=[30,80].flatMap(latency=>[compare('premium-single',BASE,latency),compare('premium-wave',prior,latency)]);
   result.materialRecovery={criterion:'Single: >=25% P50/P95 vs B2415, 3->2 calls. Eight-item batch: >=50% P50/P95 vs immediately preceding candidate, 18->6 calls including collective preflight. Same simulated link delay.',comparisons,pass:comparisons.every(c=>c.mode==='premium-single'?c.p50Improvement>=.25&&c.p95Improvement>=.25&&c.baselineRemoteCalls===3&&c.candidateRemoteCalls===2:c.p50Improvement>=.5&&c.p95Improvement>=.5&&c.baselineRemoteCalls===18&&c.candidateRemoteCalls===6)};
-  fs.writeFileSync(file,JSON.stringify(result,null,2)+'\n');console.log('PERF11 Premium material recovery',JSON.stringify(result.materialRecovery));if(!result.materialRecovery.pass)throw Error('PERF11 Premium material gate failed');return;
+  result.syncWakeRecovery={criterion:'At 30 and 80 ms: retain one wake per individual, and at most two per eight-item batch at P50/P95; bounded fallback may increase counts and must be recorded.',rows:[30,80].map(latency=>({latencyMs:latency,baseline:get('premium-wave',BASE,latency).syncWakeCalls,prior:get('premium-wave',prior,latency).syncWakeCalls,candidate:get('premium-wave',head,latency).syncWakeCalls,single:get('premium-single',head,latency).syncWakeCalls}))};
+  result.syncWakeRecovery.pass=result.syncWakeRecovery.rows.every(x=>x.candidate.p50<=2&&x.candidate.p95<=2&&x.single.p50===1&&x.single.p95===1);
+  fs.writeFileSync(file,JSON.stringify(result,null,2)+'\n');console.log('PERF11 Premium material recovery',JSON.stringify(result.materialRecovery));console.log('PERF11 sync wake recovery',JSON.stringify(result.syncWakeRecovery));if(!result.materialRecovery.pass||!result.syncWakeRecovery.pass)throw Error('PERF11 Premium material or wake gate failed');return;
  }
  const runs=[];for(const latency of [0,30,80])for(const ref of [PRE,BASE,head]){
   const raw=execFileSync(process.execPath,[__filename,'--worker',ref,String(latency)],{encoding:'utf8',maxBuffer:16*1024*1024,timeout:180000});

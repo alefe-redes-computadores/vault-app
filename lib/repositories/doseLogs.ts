@@ -106,8 +106,24 @@ interface SetDoseStatusInput {
 // existing in-flight authenticated request sharing. Each opaque ticket
 // belongs to exactly one selected occurrence and is consumed once.
 export type CollectiveDosePreparation=Readonly<{kind:'collective-dose-preparation'}>;
-type PreparedCollectiveDose={owner:string;identity:string;authority:Awaited<ReturnType<typeof prepareMacro02ClinicalWrite>>;wall:number;mono:number};
+type CollectiveSyncWave={dirty:boolean;closed:boolean;timer?:ReturnType<typeof setTimeout>};
+type PreparedCollectiveDose={owner:string;identity:string;authority:Awaited<ReturnType<typeof prepareMacro02ClinicalWrite>>;wall:number;mono:number;sync:CollectiveSyncWave};
 const collectiveDosePreparations=new WeakMap<CollectiveDosePreparation,PreparedCollectiveDose>();
+const collectiveSyncWaves=new WeakMap<CollectiveDosePreparation,CollectiveSyncWave>();
+// Only a wake-up notification is coalesced. Facts and outbox already
+// committed atomically before this runs. A bounded fallback prevents a
+// missing/late release from suppressing the existing sync wake-up.
+const MAX_COLLECTIVE_SYNC_WAKE_MS=120;
+function flushCollectiveSync(wave:CollectiveSyncWave){
+ if(wave.timer!==undefined){clearTimeout(wave.timer);wave.timer=undefined;}
+ wave.closed=true;
+ if(wave.dirty){wave.dirty=false;solicitarProcessamentoSync();}
+}
+function wakeAfterCollectiveCommit(wave:CollectiveSyncWave){
+ if(wave.closed){solicitarProcessamentoSync();return;}
+ wave.dirty=true;
+ if(wave.timer===undefined)wave.timer=setTimeout(()=>flushCollectiveSync(wave),MAX_COLLECTIVE_SYNC_WAKE_MS);
+}
 const MAX_COLLECTIVE_WAVE=4;
 const MAX_PREPARED_AGE_MS=500;
 function collectiveDoseIdentity(input:SetDoseStatusInput){
@@ -1170,14 +1186,22 @@ export const doseLogsRepository = {
     const authorities=await Promise.all(inputs.map(()=>prepareMacro02ClinicalWrite(user.id)));
     const wall=Date.now(),mono=performance.now();
     if(authorities.some(a=>a.writer!=='premium'||a.epoch!==authorities[0].epoch))throw Error('A autoridade da revisão mudou.');
+    const sync:CollectiveSyncWave={dirty:false,closed:false};
     return identities.map((identity,i)=>{
       const ticket=Object.freeze({kind:'collective-dose-preparation' as const});
-      collectiveDosePreparations.set(ticket,{owner:user.id,identity,authority:authorities[i],wall,mono});
+      collectiveDosePreparations.set(ticket,{owner:user.id,identity,authority:authorities[i],wall,mono,sync});
+      collectiveSyncWaves.set(ticket,sync);
       return ticket;
     });
   },
   releaseCollectiveStatusWave(tickets:readonly CollectiveDosePreparation[]){
-    for(const ticket of tickets)collectiveDosePreparations.delete(ticket);
+    const waves=new Set<CollectiveSyncWave>();
+    for(const ticket of tickets){
+      collectiveDosePreparations.delete(ticket);
+      const wave=collectiveSyncWaves.get(ticket);if(wave)waves.add(wave);
+      collectiveSyncWaves.delete(ticket);
+    }
+    for(const wave of waves)flushCollectiveSync(wave);
   },
 
   async setStatus({
@@ -1300,7 +1324,8 @@ export const doseLogsRepository = {
         const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();return saved;
       }
     );
-    solicitarProcessamentoSync();
+    if(prepared)wakeAfterCollectiveCommit(prepared.sync);
+    else solicitarProcessamentoSync();
     return result;
   },
 

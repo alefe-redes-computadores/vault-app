@@ -5,6 +5,9 @@ BEGIN
  FOR n IN 10..15 LOOP
   BEGIN
    DELETE FROM documents WHERE id=lab_id(n);
+   -- Exercise the deferred relation inside the rollback oracle, then test
+   -- actual commit separately in the two-session shell suite.
+   SET CONSTRAINTS fornecimento_documentos_document_id_user_id_person_id_fkey IMMEDIATE;
    RAISE EXCEPTION 'RX04_LINKED_DOCUMENT_DELETE_SUCCEEDED: %',n;
   EXCEPTION WHEN foreign_key_violation THEN NULL; END;
  END LOOP;

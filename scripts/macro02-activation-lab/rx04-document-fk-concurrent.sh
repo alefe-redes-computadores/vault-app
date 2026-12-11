@@ -47,11 +47,24 @@ SQL
 }
 race link-first "INSERT INTO medicamentos VALUES(lab_id(60),lab_id(2),lab_id(1),lab_id(17))" "DELETE FROM documents WHERE id=lab_id(17)"
 race delete-first "DELETE FROM documents WHERE id=lab_id(18)" "INSERT INTO medicamentos VALUES(lab_id(61),lab_id(2),lab_id(1),lab_id(18))"
+# A standalone DELETE and an explicit COMMIT must fail even when the
+# supply reference check is deferred. Do not rely on SET CONSTRAINTS tests.
+set +e
+psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -c "DELETE FROM documents WHERE id=lab_id(15)" > "$out/supply-autocommit.log" 2>&1
+auto=$?
+psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -c 'BEGIN' -c "DELETE FROM documents WHERE id=lab_id(15)" -c 'COMMIT' > "$out/supply-commit.log" 2>&1
+explicit=$?
+set -e
+test "$auto" -ne 0 && test "$explicit" -ne 0
+grep -q '23503' "$out/supply-autocommit.log"
+grep -q '23503' "$out/supply-commit.log"
+echo 'PASS deferred supply standalone and explicit commit reject linked deletion' | tee -a "$out/concurrent.log"
 psql -X -v ON_ERROR_STOP=1 <<'SQL' | tee -a "$out/concurrent.log"
 DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM documents WHERE id=lab_id(15)) OR NOT EXISTS(SELECT 1 FROM fornecimento_documentos WHERE id=lab_id(52) AND document_id=lab_id(15)) THEN RAISE EXCEPTION 'RX04_SUPPLY_COMMIT_ROLLBACK';END IF;
  IF NOT EXISTS(SELECT 1 FROM documents WHERE id=lab_id(17)) OR NOT EXISTS(SELECT 1 FROM medicamentos WHERE id=lab_id(60) AND document_id=lab_id(17)) OR EXISTS(SELECT 1 FROM documents WHERE id=lab_id(18)) OR EXISTS(SELECT 1 FROM medicamentos WHERE id=lab_id(61)) THEN RAISE EXCEPTION 'RX04_CONCURRENT_POSTIMAGE';END IF;
- -- All related person-owned rows cascade in the same statement; NO ACTION
- -- must not block the established whole-person lifecycle.
+ -- The supply chain removes its children later in this statement.
+ -- The one deferred FK must permit the complete valid commit.
  DELETE FROM persons WHERE id=lab_id(1);
  IF EXISTS(SELECT 1 FROM documents WHERE person_id=lab_id(1)) OR EXISTS(SELECT 1 FROM medicamentos WHERE person_id=lab_id(1)) OR EXISTS(SELECT 1 FROM renovacoes WHERE person_id=lab_id(1)) OR EXISTS(SELECT 1 FROM exames WHERE person_id=lab_id(1)) OR EXISTS(SELECT 1 FROM consultas WHERE person_id=lab_id(1)) OR EXISTS(SELECT 1 FROM cirurgias WHERE person_id=lab_id(1)) OR EXISTS(SELECT 1 FROM fornecimento_documentos WHERE person_id=lab_id(1)) OR NOT EXISTS(SELECT 1 FROM documents WHERE id=lab_id(30)) THEN RAISE EXCEPTION 'RX04_PERSON_CASCADE_OR_ISOLATION';END IF;
 END $$;
