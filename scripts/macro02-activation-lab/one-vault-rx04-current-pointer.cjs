@@ -25,13 +25,17 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   await run('activation synthetic enrollment',enrollment);
   await run('P01 historical compatibility',fs.readFileSync('supabase/migrations/20261202232641_one_vault_metadata_legacy_treatment_cas.sql','utf8'));
   const read=async()=>({med:(await db.query("select to_jsonb(m)-'synced' as row from public.medicamentos m where id=$1",[mid])).rows[0].row,rx:(await db.query("select to_jsonb(r)-'synced' as row from public.renovacoes r where id=$1",[rid])).rows[0].row});
-  const before=await read();assert.equal(before.med.document_id,oldDoc);assert.equal(before.rx.document_id,oldDoc);assert.equal(before.med.dosagem,'1mg');
-  const request=(doc,op,source=before)=>({format:'macro02-metadata-r3',account_id:uid,epoch:ep,operation_id:id(op),changes:[{table:'medicamentos',kind:'medication-metadata',before:source.med,after:{...source.med,document_id:doc,updated_at:later}},{table:'renovacoes',kind:'prescription-edit',before:source.rx,after:{...source.rx,document_id:doc,anexo_url:null,updated_at:later}}]});
+  // Preserve immutable baseline evidence; every adversarial request gets
+  // independent before/after images so test mutation cannot alter the oracle.
+  const before=await read();const baselineIdentity=JSON.stringify(before);
+  assert.equal(before.med.document_id,oldDoc);assert.equal(before.rx.document_id,oldDoc);assert.equal(before.med.dosagem,'1mg');
+  const request=(doc,op,source=before)=>({format:'macro02-metadata-r3',account_id:uid,epoch:ep,operation_id:id(op),changes:[{table:'medicamentos',kind:'medication-metadata',before:structuredClone(source.med),after:{...structuredClone(source.med),document_id:doc,updated_at:later}},{table:'renovacoes',kind:'prescription-edit',before:structuredClone(source.rx),after:{...structuredClone(source.rx),document_id:doc,anexo_url:null,updated_at:later}}]});
   const call=async i=>{await db.exec("SET ROLE authenticated;SELECT set_config('request.jwt.claim.sub','"+uid+"',false);");try{return (await db.query('select public.vault_macro02_commit_metadata_r5($1::jsonb) as ack',[JSON.stringify(i)])).rows[0].ack}finally{await db.exec('RESET ROLE;')}};
   const policy=async i=>(await db.query('SELECT vault_macro02_private.metadata_intent_policy_r4($1::jsonb,$2::uuid,$3::uuid) AS allowed',[JSON.stringify(i),uid,ep])).rows[0].allowed;
   const reject=async(name,i,code,allowed)=>{
    if(allowed!==undefined)assert.equal(await policy(i),allowed,name+' route/row policy');
    await assert.rejects(call(i),e=>e.message===code,name+' expected '+code);
+   assert.equal(JSON.stringify(before),baselineIdentity,name+' immutable baseline evidence');
    assert.deepEqual(await read(),before,name+' atomic rollback');
    console.log('PASS '+name);
   };
