@@ -1810,8 +1810,8 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
 
           successUrl: () => {
             if(!createdAcquisitionId)return returnTo;
-            const continuation={acquisitionId:createdAcquisitionId,medicationId:medicamentoId,origin:returnTo,stockMode:isBackdatedAcquisition?(useCurrentCount?"counted" as const:"added" as const):undefined};
-            return appearanceReview&&manufacturerMatches?acquisitionAppearanceHref(continuation):acquisitionResultHref({...continuation,manufacturerReview:!manufacturerMatches});
+            const continuation={acquisitionId:createdAcquisitionId,medicationId:medicamentoId,origin:returnTo,stockMode:isBackdatedAcquisition?(useCurrentCount?"counted" as const:"added" as const):undefined,manufacturerReview:!manufacturerMatches};
+            return appearanceReview&&manufacturerMatches?acquisitionAppearanceHref(continuation):acquisitionResultHref(continuation);
           },
         }
       ).finally(

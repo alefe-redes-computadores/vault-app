@@ -7,7 +7,6 @@ import { Factory, History, PackagePlus, ShieldCheck } from "lucide-react";
 import { db } from "@/lib/db";
 import { medicamentosRepository } from "@/lib/repositories/medicamentos";
 import { operationFeedback } from "@/lib/user-operation-feedback";
-import { isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
 import {projectManufacturerContinuity} from "@/lib/medications/manufacturer-continuity";
 import {buildPharmaLensReportV7} from "@/lib/health-intelligence/pharmalens-v7";
 import {readManufacturerTransitionM129} from "@/lib/medications/manufacturer-transition-m129";
@@ -57,6 +56,7 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
     userId, personId, medicationId,
   ].map(encodeURIComponent).join(":"), [userId, personId, medicationId]);
   const [historyLimit,setHistoryLimit]=useState(12);
+  const [unverifiedLimit,setUnverifiedLimit]=useState(12);
   const [draft,setDraft]=useState("");
   const [preferred,setPreferred]=useState("");
   const [message,setMessage]=useState("");
@@ -70,7 +70,7 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
     let saved="";
     try {saved=localStorage.getItem(localKey)||"";}catch{}
     setLegacy({key:localKey,value:saved});
-    setHistoryLimit(12);setDraft("");setPreferred("");setMessage("");setSaving(false);
+    setHistoryLimit(12);setUnverifiedLimit(12);setDraft("");setPreferred("");setMessage("");setSaving(false);
     attempt.current=null;
     previousEffective.current=null;
   },[localKey]);
@@ -151,6 +151,11 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
           {(events?.length??0)>historyLimit&&<button type="button" onClick={()=>setHistoryLimit(n=>n+12)} className="mt-2 min-h-11 w-full rounded-xl border border-surface-border text-xs font-semibold text-ice">Mostrar mais ({(events?.length??0)-historyLimit})</button>}
           {!events?.length&&<p className="text-xs text-ink-muted">Nenhuma aquisição realizada neste histórico.</p>}
         </details>
+        {facts.unverifiedAcquisitions.length>0&&<details className="mt-3 rounded-xl border border-amber-400/20 bg-void/20 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><History size={16} className="text-amber-300"/>Registros antigos a conferir ({facts.unverifiedAcquisitions.length})</summary>
+          <p className="text-xs text-ink-muted">Sem data de aquisição válida. Estes registros foram preservados, mas não identificam a última aquisição realizada.</p>
+          {facts.unverifiedAcquisitions.slice(0,unverifiedLimit).map(row=><Link key={row.id} href={`/saude/renovacao/detalhes?id=${encodeURIComponent(row.id!)}`} className="mt-2 flex min-h-11 items-center justify-between gap-2 rounded-xl border border-surface-border px-3 text-xs"><span>{readManufacturerMetadata(row.observacoes).manufacturer||"Fabricante não informado"}</span><span className="font-semibold text-ice">Conferir registro</span></Link>)}
+          {facts.unverifiedAcquisitions.length>unverifiedLimit&&<button type="button" onClick={()=>setUnverifiedLimit(n=>n+12)} className="mt-2 min-h-11 w-full rounded-xl border border-surface-border text-xs font-semibold text-ice">Mostrar mais ({facts.unverifiedAcquisitions.length-unverifiedLimit})</button>}
+        </details>}
         <Link href={`/saude/pharmalens?medicamento_id=${encodeURIComponent(medicationId)}`} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[.06] px-3 text-xs font-semibold text-violet-200"><ShieldCheck size={15}/>Acompanhamento contextual · relatos e períodos</Link>
       </>}
       <Link href={`/saude/renovacao/nova?medicamento_id=${encodeURIComponent(medicationId)}`} className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-xl border border-violet-400/20 bg-surface/70 px-3 py-2 text-xs font-semibold text-violet-200"><PackagePlus size={14}/>Registrar aquisição com fabricante</Link>

@@ -161,6 +161,12 @@ ok(projection({...scope,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],lab
 ok(unknown.compactLabel===null&&unknown.latestManufacturer===null&&unknown.summary==='Últ. aquisição: não informado','última compra desconhecida não herda fabricante anterior');
 ok(projection(scope,[],'2026-12-06').compactLabel==='EMS'&&projection(scope,[],'2026-12-06').summary==='Etiqueta: EMS','sem aquisição, etiqueta explicitamente identificada');
 ok(JSON.stringify(mixed)===original,'projeção não grava histórico nem estoque');
+const undated=acq('undated','2026-11-24','Cimed',{data_aquisicao:undefined,data:'2026-11-24'}),invalidDate=acq('invalid','2026-11-31','Teuto',{created_at:'2026-12-01T12:00:00Z'});
+const uncertain=projection(scope,[previous,latest,undated,invalidDate],'2026-12-11');
+ok(uncertain.latestAcquisition.id==='b'&&uncertain.latestManufacturer==='Eurofarma'&&uncertain.acquisitions.length===2,'LAB03 missing or invalid acquisition date cannot override proven latest acquisition');
+ok(uncertain.unverifiedAcquisitions.length===2&&uncertain.unverifiedAcquisitions.includes(undated)&&uncertain.unverifiedAcquisitions.includes(invalidDate)&&uncertain.manufacturerHistory.length===2,'LAB03 uncertain legacy rows preserved separately and excluded from realized history');
+ok(projection(scope,[undated],'2026-12-11').compactLabel==='EMS','LAB03 undated legacy entry cannot override explicitly declared label');
+ok(overview.includes('facts.unverifiedAcquisitions.slice(0,unverifiedLimit)')&&overview.includes('Registros antigos a conferir'),'LAB03 older uncertain records remain accessible without a realized claim');
 const historyRows=[acq('one','2026-11-03','Aché'),acq('two','2026-11-07','Ache'),acq('three','2026-11-06','Teuto'),acq('unknown-a','2026-11-02','Laboratório X'),acq('unknown-b','2026-11-01','Laboratório X'),acq('foreign-same','2026-11-20','Aché',{medicamento_id:'other'}),...mixed.filter(r=>r.id.startsWith('foreign')||r.id==='future'||r.id==='rx')];
 const history=projection(scope,historyRows,'2026-12-11').manufacturerHistory;
 ok(history[0].name==='Aché'&&history[0].count===2&&history[0].lastAcquisitionId==='two','AQ02 canonical aliases grouped, newest event first');

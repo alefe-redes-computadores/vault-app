@@ -7,13 +7,14 @@ import {manufacturerComparisonKeyM129,manufacturerKeyM129,recognizedManufacturer
 /** Read-only manufacturer projection. Acquisition, label, catalog and use are
  * independent authorities. Never infer the physical origin of a dose. */
 export function projectManufacturerContinuity(med:Pick<Medicamento,"id"|"user_id"|"person_id"|"laboratorio_etiqueta"|"contexto_clinico_m1">,rows:readonly Renovacao[],todayISO:string,catalog?:string|null){
- const acquisitions=ownedMedicationRenewals(rows,med).filter(row=>row.id&&!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO)).sort((a,b)=>renewalEventDate(b).localeCompare(renewalEventDate(a))||String(b.created_at||"").localeCompare(String(a.created_at||""))||String(b.id).localeCompare(String(a.id)));
+ const candidates=ownedMedicationRenewals(rows,med).filter(row=>row.id&&!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO));
+ const acquisitions=candidates.filter(row=>isRecordedManufacturerAcquisition(row,todayISO)).sort((a,b)=>renewalEventDate(b).localeCompare(renewalEventDate(a))||String(b.created_at||"").localeCompare(String(a.created_at||""))||String(b.id).localeCompare(String(a.id)));
  const latestAcquisition=acquisitions[0]??null,latestManufacturer=readManufacturerMetadata(latestAcquisition?.observacoes).manufacturer??null;
  const label=declaredMedicationManufacturerV26(med);
  const compactLabel=latestAcquisition?latestManufacturer:label;
  const summary=latestAcquisition?`Últ. aquisição: ${latestManufacturer||"não informado"}`:label?`Etiqueta: ${label}`:null;
- let history:ManufacturerHistoryItem[]|undefined;
- return {acquisitions,get manufacturerHistory(){return history??=groupRecordedManufacturerAcquisitions(acquisitions,todayISO)},latestAcquisition,latestManufacturer,label,compactLabel,catalog:catalog?.trim()||null,summary,
+ let history:ManufacturerHistoryItem[]|undefined,unverified:Renovacao[]|undefined;
+ return {acquisitions,get unverifiedAcquisitions(){return unverified??=candidates.filter(row=>!isRecordedManufacturerAcquisition(row,todayISO))},get manufacturerHistory(){return history??=groupRecordedManufacturerAcquisitions(acquisitions)},latestAcquisition,latestManufacturer,label,compactLabel,catalog:catalog?.trim()||null,summary,
   differs:!!(label&&latestManufacturer&&manufacturerComparisonKeyM129(label)!==manufacturerComparisonKeyM129(latestManufacturer)),
   description:`Etiqueta declarada: ${label||"não informada"} · Última aquisição: ${latestAcquisition?latestManufacturer||"fabricante não informado":"não registrada"} · Aquisição não confirma início de uso.`};
 }
@@ -25,12 +26,11 @@ export function isRecordedManufacturerAcquisition(row:Renovacao,todayISO:string)
  return !!(row.id&&day&&/^\d{4}-\d{2}-\d{2}$/.test(todayISO)&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+"T12:00:00Z"))&&new Date(day+"T12:00:00Z").toISOString().slice(0,10)===day&&!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO));
 }
 export type ManufacturerHistoryItem={key:string;manufacturerId:string|null;name:string;lastDate:string;lastAcquisitionId:string;eventIds:string[];events:{id:string;date:string;quantity:number|null}[];count:number};
-function groupRecordedManufacturerAcquisitions(rows:readonly Renovacao[],todayISO:string):ManufacturerHistoryItem[]{
+function groupRecordedManufacturerAcquisitions(rows:readonly Renovacao[]):ManufacturerHistoryItem[]{
  const groups=new Map<string,ManufacturerHistoryItem>(),seen=new Set<string>();
  // Preserve the canonical acquisition ordering, independent of input order.
  // Input is already sorted and scoped by projectManufacturerContinuity.
  for(const row of rows){
-  if(!isRecordedManufacturerAcquisition(row,todayISO))continue;
   const id=row.id!;if(seen.has(id))continue;seen.add(id);
   const meta=readManufacturerMetadata(row.observacoes),raw=meta.manufacturer?.trim();
   if(!raw||/^(?:n[aã]o informad[oa]|desconhecid[oa]|n[aã]o identificad[oa])$/i.test(raw))continue;
