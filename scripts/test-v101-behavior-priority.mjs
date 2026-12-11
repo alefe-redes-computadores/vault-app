@@ -42,7 +42,12 @@ assert.ok(healthPriorityPresentation({...base,gravidadeSeguranca:'atencao',urgen
 const now='2026-10-09T10:00:00Z';
 let memory=reconcileBrainV5('p',[base],[],now);memory[0].feedback='dismissed';memory[0].state='acknowledged';
 let next=reconcileBrainV5('p',[{...base,confianca:'alta',amostra:30}],memory,now);
-assert.equal(next[0].feedback,'dismissed','aumento de confiança não reativa dispensa');
+assert.equal(next[0].state,'active','BR03: condição importante vigente não pode permanecer dispensada');
+assert.equal(next[0].feedback,undefined);
+const optional={...base,id:'optional',gravidadeSeguranca:'informativa'};
+const optionalMemory=reconcileBrainV5('p',[optional],[],now);optionalMemory[0].feedback='dismissed';optionalMemory[0].state='acknowledged';
+const optionalNext=reconcileBrainV5('p',[{...optional,confianca:'alta',amostra:30}],optionalMemory,now);
+assert.equal(optionalNext[0].feedback,'dismissed','aumento de confiança não reativa dispensa de observação opcional');
 next=reconcileBrainV5('p',[{...base,gravidadeSeguranca:'critica'}],memory,now);
 assert.equal(next[0].state,'active','agravamento real reativa');
 assert.equal(next[0].feedback,undefined,'agravamento exige nova revisão');

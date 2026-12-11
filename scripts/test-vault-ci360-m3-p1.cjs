@@ -55,7 +55,7 @@ const wrongOwnerRows=t.buildCareFlowTimelineM3([linkedEvent],'U1','P1',[{...rela
 ok(wrongOwnerRows.length===1&&!wrongOwnerRows[0].title.includes('Zumbido')&&!wrongOwnerRows[0].details.includes('Intensidade 5/10'),'M3 P1: sintoma de outra conta nao hidrata a consulta');
 const date=read('components/DatePicker.tsx');ok(date.includes('document.addEventListener("keydown", onEscape)'),'Escape em calendário compartilhado');ok(date.includes('onClickOutside={() => setCalendarOpen(false)}'),'Toque fora preservado');ok(date.includes('shouldCloseOnSelect'),'Seleção fecha');
 const eventSource=read('lib/health-reminders/event-scheduler.ts');ok(eventSource.includes('getEventOffsetsM3({userId:event.userId,personId:event.personId'),'Scheduler canônico usa preferência local por titular');
-ok(eventSource.includes('reconcileVaultNotificationSet(notifications, owns)'),'Reconciliação nativa preservada');
+ok(eventSource.includes('reconcileVaultNotificationSet(notifications, owns,internalCopy)'),'Reconciliação nativa preservada');
 const render=read('components/saude/visual-studio/PillStudioV8.tsx');ok(render.includes("p.kind==='sublingual'"),'PillStudio sublingual');
 const icon=read('components/saude/MedicationFormatIcon.tsx');ok(icon.includes('p.kind === "sublingual"'),'Ícone farmacêutico sublingual');
 const novo=read('app/saude/medicamentos/novo/page.tsx'),editar=read('app/saude/medicamentos/editar/page.tsx');

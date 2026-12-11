@@ -62,7 +62,7 @@ const seen={...rows[0],last_seen_at:t1};
 rows=v5.reconcileBrainV5("p",[base],[seen],t2);
 assert.equal(rows[0].state,"active");assert.equal(rows[0].last_seen_at,t1);assert.equal(rows[0].occurrences,1);
 rows=v5.reconcileBrainV5("p",[base],[{...rows[0],state:"acknowledged"}],t2);
-assert.equal(rows[0].state,"acknowledged");
+assert.equal(rows[0].state,"active","BR03: revisão histórica não suprime condição vigente");
 rows=v5.reconcileBrainV5("p",[],rows,t2);
 assert.equal(rows[0].state,"resolved");assert.equal(rows[0].closure_reason,"not_reported");
 const other={...rows[0],person_id:"other",key:"other"};rows=v5.reconcileBrainV5("p",[base],[other,...rows],t2);

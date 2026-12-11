@@ -14,7 +14,7 @@ import { PatternAndSafetyM113 } from "@/components/vault-intelligence/PatternAnd
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import { useBrainV5Alerts } from "@/hooks/useBrainV5Alerts";
-import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention } from "@/lib/health-intelligence/brain-v5";
+import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, brainV5ProtectsCondition } from "@/lib/health-intelligence/brain-v5";
 import type { BrainV5Alert,BrainV5Family,BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import type { BrainDecisionLane } from "@/lib/health-intelligence/brain-next";
 import { createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
@@ -84,7 +84,7 @@ export default function BrainV5Central(){
  const selectedRelated=useMemo(()=>selectedJourney?[selectedJourney.primary,...selectedJourney.supporting].filter(item=>item.key!==selected?.key):[],[selectedJourney,selected]);
  useEffect(()=>{if(typeof window==="undefined"||brain.isLoading)return;const id=new URLSearchParams(window.location.search).get("insight");if(!id||!brain.scopeKey)return;if(!deepLinkScope.current)deepLinkScope.current=brain.scopeKey;if(deepLinkScope.current!==brain.scopeKey)return;const search=new URLSearchParams(window.location.search);const alertKey=search.get("alert_key"),episode=search.get("episode");const hit=brain.records.find(x=>x.insight_id===id&&(!alertKey||x.key===alertKey)&&(!episode||String(x.episode??1)===episode));if(hit&&brain.scopeKey&&openedInsight.current!==JSON.stringify([brain.scopeKey,hit.key])){openedInsight.current=JSON.stringify([brain.scopeKey,hit.key]);setSelectedScope(brain.scopeKey);setSelectedKey(hit.key);void brain.seen(hit.key);}},[brain.isLoading,brain.records,brain.seen,brain.scopeKey]);
  const searchIndex=useMemo(()=>createLocalSearchIndex(brain.ranked,x=>[x.snapshot.titulo,x.snapshot.mensagem,x.snapshot.categoria,...x.snapshot.evidencias,...x.snapshot.fontes_internas]),[brain.ranked]);
- const list=useMemo(()=>{const asOf=new Date().toISOString();const filtered=filterLocalSearchIndex(searchIndex,q).filter(x=>{if(state==="open"&&(x.state==="resolved"||brainV5IsSnoozed(x)))return false;if(state==="snoozed"&&!brainV5IsSnoozed(x))return false;if(state!=="all"&&state!=="open"&&state!=="snoozed"&&x.state!==state)return false;if(lane!=="all"&&brainV5Lane(x)!==lane)return false;if(family!=="all"&&x.family!==family)return false;if(severity==="attention"&&!brainV5RequiresAttention(x))return false;if(period!=="all"){const age=brainAnalysisAgeDays(x.last_detected_at,asOf);if(age===null||age>Number(period))return false;}return true;});const seen=new Set<string>();return filtered.filter(item=>{if(item.state==="resolved")return true;const key=brainV5JourneyKey(item);if(seen.has(key))return false;seen.add(key);return true;});},[searchIndex,q,lane,family,state,severity,period]);
+ const list=useMemo(()=>{const asOf=new Date().toISOString();const filtered=filterLocalSearchIndex(searchIndex,q).filter(x=>{if(state==="open"&&(x.state==="resolved"||brainV5IsSnoozed(x)))return false;if(state==="snoozed"&&!brainV5IsSnoozed(x))return false;if(state!=="all"&&state!=="open"&&state!=="snoozed"&&x.state!==state)return false;if(lane!=="all"&&brainV5Lane(x)!==lane)return false;if(family!=="all"&&x.family!==family)return false;if(severity==="attention"&&!brainV5ProtectsCondition(x))return false;if(period!=="all"){const age=brainAnalysisAgeDays(x.last_detected_at,asOf);if(age===null||age>Number(period))return false;}return true;});const seen=new Set<string>();return filtered.filter(item=>{if(item.state==="resolved")return true;const key=brainV5JourneyKey(item);if(seen.has(key))return false;seen.add(key);return true;});},[searchIndex,q,lane,family,state,severity,period]);
  const journeySize=useMemo(()=>new Map(brain.journeys.map(item=>[item.key,item.total])),[brain.journeys]);
  const laneCounts=brain.portfolio.lanes;
  const closeDetail=()=>{const saved=pendingScroll.current;pendingScroll.current=null;const currentScope=brain.scopeKey;const fromScopedDeepLink=Boolean(currentScope&&selectedScope===currentScope&&selectedKey&&openedInsight.current===JSON.stringify([currentScope,selectedKey]));setSelectedKey(null);if(fromScopedDeepLink&&backTarget!=="/inteligencia"&&saved?.scope!==currentScope){router.replace(backTarget);return;}if(saved&&saved.scope===currentScope)requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:saved.y,behavior:"instant"})));};
@@ -154,6 +154,7 @@ export default function BrainV5Central(){
           const presentation = brainV5Presentation(alert);
           const related = (journeySize.get(brainV5JourneyKey(alert)) || 1) - 1;
           const historical = alert.state === "resolved";
+          const protectedCondition=!historical&&brainV5ProtectsCondition(alert);
           const prominent = !continuity && !historical && (comparison || medications.length > 1);
           return <button type="button" key={alert.key} data-brain-central-record={alert.insight_id} onClick={()=>open(alert)} style={{contentVisibility:"auto",containIntrinsicSize:"auto 150px"}} className={`block w-full rounded-[22px] border p-3 text-left ${historical?"border-surface-border bg-surface":brainPrioritySurface(alert).card}`}>
             <span className="flex items-start gap-3">
@@ -164,8 +165,9 @@ export default function BrainV5Central(){
                 {continuity && <span className="mt-1 block break-words text-sm leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
               </span>
               {continuity ? <ChevronRight size={17} className="mt-2 shrink-0 text-amber-300"/> :
-                !alert.last_seen_at && !historical && <span role="img" aria-label="NÃO VISTO" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-ice"/>}
+                <ChevronRight size={17} aria-hidden="true" className="mt-2 shrink-0 text-ink-muted"/>}
             </span>
+            {protectedCondition&&!continuity&&<span className="mt-3 inline-flex rounded-lg border border-current/20 px-2 py-1 text-xs font-medium text-ink-secondary">Em acompanhamento</span>}
             {comparison && <span className="mt-2.5 block">
               <strong className="block text-base leading-snug text-ink-primary">{alert.snapshot.titulo}</strong>
               <span className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
@@ -181,7 +183,7 @@ export default function BrainV5Central(){
               </span>)}
             </span>}
             {!continuity && <span className="mt-2 block line-clamp-2 break-words text-xs leading-relaxed text-ink-muted">{alert.snapshot.mensagem}</span>}
-            {!continuity && <span className="mt-2 flex items-center justify-between gap-2 border-t border-surface-border pt-2 text-xs font-semibold text-ice">{historical ? "Consultar episódio" : medications.length > 1 ? "Analisar medicamentos envolvidos" : "Entender e revisar"} <ChevronRight size={16} className="shrink-0"/></span>}
+            {!continuity && <span className="mt-2 flex items-center justify-between gap-2 border-t border-surface-border pt-2 text-xs font-semibold text-ice">{historical ? "Consultar episódio" : medications.length > 1 ? "Analisar medicamentos envolvidos" : "Consultar análise e evidências"} <ChevronRight size={16} className="shrink-0"/></span>}
             {related>0 && <span className="mt-2 block text-xs text-ink-muted">{related} {related===1?"sinal relacionado":"sinais relacionados"}</span>}
           </button>;
           })}

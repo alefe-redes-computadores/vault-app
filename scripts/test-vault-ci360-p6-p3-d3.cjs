@@ -48,7 +48,7 @@ const component='components/saude/BrainReturnCardD3.tsx'; transpile(component,tr
 const jsx=read(component),page=read('app/saude/careflow/episodios/page.tsx'),home=read('components/home/ClinicalEpisodePulseP4.tsx'),gate=read('scripts/test-v63-release-gate.mjs');
 assert(page.includes('buildReturnBriefD3')&&page.includes('<BrainReturnCardD3')&&page.includes('makeMedicalPdfP3'));
 assert(!page.includes('ep.nextAction&&<section aria-label="Próxima ação opcional fundamentada"'),'Não deve existir segundo Brain no episódio');
-assert(home.includes('prioritizeEpisodePromptD3')&&home.includes('selectEpisodeActionP4')&&home.includes('hidden===scope')&&home.includes('Por quê?'));
+assert(home.includes('prioritizeEpisodePromptD3')&&home.includes('selectEpisodeActionP4')&&home.includes('useCareOpportunityDismissal')&&home.includes('dismissal.dismiss()')&&home.includes('Por quê?'));
 assert(jsx.includes('Copiar cartão manualmente')&&jsx.includes('navigator.clipboard.writeText')&&jsx.includes('não envia nada automaticamente'));
 assert(!jsx.includes('localStorage')&&!jsx.includes('supabase.from('));
 assert(gate.split('"scripts/test-vault-ci360-p6-p3-d3.cjs"').length===2,'D3 exatamente uma vez no V63');

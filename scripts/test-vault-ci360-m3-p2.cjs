@@ -79,7 +79,7 @@ function load(file,alias={}){
  const sqlite=read('supabase/migrations/20261117221000_vault_notification_policies_p2.sql');
  check(sqlite.includes('enable row level security')&&sqlite.includes('auth.uid()')&&sqlite.includes('person_id'),'RLS owner/person no DDL');
  const scheduler=read('lib/health-reminders/event-scheduler.ts');
- check(scheduler.includes('reconcileVaultNotificationSet(notifications, owns)'),'o reconciliador nativo único continua autoridade');
+ check(scheduler.includes('reconcileVaultNotificationSet(notifications, owns,internalCopy)'),'o reconciliador nativo único continua autoridade');
  check(scheduler.includes('scopePolicyForEventP2')&&scheduler.includes('planInstantsP2'),'políticas de compromisso integradas');
  const receipt=read('components/HealthReminderReconciler.tsx');check(receipt.includes('item.realizada_em || item.renovacao_realizada_id'),'retirada concluída não vira aviso pendente');
  check(receipt.includes('checkinInvitationsP2')&&receipt.includes('dailyCheckinBudgetP2'),'check-in exige convite explícito e limite diário');

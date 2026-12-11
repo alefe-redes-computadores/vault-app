@@ -205,7 +205,7 @@ export function brainV5Journeys(items:BrainV5Alert[]):BrainV5Journey[]{
   }
   return [...groups].map(([key,signals])=>{
     const ranked=rankBrainV5(signals),primary=ranked[0];
-    return {key,label:primary.snapshot.titulo,primary,supporting:ranked.slice(1),total:ranked.length,lane:brainV5Lane(primary),requires_attention:ranked.some(brainV5RequiresAttention)};
+    return {key,label:primary.snapshot.titulo,primary,supporting:ranked.slice(1),total:ranked.length,lane:brainV5Lane(primary),requires_attention:ranked.some(brainV5ProtectsCondition)};
   }).sort((a,b)=>{
     const ranked=rankBrainV5([a.primary,b.primary]);
     if(ranked[0]===a.primary&&ranked[1]===b.primary)return -1;
@@ -219,14 +219,14 @@ export function brainV5DecisionBrief(items:BrainV5Alert[]){
   for(const item of open)lanes[brainV5Lane(item)]++;
   // Legacy ledgers used monitoring/review_later without a date. Preserve that
   // memory while newer entries carry an explicit return deadline.
-  const deferred=journeys.filter(x=>brainV5IsSnoozed(x.primary)||x.primary.state==="monitoring"||x.primary.feedback==="review_later").length;
+  const deferred=journeys.filter(x=>!brainV5ProtectsCondition(x.primary)&&(brainV5IsSnoozed(x.primary)||x.primary.state==="monitoring"||x.primary.feedback==="review_later")).length;
   const headline=lanes.now?`${lanes.now} ${lanes.now===1?"sinal":"sinais"} para revisar agora`:lanes.next?`${lanes.next} ${lanes.next===1?"próxima ação organizada":"próximas ações organizadas"}`:open.length?"Acompanhamento sem urgência comprovada":"Nenhuma ação aberta";
   const details=[lanes.next?`${lanes.next} nos próximos dias`:"",deferred?`${deferred} ${deferred===1?"adiado":"adiados"} por você`:"",lanes.review_data?`${lanes.review_data} ${lanes.review_data===1?"pede":"pedem"} mais dados`:""].filter(Boolean);
   const supporting=journeys.reduce((sum,item)=>sum+item.supporting.length,0);
   if(supporting)details.push(`${supporting} ${supporting===1?"sinal relacionado agrupado":"sinais relacionados agrupados"}`);
   return {headline,summary:details.join(" · ")||"O histórico permanece acompanhado.",primary:open[0]??null,lanes,deferred,total:open.length,signals:open.length+supporting,supporting};
 }
-export function brainV5Counters(items:BrainV5Alert[]){const a=items.filter(x=>x.state!=="resolved"),visible=a.filter(x=>!brainV5IsSnoozed(x));return {active:visible.length,new:visible.filter(x=>!x.last_seen_at).length,monitoring:a.filter(x=>x.state==="monitoring").length,snoozed:a.filter(x=>brainV5IsSnoozed(x)).length,resolved:items.filter(x=>x.state==="resolved").length,attention:visible.filter(brainV5RequiresAttention).length};}
+export function brainV5Counters(items:BrainV5Alert[]){const a=items.filter(x=>x.state!=="resolved"),visible=a.filter(x=>!brainV5IsSnoozed(x));return {active:visible.length,new:visible.filter(x=>!x.last_seen_at).length,monitoring:a.filter(x=>x.state==="monitoring"&&!brainV5ProtectsCondition(x)).length,snoozed:a.filter(x=>brainV5IsSnoozed(x)).length,resolved:items.filter(x=>x.state==="resolved").length,attention:visible.filter(brainV5ProtectsCondition).length};}
 
 // A cor usa gravidade explícita; confiança/amostra nunca pintam o cartão de vermelho.
 export function brainV5Presentation(x: BrainV5Alert) {

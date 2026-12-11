@@ -3,6 +3,7 @@ import {
   brainV5Journeys,
   brainV5Lane,
   brainV5PriorityReason,
+  brainV5ProtectsCondition,
   type BrainV5Alert,
   type BrainV5Journey,
 } from "./brain-v5";
@@ -45,7 +46,7 @@ export function brainV5Momentum(item: BrainV5Alert): BrainMomentum {
 }
 
 function focusReason(item: BrainV5Alert, momentum: BrainMomentum): string {
-  const prefix = momentum === "new" ? "Ainda não visto" : momentum === "recurrent" ? "Recorrente" : momentum === "updated" ? "Atualizado" : "Em acompanhamento";
+  const prefix = brainV5ProtectsCondition(item) ? "Em acompanhamento" : momentum === "new" ? "Nova observação" : momentum === "recurrent" ? "Recorrente" : momentum === "updated" ? "Atualizado" : "Em acompanhamento";
   return `${prefix} · ${brainV5PriorityReason(item)}`;
 }
 
