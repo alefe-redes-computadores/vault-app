@@ -50,13 +50,45 @@ jobs:
           set -euo pipefail
           node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee artifacts/xxi/cumulative.log
         shell: bash
-      - name: PERF11 historical source-matched repository timing
-        run: node scripts/benchmark-guardian-xxi-perf11.cjs artifacts/xxi/perf11-history.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: guardian-xxi-clinical-${{ github.sha }}
           path: artifacts/xxi/
+          if-no-files-found: error
+          retention-days: 14
+  performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - run: npm ci --no-audit --no-fund
+      - name: Source identity and transversal authority inventory
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/xxi-perf11
+          git rev-parse HEAD HEAD^{tree} > artifacts/xxi-perf11/identity.txt
+          git diff --check 814a0e32818fecad3e5bd45e50dd1fa83939a57b HEAD
+          git grep -nE 'readMacro02EnrollmentR5|prepareMacro02ClinicalWrite|macro02DeviceAuthorityR5' -- app components hooks lib > artifacts/xxi-perf11/authority-consumers.txt
+      - name: PERF11 exact-token transport and fail-closed tests
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-p0-operational-experience.cjs | tee artifacts/xxi-perf11/transport.log
+          node scripts/macro02-activation-lab/device-authority-r5.cjs | tee artifacts/xxi-perf11/authority.log
+      - name: PERF11 historical source-matched nine-cell material recovery
+        run: node scripts/benchmark-guardian-xxi-perf11.cjs artifacts/xxi-perf11/perf11-history.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xxi-perf11-${{ github.sha }}
+          path: artifacts/xxi-perf11/
           if-no-files-found: error
           retention-days: 14
   browser-and-exports:

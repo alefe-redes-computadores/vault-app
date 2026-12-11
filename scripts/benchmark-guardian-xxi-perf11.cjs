@@ -15,7 +15,13 @@ async function worker(ref,latency){
  async function measured(name,fn){const started=performance.now();try{return await fn();}finally{if(sample){sample[name+'Ms']=(sample[name+'Ms']??0)+performance.now()-started;sample[name+'Calls']=(sample[name+'Calls']??0)+1;}}}
  const pause=()=>latency?new Promise(resolve=>setTimeout(resolve,latency)):Promise.resolve();
  const user={id:uid};
- const supabase={auth:{getUser:()=>measured('remoteAuth',async()=>{await pause();return {data:{user},error:null};}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:(name)=>measured('enrollmentRpc',async()=>{assert.equal(name,'vault_macro02_read_enrollment_r5');await pause();return {data:{format:'macro02-enrollment-r3',account_id:uid,state:'legacy',epoch:null,minimum_protocol:3,generation:0},error:null};})};
+ const token='synthetic-perf11';
+ const supabase={auth:{getSession:()=>measured('localSession',async()=>({data:{session:{user,access_token:token}},error:null})),getUser:jwt=>measured('remoteAuth',async()=>{if(jwt!==undefined)assert.equal(jwt,token);await pause();return {data:{user},error:null};}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:(name)=>{
+  const run=()=>measured('enrollmentRpc',async()=>{assert.equal(name,'vault_macro02_read_enrollment_r5');await pause();return {data:{format:'macro02-enrollment-r3',account_id:uid,state:'legacy',epoch:null,minimum_protocol:3,generation:0},error:null};});
+  // Historical versions await the builder directly; candidate pins the exact
+  // bearer. Both use the identical synthetic network delay and result.
+  return {then:(resolve,reject)=>run().then(resolve,reject),setHeader:(key,value)=>{assert.equal(key,'Authorization');assert.equal(value,'Bearer '+token);return run();}};
+ }};
  const modules=new Map(),sources=new Map();
  function source(file){if(!sources.has(file)){let value;try{value=git('show',ref+':'+file);}catch{value=null;}sources.set(file,value);}return sources.get(file);}
  function resolve(name,from){const base=name.startsWith('@/')?name.slice(2):path.posix.normalize(path.posix.join(path.posix.dirname(from),name));for(const p of (/\.(?:ts|tsx|js|mjs|cjs)$/.test(base)?[base]:[base+'.ts',base+'.tsx',base+'/index.ts',base+'.js',base+'.mjs',base+'/index.js']))if(source(p)!==null)return p;throw Error('PERF11 dependency unavailable: '+base);}
@@ -50,7 +56,7 @@ async function worker(ref,latency){
   const samples=[];
   for(let i=0;i<21;i++){
    const hour='08:'+String(i).padStart(2,'0'),input={personId:pid,medicamentoId:mid,data:day,horario:hour,status:'taken',quantidade:1,tomadoEm:day+'T'+hour+':00Z',requireRegisteredStock:true};
-   sample={localIdentityMs:0,localIdentityCalls:0,remoteAuthMs:0,remoteAuthCalls:0,enrollmentRpcMs:0,enrollmentRpcCalls:0,authorityMs:0,authorityCalls:0,transactionMs:0,transactionCalls:0,outboxMs:0,outboxCalls:0};
+   sample={localSessionMs:0,localSessionCalls:0,localIdentityMs:0,localIdentityCalls:0,remoteAuthMs:0,remoteAuthCalls:0,enrollmentRpcMs:0,enrollmentRpcCalls:0,authorityMs:0,authorityCalls:0,transactionMs:0,transactionCalls:0,outboxMs:0,outboxCalls:0};
    const start=performance.now(),id=await repo.setStatus(input);sample.actionToCommitMs=performance.now()-start;
    const read=performance.now(),[dose,med,queue]=await Promise.all([db.doseLogs.get(id),db.medicamentos.get(mid),db.syncQueue.toArray()]);
    sample.verificationReadMs=performance.now()-read;sample.pendingRows=queue.length;
@@ -72,6 +78,17 @@ async function main(){
   console.log('PERF11 matched source',ref,latency,JSON.stringify(result.metrics));
  }
  const result={historicalSha:PRE,baselineSha:BASE,candidateSha:head,synthetic:true,networkDisabled:true,remoteAckMeasured:false,physicalDeviceMeasured:false,projectionMeasured:false,scope:'same legacy-compatible single local record+stock confirmation, actual historical repository/DB/outbox source, fake IndexedDB and current runner dependencies; synthetic remote auth and enrollment delays; one excluded warmup and 20 samples per version/delay',limitations:'Timings are nested (authority contains auth/RPC, transaction contains outbox). No server ACK, actual network, Premium writer equivalence, Android storage latency, UI projection or causation of physical latency is inferred. No timing threshold or automatic performance approval.',runs};
+ // Preserve all nine raw cells even when the new material-improvement
+ // criterion fails. No replacement or removal of unfavorable measurements.
+ const comparisons=[30,80].map(latency=>{
+  const baseline=runs.find(x=>x.ref===BASE&&x.latencyMs===latency).metrics;
+  const candidate=runs.find(x=>x.ref===head&&x.latencyMs===latency).metrics;
+  const improvement=key=>1-candidate.actionToCommitMs[key]/baseline.actionToCommitMs[key];
+  return {latencyMs:latency,p50Improvement:improvement('p50'),p95Improvement:improvement('p95'),baselineRemoteCalls:baseline.remoteAuthCalls.p50+baseline.enrollmentRpcCalls.p50,candidateRemoteCalls:candidate.remoteAuthCalls.p50+candidate.enrollmentRpcCalls.p50};
+ });
+ result.materialRecovery={criterion:'At both 30 and 80 ms synthetic link delays: >=25% lower action-to-local-commit P50 and P95 vs B2415, exactly two server requests vs three. Not physical or Premium certification.',comparisons,pass:comparisons.every(c=>c.p50Improvement>=.25&&c.p95Improvement>=.25&&c.baselineRemoteCalls===3&&c.candidateRemoteCalls===2)};
  fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify(result,null,2)+'\n');
+ console.log('PERF11 material recovery',JSON.stringify(result.materialRecovery));
+ if(!result.materialRecovery.pass)throw Error('PERF11 material recovery gate failed; preserve all nine measurements');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
