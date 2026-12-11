@@ -1,0 +1,150 @@
+{
+  "baseline": "B2415",
+  "scope": "Targeted source inspection; counts are navigational evidence, not visual or accessibility certification",
+  "files": [
+    {
+      "file": "app/page.tsx",
+      "sha256": "d47e26b5ed4e7fe475886cac717f8878872ca675bc6d11163e6a5adf56ce080b",
+      "lines": 2440,
+      "disclosures": 1,
+      "conditionalFragments": 6,
+      "limits": 13
+    },
+    {
+      "file": "app/hoje/page.tsx",
+      "sha256": "93af2da6e3107b40653c16f58885f846882dfbe56f05339f18d51ecf3e05a11c",
+      "lines": 2323,
+      "disclosures": 1,
+      "conditionalFragments": 9,
+      "limits": 12
+    },
+    {
+      "file": "app/mais/page.tsx",
+      "sha256": "f90ba26744188ddb89a5092300cad0c060c8e05277b8a2a81b70d938fe1b2fe4",
+      "lines": 1532,
+      "disclosures": 1,
+      "conditionalFragments": 2,
+      "limits": 0
+    },
+    {
+      "file": "app/saude/page.tsx",
+      "sha256": "d2d9ef9174a653cfc038d7c49fd82d578ddc728db0aab0151326d4e092356909",
+      "lines": 15,
+      "disclosures": 0,
+      "conditionalFragments": 0,
+      "limits": 0
+    },
+    {
+      "file": "components/saude/BrainV7UniversalConsole.tsx",
+      "sha256": "0fa7f97f7b78a2ce5ea6ce9e9b0dcd3c772ea999afb068a5987deb89b0f02f60",
+      "lines": 268,
+      "disclosures": 8,
+      "conditionalFragments": 11,
+      "limits": 15
+    },
+    {
+      "file": "components/vault-intelligence/BrainV5DetailSheet.tsx",
+      "sha256": "cf88d322427e9128ec5b872a34684f77c0006d149878d533128d67e2a3ee5695",
+      "lines": 321,
+      "disclosures": 8,
+      "conditionalFragments": 42,
+      "limits": 2
+    },
+    {
+      "file": "components/notifications/NotificationInboxExperience.tsx",
+      "sha256": "91f45df8b356c3600e32cb62aa58414f53c866dc814163a54a7e655d804760e9",
+      "lines": 81,
+      "disclosures": 1,
+      "conditionalFragments": 14,
+      "limits": 1
+    },
+    {
+      "file": "components/updates/VaultUpdateCenter.tsx",
+      "sha256": "045ad54dcf405f97721f7e7e1afe4b2b13830ba100e3f54d7cd08d3fede1d539",
+      "lines": 297,
+      "disclosures": 3,
+      "conditionalFragments": 1,
+      "limits": 2
+    },
+    {
+      "file": "components/updates/VaultEvolutionPanelXIX.tsx",
+      "sha256": "b8588c88ba4d4bab1c39af5c83ee4faf41fc3fd34dd275d928b30439440eda72",
+      "lines": 93,
+      "disclosures": 1,
+      "conditionalFragments": 7,
+      "limits": 2
+    },
+    {
+      "file": "components/saude/SupplyContinuityA3.tsx",
+      "sha256": "10acf6b6cb5a3b196927ed10547b824fbfd2cbda7cade8ba96ad5549e38e275f",
+      "lines": 86,
+      "disclosures": 2,
+      "conditionalFragments": 5,
+      "limits": 2
+    },
+    {
+      "file": "app/saude/medicamentos/page.tsx",
+      "sha256": "b08229d20293752c41342be2bae6d2e08199cf9a39e49de4aad06592b85221b1",
+      "lines": 2257,
+      "disclosures": 4,
+      "conditionalFragments": 29,
+      "limits": 10
+    },
+    {
+      "file": "app/saude/consultas/page.tsx",
+      "sha256": "b2b79bff4a1115e53b93ec0bd516d47583c12342bce5051d161fc7ca87a60a8f",
+      "lines": 696,
+      "disclosures": 0,
+      "conditionalFragments": 0,
+      "limits": 0
+    },
+    {
+      "file": "app/saude/exames/page.tsx",
+      "sha256": "4b04044a46717f982ec63b4bd24cccb68d14f97af1ac622adfd9e5231f0eda81",
+      "lines": 852,
+      "disclosures": 1,
+      "conditionalFragments": 6,
+      "limits": 1
+    },
+    {
+      "file": "app/saude/documentos/page.tsx",
+      "sha256": "576e188956dac05d2dc1046f84f64fb3ceba7a814af1e5f453c294e6c79027da",
+      "lines": 4924,
+      "disclosures": 0,
+      "conditionalFragments": 0,
+      "limits": 1
+    },
+    {
+      "file": "app/documentos/page.tsx",
+      "sha256": "9878c6609e3e52e5091466c5a1e5d15ba12c10cbbaa7314ebff16894f8b43888",
+      "lines": 1556,
+      "disclosures": 0,
+      "conditionalFragments": 4,
+      "limits": 0
+    },
+    {
+      "file": "components/care-continuity/CareContinuity.tsx",
+      "sha256": "0961a537d848ee1a00fb69d8ce42b8379ac2dee5fd0040fc665dcadbd6e60b4a",
+      "lines": 97,
+      "disclosures": 1,
+      "conditionalFragments": 16,
+      "limits": 8
+    },
+    {
+      "file": "components/saude/QuickDoseModal.tsx",
+      "sha256": "d2e03776064d042d713afd93dade828f72d7a6a7b8783fe7a80b10feda7c2179",
+      "lines": 2440,
+      "disclosures": 3,
+      "conditionalFragments": 13,
+      "limits": 2
+    },
+    {
+      "file": "components/ui/BottomSheet.tsx",
+      "sha256": "0878ad836ebf11b73fc537568c7b3537a02c00738550a97bb97a271073a46157",
+      "lines": 199,
+      "disclosures": 0,
+      "conditionalFragments": 3,
+      "limits": 0
+    }
+  ]
+}

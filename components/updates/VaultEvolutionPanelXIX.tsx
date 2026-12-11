@@ -84,7 +84,7 @@ export function VaultEvolutionPanelXIX({accountId}:{accountId?:string|null}={}){
         {history.phase==="loading"&&<p role="status" className="text-xs text-ink-muted">Consultando evoluções publicadas…</p>}
         {history.phase==="error"&&<button type="button" className="min-h-11 w-full rounded-xl border border-surface-border px-3 text-xs font-semibold text-amber-200" onClick={()=>void loadVaultReleaseHistoryXIX("retry")}>Não foi possível consultar o histórico. Tentar novamente.</button>}
         {history.phase==="ready"&&history.nextPage!==null&&<button type="button" className="min-h-11 w-full rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary" onClick={()=>void loadVaultReleaseHistoryXIX("more")}>Carregar versões anteriores</button>}
-        <p className="text-xs text-ink-muted">O histórico técnico completo permanece na central de atualizações.</p>
+        <p className="text-xs text-ink-muted">Histórico completo disponível na central de atualizações.</p>
         <button type="button" onClick={()=>openVaultUpdateDestinationM117(router.push)} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary">Atualizações e histórico completo <ArrowUpRight size={16}/></button>
       </div>}
     </details>

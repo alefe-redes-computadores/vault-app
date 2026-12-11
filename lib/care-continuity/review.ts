@@ -50,6 +50,6 @@ export function careReviewProgress(session:CareSession,scope:ReviewScopeR3,live:
 }
 // Session memory only; never persist a raw clinical signature or interpret dismissal as resolution.
 const dismissed=new Map<string,string>();
-export function careSuggestionSignature(rows:readonly CarePending[],scope:ReviewScopeR3,today:string){return JSON.stringify([today,careScopeKey(scope),rows.map(row=>homeReviewKey(row.review)).sort()]);}
+export function careSuggestionSignature(rows:readonly CarePending[],scope:ReviewScopeR3,today:string){return JSON.stringify([careScopeKey(scope),rows.map(row=>homeReviewKey(row.review)).sort()]);}
 export function isCareSuggestionDismissed(scope:ReviewScopeR3,signature:string){return dismissed.get(careScopeKey(scope))===signature;}
 export function dismissCareSuggestion(scope:ReviewScopeR3,signature:string){dismissed.set(careScopeKey(scope),signature);if(dismissed.size>24)dismissed.delete(dismissed.keys().next().value!);}

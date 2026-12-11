@@ -51,7 +51,7 @@ export function ClinicalFactDocumentsA7M5({type,entityId}:{type:SurgicalDocument
     </div>})}
    <label className="block text-xs font-semibold text-ink-secondary">Anexar PDF ou imagem privada<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="mt-2 min-h-11 w-full text-xs" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
    <button type="button" disabled={!file||busy} onClick={()=>void upload()} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/35 text-xs font-semibold text-emerald-200 disabled:opacity-40"><Upload size={16}/>{busy?'Anexando…':'Anexar ao registro existente'}</button>
-   <p className="text-[11px] text-ink-muted">Um arquivo M3 privado por hash, múltiplos vínculos possíveis. Sem URL pública.</p>
+   <p className="text-[11px] text-ink-muted">Arquivo privado, que pode ser vinculado a mais de um registro.</p>
   </div>}
  </div>;
 }

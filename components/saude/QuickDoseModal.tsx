@@ -117,6 +117,7 @@ interface QuickDoseModalProps {
   sessionDraft?: QuickDoseSessionDraft | null;
   onSessionDraft?: (draft: QuickDoseSessionDraft) => void;
   onReviewed?: () => void;
+  onHistoryNavigation?: () => void;
   onPersisted?: (record: Readonly<DoseLog>) => void;
 }
 
@@ -407,7 +408,7 @@ export function PremiumQuickDoseModal({
   preselectedMedicamentoId,
   initialSlot,
   onSuccess,
-  historyDraft, sessionDraft, onSessionDraft, onReviewed, onPersisted,
+  historyDraft, sessionDraft, onSessionDraft, onReviewed, onPersisted, onHistoryNavigation,
 }: QuickDoseModalProps & { historyDraft?: QuickDoseHistoryDraft | null }) {
   const router=useRouter();
   const saveLock=useRef(false);
@@ -2077,7 +2078,8 @@ export function PremiumQuickDoseModal({
                 day: doseDate,
                 return_to: origin.pathname + origin.search + origin.hash,
               });
-              onClose();
+              if(sessionSnapshot.current)onSessionDraft?.(sessionSnapshot.current);
+              if(onHistoryNavigation)onHistoryNavigation();else onClose();
               router.push(`/saude/medicamentos/historico?${query}`);
             }} className="mt-1 min-h-11 text-left text-xs font-semibold text-ice">Abrir histórico de doses</button></details>
           </section>}
