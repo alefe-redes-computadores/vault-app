@@ -3,12 +3,14 @@ import {db} from '@/lib/db';
 import {readMacro02AuthorityQueue} from '@/lib/sync/macro02-authority-queue';
 import {supabase} from '@/lib/supabase/client';
 import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
-import {createMacro02DeviceAuthorityR5,parseMacro02DeviceR5,type DeviceEnrollmentR5} from '@/lib/dose-premium/cutover-device-authority-r5';
+import {createMacro02DeviceAuthorityR5,parseMacro02DeviceR5,assertMacro02VerifiedMarkerSuccessor,type DeviceEnrollmentR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 import {readMacro02EnrollmentR5} from '@/lib/sync/macro02-enrollment-r5';
 import {CUTOVER_TABLES,cutoverCanonical} from '@/lib/dose-premium/cutover-recovery';
 import {captureMacro02LocalCutover} from '@/lib/dose-premium/cutover-local-snapshot';
 import {exactMacro02LocalIdentity,normalizeMacro02LocalForComparison,normalizeMacro02RemoteForComparison} from '@/lib/dose-premium/cutover-storage-codec';
 import {projectMacro02CutoverLab} from '@/lib/dose-premium/cutover-projection-lab';
+import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
+import {Macro02PreflightError} from '@/lib/dose-premium/cutover-preflight-diagnostic';
 const tableName='macro02_device_enrollment';
 const localAccount=async()=>{const a=await getLocalFirstAuthUser();return a.error?null:a.data.user?.id??null;};
 const online=()=>typeof navigator!=='undefined'&&navigator.onLine;
@@ -23,9 +25,9 @@ let runtime:ReturnType<typeof createMacro02DeviceAuthorityR5>|undefined;
 export function macro02DeviceAuthorityR5(){
  if(typeof window==='undefined')throw Error('M02_R5_BROWSER');if(runtime)return runtime;
  const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue});runtime=host;
- const invalidate=()=>host.invalidate();supabase.auth.onAuthStateChange((event,session)=>{
+ const invalidate=()=>host.invalidate(),changed=createMacro02AuthChangeFilter();supabase.auth.onAuthStateChange((event,session)=>{
   if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
-  if(event!=='INITIAL_SESSION')invalidate();
+  if(changed(event,session)){observedUIMode=null;invalidate();}
  });
  for(const event of ['online','offline','pageshow','pagehide'])window.addEventListener(event,invalidate);
  window.addEventListener('vault:macro02-device',()=>{observedUIMode=null;invalidate();});
@@ -35,12 +37,19 @@ const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.dige
 /** Explicit device verification; no automatic restore, deletion or replay. A
  * previously unseen device cannot use a Premium epoch until every local row
  * and dependency matches authenticated remote evidence. */
-export async function verifyMacro02ActiveDeviceR5(uid:string){
+let verification:{uid:string;promise:Promise<DeviceEnrollmentR5>}|null=null;
+export function verifyMacro02ActiveDeviceR5(uid:string):Promise<DeviceEnrollmentR5>{
+ if(verification)return verification.uid===uid?verification.promise:Promise.reject(Error('M02_R5_DEVICE_SESSION_CHANGED'));
+ const promise=Promise.resolve().then(()=>verifyFresh(uid));verification={uid,promise};
+ const clear=()=>{if(verification?.promise===promise)verification=null;};void promise.then(clear,clear);return promise;
+}
+async function verifyFresh(uid:string){
  if(!online()||!crypto.subtle)throw Error('M02_R5_DEVICE_ONLINE_REQUIRED');
  let invalid=false;const invalidate=()=>{invalid=true;};const guard=()=>{if(invalid)throw Error('M02_R5_DEVICE_SESSION_CHANGED');};
+ const changed=createMacro02AuthChangeFilter();
  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
   if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
-  if(event!=='INITIAL_SESSION')invalidate();
+  if(changed(event,session))invalidate();
  });window.addEventListener('pagehide',invalidate);document.addEventListener('visibilitychange',invalidate);
  const tables=[...CUTOVER_TABLES,'syncQueue'].map(t=>db.table(t));
  const capture=()=>captureMacro02LocalCutover({transaction:run=>db.transaction('r',tables,run),readTable:t=>db.table(t).toArray(),assertSession:guard,validateLocal:exactMacro02LocalIdentity,requireAllQueueDependenciesClear:true},uid);
@@ -50,11 +59,12 @@ export async function verifyMacro02ActiveDeviceR5(uid:string){
   const first=await readRemote(),local=await capture();guard();const identity=exactMacro02LocalIdentity(local);
   const history=await readAuthenticatedLegacyHistory(uid,local,guard);guard();
   const wire=normalizeMacro02RemoteForComparison({...first,format:'macro02-raw-pg-lab-v1',fence_id:`m02-cutover-lab:${uid}:${e.epoch}`});
-  if(!projectMacro02CutoverLab(wire,normalizeMacro02LocalForComparison(local),e.epoch,history).inspection.localMatchesFence)throw Error('M02_R5_DEVICE_LOCAL_REVIEW_REQUIRED');
+  const inspection=projectMacro02CutoverLab(wire,normalizeMacro02LocalForComparison(local),e.epoch,history).inspection;
+  if(!inspection.localMatchesFence)throw new Macro02PreflightError([...inspection.blockers.map(category=>({table:'GLOBAL',category,count:1})),...inspection.differences]);
   const second=await readRemote();if(cutoverCanonical(first)!==cutoverCanonical(second))throw Error('M02_R5_DEVICE_REMOTE_CHANGED');
   const proof:DeviceEnrollmentR5={format:'macro02-device-r5',account_id:uid,epoch:e.epoch,generation:e.generation,local_sha256:await digest(identity),remote_sha256:await digest(cutoverCanonical(second))};parseMacro02DeviceR5(proof,uid);
   const fresh=await readMacro02EnrollmentR5(uid);guard();if(cutoverCanonical(e)!==cutoverCanonical(fresh))throw Error('M02_R5_DEVICE_EPOCH_CHANGED');
-  await db.transaction('rw',[...tables,db.table(tableName)],async()=>{guard();if(exactMacro02LocalIdentity(await capture())!==identity)throw Error('M02_R5_DEVICE_LOCAL_CHANGED');const old=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);if(old&&(old.epoch!==proof.epoch||old.generation!==proof.generation))throw Error('M02_R5_DEVICE_NO_DOWNGRADE');await db.table(tableName).put(proof);guard();});
+  await db.transaction('rw',[...tables,db.table(tableName)],async()=>{guard();if(exactMacro02LocalIdentity(await capture())!==identity)throw Error('M02_R5_DEVICE_LOCAL_CHANGED');const old=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);assertMacro02VerifiedMarkerSuccessor(old,proof,uid);await db.table(tableName).put(proof);guard();});
   window.dispatchEvent(new Event('vault:macro02-device'));return proof;
  }finally{subscription.unsubscribe();window.removeEventListener('pagehide',invalidate);document.removeEventListener('visibilitychange',invalidate);}
 }

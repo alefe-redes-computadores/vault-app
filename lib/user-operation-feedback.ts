@@ -29,8 +29,10 @@ function knownFeedback(message: string, fallback: string, draft: string): string
   if (/Invalid login credentials/i.test(message)) return "E-mail ou senha incorretos. Confira os dados e tente de novo.";
   if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
   if (/User already registered|user_already_exists|email_exists/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
-  if (message === "M02_R5_DEVICE_REVIEW_REQUIRED")
+  if (/^M02_R5_DEVICE_(?:REVIEW_REQUIRED|QUEUE_CONFLICT|LOCAL_REVIEW_REQUIRED|NO_DOWNGRADE)$/.test(message))
     return `${fallback}. A gravação foi bloqueada antes de iniciar porque a autorização deste aparelho precisa ser conferida.${draft} Verifique a conexão com a internet e confira a autorização do aparelho antes de tentar novamente.`;
+  if (/^M02_R5_(?:DEVICE_(?:CHANGED|SESSION_CHANGED|EPOCH_CHANGED|REMOTE_CHANGED|LOCAL_CHANGED|ONLINE_REQUIRED)|ENROLLMENT_UNAVAILABLE|ACCOUNT_CHANGED)$/.test(message))
+    return fallback + ". A conferência foi interrompida; a autorização ainda não foi confirmada." + draft + " Confira o histórico e a autorização antes de repetir.";
   if (/MACRO02_CUTOVER_NON_JSON|M02_CUTOVER_STORAGE_JSONB_WRITE/.test(message))
     return fallback + ". O registro não foi concluído neste aparelho." + draft + " Tente novamente com o aplicativo atualizado.";
   if (message === "M02_RESIDUAL_LOCAL_ONLY_MUTATION" || message === "M02_RESIDUAL_QUEUE_LOCAL_IDENTITY")

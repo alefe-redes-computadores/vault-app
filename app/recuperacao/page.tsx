@@ -7,6 +7,7 @@ import { Macro02PreparationR6 } from "@/components/saude/Macro02PreparationR6";
 import { Macro02ActiveDeviceVerificationR5 } from "@/components/saude/Macro02ActiveDeviceVerificationR5";
 import { P13DeviceDoseAudit } from "@/components/saude/P13DeviceDoseAudit";
 import { useRouter } from "next/navigation";
+import {safeReturnTarget} from "@/lib/navigation/return-context";
 import {inspectMacro02Backup,stageMacro02Backup,getMacro02StagedSummary,clearMacro02StagedBackup} from "@/lib/sync/macro02-backup-recovery";
 import {
   ArrowLeft,
@@ -61,7 +62,11 @@ export default function RecoveryCenterPage() {
   const { user } = useAuth();
   const syncRuntime = useVaultSyncRuntime();
   const { processQueue, isOnline, isProcessing } = useSyncQueue();
-  const queueHealth = useLiveQuery(async () => summarizeSyncQueue(await db.syncQueue.toArray()), []) ?? { total: 0, ready: 0, deferred: 0, failed: 0 };
+  const queueSnapshot=useLiveQuery(async()=>({uid:user?.id,health:user?.id?summarizeSyncQueue((await db.syncQueue.toArray()).filter(item=>item.payload?.user_id===user.id)):null}),[user?.id]);
+  const queueKnown=!!user?.id&&queueSnapshot?.uid===user.id&&!!queueSnapshot.health;
+  const queueHealth=queueKnown?queueSnapshot!.health!:{total:0,ready:0,deferred:0,failed:0};
+  const [returnTo,setReturnTo]=useState('/mais');
+  useEffect(()=>{setReturnTo(safeReturnTarget(new URLSearchParams(window.location.search).get('return_to'),'/mais'));},[]);
   const [diagnostics, setDiagnostics] = useState<VaultPullRun>(() => getPullDiagnostics());
   const [syncing, setSyncing] = useState(false);
   const [result, setResult] = useState<string | null>(null);
@@ -153,18 +158,16 @@ export default function RecoveryCenterPage() {
     failed: queueHealth.failed,
     pullFailures: diagnostics.tables.filter(metric => !metric.ok).length,
   });
-  const healthy = presentation.tone === "confirmed";
+  const healthy = queueKnown && presentation.tone === "confirmed";
   const needsReview = presentation.tone === "issue";
 
   return (
     <PageTransition>
       <main className="min-h-screen bg-void px-4 pb-32 pt-6 text-ink-primary vault-adaptive-tail">
-        {user?.id && <Macro02PreparationR6 key={`prepare:${user.id}`} uid={user.id} synchronize={runRecoverySync} syncBusy={syncBusy} />}
-        {user?.id && <Macro02ActiveDeviceVerificationR5 key={user.id} uid={user.id} />}
         <header className="mx-auto flex max-w-2xl items-start gap-3">
           <button
             type="button"
-            onClick={() => router.replace("/mais")}
+            onClick={() => router.replace(returnTo)}
             className="rounded-2xl border border-surface-border bg-surface p-3 text-ink-muted"
             aria-label="Voltar"
           >
@@ -180,6 +183,8 @@ export default function RecoveryCenterPage() {
             </p>
           </div>
         </header>
+        {user?.id && <Macro02ActiveDeviceVerificationR5 key={user.id} uid={user.id} synchronize={runRecoverySync} syncBusy={syncBusy}/>}
+        {user?.id && <Macro02PreparationR6 key={`prepare:${user.id}`} uid={user.id} synchronize={runRecoverySync} syncBusy={syncBusy}/>}
 
         <section className="mx-auto mt-5 max-w-2xl rounded-[26px] border border-surface-border bg-surface p-4">
           <div className="flex items-center gap-3">
@@ -188,10 +193,10 @@ export default function RecoveryCenterPage() {
             </div>
             <div>
               <p className="text-sm font-semibold">
-                {presentation.title}
+                {queueKnown?presentation.title:"Consultando estado da sincronização"}
               </p>
               <p className="mt-0.5 text-xs text-ink-muted">
-                {presentation.detail}
+                {queueKnown?presentation.detail:"Ainda não há uma leitura confirmada da fila desta conta."}
               </p>
             </div>
           </div>
@@ -206,7 +211,7 @@ export default function RecoveryCenterPage() {
               <Database size={15} className="text-ice" />
               <p className="mt-2 text-[9px] uppercase tracking-wide text-ink-faint">Fila local</p>
               <p className="mt-1 text-xs font-semibold">
-                {queueHealth.total === 0 ? "Sem pendências" : `${queueHealth.total} preservado(s)`}
+                {!queueKnown?"A conferir":queueHealth.total === 0 ? "Sem pendências nesta conta" : `${queueHealth.total} preservado(s)`}
               </p>
               {queueHealth.total > 0 ? <p className="mt-1 text-[9px] leading-relaxed text-ink-faint">{queueHealth.ready} pronto(s) · {queueHealth.deferred} em espera · {queueHealth.failed} para revisar</p> : null}
             </div>
@@ -215,7 +220,7 @@ export default function RecoveryCenterPage() {
           {!isOnline && (
             <div className="mt-3 flex items-start gap-2 rounded-2xl border border-surface-border p-3 text-xs text-ink-muted">
               <WifiOff size={15} className="mt-0.5 shrink-0" />
-              O modo offline não é uma falha. Novas alterações ficam no aparelho e entram na fila para envio quando a conexão voltar.
+              O modo offline não é uma falha. Gravações autorizadas ficam no aparelho e entram na fila; a autorização e o envio têm estados independentes.
             </div>
           )}
         </section>

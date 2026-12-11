@@ -1,4 +1,5 @@
 import {supabase} from '@/lib/supabase/client';
+import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
 import {parseMacro02Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
 
 type EnrollmentResult=ReturnType<typeof parseMacro02Enrollment>;
@@ -13,8 +14,9 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
  const existing=pending.get(uid);if(existing)return existing.promise;
  let invalid=false;
  let entry:InFlight|undefined;
- const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{
-  if(e==='INITIAL_SESSION')return;
+ const changed=createMacro02AuthChangeFilter();
+ const {data:{subscription}}=supabase.auth.onAuthStateChange((e,session)=>{
+  if(!changed(e,session))return;
   invalid=true;
   if(entry && pending.get(uid)===entry)pending.delete(uid);
  });

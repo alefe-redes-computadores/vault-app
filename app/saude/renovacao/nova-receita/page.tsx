@@ -1,5 +1,8 @@
 // app/saude/renovacao/nova-receita/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
+import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
+import {withReturnTarget} from "@/lib/navigation/return-context";
 import { prescriptionDay } from "@/lib/health-intelligence/prescription-lifecycle";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
 import { CustomDatePicker } from "@/components/DatePicker";
@@ -68,7 +71,6 @@ import {
 } from "@/lib/health-utils";
 
 import {
-  deleteFile,
   uploadFile,
 } from "@/lib/supabase/storage";
 
@@ -129,7 +131,7 @@ function NovaReceitaContent() {
     renovacoes,
   } =
     useRenovacoes();
-  const { createDocument, deleteDocument } = useDocumentActions();
+  const { createDocument } = useDocumentActions();
 
   const medicamentoIdParam =
     searchParams.get(
@@ -158,7 +160,7 @@ function NovaReceitaContent() {
               medicamento
             ) =>
               (
-                !activePersonId ||
+                !!activePersonId && medicamento.user_id===user?.id &&
                 medicamento.person_id ===
                   activePersonId
               )
@@ -175,7 +177,7 @@ function NovaReceitaContent() {
           ),
       [
         medicamentos,
-        activePersonId,
+        activePersonId,user?.id,
       ]
     );
 
@@ -228,6 +230,11 @@ function NovaReceitaContent() {
       false
     );
   const [formError, setFormError] = useState("");
+  const [accessReview,setAccessReview]=useState(false);
+  const [preservedDocumentId,setPreservedDocumentId]=useState<string|null>(null);
+  const liveScope=useRef(JSON.stringify([user?.id,activePersonId]));liveScope.current=JSON.stringify([user?.id,activePersonId]);
+  const savingLock=useRef(false);
+  useEffect(()=>{setPreservedDocumentId(null);setAccessReview(false);setFormError('');setLocalFile(null);setAttachmentName('');},[user?.id,activePersonId]);
 
   const [
     localFile,
@@ -324,9 +331,9 @@ function NovaReceitaContent() {
 
   const handleSave =
     async () => {
-      setFormError("");
+      setFormError("");setAccessReview(false);
       if (
-        saving
+        saving||savingLock.current||preservedDocumentId
       ) {
         return;
       }
@@ -375,6 +382,9 @@ function NovaReceitaContent() {
         return;
       }
 
+      if(!user?.id)return;
+      const scope=liveScope.current;const assertScope=()=>{if(liveScope.current!==scope)throw Error('M02_R5_DEVICE_SESSION_CHANGED');};
+      savingLock.current=true;
       setSaving(
         true
       );
@@ -383,6 +393,9 @@ function NovaReceitaContent() {
       let createdDocumentId: string | undefined;
 
       try {
+        // Preparation is not a grant for the subsequent writer. The repository
+        // still performs its own mandatory entry and transaction checks.
+        const authority=await prepareMacro02ClinicalWrite(user.id);assertScope();await authority.assertCurrent();
         if (planOnly) {
           await updateMedicamento(selectedMedicamento.id, {
             lembrete_receita_modo: "data_personalizada",
@@ -398,6 +411,7 @@ function NovaReceitaContent() {
           if (uploaded.error || !uploaded.url) throw new Error("Não foi possível enviar o anexo da receita.");
           uploadedStorageUrl = uploaded.url;
         }
+        assertScope();
 
         // A receita é um documento de saúde próprio, ligado ao medicamento.
         // A renovação aponta para ele, sem reaproveitar a receita anterior.
@@ -427,6 +441,7 @@ function NovaReceitaContent() {
           entidade_id: selectedMedicamento.id,
         });
 
+        assertScope();
         await addRenovacao(
           {
             medicamento_id:
@@ -484,7 +499,7 @@ function NovaReceitaContent() {
         if (withdrawalIdParam && createdDocumentId) {
           const withdrawal = await db.retiradas.get(withdrawalIdParam);
           if (
-            withdrawal?.person_id === activePersonId &&
+            withdrawal?.user_id===user.id && withdrawal?.person_id === activePersonId &&
             withdrawal.medicamento_id === selectedMedicamento.id &&
             withdrawal.fornecimento_ciclo_id
           ) {
@@ -499,11 +514,13 @@ function NovaReceitaContent() {
             } catch (linkError) {
               // A receita e o evento já foram salvos com sucesso. Uma falha
               // relacional não pode apagá-los nem deixar Renovacao órfã.
-              console.warn("[NovaReceita] Receita salva; vínculo do ciclo requer conferência:", linkError);
+              if(liveScope.current===scope){setPreservedDocumentId(createdDocumentId);setFormError(operationFeedback(linkError,"Receita registrada; o vínculo com a retirada não foi confirmado",true));}
+              return;
             }
           }
         }
 
+        assertScope();
         trigger(
           "success"
         );
@@ -511,32 +528,23 @@ function NovaReceitaContent() {
         router.replace(
           returnTo
         );
-      } catch (
-        error
-      ) {
-        if (createdDocumentId) {
-          try {
-            await deleteDocument(createdDocumentId);
-          } catch (cleanupError) {
-            console.error("[NovaReceita] Falha ao limpar documento órfão:", cleanupError);
-          }
-        } else if (uploadedStorageUrl) {
-          try {
-            await deleteFile(uploadedStorageUrl);
-          } catch (cleanupError) {
-            console.error("[NovaReceita] Falha ao limpar anexo órfão:", cleanupError);
-          }
+      } catch (error) {
+        // A returned document is durable. A rejected subsequent operation
+        // does not prove the document or receipt is orphaned. Preserve it
+        // and prohibit creating a second receipt from this form.
+        if(createdDocumentId){
+          if(liveScope.current===scope){setPreservedDocumentId(createdDocumentId);setFormError("Documento registrado; a receita ou o vínculo ainda precisa de conferência. Consulte o documento existente antes de repetir.");}
+        }else if(uploadedStorageUrl){
+          // The document writer may have committed before losing its result.
+          // Do not delete a possibly referenced private attachment.
+          if(liveScope.current===scope)setFormError("Envio do anexo concluído; não foi possível confirmar o documento. Confira os documentos existentes antes de repetir.");
+        }else if(liveScope.current===scope){
+          setFormError(operationFeedback(error,"Não foi possível registrar a receita",true));
+          setAccessReview(error instanceof Error&&/^M02_R5_(DEVICE|ENROLLMENT|ACCOUNT)/.test(error.message));
         }
-        console.error(
-          "[NovaReceita] Falha ao registrar receita:",
-          error
-        );
-
-        trigger(
-          "error"
-        );
-        setFormError(error instanceof Error ? error.message : "Não foi possível salvar a receita. Tente novamente.");
+        if(liveScope.current===scope)trigger("error");
       } finally {
+        savingLock.current=false;
         setSaving(
           false
         );
@@ -904,7 +912,7 @@ function NovaReceitaContent() {
               handleSave
             }
             disabled={
-              saving ||
+              saving || !!preservedDocumentId ||
               !activePersonId ||
               !selectedMedicamento ||
               (planOnly && !plannedDate)
@@ -931,6 +939,8 @@ function NovaReceitaContent() {
               : planOnly ? "Salvar planejamento" : "Registrar nova receita"}
           </Button>
           {formError ? <p role="alert" aria-live="assertive" className="rounded-2xl border border-rose-400/25 bg-rose-400/[.06] px-3 py-3 text-xs leading-relaxed text-rose-200">{formError}</p> : null}
+          {accessReview&&<a href={withReturnTarget('/recuperacao',typeof window==='undefined'?'/saude/renovacao/nova-receita':window.location.pathname+window.location.search)} className="flex min-h-11 items-center text-sm font-semibold text-ice">Resolver acesso</a>}
+          {preservedDocumentId&&<a href={withReturnTarget('/documentos/detalhes?id='+encodeURIComponent(preservedDocumentId),returnTo)} className="flex min-h-11 items-center text-sm font-semibold text-ice">Consultar documento registrado</a>}
         </section>
       </main>
     </PageTransition>

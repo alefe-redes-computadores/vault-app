@@ -55,3 +55,13 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
  }
  return {resolve,prepareWrite,invalidate};
 }
+
+// A new generation can only replace a same-epoch marker after the caller
+// has independently completed the entire current authenticated comparison.
+// Do not accept an epoch change or a lower generation by this route.
+export function assertMacro02VerifiedMarkerSuccessor(old:DeviceEnrollmentR5|null,next:DeviceEnrollmentR5,uid:string){
+ const verified=parseMacro02DeviceR5(next,uid);
+ if(!verified)throw Error('M02_R5_DEVICE_SCOPE');
+ const previous=parseMacro02DeviceR5(old,uid);
+ if(previous&&(previous.epoch!==verified.epoch||previous.generation>verified.generation))throw Error('M02_R5_DEVICE_NO_DOWNGRADE');
+}
