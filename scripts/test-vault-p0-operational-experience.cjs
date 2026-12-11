@@ -34,7 +34,7 @@ async function enrollment(){
  let calls=0,rpcs=0,unsub=0,authUser=uid,listener,fail=false,release;
  let pause=null;
  const supabase={auth:{onAuthStateChange(fn){listener=fn;return {data:{subscription:{unsubscribe(){unsub++;}}}};},async getUser(){calls++;if(fail)throw Error('transport');return {data:{user:{id:authUser}}};}},async rpc(name){assert.equal(name,'vault_macro02_read_enrollment_r5');rpcs++;if(pause)await pause;return {data:{format:'macro02-enrollment-r3',account_id:uid,state:'legacy',epoch:null,minimum_protocol:3,generation:1}};}};
- const {readMacro02EnrollmentR5:readEnrollment}=load('lib/sync/macro02-enrollment-r5.ts',{'@/lib/supabase/client':{supabase},'@/lib/dose-premium/cutover-enrollment-authority':authority});
+ const {readMacro02EnrollmentR5:readEnrollment}=load('lib/sync/macro02-enrollment-r5.ts',{'@/lib/supabase/client':{supabase},'@/lib/dose-premium/cutover-enrollment-authority':authority,'@/lib/dose-premium/cutover-auth-lifecycle':load('lib/dose-premium/cutover-auth-lifecycle.ts')});
  pause=new Promise(r=>release=r);const first=readEnrollment(uid),second=readEnrollment(uid);assert.equal(first,second);release();await Promise.all([first,second]);pause=null;
  assert.equal(calls,2);assert.equal(rpcs,1);assert.equal(unsub,1);
  await readEnrollment(uid);assert.equal(calls,4);assert.equal(rpcs,2);

@@ -36,6 +36,10 @@ jobs:
           for zone in UTC America/Sao_Paulo America/New_York; do
             TZ="$zone" node scripts/test-guardian-xxi-care.cjs
           done | tee artifacts/xxi/care-domain.log
+      - name: P0 authority lifecycle and device recovery contract
+        run: |
+          set -euo pipefail
+          node scripts/macro02-activation-lab/device-authority-r5.cjs | tee artifacts/xxi/p0-authority.log
       - name: Canonical V63, mandatory extensions, V70 and TypeScript
         run: |
           set -euo pipefail

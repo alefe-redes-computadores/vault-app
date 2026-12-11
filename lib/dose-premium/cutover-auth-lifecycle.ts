@@ -9,7 +9,7 @@ export function createMacro02AuthChangeFilter(){
   const same=seen&&!!previous&&!!session&&previous.user.id===session.user.id&&previous.access_token===session.access_token;
   if(event==="INITIAL_SESSION"){
    if(!seen){seen=true;previous=session;return false;}
-   return !same&&(!!previous||!!session);
+   const invalid=!same&&(!!previous||!!session);previous=session;return invalid;
   }
   seen=true;previous=session;
   return !(event==="SIGNED_IN"&&same);

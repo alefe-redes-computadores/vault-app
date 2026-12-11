@@ -5,6 +5,7 @@ import {ShieldCheck,Smartphone,RefreshCw,Database,UserCheck,TriangleAlert,Chevro
 import {verifyMacro02ActiveDeviceR5,macro02DeviceAuthorityR5} from '@/lib/sync/macro02-device-r5';
 import {readMacro02PrivateStatus} from '@/lib/sync/macro02-auto-preparation';
 import {db} from '@/lib/db';
+import {countMacro02ActivePending} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {macro02PreflightDiagnostic} from '@/lib/dose-premium/cutover-preflight-diagnostic';
 import {operationFeedback,safeOperationDiagnostic} from '@/lib/user-operation-feedback';
 import {useMacro02ModeR5} from '@/hooks/useMacro02ModeR5';
@@ -27,13 +28,16 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
    // intents by changing their authority. Use the existing pull/push/ACK path.
    const rows=await db.syncQueue.toArray();
    if(rows.some(r=>!r.payload?.user_id)){if(alive.current)setMessage('Existem envios de origem não comprovada. A fila permanece preservada para conferência.');return;}
+   const classified=countMacro02ActivePending(rows,uid,initial.enrollment.epoch!);
+   if(classified.legacy||classified.unclassified){if(alive.current){setMessage('Há envios incompatíveis com a autorização atual. Os registros e a fila foram preservados para conferência.');setDiagnostic('Envios anteriores: '+classified.legacy+' · Origem ou autorização não comprovada: '+classified.unclassified+' · Envios compatíveis: '+classified.premium);}return;}
    if(rows.some(r=>r.payload?.user_id===uid)){
     if(!explicit){if(alive.current)setMessage('Existem envios pendentes. Confira a sincronização antes da autorização.');return;}
     if(alive.current)setMessage('Conferindo os envios existentes…');
     if(!await synchronize()){if(alive.current)setMessage('Ainda existem envios ou leituras a conferir. Nenhuma autorização foi liberada.');return;}
    }
    if(!alive.current||!await sessionMatches())return;
-   await verifyMacro02ActiveDeviceR5(uid);
+   const afterSync=await macro02DeviceAuthorityR5().resolve(uid);
+   if(afterSync.mode!=='premium')await verifyMacro02ActiveDeviceR5(uid);
    const result=await macro02DeviceAuthorityR5().resolve(uid);
    if(alive.current){setConfirmed(result.mode==='premium');setMessage(result.mode==='premium'?'Aparelho conferido. A gravação pode ser retomada.':'Conferência registrada; gravação ainda indisponível.');}
   }catch(e){if(alive.current){setMessage(macro02PreflightDiagnostic(e)?'Os dados ainda não correspondem integralmente. Confira as categorias abaixo; nenhuma restauração foi executada.':operationFeedback(e,'Não foi possível conferir a autorização'));setDiagnostic(macro02PreflightDiagnostic(e)??(e instanceof Error?safeOperationDiagnostic(e.message)??'':''));}}

@@ -238,7 +238,6 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const pendingRequest=useRef<{scope:string;id:string;signature:string;file:File|null;uploadedUrl?:string}|null>(null);
   const liveScope=useRef(JSON.stringify([user?.id,activePersonId]));liveScope.current=JSON.stringify([user?.id,activePersonId]);
   const savingLock=useRef(false);
-  useEffect(()=>()=>{liveScope.current="";},[]);
 
   const [
     localFile,
@@ -405,12 +404,12 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
             lembrete_receita_modo: "data_personalizada",
             lembrete_receita_data: plannedDate,
           });
-          trigger("success");
+          assertScope();trigger("success");
           router.replace(returnTo);
           return;
         }
         const signature=JSON.stringify([selectedMedicamento.id,selectedMedicamento.dosagem,medicoId,dataReceita,expiryDateContinuity,proximaRenovacao,observacoes,attachmentName,withdrawalIdParam,previousPrescriptionA3,linkTypeA3]);
-        const request=pendingRequest.current??{scope,id:crypto.randomUUID(),signature,file:localFile};
+        const request:NonNullable<typeof pendingRequest.current>=pendingRequest.current??{scope,id:crypto.randomUUID(),signature,file:localFile};
         if(request.scope!==scope||request.signature!==signature||request.file!==localFile)throw Error("Confira o registro anterior antes de iniciar outro.");
         pendingRequest.current=request;setPendingRequestId(request.id);
         const existingDocument=await db.documents.get(request.id);assertScope();
@@ -530,6 +529,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 "receita",
                 withdrawal.id || null
               );
+              if(!linkId)throw Error("Vínculo documental não confirmado.");
               const linked=await db.fornecimento_documentos.get(linkId);assertScope();
               if(!linked||linked.user_id!==user.id||linked.person_id!==activePersonId||linked.document_id!==request.id||linked.retirada_id!==withdrawal.id||linked.ciclo_id!==withdrawal.fornecimento_ciclo_id||linked.tipo!=="receita")throw Error("Vínculo documental não confirmado.");
             } catch (linkError) {
