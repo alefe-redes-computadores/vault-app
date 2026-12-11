@@ -91,6 +91,7 @@ import { formatPrescriptionAttachmentSize, validatePrescriptionAttachment } from
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 import { safeClinicalReturnM150 } from "@/lib/navigation/clinical-return-m150";
 import { db } from "@/lib/db";
+import {loadPrescriptionRequestRX04,reservePrescriptionRequestRX04,completePrescriptionRequestRX04,prescriptionRequestFields,type PrescriptionRequestRX04} from "@/lib/health-documents/prescription-request-rx04";
 import { healthSupplyRepository } from "@/lib/repositories/healthSupply";
 import { prescriptionCandidatesA3 } from "@/lib/health-supply/a3-canonical-versions";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -140,7 +141,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       "medicamento_id"
     ) ||
     "";
-  const withdrawalIdParam = searchParams.get("retirada_id") || "";
+  const routeWithdrawalId = searchParams.get("retirada_id") || "";
   const [planOnly, setPlanOnly] = useState(searchParams.get("mode") === "plan");
   const [previousPrescriptionA3,setPreviousPrescriptionA3] = useState("");
   const [linkTypeA3,setLinkTypeA3] = useState<"renovacao"|"substituicao">("renovacao");
@@ -151,7 +152,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       "return_to"
     );
 
-  const returnTo = safeClinicalReturnM150(safeReturnTarget(rawReturnTo, "/saude/renovacao"), "/saude/renovacao/nova-receita", "/saude/renovacao");
+  const routeReturnTo = safeClinicalReturnM150(safeReturnTarget(rawReturnTo, "/saude/renovacao"), "/saude/renovacao/nova-receita", "/saude/renovacao");
 
   const medicamentosAtivos =
     useMemo(
@@ -235,7 +236,11 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const [accessReview,setAccessReview]=useState(false);
   const [preservedDocumentId,setPreservedDocumentId]=useState<string|null>(null);
   const [pendingRequestId,setPendingRequestId]=useState<string|null>(null);
-  const pendingRequest=useRef<{scope:string;id:string;signature:string;file:File|null;uploadedUrl?:string}|null>(null);
+  const pendingRequest=useRef<(PrescriptionRequestRX04&{scope:string})|null>(null);
+  const [journalReady,setJournalReady]=useState(false);
+  const [restoredContext,setRestoredContext]=useState<{withdrawalId:string;returnTo:string}|null>(null);
+  const withdrawalIdParam=restoredContext?.withdrawalId??routeWithdrawalId;
+  const returnTo=restoredContext?.returnTo??routeReturnTo;
   const liveScope=useRef(JSON.stringify([user?.id,activePersonId]));liveScope.current=JSON.stringify([user?.id,activePersonId]);
   const savingLock=useRef(false);
 
@@ -249,13 +254,31 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
     setAttachmentName,
   ] = useState("");
 
+  useEffect(()=>{
+    if(!user?.id||!activePersonId)return;
+    let alive=true;const scope=liveScope.current;
+    const current=()=>alive&&scopeGuard()&&liveScope.current===scope;
+    void loadPrescriptionRequestRX04({user_id:user.id,person_id:activePersonId},current).then(request=>{
+      if(!current())return;
+      if(request){
+        const fields=prescriptionRequestFields(request.signature);
+        const returnTarget=safeClinicalReturnM150(safeReturnTarget(request.returnTo,"/saude/renovacao"),"/saude/renovacao/nova-receita","/saude/renovacao");
+        pendingRequest.current={...request,scope};setPendingRequestId(request.id);
+        setMedicamentoId(fields[0]);setMedicoId(fields[2]);setDataReceita(fields[3]);setExpiryDateContinuity(fields[4]);setProximaRenovacao(fields[5]);setObservacoes(fields[6]);setAttachmentName(fields[7]);setLocalFile(request.file);setPreviousPrescriptionA3(fields[9]);setLinkTypeA3(fields[10] as "renovacao"|"substituicao");setPlanOnly(false);
+        setRestoredContext({withdrawalId:fields[8],returnTo:returnTarget});
+        setFormError("Há uma receita interrompida. Confira e retome o mesmo registro.");
+      }
+      setJournalReady(true);
+    }).catch(()=>{if(current())setFormError("Não foi possível conferir a receita interrompida. Reabra esta página para tentar novamente.");});
+    return()=>{alive=false;};
+  },[user?.id,activePersonId]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
   const a1Links=useLiveQuery(async()=>activePersonId?db.a1_prescription_links.where("person_id").equals(activePersonId).toArray():[],[activePersonId])||[];
   const priorPrescriptionsA3=useMemo(()=>prescriptionCandidatesA3(renovacoes,a1Links,user?.id||"",activePersonId||"",medicamentoId),
     [renovacoes,a1Links,user?.id,activePersonId,medicamentoId]);
-  useEffect(()=>{setPreviousPrescriptionA3("");},[medicamentoId,activePersonId]);
+  useEffect(()=>{if(!pendingRequest.current)setPreviousPrescriptionA3("");},[medicamentoId,activePersonId]);
   const selectedMedicamento =
     useMemo(
       () =>
@@ -339,7 +362,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
     async () => {
       setFormError("");setAccessReview(false);
       if (
-        saving||savingLock.current||!scopeGuard()
+        saving||savingLock.current||!scopeGuard()||!journalReady
       ) {
         return;
       }
@@ -412,9 +435,11 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           return;
         }
         const signature=JSON.stringify([selectedMedicamento.id,selectedMedicamento.dosagem,medicoId,dataReceita,expiryDateContinuity,proximaRenovacao,observacoes,attachmentName,withdrawalIdParam,previousPrescriptionA3,linkTypeA3]);
-        const request:NonNullable<typeof pendingRequest.current>=pendingRequest.current??{scope,id:crypto.randomUUID(),signature,file:localFile};
+        const request:NonNullable<typeof pendingRequest.current>=pendingRequest.current??{scope,id:crypto.randomUUID(),signature,file:localFile,returnTo};
         if(request.scope!==scope||request.signature!==signature||request.file!==localFile)throw Error("Confira o registro anterior antes de iniciar outro.");
         pendingRequest.current=request;setPendingRequestId(request.id);
+        const journalScope={user_id:user.id,person_id:activePersonId};
+        request.uploadedUrl=await reservePrescriptionRequestRX04(journalScope,currentScope,request);assertScope();
         const existingDocument=await db.documents.get(request.id);assertScope();
         if(existingDocument){
           if(existingDocument.user_id!==user.id||existingDocument.person_id!==activePersonId||existingDocument.entidade_tipo!=="medicamento"||existingDocument.entidade_id!==selectedMedicamento.id||existingDocument.category_id!=="saude"||existingDocument.type!=="receita"||existingDocument.metadata?.prescription_date!==dataReceita||existingDocument.metadata?.dosage!==selectedMedicamento.dosagem)throw Error("Confira o registro anterior antes de iniciar outro.");
@@ -422,7 +447,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           uploadedStorageUrl=existingDocument.attachments?.[0]?.url;
           if(localFile&&(!uploadedStorageUrl||uploadedStorageUrl!==request.uploadedUrl))throw Error("Confira o registro anterior antes de iniciar outro.");
         }else if(localFile){
-          if(!request.uploadedUrl){const uploaded=await uploadPrescriptionAttachment(user.id,localFile,request.id);if(uploaded.error||!uploaded.url)throw Error("Envio do anexo não confirmado. Confira novamente o mesmo envio.");request.uploadedUrl=uploaded.url;}
+          if(!request.uploadedUrl){const uploaded=await uploadPrescriptionAttachment(user.id,localFile,request.id);if(uploaded.error||!uploaded.url)throw Error("Envio do anexo não confirmado. Confira novamente o mesmo envio.");request.uploadedUrl=uploaded.url;await reservePrescriptionRequestRX04(journalScope,currentScope,request);assertScope();}
           uploadedStorageUrl=request.uploadedUrl;
         }
         assertScope();
@@ -548,6 +573,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         }
 
         assertScope();
+        await completePrescriptionRequestRX04(journalScope,currentScope,request.id);assertScope();
         pendingRequest.current=null;setPendingRequestId(null);setPreservedDocumentId(null);
         trigger(
           "success"
@@ -625,7 +651,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         </header>
 
         <section className="space-y-4 px-5 pt-5">
-          <fieldset disabled={saving||!!pendingRequestId} className="min-w-0 space-y-4 border-0 p-0">
+          <fieldset disabled={saving||!!pendingRequestId||!journalReady} className="min-w-0 space-y-4 border-0 p-0">
           <div className="rounded-[26px] border border-violet-400/20 bg-violet-400/[0.06] p-4">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-300">
@@ -941,6 +967,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
             }
             disabled={
               saving ||
+              !journalReady ||
               !activePersonId ||
               !selectedMedicamento ||
               (planOnly && !plannedDate)

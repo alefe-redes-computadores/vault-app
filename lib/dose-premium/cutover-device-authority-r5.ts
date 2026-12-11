@@ -44,7 +44,7 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
    if(e.state!=='premium'||!marker||e.epoch!==marker.epoch||e.generation!==marker.generation){
     offlineDenied.add(uid);
     // Persist a denial only; never persist or synthesize a grant.
-    try{host.offlineDenial?.write(uid,true);}catch(error){invalidate();throw error;}
+    if(marker){try{host.offlineDenial?.write(uid,true);}catch(error){invalidate();throw error;}}
    }else{
     // A fresh authenticated matching enrollment is the only clearing path.
     try{host.offlineDenial?.write(uid,false);}catch(error){invalidate();throw error;}
