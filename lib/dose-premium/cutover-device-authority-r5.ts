@@ -44,10 +44,10 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
    if(e.state!=='premium'||!marker||e.epoch!==marker.epoch||e.generation!==marker.generation){
     offlineDenied.add(uid);
     // Persist a denial only; never persist or synthesize a grant.
-    host.offlineDenial?.write(uid,true);
+    try{host.offlineDenial?.write(uid,true);}catch(error){invalidate();throw error;}
    }else{
     // A fresh authenticated matching enrollment is the only clearing path.
-    host.offlineDenial?.write(uid,false);
+    try{host.offlineDenial?.write(uid,false);}catch(error){invalidate();throw error;}
     offlineDenied.delete(uid);
    }
   }
@@ -64,7 +64,7 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
  async function prepareWrite(uid:string):Promise<ClinicalWriteAuthority>{
   const selected=await resolve(uid);if(selected.mode==='hold'||!selected.enrollment)throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');
   const ep=selected.enrollment.epoch;let first=true;
-  const guard=()=>{if(generation!==selected.generation||host.online()!==selected.online)throw Error('M02_R5_DEVICE_CHANGED');};
+  const guard=()=>{if(generation!==selected.generation||host.online()!==selected.online||!selected.online&&(offlineDenied.has(uid)||host.offlineDenial?.read(uid)))throw Error('M02_R5_DEVICE_CHANGED');};
   const assertFinalQueue=async()=>{guard();const q=await host.queue();const p=selected.mode==='premium'&&ep?countMacro02ActivePending(q,uid,ep):countMacro02Pending(q,uid);guard();if(p.unclassified||selected.mode==='premium'&&p.legacy||selected.mode==='legacy'&&p.premium)throw Error('M02_R5_DEVICE_QUEUE_CONFLICT');};
   const assertCurrent=async()=>{guard();if(first){first=false;await assertFinalQueue();}guard();};
   return Object.freeze({writer:selected.mode,epoch:ep??undefined,assertCurrent,assertFinalQueue});
