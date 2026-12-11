@@ -1277,17 +1277,8 @@ export function PremiumQuickDoseModal({
           });
         }
 
-        if (
-          typeof window !==
-          "undefined"
-        ) {
-          window.dispatchEvent(
-            new Event(
-              "sync:process"
-            )
-          );
-        }
-
+        // The repository already requests sync after its durable transaction.
+        // Do not issue a redundant sync event before the local readback.
         if (draftSessionSTB.current!==savingSessionSTB) return;
         const savedEvidence=savedDoseId?await doseLogsRepository.getById(savedDoseId,activePersonId):undefined;
         if (draftSessionSTB.current!==savingSessionSTB) return;
@@ -1306,10 +1297,15 @@ export function PremiumQuickDoseModal({
           showToast(`Não tomada de ${selectedMed.nome} registrada. ${savedEvidence.synced?'Sincronização confirmada.':'Aguardando sincronização.'}`,"success");
         }
 
-        onPersisted?.(savedEvidence);
-        onSuccess?.();
-
-        onClose();
+        // From here the local fact has already been verified. A consumer/UI
+        // callback must not reclassify a committed record as a failed write.
+        try {
+          onPersisted?.(savedEvidence);
+          onSuccess?.();
+          onClose();
+        } catch {
+          showToast("Registro salvo neste aparelho. Não foi possível concluir o retorno à tela anterior. Confira o histórico.", "warning");
+        }
       } catch (
         error:
           unknown

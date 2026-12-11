@@ -85,3 +85,13 @@ eq(originPresentation.recordOriginPresentation(recorded,{...device,person_id:'fo
 eq(originPresentation.recordOriginPresentation(recorded,device,'foreign',scope.person_id),null);
 eq(originPresentation.recordOriginPresentation({...recorded,source_record_id:'unknown:sono:qa'},device,scope.user_id,scope.person_id).origin,'Importação de saúde conectada');
 console.log(JSON.stringify({assertions,scope:'Discovery preferences, document relationships, deduplication, source provenance, exact destinations'},null,2));
+
+const feedbackST=load('lib/user-operation-feedback.ts');
+for(const reason of ['unknown_quantity','unknown_unit','unknown_balance','incompatible_unit','unavailable_basis','explicit_no_adjustment']){
+ const result=feedbackST.administrationFeedback({state:'not_applied',reason},false);
+ eq(result.tone,'warning');eq(result.reviewStock,true);assert(result.detailLines.length===4);assertions++;
+}
+const historicalST=feedbackST.administrationFeedback({state:'not_applied',reason:'historical_review'},true);
+eq(historicalST.tone,'info');eq(historicalST.reviewStock,true);assert.match(historicalST.message,/Sem nova baixa/);assertions++;
+const appliedST=feedbackST.administrationFeedback({state:'applied'},false);eq(appliedST.tone,'info');assert.match(appliedST.detailLines.join(' '),/Sincronização pendente/);assertions++;
+console.log(JSON.stringify({assertions,scope:'ST01/ST02 local receipt presentation, distinct no-movement dispositions; no automatic replay'},null,2));

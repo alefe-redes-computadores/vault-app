@@ -112,7 +112,7 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   const urgent = brainV5RequiresAttention(alert);
   const canDefer = !urgent && alert.state !== "resolved" &&
     !["critica", "importante", "atencao"].includes(alert.snapshot.gravidade_seguranca ?? "");
-  const canReview = alert.state !== "resolved" && !alert.reviewed_at;
+  const canReview = canDefer && !alert.reviewed_at;
   const PriorityIcon = BrainCircuit;
   const lane = brainV5Lane(alert);
   const laneLabel = {now:"Agora",next:"Próximos dias",follow_up:"Acompanhar",review_data:"Revisar dados"}[lane];
@@ -311,7 +311,8 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
           <div className="grid gap-2">
             {brainContextDestination(alert.snapshot.link) && <button type="button" onClick={()=>navigate(brainContextDestination(alert.snapshot.link)!)} className="min-h-11 rounded-2xl bg-ice p-3 text-sm font-bold text-void">Abrir contexto</button>}
             {canReview && <button type="button" onClick={onReview} className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-surface-border p-3 text-sm"><CheckCircle2 size={16} className="text-violet-300"/>Registrar que revisei</button>}
-            {alert.reviewed_at && <p className="text-center text-xs text-ink-muted">Revisão registrada. O Brain continua avaliando novas evidências.</p>}
+            {!canDefer&&alert.state!=="resolved"&&<p className="rounded-xl border border-surface-border p-3 text-xs leading-relaxed text-ink-muted">Esta análise permanece em acompanhamento conforme as evidências. Consultar ou ler uma comunicação não encerra a condição.</p>}
+            {alert.reviewed_at && <p className="text-center text-xs text-ink-muted">Revisão registrada como informação documental. O Brain continua avaliando novas evidências.</p>}
           </div>
           <p className="text-xs leading-relaxed text-ink-muted">Observação baseada nos registros disponíveis. Não constitui diagnóstico ou orientação de dose.</p>
         </div>

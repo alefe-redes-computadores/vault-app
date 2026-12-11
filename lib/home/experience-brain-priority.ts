@@ -4,7 +4,7 @@ import {brainV5IsSnoozed,rankBrainV5,type BrainV5Alert} from '@/lib/health-intel
  * Preserve every distinct signal and its complete dossier in Brain. */
 export function activeHomeBrainPriority(records:readonly BrainV5Alert[],personId:string|null|undefined,now:string){
  if(!personId)return [];
- const candidates=records.filter(x=>x.person_id===personId&&x.state==='active'&&x.feedback!=='dismissed'&&!brainV5IsSnoozed(x,now)&&['critica','importante'].includes(x.snapshot.gravidade_seguranca||''));
+ const candidates=records.filter(x=>x.person_id===personId&&x.state!=='resolved'&&!brainV5IsSnoozed(x,now)&&['critica','importante'].includes(x.snapshot.gravidade_seguranca||''));
  const ranked=rankBrainV5(candidates),seen=new Set<string>();
  return ranked.sort((a,b)=>Number(b.snapshot.gravidade_seguranca==='critica')-Number(a.snapshot.gravidade_seguranca==='critica')).filter(x=>{if(seen.has(x.insight_id))return false;seen.add(x.insight_id);return true;});
 }

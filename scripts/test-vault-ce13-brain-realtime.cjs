@@ -26,6 +26,17 @@ assert.equal(v5.brainV5IsSnoozed(reviewed,t2),false);
 assert.equal(v5.brainV5PriorityScore({...reviewed,feedback:"dismissed"}),v5.brainV5PriorityScore(current));
 assert.equal(v5.recordBrainV5Review(rows,"other",current.key,current.episode,v5.brainV5ReviewVersion(current),t2)[0],current);
 assert.equal(v5.recordBrainV5Review(rows,"p",current.key,current.episode,"stale",t2)[0],current);
+// BR03: protect at the same pure policy consumed by both repository mutations,
+// not just the button. Existing review metadata remains documentary.
+for(const patch of [{state:"resolved"},{state:"acknowledged"},{state:"monitoring"},{feedback:"dismissed"},{feedback:"useful"},{snoozed_until:"2099-01-01T00:00:00Z"}])assert.equal(v5.brainV5AllowsUserLifecyclePatch(current,patch),false);
+assert.equal(v5.brainV5AllowsUserLifecyclePatch(current,{last_seen_at:t2}),true);
+const oldSuppressed={...current,state:"monitoring",feedback:"dismissed",snoozed_until:"2099-01-01T00:00:00Z",reviewed_at:t1};
+assert.equal(v5.brainV5IsSnoozed(oldSuppressed,t2),false);
+assert.equal(v5.brainV5Counters([oldSuppressed]).attention,1);
+const healed=v5.reconcileBrainV5("p",[base],[oldSuppressed],t2)[0];
+assert.equal(healed.state,"active");assert.equal(healed.snoozed_until,undefined);assert.equal(healed.feedback,undefined);assert.equal(healed.reviewed_at,t1);
+assert.equal(v5.reconcileBrainV5("p",[],[healed],t2,{complete:false})[0].state,"active");
+assert.equal(v5.reconcileBrainV5("p",[],[healed],t2)[0].state,"resolved");
 const shortage = {...base,id:"renovacao-estoque-m",categoria:"estoque",mensagem:"Saldo registrado zerado"};
 const firstShortage = v5.reconcileBrainV5("p",[shortage],[],t1);
 const unknown = v5.reconcileBrainV5("p",[],firstShortage,t2,{unknownStockIds:new Set(["m"])});

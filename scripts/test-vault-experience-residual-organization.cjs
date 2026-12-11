@@ -15,7 +15,10 @@ const now='2026-11-29T15:00:00Z';
 const base={person_id:'p',state:'active',lane:'now',family:'medication',first_detected_at:now,last_detected_at:now,episode:1,occurrences:1,severity_rank:100,material_fingerprint:'x'};
 const item=(id,severity,extra={})=>({...base,key:id,insight_id:id,snapshot:{titulo:id,mensagem:id,gravidade_seguranca:severity,kind:'alert',categoria:'estoque',urgencia:'alta',confianca:'alta',amostra:1,evidencias:[],fontes_internas:[],fontes_externas:[]},...extra});
 const records=[item('important','importante'),item('critical','critica'),item('resolved','critica',{state:'resolved'}),item('snooze','critica',{snoozed_until:'2026-11-30T00:00:00Z'}),item('monitor','critica',{state:'monitoring'}),item('foreign','critica',{person_id:'other'}),item('dismissed','critica',{feedback:'dismissed'}),item('attention','atencao')];
-assert.deepEqual(activeHomeBrainPriority(records,'p',now).map(x=>x.insight_id),['critical','important']);
+// BR03 supersedes the historical presentation expectation that critical
+// records could be hidden by review, dismissal or deferral.
+assert.deepEqual(activeHomeBrainPriority(records,'p',now).map(x=>x.insight_id).sort(),['critical','dismissed','important','monitor','snooze']);
+assert.equal(activeHomeBrainPriority([item('reviewed','critica',{state:'acknowledged',reviewed_at:now})],'p',now).length,1);
 assert.deepEqual(activeHomeBrainPriority(records,'other',now).map(x=>x.insight_id),['foreign']);assert.equal(activeHomeBrainPriority(records,null,now).length,0);
 assert.deepEqual(activeHomeBrainPriority([item('critical','critica',{episode:2}),item('critical','critica')],'p',now).length,1);
 assert.equal(records.length,8);

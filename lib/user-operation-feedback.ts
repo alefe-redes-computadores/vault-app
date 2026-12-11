@@ -152,6 +152,15 @@ export function administrationFeedback(evidence: StockEvidence | null | undefine
   const detail=(stock:string)=>["Persistência local concluída.",stock,sync];
   if(evidence?.state==="applied")return {message:"Tomada registrada.",tone:synced?"success":"info",detailLines:detail("Estoque atualizado.")};
   // Historical no-adjustment is not proof of a physical count.
-  if(evidence?.state==="not_applied"&&evidence.reason==="historical_review")return {message:"Tomada registrada.",tone:"info",detailLines:detail("Sem nova baixa neste registro histórico.")};
-  return {message:"Tomada registrada. Estoque requer conciliação.",tone:"warning",reviewStock:true,detailLines:detail("Estoque não movimentado — conciliação necessária.")};
+  if(evidence?.state==="not_applied"&&evidence.reason==="historical_review")return {message:"Tomada registrada. Sem nova baixa.",tone:"info",detailLines:detail("Registro histórico preservado sem nova movimentação. Consulte o recibo e o ciclo no histórico; este estado sozinho não comprova uma contagem física."),reviewStock:true};
+  const reason=evidence?.state==="not_applied"?({
+    unknown_quantity:"Quantidade administrada não comprovada no recibo.",
+    unknown_unit:"Unidade administrada não comprovada no recibo.",
+    unknown_balance:"Saldo não comprovado ou insuficiente no momento do registro.",
+    incompatible_unit:"Unidades do registro e do estoque não conciliadas.",
+    unavailable_basis:"Não foi possível comprovar a sequência entre o registro e o ciclo de estoque.",
+    explicit_no_adjustment:"Registro preservado explicitamente sem movimentação.",
+    historical_review:"Registro histórico sem nova baixa.",
+  } as const)[evidence.reason]:"O recibo de movimentação não está disponível.";
+  return {message:"Tomada registrada. Estoque requer conciliação.",tone:"warning",reviewStock:true,detailLines:[...detail("Estoque não movimentado — conciliação necessária."),reason]};
 }
