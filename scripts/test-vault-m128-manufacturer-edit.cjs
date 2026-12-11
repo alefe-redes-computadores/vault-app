@@ -161,6 +161,26 @@ ok(projection({...scope,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],lab
 ok(unknown.compactLabel===null&&unknown.latestManufacturer===null&&unknown.summary==='Últ. aquisição: não informado','última compra desconhecida não herda fabricante anterior');
 ok(projection(scope,[],'2026-12-06').compactLabel==='EMS'&&projection(scope,[],'2026-12-06').summary==='Etiqueta: EMS','sem aquisição, etiqueta explicitamente identificada');
 ok(JSON.stringify(mixed)===original,'projeção não grava histórico nem estoque');
+const historyRows=[acq('one','2026-11-03','Aché'),acq('two','2026-11-07','Ache'),acq('three','2026-11-06','Teuto'),acq('unknown-a','2026-11-02','Laboratório X'),acq('unknown-b','2026-11-01','Laboratório X'),acq('foreign-same','2026-11-20','Aché',{medicamento_id:'other'}),...mixed.filter(r=>r.id.startsWith('foreign')||r.id==='future'||r.id==='rx')];
+const history=projection(scope,historyRows,'2026-12-11').manufacturerHistory;
+ok(history[0].name==='Aché'&&history[0].count===2&&history[0].lastAcquisitionId==='two','AQ02 canonical aliases grouped, newest event first');
+ok(history.find(x=>x.name==='Teuto').count===1&&!history.some(x=>x.name==='Cimed'),'LAB02 exact medication, person, account, event kind and planning');
+ok(history.filter(x=>x.name==='Laboratório X').length===2,'unknown name alone does not prove identity');
+const many=Array.from({length:120},(_,i)=>acq('volume-'+i,'2026-11-10','Laboratório '+i));
+ok(projection(scope,many,'2026-12-11').manufacturerHistory.length===120,'history model has no arbitrary six-item truncation');
+const nav=load('lib/medications/acquisition-continuation.ts');
+const destination=new URL(nav.acquisitionAppearanceHref({medicationId:'med',acquisitionId:'two',origin:'/saude/medicamentos/detalhes?id=med',stockMode:'counted'}),'https://vault.local');
+const receipt=new URL(destination.searchParams.get('return_to'),'https://vault.local');
+ok(destination.searchParams.get('intent')==='posologia'&&destination.searchParams.get('acquisition_id')==='two'&&destination.searchParams.get('id')==='med'&&receipt.searchParams.get('stock_review')==='counted'&&receipt.searchParams.get('id')==='two','AQ03 appearance and retrospective review preserved in exact continuation');
+ok(new URL(nav.acquisitionResultHref({acquisitionId:'a',origin:'//invalid.example'}),'https://vault.local').searchParams.get('receipt_origin')==='/saude/renovacao','external origin rejected');
+const preview=(extra={})=>nav.acquisitionStockPreview({registered:10,received:5,mode:'add',initial:'',counted:'',unitKnown:true,...extra});
+ok(preview().expected===15&&preview({mode:'counted',counted:'12'}).expected===12,'ST03 additive and counted representations never double count');
+ok(preview({registered:null,initial:''}).expected===null&&preview({unitKnown:false}).expected===null&&preview({received:undefined}).expected===null,'unknown facts do not become stock');
+ok(preview({registered:null,initial:'0'}).expected===5&&preview({mode:'counted',counted:'0'}).expected===0,'explicit zero remains distinct from missing quantity');
+const createPage=read('app/saude/renovacao/nova/page.tsx');
+ok(createPage.includes('manufacturerProjection?.manufacturerHistory')&&createPage.indexOf('aria-label="Quantidade registrada"')<createPage.indexOf('aria-label="Conferência final do estoque"'),'AQ01/AQ02 use shared projection and final stock review');
+ok(createPage.includes('quantityMode==="packages"&&!evidenceForMedication')&&createPage.includes('setQuantidadeAdicionar("");setPackageEvidence(null)'),'unconfirmed package representation cannot reuse a stale total');
+
 ok(overview.includes('readManufacturerMetadata(row.observacoes)'),'identidade vem do evento histórico');
 ok(overview.includes('savePreferredManufacturerV26')&&overview.includes('Preferência pessoal sincronizada')&&overview.includes('current?.synced&&canonical===legacy.value'),'preferência canônica com migração local após ACK');
 ok(!overview.includes('updateMedicamento(')&&!overview.includes('estoque_quantidade ='),'painel não altera estoque ou cadastro clínico');

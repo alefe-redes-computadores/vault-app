@@ -40,6 +40,7 @@ ok(metadata.manufacturerIdentity('Neo quimica').label==='Neo Química','badge co
 ok(read('components/saude/ManufacturerBadge.tsx').includes('recognizedManufacturerM129(manufacturer)'),'badge usa catálogo ampliado sem quebrar testes legados');
 ok(metadata.manufacturerIdentity('Laboratório X').label==='Laboratório X','fallback preserva nome original');
 ok(metadata.manufacturerIdentity('Laboratório X').color===metadata.manufacturerIdentity('Laboratório X').color,'fallback determinístico');
+for(const entry of catalog.MANUFACTURERS_M129)for(const label of [entry.label,...(entry.aliases||[])])ok(metadata.manufacturerIdentity(label).color===entry.color&&metadata.manufacturerIdentity(label).label===entry.label,'LAB04 canonical color and alias '+label);
 const base={id:'r-now',user_id:'user',person_id:'person',medicamento_id:'m',data:'2026-11-11',data_aquisicao:'2026-11-11',observacoes:metadata.attachManufacturerMetadata('nota pessoal',{manufacturer:'EMS'})};
 const prior={...base,id:'r-old',data_aquisicao:'2026-11-01',data:'2026-11-01',observacoes:metadata.attachManufacturerMetadata('nota antiga',{manufacturer:'Medley'})};
 const other={...prior,id:'other',user_id:'other-owner',data_aquisicao:'2026-11-10',observacoes:metadata.attachManufacturerMetadata('',{manufacturer:'Teuto'})};
@@ -89,7 +90,7 @@ const panel=read('components/saude/ManufacturerTransitionPanelM129.tsx');
 ok(!/<input\b[^>]*type\s*=\s*["'](?:date|time|datetime-local)["'][^>]*>/s.test(panel),'V112: painel não usa calendário/data nativo visível');
 ok(panel.includes('inputMode="numeric"')&&panel.includes('DD/MM/AAAA')&&panel.includes('parseManufacturerStartDateM129'),'V112: teclado numérico, máscara e ISO estrito');
 ok(panel.includes('Ainda não comecei a usar')&&panel.includes('Melhorou')&&panel.includes('Ficou igual')&&panel.includes('Piorou')&&panel.includes('Ainda não sei'),'relatos voluntários completos');
-ok(panel.includes('router.push(`/saude/medicamentos/editar?')&&panel.includes('appearanceBeforeM129'),'ícone via editor com histórico de aparência anterior');
+ok(panel.includes('router.push(acquisitionAppearanceHref(')&&panel.includes('appearanceBeforeM129'),'ícone via editor com histórico de aparência anterior');
 ok(!panel.includes('updateMedicamento('),'não muda medicamento sem revisão explícita');
 ok(panel.includes('não é um alerta da Central do Brain'),'leitura contextual não passa por alerta clínico certificado');
 const newacq=read('app/saude/renovacao/nova/page.tsx');

@@ -36,12 +36,16 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
     const owned=rows.filter(row=>row.user_id === userId && row.person_id === personId);
     const facts=projectManufacturerContinuity(med,owned,todayISO);
     const report=buildPharmaLensReportV7({userId,personId,medicationId,acquisitions:facts.acquisitions,todayISO});
-    const events=await Promise.all(facts.acquisitions.map(async row=>{
-      const cycle=report.cycles.find(c=>c.acquisitionId===row.id);
-      const pharmacy=row.farmacia_id?await db.farmacias.get(row.farmacia_id):null;
+    const cyclesById=new Map(report.cycles.map(c=>[c.acquisitionId,c]));
+    const pharmacyIds=[...new Set(facts.acquisitions.flatMap(row=>row.farmacia_id?[row.farmacia_id]:[]))];
+    const pharmacies=await db.farmacias.bulkGet(pharmacyIds);
+    const pharmaciesById=new Map(pharmacyIds.map((id,index)=>[id,pharmacies[index]]));
+    const events=facts.acquisitions.map(row=>{
+      const cycle=cyclesById.get(row.id!);
+      const pharmacy=row.farmacia_id?pharmaciesById.get(row.farmacia_id):null;
       const transition=readManufacturerTransitionM129(row.observacoes,row.id);
       return {id:row.id!,manufacturer:readManufacturerMetadata(row.observacoes).manufacturer||null,date:row.data_aquisicao||null,quantity:row.quantidade??null,dosage:row.medicamento_dosagem||null,pharmacy:pharmacy?.user_id===userId?{id:pharmacy.id,name:pharmacy.nome}:null,cycle,appearance:transition?.appearanceBefore,notes:transition?.notes};
-    }));
+    });
     return {scope,facts,events,canonical:med.contexto_clinico_m1?.fabricante_preferido_v26,synced:med.synced===true};
   },[scope,userId,personId,medicationId,todayISO]);
   const current=snapshot?.scope===scope?snapshot:undefined;
@@ -129,12 +133,12 @@ export function MedicationManufacturerOverviewM128({ medicationId, userId, perso
           <p className="flex items-center gap-2 text-sm font-semibold text-ink-primary"><Factory size={16} className="shrink-0 text-ice"/>{starts.length?"Início de uso documentado · uso atual a confirmar":"Não confirmado"}</p>
           {starts.map(e=><p key={e.id} className="text-xs text-ink-secondary">{e.manufacturer||"Não informado"} · início {day(e.cycle?.startedAt)}</p>)}
           {starts.length>1&&<p className="text-xs text-ink-muted">Podem existir estoques simultâneos; não há término presumido.</p>}
-          <div className="border-t border-surface-border pt-2"><p className="text-xs text-ink-muted">Última aquisição realizada</p><p className="mt-1 text-sm font-semibold">{latest?latest.manufacturer||"Fabricante não informado":"Nenhuma registrada"}</p>{latest&&<p className="text-xs text-ink-muted">{day(latest.date)}</p>}</div>
-          <p className="text-xs text-ink-muted">Etiqueta declarada: {facts.label||"não informada"}. A aquisição não confirma início de uso.</p>
+          <div className="border-t border-surface-border pt-2"><p className="text-xs text-ink-muted">Última aquisição realizada</p><div className="mt-1">{latest?.manufacturer?<ManufacturerBadge manufacturer={latest.manufacturer}/>:<p className="text-sm font-semibold">{latest?"Fabricante não informado":"Nenhuma registrada"}</p>}</div>{latest&&<p className="text-xs text-ink-muted">{day(latest.date)}</p>}</div>
+          <div className="border-t border-surface-border pt-2"><p className="text-xs text-ink-muted">Identidade visual do cadastro</p>{facts.label?<ManufacturerBadge manufacturer={facts.label}/>:<p className="text-xs text-ink-muted">Não informada</p>}<p className="mt-1 text-xs text-ink-muted">A aquisição não confirma início de uso.</p></div>
         </div>
         <details className="mt-3 rounded-xl border border-surface-border/50 bg-void/20 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><History size={16} className="text-violet-300"/>Histórico de fabricantes ({events?.length??0})</summary>
           <ol className="ml-2 space-y-3 border-l border-violet-400/30 pl-4">{events?.map(e=><li key={e.id} className="relative space-y-1 border-b border-surface-border/40 pb-3 last:border-0"><span aria-hidden="true" className="absolute -left-[21px] top-1.5 size-2.5 rounded-full border-2 border-surface bg-violet-300"/>
-            <p className="text-sm font-semibold">{e.manufacturer||"Fabricante não informado"}</p>
+            {e.manufacturer?<ManufacturerBadge manufacturer={e.manufacturer}/>:<p className="text-sm font-semibold">Fabricante não informado</p>}
             <p className="text-xs text-ink-muted">Aquisição · {day(e.date)}{e.quantity!=null?` · quantidade ${e.quantity}`:""}{e.dosage?` · ${e.dosage}`:""}</p>
             {e.pharmacy&&<Link className="text-xs text-emerald-300" href={`/saude/farmacias/detalhes?id=${encodeURIComponent(e.pharmacy.id||"")}`}>{e.pharmacy.name}</Link>}
             <p className="text-xs text-ink-secondary">{e.cycle?.startedAt?`Início documentado: ${day(e.cycle.startedAt)} · término não informado`:"Início de uso a confirmar"}</p>

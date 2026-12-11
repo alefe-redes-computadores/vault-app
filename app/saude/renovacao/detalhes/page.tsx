@@ -4,6 +4,11 @@ import { prescriptionDay } from "@/lib/health-intelligence/prescription-lifecycl
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import {HealthSupplyEntry} from "@/components/saude/HealthSupplyEntry";
+import {acquisitionAppearanceHref,acquisitionResultHref} from "@/lib/medications/acquisition-continuation";
+import {isRecordedManufacturerAcquisition,projectManufacturerContinuity} from "@/lib/medications/manufacturer-continuity";
+import {findPreviousManufacturerM129} from "@/lib/medications/manufacturer-transition-m129";
+import {manufacturerComparisonKeyM129} from "@/lib/medications/manufacturer-catalog-m129";
+import {retroReviewHref} from "@/lib/today/retro-batch-review";
 import { isPrescriptionOnly, linkedAcquisitionCommitment } from "@/lib/health-supply/renewal-event";
 import { presentRenewalEvent } from "@/lib/health-supply/renewal-event-presentation";
 import { useLocalDay } from "@/hooks/useLocalDay";
@@ -191,7 +196,7 @@ function DetalhesRenovacaoContent() {
     useSearchParams();
 
   const rawReturnTo = searchParams.get("return_to");
-  const returnTo = safeReturnTarget(rawReturnTo, "/saude/renovacao");
+  const returnTo = safeReturnTarget(rawReturnTo||searchParams.get("receipt_origin"), "/saude/renovacao");
 
   const id =
     searchParams.get(
@@ -302,6 +307,14 @@ function DetalhesRenovacaoContent() {
   const hospital = relationSnapshot?.hospital;
   const local = relationSnapshot?.local;
   const historicoRenovacoes = relationSnapshot?.historico ?? [];
+  const receiptVerified=!!(renovacao?.id===id&&medicamento?.id===renovacao.medicamento_id&&renovacao.user_id===user?.id&&renovacao.person_id===activePersonId&&isRecordedManufacturerAcquisition(renovacao,hojeISO));
+  const showReceiptResult=searchParams.get("receipt_result")==="1"&&receiptVerified;
+  const receiptMode=searchParams.get("stock_review")==="counted"?"counted":searchParams.get("stock_review")==="added"?"added":undefined;
+  const receiptContinuation={acquisitionId:id,medicationId:renovacao?.medicamento_id??"",origin:returnTo,stockMode:receiptMode as "added"|"counted"|undefined};
+  const receiptPrior=renovacao&&showReceiptResult?findPreviousManufacturerM129(renovacao,relationSnapshot?.manufacturerHistory??[]):null;
+  const receiptManufacturer=readManufacturerMetadata(renovacao?.observacoes).manufacturer;
+  const receiptChanged=!!(receiptPrior&&receiptManufacturer&&manufacturerComparisonKeyM129(receiptPrior)!==manufacturerComparisonKeyM129(receiptManufacturer));
+  const latestReceipt=medicamento&&showReceiptResult?projectManufacturerContinuity(medicamento,relationSnapshot?.manufacturerHistory??[],hojeISO).latestAcquisition?.id===id:false;
 
   /*
    * A validade histórica não é mais calculada nesta página.
@@ -1460,6 +1473,7 @@ function DetalhesRenovacaoContent() {
           </motion.div>
         </section>
 
+        {showReceiptResult&&<section aria-label="Resultado da aquisição" className="mx-5 mt-4 space-y-3"><div className="rounded-[22px] border border-emerald-400/25 bg-emerald-400/[.06] p-5 text-center"><CheckCircle2 size={34} className="mx-auto text-emerald-300"/><h2 className="mt-3 text-lg font-semibold">Aquisição registrada</h2><p className="mt-1 text-xs text-ink-muted">Registro localizado neste aparelho. A confirmação remota é independente.</p></div>{receiptChanged&&<div className="space-y-3 rounded-[22px] border border-surface-border bg-surface p-4"><h3 className="text-sm font-semibold">Mudança de fabricante</h3><div className="flex flex-wrap items-center justify-between gap-2"><ManufacturerBadge manufacturer={receiptPrior}/><span aria-hidden="true">→</span><ManufacturerBadge manufacturer={receiptManufacturer}/></div><p className="text-xs text-ink-muted">{latestReceipt?"Última aquisição registrada.":"Aquisição histórica selecionada."} O histórico anterior permanece preservado.</p></div>}{receiptManufacturer&&<button type="button" onClick={()=>router.push(acquisitionAppearanceHref(receiptContinuation))} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void">Personalizar aparência</button>}{receiptMode&&renovacao.data_aquisicao&&renovacao.data_aquisicao<hojeISO&&<button type="button" onClick={()=>router.push(withReturnTarget(retroReviewHref(renovacao.medicamento_id,renovacao.data_aquisicao,receiptMode),acquisitionResultHref(receiptContinuation)))} className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-surface-border bg-surface p-3 text-left text-sm"><History size={18} className="text-ice"/>Revisar registros anteriores<ChevronRight size={17}/></button>}<button type="button" onClick={()=>router.replace(returnTo)} className="min-h-11 w-full text-xs text-ink-muted">Concluir e voltar</button></section>}
         {eventPresentation?.planned&&!legacyCommitment&&renovacao.id&&<div className="mx-5 mt-4"><button type="button" onClick={()=>router.push("/saude/retiradas/nova?"+new URLSearchParams({medicamento_id:renovacao.medicamento_id,legacy_plan_id:renovacao.id!,tipo:renovacao.tipo_aquisicao==="sus"?"sus":"farmacia",return_to:`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`}).toString())} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-ice/25 bg-ice/10 px-3 text-left text-sm font-semibold text-ice"><Calendar size={17}/><span className="flex-1">Organizar compromisso de aquisição</span><ChevronRight size={16}/></button></div>}
 
         {!relationSnapshot?.documento && renovacao.id && user?.id && activePersonId && <Macro02HistoricalReferenceNotice key={user.id+":"+activePersonId+":"+renovacao.id} uid={user.id} personId={activePersonId} renewalId={renovacao.id} medicationId={renovacao.medicamento_id} localMissing={Boolean(renovacao.document_id)}/>}
@@ -1479,7 +1493,7 @@ function DetalhesRenovacaoContent() {
             <ManufacturerTransitionPanelM129
               key={`transition-${renovacao.id}`}
               acquisition={renovacao}
-              history={historicoRenovacoes}
+              history={relationSnapshot?.manufacturerHistory??historicoRenovacoes}
               medication={medicamento}
               onSave={(nextObservations) => updateRenovacao(renovacao.id!, { observacoes: nextObservations })}
             />

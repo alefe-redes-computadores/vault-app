@@ -5,6 +5,8 @@
 import { manufacturerComparisonKeyM129 } from './manufacturer-catalog-m129';
 import { readManufacturerMetadata } from './manufacturer-experience';
 import type { Renovacao, Medicamento } from '@/lib/types';
+import {ownedMedicationRenewals} from "@/lib/health-intelligence/medication-owner-events";
+import {isRecordedManufacturerAcquisition} from "./manufacturer-continuity";
 
 export const MANUFACTURER_TRANSITION_PREFIX_M129 = '[VAULT:TROCA-FABRICANTE]';
 export type ManufacturerAssessmentM129 = 'better' | 'same' | 'worse' | 'unknown';
@@ -101,10 +103,8 @@ export function findPreviousManufacturerM129(current: Renovacao, history: readon
   const acquisitionDate = current.data_aquisicao;
   if (!current.id || !current.user_id || !current.person_id || !acquisitionDate ||
     !validClinicalDayM129(acquisitionDate)) return null;
-  const candidates = history.filter(row =>
-    row.id && row.id !== current.id &&
-    row.user_id === current.user_id && row.person_id === current.person_id &&
-    row.medicamento_id === current.medicamento_id &&
+  const candidates = ownedMedicationRenewals(history,{id:current.medicamento_id,user_id:current.user_id,person_id:current.person_id}).filter(row =>
+    row.id && row.id !== current.id && isRecordedManufacturerAcquisition(row,acquisitionDate) &&
     row.data_aquisicao && validClinicalDayM129(row.data_aquisicao) &&
     row.data_aquisicao < acquisitionDate &&
     readManufacturerMetadata(row.observacoes).manufacturer

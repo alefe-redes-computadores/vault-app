@@ -6,11 +6,12 @@ import { explicitStockUnit } from '@/lib/dose-premium/stock-cycle';
 import type { Medicamento } from '@/lib/types';
 import { calculateLiquidPackageSS7, calculatePackageUnitsSS7, type PackageEvidenceSS7 } from '@/lib/health-supply/package-evidence-ss7';
 
-export function MedicationPackageConversionSS7({ medication, onApply, onInvalidate, draftKey, suggestedVolume, onDraftApply, draftBalance = false }: {
+export function MedicationPackageConversionSS7({ medication, onApply, onInvalidate, draftKey, suggestedVolume, onDraftApply, draftBalance = false, defaultOpen }: {
   medication: Pick<Medicamento,'id'|'estoque_unidade_medida'> | null | undefined;
   onApply?: (evidence: PackageEvidenceSS7) => void;
   onDraftApply?: (evidence: Omit<PackageEvidenceSS7,'medicationId'|'confirmedAt'>) => void;
   draftBalance?: boolean;
+  defaultOpen?: boolean;
   onInvalidate?: () => void;
   draftKey?: string;
   suggestedVolume?: number | null;
@@ -63,7 +64,7 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
       setFeedback('');
       onInvalidate?.();
     };
-    return <details className="mt-3 rounded-2xl border border-ice/20 bg-ice/[.04] p-3">
+    return <details open={defaultOpen} className="mt-3 rounded-2xl border border-ice/20 bg-ice/[.04] p-3">
       <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-semibold text-ice"><Droplet size={16}/> Informar recebimento por frascos</summary>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <label className="text-xs text-ink-muted">Frascos recebidos<input inputMode="numeric" value={boxes} onChange={e => edit('bottles',e.target.value)} className={inputClass}/></label>
@@ -86,7 +87,7 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
   const result = calculatePackageUnitsSS7(Number(boxes), Number(unitsPerBox), unit);
   const eligible = Boolean(canApply && result);
   return (
-    <details className="mt-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[.04] p-3">
+    <details open={defaultOpen} className="mt-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[.04] p-3">
       <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-semibold text-emerald-200"><Calculator size={16}/> Informar por caixas fechadas (opcional)</summary>
       <p className="mt-2 text-xs leading-relaxed text-ink-muted">Informe o conteúdo real escrito na embalagem. O VAULT não presume 20, 30 ou outra quantidade por caixa. {draftBalance ? 'O cálculo apenas preenche o saldo informado. Não registra uma aquisição.' : 'Esta operação não modifica estoque até você confirmar e salvar a aquisição.'}</p>
       {medication && !unit ? <p role="status" className="mt-2 text-xs text-amber-300">Defina a unidade do estoque no cadastro antes de converter caixas.</p> : null}

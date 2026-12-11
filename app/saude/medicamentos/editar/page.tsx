@@ -7,6 +7,9 @@ import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import { formatRegulatoryVerificationDate } from "@/lib/medication-catalog/verification-date";
 import { projectMedicationCatalogChoices, uniqueCatalogDraftStrengthV26 } from "@/lib/medications/catalog-review-projection";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
+import {renovacoesRepository} from "@/lib/repositories/renovacoes";
+import {isRecordedManufacturerAcquisition} from "@/lib/medications/manufacturer-continuity";
+import {acquisitionResultHref} from "@/lib/medications/acquisition-continuation";
 import { toggleMedicationIdentityColor } from "@/lib/medications/identity-color-selection";
 import { MedicationStableTimeInputM4P2 } from "@/components/saude/MedicationStableTimeInputM4P2";
 import { MedicationAppearanceColors, MedicationAppearancePanel } from "@/components/saude/MedicationAppearancePanel";
@@ -327,6 +330,12 @@ function EditarMedicamentoContent() {
   } =
     useActivePersonId();
 
+  const acquisitionId=searchParams.get("acquisition_id");
+  const acquisitionScope=JSON.stringify([user?.id,activePersonId,id,acquisitionId]);
+  const [verifiedAcquisitionScope,setVerifiedAcquisitionScope]=useState<string|null>(null);
+  useEffect(()=>{let cancelled=false;if(!acquisitionId||!user?.id||!activePersonId)return;void renovacoesRepository.getById(acquisitionId,activePersonId).then(row=>{const now=new Date();const day=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");if(!cancelled&&row?.id===acquisitionId&&row.medicamento_id===id&&row.user_id===user.id&&row.person_id===activePersonId&&isRecordedManufacturerAcquisition(row,day))setVerifiedAcquisitionScope(acquisitionScope);}).catch(()=>{});return()=>{cancelled=true;};},[acquisitionScope,acquisitionId,user?.id,activePersonId,id]);
+  const receiptReturn=verifiedAcquisitionScope===acquisitionScope&&acquisitionId?(()=>{const safe=safeReturnTarget(searchParams.get("return_to"),"");const url=new URL(safe||"/","https://vault.local");if(url.pathname==="/saude/renovacao/detalhes"&&url.searchParams.get("id")===acquisitionId)return safe;return acquisitionResultHref({acquisitionId,origin:"/saude/renovacao"});})():null;
+  useEffect(()=>{if(!receiptReturn||editIntent!=="posologia")return;const target=document.getElementById("acquisition-appearance");if(target)target.scrollIntoView({block:"start"});},[receiptReturn,editIntent]);
   const {
     run: runSave,
     isSubmitting:
@@ -3669,6 +3678,7 @@ function EditarMedicamentoContent() {
           errorMessage:
             "Erro ao salvar alterações",
 
+          successUrl:receiptReturn??undefined,
           goBackOnSuccess:
             editIntent ===
             "menu",
@@ -3765,6 +3775,7 @@ function EditarMedicamentoContent() {
         return;
       }
 
+      if(receiptReturn){router.replace(receiptReturn);return;}
       if (
         editIntent !==
         "menu"
@@ -5036,6 +5047,7 @@ function EditarMedicamentoContent() {
                 className="space-y-6"
               >
                 {medicationUnitMode==='premium'&&currentMedication&&user?.id&&activePersonId&&<MedicationHabitualUnitEditor key={JSON.stringify([user.id,activePersonId,id])} medication={currentMedication} owner={{user_id:user.id,person_id:activePersonId}}/>}
+                <div id="acquisition-appearance" className="scroll-mt-24">{receiptReturn&&<div className="mb-3 rounded-xl border border-ice/25 bg-ice/5 p-3 text-xs text-ink-secondary"><p>Personalização vinculada à aquisição registrada. Não altera o fabricante histórico.</p><button type="button" onClick={handleBack} className="mt-2 min-h-11 font-semibold text-ice">Voltar à aquisição</button></div>}
                 <MedicationAppearancePanel title="Aparência do Remédio">
                   <MedicationIdentityPreview name={nome} format={formato} colors={cores} laboratorio={laboratorioEtiqueta} />
                   <div className="mb-4 rounded-2xl border border-violet-300/15 bg-violet-300/[.035] p-3">
@@ -5062,7 +5074,7 @@ function EditarMedicamentoContent() {
                       <MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor} format={formato} ownerId={user?.id} />
                     </MedicationIdentityColorPicker>
                   </MedicationAppearanceColors>
-                </MedicationAppearancePanel>
+                </MedicationAppearancePanel></div>
 
                 {isGotas && (
                   <CalculadoraGotas

@@ -16,10 +16,12 @@ import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPac
 import { certifiedBottleVolumeSS7, describePackageEvidenceSS7, writePackageEvidenceSS7, packageEvidenceMatchesSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
 import { medicationScheduleSupplyHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
-import { retroReviewHref } from "@/lib/today/retro-batch-review";
 import type { MedicationReference } from "@/lib/medication-intelligence/types";
 import { catalogPresentationFitSTB, catalogReferenceUsableSTB } from "@/lib/health/medication-reference-fit-stb";
 import { projectManufacturerContinuity } from "@/lib/medications/manufacturer-continuity";
+import {AcquisitionManufacturerHistory} from "@/components/saude/AcquisitionManufacturerHistory";
+import {ManufacturerBadge} from "@/components/saude/ManufacturerBadge";
+import {acquisitionResultHref,acquisitionAppearanceHref,acquisitionStockPreview} from "@/lib/medications/acquisition-continuation";
 import { manufacturerComparisonKeyM129, manufacturerKeyM129, recognizedManufacturerM129 } from "@/lib/medications/manufacturer-catalog-m129";
 import { attachManufacturerMetadata, readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
@@ -28,6 +30,7 @@ import { safeReturnTarget } from "@/lib/navigation/return-context";
 import {
   Suspense,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -45,6 +48,9 @@ import {
   ArrowLeft,
   Building2,
   Calendar,
+  ChevronDown,
+  ClipboardCheck,
+  Factory,
   Camera,
   Check,
   DollarSign,
@@ -755,6 +761,7 @@ function NovaRenovacaoContent() {
     }
   };
   const [packageEvidence, setPackageEvidence] = useState<PackageEvidenceSS7 | null>(null);
+  const [quantityMode,setQuantityMode]=useState<"units"|"packages">("units");
   const [manualDescription, setManualDescription] = useState<string | null>(null);
 
   const [
@@ -825,7 +832,7 @@ function NovaRenovacaoContent() {
         item
       ) =>
         item.id ===
-        medicamentoId
+        medicamentoId && item.user_id===user?.id && item.person_id===activePersonId
     );
 
   const {documents:receiptDocuments,isLoading:receiptDocumentsLoading}=useDocumentsState(activePersonId || undefined);
@@ -843,18 +850,17 @@ function NovaRenovacaoContent() {
     catalogPresentationFitSTB(selectedMedicamento, reference) === "match"
       ? product : null;
   const knownManufacturer = recognizedManufacturerM129(fabricante);
-  const previousManufacturers = Array.from(new Map(renovacoes
-    .filter(row => row.user_id === user?.id && row.person_id === activePersonId && row.data_aquisicao)
-    .map(row => readManufacturerMetadata(row.observacoes))
-    .filter(item => item.manufacturer && item.manufacturerId)
-    .map(item => [item.manufacturerId!, item.manufacturer!] as const)).entries()).slice(0, 6);
-  const manufacturerProjection=selectedMedicamento?projectManufacturerContinuity(selectedMedicamento,renovacoes,getLocalTodayISO()):null;
+  const manufacturerDay=getLocalTodayISO();
+  const manufacturerProjection=useMemo(()=>selectedMedicamento?projectManufacturerContinuity(selectedMedicamento,renovacoes,manufacturerDay):null,[selectedMedicamento,renovacoes,manufacturerDay]);
+  const previousManufacturers=manufacturerProjection?.manufacturerHistory??[];
   const previousAppearanceManufacturer=manufacturerProjection?.latestManufacturer || (!manufacturerProjection?.latestAcquisition?manufacturerProjection?.label:null);
   const manufacturerChanged=Boolean(fabricante.trim()&&previousAppearanceManufacturer&&manufacturerComparisonKeyM129(fabricante)!==manufacturerComparisonKeyM129(previousAppearanceManufacturer));
-  const [appearanceReview,setAppearanceReview]=useState(false);
-  useEffect(()=>setAppearanceReview(false),[medicamentoId,fabricante,activePersonId,user?.id]);
+  const [appearanceChoice,setAppearanceChoice]=useState<string|null>(null);
+  const appearanceScope=JSON.stringify([user?.id,activePersonId,medicamentoId,manufacturerComparisonKeyM129(fabricante)]);
+  const appearanceReview=appearanceChoice===appearanceScope;
+  const setAppearanceReview=(enabled:boolean)=>setAppearanceChoice(enabled?appearanceScope:null);
   const manufacturerField = (
-    <div className="mt-3 space-y-2">
+    <section aria-label="Fabricante" className="space-y-3 rounded-[22px] border border-surface-border/60 bg-surface p-3.5">
       <ManufacturerFieldM129 label="Laboratório fabricante (opcional)" value={fabricante} onChange={editManufacturer} />
       {catalogManufacturer && catalogManufacturerProduct !== catalogManufacturer.id && (
         <button type="button" className="min-h-11 rounded-xl border border-surface-border px-3 text-left text-xs text-ice"
@@ -862,18 +868,9 @@ function NovaRenovacaoContent() {
           Confirmar fabricante da referência após conferir a embalagem: {catalogManufacturer.manufacturer}
         </button>
       )}
-      {manufacturerChanged&&<div className="rounded-[22px] border border-surface-border bg-surface p-4 space-y-3"><p className="font-display text-lg font-semibold">Novo fabricante registrado na aquisição</p><div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center"><div className="min-w-0 space-y-2"><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-violet-400/10"><MedicationFormatIcon formato={selectedMedicamento?.formato} cores={selectedMedicamento?.cores} size={32}/></span><p className="break-words text-sm font-medium">{previousAppearanceManufacturer}</p><p className="text-xs text-ink-muted">Identidade anterior</p></div><span aria-hidden="true" className="text-ink-muted">→</span><div className="min-w-0 space-y-2"><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-violet-400/10"><MedicationFormatIcon formato={selectedMedicamento?.formato} cores={selectedMedicamento?.cores} size={32}/></span><p className="break-words text-sm font-medium">{fabricante}</p><p className="text-xs text-ink-muted">Conferir aparência</p></div></div><p className="border-t border-surface-border pt-3 text-sm font-medium">A aparência do medicamento mudou?</p><p className="text-xs text-ink-muted">A aparência atual será preservada, a menos que você decida revisá-la. A compra não confirma início de uso.</p><div className="grid gap-2 sm:grid-cols-2"><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className={`min-h-11 rounded-xl border px-3 text-xs ${!appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Manter aparência atual</button><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 rounded-xl border px-3 text-xs ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button></div></div>}
-      {previousManufacturers.length > 0 && (
-        <details className="rounded-xl border border-surface-border p-2 text-xs">
-          <summary className="min-h-11 cursor-pointer py-3">Fabricantes registrados anteriormente</summary>
-          {previousManufacturers.map(([id, name]) => (
-            <button key={id} type="button" className="block min-h-11 w-full rounded-xl px-2 text-left text-ice"
-              aria-pressed={selectedManufacturerId === id}
-              onClick={() => { editManufacturer(name); setSelectedManufacturerId(id); }}>{name}</button>
-          ))}
-        </details>
-      )}
-    </div>
+      <AcquisitionManufacturerHistory key={JSON.stringify([user?.id,activePersonId,medicamentoId])} items={previousManufacturers} selectedName={fabricante} onSelect={item=>{editManufacturer(item.name);setSelectedManufacturerId(item.manufacturerId);}}/>
+      {manufacturerChanged&&<div className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><h3 className="text-sm font-semibold">Fabricante diferente do cadastro ou histórico recente</h3><div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"><div className="min-w-0"><ManufacturerBadge manufacturer={previousAppearanceManufacturer}/><p className="mt-1 text-xs text-ink-muted">Referência anterior</p></div><span aria-hidden="true" className="text-ink-muted">→</span><div className="min-w-0"><ManufacturerBadge manufacturer={fabricante}/><p className="mt-1 text-xs text-ink-muted">Nesta aquisição</p></div></div><p className="text-xs text-ink-muted">A aparência atual e o histórico permanecem preservados. A aquisição não confirma início de uso.</p><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 w-full rounded-xl border px-3 text-sm ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className="min-h-11 w-full text-xs text-ink-muted">Manter aparência atual</button></div>}
+    </section>
   );
   const liquidDraftKey = user?.id && activePersonId && selectedMedicamento?.id
     ? `vault:acquisition-bottle:v1:${JSON.stringify([user.id,activePersonId,selectedMedicamento.id,tipoAquisicao,selectedWithdrawalId || null,selectedMedicamento.estoque_unidade_medida])}`
@@ -1074,7 +1071,9 @@ function NovaRenovacaoContent() {
       );
 
       if (medicamentoId && medicamentoId !== item.id) {
-        if (packageEvidence) setQuantidadeAdicionar("");
+        setQuantidadeAdicionar("");
+        setQuantityMode("units");
+        setAppearanceChoice(null);
         setPackageEvidence(null);
         editManufacturer("");
       }
@@ -1432,12 +1431,11 @@ function NovaRenovacaoContent() {
       }
 
       if (
-        parsePositiveNumber(
+        (quantityMode==="packages"&&!evidenceForMedication)||parsePositiveNumber(
           quantidadeAdicionar
         ) === undefined
       ) {
-        newErrors.quantidadeAdicionar =
-          "Informe uma quantidade maior que zero";
+        newErrors.quantidadeAdicionar = quantityMode==="packages"?"Confira e aplique o total das embalagens.":"Informe uma quantidade maior que zero";
       }
 
       if (
@@ -1781,12 +1779,11 @@ function NovaRenovacaoContent() {
           errorMessage:
             "Erro ao registrar aquisição",
 
-          successUrl: () =>
-            acquisitionDateForReview && acquisitionDateForReview < getLocalTodayISO() && medicamentoId
-              ? retroReviewHref(medicamentoId, acquisitionDateForReview, useCurrentCount ? "counted" : "added")
-              : appearanceReview&&manufacturerChanged&&createdAcquisitionId
-                ? "/saude/renovacao/detalhes?"+new URLSearchParams({id:createdAcquisitionId,return_to:returnTo}).toString()
-                : returnTo,
+          successUrl: () => {
+            if(!createdAcquisitionId)return returnTo;
+            const continuation={acquisitionId:createdAcquisitionId,medicationId:medicamentoId,origin:returnTo,stockMode:isBackdatedAcquisition?(useCurrentCount?"counted" as const:"added" as const):undefined};
+            return appearanceReview&&manufacturerChanged?acquisitionAppearanceHref(continuation):acquisitionResultHref(continuation);
+          },
         }
       ).finally(
         () => {
@@ -1831,6 +1828,11 @@ function NovaRenovacaoContent() {
     setQuantidadeAdicionar(value);
     setPackageEvidence(null);
   }
+  const stockUnit=explicitStockUnit(selectedMedicamento?.estoque_unidade_medida);
+  const packagesAvailable=stockUnit==="tablet"||stockUnit==="capsule"||stockUnit==="ml"||stockUnit==="drop";
+  const preview=acquisitionStockPreview({registered:stockSnapshot?.registeredQuantity??null,received:receivedCount,mode:useCurrentCount?"counted":"add",initial:saldoAnteriorTexto,counted:currentCountText,unitKnown:!!stockUnit});
+  const displayStock=(value:number|null)=>value===null?"A conferir":value.toLocaleString("pt-BR",{maximumFractionDigits:6})+" "+(selectedMedicamento?.estoque_unidade_medida??"");
+  const selectQuantityMode=(mode:"units"|"packages")=>{if(mode===quantityMode)return;setQuantityMode(mode);setQuantidadeAdicionar("");setPackageEvidence(null);};
 
   // ==========================================================
   // RENDER
@@ -2179,25 +2181,6 @@ function NovaRenovacaoContent() {
             )}
           </motion.div>
 
-          {offerCountReview && <section aria-label={isBackdatedAcquisition?"Conferir saldo de aquisição retroativa":"Conferir saldo da aquisição"} className="rounded-[22px] border border-ice/20 bg-ice/[0.035] p-4">
-            <h3 className="text-sm font-bold text-ink-primary">{isBackdatedAcquisition?"Aquisição de uma data passada":"Continuidade do estoque"}</h3>
-            <p className="mt-1 text-xs leading-relaxed text-ink-muted">{isBackdatedAcquisition?"Informe separadamente quantas unidades recebeu naquele dia e o que o saldo cadastrado representa hoje. Estoque não confirma doses tomadas.":"O saldo anterior ainda não tem uma contagem comprovada. Se conferir o saldo físico após este recebimento, o próprio registro da aquisição estabelece a base para as próximas doses, sem outra regularização."}</p>
-            <div className="mt-3 space-y-2">
-              <label className="flex items-start gap-2 rounded-xl border border-surface-border p-3 text-xs text-ink-primary"><input type="radio" name="m62-retro-stock-mode" checked={!useCurrentCount} onChange={() => setRetroStockMode("add")} className="mt-0.5 size-4 accent-cyan-400"/><span><strong>Somar quantidade adquirida ao saldo já registrado.</strong><span className="mt-1 block text-ink-muted">{isBackdatedAcquisition?"Use apenas se essas unidades ainda não foram incorporadas ao saldo atual. A revisão posterior pode descontar tomadas selecionadas.":"Soma a aquisição sem presumir uma contagem física anterior."}</span></span></label>
-              <label className="flex items-start gap-2 rounded-xl border border-surface-border p-3 text-xs text-ink-primary"><input type="radio" name="m62-retro-stock-mode" checked={useCurrentCount} onChange={() => setRetroStockMode("counted")} className="mt-0.5 size-4 accent-cyan-400"/><span><strong>Informar a quantidade que tenho agora.</strong><span className="mt-1 block text-ink-muted">{isBackdatedAcquisition?"O Vault registra a compra/retirada passada, mas não soma novamente as unidades; usa a sua contagem atual.":"Registra o recebimento e o saldo físico após a aquisição na mesma operação."}</span></span></label>
-            </div>
-            {useCurrentCount && suggestedCurrentCount!==null && <button type="button" onClick={()=>{if(!selectedMedicamento?.id)return;trigger("vibrate");cycleCountRef.current={id:selectedMedicamento.id,mode:"current",snapshot:captureStockCount(selectedMedicamento)};setCurrentCountText(String(suggestedCurrentCount));}} className="mt-3 min-h-11 w-full rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 text-left text-xs font-semibold text-emerald-300">Conferi o saldo físico após o recebimento: {suggestedCurrentCount.toLocaleString("pt-BR",{maximumFractionDigits:6})} {selectedMedicamento?.estoque_unidade_medida}</button>}
-            {useCurrentCount && <label className="mt-3 block text-xs font-semibold text-ink-primary">Saldo realmente contado agora *<input type="number" min="0" step="any" inputMode="decimal" value={currentCountText} onChange={e => {if(selectedMedicamento?.id&&(cycleCountRef.current?.id!==selectedMedicamento.id||cycleCountRef.current.mode!=="current"||!currentCountText.trim()))cycleCountRef.current={id:selectedMedicamento.id,mode:"current",snapshot:captureStockCount(selectedMedicamento)};setCurrentCountText(e.target.value);}} placeholder="Ex.: 18" aria-invalid={Boolean(errors.currentCount)} className="mt-2 min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-sm text-ink-primary"/>{errors.currentCount && <span role="alert" className="mt-1 block text-xs text-coral">{errors.currentCount}</span>}</label>}
-          </section>}
-          {saldoAnteriorDesconhecido && !useCurrentCount && (
-            <section className="rounded-[22px] border border-amber-400/30 bg-amber-400/[0.055] p-4">
-              <label htmlFor="m42-saldo-anterior" className="text-sm font-semibold text-ink-primary">Saldo antes deste recebimento *</label>
-              <p className="mt-1 text-xs leading-relaxed text-ink-muted">O Vault ainda não conhece o estoque deste medicamento. Informe quantas unidades já havia antes desta compra/retirada. Se não havia nenhuma, digite 0. A quantidade adquirida será somada somente depois da confirmação.</p>
-              <input id="m42-saldo-anterior" type="number" min="0" step="any" inputMode="decimal" value={saldoAnteriorTexto} onChange={event=>{if(selectedMedicamento?.id&&(cycleCountRef.current?.id!==selectedMedicamento.id||cycleCountRef.current.mode!=="initial"||!saldoAnteriorTexto.trim()))cycleCountRef.current={id:selectedMedicamento.id,mode:"initial",snapshot:captureStockCount(selectedMedicamento)};setSaldoAnteriorTexto(event.target.value);}} placeholder="Ex.: 0" aria-invalid={Boolean(errors.saldoAnterior)} className="mt-3 min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-4 text-sm text-ink-primary focus:border-amber-400/60"/>
-              {errors.saldoAnterior && <p role="alert" className="mt-1 text-xs text-coral">{errors.saldoAnterior}</p>}
-            </section>
-          )}
-
           {/* ==================================================
               COMPRA
               ================================================== */}
@@ -2415,90 +2398,9 @@ function NovaRenovacaoContent() {
                 )}
               </div>
 
-              <div>
-                <label className="mb-1.5 flex items-center gap-2 text-sm font-medium text-ink-primary">
-                  <PackagePlus
-                    size={
-                      16
-                    }
-                    className="text-ink-muted"
-                  />
 
-                  Quantidade adquirida
-                </label>
 
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.5"
-                  placeholder="Opcional"
-                  value={
-                    quantidadeAdicionar
-                  }
-                  onChange={
-                    (
-                      event
-                    ) =>
-                      updateQuantitySS7(
-                        event.target.value
-                      )
-                  }
-                  error={
-                    errors.quantidadeAdicionar
-                  }
-                />
 
-                <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={liquidDraftKey} medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} onInvalidate={()=>{if(evidenceForMedication?.liquid){setPackageEvidence(null);setQuantidadeAdicionar("");}}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
-                {manufacturerField}
-                <p className="mt-1.5 text-xs text-ink-muted">
-                  A quantidade recebida será somada ao saldo confirmado depois de salvar.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
-                <Input
-                  label="Lote (opcional)"
-                  value={
-                    lote
-                  }
-                  onChange={
-                    (
-                      event
-                    ) =>
-                      setLote(
-                        event.target.value
-                      )
-                  }
-                  placeholder="Lote..."
-                />
-
-                <Input
-                  label="Validade do produto"
-                  value={
-                    validadeProduto
-                  }
-                  onChange={
-                    (
-                      event
-                    ) =>
-                      setValidadeProduto(
-                        handleDateMask(
-                          event.target.value
-                        )
-                      )
-                  }
-                  placeholder="DD/MM/AAAA"
-                  maxLength={
-                    10
-                  }
-                  inputMode="numeric"
-                  error={
-                    errors.validadeProduto
-                  }
-                />
-              </div>
             </motion.div>
           ) : (
             <motion.div
@@ -2590,47 +2492,7 @@ function NovaRenovacaoContent() {
                 </button>
               </div>
 
-              <div>
-                <label className="mb-1.5 flex items-center gap-2 text-sm font-medium text-ink-primary">
-                  <PackagePlus
-                    size={
-                      16
-                    }
-                    className="text-ink-muted"
-                  />
 
-                  Quantidade retirada
-                </label>
-
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.5"
-                  placeholder="Opcional"
-                  value={
-                    quantidadeAdicionar
-                  }
-                  onChange={
-                    (
-                      event
-                    ) =>
-                      updateQuantitySS7(
-                        event.target.value
-                      )
-                  }
-                  error={
-                    errors.quantidadeAdicionar
-                  }
-                />
-
-                <MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>
-                <MedicationPackageConversionSS7 key={liquidDraftKey} medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} onInvalidate={()=>{if(evidenceForMedication?.liquid){setPackageEvidence(null);setQuantidadeAdicionar("");}}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
-                {manufacturerField}
-                <p className="mt-1.5 text-xs text-ink-muted">
-                  A quantidade recebida será somada ao saldo confirmado depois de salvar.
-                </p>
-              </div>
 
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-ink-primary">
@@ -2710,22 +2572,65 @@ function NovaRenovacaoContent() {
             </motion.div>
           )}
 
+          <section aria-label="Quantidade registrada" className="space-y-3 rounded-[22px] border border-surface-border/60 bg-surface p-3.5">
+            <h3 className="flex items-center gap-2 text-sm font-semibold"><PackagePlus size={18} className="text-ice"/>Quantidade registrada</h3>
+            {packagesAvailable&&<div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-raised p-1">{(["units","packages"] as const).map(mode=><button key={mode} type="button" aria-pressed={quantityMode===mode} onClick={()=>selectQuantityMode(mode)} className={`min-h-11 rounded-lg px-2 text-xs font-medium ${quantityMode===mode?"bg-surface text-ink-primary":"text-ink-muted"}`}>{mode==="units"?"Por unidades":"Por embalagens"}</button>)}</div>}
+            {quantityMode==="units"||!packagesAvailable?<><Input label="Quantidade da aquisição" type="number" inputMode="decimal" min="0" step="any" placeholder="Não informada" value={quantidadeAdicionar} onChange={event=>updateQuantitySS7(event.target.value)} error={errors.quantidadeAdicionar}/><MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/></>:<>
+              <MedicationPackageConversionSS7 key={liquidDraftKey} defaultOpen medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+              <div role="status" className="rounded-xl bg-surface-raised p-3 text-sm"><span className="block text-xs text-ink-muted">Total aplicado à aquisição</span>{evidenceForMedication?displayStock(receivedCount??null):"Aguardando conferência"}</div>
+              {errors.quantidadeAdicionar&&<p role="alert" className="text-xs text-coral">{errors.quantidadeAdicionar}</p>}
+            </>}
+            <p className="text-xs text-ink-muted">Uma única quantidade será enviada ao registro. Alterar a representação exige nova conferência.</p>
+          </section>
+          {manufacturerField}
+          {tipoAquisicao==="comprado"&&<details open={errors.validadeProduto?true:undefined} className="group rounded-[22px] border border-surface-border/60 bg-surface p-3"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold"><Calendar size={17} className="text-ink-muted"/>Lote e validade<ChevronDown size={17} className="ml-auto text-ink-muted group-open:rotate-180"/></summary><div className="pt-3">              <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
+                <Input
+                  label="Lote (opcional)"
+                  value={
+                    lote
+                  }
+                  onChange={
+                    (
+                      event
+                    ) =>
+                      setLote(
+                        event.target.value
+                      )
+                  }
+                  placeholder="Lote..."
+                />
+
+                <Input
+                  label="Validade do produto"
+                  value={
+                    validadeProduto
+                  }
+                  onChange={
+                    (
+                      event
+                    ) =>
+                      setValidadeProduto(
+                        handleDateMask(
+                          event.target.value
+                        )
+                      )
+                  }
+                  placeholder="DD/MM/AAAA"
+                  maxLength={
+                    10
+                  }
+                  inputMode="numeric"
+                  error={
+                    errors.validadeProduto
+                  }
+                />
+              </div></div></details>}
+
           {/* ==================================================
               OBSERVAÇÕES
               ================================================== */}
 
-          <motion.div
-            variants={
-              fadeUp
-            }
-            initial="initial"
-            animate="animate"
-            transition={{
-              delay:
-                0.08,
-            }}
-            className="rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm"
-          >
+          <details className="group rounded-[22px] border border-surface-border/60 bg-surface p-3"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold">Observações<ChevronDown size={17} className="ml-auto text-ink-muted group-open:rotate-180"/></summary><div className="pt-3">
             <TextArea
               label="Descrição da aquisição"
               value={description}
@@ -2735,7 +2640,7 @@ function NovaRenovacaoContent() {
             {automaticDescription && manualDescription === null && (
               <p className="mt-1.5 text-xs text-ink-muted">Descrição preenchida automaticamente. Você pode editar.</p>
             )}
-          </motion.div>
+          </div></details>
 
           <details className="group rounded-[22px] border border-surface-border/50 bg-surface/70 p-3">
             <summary className="flex min-h-10 cursor-pointer items-center gap-2 px-2 text-xs font-semibold text-ink-secondary">Vínculos opcionais · médico, hospital e local</summary>
@@ -3015,21 +2920,7 @@ function NovaRenovacaoContent() {
               ANEXO
               ================================================== */}
 
-          <motion.div
-            variants={
-              fadeUp
-            }
-            initial="initial"
-            animate="animate"
-            transition={{
-              delay:
-                0.09,
-            }}
-            className="rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm"
-          >
-            <label className="mb-3 block text-sm font-medium text-ink-primary">
-              Receita / Comprovante (opcional)
-            </label>
+          <details className="group rounded-[22px] border border-surface-border/60 bg-surface p-3"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold"><Receipt size={17} className="text-ink-muted"/>Receita e comprovantes{attachment&&<span className="text-xs text-ink-muted">· 1 anexo</span>}<ChevronDown size={17} className="ml-auto shrink-0 text-ink-muted group-open:rotate-180"/></summary><div className="pt-3">
 
             {!attachment ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-surface-border/60 bg-surface-raised p-6">
@@ -3130,7 +3021,28 @@ function NovaRenovacaoContent() {
                 </button>
               </div>
             )}
-          </motion.div>
+          </div></details>
+                    {offerCountReview && <section aria-label={isBackdatedAcquisition?"Conferir saldo de aquisição retroativa":"Conferir saldo da aquisição"} className="rounded-[22px] border border-ice/20 bg-ice/[0.035] p-4">
+            <h3 className="text-sm font-bold text-ink-primary">{isBackdatedAcquisition?"Aquisição de uma data passada":"Continuidade do estoque"}</h3>
+            <p className="mt-1 text-xs leading-relaxed text-ink-muted">{isBackdatedAcquisition?"Informe separadamente quantas unidades recebeu naquele dia e o que o saldo cadastrado representa hoje. Estoque não confirma doses tomadas.":"O saldo anterior ainda não tem uma contagem comprovada. Se conferir o saldo físico após este recebimento, o próprio registro da aquisição estabelece a base para as próximas doses, sem outra regularização."}</p>
+            <div className="mt-3 space-y-2">
+              <label className="flex items-start gap-2 rounded-xl border border-surface-border p-3 text-xs text-ink-primary"><input type="radio" name="m62-retro-stock-mode" checked={!useCurrentCount} onChange={() => setRetroStockMode("add")} className="mt-0.5 size-4 accent-cyan-400"/><span><strong>Somar quantidade adquirida ao saldo já registrado.</strong><span className="mt-1 block text-ink-muted">{isBackdatedAcquisition?"Use apenas se essas unidades ainda não foram incorporadas ao saldo atual. A revisão posterior pode descontar tomadas selecionadas.":"Soma a aquisição sem presumir uma contagem física anterior."}</span></span></label>
+              <label className="flex items-start gap-2 rounded-xl border border-surface-border p-3 text-xs text-ink-primary"><input type="radio" name="m62-retro-stock-mode" checked={useCurrentCount} onChange={() => setRetroStockMode("counted")} className="mt-0.5 size-4 accent-cyan-400"/><span><strong>Informar a quantidade que tenho agora.</strong><span className="mt-1 block text-ink-muted">{isBackdatedAcquisition?"O Vault registra a compra/retirada passada, mas não soma novamente as unidades; usa a sua contagem atual.":"Registra o recebimento e o saldo físico após a aquisição na mesma operação."}</span></span></label>
+            </div>
+            {useCurrentCount && suggestedCurrentCount!==null && <button type="button" onClick={()=>{if(!selectedMedicamento?.id)return;trigger("vibrate");cycleCountRef.current={id:selectedMedicamento.id,mode:"current",snapshot:captureStockCount(selectedMedicamento)};setCurrentCountText(String(suggestedCurrentCount));}} className="mt-3 min-h-11 w-full rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 text-left text-xs font-semibold text-emerald-300">Conferi o saldo físico após o recebimento: {suggestedCurrentCount.toLocaleString("pt-BR",{maximumFractionDigits:6})} {selectedMedicamento?.estoque_unidade_medida}</button>}
+            {useCurrentCount && <label className="mt-3 block text-xs font-semibold text-ink-primary">Saldo realmente contado agora *<input type="number" min="0" step="any" inputMode="decimal" value={currentCountText} onChange={e => {if(selectedMedicamento?.id&&(cycleCountRef.current?.id!==selectedMedicamento.id||cycleCountRef.current.mode!=="current"||!currentCountText.trim()))cycleCountRef.current={id:selectedMedicamento.id,mode:"current",snapshot:captureStockCount(selectedMedicamento)};setCurrentCountText(e.target.value);}} placeholder="Ex.: 18" aria-invalid={Boolean(errors.currentCount)} className="mt-2 min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-3 text-sm text-ink-primary"/>{errors.currentCount && <span role="alert" className="mt-1 block text-xs text-coral">{errors.currentCount}</span>}</label>}
+          </section>}
+          {saldoAnteriorDesconhecido && !useCurrentCount && (
+            <section className="rounded-[22px] border border-amber-400/30 bg-amber-400/[0.055] p-4">
+              <label htmlFor="m42-saldo-anterior" className="text-sm font-semibold text-ink-primary">Saldo antes deste recebimento *</label>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted">O Vault ainda não conhece o estoque deste medicamento. Informe quantas unidades já havia antes desta compra/retirada. Se não havia nenhuma, digite 0. A quantidade adquirida será somada somente depois da confirmação.</p>
+              <input id="m42-saldo-anterior" type="number" min="0" step="any" inputMode="decimal" value={saldoAnteriorTexto} onChange={event=>{if(selectedMedicamento?.id&&(cycleCountRef.current?.id!==selectedMedicamento.id||cycleCountRef.current.mode!=="initial"||!saldoAnteriorTexto.trim()))cycleCountRef.current={id:selectedMedicamento.id,mode:"initial",snapshot:captureStockCount(selectedMedicamento)};setSaldoAnteriorTexto(event.target.value);}} placeholder="Ex.: 0" aria-invalid={Boolean(errors.saldoAnterior)} className="mt-3 min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-4 text-sm text-ink-primary focus:border-amber-400/60"/>
+              {errors.saldoAnterior && <p role="alert" className="mt-1 text-xs text-coral">{errors.saldoAnterior}</p>}
+            </section>
+          )}
+
+
+          {selectedMedicamento&&<section aria-label="Conferência final do estoque" className="space-y-3 rounded-[22px] border border-ice/25 bg-ice/[.045] p-4"><h3 className="flex items-center gap-2 text-sm font-semibold"><ClipboardCheck size={19} className="text-ice"/>Conferência final do estoque</h3><dl className="space-y-2 text-xs">{[["Saldo registrado",preview.registered],["Quantidade da aquisição",preview.received],...(preview.initial!==null?[["Saldo anterior informado",preview.initial] as const]:[]),...(useCurrentCount?[["Contagem informada",preview.counted] as const]:[]),["Resultado esperado",preview.expected]].map(([name,value])=><div key={String(name)} className="flex items-baseline justify-between gap-3"><dt className="text-ink-muted">{name}</dt><dd className="text-right font-medium tabular-nums">{displayStock(typeof value==="number"?value:null)}</dd></div>)}</dl><p className="text-xs leading-relaxed text-ink-muted">Prévia antes de salvar. Não comprova contagem física ou movimentação persistida. {useCurrentCount?"A quantidade recebida não será somada à contagem informada novamente.":"A entrada depende da conferência canônica do saldo."}</p></section>}
         </section>
 
         {/* ====================================================
