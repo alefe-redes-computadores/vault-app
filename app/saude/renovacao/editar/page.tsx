@@ -7,6 +7,7 @@ import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import {
   Suspense,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -889,14 +890,9 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           } catch (
             error
           ) {
-            console.error(
-              "[EditarRenovacao] Falha ao carregar renovação:",
-              error
-            );
-
-            if (
-              !cancelled
-            ) {
+            console.error("[EditarRenovacao] Falha ao conferir registro.");
+            if (!cancelled&&scopeGuard()) {
+              setEditRecoveryError("Não foi possível conferir o registro e uma possível edição interrompida. Reabra esta página.");
               setRenovacao(
                 null
               );
@@ -1276,12 +1272,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
 
   const handleDelete =
     () => {
-      if (
-        !id
-      ) {
-        return;
-      }
-
+      if (!id || pendingEdit || editRequest.current || isSaving || !scopeGuard()) return;
       runDelete(
         async () => {
           if (
@@ -1301,9 +1292,9 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
            * O saldo pode já ter sofrido consumo ou outros ajustes
            * depois da aquisição original.
            */
-          await deleteRenovacao(
-            id
-          );
+          if(!scopeGuard()||editRequest.current)throw Error("Retome a edição interrompida.");
+          await deleteRenovacao(id);
+          if(!scopeGuard())return;
 
           router.replace(
             "/saude/renovacao"
@@ -1344,9 +1335,10 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         />
 
         <p className="mt-4 font-semibold text-ink-primary">
-          Renovação não encontrada
+          {editRecoveryError?"Registro não confirmado":"Renovação não encontrada"}
         </p>
 
+        {editRecoveryError&&<p role="alert" className="mt-2 text-sm text-amber-200">{editRecoveryError}</p>}
         <p className="mt-1 max-w-sm text-sm text-ink-muted">
           O registro não existe ou não pertence à pessoa ativa.
         </p>
@@ -1427,6 +1419,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 }
               }
               className="flex h-10 w-10 items-center justify-center rounded-full border border-coral/20 bg-coral/10 text-coral transition-all active:scale-95"
+              disabled={pendingEdit||isSaving}
               aria-label={somenteReceita ? "Excluir receita" : "Excluir aquisição"}
             >
               <Trash2
@@ -1443,6 +1436,8 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
             ==================================================== */}
 
         <section className="space-y-4 px-5 pt-6">
+          {pendingEdit&&<p role="status" className="rounded-xl border border-violet-400/25 bg-violet-400/10 px-3 py-2 text-xs text-violet-200">Dados e anexo da edição preservados. Retome o mesmo registro pelo botão abaixo.</p>}
+          <fieldset disabled={pendingEdit||isSaving} className="min-w-0 space-y-4 border-0 p-0">
           {/* ==================================================
               IDENTIDADE
               ================================================== */}
@@ -2431,6 +2426,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
               </p>
             </motion.div>
           )}
+          </fieldset>
         </section>
 
         {/* ====================================================
@@ -2805,9 +2801,9 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
 
 function ScopedEditarRenovacaoContent(){
   const {user}=useAuth();const {activePersonId}=useActivePersonId();const id=useSearchParams().get("id")||"";
-  const scope=JSON.stringify([user?.id,activePersonId,id]),live=useRef<string|null>(scope);live.current=scope;
-  useEffect(()=>{live.current=scope;return()=>{if(live.current===scope)live.current=null;};},[scope]);
-  return <EditarRenovacaoContent key={scope} scopeGuard={()=>live.current===scope&&!!user?.id&&!!activePersonId&&!!id}/>;
+  const scope=JSON.stringify([user?.id,activePersonId,id]),lease=useMemo(()=>({scope}),[scope]),live=useRef<typeof lease|null>(lease);live.current=lease;
+  useEffect(()=>{live.current=lease;return()=>{if(live.current===lease)live.current=null;};},[lease]);
+  return <EditarRenovacaoContent key={scope} scopeGuard={()=>live.current===lease&&!!user?.id&&!!activePersonId&&!!id}/>;
 }
 export default function EditarRenovacaoPage() {
   return (

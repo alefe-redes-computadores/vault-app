@@ -36,6 +36,11 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const restored=await journal.loadPrescriptionRequestRX04(jscope,()=>true);
  assert.equal(restored.id,request.id);assert.equal(restored.signature,request.signature);assert.equal(await restored.file.text(),'synthetic bytes');assert.equal(restored.file.name,'qa.pdf');assert.equal(restored.file.lastModified,123);
  await assert.rejects(journal.reservePrescriptionRequestRX04(jscope,()=>true,{...request,id:id(91)}));
+ // Same name, size, MIME and modification time is NOT the same attachment.
+ const alteredFile=new File(['synthetic byteS'],'qa.pdf',{type:'application/pdf',lastModified:123});
+ assert.equal(alteredFile.size,request.file.size);
+ await assert.rejects(journal.reservePrescriptionRequestRX04(jscope,()=>true,{...request,file:alteredFile}));
+ assert.equal(await (await journal.loadPrescriptionRequestRX04(jscope,()=>true)).file.text(),'synthetic bytes');
  await assert.rejects(journal.loadPrescriptionRequestRX04({...jscope,user_id:id(99)},()=>true));
  await assert.rejects(journal.loadPrescriptionRequestRX04(jscope,()=>false));
  const uploaded={...request,uploadedUrl:'synthetic-private-reference'};
@@ -45,14 +50,19 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await journal.completePrescriptionRequestRX04(jscope,()=>true,request.id);
  assert.equal(await journal.loadPrescriptionRequestRX04(jscope,()=>true),null);
  const editScope={...jscope,record_id:id(95)},edit={...request,id:id(96),signature:JSON.stringify([mid,med.dosagem,'',day,'','','','qa.pdf',id(95),at,'edit',day,'comprado','','false','','notes','','','false'])};
+ await assert.rejects(journal.reservePrescriptionRequestRX04(editScope,()=>true,edit));
+ await db.renovacoes.add({...common,id:editScope.record_id,medicamento_id:mid,data:day});
  await journal.reservePrescriptionRequestRX04(editScope,()=>true,edit);
+ await assert.rejects(repo.delete(editScope.record_id,pid),/edição interrompida/);
+ assert(await db.renovacoes.get(editScope.record_id));assert.equal(await db.syncQueue.count(),0);
  assert.equal(await journal.loadPrescriptionRequestRX04(jscope,()=>true),null);
  db.close();await db.open();
  assert.equal((await journal.loadPrescriptionRequestRX04(editScope,()=>true)).id,edit.id);
  assert.equal(await (await journal.loadPrescriptionRequestRX04(editScope,()=>true)).file.text(),'synthetic bytes');
  assert.equal(await journal.loadPrescriptionRequestRX04({...jscope,record_id:id(97)},()=>true),null);
  await journal.completePrescriptionRequestRX04(editScope,()=>true,edit.id);
- console.log('RX04 local durable request + attachment + reopen + scope + identity PASS');
+ await db.renovacoes.delete(editScope.record_id); // synthetic fixture teardown
+ console.log('RX04 local durable request + byte identity + reopen + scope + deletion serialization PASS');
  const genericDocRepo=load('lib/repositories/documents.ts').documentsRepository;
  const genericDoc={id:id(92),person_id:pid,category_id:'saude',type:'receita',title:'Synthetic generic prescription',metadata:{prescription_date:day,dosage:med.dosagem,medicamento_id:mid},attachments:[],is_favorite:false,entidade_tipo:'medicamento',entidade_id:mid};
  const genericBefore=await db.medicamentos.get(mid);

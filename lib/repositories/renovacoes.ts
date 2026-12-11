@@ -1,3 +1,5 @@
+import {assertNoInterruptedPrescriptionEditRX04} from "@/lib/health-documents/prescription-request-rx04";
+import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import {captureReceiptAppearanceM129} from "@/lib/medications/manufacturer-transition-m129";
 import { isFutureAcquisition, isPrescriptionOnly, isExplicitPrescriptionDocument } from "@/lib/health-supply/renewal-event";
 import {captureCompoundLocalR6,stageCompoundR6} from '@/lib/sync/macro02-compound-r6';
@@ -1805,14 +1807,17 @@ export const renovacoesRepository = {
     if(linkedRx)throw new Error("Receita vinculada a outra versão: preserve os dois registros e seu histórico.");
 
     const authority=await prepareMacro02ClinicalWrite(userId);
-    await runMacro02ResidualWrite(authority,userId,[
-        db.renovacoes,
-        db.retiradas,
-        db.a1_prescription_links,
-        db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens,
-        db.medicamentos, db.syncQueue,
-      ],
-      async () => {
+    const tables=[
+        db.renovacoes,db.retiradas,db.a1_prescription_links,
+        db.fornecimentos,db.fornecimento_ciclos,db.fornecimento_itens,
+        db.medicamentos,db.syncQueue,
+      ];
+    // Serialize deletion against an edit journal reservation. Keep the Blob
+    // store out of the clinical JSON dependency codec; this outer transaction
+    // only reads it and includes all stores required by the canonical writer.
+    await db.transaction("rw",[...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.table("vital_drafts")],async()=>{
+      await assertNoInterruptedPrescriptionEditRX04({user_id:userId,person_id:safePersonId,record_id:safeId});
+      await runMacro02ResidualWrite(authority,userId,tables,async () => {
         await authority.assertCurrent();
         const fresh=await db.renovacoes.get(safeId);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==renovacao.updated_at)throw Error('Aquisição alterada. Revise novamente.');
@@ -1844,8 +1849,8 @@ export const renovacoesRepository = {
           }
         );
         await authority.assertCurrent();
-      },'prescription-delete'
-    );
+      },'prescription-delete');
+    });
 
     solicitarProcessamentoSync();
   },

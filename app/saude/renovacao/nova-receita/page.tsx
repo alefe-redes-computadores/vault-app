@@ -1002,7 +1002,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   );
 }
 
-function ScopedNovaReceitaContent(){const {user}=useAuth();const {activePersonId}=useActivePersonId();const scope=JSON.stringify([user?.id,activePersonId]),live=useRef<string|null>(scope);live.current=scope;useEffect(()=>{live.current=scope;return()=>{if(live.current===scope)live.current=null;};},[scope]);return <NovaReceitaContent key={scope} scopeGuard={()=>live.current===scope&&!!user?.id&&!!activePersonId}/>;}
+function ScopedNovaReceitaContent(){const {user}=useAuth();const {activePersonId}=useActivePersonId();const scope=JSON.stringify([user?.id,activePersonId]),lease=useMemo(()=>({scope}),[scope]),live=useRef<typeof lease|null>(lease);live.current=lease;useEffect(()=>{live.current=lease;return()=>{if(live.current===lease)live.current=null;};},[lease]);return <NovaReceitaContent key={scope} scopeGuard={()=>live.current===lease&&!!user?.id&&!!activePersonId}/>;}
 export default function NovaReceitaPage() {
   return (
     <Suspense
