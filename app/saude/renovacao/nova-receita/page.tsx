@@ -274,6 +274,9 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
 
   useEffect(
     () => {
+      // Local receipt promotion refreshes the medication object. Do not
+      // overwrite user-entered fields of an unfinished, stable request.
+      if(pendingRequest.current)return;
       if (
         !selectedMedicamento
       ) {

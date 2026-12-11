@@ -27,6 +27,9 @@ export function selectMacro02DeviceR5(input:{uid:string;online:boolean;remote:un
 }
 export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>}){
  let generation=0,last:{uid:string;identity:string}|null=null;
+ // Denial evidence is never an offline grant. Keep a positively observed
+ // remote contradiction through visibility/session/network invalidation.
+ const offlineDenied=new Set<string>();
  let running:{uid:string;promise:ReturnType<typeof resolveFresh>}|null=null;
  const invalidate=()=>{generation++;last=null;running=null;};
  async function resolveFresh(uid:string){
@@ -35,7 +38,13 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
   if(online)try{remote=await host.readRemote(uid);}catch{if(started===generation)invalidate();throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');}
   const device=await host.readDevice(uid),queue=await host.queue();
   if(await host.localAccount()!==uid||started!==generation||online!==host.online())throw Error('M02_R5_DEVICE_CHANGED');
-  const result=selectMacro02DeviceR5({uid,online,remote,device,queue});
+  let result=selectMacro02DeviceR5({uid,online,remote,device,queue});
+  if(online&&result.enrollment){
+   const marker=parseMacro02DeviceR5(device,uid),e=result.enrollment;
+   if(e.state!=='premium'||!marker||e.epoch!==marker.epoch||e.generation!==marker.generation)offlineDenied.add(uid);
+   else offlineDenied.delete(uid);
+  }
+  if(!online&&offlineDenied.has(uid))result={mode:'hold',enrollment:result.enrollment};
   const identity=JSON.stringify({mode:result.mode,enrollment:result.enrollment,online,device});
   if(!last||last.uid!==uid||last.identity!==identity){generation++;last={uid,identity};}
   return {...result,generation,online};

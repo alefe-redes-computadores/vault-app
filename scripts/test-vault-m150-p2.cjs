@@ -43,7 +43,7 @@ const med=read(files[2]);
 ok(med.includes('safeClinicalReturnM150(safeReturnTarget(searchParams.get("return_to"), "/saude/medicamentos")')&&med.includes('router.replace(returnTarget)'),'medicamento respeita origem sem aninhar retorno');
 const form=read(files[3]);
 ok(form.includes('safeClinicalReturnM150(safeReturnTarget(rawReturnTo, "/saude/renovacao")'),'receita utiliza retorno protegido');
-ok(form.includes('uploadFile(user.id, localFile, "receitas")')&&form.includes('createDocument('),'receita continua utilizando upload e criacao documental clinica');
+ok(form.includes('uploadPrescriptionAttachment(user.id,localFile,request.id)')&&form.includes('createDocument(')&&form.includes('deferPrescriptionPromotion:true')&&form.includes('canonicalPrescriptionDocument:true'),'receita utiliza upload idempotente, documento e escritor clinico canonico');
 ok(form.includes('medicamento_id: selectedMedicamento.id'),'medicamento real vinculado ao registro e anexo');
 const decision=read(files[8]);
 ok(decision.includes('const prescription = `/saude/renovacao/nova-receita?medicamento_id=')&&!decision.includes('const prescription = `/documentos'),'decisao de receita aponta para formulario clinico, nao Cofre Pessoal');
