@@ -11,3 +11,15 @@ The initial checkpoint incorporates only the exact ten R3 source deltas, already
 Remaining execution: care continuity RC01-A/B, RC02 retrospective integrity, RC03 collective review reuse; PERF01–08 end-to-end and resource work; UX01–07 contextual language, visual/notification consistency; exact-candidate clinical/temporal/isolation/visual/performance/Web/Android gates. Preserve Macro02, existing canonical writers/outbox, H01, one toast and account/person scope. No personal records or new remote services.
 
 All later evidence must bind to the exact candidate commit/tree. Clinical persistence, remote ACK, renderer/browser/device measurements, visual fidelity and protected release are distinct claims. No final completion is asserted by this foundation checkpoint.
+
+## Coherent care-continuity implementation
+
+The Home now offers RC01-A only for actual scoped historical pending projections in Premium mode. RC01-B groups by civil date or medication ID, accepts an explicit period/selection and navigates additional events to the existing retrospective page with a real medication ID. It does not generate facts from absent logs or new treatment advice.
+
+RC02 reuses DP01 version keys, canonical temporal validation, duplicate/ambiguity handling, stock preflight and per-write scope checks. Missing/revised rows are not counted as reviewed. Only a successfully fulfilled canonical host callback after its existing local read-back supplies progress keys; owner rotation discards late visual credit.
+
+RC03 passes the actual selected keys into the same PendingDosesModal. Eligible groups open its existing temporal review rather than asking for selection again; exceptions retain the individual path. Selection never writes. The normal Home modal is mounted only while open, avoiding hidden modal hook/projection work.
+
+PERF changes in the same surface are bounded to private grouping arrays, selected-intent Sets and one synchronous preview lookup index. The live per-occurrence lookup/revalidation AFTER asynchronous work is intentionally preserved. No snapshot index is retained as write authority.
+
+Directed read-only care-domain fixture: 276 checks, synthetic data, actual application modules. Integrated remote gate and DOM/visual/export evidence are required before acceptance. Existing R3 and prior phases remain preserved.

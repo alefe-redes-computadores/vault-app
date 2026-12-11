@@ -18,7 +18,7 @@ import { assertHomeReviewScope, homeReviewKey, homeDoseDefaultKey, homeReviewCon
 import {medicamentosRepository} from "@/lib/repositories/medicamentos";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { PendingReviewPathsR3,ReviewTimeFieldsR3,ReviewActualDateTimeR3 } from "@/components/hoje/PendingReviewPathsR3";
-import { retainUnfinishedReviewR3,type ReviewSelectionR3 } from "@/lib/dose-premium/review-selection-r3";
+import { retainUnfinishedReviewR3,validateReviewSelectionR3,type ReviewSelectionR3 } from "@/lib/dose-premium/review-selection-r3";
 import { buildReviewTemporalProposalsR3,resolveReviewTimeChoiceR3,reviewTimeChoiceReadyR3,type ReviewTemporalDraftR3,type ReviewTimeChoiceR3 } from "@/lib/dose-premium/review-temporal-r3";
 
 import {
@@ -114,6 +114,7 @@ export type PendingDoseResolution = { requireRegisteredStock?: boolean; requireK
 interface PendingDosesModalProps {
   /** Optional direct entry from Hoje; the actual slot snapshot must be in doses. */
   initialDoseKey?:string;
+  initialReviewKeys?:readonly string[];
   initialIntent?:'taken'|'ignored';
   authorityPending?:boolean;
   authorityUnavailable?:boolean;
@@ -167,7 +168,7 @@ function PremiumPendingDosesModal({
   doses,
   onResolveDose,
   isProcessingDose,
-  onExpand, initialDoseKey, initialIntent, authorityPending=false, authorityUnavailable=false, returnTo="/?open=pending-doses",
+  onExpand, initialDoseKey, initialReviewKeys, initialIntent, authorityPending=false, authorityUnavailable=false, returnTo="/?open=pending-doses",
 }: PendingDosesModalProps) {
   const {
     trigger,
@@ -363,7 +364,7 @@ function PremiumPendingDosesModal({
   }, [remainingDoses]);
   const medicationGroups=useMemo(()=>{
     const groups=new Map<string,PendingDose[]>();
-    for(const dose of availableDoses){const key=medGroupKey(dose);groups.set(key,[...(groups.get(key)??[]),dose]);}
+    for(const dose of availableDoses){const key=medGroupKey(dose),group=groups.get(key);if(group)group.push(dose);else groups.set(key,[dose]);}
     return [...groups.entries()];
   },[availableDoses]);
   const stockScope = remainingDoses[0]?.review.scope;
@@ -613,6 +614,20 @@ function PremiumPendingDosesModal({
     setAdjusting(!canUsePlanned(dose));setCustomTakenAt("");
   },[isOpen,authorityPending,initialDoseKey,initialIntent,doses]);
 
+  const careEntryOpened=useRef(false);
+  useEffect(()=>{if(!isOpen)careEntryOpened.current=false;},[isOpen]);
+  useEffect(()=>{
+    if(!isOpen||authorityPending||!initialReviewKeys?.length||careEntryOpened.current)return;
+    careEntryOpened.current=true;
+    const selection:ReviewSelectionR3={scope:reviewScope,path:'specific',keys:[...initialReviewKeys]};
+    if(initialReviewKeys.length===1){
+      const dose=doses.find(row=>homeReviewKey(row.review)===initialReviewKeys[0]);
+      if(dose&&!dose.review.blocked){try{assertHomeReviewScope(dose.review,reviewScope,dose);setSelectedDose({...dose});setNonTakeMode(false);setAdjusting(!canUsePlanned(dose));setCustomTakenAt('');return;}catch{/* Keep the scoped overview and its exceptions visible. */}}
+    }
+    if(validateReviewSelectionR3(selection,reviewScope,collectiveRows).ok){setCollectiveReview(selection);setCollectiveChoices({});setCollectiveError('');}
+    else setBatchError('Alguns registros precisam de revisão individual. Confira as pendências selecionadas.');
+  },[isOpen,authorityPending,initialReviewKeys,doses,reviewOwner?.id,reviewPerson]);
+
   const handleStockBatch = async () => {
     if (existeProcessamento || resolutionLock.current || !stockSelected.length) return;
     const targets=stockTargets.filter(dose=>stockSelected.includes(homeReviewKey(dose.review)));
@@ -707,13 +722,14 @@ function PremiumPendingDosesModal({
 
   const handleResolveAll = async (choices:ReviewTemporalDraftR3, confirmed?: string) => {
     if(existeProcessamento||resolutionLock.current||(!batchSelected.length&&!batchIgnored.length))return;
-    const targets=bulkTargets.filter(dose=>batchSelected.includes(homeReviewKey(dose.review))||batchIgnored.includes(homeReviewKey(dose.review)));
+    const selectedKeys=new Set(batchSelected),ignoredKeys=new Set(batchIgnored);
+    const targets=bulkTargets.filter(dose=>selectedKeys.has(homeReviewKey(dose.review))||ignoredKeys.has(homeReviewKey(dose.review)));
     if(!targets.length)return;
     const confirmedAt=new Date().toISOString(),today=getLocalTodayISO();
-    if(targets.some(dose=>batchSelected.includes(homeReviewKey(dose.review))&&!reviewTimeChoiceReadyR3(choices[homeReviewKey(dose.review)],dose.data,today)))return;
+    if(targets.some(dose=>selectedKeys.has(homeReviewKey(dose.review))&&!reviewTimeChoiceReadyR3(choices[homeReviewKey(dose.review)],dose.data,today)))return;
     const unusual = targets.flatMap(target => {
       const key = homeReviewKey(target.review);
-      if (batchIgnored.includes(key)) return [];
+      if (ignoredKeys.has(key)) return [];
       const live = liveDosesRef.current.find(row => homeReviewKey(row.review) === key);
       if (!live) return [];
       try {
@@ -739,7 +755,7 @@ function PremiumPendingDosesModal({
         try{
           const dose=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
           if(!dose)throw Error('A pendência mudou. Abra a revisão atual.');
-          if(batchIgnored.includes(key)){await onResolveDose(dose,{kind:'ignored',motivo:'nao_realizada'}, 'collective');}else{
+          if(ignoredKeys.has(key)){await onResolveDose(dose,{kind:'ignored',motivo:'nao_realizada'}, 'collective');}else{
           const confirmation=prepareHomeDoseConfirmation(dose.review,batchDraft(dose),dose.diaLabel==='Anterior',true);
           // Only the canonical transaction may decide whether the current count can be debited.
           // A stale preview must not override that transaction or create a stock cycle.
@@ -778,8 +794,9 @@ function PremiumPendingDosesModal({
     try{
       const rows=live.map(dose=>({...dose.review.scope,key:homeReviewKey(dose.review),day:dose.data,hour:dose.horario,eligible:eligibleCollective(dose,today,confirmedAt)}));
       const temporal=buildReviewTemporalProposalsR3({selection,scope:reviewScope,live:rows,choices:collectiveChoices,today,confirmedAt});
+      const previewByKey=new Map(live.map(dose=>[homeReviewKey(dose.review),dose]));
       const proposals=temporal.map(proposal=>{
-        const dose=live.find(row=>homeReviewKey(row.review)===proposal.key);
+        const dose=previewByKey.get(proposal.key);
         if(!dose)throw Error("As pendências mudaram. Confira a seleção.");
         assertHomeReviewScope(dose.review,reviewScope,dose);
         const confirmation=prepareHomeDoseConfirmation(dose.review,plannedDraft(dose),dose.data<today,true);

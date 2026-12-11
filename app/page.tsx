@@ -1,5 +1,6 @@
 // app/page.tsx
 "use client";
+import {CareContinuity} from "@/components/care-continuity/CareContinuity";
 import {administrationFeedback} from "@/lib/user-operation-feedback";
 import {HomeBrainPriorityCards} from "@/components/home/HomeBrainPriorityCards";
 import {HomeBrainLedgerDetail} from "@/components/home/HomeBrainLedgerDetail";
@@ -84,7 +85,7 @@ import { useDoseLogs } from "@/hooks/useDoseLogs";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { captureHomeDoseReview, assertHomeReviewScope, indexHomeReviewRows, rowsForHomeReview, administrationPresentation } from "@/lib/dose-premium/home-review";
+import { captureHomeDoseReview, assertHomeReviewScope, homeReviewKey, indexHomeReviewRows, rowsForHomeReview, administrationPresentation } from "@/lib/dose-premium/home-review";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { useBrainV5Pulse } from "@/hooks/useBrainV5Pulse";
@@ -1062,6 +1063,19 @@ export default function HomePage() {
     return () => window.removeEventListener("vault:open-pending-doses", open);
   }, []);
 
+  // One review surface and the existing canonical callback serve both daily and retrospective entry.
+  const careScope={user_id:user?.id??"",person_id:activePersonId??""};
+  const careIdentity=JSON.stringify([careScope.user_id,careScope.person_id]);
+  const careIdentityRef=useRef(careIdentity);careIdentityRef.current=careIdentity;
+  const [careSelection,setCareSelection]=useState<{scope:string;keys:readonly string[]}|null>(null);
+  const [careVerified,setCareVerified]=useState<{scope:string;keys:readonly string[]}>({scope:careIdentity,keys:[]});
+  const [careReturnRevision,setCareReturnRevision]=useState(0);
+  useEffect(()=>{setCareSelection(null);setCareVerified({scope:careIdentity,keys:[]});setCareReturnRevision(0);},[careIdentity]);
+  const pendingReviewDoses=useMemo(()=>{
+    if(!careSelection||careSelection.scope!==careIdentity)return dosesPendentesAtrasadas;
+    const keys=new Set(careSelection.keys);return dosesPendentesAtrasadas.filter(dose=>keys.has(homeReviewKey(dose.review)));
+  },[dosesPendentesAtrasadas,careSelection,careIdentity]);
+
   const [mostrarTodosCompromissos, setMostrarTodosCompromissos] = useState(false);
 
   const [
@@ -1113,7 +1127,7 @@ export default function HomePage() {
     );
   const doseResolutionLockRef = useRef(false);
 
-  const handleResolveDosePendente =
+  const persistResolveDosePendente =
     async (
       dose:
         PendingDose,
@@ -1188,6 +1202,14 @@ export default function HomePage() {
         );
       }
     };
+  const handleResolveDosePendente=async(dose:PendingDose,resolution:PendingDoseResolution,feedback?:"collective")=>{
+    const scope=careIdentityRef.current,key=homeReviewKey(dose.review);
+    await persistResolveDosePendente(dose,resolution,feedback);
+    // The existing callback has already verified the canonical local read-back.
+    // Never credit another person, a vanished row or merely selected intent.
+    if(careIdentityRef.current===scope)setCareVerified(previous=>({scope,keys:[...new Set([...(previous.scope===scope?previous.keys:[]),key])]}));
+  };
+
 
   // ==========================================================
   // AÇÕES
@@ -1392,6 +1414,13 @@ export default function HomePage() {
             <div className="border-t border-surface-border/70 px-3 pb-3 pt-2"><HomeMedicationAccess onNavigate={href=>{trigger("vibrate");router.push(withReturnTarget(href,"/"));}}/></div>
             </div>
           </motion.section>
+          <CareContinuity key={careIdentity} scope={careScope} today={hoje}
+            ready={doseProjectionReady&&macro02Mode==='premium'} doses={dosesPendentesAtrasadas}
+            verifiedKeys={careVerified.scope===careIdentity?careVerified.keys:[]} returnRevision={careReturnRevision}
+            medications={medicamentos}
+            onIndividual={()=>{setCareSelection(null);setModalPendenciasAberto(true);}}
+            onReview={keys=>{setCareSelection({scope:careIdentity,keys:[...keys]});setModalPendenciasAberto(true);}}
+            onAdd={id=>router.push(`/saude/medicamentos/revisao-retroativa?medicamento_id=${encodeURIComponent(id)}&origem=care-continuity&return_to=${encodeURIComponent('/?open=care-continuity')}`)} />
           {/* ===================================================
               ATENÇÃO
           =================================================== */}
@@ -2366,7 +2395,8 @@ export default function HomePage() {
             MODAL DE DOSES
         ===================================================== */}
 
-        <PendingDosesModal
+        {modalPendenciasAberto&&<PendingDosesModal
+          initialReviewKeys={careSelection?.scope===careIdentity?careSelection.keys:undefined}
           authorityPending={macro02Mode!=='premium'&&macro02Mode!=='legacy'}
           authorityUnavailable={macro02Mode==='unavailable'}
           key={JSON.stringify([user?.id,activePersonId])}
@@ -2378,12 +2408,12 @@ export default function HomePage() {
               "vibrate"
             );
 
-            setModalPendenciasAberto(
-              false
-            );
+            setModalPendenciasAberto(false);
+            if(careSelection?.scope===careIdentity)setCareReturnRevision(value=>value+1);
+            setCareSelection(null);
           }}
           doses={
-            dosesPendentesAtrasadas
+            pendingReviewDoses
           }
           onResolveDose={
             handleResolveDosePendente
@@ -2396,12 +2426,13 @@ export default function HomePage() {
               false
             );
 
+            setCareSelection(null);
             // P8: a expansão abre a área de doses, não o topo genérico do Hoje.
             router.push(
               "/hoje?focus=doses"
             );
           }}
-        />
+        />}
 
       </main>
     </PageTransition>

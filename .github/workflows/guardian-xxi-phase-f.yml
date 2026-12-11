@@ -1,0 +1,115 @@
+name: Guardian XXI — Phase F integrated certification
+on:
+  push:
+    branches: [engineering/guardian-xxi-phase-f-terminal]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xxi-phase-f
+  cancel-in-progress: false
+jobs:
+  clinical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - name: Pin candidate and preserve production isolation
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/xxi
+          git merge-base --is-ancestor 814a0e32818fecad3e5bd45e50dd1fa83939a57b HEAD
+          git diff --check 814a0e32818fecad3e5bd45e50dd1fa83939a57b HEAD
+          git rev-parse HEAD HEAD^{tree} > artifacts/xxi/identity.txt
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+      - run: npm ci --no-audit --no-fund
+      - name: Care continuity domain in three civil time zones
+        run: |
+          set -euo pipefail
+          for zone in UTC America/Sao_Paulo America/New_York; do
+            TZ="$zone" node scripts/test-guardian-xxi-care.cjs
+          done | tee artifacts/xxi/care-domain.log
+      - name: Canonical V63, mandatory extensions, V70 and TypeScript
+        run: |
+          set -euo pipefail
+          node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee artifacts/xxi/cumulative.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xxi-clinical-${{ github.sha }}
+          path: artifacts/xxi/
+          if-no-files-found: error
+          retention-days: 14
+  browser-and-exports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+      VAULT_CHROMIUM_EXECUTABLE: /usr/bin/chromium
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - run: npm ci --no-audit --no-fund
+      - name: Isolated browser dependencies
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vault-browser" artifacts/xxi-browser
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          "$RUNNER_TEMP/vault-browser/node_modules/.bin/playwright-core" install --with-deps chromium
+          echo "VAULT_BROWSER_MODULES=$RUNNER_TEMP/vault-browser" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
+          echo "VAULT_CHROMIUM_EXECUTABLE=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux*/chrome' | head -1)" >> "$GITHUB_ENV"
+          git rev-parse HEAD HEAD^{tree} > artifacts/xxi-browser/identity.txt
+      - name: RC01 approved card and workspace, eight cells
+        run: VAULT_XXI_EVIDENCE="$PWD/artifacts/xxi-browser/rc01" node scripts/test-guardian-xxi-care-chromium.cjs
+      - name: Existing canonical clinical writer and modal journeys
+        run: |
+          set -euo pipefail
+          VAULT_J01_EVIDENCE="$PWD/artifacts/xxi-browser/j01" node scripts/test-one-vault-j01-chromium.cjs
+          VAULT_J01_AUTHORITY_ONLY=1 VAULT_J01_EVIDENCE="$PWD/artifacts/xxi-browser/authority" node scripts/test-one-vault-j01-chromium.cjs
+          VAULT_J02_EVIDENCE="$PWD/artifacts/xxi-browser/j02-j05" node scripts/test-one-vault-j02-j05-chromium.cjs
+      - name: Web static export and identity
+        env: {CAPACITOR_BUILD: '0', VAULT_WEB_STATIC_BUILD: '1', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web}
+        run: |
+          set -euo pipefail
+          node scripts/test-vault-static-offline-guard.cjs
+          node scripts/ci-build-web-resilient.cjs
+          node scripts/verify-static-release-stability.cjs web
+          node scripts/write-web-release-identity.cjs
+      - name: H01 immutable reference and approved concept fidelity
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          mkdir -p artifacts/xxi-browser/h01/before artifacts/xxi-browser/h01/after
+          python scripts/h01-recovery/certified_r4_reference.py prepare --output artifacts/xxi-browser/h01/before/measurements.json
+          python scripts/h01-recovery/qa_h01_recovery.py --phase after --out out --evidence artifacts/xxi-browser/h01/after --sha "$GITHUB_SHA" --baseline artifacts/xxi-browser/h01/before/measurements.json --day "$(date +%F)"
+          python scripts/h01-recovery/certified_r4_reference.py compare --candidate artifacts/xxi-browser/h01/after/measurements.json --sha "$GITHUB_SHA" --output artifacts/xxi-browser/h01/after/immutable-reference-comparison.json
+          python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence artifacts/xxi-browser/h01-concept --sha "$GITHUB_SHA"
+      - name: Android static export, no signing or publication
+        env: {CAPACITOR_BUILD: '1', VAULT_WEB_STATIC_BUILD: '0', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android}
+        run: |
+          set -euo pipefail
+          rm -rf .next out
+          node scripts/ci-build-export-resilient.cjs
+          node scripts/verify-static-release-stability.cjs android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xxi-browser-${{ github.sha }}
+          path: artifacts/xxi-browser/
+          if-no-files-found: error
+          retention-days: 14
