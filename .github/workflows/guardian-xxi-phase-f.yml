@@ -13,7 +13,23 @@ jobs:
   clinical:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    services:
+      rx04-postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_PASSWORD: isolated-lab
+          POSTGRES_DB: vault_rx04_atomic_lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: isolated-lab
+      PGDATABASE: vault_rx04_atomic_lab
+      PGOPTIONS: '-c vault.rx04_lab=on'
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
@@ -37,6 +53,12 @@ jobs:
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/vault-rx04-pg" --no-audit --no-fund @electric-sql/pglite@0.3.14
           VAULT_PGLITE_MODULES="$RUNNER_TEMP/vault-rx04-pg" node scripts/macro02-activation-lab/one-vault-rx04-current-pointer.cjs | tee artifacts/xxi/rx04-current-pointer-pg.log
+      - name: RX04 exact six document FK protections and actual concurrent PostgreSQL sessions
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/xxi/rx04-fk
+          psql -X -v ON_ERROR_STOP=1 -f scripts/macro02-activation-lab/rx04-document-fk-fixture.sql -f scripts/macro02-activation-lab/rx04-document-fk-candidate.sql -f scripts/macro02-activation-lab/rx04-document-fk-candidate.sql -f scripts/macro02-activation-lab/rx04-document-fk-test.sql | tee artifacts/xxi/rx04-fk/ddl.log
+          bash scripts/macro02-activation-lab/rx04-document-fk-concurrent.sh
       - name: Care continuity domain in three civil time zones
         run: |
           set -euo pipefail

@@ -81,9 +81,14 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   await assert.rejects(call(badEpoch));assert.deepEqual(await read(),before);
   console.log('PASS account and epoch rejection');
   // Independent duplicate old-pointer row must not select a current receipt.
-  await db.query("INSERT INTO public.renovacoes(id,user_id,person_id,medicamento_id,document_id,data,created_at,updated_at,exige_nova_receita) VALUES($1,$2,$3,$4,$5,$6,$7,$7,false)",[id(9750),uid,pid,mid,oldDoc,day,at]);
+  // The enrolled account correctly rejects direct fixture writes. Use
+  // the actual compatible canonical writer for the second synthetic receipt.
+  const duplicate={...structuredClone(before.rx),id:id(9750)};
+  const duplicateRequest={format:'macro02-metadata-r3',account_id:uid,epoch:ep,operation_id:id(9753),changes:[{table:'renovacoes',kind:'prescription-create',before:null,after:duplicate}]};
+  assert.equal((await call(duplicateRequest)).committed,true);
   await reject('ambiguous current pointer',request(newDoc,9751),'RX04_CURRENT_DOCUMENT_AMBIGUOUS',true);
-  await db.query('DELETE FROM public.renovacoes WHERE id=$1',[id(9750)]);
+  const duplicateSaved=(await db.query("select to_jsonb(r)-'synced' as row from public.renovacoes r where id=$1",[id(9750)])).rows[0].row;
+  assert.equal((await call({...duplicateRequest,operation_id:id(9754),changes:[{table:'renovacoes',kind:'prescription-delete',before:duplicateSaved,after:null}]})).committed,true);
   const ack=await call(correct);assert.equal(ack.committed,true);assert.deepEqual(ack.request,correct);assert.deepEqual(await call(correct),ack);
   const after=await read();assert.equal(after.med.document_id,newDoc);assert.equal(after.rx.document_id,newDoc);
   const rest=({document_id,updated_at,...x})=>x;
