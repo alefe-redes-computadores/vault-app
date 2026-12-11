@@ -90,7 +90,25 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await genericDocRepo.update(storedDoc.id,pid,{attachments:[]});assert.equal(physicalDeletes,0);
  await genericDocRepo.delete(storedDoc.id,pid);assert.equal(physicalDeletes,0);
  await db.syncQueue.clear(); // isolated fixture only
- console.log('RX04 generic document canonical metadata, linked-delete and physical attachment preservation PASS');
+ // Exact ordinary document ACK: use the real Dexie queue/row transaction,
+ // preserve newer same-timestamp changes and never clear a mismatched return.
+ const docAck=load('lib/sync/document-ack.ts'),ackDoc={...storedDoc,id:id(100)};
+ await genericDocRepo.create(ackDoc);
+ const queuedDoc=await db.syncQueue.where('chave').equals('documents:'+ackDoc.id).first();
+ const localDoc=await db.documents.get(ackDoc.id),remoteDoc=docAck.documentWire(localDoc);
+ const host={assertSession:()=>{},transaction:run=>db.transaction('rw',[db.documents,db.syncQueue],run),readQueue:id=>db.syncQueue.get(id),readDocument:id=>db.documents.get(id),hasOtherQueue:async(key,id)=>!!await db.syncQueue.where('chave').equals(key).filter(q=>q.id!==id).first(),markSynced:id=>db.documents.update(id,{synced:true}),deleteQueue:id=>db.syncQueue.delete(id)};
+ await assert.rejects(docAck.finalizeDocumentAck(host,queuedDoc,uid,[{...remoteDoc,title:'wrong'}]));
+ await assert.rejects(docAck.finalizeDocumentAck(host,queuedDoc,uid,[{...remoteDoc,person_id:id(777)}]));
+ await assert.rejects(docAck.finalizeDocumentAck(host,queuedDoc,uid,[]));
+ assert(await db.syncQueue.get(queuedDoc.id));assert.equal((await db.documents.get(ackDoc.id)).synced,false);
+ await db.documents.update(ackDoc.id,{title:'same timestamp newer content'});
+ assert.equal(await docAck.finalizeDocumentAck(host,queuedDoc,uid,[remoteDoc]),false);assert(await db.syncQueue.get(queuedDoc.id));
+ await db.documents.put(localDoc);assert.equal(await docAck.finalizeDocumentAck(host,queuedDoc,uid,[remoteDoc]),true);
+ assert.equal(await db.syncQueue.get(queuedDoc.id),undefined);assert.equal((await db.documents.get(ackDoc.id)).synced,true);
+ await db.exames.add({...common,id:id(101),document_id:ackDoc.id});
+ await assert.rejects(genericDocRepo.delete(ackDoc.id,pid),/vinculado/);
+ assert(await db.documents.get(ackDoc.id));await db.exames.delete(id(101));await db.documents.delete(ackDoc.id);
+ console.log('RX04 generic document canonical metadata, exact document ACK and referenced-delete + physical attachment preservation PASS');
  await db.retiradas.add({...common,id:wid,medicamento_id:mid,medicamento_nome:med.nome,medicamento_dosagem:med.dosagem,data:day,tipo:'sus',status:'agendada',reagendamentos:[],a3_location_changes:[]});
  const manufacturer=load('lib/medications/manufacturer-experience.ts'),transition=load('lib/medications/manufacturer-transition-m129.ts');
  const input={person_id:pid,medicamento_id:mid,data:day,data_aquisicao:day,quantidade:45,tipo_aquisicao:'sus',observacoes:manufacturer.attachManufacturerMetadata('Synthetic receipt',{manufacturer:'Aché'})},opts={somenteAquisicao:true,retiradaId:wid,captureManufacturerAppearance:true};

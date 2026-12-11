@@ -21,6 +21,7 @@ import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro0
 import {sameMacro02JsonbWire} from '@/lib/dose-premium/cutover-storage-codec';
 import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-representation';
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
+import {DOCUMENT_ACK_COLUMNS,DOCUMENT_REFERENCE_TABLES,documentQueueScope,documentWire,assertDocumentAck,finalizeDocumentAck} from '@/lib/sync/document-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
 import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings, canReplayObsoleteSettingsWriter } from "@/lib/repositories/settings";
@@ -2210,216 +2211,51 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   // DOCUMENTOS
   // ============================================================
 
-  const syncDocument =
-    async (
-      item:
-        SyncQueueItem
-    ) => {
-      const client =
-        requireSupabase();
-
-      const doc =
-        item.payload as unknown as Document;
-
-      if (
-        item.operation !==
-        "delete"
-      ) {
-        requirePersonId(
-          doc.person_id,
-          "Documento",
-          doc.id
-        );
+  const syncDocument = async (item:SyncQueueItem,uid:string) => {
+    const client=requireSupabase(),scope=documentQueueScope(item,uid);
+    let invalid=false;
+    const {data:{subscription}}=client.auth.onAuthStateChange(event=>{if(event!=='INITIAL_SESSION')invalid=true;});
+    const guard=()=>{if(invalid)throw Error('Documento: sessão alterada. A fila foi preservada.');};
+    try{
+      const session=await client.auth.getSession(),token=session.data.session?.access_token;
+      guard();if(session.error||session.data.session?.user.id!==uid||!token)throw Error('Documento: sessão não confirmada.');
+      const bearer='Bearer '+token;
+      const scoped=()=>client.from('documents').select(DOCUMENT_ACK_COLUMNS).eq('id',scope.id).eq('user_id',uid).eq('person_id',scope.person_id).setHeader('Authorization',bearer);
+      let rows:unknown;
+      if(item.operation==='add'){
+        // Creation must not overwrite a different existing document on retry.
+        const response=await client.from('documents').upsert(documentWire(item.payload as unknown as Document),{onConflict:'id',ignoreDuplicates:true}).select(DOCUMENT_ACK_COLUMNS).setHeader('Authorization',bearer);
+        guard();if(response.error)throw Error('Documento: criação não confirmada.');
+        if(response.data?.length===0){const existing=await scoped();guard();if(existing.error)throw Error('Documento: criação anterior não confirmada.');rows=existing.data;}
+        else rows=response.data;
+      }else if(item.operation==='update'){
+        const {id,...wire}=documentWire(item.payload as unknown as Document);
+        const response=await client.from('documents').update(wire).eq('id',id).eq('user_id',uid).eq('person_id',scope.person_id).select(DOCUMENT_ACK_COLUMNS).setHeader('Authorization',bearer);
+        guard();if(response.error)throw Error('Documento: atualização não confirmada.');rows=response.data;
+      }else{
+        // Known remote FKs cascade or clear clinical links. Refuse a visible
+        // linked row before deletion. This is not a server-atomic FK fence;
+        // a separate database policy is required for cross-device races.
+        for(const table of DOCUMENT_REFERENCE_TABLES){
+          const refs=await client.from(table).select('document_id',{head:true,count:'exact'}).eq('document_id',scope.id).setHeader('Authorization',bearer);
+          guard();if(refs.error||refs.count!==0)throw Error('Documento: vínculos remotos exigem conferência antes da exclusão.');
+        }
+        const response=await client.from('documents').delete().eq('id',scope.id).eq('user_id',uid).eq('person_id',scope.person_id).select('id,user_id,person_id').setHeader('Authorization',bearer);
+        guard();if(response.error)throw Error('Documento: exclusão não confirmada.');rows=response.data;
       }
-
-      const documentPayload =
-        {
-          user_id:
-            doc.user_id,
-
-          person_id:
-            doc.person_id,
-
-          category_id:
-            doc.category_id,
-
-          type:
-            doc.type,
-
-          title:
-            doc.title,
-
-          description:
-            doc.description ||
-            null,
-
-          metadata:
-            doc.metadata ||
-            {},
-
-          attachments:
-            doc.attachments ||
-            [],
-
-          is_favorite:
-            doc.is_favorite,
-
-          vault_id:
-            doc.vault_id ||
-            null,
-
-          hospital_id:
-            doc.hospital_id ||
-            null,
-
-          medico_id:
-            doc.medico_id ||
-            null,
-
-          entidade_tipo:
-            doc.entidade_tipo ||
-            null,
-
-          entidade_id:
-            doc.entidade_id ||
-            null,
-
-          created_at:
-            doc.created_at,
-
-          updated_at:
-            doc.updated_at,
-        };
-
-      switch (
-        item.operation
-      ) {
-        case "add": {
-          if (
-            !doc.id
-          ) {
-            throw new Error(
-              "Documento sem id."
-            );
-          }
-
-          const {
-            error,
-          } =
-            await client
-              .from(
-                "documents"
-              )
-              .upsert(
-                {
-                  id:
-                    doc.id,
-
-                  ...documentPayload,
-                },
-                {
-                  onConflict:
-                    "id",
-                }
-              );
-
-          if (
-            error
-          ) {
-            throw new Error(
-              `Documents add error: ${error.message}`
-            );
-          }
-
-          break;
-        }
-
-        case "update": {
-          if (
-            !doc.id
-          ) {
-            throw new Error(
-              "Documento sem id."
-            );
-          }
-
-          const {
-            data:
-              updatedRows,
-            error,
-          } =
-            await client
-              .from(
-                "documents"
-              )
-              .update(
-                documentPayload
-              )
-              .eq(
-                "id",
-                doc.id
-              )
-              .select(
-                "id"
-              );
-
-          if (
-            error
-          ) {
-            throw new Error(
-              `Documents update error: ${error.message}`
-            );
-          }
-
-          if (
-            !updatedRows ||
-            updatedRows.length ===
-              0
-          ) {
-            throw new Error(
-              `Documents update não alterou nenhuma linha: ${doc.id}`
-            );
-          }
-
-          break;
-        }
-
-        case "delete": {
-          const id =
-            requirePayloadId(
-              item
-            );
-
-          const {
-            error,
-          } =
-            await client
-              .from(
-                "documents"
-              )
-              .delete()
-              .eq(
-                "id",
-                id
-              );
-
-          if (
-            error
-          ) {
-            throw new Error(
-              `Documents delete error: ${error.message}`
-            );
-          }
-
-          break;
-        }
-
-        default:
-          throw new Error(
-            `Operação não suportada em documents: ${item.operation}`
-          );
-      }
-    };
+      assertDocumentAck(item,uid,rows);
+      const verified=await client.auth.getUser(token);guard();
+      if(verified.error||verified.data.user?.id!==uid)throw Error('Documento: conta não confirmada.');
+      const current=await client.auth.getSession();guard();
+      if(current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)throw Error('Documento: sessão alterada.');
+      return await finalizeDocumentAck({
+        assertSession:guard,transaction:run=>db.transaction('rw',[db.documents,db.syncQueue],run),
+        readQueue:id=>db.syncQueue.get(id),readDocument:id=>db.documents.get(id),
+        hasOtherQueue:async(key,id)=>!!await db.syncQueue.where('chave').equals(key).filter(q=>q.id!==id).first(),
+        markSynced:id=>db.documents.update(id,{synced:true}),deleteQueue:id=>db.syncQueue.delete(id),
+      },item,uid,rows);
+    }finally{invalid=true;subscription.unsubscribe();}
+  };
 
   // ============================================================
   // EXAMES
@@ -5043,12 +4879,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           break;
 
         case "documents":
-          await markRecordSyncedIfCurrent(
-            db.documents,
-            payload.id,
-            expectedUpdatedAt
-          );
-          break;
+          throw Error('Documento exige confirmação específica de conteúdo.');
 
         case "tratamentos":
           await markRecordSyncedIfCurrent(
@@ -5387,10 +5218,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           return;
 
         case "documents":
-          await syncDocument(
-            item
-          );
-          return;
+          throw Error('Documento exige confirmação específica de conteúdo e sessão.');
 
         case "tratamento_visual_identity":
           {
@@ -5968,6 +5796,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       const {processCanonicalHealthQueue}=await import('../lib/repositories/healthCanonicalWrite');
                       return processCanonicalHealthQueue(db,item,authenticatedUser.id,canonicalLab);
                     }
+                    if(item.table==='documents')return syncDocument(item,authenticatedUser.id);
                     const sendResult=await syncItem(item);
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;
                     if(item.table==='doseLogs'&&typeof sendResult==='boolean')return sendResult;

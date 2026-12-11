@@ -1309,6 +1309,7 @@ export const documentsRepository = {
         db.medicamentos,
         db.renovacoes,
         db.fornecimento_documentos,
+        db.exames,db.consultas,db.cirurgias,
         db.syncQueue,
       ],
       async () => {
@@ -1343,7 +1344,10 @@ export const documentsRepository = {
         // have been reconciled; local deletion is not a remote unlink ACK.
         if(linkedMedications.length||
           await db.renovacoes.where("document_id").equals(safeId).count()||
-          await db.fornecimento_documentos.where("document_id").equals(safeId).count()){
+          await db.fornecimento_documentos.where("document_id").equals(safeId).count()||
+          await db.exames.where("document_id").equals(safeId).count()||
+          await db.consultas.where("document_id").equals(safeId).count()||
+          await db.cirurgias.where("document_id").equals(safeId).count()){
           throw Error("Este documento está vinculado ao cuidado. Preserve o histórico e revise os vínculos antes de excluí-lo.");
         }
 
@@ -1434,6 +1438,8 @@ export const documentsRepository = {
         db.syncQueue,
       ],
       async () => {
+        const fresh=await db.documents.get(safeId);
+        if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==document.updated_at||fresh.is_favorite!==document.is_favorite)throw Error("O documento mudou. Confira novamente.");
         const updated =
           await db.documents.update(
             safeId,

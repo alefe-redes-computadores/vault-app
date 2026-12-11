@@ -320,6 +320,7 @@ export async function enfileirarOperacao(
     const owner=payloadNovo.user_id;
     if(typeof owner!=='string'||!owner||existente.payload?.user_id!==owner)throw Error('Fila clínica com identidade conflitante; nenhuma intenção foi mesclada.');
   }
+  if(tabela==='documents'&&(!payloadNovo.user_id||!payloadNovo.person_id||existente.payload?.user_id!==payloadNovo.user_id||existente.payload?.person_id!==payloadNovo.person_id))throw Error('Fila documental com contexto conflitante; nenhuma intenção foi mesclada.');
   if(existente.payload.macro02_compound!==undefined)throw Error('Envelope composto existente não pode ser mesclado.');
   if(atomic)throw Error("Intenção acoplada imutável já existe; não será mesclada.");
   const operacaoAnterior =
