@@ -12,6 +12,17 @@ import {projectMacro02CutoverLab} from '@/lib/dose-premium/cutover-projection-la
 import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
 import {Macro02PreflightError} from '@/lib/dose-premium/cutover-preflight-diagnostic';
 const tableName='macro02_device_enrollment';
+// Account-scoped negative evidence only, independent of the existing marker.
+// A process restart does not clear a witnessed contradiction. Storage failure
+// is not permission: deny offline authority when this store cannot be read.
+const offlineDenialPrefix='vault:macro02:r5:offline-denied:';
+const offlineDenial={
+ read:(uid:string)=>{try{return window.localStorage.getItem(offlineDenialPrefix+uid)!==null;}catch{return true;}},
+ write:(uid:string,denied:boolean)=>{
+  try{const key=offlineDenialPrefix+uid;if(denied){window.localStorage.setItem(key,'1');if(window.localStorage.getItem(key)!=='1')throw Error('denial not persisted');}else if(window.localStorage.getItem(key)!==null)window.localStorage.removeItem(key);}
+  catch{throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');}
+ },
+};
 const localAccount=async()=>{const a=await getLocalFirstAuthUser();return a.error?null:a.data.user?.id??null;};
 const online=()=>typeof navigator!=='undefined'&&navigator.onLine;
 let observedUIMode: { uid: string; mode: 'premium' | 'legacy' } | null = null;
@@ -24,13 +35,14 @@ export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 
 let runtime:ReturnType<typeof createMacro02DeviceAuthorityR5>|undefined;
 export function macro02DeviceAuthorityR5(){
  if(typeof window==='undefined')throw Error('M02_R5_BROWSER');if(runtime)return runtime;
- const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue});runtime=host;
+ const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue,offlineDenial});runtime=host;
  const invalidate=()=>host.invalidate(),changed=createMacro02AuthChangeFilter();supabase.auth.onAuthStateChange((event,session)=>{
   if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
   if(changed(event,session)){observedUIMode=null;invalidate();}
  });
  for(const event of ['online','offline','pageshow','pagehide'])window.addEventListener(event,invalidate);
  window.addEventListener('vault:macro02-device',()=>{observedUIMode=null;invalidate();});
+ window.addEventListener('storage',event=>{if(event.key===null||event.key.startsWith(offlineDenialPrefix)){observedUIMode=null;invalidate();}});
  document.addEventListener('visibilitychange',invalidate);return host;
 }
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');

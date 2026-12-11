@@ -25,7 +25,7 @@ export function selectMacro02DeviceR5(input:{uid:string;online:boolean;remote:un
  const p=enrollment.state==='premium'&&enrollment.epoch?countMacro02ActivePending(queue,uid,enrollment.epoch):countMacro02Pending(queue,uid);
  const d=selectMacro02Enrollment(enrollment,uid,online,p);return {mode:d.kind==='allow'?d.writer:'hold' as DeviceModeR5,enrollment};
 }
-export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>}){
+export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>;offlineDenial?:{read:(uid:string)=>boolean;write:(uid:string,denied:boolean)=>void}}){
  let generation=0,last:{uid:string;identity:string}|null=null;
  // Denial evidence is never an offline grant. Keep a positively observed
  // remote contradiction through visibility/session/network invalidation.
@@ -41,10 +41,17 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
   let result=selectMacro02DeviceR5({uid,online,remote,device,queue});
   if(online&&result.enrollment){
    const marker=parseMacro02DeviceR5(device,uid),e=result.enrollment;
-   if(e.state!=='premium'||!marker||e.epoch!==marker.epoch||e.generation!==marker.generation)offlineDenied.add(uid);
-   else offlineDenied.delete(uid);
+   if(e.state!=='premium'||!marker||e.epoch!==marker.epoch||e.generation!==marker.generation){
+    offlineDenied.add(uid);
+    // Persist a denial only; never persist or synthesize a grant.
+    host.offlineDenial?.write(uid,true);
+   }else{
+    // A fresh authenticated matching enrollment is the only clearing path.
+    host.offlineDenial?.write(uid,false);
+    offlineDenied.delete(uid);
+   }
   }
-  if(!online&&offlineDenied.has(uid))result={mode:'hold',enrollment:result.enrollment};
+  if(!online&&(offlineDenied.has(uid)||host.offlineDenial?.read(uid)))result={mode:'hold',enrollment:result.enrollment};
   const identity=JSON.stringify({mode:result.mode,enrollment:result.enrollment,online,device});
   if(!last||last.uid!==uid||last.identity!==identity){generation++;last={uid,identity};}
   return {...result,generation,online};
