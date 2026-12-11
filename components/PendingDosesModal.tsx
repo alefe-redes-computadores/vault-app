@@ -327,6 +327,7 @@ function PremiumPendingDosesModal({
   const [isProcessingAll, setIsProcessingAll] = useState(false);
   const [collectiveReview,setCollectiveReview]=useState<ReviewSelectionR3|null>(null);
   const [collectiveResult,setCollectiveResult]=useState<{saved:number;errors:string[]}|null>(null);
+  const [collectiveProgress,setCollectiveProgress]=useState<{total:number;saved:number;failed:number;phase:"checking"|"writing"}|null>(null);
   const collectiveOpen=collectiveReview!==null;
   const [collectiveChoices,setCollectiveChoices]=useState<ReviewTemporalDraftR3>({});
   const individualListRef=useRef<HTMLDivElement>(null);
@@ -789,6 +790,7 @@ function PremiumPendingDosesModal({
     const confirmedAt=new Date().toISOString(),today=getLocalTodayISO();
     const live=liveDosesRef.current.filter(dose=>!resolvedKeysRef.current.has(pendingDoseKey(dose)));
     resolutionLock.current=true;setIsProcessingAll(true);setCollectiveError("");
+    setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"checking"});
     const successful=new Set<string>();
     const failures:string[]=[];
     try{
@@ -806,6 +808,7 @@ function PremiumPendingDosesModal({
       await doseLogsRepository.assertCollectiveStock(reviewScope,proposals.map(({dose,confirmation,actualAt})=>({
         medicationId:dose.medicamentoId,actualAt,quantity:confirmation.quantity,unit:confirmation.unit,
       })),confirmedAt);
+      setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"writing"});
       for(const {key,dose,confirmation,resolution} of proposals){
         try{
           const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
@@ -818,6 +821,7 @@ function PremiumPendingDosesModal({
           failures.push(doseLabel(dose)+": "+message);
           setOccurrenceErrors(previous=>({...previous,[key]:message}));
         }
+        setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing"});
       }
       if(failures.length)setCollectiveError(failures.join("\n"));
     }catch(error){const message=operationFeedback(error,"Não foi possível conferir a seleção");failures.push(message);setCollectiveError(message);}
@@ -828,7 +832,7 @@ function PremiumPendingDosesModal({
       setCollectiveReview(next?.keys.length?next:null);
       setCollectiveChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>!successful.has(key))));
       setOccurrenceErrors(old=>Object.fromEntries(Object.entries(old).filter(([key])=>!successful.has(key))));
-      resolutionLock.current=false;setIsProcessingAll(false);
+      setCollectiveProgress(null);resolutionLock.current=false;setIsProcessingAll(false);
     }
   };
 
@@ -1041,7 +1045,12 @@ function PremiumPendingDosesModal({
         {resolvedInSession > 0 && (selectedDose||bulkResolutionOpen||stockConfirmationOpen) && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
 
         {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Conferindo autoridade de gravação…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
-        {saving && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin"/>Salvando sem duplicar dose ou estoque…</p>}
+        {saving && (collectiveProgress?<section aria-label="Processamento da revisão" className="space-y-3 rounded-2xl border border-ice/20 bg-surface-raised p-4">
+          <div role="status" aria-live="polite" className="flex items-center gap-3"><Loader2 size={22} className="shrink-0 animate-spin text-ice motion-reduce:animate-none"/><div className="min-w-0"><strong className="block text-sm text-ink-primary">{collectiveProgress.phase==="checking"?"Conferindo registros e estoque":"Salvando registros"}</strong><p className="mt-1 text-xs text-ink-muted">{collectiveProgress.saved} de {collectiveProgress.total} com persistência local confirmada</p></div></div>
+          <div className="h-2 overflow-hidden rounded-full bg-void/70" role="progressbar" aria-label="Registros persistidos nesta confirmação" aria-valuemin={0} aria-valuemax={collectiveProgress.total} aria-valuenow={collectiveProgress.saved}><div className="h-full rounded-full bg-ice" style={{width:100*collectiveProgress.saved/Math.max(1,collectiveProgress.total)+"%"}}/></div>
+          {collectiveProgress.failed>0&&<p className="text-xs text-amber-200">{collectiveProgress.failed} sem confirmação nesta etapa. Permanecem para conferência.</p>}
+          <p className="text-xs text-ink-muted">A sincronização é independente da conclusão local.</p>
+        </section>:<p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/>Salvando registro…</p>)}
 
         {batchError && !bulkResolutionOpen && !stockConfirmationOpen && !selectedDose && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">
           <p role="alert">{batchError}</p>
@@ -1297,11 +1306,11 @@ function PremiumPendingDosesModal({
           <>
             {!collectiveResult&&remainingDoses.length===0&&!authorityPending?<div className="rounded-2xl bg-emerald-400/10 p-5 text-center text-emerald-300"><CheckCircle2 className="mx-auto mb-2" size={24}/>Tudo em dia</div>:null}
             {collectiveResult&&<section data-vault-dp01-result aria-label="Resultado da revisão" className="space-y-3">
-              <div role="status" className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-center text-emerald-300"><CheckCircle2 size={26} className="mx-auto mb-2" aria-hidden="true"/><strong className="block text-base">{collectiveResult.saved} {collectiveResult.saved===1?"registro revisado":"registros revisados"}</strong><p className="mt-1 text-xs text-ink-secondary">Registro local confirmado. Consulte a sincronização no histórico.</p></div>
+              <div role="status" className={`space-y-2 rounded-2xl border p-4 text-center ${collectiveResult.errors.length||remainingDoses.length?"border-amber-400/25 bg-amber-400/[.06]":"border-emerald-400/20 bg-emerald-400/[.06]"}`}><span className={`mx-auto grid size-12 place-items-center rounded-full ${collectiveResult.errors.length||remainingDoses.length?"bg-amber-400/10 text-amber-300":"bg-emerald-400/10 text-emerald-300"}`}>{collectiveResult.errors.length||remainingDoses.length?<Clock3 size={26} aria-hidden="true"/>:<CheckCircle2 size={26} aria-hidden="true"/>}</span><h4 className="text-base font-semibold text-ink-primary">{collectiveResult.errors.length||remainingDoses.length?"Revisão parcial":"Revisão concluída"}</h4><strong className="block text-sm text-emerald-300">{collectiveResult.saved} {collectiveResult.saved===1?"registro revisado":"registros revisados"}</strong><p className="text-xs leading-relaxed text-ink-secondary">Persistência local confirmada. A confirmação remota não é inferida; consulte a sincronização no histórico.</p></div>
               {remainingDoses.length>0&&<div className="flex gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-3"><Clock3 size={20} className="shrink-0 text-amber-300"/><div><strong className="block text-sm">{remainingDoses.length} {remainingDoses.length===1?"registro restante":"registros restantes"}</strong><p className="text-xs text-ink-muted">Preservados para revisão posterior.</p></div></div>}
               {collectiveResult.errors.length>0&&<p role="alert" className="whitespace-pre-line break-words text-xs text-coral">{collectiveResult.errors.join("\n")}</p>}
               {collectiveReview?.keys.length?<button type="button" disabled={existeProcessamento} onClick={()=>setCollectiveResult(null)} className="min-h-11 w-full rounded-xl border border-ice/30 text-sm text-ice">Conferir registros sem confirmação</button>:null}
-              <button type="button" disabled={existeProcessamento} onClick={()=>{setCollectiveResult(null);setCollectiveReview(null);setCollectiveChoices({});setCollectiveError("");requestAnimationFrame(()=>{if(dialogRef.current)dialogRef.current.scrollTop=listScroll.current;});}} className="min-h-12 w-full rounded-xl bg-surface-raised text-sm font-semibold">Voltar às pendências</button>
+              <button type="button" disabled={existeProcessamento} onClick={()=>{setCollectiveResult(null);setCollectiveReview(null);setCollectiveChoices({});setCollectiveError("");requestAnimationFrame(()=>{if(dialogRef.current)dialogRef.current.scrollTop=listScroll.current;});}} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void">Voltar às pendências</button>
             </section>}
             {singleEntry&&(()=>{const dose=remainingDoses[0];return <section aria-label="Pendência individual" className="space-y-3">
               <div className="rounded-2xl border border-surface-border/60 bg-surface-raised/60 p-3"><div className="flex items-center gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface"><MedicationFormatIcon formato={dose.formato} cores={dose.cores} size={25}/></span><div className="min-w-0 flex-1"><strong className="block break-words text-sm">{dose.nome}</strong><p className="text-xs text-ink-muted">{dateLabel(dose)} · {dose.diaLabel}</p></div></div><details className="mt-2 border-t border-surface-border/60 pt-1"><summary className="min-h-10 cursor-pointer py-2 text-xs text-ink-secondary">Informações cadastradas</summary><p className="text-xs text-ink-muted">{plannedDoseLabel(dose)} · Programada às {dose.horario}</p>{dose.stockUnavailable&&<p className="mt-1 text-xs text-amber-200">Estoque indisponível</p>}{dose.review.blocked&&<p role="alert" className="text-xs text-coral">{dose.review.blocked}</p>}</details></div>

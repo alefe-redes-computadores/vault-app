@@ -75,3 +75,20 @@ Owner supplement received in full; remains cumulative with 47-section mandate, s
 - **PERF09**: verified duplicate sync dispatch in QuickDoseModal after repository already calls solicitarProcessamentoSync; removed only redundant UI dispatch. Once exact local readback succeeds, callback failure cannot masquerade as write failure; preserve verified fact and distinguish navigation failure. ReadStockChronology has an overall 5000ms deadline for remote proof on historical cases, cache/single-flight and fallback; do not remove proof guard for speed. End-to-end paired timing, slow/offline/return and transient error reproduction remain required.
 - **DP01**: implemented aligned three-metric summary cards in the actual PendingDosesModal and CareContinuity workspace, factual progress bar and primary CTA in RC01, selection membership Set for rendered rows. This is a partial visual implementation, not visual certification. Need actual candidate screenshots, DP01-R3/R4 comparisons and all individual/collective/partial/return journeys.
 - **Hold**: all five contracts are mandatory terminal gates; no claims of physical resolution, no merge/publication, no schema or real record changes. No private clinical examples used.
+
+## HISTORICAL PERFORMANCE RECOVERY & EXPERIENCE GOLD — owner supplement
+DP01-R5 and BR04 are expressly approved as additional visual floors, not permission to remove clinical guards. Source history (actual GitHub refs, 11 Dec):
+| source checkpoint | PendingDosesModal lines / await tokens | doseLogs repository lines / await tokens |
+|---|---:|---:|
+| pre-Macro02 4c393216 (12 Nov) | 1106 / 3 | 1742 / 48 |
+| Macro02 candidate d54c5d45 (27 Nov; LAB ONLY, not production) | 1165 / 4 | 1385 / 83 |
+| Dose & Stock integration a4ddfa31 (5 Dec) | 1385 / 15 | 1448 / 93 |
+| B2415 814a0e32 (10 Dec) | 1415 / 16 | 1546 / 108 |
+| c9eb1672 (before this change) | 1432 / 16 | 1546 / 108 |
+
+Counts are static source inspection, not runtime latency or proof that every await executes. The old UI already awaited individual writes in sequence (pre-Macro02 modal lines 326, 406, 475); Macro02 added authority and atomic envelope verification; 227f92bb (3 Dec) introduced stock chronology; 7bdf2c59 (7 Dec) bounded receipt recovery; baff67a9 (7 Dec) added receipt caching/prefetch; 8b58d29e (9 Dec) scoped queue reuse in preflight. Current individual writer still checks the whole metadata outbox before narrowing medication chain, and validates authority/stock/dose/queue readbacks. No evidence to attribute all user latency to network. Do not restore old writer or weaken global metadata checks.
+
+PERF09 change: within the existing coherent collective preflight only, read one historical receipt per relevant medication/cycle, at most four independent read-only recoveries concurrently; evaluate all original selected facts against the same image in their original order, preserve aggregate balance, second snapshot validation, authority fences and canonical serial writes. No new persistent cache or receipt inference. Candidate performance evidence must use the existing J01 DP01-P paired warm and controlled-receipt samples plus new synthetic continuous historical sequences. A pre-Macro02 end-to-end comparison still requires a version-compatible harness; do not interpret static await counts as measured performance.
+DP01: added actual per-confirmation processing stage and locally verified progress; partial outcome has a distinct presentation, no remote ACK claim. Explicitly preserve pending records and existing review controls. No pixel-fidelity declaration.
+ST01: extended actual canonical writer fixture to three distinct historical events per use type and chronology case; added actual browser QuickDose continuous extra historical scenario, with three records, distinct receipt/queue identities, balance and visible feedback. Test uses synthetic account, device and mocked receipt ports; no physical or real remote ACK claim.
+All gates remain required. HOLD merge/publication. New visual refs must be compared with actual candidate screenshots, including DP01-R5 and BR04; no illustration used as implementation evidence.

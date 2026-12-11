@@ -73,6 +73,7 @@ const entry=[
 "const sosId='30000000-0000-4000-8000-000000000004';",
 "window.qa.seedSOS=async(revision)=>{const med={id:sosId,user_id:USER,person_id:PERSON,nome:'QA SOS',tipo_uso:'sos',status:'ativo',dosagem:'5 mg',formato:'comprimido',forma_farmaceutica:'comprimido',estoque_quantidade:8,estoque_data_referencia:'2026-11-24',estoque_ciclo_id:basisFor(sosId),estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['comprimido','5 mg','comprimido',''],unit:{unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'}}},updated_at:revision??'2026-11-24T00:00:00Z',synced:true};await db.table('medicamentos').put(med);};",
 "window.qa.removeSOSCycle=async()=>db.table('medicamentos').update(sosId,{estoque_ciclo_id:null});",
+"window.qa.seedHistoricalContinuous=async()=>{await window.qa.seedSOS('2026-11-25T10:00:00Z');await db.table('medicamentos').update(sosId,{tipo_uso:'continuo',nome:'QA CONT'});};",
 "window.qa.seedDA01=async()=>{await window.qa.seedSOS('2026-11-25T15:00:00Z');await db.table('medicamentos').update(sosId,{nome:'QA DA01',dosagem:'Synthetic',forma_farmaceutica:'capsula',formato:'capsula',estoque_unidade_medida:'cápsulas',estoque_quantidade:40,estoque_unidade_por_dose:null,contexto_clinico_m1:undefined,synced:true});};",
 "function AdminApp({surface}){const [open,setOpen]=useState(true),[mount,setMount]=useState(0);window.qaResume=(href)=>{window.history.replaceState(null,'',href);setMount(x=>x+1)};return <><output id='remaining'>0</output>{surface==='sos'?<SOSDoseModal isOpen={open} onClose={()=>setOpen(false)}/>:<QuickDoseModal key={mount} isOpen={open} preselectedMedicamentoId={sosId} initialSlot={surface==='quick-now'?undefined:{day:surface==='prior'?'2026-11-24':surface==='covered'?'2026-11-23':day,hour:'08:00'}} onReviewed={()=>{window.qaAdminReviewed=(window.qaAdminReviewed||0)+1}} onPersisted={row=>{window.qaAdminReceipt=row.id}} onClose={()=>setOpen(false)}/>}</>};",
 "function CareApp(){const [meds,setMeds]=useState([]);useEffect(()=>{void init().then(()=>window.qa.seedSOS()).then(()=>db.table('medicamentos').toArray()).then(setMeds)},[]);return <CareContinuity scope={{user_id:USER,person_id:PERSON}} today={day} ready={meds.length>0} doses={[]} verifiedKeys={[]} returnRevision={0} medications={meds} onReview={()=>{throw Error('No projected pending row in this fixture')}} onAdd={()=>{throw Error('Unexpected route navigation')}} onIndividual={()=>{}}/>;}",
@@ -564,6 +565,38 @@ const entry=[
     console.log('DP01_P_SYNTHETIC_PERCENTILES',JSON.stringify(metrics));fs.writeFileSync(path.join(evidence,'dp01-p-percentiles.json'),JSON.stringify({synthetic:true,remoteAckMeasured:false,realDeviceMeasured:false,controlledReceiptDelayMs:80,method:'warm local (two verified prefetch receipts before Save) vs historical (same two reads held until Save, then 80 ms delay)',metrics},null,2));
   }finally{fs.writeFileSync(path.join(evidence,'dp01-p-raw.json'),JSON.stringify(dp01Samples,null,2));}
   await verifyQuickDose();
+  // ST01: same QuickDoseModal, real Dexie and actual repository. Three
+  // explicitly distinct historical events; no real health data or replay.
+  for(const scenario of ['later','covered','unknown']){
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+    try{
+      await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+      await page.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
+      const href=origin+'?surface='+(scenario==='covered'?'covered':'prior')+(scenario==='unknown'?'&without-receipt':'');
+      await page.goto(href);await page.evaluate(()=>window.qa.seedHistoricalContinuous());await page.reload();
+      const timings=[];
+      for(const [i,hour] of ['0800','0900','1000'].entries()){
+        if(i){await page.reload();await page.waitForFunction(()=>!!window.qa);}
+        const dialog=page.getByRole('dialog',{name:'Dose extra',exact:true});await dialog.waitFor();
+        await dialog.getByRole('textbox',{name:'Quantidade administrada',exact:true}).fill('1');
+        await dialog.getByRole('textbox',{name:'Horário da dose',exact:true}).fill(hour);
+        const submit=dialog.getByRole('button',{name:'Registrar dose extra',exact:true});assert(!(await submit.isDisabled()));
+        const start=performance.now();await submit.click();
+        await page.waitForFunction(()=>!!window.qaAdminReceipt);
+        timings.push(performance.now()-start);
+        const {state,toast}=await page.evaluate(async()=>({state:await window.qa.state(),toast:window.qaToast}));
+        assert.equal(state.logs.length,i+1);assert.equal(state.queue.length,i+1);
+        assert.equal(state.meds[0].estoque_quantidade,scenario==='later'?8-(i+1):8);
+        const saved=state.logs.find(row=>row.horario===hour.slice(0,2)+':00');
+        assert(saved);assert.equal(saved.dose_kind,'extra');assert.equal(saved.data,scenario==='covered'?'2026-11-23':'2026-11-24');
+        assert.equal(saved.estoque_movimento.state,scenario==='later'?'applied':'not_applied');
+        if(scenario!=='later')assert.equal(saved.estoque_movimento.reason,scenario==='covered'?'historical_review':'unavailable_basis');
+        assert.equal(toast.type,scenario==='unknown'?'warning':'info');assert.equal(state.queue.filter(q=>q.payload.macro02_atomic.delta===(scenario==='later'?1:0)).length,i+1);
+        await page.screenshot({path:path.join(evidence,'ST01-continuous-'+scenario+'-'+(i+1)+'.png')});
+      }
+      fs.writeFileSync(path.join(evidence,'ST01-continuous-'+scenario+'.json'),JSON.stringify({synthetic:true,scenario,actionToLocalReadbackMs:timings,remoteAckMeasured:false},null,2));
+    }finally{await page.close();}
+  }
   // Transverse consumers use their actual production components and the same
   // real repository / IndexedDB. Only auth and medication metadata ports are fixture substitutes.
   await p.evaluate(()=>window.qa.seedSOS());

@@ -1095,11 +1095,29 @@ export const doseLogsRepository = {
     // Do not suspend a read-only IndexedDB transaction on an external promise.
     await authority.assertCurrent();
     if(!snapshot)return;
+    // PERF09: the immutable preflight image is already scoped. Recover one
+    // proof per relevant medication/cycle, not once per occurrence. Only
+    // independent READS run concurrently; canonical writes remain ordered.
+    // A missing receipt is shared only in this preflight, never cached globally.
+    const proofTargets=new Map<string,(typeof selected)[number]>();
+    for(const item of selected){
+      const {med,stock,pendingProof}=snapshot.get(item.medicationId)!;
+      if(!pendingProof&&stock.basis&&decideStockChronology(stock,med.updated_at,item.actualAt,asOf,null)!=='debit'&&!proofTargets.has(item.medicationId))
+        proofTargets.set(item.medicationId,item);
+    }
+    const proofs=new Map<string,CountChronology|null>();
+    const targets=[...proofTargets.values()];
+    for(let offset=0;offset<targets.length;offset+=4){
+      const results=await Promise.all(targets.slice(offset,offset+4).map(async item=>{
+        const context=snapshot.get(item.medicationId)!;
+        return [item.medicationId,await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,context.queue,context.med)] as const;
+      }));
+      for(const [id,proof] of results)proofs.set(id,proof);
+    }
     const required=new Map<string,number>();
     for(const item of selected){
       const context=snapshot.get(item.medicationId)!;
-      const proof=context.pendingProof??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,context.queue,context.med);
-      evaluate(item,context,proof,required);
+      evaluate(item,context,context.pendingProof??proofs.get(item.medicationId)??null,required);
     }
     // A remote receipt may have awaited an independent writer; validate a
     // second coherent local image and the authority before starting writes.

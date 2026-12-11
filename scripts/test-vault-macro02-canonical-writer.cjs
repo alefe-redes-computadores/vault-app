@@ -71,10 +71,10 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  // Synthetic V51 committed receipt, legacy operation ID distinct from the stock cycle.
  const countSnapshot=require(path.join(dir,'stock-cycle.js')).captureStockCount;
  const retroDay='2026-11-24',countAt=retroDay+'T12:00:30Z';
- function retroFixture(n,withProof){
+ function retroFixture(n,withProof,usage='continuo'){
    const basis='33333333-3333-4333-8333-'+String(n).padStart(12,'0');
    const op='44444444-4444-4444-8444-'+String(n).padStart(12,'0');
-   const current={...med,estoque_ciclo_id:basis,estoque_data_referencia:retroDay,updated_at:currentDate+'T10:00:00Z'};
+   const current={...med,tipo_uso:usage,estoque_ciclo_id:basis,estoque_data_referencia:retroDay,updated_at:currentDate+'T10:00:00Z'};
    reset(current);
    const scope={user_id:'u',person_id:'p',medicationId:'m'},after=ctx.observedStockContext(current,scope);
    const priorAt=retroDay+'T10:00:00Z',before={...after,basis:'',balance:10};
@@ -101,6 +101,30 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
      else {assert.equal(saved.estoque_movimento.state,'not_applied');assert.equal(saved.estoque_movimento.reason,scenario==='covered'?'historical_review':'unavailable_basis');}
      if(kind==='scheduled'){
        const prior=clone(saved);await confirm({...args,expected:prior});assert.equal(state.logs.size,1);assert.equal(state.med.estoque_quantidade,scenario==='later'?11.75:12);
+     }
+   }
+ });
+ // ST01/ST02: three distinct historical events, never replay a persisted fact.
+ await check('ST01 three historical independent records preserve receipts, balance and ordered outbox across usage types',async()=>{
+   for(const [idx,usage] of ['continuo','temporario','sos','esporadico'].entries()){
+     for(const [scenarioIndex,scenario] of ['covered','later','unknown'].entries()){
+       const basis=retroFixture(600+idx*10+scenarioIndex,scenario!=='unknown',usage),kind=['sos','esporadico'].includes(usage)?'sos':'extra';
+       const immutable=[];
+       for(let i=0;i<3;i++){
+         const hour=(scenario==='later'?'13':'11')+':'+String(i).padStart(2,'0'),at=retroDay+'T'+hour+':00Z';
+         const id=await repo.registrarTomadaAvulsa({personId:'p',medicamentoId:'m',data:retroDay,horario:hour,quantidade:5,doseKind:kind,unit:declared,tomadoEm:at,automaticStock:true,adjustStock:true,motivo:'Synthetic event'});
+         const saved=state.logs.get(id);assert.equal(saved.dose_kind,kind);assert.equal(saved.data,retroDay);assert.equal(Date.parse(saved.tomado_em),Date.parse(at));
+         assert.equal(state.logs.size,i+1);assert.equal(state.queue.size,i+1);assert.equal(dispatch,i+1);
+         assert.equal(state.med.estoque_quantidade,scenario==='later'?12-(i+1)*.25:12);
+         const chain=atomic.medicationPending([...state.queue.values()],{user_id:'u',person_id:'p',medicationId:'m'});
+         assert.equal(chain.length,i+1);assert.equal(chain[i].sequence,i+1);assert.equal(chain[i].delta,scenario==='later'?.25:0);
+         if(i)assert.equal(chain[i].predecessor,chain[i-1].operationId);
+         assert.equal(chain[i].after.id,id);
+         if(scenario==='later'){assert.equal(saved.estoque_movimento.state,'applied');assert.equal(saved.estoque_movimento.receipt.basis,basis);assert.equal(saved.estoque_movimento.receipt.doseId,id);}
+         else assert.deepEqual(saved.estoque_movimento,{state:'not_applied',reason:scenario==='covered'?'historical_review':'unavailable_basis'});
+         for(const prior of immutable)assert.deepEqual(state.queue.get(prior.chave),prior);
+         immutable.splice(0,immutable.length,...[...state.queue.values()].map(clone));
+       }
      }
    }
  });
