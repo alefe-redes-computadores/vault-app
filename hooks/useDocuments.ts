@@ -227,7 +227,8 @@ export function useDocumentActions() {
     useCallback(
       async (
         data:
-          CreateDocumentActionInput
+          CreateDocumentActionInput,
+        options?:Parameters<typeof documentsRepository.create>[1]
       ) => {
         const personId =
           requireActivePerson();
@@ -237,7 +238,7 @@ export function useDocumentActions() {
 
           person_id:
             personId,
-        });
+        },options);
       },
       [
         requireActivePerson,

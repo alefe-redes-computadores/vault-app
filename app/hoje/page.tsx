@@ -7,7 +7,6 @@ import {operationFeedback,administrationFeedback} from "@/lib/user-operation-fee
 import DormantHojePage from "@/components/hoje/DormantHojePage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
-import {withReturnTarget} from "@/lib/navigation/return-context";
 import { describeTodayDate } from "@/lib/today/timeline-date-presentation";
 import { projectRemindersForDay } from "@/lib/today/reminder-day-projection";
 import { TodayRoutinePulse } from "@/components/hoje/TodayRoutinePulse";

@@ -113,3 +113,23 @@ export async function deleteFolder(userId: string, folder: DocumentFolder = "doc
     return { error: new Error('Não foi possível confirmar a remoção da pasta.') };
   }
 }
+
+/** RX04 stable attachment identity. If the upload response was lost, only
+ * an authenticated read of the exact same private object and identical bytes
+ * can recover the locator. No overwrite, public fetch or speculative ACK. */
+export async function uploadPrescriptionAttachment(userId:string,file:File,id:string):Promise<{url:string;error:Error|null}>{
+ const result=await uploadLegacyFile(userId,file,"receitas",{id});
+ if(!result.error&&result.url)return result;
+ try{
+  if(!legacyUploadScopeA11(userId,"receitas")||!crypto.subtle)throw Error("scope");
+  await assertLegacySession(userId);
+  const filePath=userId+"/receitas/"+legacyFileNameA11(file.name,file.type,id,false),bucket=supabase.storage.from(DEFAULT_BUCKET);
+  const {data,error}=await bucket.download(filePath);if(error||!data||data.size!==file.size)throw Error("read");
+  const expected=new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),observed=new Uint8Array(await crypto.subtle.digest("SHA-256",await data.arrayBuffer()));
+  if(!expected.every((v,i)=>v===observed[i]))throw Error("mismatch");
+  await assertLegacySession(userId);
+  const locator=bucket.getPublicUrl(filePath).data.publicUrl,target=resolveLegacyStorageObjectA11(locator,process.env.NEXT_PUBLIC_SUPABASE_URL??'',userId);
+  if(!target||target.bucket!==DEFAULT_BUCKET||target.path!==filePath)throw Error("locator");
+  return {url:locator,error:null};
+ }catch{return {url:"",error:new Error("Envio do anexo não confirmado. Preserve o arquivo selecionado e confira novamente o mesmo envio.")};}
+}

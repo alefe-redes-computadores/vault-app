@@ -517,7 +517,7 @@ async function buildMedicationFromPrescription(
 
   if (
     !medicamento ||
-    medicamento.person_id !== personId
+    medicamento.person_id !== personId || medicamento.user_id!==document.user_id
   ) {
     throw new Error(
       "O medicamento vinculado à receita não pertence à pessoa ativa."
@@ -870,7 +870,8 @@ export const documentsRepository = {
 
   async create(
     data:
-      CreateDocumentInput
+      CreateDocumentInput,
+    options?:{deferPrescriptionPromotion?:boolean}
   ): Promise<string> {
     const personId =
       requirePersonId(
@@ -986,7 +987,11 @@ export const documentsRepository = {
      * permanece intacto; somente o ponteiro e as datas correntes
      * do medicamento são promovidos atomicamente.
      */
-    const medicamentoAtualizado =
+    // RX04: the caller explicitly registers the prescription through the
+    // canonical renewal writer. A document-only step must not enqueue a
+    // second legacy medication update before that writer checks its queue.
+    if(options?.deferPrescriptionPromotion&&!isMedicationPrescription(document))throw Error("Confira o documento da receita.");
+    const medicamentoAtualizado = options?.deferPrescriptionPromotion?null:
       await buildMedicationFromPrescription(
         document,
         personId,
@@ -1001,6 +1006,10 @@ export const documentsRepository = {
         db.syncQueue,
       ],
       async () => {
+        if(options?.deferPrescriptionPromotion){
+          const med=await db.medicamentos.get(document.entidade_id!);
+          if(!med||med.user_id!==userId||med.person_id!==personId||document.metadata?.medicamento_id!==med.id||document.metadata?.dosage!==med.dosagem)throw Error("Confira o medicamento da receita.");
+        }
         await db.documents.add(
           document
         );

@@ -104,6 +104,8 @@ export type RenovacaoCreateOptions = {
   retiradaId?: string;
   /** Explicit receipt-document relation; never automatically inherited from the medication. */
   prescriptionDocumentId?: string;
+  /** Explicit RX04 document-only creation followed by one canonical receipt. */
+  canonicalPrescriptionDocument?: boolean;
 
   /**
    * Registra apenas a nova prescrição/receita.
@@ -1224,7 +1226,7 @@ export const renovacoesRepository = {
       [
         db.renovacoes,
         db.retiradas,
-        ...(options.prescriptionDocumentId?[db.documents]:[]),
+        ...(options.prescriptionDocumentId||options.canonicalPrescriptionDocument?[db.documents]:[]),
         db.a1_prescription_links,
         db.fornecimentos, db.fornecimento_ciclos, db.fornecimento_itens,
         db.farmacias, db.locais,
@@ -1250,6 +1252,18 @@ export const renovacoesRepository = {
         }
         const currentMedication=await db.medicamentos.get(medicamentoId);
         if(!currentMedication || currentMedication.person_id!==personId || currentMedication.user_id!==userId) throw new Error("Medicamento não pertence à pessoa ativa.");
+        if(options.canonicalPrescriptionDocument){
+          if(!somenteReceita||!documentId)throw Error("Confira o documento da receita.");
+          const doc=await db.documents.get(documentId);
+          if(!isExplicitPrescriptionDocument(doc,currentMedication)||doc.category_id!=="saude"||doc.entidade_tipo!=="medicamento"||doc.entidade_id!==medicamentoId||doc.metadata?.medicamento_id!==medicamentoId||doc.metadata?.prescription_date!==dataPrescricao)throw Error("Confira o documento e a data da receita.");
+          const rows=(await db.renovacoes.where("document_id").equals(documentId).toArray()).filter(isPrescriptionOnly);
+          if(rows.length){
+            const existing=rows[0];
+            if(rows.length!==1||!existing.id||existing.user_id!==userId||existing.person_id!==personId||existing.medicamento_id!==medicamentoId||existing.data!==dataPrescricao||(existing.medico_id??null)!==(medicoId??null))throw Error("A receita anterior precisa de conferência. Não registre novamente.");
+            if(options.previousPrescriptionId){const prior=await db.a1_prescription_links.where("renovacao_atual_id").equals(existing.id).toArray();if(!prior.some(link=>link.user_id===userId&&link.person_id===personId&&link.medicamento_id===medicamentoId&&link.renovacao_anterior_id===options.previousPrescriptionId&&link.tipo===(options.prescriptionLinkType||"renovacao")&&!link.deleted_at))throw Error("O vínculo anterior da receita precisa de conferência.");}
+            resultId=existing.id;return;
+          }
+        }
         if(options.prescriptionDocumentId){
           const doc=await db.documents.get(options.prescriptionDocumentId);
           const rawIssued=doc?.metadata?.prescription_date;
