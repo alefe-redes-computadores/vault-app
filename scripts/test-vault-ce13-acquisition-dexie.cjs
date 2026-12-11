@@ -25,10 +25,11 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
 (async()=>{
  const repo=load('lib/repositories/renovacoes.ts').renovacoesRepository,transport=load('lib/sync/macro02-compound-r6.ts'),{compoundFromQueueR6}=load('lib/dose-premium/cutover-compound-r6.ts'),{loadHealthInsightContext}=load('lib/health-intelligence/context.ts'),{gerarInsightsSaude}=load('lib/health-insights.ts'),{reconcileBrainV5}=load('lib/health-intelligence/brain-v5.ts');
  const day=new Date().toISOString().slice(0,10),at=day+'T00:00:00Z',common={user_id:uid,person_id:pid,created_at:at,updated_at:at,synced:true};
- const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
+ const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',cores:['#AABBCC'],estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
  await db.persons.add({id:pid,user_id:uid});await db.medicamentos.add(med);
  await db.retiradas.add({...common,id:wid,medicamento_id:mid,medicamento_nome:med.nome,medicamento_dosagem:med.dosagem,data:day,tipo:'sus',status:'agendada',reagendamentos:[],a3_location_changes:[]});
- const input={person_id:pid,medicamento_id:mid,data:day,data_aquisicao:day,quantidade:45,tipo_aquisicao:'sus'},opts={somenteAquisicao:true,retiradaId:wid};
+ const manufacturer=load('lib/medications/manufacturer-experience.ts'),transition=load('lib/medications/manufacturer-transition-m129.ts');
+ const input={person_id:pid,medicamento_id:mid,data:day,data_aquisicao:day,quantidade:45,tipo_aquisicao:'sus',observacoes:manufacturer.attachManufacturerMetadata('Synthetic receipt',{manufacturer:'Aché'})},opts={somenteAquisicao:true,retiradaId:wid,captureManufacturerAppearance:true};
  const insights=async()=>gerarInsightsSaude(await loadHealthInsightContext(pid,day,uid),{asOf:new Date()});
  const stockId='renovacao-estoque-'+mid,find=rows=>rows.find(i=>i.insight_id===stockId);
  const initial=reconcileBrainV5(pid,await insights(),[],new Date().toISOString());assert(find(initial));assert.equal(find(initial).state,'active');
@@ -36,8 +37,10 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  failQueue=true;await assert.rejects(repo.create(input,opts),/synthetic outbox failure/);failQueue=false;
  assert.equal(await db.renovacoes.count(),0);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,0);assert.equal((await db.retiradas.get(wid)).status,'agendada');assert.equal(await db.syncQueue.count(),0);
  const rid=await repo.create(input,opts);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,45);assert.equal((await db.retiradas.get(wid)).renovacao_realizada_id,rid);
- assert.equal(await repo.create(input,opts),rid);assert.equal(await db.renovacoes.count(),1);assert.equal(await db.syncQueue.count(),1);
- const q=(await db.syncQueue.toArray())[0],c=compoundFromQueueR6(q);assert(c);assert.equal(c.stock.stockAfter.balance,45);
+ const initialReceipt=await db.renovacoes.get(rid),visualSnapshot=transition.readManufacturerTransitionM129(initialReceipt.observacoes,rid);
+ assert.deepEqual(visualSnapshot.appearanceBefore,{format:'comprimido',colors:['#AABBCC']});assert.equal(visualSnapshot.startedAt,null);assert.equal(visualSnapshot.assessment,'unknown');assert.equal(manufacturer.stripManufacturerMetadata(initialReceipt.observacoes),'Synthetic receipt');
+ assert.equal(await repo.create(input,opts),rid);assert.equal(await db.renovacoes.count(),1);assert.equal(await db.syncQueue.count(),1);assert.deepEqual(await db.renovacoes.get(rid),initialReceipt);
+ const q=(await db.syncQueue.toArray())[0],c=compoundFromQueueR6(q);assert(c);assert.equal(c.stock.stockAfter.balance,45);assert.equal(c.stock.acquisition.observacoes,initialReceipt.observacoes);
  const closed=reconcileBrainV5(pid,await insights(),initial,new Date().toISOString());assert.equal(find(closed).state,'resolved');
  failRemote=true;await assert.rejects(transport.sendCompoundR6(q,uid),/REMOTE_UNAVAILABLE/);failRemote=false;
  assert.equal(accepted.size,1);assert.deepEqual(await db.syncQueue.get(q.id),q);
@@ -45,7 +48,7 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(await db.syncQueue.count(),1);assert.equal((await db.medicamentos.get(mid)).synced,false);
  const receipt=await transport.sendCompoundR6(q,uid);assert.equal(await transport.finalizeCompoundR6(q,receipt),true);
  assert.equal(await db.syncQueue.count(),0);assert.equal((await db.medicamentos.get(mid)).synced,true);assert.equal((await db.renovacoes.get(rid)).synced,true);assert.equal((await db.retiradas.get(wid)).synced,true);
- assert.equal(await transport.finalizeCompoundR6(q,receipt),false);assert.equal(accepted.size,1);
+ assert.equal(await transport.finalizeCompoundR6(q,receipt),false);assert.equal(accepted.size,1);assert.equal((await db.renovacoes.get(rid)).observacoes,initialReceipt.observacoes);
  assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,45);
  assert.equal(find(reconcileBrainV5(pid,await insights(),closed,new Date().toISOString())).state,'resolved');
  // Physical V24 regression: factual acquisition with no legacy medication
@@ -54,7 +57,7 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const oldAcquisition=await db.renovacoes.get(rid);
  await db.renovacoes.update(rid,{medicamento_nome:null,medicamento_dosagem:null});
  const beforeEdit=await db.renovacoes.get(rid),beforeStock=await db.medicamentos.get(mid),beforeWithdrawal=await db.retiradas.get(wid);
- const notes='Synthetic metadata correction';
+ const notes=manufacturer.mergeManufacturerAcquisitionEditM128(beforeEdit.observacoes,'Synthetic metadata correction',undefined);
  failQueue=true;
  await assert.rejects(repo.update(rid,pid,{observacoes:notes}),/synthetic outbox failure/);
  failQueue=false;
@@ -63,7 +66,7 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await assert.rejects(repo.update(rid,id(99),{observacoes:notes}));
  await repo.update(rid,pid,{observacoes:notes,medicamento_id:mid,data:beforeEdit.data,tipo_aquisicao:beforeEdit.tipo_aquisicao,exige_nova_receita:false});
  const edited=await db.renovacoes.get(rid);
- assert.equal(edited.observacoes,notes);
+ assert.equal(edited.observacoes,notes);assert.equal(manufacturer.stripManufacturerMetadata(edited.observacoes),'Synthetic metadata correction');assert.deepEqual(transition.readManufacturerTransitionM129(edited.observacoes,rid),visualSnapshot);
  const withoutEditable=({observacoes,updated_at,synced,...protectedFields})=>protectedFields;
  assert.deepEqual(withoutEditable(edited),withoutEditable(beforeEdit));
  assert.deepEqual(await db.medicamentos.get(mid),beforeStock);

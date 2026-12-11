@@ -3,6 +3,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const Module=require('node:module');
+const path=require('node:path');
 const ts=require('typescript');
 const files=[
 'components/saude/TemporaryCourseMedicationCard.tsx',
@@ -50,6 +51,11 @@ const imports={
 };
 const load=file=>{const transpiled=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
 const m=new Module(file,module);m.require=id=>{if(Object.hasOwn(imports,id))return imports[id];throw Error(`Unmocked ${id} in ${file}`)};m._compile(transpiled,file);return m.exports};
+// Real pure domain modules and the real provenance badge, not a substitute color palette.
+const pureCache=new Map();function pure(file){file=path.resolve(file);if(pureCache.has(file))return pureCache.get(file).exports;const m=new Module(file,module);pureCache.set(file,m);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));m.require=id=>id.startsWith('@/')?pure(id.slice(2)+'.ts'):id.startsWith('.')?pure(path.resolve(path.dirname(file),id+'.ts')):require(id);m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,file);return m.exports;}
+imports['@/lib/medications/manufacturer-catalog-m129']=pure('lib/medications/manufacturer-catalog-m129.ts');
+imports['@/lib/medications/manufacturer-experience']=pure('lib/medications/manufacturer-experience.ts');
+imports['@/components/saude/MedicationProvenanceBadge']=load('components/saude/MedicationProvenanceBadge.tsx');
 const tree=v=>Array.isArray(v)?v.flatMap(tree):v===undefined||v===null||typeof v!=='object'?[]:[v,...tree(v.props?.children)];
 const nodes=(v,t)=>tree(v).filter(e=>e.type===t);
 const text=v=>Array.isArray(v)?v.map(text).join(''):v==null?'':typeof v==='object'?text(v.props?.children):String(v);
@@ -109,6 +115,10 @@ picker=render(MedicationFormatPicker,{...fmt,selectedFormat:'spray'});ok(nodes(p
 const {MedicationIdentityPreview}=load(files[6]);let preview=render(MedicationIdentityPreview,{name:'Medicamento',format:'gotas',colors:['#AABBCC','#234567','#ff0000','invalid']});
 ok(text(preview).includes('Cor 1')&&text(preview).includes('Cor 2'),'cores têm rótulos visíveis no Android');
 ok(!text(preview).includes('Cor 3'),'prévia preserva limite de duas cores');
+preview=render(MedicationIdentityPreview,{name:'Medicamento',format:'capsula',colors:['#AABBCC'],laboratorio:'Ache'});
+const Badge=imports['@/components/saude/MedicationProvenanceBadge'].MedicationProvenanceBadge;
+const badgeNode=tree(preview).find(x=>x.type===Badge);ok(badgeNode&&badgeNode.props.source==='etiqueta','AQ03 preview delegates actual visual provenance');
+const badge=Badge(badgeNode.props);ok(badge.props.style.color==='#76C3A1'&&text(badge).includes('Aché')&&!text(badge).includes('Etiqueta ·')&&badge.props['aria-label'].includes('declarado na etiqueta'),'LAB04 actual badge uses canonical alias and accessible distinct provenance');
 const {MedicationCatalogIdentitySummary}=load(files[7]);
 let ident=render(MedicationCatalogIdentitySummary,{canonicalName:'Exemplo',activeIngredient:'substância',authorityLabel:'Catálogo',divergent:true});
 ok(text(ident).includes('Confira a referência')&&text(ident).includes('não avalia a prescrição'),'divergência não afirma validade clínica');

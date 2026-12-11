@@ -66,10 +66,11 @@ fs.writeFileSync(path.join(tmp,'entry.tsx'),entry);let server,browser;const fail
  const expectedPalette={'Cimed':'rgb(242, 210, 115)','Aché':'rgb(118, 195, 161)','Teuto':'rgb(139, 191, 241)','Eurofarma':'rgb(235, 166, 109)','Sandoz':'rgb(133, 181, 240)','Cristália':'rgb(177, 203, 238)','União Química':'rgb(158, 196, 234)','Prati-Donaduzzi':'rgb(120, 195, 173)'};
  for(const width of [320,360,390,430])for(const font of [100,125])for(const density of ['compact','comfortable']){
  const page=await browser.newPage({viewport:{width,height:900},isMobile:true,hasTouch:true});page.on('pageerror',e=>failures.push(e.message));await page.goto(base+'/?aq02=1&density='+density);await page.addStyleTag({content:'html{font-size:'+font+'%}'});
- const history=page.locator('[data-aq02-history]');await history.locator('summary').click();
+ const history=page.locator('[data-aq02-history]');await history.locator(':scope > summary').click();
  const items=history.locator('[data-aq02-manufacturer]');check(await items.count()===8,'AQ02 progressive initial history');
  check(await items.first().getByText('Aché',{exact:true}).count()===1,'newest recognized alias grouped');
  check(await items.first().getByText('2 aquisições registradas',{exact:true}).count()===1,'exact acquisition count');
+ await history.getByText('Consultar registros',{exact:true}).first().click();check(await history.locator('[data-aq02-event]').filter({visible:true}).count()===2,'same manufacturer individual acquisition dates available in place');await history.getByText('Consultar registros',{exact:true}).first().click();
  check(await history.getByText(/APENAS OUTR|PLANO NÃO/).count()===0,'foreign med/account/person and plan excluded');
  await items.first().click();check(await page.locator('input').first().inputValue()==='Aché','history selects existing identity');check(await page.evaluate(()=>window.qa.selectedAcquisition)==='ache1','selection retains exact acquisition ID');
  for(const [name,color] of Object.entries(expectedPalette)){
@@ -81,7 +82,7 @@ fs.writeFileSync(path.join(tmp,'entry.tsx'),entry);let server,browser;const fail
  while(await history.getByRole('button',{name:/Mostrar mais/}).count())await history.getByRole('button',{name:/Mostrar mais/}).click();
  check(await items.count()===23,'all distinct history identities remain reachable');check(await history.getByText(/APENAS OUTR|PLANO NÃO/).count()===0,'full volume remains isolated');
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'AQ02/LAB04 no horizontal overflow');
- await page.evaluate(()=>window.qa.aqRotate());await history.locator('summary').click();check(await items.count()===1&&await items.first().getByText('APENAS OUTRO MEDICAMENTO',{exact:true}).count()===1,'scope change resets history');
+ await page.evaluate(()=>window.qa.aqRotate());await history.locator(':scope > summary').click();check(await items.count()===1&&await items.first().getByText('APENAS OUTRO MEDICAMENTO',{exact:true}).count()===1,'scope change resets history');
  check(await page.evaluate(()=>window.qa.writes)===0,'selection and history are read-only');
  cells.push({surface:'aq02-lab04',width,font,density,passed:true});await page.close();
  }

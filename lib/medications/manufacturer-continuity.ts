@@ -24,7 +24,7 @@ export function isRecordedManufacturerAcquisition(row:Renovacao,todayISO:string)
  const day=row.data_aquisicao?.trim();
  return !!(row.id&&day&&/^\d{4}-\d{2}-\d{2}$/.test(todayISO)&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day+"T12:00:00Z"))&&new Date(day+"T12:00:00Z").toISOString().slice(0,10)===day&&!isPrescriptionOnly(row)&&!isFutureAcquisition(row,todayISO));
 }
-export type ManufacturerHistoryItem={key:string;manufacturerId:string|null;name:string;lastDate:string;lastAcquisitionId:string;eventIds:string[];count:number};
+export type ManufacturerHistoryItem={key:string;manufacturerId:string|null;name:string;lastDate:string;lastAcquisitionId:string;eventIds:string[];events:{id:string;date:string;quantity:number|null}[];count:number};
 function groupRecordedManufacturerAcquisitions(rows:readonly Renovacao[],todayISO:string):ManufacturerHistoryItem[]{
  const groups=new Map<string,ManufacturerHistoryItem>(),seen=new Set<string>();
  // Preserve the canonical acquisition ordering, independent of input order.
@@ -39,8 +39,9 @@ function groupRecordedManufacturerAcquisitions(rows:readonly Renovacao[],todayIS
   // An unrecognized label alone is not proof of a shared manufacturer ID.
   const key=known?manufacturerId!:manufacturerId?JSON.stringify([manufacturerId,manufacturerComparisonKeyM129(raw)]):"acquisition:"+id;
   const existing=groups.get(key);
-  if(existing){existing.eventIds.push(id);existing.count++;continue;}
-  groups.set(key,{key,manufacturerId,name:known?.label??raw,lastDate:row.data_aquisicao!,lastAcquisitionId:id,eventIds:[id],count:1});
+  const event={id,date:row.data_aquisicao!,quantity:typeof row.quantidade==="number"&&Number.isFinite(row.quantidade)&&row.quantidade>0?row.quantidade:null};
+  if(existing){existing.eventIds.push(id);existing.events.push(event);existing.count++;continue;}
+  groups.set(key,{key,manufacturerId,name:known?.label??raw,lastDate:row.data_aquisicao!,lastAcquisitionId:id,eventIds:[id],events:[event],count:1});
  }
  return [...groups.values()];
 }

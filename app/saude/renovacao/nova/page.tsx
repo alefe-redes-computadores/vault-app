@@ -750,11 +750,13 @@ function NovaRenovacaoContent() {
 
   const [fabricante, setFabricante] = useState("");
   const [selectedManufacturerId, setSelectedManufacturerId] = useState<string | null>(null);
+  const [selectedHistoryKey,setSelectedHistoryKey]=useState<string|null>(null);
   const [catalogManufacturerProduct, setCatalogManufacturerProduct] = useState<string | null>(null);
   const editManufacturer = (value: string) => {
     if(manufacturerComparisonKeyM129(value)!==manufacturerComparisonKeyM129(fabricante))setAppearanceChoice(null);
     setFabricante(value);
     setSelectedManufacturerId(null);
+    setSelectedHistoryKey(null);
     setCatalogManufacturerProduct(null);
     if (packageEvidence?.liquid) {
       setPackageEvidence(null);
@@ -863,7 +865,7 @@ function NovaRenovacaoContent() {
   const appearanceReview=appearanceChoice===appearanceScope;
   const setAppearanceReview=(enabled:boolean)=>setAppearanceChoice(enabled?appearanceScope:null);
   const receiptOwner=JSON.stringify([user?.id,activePersonId]),lastReceiptOwner=useRef(receiptOwner);
-  useEffect(()=>{if(lastReceiptOwner.current===receiptOwner)return;lastReceiptOwner.current=receiptOwner;setMedicamentoId("");setFabricante("");setSelectedManufacturerId(null);setCatalogManufacturerProduct(null);setAppearanceChoice(null);setQuantidadeAdicionar("");setPackageEvidence(null);setQuantityMode("units");},[receiptOwner]);
+  useEffect(()=>{if(lastReceiptOwner.current===receiptOwner)return;lastReceiptOwner.current=receiptOwner;setMedicamentoId("");setFabricante("");setSelectedManufacturerId(null);setSelectedHistoryKey(null);setCatalogManufacturerProduct(null);setAppearanceChoice(null);setQuantidadeAdicionar("");setPackageEvidence(null);setQuantityMode("units");},[receiptOwner]);
   const manufacturerField = (
     <section aria-label="Fabricante" className="space-y-3 rounded-[22px] border border-surface-border/60 bg-surface p-3.5">
       <ManufacturerFieldM129 label="Laboratório fabricante (opcional)" value={fabricante} onChange={editManufacturer} />
@@ -873,7 +875,7 @@ function NovaRenovacaoContent() {
           Confirmar fabricante da referência após conferir a embalagem: {catalogManufacturer.manufacturer}
         </button>
       )}
-      <AcquisitionManufacturerHistory key={JSON.stringify([user?.id,activePersonId,medicamentoId])} items={previousManufacturers} selectedManufacturerId={selectedManufacturerId} onSelect={item=>{editManufacturer(item.name);setSelectedManufacturerId(item.manufacturerId);}}/>
+      <AcquisitionManufacturerHistory key={JSON.stringify([user?.id,activePersonId,medicamentoId])} items={previousManufacturers} selectedManufacturerId={selectedManufacturerId} selectedHistoryKey={selectedHistoryKey} onSelect={item=>{editManufacturer(item.name);setSelectedManufacturerId(item.manufacturerId);setSelectedHistoryKey(item.key);}}/>
       {manufacturerChanged&&<div className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><h3 className="text-sm font-semibold">Fabricante diferente do cadastro ou histórico recente</h3><div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"><div className="min-w-0"><ManufacturerBadge manufacturer={previousAppearanceManufacturer}/><p className="mt-1 text-xs text-ink-muted">Referência anterior</p></div><span aria-hidden="true" className="text-ink-muted">→</span><div className="min-w-0"><ManufacturerBadge manufacturer={fabricante}/><p className="mt-1 text-xs text-ink-muted">Nesta aquisição</p></div></div><p className="text-xs text-ink-muted">A aparência atual e o histórico permanecem preservados. A aquisição não confirma início de uso.</p><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 w-full rounded-xl border px-3 text-sm ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className="min-h-11 w-full text-xs text-ink-muted">Manter aparência atual</button></div>}
     </section>
   );

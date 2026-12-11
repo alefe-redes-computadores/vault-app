@@ -12,7 +12,7 @@ function loadTypescript(rel) {
   const filename = path.join(root,rel);
   const compiled = ts.transpileModule(read(rel), {fileName:filename, compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
   assert.equal((compiled.diagnostics||[]).filter(x=>x.category===ts.DiagnosticCategory.Error).length,0,`TS syntax ${rel}`); tests++;
-  const m = new Module(filename,module);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));m.require=id=>id.startsWith("@/")?loadTypescript(id.slice(2)+".ts"):Module.prototype.require.call(m,id);m._compile(compiled.outputText,filename);return m.exports;
+  const m = new Module(filename,module);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));m.require=id=>id.startsWith("@/")?loadTypescript(id.slice(2)+".ts"):id.startsWith(".")?loadTypescript(path.relative(root,path.resolve(path.dirname(filename),id+".ts"))):Module.prototype.require.call(m,id);m._compile(compiled.outputText,filename);return m.exports;
 }
 const time=loadTypescript('lib/health-intelligence/withdrawal-time-m127.ts');
 for(const h of ['00:00','09:00','12:45','23:59']) ok(time.parseWithdrawalTimeM127(h)===h,`hora válida ${h}`);
