@@ -45,6 +45,8 @@ jobs:
           set -euo pipefail
           node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee artifacts/xxi/cumulative.log
         shell: bash
+      - name: PERF11 historical source-matched repository timing
+        run: node scripts/benchmark-guardian-xxi-perf11.cjs artifacts/xxi/perf11-history.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
