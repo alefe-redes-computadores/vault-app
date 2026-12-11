@@ -1,0 +1,68 @@
+'use strict';
+// Isolated PG17.5/PGlite, existing R5 source and synthetic records only.
+// Proves the proposed narrow contract before client activation/migration.
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process');
+const {PGlite}=require(path.join(process.env.VAULT_PGLITE_MODULES,'node_modules/@electric-sql/pglite'));
+const p='scripts/macro02-activation-lab/';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const uid=id(1),pid=id(2),ep=id(3),mid=id(9701),rid=id(9702),oldDoc=id(9703),newDoc=id(9704),foreignDoc=id(9705),wrongDate=id(9706),wrongDose=id(9707);
+const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
+(async()=>{
+ const out=fs.mkdtempSync(path.join(os.tmpdir(),'vault-rx04-pointer-')),db=new PGlite();
+ try {
+  cp.execFileSync(process.execPath,[p+'active-fixtures-r7.cjs',out]);
+  const run=async(name,sql)=>{try{await db.exec(sql);console.log('PASS '+name)}catch(e){console.error('FAIL '+name,e.message,e.code,e.detail);throw e}};
+  await run('fixture schema',fs.readFileSync(p+'active-fixture-r7.sql','utf8').replace(/^CREATE ROLE postgres .*;\n/m,''));
+  for(const file of ['20261126184838_vault_evolution_macro02_r6_expand_inactive.sql','20261126184907_vault_evolution_macro02_r6_writers_inactive.sql','20261126212304_vault_evolution_macro02_r2_dormant_capability_receipts.sql'])await run(file,fs.readFileSync('supabase/migrations/'+file,'utf8'));
+  await run('seed',fs.readFileSync(path.join(out,'seed.sql'),'utf8'));
+  for(const [doc,med,issued,dosage] of [[oldDoc,mid,day,'1mg'],[newDoc,mid,day,'1mg'],[foreignDoc,id(104),day,'1mg'],[wrongDate,mid,'2026-11-25','1mg'],[wrongDose,mid,day,'different']]){
+   await db.query("INSERT INTO public.documents(id,user_id,person_id,category_id,type,title,metadata,entidade_tipo,entidade_id) VALUES($1,$2,$3,'saude','receita','Synthetic RX04',$4::jsonb,'medicamento',$5)",[doc,uid,pid,JSON.stringify({medicamento_id:med,prescription_date:issued,dosage}),med]);
+  }
+  await db.query("INSERT INTO public.medicamentos SELECT (jsonb_populate_record(NULL::public.medicamentos,to_jsonb(m)||jsonb_build_object('id',$1::text,'document_id',$2::text,'data_receita',$3::text))).* FROM public.medicamentos m WHERE id=$4",[mid,oldDoc,day,id(104)]);
+  await db.query("INSERT INTO public.renovacoes(id,user_id,person_id,medicamento_id,document_id,data,created_at,updated_at,exige_nova_receita) VALUES($1,$2,$3,$4,$5,$6,$7,$7,false)",[rid,uid,pid,mid,oldDoc,day,at]);
+  await run('activation install',fs.readFileSync(p+'migration-03-r6-candidate.sql','utf8').split('-- CAS R04 / Macro02 interoperability:')[0]+'\nCOMMIT;');
+  const enrollment=fs.readFileSync(p+'active-enrollment-r7-tests.sql','utf8').replace(/^\\(?:set|echo).*\n/gm,'').replace(" OR (SELECT rolsuper FROM pg_roles WHERE rolname=current_user)","");
+  await run('activation synthetic enrollment',enrollment);
+  await run('P01 historical compatibility',fs.readFileSync('supabase/migrations/20261202232641_one_vault_metadata_legacy_treatment_cas.sql','utf8'));
+  const read=async()=>({med:(await db.query("select to_jsonb(m)-'synced' as row from public.medicamentos m where id=$1",[mid])).rows[0].row,rx:(await db.query("select to_jsonb(r)-'synced' as row from public.renovacoes r where id=$1",[rid])).rows[0].row});
+  const before=await read();assert.equal(before.med.document_id,oldDoc);assert.equal(before.rx.document_id,oldDoc);assert.equal(before.med.dosagem,'1mg');
+  const request=(doc,op,source=before)=>({format:'macro02-metadata-r3',account_id:uid,epoch:ep,operation_id:id(op),changes:[{table:'medicamentos',kind:'medication-metadata',before:source.med,after:{...source.med,document_id:doc,updated_at:later}},{table:'renovacoes',kind:'prescription-edit',before:source.rx,after:{...source.rx,document_id:doc,anexo_url:null,updated_at:later}}]});
+  const call=async i=>{await db.exec("SET ROLE authenticated;SELECT set_config('request.jwt.claim.sub','"+uid+"',false);");try{return (await db.query('select public.vault_macro02_commit_metadata_r5($1::jsonb) as ack',[JSON.stringify(i)])).rows[0].ack}finally{await db.exec('RESET ROLE;')}};
+  const correct=request(newDoc,9710);
+  await assert.rejects(call(correct),e=>e.message==='M02_R5_POLICY');assert.deepEqual(await read(),before);
+  console.log('PASS original policy rejects mixed replacement');
+  const acl=async()=> (await db.query("select proname,proacl::text acl,pg_get_userbyid(proowner) owner,prosecdef,md5(pg_get_functiondef(oid)) body from pg_proc where oid IN ('vault_macro02_private.commit_metadata_r5(jsonb)'::regprocedure,'vault_macro02_private.metadata_route_r4(jsonb)'::regprocedure) order by proname")).rows;
+  const prior=await acl();
+  const patch=fs.readFileSync(p+'rx04-current-pointer-r5-candidate.sql','utf8');
+  await run('narrow laboratory candidate',patch);
+  const post=await acl();assert.deepEqual(post.map(({body,...x})=>x),prior.map(({body,...x})=>x));assert.notDeepEqual(post.map(x=>x.body),prior.map(x=>x.body));
+  await run('idempotent candidate installation',patch);assert.deepEqual(await acl(),post);
+  for(const [doc,op] of [[foreignDoc,9711],[wrongDate,9712],[wrongDose,9713]]){
+   await assert.rejects(call(request(doc,op)),e=>e.message==='RX04_CURRENT_DOCUMENT_RELATION');assert.deepEqual(await read(),before);
+  }
+  const stock=request(newDoc,9714);stock.changes[0].after.estoque_quantidade=999;
+  await assert.rejects(call(stock),e=>e.message==='M02_R5_POLICY');
+  const mismatch=request(newDoc,9715);mismatch.changes[1].after.document_id=foreignDoc;
+  await assert.rejects(call(mismatch),e=>e.message==='M02_R5_POLICY');
+  const stale=request(newDoc,9716);stale.changes[0].before.observacoes='stale';
+  await assert.rejects(call(stale),e=>e.message==='M02_R5_PREIMAGE_CAS');
+  const late=request(newDoc,9717);late.changes[1].before.observacoes='stale receipt';
+  await assert.rejects(call(late),e=>e.message==='M02_R5_PREIMAGE_CAS');assert.deepEqual(await read(),before);
+  const historic=request(newDoc,9718);historic.changes[1].before.data='2026-11-25';historic.changes[1].after.data='2026-11-25';
+  await assert.rejects(call(historic),e=>e.message==='M02_R5_POLICY');
+  const badAccount={...correct,operation_id:id(9719),account_id:id(9)};
+  await assert.rejects(call(badAccount));
+  const badEpoch={...correct,operation_id:id(9720),epoch:id(999)};
+  await assert.rejects(call(badEpoch));assert.deepEqual(await read(),before);
+  const ack=await call(correct);assert.equal(ack.committed,true);assert.deepEqual(ack.request,correct);assert.deepEqual(await call(correct),ack);
+  const after=await read();assert.equal(after.med.document_id,newDoc);assert.equal(after.rx.document_id,newDoc);
+  const rest=({document_id,updated_at,...x})=>x;
+  assert.deepEqual(rest(after.med),rest(before.med));assert.deepEqual(rest(after.rx),rest(before.rx));
+  const changed=structuredClone(correct);changed.changes[1].after.observacoes='changed replay';await assert.rejects(call(changed),e=>e.message==='M02_R5_REPLAY_CHANGED');
+  const clear=request(null,9721,after);clear.changes.forEach(c=>{c.after.updated_at='2026-11-26T12:03:00Z';});
+  assert.equal((await call(clear)).committed,true);const cleared=await read();assert.equal(cleared.med.document_id,null);assert.equal(cleared.rx.document_id,null);assert.deepEqual(rest(cleared.med),rest(before.med));assert.deepEqual(rest(cleared.rx),rest(before.rx));
+  assert.deepEqual(await call(correct),ack); // immutable prior receipt after a later valid edit
+  assert.equal((await db.query('select count(*)::int n from public.documents where id in ($1,$2)',[oldDoc,newDoc])).rows[0].n,2);
+  console.log('RX04_CURRENT_POINTER_PG17_LAB_PASS: exact reference replacement and explicit detach, old documents retained, stock/other fields unchanged; ACL, stale CAS, late rollback, account, epoch, replay and unrelated document refusal.');
+ }finally{await db.close();fs.rmSync(out,{recursive:true,force:true});}
+})().catch(e=>{console.error(e.message);process.exitCode=1});

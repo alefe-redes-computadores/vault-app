@@ -1,0 +1,88 @@
+-- LAB ONLY. Do not apply to production. The existing R5 worker, row policy,
+-- epoch lock, immutable receipt and exact CAS/postimage remain authoritative.
+-- This is a narrowly scoped candidate, not a new writer or an activation.
+BEGIN;
+DO $route$
+DECLARE
+ f text:=pg_get_functiondef('vault_macro02_private.metadata_route_r4(jsonb)'::regprocedure);
+ needle text:=$old$   IF a IS NULL OR b IS NULL OR a-ARRAY['data_retorno_sus','updated_at'] IS DISTINCT FROM b-ARRAY['data_retorno_sus','updated_at'] THEN RETURN false; END IF;$old$;
+ replacement text:=$new$   -- RX04_CURRENT_POINTER_LAB
+   IF a IS NULL OR b IS NULL THEN RETURN false; END IF;
+   IF a->'document_id' IS DISTINCT FROM b->'document_id' THEN
+    IF primary_kind<>'prescription-edit' OR rx_count<>1
+       OR vault_macro02_private.metadata_pure_rx_r4(rx->'before') IS DISTINCT FROM true
+       OR vault_macro02_private.metadata_pure_rx_r4(rx->'after') IS DISTINCT FROM true
+       OR NOT vault_macro02_private.metadata_uuid_r4(a->'document_id')
+       OR a->'document_id' IS DISTINCT FROM rx->'before'->'document_id'
+       OR b->'document_id' IS DISTINCT FROM rx->'after'->'document_id'
+       OR a->'data_receita' IS DISTINCT FROM rx->'before'->'data'
+       OR rx->'before'->'data' IS DISTINCT FROM rx->'after'->'data'
+       OR b->'id' IS DISTINCT FROM rx->'after'->'medicamento_id'
+       OR b->'person_id' IS DISTINCT FROM rx->'after'->'person_id'
+       OR b->'user_id' IS DISTINCT FROM rx->'after'->'user_id'
+       OR (b->'document_id'='null'::jsonb AND rx->'after'->'anexo_url' IS DISTINCT FROM 'null'::jsonb)
+       OR (b->'document_id'<>'null'::jsonb AND NOT vault_macro02_private.metadata_uuid_r4(b->'document_id'))
+       OR a-ARRAY['document_id','updated_at'] IS DISTINCT FROM b-ARRAY['document_id','updated_at']
+    THEN RETURN false; END IF;
+   ELSIF a-ARRAY['data_retorno_sus','updated_at'] IS DISTINCT FROM b-ARRAY['data_retorno_sus','updated_at'] THEN RETURN false;
+   END IF;$new$;
+BEGIN
+ IF strpos(f,'RX04_CURRENT_POINTER_LAB')>0 THEN
+  IF strpos(f,replacement)=0 THEN RAISE EXCEPTION 'RX04_ROUTE_DRIFT'; END IF;
+  RETURN;
+ END IF;
+ IF length(f)-length(replace(f,needle,''))<>length(needle) THEN RAISE EXCEPTION 'RX04_ROUTE_PREIMAGE_DRIFT'; END IF;
+ EXECUTE replace(f,needle,replacement);
+END $route$;
+DO $$ BEGIN
+ IF has_schema_privilege('vault_macro02_worker','vault_macro02_private','CREATE') THEN RAISE EXCEPTION 'RX04_UNEXPECTED_WORKER_CREATE'; END IF;
+END $$;
+GRANT CREATE ON SCHEMA vault_macro02_private TO vault_macro02_worker;
+SET LOCAL ROLE vault_macro02_worker;
+DO $writer$
+DECLARE
+ f text:=pg_get_functiondef('vault_macro02_private.commit_metadata_r5(jsonb)'::regprocedure);
+ needle text:=$old$ -- Dependency order: delete children first; create parents first. Ordinary$old$;
+ replacement text:=$new$ -- RX04_CURRENT_POINTER_LAB: existing receipt replay above is deliberately
+ -- unaffected by later document edits. A new mixed edit must prove the exact
+ -- new prescription relation, not merely document presence in the account.
+ IF EXISTS(
+  SELECT 1 FROM jsonb_array_elements(p_intent->'changes') m
+   CROSS JOIN jsonb_array_elements(p_intent->'changes') rx
+   WHERE m->>'kind'='medication-metadata' AND rx->>'kind'='prescription-edit'
+    AND m->'before'->'document_id' IS DISTINCT FROM m->'after'->'document_id'
+    AND m->'after'->>'document_id' IS NOT NULL
+    AND NOT EXISTS(SELECT 1 FROM public.documents d
+     WHERE d.id=(m->'after'->>'document_id')::uuid
+      AND d.user_id=uid AND d.person_id=(m->'after'->>'person_id')::uuid
+      AND d.category_id='saude' AND d.type='receita'
+      AND d.entidade_tipo='medicamento' AND d.entidade_id=m->'after'->>'id'
+      AND d.metadata->>'medicamento_id'=m->'after'->>'id'
+      AND d.metadata->>'dosage'=m->'after'->>'dosagem'
+      AND d.metadata->>'prescription_date'=rx->'after'->>'data'
+      AND (rx->'after'->>'anexo_url' IS NULL OR EXISTS(
+       SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.attachments)='array' THEN d.attachments ELSE '[]'::jsonb END) a
+       WHERE a->>'url'=rx->'after'->>'anexo_url'))
+    )
+ ) THEN RAISE EXCEPTION 'RX04_CURRENT_DOCUMENT_RELATION'; END IF;
+ -- Dependency order: delete children first; create parents first. Ordinary$new$;
+BEGIN
+ IF strpos(f,'RX04_CURRENT_POINTER_LAB')>0 THEN
+  IF strpos(f,replacement)=0 THEN RAISE EXCEPTION 'RX04_WRITER_DRIFT'; END IF;
+  RETURN;
+ END IF;
+ IF length(f)-length(replace(f,needle,''))<>length(needle) THEN RAISE EXCEPTION 'RX04_WRITER_PREIMAGE_DRIFT'; END IF;
+ EXECUTE replace(f,needle,replacement);
+END $writer$;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA vault_macro02_private FROM vault_macro02_worker;
+DO $$ BEGIN
+ IF has_schema_privilege('vault_macro02_worker','vault_macro02_private','CREATE')
+ OR NOT (SELECT pg_get_userbyid(proowner)='vault_macro02_worker' AND prosecdef
+    AND NOT has_function_privilege('anon',oid,'EXECUTE')
+    AND has_function_privilege('authenticated',oid,'EXECUTE')
+    AND strpos(pg_get_functiondef(oid),'RX04_CURRENT_POINTER_LAB')>0
+    FROM pg_proc WHERE oid='vault_macro02_private.commit_metadata_r5(jsonb)'::regprocedure)
+ THEN RAISE EXCEPTION 'RX04_ACL_OR_BODY'; END IF;
+END $$;
+COMMIT;
