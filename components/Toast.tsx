@@ -38,7 +38,7 @@ export function Toast({
 
   const [DefaultIcon, accent] = presentation[type];
   const Icon = CustomIcon ?? DefaultIcon;
-  const details = type === "error" && onDetails;
+  const details = onDetails;
   return (
     <div
       className="pointer-events-auto mx-auto flex min-h-11 w-fit max-w-full items-center gap-2 rounded-[24px] border border-surface-border bg-surface-raised pl-3 pr-1 shadow-lg"
@@ -49,7 +49,7 @@ export function Toast({
     >
       <Icon size={18} aria-hidden="true" className={`shrink-0 ${accent} ${type === "loading" && !CustomIcon ? "motion-safe:animate-spin" : ""}`} />
       <p role={type === "error" ? "alert" : "status"} className="min-w-0 break-words py-2 text-sm leading-snug text-ink-primary">
-        {details ? "Falha na operação" : message}
+        {details && type === "error" ? "Falha na operação" : message}
       </p>
       {(details || action) && (
         <button type="button" className={`min-h-11 shrink-0 rounded-lg px-1.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${accent}`}

@@ -19,7 +19,7 @@ const second='30000000-0000-4000-8000-000000000002';
 const person='10000000-0000-4000-8000-000000000001';
 const host='http://localhost:8787';
 const mf=new Miniflare({
-  modules:true, scriptPath:'lab/pharmalens-edge/miniflare-entry.mjs',
+  modules:true, modulesRoot:process.cwd(), scriptPath:'lab/pharmalens-edge/miniflare-entry.mjs',
   modulesRules:[{type:'ESModule',include:['**/*.mjs']}],
   compatibilityDate:'2026-07-30',r2Buckets:['PRIVATE_R2'],
   bindings:{TEST_POSTGREST:origin.href},

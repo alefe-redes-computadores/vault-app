@@ -29,7 +29,8 @@ assert(/previewRows\s*=\s*overview.rows.filter\(\s*\(item\)\s*=>\s*item.kind\s*!
 assert(page.includes('TodayActionCenter')&&page.includes('TodayAgendaOverview'),'Brain operational context kept');
 assert(page.includes('SmilePlus')&&page.includes('Registrar sintoma'),'check-in semantics');
 assert(page.includes('vault:today:r4-return')&&/saved.person\s*!==\s*activePersonId/.test(page),'same owner/date scroll only');
-assert(more.includes('<VaultUpdateDisclosureR4')&&more.includes('<VaultUpdateCenter />')&&more.includes('id="vault-updates-r4"')&&update.includes('return <summary'),'update diagnostics preserved, direct official center under collapsed accordion');
+assert(more.includes('<VaultUpdateCenter />')&&!more.includes('<VaultUpdateDisclosureR4')&&!more.includes('id="vault-updates-r4"'),'EC07-R2: direct canonical center, no redundant disclosure');
+assert(read('components/updates/VaultUpdateCenter.tsx').includes('id="vault-updates"')&&read('components/updates/VaultUpdateCenter.tsx').includes('VaultUpdateHistory'),'update destination and history preserved');
 // Preserve the original no-made-up-version requirement as a behavioral gate.
 // The old literal accepted the Web JS fallback as native identity.
 const Module=require('node:module');

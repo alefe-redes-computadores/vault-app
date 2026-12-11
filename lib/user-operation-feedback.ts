@@ -82,6 +82,8 @@ const clinicalValidationCopy = new Set<string>([
   "Unidade histórica inconsistente. Revise no histórico.",
   "Sem unidade confirmada, registre somente o histórico individual.",
   "Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.",
+  "A movimentação desta tomada não está comprovada. Revise individualmente; nenhum débito foi criado.",
+  "O estoque ou a fila mudou durante a conferência. Abra novamente a revisão.",
   "Estoque registrado insuficiente. Confira a dose individualmente.",
   "Confira o histórico antes de repetir a tomada.",
   "Registro local requer conferência antes de nova tentativa.",
@@ -143,11 +145,13 @@ export function authenticationFeedback(error: unknown): string {
 }
 
 /** The local receipt is authoritative about movement. Sync status is independent. */
-export function administrationFeedback(evidence: StockEvidence | null | undefined, synced: boolean): { message: string; tone: "success" | "info" | "warning"; reviewStock?: boolean } {
-  const sync=synced?"Sincronização confirmada.":"Sincronização pendente.";
-  if(evidence?.state==="applied")return {message:`Tomada registrada. Estoque atualizado. ${sync}`,tone:synced?"success":"info"};
-  // historical_review also covers older explicit no-adjustment paths. A bare
-  // reason must not be presented as a verified physical count.
-  if(evidence?.state==="not_applied"&&evidence.reason==="historical_review")return {message:`Tomada registrada. Sem nova baixa neste registro histórico. ${sync}`,tone:"info"};
-  return {message:`Tomada registrada. Estoque não movimentado — conciliação necessária. ${sync}`,tone:"warning",reviewStock:true};
+export function administrationFeedback(evidence: StockEvidence | null | undefined, synced: boolean): { message: string; tone: "success" | "info" | "warning"; detailLines: readonly string[]; reviewStock?: boolean } {
+  // Caller already verified the durable readback. This is a receipt snapshot,
+  // not a subscription to future ACKs or evidence of a physical count.
+  const sync=synced?"Sincronização confirmada no momento do registro.":"Sincronização pendente no momento do registro.";
+  const detail=(stock:string)=>["Persistência local concluída.",stock,sync];
+  if(evidence?.state==="applied")return {message:"Tomada registrada.",tone:synced?"success":"info",detailLines:detail("Estoque atualizado.")};
+  // Historical no-adjustment is not proof of a physical count.
+  if(evidence?.state==="not_applied"&&evidence.reason==="historical_review")return {message:"Tomada registrada.",tone:"info",detailLines:detail("Sem nova baixa neste registro histórico.")};
+  return {message:"Tomada registrada. Estoque requer conciliação.",tone:"warning",reviewStock:true,detailLines:detail("Estoque não movimentado — conciliação necessária.")};
 }

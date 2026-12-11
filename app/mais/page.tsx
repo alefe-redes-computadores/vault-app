@@ -10,7 +10,6 @@ import { isVaultNative } from "@/lib/native-runtime";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { MoreArea, MoreRouteEntry, MoreSectionIndex } from "@/components/MoreSectionIndex";
-import { VaultUpdateDisclosureR4 } from "@/components/updates/VaultUpdateDisclosureR4";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Shield,
@@ -82,6 +81,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { APP_VERSION } from "@/lib/app-version";
 import { VaultUpdateCenter } from "@/components/updates/VaultUpdateCenter";
 import { VaultEvolutionPanelXIX } from "@/components/updates/VaultEvolutionPanelXIX";
+import { VaultEvolutionBannerXX } from "@/components/updates/VaultEvolutionBannerXX";
 import type {
   Document,
   Medicamento,
@@ -965,7 +965,7 @@ export default function MaisPage() {
             </div>
           </section>
           <MoreSectionIndex />
-          <MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX /></MoreArea>
+          <VaultEvolutionBannerXX accountId={user?.id} />
           <h2 className="pt-2 text-sm text-ink-secondary">Seu espaço</h2>
           <MoreArea id="minha-conta" preview="Perfil e informações pessoais">
                 <button type="button" onClick={()=>{trigger("vibrate");router.push("/perfil?return_to=%2Fmais");}}
@@ -1115,12 +1115,10 @@ export default function MaisPage() {
           =================================================== */}
 
           <MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo">
-              <details id="vault-updates-r4" data-more-search="Central de atualizações" data-more-terms="apk versão instalação" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" data-vault-remember-r2="updates" aria-label="VAULT Update Center recolhido">
-                <VaultUpdateDisclosureR4 />
-                <div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter /></div>
-              </details>
+              <VaultUpdateCenter />
           </MoreArea>
           <h2 className="pt-2 text-sm text-ink-secondary">Recursos e suporte</h2>
+          <MoreArea id="evolucoes" preview="Novidades e histórico de versões"><VaultEvolutionPanelXIX accountId={user?.id} /></MoreArea>
           <MoreArea id="cuidado" preview="Minha Saúde, recursos clínicos e Brain">
             <div>
               <button type="button" onClick={() => { trigger("vibrate"); router.push("/saude/mapa?return_to=%2Fmais"); }}

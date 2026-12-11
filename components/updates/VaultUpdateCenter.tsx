@@ -149,12 +149,12 @@ export function VaultUpdateCenter() {
   const checkedLabel = state.checkedAt ? humanDate(state.checkedAt) : "Ainda não consultado";
 
   return (
-    <motion.section id="vault-updates" aria-label="Central de atualizações do Vault"
+    <motion.section id="vault-updates" data-more-search="Central de atualizações" data-more-terms="apk versão instalação" aria-label="Central de atualizações do Vault"
       initial={reducedMotion ? false : {opacity: 0, y: 8}}
       animate={{opacity: 1, y: 0}}
       transition={{duration: reducedMotion ? 0 : 0.24}}
-      className="relative scroll-mt-24 overflow-hidden rounded-[22px] border border-emerald-300/20 bg-surface p-3.5 shadow-sm">
-      <div className="flex items-start gap-3">
+      className="relative min-w-0 w-full scroll-mt-24">
+      <div className={confirmedCurrent || hasUpdate ? "sr-only" : "flex items-start gap-3 mb-3"}>
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/15 bg-emerald-400/10 text-emerald-300"><Smartphone size={20}/></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-bold text-ink-primary">Atualizações do VAULT</h2>
@@ -170,8 +170,8 @@ export function VaultUpdateCenter() {
         </div>
       </div>
 
-      <div className="mt-3 space-y-2 text-xs" aria-label="Estado do aplicativo e da distribuição">
-        {hasUpdate ? null : <section aria-label="Versão do VAULT" className="min-w-0 space-y-3 rounded-[22px] border border-surface-border/70 bg-surface-raised/45 p-4">
+      {!hasUpdate && <div className="space-y-2 text-xs" aria-label="Estado do aplicativo e da distribuição">
+        <section aria-label="Versão do VAULT" className="min-w-0 space-y-3 rounded-[22px] border border-surface-border/70 bg-surface-raised/45 p-4">
           <span className={`grid size-12 place-items-center rounded-2xl ${confirmedCurrent?"bg-emerald-400/10 text-emerald-300":"bg-violet-400/10 text-violet-300"}`}>{confirmedCurrent?<ShieldCheck size={24} aria-hidden="true"/>:<Smartphone size={24} aria-hidden="true"/>}</span>
           <p className={`text-[11px] font-semibold uppercase tracking-wider ${confirmedCurrent?"text-emerald-300":"text-violet-300"}`}>{confirmedCurrent?"Versão atual":"Sua versão"}</p>
           <h3 className="break-words font-display text-lg font-semibold text-ink-primary">{confirmedCurrent?"Seu VAULT está atualizado":!native?"Atualizações pelo navegador":"Consulte a versão disponível"}</h3>
@@ -179,11 +179,11 @@ export function VaultUpdateCenter() {
             <p className="text-xs text-ink-muted">{native?"Versão instalada":"Versão PWA"}</p>
             <p className="break-words text-sm font-semibold text-ink-primary">{native?(state.installedBuild!==null?`${state.installedVersion || "Versão não identificada"} · B${state.installedBuild}`:"Não identificada"):`v${state.installedVersion || APP_VERSION}`}</p>
             {confirmedCurrent?<p role="status" className="flex items-center gap-2 text-xs font-medium text-emerald-300"><CheckCircle2 size={16} aria-hidden="true"/> Nenhuma atualização pendente</p>:null}
-            {!confirmedCurrent && release ? <p className="text-xs text-ink-secondary">Última release distribuída: v{release.version} · Build {release.build}</p>:null}
+            {release && state.phase === "ready" ? <p className="text-xs text-ink-secondary">Última release distribuída: v{release.version} · Build {release.build}</p>:null}
             {state.phase === "error" && lastKnown ? <p className="text-xs text-amber-200">Referência anterior: v{lastKnown.version} · Build {lastKnown.build}. Apenas informativa; não habilita instalação.</p> : null}
           </div>
-        </section>}
-      </div>
+        </section>
+      </div>}
       {state.phase === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">
         {state.errorCode === "VAULT-UPD-OFFLINE" ? "Sem conexão. Tente novamente ao voltar à internet." :
          state.errorCode === "VAULT-UPD-RATE-LIMIT" ? "A consulta ao GitHub atingiu o limite. Tente novamente mais tarde." :
@@ -197,6 +197,16 @@ export function VaultUpdateCenter() {
       </p> : null}
 
       {native ? <VaultNativeUpdateFlow release={release} installedBuild={state.installedBuild} installedVersion={state.installedVersion} available={hasUpdate}/> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={() => {setFeedback("");void checkVaultUpdates(true);}} disabled={requestPending}
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-surface-border bg-surface-raised px-3 text-xs font-semibold text-ink-primary disabled:opacity-50">
+          <RefreshCw size={16} className={requestPending ? "animate-spin motion-reduce:animate-none" : ""}/> {detailsPending?"Consultando detalhes…":"Procurar atualizações"}
+        </button>
+        {(hasUpdate || (!native && Boolean(release) && state.phase === "ready")) ? <button type="button" onClick={()=>void openApk()}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-surface-border/60 px-3 text-xs font-semibold text-ink-secondary">
+          <Download size={16}/> {native ? "Baixar manualmente" : "Baixar APK Android"}
+        </button> : null}
+      </div>
       <a href="#mais-destino-evolucoes" className="mt-3 flex min-h-14 items-center gap-3 rounded-[18px] border border-surface-border/65 bg-surface-raised/40 p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-400/10 text-violet-300"><Sparkles size={20} aria-hidden="true"/></span>
         <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">O que há de novo</strong><span className="block text-xs text-ink-muted">Conheça as evoluções do VAULT</span></span>
@@ -222,16 +232,7 @@ export function VaultUpdateCenter() {
       {failureCode ? <p role="alert" className="mt-2 text-xs text-amber-200">A consulta requer atenção. Você pode tentar novamente ou consultar os detalhes de suporte.</p> : null}
       {!native ? <p className="mt-2 text-xs text-ink-secondary">O PWA recebe atualizações pelo navegador. A versão web não é comparável ao build do APK Android.</p> : null}
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => {setFeedback("");void checkVaultUpdates(true);}} disabled={requestPending}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-surface-border bg-surface-raised px-3 text-xs font-semibold text-ink-primary disabled:opacity-50">
-          <RefreshCw size={16} className={requestPending ? "animate-spin motion-reduce:animate-none" : ""}/> {detailsPending?"Consultando detalhes…":"Procurar atualizações"}
-        </button>
-        {(hasUpdate || (!native && Boolean(release) && state.phase === "ready")) ? <button type="button" onClick={()=>void openApk()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-surface-border/60 px-3 text-xs font-semibold text-ink-secondary">
-          <Download size={16}/> {native ? "Baixar manualmente" : "Baixar APK Android"}
-        </button> : null}
-      </div>
+
 
       <details className="mt-3 rounded-xl border border-surface-border/45 px-3 py-1" aria-label="Detalhes técnicos e histórico">
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">Segurança, detalhes técnicos e histórico <ChevronRight size={16}/></summary>

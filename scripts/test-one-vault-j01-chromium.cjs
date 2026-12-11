@@ -19,6 +19,9 @@ const fixture=[
 "import {createMacro02DeviceAuthorityR5} from '@/lib/dose-premium/cutover-device-authority-r5';",
 "import {parseStockAtomicIntent} from '@/lib/dose-premium/atomic-envelope';",
 "import {captureStockCount} from '@/lib/dose-premium/stock-cycle';",
+"import {countChronologyFromReceipt} from '@/lib/dose-premium/stock-chronology';",
+"export const qaTrace=[];",
+"const gateEnabled=new URLSearchParams(location.search).has('receipt-gate');let releaseReceiptGate;const receiptGate=gateEnabled?new Promise(resolve=>{releaseReceiptGate=resolve}):Promise.resolve();export const openReceiptGate=()=>releaseReceiptGate?.();",
 "export const basisFor=id=>'40000000-0000-4000-8000-'+id.slice(-12);",
 "export const countAt=id=>id.endsWith('002')?'2026-11-25T10:30:00Z':'2026-11-24T00:00:00Z';",
 "function fixtureReceipt(id,balance,unit){const basis=basisFor(id),at=countAt(id),beforeAt='2026-11-23T00:00:00Z';const stock={user_id:USER,person_id:PERSON,medicationId:id,basis,unit,balance},before={...stock,basis:''};const snap=(ctx,updated_at)=>captureStockCount({estoque_quantidade:ctx.balance,estoque_unidade_medida:unit==='capsule'?'cápsulas':'comprimidos',estoque_data_referencia:'2026-11-24',estoque_ciclo_id:ctx.basis||null,updated_at});const request=parseStockAtomicIntent({version:2,operationId:basis,mode:'count',previous:null,after:null,stockBefore:before,stockAfter:stock,stockRevisionBefore:beforeAt,stockRevisionAfter:at,stockReferenceAfter:'2026-11-24',predecessor:null,sequence:1,beforeCount:snap(before,beforeAt),afterCount:snap(stock,at),acquisition:null,countedCurrentStock:balance,initialStockQuantity:null});return {operation_id:basis,status:'committed',request,ack:{version:2,operationId:basis,stock,stockRevision:at,stockReference:'2026-11-24',stockSnapshot:request.afterCount,acquisition:null}};}",
@@ -34,12 +37,12 @@ const fixture=[
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
 "export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});",
-"export const supabase={auth:{getUser:getLocalFirstAuthUser,onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>({abortSignal:async()=>{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1)throw Error('fixture RPC scope');if(new URLSearchParams(location.search).has('without-receipt'))return {data:null,error:'fixture without receipt'};const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0])return {data:null,error:'unknown count'};return {error:null,data:{account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule')]}};}})};",
+"export const supabase={auth:{getUser:getLocalFirstAuthUser,onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>({abortSignal:async()=>{const trace={stage:'receipt-rpc',name,outcome:'started',startedAt:performance.now()};qaTrace.push(trace);const start=trace.startedAt;try{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1){trace.outcome='unsupported';throw Error('fixture RPC scope')}if(new URLSearchParams(location.search).has('without-receipt')){trace.outcome='absent';return {data:null,error:'fixture without receipt'}}const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0]){trace.outcome='unknown';return {data:null,error:'unknown count'}}await receiptGate;const delay=Number(new URLSearchParams(location.search).get('receipt-delay')||0);if(delay>0&&delay<=1000)await new Promise(resolve=>setTimeout(resolve,delay));const receipt=fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule');const data={account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[receipt]};const proof=countChronologyFromReceipt(data,receipt.request.stockAfter,EPOCH);if(!proof||!proof.physical||proof.at!==countAt(id))throw Error('fixture receipt does not establish exact physical chronology');trace.outcome='verified';trace.at=proof.at;return {error:null,data};}catch(error){trace.error=String(error);throw error;}finally{trace.endedAt=performance.now();trace.ms=trace.endedAt-start;}}})};",
 "let scenario='premium';const enrollment={format:'macro02-enrollment-r3',account_id:USER,state:'premium',epoch:EPOCH,minimum_protocol:3,generation:2};const marker={format:'macro02-device-r5',account_id:USER,epoch:EPOCH,generation:2,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)};",
 "const core=createMacro02DeviceAuthorityR5({localAccount:async()=>USER,online:()=>true,readRemote:async()=>{await new Promise(r=>setTimeout(r,100));if(scenario==='unavailable')throw Error('fixture transport offline');return enrollment;},readDevice:async()=>scenario==='hold'?null:scenario==='invalid-marker'?{...marker,account_id:PERSON}:marker,queue:()=>db.table('syncQueue').toArray()});export const macro02DeviceAuthorityR5=()=>core;let observedMode=null;export const getObservedMacro02UIMode=()=>observedMode;export const rememberMacro02UIMode=(_uid,mode)=>{observedMode=mode==='premium'||mode==='legacy'?mode:null};",
 "for(const e of ['online','offline','pageshow','pagehide','vault:macro02-device'])window.addEventListener(e,()=>{if(e==='vault:macro02-device')observedMode=null;core.invalidate();});document.addEventListener('visibilitychange',()=>core.invalidate());",
 "export const authorityScenario=(s,emit=true)=>{scenario=s;if(emit)window.dispatchEvent(new Event('vault:macro02-device'));};export const authorityProbe=()=>core.prepareWrite(USER).then(async a=>{await a.assertCurrent();await a.assertFinalQueue();return a.writer;},()=> 'blocked');",
-"export const prepareMacro02ClinicalWrite=async(uid)=>{if(uid!==USER)throw Error('fixture scope');return {writer:'premium',epoch:EPOCH,assertCurrent:async()=>{},assertFinalQueue:async()=>{}}};",
+"export const prepareMacro02ClinicalWrite=async(uid)=>{if(uid!==USER)throw Error('fixture scope');return {writer:'premium',epoch:EPOCH,assertCurrent:async()=>{if(!Dexie.currentTransaction&&new URLSearchParams(location.search).has('collective'))await new Promise(resolve=>setTimeout(resolve,2));},assertFinalQueue:async()=>{}}};",
 "export const runMacro02ResidualWrite=()=>{throw Error('unexpected residual writer')};",
 "export const getLocalTodayISO=()=>new URLSearchParams(location.search).get('collective')?'2026-11-26':'2026-11-25';",
 "export const useHapticFeedback=()=>({trigger:()=>{}});",
@@ -56,14 +59,15 @@ const entry=[
 "import {MedicationStockOverview} from '@/components/saude/MedicationStockOverview';",
 "import {doseLogsRepository} from '@/lib/repositories/doseLogs';",
 "import {captureHomeDoseReview} from '@/lib/dose-premium/home-review';",
-"import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe,basisFor,countAt} from './fixture';",
+"import {db,USER,PERSON,EPOCH,getLocalTodayISO,authorityScenario,authorityProbe,basisFor,countAt,qaTrace,openReceiptGate} from './fixture';",
+"const realPreflight=doseLogsRepository.assertCollectiveStock.bind(doseLogsRepository);doseLogsRepository.assertCollectiveStock=async(...args)=>{const trace={stage:'preflight',count:args[1].length,outcome:'started',startedAt:performance.now()};qaTrace.push(trace);const start=trace.startedAt;try{await realPreflight(...args);trace.outcome='ok';}catch(error){trace.outcome='rejected';trace.error=String(error);throw error;}finally{trace.endedAt=performance.now();trace.ms=trace.endedAt-start;}};",
 "const day=getLocalTodayISO();",
 "const ids=['30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000003'];",
-"const collective=new URLSearchParams(location.search).get('collective');const slots=Array.from({length:Number(new URLSearchParams(location.search).get('slots')||14)},(_,i)=>({id:ids[collective?(i===2?1:0):i<10?0:i<12?1:2],hour:String(i).padStart(2,'0')+':00'}));",
-"async function init(){if(await db.table('medicamentos').count())return;for(let i=0;i<3;i++)await db.table('medicamentos').add({id:ids[i],user_id:USER,person_id:PERSON,nome:'QA '+['A','B','C'][i],dosagem:'1 mg',forma_farmaceutica:'capsula',formato:'capsula',contexto_clinico_m1:i===0||collective?{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['capsula','1 mg','capsula',''],unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'}}}:undefined,tipo_uso:'continuo',status:'ativo',estoque_quantidade:collective==='insufficient'&&i===0?1:[16,16,0][i],estoque_ciclo_id:basisFor(ids[i]),estoque_unidade_medida:'cápsulas',updated_at:countAt(ids[i]),synced:true});}",
-"async function load(){const meds=await db.table('medicamentos').toArray(),logs=await db.table('doseLogs').toArray();return slots.flatMap(s=>{if(logs.some(x=>x.medicamento_id===s.id&&x.horario===s.hour&&(x.tomado_em||x.ignorado_em)))return [];const med=meds.find(x=>x.id===s.id);return [{medicamentoId:s.id,nome:med.nome,formato:'capsula',data:day,horario:s.hour,diaLabel:'Hoje',stockUnavailable:med.estoque_quantidade===0,review:{...captureHomeDoseReview({user_id:USER,person_id:PERSON,medicamento_id:s.id,data:day,horario:s.hour},logs,1),stockRow:med,habitual:med.contexto_clinico_m1?.dose_habitual_r02,presentation:['capsula','1 mg','capsula','']}}];});}",
-"async function resolve(d,r){const at=r.kind==='scheduled'?new Date(d.data+'T'+d.horario+':00Z').toISOString():r.kind==='custom'?new Date(r.takenAtLocal).toISOString():(r.confirmedAt??new Date().toISOString());const id=await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:d.medicamentoId,data:d.data,horario:d.horario,status:r.kind==='ignored'?'ignored':'taken',motivo:r.kind==='ignored'?r.motivo:undefined,tomadoEm:r.kind==='ignored'?undefined:at,quantidade:r.confirmation?.quantity,unit:r.confirmation?.unit,expected:d.review.expected,onlyIfPending:true,adjustStock:r.confirmation?.adjustStock??false,automaticStock:r.kind!=='ignored',requireRegisteredStock:r.requireRegisteredStock,requireKnownEmptyStock:r.requireKnownEmptyStock});const row=await db.table('doseLogs').get(id);if(!row||row.person_id!==PERSON||row.medicamento_id!==d.medicamentoId)throw Error('fixture readback failed');}",
-"window.qa={authorityScenario,authorityProbe,state:async()=>({meds:await db.table('medicamentos').toArray(),logs:await db.table('doseLogs').toArray(),queue:await db.table('syncQueue').toArray()}),duplicate:async()=>{const s=slots[0];try{await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:s.id,data:day,horario:s.hour,status:'taken',tomadoEm:day+'T00:00:00Z',quantidade:1,unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'},expected:null,onlyIfPending:true,adjustStock:true,requireRegisteredStock:true});return false}catch{return true}}};",
+"const collective=new URLSearchParams(location.search).get('collective');const slots=Array.from({length:Number(new URLSearchParams(location.search).get('slots')||14)},(_,i)=>({id:ids[collective?(i===2?1:0):i<10?0:i<12?1:2],day:collective?.startsWith('historical')?(i===0?'2026-11-23':i===1?'2026-11-25':day):day,hour:String(i).padStart(2,'0')+':00'}));",
+"async function init(){if(await db.table('medicamentos').count())return;for(let i=0;i<3;i++)await db.table('medicamentos').add({id:ids[i],user_id:USER,person_id:PERSON,nome:'QA '+['A','B','C'][i],dosagem:'1 mg',forma_farmaceutica:'capsula',formato:'capsula',contexto_clinico_m1:i===0||collective?{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['capsula','1 mg','capsula',''],unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'}}}:undefined,tipo_uso:'continuo',status:'ativo',estoque_quantidade:collective==='insufficient'&&i===0?1:[16,16,0][i],estoque_ciclo_id:basisFor(ids[i]),estoque_unidade_medida:'cápsulas',estoque_data_referencia:'2026-11-24',updated_at:countAt(ids[i]),synced:true});}",
+"async function load(){const meds=await db.table('medicamentos').toArray(),logs=await db.table('doseLogs').toArray();return slots.flatMap(s=>{if(logs.some(x=>x.medicamento_id===s.id&&x.data===s.day&&x.horario===s.hour&&(x.tomado_em||x.ignorado_em)))return [];const med=meds.find(x=>x.id===s.id);return [{medicamentoId:s.id,nome:med.nome,formato:'capsula',data:s.day,horario:s.hour,diaLabel:s.day===day?'Hoje':s.day==='2026-11-25'?'Ontem':'Anterior',stockUnavailable:med.estoque_quantidade===0,review:{...captureHomeDoseReview({user_id:USER,person_id:PERSON,medicamento_id:s.id,data:s.day,horario:s.hour},logs,1),stockRow:med,habitual:med.contexto_clinico_m1?.dose_habitual_r02,presentation:['capsula','1 mg','capsula','']}}];});}",
+"async function resolve(d,r){const trace={stage:'writer',day:d.data,hour:d.horario,outcome:'started'};qaTrace.push(trace);const start=performance.now();try{const at=r.kind==='scheduled'?new Date(d.data+'T'+d.horario+':00Z').toISOString():r.kind==='custom'?new Date(r.takenAtLocal).toISOString():(r.confirmedAt??new Date().toISOString());const id=await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:d.medicamentoId,data:d.data,horario:d.horario,status:r.kind==='ignored'?'ignored':'taken',motivo:r.kind==='ignored'?r.motivo:undefined,tomadoEm:r.kind==='ignored'?undefined:at,quantidade:r.confirmation?.quantity,unit:r.confirmation?.unit,expected:d.review.expected,onlyIfPending:true,adjustStock:r.confirmation?.adjustStock??false,automaticStock:r.kind!=='ignored',requireRegisteredStock:r.requireRegisteredStock,requireKnownEmptyStock:r.requireKnownEmptyStock});const row=await db.table('doseLogs').get(id);if(!row||row.person_id!==PERSON||row.medicamento_id!==d.medicamentoId)throw Error('fixture readback failed');trace.outcome='ok';trace.stockState=row.estoque_movimento?.state;trace.stockReason=row.estoque_movimento?.reason;}catch(error){trace.outcome='rejected';trace.error=String(error);throw error;}finally{trace.ms=performance.now()-start;}}",
+"window.qa={authorityScenario,authorityProbe,openReceiptGate,trace:()=>qaTrace.slice(),state:async()=>({meds:await db.table('medicamentos').toArray(),logs:await db.table('doseLogs').toArray(),queue:await db.table('syncQueue').toArray()}),duplicate:async()=>{const s=slots[0];try{await doseLogsRepository.setStatus({personId:PERSON,medicamentoId:s.id,data:day,horario:s.hour,status:'taken',tomadoEm:day+'T00:00:00Z',quantidade:1,unit:{unidade_dose:'capsule',unidade_dose_rotulo:null,fonte_unidade:'declared'},expected:null,onlyIfPending:true,adjustStock:true,requireRegisteredStock:true});return false}catch{return true}}};",
 "const sosId='30000000-0000-4000-8000-000000000004';",
 "window.qa.seedSOS=async(revision)=>{const med={id:sosId,user_id:USER,person_id:PERSON,nome:'QA SOS',tipo_uso:'sos',status:'ativo',dosagem:'5 mg',formato:'comprimido',forma_farmaceutica:'comprimido',estoque_quantidade:8,estoque_data_referencia:'2026-11-24',estoque_ciclo_id:basisFor(sosId),estoque_unidade_medida:'comp.',estoque_unidade_por_dose:1,contexto_clinico_m1:{versao:1,regimes:[],revisoes:[],dose_habitual_r02:{presentation:['comprimido','5 mg','comprimido',''],unit:{unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'}}},updated_at:revision??'2026-11-24T00:00:00Z',synced:true};await db.table('medicamentos').put(med);};",
 "window.qa.removeSOSCycle=async()=>db.table('medicamentos').update(sosId,{estoque_ciclo_id:null});",
@@ -312,7 +316,7 @@ const entry=[
   await p.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
   await p.goto(origin);await remaining(14);
   if(authorityOnly){
-   await button('Iniciar revisão').click();await button('Tomei').first().click();await button('Alterar quantidade, unidade ou horário').first().click();const qty=p.getByRole('textbox',{name:'Quantidade real',exact:true}).first();await qty.fill('2');
+   await p.getByText('Opções de revisão por medicamento',{exact:true}).click();await button('Iniciar revisão').click();await button('Tomei').first().click();await button('Alterar quantidade, unidade ou horário').first().click();const qty=p.getByRole('textbox',{name:'Quantidade real',exact:true}).first();await qty.fill('2');
    assert.equal(await p.evaluate(()=>window.qa.authorityProbe()),'premium');
    await p.evaluate(()=>window.qa.authorityScenario('unavailable'));await p.getByText('Conferindo autoridade de gravação…',{exact:true}).waitFor();assert(await qty.isDisabled());await p.getByText(/Sessão indisponível/).waitFor();assert(await qty.isDisabled());assert.equal(await qty.inputValue(),'2');assert.equal(await p.evaluate(()=>window.qa.authorityProbe()),'blocked');assert.equal(await p.getByText('Salvando sem duplicar dose ou estoque…',{exact:true}).count(),0);assert.equal(await p.getByText('Tudo em dia',{exact:true}).count(),0);await p.screenshot({path:path.join(evidence,'authority-unavailable.png')});
    await p.evaluate(()=>window.qa.authorityScenario('premium',false));await button('Tentar novamente').click();await p.waitForFunction(()=>!Array.from(document.querySelectorAll('input')).find(x=>x.value==='2')?.disabled);assert.equal(await qty.inputValue(),'2');assert.equal(await p.evaluate(()=>window.qa.authorityProbe()),'premium');
@@ -321,7 +325,7 @@ const entry=[
   }
   await p.evaluate(()=>document.fonts.ready);
   await p.screenshot({path:path.join(evidence,'r01-overview.png')});
-  await button('Iniciar revisão').click();
+  await p.getByText('Opções de revisão por medicamento',{exact:true}).click();await button('Iniciar revisão').click();
   await p.getByText('10 ocorrências pendentes',{exact:true}).waitFor();
   assert.equal(await button('Tomei').count(),10);
   assert.equal(await p.locator('button[aria-pressed="true"]').count(),0);
@@ -384,22 +388,23 @@ const entry=[
   await compact.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   await compact.goto(origin+'?slots=1');
   await compact.getByRole('heading',{name:'Dose pendente',exact:true}).waitFor();
-  const confirm=compact.getByRole('button',{name:'Salvar e concluir',exact:true});
-  await confirm.waitFor();
-  assert(await confirm.isDisabled());
+  const singleEntryButton=compact.getByRole('button',{name:/Revisar ocorrência/});
+  await singleEntryButton.waitFor();
+  assert.equal((await compact.evaluate(()=>window.qa.state())).logs.length,0);
   assert.equal(await compact.getByText(/Etapa 1 de 1/).count(),0);
   assert.equal(await compact.getByRole('button',{name:/Marcar todas|^Voltar$/}).count(),0);
   assert.equal((await compact.evaluate(()=>window.qa.state())).logs.length,0);
   await compact.screenshot({path:path.join(evidence,'single-occurrence.png')});
+  await singleEntryButton.click();await compact.getByRole('heading',{name:'Confirmar dose',exact:true}).waitFor();
+  await compact.getByRole('button',{name:'Não tomei / Ignorar',exact:true}).click();
   await compact.getByRole('button',{name:'Não tomei',exact:true}).click();
-  await confirm.click();
   await compact.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
   assert((await compact.evaluate(()=>window.qa.state())).logs[0]?.ignorado_em);
   await compact.close();
   const same=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
   await same.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   await same.goto(origin+'?slots=2');
-  await same.getByRole('button',{name:'Iniciar revisão',exact:true}).click();
+  await same.getByText('Opções de revisão por medicamento',{exact:true}).click();await same.getByRole('button',{name:'Iniciar revisão',exact:true}).click();
   assert.equal(await same.getByRole('button',{name:'Tomei',exact:true}).count(),2);
   assert(await same.getByRole('button',{name:'Salvar ocorrências',exact:true}).isDisabled());
   await same.getByRole('button',{name:'Marcar todas como não tomadas',exact:true}).click();
@@ -409,24 +414,29 @@ const entry=[
   assert.equal((await same.evaluate(()=>window.qa.state())).logs.filter(row=>row.ignorado_em).length,2);
   await same.close();
   console.log('PENDING_ADAPTIVE_CHROMIUM_PASS: single and same-medication modes, explicit choices and IndexedDB receipts.');
-  for (const mode of ['scheduled','now','insufficient','mixed','specific']) {
+  const collectiveMeasurements=[];
+  for (const mode of ['scheduled','now','insufficient','mixed','specific','historical','historical-unproven']) {
     const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
     await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
     await page.clock.setFixedTime(new Date('2026-11-26T16:05:48Z'));
-    await page.goto(origin+'?slots=3&collective='+mode);
+    try{
+    console.log('DP01_CASE_START',mode);
+    await page.goto(origin+'?slots=3&collective='+mode+(mode==='historical-unproven'?'&without-receipt':''));
     const paths=page.getByRole('region',{name:'Caminhos de revisão'});
-    await paths.getByRole('button',{name:'Revisar individualmente',exact:true}).waitFor();
-    // Explicit individual entry returns to the same list without mutation.
-    await paths.getByRole('button',{name:'Revisar individualmente',exact:true}).click();
+    await paths.getByRole('button',{name:/Revisar todas disponíveis/}).waitFor();
+    const individual=page.getByRole('region',{name:'Revisão individual'});
+    await individual.getByRole('button').first().click();
     assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
-    const all=mode==='scheduled'||mode==='mixed';
+    await page.getByRole('button',{name:'Voltar para pendências',exact:true}).last().click();
+    const all=mode==='scheduled'||mode==='mixed'||mode.startsWith('historical');
     await paths.getByRole('button',{name:all?/Revisar todas disponíveis/:/^Selecionar registros específicos$/}).click();
     const region=page.getByRole('region',{name:'Confirmação coletiva de doses'});
     const choices=region.getByRole('checkbox');await choices.nth(2).waitFor();
     assert.equal(await region.getByRole('checkbox',{checked:true}).count(),all?3:0);
     const save=region.getByRole('button',{name:/^Salvar \d+ registros? informados?$/});
-    assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
-    if(!all){for(let i=0;i<(mode==='specific'?2:3);i++)await choices.nth(i).check();}
+    if(all)assert(await save.isDisabled());else assert.equal(await save.count(),0);
+    assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+    if(!all){const selectedRows=mode==='specific'?region.getByRole('checkbox',{name:/QA A/}):choices;const wanted=mode==='specific'?2:3;assert.equal(await selectedRows.count(),wanted);for(let i=0;i<wanted;i++)await selectedRows.nth(i).check();await region.getByRole('button',{name:/registros selecionados.*Próxima etapa/}).click();}
     assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
     await region.getByRole('button',{name:mode==='now'?'Usar horário atual nas selecionadas':'Usar horários programados nas selecionadas',exact:true}).click();
     if(mode==='mixed'){
@@ -439,8 +449,13 @@ const entry=[
     }
     assert(!(await save.isDisabled()));
     await page.screenshot({path:path.join(evidence,'collective-'+mode+'.png')});
+    const actionStart=performance.now();
     await save.click();
-    if(mode==='insufficient'){
+    if(mode==='historical-unproven'){
+      await region.getByRole('alert').filter({hasText:/não está comprovada/}).waitFor();
+      const state=await page.evaluate(()=>window.qa.state());assert.equal(state.logs.length,0);assert.equal(state.queue.length,0);assert.deepEqual(balances(state),[16,16,0]);
+      assert.equal(await region.getByRole('checkbox',{checked:true}).count(),3);
+    }else if(mode==='insufficient'){
       await region.getByRole('alert').filter({hasText:'saldo não cobre todas'}).waitFor();
       const state=await page.evaluate(()=>window.qa.state());
       assert.equal(state.logs.length,0);assert.equal(state.queue.length,0);
@@ -452,8 +467,12 @@ const entry=[
       const state=await page.evaluate(()=>window.qa.state());
       assert.equal(state.logs.length,expected);assert.equal(state.queue.length,expected);
       assert.equal(new Set(state.logs.map(row=>row.medicamento_id)).size,mode==='specific'?1:2);
-      assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,expected);
-      assert.deepEqual(balances(state),mode==='specific'?[14,16,0]:[14,15,0]);
+      assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,mode==='historical'?2:expected);
+      assert.deepEqual(balances(state),mode==='historical'?[15,15,0]:mode==='specific'?[14,16,0]:[14,15,0]);
+      if(mode==='historical'){assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.reason,'historical_review');assert.equal(new Set(state.logs.map(row=>row.data)).size,3);assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.state,'not_applied');}
+      await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
+      const trace=await page.evaluate(()=>window.qa.trace());collectiveMeasurements.push({mode,expected,runnerActionToVisibleResultMs:performance.now()-actionStart,preflight:trace.filter(x=>x.stage==='preflight'),writes:trace.filter(x=>x.stage==='writer'),receiptCalls:trace.filter(x=>x.stage==='receipt-rpc')});
+      await page.screenshot({path:path.join(evidence,'collective-result-'+mode+'.png')});
       if(mode==='now')assert.equal(new Set(state.logs.map(row=>row.tomado_em)).size,1);
       else if(mode==='mixed'){
         assert.equal(state.logs.find(row=>row.horario==='00:00').tomado_em,'2026-11-26T16:05:48.000Z');
@@ -463,9 +482,62 @@ const entry=[
       await page.waitForFunction(n=>document.querySelector('#remaining')?.textContent===String(3-n),expected);
       assert.deepEqual(await page.evaluate(()=>window.qa.state()),state);
     }
-    await page.close();
+    console.log('DP01_CASE_PASS',mode);
+    }catch(error){
+      const failure=await page.evaluate(async()=>({visibleErrors:[...document.querySelectorAll('[data-collective-error],[data-vault-dp01-result] [role=alert]')].map(el=>el.textContent),remaining:document.querySelector('#remaining')?.textContent,trace:window.qa?.trace?.(),state:window.qa?await window.qa.state():null})).catch(e=>({inspectionError:String(e)}));
+      const diagnostic={mode,error:String(error),visibleErrors:failure.visibleErrors,remaining:failure.remaining,trace:failure.trace,logs:failure.state?.logs?.map(r=>({data:r.data,horario:r.horario,stockState:r.estoque_movimento?.state,stockReason:r.estoque_movimento?.reason})),queueCount:failure.state?.queue?.length,inspectionError:failure.inspectionError};
+      console.error('DP01_CASE_FAILURE',JSON.stringify(diagnostic));fs.writeFileSync(path.join(evidence,'collective-failure-'+mode+'.json'),JSON.stringify(diagnostic,null,2));
+      await page.screenshot({path:path.join(evidence,'collective-failure-'+mode+'.png')}).catch(()=>{});throw error;
+    }finally{
+      fs.writeFileSync(path.join(evidence,'collective-stage-measurements.json'),JSON.stringify({synthetic:true,remoteAckMeasured:false,measurements:collectiveMeasurements},null,2));
+      await page.close();
+    }
   }
-  console.log('PENDING_COLLECTIVE_CHROMIUM_PASS: multi-medication scheduled and now, no implicit selection, accumulated stock rejection and durable receipts.');
+  console.log('PENDING_COLLECTIVE_CHROMIUM_PASS: multi-medication scheduled and now, no implicit selection, accumulated stock rejection, historical proof and durable receipts.');
+  // DP01-P: separate warm local action from the intentionally delayed
+  // historical proof action. Real UI still prefetches both scoped count receipts.
+  // The synthetic gate holds those responses until the actual Save click.
+  // Neither port latency nor local readback is a real cloud ACK.
+  const dp01Samples={local:[],historicalReceipt:[]};
+  const stats=values=>{assert(values.length===20&&values.every(v=>Number.isFinite(v)&&v>=0));const ordered=values.slice().sort((a,b)=>a-b);return {n:ordered.length,p50:ordered[Math.ceil(.5*ordered.length)-1],p95:ordered[Math.ceil(.95*ordered.length)-1],min:ordered[0],max:ordered.at(-1)};};
+  try{
+    for(let sample=0;sample<20;sample++){
+      for(const kind of ['local','historicalReceipt']){
+        const historical=kind==='historicalReceipt',page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+        try{
+          await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+          await page.clock.setFixedTime(new Date('2026-11-26T16:05:48Z'));
+          await page.goto(origin+'?slots=3&collective='+(historical?'historical&receipt-delay=80&receipt-gate=1':'scheduled'));
+          const paths=page.getByRole('region',{name:'Caminhos de revisão'});await paths.getByRole('button',{name:/Revisar todas disponíveis/}).click();
+          const region=page.getByRole('region',{name:'Confirmação coletiva de doses'});
+          const save=region.getByRole('button',{name:/^Salvar 3 registros informados$/});
+          assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+          await region.getByRole('button',{name:'Usar horários programados nas selecionadas',exact:true}).click();assert(!(await save.isDisabled()));
+          // Verify actual background prefetch, rather than asserting zero RPCs
+          // over the entire session. In the historical case the two verified
+          // reads are deliberately held until the real user action begins.
+          await page.waitForFunction(historical=>window.qa.trace().filter(t=>t.stage==='receipt-rpc'&&t.name==='vault_macro02_read_active_receipts_r7'&&(historical?t.outcome==='started':t.outcome==='verified'&&Number.isFinite(t.endedAt))).length===2,historical);
+          await save.evaluate(el=>{el.addEventListener('click',()=>{window.qaActionAt=performance.now();window.qa.openReceiptGate()},{capture:true,once:true});});
+          const start=performance.now();await save.click();await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
+          const actionToVisibleMs=performance.now()-start;
+          const {state,trace,actionAt}=await page.evaluate(async()=>({state:await window.qa.state(),trace:window.qa.trace(),actionAt:window.qaActionAt}));
+          assert.equal(state.logs.length,3);assert.equal(state.queue.length,3);assert.deepEqual(balances(state),historical?[15,15,0]:[14,15,0]);
+          const preflight=trace.filter(t=>t.stage==='preflight'),writers=trace.filter(t=>t.stage==='writer'),reads=trace.filter(t=>t.stage==='receipt-rpc'&&t.outcome==='verified');
+          assert(preflight.length===1&&preflight[0].outcome==='ok');assert(writers.length===3&&writers.every(t=>t.outcome==='ok'));
+          assert.equal(reads.length,2,'exact two medication-cycle proof reads, including prefetch');
+          assert(Number.isFinite(actionAt)&&reads.every(t=>Number.isFinite(t.startedAt)&&Number.isFinite(t.endedAt)&&t.startedAt<=actionAt));
+          const postActionReceipts=reads.filter(t=>t.endedAt>actionAt);
+          assert.equal(postActionReceipts.length,historical?2:0,'warm responses complete before Save; controlled historical responses complete after Save');
+          if(historical)assert(postActionReceipts.every(t=>t.endedAt<=preflight[0].endedAt),'historical preflight waits for both scoped proofs');
+          else assert.equal(trace.filter(t=>t.stage==='receipt-rpc'&&t.startedAt>actionAt).length,0,'no new receipt request during warmed local action');
+          dp01Samples[kind].push({sample,actionToVisibleMs,preflightMs:preflight[0].ms,writerTotalMs:writers.reduce((s,t)=>s+t.ms,0),receiptPortTotalMs:reads.reduce((s,t)=>s+t.ms,0),postActionReceiptWaitMs:Math.max(0,...postActionReceipts.map(t=>t.endedAt-actionAt)),prefetchedReceiptCount:reads.length,postActionReceiptCount:postActionReceipts.length});
+        }catch(error){const trace=await page.evaluate(()=>({actionAt:window.qaActionAt,trace:window.qa?.trace?.()})).catch(e=>({inspectionError:String(e)}));console.error('DP01_P_FAILURE',kind,sample,String(error),JSON.stringify(trace));fs.writeFileSync(path.join(evidence,'dp01-p-failure-'+kind+'.json'),JSON.stringify({sample,error:String(error),...trace},null,2));await page.screenshot({path:path.join(evidence,'dp01-p-failure-'+kind+'.png')}).catch(()=>{});throw error;}
+        finally{await page.close();}
+      }
+    }
+    const metrics=Object.fromEntries(Object.entries(dp01Samples).map(([kind,samples])=>[kind,Object.fromEntries(['actionToVisibleMs','preflightMs','writerTotalMs','receiptPortTotalMs','postActionReceiptWaitMs'].map(stage=>[stage,stats(samples.map(s=>s[stage]))]))]));
+    console.log('DP01_P_SYNTHETIC_PERCENTILES',JSON.stringify(metrics));fs.writeFileSync(path.join(evidence,'dp01-p-percentiles.json'),JSON.stringify({synthetic:true,remoteAckMeasured:false,realDeviceMeasured:false,controlledReceiptDelayMs:80,method:'warm local (two verified prefetch receipts before Save) vs historical (same two reads held until Save, then 80 ms delay)',metrics},null,2));
+  }finally{fs.writeFileSync(path.join(evidence,'dp01-p-raw.json'),JSON.stringify(dp01Samples,null,2));}
   await verifyQuickDose();
   // Transverse consumers use their actual production components and the same
   // real repository / IndexedDB. Only auth and medication metadata ports are fixture substitutes.
@@ -576,7 +648,7 @@ const entry=[
   try{
    cold=await launch();await cold.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
    const first=cold.pages()[0]||await cold.newPage();await first.goto(origin+'?slots=1');await first.getByRole('heading',{name:'Dose pendente',exact:true}).waitFor();
-   await first.getByRole('button',{name:'Não tomei',exact:true}).click();await first.getByRole('button',{name:'Salvar e concluir',exact:true}).click();await first.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
+   await first.getByRole('button',{name:/Revisar ocorrência/}).click();await first.getByRole('button',{name:'Não tomei / Ignorar',exact:true}).click();await first.getByRole('button',{name:'Não tomei',exact:true}).click();await first.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
    checkpoint=await first.evaluate(()=>window.qa.state());assert.equal(checkpoint.logs.length,1);assert.equal(checkpoint.queue.length,1);assert(checkpoint.logs[0].ignorado_em);
    await cold.close();cold=null;
    cold=await launch();await cold.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());

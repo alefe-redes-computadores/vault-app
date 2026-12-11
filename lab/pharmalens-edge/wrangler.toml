@@ -10,3 +10,8 @@ EDGE_ORIGINS = "[]"
 EDGE_PUBLIC_CATALOG = "off"
 EDGE_PRIVATE_WRITE = "off"
 EDGE_ADMIN_SWEEP = "off"
+
+# A stale write flag alone cannot open the synthetic canary.
+EDGE_CANARY_UNTIL = ""
+EDGE_BUDGET_SNAPSHOT = ""
+EDGE_SYNTHETIC_DIAGNOSTICS = "off"

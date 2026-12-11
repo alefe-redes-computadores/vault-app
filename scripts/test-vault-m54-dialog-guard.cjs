@@ -44,7 +44,7 @@ const js=ts.transpileModule(contents['hooks/useModalGuard.ts'],{compilerOptions:
 const mod=new Module('/vault/hooks/useModalGuard.ts',module);
 mod.require=id=>{if(id==='react')return mockReact;throw Error('unexpected hook import '+id)};
 mod._compile(js,'/vault/hooks/useModalGuard.ts');
-const {useModalGuard}=mod.exports;
+const {useModalGuard,requestTopModalDismiss}=mod.exports;
 let doc;
 class Element {
   constructor(name){this.name=name;this.isConnected=true;this.tabIndex=0;this.hidden=false;this.entries=[];this.attrs={};this.focusCount=0;}
@@ -92,10 +92,18 @@ ok(handlers.size===0 && frames.size===0,'all modal event handlers and frames rem
 const deny=new Element('deny'),d1=new Element('d1');deny.entries=[d1];let denyClose=0;
 useModalGuard({open:true,dialogRef:{current:deny},onClose:()=>denyClose++,canDismiss:false});
 const stopDeny=effects.shift()();frame();const e=key('Escape');
-ok(denyClose===0&&!e.defaultPrevented,'nondismissable dialog never closes on Escape');
+ok(denyClose===0&&e.defaultPrevented&&e.stopped,'nondismissable dialog consumes Escape without closing or reaching background');
+ok(requestTopModalDismiss()&&denyClose===0,'protected modal consumes native Back without closing');
 key('Tab');ok(doc.activeElement===d1,'nondismissable dialog retains keyboard trap');
 stopDeny();
 ok(doc.body.style.overflow==='auto','nondismissable cleanup unlocks scrolling');
+let parentClose=0,editorClose=0;
+useModalGuard({open:true,dialogRef:{current:dialogA},onClose:()=>parentClose++});const stopParent=effects.shift()();frame();
+useModalGuard({open:true,dialogRef:{current:deny},onClose:()=>editorClose++,canDismiss:false});const stopEditor=effects.shift()();frame();
+const blocked=key('Escape');ok(blocked.defaultPrevented&&blocked.stopped&&parentClose===0&&editorClose===0,'nested protected Escape reaches neither close callback');
+ok(requestTopModalDismiss()&&parentClose===0&&editorClose===0,'nested protected native Back stays in editor');
+stopEditor();ok(requestTopModalDismiss()&&parentClose===1&&editorClose===0,'native Back returns to parent only after editor closes');
+stopParent();ok(!requestTopModalDismiss()&&handlers.size===0&&doc.body.style.overflow==='auto','no leaked modal ownership');
 // Detached and hidden targets are never selected for Tab.
 const hidden=new Element('hidden');hidden.visible=false;const safe=new Element('safe');const dlg=new Element('filtered');dlg.entries=[hidden,safe];
 useModalGuard({open:true,dialogRef:{current:dlg},onClose:()=>{}});const stopFiltered=effects.shift()();frame();key('Tab');

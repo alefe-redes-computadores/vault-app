@@ -69,7 +69,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
     const reveal = () => {
       const region = regionRef.current;
       if (!region) return;
-      if (window.location.hash === `#${destination}`) {
+      if (window.location.hash === `#${destination}` || (id === "atualizacoes" && window.location.hash === "#vault-updates")) {
         openDestination();
         headingRef.current?.focus({ preventScroll: true });
       } else {
@@ -91,7 +91,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
     reveal();
     window.addEventListener("hashchange", reveal);
     return () => window.removeEventListener("hashchange", reveal);
-  }, [destination, openDestination]);
+  }, [destination, id, openDestination]);
 
   if (!descriptor) throw new Error("Seção de Mais inválida");
   const {label, Icon, tone} = descriptor;
@@ -105,7 +105,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
       }}
         className="flex min-h-14 items-center gap-3 rounded-[18px] border border-surface-border/60 bg-surface px-3 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice group-target/destination:hidden">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised"><Icon size={20} className={tone} aria-hidden="true" /></span>
-        <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{id==="evolucoes"?"O VAULT está evoluindo":label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span>{id==="evolucoes"&&<span className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-[10px] font-semibold"><span className="text-amber-300">Desempenho</span><span className="text-sky-300">Experiência</span><span className="text-violet-300">Inteligência</span></span>}</span>
+        <span className="min-w-0 flex-1"><strong className="block text-sm text-ink-primary">{label}</strong><span className="block break-words text-xs text-ink-muted">{preview}</span></span>
         <ChevronRight size={18} className="shrink-0 text-ink-muted" aria-hidden="true" />
       </a>
       <header data-more-header className="mb-3 hidden flex-wrap items-center gap-3 group-target/destination:flex">
@@ -120,7 +120,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
         data-vault-default-open={defaultOpen ? "1" : "0"}
         className="hidden min-w-0 scroll-mt-24 open:block group-target/destination:block">
         <summary className="sr-only">{label}</summary>
-        <div className="min-w-0 space-y-3 rounded-[18px] border border-surface-border/60 bg-surface p-3">{children}</div>
+        <div className={id === "atualizacoes" ? "min-w-0 space-y-3" : "min-w-0 space-y-3 rounded-[18px] border border-surface-border/60 bg-surface p-3"}>{children}</div>
       </details>
     </article>
   );

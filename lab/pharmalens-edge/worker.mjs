@@ -1,4 +1,5 @@
 import { sweep, sweepAuthority } from './sweeper.mjs';
+import { runtimePolicy } from './runtime-policy.mjs';
 import { MAX_BYTES, boundedBytes, digest, validatePng } from './content.mjs';
 import { publishedCatalog } from './catalog.mjs';
 import { r2Storage, storageAdapter, supabaseStorage } from './storage.mjs';
@@ -161,7 +162,7 @@ function envStorage(env) {
 export default {
   async fetch(request,env) {
     try {
-      const origins=JSON.parse(env.EDGE_ORIGINS??'[]');
+      const policy=runtimePolicy(env);
       const trace={stage:'ingress'};
       const handle=createWorker({
         authority:authorityClient(env, trace),
@@ -174,7 +175,8 @@ export default {
           try{const result=await env.EDGE_RATE_LIMIT.limit({key:route+':'+ip});trace.stage='limiter_result';return result.success;}catch(e){trace.stage='limiter_exception';throw e;}
         },
       });
-      const response=await handle(request,{origins,catalog:env.EDGE_PUBLIC_CATALOG==='on',write:env.EDGE_PRIVATE_WRITE==='on'});
+      const response=await handle(request,policy);
+      if(!policy.diagnostics)return response;
       const h=new Headers(response.headers);h.set('x-vault-lab-run',env.EDGE_LAB_RUN??'');h.set('x-vault-lab-stage',trace.stage);if(trace.status)h.set('x-vault-lab-upstream-status',String(trace.status));if(trace.code)h.set('x-vault-lab-authority-code',String(trace.code));if(trace.kind)h.set('x-vault-lab-error-kind',trace.kind);
       return new Response(response.body,{status:response.status,headers:h});
     } catch { return json(503,{error:'binding_unavailable'}); }

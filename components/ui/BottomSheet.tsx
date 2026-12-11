@@ -51,6 +51,8 @@ export function BottomSheet({
   dismissible = true,
 }: BottomSheetProps) {
   const [portalReady, setPortalReady] = useState(false);
+  const backdropPress=useRef<{id:number;x:number;y:number;released:boolean}|null>(null);
+  useEffect(()=>{if(!isOpen||!dismissible)backdropPress.current=null;},[isOpen,dismissible]);
 
   useEffect(() => {
     setPortalReady(true);
@@ -99,18 +101,32 @@ export function BottomSheet({
       data-keyboard-open={keyboardOpen ? "true" : "false"}
       style={layerStyle}
       className="vault-modal-layer fixed inset-0 z-[100] flex items-end justify-center bg-black/75 px-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md animate-in fade-in duration-200 motion-reduce:animate-none sm:p-4"
-      onPointerDown={
-        (
-          event
-        ) => {
-          if (
-            dismissible && event.target ===
-            event.currentTarget
-          ) {
-            onClose();
-          }
+      onPointerDownCapture={event=>{
+        backdropPress.current=null;
+        if(dismissible&&event.isPrimary&&event.button===0&&event.target===event.currentTarget){
+          backdropPress.current={id:event.pointerId,x:event.clientX,y:event.clientY,released:false};
         }
-      }
+      }}
+      onPointerDown={event=>event.stopPropagation()}
+      onPointerMoveCapture={event=>{
+        const press=backdropPress.current;
+        if(press?.id===event.pointerId&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>10)backdropPress.current=null;
+      }}
+      onPointerCancelCapture={()=>{backdropPress.current=null;}}
+      onPointerUpCapture={event=>{
+        const press=backdropPress.current;
+        if(!press||press.id!==event.pointerId)return;
+        // Implicit touch capture can retain the original target.
+        press.released=event.target===event.currentTarget&&
+          document.elementFromPoint(event.clientX,event.clientY)===event.currentTarget&&
+          Math.hypot(event.clientX-press.x,event.clientY-press.y)<=10;
+        if(!press.released)backdropPress.current=null;
+      }}
+      onClick={event=>{
+        event.stopPropagation();
+        const press=backdropPress.current;backdropPress.current=null;
+        if(dismissible&&press?.released&&event.target===event.currentTarget&&event.detail>0)onClose();
+      }}
     >
       <div
         ref={

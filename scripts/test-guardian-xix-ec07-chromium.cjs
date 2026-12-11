@@ -11,15 +11,23 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vault-ec07-'));
 fs.mkdirSync(evidence,{recursive:true});
 const repo='alefe-redes-computadores/vault-app',tag='vault-android-b9999',sha='c'.repeat(40),hash='a'.repeat(64),signer='b'.repeat(64),bytes=200000;
 const release={draft:false,prerelease:false,tag_name:tag,target_commitish:sha,html_url:'https://github.com/'+repo+'/releases/tag/'+tag,published_at:'2026-12-09T12:00:00Z',body:['VAULT_VERSION=1.4.0','VAULT_BUILD=9999','VAULT_COMMIT='+sha,'VAULT_APK_SHA256='+hash,'VAULT_APP_ID=com.alefejohsefe.vault','VAULT_CERT_SHA256='+signer].join('\n'),assets:[{name:'Vault-App.apk',size:bytes,digest:'sha256:'+hash,browser_download_url:'https://github.com/'+repo+'/releases/download/'+tag+'/Vault-App.apk'}]};
-const entry=String.raw`import React from 'react';
+const entry=String.raw`import React,{Suspense,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MoreArea} from '@/components/MoreSectionIndex';
+import {BottomSheet} from '@/components/ui/BottomSheet';
+import {VaultEntrySuspense} from '@/components/SplashScreen';
+import {ToastProvider,useToast} from '@/components/ToastProvider';
 import {VaultUpdateCenter} from '@/components/updates/VaultUpdateCenter';
-import {VaultUpdateDisclosureR4} from '@/components/updates/VaultUpdateDisclosureR4';
 import {VaultEvolutionPanelXIX} from '@/components/updates/VaultEvolutionPanelXIX';
+import {VaultEvolutionBannerXX} from '@/components/updates/VaultEvolutionBannerXX';
 import {getVaultUpdateSnapshot} from '@/lib/updates/client';
 window.qa.snapshot=getVaultUpdateSnapshot;
-createRoot(document.getElementById('root')).render(<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><details id="vault-updates-r4" className="group rounded-[20px] border border-surface-border/55 bg-surface/70" aria-label="VAULT Update Center recolhido"><VaultUpdateDisclosureR4/><div className="border-t border-surface-border/45 p-2"><VaultUpdateCenter/></div></details></MoreArea><MoreArea id="evolucoes" preview="Conheça as melhorias da sua versão."><VaultEvolutionPanelXIX/></MoreArea></main>);
+function OverlayLab(){const [open,setOpen]=useState(false),[nested,setNested]=useState(false),[hits,setHits]=useState(0),[ancestor,setAncestor]=useState(0);const {showToast}=useToast();return <main onClick={()=>setAncestor(n=>n+1)}><output id="hits">{hits}</output><output id="ancestor">{ancestor}</output><button id="behind" style={{position:'fixed',top:30,left:20,width:120,height:60}} onClick={()=>setHits(n=>n+1)}>Fundo</button><button id="open" style={{position:'fixed',top:120,left:20}} onClick={()=>setOpen(true)}>Abrir gaveta</button><button id="toast" style={{position:'fixed',top:180,left:20}} onClick={()=>showToast('Tomada registrada.','info',0,undefined,undefined,undefined,['Persistência local concluída.','Sincronização pendente no momento do registro.'])}>Recibo sintético</button><BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Trocar pessoa"><button id="nest" onClick={()=>setNested(true)}>Editor protegido</button><BottomSheet isOpen={nested} onClose={()=>setNested(false)} title="Editor protegido" dismissible={false}><button id="done" onClick={()=>setNested(false)}>Concluir edição</button></BottomSheet></BottomSheet></main>}
+const startup=new URLSearchParams(location.search).get('startup');
+function StartupLab(){let ready=false,resolve;const pending=new Promise(r=>{resolve=r});window.qa.resolveEntry=()=>{ready=true;resolve()};function EntryContent(){if(!ready)throw pending;return <main data-qa-entry>Entrada sintética disponível</main>};return startup==='legacy'?<Suspense fallback={<div data-qa-legacy-blank className="min-h-screen bg-void"/>}><EntryContent/></Suspense>:<VaultEntrySuspense phase={startup==='profile'?'profile':'entry'}><EntryContent/></VaultEntrySuspense>}
+const account=new URLSearchParams(location.search).get('account');
+const hideEvolution=new URLSearchParams(location.search).has('failed-open');
+createRoot(document.getElementById('root')).render(startup?<StartupLab/>:location.search.includes('overlay=1')?<ToastProvider><OverlayLab/></ToastProvider>:<main id="mais-workspace" className="mx-auto max-w-lg space-y-3 px-3 pb-24 pt-3"><VaultEvolutionBannerXX accountId={account}/><MoreArea id="atualizacoes" preview="Versão e instalação do aplicativo"><VaultUpdateCenter/></MoreArea>{!hideEvolution&&<MoreArea id="evolucoes" preview="Novidades e histórico de versões"><VaultEvolutionPanelXIX accountId={account}/></MoreArea>}</main>);
 `;
 const bridge=String.raw`(()=>{
  if(location.hostname!=='127.0.0.1')throw Error('nonlab origin');
@@ -60,7 +68,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
  fs.appendFileSync(path.join(dir,'ui.css'),'\n'+faces+'\n:root{--font-body:"Inter";--font-display:"Space Grotesk";--font-mono:"IBM Plex Mono"} body{font-family:var(--font-body),sans-serif;min-height:100dvh}');
  fs.writeFileSync(path.join(dir,'bridge.js'),bridge);
  fs.writeFileSync(path.join(dir,'index.html'),'<!doctype html><html lang="pt-BR"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"><script src="/bridge.js"></script></head><body class="min-h-[100dvh] bg-void font-body antialiased"><div id="root"></div><script src="/ui.js"></script></body></html>');
- server=http.createServer((r,s)=>{const u=new URL(r.url,'http://127.0.0.1');const f=u.pathname==='/mais'?'index.html':u.pathname.slice(1);if(!['index.html','ui.js','ui.css','bridge.js'].includes(f)){s.writeHead(404).end();return} s.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':'text/html');s.end(fs.readFileSync(path.join(dir,f)))});
+ server=http.createServer((r,s)=>{const u=new URL(r.url,'http://127.0.0.1');if(u.pathname==='/icon-v2-192x192.png'){s.setHeader('Content-Type','image/png');s.end(fs.readFileSync(path.join(root,'public','icon-v2-192x192.png')));return} const f=u.pathname==='/mais'?'index.html':u.pathname.slice(1);if(!['index.html','ui.js','ui.css','bridge.js'].includes(f)){s.writeHead(404).end();return} s.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':'text/html');s.end(fs.readFileSync(path.join(dir,f)))});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
  const chromium=process.env.VAULT_CHROMIUM_EXECUTABLE?null:(await import(pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;
  browser=await pw.launch({headless:true,...(chromium?{executablePath:await chromium.executablePath(),args:chromium.args}:{executablePath:process.env.VAULT_CHROMIUM_EXECUTABLE,args:['--no-sandbox']})});
@@ -194,10 +202,13 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   };
   try{
    await p.goto(origin+'/mais#mais-destino-atualizacoes');
-   await p.locator('#vault-updates-r4 > summary').click();
+   await visible(center);
+   assert.equal(await p.locator('#vault-updates-r4').count(),0,'EC07-R2 no intermediary accordion');
+   assert(await p.locator('#mais-destino-atualizacoes').getAttribute('data-more-active')==='true','direct destination active');
    await settled();await visible(native.getByRole('heading',{name:'Uma nova evolução chegou',exact:true}));
    assert.match(await native.innerText(),/B9998/);assert.match(await native.innerText(),/B9999/);
-   await noCurrent();await capture('01-available',center);
+   const assertAligned=async()=>{const g=await center.evaluate(el=>{const a=el.querySelector('[aria-label="Atualização nativa verificada"],[aria-label="Versão do VAULT"]'),b=el.querySelector('a[href="#mais-destino-evolucoes"]'),d=el.querySelector('[aria-label="Detalhes técnicos e histórico"]');if(!a||!b||!d)throw Error('missing main cards');return [a,b,d].map(e=>{const r=e.getBoundingClientRect();return {x:r.left,w:r.width}})});assert(g.every(x=>Math.abs(x.x-g[0].x)<=1&&Math.abs(x.w-g[0].w)<=1),'EC07-R2 inconsistent card width '+JSON.stringify(g));};
+   await assertAligned();await noCurrent();await capture('01-available',center);
    await native.getByRole('button',{name:'Atualizar VAULT · Build 9999',exact:true}).click();
    await visible(native.getByRole('heading',{name:'Preparando atualização',exact:true}));await p.waitForFunction(()=>window.qa.calls.listen===1);
    assert.equal(await native.getByRole('progressbar').count(),0);await capture('02-preparing',center);
@@ -214,7 +225,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
    const refresh=async(info)=>{await p.evaluate(i=>window.qa.info(i),info);await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();await settled()};
    await refresh({build:'9999'});await visible(center.getByText('Versão não identificada · B9999',{exact:true}));await noCurrent();await capture('06-missing-version',center);
    await refresh({build:'9999',version:'1.3.9'});await noCurrent();await capture('07-mismatched-version',center);
-   await refresh({build:'9999',version:'1.4.0'});await visible(center.getByRole('heading',{name:'Seu VAULT está atualizado',exact:true}));await visible(center.getByText('Nenhuma atualização pendente',{exact:true}));await capture('08-current',center);
+   await refresh({build:'9999',version:'1.4.0'});await visible(center.getByRole('heading',{name:'Seu VAULT está atualizado',exact:true}));await visible(center.getByText('Nenhuma atualização pendente',{exact:true}));await assertAligned();await capture('08-current',center);
    await center.getByRole('link',{name:/O que há de novo/}).click();await p.waitForFunction(()=>location.hash==='#mais-destino-evolucoes');
    const evol=p.locator('#mais-recurso-evolucoes');await visible(evol);await visible(evol.getByText('Última versão distribuída instalada',{exact:true}));await capture('09-evolutions',evol);
    // The history CTA is inside a closed native <details>; open it as a user would.
@@ -222,6 +233,7 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
    const historyReturn=evol.getByRole('button',{name:'Atualizações e histórico completo',exact:true});
    await visible(historyReturn);await historyReturn.click();
    await p.waitForFunction(()=>location.hash==='#vault-updates');await visible(center);
+   await p.waitForFunction(()=>document.querySelector('#mais-destino-atualizacoes')?.getAttribute('data-more-active')==='true');
    offline=true;await center.getByRole('button',{name:'Procurar atualizações',exact:true}).click();
    await p.waitForFunction(()=>window.qa.snapshot().phase==='error');await noCurrent();assert.equal(await native.count(),0);await capture('10-unconfirmed-network',center);
    assert.deepEqual(errors,[]);assert.equal((await p.evaluate(()=>window.qa.calls)).install,1);
@@ -230,4 +242,83 @@ const report={sha:process.env.GITHUB_SHA,synthetic:true,limitations:['Actual com
   finally{await ctx.close()}
  }
  assert.equal(Object.keys(report.cases).length,8);assert(Object.values(report.cases).every(x=>x.status==='PASS'),'EC07 matrix failed');
+ const overlayEvidence=[];
+ for(const touch of [false,true]){
+  const ctx=await browser.newContext({viewport:{width:390,height:780},isMobile:touch,hasTouch:touch,reducedMotion:'reduce'});
+  try{
+   const page=await ctx.newPage();await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+   await page.goto(origin+'/mais?overlay=1');
+   const open=page.locator('#open'),sheet=page.getByRole('dialog',{name:'Trocar pessoa',exact:true}),hits=page.locator('#hits');
+   await open.click();await sheet.waitFor();
+   const before=await page.locator('#ancestor').textContent();
+   if(touch)await page.touchscreen.tap(45,55);
+   else {await page.mouse.move(45,55);await page.mouse.down();assert(await sheet.isVisible(),'must remain mounted until full click');await page.mouse.up();}
+   await sheet.waitFor({state:'hidden'});assert.equal(await hits.textContent(),'0');assert.equal(await page.locator('#ancestor').textContent(),before);
+   await open.click();await sheet.waitFor();
+   if(!touch){await page.mouse.move(45,55);await page.mouse.down();await page.mouse.move(85,95);await page.mouse.up();assert(await sheet.isVisible(),'drag not dismissal');}
+   await page.locator('.vault-modal-layer').evaluate(el=>{el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:41,isPrimary:true,button:0,bubbles:true,clientX:45,clientY:55}));el.dispatchEvent(new PointerEvent('pointercancel',{pointerId:41,bubbles:true}));el.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));});
+   assert(await sheet.isVisible(),'cancelled gesture not dismissal');
+   await page.locator('#nest').click();const nested=page.getByRole('dialog',{name:'Editor protegido',exact:true});await nested.waitFor();
+   await page.keyboard.press('Escape');assert(await nested.isVisible(),'protected Escape consumed');
+   if(touch)await page.touchscreen.tap(45,55);else await page.mouse.click(45,55);
+   assert(await nested.isVisible());assert(await sheet.isVisible());assert.equal(await hits.textContent(),'0');
+   await page.locator('#done').click();await nested.waitFor({state:'hidden'});
+   await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
+   await page.locator('#toast').click();const toast=page.getByText('Tomada registrada.',{exact:true});await toast.waitFor();
+   assert.equal(await page.getByText('Sincronização pendente no momento do registro.',{exact:true}).count(),0);
+   await page.getByRole('button',{name:'Detalhes',exact:true}).click();const receipt=page.getByRole('dialog',{name:'Detalhes do registro',exact:true});await receipt.waitFor();
+   await receipt.getByText('Sincronização pendente no momento do registro.',{exact:true}).waitFor();
+   await page.screenshot({path:path.join(evidence,'bs01-to01-'+(touch?'touch':'mouse')+'.png')});
+   await receipt.getByRole('button',{name:'Entendi',exact:true}).click();await receipt.waitFor({state:'hidden'});
+   await page.getByRole('button',{name:'Fechar toast'}).click();await toast.waitFor({state:'hidden'});
+   overlayEvidence.push({touch,status:'PASS',noClickThrough:true,cancel:true,protectedNested:true,receiptDetails:true});
+  }finally{await ctx.close()}
+ }
+ report.overlay=overlayEvidence;assert.equal(overlayEvidence.length,2);console.log('BS01_TO01_CHROMIUM_PASS',JSON.stringify(overlayEvidence));
+ const evolutionEvidence=[];
+ const benefits=[{id:'qa-performance',category:'Desempenho',title:'Melhoria sintética um',description:'Descrição sintética publicada para conferir a experiência.'},{id:'qa-experience',category:'Experiência',title:'Melhoria sintética dois',description:'Descrição sintética publicada sem comprovar instalação.'}];
+ const withBenefits={...release,body:release.body+'\nVAULT_EVOLUTION_V1='+JSON.stringify({schema:1,commit:sha,version:'1.4.0',benefits})};
+ for(const width of [320,430]){
+  const ctx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  try{
+   const p=await ctx.newPage();await p.route('**/*',r=>{const url=r.request().url();if(url.startsWith(origin+'/'))return r.continue();if(url==='https://api.github.com/repos/'+repo+'/releases/latest')return r.fulfill({status:200,json:withBenefits,headers:{'access-control-allow-origin':'*'}});if(url.startsWith('https://api.github.com/repos/'+repo+'/actions/workflows/build-android.yml/runs?'))return r.fulfill({status:200,json:{workflow_runs:[]},headers:{'access-control-allow-origin':'*'}});return r.abort()});
+   const banner=p.locator('[data-vault-ec08-banner]'),permanent=p.locator('#mais-destino-evolucoes > a[data-more-entry]');
+   const receipts=()=>p.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('vault:evolution-read:xx:v1:')));
+   await p.goto(origin+'/mais?account=qa-a&failed-open=1');await banner.waitFor();assert.equal((await receipts()).length,0);
+   assert(await banner.getByText('2 melhorias publicadas para conhecer',{exact:true}).isVisible());
+   await banner.click();await p.waitForFunction(()=>location.hash==='#mais-destino-evolucoes');assert.equal((await receipts()).length,0);
+   await p.goto(origin+'/mais?account=qa-a');await banner.waitFor();assert.equal((await receipts()).length,0);await permanent.waitFor();
+   await p.screenshot({path:path.join(evidence,'ec08-unread-'+width+'.png')});
+   await banner.click();await p.getByText('Melhoria sintética um',{exact:true}).waitFor();await p.waitForFunction(()=>Object.keys(localStorage).filter(k=>k.startsWith('vault:evolution-read:xx:v1:')).length===1);
+   assert(await p.locator('#mais-recurso-evolucoes').getByText('Atualização disponível',{exact:true}).isVisible());
+   await p.getByRole('link',{name:'Voltar para Mais',exact:true}).click();await permanent.waitFor();assert.equal(await banner.count(),0);
+   await p.reload();await p.waitForFunction(()=>window.qa.snapshot().phase==='ready');assert.equal(await banner.count(),0);await permanent.waitFor();
+   await p.screenshot({path:path.join(evidence,'ec08-read-'+width+'.png')});
+   await p.goto(origin+'/mais?account=qa-b');await banner.waitFor();assert.equal((await receipts()).length,1);
+   await p.goto(origin+'/mais');await p.waitForFunction(()=>window.qa.snapshot().phase==='ready');assert.equal(await banner.count(),0);
+   evolutionEvidence.push({width,status:'PASS',failedNavigationUnread:true,publishedNotInstalled:true,durableRead:true,accountIsolation:true});
+  }finally{await ctx.close()}
+ }
+ report.ec08=evolutionEvidence;assert.equal(evolutionEvidence.length,2);console.log('EC08_CHROMIUM_PASS',JSON.stringify(evolutionEvidence));
+ // Reproduce the exact former auth-entry blank suspense before validating
+ // the real replacement wrapper. This does not simulate Android Activity launch.
+ const startupEvidence=[];
+ for(const width of [320,390]){
+  const ctx=await browser.newContext({viewport:{width,height:780},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  try{
+   const p=await ctx.newPage();await p.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+   await p.goto(origin+'/mais?startup=legacy');const blank=p.locator('[data-qa-legacy-blank]');await blank.waitFor();
+   assert.equal(await p.getByRole('status').count(),0);assert.equal(await p.locator('[data-qa-entry]').count(),0);
+   await p.screenshot({path:path.join(evidence,'ep02-legacy-blank-'+width+'.png')});
+   await p.evaluate(()=>window.qa.resolveEntry());await p.locator('[data-qa-entry]').waitFor();await blank.waitFor({state:'hidden'});
+   for(const phase of ['entry','profile']){
+    await p.goto(origin+'/mais?startup='+phase);const state=p.getByRole('status');await state.getByRole('heading',{name:'Preparando seu espaço'}).waitFor();
+    assert.equal(await state.count(),1);assert.equal(await p.locator('[data-qa-entry]').count(),0);await p.waitForFunction(()=>{const img=document.querySelector('img');return img?.complete&&img.naturalWidth>0});
+    await p.screenshot({path:path.join(evidence,'ep02-'+phase+'-'+width+'.png')});
+    await p.evaluate(()=>window.qa.resolveEntry());await p.locator('[data-qa-entry]').waitFor();await state.waitFor({state:'hidden'});assert.equal(await p.locator('[data-qa-entry]').count(),1);
+   }
+   startupEvidence.push({width,status:'PASS',legacyBlankReproduced:true,entryAndProfileSingleReadiness:true,nativeLaunchMeasured:false});
+  }finally{await ctx.close()}
+ }
+ report.ep02=startupEvidence;assert.equal(startupEvidence.length,2);console.log('EP02_ENTRY_SUSPENSE_CHROMIUM_PASS',JSON.stringify(startupEvidence));
 }finally{fs.writeFileSync(path.join(evidence,'ec07-report.json'),JSON.stringify(report,null,2));if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});

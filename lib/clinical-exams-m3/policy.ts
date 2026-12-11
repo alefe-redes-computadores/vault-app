@@ -72,3 +72,12 @@ export function authorizedExamItemIdsM3(assets:readonly ClinicalAssetM1[],links:
  const owned=new Set(assets.filter(a=>isAssetOwnedM3(a,uid,pid)).map(a=>a.id)),items=new Set(itemIds);
  return new Set(links.filter(l=>l.user_id===uid&&l.person_id===pid&&!l.deleted_at&&l.role==='protocol'&&l.entity_type==='exam_order_item'&&l.note===EXAM_AUTHORIZATION_NOTE_M3&&owned.has(l.asset_id)&&items.has(l.entity_id)).map(l=>l.entity_id));
 }
+
+/** Immutable binary identity for a remote response; mutable presentation metadata is independent. */
+export function sameAssetContentM3(expected:ClinicalAssetM1,current:ClinicalAssetM1|undefined):boolean{
+ return !!current&&isAssetOwnedM3(expected,expected.user_id,expected.person_id)&&
+   isAssetOwnedM3(current,expected.user_id,expected.person_id)&&expected.id===current.id&&
+   expected.sha256===current.sha256&&expected.mime_type===current.mime_type&&
+   expected.size_bytes===current.size_bytes&&expected.storage_bucket===current.storage_bucket&&
+   expected.storage_path===current.storage_path;
+}

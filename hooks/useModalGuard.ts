@@ -46,10 +46,9 @@ export function useModalGuard({ open, dialogRef, onClose, canDismiss = true }: M
     const onKeyDown = (event: KeyboardEvent) => {
       if (!onTop() || event.defaultPrevented) return;
       if (event.key === "Escape") {
-        if (!dismissRef.current) return;
         event.preventDefault();
         event.stopPropagation();
-        closeRef.current();
+        if (dismissRef.current) closeRef.current();
         return;
       }
       if (event.key !== "Tab") return;

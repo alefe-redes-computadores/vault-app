@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Suspense,type ReactNode } from "react";
 import { AlertCircle, Loader2, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
@@ -33,6 +33,12 @@ export function VaultStartupState({phase,slow=false,onRetry}:{phase:StartupPhase
       <p className="mt-9 text-xs leading-relaxed text-ink-muted">Tudo o que importa, protegido e conectado em um só lugar.</p>
     </section>
   </main>;
+}
+
+/** Entry and onboarding readiness share the same real suspense surface.
+ * No fixed delay, second overlay, session bypass or artificial progress. */
+export function VaultEntrySuspense({children,phase}:{children:ReactNode;phase:"entry"|"profile"}){
+  return <Suspense fallback={<VaultStartupState phase={phase}/>}>{children}</Suspense>;
 }
 
 /** Legacy layout wrapper. The actual readiness gate above owns startup. */

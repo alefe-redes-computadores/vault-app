@@ -52,7 +52,7 @@ function sameDelivery(row:CuratedDelivery,release:VaultApprovedRelease):boolean 
 }
 /** Android requires the exact distributed release plus the installed build.
  * Web may use the same certified parity receipt only with embedded code SHA. */
-function publishedEvolution(release:VaultApprovedRelease|null):CuratedDelivery|null{
+export function publishedEvolution(release:VaultApprovedRelease|null):CuratedDelivery|null{
  if(!release)return null;
  const known=deliveries.find(row=>sameDelivery(row,release));
  if(known)return known;

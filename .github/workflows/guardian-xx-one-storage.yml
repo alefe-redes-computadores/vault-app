@@ -1,0 +1,154 @@
+name: Guardian XX — ONE STORAGE directed laboratory
+on:
+  push:
+    branches: [engineering/guardian-xx-one-storage-edge-gold]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xx-one-storage
+  cancel-in-progress: false
+jobs:
+  directed:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/engineering/guardian-xx-one-storage-edge-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact candidate and production isolation
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor f76f38fb94dfd36dda004c15ea120eda5d1902b6 HEAD
+          git diff --check f76f38fb94dfd36dda004c15ea120eda5d1902b6 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          git rev-parse HEAD HEAD^{tree}
+      - name: Synthetic transport and worker tests
+        run: node --test lab/pharmalens-edge/client-ack.test.mjs lab/pharmalens-edge/edge.test.mjs lab/pharmalens-edge/runtime-policy.test.mjs lab/pharmalens-edge/terminal.test.mjs
+      - name: Locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Persistent queue and M3 contracts
+        run: |
+          node --test lab/pharmalens-edge/queue.test.mjs
+          node scripts/test-vault-m3-clinical-assets.cjs
+          node scripts/test-vault-a11-integral-360.cjs
+          node --test scripts/test-guardian-xx-storage-runtime.cjs
+      - name: TypeScript
+        run: node node_modules/typescript/bin/tsc --noEmit --incremental false
+      - name: Canonical cumulative release matrix
+        run: node scripts/fastlane-aggregate-release-m150-p3.cjs
+  edge-postgresql:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/engineering/guardian-xx-one-storage-edge-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify isolated candidate and install pinned laboratory tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --check f76f38fb94dfd36dda004c15ea120eda5d1902b6 HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+          mkdir -p "$RUNNER_TEMP/edge-tools" "$RUNNER_TEMP/edge-evidence"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/edge-evidence/identity.txt"
+          if ! test -x /usr/lib/postgresql/17/bin/initdb; then
+            . /etc/os-release
+            test "$VERSION_CODENAME" = noble
+            curl --fail --location --silent --show-error --retry 2 --max-time 60 -o "$RUNNER_TEMP/pgdg.asc" https://www.postgresql.org/media/keys/ACCC4CF8.asc
+            fingerprint="$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1=="fpr" && !seen++ { print $10 }')"
+            test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -D -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/vault-pgdg.asc
+            printf '%s\n' 'deb [signed-by=/usr/share/keyrings/vault-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/vault-pgdg.list >/dev/null
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17
+          fi
+          test -x /usr/lib/postgresql/17/bin/initdb
+          /usr/lib/postgresql/17/bin/pg_ctl --version | tee "$RUNNER_TEMP/edge-evidence/postgresql-version.txt"
+          curl --fail --location --silent --show-error --retry 2 --max-time 120 -o "$RUNNER_TEMP/postgrest.tar.xz" https://github.com/PostgREST/postgrest/releases/download/v16.8/postgrest-v16.8-linux-static-x86-64.tar.xz
+          echo "b71a3d14938c9539d04080d14ecfb21bf2ee010feb8f20261abd38eabcaf2fac  $RUNNER_TEMP/postgrest.tar.xz" | sha256sum --check
+          tar -xJf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP/edge-tools"
+          test -x "$RUNNER_TEMP/edge-tools/postgrest"
+          printf '%s\n' /usr/lib/postgresql/17/bin "$RUNNER_TEMP/edge-tools" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/edge-runtime" --no-audit --no-fund miniflare@4.20260730.0
+          test ! -e node_modules
+          ln -s "$RUNNER_TEMP/edge-runtime/node_modules" node_modules
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/edge-evidence/identity.txt"
+          sha256sum "$RUNNER_TEMP/edge-runtime/package-lock.json" > "$RUNNER_TEMP/edge-evidence/lab-lock-sha256.txt"
+          npm ls --prefix "$RUNNER_TEMP/edge-runtime" --all > "$RUNNER_TEMP/edge-evidence/lab-dependencies.txt"
+      - name: PostgreSQL, PostgREST and emulated R2 — recovery and revocation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(pg_ctl --version | awk '{print $3}' | cut -d. -f1)" = 17
+          postgrest --version
+          for suite in miniflare.test.mjs sweeper.test.mjs terminal.test.mjs; do
+            env -u PGHOSTADDR -u PGSERVICE -u PGSERVICEFILE -u PGPASSWORD bash lab/pharmalens-edge/run-isolated.sh "lab/pharmalens-edge/$suite" 2>&1 | tee "$RUNNER_TEMP/edge-evidence/$suite.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xx-edge-isolated-evidence
+          path: ${{ runner.temp }}/edge-evidence
+          if-no-files-found: error
+          retention-days: 7
+
+  ec07-direct-visual:
+    if: github.repository == 'alefe-redes-computadores/vault-app' && github.ref == 'refs/heads/engineering/guardian-xx-one-storage-edge-gold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact candidate and locked dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --no-audit --no-fund
+      - name: Existing isolated Chromium matrix and EC07-R2 geometry
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vault-browser" "$RUNNER_TEMP/ec07-r2-evidence"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/ec07-r2-evidence/identity.txt"
+          npm install --prefix "$RUNNER_TEMP/vault-browser" --no-audit --no-fund playwright-core@1.65.2 @sparticuz/chromium@158.0.0 esbuild@0.28.2 @fontsource/inter@5.3.0 @fontsource/space-grotesk@5.3.0 @fontsource/ibm-plex-mono@5.3.0
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_EC07_EVIDENCE="$RUNNER_TEMP/ec07-r2-evidence" node scripts/test-guardian-xix-ec07-chromium.cjs
+      - name: DP01 actual UI, synthetic authority and canonical IndexedDB receipts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ec07-r2-evidence/j01"
+          VAULT_BROWSER_MODULES="$RUNNER_TEMP/vault-browser" VAULT_J01_EVIDENCE="$RUNNER_TEMP/ec07-r2-evidence/j01" node scripts/test-one-vault-j01-chromium.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-xx-ec07-r2-evidence
+          path: ${{ runner.temp }}/ec07-r2-evidence
+          if-no-files-found: error
+          retention-days: 7

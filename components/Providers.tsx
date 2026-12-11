@@ -1,6 +1,6 @@
 "use client";
 import {ExperiencePreferencesProvider} from "@/components/ExperiencePreferencesProvider";
-import { VaultStartupState } from "@/components/SplashScreen";
+import { VaultStartupState,VaultEntrySuspense } from "@/components/SplashScreen";
 import { CardListSkeleton } from "@/components/loading/CardListSkeleton";
 import dynamic from "next/dynamic";
 import { ShieldCheck, Loader2, WifiOff, AlertCircle, RefreshCw } from "lucide-react";
@@ -1265,15 +1265,7 @@ export function Providers({
   if (isAuthEntry) {
     return (
         <ErrorBoundary>
-          <Suspense
-            fallback={
-              <div className="min-h-screen bg-void" />
-            }
-          >
-            {
-              children
-            }
-          </Suspense>
+          <VaultEntrySuspense phase="entry">{children}</VaultEntrySuspense>
         </ErrorBoundary>
     );
   }
@@ -1299,7 +1291,7 @@ export function Providers({
   }
 
   if (isOnboarding && ownedPersonCount === 0) {
-    return <ErrorBoundary><Suspense fallback={<div className="min-h-screen bg-void" role="status">Preparando seu perfil…</div>}>{children}</Suspense></ErrorBoundary>;
+    return <ErrorBoundary><VaultEntrySuspense phase="profile">{children}</VaultEntrySuspense></ErrorBoundary>;
   }
   if (ownedPersonCount === 0 || isOnboarding) {
     return <VaultStartupState phase="profile"/>;
