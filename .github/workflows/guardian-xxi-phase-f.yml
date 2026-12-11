@@ -88,6 +88,9 @@ jobs:
       - name: PERF11 historical source-matched nine-cell material recovery
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node scripts/benchmark-guardian-xxi-perf11.cjs artifacts/xxi-perf11/perf11-history.json
+      - name: PERF11 Premium single and eight-occurrence source-matched material recovery
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node scripts/benchmark-guardian-xxi-perf11.cjs --premium artifacts/xxi-perf11/perf11-premium.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

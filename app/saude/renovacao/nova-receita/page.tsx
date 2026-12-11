@@ -422,12 +422,11 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       let createdDocumentId: string | undefined;
 
       try {
+        // Planning has no attachment/document side effect. Its canonical
+        // medication writer acquires fresh authority; preserve scope before
+        // delegation without a redundant remote preflight.
+        assertScope();
         if (planOnly) {
-          // No attachment/document side effect in this branch. The actual
-          // medication repository acquires fresh authority in its own writer.
-          // An additional identical UI preflight would only serialize another
-          // remote enrollment read without protecting any intermediate effect.
-          assertScope();
           await updateMedicamento(selectedMedicamento.id, {
             lembrete_receita_modo: "data_personalizada",
             lembrete_receita_data: plannedDate,

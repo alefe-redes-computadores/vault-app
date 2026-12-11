@@ -60,7 +60,7 @@ async function enrollment(){
  const response=await client.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer synthetic-pinned-token');assert.equal(response.error,null);assert.equal(observed,'Bearer synthetic-pinned-token');
  // The plan-only UI branch has no document or upload, so it must call
  // the canonical repository through the hook without a second preflight.
- const prescriptionPage=read('app/saude/renovacao/nova-receita/page.tsx'),planStart=prescriptionPage.indexOf('if (planOnly) {\n          // No attachment/document'),planEnd=prescriptionPage.indexOf('const authority=await prepareMacro02ClinicalWrite(user.id);',planStart);
+ const prescriptionPage=read('app/saude/renovacao/nova-receita/page.tsx'),planStart=prescriptionPage.indexOf('assertScope();\n        if (planOnly) {\n          await updateMedicamento'),planEnd=prescriptionPage.indexOf('const authority=await prepareMacro02ClinicalWrite(user.id);',planStart);
  assert(planStart>=0&&planEnd>planStart);
  const planning=prescriptionPage.slice(planStart,planEnd);assert(planning.includes('await updateMedicamento(')&&planning.includes('return;'));assert(!planning.includes('await prepareMacro02ClinicalWrite('));
  const medicationHook=read('hooks/useMedicamentos.ts'),medicationRepo=read('lib/repositories/medicamentos.ts');assert(medicationHook.includes('return medicamentosRepository.update(')&&medicationRepo.includes('await prepareMacro02ClinicalWrite(current.user_id)'));
