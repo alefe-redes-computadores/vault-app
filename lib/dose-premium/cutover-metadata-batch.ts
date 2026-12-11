@@ -1,4 +1,5 @@
 import {cutoverCanonical} from './cutover-recovery';
+import {validCurrentPointerDeltaRX04} from './rx04-current-pointer';
 import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02ValueIdentity,projectLocalMacro02Jsonb} from './cutover-storage-codec';
 import {parseMacro02MetadataIntent,type MetadataChange,type MetadataIntent,type MetadataTable,type MetadataKind} from './cutover-metadata-intent';
 
@@ -55,7 +56,8 @@ function assertRouteScope(changes:readonly MetadataChange[],preferred:MetadataKi
  if(preferred.startsWith('prescription-')&&primary.length!==1)fail('ROUTE_PRIMARY');
  for(const c of changes){
   if(c.kind==='medication-metadata'&&preferred!=='medication-metadata'){
-   if(!c.before||!c.after||Object.keys(c.after).some(k=>!['data_retorno_sus','updated_at'].includes(k)&&!same(c.before![k],c.after![k])))fail('ROUTE_MEDICATION_FIELD');
+   const pointer=preferred==='prescription-edit'&&primary.length===1&&validCurrentPointerDeltaRX04(c,primary[0]);
+   if(!pointer&&(!c.before||!c.after||Object.keys(c.after).some(k=>!['data_retorno_sus','updated_at'].includes(k)&&!same(c.before![k],c.after![k]))))fail('ROUTE_MEDICATION_FIELD');
    const matching=primary.some(p=>[p.before,p.after].some(r=>r?.medicamento_id===c.after!.id));
    if(!matching)fail('ROUTE_MEDICATION_SCOPE');
   }

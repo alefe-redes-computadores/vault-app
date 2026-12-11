@@ -48,6 +48,9 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   await run('narrow laboratory candidate',patch);
   const post=await acl();assert.deepEqual(post.map(({body,...x})=>x),prior.map(({body,...x})=>x));assert.notDeepEqual(post.map(x=>x.body),prior.map(x=>x.body));
   await run('idempotent candidate installation',patch);assert.deepEqual(await acl(),post);
+  await db.exec("SET ROLE authenticated;SELECT set_config('request.jwt.claim.sub','"+uid+"',false);");
+  assert.deepEqual((await db.query('select public.vault_macro02_rx04_contract_v1() AS contract')).rows[0].contract,{contract:'rx04-current-pointer-v1',account_id:uid});
+  await db.exec('RESET ROLE;');assert.equal((await db.query("SELECT has_function_privilege('anon','public.vault_macro02_rx04_contract_v1()','EXECUTE') AS allowed")).rows[0].allowed,false);
   const docAcl=(await db.query("SELECT has_any_column_privilege('vault_macro02_worker','public.documents','INSERT,UPDATE') AS writable,has_table_privilege('vault_macro02_worker','public.documents','DELETE,TRUNCATE') AS destructive,has_column_privilege('vault_macro02_worker','public.documents','metadata','SELECT') AS scoped_read,relrowsecurity FROM pg_class WHERE oid='public.documents'::regclass")).rows[0];
   assert.deepEqual(docAcl,{writable:false,destructive:false,scoped_read:true,relrowsecurity:true});
   assert.equal(await policy(correct),true,'valid mixed route must pass independently of its storage CAS');
@@ -77,6 +80,10 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   const badEpoch={...correct,operation_id:id(9720),epoch:id(999)};
   await assert.rejects(call(badEpoch));assert.deepEqual(await read(),before);
   console.log('PASS account and epoch rejection');
+  // Independent duplicate old-pointer row must not select a current receipt.
+  await db.query("INSERT INTO public.renovacoes(id,user_id,person_id,medicamento_id,document_id,data,created_at,updated_at,exige_nova_receita) VALUES($1,$2,$3,$4,$5,$6,$7,$7,false)",[id(9750),uid,pid,mid,oldDoc,day,at]);
+  await reject('ambiguous current pointer',request(newDoc,9751),'RX04_CURRENT_DOCUMENT_AMBIGUOUS',true);
+  await db.query('DELETE FROM public.renovacoes WHERE id=$1',[id(9750)]);
   const ack=await call(correct);assert.equal(ack.committed,true);assert.deepEqual(ack.request,correct);assert.deepEqual(await call(correct),ack);
   const after=await read();assert.equal(after.med.document_id,newDoc);assert.equal(after.rx.document_id,newDoc);
   const rest=({document_id,updated_at,...x})=>x;
@@ -85,6 +92,9 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   const clear=request(null,9721,after);clear.changes.forEach(c=>{c.after.updated_at='2026-11-26T12:03:00Z';});
   assert.equal((await call(clear)).committed,true);const cleared=await read();assert.equal(cleared.med.document_id,null);assert.equal(cleared.rx.document_id,null);assert.deepEqual(rest(cleared.med),rest(before.med));assert.deepEqual(rest(cleared.rx),rest(before.rx));
   assert.deepEqual(await call(correct),ack); // immutable prior receipt after a later valid edit
+  const attach=request(oldDoc,9752,cleared);attach.changes.forEach(c=>{c.after.updated_at='2026-11-26T12:04:00Z';});
+  assert.equal((await call(attach)).committed,true);const attached=await read();assert.equal(attached.med.document_id,oldDoc);assert.equal(attached.rx.document_id,oldDoc);
+  assert.deepEqual(rest(attached.med),rest(before.med));assert.deepEqual(rest(attached.rx),rest(before.rx));
   assert.equal((await db.query('select count(*)::int n from public.documents where id in ($1,$2)',[oldDoc,newDoc])).rows[0].n,2);
   console.log('RX04_CURRENT_POINTER_PG17_LAB_PASS: exact reference replacement and explicit detach, old documents retained, stock/other fields unchanged; ACL, stale CAS, late rollback, account, epoch, replay and unrelated document refusal.');
  }finally{await db.close();fs.rmSync(out,{recursive:true,force:true});}

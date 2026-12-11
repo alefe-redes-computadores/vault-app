@@ -8,10 +8,10 @@ const db=new Dexie('vault-ce13-acquisition');
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),epoch=id(3),mid=id(4),wid=id(5);
 const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts'];
 db.version(1).stores(Object.fromEntries(stores.map(t=>[t,'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
-let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0;const accepted=new Map();
+let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0,rx04Compatible=false;const accepted=new Map();
 db.syncQueue.hook('creating',()=>{if(failQueue)throw Error('synthetic outbox failure');});
 const ack=c=>({format:'macro02-compound-ack-r6',account_id:uid,epoch,operation_id:c.operation_id,request:c,committed:true,stock:c.stock?{version:2,operationId:c.stock.operationId,stock:c.stock.stockAfter,stockRevision:c.stock.stockRevisionAfter,stockReference:c.stock.stockReferenceAfter,stockSnapshot:c.stock.afterCount,acquisition:c.stock.acquisition,medicationPatch:c.stock.medicationPatch??{},withdrawal:c.stock.withdrawalAfter??null}:null,metadata:c.metadata.map(m=>({format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:m.operation_id,request:m,committed:true}))});
-const supabase={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user:{id:uid}},error:null})},rpc(name,{p_intent:c}){assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
+const supabase={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user:{id:uid}},error:null}),getSession:async()=>({data:{session:{user:{id:uid},access_token:'synthetic-rx04-token'}},error:null})},rpc(name,args){if(name==='vault_macro02_rx04_contract_v1')return {setHeader:async(k,v)=>{assert.equal(k,'Authorization');assert.equal(v,'Bearer synthetic-rx04-token');return {data:rx04Compatible?{contract:'rx04-current-pointer-v1',account_id:uid}:null,error:rx04Compatible?null:{message:'not installed'}};}};const {p_intent:c}=args;assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
 const cache=new Map();
 function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return require(file);if(cache.has(file))return cache.get(file).exports;const m=new Module(file,module);cache.set(file,m);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));m.require=name=>{
  if(name==='@/lib/db')return {db};
@@ -109,6 +109,31 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await assert.rejects(genericDocRepo.delete(ackDoc.id,pid),/vinculado/);
  assert(await db.documents.get(ackDoc.id));await db.exames.delete(id(101));await db.documents.delete(ackDoc.id);
  console.log('RX04 generic document canonical metadata, exact document ACK and referenced-delete + physical attachment preservation PASS');
+ // RX04 real repository integration, gated by compatible server contract.
+ const pointerMed={...med,id:id(110),document_id:id(111),data_receita:day};
+ const pointerRx={...common,id:id(112),medicamento_id:pointerMed.id,document_id:id(111),data:day};
+ const pointerDoc={...genericDoc,id:id(113),user_id:uid,metadata:{prescription_date:day,dosage:pointerMed.dosagem,medicamento_id:pointerMed.id},entidade_id:pointerMed.id};
+ await db.medicamentos.add(pointerMed);await db.renovacoes.add(pointerRx);
+ await db.documents.add({...pointerDoc,id:id(111)});await db.documents.add(pointerDoc);
+ const replace={document_id:pointerDoc.id,anexo_url:null};
+ await assert.rejects(repo.update(pointerRx.id,pid,replace),/compatibilidade/);
+ assert.deepEqual(await db.renovacoes.get(pointerRx.id),pointerRx);assert.deepEqual(await db.medicamentos.get(pointerMed.id),pointerMed);assert.equal(await db.syncQueue.count(),0);
+ rx04Compatible=true;
+ await db.renovacoes.add({...pointerRx,id:id(114)});
+ await assert.rejects(repo.update(pointerRx.id,pid,replace),/mais de uma receita/);await db.renovacoes.delete(id(114));
+ failQueue=true;await assert.rejects(repo.update(pointerRx.id,pid,replace),/synthetic outbox failure/);failQueue=false;
+ assert.deepEqual(await db.renovacoes.get(pointerRx.id),pointerRx);assert.deepEqual(await db.medicamentos.get(pointerMed.id),pointerMed);
+ await repo.update(pointerRx.id,pid,replace);
+ const pointerQueue=(await db.syncQueue.toArray())[0].payload.macro02_metadata;
+ assert.equal(pointerQueue.changes.length,2);assert.equal(pointerQueue.changes.find(c=>c.table==='medicamentos').after.document_id,pointerDoc.id);
+ assert.equal((await db.medicamentos.get(pointerMed.id)).document_id,pointerDoc.id);assert.equal((await db.renovacoes.get(pointerRx.id)).document_id,pointerDoc.id);assert.equal((await db.medicamentos.get(pointerMed.id)).estoque_quantidade,pointerMed.estoque_quantidade);
+ assert(await db.documents.get(id(111)));assert(await db.documents.get(pointerDoc.id));
+ await db.syncQueue.clear(); // isolated test simulates prior ACK only; real ACK is independently tested
+ await repo.update(pointerRx.id,pid,{document_id:null,anexo_url:null});
+ assert.equal((await db.medicamentos.get(pointerMed.id)).document_id,null);assert.equal((await db.renovacoes.get(pointerRx.id)).document_id,null);
+ await db.syncQueue.clear();await repo.update(pointerRx.id,pid,replace);assert.equal((await db.medicamentos.get(pointerMed.id)).document_id,pointerDoc.id);
+ await db.syncQueue.clear();await db.renovacoes.delete(pointerRx.id);await db.medicamentos.delete(pointerMed.id);await db.documents.bulkDelete([id(111),pointerDoc.id]);rx04Compatible=false;
+ console.log('RX04 current pointer actual repository + mixed canonical outbox + compatibility refusal + exact rollback + detach/reattach PASS');
  await db.retiradas.add({...common,id:wid,medicamento_id:mid,medicamento_nome:med.nome,medicamento_dosagem:med.dosagem,data:day,tipo:'sus',status:'agendada',reagendamentos:[],a3_location_changes:[]});
  const manufacturer=load('lib/medications/manufacturer-experience.ts'),transition=load('lib/medications/manufacturer-transition-m129.ts');
  const input={person_id:pid,medicamento_id:mid,data:day,data_aquisicao:day,quantidade:45,tipo_aquisicao:'sus',observacoes:manufacturer.attachManufacturerMetadata('Synthetic receipt',{manufacturer:'Aché'})},opts={somenteAquisicao:true,retiradaId:wid,captureManufacturerAppearance:true};

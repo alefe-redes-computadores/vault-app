@@ -1,4 +1,5 @@
 import {assertNoInterruptedPrescriptionEditRX04} from "@/lib/health-documents/prescription-request-rx04";
+import {isCurrentPointerChangeRX04,pureRx04} from "@/lib/dose-premium/rx04-current-pointer";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import {captureReceiptAppearanceM129} from "@/lib/medications/manufacturer-transition-m129";
 import { isFutureAcquisition, isPrescriptionOnly, isExplicitPrescriptionDocument } from "@/lib/health-supply/renewal-event";
@@ -663,6 +664,46 @@ function normalizeUpdateInput(
 // ============================================================
 // REPOSITORY
 // ============================================================
+
+// RX04 compatibility evidence, NOT authorization. The real R5 writer still
+// acquires and validates its own authority. Never stage a new mixed route
+// on an old backend, or treat an unavailable probe as approval.
+type Rx04Row=Record<string,unknown>;
+const rx04Row=(v:unknown)=>v as Rx04Row;
+async function readCurrentPointerContractRX04(uid:string):Promise<boolean>{
+ try{
+  const before=await supabase.auth.getSession(),session=before.data.session,token=session?.access_token;
+  if(before.error||session?.user.id!==uid||!token)return false;
+  const {data,error}=await supabase.rpc('vault_macro02_rx04_contract_v1').setHeader('Authorization','Bearer '+token);
+  const after=await supabase.auth.getSession();
+  return !error&&!after.error&&after.data.session?.user.id===uid&&after.data.session?.access_token===token&&data?.contract==='rx04-current-pointer-v1'&&data?.account_id===uid;
+ }catch{return false;}
+}
+async function prepareCurrentPointerContractRX04(uid:string,before:Renovacao,patch:RenovacaoUpdateInput,premium:boolean){
+ if(!Object.hasOwn(patch,'document_id')||patch.document_id===undefined||patch.document_id===(before.document_id??null))return false;
+ const med=await db.medicamentos.get(before.medicamento_id);
+ if(!med||!isCurrentPointerChangeRX04(rx04Row(med),rx04Row(before),rx04Row({...before,...patch})))return false;
+ if(!premium)return true;
+ if(!await readCurrentPointerContractRX04(uid))throw Error('A edição e o documento foram preservados. A atualização da receita vigente ainda requer compatibilidade do servidor.');
+ return true;
+}
+/** Run only inside the existing canonical residual transaction. Old documents
+ * are preserved. A date or medication change needs a separate explicit route. */
+async function reconcileCurrentPointerRX04(med:Medicamento,before:Renovacao,after:Renovacao,compatible:boolean){
+ if(!isCurrentPointerChangeRX04(rx04Row(med),rx04Row(before),rx04Row(after)))return;
+ if(!compatible||!pureRx04(rx04Row(after))||after.data!==before.data||after.medicamento_id!==before.medicamento_id||after.user_id!==med.user_id||after.person_id!==med.person_id)throw Error('Confira a receita vigente antes de alterar o vínculo.');
+ const siblings=await db.renovacoes.where('person_id').equals(before.person_id!).filter(r=>r.user_id===before.user_id&&r.medicamento_id===before.medicamento_id&&r.id!==before.id&&((before.document_id!=null&&r.document_id===before.document_id)||(before.document_id==null&&r.data===before.data&&r.document_id==null))).count();
+ if(siblings)throw Error('Há mais de uma receita com o vínculo atual. Preserve os documentos e confira as versões.');
+ if(after.document_id){
+  const doc=await db.documents.get(after.document_id);
+  if(!isExplicitPrescriptionDocument(doc,med)||doc.category_id!=='saude'||doc.entidade_tipo!=='medicamento'||doc.entidade_id!==med.id||doc.metadata?.medicamento_id!==med.id||doc.metadata?.prescription_date!==after.data||after.anexo_url&&!doc.attachments?.some(a=>a.url===after.anexo_url))throw Error('Confira a identidade e o anexo da receita vigente.');
+ }else if(after.anexo_url!=null)throw Error('A remoção do vínculo exige limpar a referência do anexo.');
+ const next={document_id:after.document_id??null,updated_at:after.updated_at,synced:false};
+ if(await db.medicamentos.update(med.id!,next as unknown as Partial<Medicamento>)!==1)throw Error('Não foi possível confirmar o vínculo da receita vigente.');
+ const saved=await db.medicamentos.get(med.id!);
+ if(!saved||saved.user_id!==med.user_id||saved.person_id!==med.person_id||(saved.document_id??null)!==(after.document_id??null))throw Error('Não foi possível reler o vínculo da receita vigente.');
+ await enfileirarOperacao('medicamentos','update',saved,{dispatchSync:false});
+}
 
 export const renovacoesRepository = {
   // ==========================================================
@@ -1463,6 +1504,7 @@ export const renovacoesRepository = {
     if(options&&(atual.updated_at??null)!==options.expectedRevision)throw Error("O registro mudou. Confira a edição antes de continuar.");
     if(changed.every(([key])=>metadataKeys.has(key))){
       const authority=await prepareMacro02ClinicalWrite(userId);
+      const compatiblePointer=await prepareCurrentPointerContractRX04(userId,atual,normalizedData,authority.writer==='premium');
       await runMacro02ResidualWrite(authority,userId,[db.renovacoes,db.medicamentos,db.documents,db.syncQueue],async()=>{
         await authority.assertCurrent();
         const fresh=await db.renovacoes.get(safeId);
@@ -1479,6 +1521,7 @@ export const renovacoesRepository = {
         const saved=await db.renovacoes.get(safeId);
         if(!saved||saved.user_id!==userId||saved.person_id!==safePersonId)throw Error('Falha ao reler a renovação atualizada.');
         await enfileirarOperacao('renovacoes','update',saved,{dispatchSync:false});
+        await reconcileCurrentPointerRX04(source,fresh,saved,compatiblePointer);
         await authority.assertCurrent();
       },'prescription-edit');
       solicitarProcessamentoSync();
@@ -1670,6 +1713,7 @@ export const renovacoesRepository = {
     // ========================================================
 
     const authority=await prepareMacro02ClinicalWrite(userId);
+    const compatiblePointer=await prepareCurrentPointerContractRX04(userId,atual,normalizedData,authority.writer==='premium');
     await runMacro02ResidualWrite(authority,userId,[
         db.renovacoes,
         db.retiradas,
@@ -1757,6 +1801,11 @@ export const renovacoesRepository = {
         const medicamentoAtual = await db.medicamentos.get(renovacaoAtualizada.medicamento_id);
         if (!medicamentoAtual || medicamentoAtual.user_id!==userId || medicamentoAtual.person_id !== safePersonId || (authority.writer==='legacy'&&(medicamentoAtual.estoque_ciclo_id!=null||('macro02_stock_managed' in medicamentoAtual&&medicamentoAtual.macro02_stock_managed===true)))) throw new Error("Medicamento da renovação não encontrado para reconciliar retirada.");
         await reconcileScheduledRetiradaFromRenovacao(renovacaoAtualizada, medicamentoAtual,{residualMetadata:authority.writer==='premium'});
+        // Mixed route allows only the pointer delta; any unrelated planning
+        // mutation in the same medication row is refused by the batch policy.
+        const currentMedication=await db.medicamentos.get(renovacaoAtualizada.medicamento_id);
+        if(!currentMedication)throw Error('Medicamento não recuperado após a edição.');
+        await reconcileCurrentPointerRX04(currentMedication,fresh,renovacaoAtualizada,compatiblePointer);
         await authority.assertCurrent();
       },'prescription-edit'
     );

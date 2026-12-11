@@ -12,7 +12,7 @@ DECLARE
     IF primary_kind<>'prescription-edit' OR rx_count<>1
        OR vault_macro02_private.metadata_pure_rx_r4(rx->'before') IS DISTINCT FROM true
        OR vault_macro02_private.metadata_pure_rx_r4(rx->'after') IS DISTINCT FROM true
-       OR NOT vault_macro02_private.metadata_uuid_r4(a->'document_id')
+       OR (a->'document_id'<>'null'::jsonb AND NOT vault_macro02_private.metadata_uuid_r4(a->'document_id'))
        OR a->'document_id' IS DISTINCT FROM rx->'before'->'document_id'
        OR b->'document_id' IS DISTINCT FROM rx->'after'->'document_id'
        OR a->'data_receita' IS DISTINCT FROM rx->'before'->'data'
@@ -69,6 +69,19 @@ DECLARE
        WHERE rx04_attachment.value->>'url'=rx->'after'->>'anexo_url'))
     )
  ) THEN RAISE EXCEPTION 'RX04_CURRENT_DOCUMENT_RELATION'; END IF;
+ -- A shared old pointer is ambiguous, including an unattached same-day
+ -- receipt. Preserve both facts rather than choosing one implicitly.
+ IF EXISTS(
+  SELECT 1 FROM jsonb_array_elements(p_intent->'changes') m
+  CROSS JOIN jsonb_array_elements(p_intent->'changes') rx
+  WHERE m->>'kind'='medication-metadata' AND rx->>'kind'='prescription-edit'
+   AND m->'before'->'document_id' IS DISTINCT FROM m->'after'->'document_id'
+   AND EXISTS(SELECT 1 FROM public.renovacoes other
+    WHERE other.user_id=uid AND other.person_id=(rx->'before'->>'person_id')::uuid
+     AND other.medicamento_id=(rx->'before'->>'medicamento_id')::uuid AND other.id<>(rx->'before'->>'id')::uuid
+     AND ((rx->'before'->>'document_id' IS NOT NULL AND other.document_id=(rx->'before'->>'document_id')::uuid)
+       OR (rx->'before'->>'document_id' IS NULL AND other.document_id IS NULL AND other.data=(rx->'before'->>'data')::date)))
+ ) THEN RAISE EXCEPTION 'RX04_CURRENT_DOCUMENT_AMBIGUOUS'; END IF;
  -- Dependency order: delete children first; create parents first. Ordinary$new$;
 BEGIN
  IF strpos(f,'RX04_CURRENT_POINTER_LAB')>0 THEN
@@ -91,4 +104,13 @@ DO $$ BEGIN
     FROM pg_proc WHERE oid='vault_macro02_private.commit_metadata_r5(jsonb)'::regprocedure)
  THEN RAISE EXCEPTION 'RX04_ACL_OR_BODY'; END IF;
 END $$;
+-- Compatibility marker for this isolated candidate only. It is not a grant
+-- to write and must not be installed in production before the concurrency
+-- and deployment gates. No SECURITY DEFINER or access to clinical rows.
+CREATE OR REPLACE FUNCTION public.vault_macro02_rx04_contract_v1() RETURNS jsonb
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT CASE WHEN auth.uid() IS NULL THEN NULL ELSE jsonb_build_object('contract','rx04-current-pointer-v1','account_id',auth.uid()) END
+$$;
+REVOKE ALL ON FUNCTION public.vault_macro02_rx04_contract_v1() FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.vault_macro02_rx04_contract_v1() TO authenticated;
 COMMIT;
