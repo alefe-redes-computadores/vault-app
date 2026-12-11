@@ -1,0 +1,37 @@
+"use client";
+import {useMemo} from "react";
+import {BrainCircuit,ChevronRight,Compass,FileText,HeartPulse,Package,Pill} from "lucide-react";
+import {ClinicalDisclosure} from "@/components/saude/ClinicalDisclosure";
+import {useCareOpportunityDismissal} from "@/lib/care-continuity/discovery";
+import {FEATURE_GROUPS,projectFeatureOpportunities,type DiscoveryTone,type FeatureOpportunity} from "@/lib/health-intelligence/feature-discovery";
+import type {HealthInsightContext} from "@/lib/health-insights";
+import {useAuth} from "@/hooks/useAuth";
+import {useActivePersonId} from "@/hooks/useActivePersonId";
+import {useHapticFeedback} from "@/lib/haptics";
+import {useExperiencePreferences} from "@/components/ExperiencePreferencesProvider";
+type Scope={user_id:string;person_id:string};
+const visuals={routine:{Icon:Pill,color:"text-ice"},supply:{Icon:Package,color:"text-emerald-300"},document:{Icon:FileText,color:"text-sky-300"},record:{Icon:HeartPulse,color:"text-emerald-300"},brain:{Icon:BrainCircuit,color:"text-violet-300"}} as const;
+function FeatureIcon({tone}:{tone:DiscoveryTone}){const {Icon,color}=visuals[tone];return <span className={"grid size-10 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised "+color}><Icon size={19} aria-hidden="true"/></span>}
+function Opportunity({item,scope,onNavigate}:{item:FeatureOpportunity;scope:Scope;onNavigate:(href:string)=>void}){
+ const state=useCareOpportunityDismissal(scope,item.signature,item.id);
+ const {trigger}=useHapticFeedback();
+ if(!state.ready||state.dismissed)return null;
+ return <article className="rounded-[18px] border border-surface-border bg-surface p-3" data-feature-opportunity={item.id}>
+  <div className="flex items-start gap-3"><FeatureIcon tone={item.tone}/><div className="min-w-0 flex-1"><p className="flex items-center gap-1 text-[10px] font-semibold text-violet-300"><BrainCircuit size={12} aria-hidden="true"/> Oportunidade</p><h3 className="mt-1 break-words text-sm font-semibold">{item.label}</h3></div></div>
+  <details className="mt-2 text-xs text-ink-muted"><summary className="min-h-11 cursor-pointer py-3">Por que estou vendo isso?</summary><p className="pb-2 leading-relaxed">{item.reason}</p></details>
+  <div className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-2"><button type="button" onClick={()=>{trigger("light");onNavigate(item.href)}} className="flex min-h-11 flex-1 items-center justify-between gap-2 rounded-xl bg-surface-raised px-3 text-left text-xs font-semibold text-ink-primary">Consultar<ChevronRight size={16}/></button><button type="button" onClick={()=>{trigger("light");state.dismiss()}} className="min-h-11 rounded-xl px-3 text-xs text-ink-muted">Agora não</button></div>
+ </article>;
+}
+export function BrainFeatureDiscovery({context,ready,onNavigate}:{context:HealthInsightContext|null;ready:boolean;onNavigate:(href:string)=>void}){
+ const {user}=useAuth(),{activePersonId}=useActivePersonId(),{values}=useExperiencePreferences();
+ const uid=user?.id??"",pid=activePersonId??"";
+ const scope=useMemo(()=>({user_id:uid,person_id:pid}),[uid,pid]);
+ const opportunities=useMemo(()=>ready?projectFeatureOpportunities(context,scope):[],[context,scope,ready]);
+ if(!uid||!pid||!ready||context?.userId!==uid||context.personId!==pid)return null;
+ return <div className="mx-auto mt-3 max-w-2xl space-y-3" key={JSON.stringify([uid,pid])}>
+ <ClinicalDisclosure id="insight-explore" title="Explore seu VAULT" description="Descubra recursos por finalidade, no seu ritmo." icon={<Compass size={19}/>} iconClassName="text-violet-300">
+ {()=> <><p className="text-xs leading-relaxed text-ink-muted">Escolha o que deseja fazer. Estes recursos não são tarefas obrigatórias nem alertas clínicos.</p>
+ <div className="space-y-2">{FEATURE_GROUPS.map(group=><details key={group.id} className="group rounded-[15px] border border-surface-border bg-surface"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold"><span>{group.title}</span><ChevronRight size={16} className="shrink-0 text-ink-muted group-open:rotate-90"/></summary><div className="divide-y divide-surface-border border-t border-surface-border px-3">{group.items.map(item=><button key={item.id} type="button" onClick={()=>onNavigate(item.href)} className={"flex w-full items-center gap-3 text-left focus-visible:outline focus-visible:outline-ice "+(values.medication_density==="comfortable"?"min-h-20 py-3":"min-h-14 py-2")}><FeatureIcon tone={item.tone}/><span className="min-w-0 flex-1"><strong className="block break-words text-xs">{item.label}</strong><span className="mt-1 block text-[11px] leading-relaxed text-ink-muted">{item.purpose}</span></span><ChevronRight size={15} className="shrink-0 text-ink-muted"/></button>)}</div></details>)}</div>
+ <div className="space-y-2"><h3 className="text-xs font-semibold text-ink-secondary">Recursos relacionados ao seu contexto</h3><p className="text-xs text-ink-muted">Sugestões opcionais, baseadas somente em registros existentes. Dispensar não altera nenhum registro.</p>{opportunities.length===0?<p className="rounded-xl bg-surface p-3 text-xs text-ink-muted">Nenhuma oportunidade específica identificada neste contexto. Os recursos acima continuam disponíveis.</p>:opportunities.map(item=><Opportunity key={item.id} item={item} scope={scope} onNavigate={onNavigate}/>)}</div></>}
+ </ClinicalDisclosure></div>;
+}

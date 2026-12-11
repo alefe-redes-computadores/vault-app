@@ -62,6 +62,30 @@ export function inboxRows(rows:readonly InboxCommunication[],userId:string,perso
 }
 export const inboxDisplayTime=(r:InboxCommunication)=>r.produced_at||r.delivered_at||r.cancelled_at||r.scheduled_for||r.created_at;
 export const isInboxUnread=(r:InboxCommunication)=>!!(r.produced_at||r.delivered_at)&&!r.cancelled_at&&!r.read_at&&!r.dismissed_at;
+/** CN03/CN05: presentation projection from the existing producers, not a new
+ * clinical priority scale. Native scheduled communications are user-authorized
+ * reminders; internal Brain rows with a source key are emitted only by the
+ * existing eligible revision/care-plan reconciler. Legacy unsourced Brain text
+ * remains visible as an insight; do not infer priority from wording. */
+export type InboxPresentationKind="priority"|"information"|"insight"|"history";
+export function inboxPresentationKind(row:InboxCommunication):InboxPresentationKind {
+ if(row.cancelled_at||row.dismissed_at||!(row.produced_at||row.delivered_at))return "history";
+ if(row.category==="insights"){
+  return row.destination.kind==="brain"&&(row.source_key||row.scheduled_for)?"priority":"insight";
+ }
+ // Other CN02 producers register an exact native schedule. A bare internal
+ // information receipt has no evidence of eligibility as a priority reminder.
+ return row.scheduled_for?"priority":"information";
+}
+export const isInboxPriorityUnread=(row:InboxCommunication)=>isInboxUnread(row)&&inboxPresentationKind(row)==="priority";
+export function inboxUnreadProjection(rows:readonly InboxCommunication[]){
+ const unread:InboxCommunication[]=[],priorityUnread:InboxCommunication[]=[],otherUnread:InboxCommunication[]=[];
+ for(const row of rows)if(isInboxUnread(row)){
+  unread.push(row);
+  (isInboxPriorityUnread(row)?priorityUnread:otherUnread).push(row);
+ }
+ return {unread,priorityUnread,otherUnread};
+}
 /** One logical communication per Brain material revision; retain each original
  * receipt in storage. Acknowledgement of the same purpose cannot resurrect
  * another transport variant. A genuinely new revision has a new source key. */

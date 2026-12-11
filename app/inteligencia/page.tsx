@@ -1,6 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
+import { BrainFeatureDiscovery } from "@/components/health-intelligence/BrainFeatureDiscovery";
+import { withReturnTarget } from "@/lib/navigation/return-context";
 import { BRAIN_NAME } from "@/lib/health-intelligence/version";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {Search as ContextSearchIcon} from "lucide-react";
@@ -120,7 +122,7 @@ export default function VaultIntelligencePage() {
   return <PageTransition><main className="min-h-screen bg-void px-5 pb-32 pt-5 header-safe-top text-ink-primary vault-adaptive-tail">
     <header className="mx-auto flex max-w-2xl items-start gap-3">
       <button type="button" onClick={() => router.replace(backTarget)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface text-ink-muted" aria-label="Voltar"><ChevronLeft size={20}/></button>
-      <div className="min-w-0"><p className="font-mono text-xs uppercase tracking-[0.16em] text-ice">VAULT Brain</p><h1 className="font-display text-2xl font-bold tracking-tight text-ink-primary">Central do Brain</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Um próximo passo em destaque. Evidências, plano e histórico disponíveis sob demanda, sem presumir que algo foi realizado.</p></div>
+      <div className="min-w-0"><p className="font-mono text-xs uppercase tracking-[0.16em] text-violet-300">VAULT Brain</p><h1 className="font-display text-2xl font-bold tracking-tight text-ink-primary">Central do Brain</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Um próximo passo em destaque. Evidências, plano e histórico disponíveis sob demanda, sem presumir que algo foi realizado.</p></div>
       <button type="button" aria-label="Pesquisar no Brain" aria-haspopup="dialog" onClick={()=>requestVaultContextSearch()} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface-raised text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><ContextSearchIcon size={17} aria-hidden="true"/></button>
     </header>
 
@@ -172,6 +174,8 @@ export default function VaultIntelligencePage() {
          <button type="button" onClick={() => router.push(preserveReturn("/saude/pharmalens"))} className="flex min-h-11 items-center gap-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-left text-xs font-semibold text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><ShieldCheck size={16} aria-hidden="true"/><span>PharmaLens · evidências</span><ChevronRight size={14} className="ml-auto shrink-0" aria-hidden="true"/></button>
        </nav>
     </section>
+
+    <BrainFeatureDiscovery context={health.context} ready={!health.isLoading&&!health.error} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#insight-explore"))}/>
 
     <div className="mx-auto mt-3 max-w-2xl">
       <ClinicalDisclosure id="insight-relacoes" title="Cuidado conectado" description="Medicamentos, tratamentos e fornecimento" icon={<BrainCircuit size={18}/>} iconClassName="text-violet-300">{() => <div className="space-y-3"><CareRelationshipRoutes compact onNavigate={href=>router.push(preserveReturn(href))}/>{!health.isLoading && health.careCommand ? <CareJourney360 command={health.careCommand} onNavigate={href=>router.push(preserveReturn(href))} compact /> : null}</div>}</ClinicalDisclosure>

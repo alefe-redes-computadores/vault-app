@@ -28,3 +28,36 @@ eq(loose.looseDraftProgress([{...draft,status:'reviewed'},{...draft,id:'unverifi
 eq(loose.looseDraftProgress([{...draft,status:'persisted',receipt:{id:'verified-local-receipt',day:draft.day,hour:draft.hour}}],scope).persisted,1);
 eq(loose.looseDraftProgress(staged,{...scope,user_id:'other'}),{drafts:0,reviewed:0,persisted:0});
 console.log(JSON.stringify({assertions,baseline:'814a0e32818fecad3e5bd45e50dd1fa83939a57b',scope:'Actual read-only care projection, versioned selection and explicit-progress domain; synthetic rows only'},null,2));
+
+const inboxDomain=load('lib/notification-inbox/domain.ts');
+const stamp='2026-12-11T10:00:00.000Z',comm={id:'cn02-'+'a'.repeat(64),user_id:scope.user_id,person_id:scope.person_id,category:'insights',destination:{kind:'brain',id:'qa'},title:'QA',body:'QA',created_at:stamp,produced_at:stamp};
+eq(inboxDomain.inboxPresentationKind(comm),'insight');
+eq(inboxDomain.inboxPresentationKind({...comm,source_key:comm.id}),'priority');
+eq(inboxDomain.inboxPresentationKind({...comm,category:'documentos',destination:{kind:'documento',id:'qa'}}),'information');
+eq(inboxDomain.inboxPresentationKind({...comm,category:'doses',destination:{kind:'rotina',id:'hoje'},scheduled_for:stamp}),'priority');
+eq(inboxDomain.inboxPresentationKind({...comm,source_key:comm.id,cancelled_at:stamp}),'history');
+eq(inboxDomain.isInboxPriorityUnread({...comm,source_key:comm.id,read_at:stamp}),false);
+eq(inboxDomain.isInboxPriorityUnread({...comm,source_key:comm.id,dismissed_at:stamp}),false);
+eq(inboxDomain.isInboxPriorityUnread({...comm,source_key:comm.id,produced_at:undefined,scheduled_for:stamp}),false);
+const priority={...comm,id:'cn02-'+'b'.repeat(64),source_key:'cn02-'+'b'.repeat(64)};
+const projection=inboxDomain.inboxUnreadProjection([comm,priority,{...priority,read_at:stamp}]);
+eq(projection.unread.length,2);eq(projection.priorityUnread.length,1);eq(projection.otherUnread.length,1);eq(projection.priorityUnread[0].id,priority.id);
+const discovery=load('lib/health-intelligence/feature-discovery.ts');
+const fixture=(id,fields={})=>({id,...scope,...fields});
+const context={userId:scope.user_id,personId:scope.person_id,hoje:today,medicamentos:[fixture('med')],documentos:[fixture('doc',{type:'receita',category_id:'saude'}),fixture('visit-doc',{type:'laudo',category_id:'saude'})],renovacoes:[fixture('rx',{medicamento_id:'med',document_id:'doc',data:'2026-12-08'})],consultas:[fixture('visit',{status:'realizada',data:'2026-12-07',document_id:'visit-doc'})],retiradas:[fixture('pickup',{medicamento_id:'med',status:'agendada',data:'2026-12-14'})],tratamentos:[fixture('treat',{status:'ativo',data_inicio:'2026-12-01'})],registrosSaude:[fixture('sleep',{tipo:'sono',source:'health_connect',source_record_id:'com.sec.android.app.shealth:sono:qa',data:'2026-12-10',horario:'08:00'})]};
+const snapshot=JSON.stringify(context),opps=discovery.projectFeatureOpportunities(context,scope);
+eq(opps.length,5);eq(JSON.stringify(context),snapshot);
+eq(opps.map(x=>x.href),['/saude/documentos/detalhes?id=doc','/saude/documentos/detalhes?id=visit-doc','/saude/retiradas/detalhes?id=pickup','/saude/tratamentos/detalhes?id=treat','/saude/registros/detalhes?id=sleep']);
+eq(discovery.projectFeatureOpportunities(context,{...scope,person_id:'another'}),[]);
+eq(discovery.projectFeatureOpportunities(context,{...scope,user_id:'another'}),[]);
+eq(discovery.projectFeatureOpportunities({...context,hoje:'2026-02-30'},scope),[]);
+eq(discovery.projectFeatureOpportunities({...context,documentos:[...context.documentos,fixture('doc',{type:'receita',category_id:'saude'})]},scope).some(x=>x.id==='linked-prescription'),false);
+eq(discovery.projectFeatureOpportunities({...context,documentos:context.documentos.map(x=>({...x,person_id:'another'}))},scope).filter(x=>x.tone==='document').length,0);
+eq(discovery.projectFeatureOpportunities({...context,retiradas:[{...context.retiradas[0],realizada_em:stamp}]},scope).some(x=>x.id==='future-withdrawal'),false);
+eq(discovery.projectFeatureOpportunities({...context,retiradas:[{...context.retiradas[0],data:today}]},scope).some(x=>x.id==='future-withdrawal'),false);
+eq(discovery.projectFeatureOpportunities({...context,registrosSaude:[{...context.registrosSaude[0],source_record_id:'unknown:sono:qa'}]},scope).some(x=>x.id==='imported-sleep'),false);
+eq(discovery.projectFeatureOpportunities({...context,hoje:'2026-12-12'},scope).map(x=>x.signature),opps.map(x=>x.signature));
+eq(discovery.projectFeatureOpportunities({...context,retiradas:[{...context.retiradas[0],data:'2026-12-15'}]},scope).find(x=>x.id==='future-withdrawal').signature===opps.find(x=>x.id==='future-withdrawal').signature,false);
+care.dismissCareSuggestion(scope,'feature-material','linked-prescription');eq(care.isCareSuggestionDismissed(scope,'feature-material','linked-prescription'),true);eq(care.isCareSuggestionDismissed(scope,'feature-material','future-withdrawal'),false);eq(care.isCareSuggestionDismissed(scope,'feature-material'),false);
+const capabilityIds=new Set();for(const group of discovery.FEATURE_GROUPS)for(const item of group.items){assert(!capabilityIds.has(item.id));capabilityIds.add(item.id);const route=item.href.split('?')[0];assert(fs.existsSync(path.join(root,'app',route==='/'?'page.tsx':route.slice(1)+'/page.tsx')),'Missing capability route '+route);assertions+=2;}
+console.log(JSON.stringify({assertions,scope:'Extended synthetic CN03/CN05, CD07/CX01, route existence, isolation, immutable projection and independent dismissal slots'},null,2));
