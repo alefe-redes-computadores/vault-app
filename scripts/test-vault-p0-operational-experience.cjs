@@ -55,9 +55,16 @@ async function enrollment(){
  // Test the installed SDK's real header behavior (no external network):
  // the request-specific bearer must win over its default access token.
  const {createClient}=require('@supabase/supabase-js');let observed;
- const client=createClient('http://127.0.0.1:8765','synthetic-key',{accessToken:async()=> 'synthetic-default-token',global:{fetch:async(_url,init)=>{observed=new Headers(init.headers).get('authorization');return new Response(JSON.stringify({synthetic:true}),{status:200,headers:{'Content-Type':'application/json'}});}}});
+ const defaultToken=[{alg:'HS256',typ:'JWT'},{sub:uid,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600}].map(x=>Buffer.from(JSON.stringify(x)).toString('base64url')).join('.')+'.synthetic';
+ const client=createClient('http://127.0.0.1:8765','synthetic-key',{accessToken:async()=>defaultToken,global:{fetch:async(_url,init)=>{observed=new Headers(init.headers).get('authorization');return new Response(JSON.stringify({synthetic:true}),{status:200,headers:{'Content-Type':'application/json'}});}}});
  const response=await client.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer synthetic-pinned-token');assert.equal(response.error,null);assert.equal(observed,'Bearer synthetic-pinned-token');
- console.log('P16/PERF11: exact token pinned in real SDK, RPC then fresh server auth, current session rechecked; no completed cache; account, token, revocation and RPC failures rejected');
+ // The plan-only UI branch has no document or upload, so it must call
+ // the canonical repository through the hook without a second preflight.
+ const prescriptionPage=read('app/saude/renovacao/nova-receita/page.tsx'),planStart=prescriptionPage.indexOf('if (planOnly) {\n          // No attachment/document'),planEnd=prescriptionPage.indexOf('const authority=await prepareMacro02ClinicalWrite(user.id);',planStart);
+ assert(planStart>=0&&planEnd>planStart);
+ const planning=prescriptionPage.slice(planStart,planEnd);assert(planning.includes('await updateMedicamento(')&&planning.includes('return;'));assert(!planning.includes('await prepareMacro02ClinicalWrite('));
+ const medicationHook=read('hooks/useMedicamentos.ts'),medicationRepo=read('lib/repositories/medicamentos.ts');assert(medicationHook.includes('return medicamentosRepository.update(')&&medicationRepo.includes('await prepareMacro02ClinicalWrite(current.user_id)'));
+ console.log('P16/PERF11: exact token pinned in real SDK, RPC then fresh server auth, current session rechecked; no completed cache; account, token, revocation and RPC failures rejected; pure planning skips only redundant UI preflight');
 }
 function recoveryAndDiagnostics(){
  const store=new Map();

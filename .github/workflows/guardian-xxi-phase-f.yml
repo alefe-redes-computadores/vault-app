@@ -6,7 +6,9 @@ permissions:
   contents: read
 concurrency:
   group: guardian-xxi-phase-f
-  cancel-in-progress: false
+  # Preserve completed evidence, but do not spend runner capacity certifying
+  # a superseded candidate. Cancelled runs never count as a pass.
+  cancel-in-progress: true
 jobs:
   clinical:
     runs-on: ubuntu-24.04
@@ -70,6 +72,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22', cache: npm}
       - run: npm ci --no-audit --no-fund
+        id: dependencies
       - name: Source identity and transversal authority inventory
         run: |
           set -euo pipefail
@@ -83,6 +86,7 @@ jobs:
           node scripts/test-vault-p0-operational-experience.cjs | tee artifacts/xxi-perf11/transport.log
           node scripts/macro02-activation-lab/device-authority-r5.cjs | tee artifacts/xxi-perf11/authority.log
       - name: PERF11 historical source-matched nine-cell material recovery
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node scripts/benchmark-guardian-xxi-perf11.cjs artifacts/xxi-perf11/perf11-history.json
       - uses: actions/upload-artifact@v4
         if: always()

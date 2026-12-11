@@ -422,10 +422,12 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       let createdDocumentId: string | undefined;
 
       try {
-        // Preparation is not a grant for the subsequent writer. The repository
-        // still performs its own mandatory entry and transaction checks.
-        const authority=await prepareMacro02ClinicalWrite(user.id);assertScope();await authority.assertCurrent();
         if (planOnly) {
+          // No attachment/document side effect in this branch. The actual
+          // medication repository acquires fresh authority in its own writer.
+          // An additional identical UI preflight would only serialize another
+          // remote enrollment read without protecting any intermediate effect.
+          assertScope();
           await updateMedicamento(selectedMedicamento.id, {
             lembrete_receita_modo: "data_personalizada",
             lembrete_receita_data: plannedDate,
@@ -434,6 +436,9 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           router.replace(returnTo);
           return;
         }
+        // Keep the explicit preflight for attachment/document staging;
+        // a later clinical writer must revalidate after potentially long upload.
+        const authority=await prepareMacro02ClinicalWrite(user.id);assertScope();await authority.assertCurrent();assertScope();
         const signature=JSON.stringify([selectedMedicamento.id,selectedMedicamento.dosagem,medicoId,dataReceita,expiryDateContinuity,proximaRenovacao,observacoes,attachmentName,withdrawalIdParam,previousPrescriptionA3,linkTypeA3]);
         const request:NonNullable<typeof pendingRequest.current>=pendingRequest.current??{scope,id:crypto.randomUUID(),signature,file:localFile,returnTo};
         if(request.scope!==scope||request.signature!==signature||request.file!==localFile)throw Error("Confira o registro anterior antes de iniciar outro.");
