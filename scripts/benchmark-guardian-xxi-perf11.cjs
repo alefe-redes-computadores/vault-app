@@ -12,7 +12,7 @@ async function worker(ref,latency,mode='legacy'){
  global.localStorage=window.localStorage;global.document=Object.assign(new EventTarget(),{visibilityState:'visible'});Object.defineProperty(global,'navigator',{value:{onLine:true},configurable:true});
  global.fetch=async()=>{throw Error('PERF11 network prohibited');};
  let sample=null;
- window.addEventListener('sync:process',()=>{if(sample)sample.syncWakeCalls++;});
+ window.addEventListener('sync:process',()=>{if(sample&&Object.hasOwn(sample,'syncWakeCalls'))sample.syncWakeCalls++;});
  async function measured(name,fn){const started=performance.now();try{return await fn();}finally{if(sample){sample[name+'Ms']=(sample[name+'Ms']??0)+performance.now()-started;sample[name+'Calls']=(sample[name+'Calls']??0)+1;}}}
  const pause=()=>latency?new Promise(resolve=>setTimeout(resolve,latency)):Promise.resolve();
  const user={id:uid},premium=mode!=='legacy',epoch='90000000-0000-4000-8000-000000000004';
