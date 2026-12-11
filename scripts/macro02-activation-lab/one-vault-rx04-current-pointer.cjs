@@ -28,8 +28,15 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   const before=await read();assert.equal(before.med.document_id,oldDoc);assert.equal(before.rx.document_id,oldDoc);assert.equal(before.med.dosagem,'1mg');
   const request=(doc,op,source=before)=>({format:'macro02-metadata-r3',account_id:uid,epoch:ep,operation_id:id(op),changes:[{table:'medicamentos',kind:'medication-metadata',before:source.med,after:{...source.med,document_id:doc,updated_at:later}},{table:'renovacoes',kind:'prescription-edit',before:source.rx,after:{...source.rx,document_id:doc,anexo_url:null,updated_at:later}}]});
   const call=async i=>{await db.exec("SET ROLE authenticated;SELECT set_config('request.jwt.claim.sub','"+uid+"',false);");try{return (await db.query('select public.vault_macro02_commit_metadata_r5($1::jsonb) as ack',[JSON.stringify(i)])).rows[0].ack}finally{await db.exec('RESET ROLE;')}};
+  const policy=async i=>(await db.query('SELECT vault_macro02_private.metadata_intent_policy_r4($1::jsonb,$2::uuid,$3::uuid) AS allowed',[JSON.stringify(i),uid,ep])).rows[0].allowed;
+  const reject=async(name,i,code,allowed)=>{
+   if(allowed!==undefined)assert.equal(await policy(i),allowed,name+' route/row policy');
+   await assert.rejects(call(i),e=>e.message===code,name+' expected '+code);
+   assert.deepEqual(await read(),before,name+' atomic rollback');
+   console.log('PASS '+name);
+  };
   const correct=request(newDoc,9710);
-  await assert.rejects(call(correct),e=>e.message==='M02_R5_POLICY');assert.deepEqual(await read(),before);
+  await reject('original route denies mixed replacement',correct,'M02_R5_POLICY',false);
   console.log('PASS original policy rejects mixed replacement');
   const acl=async()=> (await db.query("select proname,proacl::text acl,pg_get_userbyid(proowner) owner,prosecdef,md5(pg_get_functiondef(oid)) body from pg_proc where oid IN ('vault_macro02_private.commit_metadata_r5(jsonb)'::regprocedure,'vault_macro02_private.metadata_route_r4(jsonb)'::regprocedure) order by proname")).rows;
   const prior=await acl();
@@ -39,25 +46,33 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   await run('idempotent candidate installation',patch);assert.deepEqual(await acl(),post);
   const docAcl=(await db.query("SELECT has_any_column_privilege('vault_macro02_worker','public.documents','INSERT,UPDATE') AS writable,has_table_privilege('vault_macro02_worker','public.documents','DELETE,TRUNCATE') AS destructive,has_column_privilege('vault_macro02_worker','public.documents','metadata','SELECT') AS scoped_read,relrowsecurity FROM pg_class WHERE oid='public.documents'::regclass")).rows[0];
   assert.deepEqual(docAcl,{writable:false,destructive:false,scoped_read:true,relrowsecurity:true});
+  assert.equal(await policy(correct),true,'valid mixed route must pass independently of its storage CAS');
   const wrongAttachment=request(newDoc,9722);wrongAttachment.changes[1].after.anexo_url='synthetic-missing-attachment';
-  await assert.rejects(call(wrongAttachment),e=>e.message==='RX04_CURRENT_DOCUMENT_RELATION');assert.deepEqual(await read(),before);
-  for(const [doc,op] of [[foreignDoc,9711],[wrongDate,9712],[wrongDose,9713]]){
-   await assert.rejects(call(request(doc,op)),e=>e.message==='RX04_CURRENT_DOCUMENT_RELATION');assert.deepEqual(await read(),before);
+  await reject('missing attachment exact relation',wrongAttachment,'RX04_CURRENT_DOCUMENT_RELATION',true);
+  for(const [name,doc,op] of [['wrong medication document',foreignDoc,9711],['wrong prescription date',wrongDate,9712],['wrong dosage',wrongDose,9713]]){
+   await reject(name,request(doc,op),'RX04_CURRENT_DOCUMENT_RELATION',true);
   }
   const stock=request(newDoc,9714);stock.changes[0].after.estoque_quantidade=999;
-  await assert.rejects(call(stock),e=>e.message==='M02_R5_POLICY');
+  await reject('protected stock delta',stock,'M02_R5_POLICY',false);
   const mismatch=request(newDoc,9715);mismatch.changes[1].after.document_id=foreignDoc;
-  await assert.rejects(call(mismatch),e=>e.message==='M02_R5_POLICY');
-  const stale=request(newDoc,9716);stale.changes[0].before.observacoes='stale';
-  await assert.rejects(call(stale),e=>e.message==='M02_R5_PREIMAGE_CAS');
+  await reject('inconsistent pointer pair',mismatch,'M02_R5_POLICY',false);
+  // A change in only the before observation is itself a forbidden medication
+  // metadata delta under this narrow route, so it must be rejected by policy.
+  // Exercise that negative separately; the CAS fixture must have an allowed
+  // delta but a stale preimage, i.e. preserve the stale field in both images.
+  const unrelated=request(newDoc,9723);unrelated.changes[0].before.observacoes='stale';
+  await reject('unrelated medication field delta',unrelated,'M02_R5_POLICY',false);
+  const stale=request(newDoc,9716);stale.changes[0].before.observacoes='stale';stale.changes[0].after.observacoes='stale';
+  await reject('valid route with stale medication preimage',stale,'M02_R5_PREIMAGE_CAS',true);
   const late=request(newDoc,9717);late.changes[1].before.observacoes='stale receipt';
-  await assert.rejects(call(late),e=>e.message==='M02_R5_PREIMAGE_CAS');assert.deepEqual(await read(),before);
+  await reject('valid route with late stale receipt rolls back first row',late,'M02_R5_PREIMAGE_CAS',true);
   const historic=request(newDoc,9718);historic.changes[1].before.data='2026-11-25';historic.changes[1].after.data='2026-11-25';
-  await assert.rejects(call(historic),e=>e.message==='M02_R5_POLICY');
+  await reject('historical prescription cannot move current pointer',historic,'M02_R5_POLICY',false);
   const badAccount={...correct,operation_id:id(9719),account_id:id(9)};
   await assert.rejects(call(badAccount));
   const badEpoch={...correct,operation_id:id(9720),epoch:id(999)};
   await assert.rejects(call(badEpoch));assert.deepEqual(await read(),before);
+  console.log('PASS account and epoch rejection');
   const ack=await call(correct);assert.equal(ack.committed,true);assert.deepEqual(ack.request,correct);assert.deepEqual(await call(correct),ack);
   const after=await read();assert.equal(after.med.document_id,newDoc);assert.equal(after.rx.document_id,newDoc);
   const rest=({document_id,updated_at,...x})=>x;
@@ -69,4 +84,4 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   assert.equal((await db.query('select count(*)::int n from public.documents where id in ($1,$2)',[oldDoc,newDoc])).rows[0].n,2);
   console.log('RX04_CURRENT_POINTER_PG17_LAB_PASS: exact reference replacement and explicit detach, old documents retained, stock/other fields unchanged; ACL, stale CAS, late rollback, account, epoch, replay and unrelated document refusal.');
  }finally{await db.close();fs.rmSync(out,{recursive:true,force:true});}
-})().catch(e=>{console.error(e.message);process.exitCode=1});
+})().catch(e=>{console.error(e.stack??e.message);process.exitCode=1});
