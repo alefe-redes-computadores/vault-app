@@ -44,6 +44,22 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await journal.completePrescriptionRequestRX04(jscope,()=>true,request.id);
  assert.equal(await journal.loadPrescriptionRequestRX04(jscope,()=>true),null);
  console.log('RX04 local durable request + attachment + reopen + scope + identity PASS');
+ const genericDocRepo=load('lib/repositories/documents.ts').documentsRepository;
+ const genericDoc={id:id(92),person_id:pid,category_id:'saude',type:'receita',title:'Synthetic generic prescription',metadata:{prescription_date:day,dosage:med.dosagem,medicamento_id:mid},attachments:[],is_favorite:false,entidade_tipo:'medicamento',entidade_id:mid};
+ const genericBefore=await db.medicamentos.get(mid);
+ failQueue=true;await assert.rejects(genericDocRepo.create(genericDoc),/synthetic outbox failure/);failQueue=false;
+ assert.equal(await db.documents.get(genericDoc.id),undefined);assert.deepEqual(await db.medicamentos.get(mid),genericBefore);assert.equal(await db.syncQueue.count(),0);
+ await genericDocRepo.create(genericDoc);
+ assert.equal((await db.medicamentos.get(mid)).document_id,genericDoc.id);
+ assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,genericBefore.estoque_quantidade);
+ const genericQueue=await db.syncQueue.toArray(),genericMetadata=genericQueue.find(q=>q.payload.macro02_metadata);
+ assert.equal(genericQueue.length,2);assert(genericMetadata);assert.equal(genericMetadata.payload.macro02_metadata.changes[0].kind,'medication-metadata');
+ const classifiedGeneric=load('lib/dose-premium/cutover-active-queue-r5.ts').countMacro02ActivePending(genericQueue,uid,epoch);
+ assert.equal(classifiedGeneric.legacy,0);assert.equal(classifiedGeneric.unclassified,0);
+ await assert.rejects(genericDocRepo.delete(genericDoc.id,pid),/vinculado/);assert(await db.documents.get(genericDoc.id));assert.deepEqual(await db.syncQueue.toArray(),genericQueue);
+ // Reset this isolated synthetic fixture only; production has no such reset.
+ await db.syncQueue.clear();await db.documents.delete(genericDoc.id);await db.medicamentos.put(genericBefore);
+ console.log('RX04 generic document canonical metadata and linked-delete preservation PASS');
  await db.retiradas.add({...common,id:wid,medicamento_id:mid,medicamento_nome:med.nome,medicamento_dosagem:med.dosagem,data:day,tipo:'sus',status:'agendada',reagendamentos:[],a3_location_changes:[]});
  const manufacturer=load('lib/medications/manufacturer-experience.ts'),transition=load('lib/medications/manufacturer-transition-m129.ts');
  const input={person_id:pid,medicamento_id:mid,data:day,data_aquisicao:day,quantidade:45,tipo_aquisicao:'sus',observacoes:manufacturer.attachManufacturerMetadata('Synthetic receipt',{manufacturer:'Aché'})},opts={somenteAquisicao:true,retiradaId:wid,captureManufacturerAppearance:true};

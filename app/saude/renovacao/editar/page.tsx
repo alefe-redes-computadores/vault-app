@@ -41,7 +41,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentActions } from "@/hooks/useDocuments";
-import { uploadFile, deleteFile } from "@/lib/supabase/storage";
+import { uploadFile } from "@/lib/supabase/storage";
+import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import { isPrescriptionOnly } from "@/lib/health-supply/renewal-event";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
 import { readManufacturerMetadata, stripManufacturerMetadata, mergeManufacturerAcquisitionEditM128 } from "@/lib/medications/manufacturer-experience";
@@ -396,7 +397,7 @@ function EditarRenovacaoContent() {
   } =
     useActivePersonId();
   const { user } = useAuth();
-  const { createDocument, deleteDocument } = useDocumentActions();
+  const { createDocument } = useDocumentActions();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [newAttachment, setNewAttachment] = useState<File | null>(null);
@@ -1120,7 +1121,8 @@ function EditarRenovacaoContent() {
           let createdDocumentId: string | undefined;
           try {
             if (newAttachment) {
-              if (!user) throw new Error("Entre na conta para anexar a receita.");
+              if (!user||!selectedMedicamento) throw new Error("Entre na conta e confira o medicamento antes de anexar a receita.");
+              const authority=await prepareMacro02ClinicalWrite(user.id);await authority.assertCurrent();
               const uploaded = await uploadFile(user.id, newAttachment, "receitas");
               if (uploaded.error || !uploaded.url) throw new Error("Não foi possível enviar o anexo.");
               uploadedStorageUrl = uploaded.url;
@@ -1129,13 +1131,13 @@ function EditarRenovacaoContent() {
                 type: "receita",
                 title: `Receita — ${selectedMedicamento?.nome || renovacao.medicamento_nome || "Medicamento"}`,
                 description: observacoes.trim() || undefined,
-                metadata: { prescription_date: dataISO, medicamento_id: medicamentoId },
+                metadata: { prescription_date: dataISO, medicamento_id: medicamentoId,dosage:selectedMedicamento.dosagem },
                 attachments: [{ id: crypto.randomUUID(), url: uploadedStorageUrl, name: newAttachment.name, type: newAttachment.type.startsWith("image/") ? "image" : "pdf", uploaded_at: new Date().toISOString() }],
                 is_favorite: false,
                 medico_id: medicoId || undefined,
                 entidade_tipo: "medicamento",
                 entidade_id: medicamentoId,
-              });
+              },{deferPrescriptionPromotion:true});
             }
           await updateRenovacao(
             id,
@@ -1200,11 +1202,9 @@ function EditarRenovacaoContent() {
             }
           );
           } catch (error) {
-            if (createdDocumentId) {
-              try { await deleteDocument(createdDocumentId); } catch (cleanupError) { console.error("[EditarReceita] Documento órfão:", cleanupError); }
-            } else if (uploadedStorageUrl) {
-              try { await deleteFile(uploadedStorageUrl); } catch (cleanupError) { console.error("[EditarReceita] Anexo órfão:", cleanupError); }
-            }
+            // An uncertain update is not proof of rollback. Preserve the
+            // document and attachment; never erase a possibly committed fact.
+            if(createdDocumentId||uploadedStorageUrl)throw Error("O anexo foi preservado. Confira o documento e o registro antes de repetir a edição.");
             throw error;
           }
         },

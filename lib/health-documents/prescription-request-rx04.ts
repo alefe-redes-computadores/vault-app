@@ -41,7 +41,7 @@ export async function reservePrescriptionRequestRX04(s:Scope,guard:()=>boolean,r
    if(request.uploadedUrl&&!p.uploadedUrl){prior.payload={...p,uploadedUrl:request.uploadedUrl};prior.updated_at=Date.now();await table.put(prior);}
    return p.uploadedUrl??request.uploadedUrl;
   }
-  const {file,...p}=request;
+  const {file,id,signature,returnTo,uploadedUrl}=request;const p={id,signature,returnTo,uploadedUrl};
   const row:RecordRX04={...s,id:key(s),kind:'prescription_rx04',schema_version:1,payload:{...p,attachment:file?{bytes:file.slice(0,file.size,file.type),name:file.name,lastModified:file.lastModified}:null},updated_at:Date.now(),expires_at:Number.MAX_SAFE_INTEGER};
   validate(row,s);await table.add(row);return p.uploadedUrl;
  });

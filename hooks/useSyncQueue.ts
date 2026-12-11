@@ -15,7 +15,8 @@ import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
 import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
 import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envelope";
-import {isMacro02Metadata} from "@/lib/dose-premium/cutover-metadata-transport-r5";
+import {isMacro02Metadata,metadataIntentFromQueue} from "@/lib/dose-premium/cutover-metadata-transport-r5";
+import {compoundFromQueueR6} from "@/lib/dose-premium/cutover-compound-r6";
 import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro02-metadata-r5";
 import {sameMacro02JsonbWire} from '@/lib/dose-premium/cutover-storage-codec';
 import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-representation';
@@ -5908,6 +5909,23 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   );
 
                 try {
+                  // The canonical envelope hides document references from the
+                  // ordinary dependency sorter. Wait for exact pending document
+                  // operations even when a document is in backoff or failed.
+                  if(item.payload.macro02_compound!==undefined||isMacro02Metadata(item)){
+                    const compound=compoundFromQueueR6(item);
+                    const intents=compound?compound.metadata:[metadataIntentFromQueue(item)].filter(i=>i!==null);
+                    const refs=new Set<string>();
+                    if(typeof compound?.medication_after.document_id==="string")refs.add(compound.medication_after.document_id);
+                    for(const intent of intents)for(const change of intent.changes){
+                      if(typeof change.after?.document_id==="string")refs.add(change.after.document_id);
+                    }
+                    let pendingDocument=false;
+                    for(const documentId of refs){
+                      if(await db.syncQueue.where("chave").equals("documents:"+documentId).count()){pendingDocument=true;break;}
+                    }
+                    if(pendingDocument){result.processed--;continue;}
+                  }
                   if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
                     result.processed--;
                     continue;

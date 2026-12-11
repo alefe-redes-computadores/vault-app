@@ -1,3 +1,6 @@
+import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
+import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
+import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import {planClinicalAttachmentNames,preserveClinicalAttachmentNames} from "@/lib/health-documents/attachment-presentation-names";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 // lib/repositories/documents.ts
@@ -991,12 +994,8 @@ export const documentsRepository = {
     // canonical renewal writer. A document-only step must not enqueue a
     // second legacy medication update before that writer checks its queue.
     if(options?.deferPrescriptionPromotion&&!isMedicationPrescription(document))throw Error("Confira o documento da receita.");
-    const medicamentoAtualizado = options?.deferPrescriptionPromotion?null:
-      await buildMedicationFromPrescription(
-        document,
-        personId,
-        now
-      );
+    const authority=!options?.deferPrescriptionPromotion&&isMedicationPrescription(document)
+      ?await prepareMacro02ClinicalWrite(userId):null;
 
     await db.transaction(
       "rw",
@@ -1004,6 +1003,7 @@ export const documentsRepository = {
         db.documents,
         db.medicamentos,
         db.syncQueue,
+        ...(authority?.writer==="premium"?RESIDUAL_TABLES.filter(t=>t!=="medicamentos").map(t=>db.table(t)):[]),
       ],
       async () => {
         if(options?.deferPrescriptionPromotion){
@@ -1024,22 +1024,17 @@ export const documentsRepository = {
           }
         );
 
-        if (
-          medicamentoAtualizado
-        ) {
-          await db.medicamentos.put(
-            medicamentoAtualizado
-          );
-
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            medicamentoAtualizado,
-            {
-              dispatchSync:
-                false,
-            }
-          );
+        if(authority){
+          // The document and its ordinary outbox already exist in this outer
+          // transaction. The existing clinical writer snapshots them unchanged
+          // and validates only its protected medication metadata mutation.
+          // Any nested failure aborts the entire document creation.
+          await runMacro02ResidualWrite(authority,userId,[db.documents,db.medicamentos,db.syncQueue],async()=>{
+            const medicamentoAtualizado=await buildMedicationFromPrescription(document,personId,now);
+            if(!medicamentoAtualizado)throw Error("Confira o medicamento da receita.");
+            await db.medicamentos.put(medicamentoAtualizado);
+            await enfileirarOperacao("medicamentos","update",medicamentoAtualizado,{dispatchSync:false});
+          },"medication-metadata");
         }
       }
     );
@@ -1490,6 +1485,8 @@ export const documentsRepository = {
       [
         db.documents,
         db.medicamentos,
+        db.renovacoes,
+        db.fornecimento_documentos,
         db.syncQueue,
       ],
       async () => {
@@ -1519,21 +1516,13 @@ export const documentsRepository = {
             )
             .toArray();
 
-        for (const medication of linkedMedications) {
-          const repairedMedication = {
-            ...medication,
-            updated_at: new Date().toISOString(),
-            synced: false,
-          };
-
-          delete repairedMedication.document_id;
-          await db.medicamentos.put(repairedMedication);
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            repairedMedication,
-            { dispatchSync: false }
-          );
+        // Never repair a protected medication by the legacy queue. A linked
+        // clinical document must survive until its canonical relationships
+        // have been reconciled; local deletion is not a remote unlink ACK.
+        if(linkedMedications.length||
+          await db.renovacoes.where("document_id").equals(safeId).count()||
+          await db.fornecimento_documentos.where("document_id").equals(safeId).count()){
+          throw Error("Este documento está vinculado ao cuidado. Preserve o histórico e revise os vínculos antes de excluí-lo.");
         }
 
         await db.documents.delete(
