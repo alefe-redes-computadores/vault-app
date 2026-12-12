@@ -226,6 +226,7 @@ export async function reconcileHealthEventNotifications(
     });
   // M63: one reminder for multiple withdrawals at an exact same reminder instant.
   // Consultation, exam and purchase reminders are deliberately unchanged.
+  const internalCopy=new Map<number,{title:string;body:string;userId:string;personId:string;fingerprint:string}>();
   const notifications = groupWithdrawalReminders(candidates)
     .map((group) => {
       const event = group.members[0].event;
@@ -234,10 +235,21 @@ export async function reconcileHealthEventNotifications(
       const offsetMinutes = group.offsetMinutes;
       const notifyAt = group.notifyAt;
       const targetRoute = grouped ? withdrawalGroupHref(event.date) : event.targetRoute;
+      const id=grouped?hash(`health-event:v63:retiradas:${event.userId}:${event.personId}:${event.date}:${offsetMinutes}:${notifyAt.getTime()}`):hash(`health-event:v52:${event.userId}:${event.personId}:${event.kind}:${event.id}:${offsetMinutes}`);
+      // This copy goes only to authenticated CN02 storage, not the OS payload.
+      // A scheduled reminder does not attest that an event occurred.
+      const bounded=(value:string,max:number)=>value.replace(/\s+/g," ").trim().slice(0,max);
+      const title=event.kind==="receita"?"Data de revisão de receita registrada":grouped?`${eventIds.length} retiradas planejadas`:event.kind==="checkin"?"Acompanhamento voluntário":labelFor(event.kind)+" · "+bounded(event.title,125);
+      const names=event.kind==="retirada"&&grouped?group.members.map(x=>bounded(x.event.title,100)).filter(Boolean).join(" · "):"";
+      const when=event.date.split("-").reverse().join("/")+(event.time?" · "+event.time:"");
+      const fingerprint=vaultNotificationFingerprint([
+            "discreet-v1", event.kind, ...eventIds, event.userId, event.personId,
+            ...group.members.map(item => item.event.kind==="receita"?"private":item.event.title), targetRoute,
+            notifyAt.getTime(), offsetMinutes,
+          ]);
+      internalCopy.set(id,{userId:event.userId,personId:event.personId,fingerprint,title:bounded(title,180),body:bounded((names?names+". ":"")+"Data registrada: "+when+". "+(event.kind==="receita"?"Confira o documento correspondente.":event.kind==="checkin"?"Registro opcional.":"Consulte o compromisso cadastrado."),900)});
       return {
-        id: grouped
-          ? hash(`health-event:v63:retiradas:${event.userId}:${event.personId}:${event.date}:${offsetMinutes}:${notifyAt.getTime()}`)
-          : hash(`health-event:v52:${event.userId}:${event.personId}:${event.kind}:${event.id}:${offsetMinutes}`),
+        id,
         title: grouped
           ? `${eventIds.length} retiradas · ${event.date.split("-").reverse().join("/")}`
           : event.kind==="receita" ? "Lembrete do Vault" : event.time ? `${labelFor(event.kind)} · ${event.time}` : labelFor(event.kind),
@@ -255,18 +267,14 @@ export async function reconcileHealthEventNotifications(
           personId: event.personId,
           targetRoute,
           offsetMinutes,
-          [VAULT_NOTIFICATION_FINGERPRINT]: vaultNotificationFingerprint([
-            "discreet-v1", event.kind, ...eventIds, event.userId, event.personId,
-            ...group.members.map(item => item.event.kind==="receita"?"private":item.event.title), targetRoute,
-            notifyAt.getTime(), offsetMinutes,
-          ]),
+          [VAULT_NOTIFICATION_FINGERPRINT]: fingerprint,
         },
       };
     })
     .sort((left, right) => left.schedule.at.getTime() - right.schedule.at.getTime())
     .slice(0, MAX_EVENT_PENDING);
 
-  await reconcileVaultNotificationSet(notifications, owns);
+  await reconcileVaultNotificationSet(notifications, owns,internalCopy);
 
   return notifications.length;
 }

@@ -5,6 +5,8 @@
 import { manufacturerComparisonKeyM129 } from './manufacturer-catalog-m129';
 import { readManufacturerMetadata } from './manufacturer-experience';
 import type { Renovacao, Medicamento } from '@/lib/types';
+import {ownedMedicationRenewals} from "@/lib/health-intelligence/medication-owner-events";
+import {isRecordedManufacturerAcquisition} from "./manufacturer-continuity";
 
 export const MANUFACTURER_TRANSITION_PREFIX_M129 = '[VAULT:TROCA-FABRICANTE]';
 export type ManufacturerAssessmentM129 = 'better' | 'same' | 'worse' | 'unknown';
@@ -101,12 +103,10 @@ export function findPreviousManufacturerM129(current: Renovacao, history: readon
   const acquisitionDate = current.data_aquisicao;
   if (!current.id || !current.user_id || !current.person_id || !acquisitionDate ||
     !validClinicalDayM129(acquisitionDate)) return null;
-  const candidates = history.filter(row =>
-    row.id && row.id !== current.id &&
-    row.user_id === current.user_id && row.person_id === current.person_id &&
-    row.medicamento_id === current.medicamento_id &&
+  const candidates = ownedMedicationRenewals(history,{id:current.medicamento_id,user_id:current.user_id,person_id:current.person_id}).filter(row =>
+    row.id && row.id !== current.id && isRecordedManufacturerAcquisition(row,acquisitionDate) &&
     row.data_aquisicao && validClinicalDayM129(row.data_aquisicao) &&
-    row.data_aquisicao < acquisitionDate &&
+    (row.data_aquisicao < acquisitionDate || (row.data_aquisicao===acquisitionDate&&Number.isFinite(Date.parse(row.created_at||""))&&Number.isFinite(Date.parse(current.created_at||""))&&Date.parse(row.created_at!)<Date.parse(current.created_at!))) &&
     readManufacturerMetadata(row.observacoes).manufacturer
   ).sort((a, b) => (b.data_aquisicao || '').localeCompare(a.data_aquisicao || '') ||
     (b.created_at || '').localeCompare(a.created_at || '') || String(b.id).localeCompare(String(a.id)));
@@ -144,4 +144,14 @@ export function appearanceBeforeM129(medication?: Medicamento | null): { format:
     format: String(medication.formato || medication.forma_farmaceutica || 'não informado'),
     colors: (medication.cores || []).filter(c => /^#[0-9a-fA-F]{6}$/.test(c)).slice(0, 2),
   };
+}
+
+/** Capture the existing cadastro appearance on a newly created real receipt.
+ * No start date, assessment, physical package identity or causal claim is inferred.
+ * Reuse the historical M129 event envelope; never replace an existing snapshot. */
+export function captureReceiptAppearanceM129(receipt:Renovacao,medication:Medicamento,today:string,recordedAt:string):string|null|undefined{
+ if(!receipt.id||receipt.medicamento_id!==medication.id||receipt.user_id!==medication.user_id||receipt.person_id!==medication.person_id||!isRecordedManufacturerAcquisition(receipt,today))return receipt.observacoes;
+ const manufacturer=readManufacturerMetadata(receipt.observacoes).manufacturer;
+ if(!manufacturer?.trim()||readManufacturerTransitionM129(receipt.observacoes,receipt.id))return receipt.observacoes;
+ return writeManufacturerTransitionM129(receipt.observacoes,{acquisitionId:receipt.id,sourceManufacturer:manufacturer,startedAt:null,assessment:"unknown",recordedAt,appearanceBefore:appearanceBeforeM129(medication)});
 }

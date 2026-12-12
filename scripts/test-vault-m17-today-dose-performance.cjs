@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const ts=require('typescript');
 const read=p=>fs.readFileSync(p,'utf8');
 const today=read('app/hoje/page.tsx');
+const batch=read('lib/today/execute-dose-batch.ts');
 const card=read('components/hoje/TodayDoseTimelineCard.tsx');
 const m14=read('scripts/test-vault-m14-home-today-fenix.cjs');
 const m15=read('scripts/test-vault-m15-appointment-timeline-fenix.cjs');
@@ -41,7 +42,9 @@ for(const t of ['handleCancelPlannedDose(item)','handleIgnorar(','handleToggle('
  'router.push(','trigger("vibrate")'])ok(card.includes(t),'delegated visual action '+t);
 ok(!card.includes('setMedicamentoSelecionado(') && !card.includes('setModalAberto('),
    'obsolete modal does not return in clinical dose card');
-for(const t of ['await doseLogsRepository.setStatus(','requireRegisteredStock:true','requireKnownEmptyStock:true','expected:review.expected','openIndividualReview(item)', 'buildTodayTimelineItems(',
+ok(today.includes('import { executeTodayDoseBatch }')&&today.includes("executeTodayDoseBatch({kind:'taken'")&&today.includes("executeTodayDoseBatch({kind:'ignored'"),'both batch actions delegate to actual extracted controller');
+for(const t of ['await doseLogsRepository.setStatus(','requireRegisteredStock:true','requireKnownEmptyStock:true','expected:review.expected','onlyIfPending:true','await runCollectiveStatusWaves(','await doseLogsRepository.getById('])ok(batch.includes(t),'extracted canonical operation '+t);
+for(const t of ['await doseLogsRepository.setStatus(','openIndividualReview(item)', 'buildTodayTimelineItems(',
  'const metricItems = useMemo(', 'const dosesElegiveisLote = useMemo(',
  'confirmDoseCorrection','useDoseLogs(','handleToggle = async','handleIgnorar=async'])ok(today.includes(t),'canonical operation remains in parent '+t);
 ok(!/(\bdb\.|\bsupabase\b|fetch\(|localStorage|indexedDB|safeAdd|safeUpdate|\.insert\(|\.update\(|\buseLiveQuery\b)/.test(card),

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const delegatedBatch = require("node:fs").readFileSync("lib/today/execute-dose-batch.ts","utf8");
 const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require('node:module'),ts=require('typescript');
 const read=p=>fs.readFileSync(p,'utf8');let total=0;
 const ok=(value,message)=>{assert.ok(value,'M16: '+message);total++;};
@@ -12,7 +13,7 @@ ok(today.includes('buildTodayRetroReviewSummary({')&&today.includes('<TodayRetro
 ok(projection.includes('Ausência de confirmação')&&panel.includes('Ausência de confirmação não comprova tomada nem esquecimento'),'Brain evidence never infers adherence');
 ok(panel.includes('summary.confidence === "limited"')&&panel.includes('Nada é confirmado automaticamente'),'evidence limit and non-mutation boundary are visible');
 ok(avatar.includes("matchMedia('(prefers-reduced-motion: reduce)')")&&avatar.includes('O modo reduzido mantém a prévia em ilustração')&&policy.includes('!input.reducedMotion'),'Fenix compact WebGL respects reduced-motion and battery context');
-ok(today.includes('await doseLogsRepository.setStatus(')&&today.includes('expected:review.expected')&&today.includes('openIndividualReview(item)')&&today.includes('observedStockContext(med,')&&today.includes('requireRegisteredStock:true')&&today.includes('requireKnownEmptyStock:true')&&today.includes('setIsBatchTimeModalOpen'),'dose and stock authority remain on canonical handlers');
+ok(today.includes('await doseLogsRepository.setStatus(')&&(delegatedBatch.includes("expected:review.expected,onlyIfPending:true")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'")&&today.includes("expected:dose.review.expected"))&&today.includes('openIndividualReview(item)')&&today.includes('observedStockContext(med,')&&(delegatedBatch.includes("requireRegisteredStock:true")&&delegatedBatch.includes("onlyIfPending:true")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'"))&&(delegatedBatch.includes("status:'ignored',motivo:'sem_estoque',requireKnownEmptyStock:true,adjustStock:false")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'ignored'"))&&today.includes('setIsBatchTimeModalOpen'),'dose and stock authority remain on canonical handlers');
 ok(projection.includes('const logsBySlot = new Set<string>();') &&
    projection.includes('logsBySlot.add('),
    'in-memory evidence index is an explicit Set, not a database write');

@@ -16,7 +16,9 @@ import { projectExperienceContext } from "@/lib/health-intelligence/experience-c
 
 type HealthIntelligenceValue = ReturnType<typeof useHealthIntelligenceEngine>;
 type ExperienceSources = {
-  snapshot: HealthIntelligenceValue;
+  context: HealthIntelligenceValue['context'];
+  careCommand: HealthIntelligenceValue['careCommand'];
+  isLoading: boolean;
   userId: string | undefined;
   personId: string | null | undefined;
   events: NonNullable<ReturnType<typeof useCareFlowM2>["events"]>;
@@ -36,17 +38,17 @@ export function useSharedBrainLedger(){const value=useContext(BrainLedgerContext
  * Pages, contextual cards and notification reconcilers consume the same snapshot.
  */
 export function HealthIntelligenceProvider({ children }: { children: ReactNode }) {
-  const value = useHealthIntelligenceEngine();
   const { user } = useAuth();
   const { activePersonId } = useActivePersonId();
   const userId = user?.id;
   const scopeKey=userId&&activePersonId?JSON.stringify([userId,activePersonId]):null;
   const settings=useLiveQuery(async()=>userId?readScopedBrainV5Settings(userId):undefined,[userId]);
+  const value=useHealthIntelligenceEngine({sharedBrainSettings:{settings}});
   const settingsReady=Boolean(userId&&settings?.user_id===userId);
   const stored=settingsReady?settings!.brain_v5_alert_ledger:EMPTY_LEDGER;
-  const records=useMemo(()=>activePersonId&&settingsReady?stored.filter(item=>item.person_id===activePersonId):EMPTY_LEDGER,[stored,settingsReady,activePersonId]);
   const [ledgerError,setLedgerError]=useState<{scope:string;message:string}|null>(null);
   const [snoozeRevision,setSnoozeRevision]=useState(0);
+  const records=useMemo(()=>activePersonId&&settingsReady?stored.filter(item=>item.person_id===activePersonId):EMPTY_LEDGER,[stored,settingsReady,activePersonId,snoozeRevision]);
   // CE13: one-shot expiration, not polling; date and native resume are already observed by the engine.
   useEffect(()=>{
     const now=Date.now();const next=records.reduce((earliest,item)=>{const at=Date.parse(item.snoozed_until||"");return Number.isFinite(at)&&at>now?Math.min(earliest,at):earliest;},Infinity);
@@ -73,9 +75,9 @@ export function HealthIntelligenceProvider({ children }: { children: ReactNode }
       .filter(row => row.person_id === activePersonId && !row.deleted_at).toArray() : [],
   }), [userId, activePersonId]);
   const sources = useMemo<ExperienceSources>(() => ({
-    snapshot:value, userId, personId:activePersonId, events:events ?? [],
+    context:value.context,careCommand:value.careCommand,isLoading:value.isLoading, userId, personId:activePersonId, events:events ?? [],
     programs:rehab?.userId === userId && rehab?.personId === activePersonId ? rehab?.rows ?? [] : [],
-  }), [value,userId,activePersonId,events,rehab]);
+  }), [value.context,value.careCommand,value.isLoading,userId,activePersonId,events,rehab]);
   return (
     <HealthIntelligenceContext.Provider value={value}>
       <BrainLedgerContext.Provider value={ledger}><ExperienceSourcesContext.Provider value={sources}>{children}</ExperienceSourcesContext.Provider></BrainLedgerContext.Provider>
@@ -94,10 +96,10 @@ export function useSharedHealthIntelligence(_options: { includeAudit?: boolean }
 export function useExperienceContext(day?: string) {
   const sources = useContext(ExperienceSourcesContext);
   return useMemo(() => {
-    const context = sources?.snapshot.context;
-    if (!sources || !context || sources.snapshot.isLoading ||
+    const context = sources?.context;
+    if (!sources || !context || sources.isLoading ||
         context.userId !== sources.userId || context.personId !== sources.personId) return null;
-    return projectExperienceContext(context, sources.snapshot.careCommand, sources.events,
+    return projectExperienceContext(context, sources.careCommand, sources.events,
       sources.programs, day ?? context.hoje ?? "");
   }, [sources, day]);
 }

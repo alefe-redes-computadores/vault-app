@@ -19,6 +19,7 @@ type QueuePayload =
   >;
 
 type EnfileirarOperacaoOptions = {
+  documentBefore?: import("@/lib/types").Document;
   dispatchSync?:
     boolean;
 };
@@ -234,6 +235,7 @@ export async function enfileirarOperacao(
       "undefined" &&
     window.__isCloudUpdate
   ) {
+    if(tabela==="documents")throw Error("Aguarde a atualização dos documentos e tente novamente.");
     console.log(
       `[Anti-Eco] Ignorando operação na fila (${tabela}) porque o dado veio da nuvem.`
     );
@@ -278,8 +280,17 @@ export async function enfileirarOperacao(
       .first();
 
   if(payloadNovo.hc_canonical!==undefined||existente?.payload.hc_canonical!==undefined)throw Error('Intenção CAS clínica imutável; não mesclar nem usar escritor legado.');
+  const before=options.documentBefore;
+  if(before && (tabela!=="documents" || before.id!==id || before.user_id!==payloadNovo.user_id || before.person_id!==payloadNovo.person_id))
+    throw Error("O documento mudou de contexto.");
   if (!existente) {
+    // Preserve the transactional read, including explicit nulls. A later
+    // local edit must never replace the original remote comparison base.
+    const image=before && before.synced===true
+      ? Object.fromEntries(Object.entries(before).filter(([key])=>key!=="synced"))
+      : undefined;
     await db.syncQueue.add({
+      ...(image?{document_before:image}:{}),
       id:
         generateQueueId(),
 
@@ -320,6 +331,7 @@ export async function enfileirarOperacao(
     const owner=payloadNovo.user_id;
     if(typeof owner!=='string'||!owner||existente.payload?.user_id!==owner)throw Error('Fila clínica com identidade conflitante; nenhuma intenção foi mesclada.');
   }
+  if(tabela==='documents'&&(!payloadNovo.user_id||!payloadNovo.person_id||existente.payload?.user_id!==payloadNovo.user_id||existente.payload?.person_id!==payloadNovo.person_id))throw Error('Fila documental com contexto conflitante; nenhuma intenção foi mesclada.');
   if(existente.payload.macro02_compound!==undefined)throw Error('Envelope composto existente não pode ser mesclado.');
   if(atomic)throw Error("Intenção acoplada imutável já existe; não será mesclada.");
   const operacaoAnterior =
@@ -333,7 +345,7 @@ export async function enfileirarOperacao(
     );
 
   const payloadResolvido =
-    mergePayloads(
+    tabela==="documents" && operacao==="update" && before ? payloadNovo : mergePayloads(
       existente.payload,
       payloadNovo
     );

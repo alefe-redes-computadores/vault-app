@@ -93,7 +93,7 @@ assert(page.includes('pdfLibraryM2.add')&&page.includes('db.careflow_reports_m2.
 assert(page.includes('HealthRelationPicker')&&page.includes('aria-pressed={mode===id}')&&page.includes('min-[360px]'));
 assert(!/\bwindow\.confirm\(/.test(page)&&!/<select\b/.test(page));
 assert(home.includes('<ClinicalEpisodePulseP4 />')&&home.includes('<CareFlowSummaryM2 />'));
-assert(pulse.includes('selectEpisodeActionP4')&&pulse.includes('Por quê?')&&pulse.includes('hidden===scope'));
+assert(pulse.includes('selectEpisodeActionP4')&&pulse.includes('Por quê?')&&pulse.includes('useCareOpportunityDismissal')&&pulse.includes('dismissal.dismiss()'));
 assert(hub.includes("href:'/saude/careflow/episodios'"));
 assert(dossier.includes('consultationLinksBySymptom')&&dossier.includes('symptomMap')&&dossier.includes('/saude/careflow/sintomas'), 'A nova autoridade relacional D1 foi preservada');
 assert(gate.split('"scripts/test-vault-ci360-p6-p4a-episode.cjs"').length===2);

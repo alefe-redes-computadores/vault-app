@@ -1,3 +1,6 @@
+import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
+import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
+import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import {planClinicalAttachmentNames,preserveClinicalAttachmentNames} from "@/lib/health-documents/attachment-presentation-names";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 // lib/repositories/documents.ts
@@ -14,10 +17,6 @@ import {
 import {
   supabase,
 } from "@/lib/supabase/client";
-
-import {
-  deleteFile,
-} from "@/lib/supabase/storage";
 
 import {
   cancelDocumentExpiryNotification,
@@ -125,12 +124,6 @@ interface EntityReference {
 // ============================================================
 // CONSTANTES
 // ============================================================
-
-const ATTACHMENTS_BUCKET =
-  "vault-attachments";
-
-const PUBLIC_STORAGE_MARKER =
-  "/storage/v1/object/public/";
 
 // ============================================================
 // HELPERS
@@ -346,7 +339,8 @@ async function validateHealthEntityReference(
   reference:
     EntityReference,
   personId:
-    string
+    string,
+  userId:string
 ): Promise<void> {
   const entidadeTipo =
     normalizeOptionalId(
@@ -387,6 +381,7 @@ async function validateHealthEntityReference(
   let entity:
     | {
         person_id?: string;
+        user_id?:string;
       }
     | undefined;
 
@@ -453,7 +448,7 @@ async function validateHealthEntityReference(
   if (
     !entity ||
     entity.person_id !==
-      personId
+      personId || entity.user_id!==userId
   ) {
     throw new Error(
       "A entidade clínica vinculada ao documento não pertence à pessoa ativa."
@@ -517,7 +512,7 @@ async function buildMedicationFromPrescription(
 
   if (
     !medicamento ||
-    medicamento.person_id !== personId
+    medicamento.person_id !== personId || medicamento.user_id!==document.user_id
   ) {
     throw new Error(
       "O medicamento vinculado à receita não pertence à pessoa ativa."
@@ -658,133 +653,10 @@ async function reconcileDocumentExpiryNotification(
 // STORAGE
 // ============================================================
 
-function isVaultAttachmentUrl(
-  url?: string
-): boolean {
-  if (
-    !url ||
-    url.startsWith(
-      "blob:"
-    )
-  ) {
-    return false;
-  }
-
-  /*
-   * uploadFile() gera URL pública do bucket:
-   *
-   * /storage/v1/object/public/vault-attachments/...
-   */
-  return url.includes(
-    `${PUBLIC_STORAGE_MARKER}${ATTACHMENTS_BUCKET}/`
-  );
-}
-
-function getRemovedStorageUrls(
-  previous:
-    Document["attachments"],
-  next:
-    Document["attachments"]
-): string[] {
-  const nextUrls =
-    new Set(
-      (
-        next ||
-        []
-      )
-        .map(
-          (
-            attachment
-          ) =>
-            attachment.url
-        )
-        .filter(
-          Boolean
-        )
-    );
-
-  return Array.from(
-    new Set(
-      (
-        previous ||
-        []
-      )
-        .map(
-          (
-            attachment
-          ) =>
-            attachment.url
-        )
-        .filter(
-          (
-            url
-          ): url is string =>
-            isVaultAttachmentUrl(
-              url
-            ) &&
-            !nextUrls.has(
-              url
-            )
-        )
-    )
-  );
-}
-
-async function cleanupStorageUrls(
-  urls:
-    string[]
-): Promise<void> {
-  const uniqueUrls =
-    Array.from(
-      new Set(
-        urls.filter(
-          isVaultAttachmentUrl
-        )
-      )
-    );
-
-  for (
-    const url of
-    uniqueUrls
-  ) {
-    try {
-      /*
-       * deleteFile() NÃO lança necessariamente.
-       * O contrato real devolve { error }.
-       */
-      const {
-        error,
-      } =
-        await deleteFile(
-          url
-        );
-
-      if (
-        error
-      ) {
-        console.error(
-          "[documentsRepository] Falha ao limpar arquivo do Storage:",
-          url,
-          error
-        );
-      }
-    } catch (
-      error
-    ) {
-      /*
-       * Defesa adicional caso o implementation mude no futuro.
-       *
-       * Uma falha física de Storage nunca desfaz um commit
-       * clínico já concluído localmente.
-       */
-      console.error(
-        "[documentsRepository] Erro inesperado ao limpar arquivo do Storage:",
-        url,
-        error
-      );
-    }
-  }
-}
+// Previously committed attachments are not temporary uploads. A local edit
+// or delete does not prove remote CAS/ACK or absence of references in other
+// documents and clinical history. Keep the physical object until a separately
+// authorized, server-side reference-safe reclamation contract exists.
 
 // ============================================================
 // REPOSITORY
@@ -870,7 +742,8 @@ export const documentsRepository = {
 
   async create(
     data:
-      CreateDocumentInput
+      CreateDocumentInput,
+    options?:{deferPrescriptionPromotion?:boolean}
   ): Promise<string> {
     const personId =
       requirePersonId(
@@ -916,7 +789,7 @@ export const documentsRepository = {
               entidade_id:
                 entidadeId,
             },
-            personId
+            personId,userId
           )
         : Promise.resolve(),
     ]);
@@ -986,12 +859,12 @@ export const documentsRepository = {
      * permanece intacto; somente o ponteiro e as datas correntes
      * do medicamento são promovidos atomicamente.
      */
-    const medicamentoAtualizado =
-      await buildMedicationFromPrescription(
-        document,
-        personId,
-        now
-      );
+    // RX04: the caller explicitly registers the prescription through the
+    // canonical renewal writer. A document-only step must not enqueue a
+    // second legacy medication update before that writer checks its queue.
+    if(options?.deferPrescriptionPromotion&&!isMedicationPrescription(document))throw Error("Confira o documento da receita.");
+    const authority=!options?.deferPrescriptionPromotion&&isMedicationPrescription(document)
+      ?await prepareMacro02ClinicalWrite(userId):null;
 
     await db.transaction(
       "rw",
@@ -999,8 +872,13 @@ export const documentsRepository = {
         db.documents,
         db.medicamentos,
         db.syncQueue,
+        ...(authority?.writer==="premium"?RESIDUAL_TABLES.filter(t=>t!=="medicamentos").map(t=>db.table(t)):[]),
       ],
       async () => {
+        if(options?.deferPrescriptionPromotion){
+          const med=await db.medicamentos.get(document.entidade_id!);
+          if(!med||med.user_id!==userId||med.person_id!==personId||document.metadata?.medicamento_id!==med.id||document.metadata?.dosage!==med.dosagem)throw Error("Confira o medicamento da receita.");
+        }
         await db.documents.add(
           document
         );
@@ -1015,22 +893,17 @@ export const documentsRepository = {
           }
         );
 
-        if (
-          medicamentoAtualizado
-        ) {
-          await db.medicamentos.put(
-            medicamentoAtualizado
-          );
-
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            medicamentoAtualizado,
-            {
-              dispatchSync:
-                false,
-            }
-          );
+        if(authority){
+          // The document and its ordinary outbox already exist in this outer
+          // transaction. The existing clinical writer snapshots them unchanged
+          // and validates only its protected medication metadata mutation.
+          // Any nested failure aborts the entire document creation.
+          await runMacro02ResidualWrite(authority,userId,[db.documents,db.medicamentos,db.syncQueue],async()=>{
+            const medicamentoAtualizado=await buildMedicationFromPrescription(document,personId,now);
+            if(!medicamentoAtualizado)throw Error("Confira o medicamento da receita.");
+            await db.medicamentos.put(medicamentoAtualizado);
+            await enfileirarOperacao("medicamentos","update",medicamentoAtualizado,{dispatchSync:false});
+          },"medication-metadata");
         }
       }
     );
@@ -1062,7 +935,7 @@ export const documentsRepository = {
       await db.documents.put(next);
       const observed=await db.documents.get(safeId);
       if(!observed||observed.user_id!==userId||observed.person_id!==safePersonId||JSON.stringify(observed.attachments)!==JSON.stringify(plan.attachments))throw Error("Não foi possível confirmar os nomes dos arquivos.");
-      await enfileirarOperacao("documents","update",next,{dispatchSync:false});
+      await enfileirarOperacao("documents","update",next,{dispatchSync:false,documentBefore:current});
       return plan.changed;
     });
     if(changed)solicitarProcessamentoSync();
@@ -1194,7 +1067,7 @@ export const documentsRepository = {
               entidade_id:
                 entidadeId,
             },
-            safePersonId
+            safePersonId,userId
           )
         : Promise.resolve(),
     ]);
@@ -1215,13 +1088,6 @@ export const documentsRepository = {
 
     const oldAttachmentIds=new Set((existing.attachments||[]).map(a=>a.id));
     const nextAttachments=planClinicalAttachmentNames({type:data.type??existing.type,title:data.title??existing.title,metadata:data.metadata??existing.metadata,category_id:targetCategory},preserveClinicalAttachmentNames(existing.attachments||[],incomingAttachments),new Date().toISOString(),new Set(incomingAttachments.filter(a=>!oldAttachmentIds.has(a.id)).map(a=>a.id))).attachments;
-    const removedStorageUrls =
-      getRemovedStorageUrls(
-        existing.attachments ||
-          [],
-        nextAttachments
-      );
-
     // ========================================================
     // PAYLOAD
     // ========================================================
@@ -1333,10 +1199,25 @@ export const documentsRepository = {
     await db.transaction(
       "rw",
       [
-        db.documents,
+        db.documents,db.medicamentos,db.renovacoes,db.fornecimento_documentos,
+        db.exames,db.consultas,db.cirurgias,
         db.syncQueue,
       ],
       async () => {
+        const fresh=await db.documents.get(safeId);
+        if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==existing.updated_at)
+          throw Error("O documento mudou. Confira novamente antes de salvar.");
+        const proposed={...fresh,...payload};
+        const identity=(d:Document)=>JSON.stringify([d.category_id,d.type,d.entidade_tipo,d.entidade_id,d.vault_id,
+          d.metadata?.medicamento_id,d.metadata?.dosage,d.metadata?.prescription_date]);
+        const urls=new Set(proposed.attachments?.map(file=>file.url));
+        const removed=fresh.type==="receita"&&fresh.attachments?.some(file=>!urls.has(file.url));
+        if(removed||identity(fresh)!==identity(proposed)){
+          for(const table of [db.medicamentos,db.renovacoes,db.fornecimento_documentos,db.exames,db.consultas,db.cirurgias]){
+            if(await table.where("document_id").equals(safeId).first())
+              throw Error("Este documento está vinculado ao cuidado. Preserve o original e vincule uma nova versão.");
+          }
+        }
         const updated =
           await db.documents.update(
             safeId,
@@ -1372,6 +1253,7 @@ export const documentsRepository = {
           "update",
           updatedDocument,
           {
+            documentBefore:fresh,
             dispatchSync:
               false,
           }
@@ -1391,23 +1273,7 @@ export const documentsRepository = {
       persistedDocument
     );
 
-    /*
-     * Limpeza física somente DEPOIS do commit local.
-     *
-     * Assim:
-     * - falha no Dexie => arquivo continua existindo;
-     * - commit local OK + falha no Storage => no máximo sobra
-     *   arquivo órfão, nunca documento apontando para arquivo
-     *   apagado.
-     */
-    if (
-      removedStorageUrls.length >
-      0
-    ) {
-      await cleanupStorageUrls(
-        removedStorageUrls
-      );
-    }
+    // No physical reclamation based solely on a local commit.
 
     return safeId;
   },
@@ -1449,38 +1315,14 @@ export const documentsRepository = {
       );
     }
 
-    /*
-     * Guardamos as URLs antes de excluir o registro.
-     */
-    const storageUrls =
-      Array.from(
-        new Set(
-          (
-            document.attachments ||
-            []
-          )
-            .map(
-              (
-                attachment
-              ) =>
-                attachment.url
-            )
-            .filter(
-              (
-                url
-              ): url is string =>
-                isVaultAttachmentUrl(
-                  url
-                )
-            )
-        )
-      );
-
     await db.transaction(
       "rw",
       [
         db.documents,
         db.medicamentos,
+        db.renovacoes,
+        db.fornecimento_documentos,
+        db.exames,db.consultas,db.cirurgias,
         db.syncQueue,
       ],
       async () => {
@@ -1492,7 +1334,7 @@ export const documentsRepository = {
         if (
           !current ||
           current.person_id !==
-            safePersonId
+            safePersonId || current.user_id!==userId || current.updated_at!==document.updated_at
         ) {
           throw new Error(
             "Documento não encontrado para a pessoa ativa."
@@ -1510,21 +1352,24 @@ export const documentsRepository = {
             )
             .toArray();
 
-        for (const medication of linkedMedications) {
-          const repairedMedication = {
-            ...medication,
-            updated_at: new Date().toISOString(),
-            synced: false,
-          };
+        // Never repair a protected medication by the legacy queue. A linked
+        // clinical document must survive until its canonical relationships
+        // have been reconciled; local deletion is not a remote unlink ACK.
+        if(linkedMedications.length||
+          await db.renovacoes.where("document_id").equals(safeId).count()||
+          await db.fornecimento_documentos.where("document_id").equals(safeId).count()||
+          await db.exames.where("document_id").equals(safeId).count()||
+          await db.consultas.where("document_id").equals(safeId).count()||
+          await db.cirurgias.where("document_id").equals(safeId).count()){
+          throw Error("Este documento está vinculado ao cuidado. Preserve o histórico e revise os vínculos antes de excluí-lo.");
+        }
 
-          delete repairedMedication.document_id;
-          await db.medicamentos.put(repairedMedication);
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            repairedMedication,
-            { dispatchSync: false }
-          );
+        // A legacy creation may already exist remotely after a lost response.
+        // Keep its full local record until a comparison base can be proven.
+        if(current.synced!==true){
+          const pending=await db.syncQueue.where("chave").equals("documents:"+safeId).first();
+          if(!pending?.document_before&&!pending?.document_dispatch)
+            throw Error("Aguarde a confirmação do envio antes de excluir este documento.");
         }
 
         await db.documents.delete(
@@ -1545,6 +1390,7 @@ export const documentsRepository = {
               safePersonId,
           },
           {
+            documentBefore:current,
             dispatchSync:
               false,
           }
@@ -1562,17 +1408,7 @@ export const documentsRepository = {
       safeId
     );
 
-    /*
-     * Storage é best-effort e pós-commit.
-     */
-    if (
-      storageUrls.length >
-      0
-    ) {
-      await cleanupStorageUrls(
-        storageUrls
-      );
-    }
+    // A logical deletion is queued; it is not proof of safe physical erasure.
 
     return safeId;
   },
@@ -1624,6 +1460,8 @@ export const documentsRepository = {
         db.syncQueue,
       ],
       async () => {
+        const fresh=await db.documents.get(safeId);
+        if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==document.updated_at||fresh.is_favorite!==document.is_favorite)throw Error("O documento mudou. Confira novamente.");
         const updated =
           await db.documents.update(
             safeId,
@@ -1668,6 +1506,7 @@ export const documentsRepository = {
           "update",
           updatedDocument,
           {
+            documentBefore:fresh,
             dispatchSync:
               false,
           }

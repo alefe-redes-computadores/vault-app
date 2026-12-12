@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import {acquisitionAppearanceHref} from "@/lib/medications/acquisition-continuation";
 import { ArrowRight, BrainCircuit, CalendarDays, Palette, ShieldCheck } from "lucide-react";
 import type { Medicamento, Renovacao } from "@/lib/types";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
@@ -73,7 +74,7 @@ export function ManufacturerTransitionPanelM129({ acquisition, history, medicati
       });
       await onSave(result);
       if (openAppearanceEditor) {
-        router.push(`/saude/medicamentos/editar?id=${encodeURIComponent(acquisition.medicamento_id)}&intent=basico`);
+        router.push(acquisitionAppearanceHref({medicationId:acquisition.medicamento_id,acquisitionId:acquisition.id,origin:"/saude/renovacao"}));
       } else setFeedback(keepAppearance?"Aparência mantida. O ícone anterior está registrado nesta aquisição.":"Experiência salva no histórico desta aquisição. Nenhuma informação clínica foi alterada automaticamente.");
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Não foi possível salvar o relato.");

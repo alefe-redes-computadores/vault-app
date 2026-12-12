@@ -3,6 +3,7 @@ import {
   brainV5Journeys,
   brainV5Lane,
   brainV5PriorityReason,
+  brainV5ProtectsCondition,
   type BrainV5Alert,
   type BrainV5Journey,
 } from "./brain-v5";
@@ -45,7 +46,7 @@ export function brainV5Momentum(item: BrainV5Alert): BrainMomentum {
 }
 
 function focusReason(item: BrainV5Alert, momentum: BrainMomentum): string {
-  const prefix = momentum === "new" ? "Ainda não visto" : momentum === "recurrent" ? "Recorrente" : momentum === "updated" ? "Atualizado" : "Em acompanhamento";
+  const prefix = brainV5ProtectsCondition(item) ? "Em acompanhamento" : momentum === "new" ? "Observação disponível" : momentum === "recurrent" ? "Recorrente" : momentum === "updated" ? "Atualizado" : "Em acompanhamento";
   return `${prefix} · ${brainV5PriorityReason(item)}`;
 }
 
@@ -111,7 +112,7 @@ export function buildBrainPortfolio(items: readonly BrainV5Alert[], focusLimit =
         ? "Acompanhamento organizado sem urgência comprovada"
         : "Nenhuma ação aberta neste momento";
   const summary = [
-    newCount ? `${newCount} ${newCount===1?'jornada ainda não vista':'jornadas ainda não vistas'}` : "",
+    visible.length ? `${visible.length} ${visible.length===1?'jornada em aberto':'jornadas em aberto'}` : "",
     recurring ? `${recurring} ${recurring===1?'recorrente':'recorrentes'}` : "",
     scheduled ? `${scheduled} ${scheduled===1?'programada':'programadas'}` : "",
     confidenceScore !== null ? `base de evidência ${confidenceScore}/100` : "",
@@ -135,4 +136,12 @@ export function buildBrainPortfolio(items: readonly BrainV5Alert[], focusLimit =
     headline,
     summary,
   };
+}
+
+/** A change in the stored evidence is independent of whether the screen was opened.
+ * Use the actual first/last material detection timestamps at the consumer. */
+export function brainV5MaterialChange(item:Pick<BrainV5Alert,"episode"|"occurrences">):"initial"|"recurrent"|"updated" {
+  if((item.episode||1)>1)return "recurrent";
+  if((item.occurrences||1)>1)return "updated";
+  return "initial";
 }

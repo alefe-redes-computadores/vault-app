@@ -6,6 +6,7 @@ import {MOOD_CHOICES,readMoodContext} from "@/lib/health-profile/avatar-body";
 import {HealthRecordSource} from "@/components/saude/HealthRecordSource";
 import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 import {useReturnContext} from "@/hooks/useReturnContext";
+import {RecordOriginPresentation} from "@/components/saude/RecordOriginPresentation";
 
 import {
   Suspense,
@@ -938,6 +939,7 @@ function DetalhesRegistroSaudeContent() {
               </DetailInfoRow>
             </div>
 
+            <RecordOriginPresentation record={registro}/>
             {readMoodContext(registro.contexto)?<p className="mt-4 rounded-xl border border-violet-400/20 p-3 text-xs text-violet-300">Humor informado: {MOOD_CHOICES[readMoodContext(registro.contexto)!]}</p>:null}
             {/* INTENSIDADE */}
 

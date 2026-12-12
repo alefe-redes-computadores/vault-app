@@ -36,7 +36,13 @@ assert.match(form, /createdDocumentId = await createDocument\(/);
 assert.match(form, /category_id: "saude",\s*type: "receita"/);
 assert.match(form, /document_id: createdDocumentId/);
 assert.match(form, /attachments: uploadedStorageUrl && localFile/);
-assert.match(form, /await deleteDocument\(createdDocumentId\)/);
+assert.doesNotMatch(form, /await deleteDocument\(createdDocumentId\)/, "uncertain receipt outcome cannot delete its document");
+assert.match(form, /pendingRequest\.current\?\?/);
+assert.match(form, /id:request\.id/);
+assert.match(form, /deferPrescriptionPromotion:true/);
+assert.match(form, /canonicalPrescriptionDocument:true/);
+assert.match(form, /receipt\.document_id!==request\.id/);
+assert.match(form, /setPreservedDocumentId\(createdDocumentId\)/);
 for (const page of ["app/saude/medicamentos/page.tsx", "app/saude/medicamentos/detalhes/page.tsx", "components/MedicamentosNotifications.tsx", "lib/health-intelligence/medication-care-opportunities.ts"]) {
   assert.match(read(page), /scheduledWithdrawalId:/, page);
 }

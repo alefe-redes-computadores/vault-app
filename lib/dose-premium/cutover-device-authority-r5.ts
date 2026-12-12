@@ -25,17 +25,56 @@ export function selectMacro02DeviceR5(input:{uid:string;online:boolean;remote:un
  const p=enrollment.state==='premium'&&enrollment.epoch?countMacro02ActivePending(queue,uid,enrollment.epoch):countMacro02Pending(queue,uid);
  const d=selectMacro02Enrollment(enrollment,uid,online,p);return {mode:d.kind==='allow'?d.writer:'hold' as DeviceModeR5,enrollment};
 }
-export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>}){
+export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>;offlineDenial?:{read:(uid:string)=>boolean;write:(uid:string,denied:boolean)=>void}}){
  let generation=0,last:{uid:string;identity:string}|null=null;
+ // Denial evidence is never an offline grant. Keep a positively observed
+ // remote contradiction through visibility/session/network invalidation.
+ const offlineDenied=new Set<string>();
  let running:{uid:string;promise:ReturnType<typeof resolveFresh>}|null=null;
  const invalidate=()=>{generation++;last=null;running=null;};
  async function resolveFresh(uid:string){
   const started=generation;if(!uid||await host.localAccount()!==uid||started!==generation)throw Error('M02_R5_DEVICE_AUTH');
   const online=host.online();let remote:unknown=null;
   if(online)try{remote=await host.readRemote(uid);}catch{if(started===generation)invalidate();throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');}
-  const device=await host.readDevice(uid),queue=await host.queue();
+  // A positively observed authenticated contradiction must survive even
+  // if a later IndexedDB queue read fails or the network drops. A denial is
+  // not a grant and is scoped to the authenticated account.
+  const deny=()=>{
+   offlineDenied.add(uid);invalidate();
+   host.offlineDenial?.write(uid,true);
+  };
+  let device:unknown;
+  let observed:Enrollment|null=null;
+  if(online&&remote!=null){
+   try{observed=parseMacro02Enrollment(remote,uid);}
+   catch(error){if(started===generation)invalidate();throw error;}
+   if(observed.state==='hold'||observed.state==='frozen'){
+    deny();return {mode:'hold' as const,enrollment:observed,generation,online};
+   }
+  }
+  try{device=await host.readDevice(uid);}
+  catch(error){if(observed)deny();else if(started===generation)invalidate();throw error;}
+  const marker=parseMacro02DeviceR5(device,uid);
+  if(observed&&marker&&(observed.state!=='premium'||observed.epoch!==marker.epoch||observed.generation!==marker.generation)){
+   deny();return {mode:'hold' as const,enrollment:observed,generation,online};
+  }
+  let queue:readonly PendingItem[];
+  try{queue=await host.queue();}
+  catch(error){if(started===generation)invalidate();throw error;}
   if(await host.localAccount()!==uid||started!==generation||online!==host.online())throw Error('M02_R5_DEVICE_CHANGED');
-  const result=selectMacro02DeviceR5({uid,online,remote,device,queue});
+  let result=selectMacro02DeviceR5({uid,online,remote,device,queue});
+  if(online&&result.enrollment){
+   const e=result.enrollment;
+   if(e.state!=='premium'||!marker){
+    offlineDenied.add(uid);
+   }else{
+    // Clear only after the fresh authenticated matching enrollment and
+    // current session/queue observation; no completed grant is cached.
+    try{host.offlineDenial?.write(uid,false);}catch(error){invalidate();throw error;}
+    offlineDenied.delete(uid);
+   }
+  }
+  if(!online&&(offlineDenied.has(uid)||host.offlineDenial?.read(uid)))result={mode:'hold',enrollment:result.enrollment};
   const identity=JSON.stringify({mode:result.mode,enrollment:result.enrollment,online,device});
   if(!last||last.uid!==uid||last.identity!==identity){generation++;last={uid,identity};}
   return {...result,generation,online};
@@ -48,10 +87,20 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
  async function prepareWrite(uid:string):Promise<ClinicalWriteAuthority>{
   const selected=await resolve(uid);if(selected.mode==='hold'||!selected.enrollment)throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');
   const ep=selected.enrollment.epoch;let first=true;
-  const guard=()=>{if(generation!==selected.generation||host.online()!==selected.online)throw Error('M02_R5_DEVICE_CHANGED');};
+  const guard=()=>{if(generation!==selected.generation||host.online()!==selected.online||!selected.online&&(offlineDenied.has(uid)||host.offlineDenial?.read(uid)))throw Error('M02_R5_DEVICE_CHANGED');};
   const assertFinalQueue=async()=>{guard();const q=await host.queue();const p=selected.mode==='premium'&&ep?countMacro02ActivePending(q,uid,ep):countMacro02Pending(q,uid);guard();if(p.unclassified||selected.mode==='premium'&&p.legacy||selected.mode==='legacy'&&p.premium)throw Error('M02_R5_DEVICE_QUEUE_CONFLICT');};
   const assertCurrent=async()=>{guard();if(first){first=false;await assertFinalQueue();}guard();};
   return Object.freeze({writer:selected.mode,epoch:ep??undefined,assertCurrent,assertFinalQueue});
  }
  return {resolve,prepareWrite,invalidate};
+}
+
+// A new generation can only replace a same-epoch marker after the caller
+// has independently completed the entire current authenticated comparison.
+// Do not accept an epoch change or a lower generation by this route.
+export function assertMacro02VerifiedMarkerSuccessor(old:DeviceEnrollmentR5|null,next:DeviceEnrollmentR5,uid:string){
+ const verified=parseMacro02DeviceR5(next,uid);
+ if(!verified)throw Error('M02_R5_DEVICE_SCOPE');
+ const previous=parseMacro02DeviceR5(old,uid);
+ if(previous&&(previous.epoch!==verified.epoch||previous.generation>verified.generation))throw Error('M02_R5_DEVICE_NO_DOWNGRADE');
 }

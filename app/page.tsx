@@ -1,5 +1,7 @@
 // app/page.tsx
 "use client";
+import {CareContinuity} from "@/components/care-continuity/CareContinuity";
+import {HomeFeatureOpportunity} from "@/components/health-intelligence/BrainFeatureDiscovery";
 import {administrationFeedback} from "@/lib/user-operation-feedback";
 import {HomeBrainPriorityCards} from "@/components/home/HomeBrainPriorityCards";
 import {HomeBrainLedgerDetail} from "@/components/home/HomeBrainLedgerDetail";
@@ -84,7 +86,7 @@ import { useDoseLogs } from "@/hooks/useDoseLogs";
 import { doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { captureHomeDoseReview, assertHomeReviewScope, indexHomeReviewRows, rowsForHomeReview, administrationPresentation } from "@/lib/dose-premium/home-review";
+import { captureHomeDoseReview, assertHomeReviewScope, homeReviewKey, indexHomeReviewRows, rowsForHomeReview, administrationPresentation } from "@/lib/dose-premium/home-review";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useSharedHealthIntelligence as useHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { useBrainV5Pulse } from "@/hooks/useBrainV5Pulse";
@@ -787,7 +789,7 @@ export default function HomePage() {
     );
 
   // M133: somente projeção visual; todos os insights originais permanecem na lista.
-  const activePriorityBrain=useMemo(()=>brainV5Pulse.isLoading?[]:activeHomeBrainPriority(brainV5Pulse.records,activePersonId,new Date().toISOString()),[brainV5Pulse.records,brainV5Pulse.isLoading,activePersonId,horaAtual]);
+  const activePriorityBrain=useMemo(()=>user?.id&&activePersonId&&brainV5Pulse.scopeKey===JSON.stringify([user.id,activePersonId])?activeHomeBrainPriority(brainV5Pulse.records,activePersonId,new Date().toISOString()):[],[brainV5Pulse.records,brainV5Pulse.scopeKey,user?.id,activePersonId,horaAtual]);
   const promotedBrainIds=useMemo(()=>new Set(activePriorityBrain.map(item=>item.insight_id)),[activePriorityBrain]);
   const homeBrainPriorityVisible=activePriorityBrain.slice(0,3);
   const remainingBrainHighlights=useMemo(()=>longitudinalHighlights.filter(item=>!promotedBrainIds.has(item.id)),[longitudinalHighlights,promotedBrainIds]);
@@ -1062,6 +1064,19 @@ export default function HomePage() {
     return () => window.removeEventListener("vault:open-pending-doses", open);
   }, []);
 
+  // One review surface and the existing canonical callback serve both daily and retrospective entry.
+  const careScope={user_id:user?.id??"",person_id:activePersonId??""};
+  const careIdentity=JSON.stringify([careScope.user_id,careScope.person_id]);
+  const careIdentityRef=useRef(careIdentity);careIdentityRef.current=careIdentity;
+  const [careSelection,setCareSelection]=useState<{scope:string;keys:readonly string[]}|null>(null);
+  const [careVerified,setCareVerified]=useState<{scope:string;keys:readonly string[]}>({scope:careIdentity,keys:[]});
+  const [careReturnRevision,setCareReturnRevision]=useState(0);
+  useEffect(()=>{setCareSelection(null);setCareVerified({scope:careIdentity,keys:[]});setCareReturnRevision(0);},[careIdentity]);
+  const pendingReviewDoses=useMemo(()=>{
+    if(!careSelection||careSelection.scope!==careIdentity)return dosesPendentesAtrasadas;
+    const keys=new Set(careSelection.keys);return dosesPendentesAtrasadas.filter(dose=>keys.has(homeReviewKey(dose.review)));
+  },[dosesPendentesAtrasadas,careSelection,careIdentity]);
+
   const [mostrarTodosCompromissos, setMostrarTodosCompromissos] = useState(false);
 
   const [
@@ -1113,7 +1128,7 @@ export default function HomePage() {
     );
   const doseResolutionLockRef = useRef(false);
 
-  const handleResolveDosePendente =
+  const persistResolveDosePendente =
     async (
       dose:
         PendingDose,
@@ -1149,7 +1164,7 @@ export default function HomePage() {
         if(macro02Mode==='hold')throw Error('Confira a autoridade deste aparelho na Central de segurança.');
         if(macro02Mode!=='legacy'&&macro02Mode!=='premium')throw Error('Autoridade de gravação indisponível.');
         if(resolution.kind==='ignored'){
-          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false});
+          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false,collectivePreparation:resolution.collectivePreparation});
           const saved=await doseLogsRepository.getById(id,scope.person_id);
           if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario||!saved.ignorado_em||saved.tomado_em||saved.motivo!==(resolution.motivo?.trim()||'nao_realizada'))throw Error('Registro local requer conferência antes de nova tentativa.');
         }else{
@@ -1157,7 +1172,7 @@ export default function HomePage() {
           if(macro02Mode==='legacy'&&resolution.confirmation)throw Error('A declaração explícita pertence à experiência Premium ainda não confirmada neste aparelho. Nenhum registro foi alterado.');
           const asOf=new Date().toISOString();
           const actualAt=resolution.kind==='scheduled'?civilDoseInstant(dose.data,dose.horario,asOf):resolution.kind==='now'?(resolution.confirmedAt??asOf):civilDoseInstant(resolution.takenAtLocal.slice(0,10),resolution.takenAtLocal.slice(11),asOf);
-          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'taken',tomadoEm:actualAt,quantidade:resolution.confirmation?.quantity,unit:resolution.confirmation?.unit,expected:dose.review.expected,onlyIfPending:true,adjustStock:resolution.confirmation?.adjustStock??dose.data===hoje,automaticStock:macro02Mode==='premium',requireRegisteredStock:resolution.requireRegisteredStock});
+          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'taken',tomadoEm:actualAt,quantidade:resolution.confirmation?.quantity,unit:resolution.confirmation?.unit,expected:dose.review.expected,onlyIfPending:true,adjustStock:resolution.confirmation?.adjustStock??dose.data===hoje,automaticStock:macro02Mode==='premium',requireRegisteredStock:resolution.requireRegisteredStock,collectivePreparation:resolution.collectivePreparation});
           const saved=await doseLogsRepository.getById(id,scope.person_id);
           const actualUnit=readDoseUnit(saved??{}),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
           if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario||saved.ignorado_em||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||(resolution.confirmation!==undefined&&saved.quantidade!==resolution.confirmation.quantity)||actualUnit.state!==expectedUnit.state||JSON.stringify(actualUnit.fields)!==JSON.stringify(expectedUnit.fields))throw Error("Registro local requer conferência antes de nova tentativa.");
@@ -1188,6 +1203,14 @@ export default function HomePage() {
         );
       }
     };
+  const handleResolveDosePendente=async(dose:PendingDose,resolution:PendingDoseResolution,feedback?:"collective")=>{
+    const scope=careIdentityRef.current,key=homeReviewKey(dose.review);
+    await persistResolveDosePendente(dose,resolution,feedback);
+    // The existing callback has already verified the canonical local read-back.
+    // Never credit another person, a vanished row or merely selected intent.
+    if(careIdentityRef.current===scope&&careSelection?.scope===scope)setCareVerified(previous=>({scope,keys:[...new Set([...(previous.scope===scope?previous.keys:[]),key])]}));
+  };
+
 
   // ==========================================================
   // AÇÕES
@@ -1392,6 +1415,13 @@ export default function HomePage() {
             <div className="border-t border-surface-border/70 px-3 pb-3 pt-2"><HomeMedicationAccess onNavigate={href=>{trigger("vibrate");router.push(withReturnTarget(href,"/"));}}/></div>
             </div>
           </motion.section>
+          <CareContinuity key={careIdentity} scope={careScope} today={hoje}
+            ready={doseProjectionReady&&macro02Mode==='premium'} doses={dosesPendentesAtrasadas}
+            verifiedKeys={careVerified.scope===careIdentity?careVerified.keys:[]} returnRevision={careReturnRevision}
+            medications={medicamentos}
+            onIndividual={()=>{setCareSelection(null);setModalPendenciasAberto(true);}}
+            onReview={keys=>{setCareSelection({scope:careIdentity,keys:[...keys]});setModalPendenciasAberto(true);}}
+            onAdd={id=>router.push(`/saude/medicamentos/revisao-retroativa?medicamento_id=${encodeURIComponent(id)}&origem=care-continuity&return_to=${encodeURIComponent('/?open=care-continuity')}`)} />
           {/* ===================================================
               ATENÇÃO
           =================================================== */}
@@ -1420,6 +1450,8 @@ export default function HomePage() {
                 renderAlert={alert => <AlertRow alert={{...alert, href: withReturnTarget(alert.href, "/")}} />} />
             </motion.section>
           )}
+
+          <HomeFeatureOpportunity context={healthIntelligence.context} ready={homeClinicalReady&&!healthIntelligence.isLoading&&!healthIntelligence.error&&!hasImmediateAttentionP7&&activePriorityBrain.length===0} excludedHref={resumoContextual.href} onNavigate={href=>router.push(withReturnTarget(href,"/"))}/>
 
           {/* VAULT_BRAIN_V5_4_R2_HOME_INTELLIGENCE_RAIL */}
 
@@ -1451,7 +1483,7 @@ export default function HomePage() {
                       className="text-violet-400"
                     />
 
-                    <button type="button" onClick={() => navigateHomeBrain("/inteligencia/alertas")} className="flex items-center gap-1.5 text-left active:scale-[0.98]" aria-label="Abrir Central de Inteligência">
+                    <button type="button" onClick={() => navigateHomeBrain("/inteligencia")} className="flex items-center gap-1.5 text-left active:scale-[0.98]" aria-label="Abrir Central de Inteligência">
                       <h2 className="font-display text-base font-semibold tracking-tight text-ink-primary">VAULT Brain</h2>
                       <ChevronRight size={13} className="text-violet-300" />
                     </button>
@@ -1463,7 +1495,7 @@ export default function HomePage() {
                   <span className="sr-only">
                     {healthIntelligence.maturity.totalRecords} registros analisados
                     {brainV5Pulse.journeys.some(item => item.requires_attention) ? ` · ${brainV5Pulse.journeys.filter(item => item.requires_attention).length} decisões em atenção` : brainV5Pulse.brief.total > 0 ? ` · ${brainV5Pulse.brief.total} decisões acompanhadas` : ""}
-                    {brainV5Pulse.counters.new > 0 ? ` · ${brainV5Pulse.counters.new} novo${brainV5Pulse.counters.new === 1 ? "" : "s"}` : ""}
+                    {/* BR04: unread metadata is not a new clinical observation or a priority counter. */}
                   </span>
                 </div>
 
@@ -2366,7 +2398,8 @@ export default function HomePage() {
             MODAL DE DOSES
         ===================================================== */}
 
-        <PendingDosesModal
+        {modalPendenciasAberto&&<PendingDosesModal
+          initialReviewKeys={careSelection?.scope===careIdentity?careSelection.keys:undefined}
           authorityPending={macro02Mode!=='premium'&&macro02Mode!=='legacy'}
           authorityUnavailable={macro02Mode==='unavailable'}
           key={JSON.stringify([user?.id,activePersonId])}
@@ -2378,12 +2411,12 @@ export default function HomePage() {
               "vibrate"
             );
 
-            setModalPendenciasAberto(
-              false
-            );
+            setModalPendenciasAberto(false);
+            if(careSelection?.scope===careIdentity)setCareReturnRevision(value=>value+1);
+            setCareSelection(null);
           }}
           doses={
-            dosesPendentesAtrasadas
+            pendingReviewDoses
           }
           onResolveDose={
             handleResolveDosePendente
@@ -2396,12 +2429,13 @@ export default function HomePage() {
               false
             );
 
+            setCareSelection(null);
             // P8: a expansão abre a área de doses, não o topo genérico do Hoje.
             router.push(
               "/hoje?focus=doses"
             );
           }}
-        />
+        />}
 
       </main>
     </PageTransition>

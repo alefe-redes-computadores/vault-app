@@ -111,13 +111,13 @@ ok(make({},[rn('latest','2026-11-12','sus',0,'p','u',{exige_nova_receita:true})]
 ok(shield.sortSupplyShieldSS7([make({estoque_quantidade:undefined}),make({estoque_quantidade:2})])[0].priority==='d5','ordem prioriza D5 sobre desconhecido');
 const acq=read('app/saude/renovacao/nova/page.tsx');
 ok(acq.includes('MedicationPackageConversionSS7'),'conversor presente no recebimento real');
-ok((acq.match(/<MedicationPackageConversionSS7/g)||[]).length===2,'conversão disponível para compra e SUS');
+ok((acq.match(/<MedicationPackageConversionSS7/g)||[]).length===1&&acq.includes('aria-label="Quantidade registrada"')&&acq.indexOf('aria-label="Quantidade registrada"')>acq.indexOf('Próxima data informada para retorno'),'uma superfície de conversão compartilhada por compra e SUS');
 ok(acq.includes('packageEvidenceMatchesSS7'),'formulário rejeita marcador obsoleto');
-ok((acq.match(/<MedicationPackageConversionSS7[^>]*key=\{liquidDraftKey\}[^>]*draftKey=\{liquidDraftKey\}/g)||[]).length===2 &&
+ok((acq.match(/<MedicationPackageConversionSS7[^>]*key=\{liquidDraftKey\}[^>]*draftKey=\{liquidDraftKey\}/g)||[]).length===1 &&
  acq.includes('JSON.stringify([user.id,activePersonId,selectedMedicamento.id,tipoAquisicao,selectedWithdrawalId || null,selectedMedicamento.estoque_unidade_medida])') &&
  acq.includes('packageEvidenceScope.current !== liquidDraftKey'),'confirmação de embalagem não sobrevive a troca de escopo ou unidade');
 ok(/function updateQuantitySS7[\s\S]*?setPackageEvidence\(null\)/.test(acq) && acq.includes('writePackageEvidenceSS7(description, evidenceForMedication)'),'mudança manual limpa prova de embalagem');
-ok(acq.includes('writePackageEvidenceSS7'),'prova só gravada após confirmação');
+ok(acq.includes('writePackageEvidenceSS7')&&acq.includes('quantityMode==="packages"&&!evidenceForMedication')&&acq.includes('onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}}'),'prova só gravada após confirmação; edição da embalagem invalida total');
 ok(acq.includes('<MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>'),'guia de unidade legado preservado');
 const detail=read('app/saude/medicamentos/detalhes/page.tsx');
 ok(detail.includes('label="+ Registrar aquisição"'),'estoque desconhecido permite recebimento real');

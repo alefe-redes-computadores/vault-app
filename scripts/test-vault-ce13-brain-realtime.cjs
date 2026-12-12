@@ -26,6 +26,17 @@ assert.equal(v5.brainV5IsSnoozed(reviewed,t2),false);
 assert.equal(v5.brainV5PriorityScore({...reviewed,feedback:"dismissed"}),v5.brainV5PriorityScore(current));
 assert.equal(v5.recordBrainV5Review(rows,"other",current.key,current.episode,v5.brainV5ReviewVersion(current),t2)[0],current);
 assert.equal(v5.recordBrainV5Review(rows,"p",current.key,current.episode,"stale",t2)[0],current);
+// BR03: protect at the same pure policy consumed by both repository mutations,
+// not just the button. Existing review metadata remains documentary.
+for(const patch of [{state:"resolved"},{state:"acknowledged"},{state:"monitoring"},{feedback:"dismissed"},{feedback:"useful"},{snoozed_until:"2099-01-01T00:00:00Z"}])assert.equal(v5.brainV5AllowsUserLifecyclePatch(current,patch),false);
+assert.equal(v5.brainV5AllowsUserLifecyclePatch(current,{last_seen_at:t2}),true);
+const oldSuppressed={...current,state:"monitoring",feedback:"dismissed",snoozed_until:"2099-01-01T00:00:00Z",reviewed_at:t1};
+assert.equal(v5.brainV5IsSnoozed(oldSuppressed,t2),false);
+assert.equal(v5.brainV5Counters([oldSuppressed]).attention,1);
+const healed=v5.reconcileBrainV5("p",[base],[oldSuppressed],t2)[0];
+assert.equal(healed.state,"active");assert.equal(healed.snoozed_until,undefined);assert.equal(healed.feedback,undefined);assert.equal(healed.reviewed_at,t1);
+assert.equal(v5.reconcileBrainV5("p",[],[healed],t2,{complete:false})[0].state,"active");
+assert.equal(v5.reconcileBrainV5("p",[],[healed],t2)[0].state,"resolved");
 const shortage = {...base,id:"renovacao-estoque-m",categoria:"estoque",mensagem:"Saldo registrado zerado"};
 const firstShortage = v5.reconcileBrainV5("p",[shortage],[],t1);
 const unknown = v5.reconcileBrainV5("p",[],firstShortage,t2,{unknownStockIds:new Set(["m"])});
@@ -47,11 +58,30 @@ const reopenedChanges=v5.reconcileBrainV5("p",[shortage],closedChanges,new Date(
 assert.deepEqual(reopenedChanges.previous_episodes[0].material_changes,changedRows[0].episode_material_changes);
 assert.equal(reopenedChanges.episode_material_changes,undefined);
 assert.equal(firstShortage[0].episode_material_changes,undefined);
+// BR04 overview uses the same protected state projection, even before legacy
+// suppression is healed; exact episode is carried to the existing detail.
+const overview=v5.brainAttentionOverview([oldSuppressed,{...oldSuppressed,person_id:"foreign",key:"foreign"},{...oldSuppressed,state:"resolved",key:"closed"}],"p");
+assert.equal(overview.length,1);assert.equal(overview[0],oldSuppressed);
+assert.equal(v5.brainAttentionOverview([oldSuppressed],null).length,0);
+assert.equal(v5.brainAttentionOverview([{...oldSuppressed,last_seen_at:t2,reviewed_at:t2}],"p").length,1);
+const exact=new URL(v5.brainExactAnalysisHref(current),"https://vault.local");
+assert.equal(exact.pathname,"/inteligencia/alertas");assert.equal(exact.searchParams.get("insight"),current.insight_id);assert.equal(exact.searchParams.get("alert_key"),current.key);assert.equal(exact.searchParams.get("episode"),String(current.episode));
+// Preserve exact prior ranking order for the same input; only one rank per
+// record is needed. A protected supporting signal must never be hidden by an
+// optional deferred primary of the same typed entity.
+const mixedSafety={...current,key:"protected-follow",insight_id:"protected-follow",lane:"follow_up",snapshot:{...current.snapshot,entidade_tipo:"medicamento",entidade_id:"qa-shared"}};
+const optionalPrimary={...current,key:"optional-next",insight_id:"optional-next",lane:"next",snoozed_until:"2099-01-01T00:00:00Z",snapshot:{...current.snapshot,gravidade_seguranca:"informativa",entidade_tipo:"medicamento",entidade_id:"qa-shared"}};
+const mixedJourney=v5.brainV5Journeys([optionalPrimary,mixedSafety])[0];
+assert.equal(mixedJourney.primary.key,mixedSafety.key);assert.equal(mixedJourney.requires_attention,true);assert.equal(mixedJourney.supporting[0].key,optionalPrimary.key);assert.equal(v5.brainV5DecisionBrief([optionalPrimary,mixedSafety]).total,1);
+const rankedFixture=Array.from({length:180},(_,i)=>({...current,key:"rank-"+String(i).padStart(4,"0"),lane:["now","next","follow_up","review_data"][i%4],state:["active","monitoring","acknowledged","resolved"][i%4],feedback:["useful","dismissed",undefined][i%3],severity_rank:i%11,episode:i%5+1,snapshot:{...current.snapshot,gravidade_seguranca:["informativa","atencao","importante","critica"][i%4]}}));
+const lp={now:4,next:3,follow_up:2,review_data:1},sp={active:3,monitoring:2,acknowledged:1,resolved:0};
+const oldRank=[...rankedFixture].sort((a,b)=>lp[v5.brainV5Lane(b)]-lp[v5.brainV5Lane(a)]||(b.state!=="resolved"&&v5.brainV5ProtectsCondition(b)?sp.active:sp[b.state])-(a.state!=="resolved"&&v5.brainV5ProtectsCondition(a)?sp.active:sp[a.state])||v5.brainV5PriorityScore(b)-v5.brainV5PriorityScore(a)||b.last_detected_at.localeCompare(a.last_detected_at)||a.key.localeCompare(b.key));
+assert.deepEqual(v5.rankBrainV5(rankedFixture).map(x=>x.key),oldRank.map(x=>x.key));
 const seen={...rows[0],last_seen_at:t1};
 rows=v5.reconcileBrainV5("p",[base],[seen],t2);
 assert.equal(rows[0].state,"active");assert.equal(rows[0].last_seen_at,t1);assert.equal(rows[0].occurrences,1);
 rows=v5.reconcileBrainV5("p",[base],[{...rows[0],state:"acknowledged"}],t2);
-assert.equal(rows[0].state,"acknowledged");
+assert.equal(rows[0].state,"active","BR03: revisão histórica não suprime condição vigente");
 rows=v5.reconcileBrainV5("p",[],rows,t2);
 assert.equal(rows[0].state,"resolved");assert.equal(rows[0].closure_reason,"not_reported");
 const other={...rows[0],person_id:"other",key:"other"};rows=v5.reconcileBrainV5("p",[base],[other,...rows],t2);
@@ -92,4 +122,10 @@ assert(pulse.includes("useSharedBrainLedger")&&!pulse.includes("db.settings"));
 assert(reconciler.includes("useSharedBrainLedger")&&!reconciler.includes("readScopedBrainV5Settings"));
 assert(read("hooks/useHealthIntelligence.ts").includes("gerarInsightsSaude(context, {asOf})"));
 assert(!read("hooks/useHealthIntelligence.ts").includes("setInterval("));
+const feedback=read("hooks/useHealthExperienceFeedback.ts"),engine=read("hooks/useHealthIntelligence.ts");
+assert(provider.includes("useHealthIntelligenceEngine({sharedBrainSettings:{settings}})"));
+assert(feedback.includes("!shared&&user?.id?readScopedBrainV5Settings(user.id):undefined"));
+assert(engine.includes("useHealthExperienceFeedback(activePersonId, insights,options.sharedBrainSettings)"));
+assert(provider.includes("[value.context,value.careCommand,value.isLoading,userId,activePersonId,events,rehab]"));
+assert(engine.includes("return useMemo(()=>({"));
 console.log("CE13 synthetic ledger, shared authority, grouping and clock contracts PASS");

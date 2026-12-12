@@ -31,18 +31,40 @@ async function reactive(){
 }
 async function enrollment(){
  const authority=load('lib/dose-premium/cutover-enrollment-authority.ts');
- let calls=0,rpcs=0,unsub=0,authUser=uid,listener,fail=false,release;
- let pause=null;
- const supabase={auth:{onAuthStateChange(fn){listener=fn;return {data:{subscription:{unsubscribe(){unsub++;}}}};},async getUser(){calls++;if(fail)throw Error('transport');return {data:{user:{id:authUser}}};}},async rpc(name){assert.equal(name,'vault_macro02_read_enrollment_r5');rpcs++;if(pause)await pause;return {data:{format:'macro02-enrollment-r3',account_id:uid,state:'legacy',epoch:null,minimum_protocol:3,generation:1}};}};
- const {readMacro02EnrollmentR5:readEnrollment}=load('lib/sync/macro02-enrollment-r5.ts',{'@/lib/supabase/client':{supabase},'@/lib/dose-premium/cutover-enrollment-authority':authority});
+ let calls=0,rpcs=0,unsub=0,authUser=uid,serverUser=uid,token='synthetic-a',listener,fail=false,rpcError=false,remoteAccount=uid,release,afterHook=null;
+ let pause=null;const trace=[];
+ const supabase={auth:{onAuthStateChange(fn){listener=fn;return {data:{subscription:{unsubscribe(){unsub++;}}}};},
+ async getSession(){trace.push('local');return {data:{session:authUser?{user:{id:authUser},access_token:token}:null},error:null};},
+ async getUser(jwt){trace.push('server-user');calls++;assert.equal(jwt,'synthetic-a');if(fail)throw Error('transport');if(afterHook)afterHook();return {data:{user:serverUser?{id:serverUser}:null},error:null};}},
+ rpc(name){assert.equal(name,'vault_macro02_read_enrollment_r5');return {async setHeader(key,value){assert.equal(key,'Authorization');assert.equal(value,'Bearer synthetic-a');trace.push('server-enrollment');rpcs++;if(pause)await pause;return {error:rpcError?{message:'synthetic denied'}:null,data:{format:'macro02-enrollment-r3',account_id:remoteAccount,state:'legacy',epoch:null,minimum_protocol:3,generation:1}};}};}};
+ const {readMacro02EnrollmentR5:readEnrollment}=load('lib/sync/macro02-enrollment-r5.ts',{'@/lib/supabase/client':{supabase},'@/lib/dose-premium/cutover-enrollment-authority':authority,'@/lib/dose-premium/cutover-auth-lifecycle':load('lib/dose-premium/cutover-auth-lifecycle.ts')});
  pause=new Promise(r=>release=r);const first=readEnrollment(uid),second=readEnrollment(uid);assert.equal(first,second);release();await Promise.all([first,second]);pause=null;
- assert.equal(calls,2);assert.equal(rpcs,1);assert.equal(unsub,1);
- await readEnrollment(uid);assert.equal(calls,4);assert.equal(rpcs,2);
+ assert.equal(calls,1);assert.equal(rpcs,1);assert.equal(unsub,1);assert.deepEqual(trace,['local','server-enrollment','server-user','local']);
+ trace.length=0;await readEnrollment(uid);assert.equal(calls,2);assert.equal(rpcs,2);assert.deepEqual(trace,['local','server-enrollment','server-user','local']);
  fail=true;await assert.rejects(readEnrollment(uid),/transport/);fail=false;await readEnrollment(uid);
+ rpcError=true;const beforeRpcError=calls;await assert.rejects(readEnrollment(uid),/ENROLLMENT_UNAVAILABLE/);assert.equal(calls,beforeRpcError);rpcError=false;
  pause=new Promise(r=>release=r);const interrupted=readEnrollment(uid);
- await Promise.resolve();await Promise.resolve();listener('SIGNED_OUT');release();await assert.rejects(interrupted,/M02_R5_/);pause=null;
- authUser=other;await assert.rejects(readEnrollment(uid),/AUTH/);authUser=uid;await readEnrollment(uid);
- console.log('P16: concurrent read coalesced, completed read never cached, transport failure recoverable, identity change rejected');
+ await Promise.resolve();await Promise.resolve();listener('SIGNED_OUT',null);release();await assert.rejects(interrupted,/M02_R5_/);pause=null;
+ authUser=other;const beforeForeign=rpcs;await assert.rejects(readEnrollment(uid),/AUTH/);assert.equal(rpcs,beforeForeign);authUser=uid;
+ serverUser=null;await assert.rejects(readEnrollment(uid),/ACCOUNT_CHANGED/);serverUser=other;await assert.rejects(readEnrollment(uid),/ACCOUNT_CHANGED/);serverUser=uid;
+ remoteAccount=other;await assert.rejects(readEnrollment(uid));remoteAccount=uid;
+ afterHook=()=>{token='synthetic-b';};await assert.rejects(readEnrollment(uid),/ACCOUNT_CHANGED/);afterHook=null;token='synthetic-a';
+ afterHook=()=>{listener('SIGNED_OUT',null);listener('SIGNED_IN',{user:{id:uid},access_token:token});};await assert.rejects(readEnrollment(uid),/ACCOUNT_CHANGED/);afterHook=null;
+ afterHook=()=>listener('TOKEN_REFRESHED',{user:{id:uid},access_token:'synthetic-b'});await assert.rejects(readEnrollment(uid),/ACCOUNT_CHANGED/);afterHook=null;
+ await readEnrollment(uid);
+ // Test the installed SDK's real header behavior (no external network):
+ // the request-specific bearer must win over its default access token.
+ const {createClient}=require('@supabase/supabase-js');let observed;
+ const defaultToken=[{alg:'HS256',typ:'JWT'},{sub:uid,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600}].map(x=>Buffer.from(JSON.stringify(x)).toString('base64url')).join('.')+'.synthetic';
+ const client=createClient('http://127.0.0.1:8765','synthetic-key',{accessToken:async()=>defaultToken,global:{fetch:async(_url,init)=>{observed=new Headers(init.headers).get('authorization');return new Response(JSON.stringify({synthetic:true}),{status:200,headers:{'Content-Type':'application/json'}});}}});
+ const response=await client.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer synthetic-pinned-token');assert.equal(response.error,null);assert.equal(observed,'Bearer synthetic-pinned-token');
+ // The plan-only UI branch has no document or upload, so it must call
+ // the canonical repository through the hook without a second preflight.
+ const prescriptionPage=read('app/saude/renovacao/nova-receita/page.tsx'),planStart=prescriptionPage.indexOf('assertScope();\n        if (planOnly) {\n          await updateMedicamento'),planEnd=prescriptionPage.indexOf('const authority=await prepareMacro02ClinicalWrite(user.id);',planStart);
+ assert(planStart>=0&&planEnd>planStart);
+ const planning=prescriptionPage.slice(planStart,planEnd);assert(planning.includes('await updateMedicamento(')&&planning.includes('return;'));assert(!planning.includes('await prepareMacro02ClinicalWrite('));
+ const medicationHook=read('hooks/useMedicamentos.ts'),medicationRepo=read('lib/repositories/medicamentos.ts');assert(medicationHook.includes('return medicamentosRepository.update(')&&medicationRepo.includes('await prepareMacro02ClinicalWrite(current.user_id)'));
+ console.log('P16/PERF11: exact token pinned in real SDK, RPC then fresh server auth, current session rechecked; no completed cache; account, token, revocation and RPC failures rejected; pure planning skips only redundant UI preflight');
 }
 function recoveryAndDiagnostics(){
  const store=new Map();

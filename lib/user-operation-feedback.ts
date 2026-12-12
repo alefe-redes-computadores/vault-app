@@ -29,8 +29,10 @@ function knownFeedback(message: string, fallback: string, draft: string): string
   if (/Invalid login credentials/i.test(message)) return "E-mail ou senha incorretos. Confira os dados e tente de novo.";
   if (/Email not confirmed/i.test(message)) return "Confirme o e-mail de cadastro antes de entrar.";
   if (/User already registered|user_already_exists|email_exists/i.test(message)) return "Não foi possível concluir a solicitação. Confira seu e-mail ou tente entrar.";
-  if (message === "M02_R5_DEVICE_REVIEW_REQUIRED")
+  if (/^M02_R5_DEVICE_(?:REVIEW_REQUIRED|QUEUE_CONFLICT|LOCAL_REVIEW_REQUIRED|NO_DOWNGRADE)$/.test(message))
     return `${fallback}. A gravação foi bloqueada antes de iniciar porque a autorização deste aparelho precisa ser conferida.${draft} Verifique a conexão com a internet e confira a autorização do aparelho antes de tentar novamente.`;
+  if (/^M02_R5_(?:DEVICE_(?:CHANGED|SESSION_CHANGED|EPOCH_CHANGED|REMOTE_CHANGED|LOCAL_CHANGED|ONLINE_REQUIRED)|ENROLLMENT_UNAVAILABLE|ACCOUNT_CHANGED)$/.test(message))
+    return fallback + ". A conferência foi interrompida; a autorização ainda não foi confirmada." + draft + " Confira o histórico e a autorização antes de repetir.";
   if (/MACRO02_CUTOVER_NON_JSON|M02_CUTOVER_STORAGE_JSONB_WRITE/.test(message))
     return fallback + ". O registro não foi concluído neste aparelho." + draft + " Tente novamente com o aplicativo atualizado.";
   if (message === "M02_RESIDUAL_LOCAL_ONLY_MUTATION" || message === "M02_RESIDUAL_QUEUE_LOCAL_IDENTITY")
@@ -56,6 +58,11 @@ function knownFeedback(message: string, fallback: string, draft: string): string
 
 // Explicit authored validation copy, not an acceptance of arbitrary exception strings.
 const clinicalValidationCopy = new Set<string>([
+  "Aquisição sem confirmação local. Confira o histórico antes de registrar novamente.",
+  "A aparência mudou desde a abertura. Confira novamente antes de salvar.",
+  "Confira o formato e as cores da aparência.",
+  "Confira o nome da etiqueta visual.",
+  "A aparência não foi confirmada. Confira o cadastro antes de repetir.",
   "Confira o cadastro anterior antes de iniciar outro.",
   "Confira a recuperação do cadastro anterior antes de continuar.",
   "Não foi possível preparar a recuperação do cadastro neste aparelho.",
@@ -152,6 +159,15 @@ export function administrationFeedback(evidence: StockEvidence | null | undefine
   const detail=(stock:string)=>["Persistência local concluída.",stock,sync];
   if(evidence?.state==="applied")return {message:"Tomada registrada.",tone:synced?"success":"info",detailLines:detail("Estoque atualizado.")};
   // Historical no-adjustment is not proof of a physical count.
-  if(evidence?.state==="not_applied"&&evidence.reason==="historical_review")return {message:"Tomada registrada.",tone:"info",detailLines:detail("Sem nova baixa neste registro histórico.")};
-  return {message:"Tomada registrada. Estoque requer conciliação.",tone:"warning",reviewStock:true,detailLines:detail("Estoque não movimentado — conciliação necessária.")};
+  if(evidence?.state==="not_applied"&&evidence.reason==="historical_review")return {message:"Tomada registrada. Sem nova baixa.",tone:"info",detailLines:detail("Registro histórico preservado sem nova movimentação. Consulte o recibo e o ciclo no histórico; este estado sozinho não comprova uma contagem física."),reviewStock:true};
+  const reason=evidence?.state==="not_applied"?({
+    unknown_quantity:"Quantidade administrada não comprovada no recibo.",
+    unknown_unit:"Unidade administrada não comprovada no recibo.",
+    unknown_balance:"Saldo não comprovado ou insuficiente no momento do registro.",
+    incompatible_unit:"Unidades do registro e do estoque não conciliadas.",
+    unavailable_basis:"Não foi possível comprovar a sequência entre o registro e o ciclo de estoque.",
+    explicit_no_adjustment:"Registro preservado explicitamente sem movimentação.",
+    historical_review:"Registro histórico sem nova baixa.",
+  } as const)[evidence.reason]:"O recibo de movimentação não está disponível.";
+  return {message:"Tomada registrada. Estoque requer conciliação.",tone:"warning",reviewStock:true,detailLines:[...detail("Estoque não movimentado — conciliação necessária."),reason]};
 }

@@ -52,14 +52,14 @@ for (const [file,content] of [['novo',create],['editar',edit]]) {
 }
 ok(types.includes('laboratorio_etiqueta?: string | null;')&&types.includes('separada do fabricante por aquisição'),'etiqueta visual modelada separadamente da aquisição');
 ok(create.includes('ManufacturerFieldM129')&&create.includes('MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor}')&&create.includes('laboratorio_etiqueta: laboratorioEtiqueta.trim() || undefined')&&create.includes('setLaboratorioEtiqueta'),'criacao preenche e salva etiqueta e HEX');
-ok(edit.includes('setLaboratorioEtiqueta(item.laboratorio_etiqueta || "")')&&edit.includes('MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor}')&&edit.includes('laboratorio_etiqueta: laboratorioEtiqueta.trim() || null'),'edicao carrega, limpa e salva etiqueta e HEX');
+ok(edit.includes('setLaboratorioEtiqueta(declaredMedicationManufacturerV26(item) || "")')&&edit.includes('MedicationCustomColorEditorM138 colors={cores} onChoose={toggleCor}')&&edit.includes('laboratorio_etiqueta: laboratorioEtiqueta.trim() || null'),'edicao carrega, limpa e salva etiqueta e HEX');
 ok(edit.includes('markChanged();')&&edit.includes('ManufacturerFieldM129 label="Laboratório na etiqueta (opcional)"'),'edicao marca mudanca real sem duplicar campo');
 const provenanceM138=read('components/saude/MedicationProvenanceBadge.tsx');
 ok(list.includes('<MedicationProvenanceLineM150P3') && list.includes('declaredManufacturer={med.laboratorio_etiqueta}') && read('lib/medications/medication-list-provenance-m150-p3.ts').includes('Laboratório declarado na etiqueta do cadastro') &&
    provenanceM138.includes('Laboratório declarado na etiqueta') &&
    provenanceM138.includes('Não comprova fabricação da última aquisição') &&
-   detail.includes('<MedicationManufacturerOverviewM128 medicationId={med.id!} userId={med.user_id} personId={med.person_id!}') && read('components/saude/MedicationManufacturerOverviewM128.tsx').includes('Última aquisição realizada') && read('components/saude/MedicationManufacturerOverviewM128.tsx').includes('Etiqueta declarada: {facts.label') && !detail.includes('{manufacturerFacts.summary}</span>') && read('lib/medications/manufacturer-continuity.ts').includes('Etiqueta declarada: ${label') && read('components/saude/MedicationManufacturerOverviewM128.tsx').includes('Etiqueta declarada: {facts.label') && !detail.includes('Etiqueta visual · {med.laboratorio_etiqueta}') &&
-   preview.includes('Etiqueta · {label}'),
+   detail.includes('<MedicationManufacturerOverviewM128 medicationId={med.id!} userId={med.user_id} personId={med.person_id!}') && read('components/saude/MedicationManufacturerOverviewM128.tsx').includes('Última aquisição realizada') && read('components/saude/MedicationManufacturerOverviewM128.tsx').includes('Identidade visual do cadastro') && !detail.includes('{manufacturerFacts.summary}</span>') && read('lib/medications/manufacturer-continuity.ts').includes('Etiqueta declarada: ${label') && read('components/saude/MedicationManufacturerOverviewM128.tsx').includes('Identidade visual do cadastro') && !detail.includes('Etiqueta visual · {med.laboratorio_etiqueta}') &&
+   preview.includes('<MedicationProvenanceBadge name={label} source="etiqueta"/>')&&!preview.includes('Etiqueta · {label}'),
    'etiqueta declarada visível na lista, detalhe e prévia, sem se confundir com fabricante da aquisição');
 // M137 ja possui a associacao de fabricante a uma aquisicao efetiva no cadastro.
 // A M138 nao pode remover essa associacao nem confundir etiqueta visual com a compra.

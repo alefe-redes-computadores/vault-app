@@ -15,7 +15,10 @@ const now='2026-11-29T15:00:00Z';
 const base={person_id:'p',state:'active',lane:'now',family:'medication',first_detected_at:now,last_detected_at:now,episode:1,occurrences:1,severity_rank:100,material_fingerprint:'x'};
 const item=(id,severity,extra={})=>({...base,key:id,insight_id:id,snapshot:{titulo:id,mensagem:id,gravidade_seguranca:severity,kind:'alert',categoria:'estoque',urgencia:'alta',confianca:'alta',amostra:1,evidencias:[],fontes_internas:[],fontes_externas:[]},...extra});
 const records=[item('important','importante'),item('critical','critica'),item('resolved','critica',{state:'resolved'}),item('snooze','critica',{snoozed_until:'2026-11-30T00:00:00Z'}),item('monitor','critica',{state:'monitoring'}),item('foreign','critica',{person_id:'other'}),item('dismissed','critica',{feedback:'dismissed'}),item('attention','atencao')];
-assert.deepEqual(activeHomeBrainPriority(records,'p',now).map(x=>x.insight_id),['critical','important']);
+// BR03 supersedes the historical presentation expectation that critical
+// records could be hidden by review, dismissal or deferral.
+assert.deepEqual(activeHomeBrainPriority(records,'p',now).map(x=>x.insight_id).sort(),['critical','dismissed','important','monitor','snooze']);
+assert.equal(activeHomeBrainPriority([item('reviewed','critica',{state:'acknowledged',reviewed_at:now})],'p',now).length,1);
 assert.deepEqual(activeHomeBrainPriority(records,'other',now).map(x=>x.insight_id),['foreign']);assert.equal(activeHomeBrainPriority(records,null,now).length,0);
 assert.deepEqual(activeHomeBrainPriority([item('critical','critica',{episode:2}),item('critical','critica')],'p',now).length,1);
 assert.equal(records.length,8);
@@ -72,10 +75,11 @@ assert.ok(nav.includes('groupExperienceCompose(composeOptions)')&&nav.includes('
 const {buildBrainPortfolio}=require('../lib/health-intelligence/brain-portfolio.ts');
 const one=buildBrainPortfolio([item('copy-a','critica')]);
 assert.equal(one.headline,'1 decisão para revisar agora');
-assert.ok(one.summary.includes('1 jornada ainda não vista'));
+assert.ok(one.summary.includes('1 jornada em aberto'));assert.equal(one.newCount,1);
 const two=buildBrainPortfolio([item('copy-a','critica'),item('copy-b','importante')]);
 assert.equal(two.headline,'2 decisões para revisar agora');
-assert.ok(two.summary.includes('2 jornadas ainda não vistas'));
+assert.ok(two.summary.includes('2 jornadas em aberto'));assert.equal(two.newCount,2);
+const readTwo=buildBrainPortfolio([item('copy-a','critica',{last_seen_at:now}),item('copy-b','importante',{last_seen_at:now,reviewed_at:now})]);assert.equal(readTwo.summary,two.summary);assert.equal(readTwo.visibleJourneys,two.visibleJourneys);
 const {withReturnTarget,safeReturnTarget}=require('../lib/navigation/return-context.ts');
 const deepLink=withReturnTarget('/inteligencia/alertas?insight=exact%3Aid','/');
 assert.equal(new URL(deepLink,'https://vault.local').searchParams.get('insight'),'exact:id');

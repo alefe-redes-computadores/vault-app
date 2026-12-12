@@ -31,7 +31,7 @@ export function nativeInboxDestination(e:Extra):{category:InboxCategory;destinat
   if(kind==="consulta"&&event)return {category:"consultas",destination:{kind:"consulta",id:event}};
   if((kind==="exame"||kind==="retorno")&&event)return {category:"exames",destination:{kind:"exame",id:event}};
   if(kind==="retirada"&&event)return {category:"retiradas",destination:{kind:"retirada",id:event}};
-  if(kind==="retirada"&&Array.isArray(e.eventIds)&&e.eventIds.length)return {category:"retiradas",destination:{kind:"rotina",id:"retiradas"}};
+  if(kind==="retirada"&&Array.isArray(e.eventIds)&&e.eventIds.length){const day=typeof e.eventDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(e.eventDate)&&Number.isFinite(Date.parse(e.eventDate))&&new Date(e.eventDate+"T12:00:00Z").toISOString().slice(0,10)===e.eventDate?e.eventDate:null;return {category:"retiradas",destination:{kind:"rotina",id:"retiradas",...(day?{parentId:day}:{})}};}
   if(kind==="receita"&&event)return {category:"renovacoes",destination:{kind:"documento",id:event}};
  }
  return null;
@@ -51,7 +51,7 @@ export async function produceInternalBrainCommunication(userId:string,personId:s
  const at=new Date().toISOString();
  await recordInboxCommunication({id:source_key,user_id:userId,person_id:personId,...target,source_key,...copy,created_at:at,produced_at:at});return true;
 }
-type InboxCopy={title:string;body:string};
+type InboxCopy={title:string;body:string;userId?:string;personId?:string;fingerprint?:string};
 async function prepareNative(rows:LocalNotificationSchema[],internalCopy?:ReadonlyMap<number,InboxCopy>){
  const {db}=await import("@/lib/db");
  const {requireLocalFirstUserId}=await import("@/lib/supabase/local-auth");
@@ -69,8 +69,11 @@ async function prepareNative(rows:LocalNotificationSchema[],internalCopy?:Readon
   const at=row.schedule?.at;
   if(!personId||person?.user_id!==userId||!(at instanceof Date)||!Number.isFinite(at.getTime())||row.schedule?.repeats||!row.title||row.title.length>200||(row.body??"").length>1000){notifications.push(row);continue;}
   const scheduled_for=at.toISOString();
-  const proposed=target.category==="insights"?internalCopy?.get(row.id):undefined;
-  const copy=proposed&&proposed.title.length>0&&proposed.title.length<=200&&proposed.body.length<=1000?proposed:{title:row.title,body:row.body??""};
+  const candidate=internalCopy?.get(row.id);
+  // Health-event scheduling spans multiple people and native IDs are 32-bit.
+  // Never attach another occurrence's private text even in a hash collision.
+  const proposed=target.category==="insights"?candidate:candidate&&candidate.userId===userId&&candidate.personId===personId&&typeof candidate.fingerprint==="string"&&candidate.fingerprint.length>0&&candidate.fingerprint===e.vaultReconcileFingerprint?candidate:undefined;
+  const copy=proposed&&proposed.title.length>0&&proposed.title.length<=200&&proposed.body.length<=1000?{title:proposed.title,body:proposed.body}:{title:row.title,body:row.body??""};
   const id=await inboxId([userId,personId,target.category,target.destination,row.id,scheduled_for,copy.title,copy.body,e.brainRevision??null,e.careOccurrence??null]);
   const source_key=await brainInboxSourceKey(userId,personId,e);
   result.push({id,user_id:userId,person_id:personId,...target,...(source_key?{source_key}:{}),...copy,created_at:now,scheduled_for});

@@ -15,11 +15,13 @@ import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
 import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
 import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envelope";
-import {isMacro02Metadata} from "@/lib/dose-premium/cutover-metadata-transport-r5";
+import {isMacro02Metadata,metadataIntentFromQueue} from "@/lib/dose-premium/cutover-metadata-transport-r5";
+import {compoundFromQueueR6} from "@/lib/dose-premium/cutover-compound-r6";
 import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro02-metadata-r5";
 import {sameMacro02JsonbWire} from '@/lib/dose-premium/cutover-storage-codec';
 import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-representation';
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
+import {documentDispatch,documentSuccessor,DOCUMENT_ACK_COLUMNS,documentQueueScope,documentWire,assertDocumentAck,finalizeDocumentAck} from '@/lib/sync/document-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
 import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings, canReplayObsoleteSettingsWriter } from "@/lib/repositories/settings";
@@ -1936,43 +1938,26 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
             });
 
             if (dependency === "enqueue_parent" && localDocument) {
-              await enfileirarOperacao(
-                "documents",
-                "add",
-                localDocument,
-                { dispatchSync: false }
-              );
+              await db.transaction("rw",[db.documents,db.medicamentos,db.syncQueue],async()=>{
+                const fresh=await db.documents.get(localDocument.id!);
+                const source=med.id?await db.medicamentos.get(med.id):undefined;
+                if(!fresh||fresh.user_id!==med.user_id||fresh.person_id!==personId||
+                   !source||source.user_id!==med.user_id||source.person_id!==personId||source.document_id!==fresh.id)
+                  throw new SyncDependencyDeferredError("Vínculo documental alterado. Confira a próxima sincronização.");
+                const pending=await db.syncQueue.where("chave").equals("documents:"+fresh.id).first();
+                if(!pending)await enfileirarOperacao("documents","add",fresh,{dispatchSync:false});
+                // A pending deletion or update is not a new creation request.
+              });
 
               throw new SyncDependencyDeferredError(
                 "Medicamento aguardando o documento vinculado ser enviado primeiro."
               );
             }
 
-            if (dependency === "unlink_orphan" && med.id) {
-              const repairedMedication: Medicamento = {
-                ...med,
-                updated_at: new Date().toISOString(),
-                synced: false,
-              };
-
-              delete repairedMedication.document_id;
-
-              await db.medicamentos.put(repairedMedication);
-              await enfileirarOperacao(
-                "medicamentos",
-                "update",
-                repairedMedication,
-                { dispatchSync: false }
-              );
-
-              med = repairedMedication;
-
-              if (typeof window !== "undefined") {
-                setTimeout(
-                  () => window.dispatchEvent(new Event("sync:process")),
-                  300
-                );
-              }
+            if (dependency === "review_missing_parent") {
+              // Absence is not proof that a clinical relation can be erased.
+              // Never mutate the local medication or immutable queue to repair it.
+              throw Error("Documento vinculado não confirmado. O medicamento e o histórico foram preservados para revisão.");
             }
           }
 
@@ -2226,216 +2211,81 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   // DOCUMENTOS
   // ============================================================
 
-  const syncDocument =
-    async (
-      item:
-        SyncQueueItem
-    ) => {
-      const client =
-        requireSupabase();
-
-      const doc =
-        item.payload as unknown as Document;
-
-      if (
-        item.operation !==
-        "delete"
-      ) {
-        requirePersonId(
-          doc.person_id,
-          "Documento",
-          doc.id
-        );
+  const syncDocument = async (item:SyncQueueItem,uid:string) => {
+    const client=requireSupabase(),scope=documentQueueScope(item,uid);
+    let invalid=false;
+    const {data:{subscription}}=client.auth.onAuthStateChange(event=>{if(event!=='INITIAL_SESSION')invalid=true;});
+    const guard=()=>{if(invalid)throw Error('Documento: sessão alterada. A fila foi preservada.');};
+    try{
+      const session=await client.auth.getSession(),token=session.data.session?.access_token;
+      guard();if(session.error||session.data.session?.user.id!==uid||!token)throw Error('Documento: sessão não confirmada.');
+      const bearer='Bearer '+token;
+      const pinned=await db.transaction('rw',db.syncQueue,async()=>{
+        guard();
+        const live=await db.syncQueue.get(item.id!);
+        if(!live||live.chave!==item.chave||documentQueueScope(live,uid).person_id!==scope.person_id)return null;
+        if(!live.document_dispatch){
+          live.document_dispatch={operation:live.operation,payload:live.payload};
+          await db.syncQueue.put(live);
+        }
+        return documentDispatch(live,uid);
+      });
+      guard();if(!pinned)return false;
+      item=pinned;
+      const scoped=()=>client.from('documents').select(DOCUMENT_ACK_COLUMNS).eq('id',scope.id).eq('user_id',uid).eq('person_id',scope.person_id).setHeader('Authorization',bearer);
+      let rows:unknown;
+      if(item.operation==='add'){
+        // Creation must not overwrite a different existing document on retry.
+        const response=await client.from('documents').upsert(documentWire(item.payload as unknown as Document),{onConflict:'id',ignoreDuplicates:true}).select(DOCUMENT_ACK_COLUMNS).setHeader('Authorization',bearer);
+        guard();if(response.error)throw Error('Documento: criação não confirmada.');
+        if(response.data?.length===0){const existing=await scoped();guard();if(existing.error)throw Error('Documento: criação anterior não confirmada.');rows=existing.data;}
+        else rows=response.data;
+      }else if(item.operation==='update'){
+        const after=documentWire(item.payload as unknown as Document);
+        const before=item.document_before;
+        if(!before){
+          // Legacy intents have no trustworthy baseline. Only an exact
+          // already-applied result may complete the existing ACK path.
+          const result=await scoped();
+          guard();if(result.error)throw Error('Não foi possível conferir o documento.');
+          rows=result.data;
+        }else{
+          const image=Object.fromEntries(DOCUMENT_ACK_COLUMNS.split(',').map(key=>[key,before[key]??null]));
+          const result=await client.rpc('vault_rx04_update_document',{p_before:image,p_after:after}).setHeader('Authorization',bearer);
+          guard();if(result.error)throw Error('Não foi possível confirmar a edição. A versão local foi preservada.');
+          rows=[result.data];
+        }
+      }else{
+        const before=item.document_before;
+        if(!before)throw Error('Não foi possível conferir a versão anterior à exclusão. O pedido foi preservado.');
+        const image=Object.fromEntries(DOCUMENT_ACK_COLUMNS.split(',').map(key=>[key,before[key]??null]));
+        const response=await client.rpc('vault_rx04_delete_document',{p_before:image}).setHeader('Authorization',bearer);
+        guard();if(response.error)throw Error('Exclusão não confirmada. Confira os vínculos e a versão do documento.');
+        rows=[response.data];
       }
-
-      const documentPayload =
-        {
-          user_id:
-            doc.user_id,
-
-          person_id:
-            doc.person_id,
-
-          category_id:
-            doc.category_id,
-
-          type:
-            doc.type,
-
-          title:
-            doc.title,
-
-          description:
-            doc.description ||
-            null,
-
-          metadata:
-            doc.metadata ||
-            {},
-
-          attachments:
-            doc.attachments ||
-            [],
-
-          is_favorite:
-            doc.is_favorite,
-
-          vault_id:
-            doc.vault_id ||
-            null,
-
-          hospital_id:
-            doc.hospital_id ||
-            null,
-
-          medico_id:
-            doc.medico_id ||
-            null,
-
-          entidade_tipo:
-            doc.entidade_tipo ||
-            null,
-
-          entidade_id:
-            doc.entidade_id ||
-            null,
-
-          created_at:
-            doc.created_at,
-
-          updated_at:
-            doc.updated_at,
-        };
-
-      switch (
-        item.operation
-      ) {
-        case "add": {
-          if (
-            !doc.id
-          ) {
-            throw new Error(
-              "Documento sem id."
-            );
-          }
-
-          const {
-            error,
-          } =
-            await client
-              .from(
-                "documents"
-              )
-              .upsert(
-                {
-                  id:
-                    doc.id,
-
-                  ...documentPayload,
-                },
-                {
-                  onConflict:
-                    "id",
-                }
-              );
-
-          if (
-            error
-          ) {
-            throw new Error(
-              `Documents add error: ${error.message}`
-            );
-          }
-
-          break;
-        }
-
-        case "update": {
-          if (
-            !doc.id
-          ) {
-            throw new Error(
-              "Documento sem id."
-            );
-          }
-
-          const {
-            data:
-              updatedRows,
-            error,
-          } =
-            await client
-              .from(
-                "documents"
-              )
-              .update(
-                documentPayload
-              )
-              .eq(
-                "id",
-                doc.id
-              )
-              .select(
-                "id"
-              );
-
-          if (
-            error
-          ) {
-            throw new Error(
-              `Documents update error: ${error.message}`
-            );
-          }
-
-          if (
-            !updatedRows ||
-            updatedRows.length ===
-              0
-          ) {
-            throw new Error(
-              `Documents update não alterou nenhuma linha: ${doc.id}`
-            );
-          }
-
-          break;
-        }
-
-        case "delete": {
-          const id =
-            requirePayloadId(
-              item
-            );
-
-          const {
-            error,
-          } =
-            await client
-              .from(
-                "documents"
-              )
-              .delete()
-              .eq(
-                "id",
-                id
-              );
-
-          if (
-            error
-          ) {
-            throw new Error(
-              `Documents delete error: ${error.message}`
-            );
-          }
-
-          break;
-        }
-
-        default:
-          throw new Error(
-            `Operação não suportada em documents: ${item.operation}`
-          );
-      }
-    };
+      assertDocumentAck(item,uid,rows);
+      const verified=await client.auth.getUser(token);guard();
+      if(verified.error||verified.data.user?.id!==uid)throw Error('Documento: conta não confirmada.');
+      const current=await client.auth.getSession();guard();
+      if(current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)throw Error('Documento: sessão alterada.');
+      const advanced=await db.transaction('rw',db.syncQueue,async()=>{
+        guard();
+        const live=await db.syncQueue.get(item.id!);
+        if(!live)return true;
+        const successor=documentSuccessor(live,item,uid,rows);
+        if(!successor)return false;
+        await db.syncQueue.update(item.id!,successor);
+        guard();return true;
+      });
+      if(advanced)return false;
+      return await finalizeDocumentAck({
+        assertSession:guard,transaction:run=>db.transaction('rw',[db.documents,db.syncQueue],run),
+        readQueue:id=>db.syncQueue.get(id),readDocument:id=>db.documents.get(id),
+        hasOtherQueue:async(key,id)=>!!await db.syncQueue.where('chave').equals(key).filter(q=>q.id!==id).first(),
+        markSynced:id=>db.documents.update(id,{synced:true}),deleteQueue:id=>db.syncQueue.delete(id),
+      },item,uid,rows);
+    }finally{invalid=true;subscription.unsubscribe();}
+  };
 
   // ============================================================
   // EXAMES
@@ -5059,12 +4909,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           break;
 
         case "documents":
-          await markRecordSyncedIfCurrent(
-            db.documents,
-            payload.id,
-            expectedUpdatedAt
-          );
-          break;
+          throw Error('Documento exige confirmação específica de conteúdo.');
 
         case "tratamentos":
           await markRecordSyncedIfCurrent(
@@ -5403,10 +5248,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           return;
 
         case "documents":
-          await syncDocument(
-            item
-          );
-          return;
+          throw Error('Documento exige confirmação específica de conteúdo e sessão.');
 
         case "tratamento_visual_identity":
           {
@@ -5908,6 +5750,23 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   );
 
                 try {
+                  // The canonical envelope hides document references from the
+                  // ordinary dependency sorter. Wait for exact pending document
+                  // operations even when a document is in backoff or failed.
+                  if(item.payload.macro02_compound!==undefined||isMacro02Metadata(item)){
+                    const compound=compoundFromQueueR6(item);
+                    const intents=compound?compound.metadata:[metadataIntentFromQueue(item)].filter(i=>i!==null);
+                    const refs=new Set<string>();
+                    if(typeof compound?.medication_after.document_id==="string")refs.add(compound.medication_after.document_id);
+                    for(const intent of intents)for(const change of intent.changes){
+                      if(typeof change.after?.document_id==="string")refs.add(change.after.document_id);
+                    }
+                    let pendingDocument=false;
+                    for(const documentId of refs){
+                      if(await db.syncQueue.where("chave").equals("documents:"+documentId).count()){pendingDocument=true;break;}
+                    }
+                    if(pendingDocument){result.processed--;continue;}
+                  }
                   if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
                     result.processed--;
                     continue;
@@ -5967,6 +5826,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       const {processCanonicalHealthQueue}=await import('../lib/repositories/healthCanonicalWrite');
                       return processCanonicalHealthQueue(db,item,authenticatedUser.id,canonicalLab);
                     }
+                    if(item.table==='documents')return syncDocument(item,authenticatedUser.id);
                     const sendResult=await syncItem(item);
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;
                     if(item.table==='doseLogs'&&typeof sendResult==='boolean')return sendResult;

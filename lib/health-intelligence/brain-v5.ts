@@ -125,7 +125,11 @@ export function reconcileBrainV5(personId:string,current:HealthInsight[],previou
     const key=brainV5Key(personId,i), old=map.get(key), semantics=brainSignalSemantics(i), rank=semantics.factors.total, snapshot=snap(i), fp=fingerprint(i,snapshot); active.add(key);
     const material=!old||previousFingerprint(old)!==fp, resurfaced=old?.state==="resolved", escalated=!!old&&((sev[i.gravidadeSeguranca||"informativa"]||0)>(sev[old.snapshot.gravidade_seguranca||"informativa"]||0)||(sev[i.urgencia]||0)>(sev[old.snapshot.urgencia]||0));
     const snoozeExpired=Boolean(old?.snoozed_until&&old.snoozed_until<=now);
-    const wake=resurfaced||escalated||snoozeExpired;
+    // BR03: only a fresh evaluation can repair a suppressed *current*
+    // condition. Historical records not reported in this evaluation are untouched.
+    const protectedCurrent=semantics.lane==="now"||["critica","importante","atencao"].includes(i.gravidadeSeguranca??"");
+    const suppressed=Boolean(old&&protectedCurrent&&(old.state==="acknowledged"||old.state==="monitoring"||old.snoozed_until||old.feedback==="dismissed"||old.feedback==="review_later"));
+    const wake=resurfaced||escalated||snoozeExpired||suppressed;
     const previousEpisodes = resurfaced && old.resolved_at && old.closure_reason !== "user_marked"
       ? [...(old.previous_episodes ?? []).filter(item=>item.episode !== (old.episode || 1)), {
           episode: old.episode || 1,
@@ -144,7 +148,7 @@ export function reconcileBrainV5(personId:string,current:HealthInsight[],previou
       ...(materialChanges?.length ? {episode_material_changes:materialChanges} : {}),
       episode_started_at:!old||resurfaced?now:old.episode_started_at,
       episode_initial_snapshot:!old||resurfaced?snapshot:old.episode_initial_snapshot,
-      reviewed_at:material||resurfaced?undefined:old?.reviewed_at,person_id:personId,insight_id:i.id,family:brainV5Family(i),schema_version:1,lane:semantics.lane,domain:semantics.domain,actionability:semantics.actionability,evidence_quality:semantics.evidenceQuality,priority_factors:semantics.factors,state:wake?"active":old?.state||"active",state_updated_at:!old||wake?now:old.state_updated_at,feedback:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback,feedback_reset_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?now:old?.feedback_reset_at,feedback_updated_at:(resurfaced||escalated)&&old?.feedback==="dismissed"?undefined:old?.feedback_updated_at,first_detected_at:old?.first_detected_at||now,last_detected_at:material||resurfaced?now:old?.last_detected_at||now,last_seen_at:resurfaced?undefined:old?.last_seen_at,resolved_at:resurfaced||escalated?undefined:old?.resolved_at,...(!resurfaced&&!escalated&&old?.state==="resolved"&&old.closure_reason?{closure_reason:old.closure_reason}:{}),snoozed_until:wake?undefined:old?.snoozed_until,occurrences:old?(material||resurfaced?(old.occurrences||1)+1:(old.occurrences||1)):1,episode:old?(resurfaced?(old.episode||1)+1:(old.episode||1)):1,severity_rank:rank,material_fingerprint:fp,snapshot});
+      reviewed_at:material||resurfaced?undefined:old?.reviewed_at,person_id:personId,insight_id:i.id,family:brainV5Family(i),schema_version:1,lane:semantics.lane,domain:semantics.domain,actionability:semantics.actionability,evidence_quality:semantics.evidenceQuality,priority_factors:semantics.factors,state:wake?"active":old?.state||"active",state_updated_at:!old||wake?now:old.state_updated_at,feedback:((resurfaced||escalated)&&old?.feedback==="dismissed")||(suppressed&&["dismissed","review_later"].includes(old?.feedback??""))?undefined:old?.feedback,feedback_reset_at:((resurfaced||escalated)&&old?.feedback==="dismissed")||(suppressed&&["dismissed","review_later"].includes(old?.feedback??""))?now:old?.feedback_reset_at,feedback_updated_at:((resurfaced||escalated)&&old?.feedback==="dismissed")||(suppressed&&["dismissed","review_later"].includes(old?.feedback??""))?undefined:old?.feedback_updated_at,first_detected_at:old?.first_detected_at||now,last_detected_at:material||resurfaced?now:old?.last_detected_at||now,last_seen_at:resurfaced?undefined:old?.last_seen_at,resolved_at:resurfaced||escalated?undefined:old?.resolved_at,...(!resurfaced&&!escalated&&old?.state==="resolved"&&old.closure_reason?{closure_reason:old.closure_reason}:{}),snoozed_until:wake?undefined:old?.snoozed_until,occurrences:old?(material||resurfaced?(old.occurrences||1)+1:(old.occurrences||1)):1,episode:old?(resurfaced?(old.episode||1)+1:(old.episode||1)):1,severity_rank:rank,material_fingerprint:fp,snapshot});
   }
   for(const [key,x] of map) if(options.complete !== false && !active.has(key)&&x.state!=="resolved" && !(x.snapshot.categoria==="estoque" && x.snapshot.entidade_tipo==="medicamento" && options.unknownStockIds?.has(x.snapshot.entidade_id ?? ""))) map.set(key,{...x,state:"resolved",state_updated_at:now,resolved_at:now,closure_reason:x.insight_id.startsWith("quantidade-confirmada-")?"dose_episode_not_reported":"not_reported"});
   // Retention applies to resolved history; an old active alert must not disappear.
@@ -162,17 +166,24 @@ const feedbackPriority:Record<string,number>={useful:20,already_knew:-40,not_rel
 const statePriority:Record<BrainV5State,number>={active:3,monitoring:2,acknowledged:1,resolved:0};
 export function brainV5PriorityScore(x:BrainV5Alert){
   const factors=x.priority_factors?.total??x.severity_rank??brainSignalSemantics(alertInsight(x)).factors.total;
-  return factors+(brainV5RequiresAttention(x)?0:(feedbackPriority[x.feedback||""]||0))+Math.min(30,Math.max(0,(x.episode||1)-1)*10);
+  return factors+(brainV5ProtectsCondition(x)?0:(feedbackPriority[x.feedback||""]||0))+Math.min(30,Math.max(0,(x.episode||1)-1)*10);
 }
 export function brainV5PriorityReason(x:BrainV5Alert){
   const lane={now:"ação prioritária",next:"próxima ação",follow_up:"acompanhamento",review_data:"qualidade dos dados"}[brainV5Lane(x)];
   const quality={strong:"evidência forte",moderate:"evidência moderada",limited:"evidência limitada"}[x.evidence_quality??"limited"];
-  const memory=brainV5IsSnoozed(x)?`adiado até ${formatSnoozeDate(x.snoozed_until!)}`:x.state==="monitoring"||x.feedback==="review_later"?"adiado por você":x.state==="acknowledged"?"já revisado":!x.last_seen_at?"novo":"ativo";
+  const memory=x.state!=="resolved"&&brainV5ProtectsCondition(x)?"condição em acompanhamento":brainV5IsSnoozed(x)?`adiado até ${formatSnoozeDate(x.snoozed_until!)}`:x.state==="monitoring"||x.feedback==="review_later"?"adiado por você":x.state==="acknowledged"?"revisão registrada":"observação disponível";
   return `${lane} · ${quality} · ${memory}`;
 }
-export function brainV5IsSnoozed(x:BrainV5Alert,now=new Date().toISOString()){return Boolean(x.snoozed_until&&x.snoozed_until>now);}
+export function brainV5IsSnoozed(x:BrainV5Alert,now=new Date().toISOString()){return Boolean(!brainV5ProtectsCondition(x)&&x.snoozed_until&&x.snoozed_until>now);}
 export function formatSnoozeDate(iso:string){const date=new Date(iso);return Number.isFinite(date.getTime())?date.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}):"data escolhida";}
-export function rankBrainV5(items:BrainV5Alert[]){const lp:Record<BrainDecisionLane,number>={now:4,next:3,follow_up:2,review_data:1};return [...items].sort((a,b)=>lp[brainV5Lane(b)]-lp[brainV5Lane(a)]||statePriority[b.state]-statePriority[a.state]||brainV5PriorityScore(b)-brainV5PriorityScore(a)||b.last_detected_at.localeCompare(a.last_detected_at)||a.key.localeCompare(b.key));}
+export function rankBrainV5(items:BrainV5Alert[]){
+  const lp:Record<BrainDecisionLane,number>={now:4,next:3,follow_up:2,review_data:1};
+  // Compute each existing rank once per input, rather than rebuilding
+  // semantic factors repeatedly inside the sorting comparator.
+  return items.map(item=>({item,lane:lp[brainV5Lane(item)],state:item.state!=="resolved"&&brainV5ProtectsCondition(item)?statePriority.active:statePriority[item.state],score:brainV5PriorityScore(item)}))
+    .sort((a,b)=>b.lane-a.lane||b.state-a.state||b.score-a.score||b.item.last_detected_at.localeCompare(a.item.last_detected_at)||a.item.key.localeCompare(b.item.key))
+    .map(x=>x.item);
+}
 export function brainV5JourneyKey(item:BrainV5Alert){
   const snapshot = item.snapshot;
   // CE13: group only V52 co-occurrences sharing the same explicitly linked stimulant dose set.
@@ -199,15 +210,16 @@ export function brainV5Journeys(items:BrainV5Alert[]):BrainV5Journey[]{
     const key=brainV5JourneyKey(item), bucket=groups.get(key);
     if(bucket)bucket.push(item);else groups.set(key,[item]);
   }
-  return [...groups].map(([key,signals])=>{
-    const ranked=rankBrainV5(signals),primary=ranked[0];
-    return {key,label:primary.snapshot.titulo,primary,supporting:ranked.slice(1),total:ranked.length,lane:brainV5Lane(primary),requires_attention:ranked.some(brainV5RequiresAttention)};
-  }).sort((a,b)=>{
-    const ranked=rankBrainV5([a.primary,b.primary]);
-    if(ranked[0]===a.primary&&ranked[1]===b.primary)return -1;
-    if(ranked[0]===b.primary&&ranked[1]===a.primary)return 1;
-    return a.key.localeCompare(b.key);
+  const journeys=[...groups].map(([key,signals])=>{
+    const ranked=rankBrainV5(signals);
+    // A deferred optional observation cannot become the sole projection of
+    // a journey that also contains an open protected condition.
+    const protectedPrimary=ranked.find(brainV5ProtectsCondition);
+    const primary=protectedPrimary??ranked[0];
+    return {key,label:primary.snapshot.titulo,primary,supporting:ranked.filter(item=>item!==primary),total:ranked.length,lane:brainV5Lane(primary),requires_attention:!!protectedPrimary};
   });
+  const order=new Map(rankBrainV5(journeys.map(j=>j.primary)).map((item,index)=>[item,index]));
+  return journeys.sort((a,b)=>order.get(a.primary)!-order.get(b.primary)!||a.key.localeCompare(b.key));
 }
 export function brainV5DecisionBrief(items:BrainV5Alert[]){
   const journeys=brainV5Journeys(items),open=journeys.map(x=>x.primary).filter(x=>!brainV5IsSnoozed(x));
@@ -215,14 +227,14 @@ export function brainV5DecisionBrief(items:BrainV5Alert[]){
   for(const item of open)lanes[brainV5Lane(item)]++;
   // Legacy ledgers used monitoring/review_later without a date. Preserve that
   // memory while newer entries carry an explicit return deadline.
-  const deferred=journeys.filter(x=>brainV5IsSnoozed(x.primary)||x.primary.state==="monitoring"||x.primary.feedback==="review_later").length;
+  const deferred=journeys.filter(x=>!brainV5ProtectsCondition(x.primary)&&(brainV5IsSnoozed(x.primary)||x.primary.state==="monitoring"||x.primary.feedback==="review_later")).length;
   const headline=lanes.now?`${lanes.now} ${lanes.now===1?"sinal":"sinais"} para revisar agora`:lanes.next?`${lanes.next} ${lanes.next===1?"próxima ação organizada":"próximas ações organizadas"}`:open.length?"Acompanhamento sem urgência comprovada":"Nenhuma ação aberta";
   const details=[lanes.next?`${lanes.next} nos próximos dias`:"",deferred?`${deferred} ${deferred===1?"adiado":"adiados"} por você`:"",lanes.review_data?`${lanes.review_data} ${lanes.review_data===1?"pede":"pedem"} mais dados`:""].filter(Boolean);
   const supporting=journeys.reduce((sum,item)=>sum+item.supporting.length,0);
   if(supporting)details.push(`${supporting} ${supporting===1?"sinal relacionado agrupado":"sinais relacionados agrupados"}`);
   return {headline,summary:details.join(" · ")||"O histórico permanece acompanhado.",primary:open[0]??null,lanes,deferred,total:open.length,signals:open.length+supporting,supporting};
 }
-export function brainV5Counters(items:BrainV5Alert[]){const a=items.filter(x=>x.state!=="resolved"),visible=a.filter(x=>!brainV5IsSnoozed(x));return {active:visible.length,new:visible.filter(x=>!x.last_seen_at).length,monitoring:a.filter(x=>x.state==="monitoring").length,snoozed:a.filter(x=>brainV5IsSnoozed(x)).length,resolved:items.filter(x=>x.state==="resolved").length,attention:visible.filter(brainV5RequiresAttention).length};}
+export function brainV5Counters(items:BrainV5Alert[]){const a=items.filter(x=>x.state!=="resolved"),visible=a.filter(x=>!brainV5IsSnoozed(x));return {active:visible.length,new:visible.filter(x=>!x.last_seen_at).length,monitoring:a.filter(x=>x.state==="monitoring"&&!brainV5ProtectsCondition(x)).length,snoozed:a.filter(x=>brainV5IsSnoozed(x)).length,resolved:items.filter(x=>x.state==="resolved").length,attention:visible.filter(brainV5ProtectsCondition).length};}
 
 // A cor usa gravidade explícita; confiança/amostra nunca pintam o cartão de vermelho.
 export function brainV5Presentation(x: BrainV5Alert) {
@@ -230,4 +242,29 @@ export function brainV5Presentation(x: BrainV5Alert) {
 }
 export function brainV5RequiresAttention(x: BrainV5Alert) {
   return brainV5Lane(x) === "now" || (brainV5Lane(x) === "next" && ["critica","importante","atencao"].includes(x.snapshot.gravidade_seguranca||""));
+}
+
+/** BR03 is a lifecycle protection, not a new clinical classification.
+ * Operational priority and clinically meaningful safety signals cannot be
+ * dismissed/closed by generic communication actions. */
+export function brainV5ProtectsCondition(x:BrainV5Alert):boolean {
+ return brainV5RequiresAttention(x)||["critica","importante","atencao"].includes(x.snapshot.gravidade_seguranca??"");
+}
+export function brainV5AllowsUserLifecyclePatch(x:BrainV5Alert,patch:Partial<Pick<BrainV5Alert,"state"|"feedback"|"snoozed_until"|"closure_reason">>):boolean{
+ if(!brainV5ProtectsCondition(x))return true;
+ // Keep reading metadata separate; only the evaluator may close/reopen a protected condition.
+ return patch.state===undefined&&patch.feedback===undefined&&patch.snoozed_until===undefined&&patch.closure_reason===undefined;
+}
+
+/** BR04: the overview is a read-only projection of the shared ledger.
+ * An exact person fence is repeated here; account ownership is supplied by
+ * the shared provider. Reading, legacy deferral and feedback never remove a
+ * protected open condition. No claim that a ledger snapshot is a fresh exam. */
+export function brainAttentionOverview(records:readonly BrainV5Alert[],personId:string|null|undefined){
+ if(!personId)return [];
+ const severity=(row:BrainV5Alert)=>row.snapshot.gravidade_seguranca==="critica"?3:row.snapshot.gravidade_seguranca==="importante"?2:row.snapshot.gravidade_seguranca==="atencao"?1:0;
+ return rankBrainV5(records.filter(row=>row.person_id===personId&&row.state!=="resolved"&&brainV5ProtectsCondition(row))).sort((a,b)=>severity(b)-severity(a));
+}
+export function brainExactAnalysisHref(row:BrainV5Alert){
+ return "/inteligencia/alertas?"+new URLSearchParams({insight:row.insight_id,alert_key:row.key,episode:String(row.episode||1)}).toString();
 }

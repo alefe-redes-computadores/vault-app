@@ -8,10 +8,15 @@ import type { BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
 import { readInsightFeedbackV4, writeInsightFeedbackV4, type InsightFeedbackV4 } from "@/lib/health-intelligence/feedback-v4";
 import { mergeExperienceFeedback, toBrainFeedback } from "@/lib/health-intelligence/experience-feedback";
 import { brainV5AlertLedgerRepository } from "@/lib/repositories/brainV5AlertLedger";
-export function useHealthExperienceFeedback(personId: string | null | undefined, insights: HealthInsight[]) {
+export type SharedBrainSettingsRead={settings:{user_id:string;brain_v5_alert_ledger:BrainV5Alert[]}|undefined};
+export function useHealthExperienceFeedback(personId: string | null | undefined, insights: HealthInsight[],shared?:SharedBrainSettingsRead) {
   const { user } = useAuth();
   const [revision, setRevision] = useState(0);
-  const settings = useLiveQuery(async () => user?.id ? readScopedBrainV5Settings(user.id) : undefined, [user?.id]) as ({ user_id?: string; brain_v5_alert_ledger?: BrainV5Alert[] } | undefined);
+  // The app provider already observes this exact account-owned ledger.
+  // Retain standalone consumers without creating a second IndexedDB read
+  // and merge in the normal shared tree.
+  const ownSettings=useLiveQuery(async()=>!shared&&user?.id?readScopedBrainV5Settings(user.id):undefined,[user?.id,Boolean(shared)]);
+  const settings=shared?shared.settings:ownSettings;
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
     const storage = (event: StorageEvent) => {
