@@ -1,0 +1,357 @@
+{
+  "format": "rx04-schema-preimage-v1",
+  "date": "2026-12-12",
+  "clinical_data": false,
+  "baseline": "e32d8d29789bbc3274541b34cb281ff02dea618d",
+  "warning": "Historical schema preimage only. Never restore destructive FK actions, blind writers or attachment deletion policies. Not a database or Storage backup.",
+  "policies": [
+    {
+      "cmd": "ALL",
+      "name": "Acesso total ao dono",
+      "qual": "((auth.uid())::text = (user_id)::text)",
+      "check": null,
+      "roles": [
+        "public"
+      ],
+      "table": "documents",
+      "schema": "public",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "INSERT",
+      "name": "Vault editors can insert documents",
+      "qual": null,
+      "check": "(((auth.uid())::text = (user_id)::text) AND ((vault_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM vault_members vm\n  WHERE ((vm.vault_id = documents.vault_id) AND (vm.user_id = auth.uid()) AND (vm.status = 'accepted'::text) AND (vm.permission = ANY (ARRAY['edit'::text, 'admin'::text]))))) OR (EXISTS ( SELECT 1\n   FROM vaults v\n  WHERE ((v.id = documents.vault_id) AND (v.user_id = auth.uid()))))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "documents",
+      "schema": "public",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "UPDATE",
+      "name": "Vault editors can update documents",
+      "qual": "((vault_id IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM vault_members vm\n  WHERE ((vm.vault_id = documents.vault_id) AND (vm.user_id = auth.uid()) AND (vm.status = 'accepted'::text) AND (vm.permission = ANY (ARRAY['edit'::text, 'admin'::text]))))))",
+      "check": "((vault_id IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM vault_members vm\n  WHERE ((vm.vault_id = documents.vault_id) AND (vm.user_id = auth.uid()) AND (vm.status = 'accepted'::text) AND (vm.permission = ANY (ARRAY['edit'::text, 'admin'::text]))))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "documents",
+      "schema": "public",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "SELECT",
+      "name": "Vault members can view documents",
+      "qual": "((vault_id IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM vault_members vm\n  WHERE ((vm.vault_id = documents.vault_id) AND (vm.user_id = auth.uid()) AND (vm.status = 'accepted'::text)))))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "documents",
+      "schema": "public",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "SELECT",
+      "name": "macro02_worker_restrict",
+      "qual": "(user_id = vault_macro02_private.actor_uid())",
+      "check": null,
+      "roles": [
+        "vault_macro02_worker"
+      ],
+      "table": "documents",
+      "schema": "public",
+      "permissive": "RESTRICTIVE"
+    },
+    {
+      "cmd": "SELECT",
+      "name": "macro02_worker_select",
+      "qual": "(user_id = vault_macro02_private.actor_uid())",
+      "check": null,
+      "roles": [
+        "vault_macro02_worker"
+      ],
+      "table": "documents",
+      "schema": "public",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "DELETE",
+      "name": "vault_a0_avatars_delete",
+      "qual": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "INSERT",
+      "name": "vault_a0_avatars_insert",
+      "qual": null,
+      "check": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "SELECT",
+      "name": "vault_a0_avatars_select",
+      "qual": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "UPDATE",
+      "name": "vault_a0_avatars_update",
+      "qual": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "INSERT",
+      "name": "vault_a0_clinical_insert",
+      "qual": null,
+      "check": "((bucket_id = 'clinical-private'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (length(split_part(name, '/'::text, 3)) > 0) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)) AND (EXISTS ( SELECT 1\n   FROM persons p\n  WHERE (((p.id)::text = split_part(objects.name, '/'::text, 2)) AND (p.user_id = ( SELECT auth.uid() AS uid))))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "SELECT",
+      "name": "vault_a0_clinical_select",
+      "qual": "((bucket_id = 'clinical-private'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (length(split_part(name, '/'::text, 3)) > 0) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)) AND (EXISTS ( SELECT 1\n   FROM persons p\n  WHERE (((p.id)::text = split_part(objects.name, '/'::text, 2)) AND (p.user_id = ( SELECT auth.uid() AS uid))))))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "UPDATE",
+      "name": "vault_a0_clinical_update",
+      "qual": "((bucket_id = 'clinical-private'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (length(split_part(name, '/'::text, 3)) > 0) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)) AND (EXISTS ( SELECT 1\n   FROM persons p\n  WHERE (((p.id)::text = split_part(objects.name, '/'::text, 2)) AND (p.user_id = ( SELECT auth.uid() AS uid))))))",
+      "check": "((bucket_id = 'clinical-private'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (length(split_part(name, '/'::text, 3)) > 0) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)) AND (EXISTS ( SELECT 1\n   FROM persons p\n  WHERE (((p.id)::text = split_part(objects.name, '/'::text, 2)) AND (p.user_id = ( SELECT auth.uid() AS uid))))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "DELETE",
+      "name": "vault_a0_legacy_delete",
+      "qual": "((bucket_id = ANY (ARRAY['saude'::text, 'documents'::text])) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "INSERT",
+      "name": "vault_a0_legacy_insert",
+      "qual": null,
+      "check": "((bucket_id = ANY (ARRAY['saude'::text, 'documents'::text])) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "SELECT",
+      "name": "vault_a0_legacy_select",
+      "qual": "((bucket_id = ANY (ARRAY['saude'::text, 'documents'::text])) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "UPDATE",
+      "name": "vault_a0_legacy_update",
+      "qual": "((bucket_id = ANY (ARRAY['saude'::text, 'documents'::text])) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": "((bucket_id = ANY (ARRAY['saude'::text, 'documents'::text])) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "DELETE",
+      "name": "vault_attachments_owner_delete_m0",
+      "qual": "((bucket_id = 'vault-attachments'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "INSERT",
+      "name": "vault_attachments_owner_insert_m0",
+      "qual": null,
+      "check": "((bucket_id = 'vault-attachments'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND ((owner_id IS NULL) OR (owner_id = (( SELECT auth.uid() AS uid))::text)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "SELECT",
+      "name": "vault_attachments_owner_select_m0",
+      "qual": "((bucket_id = 'vault-attachments'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "cmd": "UPDATE",
+      "name": "vault_attachments_owner_update_m0",
+      "qual": "((bucket_id = 'vault-attachments'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "check": "((bucket_id = 'vault-attachments'::text) AND (split_part(name, '/'::text, 1) = (( SELECT auth.uid() AS uid))::text) AND (owner_id = (( SELECT auth.uid() AS uid))::text))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "objects",
+      "schema": "storage",
+      "permissive": "PERMISSIVE"
+    }
+  ],
+  "triggers": [
+    "CREATE TRIGGER m02_cutover_guard_r3 BEFORE INSERT OR DELETE OR UPDATE ON public.documents FOR EACH ROW EXECUTE FUNCTION vault_macro02_private.cutover_guard_r3()",
+    "CREATE TRIGGER m02_cutover_truncate_r3 BEFORE TRUNCATE ON public.documents FOR EACH STATEMENT EXECUTE FUNCTION vault_macro02_private.cutover_guard_r3()"
+  ],
+  "functions": [
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "vault_macro02_worker=X/postgres"
+      ],
+      "md5": "0c84d0976068569a89e9f1a0d06d4044",
+      "name": "vault_macro02_private.actor_uid()",
+      "owner": "postgres",
+      "definition": "CREATE OR REPLACE FUNCTION vault_macro02_private.actor_uid()\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$ SELECT auth.uid() $function$\n"
+    },
+    {
+      "acl": [
+        "vault_macro02_worker=X/vault_macro02_worker",
+        "authenticated=X/vault_macro02_worker"
+      ],
+      "md5": "21d7a0b249d4d2f21f88a26bea57c8ab",
+      "name": "vault_macro02_private.commit_metadata_r5(jsonb)",
+      "owner": "vault_macro02_worker",
+      "definition": "CREATE OR REPLACE FUNCTION vault_macro02_private.commit_metadata_r5(p_intent jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nDECLARE uid uuid:=vault_macro02_private.actor_uid(); ep uuid; op uuid; old vault_macro02_private.metadata_commits_r5%ROWTYPE;\n c jsonb; a jsonb; b jsonb; r jsonb; actual jsonb; expected jsonb; saved jsonb; tbl text; rel regclass; rid uuid; pid uuid; mid uuid; fields text[]; columns text; values_sql text; update_sql text; ack jsonb; n integer; tid uuid; receipt jsonb; legacy_links jsonb;\nBEGIN\n IF uid IS NULL OR jsonb_typeof(p_intent) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'M02_R5_AUTH'; END IF;\n ep:=(p_intent->>'epoch')::uuid;op:=(p_intent->>'operation_id')::uuid;\n PERFORM vault_macro02_private.lock_active_epoch_r5(uid,ep);\n IF vault_macro02_private.metadata_intent_policy_r4(p_intent,uid,ep) IS DISTINCT FROM true THEN RAISE EXCEPTION 'M02_R5_POLICY'; END IF;\n SELECT * INTO old FROM vault_macro02_private.metadata_commits_r5 WHERE user_id=uid AND operation_id=op;\n IF FOUND THEN IF old.epoch IS DISTINCT FROM ep OR old.request IS DISTINCT FROM p_intent THEN RAISE EXCEPTION 'M02_R5_REPLAY_CHANGED'; END IF;RETURN old.ack;END IF;\n IF EXISTS(SELECT 1 FROM vault_macro02_private.dose_commits WHERE user_id=uid AND operation_id=op) THEN RAISE EXCEPTION 'M02_R5_OPERATION_COLLISION'; END IF;\n -- Dependency order: delete children first; create parents first. Ordinary\n -- updates follow the same parent order; metadata policy forbids ambiguous routes.\n FOR c IN SELECT value FROM jsonb_array_elements(p_intent->'changes') WITH ORDINALITY x(value,ord)\n  ORDER BY CASE WHEN value->'after'='null'::jsonb THEN 0 ELSE 1 END,\n   CASE WHEN value->'after'='null'::jsonb THEN CASE value->>'table' WHEN 'retiradas' THEN 0 WHEN 'doseLogs' THEN 1 WHEN 'renovacoes' THEN 2 ELSE 3 END\n   ELSE CASE value->>'table' WHEN 'medicamentos' THEN 0 WHEN 'renovacoes' THEN 1 WHEN 'retiradas' THEN 2 ELSE 3 END END,ord\n LOOP\n  tbl:=c->>'table';rel:=CASE tbl WHEN 'doseLogs' THEN 'public.dose_logs'::regclass WHEN 'medicamentos' THEN 'public.medicamentos'::regclass WHEN 'renovacoes' THEN 'public.renovacoes'::regclass WHEN 'retiradas' THEN 'public.retiradas'::regclass ELSE NULL END;\n  a:=nullif(c->'before','null'::jsonb);b:=nullif(c->'after','null'::jsonb);r:=coalesce(b,a);rid:=(r->>'id')::uuid;pid:=(r->>'person_id')::uuid;mid:=CASE WHEN tbl='medicamentos' THEN rid ELSE (r->>'medicamento_id')::uuid END;\n  fields:=vault_macro02_private.metadata_columns_r4(tbl);\n  -- A typed cast normalizes timestamptz and time representations but not data.\n  EXECUTE format('SELECT to_jsonb(x)-%L FROM %s x WHERE id=$1 AND user_id=$2 AND person_id=$3 FOR UPDATE','synced',rel) INTO actual USING rid,uid,pid;\n  IF a IS NULL THEN IF actual IS NOT NULL THEN RAISE EXCEPTION 'M02_R5_CREATE_CAS';END IF;\n  ELSE\n   EXECUTE format('SELECT to_jsonb(jsonb_populate_record(NULL::%s,$1))-%L',rel,'synced') INTO expected USING a;\n   -- ONE_VAULT_LEGACY_TREATMENT_CAS_P01\n   IF tbl='medicamentos' AND actual IS NOT NULL\n      AND actual->'tratamento_ids'='null'::jsonb\n      AND jsonb_typeof(expected->'tratamento_ids')='array' THEN\n    SELECT coalesce(jsonb_agg(q.tratamento_id::text ORDER BY q.tratamento_id::text),'[]'::jsonb)\n      INTO legacy_links\n      FROM (SELECT DISTINCT j.tratamento_id FROM public.medicamento_tratamentos j WHERE j.medicamento_id=rid) q;\n    IF jsonb_array_length(legacy_links)=jsonb_array_length(expected->'tratamento_ids')\n       AND legacy_links @> (expected->'tratamento_ids')\n       AND (expected->'tratamento_ids') @> legacy_links THEN\n     actual:=jsonb_set(actual,'{tratamento_ids}',expected->'tratamento_ids');\n    END IF;\n   END IF;\n   IF actual IS DISTINCT FROM expected THEN\n    RAISE EXCEPTION 'M02_R5_PREIMAGE_CAS' USING DETAIL=CASE WHEN actual IS NULL THEN 'row_missing' ELSE\n     coalesce((SELECT string_agg(k,',' ORDER BY k) FROM jsonb_object_keys(actual||expected) AS keys(k)\n       WHERE actual->k IS DISTINCT FROM expected->k),'row_mismatch') END;\n   END IF;\n  END IF;\n  IF b IS NOT NULL THEN\n   IF (b->>'updated_at')::timestamptz>clock_timestamp()+interval '5 minutes' THEN RAISE EXCEPTION 'M02_R5_FUTURE_REVISION'; END IF;\n   PERFORM vault_macro02_private.metadata_reference_r5(tbl,b,uid);\n  END IF;\n  IF c->>'kind'='withdrawal-link-receipt' THEN\n   SELECT to_jsonb(x) INTO receipt FROM public.renovacoes x WHERE id=(c->'receipt'->>'id')::uuid AND user_id=uid AND person_id=pid AND medicamento_id=mid FOR UPDATE;\n   SELECT to_jsonb(jsonb_populate_record(NULL::public.renovacoes,c->'receipt')) INTO expected;\n   IF receipt IS DISTINCT FROM expected OR EXISTS(SELECT 1 FROM public.retiradas WHERE renovacao_realizada_id=(c->'receipt'->>'id')::uuid AND id<>rid) THEN RAISE EXCEPTION 'M02_R5_RECEIPT_CAS'; END IF;\n  END IF;\n  IF tbl='doseLogs' AND b IS NOT NULL THEN\n   IF EXISTS(SELECT 1 FROM public.dose_logs WHERE user_id=uid AND person_id=pid AND medicamento_id=mid AND data=(b->>'data')::date AND left(horario,5)=b->>'horario' AND id<>rid AND (dose_kind IS NULL OR dose_kind IN ('planned','scheduled'))) THEN RAISE EXCEPTION 'M02_R5_DUPLICATE_SLOT'; END IF;\n  END IF;\n  IF b IS NULL THEN\n   PERFORM vault_macro02_private.metadata_assert_no_dependents_r5(rel,rid,uid);\n   EXECUTE format('DELETE FROM %s WHERE id=$1 AND user_id=$2 AND person_id=$3',rel) USING rid,uid,pid;\n   GET DIAGNOSTICS n=ROW_COUNT;IF n<>1 THEN RAISE EXCEPTION 'M02_R5_DELETE_COUNT'; END IF;\n  ELSE\n   SELECT string_agg(format('%I',k),',' ORDER BY ord),string_agg(format('x.%I',k),',' ORDER BY ord),string_agg(format('%I=x.%I',k,k),',' ORDER BY ord) FILTER(WHERE k NOT IN('id','user_id','person_id','created_at')) INTO columns,values_sql,update_sql FROM unnest(fields) WITH ORDINALITY f(k,ord);\n   IF a IS NULL THEN EXECUTE format('INSERT INTO %s(%s) SELECT %s FROM jsonb_populate_record(NULL::%s,$1) x',rel,columns,values_sql,rel) USING b;\n   ELSE EXECUTE format('UPDATE %s target SET %s FROM jsonb_populate_record(NULL::%s,$1) x WHERE target.id=$2 AND target.user_id=$3 AND target.person_id=$4',rel,update_sql,rel) USING b,rid,uid,pid;\n   END IF;\n   GET DIAGNOSTICS n=ROW_COUNT;IF n<>1 THEN RAISE EXCEPTION 'M02_R5_WRITE_COUNT';END IF;\n   EXECUTE format('SELECT to_jsonb(x)-%L FROM %s x WHERE id=$1 AND user_id=$2 AND person_id=$3','synced',rel) INTO saved USING rid,uid,pid;\n   EXECUTE format('SELECT to_jsonb(jsonb_populate_record(NULL::%s,$1))-%L',rel,'synced') INTO expected USING b;\n   IF saved IS DISTINCT FROM expected THEN RAISE EXCEPTION 'M02_R5_POSTIMAGE'; END IF;\n   IF tbl='medicamentos' AND (a IS NULL OR a->'tratamento_ids' IS DISTINCT FROM b->'tratamento_ids') THEN\n    -- Preserve IDs of existing relations; only explicit differences are written.\n    DELETE FROM public.medicamento_tratamentos j WHERE j.medicamento_id=rid AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(coalesce(nullif(b->'tratamento_ids','null'::jsonb),'[]'::jsonb)) x(id) WHERE x.id::uuid=j.tratamento_id);\n    FOR tid IN SELECT x.id::uuid FROM jsonb_array_elements_text(coalesce(nullif(b->'tratamento_ids','null'::jsonb),'[]'::jsonb)) x(id) LOOP\n     IF NOT EXISTS(SELECT 1 FROM public.medicamento_tratamentos WHERE medicamento_id=rid AND tratamento_id=tid) THEN INSERT INTO public.medicamento_tratamentos(id,medicamento_id,tratamento_id) VALUES(gen_random_uuid(),rid,tid);END IF;\n    END LOOP;\n   END IF;\n  END IF;\n END LOOP;\n ack:=jsonb_build_object('format','macro02-metadata-ack-r5','account_id',uid,'epoch',ep,'operation_id',op,'request',p_intent,'committed',true);\n INSERT INTO vault_macro02_private.metadata_commits_r5(user_id,epoch,operation_id,request,ack) VALUES(uid,ep,op,p_intent,ack);\n RETURN ack;\nEND $function$\n"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres"
+      ],
+      "md5": "eac80362e0d50a726e4282eb93cc84a6",
+      "name": "vault_macro02_private.cutover_guard_r3()",
+      "owner": "postgres",
+      "definition": "CREATE OR REPLACE FUNCTION vault_macro02_private.cutover_guard_r3()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\nDECLARE a uuid;b uuid;protected boolean;worker boolean:=current_user='vault_macro02_worker';\nBEGIN\n IF TG_OP='TRUNCATE' THEN RAISE EXCEPTION 'M02_R5_TRUNCATE';END IF;\n protected:=TG_TABLE_NAME IN ('dose_logs','medicamentos','renovacoes','retiradas','medicamento_tratamentos');\n -- Use separate PL/pgSQL statements: SQL CASE planning checks function ACLs\n -- even for an unselected branch. Only the junction needs the join resolver.\n IF TG_OP<>'INSERT' THEN\n  IF TG_TABLE_NAME='medicamento_tratamentos' THEN\n   a:=vault_macro02_private.cutover_join_scope_r5(to_jsonb(OLD),TG_OP='DELETE');\n  ELSE\n   a:=(to_jsonb(OLD)->>'user_id')::uuid;\n  END IF;\n END IF;\n IF TG_OP<>'DELETE' THEN\n  IF TG_TABLE_NAME='medicamento_tratamentos' THEN\n   b:=vault_macro02_private.cutover_join_scope_r5(to_jsonb(NEW),false);\n  ELSE\n   b:=(to_jsonb(NEW)->>'user_id')::uuid;\n  END IF;\n END IF;\n IF TG_OP='UPDATE' AND (a IS NULL OR b IS NULL OR a IS DISTINCT FROM b) THEN RAISE EXCEPTION 'M02_R5_OWNER_CHANGE';END IF;\n PERFORM vault_macro02_private.cutover_lock_r5(coalesce(b,a),protected,worker);\n IF TG_OP='DELETE' THEN RETURN OLD;END IF;RETURN NEW;\nEND $function$\n"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres",
+        "vault_macro02_worker=X/postgres",
+        "vault_visual_r03_worker=X/postgres"
+      ],
+      "md5": "84e4e93b51d92ef7d9fa4352955af6b4",
+      "name": "vault_macro02_private.cutover_lock_r5(uuid,boolean,boolean)",
+      "owner": "postgres",
+      "definition": "CREATE OR REPLACE FUNCTION vault_macro02_private.cutover_lock_r5(p_uid uuid, p_protected boolean, p_worker boolean)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nDECLARE f vault_macro02_private.cutover_fence_r3%ROWTYPE; active_epoch uuid; admin boolean;\nBEGIN\n admin:=coalesce(current_setting('role',true) IN ('postgres','service_role') OR (current_setting('role',true)='none' AND session_user IN ('postgres','service_role')),false);\n IF p_uid IS NULL OR (auth.uid() IS DISTINCT FROM p_uid AND NOT admin) THEN RAISE EXCEPTION 'M02_R5_GUARD_SCOPE'; END IF;\n INSERT INTO vault_macro02_private.cutover_fence_r3 AS x(user_id,state) VALUES(p_uid,'legacy') ON CONFLICT(user_id) DO UPDATE SET state=x.state RETURNING * INTO f;\n SELECT epoch INTO active_epoch FROM vault_macro02_private.active_accounts WHERE user_id=p_uid;\n IF f.state='legacy' AND active_epoch IS NULL THEN\n  IF p_worker THEN RAISE EXCEPTION 'M02_R5_WORKER_INACTIVE'; END IF;RETURN;\n END IF;\n IF f.state<>'frozen' OR active_epoch IS NULL OR active_epoch IS DISTINCT FROM f.epoch THEN RAISE EXCEPTION 'M02_R5_FROZEN'; END IF;\n IF p_protected AND NOT p_worker THEN RAISE EXCEPTION 'M02_R5_COMPATIBLE_WRITER_REQUIRED'; END IF;\n -- Non-protected dependencies may continue through their existing writers\n -- and RLS. Any cascade into a protected table encounters this guard again.\nEND $function$\n"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "vault_macro02_worker=X/postgres"
+      ],
+      "md5": "5fa221855dca3e63e482e282b1826050",
+      "name": "vault_macro02_private.metadata_route_r4(jsonb)",
+      "owner": "postgres",
+      "definition": "CREATE OR REPLACE FUNCTION vault_macro02_private.metadata_route_r4(changes jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n IMMUTABLE\n SET search_path TO ''\nAS $function$\nDECLARE c jsonb; rx jsonb; w jsonb; row_image jsonb; a jsonb; b jsonb; k text; primary_kind text; rx_count integer:=0; receipt_ids text[]:='{}'; matched boolean;\nBEGIN\n FOR c IN SELECT value FROM jsonb_array_elements(changes) LOOP\n  k:=c->>'kind';\n  IF k LIKE 'prescription-%' THEN rx_count:=rx_count+1;rx:=c; END IF;\n  IF k='withdrawal-link-receipt' THEN\n   IF (c->'receipt'->>'id')=ANY(receipt_ids) THEN RETURN false; END IF;\n   receipt_ids:=array_append(receipt_ids,c->'receipt'->>'id');\n  END IF;\n END LOOP;\n IF rx_count>1 THEN RETURN false; END IF;\n IF rx_count=1 THEN primary_kind:=rx->>'kind';\n ELSIF EXISTS(SELECT 1 FROM jsonb_array_elements(changes) x WHERE x->>'kind' IN('withdrawal-plan','withdrawal-annotate')) THEN primary_kind:='withdrawal-plan';\n ELSE primary_kind:=changes->0->>'kind'; END IF;\n FOR c IN SELECT value FROM jsonb_array_elements(changes) LOOP\n  k:=c->>'kind';a:=nullif(c->'before','null'::jsonb);b:=nullif(c->'after','null'::jsonb);\n  IF k=primary_kind OR (primary_kind='withdrawal-plan' AND k='withdrawal-annotate') THEN CONTINUE; END IF;\n  IF rx_count=1 AND k='withdrawal-plan' THEN\n   row_image:=coalesce(nullif(rx->'after','null'::jsonb),rx->'before');\n   IF (a IS NOT NULL AND (a->'medicamento_id' IS DISTINCT FROM row_image->'medicamento_id' OR a->'renovacao_origem_id' IS DISTINCT FROM row_image->'id')) OR (b IS NOT NULL AND (b->'medicamento_id' IS DISTINCT FROM row_image->'medicamento_id' OR b->'renovacao_origem_id' IS DISTINCT FROM row_image->'id')) THEN RETURN false; END IF;\n   CONTINUE;\n  END IF;\n  IF k='medication-metadata' AND primary_kind IN('prescription-create','prescription-edit','withdrawal-plan') THEN\n   IF a IS NULL OR b IS NULL OR a-ARRAY['data_retorno_sus','updated_at'] IS DISTINCT FROM b-ARRAY['data_retorno_sus','updated_at'] THEN RETURN false; END IF;\n   matched:=false;\n   FOR w IN SELECT value FROM jsonb_array_elements(changes) LOOP\n    IF (rx_count=1 AND w=rx OR rx_count=0 AND w->>'kind' IN('withdrawal-plan','withdrawal-annotate')) AND (w->'before'->'medicamento_id'=b->'id' OR w->'after'->'medicamento_id'=b->'id') THEN matched:=true; END IF;\n   END LOOP;\n   IF NOT matched THEN RETURN false; END IF;\n   CONTINUE;\n  END IF;\n  RETURN false;\n END LOOP;\n RETURN true;\nEND $function$\n"
+    }
+  ],
+  "document_fks": [
+    {
+      "name": "cirurgias_document_id_fkey",
+      "table": "cirurgias",
+      "validated": true,
+      "definition": "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "consultas_document_id_fkey",
+      "table": "consultas",
+      "validated": true,
+      "definition": "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "exames_document_id_fkey",
+      "table": "exames",
+      "validated": true,
+      "definition": "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "fornecimento_documentos_document_id_user_id_person_id_fkey",
+      "table": "fornecimento_documentos",
+      "validated": true,
+      "definition": "FOREIGN KEY (document_id, user_id, person_id) REFERENCES documents(id, user_id, person_id) ON DELETE CASCADE"
+    },
+    {
+      "name": "medicamentos_document_id_fkey",
+      "table": "medicamentos",
+      "validated": true,
+      "definition": "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "renovacoes_document_id_fkey",
+      "table": "renovacoes",
+      "validated": true,
+      "definition": "FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE SET NULL"
+    }
+  ]
+}
