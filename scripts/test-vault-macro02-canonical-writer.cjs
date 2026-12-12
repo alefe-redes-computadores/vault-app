@@ -179,6 +179,24 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
   finally{repo.releaseCollectiveStatusWave(expired);}
   assert.equal(dispatch,2);assert.equal(state.queue.size,2);assert.equal(v51Calls.length,0);assert.equal(state.med.estoque_quantidade,11.5);
  });
+ await check('transversal collective helper preserves explicit non-take identity, partial results and one wake',async()=>{
+   reset({...med,estoque_quantidade:0});
+   const nonTake={personId:'p',medicamentoId:'m',data:currentDate,horario:'08:00',status:'ignored',motivo:'sem_estoque',expected:null,onlyIfPending:true,requireKnownEmptyStock:true,adjustStock:false};
+   const tickets=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[nonTake]);
+   const before=clone(state);
+   await assert.rejects(repo.setStatus({...nonTake,motivo:'nao_realizada',requireKnownEmptyStock:false,collectivePreparation:tickets[0]}),/revisão coletiva mudou/);
+   assert.deepEqual(state,before);repo.releaseCollectiveStatusWave(tickets);assert.equal(dispatch,0);
+   const results=[],failures=[];
+   await m.exports.runCollectiveStatusWaves({user_id:'u',person_id:'p'},[
+    {value:'first',input:nonTake},{value:'second',input:{...nonTake,horario:'09:00'}},{value:'third',input:{...nonTake,horario:'10:00'}}
+   ],async(value,ticket,input)=>{
+    if(value==='second')throw Error('synthetic live context changed');
+    const id=await repo.setStatus({...input,collectivePreparation:ticket});results.push(value);
+    assert.equal(state.logs.get(id).motivo,'sem_estoque');
+   },(value,error)=>failures.push([value,String(error)]));
+   assert.deepEqual(results,['first','third']);assert.equal(failures.length,1);assert.equal(failures[0][0],'second');
+   assert.equal(state.logs.size,2);assert.equal(state.queue.size,2);assert.equal(state.med.estoque_quantidade,0);assert.equal(dispatch,1);
+ });
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
  await check('collective preview uses one coherent local image when no network proof is required',async()=>{
    for(const n of [1,10]){

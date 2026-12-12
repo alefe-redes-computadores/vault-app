@@ -1164,7 +1164,7 @@ export default function HomePage() {
         if(macro02Mode==='hold')throw Error('Confira a autoridade deste aparelho na Central de segurança.');
         if(macro02Mode!=='legacy'&&macro02Mode!=='premium')throw Error('Autoridade de gravação indisponível.');
         if(resolution.kind==='ignored'){
-          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false});
+          const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored',motivo:resolution.motivo,expected:dose.review.expected,onlyIfPending:true,requireKnownEmptyStock:resolution.requireKnownEmptyStock,adjustStock:false,collectivePreparation:resolution.collectivePreparation});
           const saved=await doseLogsRepository.getById(id,scope.person_id);
           if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario||!saved.ignorado_em||saved.tomado_em||saved.motivo!==(resolution.motivo?.trim()||'nao_realizada'))throw Error('Registro local requer conferência antes de nova tentativa.');
         }else{

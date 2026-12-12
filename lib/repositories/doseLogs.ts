@@ -50,7 +50,7 @@ type DoseStatus =
   | "ignored"
   | "clear";
 
-interface SetDoseStatusInput {
+export interface SetDoseStatusInput {
   collectivePreparation?:CollectiveDosePreparation;
   automaticStock?:boolean;
   unit?: DoseUnitFields;
@@ -127,8 +127,14 @@ function wakeAfterCollectiveCommit(wave:CollectiveSyncWave){
 const MAX_COLLECTIVE_WAVE=4;
 const MAX_PREPARED_AGE_MS=500;
 function collectiveDoseIdentity(input:SetDoseStatusInput){
- if(input.status!=='taken'||input.automaticStock!==true||input.onlyIfPending!==true||input.requireRegisteredStock!==true||input.expected===undefined||!input.tomadoEm||input.requireKnownEmptyStock===true||input.motivo!==undefined)throw Error('Confirme os dados da revisão coletiva.');
- return exactMacro02ValueIdentity([requirePersonId(input.personId),requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario),normalizeTakenAt(input.tomadoEm),input.quantidade,input.unit,input.expected,input.adjustStock??true]);
+ if(input.onlyIfPending!==true||input.expected===undefined)throw Error('Confirme os dados da revisão coletiva.');
+ const identity=[requirePersonId(input.personId),requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario),input.expected];
+ if(input.status==='ignored'){
+  if(input.automaticStock===true||input.adjustStock!==false||input.requireRegisteredStock===true||input.tomadoEm!==undefined||input.quantidade!==undefined||input.unit!==undefined||!['nao_realizada','sem_estoque'].includes(input.motivo??'')||Boolean(input.requireKnownEmptyStock)!==(input.motivo==='sem_estoque'))throw Error('Confirme os dados da não tomada.');
+  return exactMacro02ValueIdentity([...identity,'ignored',input.motivo,Boolean(input.requireKnownEmptyStock)]);
+ }
+ if(input.status!=='taken'||input.automaticStock!==true||input.requireRegisteredStock!==true||!input.tomadoEm||input.requireKnownEmptyStock===true||input.motivo!==undefined)throw Error('Confirme os dados da revisão coletiva.');
+ return exactMacro02ValueIdentity([...identity,'taken',normalizeTakenAt(input.tomadoEm),input.quantidade,input.unit,input.adjustStock??true]);
 }
 function collectivePreparationFresh(p:PreparedCollectiveDose){
  const wall=Date.now()-p.wall,mono=performance.now()-p.mono;
@@ -1068,6 +1074,26 @@ export const doseLogsRepository = {
 
   /** Explicit read-only review: recover a verified proof without modifying any
    * fact, medication, receipt or queue. Caller scopes the returned projection. */
+  /** Optional read-only warming for an explicitly scoped set of cycles.
+   * One fresh authority for the read wave, not one per medication. Never
+   * return a write ticket or cache an absent count/authorization. */
+  async warmStockCountProofs(scope:{user_id:string;person_id:string},targets:readonly {medicationId:string;basis:string}[]):Promise<void>{
+    if(!targets.length||targets.length>4)return;
+    try{
+      const user=await requireAuthenticatedUser();
+      if(user.id!==scope.user_id||!scope.person_id)return;
+      const authority=await prepareMacro02ClinicalWrite(user.id);
+      if(authority.writer!=='premium')return;
+      await authority.assertCurrent();
+      await Promise.all(targets.map(async target=>{
+        const med=await db.medicamentos.get(requireMedicamentoId(target.medicationId));
+        if(!med||med.user_id!==user.id||med.person_id!==scope.person_id||med.estoque_ciclo_id!==target.basis)return;
+        await readStockChronology(user.id,scope.person_id,target.medicationId,undefined,authority.epoch,undefined,med);
+      }));
+      await authority.assertCurrent();
+    }catch{/* Optional warming never enables or blocks a clinical write. */}
+  },
+
   async readStockCountProof(personId:string,medicationId:string):Promise<CountChronology|null>{
     try{const user=await requireAuthenticatedUser();const authority=await prepareMacro02ClinicalWrite(user.id);if(authority.writer!=='premium')return null;const proof=await readStockChronology(user.id,requirePersonId(personId),requireMedicamentoId(medicationId),undefined,authority.epoch);await authority.assertCurrent();return proof;}catch{return null;}
   },
@@ -1652,3 +1678,27 @@ export const doseLogsRepository = {
     return result;
   },
 };
+
+/** Transversal UI orchestration: only already reviewed explicit inputs.
+ * Exact tickets remain private to the canonical repository. A failed wave
+ * reports each affected item, and an item failure never rewrites another.
+ * Each UI callback must recheck its live scope and read back its own result.
+ */
+export async function runCollectiveStatusWaves<T>(
+ scope:{user_id:string;person_id:string},
+ work:readonly {input:SetDoseStatusInput;value:T}[],
+ execute:(value:T,ticket:CollectiveDosePreparation,input:SetDoseStatusInput)=>Promise<void>,
+ failed:(value:T,error:unknown)=>void,
+):Promise<void>{
+ for(let offset=0;offset<work.length;offset+=MAX_COLLECTIVE_WAVE){
+  const wave=work.slice(offset,offset+MAX_COLLECTIVE_WAVE);
+  let tickets:CollectiveDosePreparation[];
+  try{tickets=await doseLogsRepository.prepareCollectiveStatusWave(scope,wave.map(x=>x.input));}
+  catch(error){for(const item of wave)failed(item.value,error);continue;}
+  try{
+   for(const [i,item] of wave.entries()){
+    try{await execute(item.value,tickets[i],item.input);}catch(error){failed(item.value,error);}
+   }
+  }finally{doseLogsRepository.releaseCollectiveStatusWave(tickets);}
+ }
+}

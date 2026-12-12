@@ -53,7 +53,7 @@ import {db} from "@/lib/db";
 import {useLiveQuery} from "dexie-react-hooks";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
-import { doseLogsRepository, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
+import { doseLogsRepository, runCollectiveStatusWaves, type SetDoseStatusInput, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
 import { medicationPending } from "@/lib/dose-premium/atomic-envelope";
 import {captureStockCount,explicitStockUnit,cycleIdentity,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
@@ -374,11 +374,21 @@ function PremiumPendingDosesModal({
   // Warm only exact pending medication cycles, before the person chooses an
   // outcome. This read never writes stock, dose or queue, and never gates UI.
   const proofTargets=useMemo(()=>JSON.stringify([...new Set(remainingDoses.filter(d=>!d.review.blocked&&d.review.scope.user_id===stockUser&&d.review.scope.person_id===stockPerson&&cycleIdentity(d.review.stockRow?.estoque_ciclo_id)).map(d=>JSON.stringify([d.medicamentoId,d.review.stockRow?.estoque_ciclo_id])))].sort()),[remainingDoses,stockUser,stockPerson]);
+  const warmAttempts=useRef<{scope:string;targets:Set<string>}|null>(null);
   useEffect(()=>{
-    if(!isOpen||authorityPending||!stockPerson)return;
+    if(!isOpen||authorityPending||!stockUser||!stockPerson){warmAttempts.current=null;return;}
+    const scope=JSON.stringify([stockUser,stockPerson]);
+    if(warmAttempts.current?.scope!==scope)warmAttempts.current={scope,targets:new Set()};
+    const attempts=warmAttempts.current.targets;
     let cancelled=false;
-    const targets=(JSON.parse(proofTargets) as string[]).map(value=>(JSON.parse(value) as [string,string])[0]);
-    void (async()=>{for(let i=0;i<targets.length&&!cancelled;i+=4)await Promise.all(targets.slice(i,i+4).map(id=>doseLogsRepository.readStockCountProof(stockPerson,id)));})();
+    const targets=(JSON.parse(proofTargets) as string[]).filter(key=>!attempts.has(key));
+    void (async()=>{for(let i=0;i<targets.length&&!cancelled;i+=4){
+      const wave=targets.slice(i,i+4);
+      wave.forEach(key=>attempts.add(key));
+      await doseLogsRepository.warmStockCountProofs({user_id:stockUser,person_id:stockPerson},wave.map(key=>{
+        const [medicationId,basis]=JSON.parse(key) as [string,string];return {medicationId,basis};
+      }));
+    }})();
     return ()=>{cancelled=true;};
   },[isOpen,authorityPending,stockUser,stockPerson,proofTargets]);
   const stockState = useLiveQuery(async () => {
@@ -637,14 +647,16 @@ function PremiumPendingDosesModal({
     setIsProcessingAll(true); setBatchError("");
     const successful=new Set<string>(),failures:string[]=[],errors:Record<string,string>={};
     try {
-      for (const dose of targets) {
-        try {
-          await onResolveDose(dose, {kind:"ignored", motivo:"sem_estoque",requireKnownEmptyStock:true}, "collective");
-          resolvedKeysRef.current.add(pendingDoseKey(dose));
-          successful.add(homeReviewKey(dose.review));
-          setResolvedInSession(value => value + 1);
-        } catch(error){const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[homeReviewKey(dose.review)]=message;failures.push(`${dose.nome} · ${dose.horario}: ${message}`);}
-      }
+      const work=targets.map(dose=>({value:dose,input:{personId:reviewScope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'ignored' as const,motivo:'sem_estoque',expected:dose.review.expected,onlyIfPending:true,adjustStock:false,requireKnownEmptyStock:true}}));
+      await runCollectiveStatusWaves(reviewScope,work,async(dose,ticket)=>{
+        const live=liveDosesRef.current.find(row=>homeReviewKey(row.review)===homeReviewKey(dose.review));
+        if(!live)throw Error('A pendência mudou. Abra a revisão atual.');
+        assertHomeReviewScope(live.review,reviewScope,live);
+        await onResolveDose(live,{kind:'ignored',motivo:'sem_estoque',requireKnownEmptyStock:true,collectivePreparation:ticket},'collective');
+        resolvedKeysRef.current.add(pendingDoseKey(live));
+        successful.add(homeReviewKey(live.review));
+        setResolvedInSession(value=>value+1);
+      },(dose,error)=>{const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[homeReviewKey(dose.review)]=message;failures.push(`${dose.nome} · ${dose.horario}: ${message}`);});
       reportBatch(successful.size, targets.length);
       setStockTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
       setStockSelected(keys=>keys.filter(key=>!successful.has(key)));
@@ -751,23 +763,34 @@ function PremiumPendingDosesModal({
     resolutionLock.current=true;setIsProcessingAll(true);setBatchError('');setBatchDetails([]);
     const failures:string[]=[],errors:Record<string,string>={},successful=new Set<string>();
     try{
+      const work:{value:{dose:PendingDose;resolution:PendingDoseResolution};input:SetDoseStatusInput}[]=[];
+      const fail=(target:PendingDose,error:unknown)=>{const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[homeReviewKey(target.review)]=message;failures.push(doseLabel(target)+': '+message);};
       for(const target of targets){
         const key=homeReviewKey(target.review);
         try{
           const dose=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
           if(!dose)throw Error('A pendência mudou. Abra a revisão atual.');
-          if(ignoredKeys.has(key)){await onResolveDose(dose,{kind:'ignored',motivo:'nao_realizada'}, 'collective');}else{
-          const confirmation=prepareHomeDoseConfirmation(dose.review,batchDraft(dose),dose.diaLabel==='Anterior',true);
-          // Only the canonical transaction may decide whether the current count can be debited.
-          // A stale preview must not override that transaction or create a stock cycle.
           assertHomeReviewScope(dose.review,reviewScope,dose);
-          const choice=Object.hasOwn(choices,key)?choices[key]:undefined;
-          const event=resolveReviewTimeChoiceR3({key,day:dose.data,hour:dose.horario},choice,today,confirmedAt).resolution;
-          await onResolveDose(dose,{...event,confirmedAt,confirmation,requireRegisteredStock:true}, "collective");}
-          successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(dose));
-          setResolvedInSession(value=>value+1);
-        }catch(error){const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[key]=message;failures.push(doseLabel(target)+': '+message);}
+          const common={personId:reviewScope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,expected:dose.review.expected,onlyIfPending:true};
+          if(ignoredKeys.has(key)){
+            work.push({value:{dose,resolution:{kind:'ignored',motivo:'nao_realizada'}},input:{...common,status:'ignored',motivo:'nao_realizada',adjustStock:false}});
+          }else{
+            const confirmation=prepareHomeDoseConfirmation(dose.review,batchDraft(dose),dose.diaLabel==='Anterior',true);
+            const choice=Object.hasOwn(choices,key)?choices[key]:undefined;
+            const proposal=resolveReviewTimeChoiceR3({key,day:dose.data,hour:dose.horario},choice,today,confirmedAt);
+            work.push({value:{dose,resolution:{...proposal.resolution,confirmedAt,confirmation,requireRegisteredStock:true}},input:{...common,status:'taken',tomadoEm:proposal.actualAt,quantidade:confirmation.quantity,unit:confirmation.unit,adjustStock:confirmation.adjustStock,automaticStock:true,requireRegisteredStock:true}});
+          }
+        }catch(error){fail(target,error);}
       }
+      await runCollectiveStatusWaves(reviewScope,work,async({dose,resolution},ticket)=>{
+        const key=homeReviewKey(dose.review);
+        const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
+        if(!current||resolvedKeysRef.current.has(pendingDoseKey(current)))throw Error('A pendência mudou. Abra a revisão atual.');
+        assertHomeReviewScope(current.review,reviewScope,current);
+        await onResolveDose(current,{...resolution,collectivePreparation:ticket},'collective');
+        successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));
+        setResolvedInSession(value=>value+1);
+      },({dose},error)=>fail(dose,error));
     }finally{resolutionLock.current=false;setIsProcessingAll(false);}
     setBulkTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
     setBatchSelected(keys=>keys.filter(key=>!successful.has(key)));setBatchIgnored(keys=>keys.filter(key=>!successful.has(key)));

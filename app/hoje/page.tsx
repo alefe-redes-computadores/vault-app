@@ -34,7 +34,7 @@ import { readDoseUnit, describeHistoricalDose } from "@/lib/dose-premium/histori
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { summarizeStockReviews,needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
 import { medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
-import { doseLogsRepository } from "@/lib/repositories/doseLogs";
+import { doseLogsRepository, runCollectiveStatusWaves, type SetDoseStatusInput } from "@/lib/repositories/doseLogs";
 import type { DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import type { Medicamento } from "@/lib/types";
 import { captureHomeDoseReview, prepareHomeDoseConfirmation, assertHomeReviewScope, homeReviewKey, preferredHomeDoseDraft, administrationReview, administrationPresentation, preferredAdministrationDraft, homeStockReviewIssue, type HomeDoseReview } from "@/lib/dose-premium/home-review";
@@ -1299,23 +1299,32 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     for(const entry of batchConfirmableEntries)confirmed.set(entry.key,reviewUnitFor(entry));
     batchOperationLock.current=true;setProcessandoTodos(true);
     try{
+      const work:{value:typeof entries[number];input:SetDoseStatusInput}[]=[];
+      const report=(entry:typeof entries[number],state:'saved'|'excluded'|'failed',detail:string)=>rows.push({key:entry.key,name:entry.item.medicamentoNome||'Medicamento',hour:entry.item.horario,state,detail});
       for(const entry of entries){
-        const {item,review,key,excluded}=entry,name=item.medicamentoNome||'Medicamento',hour=item.horario;
-        const report=(state:'saved'|'excluded'|'failed',detail:string)=>rows.push({key,name,hour,state,detail});
-        if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){report('excluded','Contexto alterado durante o lote.');continue;}
-        if(excluded||!confirmed.has(key)){report('excluded',excluded??(batchDeselected.includes(key)?'Não selecionada nesta revisão.':'Quantidade, unidade ou estoque requer conferência individual.'));continue;}
+        const {item,review,key,excluded}=entry,hour=item.horario;
+        if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){report(entry,'excluded','Contexto alterado durante o lote.');continue;}
+        if(excluded||!confirmed.has(key)){report(entry,'excluded',excluded??(batchDeselected.includes(key)?'Não selecionada nesta revisão.':'Quantidade, unidade ou estoque requer conferência individual.'));continue;}
         try{
+          assertHomeReviewScope(review,premiumScope,{medicamentoId:item.medicamentoId!,data:dataSelecionada,horario:hour});
+          const dose=confirmed.get(key)!;const scheduledAt=civilDoseInstant(dataSelecionada,hour,startedAt);const takenAt=actual??scheduledAt;
+          work.push({value:entry,input:{personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,status:'taken',tomadoEm:takenAt,quantidade:dose.quantity,unit:dose.unit,expected:review.expected,automaticStock:true,requireRegisteredStock:true,onlyIfPending:true}});
+        }catch(error){report(entry,'failed',operationFeedback(error,'Não foi possível confirmar o registro')+' Confira o histórico antes de repetir.');}
+      }
+      await runCollectiveStatusWaves(premiumScope,work,async(entry,ticket,input)=>{
+          const {item,review,key}=entry,hour=item.horario,dose=confirmed.get(key)!,takenAt=input.tomadoEm!;
+          if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){report(entry,'excluded','Contexto alterado durante o lote.');return;}
           assertHomeReviewScope(review,premiumScope,{medicamentoId:item.medicamentoId!,data:dataSelecionada,horario:hour});
           const current=committedTimeline.current?.items.filter(x=>x.medicamentoId===item.medicamentoId&&x.horario===hour&&!x.isAvulsa&&!x.isSintoma&&x.doseKind!=='sos'&&x.doseKind!=='extra')??[];
           if(current.length!==1||current[0].tomada||current[0].ignorada||current[0].isDataConflict)throw Error('Ocorrência mudou. Confira individualmente.');
-          const dose=confirmed.get(key)!;const scheduledAt=civilDoseInstant(dataSelecionada,hour,startedAt);const takenAt=actual??scheduledAt;
-          const id=await doseLogsRepository.setStatus({personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,status:'taken',tomadoEm:takenAt,quantidade:dose.quantity,unit:dose.unit,expected:review.expected,automaticStock:true,requireRegisteredStock:true,onlyIfPending:true});
+          const id=await doseLogsRepository.setStatus({...input,collectivePreparation:ticket});
           const saved=await doseLogsRepository.getById(id,review.scope.person_id);
           const savedUnit=readDoseUnit(saved??{});
           if(!saved||saved.id!==id||saved.user_id!==review.scope.user_id||saved.person_id!==review.scope.person_id||saved.medicamento_id!==review.scope.medicamento_id||saved.data!==review.scope.data||saved.horario.slice(0,5)!==hour||saved.quantidade!==dose.quantity||Boolean(saved.ignorado_em)||savedUnit.state!=='known'||savedUnit.fields.unidade_dose!==dose.unit.unidade_dose||savedUnit.fields.unidade_dose_rotulo!==dose.unit.unidade_dose_rotulo||savedUnit.fields.fonte_unidade!==dose.unit.fonte_unidade||Date.parse(saved.tomado_em??'')!==Date.parse(takenAt))throw Error('Registro local requer conferência antes de nova tentativa.');
-          report('saved',`${new Date(takenAt).toLocaleString('pt-BR')} · ${describeHistoricalDose(saved)} · ${saved.estoque_movimento?.state==='applied'?'movimentação registrada':'estoque requer conferência'} · ${saved.synced?'sincronizado':'aguardando sincronização'}`);
-        }catch(error){report('failed',operationFeedback(error,'Não foi possível confirmar o registro') + ' Confira o histórico antes de repetir.');}
-      }
+          report(entry,'saved',`${new Date(takenAt).toLocaleString('pt-BR')} · ${describeHistoricalDose(saved)} · ${saved.estoque_movimento?.state==='applied'?'movimentação registrada':'estoque requer conferência'} · ${saved.synced?'sincronizado':'aguardando sincronização'}`);
+      },(entry,error)=>report(entry,'failed',operationFeedback(error,'Não foi possível confirmar o registro')+' Confira o histórico antes de repetir.'));
+      const order=new Map(entries.map((entry,index)=>[entry.key,index]));
+      rows.sort((a,b)=>order.get(a.key)!-order.get(b.key)!);
     }finally{batchOperationLock.current=false;setProcessandoTodos(false);}
     if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){setIsBatchTimeModalOpen(false);return;}
     setBatchResults({context:contextAtStart,rows});
@@ -1331,21 +1340,30 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     const rows:NonNullable<typeof batchResults>['rows']=[];
     batchOperationLock.current=true;setProcessandoTodos(true);
     try{
-      for(const {item,review,key} of entries){
-        const name=item.medicamentoNome||'Medicamento',hour=item.horario;
-        const report=(state:'saved'|'excluded'|'failed',detail:string)=>rows.push({key,name,hour,state,detail});
-        if(!selected.has(key)){report('excluded','Não selecionada para declaração de falta de estoque.');continue;}
-        if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){report('excluded','Contexto alterado durante o lote.');continue;}
+      const work:{value:typeof entries[number];input:SetDoseStatusInput}[]=[];
+      const report=(entry:typeof entries[number],state:'saved'|'excluded'|'failed',detail:string)=>rows.push({key:entry.key,name:entry.item.medicamentoNome||'Medicamento',hour:entry.item.horario,state,detail});
+      for(const entry of entries){
+        const {item,review,key}=entry,hour=item.horario;
+        if(!selected.has(key)){report(entry,'excluded','Não selecionada para declaração de falta de estoque.');continue;}
+        if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){report(entry,'excluded','Contexto alterado durante o lote.');continue;}
         try{
+          assertHomeReviewScope(review,premiumScope,{medicamentoId:item.medicamentoId!,data:dataSelecionada,horario:hour});
+          work.push({value:entry,input:{personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,status:'ignored',motivo:'sem_estoque',expected:review.expected,onlyIfPending:true,requireKnownEmptyStock:true,adjustStock:false}});
+        }catch(error){report(entry,'failed',operationFeedback(error,'Não foi possível confirmar o registro')+' Confira o histórico antes de repetir.');}
+      }
+      await runCollectiveStatusWaves(premiumScope,work,async(entry,ticket,input)=>{
+          const {item,review}=entry,hour=item.horario;
+          if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){report(entry,'excluded','Contexto alterado durante o lote.');return;}
           assertHomeReviewScope(review,premiumScope,{medicamentoId:item.medicamentoId!,data:dataSelecionada,horario:hour});
           const current=committedTimeline.current?.items.filter(x=>x.medicamentoId===item.medicamentoId&&x.horario===hour&&!x.isAvulsa&&!x.isSintoma&&x.doseKind!=='sos'&&x.doseKind!=='extra')??[];
           if(current.length!==1||current[0].tomada||current[0].ignorada||current[0].isDataConflict)throw Error('Ocorrência mudou. Confira individualmente.');
-          const id=await doseLogsRepository.setStatus({personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,status:'ignored',motivo:'sem_estoque',expected:review.expected,onlyIfPending:true,requireKnownEmptyStock:true,adjustStock:false});
+          const id=await doseLogsRepository.setStatus({...input,collectivePreparation:ticket});
           const saved=await doseLogsRepository.getById(id,review.scope.person_id);
           if(!saved||saved.id!==id||saved.user_id!==review.scope.user_id||saved.person_id!==review.scope.person_id||saved.medicamento_id!==review.scope.medicamento_id||saved.data!==review.scope.data||saved.horario.slice(0,5)!==hour||!saved.ignorado_em||saved.tomado_em||saved.motivo!=='sem_estoque')throw Error('Registro local requer conferência antes de nova tentativa.');
-          report('saved',`Não tomada por falta de estoque · sem débito · ${saved.synced?'sincronizado':'aguardando sincronização'}`);
-        }catch(error){report('failed',operationFeedback(error,'Não foi possível confirmar o registro') + ' Confira o histórico antes de repetir.');}
-      }
+          report(entry,'saved',`Não tomada por falta de estoque · sem débito · ${saved.synced?'sincronizado':'aguardando sincronização'}`);
+      },(entry,error)=>report(entry,'failed',operationFeedback(error,'Não foi possível confirmar o registro')+' Confira o histórico antes de repetir.'));
+      const order=new Map(entries.map((entry,index)=>[entry.key,index]));
+      rows.sort((a,b)=>order.get(a.key)!-order.get(b.key)!);
     }finally{batchOperationLock.current=false;setProcessandoTodos(false);}
     if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){setIsBatchTimeModalOpen(false);return;}
     setBatchResults({context:contextAtStart,rows});
