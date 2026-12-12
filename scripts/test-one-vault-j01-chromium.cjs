@@ -12,12 +12,13 @@ const req=createRequire(path.join(external,'package.json')),esbuild=req('esbuild
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vault-one-j01-'));
 const evidence=process.env.VAULT_J01_EVIDENCE||path.join(os.tmpdir(),'vault-one-j01-evidence');
 fs.mkdirSync(evidence,{recursive:true});
-const authorityOnly=process.env.VAULT_J01_AUTHORITY_ONLY==='1';
+const authorityOnly=process.env.VAULT_J01_AUTHORITY_ONLY==='1',realAuthPerf=process.env.VAULT_J01_REAL_AUTH_PERF11==='1';
 const fixture=[
 "export const useExperiencePreferences=()=>({values:{medication_density:'compact'}});",
 "import Dexie from 'dexie';",
 "import {useLiveQuery} from 'dexie-react-hooks';",
 "import {createMacro02DeviceAuthorityR5} from '@/lib/dose-premium/cutover-device-authority-r5';",
+"import {readMacro02EnrollmentR5} from '@/lib/sync/macro02-enrollment-r5';",
 "import {parseStockAtomicIntent} from '@/lib/dose-premium/atomic-envelope';",
 "import {captureStockCount} from '@/lib/dose-premium/stock-cycle';",
 "import {countChronologyFromReceipt} from '@/lib/dose-premium/stock-chronology';",
@@ -38,12 +39,14 @@ const fixture=[
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
 "export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});",
-"export const supabase={auth:{getUser:getLocalFirstAuthUser,onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>({abortSignal:async()=>{const trace={stage:'receipt-rpc',name,outcome:'started',startedAt:performance.now()};qaTrace.push(trace);const start=trace.startedAt;try{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1){trace.outcome='unsupported';throw Error('fixture RPC scope')}if(new URLSearchParams(location.search).has('without-receipt')){trace.outcome='absent';return {data:null,error:'fixture without receipt'}}const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0]){trace.outcome='unknown';return {data:null,error:'unknown count'}}await receiptGate;const delay=Number(new URLSearchParams(location.search).get('receipt-delay')||0);if(delay>0&&delay<=1000)await new Promise(resolve=>setTimeout(resolve,delay));const receipt=fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule');const data={account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[receipt]};const proof=countChronologyFromReceipt(data,receipt.request.stockAfter,EPOCH);if(!proof||!proof.physical||proof.at!==countAt(id))throw Error('fixture receipt does not establish exact physical chronology');trace.outcome='verified';trace.at=proof.at;return {error:null,data};}catch(error){trace.error=String(error);throw error;}finally{trace.endedAt=performance.now();trace.ms=trace.endedAt-start;}}})};",
+"const authDelay=new URLSearchParams(location.search).get('auth-delay'),testToken='synthetic-access-token';",
+"async function authPort(name,value){const trace={stage:'auth-port',name,startedAt:performance.now(),outcome:'started'};qaTrace.push(trace);await new Promise(resolve=>setTimeout(resolve,Number(authDelay)));trace.outcome='verified';trace.endedAt=performance.now();trace.ms=trace.endedAt-trace.startedAt;return {data:value,error:null};}",
+"export const supabase={auth:{getSession:async()=>({data:{session:{access_token:testToken,user:{id:USER}}},error:null}),getUser:token=>{if(token!==undefined&&token!==testToken)throw Error('fixture token');return authDelay===null?getLocalFirstAuthUser():authPort('getUser',{user:{id:USER}});},onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>{if(name==='vault_macro02_read_enrollment_r5'){const call=()=>authPort('enrollment',enrollment);return {then:(yes,no)=>call().then(yes,no),setHeader:(key,value)=>{if(key.toLowerCase()!=='authorization'||value!=='Bearer '+testToken)throw Error('fixture bearer');return call();}};}return {abortSignal:async()=>{const trace={stage:'receipt-rpc',name,outcome:'started',startedAt:performance.now()};qaTrace.push(trace);const start=trace.startedAt;try{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1){trace.outcome='unsupported';throw Error('fixture RPC scope')}if(new URLSearchParams(location.search).has('without-receipt')){trace.outcome='absent';return {data:null,error:'fixture without receipt'}}const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0]){trace.outcome='unknown';return {data:null,error:'unknown count'}}await receiptGate;const delay=Number(new URLSearchParams(location.search).get('receipt-delay')||0);if(delay>0&&delay<=1000)await new Promise(resolve=>setTimeout(resolve,delay));const receipt=fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule');const data={account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[receipt]};const proof=countChronologyFromReceipt(data,receipt.request.stockAfter,EPOCH);if(!proof||!proof.physical||proof.at!==countAt(id))throw Error('fixture receipt does not establish exact physical chronology');trace.outcome='verified';trace.at=proof.at;return {error:null,data};}catch(error){trace.error=String(error);throw error;}finally{trace.endedAt=performance.now();trace.ms=trace.endedAt-start;}}};}};",
 "let scenario='premium';const enrollment={format:'macro02-enrollment-r3',account_id:USER,state:'premium',epoch:EPOCH,minimum_protocol:3,generation:2};const marker={format:'macro02-device-r5',account_id:USER,epoch:EPOCH,generation:2,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)};",
-"const core=createMacro02DeviceAuthorityR5({localAccount:async()=>USER,online:()=>true,readRemote:async()=>{await new Promise(r=>setTimeout(r,100));if(scenario==='unavailable')throw Error('fixture transport offline');return enrollment;},readDevice:async()=>scenario==='hold'?null:scenario==='invalid-marker'?{...marker,account_id:PERSON}:marker,queue:()=>db.table('syncQueue').toArray()});export const macro02DeviceAuthorityR5=()=>core;let observedMode=null;export const getObservedMacro02UIMode=()=>observedMode;export const rememberMacro02UIMode=(_uid,mode)=>{observedMode=mode==='premium'||mode==='legacy'?mode:null};",
+"const core=createMacro02DeviceAuthorityR5({localAccount:async()=>USER,online:()=>true,readRemote:async()=>{if(authDelay!==null)return readMacro02EnrollmentR5(USER);await new Promise(r=>setTimeout(r,100));if(scenario==='unavailable')throw Error('fixture transport offline');return enrollment;},readDevice:async()=>scenario==='hold'?null:scenario==='invalid-marker'?{...marker,account_id:PERSON}:marker,queue:()=>db.table('syncQueue').toArray()});export const macro02DeviceAuthorityR5=()=>core;let observedMode=null;export const getObservedMacro02UIMode=()=>observedMode;export const rememberMacro02UIMode=(_uid,mode)=>{observedMode=mode==='premium'||mode==='legacy'?mode:null};",
 "for(const e of ['online','offline','pageshow','pagehide','vault:macro02-device'])window.addEventListener(e,()=>{if(e==='vault:macro02-device')observedMode=null;core.invalidate();});document.addEventListener('visibilitychange',()=>core.invalidate());",
 "export const authorityScenario=(s,emit=true)=>{scenario=s;if(emit)window.dispatchEvent(new Event('vault:macro02-device'));};export const authorityProbe=()=>core.prepareWrite(USER).then(async a=>{await a.assertCurrent();await a.assertFinalQueue();return a.writer;},()=> 'blocked');",
-"export const prepareMacro02ClinicalWrite=async(uid)=>{if(uid!==USER)throw Error('fixture scope');return {writer:'premium',epoch:EPOCH,assertCurrent:async()=>{if(!Dexie.currentTransaction&&new URLSearchParams(location.search).has('collective'))await new Promise(resolve=>setTimeout(resolve,2));},assertFinalQueue:async()=>{}}};",
+"export const prepareMacro02ClinicalWrite=async(uid)=>{if(authDelay!==null)return core.prepareWrite(uid);if(uid!==USER)throw Error('fixture scope');return {writer:'premium',epoch:EPOCH,assertCurrent:async()=>{if(!Dexie.currentTransaction&&new URLSearchParams(location.search).has('collective'))await new Promise(resolve=>setTimeout(resolve,2));},assertFinalQueue:async()=>{}}};",
 "export const runMacro02ResidualWrite=()=>{throw Error('unexpected residual writer')};",
 "export const getLocalTodayISO=()=>new URLSearchParams(location.search).get('collective')?'2026-11-26':'2026-11-25';",
 "export const useHapticFeedback=()=>({trigger:()=>{}});",
@@ -54,7 +57,7 @@ const entry=[
 "import {createRoot} from 'react-dom/client';",
 "import {PendingDosesModal} from '@/components/PendingDosesModal';",
 "import {SOSDoseModal} from '@/components/saude/SOSDoseModal';",
-"import {CareContinuity} from '@/components/care-continuity/CareContinuity';",
+realAuthPerf?"":"import {CareContinuity} from '@/components/care-continuity/CareContinuity';",
 "import {QuickDoseModal} from '@/components/saude/QuickDoseModal';",
 "import {CalculadoraGotas} from '@/components/saude/CalculadoraGotas';",
 "import {MedicationPackageConversionSS7} from '@/components/saude/MedicationPackageConversionSS7';",
@@ -76,11 +79,11 @@ const entry=[
 "window.qa.seedHistoricalContinuous=async()=>{await window.qa.seedSOS('2026-11-25T10:00:00Z');await db.table('medicamentos').update(sosId,{tipo_uso:'continuo',nome:'QA CONT'});};",
 "window.qa.seedDA01=async()=>{await window.qa.seedSOS('2026-11-25T15:00:00Z');await db.table('medicamentos').update(sosId,{nome:'QA DA01',dosagem:'Synthetic',forma_farmaceutica:'capsula',formato:'capsula',estoque_unidade_medida:'cápsulas',estoque_quantidade:40,estoque_unidade_por_dose:null,contexto_clinico_m1:undefined,synced:true});};",
 "function AdminApp({surface}){const [open,setOpen]=useState(true),[mount,setMount]=useState(0);window.qaResume=(href)=>{window.history.replaceState(null,'',href);setMount(x=>x+1)};return <><output id='remaining'>0</output>{surface==='sos'?<SOSDoseModal isOpen={open} onClose={()=>setOpen(false)}/>:<QuickDoseModal key={mount} isOpen={open} preselectedMedicamentoId={sosId} initialSlot={surface==='quick-now'?undefined:{day:surface==='prior'?'2026-11-24':surface==='covered'?'2026-11-23':day,hour:'08:00'}} onReviewed={()=>{window.qaAdminReviewed=(window.qaAdminReviewed||0)+1}} onPersisted={row=>{window.qaAdminReceipt=row.id}} onClose={()=>setOpen(false)}/>}</>};",
-"function CareApp(){const [meds,setMeds]=useState([]);useEffect(()=>{void init().then(()=>window.qa.seedSOS()).then(()=>db.table('medicamentos').toArray()).then(setMeds)},[]);return <CareContinuity scope={{user_id:USER,person_id:PERSON}} today={day} ready={meds.length>0} doses={[]} verifiedKeys={[]} returnRevision={0} medications={meds} onReview={()=>{throw Error('No projected pending row in this fixture')}} onAdd={()=>{throw Error('Unexpected route navigation')}} onIndividual={()=>{}}/>;}",
+realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(()=>{void init().then(()=>window.qa.seedSOS()).then(()=>db.table('medicamentos').toArray()).then(setMeds)},[]);return <CareContinuity scope={{user_id:USER,person_id:PERSON}} today={day} ready={meds.length>0} doses={[]} verifiedKeys={[]} returnRevision={0} medications={meds} onReview={()=>{throw Error('No projected pending row in this fixture')}} onAdd={()=>{throw Error('Unexpected route navigation')}} onIndividual={()=>{}}/>;}",
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);setRows(await load())}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
 "function DropEditor(){const [balance,setBalance]=useState(37),[bottles,setBottles]=useState('1'),[volume,setVolume]=useState('10'),[factor,setFactor]=useState('20');return <><output id='stock-draft'>{balance}</output><CalculadoraGotas applyMode='explicit' isAtivo onToggle={()=>{}} frascos={bottles} setFrascos={setBottles} mlTotal={volume} setMlTotal={setVolume} gotasPorMl={factor} setGotasPorMl={setFactor} onEstoqueCalculado={setBalance}/></>}",
 "function StockConsumers(){const [med,setMed]=useState({id:'a',user_id:USER,person_id:PERSON,estoque_unidade_medida:new URLSearchParams(location.search).get('unit')||'comprimidos'}),[draft,setDraft]=useState(null);return <><button onClick={()=>{setMed({...med,id:'b',estoque_unidade_medida:'cápsulas'});setDraft(null)}}>Trocar medicamento</button><output id='package-draft'>{draft?JSON.stringify(draft):'nenhum'}</output><MedicationPackageConversionSS7 key={JSON.stringify([med.user_id,med.person_id,med.id,med.estoque_unidade_medida])} medication={med} draftKey={`qa-bottle:${med.id}:${med.estoque_unidade_medida}`} suggestedVolume={new URLSearchParams(location.search).has('suggest')?100:null} onApply={setDraft}/><MedicationStockOverview statusLabel='Informado' statusColor='text-ice' statusBackground='bg-surface' statusIcon={null} quantity={10} unit='ml' equivalentMl={null} negative={false} registeredBalance={10} sos={false} daysRemaining={40} dosesAvailable={40} hasStockProjection doseEstimatePossible doseQuantity={5} doseUnit='gotas' referenceDay='25/11/2026' dropsConversionMissing={false} formatQuantity={String}/></>}",
-"const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render(surface==='care-session'?<CareApp/>:surface==='stock-consumers'?<StockConsumers/>:surface==='drops'?<DropEditor/>:surface?<AdminApp surface={surface}/>:<App/>);"
+"const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render("+ (realAuthPerf?"":"surface==='care-session'?<CareApp/>:") +"surface==='stock-consumers'?<StockConsumers/>:surface==='drops'?<DropEditor/>:surface?<AdminApp surface={surface}/>:<App/>);"
 ].join('\n');
 (async()=>{
  let server,browser;
@@ -107,7 +110,42 @@ const entry=[
   const state=()=>p.evaluate(()=>window.qa.state());
   const balances=s=>s.meds.map(m=>m.estoque_quantidade);
   const button=name=>p.getByRole('button',{name,exact:true});
-  if(!authorityOnly){
+  if(realAuthPerf){
+  const results=[];
+  const waitReceipt=async(page,n)=>page.waitForFunction(n=>window.qa.trace().filter(x=>x.stage==='receipt-rpc'&&x.outcome==='verified').length>=n,n);
+  for(const delay of [0,30,80])for(const count of [1,3]){
+    for(let run=0;run<=10;run++){
+      const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+      await page.clock.setFixedTime(new Date('2026-11-26T16:05:48Z'));
+      try{
+        await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+        await page.goto(origin+'?slots='+count+'&collective=scheduled&auth-delay='+delay);
+        await waitReceipt(page,count===1?1:2);
+        if(count===1){
+          await page.getByRole('button',{name:/Revisar ocorrência/}).click();
+        }else{
+          await page.getByRole('button',{name:/Revisar todas disponíveis/}).click();
+          await page.getByRole('button',{name:'Usar horários programados nas selecionadas',exact:true}).click();
+        }
+        const button=count===1?page.getByRole('button',{name:/Tomei conforme o planejado/}):page.getByRole('button',{name:'Salvar 3 registros informados'});
+        await button.waitFor({state:'visible'});
+        await button.evaluate(el=>el.addEventListener('click',()=>{window.qaActionAt=performance.now();},{once:true,capture:true}));
+        const began=performance.now();await button.click();
+        await page.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
+        if(count===1)await page.getByText('Tudo em dia',{exact:true}).waitFor({state:'visible'});else await page.getByRole('region',{name:'Resultado da revisão'}).waitFor({state:'visible'});
+        const elapsed=performance.now()-began, snapshot=await page.evaluate(async()=>({state:await window.qa.state(),trace:window.qa.trace(),actionAt:window.qaActionAt}));
+        assert.equal(snapshot.state.logs.length,count);assert.equal(snapshot.state.queue.length,count);
+        assert.deepEqual(snapshot.state.meds.map(m=>m.estoque_quantidade),count===1?[15,16,0]:[14,15,0]);
+        const auth=snapshot.trace.filter(x=>x.stage==='auth-port'&&x.startedAt>=snapshot.actionAt);assert(auth.length>0&&auth.every(x=>x.outcome==='verified'));
+        if(run)results.push({delay,count,run,ms:elapsed,authCalls:auth.length,trace:snapshot.trace.filter(x=>x.startedAt>=snapshot.actionAt)});
+      }finally{await page.close();}
+    }
+  }
+  const percentile=(v,q)=>v.slice().sort((a,b)=>a-b)[Math.ceil(v.length*q)-1];
+  const cells=[];for(const delay of [0,30,80])for(const count of [1,3]){const samples=results.filter(x=>x.delay===delay&&x.count===count);assert.equal(samples.length,10);cells.push({delay,count,p50:percentile(samples.map(x=>x.ms),.5),p95:percentile(samples.map(x=>x.ms),.95),authCalls:[...new Set(samples.map(x=>x.authCalls))]});}
+  const report={source:require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),synthetic:true,realAuthoritySource:true,clock:'click to visible local result; no remote ACK',results,cells};
+  fs.writeFileSync(path.join(evidence,'perf11-real-auth-percentiles.json'),JSON.stringify(report,null,2));console.log('PERF11_REAL_AUTH_BROWSER='+JSON.stringify(cells));return;
+ }else if(!authorityOnly){
     const care=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
     await care.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
     await care.goto(origin+'?surface=care-session');

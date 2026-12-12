@@ -190,6 +190,13 @@ jobs:
             VAULT_J01_EVIDENCE="$EVIDENCE/perf09-b2415" node scripts/test-one-vault-j01-chromium.cjs
           ) 2>&1 | tee artifacts/xxi-browser/performance-baseline-build.log
           node scripts/compare-guardian-xxi-perf09.cjs "$EVIDENCE/perf09-b2415/dp01-p-percentiles.json" "$EVIDENCE/j01/dp01-p-percentiles.json" "$EVIDENCE/perf09-paired-confirmations.json" "$BASE_SHA" "$GITHUB_SHA"
+          cp scripts/test-one-vault-j01-chromium.cjs "$BASE/scripts/guardian-xxi-perf11-ui-harness.cjs"
+          (
+            cd "$BASE"
+            VAULT_J01_REAL_AUTH_PERF11=1 VAULT_J01_EVIDENCE="$EVIDENCE/perf11-ui-b2415" node scripts/guardian-xxi-perf11-ui-harness.cjs
+          )
+          VAULT_J01_REAL_AUTH_PERF11=1 VAULT_J01_EVIDENCE="$EVIDENCE/perf11-ui-candidate" node scripts/test-one-vault-j01-chromium.cjs
+          node scripts/compare-guardian-xxi-perf11-ui.cjs "$EVIDENCE/perf11-ui-b2415/perf11-real-auth-percentiles.json" "$EVIDENCE/perf11-ui-candidate/perf11-real-auth-percentiles.json" "$EVIDENCE/perf11-ui-paired.json" "$BASE_SHA" "$GITHUB_SHA"
           python scripts/h01-recovery/qa_experience_performance.py --baseline "$BASE/out" --candidate "$PWD/out" --baseline-sha 814a0e32818fecad3e5bd45e50dd1fa83939a57b --sha "$GITHUB_SHA" --evidence artifacts/xxi-browser/performance.json
       - name: Android static export, no signing or publication
         env: {CAPACITOR_BUILD: '1', VAULT_WEB_STATIC_BUILD: '0', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: android}

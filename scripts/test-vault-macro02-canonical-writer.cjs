@@ -197,6 +197,23 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
    assert.deepEqual(results,['first','third']);assert.equal(failures.length,1);assert.equal(failures[0][0],'second');
    assert.equal(state.logs.size,2);assert.equal(state.queue.size,2);assert.equal(state.med.estoque_quantidade,0);assert.equal(dispatch,1);
  });
+ await check('Hoje extracted controller preserves ordered explicit selection, local readback and context invalidation',async()=>{
+   const file=path.join(root,'lib/today/execute-dose-batch.ts'),child=new Module(file,m);
+   child.require=name=>name==='@/lib/repositories/doseLogs'?m.exports:name==='@/lib/user-operation-feedback'?{operationFeedback:(e,label)=>label+': '+String(e)}:m.require(name);
+   child._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
+   const {executeTodayDoseBatch}=child.exports,{captureHomeDoseReview}=require(path.join(dir,'home-review.js'));
+   const scope={user_id:'u',person_id:'p'};
+   const entries=['08:00','09:00','10:00'].map(horario=>({key:horario,item:{medicamentoId:'m',medicamentoNome:'Synthetic',horario,tomada:false,ignorada:false},review:captureHomeDoseReview({...scope,medicamento_id:'m',data:currentDate,horario},[],5),excluded:null,knownEmpty:false}));
+   const confirmed=new Map(entries.slice(0,2).map(e=>[e.key,{quantity:5,unit:declared,adjustStock:true}]));
+   const common={entries,scope,day:currentDate,liveItems:()=>entries.map(e=>e.item),stillCurrent:()=>true};
+   const taken={...common,kind:'taken',startedAt:'2026-11-25T23:00:00Z',actual:takenAt,confirmed,deselected:new Set(['10:00'])};
+   reset();let rows=await executeTodayDoseBatch(taken);
+   assert.deepEqual(rows.map(e=>e.state),['saved','saved','excluded']);assert.equal(state.logs.size,2);assert.equal(state.queue.size,2);assert.equal(state.med.estoque_quantidade,11.5);assert.equal(dispatch,1);
+   reset();rows=await executeTodayDoseBatch({...taken,stillCurrent:()=>state.logs.size===0});
+   assert.deepEqual(rows.map(e=>e.state),['saved','excluded','excluded']);assert.equal(state.logs.size,1);assert.equal(state.queue.size,1);assert.equal(state.med.estoque_quantidade,11.75);assert.equal(dispatch,1);
+   reset({...med,estoque_quantidade:0});rows=await executeTodayDoseBatch({...common,kind:'ignored',selected:new Set(['09:00'])});
+   assert.deepEqual(rows.map(e=>e.state),['excluded','saved','excluded']);assert.equal(state.logs.size,1);assert.equal(state.queue.size,1);assert.equal(state.med.estoque_quantidade,0);assert.equal([...state.logs.values()][0].motivo,'sem_estoque');assert.equal(dispatch,1);
+ });
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
  await check('collective preview uses one coherent local image when no network proof is required',async()=>{
    for(const n of [1,10]){

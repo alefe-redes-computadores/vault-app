@@ -55,6 +55,7 @@ import { getLocalTodayISO } from "@/lib/health-utils";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { doseLogsRepository, runCollectiveStatusWaves, type SetDoseStatusInput, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
 import { medicationPending } from "@/lib/dose-premium/atomic-envelope";
+import {readMedicationQueueRowsMany} from "@/lib/sync/medication-chain";
 import {captureStockCount,explicitStockUnit,cycleIdentity,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 
@@ -391,24 +392,23 @@ function PremiumPendingDosesModal({
     }})();
     return ()=>{cancelled=true;};
   },[isOpen,authorityPending,stockUser,stockPerson,proofTargets]);
+  const visibleMedicationIds=useMemo(()=>JSON.stringify([...new Set(remainingDoses.filter(d=>d.review.scope.user_id===stockUser&&d.review.scope.person_id===stockPerson).map(d=>d.medicamentoId))].sort()),[remainingDoses,stockUser,stockPerson]);
   const stockState = useLiveQuery(async () => {
     if (!isOpen || !stockUser || !stockPerson) return undefined;
     const scope = {user_id:stockUser, person_id:stockPerson};
-    return {
-      scope,
-      queue:await db.syncQueue.filter(item=>item.payload.user_id===stockUser&&item.payload.person_id===stockPerson).toArray(),
-    };
-  }, [isOpen,stockUser,stockPerson]);
+    const ids=JSON.parse(visibleMedicationIds) as string[];
+    const queue=await readMedicationQueueRowsMany(scope,ids);
+    const awaiting=new Set<string>();
+    for(const medicationId of ids)try{
+      if(medicationPending(queue,{...scope,medicationId}).some(intent=>intent.version===2&&intent.mode==='count'))awaiting.add(medicationId);
+    }catch{/* Display only; canonical writer still rejects inconsistent chains. */}
+    return {scope,visibleMedicationIds,awaiting};
+  }, [isOpen,stockUser,stockPerson,visibleMedicationIds]);
 
   const countAwaitingAck = (dose:PendingDose) => {
     const scope = dose.review.scope;
-    if (!stockState || stockState.scope.user_id!==scope.user_id || stockState.scope.person_id!==scope.person_id) return false;
-    try {
-      return medicationPending(stockState.queue,{user_id:scope.user_id,person_id:scope.person_id,medicationId:dose.medicamentoId})
-        .some(intent=>intent.version===2&&intent.mode==='count');
-    } catch {
-      return false; // The repository still refuses a new count on an inconsistent chain.
-    }
+    if (!stockState || stockState.visibleMedicationIds!==visibleMedicationIds || stockState.scope.user_id!==scope.user_id || stockState.scope.person_id!==scope.person_id) return false;
+    return stockState.awaiting.has(dose.medicamentoId);
   };
   const reviewScope={user_id:reviewOwner?.id??"",person_id:reviewPerson??""};
   const eligibleCollective=(dose:PendingDose,today:string,asOf:string)=>{
