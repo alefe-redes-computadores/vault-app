@@ -935,7 +935,7 @@ export const documentsRepository = {
       await db.documents.put(next);
       const observed=await db.documents.get(safeId);
       if(!observed||observed.user_id!==userId||observed.person_id!==safePersonId||JSON.stringify(observed.attachments)!==JSON.stringify(plan.attachments))throw Error("Não foi possível confirmar os nomes dos arquivos.");
-      await enfileirarOperacao("documents","update",next,{dispatchSync:false});
+      await enfileirarOperacao("documents","update",next,{dispatchSync:false,documentBefore:current});
       return plan.changed;
     });
     if(changed)solicitarProcessamentoSync();
@@ -1241,6 +1241,7 @@ export const documentsRepository = {
           "update",
           updatedDocument,
           {
+            documentBefore:fresh,
             dispatchSync:
               false,
           }
@@ -1369,6 +1370,7 @@ export const documentsRepository = {
               safePersonId,
           },
           {
+            documentBefore:current,
             dispatchSync:
               false,
           }
@@ -1484,6 +1486,7 @@ export const documentsRepository = {
           "update",
           updatedDocument,
           {
+            documentBefore:fresh,
             dispatchSync:
               false,
           }

@@ -746,6 +746,7 @@ export const DOCUMENT_FIELDS: Record<DocumentType, DocumentField[]> = {
 // ============================================================
 
 export interface SyncQueueItem {
+  document_before?: Record<string, unknown>;
   id?: string;
   chave: string;
   table:

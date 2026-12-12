@@ -2229,9 +2229,20 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         if(response.data?.length===0){const existing=await scoped();guard();if(existing.error)throw Error('Documento: criação anterior não confirmada.');rows=existing.data;}
         else rows=response.data;
       }else if(item.operation==='update'){
-        const {id,...wire}=documentWire(item.payload as unknown as Document);
-        const response=await client.from('documents').update(wire).eq('id',id).eq('user_id',uid).eq('person_id',scope.person_id).select(DOCUMENT_ACK_COLUMNS).setHeader('Authorization',bearer);
-        guard();if(response.error)throw Error('Documento: atualização não confirmada.');rows=response.data;
+        const after=documentWire(item.payload as unknown as Document);
+        const before=item.document_before;
+        if(!before){
+          // Legacy intents have no trustworthy baseline. Only an exact
+          // already-applied result may complete the existing ACK path.
+          const result=await scoped();
+          guard();if(result.error)throw Error('Não foi possível conferir o documento.');
+          rows=result.data;
+        }else{
+          const image=Object.fromEntries(DOCUMENT_ACK_COLUMNS.split(',').map(key=>[key,before[key]??null]));
+          const result=await client.rpc('vault_rx04_update_document',{p_before:image,p_after:after}).setHeader('Authorization',bearer);
+          guard();if(result.error)throw Error('Não foi possível confirmar a edição. A versão local foi preservada.');
+          rows=[result.data];
+        }
       }else{
         // Known remote FKs cascade or clear clinical links. Refuse a visible
         // linked row before deletion. This is not a server-atomic FK fence;

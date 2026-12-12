@@ -105,6 +105,17 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(await docAck.finalizeDocumentAck(host,queuedDoc,uid,[remoteDoc]),false);assert(await db.syncQueue.get(queuedDoc.id));
  await db.documents.put(localDoc);assert.equal(await docAck.finalizeDocumentAck(host,queuedDoc,uid,[remoteDoc]),true);
  assert.equal(await db.syncQueue.get(queuedDoc.id),undefined);assert.equal((await db.documents.get(ackDoc.id)).synced,true);
+ const original=await db.documents.get(ackDoc.id);
+ await genericDocRepo.update(ackDoc.id,pid,{title:'First edit'});
+ const firstEdit=await db.syncQueue.where('chave').equals('documents:'+ackDoc.id).first();
+ assert.equal(firstEdit.document_before.title,original.title);
+ await genericDocRepo.update(ackDoc.id,pid,{title:'Second edit'});
+ const secondEdit=await db.syncQueue.get(firstEdit.id);
+ assert.deepEqual(secondEdit.document_before,firstEdit.document_before);
+ assert.equal(secondEdit.payload.title,'Second edit');
+ assert.equal(await docAck.finalizeDocumentAck(host,firstEdit,uid,[docAck.documentWire(firstEdit.payload)]),false);
+ assert(await db.syncQueue.get(firstEdit.id));
+ assert.equal(await docAck.finalizeDocumentAck(host,secondEdit,uid,[docAck.documentWire(secondEdit.payload)]),true);
  await db.exames.add({...common,id:id(101),document_id:ackDoc.id});
  await assert.rejects(genericDocRepo.delete(ackDoc.id,pid),/vinculado/);
  assert(await db.documents.get(ackDoc.id));await db.exames.delete(id(101));await db.documents.delete(ackDoc.id);
