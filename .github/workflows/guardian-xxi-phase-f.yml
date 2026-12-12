@@ -59,6 +59,12 @@ jobs:
           mkdir -p artifacts/xxi/rx04-fk
           psql -X -v ON_ERROR_STOP=1 -f scripts/macro02-activation-lab/rx04-document-fk-fixture.sql -f scripts/macro02-activation-lab/rx04-document-fk-candidate.sql -f scripts/macro02-activation-lab/rx04-document-fk-candidate.sql -f scripts/macro02-activation-lab/rx04-document-fk-test.sql | tee artifacts/xxi/rx04-fk/ddl.log
           bash scripts/macro02-activation-lab/rx04-document-fk-concurrent.sh
+      - name: RX04 full document preimage CAS and concurrent PostgreSQL sessions (isolated candidate)
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/xxi/rx04-cas
+          psql -X -v ON_ERROR_STOP=1 -f scripts/macro02-activation-lab/rx04-document-cas-candidate.sql -f scripts/macro02-activation-lab/rx04-document-cas-test.sql | tee artifacts/xxi/rx04-cas/contract.log
+          bash scripts/macro02-activation-lab/rx04-document-cas-concurrent.sh
       - name: Care continuity domain in three civil time zones
         run: |
           set -euo pipefail
