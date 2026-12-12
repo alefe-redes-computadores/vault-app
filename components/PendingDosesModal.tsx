@@ -53,7 +53,7 @@ import {db} from "@/lib/db";
 import {useLiveQuery} from "dexie-react-hooks";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
-import { doseLogsRepository, runCollectiveStatusWaves, type SetDoseStatusInput, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
+import { doseLogsRepository, runCollectiveStatusWaves, prepareCheckedCollectiveStatusWave, type SetDoseStatusInput, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
 import { medicationPending } from "@/lib/dose-premium/atomic-envelope";
 import {readMedicationQueueRowsMany} from "@/lib/sync/medication-chain";
 import {captureStockCount,explicitStockUnit,cycleIdentity,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
@@ -829,19 +829,21 @@ function PremiumPendingDosesModal({
         if(reviewUnusualQuantity(dose,confirmation))throw Error("Confira individualmente a quantidade deste registro.");
         return {...proposal,dose,confirmation};
       });
-      await doseLogsRepository.assertCollectiveStock(reviewScope,proposals.map(({dose,confirmation,actualAt})=>({
+      const checkStock=()=>doseLogsRepository.assertCollectiveStock(reviewScope,proposals.map(({dose,confirmation,actualAt})=>({
         medicationId:dose.medicamentoId,actualAt,quantity:confirmation.quantity,unit:confirmation.unit,
       })),confirmedAt);
-      setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"writing"});
       for(let offset=0;offset<proposals.length;offset+=4){
         const wave=proposals.slice(offset,offset+4);
-        // Start distinct per-occurrence prepares together; writes stay ordered.
-        const tickets=await doseLogsRepository.prepareCollectiveStatusWave(reviewScope,wave.map(({dose,confirmation,actualAt})=>({
+        const inputs: SetDoseStatusInput[]=wave.map(({dose,confirmation,actualAt})=>({
           personId:reviewScope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'taken',
           tomadoEm:actualAt,quantidade:confirmation.quantity,unit:confirmation.unit,expected:dose.review.expected,
           onlyIfPending:true,automaticStock:true,adjustStock:confirmation.adjustStock,requireRegisteredStock:true,
-        })));
+        }));
+        // First wave overlaps only read-only checks; later waves stay fresh.
+        const tickets=offset===0?await prepareCheckedCollectiveStatusWave(reviewScope,inputs,checkStock)
+          :await doseLogsRepository.prepareCollectiveStatusWave(reviewScope,inputs);
         try{
+        if(offset===0)setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"writing"});
         for(const [index,{key,dose,confirmation,resolution}] of wave.entries()){
         try{
           const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);

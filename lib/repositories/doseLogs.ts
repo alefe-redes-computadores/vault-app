@@ -1679,6 +1679,30 @@ export const doseLogsRepository = {
   },
 };
 
+/** PERF11: overlap the read-only full selection check with first-wave preparation.
+ * Both still run their existing checks; only the in-flight authenticated
+ * observation may be shared. No write before both settle. A rejected stock
+ * check disposes every issued ticket, even when preparation completes later.
+ * Ticket age starts at preparation, not at check completion; setStatus
+ * retains its original expiry, fresh fallback, scope and queue guards.
+ */
+export async function prepareCheckedCollectiveStatusWave(
+ scope:{user_id:string;person_id:string},
+ inputs:readonly SetDoseStatusInput[],
+ check:()=>Promise<void>,
+):Promise<CollectiveDosePreparation[]>{
+ const [checked,prepared]=await Promise.allSettled([
+  Promise.resolve().then(check),
+  doseLogsRepository.prepareCollectiveStatusWave(scope,inputs),
+ ]);
+ if(checked.status==='rejected'){
+  if(prepared.status==='fulfilled')doseLogsRepository.releaseCollectiveStatusWave(prepared.value);
+  throw checked.reason;
+ }
+ if(prepared.status==='rejected')throw prepared.reason;
+ return prepared.value;
+}
+
 /** Transversal UI orchestration: only already reviewed explicit inputs.
  * Exact tickets remain private to the canonical repository. A failed wave
  * reports each affected item, and an item failure never rewrites another.

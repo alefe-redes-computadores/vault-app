@@ -179,6 +179,32 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
   finally{repo.releaseCollectiveStatusWave(expired);}
   assert.equal(dispatch,2);assert.equal(state.queue.size,2);assert.equal(v51Calls.length,0);assert.equal(state.med.estoque_quantidade,11.5);
  });
+ await check('PERF11 first-wave overlap waits for stock check and disposes tickets on refusal',async()=>{
+  const scope={user_id:'u',person_id:'p'},input={...base,expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true};
+  const overlap=m.exports.prepareCheckedCollectiveStatusWave;
+  const original=repo.prepareCollectiveStatusWave;
+  let issued=[],signalPrepared,checkRelease;
+  const prepared=new Promise(resolve=>{signalPrepared=resolve;});
+  const stockCheck=new Promise(resolve=>{checkRelease=resolve;});
+  repo.prepareCollectiveStatusWave=async(...args)=>{issued=await original(...args);signalPrepared();return issued;};
+  try{
+   reset();let returned=false;
+   const pending=overlap(scope,[input],()=>stockCheck).then(value=>{returned=true;return value;});
+   await prepared;assert.equal(returned,false);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);assert.equal(dispatch,0);
+   checkRelease();const tickets=await pending;assert.equal(tickets[0],issued[0]);repo.releaseCollectiveStatusWave(tickets);
+   reset();let rejectCheck,signalSecond;
+   const rejected=new Promise((_,reject)=>{rejectCheck=reject;});
+   const secondPrepared=new Promise(resolve=>{signalSecond=resolve;});
+   repo.prepareCollectiveStatusWave=async(...args)=>{issued=await original(...args);signalSecond();return issued;};
+   const denied=overlap(scope,[input],()=>rejected);const refused=assert.rejects(denied,/stock check refused/);
+   await secondPrepared;rejectCheck(Error('stock check refused'));await refused;
+   await assert.rejects(repo.setStatus({...input,collectivePreparation:issued[0]}),/revisão coletiva mudou/);
+   assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);assert.equal(dispatch,0);
+   reset();repo.prepareCollectiveStatusWave=original;
+   await assert.rejects(overlap(scope,[input,input],()=>Promise.resolve()),/repetidos/);
+   assert.equal(state.queue.size,0);assert.equal(dispatch,0);
+  }finally{repo.prepareCollectiveStatusWave=original;}
+ });
  await check('transversal collective helper preserves explicit non-take identity, partial results and one wake',async()=>{
    reset({...med,estoque_quantidade:0});
    const nonTake={personId:'p',medicamentoId:'m',data:currentDate,horario:'08:00',status:'ignored',motivo:'sem_estoque',expected:null,onlyIfPending:true,requireKnownEmptyStock:true,adjustStock:false};

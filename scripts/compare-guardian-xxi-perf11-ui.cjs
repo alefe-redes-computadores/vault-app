@@ -16,7 +16,7 @@ const cells=baseline.cells.map(old=>{
 });
 const target=cells.filter(x=>x.delay===80),failures=[];
 for(const x of target){
- const calls=x.count===1?[3,2]:[12,4],minimum=x.count===1?15:40;
+ const calls=x.count===1?[3,2]:[12,2],minimum=x.count===1?15:65;
  if(JSON.stringify(x.baseline.authCalls)!==JSON.stringify([calls[0]])||JSON.stringify(x.candidate.authCalls)!==JSON.stringify([calls[1]]))failures.push({count:x.count,reason:'unexpected real-source authority call count'});
  if(x.p50RecoveryPercent<minimum||x.p95RecoveryPercent<minimum)failures.push({count:x.count,reason:'insufficient click-to-visible P50/P95 recovery',minimum});
 }
