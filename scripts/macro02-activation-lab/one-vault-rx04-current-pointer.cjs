@@ -51,6 +51,7 @@ const at='2026-11-26T12:00:00Z',later='2026-11-26T12:02:00Z',day='2026-11-26';
   await db.exec("SET ROLE authenticated;SELECT set_config('request.jwt.claim.sub','"+uid+"',false);");
   assert.deepEqual((await db.query('select public.vault_macro02_rx04_contract_v1() AS contract')).rows[0].contract,{contract:'rx04-current-pointer-v1',account_id:uid});
   await db.exec('RESET ROLE;');assert.equal((await db.query("SELECT has_function_privilege('anon','public.vault_macro02_rx04_contract_v1()','EXECUTE') AS allowed")).rows[0].allowed,false);
+  assert.deepEqual((await db.query("SELECT has_function_privilege('authenticated','vault_macro02_private.rx04_lock_document(uuid,uuid)','EXECUTE') AS client,has_function_privilege('vault_macro02_worker','vault_macro02_private.rx04_lock_document(uuid,uuid)','EXECUTE') AS worker")).rows[0],{client:false,worker:true});
   const docAcl=(await db.query("SELECT has_any_column_privilege('vault_macro02_worker','public.documents','INSERT,UPDATE') AS writable,has_table_privilege('vault_macro02_worker','public.documents','DELETE,TRUNCATE') AS destructive,has_column_privilege('vault_macro02_worker','public.documents','metadata','SELECT') AS scoped_read,relrowsecurity FROM pg_class WHERE oid='public.documents'::regclass")).rows[0];
   assert.deepEqual(docAcl,{writable:false,destructive:false,scoped_read:true,relrowsecurity:true});
   assert.equal(await policy(correct),true,'valid mixed route must pass independently of its storage CAS');

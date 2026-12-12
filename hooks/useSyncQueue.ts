@@ -21,7 +21,7 @@ import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro0
 import {sameMacro02JsonbWire} from '@/lib/dose-premium/cutover-storage-codec';
 import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-representation';
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
-import {DOCUMENT_ACK_COLUMNS,DOCUMENT_REFERENCE_TABLES,documentQueueScope,documentWire,assertDocumentAck,finalizeDocumentAck} from '@/lib/sync/document-ack';
+import {documentDispatch,documentSuccessor,DOCUMENT_ACK_COLUMNS,documentQueueScope,documentWire,assertDocumentAck,finalizeDocumentAck} from '@/lib/sync/document-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
 import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings, canReplayObsoleteSettingsWriter } from "@/lib/repositories/settings";
@@ -2220,6 +2220,18 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
       const session=await client.auth.getSession(),token=session.data.session?.access_token;
       guard();if(session.error||session.data.session?.user.id!==uid||!token)throw Error('Documento: sessão não confirmada.');
       const bearer='Bearer '+token;
+      const pinned=await db.transaction('rw',db.syncQueue,async()=>{
+        guard();
+        const live=await db.syncQueue.get(item.id!);
+        if(!live||live.chave!==item.chave||documentQueueScope(live,uid).person_id!==scope.person_id)return null;
+        if(!live.document_dispatch){
+          live.document_dispatch={operation:live.operation,payload:live.payload};
+          await db.syncQueue.put(live);
+        }
+        return documentDispatch(live,uid);
+      });
+      guard();if(!pinned)return false;
+      item=pinned;
       const scoped=()=>client.from('documents').select(DOCUMENT_ACK_COLUMNS).eq('id',scope.id).eq('user_id',uid).eq('person_id',scope.person_id).setHeader('Authorization',bearer);
       let rows:unknown;
       if(item.operation==='add'){
@@ -2244,21 +2256,28 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           rows=[result.data];
         }
       }else{
-        // Known remote FKs cascade or clear clinical links. Refuse a visible
-        // linked row before deletion. This is not a server-atomic FK fence;
-        // a separate database policy is required for cross-device races.
-        for(const table of DOCUMENT_REFERENCE_TABLES){
-          const refs=await client.from(table).select('document_id',{head:true,count:'exact'}).eq('document_id',scope.id).setHeader('Authorization',bearer);
-          guard();if(refs.error||refs.count!==0)throw Error('Documento: vínculos remotos exigem conferência antes da exclusão.');
-        }
-        const response=await client.from('documents').delete().eq('id',scope.id).eq('user_id',uid).eq('person_id',scope.person_id).select('id,user_id,person_id').setHeader('Authorization',bearer);
-        guard();if(response.error)throw Error('Documento: exclusão não confirmada.');rows=response.data;
+        const before=item.document_before;
+        if(!before)throw Error('Não foi possível conferir a versão anterior à exclusão. O pedido foi preservado.');
+        const image=Object.fromEntries(DOCUMENT_ACK_COLUMNS.split(',').map(key=>[key,before[key]??null]));
+        const response=await client.rpc('vault_rx04_delete_document',{p_before:image}).setHeader('Authorization',bearer);
+        guard();if(response.error)throw Error('Exclusão não confirmada. Confira os vínculos e a versão do documento.');
+        rows=[response.data];
       }
       assertDocumentAck(item,uid,rows);
       const verified=await client.auth.getUser(token);guard();
       if(verified.error||verified.data.user?.id!==uid)throw Error('Documento: conta não confirmada.');
       const current=await client.auth.getSession();guard();
       if(current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)throw Error('Documento: sessão alterada.');
+      const advanced=await db.transaction('rw',db.syncQueue,async()=>{
+        guard();
+        const live=await db.syncQueue.get(item.id!);
+        if(!live)return true;
+        const successor=documentSuccessor(live,item,uid,rows);
+        if(!successor)return false;
+        await db.syncQueue.update(item.id!,successor);
+        guard();return true;
+      });
+      if(advanced)return false;
       return await finalizeDocumentAck({
         assertSession:guard,transaction:run=>db.transaction('rw',[db.documents,db.syncQueue],run),
         readQueue:id=>db.syncQueue.get(id),readDocument:id=>db.documents.get(id),

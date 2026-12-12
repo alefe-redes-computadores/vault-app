@@ -49,3 +49,31 @@ export async function finalizeDocumentAck(host:Host,item:SyncQueueItem,uid:strin
   host.assertSession();await host.deleteQueue(queueId);host.assertSession();return true;
  });
 }
+
+/** One immutable outstanding request. Reopen after a lost response with
+ * exactly the same content even when a subsequent edit has been staged. */
+export function documentDispatch(item:SyncQueueItem,uid:string){
+ const scope=documentQueueScope(item,uid);
+ const sent=item.document_dispatch??{operation:item.operation,payload:item.payload};
+ const request={...item,operation:sent.operation,payload:sent.payload};
+ const target=documentQueueScope(request,uid);
+ if(target.person_id!==scope.person_id||target.id!==scope.id||
+    (sent.operation!==item.operation&&item.operation!=='delete'))
+   throw Error('O envio anterior pertence a outra versão do documento.');
+ return request;
+}
+
+/** Only a verified intermediate receipt can advance the comparison base.
+ * Never mark a newer local edit as synced or drop its queue entry. */
+export function documentSuccessor(current:SyncQueueItem,request:SyncQueueItem,uid:string,rows:unknown){
+ assertDocumentAck(request,uid,rows);
+ if(!current.document_dispatch||current.id!==request.id||current.chave!==request.chave||
+    !same(current.document_before,request.document_before)||
+    !same(current.document_dispatch,{operation:request.operation,payload:request.payload}))
+   throw Error('A fila mudou durante a confirmação do documento.');
+ documentQueueScope(current,uid);
+ if(current.operation===request.operation&&same(current.payload,request.payload))return null;
+ if(request.operation==='delete')throw Error('A exclusão anterior exige conferência.');
+ return {operation:current.operation==='delete'?'delete' as const:'update' as const,
+   document_before:(rows as Row[])[0],document_dispatch:undefined,retry_count:0,failed:false};
+}

@@ -41,6 +41,17 @@ END $$;
 -- RLS on documents. Extend only the columns needed to validate this exact
 -- relation; no document insert/update/delete or new public RPC privilege.
 GRANT SELECT(category_id,type,entidade_tipo,entidade_id,metadata,attachments) ON public.documents TO vault_macro02_worker;
+-- FOR SHARE conflicts with a non-key document update. The worker has no
+-- UPDATE privilege, so limit row locking to this private, non-writing helper.
+CREATE OR REPLACE FUNCTION vault_macro02_private.rx04_lock_document(doc uuid,person uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $lock$
+BEGIN
+ PERFORM 1 FROM public.documents d WHERE d.id=doc AND d.person_id=person
+  AND d.user_id=auth.uid() FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'RX04_CURRENT_DOCUMENT_RELATION'; END IF;
+END $lock$;
+REVOKE ALL ON FUNCTION vault_macro02_private.rx04_lock_document(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION vault_macro02_private.rx04_lock_document(uuid,uuid) TO vault_macro02_worker;
 GRANT CREATE ON SCHEMA vault_macro02_private TO vault_macro02_worker;
 SET LOCAL ROLE vault_macro02_worker;
 DO $writer$
@@ -50,6 +61,12 @@ DECLARE
  replacement text:=$new$ -- RX04_CURRENT_POINTER_LAB: existing receipt replay above is deliberately
  -- unaffected by later document edits. A new mixed edit must prove the exact
  -- new prescription relation, not merely document presence in the account.
+ PERFORM vault_macro02_private.rx04_lock_document((m->'after'->>'document_id')::uuid,(m->'after'->>'person_id')::uuid)
+ FROM jsonb_array_elements(p_intent->'changes') m
+ WHERE m->>'kind'='medication-metadata'
+ AND m->'before'->'document_id' IS DISTINCT FROM m->'after'->'document_id'
+ AND m->'after'->>'document_id' IS NOT NULL
+ ORDER BY m->'after'->>'document_id';
  IF EXISTS(
   SELECT 1 FROM jsonb_array_elements(p_intent->'changes') m
    CROSS JOIN jsonb_array_elements(p_intent->'changes') rx

@@ -1199,13 +1199,25 @@ export const documentsRepository = {
     await db.transaction(
       "rw",
       [
-        db.documents,
+        db.documents,db.medicamentos,db.renovacoes,db.fornecimento_documentos,
+        db.exames,db.consultas,db.cirurgias,
         db.syncQueue,
       ],
       async () => {
         const fresh=await db.documents.get(safeId);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==existing.updated_at)
           throw Error("O documento mudou. Confira novamente antes de salvar.");
+        const proposed={...fresh,...payload};
+        const identity=(d:Document)=>JSON.stringify([d.category_id,d.type,d.entidade_tipo,d.entidade_id,d.vault_id,
+          d.metadata?.medicamento_id,d.metadata?.dosage,d.metadata?.prescription_date]);
+        const urls=new Set(proposed.attachments?.map(file=>file.url));
+        const removed=fresh.type==="receita"&&fresh.attachments?.some(file=>!urls.has(file.url));
+        if(removed||identity(fresh)!==identity(proposed)){
+          for(const table of [db.medicamentos,db.renovacoes,db.fornecimento_documentos,db.exames,db.consultas,db.cirurgias]){
+            if(await table.where("document_id").equals(safeId).first())
+              throw Error("Este documento está vinculado ao cuidado. Preserve o original e vincule uma nova versão.");
+          }
+        }
         const updated =
           await db.documents.update(
             safeId,
@@ -1350,6 +1362,14 @@ export const documentsRepository = {
           await db.consultas.where("document_id").equals(safeId).count()||
           await db.cirurgias.where("document_id").equals(safeId).count()){
           throw Error("Este documento está vinculado ao cuidado. Preserve o histórico e revise os vínculos antes de excluí-lo.");
+        }
+
+        // A legacy creation may already exist remotely after a lost response.
+        // Keep its full local record until a comparison base can be proven.
+        if(current.synced!==true){
+          const pending=await db.syncQueue.where("chave").equals("documents:"+safeId).first();
+          if(!pending?.document_before&&!pending?.document_dispatch)
+            throw Error("Aguarde a confirmação do envio antes de excluir este documento.");
         }
 
         await db.documents.delete(

@@ -88,7 +88,11 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.deepEqual(await db.documents.get(storedDoc.id),beforeStorageUpdate);
  assert.equal(physicalDeletes,0);
  await genericDocRepo.update(storedDoc.id,pid,{attachments:[]});assert.equal(physicalDeletes,0);
+ await assert.rejects(genericDocRepo.delete(storedDoc.id,pid),/confirmação do envio/);
+ assert(await db.documents.get(storedDoc.id));assert.equal(physicalDeletes,0);
+ await db.syncQueue.clear();await db.documents.update(storedDoc.id,{synced:true}); // isolated confirmed fixture
  await genericDocRepo.delete(storedDoc.id,pid);assert.equal(physicalDeletes,0);
+ assert.equal((await db.syncQueue.where('chave').equals('documents:'+storedDoc.id).first()).document_before.id,storedDoc.id);
  await db.syncQueue.clear(); // isolated fixture only
  // Exact ordinary document ACK: use the real Dexie queue/row transaction,
  // preserve newer same-timestamp changes and never clear a mismatched return.
@@ -109,14 +113,34 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await genericDocRepo.update(ackDoc.id,pid,{title:'First edit'});
  const firstEdit=await db.syncQueue.where('chave').equals('documents:'+ackDoc.id).first();
  assert.equal(firstEdit.document_before.title,original.title);
+ const pinned={operation:firstEdit.operation,payload:firstEdit.payload};
+ await db.syncQueue.update(firstEdit.id,{document_dispatch:pinned});
  await genericDocRepo.update(ackDoc.id,pid,{title:'Second edit'});
  const secondEdit=await db.syncQueue.get(firstEdit.id);
  assert.deepEqual(secondEdit.document_before,firstEdit.document_before);
  assert.equal(secondEdit.payload.title,'Second edit');
+ const editReplay=docAck.documentDispatch(secondEdit,uid);
+ assert.equal(editReplay.payload.title,'First edit');
+ const editReceipt=[docAck.documentWire(editReplay.payload)];
+ assert.throws(()=>docAck.documentSuccessor(secondEdit,editReplay,uid,[{...editReceipt[0],title:'other edit'}]));
+ assert.throws(()=>docAck.documentSuccessor(secondEdit,editReplay,id(777),editReceipt));
+ const successor=docAck.documentSuccessor(secondEdit,editReplay,uid,editReceipt);
+ assert.equal(successor.document_before.title,'First edit');
+ assert.equal(successor.operation,'update');
+ assert.equal(successor.document_dispatch,undefined);
+ assert.equal(docAck.documentSuccessor({...secondEdit,payload:editReplay.payload},editReplay,uid,editReceipt),null);
+ assert.equal(docAck.documentSuccessor({...secondEdit,operation:'delete'},editReplay,uid,editReceipt).operation,'delete');
+ assert.equal(docAck.documentSuccessor({...secondEdit,operation:'add',document_dispatch:{...pinned,operation:'add'}},{...editReplay,operation:'add'},uid,editReceipt).operation,'update');
  assert.equal(await docAck.finalizeDocumentAck(host,firstEdit,uid,[docAck.documentWire(firstEdit.payload)]),false);
  assert(await db.syncQueue.get(firstEdit.id));
- assert.equal(await docAck.finalizeDocumentAck(host,secondEdit,uid,[docAck.documentWire(secondEdit.payload)]),true);
+ await db.syncQueue.update(secondEdit.id,successor);
+ const advanced=await db.syncQueue.get(secondEdit.id);
+ assert.equal(advanced.payload.title,'Second edit');
+ assert.equal(await docAck.finalizeDocumentAck(host,advanced,uid,[docAck.documentWire(advanced.payload)]),true);
  await db.exames.add({...common,id:id(101),document_id:ackDoc.id});
+ const protectedDoc=await db.documents.get(ackDoc.id);
+ await assert.rejects(genericDocRepo.update(ackDoc.id,pid,{type:'receita'}),/vinculado/);
+ assert.deepEqual(await db.documents.get(ackDoc.id),protectedDoc);
  await assert.rejects(genericDocRepo.delete(ackDoc.id,pid),/vinculado/);
  assert(await db.documents.get(ackDoc.id));await db.exames.delete(id(101));await db.documents.delete(ackDoc.id);
  console.log('RX04 generic document canonical metadata, exact document ACK and referenced-delete + physical attachment preservation PASS');

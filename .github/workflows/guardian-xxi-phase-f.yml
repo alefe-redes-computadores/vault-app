@@ -67,6 +67,7 @@ jobs:
           bash scripts/macro02-activation-lab/rx04-document-cas-concurrent.sh
           node scripts/test-vault-ce13-acquisition-dexie.cjs
           psql -X -v ON_ERROR_STOP=1 -f scripts/macro02-activation-lab/rx04-r5-api-test.sql | tee artifacts/xxi/rx04-cas/api.log
+          bash scripts/macro02-activation-lab/rx04-link-race.sh
       - name: Care continuity domain in three civil time zones
         run: |
           set -euo pipefail

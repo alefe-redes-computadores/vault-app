@@ -62,4 +62,79 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION public.vault_rx04_update_document(jsonb,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.vault_rx04_update_document(jsonb,jsonb) TO authenticated;
+-- Serialize identity changes with FK assignment. A label or favorite edit
+-- does not alter the evidence used by a prescription link.
+CREATE FUNCTION public.vault_rx04_identity_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+BEGIN
+ IF ROW(OLD.id,OLD.user_id,OLD.person_id,OLD.created_at) IS DISTINCT FROM
+    ROW(NEW.id,NEW.user_id,NEW.person_id,NEW.created_at) THEN
+   RAISE EXCEPTION 'RX04_IMMUTABLE_OWNER' USING ERRCODE='23514';
+ END IF;
+ IF ROW(OLD.category_id,OLD.type,OLD.entidade_tipo,OLD.entidade_id,OLD.vault_id,
+        OLD.metadata->>'medicamento_id',OLD.metadata->>'dosage',OLD.metadata->>'prescription_date')
+ IS DISTINCT FROM
+    ROW(NEW.category_id,NEW.type,NEW.entidade_tipo,NEW.entidade_id,NEW.vault_id,
+        NEW.metadata->>'medicamento_id',NEW.metadata->>'dosage',NEW.metadata->>'prescription_date')
+ OR (OLD.type='receita' AND EXISTS(
+   SELECT value->>'url' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(OLD.attachments)='array' THEN OLD.attachments ELSE '[]'::jsonb END)
+   EXCEPT SELECT value->>'url' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.attachments)='array' THEN NEW.attachments ELSE '[]'::jsonb END)
+ )) THEN
+  PERFORM 1 FROM public.documents WHERE id=OLD.id FOR UPDATE;
+  IF EXISTS(SELECT FROM public.medicamentos WHERE document_id=OLD.id)
+   OR EXISTS(SELECT FROM public.renovacoes WHERE document_id=OLD.id)
+   OR EXISTS(SELECT FROM public.exames WHERE document_id=OLD.id)
+   OR EXISTS(SELECT FROM public.consultas WHERE document_id=OLD.id)
+   OR EXISTS(SELECT FROM public.cirurgias WHERE document_id=OLD.id)
+   OR EXISTS(SELECT FROM public.fornecimento_documentos WHERE document_id=OLD.id)
+  THEN RAISE EXCEPTION 'RX04_LINKED_IDENTITY' USING ERRCODE='23503'; END IF;
+ END IF;
+ RETURN NEW;
+END $fn$;
+REVOKE ALL ON FUNCTION public.vault_rx04_identity_guard() FROM PUBLIC;
+CREATE TRIGGER vault_rx04_identity_guard BEFORE UPDATE ON public.documents
+ FOR EACH ROW EXECUTE FUNCTION public.vault_rx04_identity_guard();
+
+-- Only the delete trigger can write a receipt. No document content is retained.
+CREATE TABLE public.vault_rx04_delete_receipts(
+ user_id uuid NOT NULL,person_id uuid NOT NULL REFERENCES public.persons(id) ON DELETE CASCADE,
+ document_id uuid NOT NULL, fingerprint bytea NOT NULL,
+ PRIMARY KEY(user_id,person_id,document_id,fingerprint));
+ALTER TABLE public.vault_rx04_delete_receipts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.vault_rx04_delete_receipts FROM PUBLIC,authenticated;
+GRANT SELECT ON public.vault_rx04_delete_receipts TO authenticated;
+CREATE POLICY rx04_owner_read ON public.vault_rx04_delete_receipts FOR SELECT TO authenticated USING(user_id=auth.uid());
+CREATE FUNCTION public.vault_rx04_deleted() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+ SET search_path=pg_catalog SET timezone='UTC' AS $fn$
+BEGIN
+ IF OLD.person_id IS NOT NULL AND OLD.user_id=auth.uid() AND EXISTS(
+   SELECT FROM public.persons WHERE id=OLD.person_id AND user_id=OLD.user_id) THEN
+   INSERT INTO public.vault_rx04_delete_receipts VALUES
+   (OLD.user_id,OLD.person_id,OLD.id,sha256(convert_to(to_jsonb(OLD)::text,'UTF8'))) ON CONFLICT DO NOTHING;
+ END IF;
+ RETURN OLD;
+END $fn$;
+REVOKE ALL ON FUNCTION public.vault_rx04_deleted() FROM PUBLIC;
+CREATE TRIGGER vault_rx04_deleted AFTER DELETE ON public.documents FOR EACH ROW EXECUTE FUNCTION public.vault_rx04_deleted();
+CREATE FUNCTION public.vault_rx04_delete_document(p_before jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER
+ SET search_path=pg_catalog SET timezone='UTC' AS $fn$
+DECLARE b public.documents%ROWTYPE; actual public.documents%ROWTYPE;
+BEGIN
+ b:=jsonb_populate_record(NULL::public.documents,p_before);
+ IF auth.uid() IS NULL OR b.user_id IS DISTINCT FROM auth.uid() OR b.person_id IS NULL OR b.id IS NULL
+ OR b.updated_at IS NULL OR NOT (p_before ?& ARRAY(SELECT jsonb_object_keys(to_jsonb(b))))
+ THEN RAISE EXCEPTION 'RX04_DELETE_SCOPE' USING ERRCODE='42501'; END IF;
+ SELECT * INTO actual FROM public.documents WHERE id=b.id AND user_id=b.user_id AND person_id=b.person_id FOR UPDATE;
+ IF FOUND THEN
+   IF to_jsonb(actual) IS DISTINCT FROM to_jsonb(b) THEN RAISE EXCEPTION 'RX04_DELETE_STALE' USING ERRCODE='40001'; END IF;
+   DELETE FROM public.documents WHERE id=b.id AND user_id=b.user_id AND person_id=b.person_id;
+   IF NOT FOUND THEN RAISE EXCEPTION 'RX04_DELETE_DENIED' USING ERRCODE='42501'; END IF;
+ END IF;
+ IF NOT EXISTS(SELECT FROM public.vault_rx04_delete_receipts WHERE user_id=b.user_id AND person_id=b.person_id
+   AND document_id=b.id AND fingerprint=sha256(convert_to(to_jsonb(b)::text,'UTF8')))
+ THEN RAISE EXCEPTION 'RX04_DELETE_UNVERIFIED' USING ERRCODE='40001'; END IF;
+ RETURN jsonb_build_object('id',b.id,'user_id',b.user_id,'person_id',b.person_id);
+END $fn$;
+REVOKE ALL ON FUNCTION public.vault_rx04_delete_document(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.vault_rx04_delete_document(jsonb) TO authenticated;
 COMMIT;
