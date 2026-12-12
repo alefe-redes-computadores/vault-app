@@ -60,7 +60,7 @@ BEGIN
  IF NOT FOUND OR to_jsonb(actual) IS DISTINCT FROM to_jsonb(a) THEN RAISE EXCEPTION 'RX04_CAS_POSTIMAGE' USING ERRCODE='40001'; END IF;
  RETURN to_jsonb(actual);
 END $fn$;
-REVOKE ALL ON FUNCTION public.vault_rx04_update_document(jsonb,jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.vault_rx04_update_document(jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.vault_rx04_update_document(jsonb,jsonb) TO authenticated;
 -- Serialize identity changes with FK assignment. A label or favorite edit
 -- does not alter the evidence used by a prescription link.
@@ -91,7 +91,7 @@ BEGIN
  END IF;
  RETURN NEW;
 END $fn$;
-REVOKE ALL ON FUNCTION public.vault_rx04_identity_guard() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.vault_rx04_identity_guard() FROM PUBLIC,anon,authenticated,service_role;
 CREATE TRIGGER vault_rx04_identity_guard BEFORE UPDATE ON public.documents
  FOR EACH ROW EXECUTE FUNCTION public.vault_rx04_identity_guard();
 
@@ -101,7 +101,7 @@ CREATE TABLE public.vault_rx04_delete_receipts(
  document_id uuid NOT NULL, fingerprint bytea NOT NULL,
  PRIMARY KEY(user_id,person_id,document_id,fingerprint));
 ALTER TABLE public.vault_rx04_delete_receipts ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.vault_rx04_delete_receipts FROM PUBLIC,authenticated;
+REVOKE ALL ON public.vault_rx04_delete_receipts FROM PUBLIC,anon,authenticated,service_role;
 GRANT SELECT ON public.vault_rx04_delete_receipts TO authenticated;
 CREATE POLICY rx04_owner_read ON public.vault_rx04_delete_receipts FOR SELECT TO authenticated USING(user_id=auth.uid());
 CREATE FUNCTION public.vault_rx04_deleted() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
@@ -114,7 +114,7 @@ BEGIN
  END IF;
  RETURN OLD;
 END $fn$;
-REVOKE ALL ON FUNCTION public.vault_rx04_deleted() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.vault_rx04_deleted() FROM PUBLIC,anon,authenticated,service_role;
 CREATE TRIGGER vault_rx04_deleted AFTER DELETE ON public.documents FOR EACH ROW EXECUTE FUNCTION public.vault_rx04_deleted();
 CREATE FUNCTION public.vault_rx04_delete_document(p_before jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER
  SET search_path=pg_catalog SET timezone='UTC' AS $fn$
@@ -135,6 +135,25 @@ BEGIN
  THEN RAISE EXCEPTION 'RX04_DELETE_UNVERIFIED' USING ERRCODE='40001'; END IF;
  RETURN jsonb_build_object('id',b.id,'user_id',b.user_id,'person_id',b.person_id);
 END $fn$;
-REVOKE ALL ON FUNCTION public.vault_rx04_delete_document(jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.vault_rx04_delete_document(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.vault_rx04_delete_document(jsonb) TO authenticated;
+-- Supabase public-schema default ACLs can grant explicit privileges even
+-- after revoking PUBLIC. Assert effective permissions before committing.
+DO $acl$
+DECLARE role_name text; signature text;
+BEGIN
+ FOREACH role_name IN ARRAY ARRAY['anon','service_role'] LOOP
+  FOREACH signature IN ARRAY ARRAY['public.vault_rx04_update_document(jsonb,jsonb)','public.vault_rx04_delete_document(jsonb)','public.vault_rx04_identity_guard()','public.vault_rx04_deleted()'] LOOP
+   IF has_function_privilege(role_name,signature,'EXECUTE') THEN RAISE EXCEPTION 'RX04_UNEXPECTED_EXECUTE'; END IF;
+  END LOOP;
+  IF has_table_privilege(role_name,'public.vault_rx04_delete_receipts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') THEN RAISE EXCEPTION 'RX04_UNEXPECTED_RECEIPT_ACCESS'; END IF;
+ END LOOP;
+ IF NOT has_function_privilege('authenticated','public.vault_rx04_update_document(jsonb,jsonb)','EXECUTE')
+ OR NOT has_function_privilege('authenticated','public.vault_rx04_delete_document(jsonb)','EXECUTE')
+ OR has_function_privilege('authenticated','public.vault_rx04_identity_guard()','EXECUTE')
+ OR has_function_privilege('authenticated','public.vault_rx04_deleted()','EXECUTE')
+ OR NOT has_table_privilege('authenticated','public.vault_rx04_delete_receipts','SELECT')
+ OR has_table_privilege('authenticated','public.vault_rx04_delete_receipts','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+ THEN RAISE EXCEPTION 'RX04_AUTHENTICATED_ACL'; END IF;
+END $acl$;
 COMMIT;
