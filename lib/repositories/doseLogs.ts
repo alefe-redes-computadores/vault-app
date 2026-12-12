@@ -9,7 +9,7 @@ import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, medicationQueueM
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
-import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,automaticAdministrationStock,createCountChronologyCache,type CountChronology} from "@/lib/dose-premium/stock-chronology";
+import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,doseChainRevisionBound,automaticAdministrationStock,createCountChronologyCache,type CountChronology} from "@/lib/dose-premium/stock-chronology";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
@@ -778,8 +778,13 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   const activeEpoch=requireMacro02AtomicEpoch(epoch);
   // Pending receipts are checked before network; the transaction verifies the
   // exact live chain again. A timeout cannot authorize a fabricated count.
-  const pending=countChronologyFromPending(pendingQueue ?? await db.transaction('r',db.syncQueue,()=>readMedicationQueueRows(stock)),stock,activeEpoch);
+  const rows=pendingQueue ?? await db.transaction('r',db.syncQueue,()=>readMedicationQueueRows(stock));
+  const pending=countChronologyFromPending(rows,stock,activeEpoch);
   if(pending)return pending;
+  // A dose-only chain advances the revision, not the stock cycle. Its exact
+  // preimage can already prove precedence; do not retrieve a count again.
+  const bound=doseChainRevisionBound(rows,stock,med.updated_at,activeEpoch);
+  if(actualAt&&decideStockChronology(stock,bound,actualAt,new Date().toISOString(),null)==='debit')return null;
   const cache=committedCountChronology??=createCountChronologyCache();
   const cached=cache.get(stock,activeEpoch);
   if(cached)return cached;
@@ -822,7 +827,8 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   const conversion=observedStockConversion(medication,stock);
   const proof=automatic?(countChronologyFromPending(queuedBefore,stock,epoch)??request.countProof??null):null;
   const priorUnit=readDoseUnit(previous??{});
-  const policy=automatic?automaticAdministrationStock({stock,revision:medication.updated_at,actualAt:request.actualAt,asOf:request.asOf,proof,quantity:request.quantity,unit:priorUnit.state==='known'?priorUnit.fields:request.unit??{},conversion,strict:request.requireRegisteredStock}):{adjustStock:request.adjustStock,historicalReview:request.historicalReview,requireRegisteredStock:request.requireRegisteredStock};
+  const revision=automatic?doseChainRevisionBound(queuedBefore,stock,medication.updated_at,epoch):medication.updated_at;
+  const policy=automatic?automaticAdministrationStock({stock,revision,actualAt:request.actualAt,asOf:request.asOf,proof,quantity:request.quantity,unit:priorUnit.state==='known'?priorUnit.fields:request.unit??{},conversion,strict:request.requireRegisteredStock}):{adjustStock:request.adjustStock,historicalReview:request.historicalReview,requireRegisteredStock:request.requireRegisteredStock};
   const adjust=policy.adjustStock;
   const prepared=prepareClinicalWrite({...request,...policy,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,conversion);
   // New administrations requesting movement cannot silently become no-movement facts.
@@ -1103,13 +1109,14 @@ export const doseLogsRepository = {
         const fingerprint=JSON.stringify([stock,med.updated_at??null,conversion,queue]);
         if(expected&&expected.get(medicationId)!==fingerprint)throw Error("O estoque ou a fila mudou durante a conferência. Abra novamente a revisão.");
         const pendingProof=countChronologyFromPending(queue,stock,epoch);
-        return [medicationId,{med,stock,queue,conversion,fingerprint,pendingProof}] as const;
+        const revision=doseChainRevisionBound(queue,stock,med.updated_at,epoch);
+        return [medicationId,{med,stock,queue,conversion,fingerprint,pendingProof,revision}] as const;
       });
       return new Map(contexts);
     };
     type Context=Awaited<ReturnType<typeof capture>> extends Map<string,infer C>?C:never;
-    const evaluate=(item:(typeof selected)[number],{med,stock,conversion}:Context,proof:CountChronology|null,required:Map<string,number>)=>{
-      const policy=automaticAdministrationStock({stock,revision:med.updated_at,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
+    const evaluate=(item:(typeof selected)[number],{med,stock,conversion,revision}:Context,proof:CountChronology|null,required:Map<string,number>)=>{
+      const policy=automaticAdministrationStock({stock,revision,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
       if(!policy.adjustStock)return; // A verified physical count already covered this fact.
       const debit=comparableDebit(item.quantity,item.unit,stock,conversion);
       if(debit===null||stock.balance===null)throw Error(med.nome+": estoque ou unidade mudou. Confira individualmente.");
@@ -1122,8 +1129,8 @@ export const doseLogsRepository = {
       // These are exactly the pre-network cases of readStockChronology. A
       // pending proof is already checked against this immutable local image.
       const localOnly=selected.every(item=>{
-        const {med,stock,pendingProof}=local.get(item.medicationId)!;
-        return !!pendingProof||!stock.basis||decideStockChronology(stock,med.updated_at,item.actualAt,new Date().toISOString(),null)==='debit';
+        const {stock,pendingProof,revision}=local.get(item.medicationId)!;
+        return !!pendingProof||!stock.basis||decideStockChronology(stock,revision,item.actualAt,new Date().toISOString(),null)==='debit';
       });
       if(!localOnly)return local;
       const required=new Map<string,number>();
@@ -1143,8 +1150,8 @@ export const doseLogsRepository = {
     // A missing receipt is shared only in this preflight, never cached globally.
     const proofTargets=new Map<string,(typeof selected)[number]>();
     for(const item of selected){
-      const {med,stock,pendingProof}=snapshot.get(item.medicationId)!;
-      if(!pendingProof&&stock.basis&&decideStockChronology(stock,med.updated_at,item.actualAt,asOf,null)!=='debit'&&!proofTargets.has(item.medicationId))
+      const {stock,pendingProof,revision}=snapshot.get(item.medicationId)!;
+      if(!pendingProof&&stock.basis&&decideStockChronology(stock,revision,item.actualAt,asOf,null)!=='debit'&&!proofTargets.has(item.medicationId))
         proofTargets.set(item.medicationId,item);
     }
     const proofs=new Map<string,CountChronology|null>();

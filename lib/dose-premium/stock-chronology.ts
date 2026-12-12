@@ -1,4 +1,4 @@
-import {assertAtomicAck,parseStockAtomicIntent,medicationPending,medicationQueueMatches,type PendingItem,type StockAtomicIntent} from './atomic-envelope';
+import {assertAtomicAck,parseStockAtomicIntent,medicationPending,medicationQueueMatches,sameStock,type PendingItem,type StockAtomicIntent} from './atomic-envelope';
 import {cycleIdentity} from './stock-cycle';
 import {comparableDebit,type StockContext,type Conversion,type AutomaticNoMovementReason} from './stock-evidence';
 import {readDoseUnit,type DoseUnitFields} from './historical-unit';
@@ -15,6 +15,26 @@ const ms=(value:unknown)=>validInstant(value)?Date.parse(value):NaN;
 const micros=(value:unknown)=>{if(!validInstant(value))return NaN;const m=ms(value);const tail=(/\.(\d{1,6})(?:Z|[+-]\d{2}:\d{2})$/.exec(value)?.[1]??'').padEnd(6,'0').slice(3);return m*1000+Number(tail);};
 export function compareStockInstants(a:unknown,b:unknown):number|null {
  const x=micros(a),y=micros(b);return Number.isSafeInteger(x)&&Number.isSafeInteger(y)?Math.sign(x-y):null;
+}
+/**
+ * A validated, still-pending dose-only chain proves the same stock cycle
+ * existed at its first preimage revision. Subsequent dose writes advance the
+ * revision without creating a count. Reuse that earlier upper bound only
+ * while the complete scoped chain, epoch and exact live tail still match.
+ * This is NOT a count instant, physical coverage, receipt or cached grant.
+ * Any stock operation, legacy/foreign epoch, gap, malformed chain, absent
+ * revision or backwards clock leaves the original bound unchanged.
+ */
+export function doseChainRevisionBound(rows:readonly PendingItem[],stock:StockContext,revision:string|null|undefined,epoch:string):string|null|undefined{
+ if(!cycleIdentity(stock.basis)||!validInstant(revision)||!epoch)return revision;
+ const scoped=rows.filter(row=>medicationQueueMatches(row,stock));
+ if(!scoped.length||scoped.some(row=>row.payload.macro02_atomic===undefined||row.payload.macro02_epoch!==epoch))return revision;
+ try{
+  const chain=medicationPending(scoped,stock),first=chain[0],last=chain.at(-1);
+  if(!first||!last||!sameStock(last.stockAfter,stock)||compareStockInstants(last.stockRevisionAfter,revision)!==0)return revision;
+  if(chain.some(intent=>intent.version!==1||intent.stockBefore.basis!==stock.basis||intent.stockAfter.basis!==stock.basis||intent.stockBefore.unit!==stock.unit||intent.stockAfter.unit!==stock.unit||compareStockInstants(intent.stockRevisionBefore,intent.stockRevisionAfter)===null||compareStockInstants(intent.stockRevisionBefore,intent.stockRevisionAfter)===1))return revision;
+  return validInstant(first.stockRevisionBefore)&&compareStockInstants(first.stockRevisionBefore,revision)===-1?first.stockRevisionBefore:revision;
+ }catch{return revision;}
 }
 const scopeMatches=(proof:CountChronology,stock:StockContext)=>proof.user_id===stock.user_id&&proof.person_id===stock.person_id&&proof.medicationId===stock.medicationId&&proof.basis===stock.basis;
 /** Session-only memo of verified committed count receipts. No cache of absence

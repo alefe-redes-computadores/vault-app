@@ -160,13 +160,24 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
   reset();const good=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
   try{await repo.setStatus({...inputs[0],collectivePreparation:good[0]});await repo.setStatus({...inputs[1],collectivePreparation:good[1]});assert.equal(state.queue.size,2);assert.equal(dispatch,0);}
   finally{repo.releaseCollectiveStatusWave(good);}
-  assert.equal(dispatch,1);
+  assert.equal(dispatch,1);assert.equal(v51Calls.length,0);assert.equal(state.med.estoque_quantidade,11.5);
+  // The live pending chain—not the ticket—is what proves the earlier bound.
+  // Refuse foreign epoch, missing chain/tail, or preimage reversal, and never
+  // convert an earlier bound into physical count coverage.
+  const chronology=require(path.join(dir,'stock-chronology.js'));
+  const rows=[...state.queue.values()],stock=ctx.observedStockContext(state.med,{user_id:'u',person_id:'p',medicationId:'m'}),revision=state.med.updated_at;
+  assert.equal(chronology.doseChainRevisionBound(rows,stock,revision,cycle),med.updated_at);
+  assert.equal(chronology.doseChainRevisionBound(rows,stock,revision,otherCycle),revision);
+  assert.equal(chronology.doseChainRevisionBound(rows.slice(0,1),stock,revision,cycle),revision);
+  assert.equal(chronology.doseChainRevisionBound([],stock,revision,cycle),revision);
+  assert.equal(chronology.doseChainRevisionBound(rows,{...stock,balance:99},revision,cycle),revision);
+  assert.equal(chronology.decideStockChronology(stock,med.updated_at,'2026-11-24T11:00:00Z',revision,null),'unresolved');
   reset();const expired=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
   await repo.setStatus({...inputs[0],collectivePreparation:expired[0]});assert.equal(state.queue.size,1);
   await new Promise(resolve=>setTimeout(resolve,150));assert.equal(dispatch,1);
   try{await repo.setStatus({...inputs[1],collectivePreparation:expired[1]});assert.equal(dispatch,2);}
   finally{repo.releaseCollectiveStatusWave(expired);}
-  assert.equal(dispatch,2);assert.equal(state.queue.size,2);
+  assert.equal(dispatch,2);assert.equal(state.queue.size,2);assert.equal(v51Calls.length,0);assert.equal(state.med.estoque_quantidade,11.5);
  });
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
  await check('collective preview uses one coherent local image when no network proof is required',async()=>{
