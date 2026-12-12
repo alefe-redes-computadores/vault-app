@@ -1,3 +1,4 @@
+const delegatedBatch = require("node:fs").readFileSync("lib/today/execute-dose-batch.ts","utf8");
 const qg1=require('./vault-qg1-touch-contract.cjs');
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -51,7 +52,7 @@ assert(avatar.includes("[.128,.057,.14]"));
 assert(!avatar.includes("requestAnimationFrame(animate)"));
 
 // Critical medication semantics remain under their repository-owned paths.
-assert(today.includes('await doseLogsRepository.setStatus(')&&today.includes('expected:review.expected')&&today.includes('openIndividualReview(item)'));
+assert(today.includes('await doseLogsRepository.setStatus(')&&(delegatedBatch.includes("expected:review.expected,onlyIfPending:true")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'")&&today.includes("expected:dose.review.expected"))&&today.includes('openIndividualReview(item)'));
 assert(today.includes("hasKnownEmptyMedicationStock"));
 
 console.log("VAULT V196 — PROGRESSIVE SHELL + AVATAR CONTRACT OK");

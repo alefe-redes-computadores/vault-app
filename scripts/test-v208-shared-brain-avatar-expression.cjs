@@ -8,7 +8,7 @@ const shell = read('components/Providers.tsx');
 const avatar = read('components/saude/HealthAvatar3D.tsx');
 
 assert(provider.includes('const HealthIntelligenceContext = createContext<HealthIntelligenceValue | null>(null)'));
-assert(provider.includes('const value = useHealthIntelligenceEngine()'), 'shared provider must own the single engine');
+assert(provider.includes('const value=useHealthIntelligenceEngine({sharedBrainSettings:{settings}})')&&provider.includes('const settings=useLiveQuery(async()=>userId?readScopedBrainV5Settings(userId):undefined,[userId])')&&(provider.match(/useHealthIntelligenceEngine\(/g)||[]).length===1, 'shared provider must own the single engine');
 assert(provider.includes('useSharedHealthIntelligence precisa estar dentro de HealthIntelligenceProvider'));
 assert(shell.includes('<HealthIntelligenceProvider>'));
 assert(shell.indexOf('<HealthIntelligenceProvider>') < shell.indexOf('<InsightNotificationReconciler />'));

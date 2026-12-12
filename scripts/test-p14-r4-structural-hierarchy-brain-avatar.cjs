@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const delegatedBatch = require("node:fs").readFileSync("lib/today/execute-dose-batch.ts","utf8");
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const Module=require('node:module');
@@ -39,7 +40,7 @@ ok(read('components/hoje/TodayTimelineGuide.tsx').includes('Falta de confirmaç�
 ok(today.includes('dosesElegiveisLote.length > 1')&&today.includes('<TodayBatchAction')&&today.includes('count={dosesElegiveisLote.length}'),'Lote usa elegibilidade existente');
 ok(today.includes('onClick={() => void handleTomarTodos()}')&&today.includes('disabled={Boolean(processandoTodos || processandoDoseId)}'),'Lote usa handler e trava existentes');
 ok(batch.includes('count < 2')&&batch.includes('SOS e futuras ficam de fora')&&batch.includes('onClick={onClick}'),'UI de lote não autoriza SOS nem futuras');
-ok(today.includes('batchReadyEntries')&&today.includes('stockNonTakeEntries')&&today.includes('requireRegisteredStock:true')&&today.includes('requireKnownEmptyStock:true')&&today.includes('retroReviewMode'),'Safeguards de estoque e revisão preservados');
+ok(today.includes('batchReadyEntries')&&today.includes('stockNonTakeEntries')&&(delegatedBatch.includes("requireRegisteredStock:true")&&delegatedBatch.includes("onlyIfPending:true")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'"))&&(delegatedBatch.includes("status:'ignored',motivo:'sem_estoque',requireKnownEmptyStock:true,adjustStock:false")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'ignored'"))&&today.includes('retroReviewMode'),'Safeguards de estoque e revisão preservados');
 ok(today.includes('medicamentosSemHorario.length > 0')&&/<TodayUnscheduledRoutine\s/.test(today)&&/encodeURIComponent\(\s*medicationId\s*\)/.test(today),'Rotinas sem horário mantidas e URL codificada');
 ok(missing.includes('não entram nas doses pendentes')&&missing.includes('onEdit(m.id!)'),'Falta de horário é cadastro e não adesão');
 ok(today.includes('DoseScheduleGroups')&&today.includes('QuickDoseModal')&&today.includes('TodayActionCenter'),'Fila, modal de dose e priorização permanecem');

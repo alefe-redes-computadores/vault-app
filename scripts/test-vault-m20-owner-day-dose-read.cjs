@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const delegatedBatch = require("node:fs").readFileSync("lib/today/execute-dose-batch.ts","utf8");
 const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript'),Module=require('node:module');
 const read=p=>fs.readFileSync(p,'utf8');let n=0;
 function ok(value,description){assert.ok(value,'M20 '+description);n++;console.log('✓ M20 '+description)}
@@ -11,7 +12,7 @@ ok(repo.includes('where("[user_id+person_id]").equals([ownerUserId, safePersonId
 ok(repo.includes('ownerUserId !== undefined && !ownerUserId.trim()')&&repo.includes('ownerUserId === undefined && safeDate'),'no unscoped read during explicit owner wait');
 ok(hook.includes('doseLogsLive.personId === activePersonId')&&hook.includes('doseLogsLive.date === targetDate')&&hook.includes('doseLogsLive.ownerId === ownerUserId'),'async snapshot identity guarded on all three dimensions');
 ok(today.includes('user?.id ?? null')&&today.includes('} = useDoseLogs('),'Hoje opts in to fail-closed account scope');
-ok(today.includes('useTodayOwnerData({')&&today.includes('historicoDosesCompleto')&&today.includes('observedStockContext(med,')&&today.includes('requireRegisteredStock:true')&&today.includes('assertHomeReviewScope(review,premiumScope'),'historical evidence, stock and owner context preserved');
+ok(today.includes('useTodayOwnerData({')&&today.includes('historicoDosesCompleto')&&today.includes('observedStockContext(med,')&&(delegatedBatch.includes("requireRegisteredStock:true")&&delegatedBatch.includes("onlyIfPending:true")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'"))&&(delegatedBatch.includes("assertHomeReviewScope(review,scope")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'")),'historical evidence, stock and owner context preserved');
 ok(gate.includes('scripts/test-vault-m20-owner-day-dose-read.cjs')&&gate.includes('scripts/test-vault-m19-today-projection-hotpath.cjs'),'new contract registered without dropping M19');
 // Execute real repository getAll with an indexed fake Dexie collection, not a copy.
 const mockRows=[
