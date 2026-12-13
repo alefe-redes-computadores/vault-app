@@ -84,7 +84,8 @@ const ALLOWED_NAV_PATHS = [
 function normalizeNavPathname(pathname: string): string {
   if (!pathname || pathname === "/") return "/";
   const clean = pathname.split(/[?#]/, 1)[0] || "/";
-  return clean.replace(/\/+$/, "") || "/";
+  const route = clean.replace(/\/+$/, "") || "/";
+  return route === "/index.html" ? "/" : route;
 }
 
 function shouldShowNav(
@@ -114,8 +115,7 @@ export function BottomNav() {
   const { trigger } =
     useHapticFeedback();
 
-  const pathname =
-    usePathname();
+  const pathname = normalizeNavPathname(usePathname());
 
   const router =
     useRouter();

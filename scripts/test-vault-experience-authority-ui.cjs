@@ -22,6 +22,21 @@ function harness(){
 }
 const settle=async()=>{await Promise.resolve();await Promise.resolve();};
 (async()=>{
+ const queue=harness();
+ queue.render();queue.tick();
+ queue.calls[0].resolve({mode:'hold',queueBlocked:true});await settle();
+ assert.equal(queue.render(),'hold');
+ queue.emit('sync:end');queue.emit('sync:end');queue.tick();
+ assert.equal(queue.calls.length,2);assert.equal(queue.render(),'checking');
+ queue.calls[1].resolve({mode:'premium'});await settle();
+ assert.equal(queue.render(),'premium');
+ queue.emit('sync:end');queue.tick();assert.equal(queue.calls.length,2);
+ queue.emit('pageshow');queue.tick();queue.emit('sync:end');
+ queue.calls[2].resolve({mode:'hold',queueBlocked:true});await settle();queue.tick();
+ assert.equal(queue.calls.length,4);
+ queue.calls[3].resolve({mode:'hold'});await settle();
+ queue.emit('sync:end');queue.tick();assert.equal(queue.calls.length,4);assert.equal(queue.render(),'hold');
+ queue.dispose();
  const h=harness(),mode=()=>h.render(),session={user:{id:'a'},access_token:'synthetic-a'};
  const auth=(event,s)=>[...h.auth].forEach(f=>f(event,s));
  const resolve=async(m)=>{h.calls.at(-1).resolve({mode:m});await settle();assert.equal(mode(),m);};
