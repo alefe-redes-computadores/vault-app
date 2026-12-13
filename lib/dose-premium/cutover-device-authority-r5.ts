@@ -23,7 +23,7 @@ export function selectMacro02DeviceR5(input:{uid:string;online:boolean;remote:un
  if(device&&(enrollment.state!=='premium'||enrollment.epoch!==device.epoch||enrollment.generation!==device.generation))return {mode:'hold' as const,enrollment};
  if(enrollment.state==='premium'&&!device)return {mode:'hold' as const,enrollment};
  const p=enrollment.state==='premium'&&enrollment.epoch?countMacro02ActivePending(queue,uid,enrollment.epoch):countMacro02Pending(queue,uid);
- const d=selectMacro02Enrollment(enrollment,uid,online,p);return {mode:d.kind==='allow'?d.writer:'hold' as DeviceModeR5,enrollment};
+ const d=selectMacro02Enrollment(enrollment,uid,online,p);return {mode:d.kind==='allow'?d.writer:'hold' as DeviceModeR5,enrollment,...(d.kind==='hold'&&d.reason==='pending-conflict'?{queueBlocked:true}:{})};
 }
 export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>;offlineDenial?:{read:(uid:string)=>boolean;write:(uid:string,denied:boolean)=>void}}){
  let generation=0,last:{uid:string;identity:string}|null=null;

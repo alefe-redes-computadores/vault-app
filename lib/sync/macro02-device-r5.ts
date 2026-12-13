@@ -50,12 +50,12 @@ const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.dige
  * previously unseen device cannot use a Premium epoch until every local row
  * and dependency matches authenticated remote evidence. */
 let verification:{uid:string;promise:Promise<DeviceEnrollmentR5>}|null=null;
-export function verifyMacro02ActiveDeviceR5(uid:string):Promise<DeviceEnrollmentR5>{
+export function verifyMacro02ActiveDeviceR5(uid:string,expected?:Selection['enrollment']):Promise<DeviceEnrollmentR5>{
  if(verification)return verification.uid===uid?verification.promise:Promise.reject(Error('M02_R5_DEVICE_SESSION_CHANGED'));
- const promise=Promise.resolve().then(()=>verifyFresh(uid));verification={uid,promise};
+ const promise=Promise.resolve().then(()=>verifyFresh(uid,expected));verification={uid,promise};
  const clear=()=>{if(verification?.promise===promise)verification=null;};void promise.then(clear,clear);return promise;
 }
-async function verifyFresh(uid:string){
+async function verifyFresh(uid:string,expected?:Selection['enrollment']){
  if(!online()||!crypto.subtle)throw Error('M02_R5_DEVICE_ONLINE_REQUIRED');
  let invalid=false;const invalidate=()=>{invalid=true;};const guard=()=>{if(invalid)throw Error('M02_R5_DEVICE_SESSION_CHANGED');};
  const changed=createMacro02AuthChangeFilter();
@@ -67,6 +67,7 @@ async function verifyFresh(uid:string){
  const capture=()=>captureMacro02LocalCutover({transaction:run=>db.transaction('r',tables,run),readTable:t=>db.table(t).toArray(),assertSession:guard,validateLocal:exactMacro02LocalIdentity,requireAllQueueDependenciesClear:true},uid);
  try{
   const e=await readMacro02EnrollmentR5(uid);guard();if(e.state!=='premium'||!e.epoch)throw Error('M02_R5_DEVICE_ACCOUNT_NOT_ACTIVE');
+  if(expected&&cutoverCanonical(e)!==cutoverCanonical(expected))throw Error('M02_R5_DEVICE_EPOCH_CHANGED');
   const readRemote=async()=>{const {data,error}=await supabase.rpc('vault_macro02_active_snapshot_r5',{p_epoch:e.epoch});guard();if(error||!data||data.format!=='macro02-active-snapshot-r5'||data.account_id!==uid||data.epoch!==e.epoch||data.fence_id!==`m02-active-r5:${uid}:${e.epoch}`)throw Error('M02_R5_DEVICE_REMOTE_EVIDENCE');return data;};
   const first=await readRemote(),local=await capture();guard();const identity=exactMacro02LocalIdentity(local);
   const history=await readAuthenticatedLegacyHistory(uid,local,guard);guard();
@@ -79,4 +80,35 @@ async function verifyFresh(uid:string){
   await db.transaction('rw',[...tables,db.table(tableName)],async()=>{guard();if(exactMacro02LocalIdentity(await capture())!==identity)throw Error('M02_R5_DEVICE_LOCAL_CHANGED');const old=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);assertMacro02VerifiedMarkerSuccessor(old,proof,uid);await db.table(tableName).put(proof);guard();});
   window.dispatchEvent(new Event('vault:macro02-device'));return proof;
  }finally{subscription.unsubscribe();window.removeEventListener('pagehide',invalidate);document.removeEventListener('visibilitychange',invalidate);}
+}
+
+
+// A past verification is only a reason to attempt the normal online check.
+// It is never a grant. All UI consumers share the same attempt.
+type Selection=Awaited<ReturnType<ReturnType<typeof macro02DeviceAuthorityR5>['resolve']>>;
+let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'>}|undefined;
+export function recoverKnownDeviceR5(uid:string,selected:Selection){
+ const e=selected.enrollment;
+ if(selected.mode!=='hold'||!selected.online||!online()||e?.account_id!==uid||
+    e.state!=='premium'||!e.epoch||('queueBlocked' in selected&&selected.queueBlocked))
+  return Promise.resolve('stop' as const);
+ const key=JSON.stringify([uid,e.epoch,e.generation]);
+ if(recovery)return recovery.key===key?recovery.promise:Promise.resolve('stop' as const);
+ const promise=(async():Promise<'pending'|'stop'|'verified'>=>{
+  const marker=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);
+  if(marker){
+   if(marker.epoch!==e.epoch||marker.generation>=e.generation)return 'stop';
+  }else{
+   const {readMacro02PrivateStatus}=await import('./macro02-auto-preparation');
+   const saved=await readMacro02PrivateStatus(uid,true);
+   if(!saved?.completed||saved.account_id!==uid||saved.epoch!==e.epoch)return 'stop';
+  }
+  if(await db.syncQueue.filter(row=>!row.payload?.user_id||row.payload.user_id===uid).first())return 'pending';
+  if(!online()||document.visibilityState==='hidden'||await localAccount()!==uid)return 'stop';
+  await verifyMacro02ActiveDeviceR5(uid,e);
+  return 'verified';
+ })().catch(()=>'stop' as const);
+ recovery={key,promise};
+ void promise.then(()=>{if(recovery?.promise===promise)recovery=undefined;});
+ return promise;
 }

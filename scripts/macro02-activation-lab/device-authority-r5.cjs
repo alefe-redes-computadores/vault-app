@@ -10,6 +10,14 @@ const legacy={table:'doseLogs',operation:'update',chave:'dose:legacy',payload:{i
 function fixture(){let state={account:uid,online:true,remote:structuredClone(active),device:structuredClone(marker),queue:[],reads:0};const host={localAccount:async()=>state.account,online:()=>state.online,readRemote:async()=>{state.reads++;return state.remote;},readDevice:async()=>state.device,queue:async()=>state.queue};return {state,host,runtime:createMacro02DeviceAuthorityR5(host)};}
 let pass=0;async function test(n,fn){await fn();pass++;console.log('PASS '+n);}
 (async()=>{
+ await test('only a real queue conflict signals a recheck after sync',async()=>{
+  const f=fixture();f.state.queue=[legacy];
+  assert.equal((await f.runtime.resolve(uid)).queueBlocked,true);
+  await assert.rejects(f.runtime.prepareWrite(uid),/REVIEW_REQUIRED/);
+  f.state.queue=[];assert.equal((await f.runtime.resolve(uid)).mode,'premium');
+  f.state.device=null;const missing=await f.runtime.resolve(uid);
+  assert.equal(missing.mode,'hold');assert.equal(missing.queueBlocked,undefined);
+ });
  await test('verified active account actually selects Premium writer',async()=>{const f=fixture(),a=await f.runtime.prepareWrite(uid);assert.equal(a.writer,'premium');assert.equal(a.epoch,epoch);await a.assertCurrent();await a.assertFinalQueue();});
  await test('active epoch persists in simulated new runtime offline',async()=>{const f=fixture();f.state.online=false;const newRuntime=createMacro02DeviceAuthorityR5(f.host);assert.equal((await newRuntime.prepareWrite(uid)).writer,'premium');assert.equal(f.state.reads,0);});
  await test('active account on an unverified device is held',async()=>{const f=fixture();f.state.device=null;await assert.rejects(f.runtime.prepareWrite(uid),/REVIEW_REQUIRED/);});
