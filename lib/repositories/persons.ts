@@ -297,6 +297,8 @@ export const personsRepository = {
         db.syncQueue,
       ],
       async () => {
+        const interruptedPrescriptions=await db.table("vital_drafts").where("[user_id+person_id]").equals([user.id,id]).filter(row=>row.kind==="prescription_rx04").count();
+        if(interruptedPrescriptions)throw Error("Conclua a receita interrompida antes de excluir esta pessoa.");
         await removeVitalForOwnedPerson({user_id:user.id,person_id:id},{person:()=>db.persons.get(id),table:name=>db.table(name),removeQueue:s=>db.syncQueue.filter(q=>isVitalPersonQueueRow(q,s)).delete()});
         await db.documents
           .where("person_id")

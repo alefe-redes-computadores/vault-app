@@ -1,4 +1,5 @@
 import { PACKAGE_EVIDENCE_SS7, stripPackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
+import {recognizedManufacturerM129} from "./manufacturer-catalog-m129";
 const META_PREFIX = "[VAULT:PRODUTO]";
 const TRANSITION_PREFIX_M129 = "[VAULT:TROCA-FABRICANTE]";
 
@@ -9,26 +10,13 @@ export type ManufacturerMetadata = {
   commercialName?: string;
 };
 
-const KNOWN: Array<{ match: RegExp; label: string; color: string }> = [
-  { match: /eurofarma/i, label: "Eurofarma", color: "#F97316" },
-  { match: /althaia/i, label: "Althaia", color: "#7C3AED" },
-  { match: /medley/i, label: "Medley", color: "#2563EB" },
-  { match: /ems\b/i, label: "EMS", color: "#DC2626" },
-  { match: /neo\s*quimica/i, label: "Neo Química", color: "#FACC15" },
-  { match: /ache/i, label: "Aché", color: "#059669" },
-  { match: /germed/i, label: "Germed", color: "#0891B2" },
-  { match: /geolab/i, label: "Geolab", color: "#16A34A" },
-  { match: /cimed/i, label: "Cimed", color: "#EAB308" },
-  { match: /torrent/i, label: "Torrent", color: "#0F766E" },
-];
-
 function normalized(value?: string | null) {
   return String(value ?? "").trim().replace(/\s+/g, " ");
 }
 
 export function manufacturerIdentity(value?: string | null) {
   const raw = normalized(value);
-  const known = KNOWN.find(item => item.match.test(raw));
+  const known = recognizedManufacturerM129(raw);
   if (known) return known;
   let hash = 0;
   for (const char of raw.toLocaleLowerCase("pt-BR")) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;

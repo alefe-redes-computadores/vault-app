@@ -1,3 +1,4 @@
+const delegatedBatch = require("node:fs").readFileSync("lib/today/execute-dose-batch.ts","utf8");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const page=fs.readFileSync("app/hoje/page.tsx","utf8");
@@ -13,7 +14,7 @@ assert(sheet.includes('max-h-[90dvh]')&&sheet.includes('overflow-y-auto overscro
 assert(!page.includes('safe-area-inset-top'));
 assert(/Saldo zerado não confirma que a dose não foi tomada/.test(page));
 assert(page.includes("Confirmar que não tomei as selecionadas por falta de estoque"));
-assert(page.includes("batchReadyEntries")&&page.includes("stockNonTakeEntries")&&page.includes("requireKnownEmptyStock:true"));
+assert(page.includes("batchReadyEntries")&&page.includes("stockNonTakeEntries")&&(delegatedBatch.includes("status:'ignored',motivo:'sem_estoque',requireKnownEmptyStock:true,adjustStock:false")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&page.includes("await executeTodayDoseBatch({kind:'ignored'")));
 assert(page.includes("batchOperationLock.current"));
 assert(page.includes("const entries=[...frozenEntries]")&&page.includes("setBatchFrozen({context:doseIdentityContext,entries})"));
 

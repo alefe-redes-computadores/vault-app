@@ -59,11 +59,11 @@ export type HealthIntelligenceMaturity = {
 
 import { useAuth } from "@/hooks/useAuth";
 import { documentedDayCount } from "@/lib/health-intelligence/context-coverage";
-import { useHealthExperienceFeedback } from "@/hooks/useHealthExperienceFeedback";
+import { useHealthExperienceFeedback, type SharedBrainSettingsRead } from "@/hooks/useHealthExperienceFeedback";
 import { selectExperienceInsightsV4 } from "@/lib/health-intelligence/feedback-v4";
 import { buildCareCommandSnapshot } from "@/lib/health-intelligence/care-command";
 
-export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) {
+export function useHealthIntelligence(options: { includeAudit?: boolean;sharedBrainSettings?:SharedBrainSettingsRead } = {}) {
   const includeAudit = options.includeAudit !== false;
   const {
     activePersonId,
@@ -119,7 +119,7 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
   }, [context,resumeRevision,clockRevision]);
   const { insights, evaluatedAt } = evaluation;
 
-  const feedbackState = useHealthExperienceFeedback(activePersonId, insights);
+  const feedbackState = useHealthExperienceFeedback(activePersonId, insights,options.sharedBrainSettings);
 
   const careCommand = useMemo(
     () => context ? buildCareCommandSnapshot(context) : null,
@@ -405,52 +405,18 @@ export function useHealthIntelligence(options: { includeAudit?: boolean } = {}) 
     );
 
   // VAULT_HEALTH_CONTEXT_API_V57
-  const getInsightsForEntity = (
-    entityType: HealthInsightEntityType,
-    entityId?: string | null,
-    limit = 3
-  ) =>
-    context && context.userId===user?.id && context.personId===activePersonId
-      ? selectContextualHealthInsights(insights, entityType, entityId, limit, context)
-      : [];
-
-  return {
-    context:
-      context ??
-      null,
-
-    insights,
-    evaluatedAt,
-
-    highlights,
-    experienceHighlights,
-    experienceFeedback: feedbackState.feedback,
-    sendExperienceFeedback: feedbackState.sendFeedback,
-
-    brainV4,
-    careCommand,
-
-    replayBrainV4: (days = 90, stepDays = 7) =>
-      context ? replayBrainV4(context, days, stepDays) : [],
-
-    getInsightsForEntity,
-
-    validation,
-
-    maturity,
-
-    error: loadedContext && loadedContext.userId === user?.id && loadedContext?.personId === activePersonId ? loadedContext.error : null,
-
-    isLoading:
-      Boolean(
-        activePersonId
-      ) &&
-      Boolean(user?.id) &&
-      (loadedContext === undefined || loadedContext?.userId !== user?.id || loadedContext?.personId !== activePersonId || loadedContext?.day !== hoje),
-
-    hasPerson:
-      Boolean(
-        activePersonId
-      ),
-  };
+  const error=loadedContext&&loadedContext.userId===user?.id&&loadedContext.personId===activePersonId?loadedContext.error:null;
+  const isLoading=Boolean(activePersonId)&&Boolean(user?.id)&&(loadedContext===undefined||loadedContext?.userId!==user?.id||loadedContext?.personId!==activePersonId||loadedContext?.day!==hoje);
+  const hasPerson=Boolean(activePersonId);
+  // Memoize the public snapshot, not clinical evidence. A provider-only
+  // render must not make every consumer repeat its contextual projection.
+  return useMemo(()=>({
+    context:context??null,insights,evaluatedAt,highlights,experienceHighlights,
+    experienceFeedback:feedbackState.feedback,sendExperienceFeedback:feedbackState.sendFeedback,
+    brainV4,careCommand,
+    replayBrainV4:(days=90,stepDays=7)=>context?replayBrainV4(context,days,stepDays):[],
+    getInsightsForEntity:(entityType:HealthInsightEntityType,entityId?:string|null,limit=3)=>
+      context&&context.userId===user?.id&&context.personId===activePersonId?selectContextualHealthInsights(insights,entityType,entityId,limit,context):[],
+    validation,maturity,error,isLoading,hasPerson,
+  }),[context,insights,evaluatedAt,highlights,experienceHighlights,feedbackState.feedback,feedbackState.sendFeedback,brainV4,careCommand,user?.id,activePersonId,validation,maturity,error,isLoading,hasPerson]);
 }

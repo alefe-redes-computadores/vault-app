@@ -19,7 +19,7 @@ export function ClinicalAssetViewerM3({personId,asset}:{personId:string;asset:Cl
  return <div className="rounded-xl border border-surface-border/60 bg-void/20 p-3">
   <div className="flex min-w-0 items-start gap-2"><FileText size={18} className="shrink-0 text-amber-300"/>
    <div className="min-w-0 flex-1"><strong className="block break-all text-xs text-ink-primary">{asset.filename}</strong>
-   <p className="mt-1 text-[11px] text-ink-muted">{(asset.size_bytes/1024/1024).toFixed(1)} MB · {asset.upload_status==='synced'?'Sincronizado em armazenamento privado':asset.upload_status==='uploading'?'Enviando':asset.upload_status==='failed'?'Envio precisa de revisão':'Aguardando upload'} · SHA-256 verificado na abertura</p></div><LockKeyhole size={14} className="shrink-0 text-ink-muted"/></div>
+   <p className="mt-1 text-[11px] text-ink-muted">{(asset.size_bytes/1024/1024).toFixed(1)} MB · {asset.upload_status==='synced'?'Sincronizado em armazenamento privado':asset.upload_status==='uploading'?'Enviando':asset.upload_status==='failed'?'Envio precisa de revisão':'Aguardando upload'} · Integridade conferida ao abrir</p></div><LockKeyhole size={14} className="shrink-0 text-ink-muted"/></div>
   <div className="mt-2 flex flex-wrap gap-1.5">
    <button type="button" disabled={loading} onClick={()=>void open()} className="min-h-11 rounded-xl border border-sky-300/25 px-3 text-xs font-semibold text-sky-200">{loading?'Abrindo…':'Abrir documento'}</button>
    {hasNativeClinicalCacheM3()&&<button type="button" disabled={loading} onClick={()=>void share()} className="flex min-h-11 items-center gap-1 rounded-xl border border-surface-border px-3 text-xs"><Share2 size={14}/>Compartilhar</button>}

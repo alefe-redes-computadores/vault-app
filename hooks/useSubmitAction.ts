@@ -56,6 +56,8 @@ export function useSubmitAction() {
         errorMessage: string;
         goBackOnSuccess?: boolean;
         successUrl?: string | (() => string);
+        /** Optional scoped UI lifetime guard; never cancels an already committed write. */
+        shouldPresentOutcome?:()=>boolean;
       }
     ) => {
       if (isSubmitting || submissionLock.current) return;
@@ -65,6 +67,7 @@ export function useSubmitAction() {
 
       try {
         await action();
+        if(opts.shouldPresentOutcome?.()===false)return;
 
         trigger("success");
         showToast(
@@ -80,6 +83,7 @@ export function useSubmitAction() {
           );
         }
       } catch (err) {
+        if(opts.shouldPresentOutcome?.()===false)return;
         const diagnostic = safeOperationDiagnostic(err instanceof Error ? err.message : "");
         if (diagnostic) console.error("[Vault] Formulário", diagnostic);
         trigger("error");

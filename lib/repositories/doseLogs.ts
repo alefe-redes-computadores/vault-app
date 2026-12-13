@@ -3,12 +3,13 @@ import {readMedicationQueueRows} from '@/lib/sync/medication-chain';
 import {requireMacro02AtomicEpoch} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
+import {exactMacro02ValueIdentity} from "@/lib/dose-premium/cutover-storage-codec";
 import {capturePharmaceuticalSnapshot} from '@/lib/dose-premium/pharmaceutical-snapshot';
 import { atomicQueueKey, nextAtomicPosition, parseAtomicIntent, medicationQueueMatches, type AtomicIntent } from "@/lib/dose-premium/atomic-envelope";
 import { prepareClinicalWrite, confirmObservedWrite, type ClinicalWriteRequest } from "@/lib/dose-premium/writer-contract";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
-import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,automaticAdministrationStock,createCountChronologyCache,type CountChronology} from "@/lib/dose-premium/stock-chronology";
+import {countChronologyFromPending,countChronologyFromReceipt,countChronologyFromCycleReceipt,decideStockChronology,doseChainRevisionBound,automaticAdministrationStock,createCountChronologyCache,type CountChronology} from "@/lib/dose-premium/stock-chronology";
 import { readDoseUnit, type DoseUnitFields } from "@/lib/dose-premium/historical-unit";
 import { verifyDoseSnapshotAck, type DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
@@ -49,7 +50,8 @@ type DoseStatus =
   | "ignored"
   | "clear";
 
-interface SetDoseStatusInput {
+export interface SetDoseStatusInput {
+  collectivePreparation?:CollectiveDosePreparation;
   automaticStock?:boolean;
   unit?: DoseUnitFields;
   expected?: DoseSnapshot | null;
@@ -97,6 +99,52 @@ interface SetDoseStatusInput {
    */
   adjustStock?: boolean;
   motivo?: string;
+}
+
+// PERF11: one explicit, bounded confirmation wave. No persisted/completed
+// authorization cache. All prepares start concurrently, using only R5's
+// existing in-flight authenticated request sharing. Each opaque ticket
+// belongs to exactly one selected occurrence and is consumed once.
+export type CollectiveDosePreparation=Readonly<{kind:'collective-dose-preparation'}>;
+type CollectiveSyncWave={dirty:boolean;closed:boolean;timer?:ReturnType<typeof setTimeout>};
+type PreparedCollectiveDose={owner:string;identity:string;authority:Awaited<ReturnType<typeof prepareMacro02ClinicalWrite>>;wall:number;mono:number;sync:CollectiveSyncWave};
+const collectiveDosePreparations=new WeakMap<CollectiveDosePreparation,PreparedCollectiveDose>();
+const collectiveSyncWaves=new WeakMap<CollectiveDosePreparation,CollectiveSyncWave>();
+// Only a wake-up notification is coalesced. Facts and outbox already
+// committed atomically before this runs. A bounded fallback prevents a
+// missing/late release from suppressing the existing sync wake-up.
+const MAX_COLLECTIVE_SYNC_WAKE_MS=120;
+function flushCollectiveSync(wave:CollectiveSyncWave){
+ if(wave.timer!==undefined){clearTimeout(wave.timer);wave.timer=undefined;}
+ wave.closed=true;
+ if(wave.dirty){wave.dirty=false;solicitarProcessamentoSync();}
+}
+function wakeAfterCollectiveCommit(wave:CollectiveSyncWave){
+ if(wave.closed){solicitarProcessamentoSync();return;}
+ wave.dirty=true;
+ if(wave.timer===undefined)wave.timer=setTimeout(()=>flushCollectiveSync(wave),MAX_COLLECTIVE_SYNC_WAKE_MS);
+}
+const MAX_COLLECTIVE_WAVE=4;
+const MAX_PREPARED_AGE_MS=500;
+function collectiveDoseIdentity(input:SetDoseStatusInput){
+ if(input.onlyIfPending!==true||input.expected===undefined)throw Error('Confirme os dados da revisão coletiva.');
+ const identity=[requirePersonId(input.personId),requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario),input.expected];
+ if(input.status==='ignored'){
+  if(input.automaticStock===true||input.adjustStock!==false||input.requireRegisteredStock===true||input.tomadoEm!==undefined||input.quantidade!==undefined||input.unit!==undefined||!['nao_realizada','sem_estoque'].includes(input.motivo??'')||Boolean(input.requireKnownEmptyStock)!==(input.motivo==='sem_estoque'))throw Error('Confirme os dados da não tomada.');
+  return exactMacro02ValueIdentity([...identity,'ignored',input.motivo,Boolean(input.requireKnownEmptyStock)]);
+ }
+ if(input.status!=='taken'||input.automaticStock!==true||input.requireRegisteredStock!==true||!input.tomadoEm||input.requireKnownEmptyStock===true||input.motivo!==undefined)throw Error('Confirme os dados da revisão coletiva.');
+ return exactMacro02ValueIdentity([...identity,'taken',normalizeTakenAt(input.tomadoEm),input.quantidade,input.unit,input.adjustStock??true]);
+}
+function collectivePreparationFresh(p:PreparedCollectiveDose){
+ const wall=Date.now()-p.wall,mono=performance.now()-p.mono;
+ return wall>=0&&mono>=0&&wall<=MAX_PREPARED_AGE_MS&&mono<=MAX_PREPARED_AGE_MS;
+}
+function consumeCollectivePreparation(ticket:CollectiveDosePreparation,uid:string,input:SetDoseStatusInput){
+ const p=collectiveDosePreparations.get(ticket);
+ collectiveDosePreparations.delete(ticket);
+ if(!p||p.owner!==uid||p.identity!==collectiveDoseIdentity(input))throw Error('A revisão coletiva mudou. Confira o registro antes de continuar.');
+ return p;
 }
 
 interface RegistrarTomadaAvulsaInput {
@@ -736,8 +784,13 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   const activeEpoch=requireMacro02AtomicEpoch(epoch);
   // Pending receipts are checked before network; the transaction verifies the
   // exact live chain again. A timeout cannot authorize a fabricated count.
-  const pending=countChronologyFromPending(pendingQueue ?? await db.transaction('r',db.syncQueue,()=>readMedicationQueueRows(stock)),stock,activeEpoch);
+  const rows=pendingQueue ?? await db.transaction('r',db.syncQueue,()=>readMedicationQueueRows(stock));
+  const pending=countChronologyFromPending(rows,stock,activeEpoch);
   if(pending)return pending;
+  // A dose-only chain advances the revision, not the stock cycle. Its exact
+  // preimage can already prove precedence; do not retrieve a count again.
+  const bound=doseChainRevisionBound(rows,stock,med.updated_at,activeEpoch);
+  if(actualAt&&decideStockChronology(stock,bound,actualAt,new Date().toISOString(),null)==='debit')return null;
   const cache=committedCountChronology??=createCountChronologyCache();
   const cached=cache.get(stock,activeEpoch);
   if(cached)return cached;
@@ -780,7 +833,8 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
   const conversion=observedStockConversion(medication,stock);
   const proof=automatic?(countChronologyFromPending(queuedBefore,stock,epoch)??request.countProof??null):null;
   const priorUnit=readDoseUnit(previous??{});
-  const policy=automatic?automaticAdministrationStock({stock,revision:medication.updated_at,actualAt:request.actualAt,asOf:request.asOf,proof,quantity:request.quantity,unit:priorUnit.state==='known'?priorUnit.fields:request.unit??{},conversion,strict:request.requireRegisteredStock}):{adjustStock:request.adjustStock,historicalReview:request.historicalReview,requireRegisteredStock:request.requireRegisteredStock};
+  const revision=automatic?doseChainRevisionBound(queuedBefore,stock,medication.updated_at,epoch):medication.updated_at;
+  const policy=automatic?automaticAdministrationStock({stock,revision,actualAt:request.actualAt,asOf:request.asOf,proof,quantity:request.quantity,unit:priorUnit.state==='known'?priorUnit.fields:request.unit??{},conversion,strict:request.requireRegisteredStock}):{adjustStock:request.adjustStock,historicalReview:request.historicalReview,requireRegisteredStock:request.requireRegisteredStock};
   const adjust=policy.adjustStock;
   const prepared=prepareClinicalWrite({...request,...policy,pharmaceuticalSnapshot,expected:request.expected===undefined?previous:request.expected},previous,stock,conversion);
   // New administrations requesting movement cannot silently become no-movement facts.
@@ -1020,6 +1074,26 @@ export const doseLogsRepository = {
 
   /** Explicit read-only review: recover a verified proof without modifying any
    * fact, medication, receipt or queue. Caller scopes the returned projection. */
+  /** Optional read-only warming for an explicitly scoped set of cycles.
+   * One fresh authority for the read wave, not one per medication. Never
+   * return a write ticket or cache an absent count/authorization. */
+  async warmStockCountProofs(scope:{user_id:string;person_id:string},targets:readonly {medicationId:string;basis:string}[]):Promise<void>{
+    if(!targets.length||targets.length>4)return;
+    try{
+      const user=await requireAuthenticatedUser();
+      if(user.id!==scope.user_id||!scope.person_id)return;
+      const authority=await prepareMacro02ClinicalWrite(user.id);
+      if(authority.writer!=='premium')return;
+      await authority.assertCurrent();
+      await Promise.all(targets.map(async target=>{
+        const med=await db.medicamentos.get(requireMedicamentoId(target.medicationId));
+        if(!med||med.user_id!==user.id||med.person_id!==scope.person_id||med.estoque_ciclo_id!==target.basis)return;
+        await readStockChronology(user.id,scope.person_id,target.medicationId,undefined,authority.epoch,undefined,med);
+      }));
+      await authority.assertCurrent();
+    }catch{/* Optional warming never enables or blocks a clinical write. */}
+  },
+
   async readStockCountProof(personId:string,medicationId:string):Promise<CountChronology|null>{
     try{const user=await requireAuthenticatedUser();const authority=await prepareMacro02ClinicalWrite(user.id);if(authority.writer!=='premium')return null;const proof=await readStockChronology(user.id,requirePersonId(personId),requireMedicamentoId(medicationId),undefined,authority.epoch);await authority.assertCurrent();return proof;}catch{return null;}
   },
@@ -1061,13 +1135,14 @@ export const doseLogsRepository = {
         const fingerprint=JSON.stringify([stock,med.updated_at??null,conversion,queue]);
         if(expected&&expected.get(medicationId)!==fingerprint)throw Error("O estoque ou a fila mudou durante a conferência. Abra novamente a revisão.");
         const pendingProof=countChronologyFromPending(queue,stock,epoch);
-        return [medicationId,{med,stock,queue,conversion,fingerprint,pendingProof}] as const;
+        const revision=doseChainRevisionBound(queue,stock,med.updated_at,epoch);
+        return [medicationId,{med,stock,queue,conversion,fingerprint,pendingProof,revision}] as const;
       });
       return new Map(contexts);
     };
     type Context=Awaited<ReturnType<typeof capture>> extends Map<string,infer C>?C:never;
-    const evaluate=(item:(typeof selected)[number],{med,stock,conversion}:Context,proof:CountChronology|null,required:Map<string,number>)=>{
-      const policy=automaticAdministrationStock({stock,revision:med.updated_at,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
+    const evaluate=(item:(typeof selected)[number],{med,stock,conversion,revision}:Context,proof:CountChronology|null,required:Map<string,number>)=>{
+      const policy=automaticAdministrationStock({stock,revision,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
       if(!policy.adjustStock)return; // A verified physical count already covered this fact.
       const debit=comparableDebit(item.quantity,item.unit,stock,conversion);
       if(debit===null||stock.balance===null)throw Error(med.nome+": estoque ou unidade mudou. Confira individualmente.");
@@ -1080,8 +1155,8 @@ export const doseLogsRepository = {
       // These are exactly the pre-network cases of readStockChronology. A
       // pending proof is already checked against this immutable local image.
       const localOnly=selected.every(item=>{
-        const {med,stock,pendingProof}=local.get(item.medicationId)!;
-        return !!pendingProof||!stock.basis||decideStockChronology(stock,med.updated_at,item.actualAt,new Date().toISOString(),null)==='debit';
+        const {stock,pendingProof,revision}=local.get(item.medicationId)!;
+        return !!pendingProof||!stock.basis||decideStockChronology(stock,revision,item.actualAt,new Date().toISOString(),null)==='debit';
       });
       if(!localOnly)return local;
       const required=new Map<string,number>();
@@ -1095,11 +1170,29 @@ export const doseLogsRepository = {
     // Do not suspend a read-only IndexedDB transaction on an external promise.
     await authority.assertCurrent();
     if(!snapshot)return;
+    // PERF09: the immutable preflight image is already scoped. Recover one
+    // proof per relevant medication/cycle, not once per occurrence. Only
+    // independent READS run concurrently; canonical writes remain ordered.
+    // A missing receipt is shared only in this preflight, never cached globally.
+    const proofTargets=new Map<string,(typeof selected)[number]>();
+    for(const item of selected){
+      const {stock,pendingProof,revision}=snapshot.get(item.medicationId)!;
+      if(!pendingProof&&stock.basis&&decideStockChronology(stock,revision,item.actualAt,asOf,null)!=='debit'&&!proofTargets.has(item.medicationId))
+        proofTargets.set(item.medicationId,item);
+    }
+    const proofs=new Map<string,CountChronology|null>();
+    const targets=[...proofTargets.values()];
+    for(let offset=0;offset<targets.length;offset+=4){
+      const results=await Promise.all(targets.slice(offset,offset+4).map(async item=>{
+        const context=snapshot.get(item.medicationId)!;
+        return [item.medicationId,await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,context.queue,context.med)] as const;
+      }));
+      for(const [id,proof] of results)proofs.set(id,proof);
+    }
     const required=new Map<string,number>();
     for(const item of selected){
       const context=snapshot.get(item.medicationId)!;
-      const proof=context.pendingProof??await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,context.queue,context.med);
-      evaluate(item,context,proof,required);
+      evaluate(item,context,context.pendingProof??proofs.get(item.medicationId)??null,required);
     }
     // A remote receipt may have awaited an independent writer; validate a
     // second coherent local image and the authority before starting writes.
@@ -1112,7 +1205,40 @@ export const doseLogsRepository = {
     await authority.assertCurrent();
   },
 
+  /** Prepare distinct selected writes concurrently, then the caller consumes
+   * them sequentially through setStatus. The same authenticated in-flight
+   * read can serve these overlapping preparations. No arbitrary authority
+   * injection, no optimistic result, no write here. */
+  async prepareCollectiveStatusWave(scope:{user_id:string;person_id:string},inputs:readonly SetDoseStatusInput[]):Promise<CollectiveDosePreparation[]>{
+    if(!inputs.length||inputs.length>MAX_COLLECTIVE_WAVE||!scope.user_id||!scope.person_id)throw Error('Confira a seleção de registros.');
+    const user=await requireAuthenticatedUser();
+    if(user.id!==scope.user_id||inputs.some(input=>input.personId!==scope.person_id||input.collectivePreparation!==undefined))throw Error('O contexto da revisão mudou.');
+    const identities=inputs.map(collectiveDoseIdentity);
+    const slots=inputs.map(input=>JSON.stringify([requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario)]));
+    if(new Set(slots).size!==slots.length)throw Error('Há registros repetidos na revisão.');
+    const authorities=await Promise.all(inputs.map(()=>prepareMacro02ClinicalWrite(user.id)));
+    const wall=Date.now(),mono=performance.now();
+    if(authorities.some(a=>a.writer!=='premium'||a.epoch!==authorities[0].epoch))throw Error('A autoridade da revisão mudou.');
+    const sync:CollectiveSyncWave={dirty:false,closed:false};
+    return identities.map((identity,i)=>{
+      const ticket=Object.freeze({kind:'collective-dose-preparation' as const});
+      collectiveDosePreparations.set(ticket,{owner:user.id,identity,authority:authorities[i],wall,mono,sync});
+      collectiveSyncWaves.set(ticket,sync);
+      return ticket;
+    });
+  },
+  releaseCollectiveStatusWave(tickets:readonly CollectiveDosePreparation[]){
+    const waves=new Set<CollectiveSyncWave>();
+    for(const ticket of tickets){
+      collectiveDosePreparations.delete(ticket);
+      const wave=collectiveSyncWaves.get(ticket);if(wave)waves.add(wave);
+      collectiveSyncWaves.delete(ticket);
+    }
+    for(const wave of waves)flushCollectiveSync(wave);
+  },
+
   async setStatus({
+    collectivePreparation,
     personId,
     medicamentoId,
     data,
@@ -1159,8 +1285,16 @@ export const doseLogsRepository = {
     const user =
       await requireAuthenticatedUser();
 
-    const authority=await prepareMacro02ClinicalWrite(user.id);
+    const prepared=collectivePreparation?consumeCollectivePreparation(collectivePreparation,user.id,{personId,medicamentoId,data,horario,status,quantidade,tomadoEm,requireRegisteredStock,requireKnownEmptyStock,onlyIfPending,adjustStock,automaticStock,motivo,unit,expected}):null;
+    let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id);
+    if(prepared&&(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch))throw Error('A autoridade da revisão mudou.');
     const countProof=automaticStock&&status==='taken'&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,safeTakenAt,authority.epoch):null;
+    // A receipt recovery or earlier item may have taken time. Never carry
+    // a prepared wave across an extended wait; renew against the server.
+    if(prepared&&authority===prepared.authority&&!collectivePreparationFresh(prepared)){
+      authority=await prepareMacro02ClinicalWrite(user.id);
+      if(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch)throw Error('A autoridade da revisão mudou.');
+    }
     const result = await db.transaction(
       "rw",
       [
@@ -1223,7 +1357,8 @@ export const doseLogsRepository = {
         const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();return saved;
       }
     );
-    solicitarProcessamentoSync();
+    if(prepared)wakeAfterCollectiveCommit(prepared.sync);
+    else solicitarProcessamentoSync();
     return result;
   },
 
@@ -1543,3 +1678,51 @@ export const doseLogsRepository = {
     return result;
   },
 };
+
+/** PERF11: overlap the read-only full selection check with first-wave preparation.
+ * Both still run their existing checks; only the in-flight authenticated
+ * observation may be shared. No write before both settle. A rejected stock
+ * check disposes every issued ticket, even when preparation completes later.
+ * Ticket age starts at preparation, not at check completion; setStatus
+ * retains its original expiry, fresh fallback, scope and queue guards.
+ */
+export async function prepareCheckedCollectiveStatusWave(
+ scope:{user_id:string;person_id:string},
+ inputs:readonly SetDoseStatusInput[],
+ check:()=>Promise<void>,
+):Promise<CollectiveDosePreparation[]>{
+ const [checked,prepared]=await Promise.allSettled([
+  Promise.resolve().then(check),
+  doseLogsRepository.prepareCollectiveStatusWave(scope,inputs),
+ ]);
+ if(checked.status==='rejected'){
+  if(prepared.status==='fulfilled')doseLogsRepository.releaseCollectiveStatusWave(prepared.value);
+  throw checked.reason;
+ }
+ if(prepared.status==='rejected')throw prepared.reason;
+ return prepared.value;
+}
+
+/** Transversal UI orchestration: only already reviewed explicit inputs.
+ * Exact tickets remain private to the canonical repository. A failed wave
+ * reports each affected item, and an item failure never rewrites another.
+ * Each UI callback must recheck its live scope and read back its own result.
+ */
+export async function runCollectiveStatusWaves<T>(
+ scope:{user_id:string;person_id:string},
+ work:readonly {input:SetDoseStatusInput;value:T}[],
+ execute:(value:T,ticket:CollectiveDosePreparation,input:SetDoseStatusInput)=>Promise<void>,
+ failed:(value:T,error:unknown)=>void,
+):Promise<void>{
+ for(let offset=0;offset<work.length;offset+=MAX_COLLECTIVE_WAVE){
+  const wave=work.slice(offset,offset+MAX_COLLECTIVE_WAVE);
+  let tickets:CollectiveDosePreparation[];
+  try{tickets=await doseLogsRepository.prepareCollectiveStatusWave(scope,wave.map(x=>x.input));}
+  catch(error){for(const item of wave)failed(item.value,error);continue;}
+  try{
+   for(const [i,item] of wave.entries()){
+    try{await execute(item.value,tickets[i],item.input);}catch(error){failed(item.value,error);}
+   }
+  }finally{doseLogsRepository.releaseCollectiveStatusWave(tickets);}
+ }
+}

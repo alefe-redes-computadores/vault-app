@@ -107,6 +107,6 @@ export function BrainFollowUpM102({ alert, userId, personId, contextUserId, aler
       <button type="button" onClick={() => onNavigate("/saude/registros/novo?preset=humor")} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[.06] px-3 text-xs text-emerald-200"><ClipboardPlus size={15}/>Registrar como me sinto</button>
       <button type="button" onClick={() => onNavigate(`/inteligencia/alertas?insight=${encodeURIComponent(alert.insight_id)}`)} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ink-secondary">Ver evidências do Brain</button>
     </div>
-    <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-ink-muted"><ShieldCheck size={13} className="mt-0.5 shrink-0"/>Essa preferência salva apenas a data e um identificador técnico local, sem sintomas, lembrete do Android ou envio para familiares. Não substitui cuidado médico e não adia alertas importantes.</p>
+    <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-ink-muted"><ShieldCheck size={13} className="mt-0.5 shrink-0"/>Essa preferência guarda apenas a data e sua referência neste aparelho, sem sintomas, lembrete do Android ou envio para familiares. Não substitui cuidado médico e não adia alertas importantes.</p>
   </section>;
 }

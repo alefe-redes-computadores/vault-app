@@ -16,14 +16,14 @@ export type MedicationDocumentDependencyDecision =
   | "none"
   | "ready"
   | "enqueue_parent"
-  | "unlink_orphan";
+  | "review_missing_parent";
 
 /**
  * Decide a reconciliação sem inventar documento nem relaxar a FK.
  *
  * - pai remoto presente: vínculo pronto;
  * - pai somente local e do mesmo titular: enviar pai primeiro;
- * - pai ausente nos dois lados: retirar apenas o ponteiro órfão;
+ * - pai ausente nos dois lados: preservar o vínculo e exigir revisão;
  * - escopo divergente: bloquear, nunca atravessar pessoa/conta.
  */
 export function resolveMedicationDocumentDependency(
@@ -32,18 +32,16 @@ export function resolveMedicationDocumentDependency(
   const documentId = input.documentId?.trim() || "";
   if (!documentId) return "none";
 
-  if (input.remoteExists) return "ready";
-  if (!input.localDocument) return "unlink_orphan";
-
-  if (
+  if (input.localDocument && (
     input.localDocument.id !== documentId ||
     input.localDocument.user_id !== input.medicationUserId ||
     input.localDocument.person_id !== input.medicationPersonId
-  ) {
+  )) {
     throw new Error(
       "Documento vinculado ao medicamento não pertence à mesma conta e pessoa."
     );
   }
 
-  return "enqueue_parent";
+  if (input.remoteExists) return "ready";
+  return input.localDocument ? "enqueue_parent" : "review_missing_parent";
 }

@@ -1,14 +1,61 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {useLiveQuery} from 'dexie-react-hooks';
+import {ShieldCheck,Smartphone,RefreshCw,Database,UserCheck,TriangleAlert,ChevronDown} from 'lucide-react';
 import {verifyMacro02ActiveDeviceR5,macro02DeviceAuthorityR5} from '@/lib/sync/macro02-device-r5';
-import {readMacro02EnrollmentR5} from '@/lib/sync/macro02-enrollment-r5';
 import {readMacro02PrivateStatus} from '@/lib/sync/macro02-auto-preparation';
-export function Macro02ActiveDeviceVerificationR5({uid}:{uid:string}){
- const [eligible,setEligible]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+import {db} from '@/lib/db';
+import {countMacro02ActivePending} from '@/lib/dose-premium/cutover-active-queue-r5';
+import {macro02PreflightDiagnostic} from '@/lib/dose-premium/cutover-preflight-diagnostic';
+import {operationFeedback,safeOperationDiagnostic} from '@/lib/user-operation-feedback';
+import {useMacro02ModeR5} from '@/hooks/useMacro02ModeR5';
+import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
+export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{uid:string;synchronize:()=>Promise<boolean>;syncBusy:boolean}){
+ const mode=useMacro02ModeR5();
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState(''),[confirmed,setConfirmed]=useState(false);
  const alive=useRef(false),running=useRef(false),attempted=useRef<string|null>(null);
- async function verify(explicit=true){if(running.current)return;running.current=true;setBusy(true);setMessage('');try{await verifyMacro02ActiveDeviceR5(uid);if(alive.current){const result=await macro02DeviceAuthorityR5().resolve(uid);if(alive.current){setEligible(result.mode!=='premium'||explicit);setMessage(result.mode==='premium'?(explicit?'Aparelho conferido.':''):'Conferência registrada; autoridade em revisão.');}}}catch{if(alive.current)setMessage('Não foi possível comprovar a correspondência integral. Preserve a fila e os dados; nenhuma restauração foi executada.');}finally{running.current=false;if(alive.current)setBusy(false);}}
- useEffect(()=>{alive.current=true;let current=true,refreshing=false;const refresh=async()=>{if(refreshing||running.current||!navigator.onLine||document.visibilityState!=='visible')return;refreshing=true;try{const e=await readMacro02EnrollmentR5(uid);if(!current)return;if(e.state!=='premium'||!e.epoch){setEligible(false);return;}const result=await macro02DeviceAuthorityR5().resolve(uid);if(!current)return;if(result.mode==='premium'){setEligible(false);return;}setEligible(true);const saved=await readMacro02PrivateStatus(uid);if(!current)return;if(saved?.completed&&saved.epoch===e.epoch&&attempted.current!==e.epoch){attempted.current=e.epoch;void verify(false);}}catch{ /* preserve manual verification if remote premium was observed */ }finally{refreshing=false;}};
- const listener=()=>void refresh();void refresh();const timer=window.setInterval(listener,8000);window.addEventListener('online',listener);window.addEventListener('focus',listener);window.addEventListener('vault:macro02-device',listener);document.addEventListener('visibilitychange',listener);return()=>{alive.current=false;current=false;window.clearInterval(timer);window.removeEventListener('online',listener);window.removeEventListener('focus',listener);window.removeEventListener('vault:macro02-device',listener);document.removeEventListener('visibilitychange',listener);};},[uid]);
- if(!eligible)return null;
- return <section className="mb-4 rounded-2xl border border-white/10 p-4"><h2 className="font-semibold">Conferência do aparelho Premium</h2><p className="mt-2 text-sm text-ink-secondary">Compara os dados locais com a conta ativa. Não restaura, não exclui e não reenvia operações.</p><button type="button" disabled={busy} onClick={()=>void verify()} className="mt-3 rounded-xl border border-white/20 px-4 py-2 disabled:opacity-50">{busy?'Conferindo…':'Conferir aparelho'}</button>{message&&<p role="status" className="mt-2 text-sm">{message}</p>}</section>;
+ const queue=useLiveQuery(async()=>{const rows=await db.syncQueue.toArray();return {owned:rows.filter(r=>r.payload?.user_id===uid).length,unknown:rows.filter(r=>!r.payload?.user_id).length};},[uid]);
+ const sessionMatches=async()=>{const a=await getLocalFirstAuthUser();return !a.error&&a.data.user?.id===uid;};
+ async function verify(explicit=true){
+  if(running.current||syncBusy)return;
+  running.current=true;setBusy(true);setConfirmed(false);setMessage('');setDiagnostic('');
+  try{
+   if(!await sessionMatches())throw Error('M02_R5_DEVICE_AUTH');
+   const initial=await macro02DeviceAuthorityR5().resolve(uid);
+   if(initial.mode==='premium'){if(alive.current){setConfirmed(true);setMessage('Autorização de gravação conferida.');}return;}
+   if(initial.enrollment?.state!=='premium')throw Error('M02_R5_DEVICE_ACCOUNT_NOT_ACTIVE');
+   // Do not re-enroll an already valid device, and never drain incompatible
+   // intents by changing their authority. Use the existing pull/push/ACK path.
+   const rows=await db.syncQueue.toArray();
+   if(rows.some(r=>!r.payload?.user_id)){if(alive.current)setMessage('Existem envios de origem não comprovada. A fila permanece preservada para conferência.');return;}
+   const classified=countMacro02ActivePending(rows,uid,initial.enrollment.epoch!);
+   if(classified.legacy||classified.unclassified){if(alive.current){setMessage('Há envios incompatíveis com a autorização atual. Os registros e a fila foram preservados para conferência.');setDiagnostic('Envios anteriores: '+classified.legacy+' · Origem ou autorização não comprovada: '+classified.unclassified+' · Envios compatíveis: '+classified.premium);}return;}
+   if(rows.some(r=>r.payload?.user_id===uid)){
+    if(!explicit){if(alive.current)setMessage('Existem envios pendentes. Confira a sincronização antes da autorização.');return;}
+    if(alive.current)setMessage('Conferindo os envios existentes…');
+    if(!await synchronize()){if(alive.current)setMessage('Ainda existem envios ou leituras a conferir. Nenhuma autorização foi liberada.');return;}
+   }
+   if(!alive.current||!await sessionMatches())return;
+   const afterSync=await macro02DeviceAuthorityR5().resolve(uid);
+   if(afterSync.mode!=='premium')await verifyMacro02ActiveDeviceR5(uid);
+   const result=await macro02DeviceAuthorityR5().resolve(uid);
+   if(alive.current){setConfirmed(result.mode==='premium');setMessage(result.mode==='premium'?'Aparelho conferido. A gravação pode ser retomada.':'Conferência registrada; gravação ainda indisponível.');}
+  }catch(e){if(alive.current){setMessage(macro02PreflightDiagnostic(e)?'Os dados ainda não correspondem integralmente. Confira as categorias abaixo; nenhuma restauração foi executada.':operationFeedback(e,'Não foi possível conferir a autorização'));setDiagnostic(macro02PreflightDiagnostic(e)??(e instanceof Error?safeOperationDiagnostic(e.message)??'':''));}}
+  finally{running.current=false;if(alive.current)setBusy(false);}
+ }
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[uid]);
+ useEffect(()=>{let current=true;if(mode!=='hold'||!navigator.onLine||busy||syncBusy)return;void readMacro02PrivateStatus(uid).then(saved=>{if(current&&saved?.completed&&attempted.current!==saved.epoch){attempted.current=saved.epoch;void verify(false);}}).catch(()=>{});return()=>{current=false;};},[uid,mode,busy,syncBusy]);
+ useEffect(()=>{if(mode!=='premium')setConfirmed(false);},[mode]);
+ if(mode==='legacy')return null;
+ const status=mode==='premium'?'Autorização conferida':mode==='checking'?'Conferindo':mode==='unavailable'?'Conferência indisponível':'Requer conferência';
+ return <section aria-label="Autorização do aparelho" className="mx-auto mt-4 max-w-2xl space-y-3 rounded-[26px] border border-surface-border bg-surface p-4">
+  <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheck size={20} className="text-ice"/>Proteção e recuperação</h2>
+  <div className="flex items-center gap-3 rounded-xl bg-void p-3"><UserCheck size={19} className="text-ice"/><div><p className="text-sm font-medium">Conta</p><p className="text-xs text-ink-muted">Sessão local selecionada</p></div></div>
+  <div className="flex items-center gap-3 rounded-xl bg-void p-3"><Database size={19} className="text-ice"/><div><p className="text-sm font-medium">Registros locais</p><p className="text-xs text-ink-muted">Não serão apagados por esta conferência</p></div></div>
+  <div className="flex items-center gap-3 rounded-xl bg-void p-3"><RefreshCw size={19} className="text-ice"/><div><p className="text-sm font-medium">Envios pendentes</p><p className="text-xs text-ink-muted">{queue?queue.owned+' da conta'+(queue.unknown?' · origem de outros envios a conferir':''):'Consultando fila'}</p></div></div>
+  <div className="flex items-center gap-3 rounded-xl bg-void p-3"><Smartphone size={19} className={mode==='premium'?'text-emerald-300':'text-amber-300'}/><div><p className="text-sm font-medium">Autorização do aparelho</p><p className={mode==='premium'?'text-xs text-emerald-300':'text-xs text-amber-300'}>{status}</p></div></div>
+  {mode!=='premium'&&<div className="rounded-2xl border border-ice/20 bg-ice/5 p-3 space-y-2"><h3 className="text-sm font-semibold">Recuperação segura</h3><p className="text-xs text-ink-muted">Conferir os envios existentes e, quando possível, validar o aparelho. Não repete registros nem apaga dados.</p><button type="button" disabled={busy||syncBusy||mode==='checking'} onClick={()=>void verify()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Conferindo…':'Conferir e recuperar acesso'}</button></div>}
+  {message&&<p role="status" className={'flex gap-2 rounded-xl bg-void p-3 text-xs '+(confirmed?'text-emerald-300':'text-ink-secondary')}>{confirmed?<ShieldCheck size={16}/>:<TriangleAlert size={16} className="shrink-0 text-amber-300"/>}{message}</p>}
+  {diagnostic&&<details className="rounded-xl border border-surface-border p-3"><summary className="flex min-h-9 cursor-pointer items-center justify-between text-sm">Detalhes do diagnóstico<ChevronDown size={16}/></summary><p className="mt-2 break-words text-xs text-ink-muted">{diagnostic}</p></details>}
+ </section>;
 }

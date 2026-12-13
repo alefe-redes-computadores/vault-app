@@ -30,6 +30,14 @@ export async function resolveInboxDestination(row:InboxCommunication,userId:stri
    if(!rule||!owned(rule))return null;
    return HEALTH_REMINDER_TARGETS.find(t=>t.type===rule.target_type&&t.route===rule.target_route)?.route??"/saude/lembretes";
   }
-  case "rotina":return d.id==="hoje"?"/hoje":d.id==="retiradas"?"/saude/retiradas":null;
+  case "rotina":{
+   if(d.id==="hoje")return "/hoje";
+   if(d.id!=="retiradas")return null;
+   const day=d.parentId;
+   if(!day)return "/saude/retiradas"; // historical row without date evidence
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day+"T12:00:00Z").toISOString().slice(0,10)!==day)return null;
+   const matches=await db.retiradas.where("[user_id+person_id]").equals([userId,personId]).filter(r=>owned(r)&&r.data===day).limit(1).toArray();
+   return matches.length?"/saude/retiradas?data="+encodeURIComponent(day):null;
+  }
  }
 }

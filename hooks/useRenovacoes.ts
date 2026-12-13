@@ -216,7 +216,8 @@ export function useRenovacoes(
       async (
         id: string,
         data:
-          UpdateRenovacaoInput
+          UpdateRenovacaoInput,
+        options?:{expectedRevision:string|null}
       ) => {
         if (
           !activePersonId
@@ -229,7 +230,7 @@ export function useRenovacoes(
         await renovacoesRepository.update(
           id,
           activePersonId,
-          data
+          data,options
         );
       },
       [

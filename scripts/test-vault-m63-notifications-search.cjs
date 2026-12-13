@@ -53,7 +53,7 @@ check(scheduler.includes('offsetMinutes === 1440')&&scheduler.includes('formatRe
 check(scheduler.includes('offsetMinutes >= 0 && offsetMinutes < 1440'), 'V204: lembrete sem horário com antecedência menor que um dia diz hoje');
 
 check(scheduler.includes('notifyAt.getTime()')&&scheduler.includes('vaultNotificationFingerprint'),'fingerprint inclui instante exato');
-check(scheduler.includes('MAX_EVENT_PENDING')&&scheduler.includes('reconcileVaultNotificationSet(notifications, owns)'),'limite e reconciliação canônica mantidos');
+check(scheduler.includes('MAX_EVENT_PENDING')&&scheduler.includes('reconcileVaultNotificationSet(notifications, owns,internalCopy)'),'limite e reconciliação canônica mantidos');
 const provider=fs.readFileSync('components/Providers.tsx','utf8');
 check(!provider.includes('"Notificação clicada:"'),'payload de pessoa não vai para console');
 check(provider.includes('const person = await db.persons.get(data.personId)')&&provider.includes('person.user_id !== user.id'),'navegação valida propriedade da pessoa');

@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import {useAuth} from '@/hooks/useAuth';
 import {supabase} from '@/lib/supabase/client';
+import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
 import {getObservedMacro02UIMode,macro02DeviceAuthorityR5,rememberMacro02UIMode} from '@/lib/sync/macro02-device-r5';
 import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 
@@ -31,12 +32,13 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
    });
   };
   const refresh=()=>{
-   const own=++seq;clearTimer();setMode({uid,mode:getObservedMacro02UIMode(uid)??'checking'});
+   const own=++seq;clearTimer();setMode({uid,mode:'checking'});
    if(document.visibilityState==='hidden')return;
    // Run outside Supabase auth callbacks and after synchronous invalidators.
    timer=window.setTimeout(()=>run(own,true),0);
   };
-  const {data:{subscription}}=supabase.auth.onAuthStateChange(e=>{if(e!=='INITIAL_SESSION'&&e!=='TOKEN_REFRESHED')refresh();});
+  const changed=createMacro02AuthChangeFilter();
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((e,session)=>{if(changed(e,session))refresh();});
   refresh();
   const events=['online','offline','pageshow','pagehide','vault:macro02-device'];
   for(const e of events)window.addEventListener(e,refresh);

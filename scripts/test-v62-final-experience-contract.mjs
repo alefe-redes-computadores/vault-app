@@ -1,4 +1,5 @@
 import fs from "node:fs";
+const delegatedBatch = fs.readFileSync("lib/today/execute-dose-batch.ts","utf8");
 
 const read = (path) => fs.readFileSync(path, "utf8");
 const ok = (condition, message) => {
@@ -13,7 +14,7 @@ const reconciler = read("components/InsightNotificationReconciler.tsx");
 
 ok(today.includes("batchOperationLock.current"), "lote possui mutex síncrono");
 ok(today.includes("const entries=[...frozenEntries]")&&today.includes("setBatchFrozen({context:doseIdentityContext,entries})"), "lote opera sobre fotografia estável");
-ok(today.includes("civilDoseInstant(dataSelecionada,hour,startedAt)")&&today.includes("tomadoEm:takenAt"), "lote preserva horário real");
+ok((delegatedBatch.includes("civilDoseInstant(day,hour,options.startedAt)")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'"))&&(delegatedBatch.includes("tomadoEm:takenAt")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&today.includes("await executeTodayDoseBatch({kind:'taken'")), "lote preserva horário real");
 ok(today.includes("confirmDoseCorrection")&&today.includes("id:expected.id,expected,adjustStock:target.action"), "correção individual exige ID, snapshot e recibo");
 
 ok(hydration.includes("operationLock.current"), "hidratação bloqueia toque duplicado");

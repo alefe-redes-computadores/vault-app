@@ -101,3 +101,31 @@ export function setVaultExamNotificationPresentation(userId:string,personId:stri
  window.localStorage.setItem("vault_exam_notification_presentation:"+JSON.stringify([userId,personId]),value);
  window.dispatchEvent(new CustomEvent(VAULT_NOTIFICATION_PREFERENCES_EVENT));
 }
+
+/** Optional discovery is presentation only. Reuse the scoped notification
+ * preference authority without changing a clinical reminder or native consent.
+ * These choices are local to this device until a backward-compatible cloud
+ * preference contract is certified; never put unknown keys into R07. */
+export type VaultDiscoveryPreferences={brain:boolean;home:boolean};
+export const VAULT_DISCOVERY_PREFERENCES_EVENT="vault:discovery-preferences-changed";
+export const DEFAULT_DISCOVERY_PREFERENCES:VaultDiscoveryPreferences={brain:true,home:true};
+export function normalizeDiscoveryPreferences(raw:unknown):VaultDiscoveryPreferences{
+ const value=raw&&typeof raw==="object"?raw as Partial<VaultDiscoveryPreferences>:{};
+ return {brain:typeof value.brain==="boolean"?value.brain:true,home:typeof value.home==="boolean"?value.home:true};
+}
+export function discoveryPreferenceKey(userId:string,personId:string):string|null{
+ return userId&&personId?"vault_discovery_preferences:"+JSON.stringify([userId,personId]):null;
+}
+export function getVaultDiscoveryPreferences(userId:string,personId:string):VaultDiscoveryPreferences{
+ const key=discoveryPreferenceKey(userId,personId);
+ if(!key||typeof window==="undefined")return {...DEFAULT_DISCOVERY_PREFERENCES};
+ try{return normalizeDiscoveryPreferences(JSON.parse(window.localStorage.getItem(key)??"null"));}catch{return {...DEFAULT_DISCOVERY_PREFERENCES};}
+}
+export function setVaultDiscoveryPreference(userId:string,personId:string,choice:keyof VaultDiscoveryPreferences,value:boolean):boolean{
+ const key=discoveryPreferenceKey(userId,personId);
+ if(!key||typeof window==="undefined"||!["brain","home"].includes(choice)||typeof value!=="boolean")return false;
+ try{const next={...getVaultDiscoveryPreferences(userId,personId),[choice]:value},serialized=JSON.stringify(next);window.localStorage.setItem(key,serialized);
+  if(window.localStorage.getItem(key)!==serialized)return false;
+  window.dispatchEvent(new CustomEvent(VAULT_DISCOVERY_PREFERENCES_EVENT));return true;
+ }catch{return false;}
+}

@@ -1,6 +1,10 @@
 "use client";
 import dynamic from "next/dynamic";
 import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
+import { BrainFeatureDiscovery } from "@/components/health-intelligence/BrainFeatureDiscovery";
+import { BrainAttentionOverview } from "@/components/health-intelligence/BrainAttentionOverview";
+import {Compass} from "lucide-react";
+import { withReturnTarget } from "@/lib/navigation/return-context";
 import { BRAIN_NAME } from "@/lib/health-intelligence/version";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {Search as ContextSearchIcon} from "lucide-react";
@@ -20,6 +24,8 @@ import type { HealthInsight } from "@/lib/health-insights";
 import { useVaultIntelligence } from "@/hooks/useVaultIntelligence";
 import type { VaultGeneralInsight, VaultInsightKind } from "@/lib/vault-intelligence/types";
 import { useReturnContext } from "@/hooks/useReturnContext";
+import {useAuth} from "@/hooks/useAuth";
+import {useActivePersonId} from "@/hooks/useActivePersonId";
 import { CareForecastAgenda } from "@/components/saude/CareForecastAgenda";
 import { BrainCarePlan } from "@/components/health-intelligence/BrainCarePlan";
 import { BrainNextStep } from "@/components/health-intelligence/BrainNextStep";
@@ -47,6 +53,7 @@ const kindMeta: Record<VaultInsightKind, { label: string; classes: string }> = {
 
 export default function VaultIntelligencePage() {
   const router = useRouter();
+  const {user}=useAuth(),{activePersonId}=useActivePersonId();
   const { backTarget, preserveReturn } = useReturnContext("/mais");
   const intelligence = useVaultIntelligence();
   const health = useHealthIntelligence({ includeAudit: false });
@@ -118,20 +125,26 @@ export default function VaultIntelligencePage() {
   ];
 
   return <PageTransition><main className="min-h-screen bg-void px-5 pb-32 pt-5 header-safe-top text-ink-primary vault-adaptive-tail">
-    <header className="mx-auto flex max-w-2xl items-start gap-3">
+    <header id="brain-overview" className="mx-auto flex max-w-2xl scroll-mt-24 items-start gap-3">
       <button type="button" onClick={() => router.replace(backTarget)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface text-ink-muted" aria-label="Voltar"><ChevronLeft size={20}/></button>
-      <div className="min-w-0"><p className="font-mono text-xs uppercase tracking-[0.16em] text-ice">VAULT Brain</p><h1 className="font-display text-2xl font-bold tracking-tight text-ink-primary">Central do Brain</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Um próximo passo em destaque. Evidências, plano e histórico disponíveis sob demanda, sem presumir que algo foi realizado.</p></div>
+      <div className="min-w-0"><p className="font-mono text-xs uppercase tracking-[0.16em] text-violet-300">VAULT Brain</p><h1 className="font-display text-2xl font-bold tracking-tight text-ink-primary">Central do Brain</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Um próximo passo em destaque. Evidências, plano e histórico disponíveis sob demanda, sem presumir que algo foi realizado.</p></div>
       <button type="button" aria-label="Pesquisar no Brain" aria-haspopup="dialog" onClick={()=>requestVaultContextSearch()} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface-raised text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><ContextSearchIcon size={17} aria-hidden="true"/></button>
     </header>
 
     <div className="mx-auto mt-5 max-w-2xl space-y-3">
-      <ClinicalSectionNav label="Áreas do VAULT Brain" layout="grid" density="compact" items={[
+      <ClinicalSectionNav label="Áreas do VAULT Brain" layout="scroll" density="compact" priorityCount={3} items={[
+        {id:"brain-overview",label:"Visão geral",icon:<BrainCircuit size={14}/>,iconClassName:"text-violet-300"},
+        {id:"brain-attention",label:"Atenção",icon:<ShieldCheck size={14}/>,iconClassName:"text-coral"},
+        {id:"insight-explore",label:"Explorar",icon:<Compass size={14}/>,iconClassName:"text-violet-300"},
         {id:"insight-decisoes",label:"Decisões",icon:<BrainCircuit size={14}/>,iconClassName:"text-violet-300",},
         {id:"insight-evidencias",label:"Evidências",icon:<ShieldCheck size={14}/>,iconClassName:"text-cyan-300",},
         {id:"insight-saude",label:"Saúde",icon:<AlertTriangle size={14}/>,iconClassName:"text-amber-300",},
         {id:"insight-cofre",label:"Cofre",icon:<Database size={14}/>,iconClassName:"text-emerald-300",},
       ]}/>
     </div>
+
+    <BrainAttentionOverview userId={user?.id} personId={activePersonId} contextReady={!health.isLoading&&!health.error&&health.context?.userId===user?.id&&health.context?.personId===activePersonId} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#brain-attention"))}/>
+    <BrainFeatureDiscovery context={health.context} ready={!health.isLoading&&!health.error} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#insight-explore"))}/>
 
     <details className="group mx-auto mt-4 max-w-2xl overflow-hidden rounded-[22px] border border-surface-border/70 bg-gradient-to-br from-emerald-400/[0.06] via-surface to-violet-400/[0.05]">
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3"><div className="rounded-xl bg-emerald-400/10 p-2.5 text-emerald-300"><ShieldCheck size={19}/></div><div className="min-w-0 flex-1"><h2 className="text-sm font-bold">Leitura local e explicável</h2><p className="mt-0.5 truncate text-xs text-ink-muted">{coverage?.total || 0} itens analisados sem abrir dados sensíveis</p></div><ChevronRight size={15} className="text-ink-muted transition group-open:rotate-90"/></summary>

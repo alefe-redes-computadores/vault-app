@@ -65,47 +65,17 @@ export async function validarIntegridadeReferencial(): Promise<void> {
   const documentIds = new Set(documents.map((d) => d.id!));
 
   // ---------------------- MEDICAMENTOS ----------------------
+  // Macro02 is the only writer. A partial local snapshot is not authoritative
+  // for any protected relation. Diagnostics only; do not change rows/outbox.
   for (const med of medicamentos) {
-    let changed = false;
-
-    if (med.tratamento_ids && med.tratamento_ids.length > 0) {
-      const validTratamentos = med.tratamento_ids.filter((id) =>
-        tratamentoIds.has(id)
-      );
-      if (validTratamentos.length !== med.tratamento_ids.length) {
-        med.tratamento_ids = validTratamentos;
-        changed = true;
-      }
-    }
-
-    if (med.person_id && !personIds.has(med.person_id)) {
-      med.person_id = undefined;
-      changed = true;
-    }
-    if (med.medico_id && !medicoIds.has(med.medico_id)) {
-      med.medico_id = undefined;
-      changed = true;
-    }
-    if (med.farmacia_id && !farmaciaIds.has(med.farmacia_id)) {
-      med.farmacia_id = undefined;
-      changed = true;
-    }
-    if (med.hospital_id && !hospitalIds.has(med.hospital_id)) {
-      med.hospital_id = undefined;
-      changed = true;
-    }
-    if (med.local_id && !localIds.has(med.local_id)) {
-      med.local_id = undefined;
-      changed = true;
-    }
-    if (med.document_id && !documentIds.has(med.document_id)) {
-      med.document_id = undefined;
-      changed = true;
-    }
-
-    if (changed) {
-      await db.medicamentos.put(med);
-      await enfileirarOperacao('medicamentos', 'update', med);
+    if ((med.document_id && !documentIds.has(med.document_id)) ||
+        (med.person_id && !personIds.has(med.person_id)) ||
+        (med.medico_id && !medicoIds.has(med.medico_id)) ||
+        (med.farmacia_id && !farmaciaIds.has(med.farmacia_id)) ||
+        (med.hospital_id && !hospitalIds.has(med.hospital_id)) ||
+        (med.local_id && !localIds.has(med.local_id)) ||
+        med.tratamento_ids?.some(id=>!tratamentoIds.has(id))) {
+      console.warn("[Integridade] Vínculo de medicamento preservado para revisão.");
     }
   }
 
@@ -228,36 +198,17 @@ export async function validarIntegridadeReferencial(): Promise<void> {
   }
 
   // ---------------------- RENOVAÇÕES ----------------------
+  // A boot check has no authority to alter a clinical receipt, even when
+  // other reference tables have not yet arrived from synchronization.
   for (const ren of renovacoes) {
-    // Histórico não é cadastro descartável. Uma captura local incompleta
-    // jamais autoriza apagar o ID original ou enfileirar a falsa correção.
-    if ((ren.medicamento_id && !medicamentoIds.has(ren.medicamento_id)) || (ren.document_id && !documentIds.has(ren.document_id))) continue;
-    let changed = false;
-
-    if (ren.person_id && !personIds.has(ren.person_id)) {
-      ren.person_id = undefined;
-      changed = true;
-    }
-    if (ren.medico_id && !medicoIds.has(ren.medico_id)) {
-      ren.medico_id = undefined;
-      changed = true;
-    }
-    if (ren.farmacia_id && !farmaciaIds.has(ren.farmacia_id)) {
-      ren.farmacia_id = undefined;
-      changed = true;
-    }
-    if (ren.hospital_id && !hospitalIds.has(ren.hospital_id)) {
-      ren.hospital_id = undefined;
-      changed = true;
-    }
-    if (ren.local_id && !localIds.has(ren.local_id)) {
-      ren.local_id = undefined;
-      changed = true;
-    }
-
-    if (changed) {
-      await db.renovacoes.put(ren);
-      await enfileirarOperacao('renovacoes', 'update', ren);
+    if ((ren.medicamento_id && !medicamentoIds.has(ren.medicamento_id)) ||
+        (ren.document_id && !documentIds.has(ren.document_id)) ||
+        (ren.person_id && !personIds.has(ren.person_id)) ||
+        (ren.medico_id && !medicoIds.has(ren.medico_id)) ||
+        (ren.farmacia_id && !farmaciaIds.has(ren.farmacia_id)) ||
+        (ren.hospital_id && !hospitalIds.has(ren.hospital_id)) ||
+        (ren.local_id && !localIds.has(ren.local_id))) {
+      console.warn("[Integridade] Vínculo de registro clínico preservado para revisão.");
     }
   }
 

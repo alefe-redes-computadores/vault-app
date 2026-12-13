@@ -593,76 +593,40 @@ export const healthSupplyRepository = {
     tipo: SupplyDocumentKind,
     withdrawalId: string | null = null
   ) {
-    const uid = await owner(pid),
-      c = await owned(await db.fornecimento_ciclos.get(cycleId), pid, uid);
-    const doc = await owned(await db.documents.get(documentId), pid, uid);
-    if (doc.category_id !== "saude")
-      throw new Error("Selecione um documento de saúde.");
-    if (
-      !["lme", "receita", "formulario", "comprovante", "decisao"].includes(tipo)
-    )
+    const uid = await owner(pid);
+    if (!["lme", "receita", "formulario", "comprovante", "decisao"].includes(tipo))
       throw new Error("Tipo de vínculo inválido.");
-    if (withdrawalId) {
-      const r = await owned(await db.retiradas.get(withdrawalId), pid, uid);
-      if ((r.fornecimento_id && r.fornecimento_id !== c.processo_id) ||
-          (r.fornecimento_ciclo_id && r.fornecimento_ciclo_id !== c.id))
-        throw new Error("Retirada vinculada a outro processo ou ciclo. Confira o vínculo antes de continuar.");
-      const items = await db.fornecimento_itens
-        .where("ciclo_id")
-        .equals(c.id)
-        .toArray();
-      if (
-        !items.some(
-          (x) =>
-            x.medicamento_id === r.medicamento_id &&
-            x.person_id === pid &&
-            x.user_id === uid
-        )
-      )
-        throw new Error("Retirada não pertence aos medicamentos deste ciclo.");
-    }
-    const existing = (
-      await db.fornecimento_documentos.where("ciclo_id").equals(c.id).toArray()
-    ).find(
-      (x) =>
-        x.document_id === documentId &&
-        x.tipo === tipo &&
-        x.retirada_id === withdrawalId &&
-        x.person_id === pid &&
-        x.user_id === uid
-    );
-    if (existing) return existing.id;
-    const t = stamp(),
-      row: SupplyDocumentLink = {
-        id: id(),
-        user_id: uid,
-        person_id: pid,
-        processo_id: c.processo_id,
-        ciclo_id: c.id,
-        document_id: documentId,
-        retirada_id: withdrawalId,
-        tipo,
-        estado: "preenchido",
-        entregue_em: null,
-        created_at: t,
-        updated_at: t,
-        synced: false,
-      };
-    await db.transaction(
-      "rw",
-      [db.fornecimento_documentos, db.syncQueue],
-      async () => {
-        const currentLink = await db.fornecimento_documentos.where("ciclo_id").equals(c.id)
-          .filter(x => x.document_id === documentId && x.tipo === tipo && x.retirada_id === withdrawalId && x.person_id === pid && x.user_id === uid).first();
-        if (currentLink) { row.id = currentLink.id; return; }
-        await db.fornecimento_documentos.add(row);
-        await enfileirarOperacao("fornecimento_documentos", "add", row, {
-          dispatchSync: false,
-        });
+    // One local transaction owns dependency checks, idempotency and outbox.
+    // This is documentary only: no medication, withdrawal or stock mutation.
+    const linkId=await db.transaction("rw", [
+      db.persons,db.documents,db.fornecimento_ciclos,db.retiradas,
+      db.fornecimento_itens,db.fornecimento_documentos,db.syncQueue
+    ], async()=>{
+      const person=await db.persons.get(pid);
+      if(!person||person.user_id!==uid)throw new Error("Pessoa não pertence à conta atual.");
+      const c=await owned(await db.fornecimento_ciclos.get(cycleId),pid,uid);
+      const doc=await owned(await db.documents.get(documentId),pid,uid);
+      if(doc.category_id!=="saude")throw new Error("Selecione um documento de saúde.");
+      if(withdrawalId){
+        const r=await owned(await db.retiradas.get(withdrawalId),pid,uid);
+        if((r.fornecimento_id&&r.fornecimento_id!==c.processo_id)||(r.fornecimento_ciclo_id&&r.fornecimento_ciclo_id!==c.id))
+          throw new Error("Retirada vinculada a outro processo ou ciclo. Confira o vínculo antes de continuar.");
+        if(doc.entidade_tipo==="medicamento"&&doc.entidade_id&&doc.entidade_id!==r.medicamento_id)
+          throw new Error("Documento pertence a outro medicamento.");
+        const items=await db.fornecimento_itens.where("ciclo_id").equals(c.id).toArray();
+        if(!items.some(x=>x.medicamento_id===r.medicamento_id&&x.person_id===pid&&x.user_id===uid))
+          throw new Error("Retirada não pertence aos medicamentos deste ciclo.");
       }
-    );
+      const existing=await db.fornecimento_documentos.where("ciclo_id").equals(c.id)
+        .filter(x=>x.document_id===documentId&&x.tipo===tipo&&x.retirada_id===withdrawalId&&x.person_id===pid&&x.user_id===uid).first();
+      if(existing)return existing.id;
+      const t=stamp(),row:SupplyDocumentLink={id:id(),user_id:uid,person_id:pid,processo_id:c.processo_id,ciclo_id:c.id,document_id:documentId,retirada_id:withdrawalId,tipo,estado:"preenchido",entregue_em:null,created_at:t,updated_at:t,synced:false};
+      await db.fornecimento_documentos.add(row);
+      await enfileirarOperacao("fornecimento_documentos","add",row,{dispatchSync:false});
+      return row.id;
+    });
     solicitarProcessamentoSync();
-    return row.id;
+    return linkId;
   },
   async deliverDocument(pid: string, linkId: string, delivered: boolean) {
     const uid = await owner(pid),

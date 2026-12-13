@@ -1,0 +1,57 @@
+{
+  "baseline": "814a0e32818fecad3e5bd45e50dd1fa83939a57b",
+  "baselineTree": "6d2902eb96bec2d303926cd279450fb3053e268e",
+  "candidateDefinition": "exact baseline plus patches/consolidated.patch; no production commit or branch",
+  "modifiedFiles": 10,
+  "insertions": 70,
+  "deletions": 24,
+  "cumulativeGate": {
+    "contracts": 595,
+    "failures": 0,
+    "mandatoryExtensions": "passed",
+    "v70Super": "passed",
+    "v70Final": "passed",
+    "exit": 0
+  },
+  "typescript": {
+    "version": "5.9.3",
+    "filesOverlaid": 10,
+    "diagnostics": 0
+  },
+  "standalone": {
+    "outputs": 7,
+    "assertions": 394,
+    "exit": 0
+  },
+  "historicalInboxAssertionsReused": 543,
+  "patchChecks": [
+    {
+      "patch": "consolidated.patch",
+      "sha256": "2d5941be88e837eee3335b1c139c2e6a101ee96853897be4b57381a5b613c04b",
+      "applyCheck": 0
+    },
+    {
+      "patch": "inbox.patch",
+      "sha256": "dc3c6777d68686473e998f6441c0085f46a0824601fb01b6f142d3114ea7b4a3",
+      "applyCheck": 0
+    },
+    {
+      "patch": "language.patch",
+      "sha256": "f07d53a1f12794c2a1ec9589cf32a24039bc6d35ee67c5c8027038dc50e0e17c",
+      "applyCheck": 0
+    },
+    {
+      "patch": "sync-reentrancy.patch",
+      "sha256": "fdeb8eefb57c344cd185d06297538d1dd59377d9028862e33aee143708a563c5",
+      "applyCheck": 0
+    },
+    {
+      "patch": "vital.patch",
+      "sha256": "2ffc8070c622a6fec6ade9d8c5273ee4ee8a48825c781fcb9ea1b217cf056bdc",
+      "applyCheck": 0
+    }
+  ],
+  "consolidatedReverseApplyCheck": 0,
+  "productionMutations": false,
+  "physicalCertification": false
+}

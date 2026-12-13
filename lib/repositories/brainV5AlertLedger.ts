@@ -2,7 +2,7 @@ import { db, safeAddSettings, safeUpdateSettings } from "@/lib/db";
 import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import type { AppSettings } from "@/lib/types";
 import type { HealthInsight } from "@/lib/health-insights";
-import { brainV5Key, brainV5RequiresAttention, reconcileBrainV5, recordBrainV5Review, brainV5ReviewVersion, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
+import { brainV5Key, brainV5RequiresAttention, brainV5ProtectsCondition, brainV5AllowsUserLifecyclePatch, reconcileBrainV5, recordBrainV5Review, brainV5ReviewVersion, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { mergeBrainV5SettingsLedger, selectSettingsWriteTarget, readScopedBrainV5Settings } from "./settings";
 type Settings = AppSettings & { brain_v5_alert_ledger?: BrainV5Alert[] };
 
@@ -40,13 +40,13 @@ async function updateLedger(userId: string, transform: (current: BrainV5Alert[])
 type Patch = Partial<Pick<BrainV5Alert, "state" | "feedback" | "feedback_updated_at" | "last_seen_at" | "resolved_at" | "snoozed_until" | "closure_reason">>;
 const mutate = (userId: string, personId: string, key: string, patch: Patch) => updateLedger(userId, (all) => {
   const now = new Date().toISOString();
-  return all.map((item) => item.person_id === personId && item.key === key
+  return all.map((item) => item.person_id === personId && item.key === key && brainV5AllowsUserLifecyclePatch(item,patch)
     ? { ...item, ...patch, ...(patch.state!==undefined?{state_updated_at:now}:{}), last_seen_at: patch.last_seen_at ?? item.last_seen_at ?? now } : item);
 });
 const mutateMany = (userId: string, personId: string, keys: readonly string[], patch: Patch) => updateLedger(userId, (all) => {
   const now = new Date().toISOString(), owned = new Set(keys);
   return all.map((item) => item.person_id === personId && owned.has(item.key) &&
-    !(patch.snoozed_until && brainV5RequiresAttention(item))
+    !(patch.snoozed_until && brainV5RequiresAttention(item)) && brainV5AllowsUserLifecyclePatch(item,patch)
     ? { ...item, ...patch, ...(patch.state!==undefined?{state_updated_at:now}:{}), last_seen_at: patch.last_seen_at ?? item.last_seen_at ?? now } : item);
 });
 export const brainV5AlertLedgerRepository = {
@@ -91,6 +91,7 @@ export const brainV5AlertLedgerRepository = {
       const key = brainV5Key(personId, insight);
       const previous = all.filter((item) => item.person_id === personId && item.key === key);
       const entry = reconcileBrainV5(personId, [insight], previous)[0];
+      if(brainV5ProtectsCondition(entry))return [...all.filter((item)=>item.key!==key),entry];
       return [...all.filter((item) => item.key !== key), { ...entry, feedback,
         feedback_updated_at: new Date().toISOString(), state_updated_at:new Date().toISOString(),state: feedback === "review_later" ? "monitoring" as const : "acknowledged" as const, snoozed_until: undefined }];
     });

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import {ownedMedicationRenewals} from "@/lib/health-intelligence/medication-owner-events";
 
 export type RenewalDetailRelationInput = {
   renewalId: string;
@@ -31,7 +32,9 @@ export async function loadRenewalDetailRelations(input: RenewalDetailRelationInp
     db.retiradas.where("person_id").equals(input.personId).toArray(),
   ]);
 
+  const manufacturerHistory=ownedMedicationRenewals(historyRaw,{id:renewal.medicamento_id,user_id:input.userId,person_id:input.personId});
   return {
+    manufacturerHistory,
     renovacao: renewal,
     medicamento: ownedByPerson(medicationRaw, input.userId, input.personId) ? medicationRaw : undefined,
     medico: ownedByAccount(doctorRaw, input.userId) ? doctorRaw : undefined,

@@ -23,6 +23,6 @@ assert(errors.includes("não recrie a farmácia") && errors.includes("não deve 
 assert(diagnostic.includes("Ver diagnóstico técnico") && diagnostic.includes("presentSyncError"));
 assert(preparation.includes("Tenho a receita · anexar e vincular") && preparation.includes("Ainda não tenho · planejar solicitação"));
 assert(prescription.includes('withdrawalIdParam') && prescription.includes('healthSupplyRepository.linkDocument'));
-assert(prescription.includes('"receita"') && prescription.includes("vínculo do ciclo requer conferência"));
+assert(prescription.includes('"receita"') && prescription.includes("Receita registrada; o vínculo com a retirada não foi confirmado") && prescription.includes("setPreservedDocumentId(createdDocumentId)") && prescription.includes("linked=await db.fornecimento_documentos.get(linkId)") && !prescription.includes("deleteDocument(createdDocumentId)"));
 assert(renewalRepository.includes("Esta retirada já possui um recebimento vinculado") || renewalRepository.includes("renovacao_realizada_id"));
 console.log("VAULT M135 — sincronização dependente, migration aditiva e diagnóstico seguro: OK");

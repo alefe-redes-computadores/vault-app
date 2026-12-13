@@ -12,7 +12,8 @@ import {avatarWeightContext,healthReadingSource} from '@/lib/health-profile/avat
 import {withReturnTarget} from '@/lib/navigation/return-context';
 import {vitalExternalOrigin,withVitalOrigin,vitalTabTarget,vitalSubflowTarget,vitalBackTarget} from '@/lib/vital/navigation';
 import {sanitizeClinicalBackHrefUX360} from '@/lib/ui/clinical-a10-filter-session-ux360';
-import {localDay,UUID} from '@/lib/vital/validation';
+import {UUID} from '@/lib/vital/validation';
+import {useLocalDay} from '@/hooks/useLocalDay';
 import {vitalHydrationToday} from '@/lib/vital/measurements';
 import {VitalHub,type VitalDestination} from './VitalHub';
 import {VitalChrome} from './VitalChrome';
@@ -29,7 +30,7 @@ const routes:Record<VitalDestination,string>={settings:'/saude/vital?view=settin
 type Area='hub'|'training'|'nutrition'|'plans'|'progress';
 export function VitalScreen({area}:{area:Area}){
  const params=useSearchParams();const rawId=params.get('id');const recordId=rawId&&UUID.test(rawId)?rawId.toLowerCase():undefined;const rawCheckin=params.get('checkin');const checkinId=rawCheckin&&UUID.test(rawCheckin)?rawCheckin.toLowerCase():undefined;const create=params.get('action')==='new'&&!recordId&&!checkinId;
- const {trigger}=useHapticFeedback();const router=useRouter(),runtime=useVitalRuntime(),{registros,isLoading}=useRegistrosSaude();const {backTarget}=useReturnContext(area==='hub'?'/saude/minha-saude':routes.hub);const [today,setToday]=useState(()=>localDay(new Date()));useEffect(()=>{const update=()=>setToday(localDay(new Date()));const id=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(id);window.removeEventListener('focus',update);};},[]);
+ const {trigger}=useHapticFeedback();const router=useRouter(),runtime=useVitalRuntime(),{registros,isLoading}=useRegistrosSaude();const {backTarget}=useReturnContext(area==='hub'?'/saude/minha-saude':routes.hub);const today=useLocalDay(30_000);
  const scope=runtime.scope;useLayoutEffect(()=>{if(scope)vitalViewMemory.activate(scope);else if(!runtime.loading)vitalViewMemory.activate(null);},[scope?.user_id,scope?.person_id,runtime.loading]);const origin=routes[area],target=sanitizeClinicalBackHrefUX360(backTarget);const settings=area==='hub'&&params.get('view')==='settings';
  const root=vitalExternalOrigin(params.get('vital_origin'),target);
  const currentHref=withVitalOrigin(settings?routes.settings:origin,root);

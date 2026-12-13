@@ -13,9 +13,9 @@ const cycle='11111111-1111-4111-8111-111111111111',otherCycle='22222222-2222-422
 const med={id:'m',user_id:'u',person_id:'p',nome:'Synthetic',tipo_uso:'continuo',estoque_quantidade:12,estoque_ciclo_id:cycle,estoque_unidade_medida:'ml',estoque_gotas_por_ml:20,estoque_unidade_por_dose:5,updated_at:'2026-11-25T00:00:00Z',synced:true};
 const currentDate='2026-11-25',takenAt='2026-11-25T11:00:00Z',declared=unit.declareDoseUnit('drop','declared');
 let v51Receipt=null,v51Calls=[];
-let state,depth=0,dispatch=0,failQueue=false,skipQueue=false,corruptStock=false,corruptDose=false,writer='premium',failAuthorityAt=0,authorityChecks=0,queueReads=0,medReads=0,onQueueRead=null,previewDepth=false;
+let state,depth=0,dispatch=0,failQueue=false,skipQueue=false,corruptStock=false,corruptDose=false,writer='premium',failAuthorityAt=0,authorityChecks=0,authorityPrepares=0,queueReads=0,medReads=0,onQueueRead=null,previewDepth=false;
 const clone=x=>structuredClone(x);
-function reset(m=med,logs=[]){v51Receipt=null;v51Calls=[];state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;queueReads=0;medReads=0;onQueueRead=null;previewDepth=false;}
+function reset(m=med,logs=[]){v51Receipt=null;v51Calls=[];state={med:clone(m),logs:new Map(logs.map(r=>[r.id,clone(r)])),queue:new Map()};depth=0;dispatch=0;failQueue=false;skipQueue=false;corruptStock=false;corruptDose=false;writer='premium';failAuthorityAt=0;authorityChecks=0;authorityPrepares=0;queueReads=0;medReads=0;onQueueRead=null;previewDepth=false;}
 const db={medicamentos:{get:async id=>{medReads++;return id===state.med.id?clone(state.med):undefined;},bulkGet:async ids=>{assert(depth);medReads++;return ids.map(id=>id===state.med.id?clone(state.med):undefined);},update:async(id,changes)=>{assert(depth);assert.equal(id,state.med.id);state.med={...state.med,...clone(changes)};if(corruptStock)state.med.estoque_quantidade+=.01;return 1;}},doseLogs:{get:async id=>clone(state.logs.get(id)),add:async row=>{assert(depth);assert(!state.logs.has(row.id));state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},put:async row=>{assert(depth);state.logs.set(row.id,clone(corruptDose?{...row,quantidade:99}:row));return row.id;},delete:async id=>{assert(depth);state.logs.delete(id);},where:k=>({equals:v=>({filter:f=>({toArray:async()=>[...state.logs.values()].filter(r=>r[k]===v&&f(r)).map(clone)})})})},syncQueue:{toArray:async()=>{queueReads++;onQueueRead?.(queueReads);return [...state.queue.values()].map(clone);},where:k=>({equals:v=>({first:async()=>clone([...state.queue.values()].find(x=>x[k]===v)),and:f=>({toArray:async()=>[...state.queue.values()].filter(x=>{const field=k.includes('payload.medicamento_id')?'medicamento_id':'id';return Array.isArray(v)&&[x.payload.user_id,x.payload.person_id,x.payload[field]].every((value,i)=>value===v[i])&&f(x);}).map(clone)})})})},transaction:async(...a)=>{const backup=clone(state);depth++;try{return await a.at(-1)()}catch(e){state=backup;throw e;}finally{depth--;}}};
 const atomic=require(path.join(dir,'atomic-envelope.js'));
 const activeQueue=require(path.join(dir,'cutover-active-queue-r5.js'));
@@ -25,7 +25,7 @@ m.require=name=>{
  if(name.startsWith('@/lib/dose-premium/'))return require(path.join(dir,name.split('/').at(-1)+'.js'));
  if(name==='@/lib/sync/medication-chain'){const file=path.join(root,'lib/sync/medication-chain.ts'),child=new Module(file,m);child.require=m.require;child._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);return child.exports;}
  if(name==='@/lib/sync/macro02-residual-write')return {runMacro02ResidualWrite:()=>{throw Error('unexpected residual writer in canonical dose contract');}};
- if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async uid=>{assert.equal(uid,'u');assert.equal(depth,0);return {writer,epoch:writer==='premium'?cycle:undefined,assertCurrent:async()=>{assert.equal(depth>0,!previewDepth,'preview authority outside IDB; writer authority inside atomic transaction');if(++authorityChecks===failAuthorityAt)throw Error('authority invalidated');}};}};
+ if(name==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async uid=>{assert.equal(uid,'u');assert.equal(depth,0);authorityPrepares++;return {writer,epoch:writer==='premium'?cycle:undefined,assertCurrent:async()=>{assert.equal(depth>0,!previewDepth,'preview authority outside IDB; writer authority inside atomic transaction');if(++authorityChecks===failAuthorityAt)throw Error('authority invalidated');}};}};
  if(name==='@/lib/db')return {db,safeSetDoseLog:()=>{throw Error('unexpected legacy writer');},safeUpdateMedicamento:()=>{throw Error('unexpected ordinary stock writer');}};
  if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:'u'}},error:null})};
  if(name==='@/lib/supabase/client')return {supabase:{rpc:(name,args)=>({abortSignal:async signal=>{assert.equal(depth,0);assert(!signal.aborted);v51Calls.push({name,args});return {data:name==='vault_macro02_read_stock_count_v51'?v51Receipt:null,error:null};}})}};
@@ -71,10 +71,10 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  // Synthetic V51 committed receipt, legacy operation ID distinct from the stock cycle.
  const countSnapshot=require(path.join(dir,'stock-cycle.js')).captureStockCount;
  const retroDay='2026-11-24',countAt=retroDay+'T12:00:30Z';
- function retroFixture(n,withProof){
+ function retroFixture(n,withProof,usage='continuo'){
    const basis='33333333-3333-4333-8333-'+String(n).padStart(12,'0');
    const op='44444444-4444-4444-8444-'+String(n).padStart(12,'0');
-   const current={...med,estoque_ciclo_id:basis,estoque_data_referencia:retroDay,updated_at:currentDate+'T10:00:00Z'};
+   const current={...med,tipo_uso:usage,estoque_ciclo_id:basis,estoque_data_referencia:retroDay,updated_at:currentDate+'T10:00:00Z'};
    reset(current);
    const scope={user_id:'u',person_id:'p',medicationId:'m'},after=ctx.observedStockContext(current,scope);
    const priorAt=retroDay+'T10:00:00Z',before={...after,basis:'',balance:10};
@@ -104,6 +104,30 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
      }
    }
  });
+ // ST01/ST02: three distinct historical events, never replay a persisted fact.
+ await check('ST01 three historical independent records preserve receipts, balance and ordered outbox across usage types',async()=>{
+   for(const [idx,usage] of ['continuo','temporario','sos','esporadico'].entries()){
+     for(const [scenarioIndex,scenario] of ['covered','later','unknown'].entries()){
+       const basis=retroFixture(600+idx*10+scenarioIndex,scenario!=='unknown',usage),kind=['sos','esporadico'].includes(usage)?'sos':'extra';
+       const immutable=[];
+       for(let i=0;i<3;i++){
+         const hour=(scenario==='later'?'13':'11')+':'+String(i).padStart(2,'0'),at=retroDay+'T'+hour+':00Z';
+         const id=await repo.registrarTomadaAvulsa({personId:'p',medicamentoId:'m',data:retroDay,horario:hour,quantidade:5,doseKind:kind,unit:declared,tomadoEm:at,automaticStock:true,adjustStock:true,motivo:'Synthetic event'});
+         const saved=state.logs.get(id);assert.equal(saved.dose_kind,kind);assert.equal(saved.data,retroDay);assert.equal(Date.parse(saved.tomado_em),Date.parse(at));
+         assert.equal(state.logs.size,i+1);assert.equal(state.queue.size,i+1);assert.equal(dispatch,i+1);
+         assert.equal(state.med.estoque_quantidade,scenario==='later'?12-(i+1)*.25:12);
+         const chain=atomic.medicationPending([...state.queue.values()],{user_id:'u',person_id:'p',medicationId:'m'});
+         assert.equal(chain.length,i+1);assert.equal(chain[i].sequence,i+1);assert.equal(chain[i].delta,scenario==='later'?.25:0);
+         if(i)assert.equal(chain[i].predecessor,chain[i-1].operationId);
+         assert.equal(chain[i].after.id,id);
+         if(scenario==='later'){assert.equal(saved.estoque_movimento.state,'applied');assert.equal(saved.estoque_movimento.receipt.basis,basis);assert.equal(saved.estoque_movimento.receipt.doseId,id);}
+         else assert.deepEqual(saved.estoque_movimento,{state:'not_applied',reason:scenario==='covered'?'historical_review':'unavailable_basis'});
+         for(const prior of immutable)assert.deepEqual(state.queue.get(prior.chave),prior);
+         immutable.splice(0,immutable.length,...[...state.queue.values()].map(clone));
+       }
+     }
+   }
+ });
  await check('actual insufficient batch stock rolls back',async()=>{reset({...med,estoque_quantidade:.1});await assert.rejects(confirm({requireRegisteredStock:true}),/insuficiente/);assert.equal(state.logs.size,0);});
  const noStock={status:'ignored',motivo:'sem_estoque',unit:undefined,quantidade:undefined,expected:null,onlyIfPending:true,requireKnownEmptyStock:true,adjustStock:false};
  await check('explicit zero stock non-take preserves zero, no inferred amount or movement',async()=>{reset({...med,estoque_quantidade:0});const id=await confirm(noStock);const saved=state.logs.get(id);assert.equal(saved.motivo,'sem_estoque');assert(saved.ignorado_em);assert(!saved.tomado_em);assert.equal(saved.quantidade,undefined);assert.equal(state.med.estoque_quantidade,0);assert.equal([...state.queue.values()][0].payload.macro02_atomic.delta,0);});
@@ -117,6 +141,105 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  await check('actual future taken instant fails closed',async()=>{reset();await assert.rejects(confirm({tomadoEm:'2099-01-01T00:00:00Z'}),/não futuro/);assert.equal(state.logs.size,0);});
  await check('actual pending coupled intentions remain immutable and ordered',async()=>{reset();await confirm();const first=clone([...state.queue.values()][0]);await confirm({quantidade:8});assert.equal(state.queue.size,2);assert.deepEqual(state.queue.get(first.chave),first);const chain=atomic.medicationPending([...state.queue.values()],{user_id:'u',person_id:'p',medicationId:'m'});assert.equal(chain[1].predecessor,chain[0].operationId);assert.equal(chain[1].sequence,2);assert.equal(chain[1].stockBefore.balance,11.75);assert.equal(state.med.estoque_quantidade,11.6);});
  const preview=async(selected,scope={user_id:'u',person_id:'p'})=>{previewDepth=true;try{return await repo.assertCollectiveStock(scope,selected,'2026-11-25T23:00:00Z');}finally{previewDepth=false;}};
+ await check('PERF11 bounded collective prepares are exact, one-use, ordered, and revocable',async()=>{
+  reset();const inputs=[{...base,expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true},{...base,horario:'09:00',expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true}];
+  // The real runtime separately verifies concurrent same-account in-flight
+  // sharing. Here exercise actual repository ticket validation + atomic write.
+  const tickets=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
+  assert.equal(authorityPrepares,2);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);
+  const first=await repo.setStatus({...inputs[0],collectivePreparation:tickets[0]});assert(state.logs.has(first));assert.equal(authorityPrepares,2);assert.equal(state.queue.size,1);assert.equal(dispatch,0);
+  await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:tickets[0]}),/revisão coletiva mudou/);
+  const saved=clone(state);await assert.rejects(repo.setStatus({...inputs[1],quantidade:6,collectivePreparation:tickets[1]}),/revisão coletiva mudou/);assert.deepEqual(state,saved);
+  repo.releaseCollectiveStatusWave(tickets);assert.equal(dispatch,1); // partial success wakes once even after rejection
+  repo.releaseCollectiveStatusWave(tickets);assert.equal(dispatch,1);
+  await assert.rejects(repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[1],inputs[1]]),/repetidos/);
+  const next=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[1]]);
+  repo.releaseCollectiveStatusWave(next);await assert.rejects(repo.setStatus({...inputs[1],collectivePreparation:next[0]}),/revisão coletiva mudou/);
+  reset();const revoked=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[inputs[0]]);failAuthorityAt=1;const before=clone(state);
+  await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:revoked[0]}),/authority invalidated/);assert.deepEqual(state,before);repo.releaseCollectiveStatusWave(revoked);assert.equal(dispatch,0);
+  reset();const good=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
+  try{await repo.setStatus({...inputs[0],collectivePreparation:good[0]});await repo.setStatus({...inputs[1],collectivePreparation:good[1]});assert.equal(state.queue.size,2);assert.equal(dispatch,0);}
+  finally{repo.releaseCollectiveStatusWave(good);}
+  assert.equal(dispatch,1);assert.equal(v51Calls.length,0);assert.equal(state.med.estoque_quantidade,11.5);
+  // The live pending chain—not the ticket—is what proves the earlier bound.
+  // Refuse foreign epoch, missing chain/tail, or preimage reversal, and never
+  // convert an earlier bound into physical count coverage.
+  const chronology=require(path.join(dir,'stock-chronology.js'));
+  const rows=[...state.queue.values()],stock=ctx.observedStockContext(state.med,{user_id:'u',person_id:'p',medicationId:'m'}),revision=state.med.updated_at;
+  assert.equal(chronology.doseChainRevisionBound(rows,stock,revision,cycle),med.updated_at);
+  assert.equal(chronology.doseChainRevisionBound(rows,stock,revision,otherCycle),revision);
+  assert.equal(chronology.doseChainRevisionBound(rows.slice(0,1),stock,revision,cycle),revision);
+  assert.equal(chronology.doseChainRevisionBound([],stock,revision,cycle),revision);
+  assert.equal(chronology.doseChainRevisionBound(rows,{...stock,balance:99},revision,cycle),revision);
+  assert.equal(chronology.decideStockChronology(stock,med.updated_at,'2026-11-24T11:00:00Z',revision,null),'unresolved');
+  reset();const expired=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
+  await repo.setStatus({...inputs[0],collectivePreparation:expired[0]});assert.equal(state.queue.size,1);
+  await new Promise(resolve=>setTimeout(resolve,150));assert.equal(dispatch,1);
+  try{await repo.setStatus({...inputs[1],collectivePreparation:expired[1]});assert.equal(dispatch,2);}
+  finally{repo.releaseCollectiveStatusWave(expired);}
+  assert.equal(dispatch,2);assert.equal(state.queue.size,2);assert.equal(v51Calls.length,0);assert.equal(state.med.estoque_quantidade,11.5);
+ });
+ await check('PERF11 first-wave overlap waits for stock check and disposes tickets on refusal',async()=>{
+  const scope={user_id:'u',person_id:'p'},input={...base,expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true};
+  const overlap=m.exports.prepareCheckedCollectiveStatusWave;
+  const original=repo.prepareCollectiveStatusWave;
+  let issued=[],signalPrepared,checkRelease;
+  const prepared=new Promise(resolve=>{signalPrepared=resolve;});
+  const stockCheck=new Promise(resolve=>{checkRelease=resolve;});
+  repo.prepareCollectiveStatusWave=async(...args)=>{issued=await original(...args);signalPrepared();return issued;};
+  try{
+   reset();let returned=false;
+   const pending=overlap(scope,[input],()=>stockCheck).then(value=>{returned=true;return value;});
+   await prepared;assert.equal(returned,false);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);assert.equal(dispatch,0);
+   checkRelease();const tickets=await pending;assert.equal(tickets[0],issued[0]);repo.releaseCollectiveStatusWave(tickets);
+   reset();let rejectCheck,signalSecond;
+   const rejected=new Promise((_,reject)=>{rejectCheck=reject;});
+   const secondPrepared=new Promise(resolve=>{signalSecond=resolve;});
+   repo.prepareCollectiveStatusWave=async(...args)=>{issued=await original(...args);signalSecond();return issued;};
+   const denied=overlap(scope,[input],()=>rejected);const refused=assert.rejects(denied,/stock check refused/);
+   await secondPrepared;rejectCheck(Error('stock check refused'));await refused;
+   await assert.rejects(repo.setStatus({...input,collectivePreparation:issued[0]}),/revisão coletiva mudou/);
+   assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);assert.equal(dispatch,0);
+   reset();repo.prepareCollectiveStatusWave=original;
+   await assert.rejects(overlap(scope,[input,input],()=>Promise.resolve()),/repetidos/);
+   assert.equal(state.queue.size,0);assert.equal(dispatch,0);
+  }finally{repo.prepareCollectiveStatusWave=original;}
+ });
+ await check('transversal collective helper preserves explicit non-take identity, partial results and one wake',async()=>{
+   reset({...med,estoque_quantidade:0});
+   const nonTake={personId:'p',medicamentoId:'m',data:currentDate,horario:'08:00',status:'ignored',motivo:'sem_estoque',expected:null,onlyIfPending:true,requireKnownEmptyStock:true,adjustStock:false};
+   const tickets=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},[nonTake]);
+   const before=clone(state);
+   await assert.rejects(repo.setStatus({...nonTake,motivo:'nao_realizada',requireKnownEmptyStock:false,collectivePreparation:tickets[0]}),/revisão coletiva mudou/);
+   assert.deepEqual(state,before);repo.releaseCollectiveStatusWave(tickets);assert.equal(dispatch,0);
+   const results=[],failures=[];
+   await m.exports.runCollectiveStatusWaves({user_id:'u',person_id:'p'},[
+    {value:'first',input:nonTake},{value:'second',input:{...nonTake,horario:'09:00'}},{value:'third',input:{...nonTake,horario:'10:00'}}
+   ],async(value,ticket,input)=>{
+    if(value==='second')throw Error('synthetic live context changed');
+    const id=await repo.setStatus({...input,collectivePreparation:ticket});results.push(value);
+    assert.equal(state.logs.get(id).motivo,'sem_estoque');
+   },(value,error)=>failures.push([value,String(error)]));
+   assert.deepEqual(results,['first','third']);assert.equal(failures.length,1);assert.equal(failures[0][0],'second');
+   assert.equal(state.logs.size,2);assert.equal(state.queue.size,2);assert.equal(state.med.estoque_quantidade,0);assert.equal(dispatch,1);
+ });
+ await check('Hoje extracted controller preserves ordered explicit selection, local readback and context invalidation',async()=>{
+   const file=path.join(root,'lib/today/execute-dose-batch.ts'),child=new Module(file,m);
+   child.require=name=>name==='@/lib/repositories/doseLogs'?m.exports:name==='@/lib/user-operation-feedback'?{operationFeedback:(e,label)=>label+': '+String(e)}:m.require(name);
+   child._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
+   const {executeTodayDoseBatch}=child.exports,{captureHomeDoseReview}=require(path.join(dir,'home-review.js'));
+   const scope={user_id:'u',person_id:'p'};
+   const entries=['08:00','09:00','10:00'].map(horario=>({key:horario,item:{medicamentoId:'m',medicamentoNome:'Synthetic',horario,tomada:false,ignorada:false},review:captureHomeDoseReview({...scope,medicamento_id:'m',data:currentDate,horario},[],5),excluded:null,knownEmpty:false}));
+   const confirmed=new Map(entries.slice(0,2).map(e=>[e.key,{quantity:5,unit:declared,adjustStock:true}]));
+   const common={entries,scope,day:currentDate,liveItems:()=>entries.map(e=>e.item),stillCurrent:()=>true};
+   const taken={...common,kind:'taken',startedAt:'2026-11-25T23:00:00Z',actual:takenAt,confirmed,deselected:new Set(['10:00'])};
+   reset();let rows=await executeTodayDoseBatch(taken);
+   assert.deepEqual(rows.map(e=>e.state),['saved','saved','excluded']);assert.equal(state.logs.size,2);assert.equal(state.queue.size,2);assert.equal(state.med.estoque_quantidade,11.5);assert.equal(dispatch,1);
+   reset();rows=await executeTodayDoseBatch({...taken,stillCurrent:()=>state.logs.size===0});
+   assert.deepEqual(rows.map(e=>e.state),['saved','excluded','excluded']);assert.equal(state.logs.size,1);assert.equal(state.queue.size,1);assert.equal(state.med.estoque_quantidade,11.75);assert.equal(dispatch,1);
+   reset({...med,estoque_quantidade:0});rows=await executeTodayDoseBatch({...common,kind:'ignored',selected:new Set(['09:00'])});
+   assert.deepEqual(rows.map(e=>e.state),['excluded','saved','excluded']);assert.equal(state.logs.size,1);assert.equal(state.queue.size,1);assert.equal(state.med.estoque_quantidade,0);assert.equal([...state.logs.values()][0].motivo,'sem_estoque');assert.equal(dispatch,1);
+ });
  const selection=(n,id='m')=>Array.from({length:n},()=>({medicationId:id,actualAt:takenAt,quantity:5,unit:declared}));
  await check('collective preview uses one coherent local image when no network proof is required',async()=>{
    for(const n of [1,10]){

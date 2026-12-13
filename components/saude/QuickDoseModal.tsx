@@ -113,6 +113,12 @@ interface QuickDoseModalProps {
   initialSlot?: {day:string;hour:string};
 
   onSuccess?: () => void;
+  /** In-memory care-session draft. No persistence or alternate clinical writer. */
+  sessionDraft?: QuickDoseSessionDraft | null;
+  onSessionDraft?: (draft: QuickDoseSessionDraft) => void;
+  onReviewed?: () => void;
+  onHistoryNavigation?: () => void;
+  onPersisted?: (record: Readonly<DoseLog>) => void;
 }
 
 type QuickDoseHistoryDraft = {
@@ -129,6 +135,10 @@ type QuickDoseHistoryDraft = {
   extra: boolean;
   reason: string;
   unitChoice: { key: string; draft: UnitDraft; touched: boolean } | null;
+};
+export type QuickDoseSessionDraft = Omit<QuickDoseHistoryDraft,'token'|'expiresAt'|'origin'> & {
+  quantityText?: string | null;
+  actualDraft?: {context:string;value:string} | null;
 };
 let pausedHistoryDraft: QuickDoseHistoryDraft | null = null;
 
@@ -398,7 +408,7 @@ export function PremiumQuickDoseModal({
   preselectedMedicamentoId,
   initialSlot,
   onSuccess,
-  historyDraft,
+  historyDraft, sessionDraft, onSessionDraft, onReviewed, onPersisted, onHistoryNavigation,
 }: QuickDoseModalProps & { historyDraft?: QuickDoseHistoryDraft | null }) {
   const router=useRouter();
   const saveLock=useRef(false);
@@ -641,6 +651,11 @@ export function PremiumQuickDoseModal({
     unitLabel: doseUnit === "custom" ? customUnitLabel || "unidade informada" : doseUnit ? DOSE_UNITS[doseUnit][1] : "unidade não informada",
   });
 
+  const sessionDraftCallback=useRef(onSessionDraft);sessionDraftCallback.current=onSessionDraft;
+  const sessionSnapshot=useRef<QuickDoseSessionDraft|null>(null);
+  if(user?.id&&activePersonId&&selectedMed?.id)sessionSnapshot.current={accountId:user.id,personId:activePersonId,medicationId:selectedMed.id,day:doseDate,hour:doseHora,now:useCurrentInstant,quantity:doseQtd,extra:registerAsExtra,reason:doseReason,unitChoice:currentUnitChoice,quantityText:quantityInput,actualDraft};
+  useEffect(()=>()=>{if(sessionSnapshot.current)sessionDraftCallback.current?.(sessionSnapshot.current);},[]);
+
   // ==========================================================
   // RESET / ABERTURA
   // ==========================================================
@@ -673,18 +688,20 @@ export function PremiumQuickDoseModal({
       setRegisterAsExtra(false);
       setDoseReason("");
       setExtraReasonErrorM1(false);
-      if (transition.reset === "session" && historyDraft &&
-          historyDraft.accountId === user?.id && historyDraft.personId === activePersonId &&
-          (!preselectedMedicamentoId || preselectedMedicamentoId === historyDraft.medicationId)) {
-        draftSessionSTB.current = editQuickDoseQuantitySTB(selectQuickDoseMedicationSTB(transition.session, historyDraft.medicationId));
-        setDoseMedId(historyDraft.medicationId);
-        setDoseDate(historyDraft.day);
-        setDoseHora(historyDraft.hour);
-        setUseCurrentInstant(historyDraft.now);
-        setDoseQtd(historyDraft.quantity);
-        setRegisterAsExtra(historyDraft.extra);
-        setDoseReason(historyDraft.reason);
-        setUnitChoice(historyDraft.unitChoice);
+      const preservedDraft=historyDraft??sessionDraft;
+      if (transition.reset === "session" && preservedDraft &&
+          preservedDraft.accountId === user?.id && preservedDraft.personId === activePersonId &&
+          (!preselectedMedicamentoId || preselectedMedicamentoId === preservedDraft.medicationId)) {
+        draftSessionSTB.current = editQuickDoseQuantitySTB(selectQuickDoseMedicationSTB(transition.session, preservedDraft.medicationId));
+        setDoseMedId(preservedDraft.medicationId);
+        setDoseDate(preservedDraft.day);
+        setDoseHora(preservedDraft.hour);
+        setUseCurrentInstant(preservedDraft.now);
+        setDoseQtd(preservedDraft.quantity);
+        setRegisterAsExtra(preservedDraft.extra);
+        setDoseReason(preservedDraft.reason);
+        setUnitChoice(preservedDraft.unitChoice);
+        if(sessionDraft){setQuantityInput(sessionDraft.quantityText??null);setActualDraft(sessionDraft.actualDraft??null);}
         return;
       }
       if (transition.reset==="session") {
@@ -711,6 +728,7 @@ export function PremiumQuickDoseModal({
       activePersonId,
       today,
       historyDraft,
+      sessionDraft,
       user?.id,
     ]
   );
@@ -1131,6 +1149,7 @@ export function PremiumQuickDoseModal({
         }
 
       }
+      onReviewed?.();
       const savingSessionSTB=draftSessionSTB.current;
       saveLock.current=true;
       setIsSaving(
@@ -1258,17 +1277,8 @@ export function PremiumQuickDoseModal({
           });
         }
 
-        if (
-          typeof window !==
-          "undefined"
-        ) {
-          window.dispatchEvent(
-            new Event(
-              "sync:process"
-            )
-          );
-        }
-
+        // The repository already requests sync after its durable transaction.
+        // Do not issue a redundant sync event before the local readback.
         if (draftSessionSTB.current!==savingSessionSTB) return;
         const savedEvidence=savedDoseId?await doseLogsRepository.getById(savedDoseId,activePersonId):undefined;
         if (draftSessionSTB.current!==savingSessionSTB) return;
@@ -1287,9 +1297,15 @@ export function PremiumQuickDoseModal({
           showToast(`Não tomada de ${selectedMed.nome} registrada. ${savedEvidence.synced?'Sincronização confirmada.':'Aguardando sincronização.'}`,"success");
         }
 
-        onSuccess?.();
-
-        onClose();
+        // From here the local fact has already been verified. A consumer/UI
+        // callback must not reclassify a committed record as a failed write.
+        try {
+          onPersisted?.(savedEvidence);
+          onSuccess?.();
+          onClose();
+        } catch {
+          showToast("Registro salvo neste aparelho. Não foi possível concluir o retorno à tela anterior. Confira o histórico.", "warning");
+        }
       } catch (
         error:
           unknown
@@ -2058,7 +2074,8 @@ export function PremiumQuickDoseModal({
                 day: doseDate,
                 return_to: origin.pathname + origin.search + origin.hash,
               });
-              onClose();
+              if(sessionSnapshot.current)onSessionDraft?.(sessionSnapshot.current);
+              if(onHistoryNavigation)onHistoryNavigation();else onClose();
               router.push(`/saude/medicamentos/historico?${query}`);
             }} className="mt-1 min-h-11 text-left text-xs font-semibold text-ice">Abrir histórico de doses</button></details>
           </section>}

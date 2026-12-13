@@ -154,7 +154,7 @@ export function VaultNativeUpdateFlow({ release, installedBuild, installedVersio
     <h3 className="break-words font-display text-lg font-semibold text-ink-primary">{stage==="error"?"Atualização interrompida":stage==="preparing"?"Preparando atualização":stage==="downloading"?"Atualizando o VAULT":stage==="cancelling"?"Encerrando atualização":activeStage?"Continuar atualização":"Uma nova evolução chegou"}</h3>
     <p className="text-xs leading-relaxed text-ink-secondary">{activeStage?"A versão instalada permanece distinta até a confirmação do Android.":"Uma nova versão publicada está disponível para este aparelho."}</p>
     {comparison}
-    <p className="text-[11px] leading-relaxed text-ink-muted">Download privado e verificado: SHA-256, versão, identificador e assinatura. O instalador oficial do Android solicitará sua confirmação.</p>
+    <p className="text-[11px] leading-relaxed text-ink-muted">Arquivo privado. A integridade, a versão e a assinatura são conferidas antes da instalação. O instalador oficial do Android solicitará sua confirmação.</p>
     {stage === "preparing" && <div className="space-y-2">
       <p role="status" className="flex items-center gap-2 text-xs text-ink-secondary"><Loader2 size={15} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true"/>Preparando atualização…</p>
       <button type="button" onClick={()=>void cancel()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ink-secondary"><XCircle size={15}/> Cancelar download</button>

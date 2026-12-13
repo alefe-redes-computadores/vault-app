@@ -5,7 +5,7 @@ import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
 import {markInboxCommunication} from "@/lib/repositories/notificationInbox";
 import {db} from "@/lib/db";
-import {inboxRows,isInboxUnread,mergeInboxCommunications,projectInboxRows,type InboxCommunication} from "@/lib/notification-inbox/domain";
+import {nextInboxRefreshAt,inboxRows,inboxUnreadProjection,mergeInboxCommunications,projectInboxRows,type InboxCommunication} from "@/lib/notification-inbox/domain";
 import {resolveInboxDestination} from "@/lib/notification-inbox/navigation";
 import {useRouter} from "next/navigation";
 import {useToast} from "@/components/ToastProvider";
@@ -20,13 +20,30 @@ export function useNotificationInbox(){
  },[uid,pid,scope]);
  useEffect(()=>{
   setStorageError(false);
-  const refresh=()=>setNow(Date.now()),failed=()=>setStorageError(true);
-  const tick=window.setInterval(refresh,30000);
-  window.addEventListener("focus",refresh);window.addEventListener("vault:inbox-storage-error",failed);
-  return()=>{window.clearInterval(tick);window.removeEventListener("focus",refresh);window.removeEventListener("vault:inbox-storage-error",failed);};
+  const failed=()=>setStorageError(true);
+  window.addEventListener("vault:inbox-storage-error",failed);
+  return()=>window.removeEventListener("vault:inbox-storage-error",failed);
  },[scope]);
+ useEffect(()=>{
+  let timer:number|undefined,observed:number|undefined,next:number|undefined;
+  const refresh=()=>{
+   window.clearTimeout(timer);
+   if(document.visibilityState!=="visible")return;
+   const time=Date.now();
+   if(observed===undefined||time<observed||next===undefined||time>=next){
+    setNow(time);
+    const currentRows=snapshot?.scope===scope?snapshot.rows:[];
+    next=nextInboxRefreshAt(currentRows,uid,pid,time);
+   }
+   observed=time;
+   // Retain the old 30 s clock-change bound without requesting a render at every tick.
+   timer=window.setTimeout(refresh,Math.min(30000,Math.max(1,next!-time)));
+  };
+  refresh();window.addEventListener("focus",refresh);window.addEventListener("pageshow",refresh);document.addEventListener("visibilitychange",refresh);
+  return()=>{window.clearTimeout(timer);window.removeEventListener("focus",refresh);window.removeEventListener("pageshow",refresh);document.removeEventListener("visibilitychange",refresh);};
+ },[scope,uid,pid,snapshot]);
  const rows=useMemo(()=>snapshot?.scope===scope?projectInboxRows(inboxRows(snapshot.rows,uid,pid,now)):[],[snapshot,scope,uid,pid,now]);
- const unread=rows.filter(isInboxUnread);
+ const {unread,priorityUnread,otherUnread}=useMemo(()=>inboxUnreadProjection(rows),[rows]);
  const mark=useCallback(async(ids:readonly string[],action:"read"|"dismiss"|"view"="read")=>{
   if(!uid||!pid||current.current!==scope||!ids.length)return;
   try{await markInboxCommunication(uid,pid,ids,action);if(current.current===scope){setStorageError(false);setNow(Date.now());}}catch{if(current.current===scope)showToast("Não foi possível atualizar a leitura.","error");}
@@ -42,5 +59,5 @@ export function useNotificationInbox(){
    router.push(href);return true;
   }catch{if(current.current===scope)showToast("Não foi possível abrir a comunicação.","error");return false;}
  },[scope,uid,pid,router,showToast]);
- return {scope,rows,unread,now,loading:!!uid&&!!pid&&snapshot?.scope!==scope,unavailable:!uid||!pid||snapshot?.scope===scope&&snapshot.error||storageError,mark,open};
+ return {scope,rows,unread,priorityUnread,otherUnread,now,loading:!!uid&&!!pid&&snapshot?.scope!==scope,unavailable:!uid||!pid||snapshot?.scope===scope&&snapshot.error||storageError,mark,open};
 }

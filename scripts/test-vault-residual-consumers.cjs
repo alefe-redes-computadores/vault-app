@@ -44,12 +44,13 @@ const returns=load('lib/navigation/return-context.ts'),editor=read('app/saude/me
 const ast=ts.createSourceFile('editor.tsx',editor,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);assert.equal(ast.parseDiagnostics.length,0);const handlers=[];
 function find(n){if(ts.isVariableDeclaration(n)&&n.name.getText(ast)==='handleBack'&&n.initializer)handlers.push(n);ts.forEachChild(n,find)}find(ast);assert.equal(handlers.length,1);
 const handler=ts.transpileModule('const '+handlers[0].getText(ast)+';',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
-const run=(origin,changed=false,intent='menu')=>{const calls=[];const f=new Function('router','searchParams','hasChanges','editIntent','id','setShowConfirmExitModal','setEditIntent','safeReturnTarget','withReturnTarget',handler+'\nreturn handleBack;');f({replace:x=>calls.push(['replace',x])},new URLSearchParams(origin===null?{}:{return_to:origin}),changed,intent,'med/abc',x=>calls.push(['confirm',x]),x=>calls.push(['intent',x]),returns.safeReturnTarget,returns.withReturnTarget)();return calls};const detail='/saude/medicamentos/detalhes?id=med%2Fabc';
+const run=(origin,changed=false,intent='menu',receiptReturn=null)=>{const calls=[];const f=new Function('router','searchParams','hasChanges','editIntent','id','setShowConfirmExitModal','setEditIntent','safeReturnTarget','withReturnTarget','receiptReturn',handler+'\nreturn handleBack;');f({replace:x=>calls.push(['replace',x])},new URLSearchParams(origin===null?{}:{return_to:origin}),changed,intent,'med/abc',x=>calls.push(['confirm',x]),x=>calls.push(['intent',x]),returns.safeReturnTarget,returns.withReturnTarget,receiptReturn)();return calls};const detail='/saude/medicamentos/detalhes?id=med%2Fabc';
 check('editor preserves Home and Today origin and ID',()=>{for(const origin of ['/','/hoje?tab=rotina#doses']){const u=new URL(run(origin)[0][1],'https://vault.local');assert.equal(u.searchParams.get('id'),'med/abc');assert.equal(u.searchParams.get('return_to'),origin)}});
 check('direct entry stays at same detail',()=>assert.deepEqual(run(null),[['replace',detail]]));
 check('dirty draft asks confirmation first',()=>assert.deepEqual(run('/',true,'basico'),[['confirm',true]]));
 check('clean subsection goes to editor menu',()=>assert.deepEqual(run('/',false,'basico'),[['intent','menu']]));
 check('encoded API/external origin and cycles denied',()=>{for(const origin of ['https://evil.test','//evil.test','/%61pi/foo','/%ZZ','/saude/medicamentos/editar?id=other','/saude/medicamentos/%64etalhes/?id=other'])assert.deepEqual(run(origin),[['replace',detail]])});
+check('acquisition appearance returns to the exact verified receipt without a new acquisition',()=>{const receipt='/saude/renovacao/detalhes?id=qa-receipt&receipt_result=1&stock_review=counted';assert.deepEqual(run(null,false,'posologia',receipt),[['replace',receipt]])});
 check('nested unsafe return stripped',()=>{const u=new URL(run('/hoje?f=1&return_to=https%3A%2F%2Fevil.test#doses')[0][1],'https://vault.local');assert.equal(u.searchParams.get('return_to'),'/hoje?f=1#doses')});
 // Real visual consumers with synthetic resolver facts. Do not infer official composition.
 const icons=new Proxy({}, {get:(_,name)=>name});let facts=[];const resolver={resolveMedicationKnowledgeM153P4:()=>({facts}),knowledgeAuthorityLabel:a=>({declared:'Declarado',official_exact:'Fonte oficial · correspondência exata',official_inferred:'Fonte oficial · inferido pelo catálogo',conflict:'Divergência para conferência',unknown:'Sem referência'})[a]};
@@ -149,5 +150,5 @@ test('unknown latest acquisition never falls back to old label',()=>{for(const c
 test('no manufacturer invented',()=>{for(const compact of [true,false]){const {tree,value}=render(compact,false,false,'','');assert.equal(find(tree,'data-vault-h01-manufacturer').length,0);assert.equal(value.manufacturer,null);assert.equal(value.declaredManufacturer,null);}});
 }
 
-assert.equal(n,85,'All original checks, unknown latest acquisition regression and official source provenance test must execute');
+assert.equal(n,86,'All original checks, unknown latest acquisition regression and official source provenance test must execute');
 console.log('RESIDUAL_CONSUMERS_PASS='+n+' (real source/AST and JSX mocks; no DOM/Android)');

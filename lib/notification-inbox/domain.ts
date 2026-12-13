@@ -62,6 +62,30 @@ export function inboxRows(rows:readonly InboxCommunication[],userId:string,perso
 }
 export const inboxDisplayTime=(r:InboxCommunication)=>r.produced_at||r.delivered_at||r.cancelled_at||r.scheduled_for||r.created_at;
 export const isInboxUnread=(r:InboxCommunication)=>!!(r.produced_at||r.delivered_at)&&!r.cancelled_at&&!r.read_at&&!r.dismissed_at;
+/** CN03/CN05: presentation projection from the existing producers, not a new
+ * clinical priority scale. Native scheduled communications are user-authorized
+ * reminders; internal Brain rows with a source key are emitted only by the
+ * existing eligible revision/care-plan reconciler. Legacy unsourced Brain text
+ * remains visible as an insight; do not infer priority from wording. */
+export type InboxPresentationKind="priority"|"information"|"insight"|"history";
+export function inboxPresentationKind(row:InboxCommunication):InboxPresentationKind {
+ if(row.cancelled_at||row.dismissed_at||!(row.produced_at||row.delivered_at))return "history";
+ if(row.category==="insights"){
+  return row.destination.kind==="brain"&&(row.source_key||row.scheduled_for)?"priority":"insight";
+ }
+ // Other CN02 producers register an exact native schedule. A bare internal
+ // information receipt has no evidence of eligibility as a priority reminder.
+ return row.scheduled_for?"priority":"information";
+}
+export const isInboxPriorityUnread=(row:InboxCommunication)=>isInboxUnread(row)&&inboxPresentationKind(row)==="priority";
+export function inboxUnreadProjection(rows:readonly InboxCommunication[]){
+ const unread:InboxCommunication[]=[],priorityUnread:InboxCommunication[]=[],otherUnread:InboxCommunication[]=[];
+ for(const row of rows)if(isInboxUnread(row)){
+  unread.push(row);
+  (isInboxPriorityUnread(row)?priorityUnread:otherUnread).push(row);
+ }
+ return {unread,priorityUnread,otherUnread};
+}
 /** One logical communication per Brain material revision; retain each original
  * receipt in storage. Acknowledgement of the same purpose cannot resurrect
  * another transport variant. A genuinely new revision has a new source key. */
@@ -72,7 +96,8 @@ export function projectInboxRows(rows:readonly InboxCommunication[]):InboxCommun
  const groups=new Map<string,InboxCommunication[]>();
  for(const r of rows){
   const key=r.category==="insights"&&r.source_key?JSON.stringify([r.user_id,r.person_id,r.source_key]):r.id;
-  groups.set(key,[...(groups.get(key)??[]),r]);
+  const group=groups.get(key);
+  if(group)group.push(r);else groups.set(key,[r]);
  }
  return [...groups.values()].map(group=>{
   const row=group.find(r=>!r.cancelled_at&&(r.produced_at||r.delivered_at))??group[0];
@@ -98,4 +123,17 @@ export function markInboxRows(rows:InboxCommunication[],userId:string,personId:s
 export async function inboxId(parts:readonly unknown[]):Promise<string>{
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(parts)));
  return "cn02-"+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+/** Read-only clock boundary: communication state and civil date labels only.
+ * It does not schedule notifications, infer delivery or acknowledge records. */
+export function nextInboxRefreshAt(rows:readonly InboxCommunication[],userId:string,personId:string,now:number):number{
+ const date=new Date(now);
+ let next=new Date(date.getFullYear(),date.getMonth(),date.getDate()+1).getTime();
+ for(const row of rows){
+  if(row.user_id!==userId||row.person_id!==personId||!validInboxCommunication(row)||row.delivered_at||row.cancelled_at||!row.accepted_at||!row.scheduled_for)continue;
+  const scheduled=Date.parse(row.scheduled_for);
+  if(scheduled>now&&scheduled<next)next=scheduled;
+ }
+ return next;
 }

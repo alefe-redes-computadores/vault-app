@@ -11,7 +11,7 @@ assert(pending.includes('className="sticky -top-3'));
 assert(pending.includes('aria-live="polite"'));
 assert(pending.includes('confirmation,requireRegisteredStock:true') && pending.includes('confirmation,requireRegisteredStock:false'));
 assert(pending.includes('motivo:"sem_estoque"'));
-assert(pending.includes('requireKnownEmptyStock:true') && pending.includes('prepareHomeDoseConfirmation') && pending.includes('batchSelected.includes(homeReviewKey(dose.review))'));
+assert(pending.includes('requireKnownEmptyStock:true') && pending.includes('prepareHomeDoseConfirmation') && pending.includes('selectedKeys.has(homeReviewKey(dose.review))'));
 assert(pending.includes('resolutionLock.current'));
 
 // V184 facial contours add planes/shadows without adding a renderer loop.

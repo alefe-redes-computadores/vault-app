@@ -23,13 +23,14 @@ assert.match(queue, /resolveMedicationDocumentDependency/);
 assert.match(queue, /SyncDependencyDeferredError/);
 assert.match(queue, /db\.medicamentos\.get\(med\.id\)/);
 assert.match(queue, /\.from\("documents"\)/);
-assert.match(queue, /delete repairedMedication\.document_id/);
+assert.doesNotMatch(queue, /delete repairedMedication\.document_id/);
+assert.match(queue, /dependency === "review_missing_parent"/);
 assert.match(queue, /aDelete !== bDelete/);
 assert.match(queue, /aDelete \? -dependencyOrder : dependencyOrder/);
 
 const dependency = read("lib/sync/medication-document-dependency.ts");
 assert.match(dependency, /"enqueue_parent"/);
-assert.match(dependency, /"unlink_orphan"/);
+assert.match(dependency, /"review_missing_parent"/);
 assert.match(dependency, /mesma conta e pessoa/);
 
 const dependencyModule = new Module("medication-document-dependency");
@@ -45,19 +46,27 @@ dependencyModule._compile(
 const decide = dependencyModule.exports.resolveMedicationDocumentDependency;
 const base = { documentId: "doc-1", medicationUserId: "user-1", medicationPersonId: "person-1" };
 assert.equal(decide({ ...base, localDocument: null, remoteExists: true }), "ready");
-assert.equal(decide({ ...base, localDocument: null, remoteExists: false }), "unlink_orphan");
+assert.equal(decide({ ...base, localDocument: null, remoteExists: false }), "review_missing_parent");
 assert.equal(decide({ ...base, localDocument: { id: "doc-1", user_id: "user-1", person_id: "person-1" }, remoteExists: false }), "enqueue_parent");
 assert.throws(
   () => decide({ ...base, localDocument: { id: "doc-1", user_id: "user-2", person_id: "person-1" }, remoteExists: false }),
   /mesma conta e pessoa/
 );
 
+assert.throws(
+  () => decide({ ...base, localDocument: { id: "doc-1", user_id: "user-2", person_id: "person-1" }, remoteExists: true }),
+  /mesma conta e pessoa/
+);
+
 const documents = read("lib/repositories/documents.ts");
+assert.doesNotMatch(documents, /await deleteFile\(|cleanupStorageUrls/);
+assert.match(documents, /fresh\.updated_at!==existing\.updated_at/);
 assert.match(documents, /linkedMedications/);
 assert.match(documents, /medication\.document_id === safeId/);
 
 const integrity = read("lib/integridadeReferencial.ts");
 assert.match(integrity, /med\.document_id && !documentIds\.has\(med\.document_id\)/);
+assert.doesNotMatch(integrity, /db\.(?:medicamentos|renovacoes)\.put\(|enfileirarOperacao\('(medicamentos|renovacoes)'/);
 
 const migration = read("supabase/migrations/20261117133133_medication_document_sync_p0.sql");
 assert.match(migration, /create index if not exists medicamentos_document_id_idx/);

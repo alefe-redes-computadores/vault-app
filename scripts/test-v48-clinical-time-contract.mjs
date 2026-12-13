@@ -1,4 +1,5 @@
 import fs from "node:fs";
+const delegatedBatch = fs.readFileSync("lib/today/execute-dose-batch.ts","utf8");
 const t=fs.readFileSync("lib/health-intelligence/clinical-time.ts","utf8");
 const hoje=fs.readFileSync("app/hoje/page.tsx","utf8");
 const timeline=fs.readFileSync("lib/today/timeline-summary.ts","utf8");
@@ -8,5 +9,5 @@ ok(t.includes('Math.abs(delta) <= windowMinutes'),"janela Agora ausente");
 ok(t.includes('return delta < 0 ? "past" : "upcoming"'),"classificação temporal ausente");
 ok(hoje.includes("groupTimelineItems")&&timeline.includes("classifyClinicalSchedule"),"Hoje não usa motor temporal");
 ok(timeline.includes("nowWindowMinutes: 15"),"janela operacional não explícita");
-ok(hoje.includes("civilDoseInstant(dataSelecionada,hour,startedAt)")&&hoje.includes("tomadoEm:takenAt"),"horário real V46 regrediu");
+ok((delegatedBatch.includes("civilDoseInstant(day,hour,options.startedAt)")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&hoje.includes("await executeTodayDoseBatch({kind:'taken'"))&&(delegatedBatch.includes("tomadoEm:takenAt")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&hoje.includes("await executeTodayDoseBatch({kind:'taken'")),"horário real V46 regrediu");
 console.log("V48 CLINICAL TIME CONTRACT: OK");

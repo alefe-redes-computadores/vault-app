@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const delegatedBatch = require("node:fs").readFileSync("lib/today/execute-dose-batch.ts","utf8");
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { Module } = require('node:module');
@@ -98,7 +99,7 @@ for(const name of ['BUP','Bupropiona','Medicamento QA'])for(const [raw,expected]
 ok(home.includes('projectHomeDashboardAlerts(healthInsights, documentInsights') && home.includes('buildHomePendingDoseProjection'), 'Home delega alertas mas conserva motor de doses');
 ok(home.includes('retiradasAtrasadas.length') && home.includes('selectHomeOverdueWithdrawals'), 'Home preserva retirada vencida');
 ok(todayPage.includes('describeTodayDate(hoje, requestedDate)') && todayPage.includes('projectRemindersForDay(healthReminders, dataSelecionada)'), 'Hoje delega data e lembretes');
-ok(todayPage.includes('await doseLogsRepository.setStatus(')&&todayPage.includes('openIndividualReview(item)')&&todayPage.includes('expected:review.expected') && /<TodayRemindersPanel\s+reminders=\{remindersForaDaAgenda\}/.test(todayPage) && todayPage.includes('!reminder.careflow_m2?.plan_id'), 'confirmacao e destinos de doses conservados');
+ok(todayPage.includes('await doseLogsRepository.setStatus(')&&todayPage.includes('openIndividualReview(item)')&&(delegatedBatch.includes("expected:review.expected,onlyIfPending:true")&&delegatedBatch.includes("await doseLogsRepository.setStatus({...input,collectivePreparation:ticket})")&&delegatedBatch.includes("await doseLogsRepository.getById(id,review.scope.person_id)")&&todayPage.includes("await executeTodayDoseBatch({kind:'taken'")&&todayPage.includes("expected:dose.review.expected")) && /<TodayRemindersPanel\s+reminders=\{remindersForaDaAgenda\}/.test(todayPage) && todayPage.includes('!reminder.careflow_m2?.plan_id'), 'confirmacao e destinos de doses conservados');
 ok(listing.includes('formatQuantidade } from "@/lib/health-intelligence/medication-detail-presenters"'), 'Listagem usa formatador comum');
 ok(details.includes('formatKnownQuantitySummary') && details.includes('getDoseSortTimestamp'), 'Detalhes usa helpers extraidos');
 ok(details.includes('VAULT_BUP_DOSAGE_DISPLAY_V70') && details.includes('function formatMedicationDosageDisplay('), 'Contrato V70 da bupropiona preservado no arquivo original');

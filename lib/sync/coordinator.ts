@@ -47,13 +47,14 @@ export function runVaultPullSingleFlight(
     return followUp;
   }
 
-  const completedAt = lastCompletedAt.get(userId) ?? 0;
+  const completedAt = lastCompletedAt.get(userId);
+  const elapsed = completedAt === undefined ? null : Date.now() - completedAt;
   // V228: uma solicitação urgente explícita nunca some no cooldown de um pull anterior.
-  if (!urgent && Date.now() - completedAt < RECENT_PULL_WINDOW_MS) {
+  if (!urgent && elapsed !== null && elapsed >= 0 && elapsed < RECENT_PULL_WINDOW_MS) {
     return Promise.resolve();
   }
 
-  const execution = (async () => {
+  const execution = Promise.resolve().then(async () => {
     if (!urgent) await yieldToFirstPaint();
     await task();
     lastCompletedAt.set(userId, Date.now());
@@ -62,7 +63,7 @@ export function runVaultPullSingleFlight(
       const oldest = lastCompletedAt.keys().next().value;
       if (oldest !== undefined) lastCompletedAt.delete(oldest);
     }
-  })().finally(() => {
+  }).finally(() => {
     if (activePulls.get(userId) === execution) activePulls.delete(userId);
     if (urgent) urgentPulls.delete(userId);
   });

@@ -135,7 +135,8 @@ check(view.includes('savedSnapshot.userId === user?.id')&&view.includes('savedSn
 check(repo.includes('expectedCurrentStock')&&repo.includes('countedCurrentStock')&&repo.includes('getLocalTodayISO()'),'contagem atual transacional, com guard de concorrência e data de referência de hoje');
 check(repo.includes('medicamentoAtualizado.estoque_quantidade = currentCount')&&repo.includes('medicamentoAtualizado.estoque_quantidade = (knownBalance'),'contagem e soma seguem caminhos distintos');
 check(repo.includes('currentBalance')&&repo.includes('actual !== options.expectedCurrentStock'),'compare-and-set do estoque conferido');
-check(acquisition.includes('isBackdatedAcquisition')&&acquisition.includes('useCurrentCount')&&acquisition.includes('retroReviewHref('),'link opcional oferecido só após aquisição retroativa');
+const receiptDetail=fs.readFileSync('app/saude/renovacao/detalhes/page.tsx','utf8');
+check(acquisition.includes('isBackdatedAcquisition')&&acquisition.includes('useCurrentCount')&&acquisition.includes('acquisitionResultHref(continuation)')&&receiptDetail.includes('receiptVerified')&&receiptDetail.includes('renovacao.data_aquisicao<hojeISO')&&receiptDetail.includes('retroReviewHref(renovacao.medicamento_id,renovacao.data_aquisicao??undefined,receiptMode)'),'link opcional oferecido após aquisição retroativa verificada, mesmo depois do editor');
 check(acquisition.includes('countedCurrentStock:')&&acquisition.includes('initialStockQuantity:'),'form usa modos distintos de saldo');
 check(details.includes('Revisar várias doses antigas'),'reabrir revisão sem duplicar aquisição');
 check(fs.readFileSync(files[6],'utf8').includes('recebida(s) neste evento'),'quantidade historicamente recebida não é tratada como saldo atual');

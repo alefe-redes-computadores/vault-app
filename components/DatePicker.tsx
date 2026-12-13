@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useState } from "react";
+import { forwardRef, useEffect, useId, useState } from "react";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import "./vault-calendar.css";
@@ -23,11 +23,13 @@ interface CustomDatePickerProps {
 
 const CustomInput = forwardRef<
   HTMLInputElement,
-  { value?: string; onClick?: () => void; placeholder?: string; disabled?: boolean }
->(({ value, onClick, placeholder, disabled }, ref) => (
+  { value?: string; onClick?: () => void; placeholder?: string; disabled?: boolean; id?:string; ariaLabel?:string }
+>(({ value, onClick, placeholder, disabled, id, ariaLabel }, ref) => (
   <div className="relative">
     <input
       ref={ref}
+      id={id}
+      aria-label={ariaLabel}
       disabled={disabled}
       type="text"
       value={value || ""}
@@ -54,6 +56,7 @@ export function CustomDatePicker({
   className,
   minDate, maxDate, disabled,
 }: CustomDatePickerProps) {
+  const inputId=useId();
   const [calendarOpen, setCalendarOpen] = useState(false);
   // M3 P1: Escape fecha o calendário compartilhado sem mexer na data.
   useEffect(() => {
@@ -81,12 +84,13 @@ export function CustomDatePicker({
   return (
     <div className={className}>
       {label && (
-        <label className="mb-1.5 block text-sm font-medium text-ink-primary">
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-ink-primary">
           {label} {required && <span className="text-coral">*</span>}
         </label>
       )}
 
       <DatePicker
+        id={inputId}
         open={calendarOpen}
         onInputClick={() => setCalendarOpen(true)}
         onClickOutside={() => setCalendarOpen(false)}
@@ -100,7 +104,7 @@ export function CustomDatePicker({
         locale={ptBR}
         dateFormat="dd/MM/yyyy"
         placeholderText={placeholder || "Selecione a data"}
-        customInput={<CustomInput />}
+        customInput={<CustomInput ariaLabel={label||"Data"} />}
         popperClassName="!z-50"
         calendarClassName={`
           vault-calendar !rounded-2xl !border !border-surface-border/50 !bg-surface !shadow-vault

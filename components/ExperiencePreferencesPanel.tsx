@@ -1,5 +1,6 @@
 "use client";
 import {House,Pill} from "lucide-react";
+import {DiscoveryPreferencesControls} from "@/components/health-intelligence/DiscoveryPreferencesControls";
 import {useExperiencePreferences} from "@/components/ExperiencePreferencesProvider";
 import type {ExperienceKey,ExperienceValue} from "@/lib/preferences/experience";
 export function ExperiencePreferencesPanel(){
@@ -21,6 +22,7 @@ export function ExperiencePreferencesPanel(){
       <p className="text-xs text-ink-muted">Organização padrão</p>
       {choices("medication_layout","Exibição dos medicamentos",[{value:"list",label:"Lista"},{value:"groups",label:"Grupos"}])}
     </div>
-    <p className="text-xs leading-relaxed text-ink-muted">As escolhas são compartilhadas com os controles das páginas. As alterações são salvas neste dispositivo e seguem a sincronização do Vault.</p>
+    <DiscoveryPreferencesControls/>
+    <p className="text-xs leading-relaxed text-ink-muted">As escolhas de aparência são compartilhadas com os controles das páginas. As alterações são salvas neste dispositivo e seguem a sincronização do Vault.</p>
   </section>;
 }
