@@ -29,3 +29,6 @@ Run 49350148736 FAIL: cenário independente executado após outras intenções p
 
 ## MASTER P0 — queue eligibility and automatic wake
 PR #72 comment 7708360875. Prior HEAD 48f5db338f0743d7d45949ddf59593637e1eb3c9: run 49351807987 SUCCESS (targeted, PostgreSQL R7 independent receipt and TS). Local eligibility reason for actual skip paths, exact queue revision guard, diagnosis and event-driven wake of the existing processor for a known device. No change to epoch policy, canonical request or ACK. No polling for authority-only holds. New tests pending; full processor-to-ACK-to-recovery UI and physical incident attribution not certified.
+
+## MASTER P0 — reason-aware access, exact guard
+Run 49352839698: directed and PostgreSQL PASS, TypeScript failed TS2367 (visibility narrowed across async work). Visibility rechecked through function at each boundary; no guard removed. Known-device routine recovery no longer has generic manual verification CTA in the recovery panel. First authorization of an unrecognized device retains an explicit action; denial and incompatible/ambiguous queue explain the condition without a misleading action. Fresh resolution after verification stays mandatory. Full candidate and physical proof pending.

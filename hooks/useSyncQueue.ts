@@ -5788,7 +5788,13 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   // fallback, no adoption of a stale epoch or incompatible outbox.
                   if(isMacro02AuthorityTable(item.table)){
                     if(!item.payload.user_id){await markEligibility(item,'ambiguous');result.processed--;continue;}
-                    const enrollment=await readMacro02EnrollmentR5(authenticatedUser.id).catch(()=>null);
+                    let enrollment:Awaited<ReturnType<typeof readMacro02EnrollmentR5>>|null=null;
+                    try{enrollment=await readMacro02EnrollmentR5(authenticatedUser.id);}catch(error){
+                      const message=error instanceof Error?error.message:'';
+                      if(message==='M02_R5_AUTH'||message==='M02_R5_ACCOUNT_CHANGED'||message.startsWith('M02_ENROLLMENT_')){
+                        await markEligibility(item,message.startsWith('M02_ENROLLMENT_')?'ambiguous':'authority');result.processed--;continue;
+                      }
+                    }
                     const block=classifyMacro02QueueEligibilityR5(enrollment,item,await readMacro02AuthorityQueue(),authenticatedUser.id);
                     if(block){await markEligibility(item,block);result.processed--;addLog('Intenção preservada; envio não elegível nesta leitura.','info');continue;}
                   }

@@ -7,16 +7,17 @@ import {db} from '@/lib/db';
 import {countMacro02ActivePending} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {macro02PreflightDiagnostic} from '@/lib/dose-premium/cutover-preflight-diagnostic';
 import {operationFeedback,safeOperationDiagnostic} from '@/lib/user-operation-feedback';
-import {useMacro02ModeR5} from '@/hooks/useMacro02ModeR5';
+import {useMacro02AuthorityStatusR5} from '@/hooks/useMacro02ModeR5';
+import {queueEligibilityText} from '@/lib/sync/queue-health';
 import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
 export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{uid:string;synchronize:()=>Promise<boolean>;syncBusy:boolean}){
- const mode=useMacro02ModeR5();
+ const {mode,reason}=useMacro02AuthorityStatusR5();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState('');
  const alive=useRef(false),running=useRef(false);
- const queue=useLiveQuery(async()=>{const rows=await db.syncQueue.toArray();return {owned:rows.filter(r=>r.payload?.user_id===uid).length,unknown:rows.filter(r=>!r.payload?.user_id).length};},[uid]);
+ const queue=useLiveQuery(async()=>{const rows=await db.syncQueue.toArray();const own=rows.filter(r=>r.payload?.user_id===uid);return {owned:own.length,unknown:rows.filter(r=>!r.payload?.user_id).length,blocks:(['dependency','authority','transport','ambiguous'] as const).filter(reason=>own.some(r=>r.eligibility_block===reason))};},[uid]);
  const sessionMatches=async()=>{const a=await getLocalFirstAuthUser();return !a.error&&a.data.user?.id===uid;};
  async function verify(){
-  if(running.current||syncBusy)return;
+  if(running.current||syncBusy||reason!=='new-device')return;
   running.current=true;setBusy(true);setMessage('');setDiagnostic('');
   try{
    if(!await sessionMatches())throw Error('M02_R5_DEVICE_AUTH');
@@ -68,15 +69,18 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[uid]);
  useEffect(()=>{if(mode==='premium'){setMessage('');setDiagnostic('');}},[mode]);
  if(mode==='legacy')return null;
- const status=mode==='premium'?'Autorização conferida':mode==='checking'?'Conferindo':mode==='unavailable'?'Conferência indisponível':'Requer conferência';
+ const status=mode==='premium'?'Acesso autorizado':mode==='checking'?'Preparando acesso':reason==='new-device'?'Novo aparelho':reason==='denied'?'Acesso restrito':reason==='pending'?'Envios pendentes':reason==='offline'||reason==='unavailable'?'Aguardando conexão':'Acesso precisa de revisão';
  return <section aria-label="Autorização do aparelho" className="mx-auto mt-4 max-w-2xl space-y-3 rounded-[26px] border border-surface-border bg-surface p-4">
   <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheck size={20} className="text-ice"/>Proteção e recuperação</h2>
   <div className="flex items-center gap-3 rounded-xl bg-void p-3"><UserCheck size={19} className="text-ice"/><div><p className="text-sm font-medium">Conta</p><p className="text-xs text-ink-muted">Sessão local selecionada</p></div></div>
   <div className="flex items-center gap-3 rounded-xl bg-void p-3"><Database size={19} className="text-ice"/><div><p className="text-sm font-medium">Registros locais</p><p className="text-xs text-ink-muted">Não serão apagados por esta conferência</p></div></div>
   <div className="flex items-center gap-3 rounded-xl bg-void p-3"><RefreshCw size={19} className="text-ice"/><div><p className="text-sm font-medium">Envios pendentes</p><p className="text-xs text-ink-muted">{queue?queue.owned+' da conta'+(queue.unknown?' · origem de outros envios a conferir':''):'Consultando fila'}</p></div></div>
   <div className="flex items-center gap-3 rounded-xl bg-void p-3"><Smartphone size={19} className={mode==='premium'?'text-emerald-300':'text-amber-300'}/><div><p className="text-sm font-medium">Autorização do aparelho</p><p className={mode==='premium'?'text-xs text-emerald-300':'text-xs text-amber-300'}>{status}</p></div></div>
-  {mode==='unavailable'&&<button type="button" className="min-h-12 w-full text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar verificar a conexão novamente</button>}
-  {mode==='hold'&&<div className="rounded-2xl border border-ice/20 bg-ice/5 p-3 space-y-2"><h3 className="text-sm font-semibold">Recuperação segura</h3><p className="text-xs text-ink-muted">Conferir os envios existentes e, quando possível, validar o aparelho. Não repete registros nem apaga dados.</p><button type="button" disabled={busy||syncBusy} onClick={()=>void verify()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Conferindo…':'Conferir e recuperar acesso'}</button></div>}
+  {mode==='unavailable'||reason==='offline'?<p role="status" className="text-xs text-ink-muted">Os registros estão preservados. O acesso será reavaliado quando a conexão voltar.</p>:null}
+  {mode==='hold'&&reason==='new-device'&&<div className="rounded-2xl border border-ice/20 bg-ice/5 p-3 space-y-2"><h3 className="text-sm font-semibold">Ativar este aparelho</h3><p className="text-xs text-ink-muted">A primeira autorização compara os registros deste aparelho com a conta. Não repete registros nem apaga dados.</p><button type="button" disabled={busy||syncBusy} onClick={()=>void verify()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Preparando…':'Autorizar novo aparelho'}</button></div>}
+  {mode==='hold'&&reason==='pending'&&<div role="status" className="rounded-xl bg-void p-3 text-xs text-ink-muted space-y-2">{queue?.blocks.length?queue.blocks.map(block=><p key={block}>{queueEligibilityText[block]}</p>):<p>O acesso será reavaliado automaticamente após a confirmação dos envios.</p>}{queue?.unknown?<p>Há envios cuja conta não foi comprovada. Nenhum registro será descartado.</p>:null}</div>}
+  {mode==='hold'&&reason==='denied'&&<p role="alert" className="text-xs text-ink-muted">A conta não autoriza novas gravações neste momento. Os dados permanecem preservados.</p>}
+  {mode==='hold'&&reason==='review'&&<p role="alert" className="text-xs text-ink-muted">A identidade do aparelho ou dos registros não foi comprovada. Preserve os dados e consulte o diagnóstico para identificar a condição.</p>}
   {mode==='hold'&&message&&<p role="status" className="flex gap-2 rounded-xl bg-void p-3 text-xs text-ink-secondary"><TriangleAlert size={16} className="shrink-0 text-amber-300"/>{message}</p>}
   {mode!=='premium'&&diagnostic&&<details className="rounded-xl border border-surface-border p-3"><summary className="flex min-h-9 cursor-pointer items-center justify-between text-sm">Detalhes do diagnóstico<ChevronDown size={16}/></summary><p className="mt-2 break-words text-xs text-ink-muted">{diagnostic}</p></details>}
  </section>;

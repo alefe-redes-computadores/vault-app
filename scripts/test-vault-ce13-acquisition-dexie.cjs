@@ -56,6 +56,7 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,independentQueue,pendingRows,uid),null);
  assert.equal(classifyMacro02QueueEligibilityR5({...activeEnrollment,epoch:id(999)},independentQueue,pendingRows,uid),'authority');
  assert.equal(classifyMacro02QueueEligibilityR5(null,independentQueue,pendingRows,uid),'transport');
+ assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,independentQueue,[...pendingRows,{...independentQueue,payload:{}}],uid),'ambiguous');
  assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,{...independentQueue,payload:{...independentQueue.payload,user_id:undefined}},pendingRows,uid),'ambiguous');
  await assert.rejects(repo.update(independentId,pid,{observacoes:'QA pending edit'}),/M02_RESIDUAL_CLINICAL_PENDING/);
  assert.deepEqual(await db.renovacoes.get(independentId),pendingReceipt);assert.deepEqual(await db.syncQueue.toArray(),pendingRows);

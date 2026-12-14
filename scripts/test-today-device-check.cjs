@@ -43,7 +43,8 @@ async function run({marker=old,saved=null,rows=[],result=selection,owner=uid,rem
  for(const remote of ['M02_ENROLLMENT_SCOPE','M02_R5_DEVICE_EPOCH_CHANGED','unknown'])assert.deepEqual(await run({remote}),stop);
  assert.deepEqual(await run({marker:null,saved:{account_id:uid,completed:true,epoch}}),verified);
  assert.deepEqual(await run({match:false}),['stop',1,0,0]);
- for(const marker of [null,{epoch,generation:4},{epoch:'other',generation:2}])assert.deepEqual(await run({marker}),stop);
+ assert.deepEqual(await run({marker:null}),['new-device',0,0,0]);
+ for(const marker of [{epoch,generation:4},{epoch:'other',generation:2}])assert.deepEqual(await run({marker}),stop);
  for(const diff of [{online:false},{queueBlocked:true},{enrollment:{...enrollment,state:'frozen'}}])
   assert.deepEqual(await run({result:{...selection,...diff}}),stop);
  assert.deepEqual(await run({owner:'other'}),stop);

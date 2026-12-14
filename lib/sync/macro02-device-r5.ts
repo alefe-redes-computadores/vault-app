@@ -88,7 +88,8 @@ async function verifyFresh(uid:string,expected?:Selection['enrollment']){
 type Selection=Awaited<ReturnType<ReturnType<typeof macro02DeviceAuthorityR5>['resolve']>>;
 // One wake per material queue snapshot and enrollment, not polling.
 let lastRecoveryWake:{key:string;signature:string}|undefined;
-let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'transient'>}|undefined;
+let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'transient'|'new-device'>}|undefined;
+const recoverVisible=()=>online()&&document.visibilityState!=='hidden';
 export function recoverKnownDeviceR5(uid:string,selected:Selection){
  const e=selected.enrollment;
  if(selected.mode!=='hold'||!selected.online||!online()||e?.account_id!==uid||
@@ -96,16 +97,18 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
   return Promise.resolve('stop' as const);
  const key=JSON.stringify([uid,e.epoch,e.generation]);
  if(recovery)return recovery.key===key?recovery.promise:Promise.resolve('stop' as const);
- const promise=(async():Promise<'pending'|'stop'|'verified'|'transient'>=>{
+ const promise=(async():Promise<'pending'|'stop'|'verified'|'transient'|'new-device'>=>{
+  if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   const marker=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);
   if(marker){
    if(marker.epoch!==e.epoch||marker.generation>=e.generation)return 'stop';
   }else{
    const {readMacro02PrivateStatus}=await import('./macro02-auto-preparation');
    const saved=await readMacro02PrivateStatus(uid,true);
-   if(!saved?.completed||saved.account_id!==uid||saved.epoch!==e.epoch)return 'stop';
+   if(!saved)return 'new-device';
+   if(!saved.completed||saved.account_id!==uid||saved.epoch!==e.epoch)return 'stop';
   }
-  if(!online()||document.visibilityState==='hidden'||await localAccount()!==uid)return 'stop';
+  if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   const pending=await db.syncQueue.filter(row=>!row.payload?.user_id||row.payload.user_id===uid).toArray();
   if(pending.length){
    const signature=JSON.stringify(pending.map(row=>[row.id,row.updated_at]).sort());
@@ -114,12 +117,12 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
    const eligible=pending.some(row=>row.payload?.user_id===uid&&!row.failed&&row.eligibility_block!=='ambiguous');
    if(eligible&&(lastRecoveryWake?.key!==key||lastRecoveryWake.signature!==signature)){
     lastRecoveryWake={key,signature};
-    if(online()&&document.visibilityState!=='hidden'&&await localAccount()===uid)window.dispatchEvent(new Event('sync:process'));
+    if(recoverVisible()&&await localAccount()===uid)window.dispatchEvent(new Event('sync:process'));
    }
    return 'pending';
   }
   if(lastRecoveryWake?.key===key)lastRecoveryWake=undefined;
-  if(!online()||document.visibilityState==='hidden'||await localAccount()!==uid)return 'stop';
+  if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   await verifyMacro02ActiveDeviceR5(uid,e);
   return 'verified';
  })().catch((error:unknown)=>error instanceof Error &&

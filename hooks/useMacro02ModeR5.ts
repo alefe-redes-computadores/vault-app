@@ -8,12 +8,15 @@ import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5'
 
 // UI lifecycle only. A pending check is never a writer or a confirmed hold.
 export type Macro02UIModeR5=DeviceModeR5|'checking'|'unavailable';
-export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
+export type Macro02UIReasonR5='ready'|'checking'|'offline'|'pending'|'denied'|'new-device'|'review'|'unavailable';
+export type Macro02UIStatusR5={mode:Macro02UIModeR5;reason:Macro02UIReasonR5};
+export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{return useMacro02AuthorityStatusR5(enabled).mode;}
+export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
  const {user,loading}=useAuth(),uid=user?.id;
- const [mode,setMode]=useState<{uid:string;mode:Macro02UIModeR5}|null>(null);
+ const [mode,setMode]=useState<({uid:string}&Macro02UIStatusR5)|null>(null);
  useEffect(()=>{
   if(!uid||!enabled||loading){setMode(null);return;}
-  let live=true,unavailable=false,queueBlocked=false,syncVersion=0,seq=0,timer:number|undefined;
+  let live=true,unavailable=false,queueBlocked=false,recoveredOnce=false,syncVersion=0,seq=0,timer:number|undefined;
   const host=macro02DeviceAuthorityR5(); // register the canonical invalidators first
   const clearTimer=()=>{if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}};
   const run=(own:number,retry:boolean)=>{
@@ -22,15 +25,18 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
    void host.resolve(uid).then(async r=>{
     if(!live||own!==seq)return;
     queueBlocked=r.mode==='hold'&&'queueBlocked' in r&&r.queueBlocked===true;
+    let reason:Macro02UIReasonR5=r.mode!=='hold'?'ready':queueBlocked?'pending':r.online===false?'offline':r.enrollment?.state==='hold'||r.enrollment?.state==='frozen'?'denied':'review';
     if(r.mode==='hold'&&!queueBlocked&&r.online&&r.enrollment?.state==='premium'){
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;
      queueBlocked=outcome==='pending';
-     if(outcome==='verified'&&retry){timer=window.setTimeout(()=>run(own,false),0);return;}
+     if(outcome==='verified'&&!recoveredOnce){recoveredOnce=true;timer=window.setTimeout(()=>run(own,false),0);return;}
+     if(outcome==='pending')reason='pending';
+     if(outcome==='new-device')reason='new-device';
      if(outcome==='transient'){
       // Bounded retry in the existing lifecycle. A sync event never grants access.
       if(retry){timer=window.setTimeout(()=>run(own,false),250);return;}
-      unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable'});return;
+      unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable',reason:'unavailable'});return;
      }
     }
     // An ACK may have landed between reading the outbox and resolving.
@@ -43,20 +49,20 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
      return;
     }
     rememberMacro02UIMode(uid,r.mode);
-    setMode({uid,mode:r.mode});
+    setMode({uid,mode:r.mode,reason});
    },(error:unknown)=>{
     if(!live||own!==seq)return;
     // A rejected device marker or enrollment identity is a real integrity hold,
     // not a connectivity problem. All other rejected checks remain fail-closed.
-    if(error instanceof Error&&['M02_R5_DEVICE_SCOPE','M02_ENROLLMENT_SCOPE','M02_ENROLLMENT_EPOCH'].includes(error.message)){rememberMacro02UIMode(uid,'hold');setMode({uid,mode:'hold'});return;}
+    if(error instanceof Error&&['M02_R5_DEVICE_SCOPE','M02_ENROLLMENT_SCOPE','M02_ENROLLMENT_EPOCH'].includes(error.message)){rememberMacro02UIMode(uid,'hold');setMode({uid,mode:'hold',reason:'review'});return;}
     // A concurrent auth/network invalidation can abort an otherwise valid read.
     // Retry once through the same authority; never retry a resolved clinical hold.
     if(retry)timer=window.setTimeout(()=>run(own,false),250);
-    else {unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable'});}
+    else {unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable',reason:'unavailable'});}
    });
   };
   const refresh=()=>{
-   const own=++seq;unavailable=false;queueBlocked=false;clearTimer();setMode({uid,mode:'checking'});
+   const own=++seq;unavailable=false;queueBlocked=false;recoveredOnce=false;clearTimer();setMode({uid,mode:'checking',reason:'checking'});
    if(document.visibilityState==='hidden')return;
    // Run outside Supabase auth callbacks and after synchronous invalidators.
    timer=window.setTimeout(()=>run(own,true),0);
@@ -75,8 +81,9 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
   document.addEventListener('visibilitychange',refresh);
   return ()=>{live=false;window.removeEventListener('sync:end',afterSync);++seq;clearTimer();subscription.unsubscribe();for(const e of events)window.removeEventListener(e,refresh);document.removeEventListener('visibilitychange',refresh);};
  },[uid,enabled,loading]);
- if(!enabled)return 'hold';
- if(loading)return 'checking';
- if(!uid)return 'hold';
- return mode?.uid===uid?mode.mode:getObservedMacro02UIMode(uid)??'checking';
+ if(!enabled||!uid&&!loading)return {mode:'hold',reason:'review'};
+ if(loading||!uid)return {mode:'checking',reason:'checking'};
+ if(mode?.uid===uid)return {mode:mode.mode,reason:mode.reason};
+ const observed=getObservedMacro02UIMode(uid);
+ return observed?{mode:observed,reason:'ready'}:{mode:'checking',reason:'checking'};
 }

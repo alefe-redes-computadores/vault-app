@@ -35,7 +35,10 @@ export function allowMacro02QueueR5(enrollment:Enrollment,item:PendingItem,rows:
 
 /** Shared classification for diagnostics and the existing authorization guard. */
 export function classifyMacro02QueueEligibilityR5(enrollment:Enrollment|null,item:PendingItem,rows:readonly PendingItem[],uid:string):'authority'|'transport'|'ambiguous'|null{
- if(!item.payload?.user_id)return 'ambiguous';
+ if(typeof item.payload?.user_id!=='string'||!item.payload.user_id)return 'ambiguous';
  if(!enrollment)return 'transport';
- try{return allowMacro02QueueR5(enrollment,item,rows,uid)?null:'authority';}catch{return 'ambiguous';}
+ try{
+  if(rows.some(r=>protectedTable(r.table)&&(!r.payload||typeof r.payload.user_id!=='string'||!r.payload.user_id)))return 'ambiguous';
+  return allowMacro02QueueR5(enrollment,item,rows,uid)?null:'authority';
+ }catch{return 'ambiguous';}
 }
