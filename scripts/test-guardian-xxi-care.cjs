@@ -67,6 +67,12 @@ care.dismissCareSuggestion(scope,'feature-material','linked-prescription');eq(ca
 const capabilityIds=new Set();for(const group of discovery.FEATURE_GROUPS)for(const item of group.items){assert(!capabilityIds.has(item.id));capabilityIds.add(item.id);const route=item.href.split('?')[0];assert(fs.existsSync(path.join(root,'app',route==='/'?'page.tsx':route.slice(1)+'/page.tsx')),'Missing capability route '+route);assertions+=2;}
 console.log(JSON.stringify({assertions,scope:'Extended synthetic CN03/CN05, CD07/CX01, route existence, isolation, immutable projection and independent dismissal slots'},null,2));
 
+const directory=load('lib/navigation/clinical-directory-m150.ts');
+const mappedRoutes=new Set([...directory.clinicalDirectoryM150,...directory.clinicalAdditionalSectionsM150].flatMap(g=>g.items.map(i=>i.href)));
+eq(discovery.FEATURE_GROUPS.flatMap(g=>g.items).filter(i=>mappedRoutes.has(i.href)).length,19);
+const supplyContext={...context,documentos:[...context.documentos,fixture('supply-doc',{category_id:'saude',type:'laudo'})],fornecimento:{processos:[fixture('process',{status:'ativo'})],ciclos:[fixture('cycle',{processo_id:'process',status:'preparando'})],itens:[fixture('item',{processo_id:'process',ciclo_id:'cycle',medicamento_id:'med'})],documentos:[fixture('link',{processo_id:'process',ciclo_id:'cycle',document_id:'supply-doc',estado:'preenchido',updated_at:stamp})]}};
+eq(discovery.projectFeatureOpportunities(supplyContext,scope).find(x=>x.id==='supply-document')?.href,'/saude/documentos/detalhes?id=supply-doc');
+for(const key of ['processos','ciclos','itens','documentos']){const foreign={...supplyContext,fornecimento:{...supplyContext.fornecimento,[key]:supplyContext.fornecimento[key].map(row=>({...row,person_id:'foreign'}))}};eq(discovery.projectFeatureOpportunities(foreign,scope).some(x=>x.id==='supply-document'),false);}
 const preference=load('lib/notification-preferences.ts');
 eq(preference.normalizeDiscoveryPreferences({brain:false,home:'false',doses:false}),{brain:false,home:true});
 eq(preference.normalizeDiscoveryPreferences(null),{brain:true,home:true});

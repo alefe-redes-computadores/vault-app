@@ -1,0 +1,22 @@
+# Guardian XXII-R2 — Fase G / checkpoint de implementação
+
+Estado: DRAFT / HOLD MERGE E PROMOÇÃO. Não é certificação.
+Baseline: 45b32f8a9069f4d02485ae98ec0ff3463c49475b; tree 297efc8dee3f9e8b85b88875336bebf43810ad91.
+Branch única: engineering/guardian-xxii-phase-g.
+Patrimônio: VAULT-XXII-Auditoria.html, VAULT-XXII-Matrizes.xlsx, VAULT-XXII-Evidencias.zip; 157/157 hashes verificados nesta sucessão. Inventários e resultados desfavoráveis mantidos na Biblioteca; não houve novo inventário.
+
+## Integrações
+- 584f1a6121153a0025f317e8a717fbf2f952de31: replay canônico ampliado; R5 transitório com retry limitado; dias ordenado e alertas indexados; elegibilidade documental antes do vencedor.
+- 7c93473ecaaa7a893be1935ef6bf6dda40b275f0: visibilidade de retirada e separação explícita; leitura de recibo ampliada; dispensa contextual antes do limite e testes direcionados.
+- Este delta: reutilização de destinos do Mapa no Brain (19 entradas comuns) e oportunidade documental de fornecimento baseada exclusivamente em relações reais e escopo.
+
+## Pendências bloqueantes
+- pontual.patch não aplicado: exige decisão explícita, persistência de proveniência, edição e prova remota; não inferir origem habitual nem alterar dados em produção.
+- Replay com contagem de estoque explícita: recusa conservadora até provar intenção por recibo completo; não certificado. Idempotência completa, todos os consumidores e ACK real ainda precisam de validação.
+- R5: recuperar automaticamente todos os estados recuperáveis no host, revisar UX manual sem contornar autoridade; continuidade de formulários após interrupção e revisão dos bloqueios globais.
+- G02: equivalência e benchmarks na candidata, PERF11, processamento e memória.
+- G03: registro semântico completo, permissões, demais relações, projeções compartilhadas e descoberta progressiva. Oportunidade adicional não significa cobertura integral.
+- G04: H01, testes cumulativos V63/V70/TS/Macro02/RX04, Web/Android, revisão independente e homologação física.
+
+## Execução e proteção
+Clone local indisponível por DNS; execução de comandos do repositório depende do runner GitHub. CI direcionado reutiliza testes existentes com dados sintéticos, sem build/publicação. Não declarar PASS antes do readback. Nenhuma alteração em main, Supabase, RLS, migrations, dados pessoais, build B2418 ou promoção anterior. Rollback da candidata por revert de commits na branch; sem force push. Gate completo somente após consolidar contratos.

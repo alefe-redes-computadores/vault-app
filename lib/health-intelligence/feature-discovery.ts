@@ -1,37 +1,38 @@
 /** CD07/CX01: a read-only capability inventory and scoped projection.
  * No new Brain, clinical writes, notifications, provider queries or telemetry.
  * Entry points are verified against actual app routes by the candidate gate. */
+import {clinicalCapabilityHrefM150} from "@/lib/navigation/clinical-directory-m150";
 import type {HealthInsightContext} from "@/lib/health-insights";
 export const FEATURE_GROUPS=[
  {id:"organize",title:"Organizar meu cuidado",items:[
   {id:"review",label:"Revisar registros anteriores",purpose:"Organize vários dias em uma sessão, confirmando somente o que aconteceu.",href:"/?open=care-continuity",tone:"routine"},
-  {id:"supply",label:"Planejar fornecimento",purpose:"Consulte planejamento, retiradas e aquisições em conjunto.",href:"/saude/fornecimento",tone:"supply"},
-  {id:"prescriptions",label:"Consultar receitas e aquisições",purpose:"Encontre documentos e histórico de fornecimento já cadastrados.",href:"/saude/renovacao",tone:"document"},
-  {id:"withdrawals",label:"Conferir retiradas",purpose:"Veja compromissos e registros de recebimento separadamente.",href:"/saude/retiradas",tone:"supply"},
-  {id:"medications",label:"Consultar medicamentos",purpose:"Acesse cadastros e informações vinculadas sem alterar o tratamento.",href:"/saude/medicamentos",tone:"routine"},
+  {id:"supply",label:"Planejar fornecimento",purpose:"Consulte planejamento, retiradas e aquisições em conjunto.",href:clinicalCapabilityHrefM150("fornecimento"),tone:"supply"},
+  {id:"prescriptions",label:"Consultar receitas e aquisições",purpose:"Encontre documentos e histórico de fornecimento já cadastrados.",href:clinicalCapabilityHrefM150("renovacao"),tone:"document"},
+  {id:"withdrawals",label:"Conferir retiradas",purpose:"Veja compromissos e registros de recebimento separadamente.",href:clinicalCapabilityHrefM150("retiradas"),tone:"supply"},
+  {id:"medications",label:"Consultar medicamentos",purpose:"Acesse cadastros e informações vinculadas sem alterar o tratamento.",href:clinicalCapabilityHrefM150("medicamentos"),tone:"routine"},
  ]},
  {id:"prepare",title:"Preparar consultas e organizar documentos",items:[
-  {id:"reports",label:"Organizar informações para uma consulta",purpose:"Consulte os relatórios existentes da pessoa ativa.",href:"/saude/relatorios",tone:"document"},
-  {id:"timeline",label:"Rever a história do cuidado",purpose:"Navegue pelos acontecimentos registrados em ordem temporal.",href:"/saude/timeline",tone:"record"},
-  {id:"documents",label:"Encontrar documentos de saúde",purpose:"Consulte receitas, laudos e outros documentos guardados.",href:"/saude/documentos",tone:"document"},
-  {id:"consultations",label:"Organizar consultas",purpose:"Consulte compromissos, detalhes e registros anteriores.",href:"/saude/consultas",tone:"record"},
-  {id:"exams",label:"Organizar exames",purpose:"Acesse os exames cadastrados e seus detalhes.",href:"/saude/exames",tone:"record"},
+  {id:"reports",label:"Organizar informações para uma consulta",purpose:"Consulte os relatórios existentes da pessoa ativa.",href:clinicalCapabilityHrefM150("relatorio"),tone:"document"},
+  {id:"timeline",label:"Rever a história do cuidado",purpose:"Navegue pelos acontecimentos registrados em ordem temporal.",href:clinicalCapabilityHrefM150("linha-registros"),tone:"record"},
+  {id:"documents",label:"Encontrar documentos de saúde",purpose:"Consulte receitas, laudos e outros documentos guardados.",href:clinicalCapabilityHrefM150("documentos"),tone:"document"},
+  {id:"consultations",label:"Organizar consultas",purpose:"Consulte compromissos, detalhes e registros anteriores.",href:clinicalCapabilityHrefM150("consultas"),tone:"record"},
+  {id:"exams",label:"Organizar exames",purpose:"Acesse os exames cadastrados e seus detalhes.",href:clinicalCapabilityHrefM150("exames"),tone:"record"},
  ]},
  {id:"follow",title:"Conhecer meu histórico e recursos de acompanhamento",items:[
-  {id:"treatments",label:"Acessar tratamentos registrados",purpose:"Consulte os vínculos do tratamento existente.",href:"/saude/tratamentos",tone:"routine"},
-  {id:"records",label:"Consultar registros de saúde",purpose:"Veja observações e medições registradas, sem presumir dados ausentes.",href:"/saude/registros",tone:"record"},
-  {id:"journal",label:"Conhecer o diário privado",purpose:"Um espaço opcional para escrever com suas palavras, sem análise automática.",href:"/saude/diario",tone:"record"},
+  {id:"treatments",label:"Acessar tratamentos registrados",purpose:"Consulte os vínculos do tratamento existente.",href:clinicalCapabilityHrefM150("tratamentos"),tone:"routine"},
+  {id:"records",label:"Consultar registros de saúde",purpose:"Veja observações e medições registradas, sem presumir dados ausentes.",href:clinicalCapabilityHrefM150("registros"),tone:"record"},
+  {id:"journal",label:"Conhecer o diário privado",purpose:"Um espaço opcional para escrever com suas palavras, sem análise automática.",href:clinicalCapabilityHrefM150("diario-pessoal"),tone:"record"},
   {id:"evidence",label:"Consultar alertas e evidências",purpose:"Veja as observações e limitações do Brain em sua central existente.",href:"/inteligencia/alertas",tone:"brain"},
-  {id:"history",label:"Consultar a linha clínica",purpose:"Explore fatos registrados por data e categoria.",href:"/saude/linha-clinica",tone:"record"},
-  {id:"rehab",label:"Organizar reabilitação",purpose:"Consulte programas e acompanhamentos cadastrados.",href:"/saude/reabilitacao",tone:"record"},
-  {id:"surgeries",label:"Rever cirurgias registradas",purpose:"Consulte procedimentos, histórico e documentos relacionados.",href:"/saude/cirurgias",tone:"record"},
+  {id:"history",label:"Consultar a linha clínica",purpose:"Explore fatos registrados por data e categoria.",href:clinicalCapabilityHrefM150("linha-clinica"),tone:"record"},
+  {id:"rehab",label:"Organizar reabilitação",purpose:"Consulte programas e acompanhamentos cadastrados.",href:clinicalCapabilityHrefM150("reabilitacao"),tone:"record"},
+  {id:"surgeries",label:"Rever cirurgias registradas",purpose:"Consulte procedimentos, histórico e documentos relacionados.",href:clinicalCapabilityHrefM150("cirurgias"),tone:"record"},
  ]},
  {id:"connected",title:"Encontrar registros e ferramentas de saúde conectada",items:[
   {id:"health",label:"Consultar Minha Saúde",purpose:"Veja as medições e origens registradas no painel existente.",href:"/saude/minha-saude",tone:"record"},
-  {id:"vital",label:"Conhecer o Vital",purpose:"Consulte as ferramentas de organização e registros disponíveis no Vital.",href:"/saude/vital",tone:"record"},
-  {id:"network",label:"Encontrar minha rede de saúde",purpose:"Acesse profissionais, estabelecimentos e demais cadastros da rede.",href:"/saude/rede",tone:"record"},
-  {id:"reminders",label:"Gerenciar lembretes",purpose:"Consulte os controles de horários e preferências já existentes.",href:"/saude/lembretes",tone:"routine"},
-  {id:"exams-order",label:"Organizar pedidos de exames",purpose:"Consulte pedidos, sessões e resultados na área correspondente.",href:"/saude/exames/pedidos",tone:"record"},
+  {id:"vital",label:"Conhecer o Vital",purpose:"Consulte as ferramentas de organização e registros disponíveis no Vital.",href:clinicalCapabilityHrefM150("vital"),tone:"record"},
+  {id:"network",label:"Encontrar minha rede de saúde",purpose:"Acesse profissionais, estabelecimentos e demais cadastros da rede.",href:clinicalCapabilityHrefM150("rede"),tone:"record"},
+  {id:"reminders",label:"Gerenciar lembretes",purpose:"Consulte os controles de horários e preferências já existentes.",href:clinicalCapabilityHrefM150("lembretes"),tone:"routine"},
+  {id:"exams-order",label:"Organizar pedidos de exames",purpose:"Consulte pedidos, sessões e resultados na área correspondente.",href:clinicalCapabilityHrefM150("pedidos-exames"),tone:"record"},
  ]},
 ] as const;
 export type DiscoveryTone="routine"|"supply"|"document"|"record"|"brain";
@@ -68,6 +69,15 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  if(linked&&linked.document_id){
   const doc=docMap.get(linked.document_id)!;
   if(doc.category_id==="saude")add("linked-prescription","Receita vinculada ao histórico","Há uma receita ligada por cadastro ao histórico deste medicamento. Você pode consultar o documento original.",target("/saude/documentos/detalhes",doc.id),"document",[linked.id,linked.medicamento_id,doc.id,linked.data]);
+ }
+ // Explicit supply document relationships: no assumption of delivery, authorization or receipt.
+ const supply=ctx.fornecimento;
+ if(supply){
+  const processes=new Map(owned(supply.processos,scope).filter(row=>row.status==="ativo").map(row=>[row.id,row]));
+  const cycles=new Map(owned(supply.ciclos,scope).filter(row=>row.status!=="encerrado"&&processes.has(row.processo_id)).map(row=>[row.id,row]));
+  const linkedCycles=new Set(owned(supply.itens,scope).filter(row=>meds.has(row.medicamento_id)&&cycles.get(row.ciclo_id)?.processo_id===row.processo_id).map(row=>row.ciclo_id));
+  const evidence=newest(owned(supply.documentos,scope).filter(row=>linkedCycles.has(row.ciclo_id)&&cycles.get(row.ciclo_id)?.processo_id===row.processo_id&&docMap.get(row.document_id)?.category_id==="saude"&&civil(row.updated_at?.slice(0,10))&&row.updated_at.slice(0,10)<=day),row=>row.updated_at);
+  if(evidence)add("supply-document","Consultar documento de fornecimento","Existe um documento de saúde vinculado a um processo ativo e a um ciclo com medicamento cadastrado. Consulte o arquivo sem presumir autorização ou entrega.",target("/saude/documentos/detalhes",evidence.document_id),"document",[evidence.id,evidence.processo_id,evidence.ciclo_id,evidence.document_id,evidence.estado,evidence.updated_at]);
  }
  const visits=owned(ctx.consultas,scope);
  const visit=newest(visits.filter(row=>row.status==="realizada"&&civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
