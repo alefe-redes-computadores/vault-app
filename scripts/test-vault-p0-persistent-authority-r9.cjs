@@ -10,7 +10,7 @@ const uid=intent.stockBefore.user_id,epoch=enrollment.epoch,scope=intent.stockAf
 assert.equal(enrollment.account_id,uid);assert.equal(enrollment.state,'premium');assert.equal(ledger.rows[0].status,'committed');
 const enrollmentIdentity=JSON.stringify(enrollment);
 const db=new Dexie('vault-p0-persistent-'+Date.now());
-db.version(1).stores({syncQueue:'id,chave,table,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]',medicamentos:'id',doseLogs:'id',persons:'id',renovacoes:'id',retiradas:'id',macro02_device_enrollment:'account_id'});
+db.version(1).stores({syncQueue:'id,chave,table,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]',medicamentos:'id',doseLogs:'id',persons:'id',renovacoes:'id',retiradas:'id',fornecimento_ciclos:'id',fornecimento_itens:'id,ciclo_id',macro02_device_enrollment:'account_id'});
 const marker={format:'macro02-device-r5',account_id:uid,epoch,generation:enrollment.generation,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)};
 const session={user:{id:uid},access_token:'synthetic-p0-token'};
 const listeners=new Set();let response=ledger,mode='normal',reads=0;
@@ -19,9 +19,10 @@ const supabase={auth:{getSession:async()=>({data:{session},error:null}),getUser:
  if(name==='vault_macro02_read_active_receipts_r7')return {setHeader(k,v){assert.equal(v,'Bearer '+session.access_token);return {abortSignal:async()=>{reads++;assert.equal(args.p_epoch,epoch);assert.deepEqual(args.p_ids,[response.rows[0].operation_id]);if(mode==='session')for(const cb of [...listeners])cb('SIGNED_OUT',null);return {data:structuredClone(response),error:null};}};}};
  throw Error('unexpected RPC (mutation forbidden): '+name);
 }};
-const root=path.resolve(__dirname,'..'),cache=new Map();
+const root=path.resolve(__dirname,'..'),cache=new Map();let testAuthority;
 function load(rel){const filename=path.resolve(root,rel);if(cache.has(filename))return cache.get(filename).exports;const mod=new Module(filename,module);cache.set(filename,mod);mod.filename=filename;mod.paths=Module._nodeModulePaths(path.dirname(filename));const req=mod.require.bind(mod);mod.require=id=>{
  if(id==='@/lib/db')return {db};
+ if(id==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:uid=>testAuthority.prepareWrite(uid)};
  if(id==='@/lib/supabase/client')return {supabase};
  if(id==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:session.user},error:null})};
  if(id==='@/lib/sync/macro02-atomic')return load('lib/sync/macro02-atomic.ts');
@@ -43,7 +44,7 @@ async function rejectCase(label,row=item,medicine=med,reply=ledger,fault='normal
 (async()=>{
  await reset();
  await db.close();await db.open();assert.deepEqual(await db.syncQueue.get(item.id),item);
- const authority=createMacro02DeviceAuthorityR5({localAccount:async()=>uid,online:()=>true,readRemote:readMacro02EnrollmentR5,readDevice:id=>db.macro02_device_enrollment.get(id),queue:readMacro02AuthorityQueue});
+ const authority=testAuthority=createMacro02DeviceAuthorityR5({localAccount:async()=>uid,online:()=>true,readRemote:readMacro02EnrollmentR5,readDevice:id=>db.macro02_device_enrollment.get(id),queue:readMacro02AuthorityQueue});
  assert.equal((await authority.resolve(uid)).mode,'hold');await assert.rejects(()=>authority.prepareWrite(uid),/REVIEW_REQUIRED/);
  assert.equal(verifyPersistentReceiptR9(item,uid,enrollment,ledger).kind,'committed');
  const outcome=await runQueueDispatchR5(item,uid,{readEnrollment:()=>readMacro02EnrollmentR5(uid),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:async()=>{throw Error('unexpected dispatch');},recoverBlocked:e=>recoverBlockedReceiptR9(item,uid,e),dispatch:async()=>{throw Error('unexpected dispatch');}});
@@ -52,6 +53,28 @@ async function rejectCase(label,row=item,medicine=med,reply=ledger,fault='normal
  assert.equal((await authority.resolve(uid)).mode,'premium');await (await authority.prepareWrite(uid)).assertFinalQueue();
  assert.equal(JSON.stringify(enrollment),enrollmentIdentity);
  console.log('P0_PERSISTENT_SAME_ENROLLMENT_PG17_DEXIE_RECOVERY_PASS');
+ // Actual producer previously wrote a legacy row without asking Macro02.
+ // Use the same authority instance, real Dexie transaction and canonical staging.
+ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const common={user_id:uid,person_id:person,created_at:'2026-11-26T12:00:00Z',updated_at:'2026-11-26T12:00:00Z',synced:true};
+ const withdrawal={...common,id:id(9911),medicamento_id:med.id,data:'2026-12-26',tipo:'sus',status:'agendada'};
+ const cycle={...common,id:id(9912),processo_id:id(9913)};
+ await db.retiradas.put(withdrawal);await db.fornecimento_ciclos.put(cycle);await db.fornecimento_itens.put({...common,id:id(9914),ciclo_id:cycle.id,medicamento_id:med.id});
+ const supply=load('lib/repositories/healthSupply.ts').healthSupplyRepository;
+ const beforeLink=await snapshot();
+ const fail=()=>{throw Error('synthetic P0 outbox interruption');};
+ db.syncQueue.hook('creating',fail);
+ try{await assert.rejects(supply.linkWithdrawal(person,withdrawal.id,cycle.id),/synthetic P0 outbox interruption/);}finally{db.syncQueue.hook('creating').unsubscribe(fail);}
+ assert.deepEqual(await snapshot(),beforeLink);
+ await supply.linkWithdrawal(person,withdrawal.id,cycle.id);
+ const generated=await db.syncQueue.toArray();assert.equal(generated.length,1);
+ const {countMacro02ActivePending}=load('lib/dose-premium/cutover-active-queue-r5.ts');
+ assert.deepEqual(countMacro02ActivePending(generated,uid,epoch),{legacy:0,premium:1,unclassified:0});
+ const metadata=generated[0].payload.macro02_metadata;assert.equal(metadata.epoch,epoch);assert.equal(metadata.changes.length,1);assert.equal(metadata.changes[0].kind,'withdrawal-plan');assert.equal(metadata.changes[0].before.fornecimento_id,null);assert.equal(metadata.changes[0].after.fornecimento_id,cycle.processo_id);assert.equal(metadata.changes[0].after.fornecimento_ciclo_id,cycle.id);
+ assert.deepEqual(await db.medicamentos.get(med.id),{...med,synced:true});assert.deepEqual(await db.doseLogs.get(dose.id),{...dose,synced:true});assert.deepEqual(await db.macro02_device_enrollment.get(uid),marker);
+ assert.equal((await authority.resolve(uid)).mode,'premium');
+ console.log('P0_SUPPLY_PRODUCER_CANONICAL_OUTBOX_ROLLBACK_PASS');
+
  const different={...item,payload:{...item.payload,macro02_epoch:'00000000-0000-4000-8000-000000009998'}};
  await rejectCase('explicit different epoch',different);
  await rejectCase('invalid epoch',{...item,payload:{...item.payload,macro02_epoch:null}});
