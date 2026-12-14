@@ -69,7 +69,7 @@ export async function finalizeMacro02Atomic(item:SyncQueueItem,ack:AtomicAck,ass
  const intent=intentFromQueue(item);if(!intent||!item.id)throw Error('Intenção ausente.');assertAtomicAck(intent,ack);
  const {data,error}=await getLocalFirstAuthUser();if(error||data.user?.id!==intent.stockBefore.user_id)throw Error('Conta mudou durante a sincronização.');assertSession();
  return db.transaction('rw',[db.syncQueue,db.doseLogs,db.medicamentos,db.persons,db.renovacoes,db.retiradas],async()=>{
-  assertSession();const current=await db.syncQueue.get(item.id!);assertSession();if(!current||current.chave!==item.chave||current.updated_at!==item.updated_at||JSON.stringify(current.payload)!==JSON.stringify(item.payload))return false;
+  assertSession();const current=await db.syncQueue.get(item.id!);assertSession();if(!current||current.table!==item.table||current.operation!==item.operation||current.chave!==item.chave||current.updated_at!==item.updated_at||JSON.stringify(current.payload)!==JSON.stringify(item.payload))return false;
   const scope=intent.stockBefore,person=await db.persons.get(scope.person_id);if(!person||person.user_id!==scope.user_id)throw Error('Pessoa mudou durante a sincronização.');
   const chain=await readMedicationChain(scope);if(chain[0]?.operationId!==intent.operationId)return false;
   assertSession();const remaining=chain.slice(1);

@@ -48,6 +48,6 @@ export function verifyPersistentReceiptR9(row:PendingItem,uid:string,e:Enrollmen
  const receipt=raw.rows[0];
  if(!record(receipt)||receipt.operation_id!==op.id)return {kind:'unproven' as const};
  if(receipt.status==='absent_at_fence'&&!('request' in receipt)&&!('ack' in receipt))return {kind:'absent' as const};
- if(receipt.status!=='committed'||cutoverCanonical(receipt.request)!==cutoverCanonical(op.request))return {kind:'unproven' as const};
- try{op.ack(receipt.ack);return {kind:'committed' as const,envelope:op.kind,ack:receipt.ack};}catch{return {kind:'unproven' as const};}
+ if(receipt.status!=='committed')return {kind:'unproven' as const};
+ try{if(cutoverCanonical(receipt.request)!==cutoverCanonical(op.request))return {kind:'unproven' as const};op.ack(receipt.ack);return {kind:'committed' as const,envelope:op.kind,ack:receipt.ack};}catch{return {kind:'unproven' as const};}
 }

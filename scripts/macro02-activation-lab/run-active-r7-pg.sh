@@ -127,5 +127,23 @@ node "$p/active-fixtures-r7.cjs" "$out" v51-prepare
 psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-ack.json"
 psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-retry.json"
 node "$p/active-fixtures-r7.cjs" "$out" v51-verify
+if [[ "${VAULT_P0_PERSISTENT_FIXTURE:-0}" == 1 ]]; then
+  psql_lab -qAt <<'SQL' > "$out/p0-enrollment.json"
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false) \g /dev/null
+SELECT public.vault_macro02_read_enrollment_r5();
+SQL
+  psql_lab -qAt <<'SQL' > "$out/p0-ledger.json"
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false) \g /dev/null
+SELECT public.vault_macro02_read_active_receipts_r7('00000000-0000-4000-8000-000000000003',ARRAY['00000000-0000-4000-8000-000000000833'::uuid]);
+SQL
+  psql_lab -qAt <<'SQL' > "$out/p0-absent.json"
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false) \g /dev/null
+SELECT public.vault_macro02_read_active_receipts_r7('00000000-0000-4000-8000-000000000003',ARRAY['00000000-0000-4000-8000-000000009999'::uuid]);
+SQL
+  node scripts/test-vault-p0-persistent-authority-r9.cjs "$out"
+fi
 psql_lab < "$p/stock-count-v51-tests.sql"
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS
