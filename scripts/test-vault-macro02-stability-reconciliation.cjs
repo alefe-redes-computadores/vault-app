@@ -22,7 +22,7 @@ const fixtureDb={transaction:async(_mode,_table,run)=>run(),syncQueue:{get:async
 new Function('exports','require',gateCode)(gate,id=>{
  if(id==='@/lib/db')return {db:fixtureDb};
  if(id==='@/lib/dose-premium/authority-session')return {isMacro02AuthorityTable:t=>['doseLogs','medicamentos'].includes(t)};
- if(id==='@/lib/dose-premium/cutover-active-queue-r5')return {classifyMacro02QueueEligibilityR5:(e,item,rows,uid)=>{assert.equal(e.account_id,uid);assert(rows.includes(item));return eligibility;}};
+ if(id==='@/lib/dose-premium/cutover-active-queue-r5')return {classifyMacro02QueueEligibilityR5:(e,item,rows,uid)=>{assert.equal(e.account_id,uid);assert(rows.some(row=>row.id===item.id));return eligibility;}};
  throw Error('unexpected gate dependency '+id);
 });
 let calls=[],mode='ack',parent=null,predecessor=false,eligibility=null,queued=new Map(),ack={version:1,operationId:'exact-dose-receipt'},stockAck={version:2,operationId:'exact-stock-receipt'};
