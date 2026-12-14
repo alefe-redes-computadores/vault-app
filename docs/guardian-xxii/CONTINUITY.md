@@ -26,3 +26,6 @@ Primeiro laboratório 49348498690: seis suítes direcionadas e TS SUCCESS no HEA
 
 ## XXII-R2 — regressão de fixture e prova PostgreSQL
 Run 49350148736 FAIL: cenário independente executado após outras intenções pendentes, recusa legítima M02_RESIDUAL_CLINICAL_PENDING. Isolado o cenário em execução separada da mesma suíte; preservada e testada a recusa anterior ao ACK e retomada posterior. Acrescentado cenário de recibo independente ao laboratório PG17 R7 existente, sem alterar migrations nem expectativas históricas. R5: após recuperação positiva, solicitar nova resolução canônica mesmo se evento de atualização não alcançar consumidor; sem concessão pelo retorno da recuperação. Gates novos ainda pendentes.
+
+## MASTER P0 — queue eligibility and automatic wake
+PR #72 comment 7708360875. Prior HEAD 48f5db338f0743d7d45949ddf59593637e1eb3c9: run 49351807987 SUCCESS (targeted, PostgreSQL R7 independent receipt and TS). Local eligibility reason for actual skip paths, exact queue revision guard, diagnosis and event-driven wake of the existing processor for a known device. No change to epoch policy, canonical request or ACK. No polling for authority-only holds. New tests pending; full processor-to-ACK-to-recovery UI and physical incident attribution not certified.

@@ -51,6 +51,12 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(independentCompound.stock.acquisition.observacoes,independentReceipt.observacoes);
  for(const field of supplyNote.HABITUAL_SUPPLY_FIELDS)assert(!Object.hasOwn(independentCompound.stock.medicationPatch,field));
  const pendingReceipt=await db.renovacoes.get(independentId),pendingRows=await db.syncQueue.toArray();
+ const {classifyMacro02QueueEligibilityR5}=load('lib/dose-premium/cutover-active-queue-r5.ts');
+ const activeEnrollment={format:'macro02-enrollment-r3',account_id:uid,state:'premium',epoch,minimum_protocol:3,generation:2};
+ assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,independentQueue,pendingRows,uid),null);
+ assert.equal(classifyMacro02QueueEligibilityR5({...activeEnrollment,epoch:id(999)},independentQueue,pendingRows,uid),'authority');
+ assert.equal(classifyMacro02QueueEligibilityR5(null,independentQueue,pendingRows,uid),'transport');
+ assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,{...independentQueue,payload:{...independentQueue.payload,user_id:undefined}},pendingRows,uid),'ambiguous');
  await assert.rejects(repo.update(independentId,pid,{observacoes:'QA pending edit'}),/M02_RESIDUAL_CLINICAL_PENDING/);
  assert.deepEqual(await db.renovacoes.get(independentId),pendingReceipt);assert.deepEqual(await db.syncQueue.toArray(),pendingRows);
  assert.equal(await transport.finalizeCompoundR6(independentQueue,await transport.sendCompoundR6(independentQueue,uid)),true);

@@ -28,7 +28,7 @@ import { pullAllData } from "@/lib/sync/pull";
 import { enfileirarOperacao } from "@/lib/sync/enfileirarOperacao";
 import { supabase } from "@/lib/supabase/client";
 import type { DoseLog } from "@/lib/types";
-import { getSyncQueueState, summarizeSyncQueue } from "@/lib/sync/queue-health";
+import { getSyncQueueState, summarizeSyncQueue, queueEligibilityText } from "@/lib/sync/queue-health";
 import { runManualVaultSync } from "@/lib/sync/manual-sync";
 import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
 import { readOperationEvidence, type OperationEvidence, getPullFailureMessage } from "@/lib/sync/diagnostics";
@@ -388,9 +388,13 @@ export default function DiagnosticoPage() {
           </div>
           {syncRuntime.lastSyncedAt&&<p className="px-4 pb-3 text-xs text-ink-muted">Última sincronização confirmada: {new Date(syncRuntime.lastSyncedAt).toLocaleString("pt-BR")}</p>}
           <div className="grid grid-cols-3 border-y border-surface-border/60 bg-black/10">
-            {([ ["Para enviar", queueHealth.ready], ["Em espera", deferred], ["Revisar", failed] ] as const).map(([label,value])=><div key={label} className="border-r border-surface-border/60 px-2 py-2.5 text-center last:border-r-0"><strong className={label==='Revisar'&&value>0?'text-amber-300':'text-ink-primary'}>{queueKnown?value:"—"}</strong><p className="mt-0.5 text-[9px] text-ink-muted">{label}</p></div>)}
+            {([ ["A avaliar / enviar", queueHealth.ready], ["Em espera", deferred], ["Revisar", failed] ] as const).map(([label,value])=><div key={label} className="border-r border-surface-border/60 px-2 py-2.5 text-center last:border-r-0"><strong className={label==='Revisar'&&value>0?'text-amber-300':'text-ink-primary'}>{queueKnown?value:"—"}</strong><p className="mt-0.5 text-[9px] text-ink-muted">{label}</p></div>)}
           </div>
           <div className="p-3">
+            {(["dependency","authority","transport","ambiguous"] as const).map(reason=>{
+              const count=queue.filter(item=>item.eligibility_block===reason&&getSyncQueueState(item)!=="failed").length;
+              return count>0?<p key={reason} className="mb-2 text-xs text-ink-muted">{count} · {queueEligibilityText[reason]}</p>:null;
+            })}
             {failed>0?<button disabled={!isOnline||syncBusy} onClick={()=>void resetFailedItems()} className="mb-2 min-h-12 w-full rounded-xl bg-amber-400 px-3 text-sm font-bold text-void disabled:opacity-40">Liberar {failed} {failed===1?'falha':'falhas'} para nova tentativa</button>:null}
             <button disabled={!isOnline||syncBusy||failed>0} onClick={()=>void syncNow()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-4 text-sm font-semibold text-ice disabled:opacity-40">{syncBusy?<Loader2 className="motion-safe:animate-spin" size={17}/>:<RefreshCw size={17}/>} {syncBusy?'Sincronizando…':failed>0?'Sincronizar após liberar':'Conferir e sincronizar'}</button>
           </div>

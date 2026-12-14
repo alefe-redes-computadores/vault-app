@@ -7,9 +7,9 @@ const enrollment={account_id:uid,epoch,state:'premium',generation:3};
 const selection={online:true,mode:'hold',enrollment};
 const old={epoch,generation:2};
 async function run({marker=old,saved=null,rows=[],result=selection,owner=uid,remote=enrollment,match=true}={}){
- let reads=0,writes=0,events=0;
+ let reads=0,writes=0,events=0,wakes=0;
  const db={table:()=>({get:async()=>marker,put:async()=>writes++}),transaction:async(_,tables,f)=>f(),
-  syncQueue:{filter:fn=>({first:async()=>rows.find(fn)})}};
+  syncQueue:{filter:fn=>({toArray:async()=>rows.filter(fn)})}};
  const simulated={
   '@/lib/db':{db},
   './macro02-auto-preparation':{readMacro02PrivateStatus:async(id,silent)=>{assert.equal(id,uid);assert(silent);return saved;}},
@@ -25,11 +25,15 @@ async function run({marker=old,saved=null,rows=[],result=selection,owner=uid,rem
   './macro02-legacy-history':{readAuthenticatedLegacyHistory:async()=>[]},
   '@/lib/dose-premium/cutover-projection-lab':{projectMacro02CutoverLab:()=>({inspection:{localMatchesFence:match,blockers:[],differences:[]}})}
  };
- const win={removeEventListener(){},addEventListener(){},dispatchEvent(){events++;}};
+ const win={removeEventListener(){},addEventListener(){},dispatchEvent(e){if(e.type==='sync:process')wakes++;else events++;}};
  const api={};
  new Function('exports','require','navigator','window','document',code)(api,id=>simulated[id]||{},{onLine:true},win,win);
  const [one,two]=await Promise.all([api.recoverKnownDeviceR5(uid,result),api.recoverKnownDeviceR5(uid,result)]);
  assert.equal(one,two);
+ if(rows.length&&result===selection&&owner===uid&&marker===old){
+  const eligible=rows.some(r=>r.payload?.user_id===uid&&!r.failed&&r.eligibility_block!=='ambiguous');
+  await api.recoverKnownDeviceR5(uid,result);assert.equal(wakes,eligible?1:0,'one automatic wake per unchanged queue');
+ }
  return [one,reads,writes,events];
 }
 (async()=>{
@@ -45,5 +49,6 @@ async function run({marker=old,saved=null,rows=[],result=selection,owner=uid,rem
  assert.deepEqual(await run({owner:'other'}),stop);
  assert.deepEqual(await run({remote:{...enrollment,epoch:'changed'}}),stop);
  for(const payload of [{},{user_id:uid}])assert.deepEqual(await run({rows:[{payload}]}),['pending',0,0,0]);
+ for(const eligibility_block of ['authority','ambiguous'])assert.deepEqual(await run({rows:[{payload:{user_id:uid},eligibility_block}]}),['pending',0,0,0]);
  console.log('Known device automatic recovery PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});

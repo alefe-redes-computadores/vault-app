@@ -32,3 +32,10 @@ export function allowMacro02QueueR5(enrollment:Enrollment,item:PendingItem,rows:
  const p=countMacro02ActivePending(rows,uid,e.epoch);
  return !p.legacy&&!p.unclassified&&p.premium>0&&countMacro02ActivePending([item],uid,e.epoch).premium===1;
 }
+
+/** Shared classification for diagnostics and the existing authorization guard. */
+export function classifyMacro02QueueEligibilityR5(enrollment:Enrollment|null,item:PendingItem,rows:readonly PendingItem[],uid:string):'authority'|'transport'|'ambiguous'|null{
+ if(!item.payload?.user_id)return 'ambiguous';
+ if(!enrollment)return 'transport';
+ try{return allowMacro02QueueR5(enrollment,item,rows,uid)?null:'authority';}catch{return 'ambiguous';}
+}

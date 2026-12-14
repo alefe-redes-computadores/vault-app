@@ -86,6 +86,8 @@ async function verifyFresh(uid:string,expected?:Selection['enrollment']){
 // A past verification is only a reason to attempt the normal online check.
 // It is never a grant. All UI consumers share the same attempt.
 type Selection=Awaited<ReturnType<ReturnType<typeof macro02DeviceAuthorityR5>['resolve']>>;
+// One wake per material queue snapshot and enrollment, not polling.
+let lastRecoveryWake:{key:string;signature:string}|undefined;
 let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'transient'>}|undefined;
 export function recoverKnownDeviceR5(uid:string,selected:Selection){
  const e=selected.enrollment;
@@ -103,7 +105,20 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
    const saved=await readMacro02PrivateStatus(uid,true);
    if(!saved?.completed||saved.account_id!==uid||saved.epoch!==e.epoch)return 'stop';
   }
-  if(await db.syncQueue.filter(row=>!row.payload?.user_id||row.payload.user_id===uid).first())return 'pending';
+  if(!online()||document.visibilityState==='hidden'||await localAccount()!==uid)return 'stop';
+  const pending=await db.syncQueue.filter(row=>!row.payload?.user_id||row.payload.user_id===uid).toArray();
+  if(pending.length){
+   const signature=JSON.stringify(pending.map(row=>[row.id,row.updated_at]).sort());
+   // A previous block is diagnostic, not a durable prohibition. Recheck once
+   // on a new enrollment/material queue; the processor owns the fresh guard.
+   const eligible=pending.some(row=>row.payload?.user_id===uid&&!row.failed&&row.eligibility_block!=='ambiguous');
+   if(eligible&&(lastRecoveryWake?.key!==key||lastRecoveryWake.signature!==signature)){
+    lastRecoveryWake={key,signature};
+    if(online()&&document.visibilityState!=='hidden'&&await localAccount()===uid)window.dispatchEvent(new Event('sync:process'));
+   }
+   return 'pending';
+  }
+  if(lastRecoveryWake?.key===key)lastRecoveryWake=undefined;
   if(!online()||document.visibilityState==='hidden'||await localAccount()!==uid)return 'stop';
   await verifyMacro02ActiveDeviceR5(uid,e);
   return 'verified';
