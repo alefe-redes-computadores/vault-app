@@ -6,7 +6,7 @@ export const SYNC_MAX_BACKOFF_MS = 60_000;
 
 export type SyncQueueState = "ready" | "deferred" | "failed";
 
-export function getSyncQueueState(
+export function getSyncQueueRetryState(
   item: Pick<SyncQueueItem, "failed" | "retry_count" | "next_retry_at">,
   now = Date.now()
 ): SyncQueueState {
@@ -18,6 +18,17 @@ export function getSyncQueueState(
   return "ready";
 }
 
+/** Observed eligibility is not a grant. Dispatch rechecks current evidence. */
+export function getSyncQueueState(item:Pick<SyncQueueItem,"failed"|"retry_count"|"next_retry_at"|"eligibility_block">,now=Date.now()):SyncQueueState{
+ const retry=getSyncQueueRetryState(item,now);
+ return retry==="ready"&&item.eligibility_block?"deferred":retry;
+}
+export const queueEligibilityText={
+ dependency:"Aguarda confirmação de um registro relacionado.",
+ authority:"O envio não corresponde à autorização atual. O registro está preservado.",
+ transport:"A autorização não pôde ser consultada. O envio será reavaliado.",
+ ambiguous:"A origem da intenção precisa ser comprovada. O registro está preservado."
+} as const;
 export function summarizeSyncQueue(items: SyncQueueItem[], now = Date.now()) {
   return items.reduce(
     (summary, item) => {
@@ -53,6 +64,7 @@ export function buildSyncFailureUpdate(
   const failed = normalized >= SYNC_MAX_RETRIES || error === "M02_R5_PREIMAGE_CAS" || compoundReviewReason(error) !== null;
   return {
     retry_count: normalized,
+    eligibility_block:null,
     failed,
     error,
     next_retry_at: failed

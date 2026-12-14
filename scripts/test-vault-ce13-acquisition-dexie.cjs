@@ -6,7 +6,7 @@ process.env.TZ='UTC';
 require('fake-indexeddb/auto');const Dexie=require('dexie').default;
 const db=new Dexie('vault-ce13-acquisition');
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),epoch=id(3),mid=id(4),wid=id(5);
-const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts'];
+const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts','macro02_device_enrollment'];
 db.version(1).stores(Object.fromEntries(stores.map(t=>[t,'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
 let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0,rx04Compatible=false;const accepted=new Map();
 db.syncQueue.hook('creating',()=>{if(failQueue)throw Error('synthetic outbox failure');});
@@ -28,6 +28,117 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const day=new Date().toISOString().slice(0,10),at=day+'T00:00:00Z',common={user_id:uid,person_id:pid,created_at:at,updated_at:at,synced:true};
  const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',cores:['#AABBCC'],estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
  await db.persons.add({id:pid,user_id:uid});await db.medicamentos.add(med);
+ if(process.env.VAULT_XXII_INDEPENDENT_FIXTURE==='1'){
+ const journal=load('lib/care-continuity/draft-journal.ts'),scope={user_id:uid,person_id:pid},today='2098-01-02',stamp=Date.now();
+ const draft={id:id(250),scope,medicationId:mid,day:'2098-01-01',hour:'08:00',status:'reviewed'};
+ const empty=await journal.readCareDraftJournal(scope,today,()=>true,stamp);assert.equal(empty.revision,null);
+ const rev=await journal.writeCareDraftJournal(scope,today,()=>true,empty.revision,[draft],stamp);
+ db.close();await db.open();
+ const loaded=await journal.readCareDraftJournal(scope,today,()=>true,stamp+1);
+ assert.deepEqual(loaded.drafts,[{...draft,status:'draft'}]);assert.equal(loaded.revision,rev);
+ await assert.rejects(journal.writeCareDraftJournal(scope,today,()=>true,null,[],stamp+1));
+ await assert.rejects(journal.readCareDraftJournal({...scope,user_id:id(99)},today,()=>true,stamp));
+ await assert.rejects(journal.readCareDraftJournal({...scope,person_id:id(99)},today,()=>true,stamp));
+ await assert.rejects(journal.writeCareDraftJournal(scope,today,()=>false,rev,[],stamp));
+ const expired=await journal.readCareDraftJournal(scope,today,()=>true,stamp+8*86400000);
+ assert.equal(expired.expired,true);assert.deepEqual(expired.drafts,[]);
+ assert.equal(await db.doseLogs.count(),0);assert.equal(await db.syncQueue.count(),0);
+ await journal.writeCareDraftJournal(scope,today,()=>true,rev,[{...draft,status:'persisted',receipt:{id:'synthetic',day:draft.day,hour:draft.hour}}],stamp+2);
+ assert.deepEqual((await journal.readCareDraftJournal(scope,today,()=>true,stamp+3)).drafts,[]);
+ console.log('XXII_CARE_DRAFT_JOURNAL_REOPEN_SCOPE_CAS_EXPIRY_NO_CLINICAL_WRITE_PASS');
+ // Exercise the actual transaction boundary with no fixture clinical authority:
+ // the helper is not a writer and must fail without a verified local fact.
+ const paused={accountId:uid,personId:pid,medicationId:mid,day:draft.day,hour:draft.hour,now:false,quantity:1,extra:false,reason:'QA',unitChoice:null};
+ const freshRev=await journal.writeCareDraftJournal(scope,today,()=>true,rev+1,[{...draft,paused,status:'draft'}],stamp+4);
+ const slot={medicationId:mid,day:draft.day,hour:draft.hour},token={id:draft.id,revision:freshRev};
+ const fakeId=id(251),consume=()=>journal.consumeCareDraftJournal(token,scope,today,slot,fakeId);
+ await assert.rejects(db.transaction('rw',[db.persons,db.table('vital_drafts'),db.doseLogs],consume));
+ assert.equal((await journal.readCareDraftJournal(scope,today,()=>true)).drafts.length,1);
+ // Synthetic fact in one transaction, then fail: journal and fact both roll back.
+ await assert.rejects(db.transaction('rw',[db.persons,db.table('vital_drafts'),db.doseLogs],async()=>{
+  await db.doseLogs.add({id:fakeId,...common,medicamento_id:mid,data:draft.day,horario:draft.hour,quantidade:1,tomado_em:draft.day+'T08:00:00Z'});
+  await consume();throw Error('QA interruption before commit');
+ }),/QA interruption/);
+ assert.equal(await db.doseLogs.count(),0);assert.equal((await journal.readCareDraftJournal(scope,today,()=>true)).revision,freshRev);
+ // This test is scoped to the journal primitive. The browser exercises the
+ // real canonical writer + stock + outbox with its existing isolated ports.
+ await journal.writeCareDraftJournal(scope,today,()=>true,freshRev,[],stamp+5);
+ console.log('XXII_CARE_DRAFT_CONSUMPTION_ROLLBACK_NO_FACT_PASS');
+ // Independent purchase: actual repository + exact R6 envelope/ACK. All rows synthetic.
+ const independentMed={...med,id:id(70),nome:'Registro QA independente',tipo_aquisicao:'sus',farmacia:'Local habitual QA',data_retorno_sus:'2098-02-01',estoque_quantidade:10,estoque_ciclo_id:id(71)};
+ const independentPlan={...common,id:id(72),medicamento_id:independentMed.id,tipo:'sus',status:'agendada',data:independentMed.data_retorno_sus};
+ await db.medicamentos.add(independentMed);await db.retiradas.add(independentPlan);
+ const supplyNote=load('lib/health-supply/independent-acquisition.ts');
+ const independentInput={person_id:pid,medicamento_id:independentMed.id,data:day,data_aquisicao:day,quantidade:3,tipo_aquisicao:'comprado',preco:5,observacoes:'QA'};
+ const independentOpts={somenteAquisicao:true,preservarOrigemPontual:true};
+ const queueBeforeIndependent=await db.syncQueue.count();
+ failQueue=true;await assert.rejects(repo.create(independentInput,independentOpts),/synthetic outbox failure/);failQueue=false;
+ assert.deepEqual(await db.medicamentos.get(independentMed.id),independentMed);assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);assert.equal(await db.syncQueue.count(),queueBeforeIndependent);
+ const independentId=await repo.create(independentInput,independentOpts);
+ const independentReceipt=await db.renovacoes.get(independentId),savedIndependentMed=await db.medicamentos.get(independentMed.id);
+ assert.equal(independentReceipt.tipo_aquisicao,'comprado');assert.equal(independentReceipt.preco,5);assert(supplyNote.hasIndependentAcquisitionDecision(independentReceipt.observacoes));
+ assert.equal(savedIndependentMed.estoque_quantidade,13);
+ for(const field of supplyNote.HABITUAL_SUPPLY_FIELDS)assert.equal(savedIndependentMed[field],independentMed[field]);
+ assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
+ const independentQueue=(await db.syncQueue.toArray()).find(q=>compoundFromQueueR6(q)?.stock?.acquisition?.id===independentId);
+ assert(independentQueue);
+ const independentCompound=compoundFromQueueR6(independentQueue);
+ assert.equal(independentCompound.stock.acquisition.observacoes,independentReceipt.observacoes);
+ for(const field of supplyNote.HABITUAL_SUPPLY_FIELDS)assert(!Object.hasOwn(independentCompound.stock.medicationPatch,field));
+ const pendingReceipt=await db.renovacoes.get(independentId),pendingRows=await db.syncQueue.toArray();
+ const {classifyMacro02QueueEligibilityR5}=load('lib/dose-premium/cutover-active-queue-r5.ts');
+ const activeEnrollment={format:'macro02-enrollment-r3',account_id:uid,state:'premium',epoch,minimum_protocol:3,generation:2};
+ assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,independentQueue,pendingRows,uid),null);
+ assert.equal(classifyMacro02QueueEligibilityR5({...activeEnrollment,epoch:id(999)},independentQueue,pendingRows,uid),'authority');
+ assert.equal(classifyMacro02QueueEligibilityR5(null,independentQueue,pendingRows,uid),'transport');
+ assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,independentQueue,[...pendingRows,{...independentQueue,payload:{}}],uid),'ambiguous');
+ assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,{...independentQueue,payload:{...independentQueue.payload,user_id:undefined}},pendingRows,uid),'ambiguous');
+ await assert.rejects(repo.update(independentId,pid,{observacoes:'QA pending edit'}),/M02_RESIDUAL_CLINICAL_PENDING/);
+ assert.deepEqual(await db.renovacoes.get(independentId),pendingReceipt);assert.deepEqual(await db.syncQueue.toArray(),pendingRows);
+ const {runQueueDispatchR5,recordQueueFailureR5}=load('lib/sync/queue-dispatch-eligibility-r5.ts');
+ const dispatchOne=async(current,enrollment)=>runQueueDispatchR5(current,uid,{
+  readEnrollment:async()=>enrollment,readAuthorityRows:()=>db.syncQueue.toArray(),
+  pendingPredecessor:async()=>false,
+  dispatch:async()=>transport.finalizeCompoundR6(current,await transport.sendCompoundR6(current,uid))
+ });
+ const blocked=await dispatchOne(independentQueue,{...activeEnrollment,epoch:id(999)});
+ assert.deepEqual(blocked,{kind:'blocked',reason:'authority'});
+ const preserved=await db.syncQueue.get(independentQueue.id);
+ assert.deepEqual(preserved.payload,independentQueue.payload);
+ assert.equal(preserved.updated_at,independentQueue.updated_at);
+ assert.equal(preserved.retry_count,independentQueue.retry_count);
+ assert.equal(preserved.eligibility_block,'authority');
+ assert.equal(accepted.size,0);
+ const {getSyncQueueState}=load('lib/sync/queue-health.ts');
+ assert.equal(getSyncQueueState(preserved),'deferred');
+ const failure=load('lib/sync/queue-health.ts').buildSyncFailureUpdate(1,'synthetic transport failure');
+ await db.syncQueue.update(preserved.id,{payload:{...preserved.payload,qa_revision:'changed'}});
+ const superseding=await db.syncQueue.get(preserved.id);
+ assert.equal(await recordQueueFailureR5(preserved,failure),false);
+ assert.deepEqual(await db.syncQueue.get(preserved.id),superseding);
+ await db.syncQueue.put(preserved);
+ assert.equal(await recordQueueFailureR5(preserved,failure),true);
+ const failedAttempt=await db.syncQueue.get(preserved.id);
+ assert.equal(failedAttempt.retry_count,1);assert.equal(failedAttempt.eligibility_block,null);
+ assert.deepEqual(failedAttempt.payload,preserved.payload);assert.equal(failedAttempt.updated_at,preserved.updated_at);
+ assert.equal(await recordQueueFailureR5(preserved,failure),false,'stale retry must not overwrite new attempt');
+ await db.syncQueue.put(preserved);
+ console.log('XXII_QUEUE_FAILURE_METADATA_CAS_NO_STALE_RETRY_PASS');
+ // Real recovery and UI lifecycle over this one actual Dexie queue row.
+ // Only auth/remote snapshot evidence and React mounting ports are synthetic.
+ const recoveryHarness=require('./guardian-xxii-one-item-recovery.cjs');
+ await recoveryHarness({db,load,uid,epoch,activeEnrollment,dispatchOne,itemId:independentQueue.id});
+ assert.equal(accepted.size,1);
+ assert.equal(await db.syncQueue.count(),0);
+ assert.equal((await db.renovacoes.get(independentId)).synced,true);
+ await repo.update(independentId,pid,{observacoes:'QA edited'});
+ assert(supplyNote.hasIndependentAcquisitionDecision((await db.renovacoes.get(independentId)).observacoes));
+ assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
+ await assert.rejects(repo.update(independentId,pid,{tipo_aquisicao:'sus'}),/independente/);
+ console.log('XXII independent supply + R6 synthetic ACK + edit provenance PASS');
+
+ return;
+ }
  const journal=load('lib/health-documents/prescription-request-rx04.ts'),jscope={user_id:uid,person_id:pid};
  const request={id:id(90),signature:JSON.stringify([mid,med.dosagem,'',day,'','','','qa.pdf','','','renovacao']),returnTo:'/saude/renovacao',file:new File(['synthetic bytes'],'qa.pdf',{type:'application/pdf',lastModified:123})};
  assert.equal(await journal.loadPrescriptionRequestRX04(jscope,()=>true),null);
@@ -182,6 +293,14 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const initialReceipt=await db.renovacoes.get(rid),visualSnapshot=transition.readManufacturerTransitionM129(initialReceipt.observacoes,rid);
  assert.deepEqual(visualSnapshot.appearanceBefore,{format:'comprimido',colors:['#AABBCC']});assert.equal(visualSnapshot.startedAt,null);assert.equal(visualSnapshot.assessment,'unknown');assert.equal(manufacturer.stripManufacturerMetadata(initialReceipt.observacoes),'Synthetic receipt');
  assert.equal(await repo.create(input,opts),rid);assert.equal(await db.renovacoes.count(),1);assert.equal(await db.syncQueue.count(),1);assert.deepEqual(await db.renovacoes.get(rid),initialReceipt);
+ for(const delta of [{lote:'QA-B'},{validade_produto:'2028-01-01'},{preco:9},{observacoes:'different intention'},{anexo_url:'https://synthetic.invalid/other'},{exige_nova_receita:true}]){
+  await assert.rejects(repo.create({...input,...delta},opts),/outros dados/);
+  assert.deepEqual(await db.renovacoes.get(rid),initialReceipt);assert.equal(await db.renovacoes.count(),1);assert.equal(await db.syncQueue.count(),1);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,45);
+ }
+ const continuation=load('lib/medications/acquisition-continuation.ts');
+ const receiptInput={id:rid,userId:uid,personId:pid,medicationId:mid,date:day,quantity:45,kind:'sus',manufacturer:'Aché',today:day};
+ assert.equal(continuation.acquisitionReceiptReadback(initialReceipt,{...receiptInput,logistics:{lote:null,farmacia_id:null}}).verified,true);
+ assert.equal(continuation.acquisitionReceiptReadback(initialReceipt,{...receiptInput,logistics:{farmacia_id:id(42)}}).verified,false);
  const q=(await db.syncQueue.toArray())[0],c=compoundFromQueueR6(q);assert(c);assert.equal(c.stock.stockAfter.balance,45);assert.equal(c.stock.acquisition.observacoes,initialReceipt.observacoes);
  const closed=reconcileBrainV5(pid,await insights(),initial,new Date().toISOString());assert.equal(find(closed).state,'resolved');
  failRemote=true;await assert.rejects(transport.sendCompoundR6(q,uid),/REMOTE_UNAVAILABLE/);failRemote=false;

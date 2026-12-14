@@ -24,3 +24,11 @@ console.log('VAULT V310 — shared pull, persisted backoff, offline queue preser
 const casFailure=buildSyncFailureUpdate(1,'M02_R5_PREIMAGE_CAS',now);
 assert.equal(casFailure.failed,true,'CAS must require review immediately');
 assert.equal(casFailure.next_retry_at,null,'CAS never enters automatic retry backoff');
+
+// XXII: eligibility is visible but not a scheduling grant or terminal failure.
+const blocked={failed:false,retry_count:0,eligibility_block:'authority'};
+assert.equal(getSyncQueueState(blocked,now),'deferred');
+assert.equal(load('lib/sync/queue-health.ts').getSyncQueueRetryState(blocked,now),'ready');
+assert.deepEqual(summarizeSyncQueue([blocked],now),{total:1,ready:0,deferred:1,failed:0});
+assert.equal(buildSyncFailureUpdate(1,'rede',now).eligibility_block,null);
+console.log('XXII observed eligibility and retry scheduling remain distinct PASS');

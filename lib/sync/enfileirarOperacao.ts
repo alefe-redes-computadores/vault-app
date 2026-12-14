@@ -377,6 +377,7 @@ export async function enfileirarOperacao(
        */
       next_retry_at:
         null,
+      eligibility_block:null,
 
       error:
         null,

@@ -1,3 +1,4 @@
+import {HABITUAL_SUPPLY_FIELDS,hasIndependentAcquisitionDecision,shouldPreserveIndependentSupply,supplyDecisionNotes} from "@/lib/health-supply/independent-acquisition";
 import {assertNoInterruptedPrescriptionEditRX04} from "@/lib/health-documents/prescription-request-rx04";
 import {isCurrentPointerChangeRX04,pureRx04} from "@/lib/dose-premium/rx04-current-pointer";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
@@ -129,6 +130,8 @@ export type RenovacaoCreateOptions = {
    * Preserva prescrição, validade e planejamento do medicamento.
    */
   somenteAquisicao?: boolean;
+  /** Independent purchase: preserve habitual origin, establishment and public return. */
+  preservarOrigemPontual?: boolean;
   /** AQ03: snapshot the current visual cadastro in the same new receipt, not the physical package. */
   captureManufacturerAppearance?: boolean;
 
@@ -1286,7 +1289,21 @@ export const renovacoesRepository = {
           if(receiptWithdrawal.renovacao_realizada_id){
             const existing=await db.renovacoes.get(receiptWithdrawal.renovacao_realizada_id);
             if(!existing || existing.person_id!==personId || existing.user_id!==userId || existing.medicamento_id!==medicamentoId) throw new Error("Vínculo de recebimento inconsistente. Confira o histórico.");
-            if(existing.quantidade!==quantidade || existing.data_aquisicao!==dataAquisicao || existing.tipo_aquisicao!==data.tipo_aquisicao) throw new Error("Esta retirada já tem uma aquisição registrada com outros dados. Abra o recebimento vinculado.");
+            // XXII: identity alone cannot establish equivalence of a linked receipt.
+            const previousWire=acquisitionWire(existing), requestedWire=acquisitionWire(cleanRenovacao);
+            const replayFields=['user_id','person_id','medicamento_id','quantidade','data','data_aquisicao','tipo_aquisicao','farmacia_id','local_id','hospital_id','medico_id','document_id','preco','lote','validade_produto','anexo_url','data_proxima_retirada','data_retorno_sus','exige_nova_receita'] as const;
+            // The repository adds a separate historical appearance snapshot after
+            // this branch. Ignore only that independent generated record when
+            // the submitted intent did not explicitly include one.
+            const requestedNotes=String(requestedWire.observacoes??'');
+            const previousNotes=String(previousWire.observacoes??'');
+            const sameNotes=requestedNotes===previousNotes||
+              (!requestedNotes.includes('[VAULT:TROCA-FABRICANTE]')&&
+               previousNotes.split(/\r?\n/).filter(line=>!line.startsWith('[VAULT:TROCA-FABRICANTE]')).join('\n').trim()===requestedNotes.trim());
+            // A receipt row alone cannot attest a newly requested stock count.
+            const requiresCountProof=options.countedCurrentStock!==undefined||options.initialStockQuantity!==undefined;
+            if(replayFields.some(field=>previousWire[field]!==requestedWire[field])||!sameNotes||requiresCountProof)
+              throw new Error("Esta retirada já tem uma aquisição registrada com outros dados. Abra o recebimento vinculado.");
             resultId=existing.id!; return;
           }
           if(!["agendada","realizada"].includes(receiptWithdrawal.status)) throw new Error("Esta retirada não pode receber uma aquisição.");
@@ -1314,6 +1331,11 @@ export const renovacoesRepository = {
           if(!somenteAquisicao||options.retiradaId||documentId!==options.prescriptionDocumentId||!isExplicitPrescriptionDocument(doc,currentMedication)||!dataAquisicao||dataAquisicao<issued||typeof quantidade!=="number"||!Number.isFinite(quantidade)||quantidade<=0)throw Error("Confira a receita, a data e a quantidade da aquisição vinculada.");
           if(currentMedication.dosagem!==medicamentoDosagem)throw Error("Dosagem alterada; confira novamente a receita vinculada.");
         }
+        // Decide against the transaction's current scoped medication, not the
+        // form's stale snapshot. The event retains its own source/site.
+        const preserveSupply=shouldPreserveIndependentSupply(cleanRenovacao,currentMedication,options);
+        if(preserveSupply||hasIndependentAcquisitionDecision(cleanRenovacao.observacoes))
+          cleanRenovacao.observacoes=supplyDecisionNotes(cleanRenovacao.observacoes,preserveSupply);
         const movesStock=!somenteReceita&&typeof quantidade==='number'&&quantidade>0&&Boolean(dataAquisicao);
         const scope={user_id:userId,person_id:personId,medicationId:medicamentoId};
         const beforeStock=observedStockContext(currentMedication,scope),pendingQueue=await db.syncQueue.toArray();
@@ -1383,6 +1405,7 @@ export const renovacoesRepository = {
         }
 
         const medicationChanges=Object.fromEntries(Object.entries(medicamentoAtualizado).filter(([key,value])=>value!==(medicamento as unknown as Record<string,unknown>)[key]));
+        if(preserveSupply)for(const field of HABITUAL_SUPPLY_FIELDS)delete medicationChanges[field];
         const cycleChanges=premiumStock&&typeof quantidade==='number'&&quantidade>0&&dataAquisicao
           ? {estoque_ciclo_id:cycleAfterAcquisition(currentMedication,{added:quantidade,countedCurrentStock:options.countedCurrentStock,initialStockQuantity:options.initialStockQuantity,countProof:options.expectedStockCycleSnapshot},()=>crypto.randomUUID())}
           : {};
@@ -1491,6 +1514,19 @@ export const renovacoesRepository = {
       normalizeUpdateInput(
         data
       );
+
+    // Preserve the recorded decision across note edits; no historic row is
+    // retroactively labelled. Changing the source/medication of this factual
+    // independent receipt requires a distinct, explicit correction workflow.
+    const independentDecision=hasIndependentAcquisitionDecision(atual.observacoes);
+    if(normalizedData.observacoes!==undefined&&(independentDecision||hasIndependentAcquisitionDecision(normalizedData.observacoes)))
+      normalizedData.observacoes=supplyDecisionNotes(normalizedData.observacoes,independentDecision);
+    if(independentDecision&&(
+      normalizedData.tipo_aquisicao!==undefined&&normalizedData.tipo_aquisicao!==atual.tipo_aquisicao||
+      normalizedData.medicamento_id!==undefined&&normalizedData.medicamento_id!==atual.medicamento_id||
+      normalizedData.data_proxima_retirada!=null&&normalizedData.data_proxima_retirada!==atual.data_proxima_retirada||
+      normalizedData.data_retorno_sus!=null&&normalizedData.data_retorno_sus!==atual.data_retorno_sus))
+      throw Error("Esta aquisição independente mantém o fornecimento habitual. Revise a origem ou o planejamento no cadastro correspondente.");
 
     // V24: metadata-only edits must not synthesize a historical snapshot,
     // rewrite protected facts or reconcile planning as a side effect.

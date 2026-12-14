@@ -52,6 +52,10 @@ export async function reconcileScheduledRetiradaFromRenovacao(r:Renovacao,m:Medi
 
   if (ex && (ex.status !== "agendada" || ex.reagendamentos?.length)) return;
 
+  // An independent purchase without its own derived plan cannot clear
+  // the public return belonging to another event. Never reinterpret legacy
+  // purchase history as proof that a separate commitment was cancelled.
+  if(!ex&&r.tipo_aquisicao==="comprado"&&!r.data_proxima_retirada&&!r.data_retorno_sus)return;
   const target=r.tipo_aquisicao==="sus"
     ? (r.data_proxima_retirada?.trim()||r.data_retorno_sus?.trim()||"")
     : "";

@@ -7,20 +7,32 @@ const source=fs.readFileSync('hooks/useSyncQueue.ts','utf8');
 const sf=ts.createSourceFile('hooks/useSyncQueue.ts',source,ts.ScriptTarget.Latest,true);
 assert.equal(sf.parseDiagnostics.length,0);
 function decl(name){let found;function visit(n){if(ts.isVariableDeclaration(n)&&n.name.getText(sf)===name){assert(!found);found=n;}ts.forEachChild(n,visit);}visit(sf);assert(found,name);return found.getText(sf);}
-const start=source.indexOf('if(isMacro02Atomic(item)&&await pendingAtomicPredecessor(item))');
+const start=source.indexOf('const outcome=await runQueueDispatchR5(item,authenticatedUser.id,');
 const end=source.indexOf('if (\n                    finalized',start);assert(start>0&&end>start);
 const actual=source.slice(start,end);
 const code=`const ${decl('syncItem')};const ${decl('finalizeQueueItem')};return async function(item,result,addLog){for(let once=0;once<1;once++){${actual}return finalized;}return 'deferred';}`;
-const js=ts.transpileModule(`function make(ctx:any){const {db,isMacro02Atomic,isMacro02Metadata,sendMacro02Atomic,sendAndFinalizeMacro02AtomicR5,authenticatedUser,pendingAtomicPredecessor,finalizeMacro02Atomic,vitalTable,finalizeTreatmentVisualIntentR03,syncTreatmentVisualIntentR03,requireSupabase,SyncDependencyDeferredError,syncDoseLog,markLocalAsSynced}=ctx;${code}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
+const js=ts.transpileModule(`function make(ctx:any){const {db,isMacro02Atomic,isMacro02Metadata,sendMacro02Atomic,sendAndFinalizeMacro02AtomicR5,authenticatedUser,pendingAtomicPredecessor,finalizeMacro02Atomic,vitalTable,finalizeTreatmentVisualIntentR03,syncTreatmentVisualIntentR03,requireSupabase,SyncDependencyDeferredError,syncDoseLog,markLocalAsSynced,runQueueDispatchR5,readMacro02EnrollmentR5,readMacro02AuthorityQueue}=ctx;${code}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
 const make=new Function(js+'\nreturn make;')();
-let calls=[],mode='ack',parent=null,predecessor=false,queued=new Map(),ack={version:1,operationId:'exact-dose-receipt'},stockAck={version:2,operationId:'exact-stock-receipt'};
+// Execute the real extracted gate as well as the actual dispatch body. Only
+// authenticated enrollment and local queue storage are fixture ports.
+const gateSource=fs.readFileSync('lib/sync/queue-dispatch-eligibility-r5.ts','utf8');
+const gateCode=ts.transpileModule(gateSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const gate={};const owner='00000000-0000-4000-8000-000000000001';
+const fixtureDb={transaction:async(_mode,_table,run)=>run(),syncQueue:{get:async id=>queued.get(id),update:async(id,patch)=>queued.set(id,{...queued.get(id),...patch})}};
+new Function('exports','require',gateCode)(gate,id=>{
+ if(id==='@/lib/db')return {db:fixtureDb};
+ if(id==='@/lib/dose-premium/authority-session')return {isMacro02AuthorityTable:t=>['doseLogs','medicamentos'].includes(t)};
+ if(id==='@/lib/dose-premium/cutover-active-queue-r5')return {classifyMacro02QueueEligibilityR5:(e,item,rows,uid)=>{assert.equal(e.account_id,uid);assert(rows.some(row=>row.id===item.id));return eligibility;}};
+ throw Error('unexpected gate dependency '+id);
+});
+let calls=[],mode='ack',parent=null,predecessor=false,eligibility=null,queued=new Map(),ack={version:1,operationId:'exact-dose-receipt'},stockAck={version:2,operationId:'exact-stock-receipt'};
 const visual={id:1,table:'tratamento_visual_identity',chave:'tratamento_visual_identity:t',payload:{id:'t',user_id:'u',person_id:'p'},operation:'update',updated_at:'same'};
 const dose={id:2,table:'doseLogs',chave:'dose:2',payload:{id:'d',user_id:'u',person_id:'p',macro02_atomic:{version:1}},operation:'update',updated_at:'same'};
 const stock={id:3,table:'medicamentos',chave:'stock:3',payload:{id:'m',user_id:'u',person_id:'p',macro02_atomic:{version:2}},operation:'update',updated_at:'same'};
 class Deferred extends Error{}
-const processItem=make({db:{syncQueue:{where:()=>({equals:()=>({first:async()=>parent})}),get:async id=>queued.get(id),delete:async id=>{calls.push('ordinary-delete');queued.delete(id)}}},authenticatedUser:{id:'u'},isMacro02Metadata:i=>i.payload.macro02_metadata!==undefined,isMacro02Atomic:i=>i.payload.macro02_atomic!==undefined,sendAndFinalizeMacro02AtomicR5:async(i,uid)=>{assert.equal(uid,'u');calls.push(i.table==='doseLogs'?'dose-send':'stock-send');if(mode==='inactive')throw Error('MACRO02_ACCOUNT_NOT_ACTIVATED');if(mode==='wrong-boolean')throw Error('M02_R5_ATOMIC_ACK');calls.push('clinical-finalize');queued.delete(i.id);return true;},vitalTable:()=>false,pendingAtomicPredecessor:async()=>predecessor,requireSupabase:()=>({auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})}}),SyncDependencyDeferredError:Deferred,
+const processItem=make({runQueueDispatchR5:gate.runQueueDispatchR5,readMacro02EnrollmentR5:async uid=>({account_id:uid}),readMacro02AuthorityQueue:async()=>[...queued.values()],db:{syncQueue:{where:()=>({equals:()=>({first:async()=>parent})}),get:async id=>queued.get(id),delete:async id=>{calls.push('ordinary-delete');queued.delete(id)}}},authenticatedUser:{id:'u'},isMacro02Metadata:i=>i.payload.macro02_metadata!==undefined,isMacro02Atomic:i=>i.payload.macro02_atomic!==undefined,sendAndFinalizeMacro02AtomicR5:async(i,uid)=>{assert.equal(uid,'u');calls.push(i.table==='doseLogs'?'dose-send':'stock-send');if(mode==='inactive')throw Error('MACRO02_ACCOUNT_NOT_ACTIVATED');if(mode==='wrong-boolean')throw Error('M02_R5_ATOMIC_ACK');calls.push('clinical-finalize');queued.delete(i.id);return true;},vitalTable:()=>false,pendingAtomicPredecessor:async()=>predecessor,requireSupabase:()=>({auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})}}),SyncDependencyDeferredError:Deferred,
  syncTreatmentVisualIntentR03:async i=>{calls.push('visual-send');if(mode==='conflict')throw Error('CAS conflict');if(mode==='ack'){queued.delete(i.id);return true;}return false;},finalizeTreatmentVisualIntentR03:async()=>{calls.push('visual-finalize');return false;},syncDoseLog:async()=>{calls.push('dose-send');if(mode==='inactive')throw Error('MACRO02_ACCOUNT_NOT_ACTIVATED');return mode==='wrong-boolean'?true:ack;},sendMacro02Atomic:async(i,uid)=>{calls.push('stock-send');assert.equal(uid,'u');if(mode==='inactive')throw Error('MACRO02_ACCOUNT_NOT_ACTIVATED');return stockAck;},finalizeMacro02Atomic:async(i,r)=>{calls.push('clinical-finalize');assert.equal(r,i.table==='doseLogs'?ack:stockAck);queued.delete(i.id);return true;},markLocalAsSynced:async()=>{calls.push('ordinary-sync');}});
-function reset(){calls=[];mode='ack';parent=null;predecessor=false;queued=new Map([[1,visual],[2,dose],[3,stock]]);}
+function reset(){calls=[];mode='ack';parent=null;predecessor=false;eligibility=null;queued=new Map([[1,visual],[2,dose],[3,stock]]);}
 const run=item=>processItem(item,{processed:1},()=>{});let count=0;
 async function check(label,fn){reset();await fn();count++;console.log('PASS '+label);}
 (async()=>{
@@ -33,5 +45,7 @@ async function check(label,fn){reset();await fn();count++;console.log('PASS '+la
  await check('causal predecessor defers clinical operation only',async()=>{predecessor=true;assert.equal(await run(dose),'deferred');assert.deepEqual(calls,[]);assert.equal(queued.size,3);assert.equal(await run(visual),true);});
  await check('boolean must never acknowledge dose',async()=>{mode='wrong-boolean';await assert.rejects(run(dose),/M02_R5_ATOMIC_ACK/);assert.deepEqual(calls,['dose-send']);assert.equal(queued.size,3);});
  await check('inactive rejects dose and stock, preserving queue; NOT a usable release',async()=>{mode='inactive';await assert.rejects(run(dose),/MACRO02_ACCOUNT_NOT_ACTIVATED/);await assert.rejects(run(stock),/MACRO02_ACCOUNT_NOT_ACTIVATED/);assert.deepEqual(calls,['dose-send','stock-send']);assert.equal(queued.size,3);});
+ await check('authority block preserves exact row and never enters transport',async()=>{eligibility='authority';assert.equal(await run(dose),'deferred');assert.deepEqual(calls,[]);assert.equal(queued.size,3);assert.deepEqual(queued.get(dose.id),{...dose,eligibility_block:'authority'});});
+ await check('superseded revision never enters transport',async()=>{queued.set(dose.id,{...dose,updated_at:'newer'});assert.equal(await run(dose),'deferred');assert.deepEqual(calls,[]);assert.equal(queued.get(dose.id).updated_at,'newer');});
  console.log('MACRO02_STABILITY_DISPATCH='+count+'/'+count+' PASS; INACTIVE_RELEASE=BLOCKED_BY_DESIGN');
 })().catch(e=>{console.error(e);process.exitCode=1;});

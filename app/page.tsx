@@ -427,8 +427,10 @@ export default function HomePage() {
   // Ausência de log continua sendo apenas "sem desfecho", nunca não adesão.
   const reviewDoseLogs = useLiveQuery(
     () => activePersonId && user?.id
-      ? db.doseLogs.where("[user_id+person_id]").equals([user.id, activePersonId]).filter(log =>
-          log.data >= addDaysToLocalDate(hoje, -6) && log.data <= hoje).toArray()
+      ? db.doseLogs.where("[user_id+person_id+data]")
+          .between([user.id,activePersonId,addDaysToLocalDate(hoje,-6)],
+                   [user.id,activePersonId,hoje],true,true)
+          .sortBy("id")
       : [],
     [activePersonId, user?.id, hoje]
   );

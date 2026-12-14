@@ -9,7 +9,7 @@ import { experiencePreferencesAcknowledged } from "@/lib/preferences/experience"
 
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
-import {allowMacro02QueueR5} from "@/lib/dose-premium/cutover-active-queue-r5";
+import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5,recordQueueFailureR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
@@ -75,6 +75,7 @@ import type {
 import {
   buildSyncFailureUpdate,
   getSyncQueueState,
+  getSyncQueueRetryState,
   getSyncRetryDelayMs,
   resetSyncFailure,
   SYNC_MAX_BACKOFF_MS,
@@ -5527,7 +5528,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     (
                       item
                     ) =>
-                      getSyncQueueState(item) === "ready"
+                      getSyncQueueRetryState(item) === "ready"
                   )
                   .toArray();
 
@@ -5540,7 +5541,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     .toCollection()
                     .filter(
                       (item) =>
-                        getSyncQueueState(item) === "deferred"
+                        getSyncQueueRetryState(item) === "deferred"
                     )
                     .toArray();
 
@@ -5708,6 +5709,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
               // primeiro pela ordem canônica acima.
               const failedEntities = new Set<SyncEntityKey>();
 
+
               for (
                 const item of queue
               ) {
@@ -5729,8 +5731,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
                 result.processed++;
 
+                if(isMacro02AuthorityTable(item.table)&&item.payload.user_id&&item.payload.user_id!==authenticatedUser.id){result.processed--;continue;}
                 const blockedBy = blockedSyncDependency(item, failedEntities);
                 if (blockedBy) {
+                  await markEligibility(item,'dependency');
                   result.processed--;
                   addLog(
                     `${item.table} aguardando a sincronização do registro relacionado (${blockedBy.split(":")[0]}). A fila foi preservada.`,
@@ -5765,18 +5769,13 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     for(const documentId of refs){
                       if(await db.syncQueue.where("chave").equals("documents:"+documentId).count()){pendingDocument=true;break;}
                     }
-                    if(pendingDocument){result.processed--;continue;}
+                    if(pendingDocument){await markEligibility(item,'dependency');result.processed--;continue;}
                   }
                   if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
                     result.processed--;
                     continue;
                   }
-                  // The server fence is authoritative. No offline/legacy
-                  // fallback, no adoption of a stale epoch or incompatible outbox.
-                  if(isMacro02AuthorityTable(item.table)){
-                    const enrollment=await readMacro02EnrollmentR5(authenticatedUser.id).catch(()=>null);
-                    if(!enrollment||!allowMacro02QueueR5(enrollment,item,await readMacro02AuthorityQueue(),authenticatedUser.id)){result.processed--;addLog('Macro02: intenção clínica preservada para revisão de autoridade.','info');continue;}
-                  }
+
                   if (
                     item.operation !==
                       "delete" &&
@@ -5801,9 +5800,13 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     }
                   }
 
-                  if(isMacro02Atomic(item)&&await pendingAtomicPredecessor(item)){result.processed--;addLog('Operação aguardando intenção anterior do mesmo estoque.','info');continue;}
-                  // The visual CAS can finalize its own queue row. Clinical operations require their exact ACK.
-                  const finalized=await (async()=>{
+                  // The actual dispatch shares the same eligibility gate as the
+                  // diagnostic. Canonical transport and exact finalizers stay intact.
+                  const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
+                    readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
+                    readAuthorityRows:readMacro02AuthorityQueue,
+                    pendingPredecessor:async()=>isMacro02Atomic(item)&&await pendingAtomicPredecessor(item),
+                    dispatch:async()=>{
                     if(item.table==='edge_attachment_lab'){
                       const [{processEdgeFixture},{edgeCanaryConfig}]=await Promise.all([
                         import('../lib/sync/edge-attachment-lab.mjs'),
@@ -5831,7 +5834,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;
                     if(item.table==='doseLogs'&&typeof sendResult==='boolean')return sendResult;
                     return (item.table==='tratamento_visual_identity'&&sendResult===true)||await finalizeQueueItem(item,atomicAck);
-                  })();
+                    }
+                  });
+                  if(outcome.kind!=='attempted'){result.processed--;continue;}
+                  const finalized=outcome.finalized;
 
                   if (
                     finalized
@@ -5854,48 +5860,20 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 ) {
                   if(error instanceof TreatmentVisualConflictR03){
                     result.failed++;
-                    await db.transaction('rw',db.syncQueue,async()=>{
-                      const current=item.id?await db.syncQueue.get(item.id):undefined;
-                      if(current&&current.payload.operation===item.payload.operation&&item.id)await db.syncQueue.update(item.id,buildSyncFailureUpdate(MAX_RETRIES,error.message));
-                    });
-                    addLog(presentSyncError(error.message).title,"error");
+                    const recorded=await recordQueueFailureR5(item,buildSyncFailureUpdate(MAX_RETRIES,error.message));
+                    if(recorded)addLog(presentSyncError(error.message).title,"error");
                     continue;
                   }
                   if (error instanceof SyncDependencyDeferredError) {
                     result.processed--;
                     addLog("Envio aguarda a confirmação de um registro relacionado.", "info");
 
-                    if (typeof window !== "undefined") {
-                      setTimeout(
-                        () => window.dispatchEvent(new Event("sync:process")),
-                        300
-                      );
-                    }
+                    await markEligibility(item,'dependency');
 
                     continue;
                   }
 
                   result.failed++;
-
-                  const atual =
-                    item.id
-                      ? await db.syncQueue.get(
-                          item.id
-                        )
-                      : undefined;
-
-                  if (
-                    atual &&
-                    atual.updated_at !==
-                      item.updated_at
-                  ) {
-                    addLog(
-                      `${item.table} mudou durante uma tentativa com erro; a versão antiga foi ignorada.`,
-                      "info"
-                    );
-
-                    continue;
-                  }
 
                   const nextRetryCount =
                     retryCount +
@@ -5911,17 +5889,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
                   const failureUpdate = buildSyncFailureUpdate(nextRetryCount, errorMessage);
                   const failed = failureUpdate.failed === true;
+                  if(!await recordQueueFailureR5(item,failureUpdate)){
+                    addLog(`${item.table} mudou durante uma tentativa com erro; a versão mais recente foi preservada.`,"info");
+                    continue;
+                  }
                   const failedKey = syncEntityKey(item);
                   if (failedKey) failedEntities.add(failedKey);
-
-                  if (
-                    item.id
-                  ) {
-                    await db.syncQueue.update(
-                      item.id,
-                      failureUpdate
-                    );
-                  }
 
                   if (
                     failed
@@ -5971,9 +5944,15 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   )
                   .count();
 
+              // A new lifecycle event re-evaluates blocked intents; a
+              // transport retry or successful predecessor uses the existing timer.
+              const retryable=await db.syncQueue.filter(row=>
+                (!isMacro02AuthorityTable(row.table)||row.payload.user_id===authenticatedUser.id)&&getSyncQueueRetryState(row)!=="failed"&&
+                (!row.eligibility_block||row.eligibility_block==="transport"||
+                 row.eligibility_block==="dependency"&&result.succeeded>0)).count();
               if (
                 result.remaining >
-                  0 &&
+                  0 && retryable>0 &&
                 !result.offline &&
                 typeof navigator !==
                   "undefined" &&

@@ -1,0 +1,46 @@
+name: Guardian XXII — targeted candidate contracts
+on:
+  push:
+    branches: [engineering/guardian-xxii-phase-g]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xxii-phase-g
+  cancel-in-progress: true
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+      NEXT_PUBLIC_VAULT_EDGE_SYNTHETIC_LAB: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - name: Pin isolated candidate
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          git diff --check 45b32f8a9069f4d02485ae98ec0ff3463c49475b HEAD
+          node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+      - run: npm ci --no-audit --no-fund
+      - name: Directed regressions (synthetic fixtures)
+        run: |
+          set -uo pipefail
+          failures=0
+          for test in scripts/test-vault-ce13-acquisition-dexie.cjs scripts/macro02-activation-lab/device-authority-r5.cjs scripts/test-today-device-check.cjs scripts/test-vault-experience-authority-ui.cjs scripts/test-guardian-xxi-care.cjs scripts/test-bottom-nav-entry.cjs scripts/test-v310-sync-offline-continuity.cjs; do
+            echo "::group::$test"
+            node "$test" || failures=1
+            echo "::endgroup::"
+          done
+          VAULT_XXII_INDEPENDENT_FIXTURE=1 node scripts/test-vault-ce13-acquisition-dexie.cjs || failures=1
+          exit "$failures"
+      - name: Existing isolated PostgreSQL R7 contract with independent receipt
+        if: ${{ !cancelled() }}
+        run: bash scripts/macro02-activation-lab/run-active-r7-pg.sh
+      - name: TypeScript
+        if: ${{ !cancelled() }}
+        run: node node_modules/typescript/bin/tsc --noEmit

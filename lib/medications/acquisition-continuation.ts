@@ -47,10 +47,15 @@ export function acquisitionAppearanceReadback(med:AppearanceMedication,patch:Ret
  return (patch.formato===undefined||med.formato===patch.formato)&&(patch.cores===undefined||sameColors(med.cores??[],patch.cores))&&(patch.laboratorio_etiqueta===undefined||declaredMedicationManufacturerV26(med)===patch.laboratorio_etiqueta);
 }
 
+type ReceiptLogistics=Pick<Renovacao,"farmacia_id"|"local_id"|"hospital_id"|"medico_id"|"document_id"|"preco"|"lote"|"validade_produto"|"anexo_url"|"data_proxima_retirada"|"data_retorno_sus"|"exige_nova_receita">;
 /** The repository may idempotently return an existing linked receipt. Verify
  * the actual persisted event before announcing a receipt or routing its editor. */
-export function acquisitionReceiptReadback(row:Renovacao|undefined,input:{id:string;userId:string;personId:string;medicationId:string;date:string;quantity:number|undefined;kind:string;manufacturer:string;manufacturerId?:string;today:string}){
+export function acquisitionReceiptReadback(row:Renovacao|undefined,input:{id:string;userId:string;personId:string;medicationId:string;date:string;quantity:number|undefined;kind:string;manufacturer:string;manufacturerId?:string;today:string;logistics?:Partial<ReceiptLogistics>}){
  if(!row||row.id!==input.id||row.user_id!==input.userId||row.person_id!==input.personId||row.medicamento_id!==input.medicationId||row.data_aquisicao!==input.date||row.quantidade!==input.quantity||row.tipo_aquisicao!==input.kind||!isRecordedManufacturerAcquisition(row,input.today))return {verified:false,manufacturerMatches:false};
+ if(input.logistics&&Object.entries(input.logistics).some(([key,value])=>{
+  const normalize=(v:unknown)=>typeof v==="string"?v.trim()||null:v??(key==="exige_nova_receita"?false:null);
+  return normalize(row[key as keyof ReceiptLogistics])!==normalize(value);
+ }))return {verified:false,manufacturerMatches:false};
  const actual=readManufacturerMetadata(row.observacoes);
  const sameName=manufacturerComparisonKeyM129(actual.manufacturer)===manufacturerComparisonKeyM129(input.manufacturer);
  const sameIdentity=!input.manufacturer.trim()||!!recognizedManufacturerM129(input.manufacturer)||!input.manufacturerId||actual.manufacturerId===input.manufacturerId;

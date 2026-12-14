@@ -1,4 +1,5 @@
 import {metadataPendingProtection} from '@/lib/dose-premium/cutover-metadata-pending';
+import type {CareDraftCommit} from '@/lib/care-continuity/draft-journal';
 import {readMedicationQueueRows} from '@/lib/sync/medication-chain';
 import {requireMacro02AtomicEpoch} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
@@ -52,6 +53,7 @@ type DoseStatus =
 
 export interface SetDoseStatusInput {
   collectivePreparation?:CollectiveDosePreparation;
+  careDraftCommit?:CareDraftCommit;
   automaticStock?:boolean;
   unit?: DoseUnitFields;
   expected?: DoseSnapshot | null;
@@ -148,6 +150,7 @@ function consumeCollectivePreparation(ticket:CollectiveDosePreparation,uid:strin
 }
 
 interface RegistrarTomadaAvulsaInput {
+  careDraftCommit?:CareDraftCommit;
   automaticStock?:boolean;
   unit?: DoseUnitFields;
   tomadoEm?: string;
@@ -1239,6 +1242,7 @@ export const doseLogsRepository = {
 
   async setStatus({
     collectivePreparation,
+    careDraftCommit,
     personId,
     medicamentoId,
     data,
@@ -1285,6 +1289,8 @@ export const doseLogsRepository = {
     const user =
       await requireAuthenticatedUser();
 
+    if(careDraftCommit&&(collectivePreparation||status==='clear'))throw Error('Confira o rascunho individual.');
+    const careJournal=careDraftCommit?await import('@/lib/care-continuity/draft-journal'):null;
     const prepared=collectivePreparation?consumeCollectivePreparation(collectivePreparation,user.id,{personId,medicamentoId,data,horario,status,quantidade,tomadoEm,requireRegisteredStock,requireKnownEmptyStock,onlyIfPending,adjustStock,automaticStock,motivo,unit,expected}):null;
     let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id);
     if(prepared&&(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch))throw Error('A autoridade da revisão mudou.');
@@ -1301,6 +1307,7 @@ export const doseLogsRepository = {
         db.doseLogs,
         db.medicamentos,
         db.syncQueue,
+        ...(careJournal?[db.persons,db.table('vital_drafts')]:[]),
       ],
       async () => {
         await authority.assertCurrent();
@@ -1354,7 +1361,8 @@ export const doseLogsRepository = {
           expected,status,actualAt:status==='taken'?(safeTakenAt??existing?.tomado_em??timestamp):undefined,
           ignoredReason:motivo?.trim()||existing?.motivo||'nao_realizada',quantity,unit,asOf:timestamp,adjustStock,historicalReview:!adjustStock,automaticStock,countProof,requireRegisteredStock,origin:existing?.dose_kind??'scheduled'},existing,medicamento,authority.epoch);
         };
-        const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();return saved;
+        const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();
+        if(careJournal&&careDraftCommit){await careJournal.consumeCareDraftJournal(careDraftCommit,{user_id:user.id,person_id:safePersonId},getLocalTodayISO(),{medicationId:safeMedicamentoId,day:targetDate,hour:safeHorario.slice(0,5)},saved);await authority.assertCurrent();}return saved;
       }
     );
     if(prepared)wakeAfterCollectiveCommit(prepared.sync);
@@ -1508,6 +1516,7 @@ export const doseLogsRepository = {
   },
 
   async registrarTomadaAvulsa({
+    careDraftCommit,
     personId,
     medicamentoId,
     data,
@@ -1539,6 +1548,7 @@ export const doseLogsRepository = {
     const user =
       await requireAuthenticatedUser();
 
+    const careJournal=careDraftCommit?await import('@/lib/care-continuity/draft-journal'):null;
     const authority=await prepareMacro02ClinicalWrite(user.id);
     const countProof=automaticStock&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,normalizeTakenAt(tomadoEm),authority.epoch):null;
     const result = await db.transaction(
@@ -1547,6 +1557,7 @@ export const doseLogsRepository = {
         db.doseLogs,
         db.medicamentos,
         db.syncQueue,
+        ...(careJournal?[db.persons,db.table('vital_drafts')]:[]),
       ],
       async () => {
         await authority.assertCurrent();
@@ -1566,7 +1577,8 @@ export const doseLogsRepository = {
         if(targetDate!==getLocalTodayISO()&&!tomadoEm)throw Error('Informe o instante real da tomada avulsa histórica.');
         return commitPremiumDose({identity:{id:crypto.randomUUID(),user_id:user.id,person_id:safePersonId,medicamento_id:safeMedicamentoId,data:targetDate,horario:safeHorario},expected:null,status:'taken',actualAt:normalizeTakenAt(tomadoEm)??timestamp,quantity:doseQuantity,unit,note:motivo,asOf:timestamp,adjustStock,historicalReview:!adjustStock,automaticStock,countProof,origin:doseKind},undefined,medicamento,authority.epoch);
         };
-        const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();return saved;
+        const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();
+        if(careJournal&&careDraftCommit){await careJournal.consumeCareDraftJournal(careDraftCommit,{user_id:user.id,person_id:safePersonId},getLocalTodayISO(),{medicationId:safeMedicamentoId,day:targetDate,hour:safeHorario.slice(0,5)},saved);await authority.assertCurrent();}return saved;
       }
     );
     solicitarProcessamentoSync();

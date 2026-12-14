@@ -190,3 +190,15 @@ export function searchClinicalDirectoryM150(query: string): readonly ClinicalMap
       ...(additionalSearchAliasesM150[item.id] || [])
     ].join(' ')).includes(needle))})).filter(section => section.items.length > 0);
 }
+
+/** Canonical route lookup shared by Mapa and contextual discovery. The directory
+ * remains the authority; there is no secondary persistent catalogue. */
+const clinicalCapabilitiesByIdM150 = new Map([...clinicalDirectoryM150,...clinicalAdditionalSectionsM150].flatMap(section=>section.items).map(entry=>[entry.id,entry] as const));
+export function clinicalCapabilityHrefM150(id:string):string {
+  const entry=clinicalCapabilitiesByIdM150.get(id);
+  if(!entry) throw new Error("Unknown clinical capability: "+id);
+  return entry.href;
+}
+
+/** Read-only identity projection, not a second editable catalogue. */
+export function clinicalCapabilitiesM150(){return [...clinicalDirectoryM150,...clinicalAdditionalSectionsM150].flatMap(section=>section.items.map(entry=>({entry,domain:section.id})));}

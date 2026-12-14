@@ -1,39 +1,60 @@
 /** CD07/CX01: a read-only capability inventory and scoped projection.
  * No new Brain, clinical writes, notifications, provider queries or telemetry.
  * Entry points are verified against actual app routes by the candidate gate. */
+import {clinicalCapabilityHrefM150,clinicalCapabilitiesM150} from "@/lib/navigation/clinical-directory-m150";
 import type {HealthInsightContext} from "@/lib/health-insights";
+import {canonicalExamRoute,scopedCanonicalExamRows} from "@/lib/health-intelligence/canonical-exam-context";
+import {hasIndependentAcquisitionDecision} from "@/lib/health-supply/independent-acquisition";
+import {isFutureAcquisition} from "@/lib/health-supply/renewal-event";
 export const FEATURE_GROUPS=[
  {id:"organize",title:"Organizar meu cuidado",items:[
   {id:"review",label:"Revisar registros anteriores",purpose:"Organize vários dias em uma sessão, confirmando somente o que aconteceu.",href:"/?open=care-continuity",tone:"routine"},
-  {id:"supply",label:"Planejar fornecimento",purpose:"Consulte planejamento, retiradas e aquisições em conjunto.",href:"/saude/fornecimento",tone:"supply"},
-  {id:"prescriptions",label:"Consultar receitas e aquisições",purpose:"Encontre documentos e histórico de fornecimento já cadastrados.",href:"/saude/renovacao",tone:"document"},
-  {id:"withdrawals",label:"Conferir retiradas",purpose:"Veja compromissos e registros de recebimento separadamente.",href:"/saude/retiradas",tone:"supply"},
-  {id:"medications",label:"Consultar medicamentos",purpose:"Acesse cadastros e informações vinculadas sem alterar o tratamento.",href:"/saude/medicamentos",tone:"routine"},
+  {id:"supply",label:"Planejar fornecimento",purpose:"Consulte planejamento, retiradas e aquisições em conjunto.",href:clinicalCapabilityHrefM150("fornecimento"),tone:"supply"},
+  {id:"prescriptions",label:"Consultar receitas e aquisições",purpose:"Encontre documentos e histórico de fornecimento já cadastrados.",href:clinicalCapabilityHrefM150("renovacao"),tone:"document"},
+  {id:"withdrawals",label:"Conferir retiradas",purpose:"Veja compromissos e registros de recebimento separadamente.",href:clinicalCapabilityHrefM150("retiradas"),tone:"supply"},
+  {id:"medications",label:"Consultar medicamentos",purpose:"Acesse cadastros e informações vinculadas sem alterar o tratamento.",href:clinicalCapabilityHrefM150("medicamentos"),tone:"routine"},
  ]},
  {id:"prepare",title:"Preparar consultas e organizar documentos",items:[
-  {id:"reports",label:"Organizar informações para uma consulta",purpose:"Consulte os relatórios existentes da pessoa ativa.",href:"/saude/relatorios",tone:"document"},
-  {id:"timeline",label:"Rever a história do cuidado",purpose:"Navegue pelos acontecimentos registrados em ordem temporal.",href:"/saude/timeline",tone:"record"},
-  {id:"documents",label:"Encontrar documentos de saúde",purpose:"Consulte receitas, laudos e outros documentos guardados.",href:"/saude/documentos",tone:"document"},
-  {id:"consultations",label:"Organizar consultas",purpose:"Consulte compromissos, detalhes e registros anteriores.",href:"/saude/consultas",tone:"record"},
-  {id:"exams",label:"Organizar exames",purpose:"Acesse os exames cadastrados e seus detalhes.",href:"/saude/exames",tone:"record"},
+  {id:"reports",label:"Organizar informações para uma consulta",purpose:"Consulte os relatórios existentes da pessoa ativa.",href:clinicalCapabilityHrefM150("relatorio"),tone:"document"},
+  {id:"timeline",label:"Rever a história do cuidado",purpose:"Navegue pelos acontecimentos registrados em ordem temporal.",href:clinicalCapabilityHrefM150("linha-registros"),tone:"record"},
+  {id:"documents",label:"Encontrar documentos de saúde",purpose:"Consulte receitas, laudos e outros documentos guardados.",href:clinicalCapabilityHrefM150("documentos"),tone:"document"},
+  {id:"consultations",label:"Organizar consultas",purpose:"Consulte compromissos, detalhes e registros anteriores.",href:clinicalCapabilityHrefM150("consultas"),tone:"record"},
+  {id:"exams",label:"Organizar exames",purpose:"Acesse os exames cadastrados e seus detalhes.",href:clinicalCapabilityHrefM150("exames"),tone:"record"},
  ]},
  {id:"follow",title:"Conhecer meu histórico e recursos de acompanhamento",items:[
-  {id:"treatments",label:"Acessar tratamentos registrados",purpose:"Consulte os vínculos do tratamento existente.",href:"/saude/tratamentos",tone:"routine"},
-  {id:"records",label:"Consultar registros de saúde",purpose:"Veja observações e medições registradas, sem presumir dados ausentes.",href:"/saude/registros",tone:"record"},
-  {id:"journal",label:"Conhecer o diário privado",purpose:"Um espaço opcional para escrever com suas palavras, sem análise automática.",href:"/saude/diario",tone:"record"},
+  {id:"treatments",label:"Acessar tratamentos registrados",purpose:"Consulte os vínculos do tratamento existente.",href:clinicalCapabilityHrefM150("tratamentos"),tone:"routine"},
+  {id:"records",label:"Consultar registros de saúde",purpose:"Veja observações e medições registradas, sem presumir dados ausentes.",href:clinicalCapabilityHrefM150("registros"),tone:"record"},
+  {id:"journal",label:"Conhecer o diário privado",purpose:"Um espaço opcional para escrever com suas palavras, sem análise automática.",href:clinicalCapabilityHrefM150("diario-pessoal"),tone:"record"},
   {id:"evidence",label:"Consultar alertas e evidências",purpose:"Veja as observações e limitações do Brain em sua central existente.",href:"/inteligencia/alertas",tone:"brain"},
-  {id:"history",label:"Consultar a linha clínica",purpose:"Explore fatos registrados por data e categoria.",href:"/saude/linha-clinica",tone:"record"},
-  {id:"rehab",label:"Organizar reabilitação",purpose:"Consulte programas e acompanhamentos cadastrados.",href:"/saude/reabilitacao",tone:"record"},
-  {id:"surgeries",label:"Rever cirurgias registradas",purpose:"Consulte procedimentos, histórico e documentos relacionados.",href:"/saude/cirurgias",tone:"record"},
+  {id:"history",label:"Consultar a linha clínica",purpose:"Explore fatos registrados por data e categoria.",href:clinicalCapabilityHrefM150("linha-clinica"),tone:"record"},
+  {id:"rehab",label:"Organizar reabilitação",purpose:"Consulte programas e acompanhamentos cadastrados.",href:clinicalCapabilityHrefM150("reabilitacao"),tone:"record"},
+  {id:"surgeries",label:"Rever cirurgias registradas",purpose:"Consulte procedimentos, histórico e documentos relacionados.",href:clinicalCapabilityHrefM150("cirurgias"),tone:"record"},
  ]},
  {id:"connected",title:"Encontrar registros e ferramentas de saúde conectada",items:[
   {id:"health",label:"Consultar Minha Saúde",purpose:"Veja as medições e origens registradas no painel existente.",href:"/saude/minha-saude",tone:"record"},
-  {id:"vital",label:"Conhecer o Vital",purpose:"Consulte as ferramentas de organização e registros disponíveis no Vital.",href:"/saude/vital",tone:"record"},
-  {id:"network",label:"Encontrar minha rede de saúde",purpose:"Acesse profissionais, estabelecimentos e demais cadastros da rede.",href:"/saude/rede",tone:"record"},
-  {id:"reminders",label:"Gerenciar lembretes",purpose:"Consulte os controles de horários e preferências já existentes.",href:"/saude/lembretes",tone:"routine"},
-  {id:"exams-order",label:"Organizar pedidos de exames",purpose:"Consulte pedidos, sessões e resultados na área correspondente.",href:"/saude/exames/pedidos",tone:"record"},
+  {id:"vital",label:"Conhecer o Vital",purpose:"Consulte as ferramentas de organização e registros disponíveis no Vital.",href:clinicalCapabilityHrefM150("vital"),tone:"record"},
+  {id:"network",label:"Encontrar minha rede de saúde",purpose:"Acesse profissionais, estabelecimentos e demais cadastros da rede.",href:clinicalCapabilityHrefM150("rede"),tone:"record"},
+  {id:"reminders",label:"Gerenciar lembretes",purpose:"Consulte os controles de horários e preferências já existentes.",href:clinicalCapabilityHrefM150("lembretes"),tone:"routine"},
+  {id:"exams-order",label:"Organizar pedidos de exames",purpose:"Consulte pedidos, sessões e resultados na área correspondente.",href:clinicalCapabilityHrefM150("pedidos-exames"),tone:"record"},
  ]},
 ] as const;
+/** All existing Map capabilities are known to discovery, including resources
+ * intentionally not promoted as suggestions. No new menu or external fetch.
+ * Route existence does not imply write authority, entitlement or clinical need. */
+export const FEATURE_CAPABILITY_REGISTRY=(()=>{
+ const byRoute=new Map(FEATURE_GROUPS.flatMap(group=>group.items.map(item=>[item.href,item] as const)) as readonly (readonly [string,typeof FEATURE_GROUPS[number]["items"][number]])[]);
+ const mapped=clinicalCapabilitiesM150().map(({entry,domain})=>({
+  id:"map:"+entry.id,domain,href:entry.href,label:entry.label,purpose:entry.description,
+  discoveryId:byRoute.get(entry.href)?.id??null,policy:byRoute.has(entry.href)?"curated":"directory-only",
+  scope:"active-person",authority:"destination",availability:"existing-route",provenance:"clinical-directory"
+ } as const));
+ const routes=new Set(mapped.map(item=>item.href));
+ const extensions=FEATURE_GROUPS.flatMap(group=>group.items.filter(item=>!routes.has(item.href)).map(item=>({
+  id:"brain:"+item.id,domain:group.id,href:item.href,label:item.label,purpose:item.purpose,discoveryId:item.id,
+  policy:"curated",scope:"active-person",authority:"destination",availability:"existing-route",provenance:"discovery"
+ } as const)));
+ return Object.freeze([...mapped,...extensions]);
+})();
 export type DiscoveryTone="routine"|"supply"|"document"|"record"|"brain";
 export type FeatureOpportunity={id:string;label:string;reason:string;href:string;tone:DiscoveryTone;signature:string};
 type Scope={user_id:string;person_id:string};
@@ -64,12 +85,46 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  const docs=owned(ctx.documentos,scope);
  const docMap=new Map(docs.map(row=>[row.id,row]));
  const acquisitions=owned(ctx.renovacoes,scope);
- const linked=newest(acquisitions.filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.type==="receita"&&meds.has(row.medicamento_id)),row=>row.data);
+ const acquisitionMap=new Map(acquisitions.map(row=>[row.id,row]));
+ const linked=newest(acquisitions.filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.type==="receita"&&docMap.get(row.document_id)?.category_id==="saude"&&meds.has(row.medicamento_id)),row=>row.data);
  if(linked&&linked.document_id){
   const doc=docMap.get(linked.document_id)!;
   if(doc.category_id==="saude")add("linked-prescription","Receita vinculada ao histórico","Há uma receita ligada por cadastro ao histórico deste medicamento. Você pode consultar o documento original.",target("/saude/documentos/detalhes",doc.id),"document",[linked.id,linked.medicamento_id,doc.id,linked.data]);
  }
+ // An explicit historical prescription link is documentary evidence,
+ // not evidence of treatment change, acquisition or actual administration.
+ const replacement=newest(owned(ctx.prescriptionLinks??[],scope).filter(row=>{
+  const previous=acquisitionMap.get(row.renovacao_anterior_id),current=acquisitionMap.get(row.renovacao_atual_id);
+  return !!previous&&!!current&&previous.id!==current.id&&meds.has(row.medicamento_id)&&
+   previous.medicamento_id===row.medicamento_id&&current.medicamento_id===row.medicamento_id&&
+   civil(previous.data)&&civil(current.data)&&previous.data<=current.data&&current.data<=day&&
+   ["renovacao","substituicao"].includes(row.tipo)&&civil(row.updated_at?.slice(0,10))&&row.updated_at.slice(0,10)<=day;
+ }),row=>row.updated_at);
+ if(replacement)add("prescription-history","Consultar histórico de receitas vinculadas","Dois registros de receita possuem um vínculo explícito no histórico. Esse vínculo não comprova aquisição ou alteração do tratamento.",target("/saude/renovacao/detalhes",replacement.renovacao_atual_id),"document",[replacement.id,replacement.renovacao_anterior_id,replacement.renovacao_atual_id,replacement.tipo,replacement.updated_at]);
+ // Explicit supply document relationships: no assumption of delivery, authorization or receipt.
+ const supply=ctx.fornecimento;
+ if(supply){
+  const processes=new Map(owned(supply.processos,scope).filter(row=>row.status==="ativo").map(row=>[row.id,row]));
+  const cycles=new Map(owned(supply.ciclos,scope).filter(row=>row.status!=="encerrado"&&processes.has(row.processo_id)).map(row=>[row.id,row]));
+  const linkedCycles=new Set(owned(supply.itens,scope).filter(row=>meds.has(row.medicamento_id)&&cycles.get(row.ciclo_id)?.processo_id===row.processo_id).map(row=>row.ciclo_id));
+  const evidence=newest(owned(supply.documentos,scope).filter(row=>linkedCycles.has(row.ciclo_id)&&cycles.get(row.ciclo_id)?.processo_id===row.processo_id&&docMap.get(row.document_id)?.category_id==="saude"&&civil(row.updated_at?.slice(0,10))&&row.updated_at.slice(0,10)<=day),row=>row.updated_at);
+  if(evidence)add("supply-document","Consultar documento de fornecimento","Existe um documento de saúde vinculado a um processo ativo e a um ciclo com medicamento cadastrado. Consulte o arquivo sem presumir autorização ou entrega.",target("/saude/documentos/detalhes",evidence.document_id),"document",[evidence.id,evidence.processo_id,evidence.ciclo_id,evidence.document_id,evidence.estado,evidence.updated_at]);
+ }
+ // Explicit independent receipt provenance, never inferred from the source alone.
+ const independent=newest(acquisitions.filter(row=>row.tipo_aquisicao==="comprado"&&
+  civil(row.data_aquisicao)&&row.data_aquisicao<=day&&!isFutureAcquisition(row,day)&&
+  meds.has(row.medicamento_id)&&hasIndependentAcquisitionDecision(row.observacoes)),row=>row.data_aquisicao??"");
+ if(independent)add("independent-supply-history","Consultar histórico de fornecimento","O registro informa que o fornecimento habitual foi mantido naquela aquisição. Consulte o acontecimento registrado; ele não confirma outro compromisso.",target("/saude/renovacao/detalhes",independent.id),"supply",[independent.id,independent.medicamento_id,independent.data_aquisicao,independent.tipo_aquisicao,independent.farmacia_id??null,independent.updated_at??null]);
  const visits=owned(ctx.consultas,scope);
+ // Reuse scoped canonical order identities; the link is not a clinical result.
+ if(ctx.canonicalExams){
+  const visitMap=new Map(visits.filter(row=>civil(row.data)&&row.data<=day&&row.status==="realizada").map(row=>[row.id,row]));
+  const orders=new Map(scopedCanonicalExamRows(ctx).filter(row=>validId(row.order.id)&&civil(row.order.created_at?.slice(0,10))&&row.order.created_at.slice(0,10)<=day).map(row=>[row.order.id,row]));
+  const related=newest(owned(ctx.canonicalExams.consultationLinks,scope).filter(row=>
+   orders.has(row.order_id)&&visitMap.has(row.consultation_id)&&["origin","review"].includes(row.role)&&
+   civil(row.updated_at?.slice(0,10))&&row.updated_at.slice(0,10)<=day),row=>row.updated_at);
+  if(related)add("consultation-exam-order","Consultar pedido de exames vinculado","Uma consulta realizada e um pedido de exames possuem vínculo explícito. Isso não comprova coleta ou resultado.",canonicalExamRoute(related.order_id),"record",[related.id,related.consultation_id,related.order_id,related.role,related.updated_at]);
+ }
  const visit=newest(visits.filter(row=>row.status==="realizada"&&civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
  if(visit&&visit.document_id)add("visit-document","Documento de consulta disponível","Uma consulta registrada possui um documento de saúde vinculado.",target("/saude/documentos/detalhes",visit.document_id),"document",[visit.id,visit.document_id,visit.data]);
  // Only a future open commitment is a discovery opportunity here. Current and
@@ -91,4 +146,21 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  // Do not present two cards for the same destination even when independent
  // verified relationships lead to it. No claim that either relationship ceased.
  const seen=new Set<string>();return result.filter(item=>{if(seen.has(item.href))return false;seen.add(item.href);return true;});
+}
+
+/** Presentation limit applies only after material dismissal and eligibility. */
+export function visibleFeatureOpportunities(items:readonly FeatureOpportunity[],dismissed:ReadonlySet<string>,expanded=false){
+ const eligible=items.filter(item=>!dismissed.has(item.id));
+ return expanded?eligible:eligible.slice(0,3);
+}
+
+/** The shared provider replaces its context snapshot on live-query or civil-day
+ * changes. Reuse only that exact object; never persist or cache authority.
+ * Returning an immutable projection avoids cross-consumer modification. */
+const discoverySnapshots=new WeakMap<HealthInsightContext,readonly FeatureOpportunity[]>();
+export function sharedFeatureOpportunities(ctx:HealthInsightContext|null,scope:Scope):readonly FeatureOpportunity[]{
+ if(!ctx||!scope.user_id||!scope.person_id||ctx.userId!==scope.user_id||ctx.personId!==scope.person_id)return [];
+ const prior=discoverySnapshots.get(ctx);if(prior)return prior;
+ const next=Object.freeze(projectFeatureOpportunities(ctx,scope).map(item=>Object.freeze(item)));
+ discoverySnapshots.set(ctx,next);return next;
 }

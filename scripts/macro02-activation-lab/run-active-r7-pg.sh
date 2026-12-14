@@ -87,6 +87,19 @@ set -e
 if ! { [[ $ar = 0 && $br != 0 ]] || [[ $br = 0 && $ar != 0 ]]; }; then cat "$out/race.log" "$out/rival.log";echo 'M02_R7_RACE';exit 1;fi
 if [[ $ar != 0 ]]; then grep -E 'M02_R6_MED_PREIMAGE|M02_R5_PREIMAGE_CAS' "$out/race.log";else grep -E 'M02_R6_MED_PREIMAGE|M02_R5_PREIMAGE_CAS' "$out/rival.log";fi
 psql_lab < "$p/active-postimages-r7-tests.sql"
+# XXII independent receipt: preserve habitual source and unrelated scheduled withdrawal.
+psql_lab -qAt < "$out/independent.sql" > "$out/independent.ack.json"
+psql_lab -qAt < "$out/independent.sql" > "$out/independent.replay.json"
+cmp "$out/independent.ack.json" "$out/independent.replay.json"
+psql_lab <<'SQL'
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001004' AND estoque_quantidade=13 AND tipo_aquisicao='sus' AND farmacia='Synthetic habitual' AND data_retorno_sus='2026-12-26') THEN RAISE EXCEPTION 'XXII_HABITUAL_SUPPLY'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.renovacoes WHERE id='00000000-0000-4000-8000-000000001005' AND tipo_aquisicao='comprado' AND quantidade=3 AND observacoes LIKE '%Fornecimento habitual mantido nesta aquisição independente.%') THEN RAISE EXCEPTION 'XXII_RECEIPT'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.retiradas WHERE id='00000000-0000-4000-8000-000000001006' AND status='agendada' AND data='2026-12-26' AND renovacao_realizada_id IS NULL) THEN RAISE EXCEPTION 'XXII_INDEPENDENT_PLAN'; END IF;
+ IF (SELECT count(*) FROM public.renovacoes WHERE medicamento_id='00000000-0000-4000-8000-000000001004')<>1 THEN RAISE EXCEPTION 'XXII_DOUBLE_RECEIPT'; END IF;
+END $$;
+SQL
+echo XXII_INDEPENDENT_SUPPLY_PG17_PASS
 # Reproduce the legacy projection conflict using the unmodified liquid envelope,
 # then prove compatibility and identical replay after the additive correction.
 if psql_lab -qAt < "$out/projected.sql" > "$out/projected-before.log" 2>&1; then echo 'UNEXPECTED_PROJECTION_SUCCESS_BEFORE_MIGRATION';exit 1;fi

@@ -47,6 +47,11 @@ const fixture=(id,fields={})=>({id,...scope,...fields});
 const context={userId:scope.user_id,personId:scope.person_id,hoje:today,medicamentos:[fixture('med')],documentos:[fixture('doc',{type:'receita',category_id:'saude'}),fixture('visit-doc',{type:'laudo',category_id:'saude'})],renovacoes:[fixture('rx',{medicamento_id:'med',document_id:'doc',data:'2026-12-08'})],consultas:[fixture('visit',{status:'realizada',data:'2026-12-07',document_id:'visit-doc'})],retiradas:[fixture('pickup',{medicamento_id:'med',status:'agendada',data:'2026-12-14'})],tratamentos:[fixture('treat',{status:'ativo',data_inicio:'2026-12-01'})],registrosSaude:[fixture('sleep',{tipo:'sono',source:'health_connect',source_record_id:'com.sec.android.app.shealth:sono:qa',data:'2026-12-10',horario:'08:00'})]};
 const snapshot=JSON.stringify(context),opps=discovery.projectFeatureOpportunities(context,scope);
 eq(opps.length,5);eq(JSON.stringify(context),snapshot);
+eq(discovery.visibleFeatureOpportunities(opps,new Set(),false).map(x=>x.id),opps.slice(0,3).map(x=>x.id));
+eq(discovery.visibleFeatureOpportunities(opps,new Set(opps.slice(0,3).map(x=>x.id)),false).map(x=>x.id),opps.slice(3).map(x=>x.id));
+eq(discovery.visibleFeatureOpportunities(opps,new Set(opps.map(x=>x.id)),false),[]);
+const categoryMasked={...context,documentos:[...context.documentos,fixture('wrong-category',{type:'receita',category_id:'other'})],renovacoes:[...context.renovacoes,fixture('newer-rx',{medicamento_id:'med',document_id:'wrong-category',data:today})]};
+eq(discovery.projectFeatureOpportunities(categoryMasked,scope).find(x=>x.id==='linked-prescription')?.href,'/saude/documentos/detalhes?id=doc');
 eq(opps.map(x=>x.href),['/saude/documentos/detalhes?id=doc','/saude/documentos/detalhes?id=visit-doc','/saude/retiradas/detalhes?id=pickup','/saude/tratamentos/detalhes?id=treat','/saude/registros/detalhes?id=sleep']);
 eq(discovery.projectFeatureOpportunities(context,{...scope,person_id:'another'}),[]);
 eq(discovery.projectFeatureOpportunities(context,{...scope,user_id:'another'}),[]);
@@ -62,6 +67,12 @@ care.dismissCareSuggestion(scope,'feature-material','linked-prescription');eq(ca
 const capabilityIds=new Set();for(const group of discovery.FEATURE_GROUPS)for(const item of group.items){assert(!capabilityIds.has(item.id));capabilityIds.add(item.id);const route=item.href.split('?')[0];assert(fs.existsSync(path.join(root,'app',route==='/'?'page.tsx':route.slice(1)+'/page.tsx')),'Missing capability route '+route);assertions+=2;}
 console.log(JSON.stringify({assertions,scope:'Extended synthetic CN03/CN05, CD07/CX01, route existence, isolation, immutable projection and independent dismissal slots'},null,2));
 
+const directory=load('lib/navigation/clinical-directory-m150.ts');
+const mappedRoutes=new Set([...directory.clinicalDirectoryM150,...directory.clinicalAdditionalSectionsM150].flatMap(g=>g.items.map(i=>i.href)));
+eq(discovery.FEATURE_GROUPS.flatMap(g=>g.items).filter(i=>mappedRoutes.has(i.href)).length,19);
+const supplyContext={...context,documentos:[...context.documentos,fixture('supply-doc',{category_id:'saude',type:'laudo'})],fornecimento:{processos:[fixture('process',{status:'ativo'})],ciclos:[fixture('cycle',{processo_id:'process',status:'preparando'})],itens:[fixture('item',{processo_id:'process',ciclo_id:'cycle',medicamento_id:'med'})],documentos:[fixture('link',{processo_id:'process',ciclo_id:'cycle',document_id:'supply-doc',estado:'preenchido',updated_at:stamp})]}};
+eq(discovery.projectFeatureOpportunities(supplyContext,scope).find(x=>x.id==='supply-document')?.href,'/saude/documentos/detalhes?id=supply-doc');
+for(const key of ['processos','ciclos','itens','documentos']){const foreign={...supplyContext,fornecimento:{...supplyContext.fornecimento,[key]:supplyContext.fornecimento[key].map(row=>({...row,person_id:'foreign'}))}};eq(discovery.projectFeatureOpportunities(foreign,scope).some(x=>x.id==='supply-document'),false);}
 const preference=load('lib/notification-preferences.ts');
 eq(preference.normalizeDiscoveryPreferences({brain:false,home:'false',doses:false}),{brain:false,home:true});
 eq(preference.normalizeDiscoveryPreferences(null),{brain:true,home:true});
@@ -95,3 +106,38 @@ const historicalST=feedbackST.administrationFeedback({state:'not_applied',reason
 eq(historicalST.tone,'info');eq(historicalST.reviewStock,true);assert.match(historicalST.message,/Sem nova baixa/);assertions++;
 const appliedST=feedbackST.administrationFeedback({state:'applied'},false);eq(appliedST.tone,'info');assert.match(appliedST.detailLines.join(' '),/Sincronização pendente/);assertions++;
 console.log(JSON.stringify({assertions,scope:'ST01/ST02 local receipt presentation, distinct no-movement dispositions; no automatic replay'},null,2));
+
+// XXII: inventory is derived from the canonical Map and its curated extensions.
+const registry=discovery.FEATURE_CAPABILITY_REGISTRY;
+eq(registry.length,61);eq(new Set(registry.map(x=>x.id)).size,61);eq(new Set(registry.map(x=>x.href)).size,61);
+eq(registry.filter(x=>x.policy==='curated').length,22);eq(registry.filter(x=>x.policy==='directory-only').length,39);
+for(const entry of registry){const route=entry.href.split(/[?#]/)[0];assert(fs.existsSync(path.join(root,'app',route==='/'?'page.tsx':route.slice(1)+'/page.tsx')),'Missing registry route '+route);eq(entry.authority,'destination');}
+const historic={...context,renovacoes:[...context.renovacoes,fixture('rx-prev',{medicamento_id:'med',data:'2026-12-01'})],prescriptionLinks:[fixture('link-rx',{medicamento_id:'med',renovacao_anterior_id:'rx-prev',renovacao_atual_id:'rx',tipo:'renovacao',updated_at:stamp})]};
+eq(discovery.projectFeatureOpportunities(historic,scope).find(x=>x.id==='prescription-history')?.href,'/saude/renovacao/detalhes?id=rx');
+for(const delta of [{person_id:'foreign'},{medicamento_id:'foreign'},{renovacao_anterior_id:'rx'},{renovacao_atual_id:'missing'},{updated_at:'2099-01-01T00:00:00Z'}])eq(discovery.projectFeatureOpportunities({...historic,prescriptionLinks:[{...historic.prescriptionLinks[0],...delta}]},scope).some(x=>x.id==='prescription-history'),false);
+const shared=discovery.sharedFeatureOpportunities(historic,scope);eq(shared,discovery.projectFeatureOpportunities(historic,scope));assert.strictEqual(shared,discovery.sharedFeatureOpportunities(historic,scope));assert(Object.isFrozen(shared));
+eq(discovery.sharedFeatureOpportunities(historic,{...scope,person_id:'foreign'}),[]);assert.notStrictEqual(shared,discovery.sharedFeatureOpportunities({...historic},scope));
+console.log('XXII_CANONICAL_CAPABILITY_REGISTRY_SCOPED_RELATIONS_SHARED_PROJECTION_PASS');
+
+const paused={accountId:scope.user_id,personId:scope.person_id,medicationId:draft.medicationId,day:draft.day,hour:draft.hour,now:false,quantity:2,extra:false,reason:'QA',unitChoice:null,quantityText:'2'};
+const checkpoint=loose.applyCareLooseDraftCheckpoint(staged,draft.id,paused,scope,today);
+eq(checkpoint[0].paused,paused);eq(checkpoint[0].status,'draft');eq(loose.looseDraftProgress(checkpoint,scope).persisted,0);
+assert.strictEqual(loose.applyCareLooseDraftCheckpoint(checkpoint,draft.id,paused,scope,today),checkpoint);
+for(const delta of [{personId:'other'},{accountId:'other'},{day:today},{hour:'25:00'},{now:true}])assert.strictEqual(loose.applyCareLooseDraftCheckpoint(checkpoint,draft.id,{...paused,...delta},scope,today),checkpoint);
+const duplicateDraft={...draft,id:'draft-b',hour:'10:00'},two=[...checkpoint,duplicateDraft];
+assert.strictEqual(loose.applyCareLooseDraftCheckpoint(two,draft.id,{...paused,hour:'10:00'},scope,today),two);
+const confirmed=[{...checkpoint[0],status:'persisted',receipt:{id:'actual',day:draft.day,hour:draft.hour}}];
+assert.strictEqual(loose.applyCareLooseDraftCheckpoint(confirmed,draft.id,{...paused,quantity:3},scope,today),confirmed);
+const independentSupply=load('lib/health-supply/independent-acquisition.ts');
+const purchase=fixture('purchase',{medicamento_id:'med',data:today,data_aquisicao:today,created_at:stamp,updated_at:stamp,tipo_aquisicao:'comprado',observacoes:independentSupply.supplyDecisionNotes('QA',true)});
+const independentCtx={...context,renovacoes:[...context.renovacoes,purchase]};
+eq(discovery.projectFeatureOpportunities(independentCtx,scope).find(x=>x.id==='independent-supply-history')?.href,'/saude/renovacao/detalhes?id=purchase');
+for(const delta of [{person_id:'foreign'},{medicamento_id:'missing'},{data_aquisicao:'2099-01-01'},{created_at:'2026-12-01T00:00:00Z'},{observacoes:'QA'}])eq(discovery.projectFeatureOpportunities({...independentCtx,renovacoes:[...context.renovacoes,{...purchase,...delta}]},scope).some(x=>x.id==='independent-supply-history'),false);
+const order=fixture('order',{created_at:stamp,deleted_at:null});
+const examLink=fixture('exam-link',{consultation_id:'visit',order_id:'order',role:'origin',updated_at:stamp,deleted_at:null});
+const canonicalCtx={...context,canonicalExams:{rows:[{order,items:[],sessions:[]}],consultationLinks:[examLink]}};
+eq(discovery.projectFeatureOpportunities(canonicalCtx,scope).find(x=>x.id==='consultation-exam-order')?.href,'/saude/exames/pedidos?id=order');
+for(const delta of [{person_id:'foreign'},{order_id:'missing'},{consultation_id:'missing'},{deleted_at:stamp},{updated_at:'2099-01-01T00:00:00Z'}])eq(discovery.projectFeatureOpportunities({...canonicalCtx,canonicalExams:{...canonicalCtx.canonicalExams,consultationLinks:[{...examLink,...delta}]}},scope).some(x=>x.id==='consultation-exam-order'),false);
+eq(discovery.projectFeatureOpportunities({...canonicalCtx,canonicalExams:{...canonicalCtx.canonicalExams,rows:[...canonicalCtx.canonicalExams.rows,...canonicalCtx.canonicalExams.rows]}},scope).some(x=>x.id==='consultation-exam-order'),false);
+eq(discovery.projectFeatureOpportunities({...canonicalCtx,consultas:[{...context.consultas[0],status:'agendada'}]},scope).some(x=>x.id==='consultation-exam-order'),false);
+console.log('XXII_EDITOR_CHECKPOINT_AND_EXPLICIT_RELATIONAL_DISCOVERY_PASS');

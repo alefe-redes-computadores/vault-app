@@ -113,9 +113,12 @@ interface QuickDoseModalProps {
   initialSlot?: {day:string;hour:string};
 
   onSuccess?: () => void;
-  /** In-memory care-session draft. No persistence or alternate clinical writer. */
+  /** Care-session input; the owning journal may checkpoint it locally, never as a clinical fact. */
   sessionDraft?: QuickDoseSessionDraft | null;
   onSessionDraft?: (draft: QuickDoseSessionDraft) => void;
+  onSessionCheckpoint?: (draft: QuickDoseSessionDraft) => void;
+  prepareCareCommit?: (draft: QuickDoseSessionDraft) => Promise<import('@/lib/care-continuity/draft-journal').CareDraftCommit>;
+  settleCareCommit?: (record?:Readonly<DoseLog>) => Promise<void>;
   onReviewed?: () => void;
   onHistoryNavigation?: () => void;
   onPersisted?: (record: Readonly<DoseLog>) => void;
@@ -408,14 +411,13 @@ export function PremiumQuickDoseModal({
   preselectedMedicamentoId,
   initialSlot,
   onSuccess,
-  historyDraft, sessionDraft, onSessionDraft, onReviewed, onPersisted, onHistoryNavigation,
+  historyDraft, sessionDraft, onSessionDraft, onSessionCheckpoint, prepareCareCommit, settleCareCommit, onReviewed, onPersisted, onHistoryNavigation,
 }: QuickDoseModalProps & { historyDraft?: QuickDoseHistoryDraft | null }) {
   const router=useRouter();
   const saveLock=useRef(false);
   const draftSessionSTB=useRef<QuickDoseDraftSessionSTB|null>(null);
   const extraReasonInputRef=useRef<HTMLInputElement>(null);
-  const [useCurrentInstant, setUseCurrentInstant] = useState(!initialSlot);
-  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;touched:boolean}|null>(null);
+
 
   const {
     trigger,
@@ -439,6 +441,13 @@ export function PremiumQuickDoseModal({
     useActivePersonId();
 
   const {user}=useAuth();
+  // A durable care seed must be available on the first render of this
+  // editor, not after a default/quantity suggestion has been committed.
+  const scopedSeed=sessionDraft&&sessionDraft.accountId===user?.id&&sessionDraft.personId===activePersonId&&
+    (!preselectedMedicamentoId||preselectedMedicamentoId===sessionDraft.medicationId)&&
+    isValidQuickDoseDateSTB(sessionDraft.day)&&isValidTime(sessionDraft.hour)?sessionDraft:null;
+  const [useCurrentInstant, setUseCurrentInstant] = useState(()=>scopedSeed?.now??!initialSlot);
+  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;touched:boolean}|null>(()=>scopedSeed?.unitChoice??null);
   const today = getLocalTodayISO();
   const maxScheduleDate = useMemo(() => {
     const date = new Date(`${today}T12:00:00`);
@@ -446,8 +455,8 @@ export function PremiumQuickDoseModal({
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }, [today]);
   // VAULT_RETROACTIVE_DOSE_V70
-  const [doseDate,setDoseDate]=useState(today);
-  const [actualDraft,setActualDraft]=useState<{context:string;value:string}|null>(null);
+  const [doseDate,setDoseDate]=useState(()=>scopedSeed?.day??today);
+  const [actualDraft,setActualDraft]=useState<{context:string;value:string}|null>(()=>scopedSeed?.actualDraft??null);
   const reviewedSlotRef=useRef<{context:string;expected:DoseSnapshot|null}|null>(null);
   const { doseLogs, isLoading: doseScopeLoading } = useDoseLogs(doseDate,user?.id??null);
 
@@ -496,19 +505,19 @@ export function PremiumQuickDoseModal({
     doseMedId,
     setDoseMedId,
   ] =
-    useState("");
+    useState(()=>scopedSeed?.medicationId??"");
 
   const [
     doseQtd,
     setDoseQtd,
   ] =
-    useState(0);
+    useState(()=>scopedSeed?.quantity??0);
 
   const [
     doseHora,
     setDoseHora,
   ] =
-    useState("");
+    useState(()=>scopedSeed?.hour??"");
 
   const [
     searchQuery,
@@ -538,14 +547,14 @@ export function PremiumQuickDoseModal({
       false
     );
 
-  const [quantityInput, setQuantityInput] = useState<string | null>(null);
+  const [quantityInput, setQuantityInput] = useState<string | null>(()=>scopedSeed?.quantityText??null);
   const [acceptedUnusualQuantity, setAcceptedUnusualQuantity] = useState<string | null>(null);
 
   const [registerAsExtra, setRegisterAsExtra] =
-    useState(false);
+    useState(()=>scopedSeed?.extra??false);
 
   const [doseReason, setDoseReason] =
-    useState("");
+    useState(()=>scopedSeed?.reason??"");
   const [extraReasonErrorM1,setExtraReasonErrorM1]=useState(false);
 
   // ==========================================================
@@ -653,8 +662,26 @@ export function PremiumQuickDoseModal({
 
   const sessionDraftCallback=useRef(onSessionDraft);sessionDraftCallback.current=onSessionDraft;
   const sessionSnapshot=useRef<QuickDoseSessionDraft|null>(null);
-  if(user?.id&&activePersonId&&selectedMed?.id)sessionSnapshot.current={accountId:user.id,personId:activePersonId,medicationId:selectedMed.id,day:doseDate,hour:doseHora,now:useCurrentInstant,quantity:doseQtd,extra:registerAsExtra,reason:doseReason,unitChoice:currentUnitChoice,quantityText:quantityInput,actualDraft};
+  sessionSnapshot.current=user?.id&&activePersonId&&selectedMed?.id?{accountId:user.id,personId:activePersonId,medicationId:selectedMed.id,day:doseDate,hour:doseHora,now:useCurrentInstant,quantity:doseQtd,extra:registerAsExtra,reason:doseReason,unitChoice:currentUnitChoice,quantityText:quantityInput,actualDraft}:null;
   useEffect(()=>()=>{if(sessionSnapshot.current)sessionDraftCallback.current?.(sessionSnapshot.current);},[]);
+  // Only the care workspace supplies this port. Coalesce typing; do not
+  // change the clinical writer or send a draft to the remote queue.
+  const checkpointCallback=useRef(onSessionCheckpoint);checkpointCallback.current=onSessionCheckpoint;
+  const checkpointKey=onSessionCheckpoint&&isOpen&&sessionSnapshot.current?JSON.stringify(sessionSnapshot.current):null;
+  const lastCheckpoint=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!checkpointKey)return;
+    const flush=()=>{
+      const current=sessionSnapshot.current;
+      if(!current||!checkpointCallback.current||JSON.stringify(current)!==checkpointKey||lastCheckpoint.current===checkpointKey)return;
+      lastCheckpoint.current=checkpointKey;checkpointCallback.current(current);
+    };
+    const timer=window.setTimeout(flush,220);
+    const onHidden=()=>{if(document.visibilityState==='hidden')flush();};
+    document.addEventListener('visibilitychange',onHidden);
+    window.addEventListener('pagehide',flush);
+    return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',flush);};
+  },[checkpointKey]);
 
   // ==========================================================
   // RESET / ABERTURA
@@ -1149,7 +1176,7 @@ export function PremiumQuickDoseModal({
         }
 
       }
-      onReviewed?.();
+      if(!prepareCareCommit)onReviewed?.();
       const savingSessionSTB=draftSessionSTB.current;
       saveLock.current=true;
       setIsSaving(
@@ -1168,7 +1195,14 @@ export function PremiumQuickDoseModal({
         "vibrate"
       );
 
+      let careDraftCommit:import('@/lib/care-continuity/draft-journal').CareDraftCommit|undefined;
+      let careSettled=false;
       try {
+        if(prepareCareCommit){
+          if(willScheduleAdHoc||useCurrentInstant||doseDate>=today||!sessionSnapshot.current)throw Error('Confira a data anterior do rascunho.');
+          careDraftCommit=await prepareCareCommit(sessionSnapshot.current);
+          if(draftSessionSTB.current!==savingSessionSTB)return;
+        }
         let savedDoseId:string|undefined;
         if (willScheduleAdHoc) {
           await doseLogsRepository.agendarDoseAvulsa({
@@ -1209,6 +1243,7 @@ export function PremiumQuickDoseModal({
           "scheduled"
         ) {
           savedDoseId=await doseLogsRepository.setStatus({
+            ...(careDraftCommit?{careDraftCommit}:{}),
             unit:explicitUnit,adjustStock:true,automaticStock:requestedStatus==='taken',
             expected,
             personId:
@@ -1250,6 +1285,7 @@ export function PremiumQuickDoseModal({
            * cada confirmação representa um evento independente.
            */
           savedDoseId=await doseLogsRepository.registrarTomadaAvulsa({
+            ...(careDraftCommit?{careDraftCommit}:{}),
             unit:explicitUnit,adjustStock:true,automaticStock:true,
             tomadoEm:adHocActualAt,
             personId:
@@ -1300,6 +1336,7 @@ export function PremiumQuickDoseModal({
         // From here the local fact has already been verified. A consumer/UI
         // callback must not reclassify a committed record as a failed write.
         try {
+          if(careDraftCommit){await settleCareCommit?.(savedEvidence);careSettled=true;}
           onPersisted?.(savedEvidence);
           onSuccess?.();
           onClose();
@@ -1325,6 +1362,7 @@ export function PremiumQuickDoseModal({
           "error"
         );
       } finally {
+        if(careDraftCommit&&!careSettled)await settleCareCommit?.();
         saveLock.current=false;
         setIsSaving(
           false
@@ -2430,7 +2468,7 @@ export function QuickDoseModal(props: QuickDoseModalProps) {
   const mode = useMacro02ModeR5(isOpen);
   const onClose = () => { setHistoryDraft(null); props.onClose(); };
   if (!isOpen) return null;
-  if (mode === "premium") return <PremiumQuickDoseModal {...props} isOpen={isOpen} onClose={onClose} historyDraft={matchingDraft}/>;
+  if (mode === "premium") return <PremiumQuickDoseModal key={JSON.stringify([user?.id,activePersonId])} {...props} isOpen={isOpen} onClose={onClose} historyDraft={matchingDraft}/>;
   if (mode === "legacy" && !matchingDraft) return <DormantQuickDoseModal {...props}/>;
   return <Macro02AuthorityHoldR5 checking={mode === "checking"} unavailable={mode === "unavailable"} onClose={onClose}/>;
 }

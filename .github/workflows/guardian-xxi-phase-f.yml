@@ -1,11 +1,11 @@
 name: Guardian XXI — Phase F integrated certification
 on:
   push:
-    branches: [engineering/guardian-xxi-phase-f-terminal, fix/guardian-xxi-home-access-r7, fix/guardian-xxi-home-access-r8]
+    branches: [engineering/guardian-xxi-phase-f-terminal, fix/guardian-xxi-home-access-r7, fix/guardian-xxi-home-access-r8, engineering/guardian-xxii-phase-g]
 permissions:
   contents: read
 concurrency:
-  group: guardian-xxi-phase-f
+  group: guardian-integrated-${{ github.ref }}
   # Preserve completed evidence, but do not spend runner capacity certifying
   # a superseded candidate. Cancelled runs never count as a pass.
   cancel-in-progress: true
@@ -157,6 +157,9 @@ jobs:
           echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
           echo "VAULT_CHROMIUM_EXECUTABLE=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux*/chrome' | head -1)" >> "$GITHUB_ENV"
           git rev-parse HEAD HEAD^{tree} > artifacts/xxi-browser/identity.txt
+      - name: XXII exact source-matched history and alerts
+        if: github.ref == 'refs/heads/engineering/guardian-xxii-phase-g'
+        run: node scripts/benchmark-guardian-xxii-projections.cjs artifacts/xxi-browser/xxii-projections.json
       - name: RC01, Discovery and BR04 actual-component browser matrix
         run: VAULT_XXI_EVIDENCE="$PWD/artifacts/xxi-browser/rc01" node scripts/test-guardian-xxi-care-chromium.cjs
       - name: Existing canonical clinical writer and modal journeys
