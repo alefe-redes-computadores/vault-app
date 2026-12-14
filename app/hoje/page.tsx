@@ -2284,6 +2284,21 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   );
 }
 
+// Read-only projection. Do not mount the Premium or legacy mutation surfaces.
+function TodayLocalSummary({uid,personId}:{uid:string;personId:string}){
+ const requested=useSearchParams().get('data');
+ const {dataSelecionada:date,dataSelecionadaLabel}=describeTodayDate(getLocalTodayISO(),requested);
+ const day=useTodayOwnerData({userId:uid,personId,date});
+ const {doseLogs,isLoading}=useDoseLogs(date,uid);
+ if(!day.ready||isLoading)return <CardListSkeleton/>;
+ return <section aria-label="Resumo local" className="mt-4 space-y-2 rounded-2xl border border-surface-border bg-surface p-4 text-sm">
+  <h2 className="font-semibold">{dataSelecionadaLabel} · Somente leitura</h2>
+  <p>Doses · {doseLogs.length} registros locais</p>
+  <p>Agenda · {day.consultasHoje.length} consultas · {day.examesHoje.length} exames · {day.cirurgiasHoje.length} cirurgias</p>
+  <p>Diário · {day.registrosHoje.length} registros</p>
+ </section>;
+}
+
 // The dormant release retains the certified legacy UX. Premium remains preserved for the gated cutover.
 export default function HojePage(){
  const mode=useMacro02ModeR5(),{user}=useAuth(),{activePersonId}=useActivePersonId();
@@ -2297,6 +2312,8 @@ export default function HojePage(){
  if(mode==='legacy')return <DormantHojePage/>;
  // PersonContext returns an active ID only for the authenticated account's
  // validated local person. Do not render either clinical writer in a hold.
- if(scope&&mode==='hold')return <Macro02TodayAuthorityHoldR5 returnTo={returnTo}/>;
+ if(scope&&user?.id&&activePersonId&&mode==='hold')return <Macro02TodayAuthorityHoldR5 returnTo={returnTo}>
+  <TodayLocalSummary key={scope} uid={user.id} personId={activePersonId}/>
+ </Macro02TodayAuthorityHoldR5>;
  return <Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'} returnTo={returnTo}/>;
 }

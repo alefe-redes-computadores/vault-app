@@ -13,7 +13,7 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
  const [mode,setMode]=useState<{uid:string;mode:Macro02UIModeR5}|null>(null);
  useEffect(()=>{
   if(!uid||!enabled||loading){setMode(null);return;}
-  let live=true,queueBlocked=false,syncVersion=0,seq=0,timer:number|undefined;
+  let live=true,unavailable=false,queueBlocked=false,syncVersion=0,seq=0,timer:number|undefined;
   const host=macro02DeviceAuthorityR5(); // register the canonical invalidators first
   const clearTimer=()=>{if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}};
   const run=(own:number,retry:boolean)=>{
@@ -46,19 +46,19 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
     // A concurrent auth/network invalidation can abort an otherwise valid read.
     // Retry once through the same authority; never retry a resolved clinical hold.
     if(retry)timer=window.setTimeout(()=>run(own,false),250);
-    else {rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable'});}
+    else {unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable'});}
    });
   };
   const refresh=()=>{
-   const own=++seq;queueBlocked=false;clearTimer();setMode({uid,mode:'checking'});
+   const own=++seq;unavailable=false;queueBlocked=false;clearTimer();setMode({uid,mode:'checking'});
    if(document.visibilityState==='hidden')return;
    // Run outside Supabase auth callbacks and after synchronous invalidators.
    timer=window.setTimeout(()=>run(own,true),0);
   };
-  // Never infer permission from sync success. Re-read only queue conflicts.
+  // Never infer permission from sync success. A completed sync may also follow a transport outage.
   const afterSync=()=>{
    syncVersion++;
-   if(queueBlocked&&document.visibilityState==='visible')refresh();
+   if((queueBlocked||unavailable)&&document.visibilityState==='visible')refresh();
   };
   window.addEventListener('sync:end',afterSync);
   const changed=createMacro02AuthChangeFilter();
