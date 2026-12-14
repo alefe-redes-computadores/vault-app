@@ -30,7 +30,7 @@ export function ia20ActiveRoot(pathname: string): Ia20RootId | null {
   if (path === "/hoje" || path.startsWith("/hoje/")) return "hoje";
   if (path === "/documentos" || path.startsWith("/documentos/") ||
       path === "/saude/documentos" || path.startsWith("/saude/documentos/")) return "documentos";
-  if (path === "/mais" || path.startsWith("/mais/")) return "mais";
+  if (path === "/mais" || path.startsWith("/mais/") || path === "/recuperacao" || path === "/recuperacao/index.html") return "mais";
   if (path === "/saude" || path.startsWith("/saude/")) return "saude";
   return null;
 }

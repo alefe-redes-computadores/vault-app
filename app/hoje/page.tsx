@@ -6,7 +6,7 @@ import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {operationFeedback,administrationFeedback} from "@/lib/user-operation-feedback";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
-import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
+import {Macro02AuthorityHoldR5,Macro02TodayAuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
 import { describeTodayDate } from "@/lib/today/timeline-date-presentation";
 import { projectRemindersForDay } from "@/lib/today/reminder-day-projection";
 import { TodayRoutinePulse } from "@/components/hoje/TodayRoutinePulse";
@@ -2284,9 +2284,26 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   );
 }
 
+// Read-only projection. Do not mount the Premium or legacy mutation surfaces.
+function TodayLocalSummary({uid,personId}:{uid:string;personId:string}){
+ const requested=useSearchParams().get('data');
+ const {dataSelecionada:date,dataSelecionadaLabel}=describeTodayDate(getLocalTodayISO(),requested);
+ const day=useTodayOwnerData({userId:uid,personId,date});
+ const {doseLogs,isLoading}=useDoseLogs(date,uid);
+ if(!day.ready||isLoading)return <CardListSkeleton/>;
+ return <section aria-label="Resumo local" className="mt-4 space-y-2 rounded-2xl border border-surface-border bg-surface p-4 text-sm">
+  <h2 className="font-semibold">{dataSelecionadaLabel} · Somente leitura</h2>
+  <p>Doses · {doseLogs.length} registros locais</p>
+  <p>Agenda · {day.consultasHoje.length} consultas · {day.examesHoje.length} exames · {day.cirurgiasHoje.length} cirurgias</p>
+  <p>Diário · {day.registrosHoje.length} registros</p>
+ </section>;
+}
+
 // The dormant release retains the certified legacy UX. Premium remains preserved for the gated cutover.
 export default function HojePage(){
  const mode=useMacro02ModeR5(),{user}=useAuth(),{activePersonId}=useActivePersonId();
+ const query=useSearchParams().toString();
+ const returnTo=query?`/hoje?${query}`:'/hoje';
  const scope=user?.id&&activePersonId?JSON.stringify([user.id,activePersonId]):null;
  const premiumOwner=useRef<string|null>(null);
  if(mode==='premium')premiumOwner.current=scope;
@@ -2295,6 +2312,8 @@ export default function HojePage(){
  if(mode==='legacy')return <DormantHojePage/>;
  // PersonContext returns an active ID only for the authenticated account's
  // validated local person. Do not render either clinical writer in a hold.
- if(scope&&mode==='hold')return <main className="min-h-screen bg-void px-4 pb-32 pt-6 text-ink-primary"><h1 className="mb-4 text-2xl font-bold">Hoje</h1><section role="status" className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4"><h2 className="text-sm font-semibold text-amber-200">Novos registros temporariamente indisponíveis</h2><p className="mt-2 text-xs text-ink-muted">As consultas e o histórico continuam disponíveis. Se o acesso não voltar ao conectar, confira os envios pendentes.</p><a href={withReturnTarget('/recuperacao','/hoje')} className="mt-3 flex min-h-11 items-center text-sm font-semibold text-amber-300">Resolver acesso</a></section><section aria-label="Consultas disponíveis" className="mt-4 space-y-3">{[{href:'/saude/consultas',title:'Consultas',detail:'Consultar compromissos existentes'},{href:'/saude/registros',title:'Registros',detail:'Consultar histórico disponível'},{href:'/documentos',title:'Documentos',detail:'Consultar documentos salvos'}].map(item=><a key={item.href} href={withReturnTarget(item.href,'/hoje')} className="block rounded-2xl border border-surface-border bg-surface p-4"><strong className="text-sm">{item.title}</strong><p className="mt-1 text-xs text-ink-muted">{item.detail}</p></a>)}</section></main>;
- return <Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'} returnTo="/hoje"/>;
+ if(scope&&user?.id&&activePersonId&&mode==='hold')return <Macro02TodayAuthorityHoldR5 returnTo={returnTo}>
+  <TodayLocalSummary key={scope} uid={user.id} personId={activePersonId}/>
+ </Macro02TodayAuthorityHoldR5>;
+ return <Macro02AuthorityHoldR5 checking={mode==='checking'} unavailable={mode==='unavailable'} returnTo={returnTo}/>;
 }

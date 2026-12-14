@@ -1,7 +1,7 @@
 name: Guardian XXI — Phase F integrated certification
 on:
   push:
-    branches: [engineering/guardian-xxi-phase-f-terminal, fix/guardian-xxi-home-access-r7]
+    branches: [engineering/guardian-xxi-phase-f-terminal, fix/guardian-xxi-home-access-r7, fix/guardian-xxi-home-access-r8]
 permissions:
   contents: read
 concurrency:

@@ -1,6 +1,7 @@
 'use client';
 import {Loader2,ShieldAlert,X} from 'lucide-react';
 import Link from 'next/link';
+import {useRouter} from 'next/navigation';
 import {withReturnTarget} from '@/lib/navigation/return-context';
 export function Macro02AuthorityHoldR5({onClose,checking=false,unavailable=false,returnTo}:{onClose?:()=>void;checking?:boolean;unavailable?:boolean;returnTo?:string}){
  // Routine preparation is neutral and compact. No authority is implied by
@@ -20,4 +21,13 @@ export function Macro02AuthorityHoldR5({onClose,checking=false,unavailable=false
   {!checking&&!unavailable&&<Link href={returnTo?withReturnTarget('/recuperacao',returnTo):'/recuperacao'} className="mt-4 flex min-h-11 items-center justify-center rounded-2xl border border-surface-border bg-void px-4 text-sm font-semibold text-ice" onClick={onClose}>Resolver acesso</Link>}
  </div>;
  return onClose?<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">{content}</div>:<main className="flex min-h-screen items-start justify-center bg-void px-4 pb-32 pt-8">{content}</main>;
+}
+
+// Same read-only hold and authorized destinations as before. Use the app router
+// instead of document navigation: Android static exports use directory routes.
+// No clinical authority, queue processing, or new write is implied by a tap.
+export function Macro02TodayAuthorityHoldR5({returnTo,children}:{returnTo:string;children?:React.ReactNode}){
+ const router=useRouter();
+ const open=(href:string)=>router.push(withReturnTarget(href,returnTo));
+ return <main className="min-h-screen bg-void px-4 pb-32 pt-6 text-ink-primary"><h1 className="mb-4 text-2xl font-bold">Hoje</h1><section role="status" className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4"><h2 className="text-sm font-semibold text-amber-200">Novos registros temporariamente indisponíveis</h2><p className="mt-2 text-xs text-ink-muted">As consultas e o histórico continuam disponíveis. Se o acesso não voltar ao conectar, confira os envios pendentes.</p><button type="button" onClick={()=>open('/recuperacao')} className="mt-3 flex min-h-11 items-center text-sm font-semibold text-amber-300">Resolver acesso</button></section>{children}<section aria-label="Consultas disponíveis" className="mt-4 space-y-3">{[{href:'/saude/consultas',title:'Consultas',detail:'Consultar compromissos existentes'},{href:'/saude/registros',title:'Registros',detail:'Consultar histórico disponível'},{href:'/documentos',title:'Documentos',detail:'Consultar documentos salvos'}].map(item=><button type="button" key={item.href} onClick={()=>open(item.href)} className="block w-full rounded-2xl border border-surface-border bg-surface p-4 text-left"><strong className="text-sm">{item.title}</strong><p className="mt-1 text-xs text-ink-muted">{item.detail}</p></button>)}</section></main>;
 }

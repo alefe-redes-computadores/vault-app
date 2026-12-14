@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Macro02PreparationR6 } from "@/components/saude/Macro02PreparationR6";
 import { Macro02ActiveDeviceVerificationR5 } from "@/components/saude/Macro02ActiveDeviceVerificationR5";
 import { P13DeviceDoseAudit } from "@/components/saude/P13DeviceDoseAudit";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {safeReturnTarget} from "@/lib/navigation/return-context";
 import {inspectMacro02Backup,stageMacro02Backup,getMacro02StagedSummary,clearMacro02StagedBackup} from "@/lib/sync/macro02-backup-recovery";
 import {
@@ -65,8 +65,7 @@ export default function RecoveryCenterPage() {
   const queueSnapshot=useLiveQuery(async()=>({uid:user?.id,health:user?.id?summarizeSyncQueue((await db.syncQueue.toArray()).filter(item=>item.payload?.user_id===user.id)):null}),[user?.id]);
   const queueKnown=!!user?.id&&queueSnapshot?.uid===user.id&&!!queueSnapshot.health;
   const queueHealth=queueKnown?queueSnapshot!.health!:{total:0,ready:0,deferred:0,failed:0};
-  const [returnTo,setReturnTo]=useState('/mais');
-  useEffect(()=>{setReturnTo(safeReturnTarget(new URLSearchParams(window.location.search).get('return_to'),'/mais'));},[]);
+  const returnTo=safeReturnTarget(useSearchParams().get('return_to'),'/mais');
   const [diagnostics, setDiagnostics] = useState<VaultPullRun>(() => getPullDiagnostics());
   const [syncing, setSyncing] = useState(false);
   const [result, setResult] = useState<string | null>(null);

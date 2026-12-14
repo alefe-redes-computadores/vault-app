@@ -1004,26 +1004,9 @@ function PremiumPendingDosesModal({
         aria-modal="true"
         aria-labelledby="pending-doses-title"
         aria-describedby="pending-doses-description"
-        initial={{
-          opacity:
-            0,
-
-          y:
-            50,
-
-          scale:
-            0.96,
-        }}
-        animate={{
-          opacity:
-            1,
-
-          y:
-            0,
-
-          scale:
-            1,
-        }}
+        // Keep tap targets stable from the first visible frame.
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
         onPointerDown={
           (
             event

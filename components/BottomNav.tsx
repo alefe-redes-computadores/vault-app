@@ -43,6 +43,7 @@ const ALLOWED_NAV_PATHS = [
   "/documentos",
   "/saude/documentos",
   "/mais",
+  "/recuperacao", // P0: security/recovery is an authenticated hub, not a form
   "/pessoas",
   "/cartoes",
   "/contas",
@@ -85,7 +86,10 @@ function normalizeNavPathname(pathname: string): string {
   if (!pathname || pathname === "/") return "/";
   const clean = pathname.split(/[?#]/, 1)[0] || "/";
   const route = clean.replace(/\/+$/, "") || "/";
-  return route === "/index.html" ? "/" : route;
+  if (route === "/index.html") return "/";
+  if (route === "/recuperacao/index.html") return "/recuperacao";
+  if (route === "/hoje/index.html") return "/hoje";
+  return route;
 }
 
 function shouldShowNav(
