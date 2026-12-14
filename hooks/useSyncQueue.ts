@@ -9,7 +9,7 @@ import { experiencePreferencesAcknowledged } from "@/lib/preferences/experience"
 
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
-import {classifyMacro02QueueEligibilityR5} from "@/lib/dose-premium/cutover-active-queue-r5";
+import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
@@ -5708,16 +5708,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
               // tentativa; no próximo reenvio o pai volta a ser processado
               // primeiro pela ordem canônica acima.
               const failedEntities = new Set<SyncEntityKey>();
-              const markEligibility=async(item:SyncQueueItem,reason:SyncQueueItem["eligibility_block"])=>{
-                if(!item.id)return;
-                await db.transaction("rw",db.syncQueue,async()=>{
-                  const current=await db.syncQueue.get(item.id!);
-                  if(!current||current.updated_at!==item.updated_at||current.operation!==item.operation||
-                    JSON.stringify(current.payload)!==JSON.stringify(item.payload)||
-                    JSON.stringify(current.document_dispatch)!==JSON.stringify(item.document_dispatch))return;
-                  if((current.eligibility_block??null)!==(reason??null))await db.syncQueue.update(item.id!,{eligibility_block:reason});
-                });
-              };
+
 
               for (
                 const item of queue
@@ -5740,7 +5731,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
                 result.processed++;
 
-                if(item.payload.user_id&&item.payload.user_id!==authenticatedUser.id){result.processed--;continue;}
+                if(isMacro02AuthorityTable(item.table)&&item.payload.user_id&&item.payload.user_id!==authenticatedUser.id){result.processed--;continue;}
                 const blockedBy = blockedSyncDependency(item, failedEntities);
                 if (blockedBy) {
                   await markEligibility(item,'dependency');
@@ -5784,20 +5775,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     result.processed--;
                     continue;
                   }
-                  // The server fence is authoritative. No offline/legacy
-                  // fallback, no adoption of a stale epoch or incompatible outbox.
-                  if(isMacro02AuthorityTable(item.table)){
-                    if(!item.payload.user_id){await markEligibility(item,'ambiguous');result.processed--;continue;}
-                    let enrollment:Awaited<ReturnType<typeof readMacro02EnrollmentR5>>|null=null;
-                    try{enrollment=await readMacro02EnrollmentR5(authenticatedUser.id);}catch(error){
-                      const message=error instanceof Error?error.message:'';
-                      if(message==='M02_R5_AUTH'||message==='M02_R5_ACCOUNT_CHANGED'||message.startsWith('M02_ENROLLMENT_')){
-                        await markEligibility(item,message.startsWith('M02_ENROLLMENT_')?'ambiguous':'authority');result.processed--;continue;
-                      }
-                    }
-                    const block=classifyMacro02QueueEligibilityR5(enrollment,item,await readMacro02AuthorityQueue(),authenticatedUser.id);
-                    if(block){await markEligibility(item,block);result.processed--;addLog('Intenção preservada; envio não elegível nesta leitura.','info');continue;}
-                  }
+
                   if (
                     item.operation !==
                       "delete" &&
@@ -5822,10 +5800,13 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     }
                   }
 
-                  if(isMacro02Atomic(item)&&await pendingAtomicPredecessor(item)){await markEligibility(item,'dependency');result.processed--;addLog('Operação aguardando intenção anterior do mesmo estoque.','info');continue;}
-                  await markEligibility(item,null);
-                  // The visual CAS can finalize its own queue row. Clinical operations require their exact ACK.
-                  const finalized=await (async()=>{
+                  // The actual dispatch shares the same eligibility gate as the
+                  // diagnostic. Canonical transport and exact finalizers stay intact.
+                  const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
+                    readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
+                    readAuthorityRows:readMacro02AuthorityQueue,
+                    pendingPredecessor:async()=>isMacro02Atomic(item)&&await pendingAtomicPredecessor(item),
+                    dispatch:async()=>{
                     if(item.table==='edge_attachment_lab'){
                       const [{processEdgeFixture},{edgeCanaryConfig}]=await Promise.all([
                         import('../lib/sync/edge-attachment-lab.mjs'),
@@ -5853,7 +5834,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;
                     if(item.table==='doseLogs'&&typeof sendResult==='boolean')return sendResult;
                     return (item.table==='tratamento_visual_identity'&&sendResult===true)||await finalizeQueueItem(item,atomicAck);
-                  })();
+                    }
+                  });
+                  if(outcome.kind!=='attempted'){result.processed--;continue;}
+                  const finalized=outcome.finalized;
 
                   if (
                     finalized
@@ -5991,7 +5975,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
               // A new lifecycle event re-evaluates blocked intents; a
               // transport retry or successful predecessor uses the existing timer.
               const retryable=await db.syncQueue.filter(row=>
-                row.payload.user_id===authenticatedUser.id&&getSyncQueueRetryState(row)!=="failed"&&
+                (!isMacro02AuthorityTable(row.table)||row.payload.user_id===authenticatedUser.id)&&getSyncQueueRetryState(row)!=="failed"&&
                 (!row.eligibility_block||row.eligibility_block==="transport"||
                  row.eligibility_block==="dependency"&&result.succeeded>0)).count();
               if (

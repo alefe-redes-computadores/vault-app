@@ -6,7 +6,7 @@ process.env.TZ='UTC';
 require('fake-indexeddb/auto');const Dexie=require('dexie').default;
 const db=new Dexie('vault-ce13-acquisition');
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),epoch=id(3),mid=id(4),wid=id(5);
-const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts'];
+const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts','macro02_device_enrollment'];
 db.version(1).stores(Object.fromEntries(stores.map(t=>[t,'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
 let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0,rx04Compatible=false;const accepted=new Map();
 db.syncQueue.hook('creating',()=>{if(failQueue)throw Error('synthetic outbox failure');});
@@ -60,8 +60,29 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,{...independentQueue,payload:{...independentQueue.payload,user_id:undefined}},pendingRows,uid),'ambiguous');
  await assert.rejects(repo.update(independentId,pid,{observacoes:'QA pending edit'}),/M02_RESIDUAL_CLINICAL_PENDING/);
  assert.deepEqual(await db.renovacoes.get(independentId),pendingReceipt);assert.deepEqual(await db.syncQueue.toArray(),pendingRows);
- assert.equal(await transport.finalizeCompoundR6(independentQueue,await transport.sendCompoundR6(independentQueue,uid)),true);
+ const {runQueueDispatchR5}=load('lib/sync/queue-dispatch-eligibility-r5.ts');
+ const dispatchOne=async(current,enrollment)=>runQueueDispatchR5(current,uid,{
+  readEnrollment:async()=>enrollment,readAuthorityRows:()=>db.syncQueue.toArray(),
+  pendingPredecessor:async()=>false,
+  dispatch:async()=>transport.finalizeCompoundR6(current,await transport.sendCompoundR6(current,uid))
+ });
+ const blocked=await dispatchOne(independentQueue,{...activeEnrollment,epoch:id(999)});
+ assert.deepEqual(blocked,{kind:'blocked',reason:'authority'});
+ const preserved=await db.syncQueue.get(independentQueue.id);
+ assert.deepEqual(preserved.payload,independentQueue.payload);
+ assert.equal(preserved.updated_at,independentQueue.updated_at);
+ assert.equal(preserved.retry_count,independentQueue.retry_count);
+ assert.equal(preserved.eligibility_block,'authority');
+ assert.equal(accepted.size,0);
+ const {getSyncQueueState}=load('lib/sync/queue-health.ts');
+ assert.equal(getSyncQueueState(preserved),'deferred');
+ // Real recovery and UI lifecycle over this one actual Dexie queue row.
+ // Only auth/remote snapshot evidence and React mounting ports are synthetic.
+ const recoveryHarness=require('./guardian-xxii-one-item-recovery.cjs');
+ await recoveryHarness({db,load,uid,epoch,activeEnrollment,dispatchOne,itemId:independentQueue.id});
+ assert.equal(accepted.size,1);
  assert.equal(await db.syncQueue.count(),0);
+ assert.equal((await db.renovacoes.get(independentId)).synced,true);
  await repo.update(independentId,pid,{observacoes:'QA edited'});
  assert(supplyNote.hasIndependentAcquisitionDecision((await db.renovacoes.get(independentId)).observacoes));
  assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
