@@ -1,0 +1,47 @@
+name: Guardian XXII P0 persistent authority
+on:
+  push:
+    branches: [engineering/guardian-xxii-p0-authority-recovery]
+permissions:
+  contents: read
+concurrency:
+  group: guardian-xxii-p0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  persistent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - run: npm ci --no-audit --no-fund
+      - run: git diff --check 32066d9860f238a79948530acd6c17127e567c41 HEAD
+      - name: Real isolated PostgreSQL and persisted local recovery
+        run: VAULT_P0_PERSISTENT_FIXTURE=1 bash scripts/macro02-activation-lab/run-active-r7-pg.sh
+      - name: Existing authority and transport
+        run: |
+          set -euo pipefail
+          node scripts/macro02-activation-lab/device-authority-r5.cjs
+          node scripts/test-vault-macro02-atomic-transport.cjs
+          node scripts/test-vault-ce13-acquisition-dexie.cjs
+  cumulative:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8765
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-synthetic-not-a-production-key
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - run: npm ci --no-audit --no-fund
+      - name: V63 V70 TypeScript aggregate
+        run: node scripts/fastlane-aggregate-release-m150-p3.cjs

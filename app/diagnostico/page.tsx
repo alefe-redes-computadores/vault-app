@@ -36,6 +36,7 @@ import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { SyncDoseRefreshSummary } from "@/components/SyncDoseRefreshSummary";
 import { compareDoseAuditContent } from "@/lib/sync/dose-audit-content";
 import { presentSyncError } from "@/lib/sync/error-presentation";
+import type {inspectPersistentAuthorityR9} from '@/lib/sync/persistent-authority-recovery-r9';
 
 interface TableCheck {
   key: string;
@@ -130,6 +131,13 @@ export default function DiagnosticoPage() {
     : [], [queueRows,user?.id]);
   const unknownOwnerQueue = user?.id ? (queueRows ?? []).filter(item=>typeof item.payload.user_id!=="string"||!item.payload.user_id).length : 0;
   const queueKnown=queueRows!==undefined;
+  const [authorityEvidence,setAuthorityEvidence]=useState<{owner:string;report:Awaited<ReturnType<typeof inspectPersistentAuthorityR9>>}|null>(null);
+  const [authorityReading,setAuthorityReading]=useState(false);
+  const readAuthorityEvidence=async()=>{
+    if(!user?.id||authorityReading)return;
+    const owner=user.id;setAuthorityReading(true);setAuthorityEvidence(null);
+    try{const {inspectPersistentAuthorityR9}=await import('@/lib/sync/persistent-authority-recovery-r9');setAuthorityEvidence({owner,report:await inspectPersistentAuthorityR9(owner)});}catch{showToast('Evidência indisponível. Os registros permanecem preservados.','error');}finally{setAuthorityReading(false);}
+  };
   const [operationHistory,setOperationHistory]=useState<{owner?:string;entries:OperationEvidence[]}>({entries:[]});
   useEffect(()=>{
     const refresh=()=>setOperationHistory({owner:user?.id,entries:readOperationEvidence(user?.id)});
@@ -401,6 +409,7 @@ export default function DiagnosticoPage() {
         </section>
         <p className="mt-2 px-1 text-[10px] leading-relaxed text-ink-muted">Esta tela nunca descarta itens. Toda nova tentativa passa pela fila oficial e mantém o funcionamento offline.</p>
         <SyncDoseRefreshSummary userId={user?.id} />
+        {(unknownOwnerQueue>0||queue.some(item=>item.eligibility_block==='authority'||item.eligibility_block==='ambiguous'||item.failed))&&<section className="mt-4 rounded-[20px] border border-surface-border bg-surface p-3.5"><h2 className="font-semibold">Pendências de acesso</h2><p className="mt-1 text-xs text-ink-muted">A confirmação do registro e a autorização do aparelho são verificações distintas. A fila permanece preservada quando a prova não é suficiente.</p><button type="button" disabled={authorityReading||!isOnline} onClick={()=>void readAuthorityEvidence()} className="mt-3 rounded-xl border border-surface-border px-3 py-2 text-sm">{authorityReading?'Consultando evidências…':'Ver evidências da pendência'}</button>{authorityEvidence&&authorityEvidence.owner===user?.id&&<details className="mt-3" open><summary className="text-xs text-ink-secondary">Diagnóstico sem dados pessoais</summary><pre className="mt-2 whitespace-pre-wrap break-all text-[10px] text-ink-muted">{JSON.stringify(authorityEvidence.report,null,2)}</pre></details>}</section>}
 
         <section className="mt-4 rounded-[20px] border border-surface-border bg-surface p-4" aria-label="Operações recentes">
           <h2 className="font-semibold">Operações recentes e falhas</h2>
