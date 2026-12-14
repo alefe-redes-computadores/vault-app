@@ -3,7 +3,7 @@ import {useMemo,useState} from "react";
 import {BrainCircuit,ChevronRight,Compass,FileText,HeartPulse,Package,Pill} from "lucide-react";
 import {ClinicalDisclosure} from "@/components/saude/ClinicalDisclosure";
 import {useCareOpportunityDismissal,useCareOpportunityDismissals} from "@/lib/care-continuity/discovery";
-import {FEATURE_GROUPS,projectFeatureOpportunities,visibleFeatureOpportunities,type DiscoveryTone,type FeatureOpportunity} from "@/lib/health-intelligence/feature-discovery";
+import {FEATURE_GROUPS,sharedFeatureOpportunities,visibleFeatureOpportunities,type DiscoveryTone,type FeatureOpportunity} from "@/lib/health-intelligence/feature-discovery";
 import type {HealthInsightContext} from "@/lib/health-insights";
 import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
@@ -31,12 +31,12 @@ export function BrainFeatureDiscovery({context,ready,onNavigate}:{context:Health
  const uid=user?.id??"",pid=activePersonId??"";
  const scope=useMemo(()=>({user_id:uid,person_id:pid}),[uid,pid]);
  const prefs=useVaultDiscoveryPreferences(uid,pid);
- const opportunities=useMemo(()=>ready&&prefs.ready&&prefs.values.brain?projectFeatureOpportunities(context,scope):[],[context,scope,ready,prefs.ready,prefs.values.brain]);
+ const opportunities=useMemo(()=>ready&&prefs.ready&&prefs.values.brain?sharedFeatureOpportunities(context,scope):[],[context,scope,ready,prefs.ready,prefs.values.brain]);
  const scopeKey=JSON.stringify([uid,pid]),[expandedScope,setExpandedScope]=useState<string|null>(null);
  const expanded=expandedScope===scopeKey;
  const dismissals=useCareOpportunityDismissals(scope,opportunities);
- const eligible=dismissals.ready?visibleFeatureOpportunities(opportunities,dismissals.dismissed,true):[];
- const visible=visibleFeatureOpportunities(eligible,new Set<string>(),expanded);
+ const eligible=useMemo(()=>dismissals.ready?visibleFeatureOpportunities(opportunities,dismissals.dismissed,true):[],[opportunities,dismissals.ready,dismissals.dismissed]);
+ const visible=expanded?eligible:eligible.slice(0,3);
  if(!uid||!pid||!ready||context?.userId!==uid||context.personId!==pid)return null;
  return <div className="mx-auto mt-3 max-w-2xl space-y-3" key={JSON.stringify([uid,pid])}>
  {prefs.ready&&prefs.values.brain&&eligible.length>0&&<ClinicalDisclosure id="insight-opportunities" defaultOpen title="Oportunidades" description="Recursos relacionados aos seus registros, sem prioridade clínica." icon={<BrainCircuit size={19}/>} iconClassName="text-violet-300">{()=> <div className="space-y-2"><p className="text-xs text-ink-muted">Sugestões opcionais. Dispensar não altera os registros.</p>{visible.map(item=><OpportunityCard key={item.signature} item={item} onNavigate={onNavigate} onDismiss={()=>dismissals.dismiss(item.id)}/>)}{eligible.length>3&&<button type="button" aria-expanded={expanded} onClick={()=>setExpandedScope(expanded?null:scopeKey)} className="min-h-11 w-full rounded-xl border border-surface-border text-xs font-semibold text-violet-300">{expanded?"Mostrar menos":"Ver outras oportunidades"}</button>}</div>}</ClinicalDisclosure>}
@@ -53,7 +53,7 @@ export function HomeFeatureOpportunity({context,ready,onNavigate,excludedHref}:{
  const {user}=useAuth(),{activePersonId}=useActivePersonId(),{values}=useExperiencePreferences();
  const uid=user?.id??"",pid=activePersonId??"",scope=useMemo(()=>({user_id:uid,person_id:pid}),[uid,pid]);
  const prefs=useVaultDiscoveryPreferences(uid,pid);
- const item=useMemo(()=>ready&&prefs.ready&&prefs.values.home&&values.home_mode!=="essential"?projectFeatureOpportunities(context,scope).find(x=>x.id==="visit-document"&&x.href!==excludedHref):undefined,[ready,prefs.ready,prefs.values.home,values.home_mode,context,scope,excludedHref]);
+ const item=useMemo(()=>ready&&prefs.ready&&prefs.values.home&&values.home_mode!=="essential"?sharedFeatureOpportunities(context,scope).find(x=>x.id==="visit-document"&&x.href!==excludedHref):undefined,[ready,prefs.ready,prefs.values.home,values.home_mode,context,scope,excludedHref]);
  // Home intentionally limits its new highlight to a documented consultation
  // resource; routine, stock, recipes, treatment and measurement have own rails.
  return item?<Opportunity key={JSON.stringify([uid,pid,item.id])} item={item} scope={scope} onNavigate={onNavigate} compact/>:null;

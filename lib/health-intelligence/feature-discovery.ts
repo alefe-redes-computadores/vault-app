@@ -1,7 +1,7 @@
 /** CD07/CX01: a read-only capability inventory and scoped projection.
  * No new Brain, clinical writes, notifications, provider queries or telemetry.
  * Entry points are verified against actual app routes by the candidate gate. */
-import {clinicalCapabilityHrefM150} from "@/lib/navigation/clinical-directory-m150";
+import {clinicalCapabilityHrefM150,clinicalCapabilitiesM150} from "@/lib/navigation/clinical-directory-m150";
 import type {HealthInsightContext} from "@/lib/health-insights";
 export const FEATURE_GROUPS=[
  {id:"organize",title:"Organizar meu cuidado",items:[
@@ -35,6 +35,23 @@ export const FEATURE_GROUPS=[
   {id:"exams-order",label:"Organizar pedidos de exames",purpose:"Consulte pedidos, sessões e resultados na área correspondente.",href:clinicalCapabilityHrefM150("pedidos-exames"),tone:"record"},
  ]},
 ] as const;
+/** All existing Map capabilities are known to discovery, including resources
+ * intentionally not promoted as suggestions. No new menu or external fetch.
+ * Route existence does not imply write authority, entitlement or clinical need. */
+export const FEATURE_CAPABILITY_REGISTRY=(()=>{
+ const byRoute=new Map(FEATURE_GROUPS.flatMap(group=>group.items.map(item=>[item.href,item] as const)) as readonly (readonly [string,typeof FEATURE_GROUPS[number]["items"][number]])[]);
+ const mapped=clinicalCapabilitiesM150().map(({entry,domain})=>({
+  id:"map:"+entry.id,domain,href:entry.href,label:entry.label,purpose:entry.description,
+  discoveryId:byRoute.get(entry.href)?.id??null,policy:byRoute.has(entry.href)?"curated":"directory-only",
+  scope:"active-person",authority:"destination",availability:"existing-route",provenance:"clinical-directory"
+ } as const));
+ const routes=new Set(mapped.map(item=>item.href));
+ const extensions=FEATURE_GROUPS.flatMap(group=>group.items.filter(item=>!routes.has(item.href)).map(item=>({
+  id:"brain:"+item.id,domain:group.id,href:item.href,label:item.label,purpose:item.purpose,discoveryId:item.id,
+  policy:"curated",scope:"active-person",authority:"destination",availability:"existing-route",provenance:"discovery"
+ } as const)));
+ return Object.freeze([...mapped,...extensions]);
+})();
 export type DiscoveryTone="routine"|"supply"|"document"|"record"|"brain";
 export type FeatureOpportunity={id:string;label:string;reason:string;href:string;tone:DiscoveryTone;signature:string};
 type Scope={user_id:string;person_id:string};
@@ -65,11 +82,22 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  const docs=owned(ctx.documentos,scope);
  const docMap=new Map(docs.map(row=>[row.id,row]));
  const acquisitions=owned(ctx.renovacoes,scope);
+ const acquisitionMap=new Map(acquisitions.map(row=>[row.id,row]));
  const linked=newest(acquisitions.filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.type==="receita"&&docMap.get(row.document_id)?.category_id==="saude"&&meds.has(row.medicamento_id)),row=>row.data);
  if(linked&&linked.document_id){
   const doc=docMap.get(linked.document_id)!;
   if(doc.category_id==="saude")add("linked-prescription","Receita vinculada ao histórico","Há uma receita ligada por cadastro ao histórico deste medicamento. Você pode consultar o documento original.",target("/saude/documentos/detalhes",doc.id),"document",[linked.id,linked.medicamento_id,doc.id,linked.data]);
  }
+ // An explicit historical prescription link is documentary evidence,
+ // not evidence of treatment change, acquisition or actual administration.
+ const replacement=newest(owned(ctx.prescriptionLinks??[],scope).filter(row=>{
+  const previous=acquisitionMap.get(row.renovacao_anterior_id),current=acquisitionMap.get(row.renovacao_atual_id);
+  return !!previous&&!!current&&previous.id!==current.id&&meds.has(row.medicamento_id)&&
+   previous.medicamento_id===row.medicamento_id&&current.medicamento_id===row.medicamento_id&&
+   civil(previous.data)&&civil(current.data)&&previous.data<=current.data&&current.data<=day&&
+   ["renovacao","substituicao"].includes(row.tipo)&&civil(row.updated_at?.slice(0,10))&&row.updated_at.slice(0,10)<=day;
+ }),row=>row.updated_at);
+ if(replacement)add("prescription-history","Consultar histórico de receitas vinculadas","Dois registros de receita possuem um vínculo explícito no histórico. Esse vínculo não comprova aquisição ou alteração do tratamento.",target("/saude/renovacao/detalhes",replacement.renovacao_atual_id),"document",[replacement.id,replacement.renovacao_anterior_id,replacement.renovacao_atual_id,replacement.tipo,replacement.updated_at]);
  // Explicit supply document relationships: no assumption of delivery, authorization or receipt.
  const supply=ctx.fornecimento;
  if(supply){
@@ -107,4 +135,15 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
 export function visibleFeatureOpportunities(items:readonly FeatureOpportunity[],dismissed:ReadonlySet<string>,expanded=false){
  const eligible=items.filter(item=>!dismissed.has(item.id));
  return expanded?eligible:eligible.slice(0,3);
+}
+
+/** The shared provider replaces its context snapshot on live-query or civil-day
+ * changes. Reuse only that exact object; never persist or cache authority.
+ * Returning an immutable projection avoids cross-consumer modification. */
+const discoverySnapshots=new WeakMap<HealthInsightContext,readonly FeatureOpportunity[]>();
+export function sharedFeatureOpportunities(ctx:HealthInsightContext|null,scope:Scope):readonly FeatureOpportunity[]{
+ if(!ctx||!scope.user_id||!scope.person_id||ctx.userId!==scope.user_id||ctx.personId!==scope.person_id)return [];
+ const prior=discoverySnapshots.get(ctx);if(prior)return prior;
+ const next=Object.freeze(projectFeatureOpportunities(ctx,scope).map(item=>Object.freeze(item)));
+ discoverySnapshots.set(ctx,next);return next;
 }

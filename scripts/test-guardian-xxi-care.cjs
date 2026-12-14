@@ -106,3 +106,15 @@ const historicalST=feedbackST.administrationFeedback({state:'not_applied',reason
 eq(historicalST.tone,'info');eq(historicalST.reviewStock,true);assert.match(historicalST.message,/Sem nova baixa/);assertions++;
 const appliedST=feedbackST.administrationFeedback({state:'applied'},false);eq(appliedST.tone,'info');assert.match(appliedST.detailLines.join(' '),/Sincronização pendente/);assertions++;
 console.log(JSON.stringify({assertions,scope:'ST01/ST02 local receipt presentation, distinct no-movement dispositions; no automatic replay'},null,2));
+
+// XXII: inventory is derived from the canonical Map and its curated extensions.
+const registry=discovery.FEATURE_CAPABILITY_REGISTRY;
+eq(registry.length,61);eq(new Set(registry.map(x=>x.id)).size,61);eq(new Set(registry.map(x=>x.href)).size,61);
+eq(registry.filter(x=>x.policy==='curated').length,22);eq(registry.filter(x=>x.policy==='directory-only').length,39);
+for(const entry of registry){const route=entry.href.split(/[?#]/)[0];assert(fs.existsSync(path.join(root,'app',route==='/'?'page.tsx':route.slice(1)+'/page.tsx')),'Missing registry route '+route);eq(entry.authority,'destination');}
+const historic={...context,renovacoes:[...context.renovacoes,fixture('rx-prev',{medicamento_id:'med',data:'2026-12-01'})],prescriptionLinks:[fixture('link-rx',{medicamento_id:'med',renovacao_anterior_id:'rx-prev',renovacao_atual_id:'rx',tipo:'renovacao',updated_at:stamp})]};
+eq(discovery.projectFeatureOpportunities(historic,scope).find(x=>x.id==='prescription-history')?.href,'/saude/renovacao/detalhes?id=rx');
+for(const delta of [{person_id:'foreign'},{medicamento_id:'foreign'},{renovacao_anterior_id:'rx'},{renovacao_atual_id:'missing'},{updated_at:'2099-01-01T00:00:00Z'}])eq(discovery.projectFeatureOpportunities({...historic,prescriptionLinks:[{...historic.prescriptionLinks[0],...delta}]},scope).some(x=>x.id==='prescription-history'),false);
+const shared=discovery.sharedFeatureOpportunities(historic,scope);eq(shared,discovery.projectFeatureOpportunities(historic,scope));assert.strictEqual(shared,discovery.sharedFeatureOpportunities(historic,scope));assert(Object.isFrozen(shared));
+eq(discovery.sharedFeatureOpportunities(historic,{...scope,person_id:'foreign'}),[]);assert.notStrictEqual(shared,discovery.sharedFeatureOpportunities({...historic},scope));
+console.log('XXII_CANONICAL_CAPABILITY_REGISTRY_SCOPED_RELATIONS_SHARED_PROJECTION_PASS');

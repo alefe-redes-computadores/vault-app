@@ -199,3 +199,6 @@ export function clinicalCapabilityHrefM150(id:string):string {
   if(!entry) throw new Error("Unknown clinical capability: "+id);
   return entry.href;
 }
+
+/** Read-only identity projection, not a second editable catalogue. */
+export function clinicalCapabilitiesM150(){return [...clinicalDirectoryM150,...clinicalAdditionalSectionsM150].flatMap(section=>section.items.map(entry=>({entry,domain:section.id})));}
