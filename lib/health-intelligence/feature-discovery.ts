@@ -3,6 +3,9 @@
  * Entry points are verified against actual app routes by the candidate gate. */
 import {clinicalCapabilityHrefM150,clinicalCapabilitiesM150} from "@/lib/navigation/clinical-directory-m150";
 import type {HealthInsightContext} from "@/lib/health-insights";
+import {canonicalExamRoute,scopedCanonicalExamRows} from "@/lib/health-intelligence/canonical-exam-context";
+import {hasIndependentAcquisitionDecision} from "@/lib/health-supply/independent-acquisition";
+import {isFutureAcquisition} from "@/lib/health-supply/renewal-event";
 export const FEATURE_GROUPS=[
  {id:"organize",title:"Organizar meu cuidado",items:[
   {id:"review",label:"Revisar registros anteriores",purpose:"Organize vários dias em uma sessão, confirmando somente o que aconteceu.",href:"/?open=care-continuity",tone:"routine"},
@@ -107,7 +110,21 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
   const evidence=newest(owned(supply.documentos,scope).filter(row=>linkedCycles.has(row.ciclo_id)&&cycles.get(row.ciclo_id)?.processo_id===row.processo_id&&docMap.get(row.document_id)?.category_id==="saude"&&civil(row.updated_at?.slice(0,10))&&row.updated_at.slice(0,10)<=day),row=>row.updated_at);
   if(evidence)add("supply-document","Consultar documento de fornecimento","Existe um documento de saúde vinculado a um processo ativo e a um ciclo com medicamento cadastrado. Consulte o arquivo sem presumir autorização ou entrega.",target("/saude/documentos/detalhes",evidence.document_id),"document",[evidence.id,evidence.processo_id,evidence.ciclo_id,evidence.document_id,evidence.estado,evidence.updated_at]);
  }
+ // Explicit independent receipt provenance, never inferred from the source alone.
+ const independent=newest(acquisitions.filter(row=>row.tipo_aquisicao==="comprado"&&
+  civil(row.data_aquisicao)&&row.data_aquisicao<=day&&!isFutureAcquisition(row,day)&&
+  meds.has(row.medicamento_id)&&hasIndependentAcquisitionDecision(row.observacoes)),row=>row.data_aquisicao??"");
+ if(independent)add("independent-supply-history","Consultar histórico de fornecimento","O registro informa que o fornecimento habitual foi mantido naquela aquisição. Consulte o acontecimento registrado; ele não confirma outro compromisso.",target("/saude/renovacao/detalhes",independent.id),"supply",[independent.id,independent.medicamento_id,independent.data_aquisicao,independent.tipo_aquisicao,independent.farmacia_id??null,independent.updated_at??null]);
  const visits=owned(ctx.consultas,scope);
+ // Reuse scoped canonical order identities; the link is not a clinical result.
+ if(ctx.canonicalExams){
+  const visitMap=new Map(visits.filter(row=>civil(row.data)&&row.data<=day&&row.status==="realizada").map(row=>[row.id,row]));
+  const orders=new Map(scopedCanonicalExamRows(ctx).filter(row=>validId(row.order.id)&&civil(row.order.created_at?.slice(0,10))&&row.order.created_at.slice(0,10)<=day).map(row=>[row.order.id,row]));
+  const related=newest(owned(ctx.canonicalExams.consultationLinks,scope).filter(row=>
+   orders.has(row.order_id)&&visitMap.has(row.consultation_id)&&["origin","review"].includes(row.role)&&
+   civil(row.updated_at?.slice(0,10))&&row.updated_at.slice(0,10)<=day),row=>row.updated_at);
+  if(related)add("consultation-exam-order","Consultar pedido de exames vinculado","Uma consulta realizada e um pedido de exames possuem vínculo explícito. Isso não comprova coleta ou resultado.",canonicalExamRoute(related.order_id),"record",[related.id,related.consultation_id,related.order_id,related.role,related.updated_at]);
+ }
  const visit=newest(visits.filter(row=>row.status==="realizada"&&civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
  if(visit&&visit.document_id)add("visit-document","Documento de consulta disponível","Uma consulta registrada possui um documento de saúde vinculado.",target("/saude/documentos/detalhes",visit.document_id),"document",[visit.id,visit.document_id,visit.data]);
  // Only a future open commitment is a discovery opportunity here. Current and

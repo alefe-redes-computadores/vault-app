@@ -13,3 +13,16 @@ export function looseDraftProgress(rows:readonly CareLooseDraft[],scope:ReviewSc
  const owned=rows.filter(row=>row.scope.user_id===scope.user_id&&row.scope.person_id===scope.person_id);
  return {drafts:owned.filter(row=>row.status==='draft').length,reviewed:owned.filter(row=>row.status==='reviewed').length,persisted:owned.filter(row=>row.status==='persisted'&&!!row.receipt?.id).length};
 }
+
+/** A partial editor snapshot is not a receipt or review. Retain the last
+ * valid checkpoint when a slot is incomplete, out of scope or duplicated. */
+export function applyCareLooseDraftCheckpoint(rows:CareLooseDraft[],id:string,paused:QuickDoseSessionDraft,scope:ReviewScopeR3,today:string):CareLooseDraft[]{
+ const row=rows.find(item=>item.id===id);
+ if(!row||row.status==='persisted'||row.scope.user_id!==scope.user_id||row.scope.person_id!==scope.person_id||
+    paused.accountId!==scope.user_id||paused.personId!==scope.person_id||!paused.medicationId||
+    paused.now||!validDay(paused.day)||paused.day>=today||!validHour(paused.hour))return rows;
+ const next:CareLooseDraft={...row,medicationId:paused.medicationId,day:paused.day,hour:paused.hour,paused,status:'draft'};
+ if(rows.some(other=>other.id!==id&&looseDraftSlot(other)===looseDraftSlot(next)))return rows;
+ if(JSON.stringify(row.paused)===JSON.stringify(paused)&&looseDraftSlot(row)===looseDraftSlot(next))return rows;
+ return rows.map(item=>item.id===id?next:item);
+}

@@ -16,7 +16,7 @@ import {useExperiencePreferences} from '@/components/ExperiencePreferencesProvid
 import dynamic from 'next/dynamic';
 const QuickDoseModal=dynamic(()=>import('@/components/saude/QuickDoseModal').then(module=>module.QuickDoseModal),{ssr:false});
 import {HealthTimePicker} from '@/components/saude/HealthTimePicker';
-import {addCareLooseDraft,looseDraftProgress} from '@/lib/care-continuity/drafts';
+import {addCareLooseDraft,looseDraftProgress,applyCareLooseDraftCheckpoint,type CareLooseDraft} from '@/lib/care-continuity/drafts';
 import {useHapticFeedback} from '@/lib/haptics';
 
 type Medication={id?:string;nome:string;user_id?:string;person_id?:string};
@@ -33,6 +33,11 @@ export function CareContinuity({scope,today,ready,doses,verifiedKeys,returnRevis
  useEffect(()=>{setCredited(old=>verifiedKeys.every(key=>old.includes(key))?old:[...new Set([...old,...verifiedKeys])]);},[verifiedKeys]);
  const persistedEditor=useRef(false);
  const activeDraft=drafts.find(row=>row.id===editor);
+ // Keep the initial editor input stable across local checkpoint writes.
+ // Reopening a different editor takes a new seed, not a new clinical fact.
+ const editorSeed=useRef<CareLooseDraft|null>(null);
+ if(!activeDraft)editorSeed.current=null;else if(editorSeed.current?.id!==activeDraft.id)editorSeed.current=activeDraft;
+ const seed=editorSeed.current;
  const looseProgress=looseDraftProgress(drafts,scope);
  const full=useMemo(()=>projectCareContinuity(doses,scope,today),[doses,scope.user_id,scope.person_id,today]);
  const signature=useMemo(()=>careSuggestionSignature(full.pending,scope,today),[full,scope.user_id,scope.person_id,today]);
@@ -104,6 +109,6 @@ export function CareContinuity({scope,today,ready,doses,verifiedKeys,returnRevis
    </div>
   </BottomSheet>
   {pickingMedication&&<SelectionModal isOpen onClose={()=>{setPickingMedication(false);setOpen(true);}} onSelect={medication=>setDraftMed(medication.id!)} items={availableMedications} title="Medicamento do registro" placeholder="Buscar medicamento" getItemId={medication=>medication.id!} getItemLabel={medication=>medication.nome} renderItem={medication=><span className="break-words text-sm">{medication.nome}</span>}/>}
-  {activeDraft&&<QuickDoseModal key={activeDraft.id} isOpen={true} preselectedMedicamentoId={activeDraft.medicationId} initialSlot={{day:activeDraft.day,hour:activeDraft.hour}} sessionDraft={activeDraft.paused} onHistoryNavigation={()=>setOpen(false)} onSessionDraft={paused=>setDrafts(old=>old.map(row=>row.id===activeDraft.id&&row.status!=='persisted'?{...row,paused,medicationId:paused.medicationId,day:paused.day,hour:paused.hour}:row))} onReviewed={()=>setDrafts(old=>old.map(row=>row.id===activeDraft.id?{...row,status:'reviewed'}:row))} onPersisted={record=>{persistedEditor.current=true;setDrafts(old=>old.map(row=>row.id===activeDraft.id?{...row,status:'persisted',medicationId:record.medicamento_id,day:record.data,hour:record.horario.slice(0,5),receipt:{id:record.id!,day:record.data,hour:record.horario.slice(0,5)}}:row));}} onClose={()=>{const next=persistedEditor.current?drafts.find(row=>row.id!==activeDraft.id&&draftSelection.includes(row.id)&&row.status!=='persisted'):null;persistedEditor.current=false;setEditor(next?.id??null);setOpen(!next);}}/>}
+  {activeDraft&&seed&&<QuickDoseModal key={activeDraft.id} isOpen={true} preselectedMedicamentoId={seed.medicationId} initialSlot={{day:seed.day,hour:seed.hour}} sessionDraft={seed.paused} onHistoryNavigation={()=>setOpen(false)} onSessionCheckpoint={paused=>setDrafts(old=>applyCareLooseDraftCheckpoint(old,activeDraft.id,paused,scope,today))} onSessionDraft={paused=>setDrafts(old=>applyCareLooseDraftCheckpoint(old,activeDraft.id,paused,scope,today))} onReviewed={()=>setDrafts(old=>old.map(row=>row.id===activeDraft.id?{...row,status:'reviewed'}:row))} onPersisted={record=>{persistedEditor.current=true;setDrafts(old=>old.map(row=>row.id===activeDraft.id?{...row,status:'persisted',medicationId:record.medicamento_id,day:record.data,hour:record.horario.slice(0,5),receipt:{id:record.id!,day:record.data,hour:record.horario.slice(0,5)}}:row));}} onClose={()=>{const next=persistedEditor.current?drafts.find(row=>row.id!==activeDraft.id&&draftSelection.includes(row.id)&&row.status!=='persisted'):null;persistedEditor.current=false;setEditor(next?.id??null);setOpen(!next);}}/>}
  </>;
 }

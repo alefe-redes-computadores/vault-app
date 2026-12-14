@@ -118,3 +118,26 @@ for(const delta of [{person_id:'foreign'},{medicamento_id:'foreign'},{renovacao_
 const shared=discovery.sharedFeatureOpportunities(historic,scope);eq(shared,discovery.projectFeatureOpportunities(historic,scope));assert.strictEqual(shared,discovery.sharedFeatureOpportunities(historic,scope));assert(Object.isFrozen(shared));
 eq(discovery.sharedFeatureOpportunities(historic,{...scope,person_id:'foreign'}),[]);assert.notStrictEqual(shared,discovery.sharedFeatureOpportunities({...historic},scope));
 console.log('XXII_CANONICAL_CAPABILITY_REGISTRY_SCOPED_RELATIONS_SHARED_PROJECTION_PASS');
+
+const paused={accountId:scope.user_id,personId:scope.person_id,medicationId:draft.medicationId,day:draft.day,hour:draft.hour,now:false,quantity:2,extra:false,reason:'QA',unitChoice:null,quantityText:'2'};
+const checkpoint=loose.applyCareLooseDraftCheckpoint(staged,draft.id,paused,scope,today);
+eq(checkpoint[0].paused,paused);eq(checkpoint[0].status,'draft');eq(loose.looseDraftProgress(checkpoint,scope).persisted,0);
+assert.strictEqual(loose.applyCareLooseDraftCheckpoint(checkpoint,draft.id,paused,scope,today),checkpoint);
+for(const delta of [{personId:'other'},{accountId:'other'},{day:today},{hour:'25:00'},{now:true}])assert.strictEqual(loose.applyCareLooseDraftCheckpoint(checkpoint,draft.id,{...paused,...delta},scope,today),checkpoint);
+const duplicateDraft={...draft,id:'draft-b',hour:'10:00'},two=[...checkpoint,duplicateDraft];
+assert.strictEqual(loose.applyCareLooseDraftCheckpoint(two,draft.id,{...paused,hour:'10:00'},scope,today),two);
+const confirmed=[{...checkpoint[0],status:'persisted',receipt:{id:'actual',day:draft.day,hour:draft.hour}}];
+assert.strictEqual(loose.applyCareLooseDraftCheckpoint(confirmed,draft.id,{...paused,quantity:3},scope,today),confirmed);
+const independentSupply=load('lib/health-supply/independent-acquisition.ts');
+const purchase=fixture('purchase',{medicamento_id:'med',data:today,data_aquisicao:today,created_at:stamp,updated_at:stamp,tipo_aquisicao:'comprado',observacoes:independentSupply.supplyDecisionNotes('QA',true)});
+const independentCtx={...context,renovacoes:[...context.renovacoes,purchase]};
+eq(discovery.projectFeatureOpportunities(independentCtx,scope).find(x=>x.id==='independent-supply-history')?.href,'/saude/renovacao/detalhes?id=purchase');
+for(const delta of [{person_id:'foreign'},{medicamento_id:'missing'},{data_aquisicao:'2099-01-01'},{created_at:'2026-12-01T00:00:00Z'},{observacoes:'QA'}])eq(discovery.projectFeatureOpportunities({...independentCtx,renovacoes:[...context.renovacoes,{...purchase,...delta}]},scope).some(x=>x.id==='independent-supply-history'),false);
+const order=fixture('order',{created_at:stamp,deleted_at:null});
+const examLink=fixture('exam-link',{consultation_id:'visit',order_id:'order',role:'origin',updated_at:stamp,deleted_at:null});
+const canonicalCtx={...context,canonicalExams:{rows:[{order,items:[],sessions:[]}],consultationLinks:[examLink]}};
+eq(discovery.projectFeatureOpportunities(canonicalCtx,scope).find(x=>x.id==='consultation-exam-order')?.href,'/saude/exames/pedidos?id=order');
+for(const delta of [{person_id:'foreign'},{order_id:'missing'},{consultation_id:'missing'},{deleted_at:stamp},{updated_at:'2099-01-01T00:00:00Z'}])eq(discovery.projectFeatureOpportunities({...canonicalCtx,canonicalExams:{...canonicalCtx.canonicalExams,consultationLinks:[{...examLink,...delta}]}},scope).some(x=>x.id==='consultation-exam-order'),false);
+eq(discovery.projectFeatureOpportunities({...canonicalCtx,canonicalExams:{...canonicalCtx.canonicalExams,rows:[...canonicalCtx.canonicalExams.rows,...canonicalCtx.canonicalExams.rows]}},scope).some(x=>x.id==='consultation-exam-order'),false);
+eq(discovery.projectFeatureOpportunities({...canonicalCtx,consultas:[{...context.consultas[0],status:'agendada'}]},scope).some(x=>x.id==='consultation-exam-order'),false);
+console.log('XXII_EDITOR_CHECKPOINT_AND_EXPLICIT_RELATIONAL_DISCOVERY_PASS');

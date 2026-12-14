@@ -113,9 +113,10 @@ interface QuickDoseModalProps {
   initialSlot?: {day:string;hour:string};
 
   onSuccess?: () => void;
-  /** In-memory care-session draft. No persistence or alternate clinical writer. */
+  /** Care-session input; the owning journal may checkpoint it locally, never as a clinical fact. */
   sessionDraft?: QuickDoseSessionDraft | null;
   onSessionDraft?: (draft: QuickDoseSessionDraft) => void;
+  onSessionCheckpoint?: (draft: QuickDoseSessionDraft) => void;
   onReviewed?: () => void;
   onHistoryNavigation?: () => void;
   onPersisted?: (record: Readonly<DoseLog>) => void;
@@ -408,7 +409,7 @@ export function PremiumQuickDoseModal({
   preselectedMedicamentoId,
   initialSlot,
   onSuccess,
-  historyDraft, sessionDraft, onSessionDraft, onReviewed, onPersisted, onHistoryNavigation,
+  historyDraft, sessionDraft, onSessionDraft, onSessionCheckpoint, onReviewed, onPersisted, onHistoryNavigation,
 }: QuickDoseModalProps & { historyDraft?: QuickDoseHistoryDraft | null }) {
   const router=useRouter();
   const saveLock=useRef(false);
@@ -653,8 +654,26 @@ export function PremiumQuickDoseModal({
 
   const sessionDraftCallback=useRef(onSessionDraft);sessionDraftCallback.current=onSessionDraft;
   const sessionSnapshot=useRef<QuickDoseSessionDraft|null>(null);
-  if(user?.id&&activePersonId&&selectedMed?.id)sessionSnapshot.current={accountId:user.id,personId:activePersonId,medicationId:selectedMed.id,day:doseDate,hour:doseHora,now:useCurrentInstant,quantity:doseQtd,extra:registerAsExtra,reason:doseReason,unitChoice:currentUnitChoice,quantityText:quantityInput,actualDraft};
+  sessionSnapshot.current=user?.id&&activePersonId&&selectedMed?.id?{accountId:user.id,personId:activePersonId,medicationId:selectedMed.id,day:doseDate,hour:doseHora,now:useCurrentInstant,quantity:doseQtd,extra:registerAsExtra,reason:doseReason,unitChoice:currentUnitChoice,quantityText:quantityInput,actualDraft}:null;
   useEffect(()=>()=>{if(sessionSnapshot.current)sessionDraftCallback.current?.(sessionSnapshot.current);},[]);
+  // Only the care workspace supplies this port. Coalesce typing; do not
+  // change the clinical writer or send a draft to the remote queue.
+  const checkpointCallback=useRef(onSessionCheckpoint);checkpointCallback.current=onSessionCheckpoint;
+  const checkpointKey=onSessionCheckpoint&&isOpen&&sessionSnapshot.current?JSON.stringify(sessionSnapshot.current):null;
+  const lastCheckpoint=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!checkpointKey)return;
+    const flush=()=>{
+      const current=sessionSnapshot.current;
+      if(!current||!checkpointCallback.current||JSON.stringify(current)!==checkpointKey||lastCheckpoint.current===checkpointKey)return;
+      lastCheckpoint.current=checkpointKey;checkpointCallback.current(current);
+    };
+    const timer=window.setTimeout(flush,220);
+    const onHidden=()=>{if(document.visibilityState==='hidden')flush();};
+    document.addEventListener('visibilitychange',onHidden);
+    window.addEventListener('pagehide',flush);
+    return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',flush);};
+  },[checkpointKey]);
 
   // ==========================================================
   // RESET / ABERTURA
