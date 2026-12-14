@@ -2,6 +2,9 @@ import { isSupplyMedicationEligible, canTrackSupplyMedication } from "@/lib/heal
 import { findDuplicateSupplyProcess, findActiveMedicationConflict } from "@/lib/health-supply/process-integrity";
 import { preparationStart } from "@/lib/health-supply/overview";
 import { db } from "@/lib/db";
+import {prepareMacro02ClinicalWrite} from '@/lib/sync/macro02-authority';
+import {runMacro02ResidualWrite} from '@/lib/sync/macro02-residual-write';
+import {exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import {
   enfileirarOperacao,
@@ -704,12 +707,16 @@ export const healthSupplyRepository = {
       updated_at: stamp(),
       synced: false,
     };
-    await db.transaction("rw", [db.retiradas, db.syncQueue], async () => {
+    const authority=await prepareMacro02ClinicalWrite(uid);
+    await runMacro02ResidualWrite(authority,uid,[db.retiradas,db.fornecimento_ciclos,db.fornecimento_itens,db.syncQueue],async()=>{
+      const fresh=await db.retiradas.get(withdrawalId);
+      if(!fresh||exactMacro02ValueIdentity(fresh)!==exactMacro02ValueIdentity(r))throw Error("Retirada alterada. Confira o vínculo antes de continuar.");
+      if(c){const cycle=await db.fornecimento_ciclos.get(c.id);const items=await db.fornecimento_itens.where("ciclo_id").equals(c.id).toArray();if(!cycle||exactMacro02ValueIdentity(cycle)!==exactMacro02ValueIdentity(c)||!items.some(x=>x.medicamento_id===fresh.medicamento_id&&x.person_id===pid&&x.user_id===uid))throw Error("Ciclo alterado. Confira o vínculo antes de continuar.");}
       await db.retiradas.put(row);
       await enfileirarOperacao("retiradas", "update", row, {
         dispatchSync: false,
       });
-    });
+    },'withdrawal-plan');
     solicitarProcessamentoSync();
   },
 };
