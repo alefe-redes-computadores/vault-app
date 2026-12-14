@@ -117,6 +117,8 @@ interface QuickDoseModalProps {
   sessionDraft?: QuickDoseSessionDraft | null;
   onSessionDraft?: (draft: QuickDoseSessionDraft) => void;
   onSessionCheckpoint?: (draft: QuickDoseSessionDraft) => void;
+  prepareCareCommit?: (draft: QuickDoseSessionDraft) => Promise<import('@/lib/care-continuity/draft-journal').CareDraftCommit>;
+  settleCareCommit?: (record?:Readonly<DoseLog>) => Promise<void>;
   onReviewed?: () => void;
   onHistoryNavigation?: () => void;
   onPersisted?: (record: Readonly<DoseLog>) => void;
@@ -409,7 +411,7 @@ export function PremiumQuickDoseModal({
   preselectedMedicamentoId,
   initialSlot,
   onSuccess,
-  historyDraft, sessionDraft, onSessionDraft, onSessionCheckpoint, onReviewed, onPersisted, onHistoryNavigation,
+  historyDraft, sessionDraft, onSessionDraft, onSessionCheckpoint, prepareCareCommit, settleCareCommit, onReviewed, onPersisted, onHistoryNavigation,
 }: QuickDoseModalProps & { historyDraft?: QuickDoseHistoryDraft | null }) {
   const router=useRouter();
   const saveLock=useRef(false);
@@ -1174,7 +1176,7 @@ export function PremiumQuickDoseModal({
         }
 
       }
-      onReviewed?.();
+      if(!prepareCareCommit)onReviewed?.();
       const savingSessionSTB=draftSessionSTB.current;
       saveLock.current=true;
       setIsSaving(
@@ -1193,7 +1195,14 @@ export function PremiumQuickDoseModal({
         "vibrate"
       );
 
+      let careDraftCommit:import('@/lib/care-continuity/draft-journal').CareDraftCommit|undefined;
+      let careSettled=false;
       try {
+        if(prepareCareCommit){
+          if(willScheduleAdHoc||useCurrentInstant||doseDate>=today||!sessionSnapshot.current)throw Error('Confira a data anterior do rascunho.');
+          careDraftCommit=await prepareCareCommit(sessionSnapshot.current);
+          if(draftSessionSTB.current!==savingSessionSTB)return;
+        }
         let savedDoseId:string|undefined;
         if (willScheduleAdHoc) {
           await doseLogsRepository.agendarDoseAvulsa({
@@ -1234,6 +1243,7 @@ export function PremiumQuickDoseModal({
           "scheduled"
         ) {
           savedDoseId=await doseLogsRepository.setStatus({
+            ...(careDraftCommit?{careDraftCommit}:{}),
             unit:explicitUnit,adjustStock:true,automaticStock:requestedStatus==='taken',
             expected,
             personId:
@@ -1275,6 +1285,7 @@ export function PremiumQuickDoseModal({
            * cada confirmação representa um evento independente.
            */
           savedDoseId=await doseLogsRepository.registrarTomadaAvulsa({
+            ...(careDraftCommit?{careDraftCommit}:{}),
             unit:explicitUnit,adjustStock:true,automaticStock:true,
             tomadoEm:adHocActualAt,
             personId:
@@ -1325,6 +1336,7 @@ export function PremiumQuickDoseModal({
         // From here the local fact has already been verified. A consumer/UI
         // callback must not reclassify a committed record as a failed write.
         try {
+          if(careDraftCommit){await settleCareCommit?.(savedEvidence);careSettled=true;}
           onPersisted?.(savedEvidence);
           onSuccess?.();
           onClose();
@@ -1350,6 +1362,7 @@ export function PremiumQuickDoseModal({
           "error"
         );
       } finally {
+        if(careDraftCommit&&!careSettled)await settleCareCommit?.();
         saveLock.current=false;
         setIsSaving(
           false

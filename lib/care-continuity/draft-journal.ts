@@ -62,3 +62,24 @@ export async function writeCareDraftJournal(s:ReviewScopeR3,today:string,guard:(
   return revision;
  });
 }
+
+/** A scoped, revision-bound reference to a durable, explicitly reviewed draft.
+ * Never a writer grant or a remote receipt. */
+export type CareDraftCommit={id:string;revision:number};
+export async function consumeCareDraftJournal(commit:CareDraftCommit,scope:ReviewScopeR3,today:string,expected:{medicationId:string;day:string;hour:string},savedId:string){
+ // Only called inside the canonical local dose transaction. Failure rolls
+ // back the fact, stock and outbox too; never consume in a UI callback.
+ if(!short(commit.id)||!commit.id||!Number.isSafeInteger(commit.revision)||commit.revision<1||!validDay(today))return fail();
+ const t=db.table<Journal,string>('vital_drafts');
+ if((await db.persons.get(scope.person_id))?.user_id!==scope.user_id)return fail();
+ const row=inspect(await t.get(key(scope)),scope);
+ if(!row||row.draft_revision!==commit.revision||row.expires_at<=Date.now())return fail();
+ const drafts=normalized(row.payload,scope,today),draft=drafts.find(item=>item.id===commit.id);
+ if(!draft||draft.medicationId!==expected.medicationId||draft.day!==expected.day||draft.hour!==expected.hour||!draft.paused)return fail();
+ const saved=await db.doseLogs.get(savedId);
+ if(!saved||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==expected.medicationId||
+    saved.data!==expected.day||saved.horario.slice(0,5)!==expected.hour||
+    Boolean(saved.tomado_em)===Boolean(saved.ignorado_em)||
+    (saved.tomado_em&&saved.quantidade!==draft.paused.quantity))return fail();
+ await t.put({...row,draft_revision:row.draft_revision+1,updated_at:Date.now(),payload:drafts.filter(item=>item.id!==draft.id)});
+}

@@ -46,6 +46,24 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  await journal.writeCareDraftJournal(scope,today,()=>true,rev,[{...draft,status:'persisted',receipt:{id:'synthetic',day:draft.day,hour:draft.hour}}],stamp+2);
  assert.deepEqual((await journal.readCareDraftJournal(scope,today,()=>true,stamp+3)).drafts,[]);
  console.log('XXII_CARE_DRAFT_JOURNAL_REOPEN_SCOPE_CAS_EXPIRY_NO_CLINICAL_WRITE_PASS');
+ // Exercise the actual transaction boundary with no fixture clinical authority:
+ // the helper is not a writer and must fail without a verified local fact.
+ const paused={accountId:uid,personId:pid,medicationId:mid,day:draft.day,hour:draft.hour,now:false,quantity:1,extra:false,reason:'QA',unitChoice:null};
+ const freshRev=await journal.writeCareDraftJournal(scope,today,()=>true,rev+1,[{...draft,paused,status:'draft'}],stamp+4);
+ const slot={medicationId:mid,day:draft.day,hour:draft.hour},token={id:draft.id,revision:freshRev};
+ const fakeId=id(251),consume=()=>journal.consumeCareDraftJournal(token,scope,today,slot,fakeId);
+ await assert.rejects(db.transaction('rw',[db.persons,db.table('vital_drafts'),db.doseLogs],consume));
+ assert.equal((await journal.readCareDraftJournal(scope,today,()=>true)).drafts.length,1);
+ // Synthetic fact in one transaction, then fail: journal and fact both roll back.
+ await assert.rejects(db.transaction('rw',[db.persons,db.table('vital_drafts'),db.doseLogs],async()=>{
+  await db.doseLogs.add({id:fakeId,...common,medicamento_id:mid,data:draft.day,horario:draft.hour,quantidade:1,tomado_em:draft.day+'T08:00:00Z'});
+  await consume();throw Error('QA interruption before commit');
+ }),/QA interruption/);
+ assert.equal(await db.doseLogs.count(),0);assert.equal((await journal.readCareDraftJournal(scope,today,()=>true)).revision,freshRev);
+ // This test is scoped to the journal primitive. The browser exercises the
+ // real canonical writer + stock + outbox with its existing isolated ports.
+ await journal.writeCareDraftJournal(scope,today,()=>true,freshRev,[],stamp+5);
+ console.log('XXII_CARE_DRAFT_CONSUMPTION_ROLLBACK_NO_FACT_PASS');
  // Independent purchase: actual repository + exact R6 envelope/ACK. All rows synthetic.
  const independentMed={...med,id:id(70),nome:'Registro QA independente',tipo_aquisicao:'sus',farmacia:'Local habitual QA',data_retorno_sus:'2098-02-01',estoque_quantidade:10,estoque_ciclo_id:id(71)};
  const independentPlan={...common,id:id(72),medicamento_id:independentMed.id,tipo:'sus',status:'agendada',data:independentMed.data_retorno_sus};
