@@ -186,6 +186,11 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
  }else if(!authorityOnly){
     const care=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
     await care.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
+    await care.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+    const careErrors=[];care.on('pageerror',error=>{careErrors.push(error.message);console.error('RC01_BROWSER_ERROR',error.message);});
+    // Playwright waitForFunction polls a synchronous predicate. A Promise is
+    // truthy before its IndexedDB result resolves; explicitly await each read.
+    const readUntil=async(predicate,label)=>{const deadline=performance.now()+15000;let rows=[];do{rows=await care.evaluate(()=>window.qa.drafts());if(predicate(rows))return rows;await new Promise(resolve=>setTimeout(resolve,50));}while(performance.now()<deadline);throw Error(label+': '+JSON.stringify(rows.map(r=>({revision:r.draft_revision,payload:r.payload?.map(d=>({status:d.status,quantity:d.paused?.quantity,day:d.day,hour:d.hour}))}))));};
     await care.goto(origin+'?surface=care-session');
     await care.getByRole('button',{name:'Organizar registros anteriores',exact:true}).click();
     await care.getByRole('button',{name:'Adicionar outro registro ocorrido',exact:true}).click();
@@ -200,7 +205,8 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     await form.getByRole('textbox',{name:'Quantidade administrada',exact:true}).fill('2');
     // Reload without the editor's close callback: only a completed local
     // checkpoint may be restored, never a receipt or a clinical fact.
-    await care.waitForFunction(async()=>{const rows=await window.qa.drafts();return rows.some(r=>r.payload?.some(d=>d.paused?.quantity===2&&d.status==='draft'));});
+    const checkpoint=await readUntil(rows=>rows.length===1&&rows[0].payload?.length===1&&rows[0].payload[0].paused?.quantity===2&&rows[0].payload[0].status==='draft','RC01 committed editor checkpoint');
+    assert.equal(checkpoint[0].payload[0].paused.quantity,2);
     const preReload=await care.evaluate(()=>window.qa.state());assert.equal(preReload.logs.length,0);assert.equal(preReload.queue.length,0);
     await care.reload();
     await care.getByRole('button',{name:/Organizar registros anteriores/}).click();
@@ -220,7 +226,8 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     await form.getByRole('button',{name:'Registrar tomada retroativa',exact:true}).click();
     await care.getByText('Persistido neste dispositivo',{exact:false}).waitFor();
     const saved=await care.evaluate(()=>window.qa.state());assert.equal(saved.logs.length,1);assert.equal(saved.logs[0].data,'2026-11-24');assert.equal(saved.queue.length,1);
-    await care.waitForFunction(async()=>!(await window.qa.drafts()).some(r=>r.payload?.length));
+    await readUntil(rows=>rows.length===1&&rows[0].payload?.length===0,'RC01 committed draft consumption');
+    assert.deepEqual(careErrors,[]);
     console.log('XXII_RC01_LIVE_EDITOR_CHECKPOINT_RELOAD_NO_FACT_THEN_CANONICAL_WRITE_PASS');
     await care.screenshot({path:path.join(evidence,'RC01-canonical-persisted.png'),fullPage:true});
     await care.close();console.log('RC01_CANONICAL_SESSION_PASS: staged draft has no write; explicit canonical form writes and verifies local persistence and outbox.');
