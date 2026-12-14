@@ -1402,6 +1402,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
             : "Data da compra inválida";
       }
 
+      if(selectedWithdrawalId && tipoAquisicao!=="sus")newErrors.withdrawal="Revise a retirada vinculada antes de registrar uma aquisição particular.";
       if(receiptDocumentId && (!receiptDocumentValid||!confirmReceiptDocument||selectedWithdrawalId||!prescriptionDay(receiptDocument?.metadata?.prescription_date)||!dataAquisicaoISO||dataAquisicaoISO<prescriptionDay(receiptDocument?.metadata?.prescription_date)!)) newErrors.receiptDocument="Confira o documento, a data do recebimento e confirme o vínculo sem outro compromisso selecionado.";
       if (dataAquisicaoISO && dataAquisicaoISO > getLocalTodayISO()) {
         newErrors.dataAquisicao = "Data futura é planejamento. Agende uma retirada; não registre como recebida.";
@@ -1786,7 +1787,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           // by a failed UI read. Never suggest creating another receipt in that case.
           if(!createdAcquisitionId||!scopeGuard())throw Error("Aquisição sem confirmação local. Confira o histórico antes de registrar novamente.");
           const persisted=await getRenovacao(createdAcquisitionId);
-          const confirmation=acquisitionReceiptReadback(persisted,{id:createdAcquisitionId,userId:user.id,personId:activePersonId,medicationId:medicamentoId,date:dataAquisicaoISO,quantity:quantidadeNum,kind:tipoAquisicao,manufacturer:fabricante,manufacturerId:submittedManufacturerId,today:getLocalTodayISO()});
+          const confirmation=acquisitionReceiptReadback(persisted,{id:createdAcquisitionId,userId:user.id,personId:activePersonId,medicationId:medicamentoId,date:dataAquisicaoISO,quantity:quantidadeNum,kind:tipoAquisicao,manufacturer:fabricante,manufacturerId:submittedManufacturerId,today:getLocalTodayISO(),logistics:{farmacia_id:farmaciaId||undefined,local_id:localId||undefined,hospital_id:hospitalId||undefined,medico_id:medicoId||undefined,document_id:receiptDocumentId||undefined,preco:precoNumerico,lote:lote.trim()||undefined,validade_produto:validadeProdutoISO,anexo_url:uploadedStorageUrl,data_proxima_retirada:dataProximaRetiradaISO,exige_nova_receita:tipoAquisicao==="sus"?exigeNovaReceita:undefined}});
           if(!confirmation.verified)throw Error("Aquisição sem confirmação local. Confira o histórico antes de registrar novamente.");
           manufacturerMatches=confirmation.manufacturerMatches;
           if(uploadedStorageUrl&&persisted?.anexo_url!==uploadedStorageUrl){try{await deleteFile(uploadedStorageUrl);}catch{/* No deletion of the persisted receipt or its attachment. */}}
@@ -2121,6 +2122,16 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 </div>
               )}
             </div>
+            {selectedWithdrawalId&&<section aria-label="Retirada vinculada" className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface-raised p-3 text-xs">
+              <p className="font-semibold">Retirada vinculada</p>
+              <p className="text-ink-muted">{retiradas.find(r=>r.id===selectedWithdrawalId&&r.medicamento_id===medicamentoId&&r.person_id===activePersonId&&r.user_id===user?.id)?.data??"Vínculo a revisar"}</p>
+              {tipoAquisicao!=="sus"&&<p role="alert" className="text-amber-300">Esta retirada não pode ser concluída por uma compra particular. Revise também a farmácia, a quantidade e os demais dados preenchidos.</p>}
+              {errors.withdrawal&&<p role="alert" className="text-coral">{errors.withdrawal}</p>}
+              <div className="flex flex-wrap gap-2">
+                {tipoAquisicao!=="sus"&&<button type="button" className="min-h-11 font-semibold text-ice" onClick={()=>setTipoAquisicao("sus")}>Revisar retirada</button>}
+                <button type="button" className="min-h-11 font-semibold text-ice" onClick={()=>setSelectedWithdrawalId("")}>Registrar separadamente</button>
+              </div>
+            </section>}
           </motion.div>
 
           <motion.div

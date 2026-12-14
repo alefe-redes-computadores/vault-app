@@ -182,6 +182,14 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const initialReceipt=await db.renovacoes.get(rid),visualSnapshot=transition.readManufacturerTransitionM129(initialReceipt.observacoes,rid);
  assert.deepEqual(visualSnapshot.appearanceBefore,{format:'comprimido',colors:['#AABBCC']});assert.equal(visualSnapshot.startedAt,null);assert.equal(visualSnapshot.assessment,'unknown');assert.equal(manufacturer.stripManufacturerMetadata(initialReceipt.observacoes),'Synthetic receipt');
  assert.equal(await repo.create(input,opts),rid);assert.equal(await db.renovacoes.count(),1);assert.equal(await db.syncQueue.count(),1);assert.deepEqual(await db.renovacoes.get(rid),initialReceipt);
+ for(const delta of [{lote:'QA-B'},{validade_produto:'2028-01-01'},{preco:9},{observacoes:'different intention'},{anexo_url:'https://synthetic.invalid/other'},{exige_nova_receita:true}]){
+  await assert.rejects(repo.create({...input,...delta},opts),/outros dados/);
+  assert.deepEqual(await db.renovacoes.get(rid),initialReceipt);assert.equal(await db.renovacoes.count(),1);assert.equal(await db.syncQueue.count(),1);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,45);
+ }
+ const continuation=load('lib/medications/acquisition-continuation.ts');
+ const receiptInput={id:rid,userId:uid,personId:pid,medicationId:mid,date:day,quantity:45,kind:'sus',manufacturer:'Aché',today:day};
+ assert.equal(continuation.acquisitionReceiptReadback(initialReceipt,{...receiptInput,logistics:{lote:null,farmacia_id:null}}).verified,true);
+ assert.equal(continuation.acquisitionReceiptReadback(initialReceipt,{...receiptInput,logistics:{farmacia_id:id(42)}}).verified,false);
  const q=(await db.syncQueue.toArray())[0],c=compoundFromQueueR6(q);assert(c);assert.equal(c.stock.stockAfter.balance,45);assert.equal(c.stock.acquisition.observacoes,initialReceipt.observacoes);
  const closed=reconcileBrainV5(pid,await insights(),initial,new Date().toISOString());assert.equal(find(closed).state,'resolved');
  failRemote=true;await assert.rejects(transport.sendCompoundR6(q,uid),/REMOTE_UNAVAILABLE/);failRemote=false;

@@ -92,3 +92,9 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  // verified relationships lead to it. No claim that either relationship ceased.
  const seen=new Set<string>();return result.filter(item=>{if(seen.has(item.href))return false;seen.add(item.href);return true;});
 }
+
+/** Presentation limit applies only after material dismissal and eligibility. */
+export function visibleFeatureOpportunities(items:readonly FeatureOpportunity[],dismissed:ReadonlySet<string>,expanded=false){
+ const eligible=items.filter(item=>!dismissed.has(item.id));
+ return expanded?eligible:eligible.slice(0,3);
+}
