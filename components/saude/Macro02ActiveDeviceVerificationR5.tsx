@@ -3,7 +3,6 @@ import {useEffect,useRef,useState} from 'react';
 import {useLiveQuery} from 'dexie-react-hooks';
 import {ShieldCheck,Smartphone,RefreshCw,Database,UserCheck,TriangleAlert,ChevronDown} from 'lucide-react';
 import {verifyMacro02ActiveDeviceR5,macro02DeviceAuthorityR5} from '@/lib/sync/macro02-device-r5';
-import {readMacro02PrivateStatus} from '@/lib/sync/macro02-auto-preparation';
 import {db} from '@/lib/db';
 import {countMacro02ActivePending} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {macro02PreflightDiagnostic} from '@/lib/dose-premium/cutover-preflight-diagnostic';
@@ -13,10 +12,10 @@ import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
 export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{uid:string;synchronize:()=>Promise<boolean>;syncBusy:boolean}){
  const mode=useMacro02ModeR5();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState(''),[confirmed,setConfirmed]=useState(false);
- const alive=useRef(false),running=useRef(false),attempted=useRef<string|null>(null);
+ const alive=useRef(false),running=useRef(false);
  const queue=useLiveQuery(async()=>{const rows=await db.syncQueue.toArray();return {owned:rows.filter(r=>r.payload?.user_id===uid).length,unknown:rows.filter(r=>!r.payload?.user_id).length};},[uid]);
  const sessionMatches=async()=>{const a=await getLocalFirstAuthUser();return !a.error&&a.data.user?.id===uid;};
- async function verify(explicit=true){
+ async function verify(){
   if(running.current||syncBusy)return;
   running.current=true;setBusy(true);setConfirmed(false);setMessage('');setDiagnostic('');
   try{
@@ -31,9 +30,16 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
    const classified=countMacro02ActivePending(rows,uid,initial.enrollment.epoch!);
    if(classified.legacy||classified.unclassified){if(alive.current){setMessage('Há envios incompatíveis com a autorização atual. Os registros e a fila foram preservados para conferência.');setDiagnostic('Envios anteriores: '+classified.legacy+' · Origem ou autorização não comprovada: '+classified.unclassified+' · Envios compatíveis: '+classified.premium);}return;}
    if(rows.some(r=>r.payload?.user_id===uid)){
-    if(!explicit){if(alive.current)setMessage('Existem envios pendentes. Confira a sincronização antes da autorização.');return;}
     if(alive.current)setMessage('Conferindo os envios existentes…');
-    if(!await synchronize()){if(alive.current)setMessage('Ainda existem envios ou leituras a conferir. Nenhuma autorização foi liberada.');return;}
+    if(!await synchronize()){
+     // General synchronization health is not a grant or a denial of device
+     // authority. Re-read the same authority, without verifying/replaying
+     // while a dependency remains unresolved.
+     if(!alive.current||!await sessionMatches())return;
+     const current=await macro02DeviceAuthorityR5().resolve(uid);
+     if(alive.current){setConfirmed(current.mode==='premium');setMessage(current.mode==='premium'?'Autorização de gravação conferida. Alguns envios ou leituras ainda precisam de revisão.':'Ainda existem envios ou leituras a conferir. Nenhuma autorização foi liberada.');}
+     return;
+    }
    }
    if(!alive.current||!await sessionMatches())return;
    const afterSync=await macro02DeviceAuthorityR5().resolve(uid);
@@ -44,7 +50,9 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
   finally{running.current=false;if(alive.current)setBusy(false);}
  }
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[uid]);
- useEffect(()=>{let current=true;if(mode!=='hold'||!navigator.onLine||busy||syncBusy)return;void readMacro02PrivateStatus(uid).then(saved=>{if(current&&saved?.completed&&attempted.current!==saved.epoch){attempted.current=saved.epoch;void verify(false);}}).catch(()=>{});return()=>{current=false;};},[uid,mode,busy,syncBusy]);
+ // useMacro02ModeR5 owns automatic known-device recovery. Do not start a
+ // second verification on this surface or request durable-storage permission
+ // in a background effect. This action remains available for explicit review.
  useEffect(()=>{if(mode!=='premium')setConfirmed(false);},[mode]);
  if(mode==='legacy')return null;
  const status=mode==='premium'?'Autorização conferida':mode==='checking'?'Conferindo':mode==='unavailable'?'Conferência indisponível':'Requer conferência';

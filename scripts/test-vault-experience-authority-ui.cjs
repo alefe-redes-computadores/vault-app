@@ -37,6 +37,20 @@ const settle=async()=>{await Promise.resolve();await Promise.resolve();};
  queue.calls[3].resolve({mode:'hold'});await settle();
  queue.emit('sync:end');queue.tick();assert.equal(queue.calls.length,4);assert.equal(queue.render(),'hold');
  queue.dispose();
+ // An ACK may land during the catch-up read itself. Previously the
+ // one-shot transport retry flag suppressed this second material event.
+ const consecutive=harness();
+ consecutive.render();consecutive.tick();
+ consecutive.emit('sync:end');
+ consecutive.calls[0].resolve({mode:'hold',queueBlocked:true});await settle();consecutive.tick();
+ assert.equal(consecutive.calls.length,2);
+ consecutive.emit('sync:end');
+ consecutive.calls[1].resolve({mode:'hold',queueBlocked:true});await settle();consecutive.tick();
+ assert.equal(consecutive.calls.length,3);
+ consecutive.calls[2].resolve({mode:'premium'});await settle();
+ assert.equal(consecutive.render(),'premium');
+ consecutive.emit('sync:end');consecutive.tick();assert.equal(consecutive.calls.length,3);
+ consecutive.dispose();
  const h=harness(),mode=()=>h.render(),session={user:{id:'a'},access_token:'synthetic-a'};
  const auth=(event,s)=>[...h.auth].forEach(f=>f(event,s));
  const resolve=async(m)=>{h.calls.at(-1).resolve({mode:m});await settle();assert.equal(mode(),m);};

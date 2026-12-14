@@ -133,7 +133,19 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
         // timings separate actionability/transport, writer, readback and DOM.
         // These diagnostics are not a replacement metric or an outlier filter.
         await button.evaluate((el,count)=>{
-          window.qaPerf={armedAt:performance.now()};
+          window.qaPerf={armedAt:performance.now(),frames:0,maxFrameGapMs:0,longTasks:[],activeAnimations:[]};
+          // Diagnostic only: no forced click, retry, filtering, waits or
+          // change to the original host-observed threshold.
+          const ancestors=new Set();for(let node=el;node;node=node.parentElement)ancestors.add(node);
+          window.qaPerf.activeAnimations=document.getAnimations().filter(a=>a.effect&&ancestors.has(a.effect.target)).map(a=>({playState:a.playState,currentTime:typeof a.currentTime==='number'?a.currentTime:null}));
+          let previousFrame=window.qaPerf.armedAt;
+          function frame(now){if(window.qaPerf.clickAt!==undefined)return;window.qaPerf.frames++;window.qaPerf.maxFrameGapMs=Math.max(window.qaPerf.maxFrameGapMs,now-previousFrame);previousFrame=now;requestAnimationFrame(frame);}
+          requestAnimationFrame(frame);
+          if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes.includes('longtask')){
+            const tasks=new PerformanceObserver(list=>{for(const entry of list.getEntries())window.qaPerf.longTasks.push({start:entry.startTime,duration:entry.duration});});
+            tasks.observe({type:'longtask',buffered:false});
+            window.qaStopPerfTasks=()=>{for(const entry of tasks.takeRecords())window.qaPerf.longTasks.push({start:entry.startTime,duration:entry.duration});tasks.disconnect();};
+          }
           el.addEventListener('pointerdown',()=>{window.qaPerf.pointerAt=performance.now();},{once:true,capture:true});
           el.addEventListener('click',()=>{
             window.qaActionAt=performance.now();window.qaPerf.clickAt=window.qaActionAt;
@@ -150,7 +162,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
         await page.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
         const remainingObserved=performance.now()-began;
         if(count===1)await page.getByText('Tudo em dia',{exact:true}).waitFor({state:'visible'});else await page.getByRole('region',{name:'Resultado da revisão'}).waitFor({state:'visible'});
-        const elapsed=performance.now()-began, snapshot=await page.evaluate(async()=>({observedAt:performance.now(),timing:window.qaPerf,state:await window.qa.state(),trace:window.qa.trace(),actionAt:window.qaActionAt}));
+        const elapsed=performance.now()-began, snapshot=await page.evaluate(async()=>{window.qaStopPerfTasks?.();return {observedAt:performance.now(),timing:window.qaPerf,state:await window.qa.state(),trace:window.qa.trace(),actionAt:window.qaActionAt};});
         assert.equal(snapshot.state.logs.length,count);assert.equal(snapshot.state.queue.length,count);
         assert.deepEqual(snapshot.state.meds.map(m=>m.estoque_quantidade),count===1?[15,16,0]:[14,15,0]);
         const auth=snapshot.trace.filter(x=>x.stage==='auth-port'&&x.startedAt>=snapshot.actionAt);assert(auth.length>0&&auth.every(x=>x.outcome==='verified'));
@@ -162,7 +174,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
         const timing=snapshot.timing;
         assert(Number.isFinite(timing.clickAt)&&Number.isFinite(timing.remainingDomAt)&&Number.isFinite(timing.resultDomAt));
         assert(timing.clickAt<=timing.remainingDomAt&&timing.remainingDomAt<=timing.resultDomAt&&timing.resultDomAt<=snapshot.observedAt);
-        const diagnostic={clickReturned,remainingObserved,armedToClickMs:timing.clickAt-timing.armedAt,pointerToClickMs:Number.isFinite(timing.pointerAt)?timing.clickAt-timing.pointerAt:null,eventToWriterMs:writers[0].startedAt-timing.clickAt,writerMs:writers.map(x=>x.ms),commitToReadbackMs:writers.map(x=>x.endedAt-x.committedAt),projectionMs:projections.map(x=>x.ms),eventToRemainingDomMs:timing.remainingDomAt-timing.clickAt,eventToResultDomMs:timing.resultDomAt-timing.clickAt,eventToObservationMs:snapshot.observedAt-timing.clickAt,authMs:auth.map(x=>x.ms)};
+        const diagnostic={clickReturned,remainingObserved,preClickFrames:timing.frames,preClickMaxFrameGapMs:timing.maxFrameGapMs,activeAnimationsAtArm:timing.activeAnimations,longTasks:timing.longTasks,armedToClickMs:timing.clickAt-timing.armedAt,pointerToClickMs:Number.isFinite(timing.pointerAt)?timing.clickAt-timing.pointerAt:null,eventToWriterMs:writers[0].startedAt-timing.clickAt,writerMs:writers.map(x=>x.ms),commitToReadbackMs:writers.map(x=>x.endedAt-x.committedAt),projectionMs:projections.map(x=>x.ms),eventToRemainingDomMs:timing.remainingDomAt-timing.clickAt,eventToResultDomMs:timing.resultDomAt-timing.clickAt,eventToObservationMs:snapshot.observedAt-timing.clickAt,authMs:auth.map(x=>x.ms)};
         if(run){results.push({delay,count,run,ms:elapsed,authCalls:auth.length,diagnostic,trace});console.log('PERF11_SAMPLE='+JSON.stringify({delay,count,run,ms:elapsed,diagnostic}));}
       }finally{await page.close();}
     }

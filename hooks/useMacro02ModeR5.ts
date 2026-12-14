@@ -28,9 +28,12 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
      queueBlocked=outcome==='pending';
     }
     // An ACK may have landed between reading the outbox and resolving.
-    if(queueBlocked&&syncVersion!==atStart&&retry){
+    // Every newly observed sync completion invalidates a pending snapshot,
+    // including one received during a previous catch-up read. The transport
+    // retry budget is separate: no polling or recheck without a new event.
+    if(queueBlocked&&syncVersion!==atStart){
      queueBlocked=false;
-     timer=window.setTimeout(()=>run(own,false),0);
+     timer=window.setTimeout(()=>run(own,retry),0);
      return;
     }
     rememberMacro02UIMode(uid,r.mode);
