@@ -20,3 +20,6 @@ Patrimônio: VAULT-XXII-Auditoria.html, VAULT-XXII-Matrizes.xlsx, VAULT-XXII-Evi
 
 ## Execução e proteção
 Clone local indisponível por DNS; execução de comandos do repositório depende do runner GitHub. CI direcionado reutiliza testes existentes com dados sintéticos, sem build/publicação. Não declarar PASS antes do readback. Nenhuma alteração em main, Supabase, RLS, migrations, dados pessoais, build B2418 ou promoção anterior. Rollback da candidata por revert de commits na branch; sem force push. Gate completo somente após consolidar contratos.
+
+## Incremento G01 — fornecimento independente (candidata)
+Primeiro laboratório 49348498690: seis suítes direcionadas e TS SUCCESS no HEAD 97c070f4001a5c7ab35d67bb6fff9a5ff82e8359. Incorporado o princípio de pontual.patch com decisão transacional sobre cadastro atual, proveniência humana no campo de observações existente (transportado por R6), proteção em edição e interface sem toque adicional. Compra independente sem plano próprio não governa retorno público de outro evento. Clientes legados que não enviam a opção preservam origem pública conhecida no escritor novo; compatibilidade de editores anteriores e persistência remota real ainda não comprovadas. Nenhuma migration. Teste novo inclui rollback, fila, ACK sintético e edição. Ainda HOLD.

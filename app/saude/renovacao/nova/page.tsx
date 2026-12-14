@@ -1730,6 +1730,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
               },
               {
                 somenteAquisicao: true,
+                preservarOrigemPontual: tipoAquisicao==="comprado"&&!selectedWithdrawalId,
                 captureManufacturerAppearance: Boolean(fabricante.trim()),
                 prescriptionDocumentId: receiptDocumentId || undefined,
                 retiradaId: selectedWithdrawalId || undefined,
@@ -2122,6 +2123,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 </div>
               )}
             </div>
+            {tipoAquisicao==="comprado"&&!selectedWithdrawalId&&<p className="mt-3 text-xs leading-relaxed text-ink-muted">Esta compra é um registro independente. O fornecimento habitual e os compromissos existentes serão mantidos.</p>}
             {selectedWithdrawalId&&<section aria-label="Retirada vinculada" className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface-raised p-3 text-xs">
               <p className="font-semibold">Retirada vinculada</p>
               <p className="text-ink-muted">{retiradas.find(r=>r.id===selectedWithdrawalId&&r.medicamento_id===medicamentoId&&r.person_id===activePersonId&&r.user_id===user?.id)?.data??"Vínculo a revisar"}</p>

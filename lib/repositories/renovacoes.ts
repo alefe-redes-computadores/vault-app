@@ -1,3 +1,4 @@
+import {HABITUAL_SUPPLY_FIELDS,hasIndependentAcquisitionDecision,shouldPreserveIndependentSupply,supplyDecisionNotes} from "@/lib/health-supply/independent-acquisition";
 import {assertNoInterruptedPrescriptionEditRX04} from "@/lib/health-documents/prescription-request-rx04";
 import {isCurrentPointerChangeRX04,pureRx04} from "@/lib/dose-premium/rx04-current-pointer";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
@@ -129,6 +130,8 @@ export type RenovacaoCreateOptions = {
    * Preserva prescrição, validade e planejamento do medicamento.
    */
   somenteAquisicao?: boolean;
+  /** Independent purchase: preserve habitual origin, establishment and public return. */
+  preservarOrigemPontual?: boolean;
   /** AQ03: snapshot the current visual cadastro in the same new receipt, not the physical package. */
   captureManufacturerAppearance?: boolean;
 
@@ -1328,6 +1331,11 @@ export const renovacoesRepository = {
           if(!somenteAquisicao||options.retiradaId||documentId!==options.prescriptionDocumentId||!isExplicitPrescriptionDocument(doc,currentMedication)||!dataAquisicao||dataAquisicao<issued||typeof quantidade!=="number"||!Number.isFinite(quantidade)||quantidade<=0)throw Error("Confira a receita, a data e a quantidade da aquisição vinculada.");
           if(currentMedication.dosagem!==medicamentoDosagem)throw Error("Dosagem alterada; confira novamente a receita vinculada.");
         }
+        // Decide against the transaction's current scoped medication, not the
+        // form's stale snapshot. The event retains its own source/site.
+        const preserveSupply=shouldPreserveIndependentSupply(cleanRenovacao,currentMedication,options);
+        if(preserveSupply||hasIndependentAcquisitionDecision(cleanRenovacao.observacoes))
+          cleanRenovacao.observacoes=supplyDecisionNotes(cleanRenovacao.observacoes,preserveSupply);
         const movesStock=!somenteReceita&&typeof quantidade==='number'&&quantidade>0&&Boolean(dataAquisicao);
         const scope={user_id:userId,person_id:personId,medicationId:medicamentoId};
         const beforeStock=observedStockContext(currentMedication,scope),pendingQueue=await db.syncQueue.toArray();
@@ -1397,6 +1405,7 @@ export const renovacoesRepository = {
         }
 
         const medicationChanges=Object.fromEntries(Object.entries(medicamentoAtualizado).filter(([key,value])=>value!==(medicamento as unknown as Record<string,unknown>)[key]));
+        if(preserveSupply)for(const field of HABITUAL_SUPPLY_FIELDS)delete medicationChanges[field];
         const cycleChanges=premiumStock&&typeof quantidade==='number'&&quantidade>0&&dataAquisicao
           ? {estoque_ciclo_id:cycleAfterAcquisition(currentMedication,{added:quantidade,countedCurrentStock:options.countedCurrentStock,initialStockQuantity:options.initialStockQuantity,countProof:options.expectedStockCycleSnapshot},()=>crypto.randomUUID())}
           : {};
@@ -1505,6 +1514,19 @@ export const renovacoesRepository = {
       normalizeUpdateInput(
         data
       );
+
+    // Preserve the recorded decision across note edits; no historic row is
+    // retroactively labelled. Changing the source/medication of this factual
+    // independent receipt requires a distinct, explicit correction workflow.
+    const independentDecision=hasIndependentAcquisitionDecision(atual.observacoes);
+    if(normalizedData.observacoes!==undefined)
+      normalizedData.observacoes=supplyDecisionNotes(normalizedData.observacoes,independentDecision);
+    if(independentDecision&&(
+      normalizedData.tipo_aquisicao!==undefined&&normalizedData.tipo_aquisicao!==atual.tipo_aquisicao||
+      normalizedData.medicamento_id!==undefined&&normalizedData.medicamento_id!==atual.medicamento_id||
+      normalizedData.data_proxima_retirada!=null&&normalizedData.data_proxima_retirada!==atual.data_proxima_retirada||
+      normalizedData.data_retorno_sus!=null&&normalizedData.data_retorno_sus!==atual.data_retorno_sus))
+      throw Error("Esta aquisição independente mantém o fornecimento habitual. Revise a origem ou o planejamento no cadastro correspondente.");
 
     // V24: metadata-only edits must not synthesize a historical snapshot,
     // rewrite protected facts or reconcile planning as a side effect.
