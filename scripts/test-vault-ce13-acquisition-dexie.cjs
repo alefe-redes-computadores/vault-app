@@ -29,6 +29,23 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',cores:['#AABBCC'],estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
  await db.persons.add({id:pid,user_id:uid});await db.medicamentos.add(med);
  if(process.env.VAULT_XXII_INDEPENDENT_FIXTURE==='1'){
+ const journal=load('lib/care-continuity/draft-journal.ts'),scope={user_id:uid,person_id:pid},today='2098-01-02',stamp=Date.now();
+ const draft={id:id(250),scope,medicationId:mid,day:'2098-01-01',hour:'08:00',status:'reviewed'};
+ const empty=await journal.readCareDraftJournal(scope,today,()=>true,stamp);assert.equal(empty.revision,null);
+ const rev=await journal.writeCareDraftJournal(scope,today,()=>true,empty.revision,[draft],stamp);
+ db.close();await db.open();
+ const loaded=await journal.readCareDraftJournal(scope,today,()=>true,stamp+1);
+ assert.deepEqual(loaded.drafts,[{...draft,status:'draft'}]);assert.equal(loaded.revision,rev);
+ await assert.rejects(journal.writeCareDraftJournal(scope,today,()=>true,null,[],stamp+1));
+ await assert.rejects(journal.readCareDraftJournal({...scope,user_id:id(99)},today,()=>true,stamp));
+ await assert.rejects(journal.readCareDraftJournal({...scope,person_id:id(99)},today,()=>true,stamp));
+ await assert.rejects(journal.writeCareDraftJournal(scope,today,()=>false,rev,[],stamp));
+ const expired=await journal.readCareDraftJournal(scope,today,()=>true,stamp+8*86400000);
+ assert.equal(expired.expired,true);assert.deepEqual(expired.drafts,[]);
+ assert.equal(await db.doseLogs.count(),0);assert.equal(await db.syncQueue.count(),0);
+ await journal.writeCareDraftJournal(scope,today,()=>true,rev,[{...draft,status:'persisted',receipt:{id:'synthetic',day:draft.day,hour:draft.hour}}],stamp+2);
+ assert.deepEqual((await journal.readCareDraftJournal(scope,today,()=>true,stamp+3)).drafts,[]);
+ console.log('XXII_CARE_DRAFT_JOURNAL_REOPEN_SCOPE_CAS_EXPIRY_NO_CLINICAL_WRITE_PASS');
  // Independent purchase: actual repository + exact R6 envelope/ACK. All rows synthetic.
  const independentMed={...med,id:id(70),nome:'Registro QA independente',tipo_aquisicao:'sus',farmacia:'Local habitual QA',data_retorno_sus:'2098-02-01',estoque_quantidade:10,estoque_ciclo_id:id(71)};
  const independentPlan={...common,id:id(72),medicamento_id:independentMed.id,tipo:'sus',status:'agendada',data:independentMed.data_retorno_sus};
