@@ -7,11 +7,11 @@ require('fake-indexeddb/auto');const Dexie=require('dexie').default;
 const db=new Dexie('vault-ce13-acquisition');
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),epoch=id(3),mid=id(4),wid=id(5);
 const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts','macro02_device_enrollment'];
-db.version(1).stores(Object.fromEntries(stores.map(t=>[t,'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
-let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0,rx04Compatible=false;const accepted=new Map();let p0Ledger=null,p0Enrollment=null,p0ReceiptReads=0;
+db.version(1).stores(Object.fromEntries(stores.map(t=>[t,t==='macro02_device_enrollment'?'account_id':'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
+let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0,rx04Compatible=false;const accepted=new Map();let p0Ledger=null,p0Enrollment=null,p0ReceiptReads=0,p0BeforeReceipt=null;const p0AuthListeners=new Set();
 db.syncQueue.hook('creating',()=>{if(failQueue)throw Error('synthetic outbox failure');});
 const ack=c=>({format:'macro02-compound-ack-r6',account_id:uid,epoch,operation_id:c.operation_id,request:c,committed:true,stock:c.stock?{version:2,operationId:c.stock.operationId,stock:c.stock.stockAfter,stockRevision:c.stock.stockRevisionAfter,stockReference:c.stock.stockReferenceAfter,stockSnapshot:c.stock.afterCount,acquisition:c.stock.acquisition,medicationPatch:c.stock.medicationPatch??{},withdrawal:c.stock.withdrawalAfter??null}:null,metadata:c.metadata.map(m=>({format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:m.operation_id,request:m,committed:true}))});
-const supabase={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user:{id:uid}},error:null}),getSession:async()=>({data:{session:{user:{id:uid},access_token:'synthetic-rx04-token'}},error:null})},rpc(name,args){if(name==='vault_macro02_read_enrollment_r5')return {setHeader:async()=>({data:p0Enrollment,error:null})};if(name==='vault_macro02_read_active_receipts_r7')return {setHeader:()=>({abortSignal:async()=>{p0ReceiptReads++;assert.equal(args.p_epoch,epoch);assert.equal(args.p_ids.length,1);return {data:structuredClone(p0Ledger),error:null};}})};if(name==='vault_macro02_rx04_contract_v1')return {setHeader:async(k,v)=>{assert.equal(k,'Authorization');assert.equal(v,'Bearer synthetic-rx04-token');return {data:rx04Compatible?{contract:'rx04-current-pointer-v1',account_id:uid}:null,error:rx04Compatible?null:{message:'not installed'}};}};const {p_intent:c}=args;assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
+const supabase={auth:{onAuthStateChange:f=>{p0AuthListeners.add(f);return {data:{subscription:{unsubscribe(){p0AuthListeners.delete(f)}}}};},getUser:async()=>({data:{user:{id:uid}},error:null}),getSession:async()=>({data:{session:{user:{id:uid},access_token:'synthetic-rx04-token'}},error:null})},rpc(name,args){if(name==='vault_macro02_read_enrollment_r5')return {setHeader:async()=>({data:p0Enrollment,error:null})};if(name==='vault_macro02_read_active_receipts_r7')return {setHeader:()=>({abortSignal:async()=>{p0ReceiptReads++;assert.equal(args.p_epoch,epoch);assert.equal(args.p_ids.length,1);if(p0BeforeReceipt)await p0BeforeReceipt();return {data:structuredClone(p0Ledger),error:null};}})};if(name==='vault_macro02_rx04_contract_v1')return {setHeader:async(k,v)=>{assert.equal(k,'Authorization');assert.equal(v,'Bearer synthetic-rx04-token');return {data:rx04Compatible?{contract:'rx04-current-pointer-v1',account_id:uid}:null,error:rx04Compatible?null:{message:'not installed'}};}};const {p_intent:c}=args;assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
 const cache=new Map();
 function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return require(file);if(cache.has(file))return cache.get(file).exports;const m=new Module(file,module);cache.set(file,m);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));m.require=name=>{
  if(name==='@/lib/db')return {db};
@@ -81,7 +81,7 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const {recoverCommittedAuthorityIntentR5}=load('lib/sync/macro02-authority-recovery-r5.ts');
  const p0LedgerFor=row=>({account_id:uid,fence_id:'m02-active-receipts-r7:'+uid+':'+epoch,complete:true,rows:[row]});
  const committed={operation_id:p0Intent.operationId,status:'committed',request:p0Intent,ack:p0Ack};
- await db.medicamentos.add(p0After);await db.syncQueue.add(p0Row);db.close();await db.open();
+ await db.table('macro02_device_enrollment').put(p0Marker);await db.medicamentos.add(p0After);await db.syncQueue.add(p0Row);db.close();await db.open();
  const currentMode=async()=>selectMacro02DeviceR5({uid,online:true,remote:p0Enrollment,device:p0Marker,queue:await db.syncQueue.toArray()}).mode;
  assert.equal(await currentMode(),'hold');
  const p0Gate=load('lib/sync/queue-dispatch-eligibility-r5.ts');
@@ -99,6 +99,19 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.deepEqual(await db.medicamentos.get(p0Med.id),{...p0After,synced:true});
  assert.equal(p0ReceiptReads,4);assert.equal(accepted.size,0);assert.equal(p0Enrollment.generation,2);assert.equal(p0Marker.generation,2);
  console.log('XXII_P0_PERSISTENT_UNBOUND_ATOMIC_EXACT_R7_RECEIPT_RECOVERY_NO_REENROLL_NO_REPLAY_PASS');
+ // Separate negative replay fixture: exact receipt cannot finalize after a
+ // concurrent device marker or auth change, nor without current authorization.
+ await db.syncQueue.add(p0Row);await db.medicamentos.put(p0After);
+ p0BeforeReceipt=async()=>{await db.table('macro02_device_enrollment').put({...p0Marker,generation:3});};
+ assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(p0Row.id),p0Row);assert.deepEqual(await db.medicamentos.get(p0Med.id),p0After);
+ p0BeforeReceipt=null;assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.equal(p0ReceiptReads,5);
+ await db.table('macro02_device_enrollment').put(p0Marker);
+ p0BeforeReceipt=async()=>{for(const f of [...p0AuthListeners])f('SIGNED_OUT',null);};
+ assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(p0Row.id),p0Row);assert.deepEqual(await db.medicamentos.get(p0Med.id),p0After);
+ p0BeforeReceipt=null;assert.equal(p0ReceiptReads,6);assert.equal(accepted.size,0);
+ // Fixture-only cleanup after verifying refusal; no application reset path.
+ await db.syncQueue.delete(p0Row.id);await db.medicamentos.put({...p0After,synced:true});
+ console.log('XXII_P0_RECEIPT_MARKER_CAS_AND_AUTH_REVOCATION_PRESERVE_INTENT_PASS');
  // Independent purchase: actual repository + exact R6 envelope/ACK. All rows synthetic.
  const independentMed={...med,id:id(70),nome:'Registro QA independente',tipo_aquisicao:'sus',farmacia:'Local habitual QA',data_retorno_sus:'2098-02-01',estoque_quantidade:10,estoque_ciclo_id:id(71)};
  const independentPlan={...common,id:id(72),medicamento_id:independentMed.id,tipo:'sus',status:'agendada',data:independentMed.data_retorno_sus};

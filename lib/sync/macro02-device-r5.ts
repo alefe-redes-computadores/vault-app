@@ -11,6 +11,8 @@ import {exactMacro02LocalIdentity,normalizeMacro02LocalForComparison,normalizeMa
 import {projectMacro02CutoverLab} from '@/lib/dose-premium/cutover-projection-lab';
 import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
 import {Macro02PreflightError} from '@/lib/dose-premium/cutover-preflight-diagnostic';
+import {isMacro02AuthorityTable} from '@/lib/dose-premium/authority-session';
+import {getSyncQueueRetryState} from '@/lib/sync/queue-health';
 const tableName='macro02_device_enrollment';
 // Account-scoped negative evidence only, independent of the existing marker.
 // A process restart does not clear a witnessed contradiction. Storage failure
@@ -88,7 +90,8 @@ async function verifyFresh(uid:string,expected?:Selection['enrollment']){
 type Selection=Awaited<ReturnType<ReturnType<typeof macro02DeviceAuthorityR5>['resolve']>>;
 // One wake per material queue snapshot and enrollment, not polling.
 let lastRecoveryWake:{key:string;signature:string}|undefined;
-let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'transient'|'new-device'>}|undefined;
+let lastReceiptRecovery:{key:string;signature:string}|undefined;
+let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'recovered'|'transient'|'new-device'>}|undefined;
 const recoverVisible=()=>online()&&document.visibilityState!=='hidden';
 export function recoverKnownDeviceR5(uid:string,selected:Selection){
  const e=selected.enrollment;
@@ -98,7 +101,7 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
  const blocked='queueBlocked' in selected&&selected.queueBlocked===true;
  const key=JSON.stringify([uid,e.epoch,e.generation,blocked]);
  if(recovery)return recovery.key===key?recovery.promise:Promise.resolve('stop' as const);
- const promise=(async():Promise<'pending'|'stop'|'verified'|'transient'|'new-device'>=>{
+ const promise=(async():Promise<'pending'|'stop'|'verified'|'recovered'|'transient'|'new-device'>=>{
   if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   const marker=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);
   if(blocked){
@@ -117,6 +120,18 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
   const pending=await db.syncQueue.filter(row=>!row.payload?.user_id||row.payload.user_id===uid).toArray();
   if(pending.length){
    const signature=JSON.stringify(pending.map(row=>[row.id,row.updated_at]).sort());
+   // A transport retry budget must not prevent read-only reconciliation of
+   // a previously committed immutable intent. Never rearm or send that row.
+   if(blocked){
+    const protectedRows=pending.filter(row=>isMacro02AuthorityTable(row.table));
+    const item=protectedRows.length===1?protectedRows[0]:undefined;
+    if(item&&item.payload?.user_id===uid&&getSyncQueueRetryState(item)!=='ready'&&
+       (lastReceiptRecovery?.key!==key||lastReceiptRecovery.signature!==signature)){
+     lastReceiptRecovery={key,signature};
+     const {recoverCommittedAuthorityIntentR5}=await import('./macro02-authority-recovery-r5');
+     if(recoverVisible()&&await localAccount()===uid&&await recoverCommittedAuthorityIntentR5(item,uid,e))return 'recovered';
+    }
+   }
    // A previous block is diagnostic, not a durable prohibition. Recheck once
    // on a new enrollment/material queue; the processor owns the fresh guard.
    const eligible=pending.some(row=>row.payload?.user_id===uid&&!row.failed&&row.eligibility_block!=='ambiguous');
@@ -127,6 +142,7 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
    return 'pending';
   }
   if(lastRecoveryWake?.key===key)lastRecoveryWake=undefined;
+  if(lastReceiptRecovery?.key===key)lastReceiptRecovery=undefined;
   if(blocked)return 'pending'; // the hook must re-resolve, never write a marker here
   if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   await verifyMacro02ActiveDeviceR5(uid,e);

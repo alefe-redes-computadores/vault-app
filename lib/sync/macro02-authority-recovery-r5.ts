@@ -61,11 +61,13 @@ export async function recoverCommittedAuthorityIntentR5(item:SyncQueueItem,uid:s
  if(item.payload?.macro02_epoch!==undefined||item.payload?.macro02_compound!==undefined||item.payload?.macro02_metadata!==undefined)return false;
  const op=eligible(item,uid,enrollment);if(!op||op.kind!=='atomic'||op.epoch!==null)return false;
  try{
+  const marker=parseMacro02DeviceR5(await db.table('macro02_device_enrollment').get(uid),uid);
+  if(!marker||marker.epoch!==enrollment.epoch||marker.generation!==enrollment.generation)return false;
   const rows=(await db.syncQueue.toArray()).filter(q=>ownedOrUnknown(q,uid));
   if(rows.length!==1||rows[0].id!==item.id)return false;
   return await withReceipt(item,uid,enrollment,async(status,ack,guard)=>{
    if(status!=='committed')return false;
-   return finalizeMacro02Atomic(item,assertAtomicAck(op.request,ack),guard,true);
+   return finalizeMacro02Atomic(item,assertAtomicAck(op.request,ack),guard,marker);
   });
  }catch{return false;}
 }

@@ -30,7 +30,7 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;
      queueBlocked=queueBlocked||outcome==='pending';
-     if(outcome==='verified'&&!recoveredOnce){recoveredOnce=true;timer=window.setTimeout(()=>run(own,false),0);return;}
+     if((outcome==='verified'||outcome==='recovered')&&!recoveredOnce){recoveredOnce=true;timer=window.setTimeout(()=>run(own,false),0);return;}
      if(outcome==='pending')reason='pending';
      if(outcome==='new-device')reason='new-device';
      if(outcome==='transient'){
