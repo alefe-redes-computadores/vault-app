@@ -119,9 +119,6 @@ jobs:
           set -euo pipefail
           node scripts/test-vault-p0-operational-experience.cjs | tee artifacts/xxi-perf11/transport.log
           node scripts/macro02-activation-lab/device-authority-r5.cjs | tee artifacts/xxi-perf11/authority.log
-      - name: XXII exact source-matched history and alerts
-        if: ${{ github.ref == 'refs/heads/engineering/guardian-xxii-phase-g' && !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: node scripts/benchmark-guardian-xxii-projections.cjs artifacts/xxi-perf11/xxii-projections.json
       - name: PERF11 historical source-matched nine-cell material recovery
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node scripts/benchmark-guardian-xxi-perf11.cjs artifacts/xxi-perf11/perf11-history.json
@@ -160,6 +157,9 @@ jobs:
           echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
           echo "VAULT_CHROMIUM_EXECUTABLE=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux*/chrome' | head -1)" >> "$GITHUB_ENV"
           git rev-parse HEAD HEAD^{tree} > artifacts/xxi-browser/identity.txt
+      - name: XXII exact source-matched history and alerts
+        if: github.ref == 'refs/heads/engineering/guardian-xxii-phase-g'
+        run: node scripts/benchmark-guardian-xxii-projections.cjs artifacts/xxi-browser/xxii-projections.json
       - name: RC01, Discovery and BR04 actual-component browser matrix
         run: VAULT_XXI_EVIDENCE="$PWD/artifacts/xxi-browser/rc01" node scripts/test-guardian-xxi-care-chromium.cjs
       - name: Existing canonical clinical writer and modal journeys
