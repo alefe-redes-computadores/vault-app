@@ -13,7 +13,7 @@ async function run({marker=old,saved=null,rows=[],result=selection,owner=uid,rem
  const simulated={
   '@/lib/db':{db},
   './macro02-auto-preparation':{readMacro02PrivateStatus:async(id,silent)=>{assert.equal(id,uid);assert(silent);return saved;}},
-  '@/lib/sync/macro02-enrollment-r5':{readMacro02EnrollmentR5:async()=>remote},
+  '@/lib/sync/macro02-enrollment-r5':{readMacro02EnrollmentR5:async()=>{if(typeof remote==='string')throw Error(remote);return remote}},
   '@/lib/dose-premium/cutover-recovery':{CUTOVER_TABLES:[],cutoverCanonical:JSON.stringify},
   '@/lib/dose-premium/cutover-auth-lifecycle':{createMacro02AuthChangeFilter:()=>()=>false},
   '@/lib/supabase/local-auth':{getLocalFirstAuthUser:async()=>({data:{user:{id:owner}}})},
@@ -35,6 +35,8 @@ async function run({marker=old,saved=null,rows=[],result=selection,owner=uid,rem
 (async()=>{
  const stop=['stop',0,0,0],verified=['verified',2,1,1];
  assert.deepEqual(await run(),verified);
+ for(const remote of ['M02_R5_ENROLLMENT_UNAVAILABLE','M02_R5_DEVICE_LOCAL_CHANGED','M02_R5_DEVICE_REMOTE_CHANGED'])assert.deepEqual(await run({remote}),['transient',0,0,0]);
+ for(const remote of ['M02_ENROLLMENT_SCOPE','M02_R5_DEVICE_EPOCH_CHANGED','unknown'])assert.deepEqual(await run({remote}),stop);
  assert.deepEqual(await run({marker:null,saved:{account_id:uid,completed:true,epoch}}),verified);
  assert.deepEqual(await run({match:false}),['stop',1,0,0]);
  for(const marker of [null,{epoch,generation:4},{epoch:'other',generation:2}])assert.deepEqual(await run({marker}),stop);

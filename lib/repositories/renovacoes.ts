@@ -1286,7 +1286,21 @@ export const renovacoesRepository = {
           if(receiptWithdrawal.renovacao_realizada_id){
             const existing=await db.renovacoes.get(receiptWithdrawal.renovacao_realizada_id);
             if(!existing || existing.person_id!==personId || existing.user_id!==userId || existing.medicamento_id!==medicamentoId) throw new Error("Vínculo de recebimento inconsistente. Confira o histórico.");
-            if(existing.quantidade!==quantidade || existing.data_aquisicao!==dataAquisicao || existing.tipo_aquisicao!==data.tipo_aquisicao) throw new Error("Esta retirada já tem uma aquisição registrada com outros dados. Abra o recebimento vinculado.");
+            // XXII: identity alone cannot establish equivalence of a linked receipt.
+            const previousWire=acquisitionWire(existing), requestedWire=acquisitionWire(cleanRenovacao);
+            const replayFields=['user_id','person_id','medicamento_id','quantidade','data','data_aquisicao','tipo_aquisicao','farmacia_id','local_id','hospital_id','medico_id','document_id','preco','lote','validade_produto','anexo_url','data_proxima_retirada','data_retorno_sus','exige_nova_receita'] as const;
+            // The repository adds a separate historical appearance snapshot after
+            // this branch. Ignore only that independent generated record when
+            // the submitted intent did not explicitly include one.
+            const requestedNotes=String(requestedWire.observacoes??'');
+            const previousNotes=String(previousWire.observacoes??'');
+            const sameNotes=requestedNotes===previousNotes||
+              (!requestedNotes.includes('[VAULT:TROCA-FABRICANTE]')&&
+               previousNotes.split(/\r?\n/).filter(line=>!line.startsWith('[VAULT:TROCA-FABRICANTE]')).join('\n').trim()===requestedNotes.trim());
+            // A receipt row alone cannot attest a newly requested stock count.
+            const requiresCountProof=options.countedCurrentStock!==undefined||options.initialStockQuantity!==undefined;
+            if(replayFields.some(field=>previousWire[field]!==requestedWire[field])||!sameNotes||requiresCountProof)
+              throw new Error("Esta retirada já tem uma aquisição registrada com outros dados. Abra o recebimento vinculado.");
             resultId=existing.id!; return;
           }
           if(!["agendada","realizada"].includes(receiptWithdrawal.status)) throw new Error("Esta retirada não pode receber uma aquisição.");

@@ -3157,6 +3157,13 @@ export function gerarAlertasVisaoGeral(
     contexto.retiradas ||
     [];
 
+  const byMedication = new Map<string, Retirada[]>();
+  for (const r of retiradas) {
+    if (!r.medicamento_id) continue;
+    let bucket=byMedication.get(r.medicamento_id);
+    if (!bucket) byMedication.set(r.medicamento_id,bucket=[]);
+    bucket.push(r);
+  }
   contexto.medicamentos.forEach(
     (medicamento) => {
       if (
@@ -3173,7 +3180,7 @@ export function gerarAlertasVisaoGeral(
 
       const retiradaAgendada =
         medicamento.id
-          ? retiradas
+          ? (byMedication.get(medicamento.id) ?? [])
               .filter(
                 (retirada) =>
                   retirada.medicamento_id ===

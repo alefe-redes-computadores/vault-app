@@ -64,7 +64,7 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  const docs=owned(ctx.documentos,scope);
  const docMap=new Map(docs.map(row=>[row.id,row]));
  const acquisitions=owned(ctx.renovacoes,scope);
- const linked=newest(acquisitions.filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.type==="receita"&&meds.has(row.medicamento_id)),row=>row.data);
+ const linked=newest(acquisitions.filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.type==="receita"&&docMap.get(row.document_id)?.category_id==="saude"&&meds.has(row.medicamento_id)),row=>row.data);
  if(linked&&linked.document_id){
   const doc=docMap.get(linked.document_id)!;
   if(doc.category_id==="saude")add("linked-prescription","Receita vinculada ao histórico","Há uma receita ligada por cadastro ao histórico deste medicamento. Você pode consultar o documento original.",target("/saude/documentos/detalhes",doc.id),"document",[linked.id,linked.medicamento_id,doc.id,linked.data]);

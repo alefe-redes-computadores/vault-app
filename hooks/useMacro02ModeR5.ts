@@ -26,6 +26,11 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;
      queueBlocked=outcome==='pending';
+     if(outcome==='transient'){
+      // Bounded retry in the existing lifecycle. A sync event never grants access.
+      if(retry){timer=window.setTimeout(()=>run(own,false),250);return;}
+      unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable'});return;
+     }
     }
     // An ACK may have landed between reading the outbox and resolving.
     // Every newly observed sync completion invalidates a pending snapshot,

@@ -6,14 +6,14 @@ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.
 assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);
 const filterModule={exports:{}};
 new Function('module','exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../lib/dose-premium/cutover-auth-lifecycle.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(filterModule,filterModule.exports);
-function harness(){
+function harness(recoveryOutcome='stop'){
  let user={id:'a'},loading=false,enabled=true,value=null,effect,cleanup,previous=[],nextId=0,calls=[],observed=null;
  const timers=new Map(),listeners=new Map(),docListeners=new Map(),auth=new Set();
  const eventTarget=(map)=>({addEventListener:(e,f)=>{if(!map.has(e))map.set(e,new Set());map.get(e).add(f);},removeEventListener:(e,f)=>map.get(e)?.delete(f)});
  const win={...eventTarget(listeners),setTimeout:f=>{const n=++nextId;timers.set(n,f);return n;},clearTimeout:n=>timers.delete(n)};
  const doc={...eventTarget(docListeners),visibilityState:'visible'};
  const react={useState:()=>[value,v=>{value=v;}],useEffect:(fn,deps)=>{if(deps.some((d,i)=>d!==previous[i])||deps.length!==previous.length){effect=fn;previous=deps;}}};
- const deps={'@/lib/dose-premium/cutover-auth-lifecycle':filterModule.exports,'react':react,'@/hooks/useAuth':{useAuth:()=>({user,loading})},'@/lib/supabase/client':{supabase:{auth:{onAuthStateChange:f=>{auth.add(f);return {data:{subscription:{unsubscribe:()=>auth.delete(f)}}};}}}},'@/lib/sync/macro02-device-r5':{getObservedMacro02UIMode:uid=>observed?.uid===uid?observed.mode:null,rememberMacro02UIMode:(uid,mode)=>{observed=mode==='premium'||mode==='legacy'?{uid,mode}:null;},macro02DeviceAuthorityR5:()=>({resolve:uid=>new Promise((resolve,reject)=>calls.push({uid,resolve,reject}))})}};
+ const deps={'@/lib/dose-premium/cutover-auth-lifecycle':filterModule.exports,'react':react,'@/hooks/useAuth':{useAuth:()=>({user,loading})},'@/lib/supabase/client':{supabase:{auth:{onAuthStateChange:f=>{auth.add(f);return {data:{subscription:{unsubscribe:()=>auth.delete(f)}}};}}}},'@/lib/sync/macro02-device-r5':{recoverKnownDeviceR5:async()=>recoveryOutcome,getObservedMacro02UIMode:uid=>observed?.uid===uid?observed.mode:null,rememberMacro02UIMode:(uid,mode)=>{observed=mode==='premium'||mode==='legacy'?{uid,mode}:null;},macro02DeviceAuthorityR5:()=>({resolve:uid=>new Promise((resolve,reject)=>calls.push({uid,resolve,reject}))})}};
  const mod={exports:{}};new Function('require','module','exports','window','document',compiled.outputText)(n=>{assert.ok(deps[n],n);return deps[n];},mod,mod.exports,win,doc);
  const render=()=>{const mode=mod.exports.useMacro02ModeR5(enabled);if(effect){cleanup?.();const next=effect;effect=null;cleanup=next();}return mode;};
  const tick=()=>{const batch=[...timers.values()];timers.clear();batch.forEach(f=>f());};
@@ -51,6 +51,13 @@ const settle=async()=>{await Promise.resolve();await Promise.resolve();};
  assert.equal(consecutive.render(),'premium');
  consecutive.emit('sync:end');consecutive.tick();assert.equal(consecutive.calls.length,3);
  consecutive.dispose();
+ for(const recovered of [true,false]){
+  const t=harness('transient');t.render();t.tick();
+  const old={mode:'hold',online:true,enrollment:{state:'premium'}};
+  t.calls[0].resolve(old);await settle();await settle();t.tick();assert.equal(t.calls.length,2);
+  t.calls[1].resolve(recovered?{mode:'premium'}:old);await settle();await settle();t.tick();
+  assert.equal(t.calls.length,2);assert.equal(t.render(),recovered?'premium':'unavailable');t.dispose();
+ }
  const h=harness(),mode=()=>h.render(),session={user:{id:'a'},access_token:'synthetic-a'};
  const auth=(event,s)=>[...h.auth].forEach(f=>f(event,s));
  const resolve=async(m)=>{h.calls.at(-1).resolve({mode:m});await settle();assert.equal(mode(),m);};

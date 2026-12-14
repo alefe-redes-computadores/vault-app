@@ -86,7 +86,7 @@ async function verifyFresh(uid:string,expected?:Selection['enrollment']){
 // A past verification is only a reason to attempt the normal online check.
 // It is never a grant. All UI consumers share the same attempt.
 type Selection=Awaited<ReturnType<ReturnType<typeof macro02DeviceAuthorityR5>['resolve']>>;
-let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'>}|undefined;
+let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'transient'>}|undefined;
 export function recoverKnownDeviceR5(uid:string,selected:Selection){
  const e=selected.enrollment;
  if(selected.mode!=='hold'||!selected.online||!online()||e?.account_id!==uid||
@@ -94,7 +94,7 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
   return Promise.resolve('stop' as const);
  const key=JSON.stringify([uid,e.epoch,e.generation]);
  if(recovery)return recovery.key===key?recovery.promise:Promise.resolve('stop' as const);
- const promise=(async():Promise<'pending'|'stop'|'verified'>=>{
+ const promise=(async():Promise<'pending'|'stop'|'verified'|'transient'>=>{
   const marker=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);
   if(marker){
    if(marker.epoch!==e.epoch||marker.generation>=e.generation)return 'stop';
@@ -107,7 +107,9 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
   if(!online()||document.visibilityState==='hidden'||await localAccount()!==uid)return 'stop';
   await verifyMacro02ActiveDeviceR5(uid,e);
   return 'verified';
- })().catch(()=>'stop' as const);
+ })().catch((error:unknown)=>error instanceof Error &&
+   ['M02_R5_ENROLLMENT_UNAVAILABLE','M02_R5_DEVICE_LOCAL_CHANGED','M02_R5_DEVICE_REMOTE_CHANGED'].includes(error.message)
+    ? 'transient' as const : 'stop' as const);
  recovery={key,promise};
  void promise.then(()=>{if(recovery?.promise===promise)recovery=undefined;});
  return promise;
