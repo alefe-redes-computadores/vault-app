@@ -26,10 +26,10 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
     if(!live||own!==seq)return;
     queueBlocked=r.mode==='hold'&&'queueBlocked' in r&&r.queueBlocked===true;
     let reason:Macro02UIReasonR5=r.mode!=='hold'?'ready':queueBlocked?'pending':r.online===false?'offline':r.enrollment?.state==='hold'||r.enrollment?.state==='frozen'?'denied':'review';
-    if(r.mode==='hold'&&!queueBlocked&&r.online&&r.enrollment?.state==='premium'){
+    if(r.mode==='hold'&&r.online&&r.enrollment?.state==='premium'){
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;
-     queueBlocked=outcome==='pending';
+     queueBlocked=queueBlocked||outcome==='pending';
      if(outcome==='verified'&&!recoveredOnce){recoveredOnce=true;timer=window.setTimeout(()=>run(own,false),0);return;}
      if(outcome==='pending')reason='pending';
      if(outcome==='new-device')reason='new-device';

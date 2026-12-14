@@ -1,7 +1,7 @@
 name: Guardian XXII — targeted candidate contracts
 on:
   push:
-    branches: [engineering/guardian-xxii-phase-g]
+    branches: [engineering/guardian-xxii-phase-g, engineering/guardian-xxii-p0-authority]
 permissions:
   contents: read
 concurrency:
@@ -38,6 +38,9 @@ jobs:
           done
           VAULT_XXII_INDEPENDENT_FIXTURE=1 node scripts/test-vault-ce13-acquisition-dexie.cjs || failures=1
           exit "$failures"
+      - name: P0 cumulative release gates on the isolated hotfix
+        if: ${{ !cancelled() && github.ref_name == 'engineering/guardian-xxii-p0-authority' }}
+        run: node scripts/fastlane-aggregate-release-m150-p3.cjs
       - name: Existing isolated PostgreSQL R7 contract with independent receipt
         if: ${{ !cancelled() }}
         run: bash scripts/macro02-activation-lab/run-active-r7-pg.sh

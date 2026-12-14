@@ -5805,6 +5805,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
                     readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
                     readAuthorityRows:readMacro02AuthorityQueue,
+                    recoverCommitted:async enrollment=>{
+                      const {recoverCommittedAuthorityIntentR5}=await import('@/lib/sync/macro02-authority-recovery-r5');
+                      return recoverCommittedAuthorityIntentR5(item,authenticatedUser.id,enrollment);
+                    },
                     pendingPredecessor:async()=>isMacro02Atomic(item)&&await pendingAtomicPredecessor(item),
                     dispatch:async()=>{
                     if(item.table==='edge_attachment_lab'){

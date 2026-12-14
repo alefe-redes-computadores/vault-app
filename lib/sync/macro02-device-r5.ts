@@ -93,14 +93,19 @@ const recoverVisible=()=>online()&&document.visibilityState!=='hidden';
 export function recoverKnownDeviceR5(uid:string,selected:Selection){
  const e=selected.enrollment;
  if(selected.mode!=='hold'||!selected.online||!online()||e?.account_id!==uid||
-    e.state!=='premium'||!e.epoch||('queueBlocked' in selected&&selected.queueBlocked))
+    e.state!=='premium'||!e.epoch)
   return Promise.resolve('stop' as const);
- const key=JSON.stringify([uid,e.epoch,e.generation]);
+ const blocked='queueBlocked' in selected&&selected.queueBlocked===true;
+ const key=JSON.stringify([uid,e.epoch,e.generation,blocked]);
  if(recovery)return recovery.key===key?recovery.promise:Promise.resolve('stop' as const);
  const promise=(async():Promise<'pending'|'stop'|'verified'|'transient'|'new-device'>=>{
   if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   const marker=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);
-  if(marker){
+  if(blocked){
+   // A known current device may request the canonical processor to inspect
+   // a persistent queue conflict. It cannot authorize any new write.
+   if(!marker||marker.epoch!==e.epoch||marker.generation!==e.generation)return 'stop';
+  }else if(marker){
    if(marker.epoch!==e.epoch||marker.generation>=e.generation)return 'stop';
   }else{
    const {readMacro02PrivateStatus}=await import('./macro02-auto-preparation');
@@ -122,6 +127,7 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
    return 'pending';
   }
   if(lastRecoveryWake?.key===key)lastRecoveryWake=undefined;
+  if(blocked)return 'pending'; // the hook must re-resolve, never write a marker here
   if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   await verifyMacro02ActiveDeviceR5(uid,e);
   return 'verified';

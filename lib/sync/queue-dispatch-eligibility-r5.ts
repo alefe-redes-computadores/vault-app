@@ -43,6 +43,7 @@ export async function runQueueDispatchR5(item:SyncQueueItem,uid:string,host:{
  readAuthorityRows:()=>Promise<readonly PendingItem[]>;
  pendingPredecessor:()=>Promise<boolean>;
  dispatch:()=>Promise<boolean>;
+ recoverCommitted?:(enrollment:Enrollment)=>Promise<boolean>;
 }):Promise<DispatchOutcome>{
  const blocked=async(reason:Block):Promise<DispatchOutcome>=>await markQueueEligibilityR5(item,reason)?{kind:"blocked",reason}:{kind:"superseded"};
  if(isMacro02AuthorityTable(item.table)){
@@ -55,7 +56,10 @@ export async function runQueueDispatchR5(item:SyncQueueItem,uid:string,host:{
    if(message.startsWith("M02_ENROLLMENT_"))return blocked("ambiguous");
   }
   const reason=classifyMacro02QueueEligibilityR5(enrollment,item,await host.readAuthorityRows(),uid);
-  if(reason)return blocked(reason);
+  if(reason){
+   if(reason==='authority'&&enrollment&&host.recoverCommitted&&await host.recoverCommitted(enrollment))return {kind:'attempted',finalized:true};
+   return blocked(reason);
+  }
  }
  if(await host.pendingPredecessor())return blocked("dependency");
  if(!await markQueueEligibilityR5(item,null))return {kind:"superseded"};
