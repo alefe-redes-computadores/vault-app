@@ -77,7 +77,7 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(classifyMacro02QueueEligibilityR5(activeEnrollment,{...independentQueue,payload:{...independentQueue.payload,user_id:undefined}},pendingRows,uid),'ambiguous');
  await assert.rejects(repo.update(independentId,pid,{observacoes:'QA pending edit'}),/M02_RESIDUAL_CLINICAL_PENDING/);
  assert.deepEqual(await db.renovacoes.get(independentId),pendingReceipt);assert.deepEqual(await db.syncQueue.toArray(),pendingRows);
- const {runQueueDispatchR5}=load('lib/sync/queue-dispatch-eligibility-r5.ts');
+ const {runQueueDispatchR5,recordQueueFailureR5}=load('lib/sync/queue-dispatch-eligibility-r5.ts');
  const dispatchOne=async(current,enrollment)=>runQueueDispatchR5(current,uid,{
   readEnrollment:async()=>enrollment,readAuthorityRows:()=>db.syncQueue.toArray(),
   pendingPredecessor:async()=>false,
@@ -93,6 +93,19 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.equal(accepted.size,0);
  const {getSyncQueueState}=load('lib/sync/queue-health.ts');
  assert.equal(getSyncQueueState(preserved),'deferred');
+ const failure=load('lib/sync/queue-health.ts').buildSyncFailureUpdate(1,'synthetic transport failure');
+ await db.syncQueue.update(preserved.id,{payload:{...preserved.payload,qa_revision:'changed'}});
+ const superseding=await db.syncQueue.get(preserved.id);
+ assert.equal(await recordQueueFailureR5(preserved,failure),false);
+ assert.deepEqual(await db.syncQueue.get(preserved.id),superseding);
+ await db.syncQueue.put(preserved);
+ assert.equal(await recordQueueFailureR5(preserved,failure),true);
+ const failedAttempt=await db.syncQueue.get(preserved.id);
+ assert.equal(failedAttempt.retry_count,1);assert.equal(failedAttempt.eligibility_block,null);
+ assert.deepEqual(failedAttempt.payload,preserved.payload);assert.equal(failedAttempt.updated_at,preserved.updated_at);
+ assert.equal(await recordQueueFailureR5(preserved,failure),false,'stale retry must not overwrite new attempt');
+ await db.syncQueue.put(preserved);
+ console.log('XXII_QUEUE_FAILURE_METADATA_CAS_NO_STALE_RETRY_PASS');
  // Real recovery and UI lifecycle over this one actual Dexie queue row.
  // Only auth/remote snapshot evidence and React mounting ports are synthetic.
  const recoveryHarness=require('./guardian-xxii-one-item-recovery.cjs');

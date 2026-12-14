@@ -415,8 +415,7 @@ export function PremiumQuickDoseModal({
   const saveLock=useRef(false);
   const draftSessionSTB=useRef<QuickDoseDraftSessionSTB|null>(null);
   const extraReasonInputRef=useRef<HTMLInputElement>(null);
-  const [useCurrentInstant, setUseCurrentInstant] = useState(!initialSlot);
-  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;touched:boolean}|null>(null);
+
 
   const {
     trigger,
@@ -440,6 +439,13 @@ export function PremiumQuickDoseModal({
     useActivePersonId();
 
   const {user}=useAuth();
+  // A durable care seed must be available on the first render of this
+  // editor, not after a default/quantity suggestion has been committed.
+  const scopedSeed=sessionDraft&&sessionDraft.accountId===user?.id&&sessionDraft.personId===activePersonId&&
+    (!preselectedMedicamentoId||preselectedMedicamentoId===sessionDraft.medicationId)&&
+    isValidQuickDoseDateSTB(sessionDraft.day)&&isValidTime(sessionDraft.hour)?sessionDraft:null;
+  const [useCurrentInstant, setUseCurrentInstant] = useState(()=>scopedSeed?.now??!initialSlot);
+  const [unitChoice,setUnitChoice]=useState<{key:string;draft:UnitDraft;touched:boolean}|null>(()=>scopedSeed?.unitChoice??null);
   const today = getLocalTodayISO();
   const maxScheduleDate = useMemo(() => {
     const date = new Date(`${today}T12:00:00`);
@@ -447,8 +453,8 @@ export function PremiumQuickDoseModal({
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }, [today]);
   // VAULT_RETROACTIVE_DOSE_V70
-  const [doseDate,setDoseDate]=useState(today);
-  const [actualDraft,setActualDraft]=useState<{context:string;value:string}|null>(null);
+  const [doseDate,setDoseDate]=useState(()=>scopedSeed?.day??today);
+  const [actualDraft,setActualDraft]=useState<{context:string;value:string}|null>(()=>scopedSeed?.actualDraft??null);
   const reviewedSlotRef=useRef<{context:string;expected:DoseSnapshot|null}|null>(null);
   const { doseLogs, isLoading: doseScopeLoading } = useDoseLogs(doseDate,user?.id??null);
 
@@ -497,19 +503,19 @@ export function PremiumQuickDoseModal({
     doseMedId,
     setDoseMedId,
   ] =
-    useState("");
+    useState(()=>scopedSeed?.medicationId??"");
 
   const [
     doseQtd,
     setDoseQtd,
   ] =
-    useState(0);
+    useState(()=>scopedSeed?.quantity??0);
 
   const [
     doseHora,
     setDoseHora,
   ] =
-    useState("");
+    useState(()=>scopedSeed?.hour??"");
 
   const [
     searchQuery,
@@ -539,14 +545,14 @@ export function PremiumQuickDoseModal({
       false
     );
 
-  const [quantityInput, setQuantityInput] = useState<string | null>(null);
+  const [quantityInput, setQuantityInput] = useState<string | null>(()=>scopedSeed?.quantityText??null);
   const [acceptedUnusualQuantity, setAcceptedUnusualQuantity] = useState<string | null>(null);
 
   const [registerAsExtra, setRegisterAsExtra] =
-    useState(false);
+    useState(()=>scopedSeed?.extra??false);
 
   const [doseReason, setDoseReason] =
-    useState("");
+    useState(()=>scopedSeed?.reason??"");
   const [extraReasonErrorM1,setExtraReasonErrorM1]=useState(false);
 
   // ==========================================================
@@ -2449,7 +2455,7 @@ export function QuickDoseModal(props: QuickDoseModalProps) {
   const mode = useMacro02ModeR5(isOpen);
   const onClose = () => { setHistoryDraft(null); props.onClose(); };
   if (!isOpen) return null;
-  if (mode === "premium") return <PremiumQuickDoseModal {...props} isOpen={isOpen} onClose={onClose} historyDraft={matchingDraft}/>;
+  if (mode === "premium") return <PremiumQuickDoseModal key={JSON.stringify([user?.id,activePersonId])} {...props} isOpen={isOpen} onClose={onClose} historyDraft={matchingDraft}/>;
   if (mode === "legacy" && !matchingDraft) return <DormantQuickDoseModal {...props}/>;
   return <Macro02AuthorityHoldR5 checking={mode === "checking"} unavailable={mode === "unavailable"} onClose={onClose}/>;
 }

@@ -204,8 +204,17 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     const preReload=await care.evaluate(()=>window.qa.state());assert.equal(preReload.logs.length,0);assert.equal(preReload.queue.length,0);
     await care.reload();
     await care.getByRole('button',{name:/Organizar registros anteriores/}).click();
+    const durable=await care.evaluate(()=>window.qa.drafts());assert.equal(durable[0]?.payload?.[0]?.paused?.quantity,2,'checkpoint still exact after browser reload');
     await care.getByRole('button',{name:/QA SOS/}).click();
-    await care.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(e=>e.getAttribute('aria-label')==='Quantidade administrada'&&e.value==='2'));
+    try{
+      const quantity=form.getByRole('textbox',{name:'Quantidade administrada',exact:true});
+      await quantity.waitFor({state:'visible'});
+      await care.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(e=>e.getAttribute('aria-label')==='Quantidade administrada'&&e.value==='2'));
+      assert.equal(await quantity.inputValue(),'2');
+    }catch(error){
+      const diagnostic=await care.evaluate(async()=>({drafts:(await window.qa.drafts()).map(r=>({revision:r.draft_revision,paused:r.payload?.map(d=>({status:d.status,quantity:d.paused?.quantity,quantityText:d.paused?.quantityText,day:d.day,hour:d.hour}))})),inputs:Array.from(document.querySelectorAll('input')).map(e=>({label:e.getAttribute('aria-label'),value:e.value})),dialogs:Array.from(document.querySelectorAll('[role=dialog]')).map(e=>e.getAttribute('aria-label'))}));
+      console.error('XXII_RELOAD_SYNTHETIC_DIAGNOSTIC',JSON.stringify(diagnostic));await care.screenshot({path:path.join(evidence,'RC01-checkpoint-reload-failure.png'),fullPage:true});throw error;
+    }
     const restored=await care.evaluate(()=>window.qa.state());assert.equal(restored.logs.length,0);assert.equal(restored.queue.length,0);
     await form.getByRole('textbox',{name:'Quantidade administrada',exact:true}).fill('1');
     await form.getByRole('button',{name:'Registrar tomada retroativa',exact:true}).click();

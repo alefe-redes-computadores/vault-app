@@ -6,15 +6,31 @@ import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
 import {classifyMacro02QueueEligibilityR5} from "@/lib/dose-premium/cutover-active-queue-r5";
 
 type Block=NonNullable<SyncQueueItem["eligibility_block"]>;
+const sameIntent=(current:SyncQueueItem,item:SyncQueueItem)=>
+ current.id===item.id&&current.table===item.table&&current.chave===item.chave&&
+ current.updated_at===item.updated_at&&current.operation===item.operation&&
+ JSON.stringify(current.payload)===JSON.stringify(item.payload)&&
+ JSON.stringify(current.document_dispatch)===JSON.stringify(item.document_dispatch)&&
+ JSON.stringify(current.document_before)===JSON.stringify(item.document_before);
 /** Local-only evidence: no change to canonical intent, retry count, revision or ACK. */
 export async function markQueueEligibilityR5(item:SyncQueueItem,reason:Block|null):Promise<boolean>{
  if(!item.id)return false;
  return db.transaction("rw",db.syncQueue,async()=>{
   const current=await db.syncQueue.get(item.id!);
-  if(!current||current.updated_at!==item.updated_at||current.operation!==item.operation||
-    JSON.stringify(current.payload)!==JSON.stringify(item.payload)||
-    JSON.stringify(current.document_dispatch)!==JSON.stringify(item.document_dispatch))return false;
+  if(!current||!sameIntent(current,item))return false;
   if((current.eligibility_block??null)!==reason)await db.syncQueue.update(item.id!,{eligibility_block:reason});
+  return true;
+ });
+}
+/** An error from a superseded send cannot consume the newer row's retry
+ * budget. Read, compare and write in the same local transaction. */
+export async function recordQueueFailureR5(item:SyncQueueItem,patch:Pick<Partial<SyncQueueItem>,"retry_count"|"failed"|"next_retry_at"|"error"|"eligibility_block">):Promise<boolean>{
+ if(!item.id)return false;
+ return db.transaction("rw",db.syncQueue,async()=>{
+  const current=await db.syncQueue.get(item.id!);
+  if(!current||!sameIntent(current,item)||current.retry_count!==item.retry_count||
+    current.failed!==item.failed||current.next_retry_at!==item.next_retry_at)return false;
+  await db.syncQueue.update(item.id!,{retry_count:patch.retry_count,failed:patch.failed,next_retry_at:patch.next_retry_at,error:patch.error,eligibility_block:patch.eligibility_block});
   return true;
  });
 }

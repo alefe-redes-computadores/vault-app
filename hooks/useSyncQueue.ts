@@ -9,7 +9,7 @@ import { experiencePreferencesAcknowledged } from "@/lib/preferences/experience"
 
 import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6';
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
-import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
+import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5,recordQueueFailureR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
@@ -5860,11 +5860,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 ) {
                   if(error instanceof TreatmentVisualConflictR03){
                     result.failed++;
-                    await db.transaction('rw',db.syncQueue,async()=>{
-                      const current=item.id?await db.syncQueue.get(item.id):undefined;
-                      if(current&&current.payload.operation===item.payload.operation&&item.id)await db.syncQueue.update(item.id,buildSyncFailureUpdate(MAX_RETRIES,error.message));
-                    });
-                    addLog(presentSyncError(error.message).title,"error");
+                    const recorded=await recordQueueFailureR5(item,buildSyncFailureUpdate(MAX_RETRIES,error.message));
+                    if(recorded)addLog(presentSyncError(error.message).title,"error");
                     continue;
                   }
                   if (error instanceof SyncDependencyDeferredError) {
@@ -5877,26 +5874,6 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   }
 
                   result.failed++;
-
-                  const atual =
-                    item.id
-                      ? await db.syncQueue.get(
-                          item.id
-                        )
-                      : undefined;
-
-                  if (
-                    atual &&
-                    atual.updated_at !==
-                      item.updated_at
-                  ) {
-                    addLog(
-                      `${item.table} mudou durante uma tentativa com erro; a versão antiga foi ignorada.`,
-                      "info"
-                    );
-
-                    continue;
-                  }
 
                   const nextRetryCount =
                     retryCount +
@@ -5912,17 +5889,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
                   const failureUpdate = buildSyncFailureUpdate(nextRetryCount, errorMessage);
                   const failed = failureUpdate.failed === true;
+                  if(!await recordQueueFailureR5(item,failureUpdate)){
+                    addLog(`${item.table} mudou durante uma tentativa com erro; a versão mais recente foi preservada.`,"info");
+                    continue;
+                  }
                   const failedKey = syncEntityKey(item);
                   if (failedKey) failedEntities.add(failedKey);
-
-                  if (
-                    item.id
-                  ) {
-                    await db.syncQueue.update(
-                      item.id,
-                      failureUpdate
-                    );
-                  }
 
                   if (
                     failed
