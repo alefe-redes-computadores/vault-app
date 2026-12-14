@@ -1519,7 +1519,7 @@ export const renovacoesRepository = {
     // retroactively labelled. Changing the source/medication of this factual
     // independent receipt requires a distinct, explicit correction workflow.
     const independentDecision=hasIndependentAcquisitionDecision(atual.observacoes);
-    if(normalizedData.observacoes!==undefined)
+    if(normalizedData.observacoes!==undefined&&(independentDecision||hasIndependentAcquisitionDecision(normalizedData.observacoes)))
       normalizedData.observacoes=supplyDecisionNotes(normalizedData.observacoes,independentDecision);
     if(independentDecision&&(
       normalizedData.tipo_aquisicao!==undefined&&normalizedData.tipo_aquisicao!==atual.tipo_aquisicao||

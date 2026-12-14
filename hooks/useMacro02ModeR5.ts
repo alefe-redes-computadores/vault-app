@@ -26,6 +26,7 @@ export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;
      queueBlocked=outcome==='pending';
+     if(outcome==='verified'&&retry){timer=window.setTimeout(()=>run(own,false),0);return;}
      if(outcome==='transient'){
       // Bounded retry in the existing lifecycle. A sync event never grants access.
       if(retry){timer=window.setTimeout(()=>run(own,false),250);return;}

@@ -36,7 +36,11 @@ jobs:
             node "$test" || failures=1
             echo "::endgroup::"
           done
+          VAULT_XXII_INDEPENDENT_FIXTURE=1 node scripts/test-vault-ce13-acquisition-dexie.cjs || failures=1
           exit "$failures"
+      - name: Existing isolated PostgreSQL R7 contract with independent receipt
+        if: ${{ !cancelled() }}
+        run: bash scripts/macro02-activation-lab/run-active-r7-pg.sh
       - name: TypeScript
         if: ${{ !cancelled() }}
         run: node node_modules/typescript/bin/tsc --noEmit

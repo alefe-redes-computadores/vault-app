@@ -28,6 +28,41 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const day=new Date().toISOString().slice(0,10),at=day+'T00:00:00Z',common={user_id:uid,person_id:pid,created_at:at,updated_at:at,synced:true};
  const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',cores:['#AABBCC'],estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
  await db.persons.add({id:pid,user_id:uid});await db.medicamentos.add(med);
+ if(process.env.VAULT_XXII_INDEPENDENT_FIXTURE==='1'){
+ // Independent purchase: actual repository + exact R6 envelope/ACK. All rows synthetic.
+ const independentMed={...med,id:id(70),nome:'Registro QA independente',tipo_aquisicao:'sus',farmacia:'Local habitual QA',data_retorno_sus:'2098-02-01',estoque_quantidade:10,estoque_ciclo_id:id(71)};
+ const independentPlan={...common,id:id(72),medicamento_id:independentMed.id,tipo:'sus',status:'agendada',data:independentMed.data_retorno_sus};
+ await db.medicamentos.add(independentMed);await db.retiradas.add(independentPlan);
+ const supplyNote=load('lib/health-supply/independent-acquisition.ts');
+ const independentInput={person_id:pid,medicamento_id:independentMed.id,data:day,data_aquisicao:day,quantidade:3,tipo_aquisicao:'comprado',preco:5,observacoes:'QA'};
+ const independentOpts={somenteAquisicao:true,preservarOrigemPontual:true};
+ const queueBeforeIndependent=await db.syncQueue.count();
+ failQueue=true;await assert.rejects(repo.create(independentInput,independentOpts),/synthetic outbox failure/);failQueue=false;
+ assert.deepEqual(await db.medicamentos.get(independentMed.id),independentMed);assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);assert.equal(await db.syncQueue.count(),queueBeforeIndependent);
+ const independentId=await repo.create(independentInput,independentOpts);
+ const independentReceipt=await db.renovacoes.get(independentId),savedIndependentMed=await db.medicamentos.get(independentMed.id);
+ assert.equal(independentReceipt.tipo_aquisicao,'comprado');assert.equal(independentReceipt.preco,5);assert(supplyNote.hasIndependentAcquisitionDecision(independentReceipt.observacoes));
+ assert.equal(savedIndependentMed.estoque_quantidade,13);
+ for(const field of supplyNote.HABITUAL_SUPPLY_FIELDS)assert.equal(savedIndependentMed[field],independentMed[field]);
+ assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
+ const independentQueue=(await db.syncQueue.toArray()).find(q=>compoundFromQueueR6(q)?.stock?.acquisition?.id===independentId);
+ assert(independentQueue);
+ const independentCompound=compoundFromQueueR6(independentQueue);
+ assert.equal(independentCompound.stock.acquisition.observacoes,independentReceipt.observacoes);
+ for(const field of supplyNote.HABITUAL_SUPPLY_FIELDS)assert(!Object.hasOwn(independentCompound.stock.medicationPatch,field));
+ const pendingReceipt=await db.renovacoes.get(independentId),pendingRows=await db.syncQueue.toArray();
+ await assert.rejects(repo.update(independentId,pid,{observacoes:'QA pending edit'}),/M02_RESIDUAL_CLINICAL_PENDING/);
+ assert.deepEqual(await db.renovacoes.get(independentId),pendingReceipt);assert.deepEqual(await db.syncQueue.toArray(),pendingRows);
+ assert.equal(await transport.finalizeCompoundR6(independentQueue,await transport.sendCompoundR6(independentQueue,uid)),true);
+ assert.equal(await db.syncQueue.count(),0);
+ await repo.update(independentId,pid,{observacoes:'QA edited'});
+ assert(supplyNote.hasIndependentAcquisitionDecision((await db.renovacoes.get(independentId)).observacoes));
+ assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
+ await assert.rejects(repo.update(independentId,pid,{tipo_aquisicao:'sus'}),/independente/);
+ console.log('XXII independent supply + R6 synthetic ACK + edit provenance PASS');
+
+ return;
+ }
  const journal=load('lib/health-documents/prescription-request-rx04.ts'),jscope={user_id:uid,person_id:pid};
  const request={id:id(90),signature:JSON.stringify([mid,med.dosagem,'',day,'','','','qa.pdf','','','renovacao']),returnTo:'/saude/renovacao',file:new File(['synthetic bytes'],'qa.pdf',{type:'application/pdf',lastModified:123})};
  assert.equal(await journal.loadPrescriptionRequestRX04(jscope,()=>true),null);
@@ -269,33 +304,6 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.deepEqual(await db.medicamentos.get(med2.id),linkStock);assert.deepEqual(await db.retiradas.get(withdrawal),linkWithdrawal);
  await db.documents.add({...docInput,id:id(55),user_id:uid,entidade_id:mid});
  await assert.rejects(supply.linkDocument(pid,cycle,id(55),'receita',withdrawal),/outro medicamento/);
- // Independent purchase: actual repository + exact R6 envelope/ACK. All rows synthetic.
- const independentMed={...med,id:id(70),nome:'Registro QA independente',tipo_aquisicao:'sus',farmacia:'Local habitual QA',data_retorno_sus:'2098-02-01',estoque_quantidade:10,estoque_ciclo_id:id(71)};
- const independentPlan={...common,id:id(72),medicamento_id:independentMed.id,tipo:'sus',status:'agendada',data:independentMed.data_retorno_sus};
- await db.medicamentos.add(independentMed);await db.retiradas.add(independentPlan);
- const supplyNote=load('lib/health-supply/independent-acquisition.ts');
- const independentInput={person_id:pid,medicamento_id:independentMed.id,data:day,data_aquisicao:day,quantidade:3,tipo_aquisicao:'comprado',preco:5,observacoes:'QA'};
- const independentOpts={somenteAquisicao:true,preservarOrigemPontual:true};
- const queueBeforeIndependent=await db.syncQueue.count();
- failQueue=true;await assert.rejects(repo.create(independentInput,independentOpts),/synthetic outbox failure/);failQueue=false;
- assert.deepEqual(await db.medicamentos.get(independentMed.id),independentMed);assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);assert.equal(await db.syncQueue.count(),queueBeforeIndependent);
- const independentId=await repo.create(independentInput,independentOpts);
- const independentReceipt=await db.renovacoes.get(independentId),savedIndependentMed=await db.medicamentos.get(independentMed.id);
- assert.equal(independentReceipt.tipo_aquisicao,'comprado');assert.equal(independentReceipt.preco,5);assert(supplyNote.hasIndependentAcquisitionDecision(independentReceipt.observacoes));
- assert.equal(savedIndependentMed.estoque_quantidade,13);
- for(const field of supplyNote.HABITUAL_SUPPLY_FIELDS)assert.equal(savedIndependentMed[field],independentMed[field]);
- assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
- const independentQueue=(await db.syncQueue.toArray()).find(q=>compoundFromQueueR6(q)?.stock?.acquisition?.id===independentId);
- assert(independentQueue);
- const independentCompound=compoundFromQueueR6(independentQueue);
- assert.equal(independentCompound.stock.acquisition.observacoes,independentReceipt.observacoes);
- for(const field of supplyNote.HABITUAL_SUPPLY_FIELDS)assert(!Object.hasOwn(independentCompound.stock.medicationPatch,field));
- assert.equal(await transport.finalizeCompoundR6(independentQueue,await transport.sendCompoundR6(independentQueue,uid)),true);
- await repo.update(independentId,pid,{observacoes:'QA edited'});
- assert(supplyNote.hasIndependentAcquisitionDecision((await db.renovacoes.get(independentId)).observacoes));
- assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
- await assert.rejects(repo.update(independentId,pid,{tipo_aquisicao:'sus'}),/independente/);
- console.log('XXII independent supply + R6 synthetic ACK + edit provenance PASS');
  console.log('RX04_DOCUMENT_ONLY_CANONICAL_RECEIPT_IDEMPOTENT_PASS');
  console.log('CE13 real acquisition + Dexie rollback + withdrawal idempotence + R6 lost response/ACK/finalization + actual Brain closure PASS (synthetic remote)');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>db.delete());

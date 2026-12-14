@@ -58,6 +58,7 @@ const settle=async()=>{await Promise.resolve();await Promise.resolve();};
   t.calls[1].resolve(recovered?{mode:'premium'}:old);await settle();await settle();t.tick();
   assert.equal(t.calls.length,2);assert.equal(t.render(),recovered?'premium':'unavailable');t.dispose();
  }
+ const verifiedRecovery=harness('verified');verifiedRecovery.render();verifiedRecovery.tick();verifiedRecovery.calls[0].resolve({mode:'hold',online:true,enrollment:{state:'premium'}});await settle();await settle();verifiedRecovery.tick();assert.equal(verifiedRecovery.calls.length,2);assert.equal(verifiedRecovery.render(),'checking');verifiedRecovery.calls[1].resolve({mode:'premium'});await settle();assert.equal(verifiedRecovery.render(),'premium');verifiedRecovery.dispose();
  const h=harness(),mode=()=>h.render(),session={user:{id:'a'},access_token:'synthetic-a'};
  const auth=(event,s)=>[...h.auth].forEach(f=>f(event,s));
  const resolve=async(m)=>{h.calls.at(-1).resolve({mode:m});await settle();assert.equal(mode(),m);};
