@@ -66,6 +66,11 @@ ok(transitions.findPreviousManufacturerM129({...base,created_at:'2026-11-11T16:0
 ok(transitions.describeManufacturerChangeM129('EMS','Medley').changed,'troca explícita');
 ok(!transitions.describeManufacturerChangeM129('Neo Quimica','Neo Química').changed,'alias não cria falsa troca');
 ok(!transitions.describeManufacturerChangeM129('EMS',null).hasComparison,'não inventa fabricante anterior');
+ok(!transitions.describeManufacturerChangeM129('EMS','Não informado').changed,'unknown prior is not a change');
+ok(!transitions.describeManufacturerChangeM129('Desconhecido','EMS').changed,'unknown current is not a change');
+for(const formato of ['capsula','comprimido','oblongo_sulcado','mastigavel'])ok(transitions.isManufacturerAppearanceRelevantM129({formato}),'solid identity can offer optional review: '+formato);
+for(const formato of ['gota','solucao','xarope','suspensao','injecao','adesivo',''])ok(!transitions.isManufacturerAppearanceRelevantM129({formato}),'non-solid or missing identity cannot offer icon review: '+formato);
+ok(!transitions.isManufacturerAppearanceRelevantM129({formato:'solucao',forma_farmaceutica:'comprimido'}),'conflicting forms are not a positive suggestion');
 for(const [date,expected] of [['2026-02-29',false],['2024-02-29',true],['2026-11-11',true],['2026-13-01',false],['11/11/2026',false]])ok(transitions.validClinicalDayM129(date)===expected,`data estrita ${date}`);
 for(const [typed,masked] of [['1','1'],['110','11/0'],['11112026','11/11/2026'],['11/11/2026','11/11/2026'],['123456789999','12/34/5678'],['','']])ok(transitions.maskManufacturerStartDateM129(typed)===masked,`máscara brasileira: ${typed}`);
 for(const [iso,br] of [['2026-11-11','11/11/2026'],['2024-02-29','29/02/2024'],['2026-02-29',''],['','']])ok(transitions.displayManufacturerStartDateM129(iso)===br,`leitura BR: ${iso}`);

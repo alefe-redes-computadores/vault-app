@@ -24,6 +24,7 @@ import {ManufacturerBadge} from "@/components/saude/ManufacturerBadge";
 import {acquisitionResultHref,acquisitionAppearanceHref,acquisitionStockPreview,acquisitionReceiptReadback} from "@/lib/medications/acquisition-continuation";
 import { manufacturerComparisonKeyM129, manufacturerKeyM129, recognizedManufacturerM129 } from "@/lib/medications/manufacturer-catalog-m129";
 import { attachManufacturerMetadata, readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
+import {describeManufacturerChangeM129,isManufacturerAppearanceRelevantM129} from "@/lib/medications/manufacturer-transition-m129";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 
@@ -860,11 +861,12 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const previousManufacturers=manufacturerProjection?.manufacturerHistory??[];
   const referenceDay=parseDateToISO(dataAquisicaoDisplay)||manufacturerDay;
   const priorAcquisition=manufacturerProjection?.acquisitions.find(row=>isRecordedManufacturerAcquisition(row,manufacturerDay)&&!!row.data_aquisicao&&row.data_aquisicao<=referenceDay);
-  const previousAppearanceManufacturer=priorAcquisition?readManufacturerMetadata(priorAcquisition.observacoes).manufacturer??null:manufacturerProjection?.label??null;
-  const manufacturerChanged=Boolean(fabricante.trim()&&previousAppearanceManufacturer&&manufacturerComparisonKeyM129(fabricante)!==manufacturerComparisonKeyM129(previousAppearanceManufacturer));
+  const previousAppearanceManufacturer=priorAcquisition?readManufacturerMetadata(priorAcquisition.observacoes).manufacturer??null:null;
+  const manufacturerChanged=describeManufacturerChangeM129(fabricante,previousAppearanceManufacturer).changed;
+  const canReviewAppearance=manufacturerChanged&&isManufacturerAppearanceRelevantM129(selectedMedicamento)&&referenceDay>=(manufacturerProjection?.latestAcquisition?.data_aquisicao??referenceDay);
   const [appearanceChoice,setAppearanceChoice]=useState<string|null>(null);
-  const appearanceScope=JSON.stringify([user?.id,activePersonId,medicamentoId,manufacturerComparisonKeyM129(fabricante)]);
-  const appearanceReview=appearanceChoice===appearanceScope;
+  const appearanceScope=JSON.stringify([user?.id,activePersonId,medicamentoId,manufacturerComparisonKeyM129(fabricante),priorAcquisition?.id,manufacturerComparisonKeyM129(previousAppearanceManufacturer),referenceDay,selectedMedicamento?.formato,selectedMedicamento?.forma_farmaceutica]);
+  const appearanceReview=canReviewAppearance&&appearanceChoice===appearanceScope;
   const setAppearanceReview=(enabled:boolean)=>setAppearanceChoice(enabled?appearanceScope:null);
 
   const manufacturerField = (
@@ -877,7 +879,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         </button>
       )}
       <AcquisitionManufacturerHistory key={JSON.stringify([user?.id,activePersonId,medicamentoId])} items={previousManufacturers} selectedManufacturerId={selectedManufacturerId} selectedHistoryKey={selectedHistoryKey} onSelect={item=>{editManufacturer(item.name);setSelectedManufacturerId(item.manufacturerId);setSelectedHistoryKey(item.key);}}/>
-      {manufacturerChanged&&<div className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><h3 className="text-sm font-semibold">Fabricante diferente do cadastro ou histórico recente</h3><div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"><div className="min-w-0"><ManufacturerBadge manufacturer={previousAppearanceManufacturer}/><p className="mt-1 text-xs text-ink-muted">Referência anterior</p></div><span aria-hidden="true" className="text-ink-muted">→</span><div className="min-w-0"><ManufacturerBadge manufacturer={fabricante}/><p className="mt-1 text-xs text-ink-muted">Nesta aquisição</p></div></div><p className="text-xs text-ink-muted">A aparência atual e o histórico permanecem preservados. A aquisição não confirma início de uso.</p><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 w-full rounded-xl border px-3 text-sm ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className="min-h-11 w-full text-xs text-ink-muted">Manter aparência atual</button></div>}
+      {manufacturerChanged&&<div className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><h3 className="text-sm font-semibold">Mudança em relação à aquisição anterior</h3><div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"><div className="min-w-0"><ManufacturerBadge manufacturer={previousAppearanceManufacturer}/><p className="mt-1 text-xs text-ink-muted">Referência anterior</p></div><span aria-hidden="true" className="text-ink-muted">→</span><div className="min-w-0"><ManufacturerBadge manufacturer={fabricante}/><p className="mt-1 text-xs text-ink-muted">Nesta aquisição</p></div></div><p className="text-xs text-ink-muted">A aparência atual e o histórico permanecem preservados. A aquisição não confirma início de uso.</p>{canReviewAppearance&&<><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 w-full rounded-xl border px-3 text-sm ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className="min-h-11 w-full text-xs text-ink-muted">Manter aparência atual</button></>}</div>}
     </section>
   );
   const liquidDraftKey = user?.id && activePersonId && selectedMedicamento?.id
