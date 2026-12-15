@@ -4,19 +4,14 @@ const path = require("node:path");
 const ts = require("typescript");
 const root = path.resolve(__dirname, "..");
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
-const code = ts.transpileModule(read("lib/medication-access-action.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-const box = { exports: {} };
-new Function("exports", "module", "require", code)(box.exports, box, require);
-const { indexScheduledWithdrawals, scheduledWithdrawalForMedication, medicationAccessAction } = box.exports;
+const {loadWithdrawalPolicy}=require("./vault-withdrawal-policy-test-loader.cjs");
+const { indexScheduledWithdrawals, scheduledWithdrawalForMedication, medicationAccessAction } = loadWithdrawalPolicy("lib/medication-access-action.ts");
 const insightsSource = ts.createSourceFile("health-insights.ts", read("lib/health-insights.ts"), ts.ScriptTarget.Latest, true);
 const policy = insightsSource.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "sugerirRenovacao");
 const policyCode = ts.transpileModule(policy.getText(insightsSource), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 // Execute the actual pure coherence dependency. Keep the original
 // deterministic base/clock/validity ports, not an identity stub for the new rule.
-const coherenceBox={exports:{}};
-const coherenceCode=ts.transpileModule(read("lib/careflow-m2/withdrawal-coherence.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
-new Function("exports","module","require",coherenceCode)(coherenceBox.exports,coherenceBox,require);
-const {projectSUSMirrorM2,indexClosedSUSMirrorDaysM2}=coherenceBox.exports;
+const {projectSUSMirrorM2,indexClosedSUSMirrorDaysM2}=loadWithdrawalPolicy("lib/careflow-m2/withdrawal-coherence.ts");
 const policyBox = { exports: {} };
 new Function("exports", "sugerirRenovacaoBase", "getDaysUntil", "analisarValidadeReceita", "projectSUSMirrorM2", policyCode)(
   policyBox.exports,

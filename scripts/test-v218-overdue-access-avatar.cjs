@@ -1,11 +1,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const ts = require("typescript");
 const read = (file) => fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
-// Load the actual dependency graph, including the new withdrawal coherence projection.
-const root=path.resolve(__dirname,".."),cache=new Map();
-function load(file){file=path.resolve(root,file);if(cache.has(file))return cache.get(file).exports;const m={exports:{}};cache.set(file,m);const code=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function("exports","module","require",code)(m.exports,m,n=>n.startsWith("@/")?load(n.slice(2)+".ts"):n.startsWith(".")?load(path.resolve(path.dirname(file),n)+".ts"):require(n));return m.exports;}
+const {loadWithdrawalPolicy:load}=require("./vault-withdrawal-policy-test-loader.cjs");
 const { withdrawalDueState, indexScheduledWithdrawals, medicationAccessAction } = load("lib/medication-access-action.ts");
 const rows = [
   { id: "old", medicamento_id: "m1", status: "agendada", data: "2026-10-21" },
