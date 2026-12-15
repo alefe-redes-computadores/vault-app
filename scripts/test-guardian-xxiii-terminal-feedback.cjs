@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
+const read=p=>fs.readFileSync(p,'utf8');
+const m={exports:{}};
+new Function('module','exports','require',ts.transpileModule(read('lib/health-reminders/reconciliation-status.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m,m.exports,()=>{throw Error('unexpected import')});
+(async()=>{
+ const {settleHealthReminderAttempt,HEALTH_REMINDER_ATTEMPT_EVENT,HEALTH_REMINDER_SUCCESS_EVENT}=m.exports;
+ assert.notEqual(HEALTH_REMINDER_ATTEMPT_EVENT,HEALTH_REMINDER_SUCCESS_EVENT);
+ let finish,done=false;const running=settleHealthReminderAttempt([()=>Promise.reject(Error('synthetic')),()=>new Promise(r=>finish=r),()=>Promise.resolve(0)]).then(v=>{done=true;return v});
+ await Promise.resolve();await Promise.resolve();assert.equal(done,false);finish(1);assert.equal(await running,'incomplete');
+ assert.equal(await settleHealthReminderAttempt([()=>Promise.resolve(0),()=>Promise.resolve(1),()=>Promise.resolve({mode:'denied'})]),'settled');
+ assert.equal(await settleHealthReminderAttempt([()=>{throw Error('sync fixture')}]),'incomplete');
+ const reconciler=read('components/HealthReminderReconciler.tsx'),panel=read('components/notifications/EventPoliciesP2.tsx');
+ assert.match(reconciler,/if\(disposed\)return/);assert.match(reconciler,/if\(status==="settled"\)window.dispatchEvent/);assert.match(panel,/ticket===request/);assert.match(panel,/A atualização dos avisos não foi concluída/);
+ const consulta=read('app/saude/consultas/detalhes/page.tsx'),repo=read('lib/repositories/consultas.ts');
+ assert.match(consulta,/operationFeedback\(error,"Não foi possível atualizar a consulta"\)/);assert.match(consulta,/operationFeedback\(error,"Não foi possível excluir a consulta"\)/);assert.match(consulta,/isLoading=\{isDeleting\}/);
+ assert.match(repo,/live.user_id!==ownerId\|\|live.person_id!==safePersonId\|\|live.updated_at!==current.updated_at/);
+ assert.match(read('hooks/useSupplyOverview.ts'),/result\?\.uid===user\?\.id&&result\?\.pid===activePersonId/);
+ console.log('H terminal scoped feedback and reminder settlement PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});

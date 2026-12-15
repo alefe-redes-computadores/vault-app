@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { HEALTH_REMINDER_ATTEMPT_EVENT,HEALTH_REMINDER_SUCCESS_EVENT,settleHealthReminderAttempt } from "@/lib/health-reminders/reconciliation-status";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { App } from "@capacitor/app";
@@ -198,22 +199,21 @@ export function HealthReminderReconciler() {
     [user?.id,projectionRevision]
   );
 
-  const reconcile = useCallback(() => {
-    if (authLoading || !notificationContext || notificationContext.ownerId !== (user?.id??null)) return;
-
-    void Promise.all([
-      reconcileHealthReminderNotifications(notificationContext.reminders),
-      reconcileHealthEventNotifications(notificationContext.events,notificationContext.policies,notificationContext.prescriptionDocumentIds,notificationContext.suppressedRenewalIds),
-      reconcileExamSessionNotificationsM2(notificationContext.examWorkspacesM2),
-    ]).then(()=>window.dispatchEvent(new Event("vault:health-reminders-reconciled"))).catch((error) => {
-      window.dispatchEvent(new Event("vault:health-reminders-reconciled"));
-      console.error("[Health notifications] Falha ao reconciliar:", error);
+  useEffect(()=>{
+    if(authLoading||!notificationContext||notificationContext.ownerId!==(user?.id??null)||!isVaultNative())return;
+    let disposed=false;
+    void settleHealthReminderAttempt([
+      ()=>reconcileHealthReminderNotifications(notificationContext.reminders),
+      ()=>reconcileHealthEventNotifications(notificationContext.events,notificationContext.policies,notificationContext.prescriptionDocumentIds,notificationContext.suppressedRenewalIds),
+      ()=>reconcileExamSessionNotificationsM2(notificationContext.examWorkspacesM2),
+    ]).then(status=>{
+      // A superseded snapshot must not announce reconciliation for the new account.
+      if(disposed)return;
+      window.dispatchEvent(new CustomEvent(HEALTH_REMINDER_ATTEMPT_EVENT,{detail:{status}}));
+      if(status==="settled")window.dispatchEvent(new Event(HEALTH_REMINDER_SUCCESS_EVENT));
     });
-  }, [notificationContext,user?.id,authLoading]);
-
-  useEffect(() => {
-    reconcile();
-  }, [reconcile]);
+    return()=>{disposed=true;};
+  },[notificationContext,user?.id,authLoading]);
 
   useEffect(() => {
     if (!isVaultNative()) return;

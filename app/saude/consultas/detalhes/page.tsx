@@ -5,6 +5,8 @@ import {useSharedHealthIntelligence} from "@/contexts/HealthIntelligenceContext"
 import {useVaultDiscoveryPreferences} from "@/hooks/useVaultDiscoveryPreferences";
 import {useCareOpportunityDismissal} from "@/lib/care-continuity/discovery";
 import {getLocalTodayISO} from "@/lib/health-utils";
+import {useToast} from "@/components/ToastProvider";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
 import {ClinicalReverseProcedureA9} from '@/components/saude/ClinicalReverseProcedureA9';
@@ -366,6 +368,7 @@ function DetalhesConsultaContent() {
   } =
     useConsultaActions();
   const { user } = useAuth();
+  const {showToast}=useToast();
 
   // ==========================================================
   // STATE
@@ -378,7 +381,8 @@ function DetalhesConsultaContent() {
     [id, activePersonId, user?.id],
   );
   const isLoading = Boolean(id && activePersonId && user?.id && dossier === undefined);
-  const consulta = dossier?.consulta ?? null;
+  const loadedConsulta=dossier?.consulta;
+  const consulta=loadedConsulta?.id===id&&loadedConsulta.user_id===user?.id&&loadedConsulta.person_id===activePersonId?loadedConsulta:null;
 
   const [
     showDeleteModal,
@@ -395,6 +399,8 @@ function DetalhesConsultaContent() {
     useState(
       false
     );
+
+  const [isDeleting,setIsDeleting]=useState(false);
 
   // ==========================================================
   // PERSON-OWNED SECOND BARRIERS
@@ -714,7 +720,7 @@ function DetalhesConsultaContent() {
         !consulta ||
         consulta.person_id !==
           activePersonId ||
-        isUpdatingStatus
+        isUpdatingStatus || isDeleting || consulta.user_id!==user?.id
       ) {
         return;
       }
@@ -736,20 +742,13 @@ function DetalhesConsultaContent() {
           }
         );
 
-        trigger(
-          "success"
-        );
+        showToast("Consulta atualizada neste aparelho.","success");
+        trigger("success");
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao atualizar status da consulta:",
-          error
-        );
-
-        trigger(
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível atualizar a consulta"),"error");
+        trigger("error");
       } finally {
         setIsUpdatingStatus(
           false
@@ -768,14 +767,13 @@ function DetalhesConsultaContent() {
         !activePersonId ||
         !consulta ||
         consulta.person_id !==
-          activePersonId
+          activePersonId || consulta.user_id!==user?.id || isDeleting || isUpdatingStatus
       ) {
         return;
       }
 
-      trigger(
-        "vibrate"
-      );
+      setIsDeleting(true);
+      trigger("vibrate");
 
       try {
         await deleteConsulta(
@@ -786,21 +784,13 @@ function DetalhesConsultaContent() {
           "success"
         );
 
-        router.replace(
-          "/saude/consultas"
-        );
-      } catch (
-        error
-      ) {
-        console.error(
-          "Erro ao excluir consulta:",
-          error
-        );
-
-        trigger(
-          "error"
-        );
-      }
+        setShowDeleteModal(false);
+        showToast("Consulta excluída neste aparelho.","success");
+        router.replace(safeClinicalReturnM150(searchParams.get("return_to"),"/saude/consultas/detalhes","/saude/consultas"));
+      } catch (error) {
+        showToast(operationFeedback(error,"Não foi possível excluir a consulta"),"error");
+        trigger("error");
+      } finally {setIsDeleting(false);}
     };
 
   // ==========================================================
@@ -1815,6 +1805,7 @@ function DetalhesConsultaContent() {
           onConfirm={
             handleDelete
           }
+          isLoading={isDeleting}
           title="Excluir Consulta"
           message="Tem certeza que deseja excluir esta consulta? Tratamentos, CIDs, medicamentos e exames relacionados não serão excluídos."
         />

@@ -2,6 +2,8 @@
 import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {isVaultNative} from '@/lib/native-runtime';
+import {HEALTH_REMINDER_ATTEMPT_EVENT} from '@/lib/health-reminders/reconciliation-status';
+import {operationFeedback} from '@/lib/user-operation-feedback';
 import {LocalNotifications} from '@capacitor/local-notifications';
 import {useLiveQuery} from 'dexie-react-hooks';
 import {BellRing,CalendarDays,Clock3,HeartHandshake,RotateCcw,ShieldCheck,ShieldAlert,ChevronRight} from 'lucide-react';
@@ -71,10 +73,11 @@ export function EventPoliciesP2(){
   const [nativeStatus,setNativeStatus]=useState<{scope:string;message:string}|null>(null);
   const nativeScope=JSON.stringify([uid,pid,choiceKey]);
   useEffect(()=>{
-    let disposed=false;
-    const refresh=async()=>{
+    let disposed=false,request=0;
+    const refresh=async(incomplete=false)=>{
+      const ticket=++request;
       if(!choiceKey||!uid||!pid)return;
-      const publish=(message:string)=>{if(!disposed)setNativeStatus({scope:nativeScope,message});};
+      const publish=(message:string)=>{if(!disposed&&ticket===request)setNativeStatus({scope:nativeScope,message:incomplete?'A atualização dos avisos não foi concluída. '+message:message});};
       if(!isVaultNative()){publish('Avisos nativos em segundo plano não disponíveis neste navegador.');return;}
       try{
         const permission=await LocalNotifications.checkPermissions();
@@ -85,9 +88,9 @@ export function EventPoliciesP2(){
       }catch{publish('Não foi possível consultar o agendamento neste aparelho.');}
     };
     void refresh();
-    const onReconciled=()=>void refresh();
-    window.addEventListener('vault:health-reminders-reconciled',onReconciled);
-    return()=>{disposed=true;window.removeEventListener('vault:health-reminders-reconciled',onReconciled);};
+    const onAttempt=(event:Event)=>void refresh((event as CustomEvent<{status?:string}>).detail?.status==="incomplete");
+    window.addEventListener(HEALTH_REMINDER_ATTEMPT_EVENT,onAttempt);
+    return()=>{disposed=true;window.removeEventListener(HEALTH_REMINDER_ATTEMPT_EVENT,onAttempt);};
   },[uid,pid,choiceKey,nativeScope,choice?.kind,choice?.id,revision]);
   const policy=choice?data?.policies.find(p=>p.event_kind===choice.kind&&p.event_id===choice.id)??null:null;
   const global=getVaultNotificationBrainSettings();
@@ -103,7 +106,7 @@ export function EventPoliciesP2(){
   const eventClock=choice?.time||(choice?.kind==='compra'?global.plannedPurchaseTime:global.dateOnlyEventTime);
   const specialTooLate=Boolean(choice&&specialValue&&(specialDate>choice.date||(choice.kind!=='receita'&&specialDate===choice.date&&specialTime>eventClock)));
   const specialValid=Boolean(specialValue&&validLocalDateTimeP2(specialValue)&&!specialTooLate);
-  async function run(work:()=>Promise<unknown>,ok:string){if(busy)return;setBusy(true);try{await work();setMessage(ok);}catch(err){setMessage(err instanceof Error?err.message:'Não foi possível salvar.');}finally{setBusy(false);}}
+  async function run(work:()=>Promise<unknown>,ok:string){if(busy)return;setBusy(true);try{await work();setMessage(ok);}catch(err){setMessage(operationFeedback(err,'Não foi possível salvar a preferência'));}finally{setBusy(false);}}
   const savePolicy=(value:EventPolicyValueP2)=>choice&&run(()=>notificationPoliciesRepositoryP2.update(pid,choice.kind,choice.id,value),isVaultNative()?'Preferência salva neste aparelho. A sincronização e o agendamento serão confirmados separadamente.':'Preferência salva. Neste navegador, avisos nativos em segundo plano não estão disponíveis.');
   const completed=(data?.consultas||[]).filter(c=>c.id&&c.status==='realizada').sort((a,b)=>b.data.localeCompare(a.data)).slice(0,10);
   const now=new Date();
