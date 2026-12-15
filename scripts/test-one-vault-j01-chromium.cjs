@@ -193,8 +193,9 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     // Playwright waitForFunction polls a synchronous predicate. A Promise is
     // truthy before its IndexedDB result resolves; explicitly await each read.
     const readUntil=async(predicate,label)=>{const deadline=performance.now()+15000;let rows=[];do{rows=await care.evaluate(()=>window.qa.drafts());if(predicate(rows))return rows;await new Promise(resolve=>setTimeout(resolve,50));}while(performance.now()<deadline);throw Error(label+': '+JSON.stringify(rows.map(r=>({revision:r.draft_revision,payload:r.payload?.map(d=>({status:d.status,quantity:d.paused?.quantity,day:d.day,hour:d.hour}))}))));};
-    await care.goto(origin+'?surface=care-session');
-    await care.getByRole('button',{name:'Organizar registros anteriores',exact:true}).click();
+    await care.goto(origin+'?surface=care-session&open=care-continuity');
+    await care.locator('[data-vault-care-workspace]').waitFor();
+    assert.equal(await care.getByRole('button',{name:/Organizar registros anteriores/}).count(),0,'voluntary access is independent of Home promotion');
     await care.getByRole('button',{name:'Adicionar outro registro ocorrido',exact:true}).click();
     await care.getByRole('button',{name:'Medicamento do registro',exact:true}).click();await care.getByRole('button',{name:'QA SOS',exact:true}).click();
     await care.getByRole('textbox',{name:'Data do acontecimento',exact:true}).click();
@@ -211,7 +212,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     assert.equal(checkpoint[0].payload[0].paused.quantity,2);
     const preReload=await care.evaluate(()=>window.qa.state());assert.equal(preReload.logs.length,0);assert.equal(preReload.queue.length,0);
     await care.reload();
-    await care.getByRole('button',{name:/Organizar registros anteriores/}).click();
+    await care.getByRole('button',{name:/Retomar revisão/}).click();
     const durable=await care.evaluate(()=>window.qa.drafts());assert.equal(durable[0]?.payload?.[0]?.paused?.quantity,2,'checkpoint still exact after browser reload');
     await care.getByRole('button',{name:/QA SOS/}).click();
     try{
