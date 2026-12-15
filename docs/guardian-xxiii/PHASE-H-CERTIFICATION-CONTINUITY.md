@@ -19,3 +19,10 @@ Authority: owner mandate (Local First restoration, no regression to satisfy lega
 ## Next evidence boundary
 
 New candidate must pass directed and cumulative labs, exported routes and design, actual browser metrics, and protected Android export. Certification is not physical owner homologation. The separate emergency PR #73 remains untouched.
+
+## Second certification and common compiler dependency
+
+- 2d3ad8a7: run 49647725989 directed SUCCESS; integrated 49647725986 performance SUCCESS. All Premium local samples used zero remote calls; historical legacy gate also passed. Clinical RX04/P0/care passed, but aggregate V63/V70 failed. M128/SS7/V219 now passed. The remaining ten suites shared a standalone compiler dependency on the application's alias-based type graph; changing the import to relative in the previous commit had exposed this graph rather than isolating it.
+- 5532f09d: pure wire provenance moved into the existing dose-premium domain and re-exported by the application helper. Original literals, scope/stock/receipt validation and standalone compiler options retained. No tests removed. Explicit auth rejection still fails closed; SDK retryable fetch, 429 and 5xx response errors are now transient rather than durable denial. Existing exact-token checks retained.
+- Exact-source isolated check: Git blob hashes matched 4d173c6189d198ad846f71df2c01a8ec0fe8a20e (enrollment), 2ffe8309a980b363dec32faa0a3bcacac76dc2e6 (provenance), 84b5bb36a638ba870d777ddd101e4b0ea65ddb0c (lifecycle), 2cb4fcefc4949904f111ee71d47d326a258ddc34 (parser). Node 22.16 / TypeScript 5.8: strict compilation of the pure provenance/lifecycle modules PASS, 37/37 isolated checks PASS with synthetic SDK ports, including transport errors, denied tokens, foreign identity, coalescing and exact provenance. This is not the V63/V70 aggregate or physical certification.
+- Browser RC01/Discovery/BR04 and canonical writer/modal journeys and Web export passed at 2d3ad8a7. The visual/export job was in_progress when this checkpoint was recorded. Preserve that run rather than cancel it for the corrected head. Production and emergency PR #73 untouched.
