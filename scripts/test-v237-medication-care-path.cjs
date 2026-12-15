@@ -20,6 +20,16 @@ const withdrawal={id:'w1',user_id:'u1',person_id:'p1',medicamento_id:'m1',data:'
 decision=decideMedicationCarePath({medication:med,renewals:[prescription],withdrawal,today:'2026-10-23',needsPrescription:true,needsStock:true});
 assert.equal(decision.stage,'withdrawal_overdue');
 assert.match(decision.explanation,/Reagendar preserva o histórico/);
+const actual={...purchase,data_aquisicao:"2026-10-22",data:"2026-10-22",created_at:"2026-10-22T16:00:00Z"};
+const contextual=(rows,overrides={})=>decideMedicationCarePath({medication:med,renewals:rows,withdrawal,today:"2026-10-23",needsPrescription:true,needsStock:true,...overrides});
+const related=contextual([actual]);
+assert.equal(related.stage,"withdrawal_overdue");
+assert.match(related.explanation,/aquisição particular registrada/);
+assert.match(related.explanation,/não comprova seu encerramento nem o saldo atual/);
+assert.equal(related.actionHref,decision.actionHref);
+for(const rows of [[{...actual,user_id:"foreign"}],[{...actual,person_id:"foreign"}],[{...actual,created_at:"2026-10-21T12:00:00Z"}],[{...actual,quantidade:0}],[{...actual,data_aquisicao:"2026-02-30"}],[{...actual,medicamento_dosagem:"other"}],[actual,actual],[purchase]])assert.doesNotMatch(contextual(rows).explanation,/aquisição particular registrada/);
+assert.doesNotMatch(contextual([actual],{withdrawal:{...withdrawal,tipo:"farmacia"}}).explanation,/aquisição particular registrada/);
+assert.notEqual(contextual([actual],{withdrawal:{...withdrawal,renovacao_realizada_id:"receipt"}}).stage,"withdrawal_overdue");
 const source=fs.readFileSync(path.join(root,'lib/health-intelligence/medication-care-opportunities.ts'),'utf8');
 for(const token of ['decideMedicationCarePath','careStageLabel','careDecision.actionHref'])assert(source.includes(token),token);
 const home=fs.readFileSync(path.join(root,'app/page.tsx'),'utf8');

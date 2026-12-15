@@ -12,6 +12,9 @@ import {WithdrawalPreparationSummary} from "@/components/saude/WithdrawalPrepara
 import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import { safeClinicalReturnM150 } from "@/lib/navigation/clinical-return-m150";
+import { operationFeedback } from "@/lib/user-operation-feedback";
+import { recordedPrivateAcquisitionSinceWithdrawal } from "@/lib/health-supply/renewal-event";
+import { getLocalTodayISO } from "@/lib/health-utils";
 
 import {
   Suspense,
@@ -403,17 +406,12 @@ function DetalhesRetiradaContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DetalhesRetirada reschedule]",
-          error
-        );
-
         trigger(
           "error"
         );
 
         showToast(
-          "Erro ao reagendar retirada",
+          operationFeedback(error,"Não foi possível reagendar a retirada",true),
           "error"
         );
       } finally {
@@ -478,17 +476,12 @@ function DetalhesRetiradaContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DetalhesRetirada]",
-          error
-        );
-
         trigger(
           "error"
         );
 
         showToast(
-          "Erro ao atualizar retirada",
+          operationFeedback(error,"Não foi possível encerrar a retirada"),
           "error"
         );
       } finally {
@@ -530,17 +523,12 @@ function DetalhesRetiradaContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DetalhesRetirada delete]",
-          error
-        );
-
         trigger(
           "error"
         );
 
         showToast(
-          "Erro ao excluir retirada",
+          operationFeedback(error,"Não foi possível excluir a retirada"),
           "error"
         );
       } finally {
@@ -551,6 +539,7 @@ function DetalhesRetiradaContent() {
     };
 
   const receipt = renovacoes.find(row => row.id === retirada.renovacao_realizada_id && row.user_id === retirada.user_id && row.person_id === retirada.person_id && row.medicamento_id === retirada.medicamento_id);
+  const privateRecord=medicamento?recordedPrivateAcquisitionSinceWithdrawal(medicamento,retirada,renovacoes,getLocalTodayISO()):null;
   const actualDate = receipt?.data_aquisicao && /^\d{4}-\d{2}-\d{2}$/.test(receipt.data_aquisicao) ? receipt.data_aquisicao : null;
   const currentDetail = `/saude/retiradas/detalhes?id=${encodeURIComponent(retirada.id!)}&return_to=${encodeURIComponent(backTarget)}`;
   const info = [
@@ -861,6 +850,7 @@ function DetalhesRetiradaContent() {
           {retirada.status ===
             "agendada" && (
             <div className="space-y-2">
+              {privateRecord && <div className="rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><p className="font-semibold text-ink-primary">Aquisição particular registrada</p><p className="mt-1">Registro de {formatDate(privateRecord.data_aquisicao!)}. Este compromisso público permanece independente. Confira o histórico antes de decidir seu encerramento.</p><Link href={withReturnTarget(`/saude/renovacao/detalhes?id=${encodeURIComponent(privateRecord.id!)}`,currentDetail)} className="flex min-h-11 items-center gap-2 font-semibold text-ice">Ver aquisição <ChevronRight size={15}/></Link></div>}
               <button
                 type="button"
                 disabled={

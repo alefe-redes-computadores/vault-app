@@ -16,7 +16,7 @@ import {useExperiencePreferences} from '@/components/ExperiencePreferencesProvid
 import dynamic from 'next/dynamic';
 const QuickDoseModal=dynamic(()=>import('@/components/saude/QuickDoseModal').then(module=>module.QuickDoseModal),{ssr:false});
 import {HealthTimePicker} from '@/components/saude/HealthTimePicker';
-import {addCareLooseDraft,looseDraftProgress,applyCareLooseDraftCheckpoint,type CareLooseDraft} from '@/lib/care-continuity/drafts';
+import {addCareLooseDraft,looseDraftProgress,applyCareLooseDraftCheckpoint,careDraftResumeSignature,type CareLooseDraft} from '@/lib/care-continuity/drafts';
 import {useHapticFeedback} from '@/lib/haptics';
 
 type Medication={id?:string;nome:string;user_id?:string;person_id?:string};
@@ -42,6 +42,8 @@ export function CareContinuity({scope,today,ready,doses,verifiedKeys,returnRevis
  const full=useMemo(()=>projectCareContinuity(doses,scope,today),[doses,scope.user_id,scope.person_id,today]);
  const signature=useMemo(()=>careSuggestionSignature(full.pending,scope,today),[full,scope.user_id,scope.person_id,today]);
  const opportunity=useCareOpportunityDismissal(scope,signature);
+ const resumeSignature=useMemo(()=>careDraftResumeSignature(drafts,scope),[drafts,scope.user_id,scope.person_id]);
+ const resumeOpportunity=useCareOpportunityDismissal(scope,resumeSignature,"care-resume");
  const discovery=useVaultDiscoveryPreferences(scope.user_id,scope.person_id);
  const [open,setOpen]=useState(false),[groupBy,setGroupBy]=useScopedState<'date'|'medication'>('groupBy','date');
  const [period,setPeriod]=useScopedState<CarePeriod|null>('period',null),[session,setSession]=useScopedState<CareSession|null>('session',null),[selected,setSelected]=useScopedState<readonly string[]>('selected',[]),[adding,setAdding]=useState(false),[periodEditing,setPeriodEditing]=useState(false),[issue,setIssue]=useState('');
@@ -82,7 +84,7 @@ export function CareContinuity({scope,today,ready,doses,verifiedKeys,returnRevis
  const allowHome=ready&&opportunity.ready&&!opportunity.dismissed&&discovery.ready&&discovery.values.home;
  const visible=allowHome&&full.pending.length>0;
  const unfinishedDrafts=looseProgress.drafts+looseProgress.reviewed;
- const resumeDrafts=allowHome&&full.pending.length===0&&unfinishedDrafts>0;
+ const resumeDrafts=ready&&journal.status==="ready"&&discovery.ready&&discovery.values.home&&resumeOpportunity.ready&&!resumeOpportunity.dismissed&&full.pending.length===0&&unfinishedDrafts>0;
  return <>
   {visible&&<section data-vault-care-continuity className="space-y-3 rounded-[22px] border border-violet-300/35 bg-violet-400/[.06] p-4">
    <div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-violet-400/15 text-violet-300"><CalendarDays size={22}/></span><div className="min-w-0"><h2 className="font-display text-base font-semibold text-ink-primary">Retome sua rotina</h2><p className="mt-1 text-xs text-ink-muted">Existem registros anteriores para revisar.</p></div></div>
@@ -92,7 +94,7 @@ export function CareContinuity({scope,today,ready,doses,verifiedKeys,returnRevis
   </section>}
   {resumeDrafts&&<section data-vault-care-resume className="flex items-center gap-2 rounded-xl border border-violet-300/25 px-3">
    <button type="button" onClick={openWorkspace} className="flex min-h-12 min-w-0 flex-1 items-center gap-2 text-left text-sm text-violet-300"><CalendarDays size={18} className="shrink-0"/><span className="min-w-0 flex-1">Retomar revisão<span className="block text-xs text-ink-muted">{unfinishedDrafts} {unfinishedDrafts===1?'rascunho pendente':'rascunhos pendentes'}</span></span><ChevronRight size={16} className="shrink-0"/></button>
-   <button type="button" onClick={()=>{opportunity.dismiss();trigger('light');}} className="min-h-11 shrink-0 px-2 text-xs text-ink-muted">Agora não</button>
+   <button type="button" onClick={()=>{resumeOpportunity.dismiss();trigger('light');}} className="min-h-11 shrink-0 px-2 text-xs text-ink-muted">Agora não</button>
   </section>}
   <BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Revisar período" subtitle="Organize acontecimentos anteriores." height="full" footer={<div className="space-y-2"><div className="flex justify-between text-xs text-ink-secondary"><span>Revisão do período</span><strong>{reviewedCount} de {totalCount} revisados</strong></div><div role="progressbar" aria-label="Progresso do período" aria-valuemin={0} aria-valuemax={Math.max(1,totalCount)} aria-valuenow={reviewedCount} className="h-2 overflow-hidden rounded-full bg-surface-raised"><div className="h-full rounded-full bg-ice" style={{width:100*reviewedCount/Math.max(1,totalCount)+"%"}}/></div><button type="button" disabled={!ready||(!selected.some(key=>!verifiedSet.has(key))&&!drafts.some(row=>draftSelection.includes(row.id)&&row.status!=='persisted'))} onClick={continueReview} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-40">Continuar revisão</button></div>}>
    <div ref={workspaceRef} className="space-y-4" data-vault-care-workspace>

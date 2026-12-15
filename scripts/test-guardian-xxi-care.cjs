@@ -21,6 +21,14 @@ const signature=care.careSuggestionSignature(p.pending,scope,today);eq(signature
 let seed=713;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};for(let n=0;n<120;n++){const input=Array.from({length:Math.floor(rnd()*90)},(_,i)=>Object.freeze(row('m'+(i%13),'2026-12-'+String(1+Math.floor(rnd()*10)).padStart(2,'0'),String(i%24).padStart(2,'0')+':00')));Object.freeze(input);const before=JSON.stringify(input),result=care.projectCareContinuity(input,scope,today);eq(result.byDate.flatMap(g=>g.items).map(x=>homeReviewKey(x.review)).sort(),result.byMedication.flatMap(g=>g.items).map(x=>homeReviewKey(x.review)).sort());eq(JSON.stringify(input),before)}
 const loose=load('lib/care-continuity/drafts.ts');
 const draft={id:'draft-a',scope,medicationId:'a',day:'2026-12-08',hour:'09:00',status:'draft'};
+const resumeSignature=loose.careDraftResumeSignature([draft],scope);
+eq(loose.careDraftResumeSignature([],scope),"");
+eq(loose.careDraftResumeSignature([{...draft,status:"persisted"}],scope),"");
+eq(loose.careDraftResumeSignature([draft],{...scope,person_id:"other"}),"");
+care.dismissCareSuggestion(scope,resumeSignature,"care-resume");
+eq(care.isCareSuggestionDismissed(scope,resumeSignature,"care-resume"),true);
+eq(care.isCareSuggestionDismissed(scope,loose.careDraftResumeSignature([{...draft,id:"new-draft"}],scope),"care-resume"),false);
+eq(care.isCareSuggestionDismissed(scope,resumeSignature),false);
 const staged=loose.addCareLooseDraft([],draft,scope,today);eq(staged.length,1);eq(loose.looseDraftProgress(staged,scope),{drafts:1,reviewed:0,persisted:0});
 for(const invalid of [{...draft,scope:{...scope,person_id:'other'}},{...draft,day:today},{...draft,hour:'25:00'},{...draft,status:'persisted'}]){assert.throws(()=>loose.addCareLooseDraft([],invalid,scope,today));assertions++}
 assert.throws(()=>loose.addCareLooseDraft(staged,{...draft,id:'duplicate'},scope,today));assertions++;
