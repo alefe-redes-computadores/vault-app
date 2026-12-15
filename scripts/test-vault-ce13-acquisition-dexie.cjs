@@ -229,6 +229,10 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const closurePurchase=(await db.syncQueue.toArray()).find(q=>compoundFromQueueR6(q)?.stock?.acquisition?.id===closureReceipt);
  assert(closurePurchase);const beforeClosure=await db.medicamentos.get(closureMed.id);
  const withdrawalRepo=load('lib/repositories/retiradas.ts').retiradasRepository;
+ // A reschedule that would mutate the pending purchase's medication image
+ // remains blocked. No broad same-chain exemption or artificial ACK.
+ await assert.rejects(withdrawalRepo.update(closurePlan.id,pid,{data:'2098-02-02'}),/M02_RESIDUAL_CLINICAL_PENDING/);
+ assert.deepEqual(await db.retiradas.get(closurePlan.id),closurePlan);assert.deepEqual(await db.medicamentos.get(closureMed.id),beforeClosure);assert.deepEqual(await db.syncQueue.get(closurePurchase.id),closurePurchase);
  // Failed outbox creation cannot close the commitment or alter the purchase.
  failQueue=true;await assert.rejects(withdrawalRepo.update(closurePlan.id,pid,{status:'cancelada',realizada_em:null}),/synthetic outbox failure/);failQueue=false;
  assert.deepEqual(await db.retiradas.get(closurePlan.id),closurePlan);assert.deepEqual(await db.syncQueue.get(closurePurchase.id),closurePurchase);

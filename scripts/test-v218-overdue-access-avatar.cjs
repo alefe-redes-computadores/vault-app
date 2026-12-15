@@ -12,6 +12,15 @@ const rows = [
   { id: "done", medicamento_id: "m1", status: "realizada", data: "2026-10-19" },
   { id: "next", medicamento_id: "m1", status: "agendada", data: "2026-10-29" },
 ];
+// Compare indexed result with the original exact per-row predicate, including
+// another person, another cycle, another day, and duplicate identifiers.
+const coherence=load("lib/careflow-m2/withdrawal-coherence.ts");
+const p={id:"open",user_id:"u",person_id:"p",medicamento_id:"m",fornecimento_ciclo_id:"cycle",status:"agendada",data:"2026-10-21"};
+const completed={...p,id:"closed",status:"realizada"};
+const cases=[p,completed,{...p,id:"other-day",data:"2026-10-22"},{...p,id:"other-person",person_id:"q"},{...p,id:"other-cycle",fornecimento_ciclo_id:"another"},{...p,id:"unscoped",fornecimento_ciclo_id:null},{...p,id:"same-id"},{...completed,id:"same-id",data:"2026-10-20"}];
+assert.deepEqual(coherence.withdrawalConflictsM2(cases),cases.map(r=>coherence.conflictingWithdrawalM2(r,cases)).filter(Boolean));
+assert.deepEqual(coherence.availableWithdrawalsM2(cases),cases.filter(r=>r.status==="agendada"&&!r.realizada_em&&!r.renovacao_realizada_id&&!coherence.conflictingWithdrawalM2(r,cases)));
+assert.deepEqual(coherence.availableWithdrawalsM2(cases).map(r=>r.id),["other-day","other-person","other-cycle","unscoped"]);
 const pending = indexScheduledWithdrawals(rows).get("m1");
 assert.equal(pending.id, "old");
 assert.equal(withdrawalDueState(pending, "2026-10-22"), "overdue");

@@ -134,14 +134,15 @@ export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:Residual
  if(expected.size)fail('UNQUEUED_ROW');
  if(!changes.length){if(newQueue.length)fail('UNEXPECTED_QUEUE');return null;}
  const persons=new Set(changes.map(c=>(c.after??c.before)?.person_id));if(persons.size!==1)fail('CROSS_PERSON_BATCH');
- // At this stage an existing clinical intent cannot share a medication with
- // the batch. No conversion, replay or automatic receipt acknowledgement.
+ // Preserve causal dependencies. Independent canonical chains can progress;
+ // same-medication operations require the specific disjoint closure proof.
+ // No conversion, replay or automatic receipt acknowledgement.
  const meds=new Set(changes.flatMap(c=>[c.before,c.after].filter((r):r is Row=>!!r).map(r=>c.table==='medicamentos'?r.id:r.medicamento_id)));
  for(const q of before.queue){if(!RESIDUAL_TABLES.includes(q.table as MetadataTable))continue;const p=q.payload as Row|undefined;
   if(!p||typeof p.user_id!=='string')fail('UNKNOWN_PENDING');if(p.user_id!==uid)continue;
   if(p.macro02_metadata!==undefined||p.macro02_atomic!==undefined||p.macro02_compound!==undefined){
-   // In a scoped transaction, independently validated canonical envelopes
-   // on other medication chains cannot hold a new residual transaction.
+   // Independently validated canonical envelopes on other medication
+   // chains do not hold a new residual transaction.
    const targets=[...meds];
    const pending=q as unknown as PendingItem;
    if(independentWithdrawalClosure(changes,pending,uid,input.epoch))continue;
