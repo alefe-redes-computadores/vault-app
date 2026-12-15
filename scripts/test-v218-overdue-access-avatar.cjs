@@ -45,6 +45,7 @@ assert.equal(policyDecision.withdrawalOverdue,true,'V218: retirada vencida segue
 assert.equal(policyDecision.focus,'withdrawal','V218: retirada tem prioridade sobre avisos de rotina');
 assert.equal(policyDecision.showStock,false,'V218: SOS com 70 unidades não cria alarme de estoque');
 assert.equal(policyDecision.showPrescription,false,'V218: SOS com retirada não duplica receita');
+for(const completion of [{realizada_em:"2026-10-21T12:00:00Z"},{renovacao_realizada_id:"receipt"}])assert.equal(policyBox.exports.decideMedicationAlerts({medication,withdrawals:[{...matchingWithdrawal,...completion}],today:"2026-10-22"}).withdrawal,null,"status legado não sobrepõe evidência explícita de conclusão");
 assert.equal(policyBox.exports.decideMedicationAlerts({medication:{...medication,tipo_uso:'continuo',estoque_quantidade:0},withdrawals:[matchingWithdrawal],today:'2026-10-22'}).showStock,true,'V218: medicação contínua zerada permanece visível');
 assert.equal(policyBox.exports.decideMedicationAlerts({medication,withdrawals:[{...matchingWithdrawal,user_id:'other'}],today:'2026-10-22'}).withdrawal,null,'V218: compromissos alheios não entram na decisão');
 assert.match(brain, /motivo: "sus" as const/);

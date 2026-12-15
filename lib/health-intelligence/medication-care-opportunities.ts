@@ -571,7 +571,7 @@ export function buildMedicationCareOpportunities({
 
       title,
 
-      message: careDecision.stage === "acquisition_needed" || careDecision.stage === "acquisition_planned" || careDecision.stage === "prescription_needed" || careDecision.stage === "stock_review"
+      message: careDecision.stage === "withdrawal_overdue" || careDecision.stage === "withdrawal_planned" || careDecision.stage === "acquisition_needed" || careDecision.stage === "acquisition_planned" || careDecision.stage === "prescription_needed" || careDecision.stage === "stock_review"
         ? careDecision.explanation
         : overdueWithdrawal && decision.isAsNeeded ? decision.explanation :
         buildMessage({

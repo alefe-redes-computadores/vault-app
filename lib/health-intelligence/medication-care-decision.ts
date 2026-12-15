@@ -1,5 +1,6 @@
 import type { A1PrescriptionLink } from "@/lib/clinical-a1/types";
 import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
+import { projectSupplyPrescriptionEvidence } from "@/lib/health-supply/prescription-evidence";
 import type { Document, Medicamento, Renovacao, Retirada } from "@/lib/types";
 import { isFutureAcquisition, isOpenLegacyAcquisitionPlan, isPrescriptionOnly, renewalEventDate, recordedPrivateAcquisitionSinceWithdrawal } from "@/lib/health-supply/renewal-event";
 import { buildMedicationJourneySnapshot, medicationJourneyEvidence } from "@/lib/health-intelligence/medication-workspace";
@@ -266,6 +267,10 @@ export function decideMedicationCarePath(input: {
   }
 
   if (input.needsPrescription && !prescriptionOnFile) {
+    // Acquisition attachments can be explicitly related without a separate prescription event.
+    // Discover the existing document, but do not promote it to a current or reusable prescription.
+    const existing=projectSupplyPrescriptionEvidence({medication,documents:input.documents??[],renewals:input.renewals,withdrawals:input.withdrawals,links:input.links,today}).candidates;
+    if(existing.length)return {stage:"stock_review",label:"Receita cadastrada · conferir documento",explanation:"Há documento de receita relacionado ao medicamento. Confira o histórico e as condições registradas antes de solicitar outro documento. A presença do arquivo não comprova validade nem saldo.",actionLabel:"Conferir receita",actionHref:existing.length===1?`/saude/documentos/detalhes?id=${encodeURIComponent(existing[0].document.id!)}`:detail,evidence:[...evidence,"Documento identificado por vínculo registrado; aplicabilidade não confirmada"],prescriptionOnFile:false,plannedAcquisition:false};
     return {
       stage: "prescription_needed", label: "Receita a renovar",
       explanation: "Não há receita posterior à última aquisição no histórico. Registre a receita quando recebê-la ou planeje a data sem movimentar estoque.",

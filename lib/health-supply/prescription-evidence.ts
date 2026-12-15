@@ -7,10 +7,10 @@ import { prioritizedSupplyDocuments } from "./presentation";
  * or permission to reuse. The existing cycle/withdrawal link remains authoritative. */
 export function projectSupplyPrescriptionEvidence(input:{
   medication: Medicamento | undefined;
-  documents: Document[];
-  renewals?: Renovacao[];
-  withdrawals?: Retirada[];
-  links?: A1PrescriptionLink[];
+  documents: readonly Document[];
+  renewals?: readonly Renovacao[];
+  withdrawals?: readonly Retirada[];
+  links?: readonly A1PrescriptionLink[];
   withdrawal?: Retirada;
   today: string;
 }) {
@@ -23,7 +23,7 @@ export function projectSupplyPrescriptionEvidence(input:{
   const sourceRx=withdrawal?.renovacao_origem_id ? lifecycle.find(row=>row.prescriptionId===withdrawal.renovacao_origem_id)??null:null;
   const docCounts=new Map<string,number>();
   for(const doc of input.documents)if(doc.id&&doc.user_id===med.user_id&&doc.person_id===med.person_id)docCounts.set(doc.id,(docCounts.get(doc.id)??0)+1);
-  const related=prioritizedSupplyDocuments(input.documents,med.person_id,med.user_id,new Set([med.id]),[med],renewals);
+  const related=prioritizedSupplyDocuments([...input.documents],med.person_id,med.user_id,new Set([med.id]),[med],[...renewals]);
   const candidates=related.filter(doc=>doc.type==="receita"&&doc.id&&docCounts.get(doc.id)===1&&
     (doc.entidade_tipo!=="medicamento"||doc.entidade_id===med.id)&&
     (!doc.metadata?.medicamento_id||doc.metadata.medicamento_id===med.id)).map(document=>{

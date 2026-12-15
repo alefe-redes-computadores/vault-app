@@ -31,7 +31,7 @@ assert(notifications.includes('decideMedicationCarePath'));
 assert(notifications.includes('renewalsByMedication'));
 assert(notifications.includes('careDecision.stage === "prescription_needed"'),'receita só reaparece quando ainda é a etapa correta');
 assert(notifications.includes('stockPlanAlreadyExists'),'planejamento futuro silencia reposição duplicada');
-assert(notifications.includes('Receita pronta · falta adquirir'),'notificação avança de receita para aquisição');
+assert(notifications.includes('Reposição a conferir')&&notifications.includes('careDecision.explanation')&&!notifications.includes('Receita pronta · falta adquirir'),'notificação avança para revisão da reposição sem declarar receita pronta');
 const avatar=read('components/saude/HealthAvatar3D.tsx');
 assert(avatar.includes('const brainLeds:THREE.Mesh[]=[]'));
 assert(avatar.includes('visibleLeds=Math.min(3,Math.max(1,level))'));

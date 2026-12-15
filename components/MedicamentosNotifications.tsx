@@ -181,11 +181,11 @@ export function MedicamentosNotifications() {
           id: med.id,
           tipo: "estoque",
           urgencia: sos && stock.state !== "negative" ? "proxima" : "pendente",
-          titulo: careDecision.stage === "acquisition_needed" ? "Receita pronta · falta adquirir" : stockAction.cta === "Ver retirada pendente" ? "Retirada pendente" : "Sem estoque",
+          titulo: careDecision.stage === "acquisition_needed" ? "Reposição a conferir" : stockAction.cta === "Ver retirada pendente" ? "Retirada pendente" : "Sem estoque",
           descricao:
             stock.state === "negative"
               ? `${med.nome} está com saldo negativo e precisa de conferência`
-              : `${med.nome} acabou`,
+              : `${med.nome}: saldo registrado zerado. ${careDecision.stage === "acquisition_needed" ? careDecision.explanation : "Confira a reposição."}`,
           data: sos ? "Revisar necessidade" : "Revisar reposição",
           href: careDecision.stage === "acquisition_needed" ? careDecision.actionHref : stockAction.href,
           actionLabel: careDecision.stage === "acquisition_needed" ? careDecision.actionLabel : stockAction.label,
