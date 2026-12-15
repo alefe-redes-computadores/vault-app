@@ -11,6 +11,12 @@ import {exactMacro02LocalIdentity,normalizeMacro02LocalForComparison,normalizeMa
 import {projectMacro02CutoverLab} from '@/lib/dose-premium/cutover-projection-lab';
 import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
 import {Macro02PreflightError} from '@/lib/dose-premium/cutover-preflight-diagnostic';
+import {isMacro02AuthorityTable} from '@/lib/dose-premium/authority-session';
+import {getSyncQueueRetryState} from '@/lib/sync/queue-health';
+import {partitionIsolatedRegistrationR5,independentClinicalScopeR5,incompletePullClinicalScopeR5,type IndependentDoseScopeR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
+import {exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
+import type {Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
+import type {SyncQueueItem} from '@/lib/types';
 const tableName='macro02_device_enrollment';
 // Account-scoped negative evidence only, independent of the existing marker.
 // A process restart does not clear a witnessed contradiction. Storage failure
@@ -32,10 +38,29 @@ export function getObservedMacro02UIMode(uid: string) {
 export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 'hold' | 'unavailable') {
  observedUIMode = mode === 'premium' || mode === 'legacy' ? { uid, mode } : null;
 }
+async function readScopedRecord(uid:string,scope:IndependentDoseScopeR5,allowMissing=false):Promise<string|null>{
+ const [row,person]=await Promise.all([db.medicamentos.get(scope.medicationId),db.persons.get(scope.personId)]);
+ if(!person||person.id!==scope.personId||person.user_id!==uid)return null;
+ if(allowMissing)return row?null:exactMacro02ValueIdentity({row:null,person:{id:person.id,user_id:person.user_id}});
+ if(!row||row.id!==scope.medicationId||row.user_id!==uid||row.person_id!==scope.personId)return null;
+ return exactMacro02ValueIdentity({row,person:{id:person.id,user_id:person.user_id}});
+}
+/** Shared scoped dispatch authority; incomplete pulls add a dependency fence. */
+export async function canDispatchIsolatedDoseR5(item:SyncQueueItem,uid:string,e:Enrollment,incompletePull=false){
+ if(e.state!=='premium'||e.account_id!==uid||!e.epoch||!online()||await localAccount()!==uid)return false;
+ const ep=e.epoch;
+ try{return await db.transaction('r',[db.syncQueue,db.medicamentos,db.persons,db.table(tableName)],async()=>{
+  const m=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);if(!m||m.epoch!==ep||m.generation!==e.generation)return false;
+  const rows=await readMacro02AuthorityQueue(),conflict=partitionIsolatedRegistrationR5(rows,uid,ep),live=item.id?await db.syncQueue.get(item.id):undefined;
+  if(!conflict||!live||live.table!==item.table||live.operation!==item.operation||live.chave!==item.chave||live.updated_at!==item.updated_at||exactMacro02ValueIdentity(live.payload)!==exactMacro02ValueIdentity(item.payload))return false;
+  const target=incompletePull?incompletePullClinicalScopeR5(live,await db.syncQueue.toArray(),uid,ep,conflict):independentClinicalScopeR5(live,uid,ep,conflict);
+  return !!target&&!!await readScopedRecord(uid,conflict)&&!!await readScopedRecord(uid,target);
+ });}catch{return false;}
+}
 let runtime:ReturnType<typeof createMacro02DeviceAuthorityR5>|undefined;
 export function macro02DeviceAuthorityR5(){
  if(typeof window==='undefined')throw Error('M02_R5_BROWSER');if(runtime)return runtime;
- const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue,offlineDenial});runtime=host;
+ const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue,readScopedRecord,offlineDenial});runtime=host;
  const invalidate=()=>host.invalidate(),changed=createMacro02AuthChangeFilter();supabase.auth.onAuthStateChange((event,session)=>{
   if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
   if(changed(event,session)){observedUIMode=null;invalidate();}
@@ -88,19 +113,25 @@ async function verifyFresh(uid:string,expected?:Selection['enrollment']){
 type Selection=Awaited<ReturnType<ReturnType<typeof macro02DeviceAuthorityR5>['resolve']>>;
 // One wake per material queue snapshot and enrollment, not polling.
 let lastRecoveryWake:{key:string;signature:string}|undefined;
-let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'transient'|'new-device'>}|undefined;
+let lastReceiptRecovery:{key:string;signature:string}|undefined;
+let recovery:{key:string;promise:Promise<'pending'|'stop'|'verified'|'recovered'|'transient'|'new-device'>}|undefined;
 const recoverVisible=()=>online()&&document.visibilityState!=='hidden';
 export function recoverKnownDeviceR5(uid:string,selected:Selection){
  const e=selected.enrollment;
  if(selected.mode!=='hold'||!selected.online||!online()||e?.account_id!==uid||
-    e.state!=='premium'||!e.epoch||('queueBlocked' in selected&&selected.queueBlocked))
+    e.state!=='premium'||!e.epoch)
   return Promise.resolve('stop' as const);
- const key=JSON.stringify([uid,e.epoch,e.generation]);
+ const blocked='queueBlocked' in selected&&selected.queueBlocked===true;
+ const key=JSON.stringify([uid,e.epoch,e.generation,blocked]);
  if(recovery)return recovery.key===key?recovery.promise:Promise.resolve('stop' as const);
- const promise=(async():Promise<'pending'|'stop'|'verified'|'transient'|'new-device'>=>{
+ const promise=(async():Promise<'pending'|'stop'|'verified'|'recovered'|'transient'|'new-device'>=>{
   if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   const marker=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);
-  if(marker){
+  if(blocked){
+   // A known current device may request the canonical processor to inspect
+   // a persistent queue conflict. It cannot authorize any new write.
+   if(!marker||marker.epoch!==e.epoch||marker.generation!==e.generation)return 'stop';
+  }else if(marker){
    if(marker.epoch!==e.epoch||marker.generation>=e.generation)return 'stop';
   }else{
    const {readMacro02PrivateStatus}=await import('./macro02-auto-preparation');
@@ -112,6 +143,18 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
   const pending=await db.syncQueue.filter(row=>!row.payload?.user_id||row.payload.user_id===uid).toArray();
   if(pending.length){
    const signature=JSON.stringify(pending.map(row=>[row.id,row.updated_at]).sort());
+   // A transport retry budget must not prevent read-only reconciliation of
+   // a previously committed immutable intent. Never rearm or send that row.
+   if(blocked){
+    const protectedRows=pending.filter(row=>isMacro02AuthorityTable(row.table));
+    const item=protectedRows.length===1?protectedRows[0]:undefined;
+    if(item&&item.payload?.user_id===uid&&getSyncQueueRetryState(item)!=='ready'&&
+       (lastReceiptRecovery?.key!==key||lastReceiptRecovery.signature!==signature)){
+     lastReceiptRecovery={key,signature};
+     const {recoverCommittedAuthorityIntentR5}=await import('./macro02-authority-recovery-r5');
+     if(recoverVisible()&&await localAccount()===uid&&await recoverCommittedAuthorityIntentR5(item,uid,e))return 'recovered';
+    }
+   }
    // A previous block is diagnostic, not a durable prohibition. Recheck once
    // on a new enrollment/material queue; the processor owns the fresh guard.
    const eligible=pending.some(row=>row.payload?.user_id===uid&&!row.failed&&row.eligibility_block!=='ambiguous');
@@ -122,6 +165,8 @@ export function recoverKnownDeviceR5(uid:string,selected:Selection){
    return 'pending';
   }
   if(lastRecoveryWake?.key===key)lastRecoveryWake=undefined;
+  if(lastReceiptRecovery?.key===key)lastReceiptRecovery=undefined;
+  if(blocked)return 'pending'; // the hook must re-resolve, never write a marker here
   if(!recoverVisible()||await localAccount()!==uid)return 'stop';
   await verifyMacro02ActiveDeviceR5(uid,e);
   return 'verified';

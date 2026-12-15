@@ -260,13 +260,15 @@ export const farmaciasRepository = {
         id
       );
 
-    const {data:{user}}=await getLocalFirstAuthUser();
-    if (!farmacia || !user || farmacia.user_id!==user.id) {
+    const {data:{user},error}=await getLocalFirstAuthUser();
+    if (error||!farmacia || !user || farmacia.user_id!==user.id) {
       throw new Error(
         "Farmácia não encontrada."
       );
     }
 
+    const {prepareRelationalClinicalDeleteR5,stageRelationalClinicalDeleteR5,RELATIONAL_CLINICAL_STORES}=await import("@/lib/sync/macro02-relational-delete-r5");
+    const authority=await prepareRelationalClinicalDeleteR5(user.id,"farmacia_id",id);
     const now =
       new Date().toISOString();
 
@@ -282,113 +284,18 @@ export const farmaciasRepository = {
       "rw",
       [
         db.farmacias,
-        db.medicamentos,
-        db.renovacoes,
+        ...RELATIONAL_CLINICAL_STORES.map(t=>db.table(t)),
         db.syncQueue,
       ],
       async () => {
-        // ------------------------------------------------------
-        // MEDICAMENTOS
-        // ------------------------------------------------------
-
-        const medicamentosAfetados =
-          await db.medicamentos
-            .where(
-              "farmacia_id"
-            )
-            .equals(
-              id
-            )
-            .toArray();
-
-        for (
-          const medicamento of
-          medicamentosAfetados
-        ) {
-          if (
-            !medicamento.id || medicamento.user_id!==user.id
-          ) {
-            continue;
-          }
-
-          const updatedMedicamento:
-            typeof medicamento = {
-            ...medicamento,
-
-            farmacia_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.medicamentos.put(
-            updatedMedicamento
-          );
-
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            updatedMedicamento
-          );
-        }
-
-        // ------------------------------------------------------
-        // RENOVAÇÕES
-        // ------------------------------------------------------
-
-        const renovacoesAfetadas =
-          await db.renovacoes
-            .where(
-              "farmacia_id"
-            )
-            .equals(
-              id
-            )
-            .toArray();
-
-        for (
-          const renovacao of
-          renovacoesAfetadas
-        ) {
-          if (
-            !renovacao.id || renovacao.user_id!==user.id
-          ) {
-            continue;
-          }
-
-          const updatedRenovacao:
-            typeof renovacao = {
-            ...renovacao,
-
-            farmacia_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.renovacoes.put(
-            updatedRenovacao
-          );
-
-          await enfileirarOperacao(
-            "renovacoes",
-            "update",
-            updatedRenovacao
-          );
-        }
-
+        const live=await db.farmacias.get(id);
+        if(!live||live.user_id!==user.id)throw Error("Cadastro fora da conta autenticada.");
+        await stageRelationalClinicalDeleteR5(authority,user.id,"farmacia_id",id,now);
         // ------------------------------------------------------
         // FARMÁCIA
         // ------------------------------------------------------
 
+        await authority?.assertCurrent();
         await db.farmacias.delete(
           id
         );
@@ -397,12 +304,13 @@ export const farmaciasRepository = {
           "farmacias",
           "delete",
           {
-            id,
-          }
+            id,user_id:user.id,
+          },{dispatchSync:false}
         );
       }
     );
 
+    solicitarProcessamentoSync();
     return id;
   },
 };

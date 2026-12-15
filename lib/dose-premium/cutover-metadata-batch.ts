@@ -2,6 +2,8 @@ import {cutoverCanonical} from './cutover-recovery';
 import {validCurrentPointerDeltaRX04} from './rx04-current-pointer';
 import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02ValueIdentity,projectLocalMacro02Jsonb} from './cutover-storage-codec';
 import {parseMacro02MetadataIntent,type MetadataChange,type MetadataIntent,type MetadataTable,type MetadataKind} from './cutover-metadata-intent';
+import {independentClinicalScopeR5} from './cutover-isolated-dose-r5';
+import type {PendingItem} from './atomic-envelope';
 
 export const RESIDUAL_TABLES=['doseLogs','medicamentos','renovacoes','retiradas'] as const;
 type Row=Record<string,unknown>;
@@ -67,7 +69,7 @@ function assertRouteScope(changes:readonly MetadataChange[],preferred:MetadataKi
   }
  }
 }
-export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:ResidualSnapshot,input:{uid:string;epoch:string;operationId:string;preferred?:MetadataKind}){
+export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:ResidualSnapshot,input:{uid:string;epoch:string;operationId:string;preferred?:MetadataKind;isolated?:true}){
  const changes:MetadataChange[]=[],expected=new Map<string,{table:MetadataTable;before:Row|null;after:Row|null}>();
  const priorQueue=byId(before.queue),nextQueue=byId(after.queue),uid=input.uid;
  // The residual writer cannot mutate or coalesce an existing outbox item.
@@ -117,7 +119,12 @@ export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:Residual
  const meds=new Set(changes.flatMap(c=>[c.before,c.after].filter((r):r is Row=>!!r).map(r=>c.table==='medicamentos'?r.id:r.medicamento_id)));
  for(const q of before.queue){if(!RESIDUAL_TABLES.includes(q.table as MetadataTable))continue;const p=q.payload as Row|undefined;
   if(!p||typeof p.user_id!=='string')fail('UNKNOWN_PENDING');if(p.user_id!==uid)continue;
-  if(p.macro02_metadata!==undefined||p.macro02_atomic!==undefined||meds.has(q.table==='medicamentos'?p.id:p.medicamento_id)||q.operation==='delete'&&q.table!=='medicamentos')fail('CLINICAL_PENDING');
+  if(p.macro02_metadata!==undefined||p.macro02_atomic!==undefined||p.macro02_compound!==undefined){
+   // In a scoped transaction, independently validated canonical envelopes
+   // on other medication chains cannot hold a new residual transaction.
+   const targets=[...meds];
+   if(!input.isolated||targets.some(mid=>typeof mid!=='string'||!independentClinicalScopeR5(q as unknown as PendingItem,uid,input.epoch,{medicationId:mid,personId:String((changes[0].after??changes[0].before)?.person_id)})))fail('CLINICAL_PENDING');
+  }else if(meds.has(q.table==='medicamentos'?p.id:p.medicamento_id)||q.operation==='delete'&&q.table!=='medicamentos')fail('CLINICAL_PENDING');
  }
  assertRouteScope(changes,input.preferred);
  const intent=parseMacro02MetadataIntent({format:'macro02-metadata-r3',account_id:uid,epoch:input.epoch,operation_id:input.operationId,changes});

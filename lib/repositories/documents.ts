@@ -1,6 +1,7 @@
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
+import {queuedDocumentReferenceRX04} from "@/lib/dose-premium/rx04-current-pointer";
 import {planClinicalAttachmentNames,preserveClinicalAttachmentNames} from "@/lib/health-documents/attachment-presentation-names";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 // lib/repositories/documents.ts
@@ -1213,6 +1214,7 @@ export const documentsRepository = {
         const urls=new Set(proposed.attachments?.map(file=>file.url));
         const removed=fresh.type==="receita"&&fresh.attachments?.some(file=>!urls.has(file.url));
         if(removed||identity(fresh)!==identity(proposed)){
+          if((await db.syncQueue.toArray()).some(q=>queuedDocumentReferenceRX04(q.payload,safeId)))throw Error("Aguarde a confirmação dos vínculos pendentes antes de alterar este documento.");
           for(const table of [db.medicamentos,db.renovacoes,db.fornecimento_documentos,db.exames,db.consultas,db.cirurgias]){
             if(await table.where("document_id").equals(safeId).first())
               throw Error("Este documento está vinculado ao cuidado. Preserve o original e vincule uma nova versão.");
@@ -1363,6 +1365,7 @@ export const documentsRepository = {
           await db.cirurgias.where("document_id").equals(safeId).count()){
           throw Error("Este documento está vinculado ao cuidado. Preserve o histórico e revise os vínculos antes de excluí-lo.");
         }
+        if((await db.syncQueue.toArray()).some(q=>queuedDocumentReferenceRX04(q.payload,safeId)))throw Error("Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.");
 
         // A legacy creation may already exist remotely after a lost response.
         // Keep its full local record until a comparison base can be proven.

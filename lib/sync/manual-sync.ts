@@ -29,12 +29,15 @@ export async function runManualVaultSync<T extends ManualSyncQueueResult>({
   pullIssue,
   ownerId,
   coordinatePull,
+  pushAfterIncompletePull,
 }: {
   pull: () => Promise<void>;
   push: () => Promise<T>;
   pullIssue?: () => string | null;
   ownerId?: string;
   coordinatePull?: (task: () => Promise<void>) => Promise<void>;
+  /** Caller must validate the settled pull category and restrict authority. */
+  pushAfterIncompletePull?: (cause:unknown)=>Promise<T>;
 }): Promise<ManualSyncResult<T>> {
   const owner = typeof ownerId === "string" ? ownerId.trim() : "";
   if (owner) {
@@ -49,11 +52,17 @@ export async function runManualVaultSync<T extends ManualSyncQueueResult>({
   setVaultSyncRuntime({ phase: "pulling", error: null }, owner || undefined);
   let stage: "pull"|"push" = "pull";
   try {
-    await (coordinatePull ? coordinatePull(pull) : pull());
-    const detectedPullIssue = pullIssue?.() || null;
+    let rejectedPull=false,pullCause:unknown;
+    try{await (coordinatePull ? coordinatePull(pull) : pull());}
+    catch(cause){
+      if(!pushAfterIncompletePull)throw cause;
+      rejectedPull=true;pullCause=cause;
+      recordOperationEvidence(owner,"manual-sync","pull","failed",classifyOperationReason(cause));
+    }
+    const detectedPullIssue = rejectedPull?"Leitura da nuvem não concluída.":pullIssue?.() || null;
     setVaultSyncRuntime({ phase: "pushing", error: null }, owner || undefined);
     stage = "push";
-    const queue = await push();
+    const queue = rejectedPull?await pushAfterIncompletePull!(pullCause):await push();
     const error = detectedPullIssue || queue.fatalError ||
       (queue.permanentlyFailed > 0 ? "Há itens que precisam de revisão na sincronização." : null);
     const phase: VaultSyncRuntimeState["phase"] = error

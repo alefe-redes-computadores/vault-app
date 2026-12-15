@@ -1,4 +1,4 @@
-import { PullReadDeadlineError, runPullReadWithDeadline } from './pull-request-deadline';
+import { PullReadDeadlineError, VerifiedPullIncompleteError, runPullReadWithDeadline } from './pull-request-deadline';
 // lib/sync/pull.ts
 
 import {
@@ -2002,15 +2002,10 @@ async function performPullAllData(userId: string): Promise<void> {
     assertCurrent();
     try{await pullCanonicalVital(userId,assertCurrent);}catch{vitalPullFailed=true;}
     assertCurrent();
-    if (clinicalM1PullErrors.length>0){
-      throw new Error(`M1: importação clínica incompleta: ${clinicalM1PullErrors.join(' · ')}`);
-    }
-    if (criticalPullErrors.length > 0) {
-      throw new Error(`Falha na importação de dados clínicos: ${criticalPullErrors.join(" · ")}`);
-    }
-
-    if (readTimedOut) throw new PullReadDeadlineError();
-    if(vitalPullFailed)throw new Error("Vital: importação incompleta; registros locais preservados.");
+    // Only terminal authenticated outcomes, not auth/session exceptions.
+    if (readTimedOut) throw new VerifiedPullIncompleteError('deadline');
+    if (clinicalM1PullErrors.length>0||criticalPullErrors.length>0)throw new VerifiedPullIncompleteError('tables');
+    if(vitalPullFailed)throw new VerifiedPullIncompleteError('vital');
     if (
       typeof window !==
       "undefined"

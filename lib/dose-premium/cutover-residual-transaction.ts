@@ -22,7 +22,7 @@ export async function runMacro02ResidualTransaction<T>(host:{
   await authority.assertCurrent();const before=await host.snapshot();
   const result=await run();await authority.assertCurrent();
   const after=await host.snapshot();await host.assertDependenciesUnchanged();
-  const batch=buildMacro02ResidualBatch(before,after,{uid,epoch,operationId:host.newId(),preferred});
+  const batch=buildMacro02ResidualBatch(before,after,{uid,epoch,operationId:host.newId(),preferred,isolated:authority.isolated});
   if(batch){
    for(const id of batch.removeQueueIds)await host.removeQueue(id);
    const anchor=batch.intent.changes[0],row=(anchor.after??anchor.before)!;

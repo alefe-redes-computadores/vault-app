@@ -87,6 +87,56 @@ const seed=[insert('medicamentos',projectCompoundRow('medicamentos',v51before))]
 }
 seed.push(`INSERT INTO public.tratamentos(id,user_id,person_id,nome) VALUES ('${id(9201)}','${uid}','${pid}','Synthetic linked treatment');`);
 seed.push(`INSERT INTO public.medicamento_tratamentos(medicamento_id,tratamento_id) VALUES ('${fixtures.projected.c.medication_before.id}','${id(9201)}');`);
+// P0: the real reviewed ordinary-update planner feeds the existing R5
+// metadata CAS. The historical request is not submitted and has no receipt.
+const {projectResidualMetadataRow}=load('lib/dose-premium/cutover-metadata-batch.ts');
+const {planLegacyMedicationRecoveryR5}=load('lib/dose-premium/legacy-medication-recovery-r5.ts');
+const legacyBase={...common,id:id(1104),nome:'Synthetic P0 relation',dosagem:'1mg',estoque_quantidade:10,estoque_unidade_medida:'comprimido',macro02_stock_managed:false,estoque_ciclo_id:null,tratamento_ids:[]};
+const legacyLocal={...legacyBase,synced:false,updated_at:later,tratamento_ids:[id(9201)]};
+const {synced:legacySynced,...legacyPayload}=legacyLocal;
+const legacyItem={id:id(1130),chave:'medicamentos:'+legacyLocal.id,table:'medicamentos',operation:'update',payload:legacyPayload,created_at:at,updated_at:later,failed:true};
+const legacyRemote=projectResidualMetadataRow('medicamentos',legacyBase);
+const legacyIntent=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1131),item:legacyItem,local:legacyLocal,remote:legacyRemote}).intent;
+const sameIntent=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1132),item:legacyItem,local:legacyLocal,remote:projectResidualMetadataRow('medicamentos',legacyLocal)}).intent;
+const laterLocal={...legacyLocal,tratamento_ids:[],updated_at:new Date(Date.parse(later)+60000).toISOString()};
+const laterPlan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1134),item:legacyItem,local:laterLocal,remote:projectResidualMetadataRow('medicamentos',legacyLocal)});
+if(!laterPlan.requiresReview||laterPlan.postimage!=='later-relations')throw Error('P0_LATER_RELATION_REVIEW_REQUIRED');
+const laterIntent=laterPlan.intent;
+seed.push(insert('medicamentos',legacyRemote));
+const orphanLocal={...legacyBase,id:id(1140),document_id:null,synced:false};
+const orphanRemote=projectResidualMetadataRow('medicamentos',orphanLocal),orphanDoc=id(1141);
+const orphanItem={...legacyItem,id:id(1142),chave:'medicamentos:'+orphanLocal.id,payload:{...orphanLocal,document_id:orphanDoc}};
+const orphanEvidence={documentId:orphanDoc,accountId:uid,personId:pid,medicationId:orphanLocal.id,localDocumentAbsent:true,localPrescriptionReferenceAbsent:true,pendingReferenceAbsent:true,remoteDocumentNotVisible:true,remotePrescriptionReferenceAbsent:true};
+const orphanPlan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1143),item:orphanItem,local:orphanLocal,remote:orphanRemote,documentEvidence:orphanEvidence});
+if(!orphanPlan.requiresReview||orphanPlan.postimage!=='detached-document')throw Error('P0_RX04_ORPHAN_REVIEW');
+seed.push(insert('medicamentos',orphanRemote));
+const datePlans=[];
+for(const [choice,n] of [['cloud',1150],['local',1160]]){
+ const dateLocal={...orphanLocal,id:id(n),data_receita:'2026-11-25',proxima_renovacao:'2026-12-25',updated_at:'2026-11-27T13:00:00Z'};
+ const dateRemote=projectResidualMetadataRow('medicamentos',{...dateLocal,data_receita:'2026-11-20',proxima_renovacao:'2026-12-20',updated_at:'2026-11-26T13:00:00Z'});
+ const dateItem={...orphanItem,id:id(n+1),chave:'medicamentos:'+dateLocal.id,payload:{...dateLocal,document_id:orphanDoc}};
+ const dateDocEvidence={...orphanEvidence,medicationId:dateLocal.id};
+ const dateEvidence={accountId:uid,personId:pid,medicationId:dateLocal.id,localPrescriptions:[],remotePrescriptions:[],localWithdrawals:[],remoteWithdrawals:[]};
+ const plan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(n+2),item:dateItem,local:dateLocal,remote:dateRemote,documentEvidence:dateDocEvidence,dateEvidence,dateChoice:choice});
+ if(!plan.dateConflict||!plan.requiresReview)throw Error('P0_B2426_COMBINED_REVIEW');
+ seed.push(insert('medicamentos',dateRemote));datePlans.push([choice,plan.intent]);
+}
+const metadataSql=i=>`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_commit_metadata_r5(${sqlj(i)});\n`;
+fs.writeFileSync(path.join(dir,'legacy-review.sql'),metadataSql(legacyIntent));
+fs.writeFileSync(path.join(dir,'legacy-orphan.sql'),metadataSql(orphanPlan.intent));
+fs.writeFileSync(path.join(dir,'legacy-orphan.json'),JSON.stringify(orphanPlan.intent));
+for(const [choice,intent] of datePlans){
+ fs.writeFileSync(path.join(dir,'legacy-date-'+choice+'.sql'),metadataSql(intent));
+ fs.writeFileSync(path.join(dir,'legacy-date-'+choice+'.json'),JSON.stringify(intent));
+}
+fs.writeFileSync(path.join(dir,'legacy-review-same.sql'),metadataSql(sameIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-stale.sql'),metadataSql({...legacyIntent,operation_id:id(1133)}));
+fs.writeFileSync(path.join(dir,'legacy-review.json'),JSON.stringify(legacyIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-same.json'),JSON.stringify(sameIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-later.sql'),metadataSql(laterIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-later.json'),JSON.stringify(laterIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-later-ledger.sql'),`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_read_active_receipts_r7('${epoch}',ARRAY['${id(1134)}'::uuid]);\n`);
+fs.writeFileSync(path.join(dir,'legacy-review-ledger.sql'),`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_read_active_receipts_r7('${epoch}',ARRAY['${id(1131)}'::uuid,'${id(1132)}'::uuid]);\n`);
 // Force a late collision on the withdrawal insert after the stock/acquisition
 // writer has already run. The entire transaction and its receipts must roll back.
 const collision={...fixtures.rollback.withdrawal.after,renovacao_origem_id:null};seed.push(insert('retiradas',projectCompoundRow('retiradas',collision)));

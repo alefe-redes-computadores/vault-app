@@ -9,7 +9,7 @@ import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5'
 // UI lifecycle only. A pending check is never a writer or a confirmed hold.
 export type Macro02UIModeR5=DeviceModeR5|'checking'|'unavailable';
 export type Macro02UIReasonR5='ready'|'checking'|'offline'|'pending'|'denied'|'new-device'|'review'|'unavailable';
-export type Macro02UIStatusR5={mode:Macro02UIModeR5;reason:Macro02UIReasonR5};
+export type Macro02UIStatusR5={mode:Macro02UIModeR5;reason:Macro02UIReasonR5;isolatedMedicationId?:string};
 export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{return useMacro02AuthorityStatusR5(enabled).mode;}
 export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
  const {user,loading}=useAuth(),uid=user?.id;
@@ -26,11 +26,11 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
     if(!live||own!==seq)return;
     queueBlocked=r.mode==='hold'&&'queueBlocked' in r&&r.queueBlocked===true;
     let reason:Macro02UIReasonR5=r.mode!=='hold'?'ready':queueBlocked?'pending':r.online===false?'offline':r.enrollment?.state==='hold'||r.enrollment?.state==='frozen'?'denied':'review';
-    if(r.mode==='hold'&&!queueBlocked&&r.online&&r.enrollment?.state==='premium'){
+    if(r.mode==='hold'&&r.online&&r.enrollment?.state==='premium'&&!('isolated' in r&&r.isolated)){
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;
-     queueBlocked=outcome==='pending';
-     if(outcome==='verified'&&!recoveredOnce){recoveredOnce=true;timer=window.setTimeout(()=>run(own,false),0);return;}
+     queueBlocked=queueBlocked||outcome==='pending';
+     if((outcome==='verified'||outcome==='recovered')&&!recoveredOnce){recoveredOnce=true;timer=window.setTimeout(()=>run(own,false),0);return;}
      if(outcome==='pending')reason='pending';
      if(outcome==='new-device')reason='new-device';
      if(outcome==='transient'){
@@ -49,7 +49,8 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
      return;
     }
     rememberMacro02UIMode(uid,r.mode);
-    setMode({uid,mode:r.mode,reason});
+    const isolatedMedicationId=r.mode==='hold'&&r.online&&'isolated' in r?r.isolated?.medicationId:undefined;
+    setMode({uid,mode:r.mode,reason,...(isolatedMedicationId?{isolatedMedicationId}:{})});
    },(error:unknown)=>{
     if(!live||own!==seq)return;
     // A rejected device marker or enrollment identity is a real integrity hold,
@@ -83,7 +84,7 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
  },[uid,enabled,loading]);
  if(!enabled||!uid&&!loading)return {mode:'hold',reason:'review'};
  if(loading||!uid)return {mode:'checking',reason:'checking'};
- if(mode?.uid===uid)return {mode:mode.mode,reason:mode.reason};
+ if(mode?.uid===uid)return {mode:mode.mode,reason:mode.reason,...(mode.isolatedMedicationId?{isolatedMedicationId:mode.isolatedMedicationId}:{})};
  const observed=getObservedMacro02UIMode(uid);
  return observed?{mode:observed,reason:'ready'}:{mode:'checking',reason:'checking'};
 }

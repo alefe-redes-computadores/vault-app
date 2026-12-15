@@ -1,7 +1,7 @@
 name: Guardian XXII — targeted candidate contracts
 on:
   push:
-    branches: [engineering/guardian-xxii-phase-g]
+    branches: [engineering/guardian-xxii-phase-g, engineering/guardian-xxii-p0-authority]
 permissions:
   contents: read
 concurrency:
@@ -31,13 +31,16 @@ jobs:
         run: |
           set -uo pipefail
           failures=0
-          for test in scripts/test-vault-ce13-acquisition-dexie.cjs scripts/macro02-activation-lab/device-authority-r5.cjs scripts/test-today-device-check.cjs scripts/test-vault-experience-authority-ui.cjs scripts/test-guardian-xxi-care.cjs scripts/test-bottom-nav-entry.cjs scripts/test-v310-sync-offline-continuity.cjs; do
+          for test in scripts/test-vault-ce13-acquisition-dexie.cjs scripts/macro02-activation-lab/p0-treatment-relational-dexie.cjs scripts/macro02-activation-lab/p0-site-relational-dexie.cjs scripts/macro02-activation-lab/p0-legacy-update-recovery-dexie.cjs scripts/macro02-activation-lab/p0-isolated-continuity-dexie.cjs scripts/macro02-activation-lab/device-authority-r5.cjs scripts/test-today-device-check.cjs scripts/test-vault-experience-authority-ui.cjs scripts/test-guardian-xxi-care.cjs scripts/test-bottom-nav-entry.cjs scripts/test-v310-sync-offline-continuity.cjs; do
             echo "::group::$test"
             node "$test" || failures=1
             echo "::endgroup::"
           done
           VAULT_XXII_INDEPENDENT_FIXTURE=1 node scripts/test-vault-ce13-acquisition-dexie.cjs || failures=1
           exit "$failures"
+      - name: P0 cumulative release gates on the isolated hotfix
+        if: ${{ !cancelled() && github.ref_name == 'engineering/guardian-xxii-p0-authority' }}
+        run: node scripts/fastlane-aggregate-release-m150-p3.cjs
       - name: Existing isolated PostgreSQL R7 contract with independent receipt
         if: ${{ !cancelled() }}
         run: bash scripts/macro02-activation-lab/run-active-r7-pg.sh

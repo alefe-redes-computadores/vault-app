@@ -6,7 +6,7 @@ import {DormantPendingDosesModal} from "@/components/DormantPendingDosesModal";
 import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
 import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
-import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
+import {useMacro02AuthorityStatusR5} from "@/hooks/useMacro02ModeR5";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantity-safety";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -119,6 +119,7 @@ interface PendingDosesModalProps {
   initialIntent?:'taken'|'ignored';
   authorityPending?:boolean;
   authorityUnavailable?:boolean;
+  isolatedMedicationId?:string;
   returnTo?:string;
   isOpen:
     boolean;
@@ -1451,14 +1452,15 @@ function PremiumPendingDosesModal({
 }
 
 export function PendingDosesModal(props:PendingDosesModalProps){
- const mode=useMacro02ModeR5(props.isOpen);
+ const {mode,isolatedMedicationId}=useMacro02AuthorityStatusR5(props.isOpen);
  const {user}=useAuth(),{activePersonId}=useActivePersonId();
  const scope=user?.id&&activePersonId?JSON.stringify([user.id,activePersonId]):null;
  const premiumOwner=useRef<string|null>(null);
  if(!props.isOpen){premiumOwner.current=null;return null;}
+ const isolatedIndividual=mode==='hold'&&!!isolatedMedicationId&&isolatedMedicationId===props.isolatedMedicationId&&props.doses.length===1&&props.doses[0].medicamentoId!==isolatedMedicationId&&!!props.initialDoseKey;
  if(mode==='premium')premiumOwner.current=scope;
  else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
- if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&premiumOwner.current===scope)))return <PremiumPendingDosesModal key={scope} {...props} authorityPending={props.authorityPending||mode==='checking'||mode==='unavailable'} authorityUnavailable={props.authorityUnavailable||mode==='unavailable'}/>;
+ if(scope&&(isolatedIndividual||mode==='premium'||((mode==='checking'||mode==='unavailable')&&premiumOwner.current===scope)))return <PremiumPendingDosesModal key={scope} {...props} authorityPending={props.authorityPending||mode==='checking'||mode==='unavailable'} authorityUnavailable={props.authorityUnavailable||mode==='unavailable'}/>;
  if(mode==='hold'||mode==='checking'||mode==='unavailable'||props.authorityPending)return <Macro02AuthorityHoldR5 checking={mode==='checking'||(props.authorityPending&&!props.authorityUnavailable&&mode!=='hold')} unavailable={mode==='unavailable'||props.authorityUnavailable} onClose={props.onClose}/>;
  return <DormantPendingDosesModal {...props} onResolveDose={async(dose,resolution)=>{
   const matches=props.doses.filter(x=>x.data===dose.data&&x.horario===dose.horario&&x.medicamentoId===dose.medicamentoId);

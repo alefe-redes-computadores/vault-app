@@ -284,7 +284,7 @@ export const retiradasRepository={
       synced:false
     };
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId,medicationId:medicamentoId,kind:'clinical'});
     await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.renovacoes,db.medicamentos,db.documents,db.a1_prescription_links,db.syncQueue],
       async()=>{
         await authority.assertCurrent();
@@ -325,7 +325,9 @@ export const retiradasRepository={
 
   async linkReceipt(personId:string,withdrawalId:string,receiptId:string){
     const userId=await uid();
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const source=await db.retiradas.get(withdrawalId);
+    if(!source||source.user_id!==userId||source.person_id!==personId)throw Error("Retirada fora da pessoa ativa.");
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId,medicationId:source.medicamento_id,kind:'clinical'});
     await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.renovacoes,db.medicamentos,db.syncQueue],async()=>{
         await authority.assertCurrent();
       const r=await db.retiradas.get(withdrawalId),receipt=await db.renovacoes.get(receiptId);
@@ -399,7 +401,7 @@ export const retiradasRepository={
     const reason = proposed?.data_anterior === current.data && proposed?.nova_data === next.data ? proposed.motivo : null;
     next.reagendamentos = withdrawalHistory(current, next, next.updated_at!, reason);
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId,medicationId:current.medicamento_id,kind:'clinical'});
     await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.medicamentos,db.syncQueue],
       async()=>{
         await authority.assertCurrent();
@@ -482,7 +484,7 @@ export const retiradasRepository={
       throw new Error("Retirada não encontrada para a pessoa ativa.");
     }
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId,medicationId:current.medicamento_id,kind:'clinical'});
     await runMacro02ResidualWrite(authority,userId,[db.retiradas,db.medicamentos,db.syncQueue],
       async()=>{
         await authority.assertCurrent();

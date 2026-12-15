@@ -1,4 +1,7 @@
 import { readMedicationChain } from '@/lib/sync/medication-chain';
+import {isMacro02AuthorityTable} from '@/lib/dose-premium/authority-session';
+import {exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
+import {parseMacro02DeviceR5,type DeviceEnrollmentR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 import {runSyncWriteWithDeadline} from '@/lib/sync/pull-request-deadline';
 /** Adapter for the existing SyncQueue processor. It does not own a timer, database or session. */
 import { assertAtomicAck,intentFromQueue,sameStock,sameCount,sameAcquisition,type AtomicAck,type PendingItem } from '@/lib/dose-premium/atomic-envelope';
@@ -63,14 +66,22 @@ function doseSnapshot(row:DoseLog|undefined):DoseSnapshot|null{
 }
 /** Finalization checks the actual current local chain. An ACK for an older operation can
  * remove only that intention; it can never mark a newer dose or balance as synced. */
-export async function finalizeMacro02Atomic(item:SyncQueueItem,ack:AtomicAck,assertSession:()=>void=()=>{}):Promise<boolean>{
+export async function finalizeMacro02Atomic(item:SyncQueueItem,ack:AtomicAck,assertSession:()=>void=()=>{},exclusiveRecovery?:DeviceEnrollmentR5):Promise<boolean>{
  if(item.payload.macro02_compound!==undefined)throw Error("M02_COMPOUND_FINALIZE_REQUIRED");
  assertSession();
  const intent=intentFromQueue(item);if(!intent||!item.id)throw Error('Intenção ausente.');assertAtomicAck(intent,ack);
  const {data,error}=await getLocalFirstAuthUser();if(error||data.user?.id!==intent.stockBefore.user_id)throw Error('Conta mudou durante a sincronização.');assertSession();
- return db.transaction('rw',[db.syncQueue,db.doseLogs,db.medicamentos,db.persons,db.renovacoes,db.retiradas],async()=>{
+ return db.transaction('rw',[db.syncQueue,db.doseLogs,db.medicamentos,db.persons,db.renovacoes,db.retiradas,...(exclusiveRecovery?[db.table('macro02_device_enrollment')]:[])],async()=>{
   assertSession();const current=await db.syncQueue.get(item.id!);assertSession();if(!current||current.chave!==item.chave||current.updated_at!==item.updated_at||JSON.stringify(current.payload)!==JSON.stringify(item.payload))return false;
-  const scope=intent.stockBefore,person=await db.persons.get(scope.person_id);if(!person||person.user_id!==scope.user_id)throw Error('Pessoa mudou durante a sincronização.');
+  const scope=intent.stockBefore;
+  if(exclusiveRecovery){
+   const currentMarker=parseMacro02DeviceR5(await db.table('macro02_device_enrollment').get(scope.user_id),scope.user_id);
+   if(!currentMarker||exactMacro02ValueIdentity(currentMarker)!==exactMacro02ValueIdentity(exclusiveRecovery))return false;
+   assertSession();
+   const rows=(await db.syncQueue.toArray()).filter(q=>isMacro02AuthorityTable(q.table)&&(!q.payload?.user_id||q.payload.user_id===scope.user_id));
+   if(rows.length!==1||rows[0].id!==item.id||current.table!==item.table||current.operation!==item.operation||exactMacro02ValueIdentity(current.payload)!==exactMacro02ValueIdentity(item.payload)||current.payload.macro02_epoch!==undefined||current.payload.macro02_compound!==undefined||current.payload.macro02_metadata!==undefined)return false;
+  }
+  const person=await db.persons.get(scope.person_id);if(!person||person.user_id!==scope.user_id)throw Error('Pessoa mudou durante a sincronização.');
   const chain=await readMedicationChain(scope);if(chain[0]?.operationId!==intent.operationId)return false;
   assertSession();const remaining=chain.slice(1);
   if(intent.version===1){const identity=(intent.after??intent.previous)!;

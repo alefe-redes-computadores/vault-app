@@ -364,14 +364,15 @@ export const locaisRepository = {
         id
       );
 
-    if (
-      !local
-    ) {
+    const {data:{user},error}=await getLocalFirstAuthUser();
+    if (error||!user||!local||local.user_id!==user.id) {
       throw new Error(
         "Local não encontrado."
       );
     }
 
+    const {prepareRelationalClinicalDeleteR5,stageRelationalClinicalDeleteR5,RELATIONAL_CLINICAL_STORES}=await import("@/lib/sync/macro02-relational-delete-r5");
+    const authority=await prepareRelationalClinicalDeleteR5(user.id,"local_id",id);
     const now =
       new Date().toISOString();
 
@@ -396,16 +397,18 @@ export const locaisRepository = {
       "rw",
       [
         db.locais,
+        ...RELATIONAL_CLINICAL_STORES.map(t=>db.table(t)),
         db.cids,
         db.tratamentos,
-        db.renovacoes,
-        db.medicamentos,
         db.exames,
         db.consultas,
         db.cirurgias,
         db.syncQueue,
       ],
       async () => {
+        const live=await db.locais.get(id);
+        if(!live||live.user_id!==user.id)throw Error("Cadastro fora da conta autenticada.");
+        await stageRelationalClinicalDeleteR5(authority,user.id,"local_id",id,now);
         // ------------------------------------------------------
         // CIDS
         // ------------------------------------------------------
@@ -424,6 +427,7 @@ export const locaisRepository = {
           const cid of
           cids
         ) {
+          if(cid.user_id!==user.id)continue;
           if (
             !cid.id
           ) {
@@ -479,6 +483,7 @@ export const locaisRepository = {
           const tratamento of
           tratamentosDoLocal
         ) {
+          if(tratamento.user_id!==user.id)continue;
           if (
             !tratamento.id
           ) {
@@ -525,110 +530,6 @@ export const locaisRepository = {
         }
 
         // ------------------------------------------------------
-        // RENOVAÇÕES
-        // ------------------------------------------------------
-
-        const renovacoes =
-          await db.renovacoes
-            .where(
-              "local_id"
-            )
-            .equals(
-              id
-            )
-            .toArray();
-
-        for (
-          const renovacao of
-          renovacoes
-        ) {
-          if (
-            !renovacao.id
-          ) {
-            continue;
-          }
-
-          const updatedRenovacao = {
-            ...renovacao,
-
-            local_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.renovacoes.put(
-            updatedRenovacao
-          );
-
-          await enfileirarOperacao(
-            "renovacoes",
-            "update",
-            updatedRenovacao,
-            {
-              dispatchSync:
-                false,
-            }
-          );
-        }
-
-        // ------------------------------------------------------
-        // MEDICAMENTOS
-        // ------------------------------------------------------
-
-        const medicamentos =
-          await db.medicamentos
-            .where(
-              "local_id"
-            )
-            .equals(
-              id
-            )
-            .toArray();
-
-        for (
-          const medicamento of
-          medicamentos
-        ) {
-          if (
-            !medicamento.id
-          ) {
-            continue;
-          }
-
-          const updatedMedicamento = {
-            ...medicamento,
-
-            local_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.medicamentos.put(
-            updatedMedicamento
-          );
-
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            updatedMedicamento,
-            {
-              dispatchSync:
-                false,
-            }
-          );
-        }
-
-        // ------------------------------------------------------
         // EXAMES
         // ------------------------------------------------------
 
@@ -646,6 +547,7 @@ export const locaisRepository = {
           const exame of
           exames
         ) {
+          if(exame.user_id!==user.id)continue;
           if (
             !exame.id
           ) {
@@ -698,6 +600,7 @@ export const locaisRepository = {
           const consulta of
           consultas
         ) {
+          if(consulta.user_id!==user.id)continue;
           if (
             !consulta.id
           ) {
@@ -750,6 +653,7 @@ export const locaisRepository = {
           const cirurgia of
           cirurgias
         ) {
+          if(cirurgia.user_id!==user.id)continue;
           if (
             !cirurgia.id
           ) {
@@ -788,6 +692,7 @@ export const locaisRepository = {
         // LOCAL
         // ------------------------------------------------------
 
+        await authority?.assertCurrent();
         await db.locais.delete(
           id
         );
@@ -796,7 +701,7 @@ export const locaisRepository = {
           "locais",
           "delete",
           {
-            id,
+            id,user_id:user.id,
           },
           {
             dispatchSync:

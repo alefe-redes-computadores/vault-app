@@ -3,6 +3,8 @@ import {countMacro02ActivePending} from './cutover-active-queue-r5';
 import {countMacro02Pending} from './authority-session';
 import type {PendingItem} from './atomic-envelope';
 import type {ClinicalWriteAuthority} from './dormant-release-authority';
+import {partitionIsolatedRegistrationR5,validIndependentDoseScopeR5,assertIsolatedDoseDeltaR5,type IndependentDoseScopeR5,type IsolatedRegistrationR5} from './cutover-isolated-dose-r5';
+import {exactMacro02ValueIdentity} from './cutover-storage-codec';
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
 export type DeviceEnrollmentR5=Readonly<{format:'macro02-device-r5';account_id:string;epoch:string;generation:number;local_sha256:string;remote_sha256:string}>;
@@ -25,7 +27,7 @@ export function selectMacro02DeviceR5(input:{uid:string;online:boolean;remote:un
  const p=enrollment.state==='premium'&&enrollment.epoch?countMacro02ActivePending(queue,uid,enrollment.epoch):countMacro02Pending(queue,uid);
  const d=selectMacro02Enrollment(enrollment,uid,online,p);return {mode:d.kind==='allow'?d.writer:'hold' as DeviceModeR5,enrollment,...(d.kind==='hold'&&d.reason==='pending-conflict'?{queueBlocked:true}:{})};
 }
-export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>;offlineDenial?:{read:(uid:string)=>boolean;write:(uid:string,denied:boolean)=>void}}){
+export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>;readScopedRecord?:(uid:string,scope:IndependentDoseScopeR5,allowMissing?:boolean)=>Promise<string|null>;offlineDenial?:{read:(uid:string)=>boolean;write:(uid:string,denied:boolean)=>void}}){
  let generation=0,last:{uid:string;identity:string}|null=null;
  // Denial evidence is never an offline grant. Keep a positively observed
  // remote contradiction through visibility/session/network invalidation.
@@ -75,17 +77,39 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
    }
   }
   if(!online&&(offlineDenied.has(uid)||host.offlineDenial?.read(uid)))result={mode:'hold',enrollment:result.enrollment};
-  const identity=JSON.stringify({mode:result.mode,enrollment:result.enrollment,online,device});
+  // Global HOLD remains true; scoped availability is separate.
+  let isolated:(IsolatedRegistrationR5&{recordIdentity:string;markerIdentity:string})|undefined;
+  if(online&&marker&&result.mode==='hold'&&'queueBlocked' in result&&result.queueBlocked&&result.enrollment?.state==='premium'&&result.enrollment.epoch&&host.readScopedRecord){
+   const candidate=partitionIsolatedRegistrationR5(queue,uid,result.enrollment.epoch);
+   if(candidate){const recordIdentity=await host.readScopedRecord(uid,candidate);if(recordIdentity)isolated={...candidate,recordIdentity,markerIdentity:exactMacro02ValueIdentity(marker)};}
+  }
+  if(isolated&&(await host.localAccount()!==uid||started!==generation||online!==host.online()))throw Error('M02_R5_DEVICE_CHANGED');
+  const identity=JSON.stringify({mode:result.mode,enrollment:result.enrollment,online,device,...(isolated?{isolated}:{})});
   if(!last||last.uid!==uid||last.identity!==identity){generation++;last={uid,identity};}
-  return {...result,generation,online};
+  return {...result,generation,online,...(isolated?{isolated}:{})};
  }
  function resolve(uid:string){
   if(running?.uid===uid)return running.promise;
   const promise=resolveFresh(uid);running={uid,promise};
   const clear=()=>{if(running?.promise===promise)running=null;};void promise.then(clear,clear);return promise;
  }
- async function prepareWrite(uid:string):Promise<ClinicalWriteAuthority>{
-  const selected=await resolve(uid);if(selected.mode==='hold'||!selected.enrollment)throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');
+ async function prepareWrite(uid:string,scope?:IndependentDoseScopeR5):Promise<ClinicalWriteAuthority>{
+  const selected=await resolve(uid);
+  if(selected.mode==='hold'){
+   const conflict='isolated' in selected?selected.isolated:undefined,ep=selected.enrollment?.epoch;
+   if(!scope||!conflict||!ep||!selected.online||!host.readScopedRecord||!validIndependentDoseScopeR5(scope,conflict))throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');
+   const readRecord=host.readScopedRecord;
+   const target={...scope};let before:readonly PendingItem[]|undefined;
+   const guard=()=>{if(generation!==selected.generation||!host.online())throw Error('M02_R5_DEVICE_CHANGED');};
+   const check=async()=>{
+    guard();const marker=parseMacro02DeviceR5(await host.readDevice(uid),uid);
+    const q=await host.queue(),current=partitionIsolatedRegistrationR5(q,uid,ep);
+    if(!marker||exactMacro02ValueIdentity(marker)!==conflict.markerIdentity||!current||current.identity!==conflict.identity||await readRecord(uid,conflict)!==conflict.recordIdentity||!await readRecord(uid,target,!before&&target.kind==='create'))throw Error('M02_R5_ISOLATED_SCOPE_CHANGED');
+    guard();if(!before)before=q;else assertIsolatedDoseDeltaR5(before,q,uid,ep,conflict,target);
+   };
+   return Object.freeze({writer:'premium' as const,epoch:ep,isolated:true as const,assertCurrent:async()=>{guard();if(!before)await check();guard();},assertFinalQueue:check});
+  }
+  if(!selected.enrollment)throw Error('M02_R5_DEVICE_REVIEW_REQUIRED');
   const ep=selected.enrollment.epoch;let first=true;
   const guard=()=>{if(generation!==selected.generation||host.online()!==selected.online||!selected.online&&(offlineDenied.has(uid)||host.offlineDenial?.read(uid)))throw Error('M02_R5_DEVICE_CHANGED');};
   const assertFinalQueue=async()=>{guard();const q=await host.queue();const p=selected.mode==='premium'&&ep?countMacro02ActivePending(q,uid,ep):countMacro02Pending(q,uid);guard();if(p.unclassified||selected.mode==='premium'&&p.legacy||selected.mode==='legacy'&&p.premium)throw Error('M02_R5_DEVICE_QUEUE_CONFLICT');};

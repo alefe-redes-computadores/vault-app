@@ -38,6 +38,7 @@ const fixture=[
 "export function DormantQuickDoseModal(){throw Error('unexpected legacy quick dose')} export function DormantSOSDoseModal(){throw Error('unexpected legacy SOS')}",
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
+"export const useMacro02AuthorityStatusR5=()=>({mode:'premium',reason:'ready'});",
 "export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});",
 "const authDelay=new URLSearchParams(location.search).get('auth-delay'),testToken='synthetic-access-token';",
 "async function authPort(name,value){const trace={stage:'auth-port',name,startedAt:performance.now(),outcome:'started'};qaTrace.push(trace);await new Promise(resolve=>setTimeout(resolve,Number(authDelay)));trace.outcome='verified';trace.endedAt=performance.now();trace.ms=trace.endedAt-trace.startedAt;return {data:value,error:null};}",

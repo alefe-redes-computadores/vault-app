@@ -11,6 +11,7 @@ import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6'
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
 import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5,recordQueueFailureR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
+import {incompletePullCandidateR5} from "@/lib/dose-premium/cutover-isolated-dose-r5";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
 import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
@@ -5439,7 +5440,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
   const processQueue =
     useCallback(
-      async (): Promise<SyncProcessResult> => {
+      async (options?:{independentOwner:string}): Promise<SyncProcessResult> => {
+        const independentOwner=options?.independentOwner;
         if (
           !isOnline ||
           (
@@ -5457,13 +5459,15 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         if (
           globalProcessingPromise
         ) {
+          // A restricted pass cannot join or claim another pass's receipts.
+          if(independentOwner)return emptySyncResult({fatalError:"Envio independente aguardando a fila em andamento."});
           return globalProcessingPromise;
         }
 
         const execution =
           async (): Promise<SyncProcessResult> => {
             const result =
-              emptySyncResult();
+              emptySyncResult(independentOwner?{fatalError:"Leitura da nuvem incompleta; somente envios independentes conferidos."}:{});
 
             if (
               typeof window !==
@@ -5513,10 +5517,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 return result;
               }
 
+              if(independentOwner&&authenticatedUser.id!==independentOwner)throw Error("Conta alterada durante a sincronização.");
+
               // A previous client may have exhausted retries after the server
               // contained its obsolete ledger writer. Rearm only that exact
               // receipt for the authenticated account, preserving the payload.
-              await db.transaction("rw",db.syncQueue,async()=>{
+              if(!independentOwner)await db.transaction("rw",db.syncQueue,async()=>{
                 const blocked=await db.syncQueue.filter(item=>canReplayObsoleteSettingsWriter(item,authenticatedUser.id)).toArray();
                 for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
               });
@@ -5528,7 +5534,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     (
                       item
                     ) =>
-                      getSyncQueueRetryState(item) === "ready"
+                      getSyncQueueRetryState(item) === "ready" &&
+                      (!independentOwner||incompletePullCandidateR5(item,independentOwner))
                   )
                   .toArray();
 
@@ -5570,7 +5577,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     .sort((a, b) => a - b)[0];
 
                 if (
-                  nextWakeAt &&
+                  !independentOwner&&nextWakeAt &&
                   typeof window !== "undefined"
                 ) {
                   if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -5754,6 +5761,15 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   );
 
                 try {
+                  if(independentOwner){
+                    // Refuse unverified envelopes before dependency parsing.
+                    // The final dispatcher rechecks the scoped grant using a
+                    // fresh enrollment; an incomplete pull never grants a full push.
+                    const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
+                    if(!await canDispatchIsolatedDoseR5(item,independentOwner,await readMacro02EnrollmentR5(independentOwner),true)){
+                      result.processed--;continue;
+                    }
+                  }
                   // The canonical envelope hides document references from the
                   // ordinary dependency sorter. Wait for exact pending document
                   // operations even when a document is in backoff or failed.
@@ -5761,6 +5777,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     const compound=compoundFromQueueR6(item);
                     const intents=compound?compound.metadata:[metadataIntentFromQueue(item)].filter(i=>i!==null);
                     const refs=new Set<string>();
+                    const parentRefs=new Set<string>();
+                    for(const intent of intents)for(const change of intent.changes){
+                      if(change.table==="medicamentos"&&Array.isArray(change.after?.tratamento_ids))for(const id of change.after.tratamento_ids)if(typeof id==="string")parentRefs.add("tratamentos:"+id);
+                      for(const [field,table] of [["medico_id","medicos"],["farmacia_id","farmacias"],["hospital_id","hospitais"],["local_id","locais"]]){
+                        const id=change.after?.[field];if(typeof id==="string")parentRefs.add(table+":"+id);
+                      }
+                    }
+                    let pendingParent=false;
+                    for(const key of parentRefs){if(await db.syncQueue.where("chave").equals(key).count()){pendingParent=true;break;}}
+                    if(pendingParent){await markEligibility(item,"dependency");result.processed--;continue;}
                     if(typeof compound?.medication_after.document_id==="string")refs.add(compound.medication_after.document_id);
                     for(const intent of intents)for(const change of intent.changes){
                       if(typeof change.after?.document_id==="string")refs.add(change.after.document_id);
@@ -5770,6 +5796,13 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       if(await db.syncQueue.where("chave").equals("documents:"+documentId).count()){pendingDocument=true;break;}
                     }
                     if(pendingDocument){await markEligibility(item,'dependency');result.processed--;continue;}
+                  }
+                  // Parent deletion may not overtake a protected unlink, even in backoff.
+                  if(["tratamentos","medicos","farmacias","hospitais","locais"].includes(item.table)&&item.operation==="delete"){
+                    const id=item.payload.id;
+                    const field:Record<string,string>={medicos:"medico_id",farmacias:"farmacia_id",hospitais:"hospital_id",locais:"local_id"};
+                    const pending=await db.syncQueue.where("table").anyOf(["medicamentos","renovacoes","retiradas"]).toArray();
+                    if(pending.some(q=>q.payload.user_id===authenticatedUser.id&&q.payload.macro02_metadata!==undefined&&metadataIntentFromQueue(q)?.changes.some(c=>[c.before,c.after].some(row=>row&&(item.table==="tratamentos"?Array.isArray(row.tratamento_ids)&&row.tratamento_ids.includes(id):row[field[item.table]]===id))))){await markEligibility(item,"dependency");result.processed--;continue;}
                   }
                   if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
                     result.processed--;
@@ -5805,6 +5838,15 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
                     readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
                     readAuthorityRows:readMacro02AuthorityQueue,
+                    requireIsolated:!!independentOwner,
+                    allowIsolatedDose:async enrollment=>{
+                      const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
+                      return canDispatchIsolatedDoseR5(item,authenticatedUser.id,enrollment,!!independentOwner);
+                    },
+                    recoverCommitted:async enrollment=>{
+                      const {recoverCommittedAuthorityIntentR5}=await import('@/lib/sync/macro02-authority-recovery-r5');
+                      return recoverCommittedAuthorityIntentR5(item,authenticatedUser.id,enrollment);
+                    },
                     pendingPredecessor:async()=>isMacro02Atomic(item)&&await pendingAtomicPredecessor(item),
                     dispatch:async()=>{
                     if(item.table==='edge_attachment_lab'){
@@ -5951,7 +5993,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 (!row.eligibility_block||row.eligibility_block==="transport"||
                  row.eligibility_block==="dependency"&&result.succeeded>0)).count();
               if (
-                result.remaining >
+                !independentOwner&&result.remaining >
                   0 && retryable>0 &&
                 !result.offline &&
                 typeof navigator !==
