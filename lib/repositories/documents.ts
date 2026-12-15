@@ -1357,7 +1357,6 @@ export const documentsRepository = {
         // Never repair a protected medication by the legacy queue. A linked
         // clinical document must survive until its canonical relationships
         // have been reconciled; local deletion is not a remote unlink ACK.
-        if((await db.syncQueue.toArray()).some(q=>queuedDocumentReferenceRX04(q.payload,safeId)))throw Error("Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.");
         if(linkedMedications.length||
           await db.renovacoes.where("document_id").equals(safeId).count()||
           await db.fornecimento_documentos.where("document_id").equals(safeId).count()||
@@ -1366,6 +1365,7 @@ export const documentsRepository = {
           await db.cirurgias.where("document_id").equals(safeId).count()){
           throw Error("Este documento está vinculado ao cuidado. Preserve o histórico e revise os vínculos antes de excluí-lo.");
         }
+        if((await db.syncQueue.toArray()).some(q=>queuedDocumentReferenceRX04(q.payload,safeId)))throw Error("Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.");
 
         // A legacy creation may already exist remotely after a lost response.
         // Keep its full local record until a comparison base can be proven.

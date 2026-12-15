@@ -235,6 +235,14 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const classifiedGeneric=load('lib/dose-premium/cutover-active-queue-r5.ts').countMacro02ActivePending(genericQueue,uid,epoch);
  assert.equal(classifiedGeneric.legacy,0);assert.equal(classifiedGeneric.unclassified,0);
  await assert.rejects(genericDocRepo.delete(genericDoc.id,pid),/vinculado/);assert(await db.documents.get(genericDoc.id));assert.deepEqual(await db.syncQueue.toArray(),genericQueue);
+ // A detached local pointer is not proof that a pending canonical preimage
+ // no longer references the document. Exercise the actual repository guard.
+ const linkedGeneric=await db.medicamentos.get(mid);
+ await db.medicamentos.put({...linkedGeneric,document_id:null}); // synthetic fixture only
+ await assert.rejects(genericDocRepo.delete(genericDoc.id,pid),/confirmação dos vínculos pendentes/);
+ assert(await db.documents.get(genericDoc.id));assert.deepEqual(await db.syncQueue.toArray(),genericQueue);
+ await db.medicamentos.put(linkedGeneric);
+ console.log('RX04 pending-only document reference deletion guard PASS');
  // Reset this isolated synthetic fixture only; production has no such reset.
  await db.syncQueue.clear();await db.documents.delete(genericDoc.id);await db.medicamentos.put(genericBefore);
  const storedDoc={...genericDoc,id:id(98),type:'outro',entidade_tipo:undefined,entidade_id:undefined,metadata:{},attachments:[{id:id(99),url:'https://synthetic.invalid/storage/v1/object/public/vault-attachments/synthetic/qa.pdf',name:'qa.pdf',type:'pdf',uploaded_at:at}]};
