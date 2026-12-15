@@ -58,6 +58,8 @@ function knownFeedback(message: string, fallback: string, draft: string): string
 
 // Explicit authored validation copy, not an acceptance of arbitrary exception strings.
 const clinicalValidationCopy = new Set<string>([
+  "Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.",
+  "Aguarde a confirmação do envio antes de excluir este documento.",
   "Consulta alterada. Confira novamente antes de excluir.",
   "Consulta não encontrada para a pessoa ativa.",
   "Conta da consulta não corresponde à sessão ativa.",

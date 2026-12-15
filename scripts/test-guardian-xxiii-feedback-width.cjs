@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
+const read=p=>fs.readFileSync(p,'utf8');
+const feedback={exports:{}};
+new Function('module','exports','require',ts.transpileModule(read('lib/user-operation-feedback.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(feedback,feedback.exports,()=>{throw Error('unexpected runtime import')});
+const {operationFeedback}=feedback.exports;
+for(const err of [Error('PT409'),Error('Bearer fixture-private-secret'),Error('NetworkError fixture-private-secret'),{message:'fixture-private-secret',code:'42501'}])assert(!operationFeedback(err,'Não foi possível concluir').includes('fixture-private-secret'));
+assert.equal(operationFeedback(Error('Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.'),'Não foi possível excluir'),'Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.');
+for(const p of ['app/saude/exames/detalhes/page.tsx','app/saude/registros/detalhes/page.tsx','app/saude/documentos/detalhes/page.tsx','app/documentos/detalhes/page.tsx','app/contas/detalhes/page.tsx','app/cartoes/detalhes/page.tsx','app/saude/medicamentos/detalhes/page.tsx'])assert(read(p).includes('operationFeedback(error,'),p);
+const med=read('app/saude/medicamentos/detalhes/page.tsx');
+assert(!/setToastMessage|toastMessage/.test(med));assert(med.includes('const {showToast}=useToast()'));assert(med.includes('nameSaved=true'));assert(med.includes('header-safe-top'));
+for(const p of ['app/saude/documentos/detalhes/page.tsx','app/documentos/detalhes/page.tsx'])assert(read(p).includes('density="compact" priorityCount={4}'));
+assert(!read('app/saude/documentos/detalhes/page.tsx').includes('cancelDocumentExpiryNotification'));
+assert(read('lib/repositories/documents.ts').includes('window.dispatchEvent(new Event("vault:health-reminders-reconcile"))'));
+assert(read('app/mais/page.tsx').includes('data-more-close-on-leave data-more-search="Manutenção local"'));
+console.log('H scoped safe feedback, ONE TOAST ownership, compact document nav and reminder invalidation PASS (structural + pure error projection)');

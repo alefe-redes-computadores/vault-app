@@ -1,6 +1,7 @@
 
 // app/documentos/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {clinicalAttachmentDisplayName} from "@/lib/health-documents/attachment-presentation-names";
 
 import {
@@ -1053,19 +1054,11 @@ export default function DocumentDetailPage() {
         } catch (
           error
         ) {
-          console.error(
-            "Erro ao excluir documento:",
-            error
-          );
-
           trigger(
             "error"
           );
 
-          showToast(
-            "Erro ao excluir documento.",
-            "error"
-          );
+          showToast(operationFeedback(error,"Não foi possível excluir o documento"),"error");
         } finally {
           setIsDeleting(
             false
@@ -1121,19 +1114,11 @@ export default function DocumentDetailPage() {
         } catch (
           error
         ) {
-          console.error(
-            "Erro ao alterar favorito:",
-            error
-          );
-
           trigger(
             "error"
           );
 
-          showToast(
-            "Não foi possível alterar o favorito.",
-            "error"
-          );
+          showToast(operationFeedback(error,"Não foi possível alterar o favorito"),"error");
         } finally {
           setIsFavoriteUpdating(
             false
@@ -1221,11 +1206,6 @@ export default function DocumentDetailPage() {
           ) {
             return;
           }
-
-          console.error(
-            "Erro ao compartilhar documento:",
-            error
-          );
 
           trigger(
             "error"
@@ -1388,11 +1368,6 @@ export default function DocumentDetailPage() {
         } catch (
           error
         ) {
-          console.error(
-            "Erro ao baixar anexo:",
-            error
-          );
-
           trigger(
             "error"
           );
@@ -1537,19 +1512,11 @@ export default function DocumentDetailPage() {
         } catch (
           error
         ) {
-          console.error(
-            "Erro ao renomear anexo:",
-            error
-          );
-
           trigger(
             "error"
           );
 
-          showToast(
-            "Erro ao renomear anexo.",
-            "error"
-          );
+          showToast(operationFeedback(error,"Não foi possível renomear o anexo"),"error");
         }
       },
       [
@@ -1809,7 +1776,7 @@ export default function DocumentDetailPage() {
         </header>
 
         <section className="mx-auto max-w-3xl space-y-4 px-5 pt-5">
-          <ClinicalSectionNav label="Áreas do documento pessoal" items={[{id:"documento-pessoal-visao",label:"Visão geral",icon:<File size={14}/>},...(genericMetadata.length?[{id:"documento-pessoal-info",label:"Informações",icon:<FileText size={14}/>,badge:genericMetadata.length}]:[]),{id:"documento-pessoal-anexos",label:"Anexos",icon:<Paperclip size={14}/>,badge:doc.attachments.length},...(doc.description?[{id:"documento-pessoal-notas",label:"Notas",icon:<Pencil size={14}/>}]:[]),{id:"documento-pessoal-registro",label:"Registro",icon:<CalendarDays size={14}/>}]} />
+          <ClinicalSectionNav label="Áreas do documento pessoal" density="compact" priorityCount={4} items={[{id:"documento-pessoal-visao",label:"Visão geral",icon:<File size={14}/>},...(genericMetadata.length?[{id:"documento-pessoal-info",label:"Informações",icon:<FileText size={14}/>,badge:genericMetadata.length}]:[]),{id:"documento-pessoal-anexos",label:"Anexos",icon:<Paperclip size={14}/>,badge:doc.attachments.length},...(doc.description?[{id:"documento-pessoal-notas",label:"Notas",icon:<Pencil size={14}/>}]:[]),{id:"documento-pessoal-registro",label:"Registro",icon:<CalendarDays size={14}/>}]} />
           {/* ==================================================
               PESSOA VINCULADA
               ================================================== */}

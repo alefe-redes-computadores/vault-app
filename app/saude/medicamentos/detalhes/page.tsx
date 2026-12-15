@@ -1,5 +1,7 @@
 // app/saude/medicamentos/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
+import {useToast} from "@/components/ToastProvider";
 import { pharmacyIdentity } from "@/lib/medications/pharmacy-identity";
 import { useDocuments } from "@/hooks/useDocuments";
 import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
@@ -423,6 +425,7 @@ function getReceitaBadgeProps(
 
 function MedicamentoDetalhesContent() {
   const healthIntelligence = useSharedHealthIntelligence();
+  const {showToast}=useToast();
   const router =
     useRouter();
 
@@ -496,20 +499,7 @@ function MedicamentoDetalhesContent() {
       false
     );
 
-  const [
-    toastMessage,
-    setToastMessage,
-  ] =
-    useState<{
-      text: string;
 
-      type:
-        | "success"
-        | "error"
-        | "loading";
-    } | null>(
-      null
-    );
 
   const [
     isMenuFlutuanteOpen,
@@ -1928,14 +1918,9 @@ function MedicamentoDetalhesContent() {
         true
       );
 
-      setToastMessage({
-        text:
-          "Corrigindo cadastro...",
 
-        type:
-          "loading",
-      });
 
+      let nameSaved=false;
       try {
         const suggestedName =
           catalogNameSuggestion
@@ -1955,6 +1940,7 @@ function MedicamentoDetalhesContent() {
           }
         );
 
+        nameSaved=true;
         await healthIntelligenceDecisionsRepository.accept(
           target
         );
@@ -1967,48 +1953,19 @@ function MedicamentoDetalhesContent() {
           "success"
         );
 
-        setToastMessage({
-          text:
-            "Nome corrigido com sucesso!",
+        showToast("Nome corrigido neste aparelho.","success");
 
-          type:
-            "success",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao corrigir nome do medicamento:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        setToastMessage({
-          text:
-            "Não foi possível corrigir o cadastro.",
+        showToast(nameSaved?operationFeedback(error,"Nome salvo neste aparelho; não foi possível concluir a revisão da sugestão"):operationFeedback(error,"Não foi possível corrigir o cadastro"),"error");
 
-          type:
-            "error",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } finally {
         setIsQualityActionPending(
           false
@@ -2040,48 +1997,19 @@ function MedicamentoDetalhesContent() {
           "success"
         );
 
-        setToastMessage({
-          text:
-            "Revisado. O Vault manterá o nome atual.",
+        showToast("Revisado. O Vault manterá o nome atual.","success");
 
-          type:
-            "success",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao registrar decisão da inteligência:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        setToastMessage({
-          text:
-            "Não foi possível registrar sua decisão.",
+        showToast(operationFeedback(error,"Não foi possível registrar sua decisão"),"error");
 
-          type:
-            "error",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } finally {
         setIsQualityActionPending(
           false
@@ -2105,13 +2033,7 @@ function MedicamentoDetalhesContent() {
         true
       );
 
-      setToastMessage({
-        text:
-          "Removendo medicamento da rotina...",
 
-        type:
-          "loading",
-      });
 
       try {
         await deleteMedicamento(
@@ -2122,13 +2044,7 @@ function MedicamentoDetalhesContent() {
           "success"
         );
 
-        setToastMessage({
-          text:
-            "Medicamento removido da rotina; histórico preservado.",
-
-          type:
-            "success",
-        });
+        showToast("Medicamento removido da rotina; histórico preservado.","success");
 
         router.replace(
           "/saude/medicamentos"
@@ -2136,30 +2052,13 @@ function MedicamentoDetalhesContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao excluir medicamento:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        setToastMessage({
-          text:
-            "Erro ao remover medicamento da rotina.",
+        showToast(operationFeedback(error,"Não foi possível remover o medicamento da rotina"),"error");
 
-          type:
-            "error",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
 
         setIsDeleting(
           false
@@ -2179,11 +2078,8 @@ function MedicamentoDetalhesContent() {
     if (isVaultNative() && deletionBiometricAvailable) {
       const authenticated = await authenticateDeletion();
       if (!authenticated) {
-        setToastMessage({
-          text: "Exclusão cancelada: identidade não confirmada.",
-          type: "error",
-        });
-        window.setTimeout(() => setToastMessage(null), 3000);
+        showToast("Exclusão cancelada: identidade não confirmada.","error");
+
         return;
       }
       setDeleteAuthorized(true);
@@ -2347,30 +2243,12 @@ function MedicamentoDetalhesContent() {
           )
         );
 
-        setToastMessage({
-          text:
-            "Informações copiadas!",
-
-          type:
-            "success",
-        });
+        showToast("Informações copiadas!","success");
       } catch {
-        setToastMessage({
-          text:
-            "Não foi possível copiar as informações.",
-
-          type:
-            "error",
-        });
+        showToast("Não foi possível copiar as informações.","error");
       }
 
-      setTimeout(
-        () =>
-          setToastMessage(
-            null
-          ),
-        3000
-      );
+
     };
 
   const ligar =
@@ -2412,96 +2290,13 @@ function MedicamentoDetalhesContent() {
   return (
     <PageTransition>
       <main className="relative min-h-screen bg-void pb-28 vault-adaptive-tail">
-        {/* ====================================================
-            TOAST
-            ==================================================== */}
 
-        <AnimatePresence>
-          {toastMessage && (
-            <motion.div
-              initial={{
-                opacity:
-                  0,
-
-                y:
-                  50,
-
-                scale:
-                  0.9,
-              }}
-              animate={{
-                opacity:
-                  1,
-
-                y:
-                  0,
-
-                scale:
-                  1,
-              }}
-              exit={{
-                opacity:
-                  0,
-
-                y:
-                  20,
-
-                scale:
-                  0.9,
-              }}
-              className="fixed bottom-24 left-5 right-5 z-[70] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-ice/30 bg-surface p-4 shadow-vault backdrop-blur-xl"
-            >
-              <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                  toastMessage.type ===
-                  "error"
-                    ? "bg-coral/10 text-coral"
-                    : "bg-ice/15 text-ice"
-                }`}
-              >
-                {toastMessage.type ===
-                  "success" && (
-                  <Check
-                    size={
-                      20
-                    }
-                  />
-                )}
-
-                {toastMessage.type ===
-                  "loading" && (
-                  <Activity
-                    size={
-                      20
-                    }
-                    className="animate-pulse"
-                  />
-                )}
-
-                {toastMessage.type ===
-                  "error" && (
-                  <AlertTriangle
-                    size={
-                      20
-                    }
-                  />
-                )}
-              </div>
-
-              <p className="text-sm font-semibold text-ink-primary">
-                {
-                  toastMessage.text
-                }
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* ====================================================
             HEADER
             ==================================================== */}
 
-        <header className="sticky top-0 z-30 border-b border-surface-border/30 px-5 pb-3 pt-4 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-void/85 before:backdrop-blur-xl before:content-['']">
+        <header className="sticky top-0 z-30 border-b border-surface-border/30 px-5 pb-3 header-safe-top before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-void/85 before:backdrop-blur-xl before:content-['']">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"

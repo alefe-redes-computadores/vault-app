@@ -1,5 +1,6 @@
 // app/saude/registros/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {treatmentColorR03} from "@/lib/health-profile/treatment-preferences-r03";
 import {MOOD_CHOICES,readMoodContext} from "@/lib/health-profile/avatar-body";
@@ -637,19 +638,11 @@ function DetalhesRegistroSaudeContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DetalhesRegistro] Erro ao excluir:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao excluir registro",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível excluir o registro"),"error");
 
         setIsDeleting(
           false

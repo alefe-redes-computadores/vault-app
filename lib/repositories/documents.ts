@@ -1408,9 +1408,12 @@ export const documentsRepository = {
      * O documento já não existe localmente. Seu lembrete
      * também precisa desaparecer do Android.
      */
-    await cancelDocumentExpiryNotification(
-      safeId
-    );
+    try { await cancelDocumentExpiryNotification(safeId); }
+    finally {
+      // The document is committed locally. Canonical prescription events must
+      // reproject from persisted data rather than the old document snapshot.
+      if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+    }
 
     // A logical deletion is queued; it is not proof of safe physical erasure.
 

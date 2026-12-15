@@ -1,5 +1,6 @@
 // app/saude/exames/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {treatmentColorR03} from "@/lib/health-profile/treatment-preferences-r03";
 
@@ -588,19 +589,11 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao atualizar médico:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao atualizar médico",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível confirmar o vínculo do médico"),"error");
       }
     };
 
@@ -678,19 +671,11 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao criar médico:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao cadastrar médico",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do médico"),"error");
       }
     };
 
@@ -742,19 +727,11 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao atualizar local:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao atualizar local",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível confirmar o vínculo do local"),"error");
       }
     };
 
@@ -827,19 +804,11 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao criar local:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao cadastrar local",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do local"),"error");
       }
     };
 

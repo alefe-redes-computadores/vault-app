@@ -1262,7 +1262,7 @@ export default function MaisPage() {
               </div>
             </section>
           )}
-              <details id="mais-recurso-manutencao" data-more-close-on-leave data-more-search="Manutenção local" data-more-terms="limpar dados dispositivo" className="rounded-[18px] border border-amber-400/15 bg-surface/35 px-3"><summary className="min-h-12 cursor-pointer py-3 text-xs font-semibold text-ink-muted">Manutenção local</summary>
+              <details id="mais-recurso-manutencao" data-more-close-on-leave data-more-search="Manutenção local" data-more-terms="limpar dados dispositivo" className="min-w-0"><summary className="min-h-12 cursor-pointer rounded-xl border border-amber-400/15 bg-surface/35 px-3 py-3 text-xs font-semibold text-ink-muted">Manutenção local</summary>
               {/* Limpar dados */}
 
               <button

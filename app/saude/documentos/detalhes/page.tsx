@@ -1,5 +1,6 @@
 // app/saude/documentos/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {clinicalAttachmentDisplayName,contextualAttachmentName} from "@/lib/health-documents/attachment-presentation-names";
 import {documentsRepository} from "@/lib/repositories/documents";
 import {useRef} from "react";
@@ -128,9 +129,6 @@ import {
   getDaysUntil,
 } from "@/lib/health-utils";
 
-import {
-  cancelDocumentExpiryNotification,
-} from "@/lib/notifications";
 
 import {
   DOCUMENT_FIELDS,
@@ -1832,19 +1830,11 @@ function DocumentoSaudeDetalhesContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DocumentoDetalhes] Erro ao favoritar:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Não foi possível atualizar o favorito.",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível atualizar o favorito"),"error");
       } finally {
         setFavoriting(
           false
@@ -1865,34 +1855,14 @@ function DocumentoSaudeDetalhesContent() {
         true
       );
 
-      const documentId =
-        document.id;
-
-      const wasPrescription =
-        document.type ===
-        "receita";
+      const documentId=document.id;
 
       try {
         await deleteDocument(
           documentId
         );
 
-        if (
-          wasPrescription
-        ) {
-          try {
-            await cancelDocumentExpiryNotification(
-              documentId
-            );
-          } catch (
-            notificationError
-          ) {
-            console.warn(
-              "[DocumentoDetalhes] Documento excluído, mas a notificação de validade não pôde ser cancelada:",
-              notificationError
-            );
-          }
-        }
+        // The repository owns post-commit reminder reconciliation.
 
         trigger(
           "success"
@@ -1907,19 +1877,11 @@ function DocumentoSaudeDetalhesContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DocumentoDetalhes] Erro ao excluir:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Não foi possível excluir o documento.",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível excluir o documento"),"error");
       } finally {
         setDeleting(
           false
@@ -2119,7 +2081,7 @@ function DocumentoSaudeDetalhesContent() {
         </header>
 
         <section className="mx-auto max-w-3xl space-y-4 px-5 pt-5">
-          <ClinicalSectionNav label="Áreas do documento clínico" items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.some(item=>!isDateField(fields,item.key))?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.filter(item=>!isDateField(fields,item.key)).length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
+          <ClinicalSectionNav label="Áreas do documento clínico" density="compact" priorityCount={4} items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.some(item=>!isDateField(fields,item.key))?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.filter(item=>!isDateField(fields,item.key)).length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
           <span id="documento-saude-visao" className="block scroll-mt-24" aria-hidden="true"/>
           <motion.div
             initial={{

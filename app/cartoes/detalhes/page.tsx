@@ -1,5 +1,6 @@
 // app/cartoes/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 
 import {
   Suspense,
@@ -388,11 +389,6 @@ function CardDetailsContent() {
           "success"
         );
       } catch (error) {
-        console.error(
-          "Erro ao copiar:",
-          error
-        );
-
         trigger("error");
 
         showToast(
@@ -520,17 +516,10 @@ function CardDetailsContent() {
 
         router.replace("/cartoes");
       } catch (error) {
-        console.error(
-          "Erro ao excluir cartão:",
-          error
-        );
-
         trigger("error");
 
         showToast(
-          error instanceof Error
-            ? error.message
-            : "Erro ao excluir cartão.",
+          operationFeedback(error,"Não foi possível excluir o cartão"),
           "error"
         );
       } finally {

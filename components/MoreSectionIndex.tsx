@@ -113,7 +113,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
           className="grid size-11 place-items-center rounded-xl border border-surface-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
           <ArrowLeft size={18} aria-hidden="true" />
         </a>
-        <h2 ref={headingRef} tabIndex={-1} className="font-display text-xl font-semibold text-ink-primary">{label}</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words font-display text-xl font-semibold text-ink-primary">{label}</h2>
       </header>
       <details ref={regionRef} id={`mais-${id}`} open={defaultOpen} aria-label={accessibleLabel ?? label}
         tabIndex={-1} data-vault-remember-r2={id === "preferencias" ? "preferences" : `area-${id}`}
