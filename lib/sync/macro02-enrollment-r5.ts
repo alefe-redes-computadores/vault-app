@@ -3,6 +3,13 @@ import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lif
 import {parseMacro02Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
 
 type EnrollmentResult=ReturnType<typeof parseMacro02Enrollment>;
+// A failed network request is not evidence that a verified device changed
+// account. Only an explicit auth rejection may persist negative authority.
+function authTransportUnavailable(error:unknown):boolean{
+ if(!error||typeof error!=='object')return false;
+ const {name,status}=error as {name?:unknown;status?:unknown};
+ return name==='AuthRetryableFetchError'||status===0||status===429||(typeof status==='number'&&status>=500&&status<=599);
+}
 type InFlight={promise:Promise<EnrollmentResult>};
 const pending=new Map<string,InFlight>();
 
@@ -27,15 +34,27 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
   try{
    const before=await supabase.auth.getSession();
    const session=before.data.session,token=session?.access_token;
-   if(invalid||before.error||session?.user.id!==uid||!token)throw Error('M02_R5_AUTH');
+   if(invalid)throw Error('M02_R5_AUTH');
+   if(before.error&&authTransportUnavailable(before.error))throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+   if(before.error||session?.user.id!==uid||!token)throw Error('M02_R5_AUTH');
    // Pin Authorization on this request only. Do not mutate the shared client,
    // publish the token, use a new writer, or accept another account's response.
    const {data,error}=await supabase.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer '+token);
-   if(invalid||error)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+   if(invalid)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+   if(error){
+    // Explicit rejection of the request-specific bearer is negative
+    // authority. Generic SQL/network failures do not establish a denial.
+    if(error.code==='PGRST301'||error.code==='PGRST302'||error.code==='42501')throw Error('M02_R5_AUTH');
+    throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+   }
    const after=await supabase.auth.getUser(token);
-   if(invalid||after.error||after.data.user?.id!==uid)throw Error('M02_R5_ACCOUNT_CHANGED');
+   if(invalid)throw Error('M02_R5_ACCOUNT_CHANGED');
+   if(after.error&&authTransportUnavailable(after.error))throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+   if(after.error||after.data.user?.id!==uid)throw Error('M02_R5_ACCOUNT_CHANGED');
    const current=await supabase.auth.getSession();
-   if(invalid||current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)throw Error('M02_R5_ACCOUNT_CHANGED');
+   if(invalid)throw Error('M02_R5_ACCOUNT_CHANGED');
+   if(current.error&&authTransportUnavailable(current.error))throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+   if(current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)throw Error('M02_R5_ACCOUNT_CHANGED');
    return parseMacro02Enrollment(data,uid);
   }finally{
    subscription.unsubscribe();

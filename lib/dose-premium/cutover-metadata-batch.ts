@@ -5,7 +5,7 @@ import {parseMacro02MetadataIntent,type MetadataChange,type MetadataIntent,type 
 import {independentClinicalScopeR5} from './cutover-isolated-dose-r5';
 import type {PendingItem} from './atomic-envelope';
 import {compoundFromQueueR6} from './cutover-compound-r6';
-import {hasIndependentAcquisitionDecision,HABITUAL_SUPPLY_FIELDS} from '../health-supply/independent-acquisition';
+import {hasIndependentAcquisitionDecision,HABITUAL_SUPPLY_FIELDS} from './independent-acquisition-provenance';
 
 export const RESIDUAL_TABLES=['doseLogs','medicamentos','renovacoes','retiradas'] as const;
 type Row=Record<string,unknown>;

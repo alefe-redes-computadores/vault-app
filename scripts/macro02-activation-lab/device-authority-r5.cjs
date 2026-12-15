@@ -109,7 +109,7 @@ let pass=0;async function test(n,fn){await fn();pass++;console.log('PASS '+n);}
  });
  await test('H dispatch authentication contradiction is durable and transport absence is not denial',async()=>{
   const f=fixture(),denied=new Set(),host={...f.host,offlineDenial:{read:u=>denied.has(u),write:(u,d)=>d?denied.add(u):denied.delete(u)}};
-  const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareLocalWrite(uid);r.observeEnrollmentFailure(uid,Error('transport'));await a.assertCurrent();
+  const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareLocalWrite(uid);r.observeEnrollmentFailure(uid,Error('transport'));r.observeEnrollmentFailure(uid,Error('M02_R5_ENROLLMENT_UNAVAILABLE'));assert.equal(denied.has(uid),false);await a.assertCurrent();await a.assertFinalQueue();
   r.observeEnrollmentFailure(uid,Error('M02_R5_ACCOUNT_CHANGED'));assert(denied.has(uid));await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);f.state.online=false;assert.equal(await createMacro02DeviceAuthorityR5(host).resolveLocalPresentation(uid),false);
  });
  console.log(`M02_ACTIVE_DEVICE_R5_DOUBLES_PASS=${pass}`);
