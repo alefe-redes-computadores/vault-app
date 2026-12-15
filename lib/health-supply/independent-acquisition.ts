@@ -1,4 +1,4 @@
-import type {Medicamento,Renovacao} from "@/lib/types";
+import type {Medicamento,Renovacao} from "../types";
 
 /** Persist the decision in the existing receipt notes: a human-readable,
  * factual provenance line, not a new clinical authority or a reason invented

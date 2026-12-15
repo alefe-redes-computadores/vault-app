@@ -13,7 +13,7 @@ import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 import {MedicationEventBoundary} from "@/components/saude/MedicationEventBoundary";
 import { MedicationAcquisitionQuantityGuide } from "@/components/saude/MedicationAcquisitionQuantityGuide";
 import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
-import { certifiedBottleVolumeSS7, describePackageEvidenceSS7, writePackageEvidenceSS7, packageEvidenceMatchesSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
+import { certifiedBottleVolumeSS7, describePackageEvidenceSS7, writePackageEvidenceSS7, acquisitionQuantityValidationSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
 import { medicationScheduleSupplyHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
 import type { MedicationReference } from "@/lib/medication-intelligence/types";
@@ -917,12 +917,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const receivedCount = parsePositiveNumber(quantidadeAdicionar);
   // A single live projection drives validation, quantity feedback and the preview.
   // A physical count remains independent of the nominal quantity received.
-  const quantityValidationError =
-    !packageEvidenceMatchesSS7(observacoes, medicamentoId, receivedCount ?? NaN, selectedMedicamento?.estoque_unidade_medida || "")
-      ? "A conferência da embalagem não corresponde ao medicamento, unidade ou quantidade atual. Revise a embalagem."
-      : (quantityMode === "packages" && !evidenceForMedication) || receivedCount === undefined
-      ? quantityMode === "packages" ? "Confira e aplique o total das embalagens." : "Informe uma quantidade maior que zero"
-      : undefined;
+  const quantityValidationError = acquisitionQuantityValidationSS7({mode:quantityMode,evidence:evidenceForMedication,notes:observacoes,medicationId:medicamentoId,quantity:receivedCount,stockUnit:selectedMedicamento?.estoque_unidade_medida||""});
   const visibleQuantityError = errors.quantidadeAdicionar ? quantityValidationError : undefined;
   const suggestedCurrentCount = !isBackdatedAcquisition && needsCountBasis && stockSnapshot?.registeredQuantity != null && stockSnapshot.registeredQuantity >= 0 && receivedCount !== undefined && Number.isFinite(stockSnapshot.registeredQuantity + receivedCount) ? stockSnapshot.registeredQuantity + receivedCount : null;
   const countMedicationRef=useRef(medicamentoId);

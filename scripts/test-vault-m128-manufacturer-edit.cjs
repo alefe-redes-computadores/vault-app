@@ -199,7 +199,11 @@ const appearanceEditor=read('app/saude/medicamentos/editar/page.tsx');
 ok(appearanceEditor.includes('medicamentosRepository.update(id,activePersonId,patch,{expectedRevision:latest.updated_at??null})')&&appearanceEditor.includes('acquisitionAppearanceReadback(saved,patch)')&&appearanceEditor.includes('{!appearanceOnly&&<>'),'AQ03 existing editor saves only explicit appearance patch with revision guard and local readback');
 const createPage=read('app/saude/renovacao/nova/page.tsx');
 ok(createPage.includes('manufacturerProjection?.manufacturerHistory')&&createPage.indexOf('aria-label="Quantidade registrada"')<createPage.indexOf('aria-label="Conferência final do estoque"'),'AQ01/AQ02 use shared projection and final stock review');
-ok(createPage.includes('quantityMode==="packages"&&!evidenceForMedication')&&createPage.includes('setQuantidadeAdicionar("");setPackageEvidence(null)'),'unconfirmed package representation cannot reuse a stale total');
+ok(createPage.includes('acquisitionQuantityValidationSS7({mode:quantityMode,evidence:evidenceForMedication')&&createPage.includes('setQuantidadeAdicionar("");setPackageEvidence(null)'),'unconfirmed package representation cannot reuse a stale total');
+const packageInput={mode:'packages',evidence:box,notes:packageEvidence.writePackageEvidenceSS7('',box),medicationId:box.medicationId,quantity:60,stockUnit:box.stockUnit};
+ok(packageEvidence.acquisitionQuantityValidationSS7(packageInput)===undefined,'confirmed package total is accepted');
+ok(Boolean(packageEvidence.acquisitionQuantityValidationSS7({...packageInput,evidence:null})),'stale total without scoped proof rejected');
+ok(Boolean(packageEvidence.acquisitionQuantityValidationSS7({...packageInput,quantity:59})),'edited total invalidates proof');
 
 ok(overview.includes('readManufacturerMetadata(row.observacoes)'),'identidade vem do evento histórico');
 ok(overview.includes('savePreferredManufacturerV26')&&overview.includes('Preferência pessoal sincronizada')&&overview.includes('current?.synced&&canonical===legacy.value'),'preferência canônica com migração local após ACK');

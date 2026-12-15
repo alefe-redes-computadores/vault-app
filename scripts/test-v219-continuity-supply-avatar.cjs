@@ -23,8 +23,12 @@ const prep = read("components/saude/WithdrawalPreparationSummary.tsx");
 assert.match(prep, /r\.status === "agendada" && isPublicSupply/);
 // Private withdrawals may expose only an explicitly linked prescription; SUS preparation remains gated.
 assert.match(prep, /if \(!isPublicSupply && !sourceRx\) return null/);
-assert.match(prep, /med && r\.renovacao_origem_id \? buildPrescriptionLifecycle/);
-assert.match(prep, /find\(item=>item\.prescriptionId===r\.renovacao_origem_id\)/);
+assert.match(prep, /projectSupplyPrescriptionEvidence\(\{medication:med,documents:overview\.files,renewals:overview\.renewals,withdrawals:overview\.withdrawals,links:overview\.prescriptionLinks,withdrawal:r,today\}\)/);
+assert.match(prep, /const sourceRx=evidence\.sourceRx/);
+const evidenceSource=read("lib/health-supply/prescription-evidence.ts");
+assert.match(evidenceSource,/withdrawal\?\.renovacao_origem_id \? lifecycle\.find\(row=>row\.prescriptionId===withdrawal\.renovacao_origem_id\)/);
+assert.match(evidenceSource,/withdrawal\.user_id!==med\.user_id\|\|withdrawal\.person_id!==med\.person_id\|\|withdrawal\.medicamento_id!==med\.id/);
+assert.match(evidenceSource,/const lifecycle=buildPrescriptionLifecycle/);
 assert.match(prep, /isPublicSupply && \(r\.status === "agendada"/);
 assert.match(prep, /isPublicSupply && r\.status !== "agendada"/);
 assert.match(prep, /m\.user_id===r\.user_id&&m\.person_id===r\.person_id/);

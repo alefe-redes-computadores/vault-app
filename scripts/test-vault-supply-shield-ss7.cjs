@@ -112,12 +112,16 @@ ok(shield.sortSupplyShieldSS7([make({estoque_quantidade:undefined}),make({estoqu
 const acq=read('app/saude/renovacao/nova/page.tsx');
 ok(acq.includes('MedicationPackageConversionSS7'),'conversor presente no recebimento real');
 ok((acq.match(/<MedicationPackageConversionSS7/g)||[]).length===1&&acq.includes('aria-label="Quantidade registrada"')&&acq.indexOf('aria-label="Quantidade registrada"')>acq.indexOf('Próxima data informada para retorno'),'uma superfície de conversão compartilhada por compra e SUS');
-ok(acq.includes('packageEvidenceMatchesSS7'),'formulário rejeita marcador obsoleto');
+ok(acq.includes('acquisitionQuantityValidationSS7({mode:quantityMode,evidence:evidenceForMedication'),'formulário rejeita marcador obsoleto através do contrato compartilhado');
 ok((acq.match(/<MedicationPackageConversionSS7[^>]*key=\{liquidDraftKey\}[^>]*draftKey=\{liquidDraftKey\}/g)||[]).length===1 &&
  acq.includes('JSON.stringify([user.id,activePersonId,selectedMedicamento.id,tipoAquisicao,selectedWithdrawalId || null,selectedMedicamento.estoque_unidade_medida])') &&
  acq.includes('packageEvidenceScope.current !== liquidDraftKey'),'confirmação de embalagem não sobrevive a troca de escopo ou unidade');
 ok(/function updateQuantitySS7[\s\S]*?setPackageEvidence\(null\)/.test(acq) && acq.includes('writePackageEvidenceSS7(description, evidenceForMedication)'),'mudança manual limpa prova de embalagem');
-ok(acq.includes('writePackageEvidenceSS7')&&acq.includes('quantityMode==="packages"&&!evidenceForMedication')&&acq.includes('onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}}'),'prova só gravada após confirmação; edição da embalagem invalida total');
+ok(acq.includes('writePackageEvidenceSS7')&&acq.includes('acquisitionQuantityValidationSS7({mode:quantityMode,evidence:evidenceForMedication')&&acq.includes('onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}}')&&acq.includes('if (quantityValidationError) newErrors.quantidadeAdicionar = quantityValidationError'),'prova só gravada após confirmação; edição da embalagem invalida total');
+const validationInput={mode:'packages',evidence:item,notes,medicationId:'med-a',quantity:40,stockUnit:'comprimidos'};
+ok(ev.acquisitionQuantityValidationSS7(validationInput)===undefined,'prova vigente aceita');
+for(const change of [{evidence:null},{notes:''},{medicationId:'med-b'},{quantity:39},{stockUnit:'cápsulas'},{evidence:{...item,totalUnits:39}},{quantity:undefined}])ok(Boolean(ev.acquisitionQuantityValidationSS7({...validationInput,...change})),'prova ausente ou divergente rejeitada');
+ok(ev.acquisitionQuantityValidationSS7({...validationInput,mode:'units',evidence:null,notes:'',quantity:2})===undefined,'unidades diretas continuam disponíveis sem prova de embalagem');
 ok(acq.includes('<MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>'),'guia de unidade legado preservado');
 const detail=read('app/saude/medicamentos/detalhes/page.tsx');
 ok(detail.includes('label="+ Registrar aquisição"'),'estoque desconhecido permite recebimento real');

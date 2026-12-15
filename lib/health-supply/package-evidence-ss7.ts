@@ -121,3 +121,13 @@ export function certifiedBottleVolumeSS7(
   const value = Number(volumes[0][1].replace(',', '.'));
   return value > 0 && value <= 1000 ? value : null;
 }
+
+/** One contract for live form, final validation and stale proof rejection.
+ * A numeric total is never a substitute for applying a scoped package proof. */
+export function acquisitionQuantityValidationSS7(input:{mode:'units'|'packages';evidence:PackageEvidenceSS7|null;notes:string;medicationId:string;quantity:number|undefined;stockUnit:string}):string|undefined{
+ const {mode,evidence,notes,medicationId,quantity,stockUnit}=input;
+ if(!packageEvidenceMatchesSS7(notes,medicationId,quantity??NaN,stockUnit))return "A conferência da embalagem não corresponde ao medicamento, unidade ou quantidade atual. Revise a embalagem.";
+ if(mode==='packages'&&(!evidence||!validatePackageEvidenceSS7(evidence)||evidence.medicationId!==medicationId||evidence.totalUnits!==quantity||evidence.stockUnit!==stockUnit.trim()||!String(notes).split(/\r?\n/).some(line=>line.startsWith(PACKAGE_EVIDENCE_SS7))))return "Confira e aplique o total das embalagens.";
+ if(quantity===undefined||!Number.isFinite(quantity)||quantity<=0)return mode==='packages'?"Confira e aplique o total das embalagens.":"Informe uma quantidade maior que zero";
+ return undefined;
+}
