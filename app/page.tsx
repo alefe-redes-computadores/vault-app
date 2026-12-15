@@ -6,7 +6,7 @@ import {administrationFeedback} from "@/lib/user-operation-feedback";
 import {HomeBrainPriorityCards} from "@/components/home/HomeBrainPriorityCards";
 import {HomeBrainLedgerDetail} from "@/components/home/HomeBrainLedgerDetail";
 import {NotificationQuickMenu} from "@/components/notifications/NotificationInboxExperience";
-import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
+import {useMacro02ModeR5,useScopedMacro02Display} from "@/hooks/useMacro02ModeR5";
 import {buildTodayTimelineItems} from "@/lib/today/build-timeline-items";
 import {adaptTodayDoseCenter} from "@/lib/dose-premium/today-adapter";
 import {premiumRoutineEvidence,projectPremiumDaySummary,homeRoutineDestination} from "@/lib/today/experience-day-summary";
@@ -225,6 +225,7 @@ export default function HomePage() {
   } =
     useActivePersonId();
 
+  const macro02ModeForDisplay=useScopedMacro02Display(macro02Mode,authLoading?null:user?.id,activePersonId);
   const homeDoseScopeRef=useRef({user_id:user?.id??"",person_id:activePersonId??""});
   homeDoseScopeRef.current={user_id:user?.id??"",person_id:activePersonId??""};
 
@@ -583,7 +584,7 @@ export default function HomePage() {
   // No second clinical engine, no writer and no full-history read for this summary.
   const premiumHomeView=useMemo(()=>{
     const scope={user_id:user?.id??"",person_id:activePersonId??""};
-    const ready=macro02Mode==='premium'&&homeClinicalReady&&!medicationsLoading&&!doseLogsHojeLoading;
+    const ready=macro02ModeForDisplay==='premium'&&homeClinicalReady&&!medicationsLoading&&!doseLogsHojeLoading;
     const items=ready?buildTodayTimelineItems({
       medicamentos,doseLogs,medicos,tratamentos,farmacias,hospitais,
       historicoDoses:doseLogs,registros:[],renovacoes,dataSelecionada:hoje,isHoje:true,
@@ -597,10 +598,10 @@ export default function HomePage() {
       resolveSlot:item=>resolveDoseSlot(slots,item.medicamentoId||"",hoje,item.horario),
       plannedQuantityLabel:()=>undefined,
     });
-  },[macro02Mode,homeClinicalReady,medicationsLoading,doseLogsHojeLoading,medicamentos,doseLogs,medicos,tratamentos,farmacias,hospitais,renovacoes,user?.id,activePersonId,hoje,horaAtual]);
+  },[macro02ModeForDisplay,homeClinicalReady,medicationsLoading,doseLogsHojeLoading,medicamentos,doseLogs,medicos,tratamentos,farmacias,hospitais,renovacoes,user?.id,activePersonId,hoje,horaAtual]);
   const premiumHomeSummary=projectPremiumDaySummary(premiumHomeView);
   const doseProjectionReady=!medicationsLoading&&!doseLogsHojeLoading&&!doseLogsOntemLoading&&plannedEarlier!==undefined&&reviewDoseLogs!==undefined
-    &&(macro02Mode==='legacy'||macro02Mode==='premium'&&premiumHomeView.ready);
+    &&(macro02ModeForDisplay==='legacy'||macro02ModeForDisplay==='premium'&&premiumHomeView.ready);
   const dosesPendentesAtrasadas = useMemo<PendingDose[]>(() => {
     if(!doseProjectionReady)return [];
     const reviewIndex=indexHomeReviewRows([...(reviewDoseLogs??[]),...(plannedEarlier??[]),...doseLogsOntem,...doseLogs]);
@@ -618,7 +619,7 @@ export default function HomePage() {
   });
     // Older occurrences retain the existing bounded review authority. The current
     // day is the canonical Center partition, not an independent pending calculation.
-    const current=macro02Mode==='premium'?[...premiumHomeView.groups.overdue,...premiumHomeView.groups.due_now].filter(row=>row.routine).map(row=>({
+    const current=macro02ModeForDisplay==='premium'?[...premiumHomeView.groups.overdue,...premiumHomeView.groups.due_now].filter(row=>row.routine).map(row=>({
       medicamentoId:row.medication_id,nome:row.name,formato:row.format,cores:row.colors,data:row.day,horario:row.hour,diaLabel:"Hoje" as const,
       stockUnavailable:Boolean(medicamentosById.get(row.medication_id)&&hasKnownEmptyMedicationStock(medicamentosById.get(row.medication_id))),
     })):null;
@@ -627,7 +628,7 @@ export default function HomePage() {
   }, [
     medicamentosById,
     doseProjectionReady,
-    macro02Mode,premiumHomeView,
+    macro02ModeForDisplay,premiumHomeView,
     medicamentosAtivos,
     reviewDoseLogs,
     plannedEarlier,
@@ -652,11 +653,11 @@ export default function HomePage() {
     () => buildHomeDoseProgress(medicamentosAtivos, doseLogs),
     [medicamentosAtivos, doseLogs]
   );
-  const totalDosesPlanejadasHoje = macro02Mode==='premium'?premiumHomeSummary.total:doseProgress.planned;
-  const dosesTomadasDaRotinaHoje = macro02Mode==='premium'?premiumHomeSummary.taken:doseProgress.taken;
-  const progressoDosesHoje = macro02Mode==='premium'?premiumHomeSummary.adherencePercent??0:doseProgress.percentage;
-  const homeRoutineReady=macro02Mode==='legacy'&&!medicationsLoading&&!doseLogsHojeLoading||macro02Mode==='premium'&&premiumHomeSummary.ready&&!premiumHomeSummary.conflict;
-  const extrasTakenToday=macro02Mode==='premium'?premiumHomeSummary.extra:Math.max(0, dosesTomadasHoje - dosesTomadasDaRotinaHoje);
+  const totalDosesPlanejadasHoje = macro02ModeForDisplay==='premium'?premiumHomeSummary.total:doseProgress.planned;
+  const dosesTomadasDaRotinaHoje = macro02ModeForDisplay==='premium'?premiumHomeSummary.taken:doseProgress.taken;
+  const progressoDosesHoje = macro02ModeForDisplay==='premium'?premiumHomeSummary.adherencePercent??0:doseProgress.percentage;
+  const homeRoutineReady=macro02ModeForDisplay==='legacy'&&!medicationsLoading&&!doseLogsHojeLoading||macro02ModeForDisplay==='premium'&&premiumHomeSummary.ready&&!premiumHomeSummary.conflict;
+  const extrasTakenToday=macro02ModeForDisplay==='premium'?premiumHomeSummary.extra:Math.max(0, dosesTomadasHoje - dosesTomadasDaRotinaHoje);
   const proximaDoseContinuosP71 = useMemo(() =>
     nextHomeRoutineDoseP71(medicamentosAtivos, doseLogs || [], horaAtual),
     [medicamentosAtivos, doseLogs, horaAtual]
@@ -1400,7 +1401,7 @@ export default function HomePage() {
               description={routineContextP7R3.description} color={resumoContextual.color}
               completed={dosesTomadasDaRotinaHoje} scheduled={totalDosesPlanejadasHoje}
               progress={progressoDosesHoje}
-              canonicalSummary={macro02Mode==='premium'?premiumHomeSummary:undefined}
+              canonicalSummary={macro02ModeForDisplay==='premium'?premiumHomeSummary:undefined}
               unavailable={!homeRoutineReady}
               ctaLabel={doseProjectionReady && dosesPendentesAtrasadas.length > 0 ? "Revisar doses pendentes" : "Abrir rotina de doses"}
               onOpen={() => { trigger("vibrate"); if(homeRoutineDestination(doseProjectionReady,dosesPendentesAtrasadas.length)==="review") setModalPendenciasAberto(true); else router.push("/hoje?focus=doses"); }}
@@ -1418,7 +1419,7 @@ export default function HomePage() {
             </div>
           </motion.section>
           <CareContinuity key={careIdentity} scope={careScope} today={hoje}
-            ready={doseProjectionReady&&macro02Mode==='premium'} doses={dosesPendentesAtrasadas}
+            ready={doseProjectionReady&&macro02ModeForDisplay==='premium'} doses={dosesPendentesAtrasadas}
             verifiedKeys={careVerified.scope===careIdentity?careVerified.keys:[]} returnRevision={careReturnRevision}
             medications={medicamentos}
             onIndividual={()=>{setCareSelection(null);setModalPendenciasAberto(true);}}

@@ -794,12 +794,10 @@ export default function MaisPage() {
       return;
     }
 
-    const logText = syncLogs
-      .map(
-        (log) =>
-          `[${log.time}] ${log.type.toUpperCase()}: ${log.message}`
-      )
-      .join("\n");
+    // Aggregate only. Raw transport messages can contain private values.
+    const logText = formatPtBrQuantity(syncLogs.length, "evento", "eventos") +
+      " de sincronização nesta sessão. " +
+      (queueKnown ? formatPtBrQuantity(pendingQueueCount, "pendência", "pendências") : "Consultando pendências") + ".";
 
     showInfo(
       logText,
@@ -807,6 +805,8 @@ export default function MaisPage() {
     );
   }, [
     syncLogs,
+    pendingQueueCount,
+    queueKnown,
     showInfo,
     showToast,
   ]);
@@ -825,27 +825,27 @@ export default function MaisPage() {
     DIAGNOSTIC_OWNER_EMAIL;
 
   useEffect(() => {
-    if (!isDiagnosticOwner) {
+    if (!isDiagnosticOwner || !user?.id) {
       disableEruda();
       setErudaEnabled(false);
       return;
     }
 
-    const enabled = isErudaPreferenceEnabled();
-    setErudaEnabled(enabled);
-
-    if (enabled) {
-      void enableEruda().catch(() => {
-        disableEruda();
-        setErudaEnabled(false);
-      });
-    } else {
-      disableEruda();
-    }
-  }, [isDiagnosticOwner]);
+    // Return to an already open console only for its current owner.
+    // A persisted preference can never initiate a new script download.
+    setErudaEnabled(isErudaPreferenceEnabled(user.id));
+    const close=()=>{disableEruda();setErudaEnabled(false);};
+    const refresh=()=>setErudaEnabled(!document.hidden && isErudaPreferenceEnabled(user.id));
+    window.addEventListener("pagehide",close);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{
+      window.removeEventListener("pagehide",close);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  }, [isDiagnosticOwner, user?.id]);
 
   const handleErudaToggle = useCallback(async () => {
-    if (!isDiagnosticOwner || erudaLoading) return;
+    if (!isDiagnosticOwner || !user?.id || !diagnosticOpen || erudaLoading) return;
 
     trigger("vibrate");
     setErudaLoading(true);
@@ -856,17 +856,18 @@ export default function MaisPage() {
         setErudaEnabled(false);
         showToast("Console avançado desativado", "info");
       } else {
-        await enableEruda();
+        await enableEruda(user.id);
         setErudaEnabled(true);
         showToast("Console avançado ativado neste dispositivo", "success");
       }
     } catch (error) {
-      console.error("[Diagnóstico] Falha ao alterar Eruda:", error);
+      disableEruda();
+      setErudaEnabled(false);
       showError("Não foi possível carregar o console avançado.");
     } finally {
       setErudaLoading(false);
     }
-  }, [isDiagnosticOwner, erudaLoading, erudaEnabled, trigger, showToast, showError]);
+  }, [isDiagnosticOwner, user?.id, diagnosticOpen, erudaLoading, erudaEnabled, trigger, showToast, showError]);
 
   // ============================================================
   // ACESSO RÁPIDO
@@ -1171,61 +1172,22 @@ export default function MaisPage() {
           <MoreArea id="avancadas" preview="Diagnóstico e manutenção" onLeave={()=>setDiagnosticOpen(false)}>
             <div className="grid grid-cols-1 gap-2">
           {isDiagnosticOwner && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.28, delay: 0.1 }}
-              className="vault-deferred overflow-hidden rounded-[20px] border border-violet-400/20 bg-violet-400/[0.035] shadow-sm"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  trigger("vibrate");
-                  setDiagnosticOpen((current) => !current);
-                }}
-                id="mais-recurso-diagnostico" data-more-search="Ferramentas avançadas" data-more-terms="console avançado proprietário integridade"
-                aria-expanded={diagnosticOpen}
-                className="flex min-h-16 w-full items-center justify-between p-3.5 text-left transition-all active:scale-[0.99]"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-violet-400/20 bg-violet-400/10 text-violet-400">
-                    <Terminal size={18} />
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p className="min-w-0 text-sm font-semibold leading-snug text-ink-primary">
-                        Ferramentas avançadas
-                      </p>
-                      <span className="rounded-full bg-violet-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-300">
-                        Proprietário
-                      </span>
-                    </div>
-
-                    <p className="truncate text-xs text-ink-muted">
-                      {pendingQueueCount > 0
-                        ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando análise`
-                        : syncLogs.length > 0
-                          ? `${syncLogs.length} eventos registrados`
-                          : "Verificações sob demanda"}
-                    </p>
-                  </div>
-                </div>
-
-                {diagnosticOpen
-                  ? <ChevronUp size={17} className="text-ink-faint" />
-                  : <ChevronDown size={17} className="text-ink-faint" />}
+            <section className="min-w-0 space-y-2" aria-label="Verificações do proprietário">
+              <button type="button" id="mais-recurso-diagnostico"
+                data-more-search="Diagnóstico do proprietário" data-more-terms="console avançado proprietário integridade"
+                aria-expanded={diagnosticOpen} aria-controls="mais-verificacoes"
+                onClick={()=>{trigger("vibrate");setDiagnosticOpen(current=>!current);}}
+                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-surface-border bg-surface px-3 py-2 text-left">
+                <Terminal size={18} className="shrink-0 text-ice" aria-hidden="true"/>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-ink-primary">Diagnóstico do proprietário</span>
+                  <span className="block break-words text-xs text-ink-muted">Verificar envios e acessar o console</span>
+                </span>
+                {diagnosticOpen ? <ChevronUp size={17}/> : <ChevronDown size={17}/>}
               </button>
-
-              <AnimatePresence initial={false}>
+              <div id="mais-verificacoes" hidden={!diagnosticOpen}>
                 {diagnosticOpen && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="grid grid-cols-1 gap-2 border-t border-violet-400/10 p-3">
+                    <div className="grid min-w-0 grid-cols-1 gap-2">
                       {user?.id && <Macro02EvidencePanel key={user.id} accountId={user.id} active={diagnosticOpen && isDiagnosticOwner} externalConsoleActive={erudaEnabled || erudaLoading} />}
                       <button
                         type="button"
@@ -1247,7 +1209,7 @@ export default function MaisPage() {
                       >
                         <Terminal size={17} className="text-violet-400" />
                         <span className="text-xs font-medium text-ink-primary">
-                          Consultar logs
+                          Resumo de sincronização
                         </span>
                       </button>
 
@@ -1262,7 +1224,7 @@ export default function MaisPage() {
                       >
                         <Trash2 size={17} className="text-coral" />
                         <span className="text-xs font-medium text-ink-primary">
-                          Limpar logs
+                          Limpar histórico de diagnóstico
                         </span>
                       </button>
 
@@ -1284,7 +1246,7 @@ export default function MaisPage() {
                             Console avançado
                           </span>
                           <span className="mt-0.5 block text-[10px] text-ink-muted">
-                            {erudaEnabled ? "Ativo somente neste dispositivo" : "Carregar apenas quando necessário"}
+                            {erudaEnabled ? "Ativo somente neste dispositivo" : "Carrega código externo com acesso à página. Não compartilhe dados privados."}
                           </span>
                         </span>
                         <span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase ${
@@ -1296,10 +1258,9 @@ export default function MaisPage() {
                         </span>
                       </button>
                     </div>
-                  </motion.div>
                 )}
-              </AnimatePresence>
-            </motion.div>
+              </div>
+            </section>
           )}
               <details id="mais-recurso-manutencao" data-more-close-on-leave data-more-search="Manutenção local" data-more-terms="limpar dados dispositivo" className="rounded-[18px] border border-amber-400/15 bg-surface/35 px-3"><summary className="min-h-12 cursor-pointer py-3 text-xs font-semibold text-ink-muted">Manutenção local</summary>
               {/* Limpar dados */}

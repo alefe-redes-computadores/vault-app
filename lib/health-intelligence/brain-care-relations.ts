@@ -6,10 +6,11 @@ type DirectRef = {kind:string;id:string};
 export type BrainContextLink = {tipo:"medico"|"farmacia"|"tratamento"|"consulta"|"exame"|"documento";id:string};
 
 /** An ambiguous typed identity is never used to derive a second relationship. */
-function uniqueOwned<T extends Owned>(rows:readonly T[],userId:string,personId:string):Array<T & {id:string}> {
+function uniqueOwned<T extends Owned>(rows:readonly T[],userId:string,personId:string,wanted?:ReadonlySet<string>):Array<T & {id:string}> {
+  if(wanted?.size===0)return [];
   const map=new Map<string,(T & {id:string})|null>();
   for(const row of rows) {
-    if(!row.id||row.user_id!==userId||row.person_id!==personId)continue;
+    if(!row.id||(wanted&&!wanted.has(row.id))||row.user_id!==userId||row.person_id!==personId)continue;
     map.set(row.id,map.has(row.id)?null:{...row,id:row.id});
   }
   return [...map.values()].filter((row):row is T & {id:string}=>row!==null);
@@ -24,21 +25,23 @@ export function brainLinkedDirectoryIds(groups:ReadonlyArray<readonly DirectoryL
 export function brainContextualReferences(context:HealthInsightContext,direct:readonly DirectRef[],userId:string,personId:string):BrainContextLink[] {
   if(context.userId!==userId||context.personId!==personId)return [];
   const directIds=(kind:string)=>new Set(direct.filter(ref=>ref.kind===kind).map(ref=>ref.id));
-  const meds=uniqueOwned(context.medicamentos,userId,personId);
   const medIds=directIds("medicamento");
-  const relatedMeds=meds.filter(row=>medIds.has(row.id));
+  const relatedMeds=uniqueOwned(context.medicamentos,userId,personId,medIds);
   const txIds=directIds("tratamento");
-  const allTreatments=uniqueOwned(context.tratamentos,userId,personId);
+  const allTreatments=uniqueOwned(context.tratamentos,userId,personId,medIds.size?undefined:txIds);
   const knownTxIds=new Set(allTreatments.map(row=>row.id));
   for(const row of relatedMeds)for(const id of row.tratamento_ids??[])if(knownTxIds.has(id))txIds.add(id);
   for(const row of allTreatments)if((row.medicamento_ids??[]).some(id=>medIds.has(id)))txIds.add(row.id);
   const consultIds=directIds("consulta"),examIds=directIds("exame");
-  const consultations=uniqueOwned(context.consultas,userId,personId).filter(row=>consultIds.has(row.id)||(row.medicamento_ids??[]).some(id=>medIds.has(id))||(row.tratamento_ids??[]).some(id=>txIds.has(id)));
-  const exams=uniqueOwned(context.exames,userId,personId).filter(row=>examIds.has(row.id)||(row.tratamento_ids??[]).some(id=>txIds.has(id)));
+  const consultations=uniqueOwned(context.consultas,userId,personId,medIds.size||txIds.size?undefined:consultIds).filter(row=>consultIds.has(row.id)||(row.medicamento_ids??[]).some(id=>medIds.has(id))||(row.tratamento_ids??[]).some(id=>txIds.has(id)));
+  const exams=uniqueOwned(context.exames,userId,personId,txIds.size?undefined:examIds).filter(row=>examIds.has(row.id)||(row.tratamento_ids??[]).some(id=>txIds.has(id)));
   const treatments=allTreatments.filter(row=>txIds.has(row.id));
-  const renewals=uniqueOwned(context.renovacoes??[],userId,personId).filter(row=>directIds("renovacao").has(row.id));
-  const withdrawals=uniqueOwned(context.retiradas??[],userId,personId).filter(row=>directIds("retirada").has(row.id));
-  const surgeries=uniqueOwned(context.cirurgias,userId,personId).filter(row=>directIds("cirurgia").has(row.id));
+  const renovacaoIds=directIds("renovacao");
+  const retiradaIds=directIds("retirada");
+  const cirurgiaIds=directIds("cirurgia");
+  const renewals=uniqueOwned(context.renovacoes??[],userId,personId,renovacaoIds);
+  const withdrawals=uniqueOwned(context.retiradas??[],userId,personId,retiradaIds);
+  const surgeries=uniqueOwned(context.cirurgias,userId,personId,cirurgiaIds);
   const directories=brainLinkedDirectoryIds([relatedMeds,treatments,consultations,exams,renewals,withdrawals,surgeries],userId,personId);
   const out:BrainContextLink[]=[];
   const add=(tipo:BrainContextLink["tipo"],values:Iterable<string>)=>{for(const id of values)out.push({tipo,id});};

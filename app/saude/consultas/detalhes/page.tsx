@@ -1,5 +1,10 @@
 // app/saude/consultas/detalhes/page.tsx
 "use client";
+import {focusedVisitDocumentH} from "@/lib/health-intelligence/feature-discovery";
+import {useSharedHealthIntelligence} from "@/contexts/HealthIntelligenceContext";
+import {useVaultDiscoveryPreferences} from "@/hooks/useVaultDiscoveryPreferences";
+import {useCareOpportunityDismissal} from "@/lib/care-continuity/discovery";
+import {getLocalTodayISO} from "@/lib/health-utils";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
 import {ClinicalReverseProcedureA9} from '@/components/saude/ClinicalReverseProcedureA9';
@@ -307,6 +312,28 @@ function intersects(
 // ============================================================
 // CONTENT
 // ============================================================
+
+type FocusPropsH={visitId:string;documentId:string;uid:string;pid:string};
+function VisitLinkH({uid,pid,visitId,documentId}:FocusPropsH){
+  const {context,isLoading,error}=useSharedHealthIntelligence();
+  const day=getLocalTodayISO();
+  const scope=useMemo(()=>({user_id:uid,person_id:pid}),[uid,pid]);
+  const item=useMemo(()=>isLoading||error?null:focusedVisitDocumentH(context,scope,{visitId,documentId,day}),
+    [context,isLoading,error,scope,visitId,documentId,day]);
+  if(!item)return null;
+  return <VisitActionH key={item.signature} item={item} scope={scope} day={day}/>;
+}
+function VisitActionH({scope,item,day}:{scope:{user_id:string;person_id:string};item:NonNullable<ReturnType<typeof focusedVisitDocumentH>>;day:string}){
+  const router=useRouter();
+  const {trigger}=useHapticFeedback();
+  const prefs=useVaultDiscoveryPreferences(scope.user_id,scope.person_id);
+  const state=useCareOpportunityDismissal(scope,item.signature,item.id);
+  if(!prefs.ready||!prefs.values.brain||!state.ready||state.dismissed)return null;
+  return <button type="button" className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-surface-border bg-surface px-4 text-left text-sm font-semibold text-sky-200"
+    onClick={()=>{if(day===getLocalTodayISO()){trigger("light");router.push(item.href);}}}>
+    <FileText size={17} aria-hidden="true"/>Ver documento da consulta
+  </button>;
+}
 
 function DetalhesConsultaContent() {
   const router =
@@ -1227,6 +1254,9 @@ function DetalhesConsultaContent() {
             )}
 
             {consulta && <ConsultationRelationsViewP6 consultation={consulta} medications={scopedMedicamentos}/>}
+            {user?.id && activePersonId && consulta.user_id===user.id && consulta.person_id===activePersonId &&
+              consulta.id && consulta.id===id && consulta.status==="realizada" && consulta.document_id && !consulta.anexo_url &&
+              <VisitLinkH uid={user.id} pid={activePersonId} visitId={consulta.id} documentId={consulta.document_id}/>}
             {consulta?.id && <ClinicalConsultationAssetsM3 consultationId={consulta.id} />}
             {consulta?.id && <SurgeryConsultationLinksM4P2 consultationId={consulta.id} />}
             {consulta?.id && <ClinicalReverseProcedureA9 kind="consultation" recordId={consulta.id} returnTo={`/saude/consultas/detalhes?id=${encodeURIComponent(consulta.id)}`} />}

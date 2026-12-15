@@ -1107,6 +1107,7 @@ export const doseLogsRepository = {
     scope:{user_id:string;person_id:string},
     selected:readonly {medicationId:string;actualAt:string;quantity:number;unit:import("@/lib/dose-premium/historical-unit").DoseUnitFields}[],
     asOf:string,
+    onStockIssue?:(medicationId:string)=>void,
   ){
     const auth=await getLocalFirstAuthUser();
     if(auth.error||auth.data.user?.id!==scope.user_id||!scope.person_id)throw Error("O contexto mudou. Abra novamente a revisão.");
@@ -1145,6 +1146,7 @@ export const doseLogsRepository = {
     };
     type Context=Awaited<ReturnType<typeof capture>> extends Map<string,infer C>?C:never;
     const evaluate=(item:(typeof selected)[number],{med,stock,conversion,revision}:Context,proof:CountChronology|null,required:Map<string,number>)=>{
+      try {
       const policy=automaticAdministrationStock({stock,revision,actualAt:item.actualAt,asOf,proof,quantity:item.quantity,unit:item.unit,conversion,strict:true});
       if(!policy.adjustStock)return; // A verified physical count already covered this fact.
       const debit=comparableDebit(item.quantity,item.unit,stock,conversion);
@@ -1152,6 +1154,11 @@ export const doseLogsRepository = {
       const total=(required.get(item.medicationId)??0)+debit;
       if(total>stock.balance)throw Error(med.nome+": o saldo não cobre todas as doses selecionadas.");
       required.set(item.medicationId,total);
+      } catch (error) {
+        // Pass scope only to the current review. No identifiers in errors or logs.
+        onStockIssue?.(item.medicationId);
+        throw error;
+      }
     };
     const snapshot=await db.transaction('r',[db.medicamentos,db.syncQueue],async()=>{
       const local=await capture();

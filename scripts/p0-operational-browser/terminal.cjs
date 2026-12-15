@@ -9,12 +9,15 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vault-p0-terminal-')),out=path.j
 fs.mkdirSync(out,{recursive:true});
 const more=fs.readFileSync(path.join(root,'app/mais/page.tsx'),'utf8');
 const start=more.indexOf('<MoreArea id="dados"'),end=more.indexOf('</MoreArea>',start)+11;
-assert(start>=0&&end>start);
+const backupStart=more.indexOf('<MoreRouteEntry id="backup"');
+const advancedStart=more.indexOf('<MoreArea id="avancadas"');
+const advancedEnd=more.indexOf('</MoreArea>',advancedStart)+11;
+assert(start>=0&&end>start&&backupStart>end&&advancedStart>backupStart&&advancedEnd>advancedStart);
 const fixture=`
 import React,{useState} from 'react';
 import {motion,AnimatePresence} from 'framer-motion';
 import {Activity,RefreshCw,AlertTriangle,CheckCircle2,ChevronRight,Shield,Terminal,ChevronUp,ChevronDown,ShieldAlert,Trash2,Loader2,Bug} from 'lucide-react';
-import {MoreArea} from '@/components/MoreSectionIndex';
+import {MoreArea,MoreRouteEntry} from '@/components/MoreSectionIndex';
 import {OperationalReadinessM103} from '@/components/OperationalReadinessM103';
 import {formatPtBrQuantity} from '@/lib/ui/quantity-ptbr';
 export function MoreFixture(){
@@ -23,7 +26,7 @@ export function MoreFixture(){
  const router={push:href=>{window.qaNavigation=href}},trigger=()=>{},handleSync=()=>{},setShowClearDataModal=()=>{window.qaMaintenance=true},setShowUnlockModal=()=>{},handleShowLogs=()=>{},clearLogs=()=>{},showToast=()=>{},handleErudaToggle=()=>{};
  const ExportButton=()=> <button type="button" className="min-h-12 w-full rounded-xl bg-surface p-3 text-sm">Exportar dados</button>;
  const Macro02EvidencePanel=()=> <p>Verificação técnica (porta sintética)</p>;
- return `+more.slice(start,end)+`;
+ return <div id="mais-workspace">`+more.slice(start,end)+more.slice(backupStart,more.indexOf('/>',backupStart)+2)+more.slice(advancedStart,advancedEnd)+`</div>;
 }
 `;
 fs.writeFileSync(path.join(dir,'more.tsx'),fixture);
@@ -73,7 +76,13 @@ createRoot(document.getElementById('root')).render(<App/>);
  await open('surface=color');assert.equal(await p.locator('input[type=color]').count(),0,'no native color picker');await p.getByRole('button',{name:'Personalizar cor',exact:true}).click();assert(await p.getByRole('dialog',{name:'Personalizar cor'}).isVisible());const beforeColor=await p.getByTestId('colors').textContent();await p.getByLabel('Matiz',{exact:true}).fill('180');await capture('color-editor');await p.getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(await p.getByTestId('colors').textContent(),beforeColor);await p.getByRole('button',{name:'Personalizar cor',exact:true}).click();await p.getByText('Informar código HEX (opcional)',{exact:true}).click();await p.getByLabel('Código da cor').fill('#123ABC');await p.getByRole('button',{name:'Aplicar e salvar cor'}).click();assert((await p.getByTestId('colors').textContent()).includes('#123ABC'));await capture('color');
  await open('surface=pharmacy');await p.getByRole('button',{name:'Serviço público',exact:true}).click();await p.getByRole('button',{name:'Cor #60A5FA',exact:true}).click();assert((await p.getByTestId('identity').textContent()).includes('#60A5FA'));await capture('pharmacy');
  await open('surface=catalog');await p.getByRole('button',{name:'Usar referência Referência sintética'}).click();assert(await p.getByText('Fabricante no registro: Fabricante sintético').isVisible());await capture('catalog');
- await open('surface=more');await p.locator('#mais-recurso-central-diagnostico').click();assert.equal(await p.evaluate(()=>window.qaNavigation),'/diagnostico');assert(await p.locator('#mais-recurso-backup').isVisible());const backup=await p.locator('#mais-recurso-backup').boundingBox(),sync=await p.locator('#mais-recurso-sync').boundingBox(),exportBox=await p.locator('#mais-recurso-exportar').boundingBox();assert(backup&&sync&&exportBox&&Math.abs(backup.width-sync.width)<=2&&Math.abs(exportBox.width-sync.width)<=2,'Mais recovery/export must be full width');assert(await p.getByText('Ferramentas avançadas',{exact:true}).evaluate(e=>e.scrollWidth<=e.clientWidth+1),'advanced title clipping');assert(await p.getByText('Limpar dados locais',{exact:true}).isHidden());await capture('more');await p.locator('#mais-recurso-diagnostico').click();assert(await p.getByText('Consultar logs',{exact:true}).isVisible());await capture('more-advanced');
+ await open('surface=more');
+ const enterArea=async id=>{await p.locator('#mais-destino-'+id+' [data-more-entry]').click();await p.locator('#mais-'+id+'[open]').waitFor();};
+ const leaveArea=async id=>{await p.locator('#mais-destino-'+id+' [data-more-header] a').click();await p.locator('#mais-'+id+'[open]').waitFor({state:'hidden'});};
+ await enterArea('dados');await p.locator('#mais-recurso-central-diagnostico').click();assert.equal(await p.evaluate(()=>window.qaNavigation),'/diagnostico');const sync=await p.locator('#mais-recurso-sync').boundingBox(),exportBox=await p.locator('#mais-recurso-exportar').boundingBox();await leaveArea('dados');const backup=await p.locator('#mais-recurso-backup').boundingBox();assert(backup&&sync&&exportBox&&Math.abs(backup.width-sync.width)<=2&&Math.abs(exportBox.width-sync.width)<=2,'Mais recovery/export must be full width');await enterArea('avancadas');assert.equal(await p.locator('#mais-destino-avancadas h2').count(),1);
+ assert.equal(await p.locator('#mais-avancadas button').getByText('Ferramentas avançadas',{exact:true}).count(),0);
+ assert(await p.getByRole('heading',{name:'Ferramentas avançadas',exact:true}).evaluate(e=>e.scrollWidth<=e.clientWidth+1),'advanced title clipping');assert(await p.getByText('Limpar dados locais',{exact:true}).isHidden());await capture('more');await p.locator('#mais-recurso-diagnostico').click();assert(await p.getByText('Resumo de sincronização',{exact:true}).isVisible());const widthOwner=await p.locator('#mais-recurso-diagnostico').boundingBox();assert(widthOwner&&Math.abs(widthOwner.width-backup.width)<=2);await capture('more-advanced');
+ await leaveArea('avancadas');await enterArea('avancadas');assert.equal(await p.locator('#mais-recurso-diagnostico').getAttribute('aria-expanded'),'false');
  await open('surface=more&member=1');assert.equal(await p.locator('#mais-recurso-diagnostico').count(),0);assert(await p.locator('#mais-recurso-backup').isVisible());await capture('more-member');await p.close();
  }
  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({source:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),fixture:true,results},null,2));console.log('P0_TERMINAL_VISUAL_OK',results.length);

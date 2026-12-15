@@ -1,3 +1,4 @@
+import { exactMacro02ValueIdentity } from "@/lib/dose-premium/cutover-storage-codec";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { buildPrescriptionLifecycle } from "@/lib/health-intelligence/prescription-lifecycle";
 import { isPrescriptionOnly, isFutureAcquisition } from "@/lib/health-supply/renewal-event";
@@ -406,14 +407,16 @@ export const retiradasRepository={
       async()=>{
         await authority.assertCurrent();
         const latest = await db.retiradas.get(id);
-        if (!latest || latest.user_id!==userId || latest.person_id!==personId || latest.updated_at !== current.updated_at || latest.data !== current.data || latest.status !== current.status) {
+        if (!latest || latest.user_id!==userId || latest.person_id!==personId || latest.updated_at !== current.updated_at || latest.data !== current.data || latest.status !== current.status || exactMacro02ValueIdentity(latest)!==exactMacro02ValueIdentity(current)) {
           throw new Error("A retirada foi atualizada. Reabra para revisar o reagendamento.");
         }
         const fresh=await db.medicamentos.get(next.medicamento_id);
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==personId||(authority.writer==='legacy'&&(fresh.estoque_ciclo_id!=null||('macro02_stock_managed' in fresh&&fresh.macro02_stock_managed===true))))throw Error('Medicamento incompatível com a retirada.');
+        if (exactMacro02ValueIdentity(fresh)!==exactMacro02ValueIdentity(medicamento))
+          throw Error("O cadastro mudou durante a revisão. Reabra a retirada.");
         await db.retiradas.put(next);
         if (current.tipo === "sus" && next.tipo === "sus" && current.medicamento_id === next.medicamento_id && next.status === "agendada" && next.data !== current.data) {
-          const freshMedication = await db.medicamentos.get(next.medicamento_id);
+          const freshMedication = fresh;
           if (freshMedication?.person_id === personId && freshMedication.user_id === userId && freshMedication.data_retorno_sus === current.data) {
             const mirrored = {...freshMedication, data_retorno_sus: next.data, updated_at: next.updated_at, synced: false};
             await db.medicamentos.put(mirrored);
@@ -489,7 +492,7 @@ export const retiradasRepository={
       async()=>{
         await authority.assertCurrent();
         const fresh=await db.retiradas.get(current.id!);
-        if(!fresh||fresh.user_id!==userId||fresh.person_id!==personId||fresh.updated_at!==current.updated_at)throw Error('Retirada alterada. Revise novamente.');
+        if(!fresh||fresh.user_id!==userId||fresh.person_id!==personId||fresh.updated_at!==current.updated_at||exactMacro02ValueIdentity(fresh)!==exactMacro02ValueIdentity(current))throw Error('Retirada alterada. Revise novamente.');
         const medication=await db.medicamentos.get(fresh.medicamento_id);
         if(!medication||medication.user_id!==userId||medication.person_id!==personId||(authority.writer==='legacy'&&(medication.estoque_ciclo_id!=null||('macro02_stock_managed' in medication&&medication.macro02_stock_managed===true))))throw Error('Medicamento incompatível com a retirada.');
         await db.retiradas.delete(current.id!);

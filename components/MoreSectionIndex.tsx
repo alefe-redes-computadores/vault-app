@@ -120,7 +120,7 @@ export function MoreArea({id, children, preview, accessibleLabel, defaultOpen = 
         data-vault-default-open={defaultOpen ? "1" : "0"}
         className="hidden min-w-0 scroll-mt-24 open:block group-target/destination:block">
         <summary className="sr-only">{label}</summary>
-        <div className={id === "atualizacoes" ? "min-w-0 space-y-3" : "min-w-0 space-y-3 rounded-[18px] border border-surface-border/60 bg-surface p-3"}>{children}</div>
+        <div className={id === "atualizacoes" || id === "avancadas" || id === "dados" || id === "evolucoes" ? "min-w-0 space-y-3" : "min-w-0 space-y-3 rounded-[18px] border border-surface-border/60 bg-surface p-3"}>{children}</div>
       </details>
     </article>
   );

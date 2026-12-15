@@ -31,11 +31,15 @@ const offlineDenial={
 };
 const localAccount=async()=>{const a=await getLocalFirstAuthUser();return a.error?null:a.data.user?.id??null;};
 const online=()=>typeof navigator!=='undefined'&&navigator.onLine;
-let observedUIMode: { uid: string; mode: 'premium' | 'legacy' } | null = null;
-export function getObservedMacro02UIMode(uid: string) {
- return observedUIMode?.uid === uid ? observedUIMode.mode : null;
+let observedUIMode: { uid: string; person?:string; mode: 'premium' | 'legacy' } | null = null;
+export function getObservedMacro02UIMode(uid: string,person?:string) {
+ return observedUIMode?.uid === uid && !!person && observedUIMode.person===person ? observedUIMode.mode : null;
+}
+export function bindMacro02Display(uid:string,person:string,mode:'premium'|'legacy'){
+ if(observedUIMode?.uid===uid&&observedUIMode.mode===mode&&person)observedUIMode.person=person;
 }
 export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 'hold' | 'unavailable') {
+ if(observedUIMode?.uid===uid&&(observedUIMode.mode===mode||mode==='unavailable'))return;
  observedUIMode = mode === 'premium' || mode === 'legacy' ? { uid, mode } : null;
 }
 async function readScopedRecord(uid:string,scope:IndependentDoseScopeR5,allowMissing=false):Promise<string|null>{

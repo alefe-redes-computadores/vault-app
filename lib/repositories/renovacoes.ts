@@ -1313,6 +1313,13 @@ export const renovacoesRepository = {
         }
         const currentMedication=await db.medicamentos.get(medicamentoId);
         if(!currentMedication || currentMedication.person_id!==personId || currentMedication.user_id!==userId) throw new Error("Medicamento não pertence à pessoa ativa.");
+        // Do not mix a fresh pointer with dates reviewed against another
+        // version, even if both writes used the same millisecond.
+        if (!somenteAquisicao && (
+          currentMedication.document_id!==medicamento.document_id ||
+          currentMedication.data_receita!==medicamento.data_receita ||
+          currentMedication.proxima_renovacao!==medicamento.proxima_renovacao
+        )) throw Error("A receita mudou durante a revisão. Confira o documento e as datas novamente.");
         if(options.canonicalPrescriptionDocument){
           if(!somenteReceita||!documentId)throw Error("Confira o documento da receita.");
           const doc=await db.documents.get(documentId);
@@ -1432,7 +1439,13 @@ export const renovacoesRepository = {
           stockIntent=parseStockAtomicIntent({version:2,mode:'acquisition',operationId:countOperationIdentity(beforeStock.basis,observedStockContext(medicamentoPersistido,scope).basis,()=>crypto.randomUUID()),previous:null,after:null,stockBefore:beforeStock,stockAfter:observedStockContext(medicamentoPersistido,scope),stockRevisionBefore:currentMedication.updated_at??null,stockRevisionAfter:medicamentoPersistido.updated_at??null,stockReferenceAfter:medicamentoPersistido.estoque_data_referencia??null,beforeCount:captureStockCount(currentMedication),afterCount:captureStockCount(medicamentoPersistido),acquisition:acquisitionWire(cleanRenovacao),medicationPatch:acquisitionMedicationPatch(currentMedication,medicamentoPersistido),withdrawalId:options.retiradaId??null,withdrawalBefore:receiptWithdrawal?withdrawalReceiptWire(receiptWithdrawal):null,withdrawalAfter:completed?withdrawalReceiptWire(completed):null,countedCurrentStock:options.countedCurrentStock??null,initialStockQuantity:options.initialStockQuantity??null,...position});
         }else if(!isPremium){
           await enfileirarOperacao("renovacoes","add",cleanRenovacao,{dispatchSync:false});
-          await enfileirarOperacao("medicamentos","update",medicamentoPersistido,{dispatchSync:false});
+          // The local model uses undefined. Only an explicit clear on the
+          // prescription path becomes a wire null. Acquisition never clears it.
+          const wireMedication=!somenteAquisicao && data.document_id===null &&
+            !medicamentoPersistido.document_id
+              ? {...medicamentoPersistido,document_id:null}
+              : medicamentoPersistido;
+          await enfileirarOperacao("medicamentos","update",wireMedication,{dispatchSync:false});
         }
 
         if(completed){

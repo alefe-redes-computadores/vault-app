@@ -28,6 +28,39 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const day=new Date().toISOString().slice(0,10),at=day+'T00:00:00Z',common={user_id:uid,person_id:pid,created_at:at,updated_at:at,synced:true};
  const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',cores:['#AABBCC'],estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
  await db.persons.add({id:pid,user_id:uid});await db.medicamentos.add(med);
+ // Reproduce the historical coalescing mechanism without a real session.
+ {
+  const {enfileirarOperacao:enqueue}=load('lib/sync/enfileirarOperacao.ts');
+  const sample={...med,id:id(810),document_id:id(811),data_receita:'2026-01-01',proxima_renovacao:'2026-02-01'};
+  const put=row=>enqueue('medicamentos','update',row,{dispatchSync:false});
+  await db.medicamentos.add(sample);await put(sample);
+  const prior=await db.syncQueue.toArray();
+  const {document_id,...detached}=sample;
+  for(const key of ['document_id','data_receita','proxima_renovacao']){
+   const next={...sample};delete next[key];
+   await assert.rejects(db.transaction('rw',db.medicamentos,db.syncQueue,async()=>{
+    await db.medicamentos.put(next);await put(next);
+   }),/documento ou as datas/);
+   assert.deepEqual(await db.medicamentos.get(sample.id),sample);
+   assert.deepEqual(await db.syncQueue.toArray(),prior);
+  }
+  await assert.rejects(put({...sample,person_id:id(812)}),/outro contexto/);
+  await assert.rejects(put({...sample,user_id:id(813)}),/identidade conflitante/);
+  await put({...detached,document_id:undefined});
+  assert.equal((await db.syncQueue.get(prior[0].id)).payload.document_id,document_id);
+  await db.transaction('rw',db.medicamentos,db.syncQueue,async()=>{
+   await db.medicamentos.put(detached);await put({...detached,document_id:null});
+  });
+  db.close();await db.open();
+  await put(detached); // a later edit must not erase the queued clear
+  const current=await db.syncQueue.get(prior[0].id);
+  assert.equal(current.payload.document_id,null);
+  assert.equal(current.payload.data_receita,sample.data_receita);
+  assert.equal(current.payload.proxima_renovacao,sample.proxima_renovacao);
+  assert.equal((await db.medicamentos.get(sample.id)).document_id,undefined);
+  await db.syncQueue.delete(current.id);await db.medicamentos.delete(sample.id);
+  console.log('XXIII_HA_SNAPSHOT_SCOPE_NULL_RESTART_PASS');
+ }
  if(process.env.VAULT_XXII_INDEPENDENT_FIXTURE==='1'){
  const journal=load('lib/care-continuity/draft-journal.ts'),scope={user_id:uid,person_id:pid},today='2098-01-02',stamp=Date.now();
  const draft={id:id(250),scope,medicationId:mid,day:'2098-01-01',hour:'08:00',status:'reviewed'};

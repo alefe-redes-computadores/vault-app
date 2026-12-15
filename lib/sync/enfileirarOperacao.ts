@@ -235,6 +235,10 @@ export async function enfileirarOperacao(
       "undefined" &&
     window.__isCloudUpdate
   ) {
+    // An explicit local writer must roll back its transaction if its intent
+    // cannot be staged. A pull must never look like a successful local save.
+    if (["medicamentos","renovacoes","retiradas","doseLogs"].includes(tabela))
+      throw Error("Aguarde a atualização dos registros e tente novamente.");
     if(tabela==="documents")throw Error("Aguarde a atualização dos documentos e tente novamente.");
     console.log(
       `[Anti-Eco] Ignorando operação na fila (${tabela}) porque o dado veio da nuvem.`
@@ -330,6 +334,36 @@ export async function enfileirarOperacao(
   if(['doseLogs','medicamentos','renovacoes','retiradas'].includes(tabela)){
     const owner=payloadNovo.user_id;
     if(typeof owner!=='string'||!owner||existente.payload?.user_id!==owner)throw Error('Fila clínica com identidade conflitante; nenhuma intenção foi mesclada.');
+  }
+  if (["medicamentos","renovacoes","retiradas","doseLogs"].includes(tabela)) {
+    const previous=existente.payload;
+    if (existente.table!==tabela || previous.id!==id ||
+        typeof payloadNovo.person_id!=="string" || !payloadNovo.person_id ||
+        previous.person_id!==payloadNovo.person_id ||
+        previous.macro02_atomic!==undefined || previous.macro02_metadata!==undefined ||
+        previous.macro02_compound!==undefined || previous.legacy_recovery_id!==undefined)
+      throw Error("Este envio já está vinculado a outro contexto ou operação. Reabra o registro.");
+    if (tabela==="medicamentos" && operacao!=="delete") {
+      // Omission cannot silently resurrect a stale pointer or a prior date.
+      // Retain a previous value only if it still exists in the local row.
+      // Explicit null is an intentional clear. Never synthesize a date.
+      const inherited=["document_id","data_receita","proxima_renovacao"].filter(
+        key=>payloadNovo[key]===undefined && previous[key]!==undefined
+      );
+      if (inherited.length) {
+        const local=await db.medicamentos.get(id);
+        if (!local || local.user_id!==payloadNovo.user_id || local.person_id!==payloadNovo.person_id)
+          throw Error("Confira a pessoa e o cadastro antes de salvar.");
+        for (const key of inherited) {
+          const value=Reflect.get(local,key);
+          // An already queued explicit clear survives the local undefined
+          // representation. No new clear is inferred from an omission.
+          if (value!==previous[key] && !(value===undefined && previous[key]===null))
+            throw Error("O documento ou as datas mudaram. Confira a receita antes de salvar.");
+          payloadNovo[key]=previous[key];
+        }
+      }
+    }
   }
   if(tabela==='documents'&&(!payloadNovo.user_id||!payloadNovo.person_id||existente.payload?.user_id!==payloadNovo.user_id||existente.payload?.person_id!==payloadNovo.person_id))throw Error('Fila documental com contexto conflitante; nenhuma intenção foi mesclada.');
   if(existente.payload.macro02_compound!==undefined)throw Error('Envelope composto existente não pode ser mesclado.');

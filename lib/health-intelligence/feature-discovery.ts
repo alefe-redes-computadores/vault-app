@@ -6,6 +6,7 @@ import type {HealthInsightContext} from "@/lib/health-insights";
 import {canonicalExamRoute,scopedCanonicalExamRows} from "@/lib/health-intelligence/canonical-exam-context";
 import {hasIndependentAcquisitionDecision} from "@/lib/health-supply/independent-acquisition";
 import {isFutureAcquisition} from "@/lib/health-supply/renewal-event";
+import {withReturnTarget} from "@/lib/navigation/return-context";
 export const FEATURE_GROUPS=[
  {id:"organize",title:"Organizar meu cuidado",items:[
   {id:"review",label:"Revisar registros anteriores",purpose:"Organize vários dias em uma sessão, confirmando somente o que aconteceu.",href:"/?open=care-continuity",tone:"routine"},
@@ -163,4 +164,32 @@ export function sharedFeatureOpportunities(ctx:HealthInsightContext|null,scope:S
  const prior=discoverySnapshots.get(ctx);if(prior)return prior;
  const next=Object.freeze(projectFeatureOpportunities(ctx,scope).map(item=>Object.freeze(item)));
  discoverySnapshots.set(ctx,next);return next;
+}
+
+// A detail may show its own document even when another consultation is newer.
+// Only presentation metadata. Access remains with the protected destination.
+type FocusH = {visitId:string;documentId:string;day:string};
+function focusedOwnedH<T extends Owned>(rows:readonly T[],id:string,scope:Scope):T|undefined{
+ let hit:T|undefined;
+ for(const row of rows){
+  if(row.id!==id||row.user_id!==scope.user_id||row.person_id!==scope.person_id||row.deleted_at)continue;
+  if(hit)return undefined;
+  hit=row;
+ }
+ return hit;
+}
+export function focusedVisitDocumentH(ctx:HealthInsightContext|null,scope:Scope,focus:FocusH){
+ if(!ctx||!validId(scope.user_id)||!validId(scope.person_id)||ctx.userId!==scope.user_id||ctx.personId!==scope.person_id||
+    !civil(focus.day)||ctx.hoje!==focus.day||!validId(focus.visitId)||!validId(focus.documentId))return null;
+ const visit=focusedOwnedH(ctx.consultas,focus.visitId,scope);
+ if(!visit||visit.status!=="realizada"||!civil(visit.data)||visit.data>focus.day||visit.document_id!==focus.documentId)return null;
+ const doc=focusedOwnedH(ctx.documentos,focus.documentId,scope);
+ if(doc?.category_id!=="saude"||("vault_id" in doc && doc.vault_id))return null;
+ try{
+  const origin=target("/saude/consultas/detalhes",focus.visitId);
+  const raw=target("/saude/documentos/detalhes",focus.documentId);
+  const href=withReturnTarget(raw,origin);
+  if(href.length>2048||origin.length>2048||raw.length>2048)return null;
+  return {href,id:"visit-document",signature:JSON.stringify([scope.user_id,scope.person_id,"visit-document",focus.visitId,focus.documentId,visit.data])};
+ }catch{return null;}
 }

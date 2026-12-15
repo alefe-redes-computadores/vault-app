@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {useAuth} from '@/hooks/useAuth';
 import {supabase} from '@/lib/supabase/client';
 import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
-import {recoverKnownDeviceR5,getObservedMacro02UIMode,macro02DeviceAuthorityR5,rememberMacro02UIMode} from '@/lib/sync/macro02-device-r5';
+import {bindMacro02Display,recoverKnownDeviceR5,getObservedMacro02UIMode,macro02DeviceAuthorityR5,rememberMacro02UIMode} from '@/lib/sync/macro02-device-r5';
 import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 
 // UI lifecycle only. A pending check is never a writer or a confirmed hold.
@@ -16,6 +16,40 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
  const [mode,setMode]=useState<({uid:string}&Macro02UIStatusR5)|null>(null);
  useEffect(()=>{
   if(!uid||!enabled||loading){setMode(null);return;}
+  return subscribe(uid,setMode);
+ },[uid,enabled,loading]);
+ if(!enabled||!uid&&!loading)return {mode:'hold',reason:'review'};
+ if(loading||!uid)return {mode:'checking',reason:'checking'};
+ if(mode?.uid===uid)return {mode:mode.mode,reason:mode.reason,...(mode.isolatedMedicationId?{isolatedMedicationId:mode.isolatedMedicationId}:{})};
+ return {mode:'checking',reason:'checking'};
+}
+
+type Snapshot={uid:string}&Macro02UIStatusR5;
+type Listener=(value:Snapshot)=>void;
+type Channel={listeners:Set<Listener>;current?:Snapshot;stop:()=>void};
+const active=new Map<string,Channel>();
+
+// Mounted consumers share a lifecycle. No completed write authorization is stored here.
+function subscribe(uid:string,listener:Listener){
+ let channel=active.get(uid);
+ if(!channel){
+  const created:Channel={listeners:new Set(),stop:()=>{}};
+  channel=created;
+  active.set(uid,created);
+  created.stop=observe(uid,value=>{
+   created.current=value;
+   for(const receive of created.listeners)receive(value);
+  });
+ }
+ channel.listeners.add(listener);
+ if(channel.current)listener(channel.current);
+ return ()=>{
+  channel.listeners.delete(listener);
+  if(!channel.listeners.size){channel.stop();active.delete(uid);}
+ };
+}
+
+function observe(uid:string,setMode:Listener){
   let live=true,unavailable=false,queueBlocked=false,recoveredOnce=false,syncVersion=0,seq=0,timer:number|undefined;
   const host=macro02DeviceAuthorityR5(); // register the canonical invalidators first
   const clearTimer=()=>{if(timer!==undefined){window.clearTimeout(timer);timer=undefined;}};
@@ -26,6 +60,7 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
     if(!live||own!==seq)return;
     queueBlocked=r.mode==='hold'&&'queueBlocked' in r&&r.queueBlocked===true;
     let reason:Macro02UIReasonR5=r.mode!=='hold'?'ready':queueBlocked?'pending':r.online===false?'offline':r.enrollment?.state==='hold'||r.enrollment?.state==='frozen'?'denied':'review';
+    if(r.mode==='hold')rememberMacro02UIMode(uid,'hold');
     if(r.mode==='hold'&&r.online&&r.enrollment?.state==='premium'&&!('isolated' in r&&r.isolated)){
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;
@@ -58,6 +93,7 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
     if(error instanceof Error&&['M02_R5_DEVICE_SCOPE','M02_ENROLLMENT_SCOPE','M02_ENROLLMENT_EPOCH'].includes(error.message)){rememberMacro02UIMode(uid,'hold');setMode({uid,mode:'hold',reason:'review'});return;}
     // A concurrent auth/network invalidation can abort an otherwise valid read.
     // Retry once through the same authority; never retry a resolved clinical hold.
+    if(error instanceof Error&&['M02_R5_AUTH','M02_R5_ACCOUNT_CHANGED','M02_R5_DEVICE_SESSION_CHANGED'].includes(error.message))rememberMacro02UIMode(uid,'hold');
     if(retry)timer=window.setTimeout(()=>run(own,false),250);
     else {unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable',reason:'unavailable'});}
    });
@@ -76,15 +112,22 @@ export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
   window.addEventListener('sync:end',afterSync);
   const changed=createMacro02AuthChangeFilter();
   const {data:{subscription}}=supabase.auth.onAuthStateChange((e,session)=>{if(changed(e,session))refresh();});
+  const storage=(event:StorageEvent)=>{
+   if(event.key===null||event.key.startsWith('vault:macro02:r5:offline-denied:'))refresh();
+  };
+  window.addEventListener('storage',storage);
   refresh();
   const events=['online','offline','pageshow','pagehide','vault:macro02-device'];
   for(const e of events)window.addEventListener(e,refresh);
   document.addEventListener('visibilitychange',refresh);
-  return ()=>{live=false;window.removeEventListener('sync:end',afterSync);++seq;clearTimer();subscription.unsubscribe();for(const e of events)window.removeEventListener(e,refresh);document.removeEventListener('visibilitychange',refresh);};
- },[uid,enabled,loading]);
- if(!enabled||!uid&&!loading)return {mode:'hold',reason:'review'};
- if(loading||!uid)return {mode:'checking',reason:'checking'};
- if(mode?.uid===uid)return {mode:mode.mode,reason:mode.reason,...(mode.isolatedMedicationId?{isolatedMedicationId:mode.isolatedMedicationId}:{})};
- const observed=getObservedMacro02UIMode(uid);
- return observed?{mode:observed,reason:'ready'}:{mode:'checking',reason:'checking'};
+  return ()=>{live=false;window.removeEventListener('storage',storage);window.removeEventListener('sync:end',afterSync);++seq;clearTimer();subscription.unsubscribe();for(const e of events)window.removeEventListener(e,refresh);document.removeEventListener('visibilitychange',refresh);};
+}
+
+// Only presentation may survive a warm route change. Never return this to a writer.
+export function useScopedMacro02Display(mode:Macro02UIModeR5,uid?:string|null,person?:string|null){
+ const observed=uid&&person?getObservedMacro02UIMode(uid,person):null;
+ useEffect(()=>{
+  if(uid&&person&&(mode==='premium'||mode==='legacy'))bindMacro02Display(uid,person,mode);
+ },[uid,person,mode]);
+ return (mode==='checking'||mode==='unavailable')&&observed==='premium'?'premium':mode;
 }

@@ -5,7 +5,7 @@ import { Search as ContextSearchIcon } from "lucide-react";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {operationFeedback,administrationFeedback} from "@/lib/user-operation-feedback";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
-import {useMacro02AuthorityStatusR5} from "@/hooks/useMacro02ModeR5";
+import {useMacro02AuthorityStatusR5,useScopedMacro02Display} from "@/hooks/useMacro02ModeR5";
 import {Macro02AuthorityHoldR5,Macro02TodayAuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
 import { describeTodayDate } from "@/lib/today/timeline-date-presentation";
 import { projectRemindersForDay } from "@/lib/today/reminder-day-projection";
@@ -2306,14 +2306,12 @@ function TodayLocalSummary({uid,personId}:{uid:string;personId:string}){
 
 // The dormant release retains the certified legacy UX. Premium remains preserved for the gated cutover.
 export default function HojePage(){
- const {mode,isolatedMedicationId}=useMacro02AuthorityStatusR5(),{user}=useAuth(),{activePersonId}=useActivePersonId();
+ const {mode,isolatedMedicationId}=useMacro02AuthorityStatusR5(),{user,loading}=useAuth(),{activePersonId}=useActivePersonId();
  const query=useSearchParams().toString();
  const returnTo=query?`/hoje?${query}`:'/hoje';
  const scope=user?.id&&activePersonId?JSON.stringify([user.id,activePersonId]):null;
- const premiumOwner=useRef<string|null>(null);
- if(mode==='premium')premiumOwner.current=scope;
- else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
- if(mode==='premium'||((mode==='checking'||mode==='unavailable')&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
+ const displayMode=useScopedMacro02Display(mode,loading?null:user?.id,activePersonId);
+ if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&displayMode==='premium')))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
  if(mode==='hold'&&scope&&isolatedMedicationId)return <><p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Um cadastro está preservado para recuperação. Você pode revisar os demais registros individualmente ou em grupo.</p><PremiumHojePage key={JSON.stringify([scope,isolatedMedicationId])} isolatedMedicationId={isolatedMedicationId}/></>;
  if(mode==='legacy')return <DormantHojePage/>;
  // PersonContext returns an active ID only for the authenticated account's
