@@ -3,7 +3,8 @@ import {parseMacro02MetadataIntent} from './cutover-metadata-intent';
 import {cutoverCanonical} from './cutover-recovery';
 import {exactMacro02ValueIdentity} from './cutover-storage-codec';
 import {sameClinicalInstant} from './compatibility';
-import type {SyncQueueItem} from '@/lib/types';
+// Structural input keeps the pure planner usable in the isolated Macro02 compiler.
+type SyncQueueItem={id?:string;table:string;operation:string;chave:string;payload:Record<string,unknown>};
 
 type Row=Record<string,unknown>;
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
