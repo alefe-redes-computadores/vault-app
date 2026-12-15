@@ -13,7 +13,13 @@ import {planLegacyMedicationRecoveryR5,LEGACY_RECOVERY_ARCHIVE,type LegacyRelati
 import type {SyncQueueItem} from '@/lib/types';
 
 const markerTable='macro02_device_enrollment';
-const fail=():never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQUIRED');};
+const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQUIRED:'+category);};
+/** Finite category-only presentation, never raw server errors or clinical values. */
+export function legacyReviewFailureR5(error:unknown){
+ const key=error instanceof Error?error.message:'';
+ const labels:Record<string,string>={'M02_LEGACY_UPDATE_REVIEW_REQUIRED:scope':'O vínculo do registro não foi comprovado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:local-state':'O estado local de confirmação não corresponde ao envio.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage':'O cadastro local mudou depois do envio preservado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:representation':'As cópias usam formatos diferentes.','M02_RESIDUAL_UNMAPPED_COLUMN':'O cadastro contém campos ainda não conciliados.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:revision':'A revisão das cópias não permite concluir esta alteração.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:clinical-difference':'Há diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:reference':'Um vínculo não pôde ser conferido.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:remote':'A leitura da cópia na nuvem não foi confirmada.','M02_LEGACY_UPDATE_SESSION':'A sessão mudou durante a conferência.'};
+ return labels[key]??'A recuperação não pôde ser comprovada nesta sessão.';
+}
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const hash=async(value:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(exactMacro02ValueIdentity(value)))),b=>b.toString(16).padStart(2,'0')).join('');
 type ReviewLine={label:string;cloud:string;local:string};
@@ -44,7 +50,7 @@ async function withContext<T>(uid:string,operationId:string,run:(context:Awaited
    if(cutoverCanonical(e)!==cutoverCanonical(after)||current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)return fail();
   };
   const {data,error}=await runPullReadWithDeadline(signal=>supabase.from('medicamentos').select(MACRO02_R3_REMOTE_COLUMNS.medicamentos).eq('id',local.item.payload.id).eq('user_id',uid).eq('person_id',local.item.payload.person_id).setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle());
-  guard();if(error||!record(data))return fail();
+  guard();if(error||!record(data))return fail('remote');
   const plan=planLegacyMedicationRecoveryR5({uid,epoch:e.epoch,operationId,item:local.item,local:local.local,remote:data});
   await check();return await run(local,data,plan,token,guard,check);
  }finally{invalid=true;subscription.unsubscribe();}
@@ -66,7 +72,7 @@ async function relationLabel(field:LegacyRelationField,value:unknown,uid:string,
    return query.setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle();
   });
   guard();if(error)return fail();
-  if(!record(data)||data.id!==id||data.user_id!==uid||table==='tratamentos'&&data.person_id!==pid||typeof data.nome!=='string'||!data.nome.trim())return fail();
+  if(!record(data)||data.id!==id||data.user_id!==uid||table==='tratamentos'&&data.person_id!==pid||typeof data.nome!=='string'||!data.nome.trim())return fail('reference');
   names.push(data.nome);
  }
  return names.length?names.join(' · '):'Sem vínculo';

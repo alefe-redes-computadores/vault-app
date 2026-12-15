@@ -43,4 +43,4 @@ export function macro02DormantAuthority(){
  window.addEventListener('pageshow',()=>host.invalidate());
  return host;
 }
-export async function prepareMacro02ClinicalWrite(uid:string){return macro02DeviceAuthorityR5().prepareWrite(uid);}
+export async function prepareMacro02ClinicalWrite(uid:string,scope?:import('@/lib/dose-premium/cutover-isolated-dose-r5').IndependentDoseScopeR5){return macro02DeviceAuthorityR5().prepareWrite(uid,scope);}

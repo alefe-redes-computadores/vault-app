@@ -5822,6 +5822,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
                     readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
                     readAuthorityRows:readMacro02AuthorityQueue,
+                    allowIsolatedDose:async enrollment=>{
+                      const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
+                      return canDispatchIsolatedDoseR5(item,authenticatedUser.id,enrollment);
+                    },
                     recoverCommitted:async enrollment=>{
                       const {recoverCommittedAuthorityIntentR5}=await import('@/lib/sync/macro02-authority-recovery-r5');
                       return recoverCommittedAuthorityIntentR5(item,authenticatedUser.id,enrollment);

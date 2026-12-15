@@ -15,6 +15,7 @@ const js=ts.transpileModule(`function make(ctx:any){const {db,isMacro02Atomic,is
 // Resolve only the new read-only receipt recovery port in this extracted host.
 // Real Dexie and exact R7 receipt validation are exercised by the dedicated P0 fixture.
 const make=new Function('require',js+'\nreturn make;')(id=>{
+ if(id==='@/lib/sync/macro02-device-r5')return {canDispatchIsolatedDoseR5:async()=>false}; // extracted fixture has no verified local marker
  if(id==='@/lib/sync/macro02-authority-recovery-r5')return {recoverCommittedAuthorityIntentR5:async(item,uid,enrollment)=>{
   assert.equal(uid,'u');assert.equal(enrollment.account_id,uid);recoveryCalls.push(item.id);
   if(!recoverExact)return false;

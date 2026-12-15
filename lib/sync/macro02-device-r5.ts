@@ -13,6 +13,10 @@ import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lif
 import {Macro02PreflightError} from '@/lib/dose-premium/cutover-preflight-diagnostic';
 import {isMacro02AuthorityTable} from '@/lib/dose-premium/authority-session';
 import {getSyncQueueRetryState} from '@/lib/sync/queue-health';
+import {partitionIsolatedRegistrationR5,independentAtomicDoseR5,type IndependentDoseScopeR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
+import {exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
+import type {Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
+import type {SyncQueueItem} from '@/lib/types';
 const tableName='macro02_device_enrollment';
 // Account-scoped negative evidence only, independent of the existing marker.
 // A process restart does not clear a witnessed contradiction. Storage failure
@@ -34,10 +38,27 @@ export function getObservedMacro02UIMode(uid: string) {
 export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 'hold' | 'unavailable') {
  observedUIMode = mode === 'premium' || mode === 'legacy' ? { uid, mode } : null;
 }
+async function readScopedRecord(uid:string,scope:IndependentDoseScopeR5):Promise<string|null>{
+ const [row,person]=await Promise.all([db.medicamentos.get(scope.medicationId),db.persons.get(scope.personId)]);
+ if(!row||row.id!==scope.medicationId||row.user_id!==uid||row.person_id!==scope.personId||!person||person.id!==scope.personId||person.user_id!==uid)return null;
+ return exactMacro02ValueIdentity({row,person:{id:person.id,user_id:person.user_id}});
+}
+/** Existing dispatcher may send only independent current-epoch atomic doses. */
+export async function canDispatchIsolatedDoseR5(item:SyncQueueItem,uid:string,e:Enrollment){
+ if(e.state!=='premium'||e.account_id!==uid||!e.epoch||!online()||await localAccount()!==uid)return false;
+ const ep=e.epoch;
+ try{return await db.transaction('r',[db.syncQueue,db.medicamentos,db.persons,db.table(tableName)],async()=>{
+  const m=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);if(!m||m.epoch!==ep||m.generation!==e.generation)return false;
+  const rows=await readMacro02AuthorityQueue(),conflict=partitionIsolatedRegistrationR5(rows,uid,ep),live=item.id?await db.syncQueue.get(item.id):undefined;
+  if(!conflict||!live||live.table!==item.table||live.operation!==item.operation||live.chave!==item.chave||live.updated_at!==item.updated_at||exactMacro02ValueIdentity(live.payload)!==exactMacro02ValueIdentity(item.payload))return false;
+  const target=independentAtomicDoseR5(live,uid,ep,conflict);
+  return !!target&&!!await readScopedRecord(uid,conflict)&&!!await readScopedRecord(uid,target);
+ });}catch{return false;}
+}
 let runtime:ReturnType<typeof createMacro02DeviceAuthorityR5>|undefined;
 export function macro02DeviceAuthorityR5(){
  if(typeof window==='undefined')throw Error('M02_R5_BROWSER');if(runtime)return runtime;
- const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue,offlineDenial});runtime=host;
+ const host=createMacro02DeviceAuthorityR5({localAccount,online,readRemote:readMacro02EnrollmentR5,readDevice:uid=>db.table(tableName).get(uid),queue:readMacro02AuthorityQueue,readScopedRecord,offlineDenial});runtime=host;
  const invalidate=()=>host.invalidate(),changed=createMacro02AuthChangeFilter();supabase.auth.onAuthStateChange((event,session)=>{
   if(observedUIMode&&observedUIMode.uid!==session?.user.id)observedUIMode=null;
   if(changed(event,session)){observedUIMode=null;invalidate();}

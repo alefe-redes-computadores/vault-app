@@ -1,0 +1,79 @@
+'use strict';
+// Real VaultDB schema, repository and enqueue adapter; synthetic account and
+// explicit fake Premium grant. Never imports real Supabase credentials.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),ts=require('typescript'),Module=require('node:module');
+require('fake-indexeddb/auto');
+if(typeof global.CustomEvent==='undefined')global.CustomEvent=class CustomEvent extends Event{constructor(t,o){super(t);this.detail=o?.detail;}};
+global.window=new EventTarget();global.document=new EventTarget();
+const root=path.resolve(__dirname,'../..'),cache=new Map(),id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const uid=id(1),pid=id(2),mid=id(3),epoch=id(4),foreign=id(5),stamp='2026-11-26T12:00:00Z';
+let checks=0,failAt=0,dispatched=0;
+let runtime,remoteState='premium',connected=true,remoteReads=0;
+const marker={format:'macro02-device-r5',account_id:uid,epoch,generation:2,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)};
+const enrollment=()=>({format:'macro02-enrollment-r3',account_id:uid,epoch,minimum_protocol:3,generation:2,state:remoteState});
+Object.defineProperty(global,'navigator',{configurable:true,value:{get onLine(){return connected;}}});
+function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.get(f).exports;const m=new Module(f,module);m.paths=Module._nodeModulePaths(path.dirname(f));cache.set(f,m);m.require=n=>{
+ if(n==='@/lib/supabase/storage')return {deleteFile:async()=>{throw Error('UNEXPECTED_STORAGE');}};
+ if(n==='@/lib/supabase/client')return {supabase:{auth:{getUser:async()=>({data:{user:{id:uid}},error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:async()=>{throw Error('UNEXPECTED_REMOTE_RPC');}}};
+ if(n==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:uid}},error:null})};
+ if(n==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async(u,scope)=>{assert.equal(u,uid);return runtime.prepareWrite(u,scope);}};
+ if(n==='@/lib/sync/enfileirarOperacao'){const actual=load('lib/sync/enfileirarOperacao.ts');return {...actual,solicitarProcessamentoSync:()=>{assert.equal(require('dexie').default.currentTransaction,null);dispatched++;}};}
+ if(n.startsWith('@/')||n.startsWith('.')){const p=n.startsWith('@/')?path.resolve(root,n.slice(2)):path.resolve(path.dirname(f),n);for(const t of [p,p+'.ts',path.join(p,'index.ts')])if(fs.existsSync(t)&&fs.statSync(t).isFile())return load(t);throw Error('IMPORT_NOT_FOUND:'+n);}
+ return require(n);
+};m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f);return m.exports;}
+(async()=>{
+ const {db}=load('lib/db/index.ts');
+ const {createMacro02DeviceAuthorityR5}=load('lib/dose-premium/cutover-device-authority-r5.ts');
+ const {exactMacro02ValueIdentity}=load('lib/dose-premium/cutover-storage-codec.ts');
+ const {readMacro02AuthorityQueue}=load('lib/sync/macro02-authority-queue.ts');
+ const {canDispatchIsolatedDoseR5}=load('lib/sync/macro02-device-r5.ts');
+ const {runQueueDispatchR5}=load('lib/sync/queue-dispatch-eligibility-r5.ts');
+ const {finalizeMacro02Atomic,pendingAtomicPredecessor}=load('lib/sync/macro02-atomic.ts');
+ const repo=load('lib/repositories/doseLogs.ts').doseLogsRepository;
+ const target=id(20),other=id(21);
+ const makeRuntime=()=>createMacro02DeviceAuthorityR5({
+  localAccount:async()=>uid,online:()=>connected,readRemote:async()=>{remoteReads++;return enrollment();},
+  readDevice:u=>db.table('macro02_device_enrollment').get(u),queue:readMacro02AuthorityQueue,
+  readScopedRecord:async(u,s)=>{const [row,person]=await Promise.all([db.medicamentos.get(s.medicationId),db.persons.get(s.personId)]);return row?.user_id===u&&row.person_id===s.personId&&person?.user_id===u?exactMacro02ValueIdentity({row,person:{id:person.id,user_id:person.user_id}}):null;}
+ });
+ await db.open();try{
+ await db.persons.add({id:pid,user_id:uid,name:'Synthetic',synced:true});
+ await db.table('macro02_device_enrollment').add(marker);
+ const base={user_id:uid,person_id:pid,nome:'Synthetic',dosagem:'synthetic',tipo_uso:'continuo',status:'ativo',estoque_quantidade:9,estoque_unidade_medida:'comprimido',estoque_unidade_por_dose:1,macro02_stock_managed:true,estoque_ciclo_id:id(7),created_at:stamp,updated_at:stamp,synced:true};
+ await db.medicamentos.bulkAdd([{...base,id:mid,synced:false},{...base,id:target},{...base,id:other}]);
+ const original={id:id(30),table:'medicamentos',chave:'medicamentos:'+mid,operation:'update',payload:{...base,id:mid,synced:false},created_at:stamp,updated_at:stamp,failed:true,retry_count:5,eligibility_block:'authority'};
+ await db.syncQueue.add(original);
+ runtime=makeRuntime();
+ const s=await runtime.resolve(uid);assert.equal(s.mode,'hold');assert.equal(s.isolated.medicationId,mid);
+ const input=(m,h='08:00')=>({personId:pid,medicamentoId:m,data:'2026-11-26',horario:h,status:'ignored',motivo:'nao_realizada',expected:null,onlyIfPending:true,adjustStock:false});
+ await assert.rejects(runtime.prepareWrite(uid),/REVIEW_REQUIRED/);
+ await assert.rejects(repo.setStatus(input(mid)),/REVIEW_REQUIRED/);
+ assert.deepEqual(await db.syncQueue.toArray(),[original]);assert.equal(await db.doseLogs.count(),0);
+ connected=false;runtime.invalidate();await assert.rejects(repo.setStatus(input(target)),/REVIEW_REQUIRED/);connected=true;runtime.invalidate();
+ remoteState='hold';await assert.rejects(repo.setStatus(input(target)),/REVIEW_REQUIRED/);remoteState='premium';runtime.invalidate();
+ const before=await db.medicamentos.get(mid);
+ const logId=await repo.setStatus(input(target));
+ const log=await db.doseLogs.get(logId);assert(log.ignorado_em);assert.equal(log.synced,false);assert.equal((await db.medicamentos.get(target)).estoque_quantidade,9);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);assert.deepEqual(await db.medicamentos.get(mid),before);
+ assert.equal(dispatched,1);assert.equal(await db.syncQueue.count(),2);
+ db.close();await db.open();runtime=makeRuntime();
+ assert.equal((await runtime.resolve(uid)).isolated.medicationId,mid);
+ const second=await repo.setStatus(input(other,'09:00'));assert(await db.doseLogs.get(second));
+ assert.equal(await db.syncQueue.count(),3);assert.deepEqual(await db.syncQueue.get(original.id),original);
+ const rows=await readMacro02AuthorityQueue(),item=rows.find(q=>q.table==='doseLogs'&&q.payload.medicamento_id===target);
+ assert(item);assert.equal(await canDispatchIsolatedDoseR5(original,uid,enrollment()),false);
+ assert.equal(await canDispatchIsolatedDoseR5(item,uid,enrollment()),true);
+ let sends=0;const run=q=>runQueueDispatchR5(q,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:()=>pendingAtomicPredecessor(q),allowIsolatedDose:e=>canDispatchIsolatedDoseR5(q,uid,e),dispatch:async()=>{
+  sends++;const i=q.payload.macro02_atomic;return finalizeMacro02Atomic(q,{version:1,operationId:i.operationId,dose:i.after,stock:i.stockAfter,stockRevision:i.stockRevisionAfter,stockReference:i.stockReferenceAfter,deleted:i.after===null});
+ }});
+ assert.deepEqual(await run(original),{kind:'blocked',reason:'authority'});assert.equal(sends,0);
+ assert.deepEqual(await run(item),{kind:'attempted',finalized:true});assert.equal(sends,1);assert.equal((await db.doseLogs.get(logId)).synced,true);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);assert.deepEqual(await db.medicamentos.get(mid),before);
+ assert.deepEqual(await db.table('macro02_device_enrollment').get(uid),marker);
+ // Concurrently observed unknown origin must still block every scoped grant.
+ const unknown={...original,id:id(31),payload:{...original.payload,user_id:undefined}};
+ await db.syncQueue.add(unknown);
+ const snapshot=await db.syncQueue.toArray();await assert.rejects(repo.setStatus(input(target,'10:00')),/REVIEW_REQUIRED/);assert.deepEqual(await db.syncQueue.toArray(),snapshot);
+ console.log('XXII_P0_ISOLATED_INDEPENDENT_REPOSITORY_DISPATCH_RESTART_PASS');
+ }finally{db.close();await db.delete();}
+})().catch(e=>{console.error(e.name,e.message);process.exitCode=1;});

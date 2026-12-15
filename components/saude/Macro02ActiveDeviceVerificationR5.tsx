@@ -12,7 +12,7 @@ import {queueEligibilityText} from '@/lib/sync/queue-health';
 import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
 import type {LegacyMedicationReviewR5} from '@/lib/sync/macro02-legacy-update-recovery-r5';
 export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{uid:string;synchronize:()=>Promise<boolean>;syncBusy:boolean}){
- const {mode,reason}=useMacro02AuthorityStatusR5();
+ const {mode,reason,isolatedMedicationId}=useMacro02AuthorityStatusR5();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState('');
  const alive=useRef(false),running=useRef(false);
  const [authorityDetails,setAuthorityDetails]=useState<{uid:string;lines:string[]}|null>(null);
@@ -77,7 +77,7 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
    const api=await import('@/lib/sync/macro02-legacy-update-recovery-r5');
    const review=await api.readLegacyMedicationReviewR5(uid);
    if(alive.current&&await sessionMatches())setLegacyReview(review);
-  }catch{if(alive.current)setMessage('Não foi possível comprovar uma recuperação segura para esta alteração. O envio foi preservado.');}
+  }catch(error){if(alive.current){const {legacyReviewFailureR5}=await import('@/lib/sync/macro02-legacy-update-recovery-r5');if(alive.current)setMessage(legacyReviewFailureR5(error)+' O envio foi preservado.');}}
   finally{running.current=false;if(alive.current)setBusy(false);}
  }
  async function confirmLegacy(){
@@ -100,7 +100,7 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
  },[uid,mode,reason,queue?.owned,queue?.blocks.join(',')]);
  useEffect(()=>{if(mode==='premium'){setMessage('');setDiagnostic('');setLegacyReview(null);}},[mode]);
  if(mode==='legacy')return null;
- const status=mode==='premium'?'Acesso autorizado':mode==='checking'?'Preparando acesso':reason==='new-device'?'Novo aparelho':reason==='denied'?'Acesso restrito':reason==='pending'?'Envios pendentes':reason==='offline'||reason==='unavailable'?'Aguardando conexão':'Acesso precisa de revisão';
+ const status=mode==='premium'?'Acesso autorizado':mode==='checking'?'Preparando acesso':reason==='new-device'?'Novo aparelho':reason==='denied'?'Acesso restrito':reason==='pending'?(isolatedMedicationId?'Aparelho compatível · recuperação parcial':'Envios pendentes'):reason==='offline'||reason==='unavailable'?'Aguardando conexão':'Acesso precisa de revisão';
  return <section aria-label="Autorização do aparelho" className="mx-auto mt-4 max-w-2xl space-y-3 rounded-[26px] border border-surface-border bg-surface p-4">
   <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheck size={20} className="text-ice"/>Proteção e recuperação</h2>
   <div className="flex items-center gap-3 rounded-xl bg-void p-3"><UserCheck size={19} className="text-ice"/><div><p className="text-sm font-medium">Conta</p><p className="text-xs text-ink-muted">Sessão local selecionada</p></div></div>
@@ -109,6 +109,7 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
   <div className="flex items-center gap-3 rounded-xl bg-void p-3"><Smartphone size={19} className={mode==='premium'?'text-emerald-300':'text-amber-300'}/><div><p className="text-sm font-medium">Autorização do aparelho</p><p className={mode==='premium'?'text-xs text-emerald-300':'text-xs text-amber-300'}>{status}</p></div></div>
   {mode==='unavailable'||reason==='offline'?<p role="status" className="text-xs text-ink-muted">Os registros estão preservados. O acesso será reavaliado quando a conexão voltar.</p>:null}
   {mode==='hold'&&reason==='new-device'&&<div className="rounded-2xl border border-ice/20 bg-ice/5 p-3 space-y-2"><h3 className="text-sm font-semibold">Ativar este aparelho</h3><p className="text-xs text-ink-muted">A primeira autorização compara os registros deste aparelho com a conta. Não repete registros nem apaga dados.</p><button type="button" disabled={busy||syncBusy} onClick={()=>void verify()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Preparando…':'Autorizar novo aparelho'}</button></div>}
+  {isolatedMedicationId&&<p role="status" className="text-xs text-ink-muted">Os registros independentes disponíveis em Hoje não precisam aguardar a conclusão deste envio.</p>}
   {mode==='hold'&&reason==='pending'&&<div role="status" className="rounded-xl bg-void p-3 text-xs text-ink-muted space-y-2">{queue?.blocks.length?queue.blocks.map(block=><p key={block}>{queueEligibilityText[block]}</p>):<p>O acesso será reavaliado automaticamente após a confirmação dos envios.</p>}{queue?.unknown?<p>Há envios cuja conta não foi comprovada. Nenhum registro será descartado.</p>:null}</div>}
   {mode==='hold'&&authorityDetails?.uid===uid&&<details className="rounded-xl border border-surface-border p-3"><summary className="cursor-pointer text-sm">Situação do envio preservado</summary><div className="mt-2 space-y-1 text-xs text-ink-muted">{authorityDetails.lines.map(line=><p key={line}>{line}</p>)}<p>Nenhuma autorização será alterada para forçar a conclusão.</p></div></details>}
   {mode==='hold'&&reason==='pending'&&authorityDetails?.uid===uid&&authorityDetails.lines.includes('Tipo: cadastro · alteração · anterior')&&<div className="rounded-xl border border-surface-border p-3 space-y-3">

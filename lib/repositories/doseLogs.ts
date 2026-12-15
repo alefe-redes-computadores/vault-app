@@ -1292,7 +1292,8 @@ export const doseLogsRepository = {
     if(careDraftCommit&&(collectivePreparation||status==='clear'))throw Error('Confira o rascunho individual.');
     const careJournal=careDraftCommit?await import('@/lib/care-continuity/draft-journal'):null;
     const prepared=collectivePreparation?consumeCollectivePreparation(collectivePreparation,user.id,{personId,medicamentoId,data,horario,status,quantidade,tomadoEm,requireRegisteredStock,requireKnownEmptyStock,onlyIfPending,adjustStock,automaticStock,motivo,unit,expected}):null;
-    let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id);
+    let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id,prepared?undefined:{personId:safePersonId,medicationId:safeMedicamentoId});
+    if(authority.isolated&&(careDraftCommit||status==='clear'))throw Error('Esta operação depende da recuperação do cadastro.');
     if(prepared&&(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch))throw Error('A autoridade da revisão mudou.');
     const countProof=automaticStock&&status==='taken'&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,safeTakenAt,authority.epoch):null;
     // A receipt recovery or earlier item may have taken time. Never carry
@@ -1308,6 +1309,7 @@ export const doseLogsRepository = {
         db.medicamentos,
         db.syncQueue,
         ...(careJournal?[db.persons,db.table('vital_drafts')]:[]),
+        ...(authority.isolated?[...(careJournal?[]:[db.persons]),db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
         await authority.assertCurrent();
@@ -1549,7 +1551,8 @@ export const doseLogsRepository = {
       await requireAuthenticatedUser();
 
     const careJournal=careDraftCommit?await import('@/lib/care-continuity/draft-journal'):null;
-    const authority=await prepareMacro02ClinicalWrite(user.id);
+    const authority=await prepareMacro02ClinicalWrite(user.id,{personId:safePersonId,medicationId:safeMedicamentoId});
+    if(authority.isolated&&careDraftCommit)throw Error('Esta operação depende da recuperação do cadastro.');
     const countProof=automaticStock&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,normalizeTakenAt(tomadoEm),authority.epoch):null;
     const result = await db.transaction(
       "rw",
@@ -1558,6 +1561,7 @@ export const doseLogsRepository = {
         db.medicamentos,
         db.syncQueue,
         ...(careJournal?[db.persons,db.table('vital_drafts')]:[]),
+        ...(authority.isolated?[...(careJournal?[]:[db.persons]),db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
         await authority.assertCurrent();
