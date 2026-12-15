@@ -1098,7 +1098,7 @@ export const doseLogsRepository = {
   },
 
   async readStockCountProof(personId:string,medicationId:string):Promise<CountChronology|null>{
-    try{const user=await requireAuthenticatedUser();const authority=await prepareMacro02ClinicalWrite(user.id);if(authority.writer!=='premium')return null;const proof=await readStockChronology(user.id,requirePersonId(personId),requireMedicamentoId(medicationId),undefined,authority.epoch);await authority.assertCurrent();return proof;}catch{return null;}
+    try{const user=await requireAuthenticatedUser();const authority=await prepareMacro02ClinicalWrite(user.id,{personId,medicationId});if(authority.writer!=='premium')return null;const proof=await readStockChronology(user.id,requirePersonId(personId),requireMedicamentoId(medicationId),undefined,authority.epoch);await authority.assertCurrent();return proof;}catch{return null;}
   },
 
   /** Preview a user-selected batch. Each write still revalidates the live
@@ -1219,7 +1219,9 @@ export const doseLogsRepository = {
     const identities=inputs.map(collectiveDoseIdentity);
     const slots=inputs.map(input=>JSON.stringify([requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario)]));
     if(new Set(slots).size!==slots.length)throw Error('Há registros repetidos na revisão.');
-    const authorities=await Promise.all(inputs.map(()=>prepareMacro02ClinicalWrite(user.id)));
+    const authorities=await Promise.all(inputs.map(input=>prepareMacro02ClinicalWrite(user.id,{
+      personId:scope.person_id,medicationId:requireMedicamentoId(input.medicamentoId),
+    })));
     const wall=Date.now(),mono=performance.now();
     if(authorities.some(a=>a.writer!=='premium'||a.epoch!==authorities[0].epoch))throw Error('A autoridade da revisão mudou.');
     const sync:CollectiveSyncWave={dirty:false,closed:false};
@@ -1292,14 +1294,17 @@ export const doseLogsRepository = {
     if(careDraftCommit&&(collectivePreparation||status==='clear'))throw Error('Confira o rascunho individual.');
     const careJournal=careDraftCommit?await import('@/lib/care-continuity/draft-journal'):null;
     const prepared=collectivePreparation?consumeCollectivePreparation(collectivePreparation,user.id,{personId,medicamentoId,data,horario,status,quantidade,tomadoEm,requireRegisteredStock,requireKnownEmptyStock,onlyIfPending,adjustStock,automaticStock,motivo,unit,expected}):null;
-    let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id,prepared?undefined:{personId:safePersonId,medicationId:safeMedicamentoId});
+    // A wave shares the authenticated read only. Each single-use ticket
+    // binds one exact occurrence and receives its own transactional queue CAS.
+    const targetScope={personId:safePersonId,medicationId:safeMedicamentoId};
+    let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id,targetScope);
     if(authority.isolated&&(careDraftCommit||status==='clear'))throw Error('Esta operação depende da recuperação do cadastro.');
     if(prepared&&(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch))throw Error('A autoridade da revisão mudou.');
     const countProof=automaticStock&&status==='taken'&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,safeTakenAt,authority.epoch):null;
     // A receipt recovery or earlier item may have taken time. Never carry
     // a prepared wave across an extended wait; renew against the server.
     if(prepared&&authority===prepared.authority&&!collectivePreparationFresh(prepared)){
-      authority=await prepareMacro02ClinicalWrite(user.id);
+      authority=await prepareMacro02ClinicalWrite(user.id,targetScope);
       if(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch)throw Error('A autoridade da revisão mudou.');
     }
     const result = await db.transaction(

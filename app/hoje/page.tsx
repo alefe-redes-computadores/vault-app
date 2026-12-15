@@ -1198,7 +1198,6 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
     return {medicamentoId:item.medicamentoId,nome:item.medicamentoNome||'Medicamento',formato:item.formato,cores:item.cores,data:dataSelecionada,horario:item.horario,diaLabel:'Hoje',stockUnavailable:hasKnownEmptyMedicationStock(med),review:{...captureHomeDoseReview({...premiumScope,medicamento_id:item.medicamentoId,data:dataSelecionada,horario:item.horario},slot.records,item.unidadePorDose),habitual:med.contexto_clinico_m1?.dose_habitual_r02,presentation:administrationPresentation(med),stockRow:med}};
   };
   const openBatchReview=(items:readonly DoseItemExt[])=>{
-    if(isolatedMedicationId){showToast('Enquanto um cadastro aguarda recuperação, use a revisão individual dos demais registros.','info');return;}
     if(authorityPending||!isHoje||!premiumScope.user_id||!premiumScope.person_id||processandoTodos||processandoDoseId||batchOperationLock.current||!premiumView.ready)return;
     const seen=new Set<string>();
     const entries=items.flatMap(item=>{
@@ -1209,6 +1208,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
       const med=medicamentosById.get(item.medicamentoId);
       let excluded=review.blocked;
       if(item.tomada||item.ignorada||item.isDataConflict||item.horario>operationalMinute)excluded='Não é uma pendência vencida elegível.';
+      if(item.medicamentoId===isolatedMedicationId)excluded='Cadastro em recuperação. Registro preservado fora desta confirmação.';
       const knownEmpty=!excluded&&Boolean(med&&med.user_id===premiumScope.user_id&&med.person_id===premiumScope.person_id&&hasKnownEmptyMedicationStock(med));
       if(!excluded && premiumStockState(item.medicamentoId)!=='available') {
         excluded='Estoque não comprovado ou indisponível; revise individualmente.';
@@ -1234,6 +1234,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
     return {...row,id:row.id,person_id:row.person_id};
   };
   const frozenEntries=batchFrozen?.context===doseIdentityContext?batchFrozen.entries.map(entry=>{
+    if(entry.item.medicamentoId===isolatedMedicationId)return {...entry,knownEmpty:false,excluded:"Cadastro em recuperação. Registro preservado fora desta confirmação."};
     const med=medicamentosById.get(entry.item.medicamentoId!);
     if(!med||med.user_id!==premiumScope.user_id||med.person_id!==premiumScope.person_id||JSON.stringify(administrationPresentation(med))!==JSON.stringify(entry.review.presentation))return {...entry,excluded:'O medicamento ou sua apresentação mudou. Reabra a revisão.'};
     const knownEmpty=hasKnownEmptyMedicationStock(med);
@@ -1295,7 +1296,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
   type BatchTimeMode = "now" | "scheduled" | "custom";
 
   const executarTomadaEmLote=async(mode:BatchTimeMode)=>{
-    if(isolatedMedicationId||authorityPending||administrationSetupBusy||batchOperationLock.current||processandoTodos||processandoDoseId||!batchReviewReady||batchFrozen?.context!==doseIdentityContext)return;
+    if(authorityPending||administrationSetupBusy||batchOperationLock.current||processandoTodos||processandoDoseId||!batchReviewReady||batchFrozen?.context!==doseIdentityContext)return;
     const startedAt=new Date().toISOString(),contextAtStart=doseIdentityContext,ownerAtStart=batchOwnerRef.current;
     let actual:string|null=null;
     try{actual=mode==='now'?startedAt:mode==='custom'?civilDoseInstant(batchCustomTime.slice(0,10),batchCustomTime.slice(11,16),startedAt):null;}catch(error){showToast(operationFeedback(error,'Confira o horário'),'error');return;}
@@ -1315,7 +1316,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
 
   const stockNonTakeEntries=frozenEntries.filter(entry=>entry.knownEmpty&&!batchDeselected.includes(entry.key));
   const confirmarDosesNaoTomadasPorEstoque=async()=>{
-    if(isolatedMedicationId||authorityPending||batchOperationLock.current||processandoTodos||processandoDoseId||batchFrozen?.context!==doseIdentityContext||!stockNonTakeEntries.length)return;
+    if(authorityPending||batchOperationLock.current||processandoTodos||processandoDoseId||batchFrozen?.context!==doseIdentityContext||!stockNonTakeEntries.length)return;
     const contextAtStart=doseIdentityContext,ownerAtStart=batchOwnerRef.current;
     const entries=[...frozenEntries],selected=new Set(stockNonTakeEntries.map(entry=>entry.key));
     let rows:NonNullable<typeof batchResults>['rows']=[];
@@ -2313,7 +2314,7 @@ export default function HojePage(){
  if(mode==='premium')premiumOwner.current=scope;
  else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
  if(mode==='premium'||((mode==='checking'||mode==='unavailable')&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
- if(mode==='hold'&&scope&&isolatedMedicationId)return <><p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Um cadastro está preservado para recuperação. As demais ocorrências independentes podem ser registradas individualmente; revisões em lote continuam suspensas.</p><PremiumHojePage key={scope} isolatedMedicationId={isolatedMedicationId}/></>;
+ if(mode==='hold'&&scope&&isolatedMedicationId)return <><p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Um cadastro está preservado para recuperação. Você pode revisar os demais registros individualmente ou em grupo.</p><PremiumHojePage key={JSON.stringify([scope,isolatedMedicationId])} isolatedMedicationId={isolatedMedicationId}/></>;
  if(mode==='legacy')return <DormantHojePage/>;
  // PersonContext returns an active ID only for the authenticated account's
  // validated local person. Do not render either clinical writer in a hold.

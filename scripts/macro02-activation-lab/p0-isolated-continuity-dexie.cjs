@@ -70,6 +70,42 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  assert.deepEqual(await run(item),{kind:'attempted',finalized:true});assert.equal(sends,1);assert.equal((await db.doseLogs.get(logId)).synced,true);
  assert.deepEqual(await db.syncQueue.get(original.id),original);assert.deepEqual(await db.medicamentos.get(mid),before);
  assert.deepEqual(await db.table('macro02_device_enrollment').get(uid),marker);
+ // Two independent real stock debits. The review never authorizes its
+ // sibling, and one authenticated read covers both concurrent preparations.
+ const scope={user_id:uid,person_id:pid},ids=[id(40),id(41)];
+ await db.medicamentos.bulkAdd(ids.map((m,n)=>({...base,id:m,estoque_ciclo_id:id(50+n)})));
+ const unit={unidade_dose:'tablet',unidade_dose_rotulo:null,fonte_unidade:'declared'};
+ const taken=ids.map(m=>({personId:pid,medicamentoId:m,data:'2026-11-26',horario:'12:01',status:'taken',quantidade:1,tomadoEm:'2026-11-26T12:01:00.000Z',requireRegisteredStock:true,automaticStock:true,onlyIfPending:true,expected:null,unit,adjustStock:true}));
+ await assert.rejects(repo.prepareCollectiveStatusWave(scope,[taken[0],input(mid)]),/REVIEW_REQUIRED/);
+ const priorReads=remoteReads,priorDispatch=dispatched;
+ const tickets=await repo.prepareCollectiveStatusWave(scope,taken);
+ assert.equal(remoteReads-priorReads,1);
+ try{
+  for(const [n,t] of tickets.entries()){
+   const saved=await repo.setStatus({...taken[n],collectivePreparation:t});
+   assert.equal((await db.doseLogs.get(saved)).estoque_movimento.state,'applied');
+   assert.equal((await db.medicamentos.get(ids[n])).estoque_quantidade,8);
+   await assert.rejects(repo.setStatus({...taken[n],collectivePreparation:t}));
+  }
+ }finally{repo.releaseCollectiveStatusWave(tickets);}
+ assert(dispatched>priorDispatch);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);
+ assert.deepEqual(await db.medicamentos.get(mid),before);
+ assert.equal(await db.syncQueue.count(),4);
+ const retry=input(ids[1],'13:01');
+ const interrupted=await repo.prepareCollectiveStatusWave(scope,[retry]);
+ await db.table('macro02_device_enrollment').put({...marker,generation:3});
+ const unchanged=await db.syncQueue.toArray();
+ try{await assert.rejects(repo.setStatus({...retry,collectivePreparation:interrupted[0]}));}
+ finally{repo.releaseCollectiveStatusWave(interrupted);}
+ assert.deepEqual(await db.syncQueue.toArray(),unchanged);
+ assert.equal(await db.doseLogs.count(),4);
+ await db.table('macro02_device_enrollment').put(marker);
+ db.close();await db.open();runtime=makeRuntime();
+ assert.deepEqual(await db.syncQueue.get(original.id),original);
+ assert.equal((await runtime.resolve(uid)).isolated.medicationId,mid);
+ for(const m of ids)assert.equal((await db.medicamentos.get(m)).estoque_quantidade,8);
+ console.log('P0_SCOPED_WAVE_STOCK_RESTART_PASS');
  // Concurrently observed unknown origin must still block every scoped grant.
  const unknown={...original,id:id(31),payload:{...original.payload,user_id:undefined}};
  await db.syncQueue.add(unknown);

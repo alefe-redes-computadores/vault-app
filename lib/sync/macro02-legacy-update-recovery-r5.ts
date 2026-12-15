@@ -5,6 +5,7 @@ import {readMacro02AuthorityQueue} from './macro02-authority-queue';
 import {runPullReadWithDeadline} from './pull-request-deadline';
 import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
 import {parseMacro02DeviceR5} from '@/lib/dose-premium/cutover-device-authority-r5';
+import {partitionIsolatedRegistrationR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
 import {countMacro02ActivePending} from '@/lib/dose-premium/cutover-active-queue-r5';
 import {cutoverCanonical} from '@/lib/dose-premium/cutover-recovery';
 import {exactMacro02ValueIdentity,MACRO02_R3_REMOTE_COLUMNS} from '@/lib/dose-premium/cutover-storage-codec';
@@ -26,13 +27,19 @@ type ReviewLine={label:string;cloud:string;local:string};
 export type LegacyMedicationReviewR5=Readonly<{uid:string;operationId:string;fingerprint:string;title:string;person:string;lines:readonly ReviewLine[]}>;
 
 async function capture(uid:string){
- const rows=(await readMacro02AuthorityQueue()).filter(q=>!q.payload?.user_id||q.payload.user_id===uid);
- const item=rows[0];
- if(rows.length!==1||!item?.id||item.table!=='medicamentos'||item.operation!=='update'||item.payload.user_id!==uid||typeof item.payload.id!=='string'||typeof item.payload.person_id!=='string')return fail();
- const row=await db.medicamentos.get(item.payload.id),person=await db.persons.get(item.payload.person_id);
  const marker=parseMacro02DeviceR5(await db.table(markerTable).get(uid),uid);
- if(!row||!person||person.user_id!==uid||!marker)return fail();
- return {item,local:{...row},person:{id:person.id,user_id:person.user_id,name:person.name},marker};
+ if(!marker)return fail();
+ const all=await readMacro02AuthorityQueue();
+ const conflict=partitionIsolatedRegistrationR5(all,uid,marker.epoch);
+ if(!conflict)return fail();
+ const rows=all.filter(q=>q.payload.user_id===uid);
+ const item=rows.find(q=>q.table==='medicamentos'&&q.payload.id===conflict.medicationId);
+ if(!item?.id||typeof item.payload.id!=='string'||typeof item.payload.person_id!=='string')return fail();
+ // Bind the preview and staging CAS to every coexisting atomic intent.
+ const siblings=rows.filter(q=>q!==item).map(q=>exactMacro02ValueIdentity(q)).sort();
+ const row=await db.medicamentos.get(item.payload.id),person=await db.persons.get(item.payload.person_id);
+ if(!row||!person||person.user_id!==uid)return fail();
+ return {item,siblings,local:{...row},person:{id:person.id,user_id:person.user_id,name:person.name},marker};
 }
 const localTables=()=>[db.syncQueue,db.medicamentos,db.persons,db.table(markerTable)];
 async function withContext<T>(uid:string,operationId:string,run:(context:Awaited<ReturnType<typeof capture>>,remote:Record<string,unknown>,plan:ReturnType<typeof planLegacyMedicationRecoveryR5>,token:string,guard:()=>void,check:()=>Promise<void>)=>Promise<T>):Promise<T>{
@@ -108,8 +115,11 @@ export async function stageReviewedLegacyMedicationR5(uid:string,review:LegacyMe
    const row=plan.intent.changes[0].after!,now=new Date().toISOString();
    const next:SyncQueueItem={id:crypto.randomUUID(),chave:residualMetadataQueueKey(plan.intent),table:'medicamentos',operation:'update',payload:{id:row.id,user_id:uid,person_id:row.person_id,macro02_metadata:plan.intent,legacy_recovery_id:originalId},created_at:now,updated_at:now,retry_count:0,failed:false};
    await db.syncQueue.delete(originalId);await db.syncQueue.add(next);
-   const p=countMacro02ActivePending(await readMacro02AuthorityQueue(),uid,plan.intent.epoch);
-   if(p.legacy||p.unclassified||p.premium!==1||exactMacro02ValueIdentity(await db.syncQueue.get(next.id!))!==exactMacro02ValueIdentity(next))return fail();
+   const after=await readMacro02AuthorityQueue();
+   const retained=after.filter(q=>q.payload.user_id===uid&&q.id!==next.id).map(q=>exactMacro02ValueIdentity(q)).sort();
+   if(exactMacro02ValueIdentity(retained)!==exactMacro02ValueIdentity(local.siblings))return fail();
+   const p=countMacro02ActivePending(after,uid,plan.intent.epoch);
+   if(p.legacy||p.unclassified||p.premium!==local.siblings.length+1||exactMacro02ValueIdentity(await db.syncQueue.get(next.id!))!==exactMacro02ValueIdentity(next))return fail();
    guard();
   });
  });
