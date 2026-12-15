@@ -29,6 +29,7 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  const {exactMacro02ValueIdentity}=load('lib/dose-premium/cutover-storage-codec.ts');
  const {readMacro02AuthorityQueue}=load('lib/sync/macro02-authority-queue.ts');
  const {canDispatchIsolatedDoseR5}=load('lib/sync/macro02-device-r5.ts');
+ const {incompletePullCandidateR5,incompletePullClinicalScopeR5,partitionIsolatedRegistrationR5}=load('lib/dose-premium/cutover-isolated-dose-r5.ts');
  const {runQueueDispatchR5}=load('lib/sync/queue-dispatch-eligibility-r5.ts');
  const {finalizeMacro02Atomic,pendingAtomicPredecessor}=load('lib/sync/macro02-atomic.ts');
  const repo=load('lib/repositories/doseLogs.ts').doseLogsRepository;
@@ -120,7 +121,20 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  const pending=await readMacro02AuthorityQueue(),first=pending.find(q=>q.payload.id===created),secondCreated=pending.find(q=>q.payload.id===created2);
  assert(first?.payload.macro02_metadata&&secondCreated?.payload.macro02_metadata);
  assert.equal(await canDispatchIsolatedDoseR5(first,uid,enrollment()),true);
- const sendMetadata=q=>runQueueDispatchR5(q,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:async()=>false,allowIsolatedDose:e=>canDispatchIsolatedDoseR5(q,uid,e),dispatch:async()=>{
+ assert.equal(incompletePullCandidateR5(first,uid),true);assert.equal(incompletePullCandidateR5(original,uid),false);
+ assert.equal(await canDispatchIsolatedDoseR5(first,uid,enrollment(),true),true);
+ assert.equal(await canDispatchIsolatedDoseR5(secondCreated,uid,enrollment(),true),true);
+ assert.equal(await canDispatchIsolatedDoseR5(first,foreign,enrollment(),true),false);
+ const conflict=partitionIsolatedRegistrationR5(pending,uid,epoch);assert(conflict);
+ const sameScope={...first,id:id(93)};
+ assert.equal(incompletePullClinicalScopeR5(first,[...pending,sameScope],uid,epoch,conflict),null);
+ const parent={id:id(94),table:'persons',chave:'persons:'+pid,operation:'update',payload:{id:pid,user_id:uid},created_at:stamp,updated_at:stamp,failed:true,retry_count:5};
+ await db.syncQueue.add(parent);
+ assert.equal(await canDispatchIsolatedDoseR5(first,uid,enrollment(),true),false);
+ assert.equal(await canDispatchIsolatedDoseR5(secondCreated,uid,enrollment(),true),false);
+ await db.syncQueue.delete(parent.id); // synthetic fixture only
+ assert.equal(await canDispatchIsolatedDoseR5(first,uid,enrollment(),true),true);
+ const sendMetadata=q=>runQueueDispatchR5(q,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:async()=>false,requireIsolated:true,allowIsolatedDose:e=>canDispatchIsolatedDoseR5(q,uid,e,true),dispatch:async()=>{
   const i=q.payload.macro02_metadata;return finalizeMacro02MetadataR5(q,{format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:i.operation_id,request:i,committed:true});
  }});
  assert.deepEqual(await sendMetadata(first),{kind:'attempted',finalized:true});
@@ -148,12 +162,15 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  assert(purchase);const compound=compoundFromQueueR6(purchase);
  assert.equal((await db.medicamentos.get(acquisitionMed)).estoque_quantidade,12);
  assert.equal(await canDispatchIsolatedDoseR5(purchase,uid,enrollment()),true);
+ assert.equal(await canDispatchIsolatedDoseR5(purchase,uid,enrollment(),true),true);
+ const denied=await runQueueDispatchR5(original,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:async()=>false,requireIsolated:true,allowIsolatedDose:async()=>false,dispatch:async()=>{throw Error('UNAUTHORIZED_SEND');}});
+ assert.deepEqual(denied,{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(original.id),original);
  assert.deepEqual(await db.syncQueue.get(original.id),original);
  const ack={format:'macro02-compound-ack-r6',account_id:uid,epoch,operation_id:compound.operation_id,request:compound,committed:true,stock:{version:2,operationId:compound.stock.operationId,stock:compound.stock.stockAfter,stockRevision:compound.stock.stockRevisionAfter,stockReference:compound.stock.stockReferenceAfter,stockSnapshot:compound.stock.afterCount,acquisition:compound.stock.acquisition,medicationPatch:compound.stock.medicationPatch??{},withdrawal:compound.stock.withdrawalAfter??null},metadata:compound.metadata.map(m=>({format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:m.operation_id,request:m,committed:true}))};
  await assert.rejects(finalizeCompoundR6(purchase,{...ack,operation_id:id(99)}));
  assert.deepEqual(await db.syncQueue.get(purchase.id),purchase);
  db.close();await db.open();runtime=makeRuntime();
- assert.deepEqual(await runQueueDispatchR5(purchase,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:()=>pendingAtomicPredecessor(purchase),allowIsolatedDose:e=>canDispatchIsolatedDoseR5(purchase,uid,e),dispatch:()=>finalizeCompoundR6(purchase,ack)}),{kind:'attempted',finalized:true});
+ assert.deepEqual(await runQueueDispatchR5(purchase,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:()=>pendingAtomicPredecessor(purchase),requireIsolated:true,allowIsolatedDose:e=>canDispatchIsolatedDoseR5(purchase,uid,e,true),dispatch:()=>finalizeCompoundR6(purchase,ack)}),{kind:'attempted',finalized:true});
  assert.equal((await db.renovacoes.get(receiptId)).synced,true);
  assert.equal((await db.medicamentos.get(acquisitionMed)).estoque_quantidade,12);
  assert.deepEqual(await db.syncQueue.get(original.id),original);

@@ -11,6 +11,7 @@ import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6'
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
 import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5,recordQueueFailureR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
+import {incompletePullCandidateR5} from "@/lib/dose-premium/cutover-isolated-dose-r5";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
 import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
@@ -5534,7 +5535,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       item
                     ) =>
                       getSyncQueueRetryState(item) === "ready" &&
-                      (!independentOwner||item.table==="doseLogs"&&item.payload.user_id===independentOwner&&isMacro02Atomic(item))
+                      (!independentOwner||incompletePullCandidateR5(item,independentOwner))
                   )
                   .toArray();
 
@@ -5761,14 +5762,11 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
                 try {
                   if(independentOwner){
-                    // Incomplete pull is not permission to send metadata,
-                    // stock adjustments or ordinary rows. Reuse the existing
-                    // exact independent dose authority and receipt finalizer.
-                    const intent=intentFromQueue(item);
-                    const pid=intent?.stockBefore.person_id;
+                    // Refuse unverified envelopes before dependency parsing.
+                    // The final dispatcher rechecks the scoped grant using a
+                    // fresh enrollment; an incomplete pull never grants a full push.
                     const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
-                    if(!pid||intent.version!==1||await db.syncQueue.where("chave").equals("persons:"+pid).count()||
-                      !await canDispatchIsolatedDoseR5(item,independentOwner,await readMacro02EnrollmentR5(independentOwner))){
+                    if(!await canDispatchIsolatedDoseR5(item,independentOwner,await readMacro02EnrollmentR5(independentOwner),true)){
                       result.processed--;continue;
                     }
                   }
@@ -5840,9 +5838,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
                     readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
                     readAuthorityRows:readMacro02AuthorityQueue,
+                    requireIsolated:!!independentOwner,
                     allowIsolatedDose:async enrollment=>{
                       const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
-                      return canDispatchIsolatedDoseR5(item,authenticatedUser.id,enrollment);
+                      return canDispatchIsolatedDoseR5(item,authenticatedUser.id,enrollment,!!independentOwner);
                     },
                     recoverCommitted:async enrollment=>{
                       const {recoverCommittedAuthorityIntentR5}=await import('@/lib/sync/macro02-authority-recovery-r5');

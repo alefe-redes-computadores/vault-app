@@ -74,3 +74,46 @@ export function assertIsolatedDoseDeltaR5(before:readonly QueueRow[],after:reado
   if(!target||target.medicationId!==scope.medicationId||target.personId!==scope.personId)throw Error('M02_R5_ISOLATED_SCOPE');
  }
 }
+
+/** After an authenticated but incomplete read, only canonical scopes with a
+ * closed local dependency boundary may continue. Other ordinary/unknown rows
+ * are never authorized by this policy. A dose chain still uses its existing
+ * predecessor gate; other envelope kinds require an exclusive medication
+ * chain until their cross-kind ordering is independently proven. */
+export function incompletePullCandidateR5(q:PendingItem,uid:string):boolean{
+ return !!q.payload&&q.payload.user_id===uid&&isMacro02AuthorityTable(q.table)&&
+  (q.payload.macro02_atomic!==undefined||q.payload.macro02_metadata!==undefined||q.payload.macro02_compound!==undefined);
+}
+export function incompletePullClinicalScopeR5(item:QueueRow,rows:readonly QueueRow[],uid:string,epoch:string,conflict:IsolatedRegistrationR5):IndependentDoseScopeR5|null{
+ try{
+  if(!uuid(item.id)||!incompletePullCandidateR5(item,uid))return null;
+  const target=independentClinicalScopeR5(item,uid,epoch,conflict);if(!target)return null;
+  const dose=independentAtomicDoseR5(item,uid,epoch,conflict);
+  const refs=new Set<string>([target.personId,target.medicationId]);
+  const ref=(v:unknown)=>{if(v==null||v==='')return;if(!uuid(v))throw Error('dependency');refs.add(v);};
+  const row=(r:Record<string,unknown>|null|undefined)=>{
+   if(!r)return;
+   for(const field of ['id','person_id','medicamento_id','medico_id','farmacia_id','hospital_id','local_id','document_id','medico_descontinuacao_id','substituido_por_id','renovacao_origem_id','renovacao_realizada_id','renovacao_anterior_id','renovacao_atual_id','fornecimento_id','fornecimento_ciclo_id'])ref(r[field]);
+   for(const field of ['tratamento_ids','cid_ids']){const values=r[field];if(values==null)continue;if(!Array.isArray(values))throw Error('dependency');for(const v of values)ref(v);}
+  };
+  const metadata=(m:NonNullable<ReturnType<typeof metadataIntentFromQueue>>)=>{for(const x of m.changes){row(x.before);row(x.after);row(x.receipt);}};
+  const stock=(s:NonNullable<ReturnType<typeof compoundFromQueueR6>>['stock'])=>{if(!s)return;row(s.acquisition);row(s.withdrawalBefore);row(s.withdrawalAfter);ref(s.withdrawalId);row(s.medicationPatch);};
+  if(item.payload.macro02_compound!==undefined){const x=compoundFromQueueR6(item);if(!x)return null;row(x.medication_before);row(x.medication_after);for(const m of x.metadata)metadata(m);stock(x.stock);row(x.link);}
+  else if(item.payload.macro02_metadata!==undefined){const m=metadataIntentFromQueue(item);if(!m)return null;metadata(m);}
+  else {const x=intentFromQueue(item);if(!x)return null;if(x.version===2)stock(x);}
+  for(const other of rows){
+   if(other.id===item.id)continue;
+   const scope=independentClinicalScopeR5(other,uid,epoch,conflict);
+   if(scope?.medicationId===target.medicationId){
+    if(dose&&scope.personId===target.personId&&independentAtomicDoseR5(other,uid,epoch,conflict))continue;
+    return null;
+   }
+   if(scope&&refs.has(scope.medicationId))return null;
+   // Include deferred/failed ordinary parents and canonical queue anchors.
+   // Do not assume unknown ownership makes a matching dependency harmless.
+   const parentId=other.payload?.id,keyId=other.chave?.split(':')[1];
+   if((typeof parentId==='string'&&refs.has(parentId))||(typeof keyId==='string'&&refs.has(keyId)))return null;
+  }
+  return target;
+ }catch{return null;}
+}

@@ -13,7 +13,7 @@ import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lif
 import {Macro02PreflightError} from '@/lib/dose-premium/cutover-preflight-diagnostic';
 import {isMacro02AuthorityTable} from '@/lib/dose-premium/authority-session';
 import {getSyncQueueRetryState} from '@/lib/sync/queue-health';
-import {partitionIsolatedRegistrationR5,independentClinicalScopeR5,type IndependentDoseScopeR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
+import {partitionIsolatedRegistrationR5,independentClinicalScopeR5,incompletePullClinicalScopeR5,type IndependentDoseScopeR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
 import {exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
 import type {Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
 import type {SyncQueueItem} from '@/lib/types';
@@ -45,15 +45,15 @@ async function readScopedRecord(uid:string,scope:IndependentDoseScopeR5,allowMis
  if(!row||row.id!==scope.medicationId||row.user_id!==uid||row.person_id!==scope.personId)return null;
  return exactMacro02ValueIdentity({row,person:{id:person.id,user_id:person.user_id}});
 }
-/** Existing dispatcher may send only independent current-epoch atomic doses. */
-export async function canDispatchIsolatedDoseR5(item:SyncQueueItem,uid:string,e:Enrollment){
+/** Shared scoped dispatch authority; incomplete pulls add a dependency fence. */
+export async function canDispatchIsolatedDoseR5(item:SyncQueueItem,uid:string,e:Enrollment,incompletePull=false){
  if(e.state!=='premium'||e.account_id!==uid||!e.epoch||!online()||await localAccount()!==uid)return false;
  const ep=e.epoch;
  try{return await db.transaction('r',[db.syncQueue,db.medicamentos,db.persons,db.table(tableName)],async()=>{
   const m=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);if(!m||m.epoch!==ep||m.generation!==e.generation)return false;
   const rows=await readMacro02AuthorityQueue(),conflict=partitionIsolatedRegistrationR5(rows,uid,ep),live=item.id?await db.syncQueue.get(item.id):undefined;
   if(!conflict||!live||live.table!==item.table||live.operation!==item.operation||live.chave!==item.chave||live.updated_at!==item.updated_at||exactMacro02ValueIdentity(live.payload)!==exactMacro02ValueIdentity(item.payload))return false;
-  const target=independentClinicalScopeR5(live,uid,ep,conflict);
+  const target=incompletePull?incompletePullClinicalScopeR5(live,await db.syncQueue.toArray(),uid,ep,conflict):independentClinicalScopeR5(live,uid,ep,conflict);
   return !!target&&!!await readScopedRecord(uid,conflict)&&!!await readScopedRecord(uid,target);
  });}catch{return false;}
 }
