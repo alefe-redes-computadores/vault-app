@@ -47,7 +47,10 @@ export function buildSupplyInsights(
   }
   const withdrawalByMedication = new Map<string, typeof context.retiradas>();
   for (const row of context.retiradas) {
-    if (row.person_id !== context.personId || row.status !== "agendada") continue;
+    // A legacy status alone cannot keep a completed commitment actionable.
+    // Keep its historical row; only the operational projection is excluded.
+    if (row.person_id !== context.personId || (context.userId && row.user_id!==context.userId) ||
+        !row.id || row.status !== "agendada" || row.realizada_em || row.renovacao_realizada_id || !validSupplyDate(row.data)) continue;
     const key = ownerKey(row.user_id, row.medicamento_id);
     const bucket = withdrawalByMedication.get(key) || [];
     bucket.push(row);
@@ -80,7 +83,7 @@ export function buildSupplyInsights(
             r.user_id === med.user_id &&
             r.medicamento_id === med.id &&
             r.status === "agendada" &&
-            (r.fornecimento_id === p.id || (!r.fornecimento_id && resolveSupplyWithdrawal(data, med.id!, context.personId!, med.user_id, r.data).fornecimento_id === p.id))
+            (r.fornecimento_id === p.id || (!r.fornecimento_id && r.tipo!=="farmacia" && resolveSupplyWithdrawal(data, med.id!, context.personId!, med.user_id, r.data).fornecimento_id === p.id))
         )
         .sort((a, b) => a.data.localeCompare(b.data))[0];
       const cycle =

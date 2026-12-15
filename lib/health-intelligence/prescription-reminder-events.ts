@@ -7,8 +7,13 @@ import {getMedicationAlertPrefs} from "./medication-alert-policy";
 /** Reuses the native event reconciliation set and its per-object policy; never writes clinical data. */
 export function projectPrescriptionReminderEvents(input:{userId:string;today:string;medications:readonly Medicamento[];documents:readonly Document[];renewals:readonly Renovacao[];withdrawals:readonly Retirada[];links:readonly A1PrescriptionLink[]}):{events:HealthEventNotificationInput[];documentIds:string[];suppressedRenewalIds:string[]} {
  const {userId,today}=input;
- const docs=input.documents.filter(d=>d.type==="receita"&&d.user_id===userId&&d.person_id&&d.id);
- const documentIds=docs.map(d=>d.id!);
+ const ownedDocs=input.documents.filter(d=>d.user_id===userId&&d.person_id&&d.id);
+ const counts=new Map<string,number>();
+ for(const d of ownedDocs)counts.set(d.id!,(counts.get(d.id!)??0)+1);
+ // Keep native ownership of every known prescription identity, but never
+ // choose one of multiple contradictory snapshots as the reminder source.
+ const documentIds=[...new Set(ownedDocs.filter(d=>d.type==="receita").map(d=>d.id!))];
+ const docs=ownedDocs.filter(d=>d.type==="receita"&&counts.get(d.id!)===1);
  const events:HealthEventNotificationInput[]=[];
  const suppressed=new Set<string>();
  const linked=new Set<string>();

@@ -149,6 +149,16 @@ assert.equal(events({medications:[{...medication,lembrete_receita_modo:"data_per
 assert.equal(events({medications:[{...medication,lembrete_receita_modo:"data_personalizada",lembrete_receita_data:"2026-12-12"}]}).events.length,0);
 assert.equal(events({medications:[],renewals:[],documents:[{...doc,metadata:{prescription_date:"2026-11-01",expiry_date:"2026-12-10"}}]}).events.length,1);
 assert.equal(events({renewals:[rx,rx2],links:[link]}).events.length,0);
+// A conflicting source identity must not select a random documentary date
+// or reschedule two alarms. Ownership is retained to remove the legacy alarm.
+const ambiguous=events({documents:[doc,{...doc,metadata:{...doc.metadata,expiry_date:"2026-12-20"}}]});
+assert.equal(ambiguous.events.length,0);assert.deepEqual(ambiguous.documentIds,["d"]);
+assert.equal(events({documents:[doc,{...doc,person_id:"other"}]}).events.length,0);
+assert.equal(events({documents:[doc,{...doc,user_id:"foreign"}]}).events.length,1);
+assert.equal(events({documents:[doc,{...doc,type:"other"}]}).events.length,0);
+assert.equal(events({withdrawals:[{...w,realizada_em:"2026-12-04T10:00:00Z"}]}).events.length,1);
+assert.equal(events({withdrawals:[{...w,renovacao_realizada_id:"receipt"}]}).events.length,1);
+
 const policy=load("lib/m3/policy-record-p2.ts");
 const timing={eventAt:new Date(2026,11,10,9),now:new Date(2026,11,4,9),fallbackOffsets:[10080,1440,0],policy:null,quiet:policy.DEFAULT_EVENT_QUIET_P2,kind:"receita"};
 assert.equal(policy.planInstantsP2(timing).length,2);

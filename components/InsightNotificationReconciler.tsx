@@ -139,8 +139,9 @@ export function InsightNotificationReconciler() {
         const journeyPrimaryIds=new Set(brainV5Journeys(ledger).filter(item=>!brainV5IsSnoozed(item.primary)).map(item=>item.primary.insight_id));
         // Do not send a prior ledger version while the shared provider is reconciling
         // a changed evaluation. Exact snapshot identity is already the Brain contract.
+        const insightById=new Map(insights.map(insight=>[insight.id,insight]));
         const currentRecords=new Map(ledger.flatMap(row=>{
-          const insight=insights.find(i=>i.id===row.insight_id);
+          const insight=insightById.get(row.insight_id);
           return insight&&brainV5MatchesCurrentEvaluation(row,insight)?[[row.insight_id,row] as const]:[];
         }));
         const candidates=rankHealthInsightNotificationCandidates(insights,Math.max(5,insights.length)).filter(candidate=>!snoozedIds.has(candidate.id)&&journeyPrimaryIds.has(candidate.id)&&currentRecords.has(candidate.id));
@@ -239,7 +240,7 @@ export function InsightNotificationReconciler() {
         // The timestamp records accepted scheduling, not delivery.
         recordHealthInsightDelivery(activePersonId,candidate,scheduledAt,brainNoticeRevision(currentRecord));
       });
-    })().catch(error=>console.error("[Contextual notifications CE04]",error));
+    })().catch(()=>{if(!cancelled&&typeof window!=="undefined")window.dispatchEvent(new Event("vault:inbox-storage-error"));});
     return () => { cancelled = true; };
   }, [activePersonId, careCommand, insights, context, isLoading, sharedLedger, user?.id, preferenceRevision,authLoading,recoveryRevision]);
   return null;
