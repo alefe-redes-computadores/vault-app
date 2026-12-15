@@ -707,7 +707,7 @@ export const healthSupplyRepository = {
       updated_at: stamp(),
       synced: false,
     };
-    const authority=await prepareMacro02ClinicalWrite(uid);
+    const authority=await prepareMacro02ClinicalWrite(uid,{personId:pid,medicationId:r.medicamento_id,kind:'clinical'});
     await runMacro02ResidualWrite(authority,uid,[db.retiradas,db.fornecimento_ciclos,db.fornecimento_itens,db.syncQueue],async()=>{
       const fresh=await db.retiradas.get(withdrawalId);
       if(!fresh||exactMacro02ValueIdentity(fresh)!==exactMacro02ValueIdentity(r))throw Error("Retirada alterada. Confira o vínculo antes de continuar.");

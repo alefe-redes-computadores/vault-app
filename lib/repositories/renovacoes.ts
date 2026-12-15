@@ -1266,10 +1266,11 @@ export const renovacoesRepository = {
     // TRANSACTION ATÔMICA
     // ========================================================
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId,medicationId:medicamentoId,kind:'clinical'});
     await db.transaction(
       "rw",
       [
+        ...(authority.isolated?[db.persons,db.table('macro02_device_enrollment')]:[]),
         db.renovacoes,
         db.retiradas,
         ...(options.prescriptionDocumentId||options.canonicalPrescriptionDocument?[db.documents]:[]),
@@ -1539,7 +1540,7 @@ export const renovacoesRepository = {
     if(changed.length===0)return;
     if(options&&(atual.updated_at??null)!==options.expectedRevision)throw Error("O registro mudou. Confira a edição antes de continuar.");
     if(changed.every(([key])=>metadataKeys.has(key))){
-      const authority=await prepareMacro02ClinicalWrite(userId);
+      const authority=await prepareMacro02ClinicalWrite(userId,{personId:safePersonId,medicationId:atual.medicamento_id,kind:'clinical'});
       const compatiblePointer=await prepareCurrentPointerContractRX04(userId,atual,normalizedData,authority.writer==='premium');
       await runMacro02ResidualWrite(authority,userId,[db.renovacoes,db.medicamentos,db.documents,db.syncQueue],async()=>{
         await authority.assertCurrent();
@@ -1748,7 +1749,7 @@ export const renovacoesRepository = {
     // TRANSACTION
     // ========================================================
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId:safePersonId,medicationId:atual.medicamento_id,kind:'clinical'});
     const compatiblePointer=await prepareCurrentPointerContractRX04(userId,atual,normalizedData,authority.writer==='premium');
     await runMacro02ResidualWrite(authority,userId,[
         db.renovacoes,
@@ -1891,7 +1892,7 @@ export const renovacoesRepository = {
       .filter(x=>x.user_id===userId && !x.deleted_at && (x.renovacao_anterior_id===safeId || x.renovacao_atual_id===safeId)).first();
     if(linkedRx)throw new Error("Receita vinculada a outra versão: preserve os dois registros e seu histórico.");
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId:safePersonId,medicationId:renovacao.medicamento_id,kind:'clinical'});
     const tables=[
         db.renovacoes,db.retiradas,db.a1_prescription_links,
         db.fornecimentos,db.fornecimento_ciclos,db.fornecimento_itens,
@@ -1900,7 +1901,7 @@ export const renovacoesRepository = {
     // Serialize deletion against an edit journal reservation. Keep the Blob
     // store out of the clinical JSON dependency codec; this outer transaction
     // only reads it and includes all stores required by the canonical writer.
-    await db.transaction("rw",[...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.table("vital_drafts")],async()=>{
+    await db.transaction("rw",[...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.table("vital_drafts"),...(authority.isolated?[db.persons,db.table('macro02_device_enrollment')]:[])],async()=>{
       await assertNoInterruptedPrescriptionEditRX04({user_id:userId,person_id:safePersonId,record_id:safeId});
       await runMacro02ResidualWrite(authority,userId,tables,async () => {
         await authority.assertCurrent();

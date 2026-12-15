@@ -135,6 +135,30 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  assert.equal((await db.medicamentos.get(created)).nome,'Synthetic later edit');assert.equal((await db.medicamentos.get(created)).synced,true);
  assert.deepEqual(await db.syncQueue.get(original.id),original);assert.deepEqual(await db.medicamentos.get(mid),before);
  console.log('P0_SCOPED_REGISTRATION_EDIT_WITH_INDEPENDENT_RECEIPTS_PASS');
+ // Synthetic purchase uses the real R6 compound path while the old row and
+ // unrelated atomic doses remain pending. Confirm only the exact receipt.
+ const {renovacoesRepository:rx}=load('lib/repositories/renovacoes.ts');
+ const {compoundFromQueueR6}=load('lib/dose-premium/cutover-compound-r6.ts');
+ const {finalizeCompoundR6}=load('lib/sync/macro02-compound-r6.ts');
+ const acquisitionMed=id(72),day=new Date().toISOString().slice(0,10);
+ await db.medicamentos.add({...base,id:acquisitionMed,nome:'Synthetic acquisition',estoque_ciclo_id:id(73),estoque_data_referencia:day});
+ const acquisitionInput={person_id:pid,medicamento_id:acquisitionMed,data:day,data_aquisicao:day,quantidade:3,tipo_aquisicao:'comprado'};
+ const receiptId=await rx.create(acquisitionInput,{somenteAquisicao:true});
+ const purchase=(await readMacro02AuthorityQueue()).find(q=>compoundFromQueueR6(q)?.stock?.acquisition?.id===receiptId);
+ assert(purchase);const compound=compoundFromQueueR6(purchase);
+ assert.equal((await db.medicamentos.get(acquisitionMed)).estoque_quantidade,12);
+ assert.equal(await canDispatchIsolatedDoseR5(purchase,uid,enrollment()),true);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);
+ const ack={format:'macro02-compound-ack-r6',account_id:uid,epoch,operation_id:compound.operation_id,request:compound,committed:true,stock:{version:2,operationId:compound.stock.operationId,stock:compound.stock.stockAfter,stockRevision:compound.stock.stockRevisionAfter,stockReference:compound.stock.stockReferenceAfter,stockSnapshot:compound.stock.afterCount,acquisition:compound.stock.acquisition,medicationPatch:compound.stock.medicationPatch??{},withdrawal:compound.stock.withdrawalAfter??null},metadata:compound.metadata.map(m=>({format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:m.operation_id,request:m,committed:true}))};
+ await assert.rejects(finalizeCompoundR6(purchase,{...ack,operation_id:id(99)}));
+ assert.deepEqual(await db.syncQueue.get(purchase.id),purchase);
+ db.close();await db.open();runtime=makeRuntime();
+ assert.deepEqual(await runQueueDispatchR5(purchase,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:()=>pendingAtomicPredecessor(purchase),allowIsolatedDose:e=>canDispatchIsolatedDoseR5(purchase,uid,e),dispatch:()=>finalizeCompoundR6(purchase,ack)}),{kind:'attempted',finalized:true});
+ assert.equal((await db.renovacoes.get(receiptId)).synced,true);
+ assert.equal((await db.medicamentos.get(acquisitionMed)).estoque_quantidade,12);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);
+ assert.deepEqual(await db.medicamentos.get(mid),before);
+ console.log('P0_SCOPED_ACQUISITION_COMPOUND_EXACT_RECEIPT_PASS');
  // Concurrently observed unknown origin must still block every scoped grant.
  const unknown={...original,id:id(31),payload:{...original.payload,user_id:undefined}};
  await db.syncQueue.add(unknown);
