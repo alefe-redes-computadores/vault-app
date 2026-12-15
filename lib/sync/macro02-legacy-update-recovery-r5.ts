@@ -1,0 +1,110 @@
+import {db} from '@/lib/db';
+import {supabase} from '@/lib/supabase/client';
+import {readMacro02EnrollmentR5} from './macro02-enrollment-r5';
+import {readMacro02AuthorityQueue} from './macro02-authority-queue';
+import {runPullReadWithDeadline} from './pull-request-deadline';
+import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
+import {parseMacro02DeviceR5} from '@/lib/dose-premium/cutover-device-authority-r5';
+import {countMacro02ActivePending} from '@/lib/dose-premium/cutover-active-queue-r5';
+import {cutoverCanonical} from '@/lib/dose-premium/cutover-recovery';
+import {exactMacro02ValueIdentity,MACRO02_R3_REMOTE_COLUMNS} from '@/lib/dose-premium/cutover-storage-codec';
+import {residualMetadataQueueKey} from '@/lib/dose-premium/cutover-metadata-batch';
+import {planLegacyMedicationRecoveryR5,LEGACY_RECOVERY_ARCHIVE,type LegacyRelationField} from '@/lib/dose-premium/legacy-medication-recovery-r5';
+import type {SyncQueueItem} from '@/lib/types';
+
+const markerTable='macro02_device_enrollment';
+const fail=():never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQUIRED');};
+const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const hash=async(value:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(exactMacro02ValueIdentity(value)))),b=>b.toString(16).padStart(2,'0')).join('');
+type ReviewLine={label:string;cloud:string;local:string};
+export type LegacyMedicationReviewR5=Readonly<{uid:string;operationId:string;fingerprint:string;title:string;person:string;lines:readonly ReviewLine[]}>;
+
+async function capture(uid:string){
+ const rows=(await readMacro02AuthorityQueue()).filter(q=>!q.payload?.user_id||q.payload.user_id===uid);
+ const item=rows[0];
+ if(rows.length!==1||!item?.id||item.table!=='medicamentos'||item.operation!=='update'||item.payload.user_id!==uid||typeof item.payload.id!=='string'||typeof item.payload.person_id!=='string')return fail();
+ const row=await db.medicamentos.get(item.payload.id),person=await db.persons.get(item.payload.person_id);
+ const marker=parseMacro02DeviceR5(await db.table(markerTable).get(uid),uid);
+ if(!row||!person||person.user_id!==uid||!marker)return fail();
+ return {item,local:{...row},person:{id:person.id,user_id:person.user_id,name:person.name},marker};
+}
+const localTables=()=>[db.syncQueue,db.medicamentos,db.persons,db.table(markerTable)];
+async function withContext<T>(uid:string,operationId:string,run:(context:Awaited<ReturnType<typeof capture>>,remote:Record<string,unknown>,plan:ReturnType<typeof planLegacyMedicationRecoveryR5>,token:string,guard:()=>void,check:()=>Promise<void>)=>Promise<T>):Promise<T>{
+ let invalid=false;const changed=createMacro02AuthChangeFilter();
+ const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(changed(event,session))invalid=true;});
+ const guard=()=>{if(invalid)throw Error('M02_LEGACY_UPDATE_SESSION');};
+ try{
+  const s=await supabase.auth.getSession(),token=s.data.session?.access_token;
+  if(s.error||s.data.session?.user.id!==uid||!token)return fail();
+  const e=await readMacro02EnrollmentR5(uid);guard();
+  const local=await db.transaction('r',localTables(),()=>capture(uid));guard();
+  if(e.state!=='premium'||!e.epoch||local.marker.epoch!==e.epoch||local.marker.generation!==e.generation)return fail();
+  const check=async()=>{
+   const after=await readMacro02EnrollmentR5(uid),current=await supabase.auth.getSession();guard();
+   if(cutoverCanonical(e)!==cutoverCanonical(after)||current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)return fail();
+  };
+  const {data,error}=await runPullReadWithDeadline(signal=>supabase.from('medicamentos').select(MACRO02_R3_REMOTE_COLUMNS.medicamentos).eq('id',local.item.payload.id).eq('user_id',uid).eq('person_id',local.item.payload.person_id).setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle());
+  guard();if(error||!record(data))return fail();
+  const plan=planLegacyMedicationRecoveryR5({uid,epoch:e.epoch,operationId,item:local.item,local:local.local,remote:data});
+  await check();return await run(local,data,plan,token,guard,check);
+ }finally{invalid=true;subscription.unsubscribe();}
+}
+
+const relationMap:Record<LegacyRelationField,{table:string;label:string}>={tratamento_ids:{table:'tratamentos',label:'Tratamentos vinculados'},medico_id:{table:'medicos',label:'Profissional vinculado'},farmacia_id:{table:'farmacias',label:'Farmácia vinculada'},hospital_id:{table:'hospitais',label:'Hospital vinculado'},local_id:{table:'locais',label:'Local vinculado'}};
+async function relationLabel(field:LegacyRelationField,value:unknown,uid:string,pid:string,token:string,guard:()=>void):Promise<string>{
+ const ids=Array.isArray(value)?value:value==null?[]:[value];
+ const names:string[]=[];const {table}=relationMap[field];
+ for(const id of ids){
+  if(typeof id!=='string')return fail();
+  guard();const local=await db.table(table).get(id);
+  if(local?.user_id===uid&&(table!=='tratamentos'||local.person_id===pid)&&typeof local.nome==='string'&&local.nome.trim()){names.push(local.nome);continue;}
+  // An earlier local deletion can hide the former display name. Fetch only
+  // that account-scoped reference for the private on-device review.
+  const {data,error}=await runPullReadWithDeadline(signal=>{
+   let query=supabase.from(table).select(table==='tratamentos'?'id,user_id,person_id,nome':'id,user_id,nome').eq('id',id).eq('user_id',uid);
+   if(table==='tratamentos')query=query.eq('person_id',pid);
+   return query.setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle();
+  });
+  guard();if(error)return fail();
+  if(!record(data)||data.id!==id||data.user_id!==uid||table==='tratamentos'&&data.person_id!==pid||typeof data.nome!=='string'||!data.nome.trim())return fail();
+  names.push(data.nome);
+ }
+ return names.length?names.join(' · '):'Sem vínculo';
+}
+
+/** Read-only private preview. No row IDs, payload, tokens or hashes are
+ * exposed in diagnostics. Names are shown exclusively in the local UI. */
+export async function readLegacyMedicationReviewR5(uid:string):Promise<LegacyMedicationReviewR5>{
+ const operationId=crypto.randomUUID();
+ return withContext(uid,operationId,async(local,remote,plan,token,guard,check)=>{
+  const c=plan.intent.changes[0],lines:ReviewLine[]=[];
+  for(const field of plan.fields)lines.push({label:relationMap[field].label,cloud:await relationLabel(field,c.before![field],uid,String(local.item.payload.person_id),token,guard),local:await relationLabel(field,c.after![field],uid,String(local.item.payload.person_id),token,guard)});
+  await check();const fingerprint=await hash({local,remote,operationId});guard();
+  return {uid,operationId,fingerprint,title:String(local.local.nome??'Cadastro preservado'),person:String(local.person.name??'Perfil vinculado'),lines};
+ });
+}
+
+/** Called only after the owner reviews the live comparison. Archive and
+ * replace the single ordinary intent atomically. Never change the clinical
+ * row, stock, marker, enrollment or retry another historical operation. */
+export async function stageReviewedLegacyMedicationR5(uid:string,review:LegacyMedicationReviewR5):Promise<void>{
+ if(review.uid!==uid)return fail();
+ await withContext(uid,review.operationId,async(local,remote,plan,_token,guard,check)=>{
+  if(await hash({local,remote,operationId:review.operationId})!==review.fingerprint)return fail();
+  await check();guard();
+  await db.transaction('rw',[...localTables(),db.table(LEGACY_RECOVERY_ARCHIVE)],async()=>{
+   guard();if(exactMacro02ValueIdentity(await capture(uid))!==exactMacro02ValueIdentity(local))return fail();
+   const originalId=local.item.id!,archive=db.table(LEGACY_RECOVERY_ARCHIVE);
+   if(await archive.get(originalId))return fail();
+   const saved={id:originalId,account_id:uid,person_id:local.item.payload.person_id,operation_id:plan.intent.operation_id,state:'staged',original:local.item,local_postimage:local.local,observed_remote:remote,replacement:plan.intent,original_identity:exactMacro02ValueIdentity(local.item),created_at:new Date().toISOString()};
+   await archive.add(saved);
+   if(exactMacro02ValueIdentity(await archive.get(originalId))!==exactMacro02ValueIdentity(saved))return fail();
+   const row=plan.intent.changes[0].after!,now=new Date().toISOString();
+   const next:SyncQueueItem={id:crypto.randomUUID(),chave:residualMetadataQueueKey(plan.intent),table:'medicamentos',operation:'update',payload:{id:row.id,user_id:uid,person_id:row.person_id,macro02_metadata:plan.intent,legacy_recovery_id:originalId},created_at:now,updated_at:now,retry_count:0,failed:false};
+   await db.syncQueue.delete(originalId);await db.syncQueue.add(next);
+   const p=countMacro02ActivePending(await readMacro02AuthorityQueue(),uid,plan.intent.epoch);
+   if(p.legacy||p.unclassified||p.premium!==1||exactMacro02ValueIdentity(await db.syncQueue.get(next.id!))!==exactMacro02ValueIdentity(next))return fail();
+   guard();
+  });
+ });
+}

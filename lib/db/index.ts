@@ -1585,6 +1585,8 @@ class VaultDB extends Dexie {
     this.version(62).stores({
       syncQueue: "id, chave, table, operation, created_at, retry_count, failed, [payload.user_id+payload.person_id+payload.id], [payload.user_id+payload.person_id+payload.medicamento_id]",
     });
+    // Additive local evidence only. No upgrade writes, remote table or replay.
+    this.version(63).stores({macro02_legacy_recovery_archive:"id, account_id, person_id, &operation_id, state"});
 
   }
 }

@@ -87,6 +87,25 @@ const seed=[insert('medicamentos',projectCompoundRow('medicamentos',v51before))]
 }
 seed.push(`INSERT INTO public.tratamentos(id,user_id,person_id,nome) VALUES ('${id(9201)}','${uid}','${pid}','Synthetic linked treatment');`);
 seed.push(`INSERT INTO public.medicamento_tratamentos(medicamento_id,tratamento_id) VALUES ('${fixtures.projected.c.medication_before.id}','${id(9201)}');`);
+// P0: the real reviewed ordinary-update planner feeds the existing R5
+// metadata CAS. The historical request is not submitted and has no receipt.
+const {projectResidualMetadataRow}=load('lib/dose-premium/cutover-metadata-batch.ts');
+const {planLegacyMedicationRecoveryR5}=load('lib/dose-premium/legacy-medication-recovery-r5.ts');
+const legacyBase={...common,id:id(1104),nome:'Synthetic P0 relation',dosagem:'1mg',estoque_quantidade:10,estoque_unidade_medida:'comprimido',macro02_stock_managed:false,estoque_ciclo_id:null,tratamento_ids:[]};
+const legacyLocal={...legacyBase,synced:false,updated_at:later,tratamento_ids:[id(9201)]};
+const {synced:legacySynced,...legacyPayload}=legacyLocal;
+const legacyItem={id:id(1130),chave:'medicamentos:'+legacyLocal.id,table:'medicamentos',operation:'update',payload:legacyPayload,created_at:at,updated_at:later,failed:true};
+const legacyRemote=projectResidualMetadataRow('medicamentos',legacyBase);
+const legacyIntent=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1131),item:legacyItem,local:legacyLocal,remote:legacyRemote}).intent;
+const sameIntent=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1132),item:legacyItem,local:legacyLocal,remote:projectResidualMetadataRow('medicamentos',legacyLocal)}).intent;
+seed.push(insert('medicamentos',legacyRemote));
+const metadataSql=i=>`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_commit_metadata_r5(${sqlj(i)});\n`;
+fs.writeFileSync(path.join(dir,'legacy-review.sql'),metadataSql(legacyIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-same.sql'),metadataSql(sameIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-stale.sql'),metadataSql({...legacyIntent,operation_id:id(1133)}));
+fs.writeFileSync(path.join(dir,'legacy-review.json'),JSON.stringify(legacyIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-same.json'),JSON.stringify(sameIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-ledger.sql'),`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_read_active_receipts_r7('${epoch}',ARRAY['${id(1131)}'::uuid,'${id(1132)}'::uuid]);\n`);
 // Force a late collision on the withdrawal insert after the stock/acquisition
 // writer has already run. The entire transaction and its receipts must roll back.
 const collision={...fixtures.rollback.withdrawal.after,renovacao_origem_id:null};seed.push(insert('retiradas',projectCompoundRow('retiradas',collision)));

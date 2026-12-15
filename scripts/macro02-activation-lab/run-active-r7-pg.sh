@@ -128,4 +128,30 @@ psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-ack.json"
 psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-retry.json"
 node "$p/active-fixtures-r7.cjs" "$out" v51-verify
 psql_lab < "$p/stock-count-v51-tests.sql"
+# P0 reviewed ordinary update: new canonical operation, real typed CAS,
+# distinct equal-state operation, stale rejection and independent receipts.
+psql_lab -qAt < "$out/legacy-review.sql" > "$out/legacy-review.ack.json"
+psql_lab -qAt < "$out/legacy-review.sql" > "$out/legacy-review.retry.json"
+cmp "$out/legacy-review.ack.json" "$out/legacy-review.retry.json"
+if psql_lab -qAt < "$out/legacy-review-stale.sql" > "$out/legacy-review-stale.log" 2>&1; then echo 'UNEXPECTED_P0_STALE_SUCCESS';exit 1;fi
+grep -F 'M02_R5_PREIMAGE_CAS' "$out/legacy-review-stale.log"
+psql_lab -qAt < "$out/legacy-review-same.sql" > "$out/legacy-review-same.ack.json"
+psql_lab -qAt < "$out/legacy-review-ledger.sql" > "$out/legacy-review-ledger.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n,'utf8'));
+for(const k of ['legacy-review','legacy-review-same']){
+ const request=read(k+'.json'),ack=read(k+'.ack.json');
+ assert.deepEqual(ack.request,request);assert.equal(ack.committed,true);
+ const row=read('legacy-review-ledger.json').rows.find(r=>r.operation_id===request.operation_id);
+ assert.equal(row.status,'committed');assert.deepEqual(row.request,request);assert.deepEqual(row.ack,ack);
+}
+NODE
+psql_lab <<'SQL'
+DO $ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001104' AND estoque_quantidade=10 AND tratamento_ids='["00000000-0000-4000-8000-000000009201"]'::jsonb) THEN RAISE EXCEPTION 'XXII_P0_RELATIONAL_POSTIMAGE'; END IF;
+ IF (SELECT count(*) FROM public.medicamento_tratamentos WHERE medicamento_id='00000000-0000-4000-8000-000000001104' AND tratamento_id='00000000-0000-4000-8000-000000009201')<>1 THEN RAISE EXCEPTION 'XXII_P0_RELATIONAL_JOIN'; END IF;
+END $;
+SQL
+echo XXII_P0_LEGACY_REVIEW_NEW_CAS_PG17_PASS
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS

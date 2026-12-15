@@ -10,11 +10,13 @@ import {operationFeedback,safeOperationDiagnostic} from '@/lib/user-operation-fe
 import {useMacro02AuthorityStatusR5} from '@/hooks/useMacro02ModeR5';
 import {queueEligibilityText} from '@/lib/sync/queue-health';
 import {getLocalFirstAuthUser} from '@/lib/supabase/local-auth';
+import type {LegacyMedicationReviewR5} from '@/lib/sync/macro02-legacy-update-recovery-r5';
 export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{uid:string;synchronize:()=>Promise<boolean>;syncBusy:boolean}){
  const {mode,reason}=useMacro02AuthorityStatusR5();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState('');
  const alive=useRef(false),running=useRef(false);
  const [authorityDetails,setAuthorityDetails]=useState<{uid:string;lines:string[]}|null>(null);
+ const [legacyReview,setLegacyReview]=useState<LegacyMedicationReviewR5|null>(null);
  const queue=useLiveQuery(async()=>{const rows=await db.syncQueue.toArray();const own=rows.filter(r=>r.payload?.user_id===uid);return {owned:own.length,unknown:rows.filter(r=>!r.payload?.user_id).length,blocks:(['dependency','authority','transport','ambiguous'] as const).filter(reason=>own.some(r=>r.eligibility_block===reason))};},[uid]);
  const sessionMatches=async()=>{const a=await getLocalFirstAuthUser();return !a.error&&a.data.user?.id===uid;};
  async function verify(){
@@ -67,13 +69,36 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
   }catch(e){if(alive.current){setMessage(macro02PreflightDiagnostic(e)?'Os dados ainda não correspondem integralmente. Confira as categorias abaixo; nenhuma restauração foi executada.':operationFeedback(e,'Não foi possível conferir a autorização'));setDiagnostic(macro02PreflightDiagnostic(e)??(e instanceof Error?safeOperationDiagnostic(e.message)??'':''));}}
   finally{running.current=false;if(alive.current)setBusy(false);}
  }
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[uid]);
+ async function reviewLegacy(){
+  if(running.current||syncBusy||reason!=='pending')return;
+  running.current=true;setBusy(true);setMessage('');setLegacyReview(null);
+  try{
+   if(!await sessionMatches())return;
+   const api=await import('@/lib/sync/macro02-legacy-update-recovery-r5');
+   const review=await api.readLegacyMedicationReviewR5(uid);
+   if(alive.current&&await sessionMatches())setLegacyReview(review);
+  }catch{if(alive.current)setMessage('Não foi possível comprovar uma recuperação segura para esta alteração. O envio foi preservado.');}
+  finally{running.current=false;if(alive.current)setBusy(false);}
+ }
+ async function confirmLegacy(){
+  if(running.current||syncBusy||reason!=='pending'||legacyReview?.uid!==uid)return;
+  running.current=true;setBusy(true);setMessage('');
+  try{
+   if(!await sessionMatches())return;
+   const api=await import('@/lib/sync/macro02-legacy-update-recovery-r5');
+   await api.stageReviewedLegacyMedicationR5(uid,legacyReview);
+   if(alive.current){setLegacyReview(null);setMessage('Alteração preparada. A confirmação da nuvem ainda está pendente.');}
+   window.dispatchEvent(new Event('vault:macro02-device'));window.dispatchEvent(new Event('sync:process'));
+  }catch{if(alive.current){setLegacyReview(null);setMessage('A conferência mudou ou não pôde ser concluída. Nenhum envio foi descartado.');}}
+  finally{running.current=false;if(alive.current)setBusy(false);}
+ }
+ useEffect(()=>{alive.current=true;setLegacyReview(null);return()=>{alive.current=false;};},[uid]);
  useEffect(()=>{
   let active=true;setAuthorityDetails(null);
   if(mode==='hold'&&reason==='pending'&&queue?.blocks.includes('authority'))void import('@/lib/sync/macro02-authority-recovery-r5').then(api=>api.readAuthorityConflictDiagnosticR5(uid)).then(lines=>{if(active)setAuthorityDetails({uid,lines});},()=>{});
   return()=>{active=false;};
  },[uid,mode,reason,queue?.owned,queue?.blocks.join(',')]);
- useEffect(()=>{if(mode==='premium'){setMessage('');setDiagnostic('');}},[mode]);
+ useEffect(()=>{if(mode==='premium'){setMessage('');setDiagnostic('');setLegacyReview(null);}},[mode]);
  if(mode==='legacy')return null;
  const status=mode==='premium'?'Acesso autorizado':mode==='checking'?'Preparando acesso':reason==='new-device'?'Novo aparelho':reason==='denied'?'Acesso restrito':reason==='pending'?'Envios pendentes':reason==='offline'||reason==='unavailable'?'Aguardando conexão':'Acesso precisa de revisão';
  return <section aria-label="Autorização do aparelho" className="mx-auto mt-4 max-w-2xl space-y-3 rounded-[26px] border border-surface-border bg-surface p-4">
@@ -86,6 +111,14 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
   {mode==='hold'&&reason==='new-device'&&<div className="rounded-2xl border border-ice/20 bg-ice/5 p-3 space-y-2"><h3 className="text-sm font-semibold">Ativar este aparelho</h3><p className="text-xs text-ink-muted">A primeira autorização compara os registros deste aparelho com a conta. Não repete registros nem apaga dados.</p><button type="button" disabled={busy||syncBusy} onClick={()=>void verify()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Preparando…':'Autorizar novo aparelho'}</button></div>}
   {mode==='hold'&&reason==='pending'&&<div role="status" className="rounded-xl bg-void p-3 text-xs text-ink-muted space-y-2">{queue?.blocks.length?queue.blocks.map(block=><p key={block}>{queueEligibilityText[block]}</p>):<p>O acesso será reavaliado automaticamente após a confirmação dos envios.</p>}{queue?.unknown?<p>Há envios cuja conta não foi comprovada. Nenhum registro será descartado.</p>:null}</div>}
   {mode==='hold'&&authorityDetails?.uid===uid&&<details className="rounded-xl border border-surface-border p-3"><summary className="cursor-pointer text-sm">Situação do envio preservado</summary><div className="mt-2 space-y-1 text-xs text-ink-muted">{authorityDetails.lines.map(line=><p key={line}>{line}</p>)}<p>Nenhuma autorização será alterada para forçar a conclusão.</p></div></details>}
+  {mode==='hold'&&reason==='pending'&&authorityDetails?.uid===uid&&authorityDetails.lines.includes('Tipo: cadastro · alteração · anterior')&&<div className="rounded-xl border border-surface-border p-3 space-y-3">
+    {!legacyReview?<><p className="text-sm font-medium">Alteração preservada</p><p className="text-xs text-ink-muted">Confira o registro deste aparelho com a cópia da nuvem. A alteração original continuará guardada.</p><button type="button" disabled={busy||syncBusy} onClick={()=>void reviewLegacy()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Conferindo…':'Revisar alteração preservada'}</button></>:<>
+    <div><p className="text-sm font-medium break-words">{legacyReview.title}</p><p className="text-xs text-ink-muted break-words">{legacyReview.person}</p></div>
+    {legacyReview.lines.length?legacyReview.lines.map(line=><div key={line.label} className="rounded-xl bg-void p-3 space-y-1 text-xs"><p className="font-medium">{line.label}</p><p className="text-ink-muted break-words">Na nuvem: {line.cloud}</p><p className="break-words">Neste aparelho: {line.local}</p></div>):<p className="text-xs text-ink-muted">Os campos do cadastro correspondem. Ainda falta uma confirmação válida do envio.</p>}
+    <p className="text-xs text-ink-muted">Confirmar prepara uma nova alteração com os vínculos acima, sem modificar estoque ou registros de cuidado. O envio anterior será preservado.</p>
+    <button type="button" disabled={busy||syncBusy} onClick={()=>void confirmLegacy()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Preparando…':'Confirmar esta alteração'}</button>
+    <button type="button" disabled={busy} onClick={()=>setLegacyReview(null)} className="min-h-10 w-full text-sm text-ink-muted">Cancelar</button></>}
+  </div>}
   {mode==='hold'&&reason==='denied'&&<p role="alert" className="text-xs text-ink-muted">A conta não autoriza novas gravações neste momento. Os dados permanecem preservados.</p>}
   {mode==='hold'&&reason==='review'&&<p role="alert" className="text-xs text-ink-muted">A identidade do aparelho ou dos registros não foi comprovada. Preserve os dados e consulte o diagnóstico para identificar a condição.</p>}
   {mode==='hold'&&message&&<p role="status" className="flex gap-2 rounded-xl bg-void p-3 text-xs text-ink-secondary"><TriangleAlert size={16} className="shrink-0 text-amber-300"/>{message}</p>}

@@ -5761,13 +5761,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     const compound=compoundFromQueueR6(item);
                     const intents=compound?compound.metadata:[metadataIntentFromQueue(item)].filter(i=>i!==null);
                     const refs=new Set<string>();
-                    const treatmentRefs=new Set<string>();
+                    const parentRefs=new Set<string>();
                     for(const intent of intents)for(const change of intent.changes){
-                      if(change.table==="medicamentos"&&Array.isArray(change.after?.tratamento_ids))for(const id of change.after.tratamento_ids)if(typeof id==="string")treatmentRefs.add(id);
+                      if(change.table==="medicamentos"&&Array.isArray(change.after?.tratamento_ids))for(const id of change.after.tratamento_ids)if(typeof id==="string")parentRefs.add("tratamentos:"+id);
+                      for(const [field,table] of [["medico_id","medicos"],["farmacia_id","farmacias"],["hospital_id","hospitais"],["local_id","locais"]]){
+                        const id=change.after?.[field];if(typeof id==="string")parentRefs.add(table+":"+id);
+                      }
                     }
-                    let pendingTreatment=false;
-                    for(const id of treatmentRefs){if(await db.syncQueue.where("chave").equals("tratamentos:"+id).count()){pendingTreatment=true;break;}}
-                    if(pendingTreatment){await markEligibility(item,"dependency");result.processed--;continue;}
+                    let pendingParent=false;
+                    for(const key of parentRefs){if(await db.syncQueue.where("chave").equals(key).count()){pendingParent=true;break;}}
+                    if(pendingParent){await markEligibility(item,"dependency");result.processed--;continue;}
                     if(typeof compound?.medication_after.document_id==="string")refs.add(compound.medication_after.document_id);
                     for(const intent of intents)for(const change of intent.changes){
                       if(typeof change.after?.document_id==="string")refs.add(change.after.document_id);
@@ -5778,11 +5781,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     }
                     if(pendingDocument){await markEligibility(item,'dependency');result.processed--;continue;}
                   }
-                  // A treatment delete must not overtake a protected unlink, including backoff/failed rows.
-                  if(item.table==="tratamentos"&&item.operation==="delete"){
+                  // Parent deletion may not overtake a protected unlink, even in backoff.
+                  if(["tratamentos","medicos","farmacias","hospitais","locais"].includes(item.table)&&item.operation==="delete"){
                     const id=item.payload.id;
-                    const pending=await db.syncQueue.where("table").equals("medicamentos").toArray();
-                    if(pending.some(q=>q.payload.user_id===authenticatedUser.id&&q.payload.macro02_metadata!==undefined&&metadataIntentFromQueue(q)?.changes.some(c=>c.table==="medicamentos"&&[c.before,c.after].some(row=>Array.isArray(row?.tratamento_ids)&&row.tratamento_ids.includes(id))))){await markEligibility(item,"dependency");result.processed--;continue;}
+                    const field:Record<string,string>={medicos:"medico_id",farmacias:"farmacia_id",hospitais:"hospital_id",locais:"local_id"};
+                    const pending=await db.syncQueue.where("table").anyOf(["medicamentos","renovacoes","retiradas"]).toArray();
+                    if(pending.some(q=>q.payload.user_id===authenticatedUser.id&&q.payload.macro02_metadata!==undefined&&metadataIntentFromQueue(q)?.changes.some(c=>[c.before,c.after].some(row=>row&&(item.table==="tratamentos"?Array.isArray(row.tratamento_ids)&&row.tratamento_ids.includes(id):row[field[item.table]]===id))))){await markEligibility(item,"dependency");result.processed--;continue;}
                   }
                   if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
                     result.processed--;
