@@ -10,6 +10,7 @@ export async function getSupplyOverview(userId: string, personId: string) {
     withdrawals,
     files,
     renewals,
+    prescriptionLinks,
   ] = await Promise.all([
     db.fornecimentos
       .where("person_id")
@@ -51,6 +52,7 @@ export async function getSupplyOverview(userId: string, personId: string) {
       .equals(personId)
       .filter((x) => x.user_id === userId)
       .toArray(),
+    db.tables.some(table=>table.name==="a1_prescription_links")?db.a1_prescription_links.where("[user_id+person_id]").equals([userId,personId]).filter(row=>!row.deleted_at).toArray():Promise.resolve([]),
   ]);
   return {
     data: { processos, ciclos, itens, documentos },
@@ -58,5 +60,6 @@ export async function getSupplyOverview(userId: string, personId: string) {
     withdrawals,
     files,
     renewals,
+    prescriptionLinks,
   };
 }

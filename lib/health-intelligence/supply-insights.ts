@@ -8,6 +8,7 @@ import { supplyPreparationMessage } from "@/lib/health-supply/notification-copy"
 import { supplyChecklist, validSupplyDate, resolveSupplyWithdrawal } from "@/lib/health-supply/rules";
 import { prescriptionConfigurationReview } from "@/lib/health-supply/process-integrity";
 import { supplyDossier } from "@/lib/health-supply/knowledge";
+import { projectSupplyPrescriptionEvidence, type SupplyPrescriptionEvidence } from "@/lib/health-supply/prescription-evidence";
 export function buildSupplyInsights(
   context: HealthInsightContext
 ): HealthInsight[] {
@@ -55,6 +56,13 @@ export function buildSupplyInsights(
   const medicationById = new Map(context.medicamentos
     .filter(m => m.person_id === context.personId && Boolean(m.id))
     .map(m => [ownerKey(m.user_id, m.id!), m]));
+  const prescriptionEvidenceByMedication=new Map<string,SupplyPrescriptionEvidence>();
+  const prescriptionEvidenceFor=(med:typeof context.medicamentos[number])=>{
+    const key=ownerKey(med.user_id,med.id!);
+    const cached=prescriptionEvidenceByMedication.get(key);if(cached)return cached;
+    const evidence=projectSupplyPrescriptionEvidence({medication:med,documents:context.documentos,renewals:context.renovacoes,withdrawals:context.retiradas,links:context.prescriptionLinks,today});
+    prescriptionEvidenceByMedication.set(key,evidence);return evidence;
+  };
   for (const med of context.medicamentos) {
     if (
       !med.id ||
@@ -136,6 +144,8 @@ export function buildSupplyInsights(
                 86400000
             )
           : null;
+      const needsDocumentReview=(check.needsPrescription&&!check.prescriptionReady)||dossier.missing.some(item=>item.tipo==="receita");
+      const existingRecipes=needsDocumentReview?prescriptionEvidenceFor(med).candidates:[];
       let title = "",
         message = "",
         important = false;
@@ -148,10 +158,10 @@ export function buildSupplyInsights(
         dossier.missing.length &&
         cycle.status === "preparando"
       ) {
-        title = "Complete os documentos do processo";
+        title = existingRecipes.length ? "Confira os documentos do processo" : "Complete os documentos do processo";
         message = `Etapa: ${
           cycle.motivo || "preparação"
-        }. A preparar: ${dossier.missing.map((x) => x.titulo).join("; ")}.`;
+        }. A conferir: ${dossier.missing.map((x) => x.tipo==="receita"&&existingRecipes.length?x.titulo+" (há documento cadastrado; confira o vínculo)":x.titulo).join("; ")}.`;
         important = due !== null && due <= 3;
       } else if (check.needsLme) {
         if (cycle.status === "protocolado") {
@@ -173,8 +183,8 @@ export function buildSupplyInsights(
         due !== null &&
         due <= 7
       ) {
-        title = "Confira a receita desta retirada";
-        message = `${
+        title = existingRecipes.length ? "Confira a receita já cadastrada" : "Confira a receita desta retirada";
+        message = existingRecipes.length ? "Há receita cadastrada para este medicamento. Confira o conteúdo, a validade informada e o vínculo com esta retirada antes de anexar outro documento. A presença do arquivo não confirma autorização." : `${
           dossier.prescriptionModel ? dossier.prescriptionModel + ": " : ""
         }este fornecimento exige receita a cada retirada. Vincule o documento atual e confira sua validade.`;
         important = due <= 1;
@@ -212,13 +222,15 @@ export function buildSupplyInsights(
         relacoesContextuais: [
           { tipo: "fornecimento", id: p.id },
           ...(withdrawal?.id ? [{ tipo: "retirada", id: withdrawal.id }] : []),
+          ...existingRecipes.map(item=>({tipo:"documento" as const,id:item.document.id!})),
         ],
         link: `/saude/fornecimento?id=${encodeURIComponent(p.id)}&ciclo_id=${encodeURIComponent(cycle.id)}${
           withdrawal?.id
             ? `&retirada_id=${encodeURIComponent(withdrawal.id)}`
             : ""
-        }`,
+        }${existingRecipes.length?"&aba=documentos":""}`,
         evidencias: [
+          ...(existingRecipes.length?["Há documento relacionado no acervo · aplicabilidade não confirmada"]:[]),
           `Origem registrada: ${p.origem}`,
           `Ciclo: ${cycle.status}`,
           ...(dossier.version ? [`Regra documental: ${dossier.version}`] : []),
@@ -227,7 +239,7 @@ export function buildSupplyInsights(
           }`,
         ],
         fontesInternas: ["Fornecimento", "Retiradas", "Documentos de Saúde"],
-        proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Checklist e etapa do fornecimento",limitation:"A regra compara os registros; não valida o conteúdo documental nem concede autorização.",refs:[{kind:"fornecimento",id:p.id},{kind:"fornecimento_ciclo",id:cycle.id},{kind:"medicamento",id:med.id!},...(withdrawal?.id?[{kind:"retirada" as const,id:withdrawal.id}]:[]),...dossier.documentIds.map(id=>({kind:"documento" as const,id}))]}],
+        proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Checklist e etapa do fornecimento",limitation:"A regra compara os registros; não valida o conteúdo documental nem concede autorização.",refs:[{kind:"fornecimento",id:p.id},{kind:"fornecimento_ciclo",id:cycle.id},{kind:"medicamento",id:med.id!},...(withdrawal?.id?[{kind:"retirada" as const,id:withdrawal.id}]:[]),...[...new Set([...dossier.documentIds,...existingRecipes.map(item=>item.document.id!)])].map(id=>({kind:"documento" as const,id}))]}],
         acaoSegura:
           "Confira os documentos e as exigências com a farmácia responsável.",
         limitacaoSeguranca:
@@ -257,12 +269,12 @@ export function buildSupplyInsights(
         .map((i) => medicationById.get(ownerKey(p.user_id, i.medicamento_id)))
         .filter((m): m is typeof med => !!m)
         .map((m) =>
-          supplyDossier(p, cycle, m, data, context.documentos, today)
+          ({medication:m,dossier:supplyDossier(p, cycle, m, data, context.documentos, today)})
         );
       const missing = [
-        ...new Set(dossiers.flatMap((d) => d.missing.map((x) => x.titulo))),
+        ...new Set(dossiers.flatMap(({medication,dossier}) => dossier.missing.map((x) => x.tipo==="receita"&&prescriptionEvidenceFor(medication).candidates.length?x.titulo+" (documento cadastrado · conferir vínculo)":x.titulo))),
       ];
-      if (dossiers.some((d) => d.requirements.length) && !missing.length)
+      if (dossiers.some(({dossier}) => dossier.requirements.length) && !missing.length)
         continue;
       const days = Math.round(
         (Date.parse(cycle.preparar_ate! + "T00:00:00Z") -
@@ -306,7 +318,7 @@ export function buildSupplyInsights(
           `Etapa: ${cycle.motivo || "não informada"}`,
         ],
         fontesInternas: ["Fornecimento", "Documentos de Saúde"],
-        proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Prazo cadastrado e janela de preparação",limitation:"Prazo administrativo informado; não comprova validade de anexos.",refs:[{kind:"fornecimento",id:p.id},{kind:"fornecimento_ciclo",id:cycle.id},{kind:"medicamento",id:med.id!},...(cycle.consulta_id?[{kind:"consulta" as const,id:cycle.consulta_id}]:[]),...[...new Set(dossiers.flatMap(d=>d.documentIds))].map(id=>({kind:"documento" as const,id}))]}],
+        proveniencia:[{version:1,producer:"supply-insights",kind:"observacao_calculada",label:"Prazo cadastrado e janela de preparação",limitation:"Prazo administrativo informado; não comprova validade de anexos.",refs:[{kind:"fornecimento",id:p.id},{kind:"fornecimento_ciclo",id:cycle.id},{kind:"medicamento",id:med.id!},...(cycle.consulta_id?[{kind:"consulta" as const,id:cycle.consulta_id}]:[]),...[...new Set(dossiers.flatMap(({dossier})=>dossier.documentIds))].map(id=>({kind:"documento" as const,id}))]}],
         acaoSegura: "Organize os documentos e o atendimento com o prescritor.",
         limitacaoSeguranca:
           "O prazo foi registrado pelo usuário. O Vault não valida o conteúdo dos documentos nem altera a prescrição.",
