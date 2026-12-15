@@ -874,6 +874,7 @@ export const documentsRepository = {
         db.medicamentos,
         db.syncQueue,
         ...(authority?.writer==="premium"?RESIDUAL_TABLES.filter(t=>t!=="medicamentos").map(t=>db.table(t)):[]),
+        ...(authority?.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
         if(options?.deferPrescriptionPromotion){

@@ -92,5 +92,20 @@ let pass=0;async function test(n,fn){await fn();pass++;console.log('PASS '+n);}
   await r.resolve(uid);await a.assertCurrent();await a.assertFinalQueue();
   denied.add(uid);await r.observeAuthenticatedEnrollment(uid,active);assert(denied.has(uid));await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);
  });
+ await test('H local presentation and collective preparation share only overlapping local reads',async()=>{
+  const f=fixture();let reads=0;
+  const host={...f.host,readDevice:async()=>{reads++;return f.state.device;}};
+  const r=createMacro02DeviceAuthorityR5(host);
+  const [visible,a,b]=await Promise.all([r.resolveLocalPresentation(uid),r.prepareLocalWrite(uid),r.prepareLocalWrite(uid)]);
+  assert(visible);assert(a.localIntent&&b.localIntent);assert.equal(reads,1);assert.equal(f.state.reads,0);
+  await a.assertCurrent();await a.assertFinalQueue();
+  const before=reads;assert(await r.resolveLocalPresentation(uid));assert.equal(reads,before+1);
+ });
+ await test('H transport outage with a verified marker does not revoke local transaction; auth and integrity failure do',async()=>{
+  for(const [failure,allowed] of [['transport',true],['M02_R5_ACCOUNT_CHANGED',false],['M02_ENROLLMENT_SCOPE',false]]){
+   const f=fixture(),r=createMacro02DeviceAuthorityR5({...f.host,readRemote:async()=>{throw Error(failure);}}),a=await r.prepareLocalWrite(uid);
+   await assert.rejects(r.resolve(uid));if(allowed){await a.assertCurrent();await a.assertFinalQueue();}else await assert.rejects(a.assertCurrent(),/DEVICE_CHANGED/);
+  }
+ });
  console.log(`M02_ACTIVE_DEVICE_R5_DOUBLES_PASS=${pass}`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

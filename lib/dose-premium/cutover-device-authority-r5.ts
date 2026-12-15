@@ -33,12 +33,24 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
  // remote contradiction through visibility/session/network invalidation.
  const offlineDenied=new Set<string>();
  let running:{uid:string;promise:ReturnType<typeof resolveFresh>}|null=null;
- const invalidate=()=>{generation++;localGeneration++;last=null;running=null;};
+ let localRunning:{uid:string;promise:ReturnType<typeof readLocalRoute>}|null=null;
+ const invalidateRemote=()=>{generation++;last=null;running=null;};
+ const invalidate=()=>{invalidateRemote();localGeneration++;localRunning=null;};
  const deny=(uid:string)=>{offlineDenied.add(uid);invalidate();host.offlineDenial?.write(uid,true);};
  async function resolveFresh(uid:string){
   const started=generation;if(!uid||await host.localAccount()!==uid||started!==generation)throw Error('M02_R5_DEVICE_AUTH');
   const online=host.online();let remote:unknown=null;
-  if(online)try{remote=await host.readRemote(uid);}catch{if(started===generation)invalidate();throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');}
+  if(online)try{remote=await host.readRemote(uid);}catch(error){
+   const message=error instanceof Error?error.message:'';
+   if(started===generation){
+    if(message.startsWith('M02_ENROLLMENT_')){deny(uid);throw error;}
+    if(message==='M02_R5_AUTH'||message==='M02_R5_ACCOUNT_CHANGED'){invalidate();throw error;}
+    // A transport failure is not an authenticated denial. It cannot revoke
+    // the already verified local routing record or abort a local transaction.
+    invalidateRemote();
+   }
+   throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
+  }
   // A positively observed authenticated contradiction must survive even
   // if a later IndexedDB queue read fails or the network drops. A denial is
   // not a grant and is scoped to the authenticated account.
@@ -118,10 +130,10 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
  async function observeAuthenticatedEnrollment(uid:string,raw:unknown){
   const e=parseMacro02Enrollment(raw,uid);
   if(e.state==='hold'||e.state==='frozen'){deny(uid);return;}
-  try{
-   const marker=parseMacro02DeviceR5(await host.readDevice(uid),uid);
-   if(marker&&(e.state!=='premium'||e.epoch!==marker.epoch||e.generation!==marker.generation))deny(uid);
-  }catch(error){deny(uid);throw error;}
+  let marker:DeviceEnrollmentR5|null;
+  try{marker=parseMacro02DeviceR5(await host.readDevice(uid),uid);}
+  catch(error){deny(uid);throw error;}
+  if(marker&&(e.state!=='premium'||e.epoch!==marker.epoch||e.generation!==marker.generation))deny(uid);
  }
  /** Local intent is not remote permission. The same verified marker that
   * routes offline Premium writes may route an independent local intention
@@ -129,22 +141,37 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
   * The actual dispatch still obtains fresh authenticated enrollment and ACK.
   * No completed local grant is cached; marker and queue are read again in
   * the writer's actual IndexedDB transaction. */
- async function prepareLocalWrite(uid:string,scope?:IndependentDoseScopeR5):Promise<ClinicalWriteAuthority>{
-  if(!scope||!host.readScopedRecord||!uuid(scope.personId)||!uuid(scope.medicationId))return prepareWrite(uid,scope);
+ async function readLocalRoute(uid:string){
   const started=localGeneration,connected=host.online();
   const changed=()=>started!==localGeneration||host.online()!==connected;
   const denied=()=>offlineDenied.has(uid)||!!host.offlineDenial?.read(uid);
   if(!uid||await host.localAccount()!==uid||changed())throw Error('M02_R5_DEVICE_AUTH');
   const marker=parseMacro02DeviceR5(await host.readDevice(uid),uid);
-  // Unknown, denied and conflicted devices must use the existing strict
-  // online verification/recovery route (including isolated registration).
-  if(!marker||denied())return prepareWrite(uid,scope);
-  const epoch=marker.epoch,identity=exactMacro02ValueIdentity(marker);
-  const [queue,record]=await Promise.all([host.queue(),host.readScopedRecord(uid,scope,scope.kind==='create')]);
+  if(!marker||denied())return null;
+  const queue=await host.queue();
   if(await host.localAccount()!==uid||changed()||denied())throw Error('M02_R5_DEVICE_CHANGED');
-  if(!record)throw Error('M02_R5_ISOLATED_SCOPE_CHANGED');
-  const pending=countMacro02ActivePending(queue,uid,epoch);
-  if(pending.legacy||pending.unclassified)return prepareWrite(uid,scope);
+  const pending=countMacro02ActivePending(queue,uid,marker.epoch);
+  return pending.legacy||pending.unclassified?null:{marker,started,connected};
+ }
+ // Share only overlapping reads, never a completed grant or permission cache.
+ function localRoute(uid:string){
+  if(localRunning?.uid===uid)return localRunning.promise;
+  const promise=readLocalRoute(uid);localRunning={uid,promise};
+  const clear=()=>{if(localRunning?.promise===promise)localRunning=null;};
+  void promise.then(clear,clear);return promise;
+ }
+ async function resolveLocalPresentation(uid:string):Promise<boolean>{return !!await localRoute(uid);}
+ async function prepareLocalWrite(uid:string,scope?:IndependentDoseScopeR5):Promise<ClinicalWriteAuthority>{
+  if(scope&&(!host.readScopedRecord||!uuid(scope.personId)||!uuid(scope.medicationId)))return prepareWrite(uid,scope);
+  const route=await localRoute(uid);
+  // An unknown or conflicted device still needs the strict recovery path.
+  if(!route)return prepareWrite(uid,scope);
+  const {marker,started,connected}=route;
+  const changed=()=>started!==localGeneration||host.online()!==connected;
+  const denied=()=>offlineDenied.has(uid)||!!host.offlineDenial?.read(uid);
+  const epoch=marker.epoch,identity=exactMacro02ValueIdentity(marker);
+  if(scope&&!await host.readScopedRecord!(uid,scope,scope.kind==='create'))throw Error('M02_R5_ISOLATED_SCOPE_CHANGED');
+  if(await host.localAccount()!==uid||changed()||denied())throw Error('M02_R5_DEVICE_CHANGED');
   let first=true;
   const guard=()=>{if(changed()||denied())throw Error('M02_R5_DEVICE_CHANGED');};
   const assertFinalQueue=async()=>{
@@ -158,7 +185,7 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
   return Object.freeze({writer:'premium' as const,epoch,localIntent:true as const,
    assertCurrent:async()=>{guard();if(first){await assertFinalQueue();first=false;}guard();},assertFinalQueue});
  }
- return {resolve,prepareWrite,prepareLocalWrite,observeAuthenticatedEnrollment,invalidate};
+ return {resolve,prepareWrite,prepareLocalWrite,resolveLocalPresentation,observeAuthenticatedEnrollment,invalidate};
 }
 
 // A new generation can only replace a same-epoch marker after the caller

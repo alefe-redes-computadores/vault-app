@@ -8,7 +8,7 @@ import type {DeviceModeR5} from '@/lib/dose-premium/cutover-device-authority-r5'
 
 // UI lifecycle only. A pending check is never a writer or a confirmed hold.
 export type Macro02UIModeR5=DeviceModeR5|'checking'|'unavailable';
-export type Macro02UIReasonR5='ready'|'checking'|'offline'|'pending'|'denied'|'new-device'|'review'|'unavailable';
+export type Macro02UIReasonR5='ready'|'local'|'checking'|'offline'|'pending'|'denied'|'new-device'|'review'|'unavailable';
 export type Macro02UIStatusR5={mode:Macro02UIModeR5;reason:Macro02UIReasonR5;isolatedMedicationId?:string};
 export function useMacro02ModeR5(enabled=true):Macro02UIModeR5{return useMacro02AuthorityStatusR5(enabled).mode;}
 export function useMacro02AuthorityStatusR5(enabled=true):Macro02UIStatusR5{
@@ -56,7 +56,16 @@ function observe(uid:string,setMode:Listener){
   const run=(own:number,retry:boolean)=>{
    if(!live||own!==seq)return;
    const atStart=syncVersion;
+   let remoteSettled=false;
+   const local=host.resolveLocalPresentation?.(uid).catch(()=>false)??Promise.resolve(false);
+   const showLocal=()=>{
+    if(!live||own!==seq)return;
+    rememberMacro02UIMode(uid,'premium');
+    setMode({uid,mode:'premium',reason:'local'});
+   };
+   void local.then(ok=>{if(ok&&!remoteSettled)showLocal();});
    void host.resolve(uid).then(async r=>{
+    remoteSettled=true;
     if(!live||own!==seq)return;
     queueBlocked=r.mode==='hold'&&'queueBlocked' in r&&r.queueBlocked===true;
     let reason:Macro02UIReasonR5=r.mode!=='hold'?'ready':queueBlocked?'pending':r.online===false?'offline':r.enrollment?.state==='hold'||r.enrollment?.state==='frozen'?'denied':'review';
@@ -86,14 +95,25 @@ function observe(uid:string,setMode:Listener){
     rememberMacro02UIMode(uid,r.mode);
     const isolatedMedicationId=r.mode==='hold'&&r.online&&'isolated' in r?r.isolated?.medicationId:undefined;
     setMode({uid,mode:r.mode,reason,...(isolatedMedicationId?{isolatedMedicationId}:{})});
-   },(error:unknown)=>{
+   },async(error:unknown)=>{
+    remoteSettled=true;
     if(!live||own!==seq)return;
     // A rejected device marker or enrollment identity is a real integrity hold,
     // not a connectivity problem. All other rejected checks remain fail-closed.
     if(error instanceof Error&&['M02_R5_DEVICE_SCOPE','M02_ENROLLMENT_SCOPE','M02_ENROLLMENT_EPOCH'].includes(error.message)){rememberMacro02UIMode(uid,'hold');setMode({uid,mode:'hold',reason:'review'});return;}
     // A concurrent auth/network invalidation can abort an otherwise valid read.
     // Retry once through the same authority; never retry a resolved clinical hold.
-    if(error instanceof Error&&['M02_R5_AUTH','M02_R5_ACCOUNT_CHANGED','M02_R5_DEVICE_SESSION_CHANGED'].includes(error.message))rememberMacro02UIMode(uid,'hold');
+    const authFailure=error instanceof Error&&['M02_R5_AUTH','M02_R5_ACCOUNT_CHANGED','M02_R5_DEVICE_SESSION_CHANGED','M02_R5_DEVICE_CHANGED'].includes(error.message);
+    if(authFailure){rememberMacro02UIMode(uid,'hold');setMode({uid,mode:'checking',reason:'checking'});}
+    // Re-read the local fence after transport failure: a previously positive
+    // projection cannot mask a denial that arrived during the remote request.
+    if(!authFailure&&host.resolveLocalPresentation&&await host.resolveLocalPresentation(uid).catch(()=>false)){
+     if(!live||own!==seq)return;
+     unavailable=true;showLocal();
+     if(retry)timer=window.setTimeout(()=>run(own,false),250);
+     return;
+    }
+    if(!live||own!==seq)return;
     if(retry)timer=window.setTimeout(()=>run(own,false),250);
     else {unavailable=true;rememberMacro02UIMode(uid,'unavailable');setMode({uid,mode:'unavailable',reason:'unavailable'});}
    });
@@ -117,7 +137,7 @@ function observe(uid:string,setMode:Listener){
   };
   window.addEventListener('storage',storage);
   refresh();
-  const events=['online','offline','pageshow','pagehide','vault:macro02-device'];
+  const events=['online','offline','pageshow','pagehide','vault:macro02-device','vault:macro02-local-denial'];
   for(const e of events)window.addEventListener(e,refresh);
   document.addEventListener('visibilitychange',refresh);
   return ()=>{live=false;window.removeEventListener('storage',storage);window.removeEventListener('sync:end',afterSync);++seq;clearTimer();subscription.unsubscribe();for(const e of events)window.removeEventListener(e,refresh);document.removeEventListener('visibilitychange',refresh);};

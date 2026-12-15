@@ -1649,6 +1649,7 @@ export const doseLogsRepository = {
         db.doseLogs,
         db.medicamentos,
         db.syncQueue,
+        ...(authority.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
         await authority.assertCurrent();
