@@ -8,7 +8,8 @@ export function useSupplyOverview() {
   const { user } = useAuth(),
     { activePersonId } = useActivePersonId();
   const plan=useSharedSupplyReadPlan(user?.id,activePersonId);
-  const fallback=plan.mode==="fallback";
+  // Keep the previous local read available during cold start and scope changes.
+  const fallback=plan.mode==="fallback"||plan.mode==="pending";
   const result = useLiveQuery(async () => {
     if (!fallback||!user?.id || !activePersonId) return {uid:user?.id,pid:activePersonId,data:null};
     const uid=user.id,pid=activePersonId;

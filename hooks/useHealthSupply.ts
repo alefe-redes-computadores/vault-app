@@ -10,7 +10,7 @@ export function useHealthSupply() {
   const { activePersonId } = useActivePersonId(),
     { user } = useAuth();
   const plan=useSharedSupplyReadPlan(user?.id,activePersonId);
-  const fallback=plan.mode==="fallback";
+  const fallback=plan.mode==="fallback"||plan.mode==="pending";
   const data = useLiveQuery(async () => {
     if (!fallback||!activePersonId || !user?.id)
       return { uid: user?.id, pid: activePersonId, data:null };

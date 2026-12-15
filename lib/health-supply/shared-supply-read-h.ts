@@ -7,7 +7,7 @@ export type SupplyReadPlanH={mode:"empty"|"pending"|"fallback"}|{mode:"ready";da
 
 /** A complete current-scope snapshot is already read atomically by ONE BRAIN.
  * During a scope transition, do not publish empty or previous-person data.
- * If the shared engine is absent/unavailable, keep the independent local path.
+ * If the shared engine is absent, unavailable or still loading, the hooks retain the independent scoped local path. Warm reads reuse the complete snapshot.
  */
 export function sharedSupplyReadPlanH(source:Source|null,uid:string|undefined,pid:string|null|undefined):SupplyReadPlanH{
  if(!uid||!pid)return {mode:"empty"};
