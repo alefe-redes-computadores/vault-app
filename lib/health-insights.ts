@@ -10,6 +10,7 @@ import { buildDeviceTrendInsights } from "./health-intelligence/device-trend-ins
 import type {SupplyData} from "./health-supply/types";
 import {buildSupplyInsights} from "./health-intelligence/supply-insights";
 import { isOpenWithdrawal } from "./withdrawal-agenda";
+import { indexClosedSUSMirrorDaysM2, projectSUSMirrorM2 } from "./careflow-m2/withdrawal-coherence";
 import { isFutureAcquisition } from "./health-supply/renewal-event";
 // lib/health-insights.ts
 import { buildBehaviorInsights } from "./health-intelligence/behavior-insights";
@@ -3157,6 +3158,7 @@ export function gerarAlertasVisaoGeral(
     contexto.retiradas ||
     [];
 
+  const closedMirrorDays=indexClosedSUSMirrorDaysM2(retiradas);
   const byMedication = new Map<string, Retirada[]>();
   for (const r of retiradas) {
     if (!r.medicamento_id) continue;
@@ -3175,7 +3177,7 @@ export function gerarAlertasVisaoGeral(
 
       const insight =
         sugerirRenovacao(
-          medicamento
+          medicamento, closedMirrorDays
         );
 
       const retiradaAgendada =
@@ -8283,6 +8285,7 @@ export function gerarInsightsSaude(
 
   const renovacoes =
     contexto.renovacoes.filter(owned);
+  const closedMirrorDays=indexClosedSUSMirrorDaysM2(contexto.retiradas.filter(owned));
 
   const tratamentos =
     contexto.tratamentos.filter(owned);
@@ -9037,7 +9040,7 @@ export function gerarInsightsSaude(
 
       const renovacaoInsight =
         sugerirRenovacao(
-          medicamento
+          medicamento, closedMirrorDays
         );
 
       // CE13: the existing access planner chooses one next action. That
@@ -9623,7 +9626,8 @@ export function gerarInsightsSaude(
 } 
 
 // Planejamento de acesso não define a exigência regulatória do medicamento.
-export function sugerirRenovacao(medicamento: Medicamento): RenovacaoInsight {
+export function sugerirRenovacao(medicamento: Medicamento,closedMirrorDays?:ReadonlySet<string>): RenovacaoInsight {
+  medicamento=projectSUSMirrorM2(medicamento,closedMirrorDays);
   const insight = sugerirRenovacaoBase(medicamento);
   const sos = medicamento.tipo_uso === "sos" || medicamento.tipo_uso === "esporadico";
   const automatico = !medicamento.lembrete_receita_modo || medicamento.lembrete_receita_modo === "automatico";

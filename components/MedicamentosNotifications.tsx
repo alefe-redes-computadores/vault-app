@@ -24,6 +24,7 @@ import { useLocalDay } from "@/hooks/useLocalDay";
 import { useRenovacoes } from "@/hooks/useRenovacoes";
 import { decideMedicationCarePath } from "@/lib/health-intelligence/medication-care-decision";
 import { recordedPrivateAcquisitionSinceWithdrawal } from "@/lib/health-supply/renewal-event";
+import { indexClosedSUSMirrorDaysM2 } from "@/lib/careflow-m2/withdrawal-coherence";
 
 export function MedicamentosNotifications() {
   const { trigger } = useHapticFeedback();
@@ -36,6 +37,7 @@ export function MedicamentosNotifications() {
   const prescriptionDocumentsContinuity = useDocuments();
   const prescriptionLinksContinuity=useOptionalHealthIntelligence()?.context?.prescriptionLinks;
   const scheduledWithdrawals = useMemo(() => indexScheduledWithdrawalsByOwner(retiradas), [retiradas]);
+  const closedMirrorDays=useMemo(()=>indexClosedSUSMirrorDaysM2(retiradas),[retiradas]);
   const renewalsByMedication = useMemo(() => {
     const index = new Map<string, typeof renovacoes>();
     for (const renewal of renovacoes) {
@@ -97,7 +99,7 @@ export function MedicamentosNotifications() {
       // renovação considerando também estoque e contexto.
       const renovacaoInsight =
         sugerirRenovacao(
-          med
+          med, closedMirrorDays
         );
       const stock = getClinicalStockSnapshot(med);
       const careDecision = decideMedicationCarePath({
@@ -229,7 +231,7 @@ export function MedicamentosNotifications() {
     });
 
     return { alertas: itensAlerta };
-  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision, prescriptionDocumentsContinuity, retiradas, prescriptionLinksContinuity]);
+  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision, prescriptionDocumentsContinuity, retiradas, prescriptionLinksContinuity, closedMirrorDays]);
 
   if (alertas.length === 0) return null;
 

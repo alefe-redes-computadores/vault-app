@@ -45,3 +45,24 @@ export function contextualWithdrawalHrefM2<T extends {href:string;title?:string;
   return {...action,href:`/saude/retiradas?review=${encodeURIComponent(conflict.pendingId)}`,
     title:'Conferir vínculo de retirada',reason:'Há retirada concluída e outra agendada para o mesmo ciclo e dia. Conferir antes de agir; nenhum registro foi alterado.'} as T;
 }
+
+/** The legacy medication date is a mirror without cycle identity. A terminal
+ * public record on the exact owner/medication/day supersedes that date only
+ * if no open record exists on the same day. This is a read projection, not
+ * a completion, a stock fact or a persistent edit. Missing scope is excluded. */
+const mirrorKey=(uid:unknown,pid:unknown,mid:unknown,day:unknown)=>typeof uid==='string'&&uid&&typeof pid==='string'&&pid&&typeof mid==='string'&&mid&&typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)?JSON.stringify([uid,pid,mid,day]):null;
+export function indexClosedSUSMirrorDaysM2(rows:readonly Retirada[]):ReadonlySet<string>{
+ const closed=new Set<string>(),open=new Set<string>();
+ for(const r of rows){
+  if(!r.id||r.tipo!=='sus')continue;
+  const key=mirrorKey(r.user_id,r.person_id,r.medicamento_id,r.data);if(!key)continue;
+  if(isOpenWithdrawal(r))open.add(key);
+  else if(isCompleted(r)||r.status==='cancelada'||r.status==='nao_realizada')closed.add(key);
+ }
+ for(const key of open)closed.delete(key);
+ return closed;
+}
+export function projectSUSMirrorM2<T extends Pick<Medicamento,'id'|'user_id'|'person_id'|'data_retorno_sus'|'tipo_aquisicao'>>(med:T,closed?:ReadonlySet<string>):T{
+ const key=mirrorKey(med.user_id,med.person_id,med.id,med.data_retorno_sus);
+ return med.tipo_aquisicao==='sus'&&key&&closed?.has(key)?{...med,data_retorno_sus:undefined}:med;
+}

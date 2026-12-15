@@ -21,6 +21,7 @@ import {
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { parseTemporaryCourseNote, temporaryCourseEnd } from "@/lib/health-supply/temporary-course";
 import { decideMedicationAlerts } from "@/lib/health-intelligence/medication-alert-policy";
+import { indexClosedSUSMirrorDaysM2 } from "@/lib/careflow-m2/withdrawal-coherence";
 import { indexScheduledWithdrawalsByOwner, medicationWithdrawalKey, medicationAccessAction, withdrawalDueState } from "@/lib/medication-access-action";
 import { isPrescriptionOnly, renewalEventDate } from "@/lib/health-supply/renewal-event";
 import { summarizeMedicationContinuity, continuityEvidenceMessage } from "@/lib/health-intelligence/medication-continuity";
@@ -376,6 +377,7 @@ export function buildMedicationCareOpportunities({
     MedicationCareOpportunity[] =
     [];
   const scheduledWithdrawals = indexScheduledWithdrawalsByOwner(retiradas);
+  const closedMirrorDays=indexClosedSUSMirrorDaysM2(retiradas);
   const renewalsByMedication = indexMedicationRenewals(renovacoes);
   const treatmentsById = indexTreatments(tratamentos);
   const treatmentLinksByMedication = indexMedicationCareLinksP7(medicamentos, tratamentos);
@@ -407,7 +409,7 @@ export function buildMedicationCareOpportunities({
     }
     const insight =
       sugerirRenovacao(
-        medicamento
+        medicamento, closedMirrorDays
       );
 
     // VAULT_CLINICAL_STOCK_V47

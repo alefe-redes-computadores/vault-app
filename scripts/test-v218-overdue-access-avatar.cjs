@@ -21,6 +21,16 @@ const cases=[p,completed,{...p,id:"other-day",data:"2026-10-22"},{...p,id:"other
 assert.deepEqual(coherence.withdrawalConflictsM2(cases),cases.map(r=>coherence.conflictingWithdrawalM2(r,cases)).filter(Boolean));
 assert.deepEqual(coherence.availableWithdrawalsM2(cases),cases.filter(r=>r.status==="agendada"&&!r.realizada_em&&!r.renovacao_realizada_id&&!coherence.conflictingWithdrawalM2(r,cases)));
 assert.deepEqual(coherence.availableWithdrawalsM2(cases).map(r=>r.id),["other-day","other-person","other-cycle","unscoped"]);
+// A cancelled public appointment may supersede its legacy mirror only in the exact scope.
+const publicMed={id:"m",user_id:"u",person_id:"p",tipo_aquisicao:"sus",data_retorno_sus:p.data};
+const terminal={...p,tipo:"sus",status:"cancelada"};
+const closed=coherence.indexClosedSUSMirrorDaysM2([terminal]);
+assert.equal(coherence.projectSUSMirrorM2(publicMed,closed).data_retorno_sus,undefined);
+assert.equal(publicMed.data_retorno_sus,p.data,"projection never mutates the stored medication");
+for(const alternative of [{...publicMed,person_id:"q"},{...publicMed,user_id:"v"},{...publicMed,data_retorno_sus:"2026-10-22"}])assert.equal(coherence.projectSUSMirrorM2(alternative,closed),alternative);
+const unresolved=coherence.indexClosedSUSMirrorDaysM2([terminal,{...p,id:"still-open",tipo:"sus"}]);
+assert.equal(coherence.projectSUSMirrorM2(publicMed,unresolved),publicMed);
+assert.equal(coherence.projectSUSMirrorM2(publicMed,coherence.indexClosedSUSMirrorDaysM2([{...terminal,tipo:"comprado"}])),publicMed);
 const pending = indexScheduledWithdrawals(rows).get("m1");
 assert.equal(pending.id, "old");
 assert.equal(withdrawalDueState(pending, "2026-10-22"), "overdue");
