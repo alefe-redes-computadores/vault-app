@@ -26,7 +26,7 @@ export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;op
  if(!sameClinicalInstant(remote.created_at,after.created_at)||!Number.isFinite(Date.parse(String(remote.updated_at)))||!Number.isFinite(Date.parse(String(after.updated_at)))||Date.parse(String(remote.updated_at))>Date.parse(String(after.updated_at))||Date.parse(String(remote.updated_at))===Date.parse(String(after.updated_at))&&!sameClinicalInstant(remote.updated_at,after.updated_at))return fail();
  // Identical typed creation instant, represented as the local wire string
  // so the existing R4 identity policy and R5 typed PostgreSQL CAS both pass.
- const before={...remote,created_at:after.created_at};
+ const before:Row={...remote,created_at:after.created_at};
  const fields=Object.keys(after).filter(k=>k!=='updated_at'&&cutoverCanonical(before[k])!==cutoverCanonical(after[k]));
  if(fields.some(k=>!(LEGACY_RELATION_FIELDS as readonly string[]).includes(k)))return fail();
  for(const k of fields as LegacyRelationField[]){
