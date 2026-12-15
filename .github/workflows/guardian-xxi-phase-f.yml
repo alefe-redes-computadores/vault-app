@@ -6,9 +6,11 @@ permissions:
   contents: read
 concurrency:
   group: guardian-integrated-${{ github.ref }}
-  # Preserve completed evidence, but do not spend runner capacity certifying
-  # a superseded candidate. Cancelled runs never count as a pass.
-  cancel-in-progress: true
+  # Phase H's final test-only corrections must not interrupt an already
+  # running export/paired-performance evidence collection. Queue the next
+  # candidate in the same group; other branches retain their original policy.
+  # A completed earlier run never certifies a different candidate SHA.
+  cancel-in-progress: ${{ github.ref_name != 'engineering/guardian-xxiii-phase-h' }}
 jobs:
   clinical:
     runs-on: ubuntu-24.04

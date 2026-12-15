@@ -32,7 +32,11 @@ ok(supply.includes("Ajuda e catálogo SUS")&&!supply.includes("Como organizar o 
 ok(!supply.includes("[requestedProcessId, requestedCycleId, medId, params]"),"efeito de URL não depende da identidade instável de searchParams");
 
 const pending=read("components/PendingDosesModal.tsx");
-ok(pending.includes("Iniciar revisão")&&pending.includes("Confirme somente as ocorrências que realmente aconteceram")&&pending.includes("Selecione pelo menos uma ocorrência para salvar")&&pending.includes("Nenhuma tomada é registrada ao abrir este painel"),"lote de doses explica a segunda etapa antes de registrar");
+// Phase H: review paths are explicit, but a redundant second screen is not
+// a prerequisite. Keep the factual safety contract across both paths.
+const collective=read("components/hoje/PendingReviewPathsR3.tsx");
+ok(pending.includes("Iniciar revisão")&&pending.includes("Confirme somente o que aconteceu.")&&pending.includes("Selecione pelo menos uma ocorrência para salvar")&&pending.includes("A seleção não registra nenhuma ocorrência.")&&pending.includes("Os registros só serão gravados ao salvar.")&&collective.includes("Informe apenas o que aconteceu."),"lote distingue seleção, revisão e gravação explícita");
+ok(collective.includes("Revisar todas disponíveis")&&collective.includes("Selecionar registros específicos")&&collective.includes("disabled={locked||!complete||expanded!==null}")&&collective.includes("editingTimes?onReview():setEditingTimes(true)")&&collective.includes("reviewTimeChoiceReadyR3(choice,r.day,today)"),"revisão coletiva exige seleção válida, horário informado e ação explícita de salvar");
 ok(pending.includes("Salvar e revisar próximo medicamento")&&pending.includes("disabled={existeProcessamento||!chosen||missingTime}")&&pending.includes("resolveReviewTimeChoiceR3")&&read("components/hoje/PendingReviewPathsR3.tsx").includes("Horário real informado")&&!pending.includes("Confirmar como tomadas agora"),"ações finais de dose são inequívocas");
 
 const boundary=read("app/error.tsx");
