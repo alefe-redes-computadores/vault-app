@@ -217,6 +217,39 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
  await assert.rejects(repo.update(independentId,pid,{tipo_aquisicao:'sus'}),/independente/);
  console.log('XXII independent supply + R6 synthetic ACK + edit provenance PASS');
+ // New isolated case: a private purchase awaiting its exact receipt does not
+ // prevent administrative closure of a separate public commitment.
+ const editQueue=(await db.syncQueue.toArray()).find(q=>q.payload.macro02_metadata);
+ const metaTransport=load('lib/sync/macro02-metadata-r5.ts');
+ const ackMetadata=q=>{const i=q.payload.macro02_metadata;return {format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:i.operation_id,request:i,committed:true};};
+ assert(editQueue);assert.equal(await metaTransport.finalizeMacro02MetadataR5(editQueue,ackMetadata(editQueue)),true);
+ const closureMed={...independentMed,id:id(73),estoque_ciclo_id:id(74)},closurePlan={...independentPlan,id:id(75),medicamento_id:closureMed.id};
+ await db.medicamentos.add(closureMed);await db.retiradas.add(closurePlan);
+ const closureReceipt=await repo.create({...independentInput,medicamento_id:closureMed.id},independentOpts);
+ const closurePurchase=(await db.syncQueue.toArray()).find(q=>compoundFromQueueR6(q)?.stock?.acquisition?.id===closureReceipt);
+ assert(closurePurchase);const beforeClosure=await db.medicamentos.get(closureMed.id);
+ const withdrawalRepo=load('lib/repositories/retiradas.ts').retiradasRepository;
+ // Failed outbox creation cannot close the commitment or alter the purchase.
+ failQueue=true;await assert.rejects(withdrawalRepo.update(closurePlan.id,pid,{status:'cancelada',realizada_em:null}),/synthetic outbox failure/);failQueue=false;
+ assert.deepEqual(await db.retiradas.get(closurePlan.id),closurePlan);assert.deepEqual(await db.syncQueue.get(closurePurchase.id),closurePurchase);
+ await withdrawalRepo.update(closurePlan.id,pid,{status:'cancelada',realizada_em:null});
+ const closed=await db.retiradas.get(closurePlan.id),closureQueue=(await db.syncQueue.toArray()).find(q=>q.payload.macro02_metadata);
+ assert.equal(closed.status,'cancelada');assert.equal(closed.renovacao_realizada_id,undefined);assert.equal(closed.realizada_em,null);
+ assert.deepEqual(await db.medicamentos.get(closureMed.id),beforeClosure);assert.deepEqual(await db.syncQueue.get(closurePurchase.id),closurePurchase);
+ assert.equal(closureQueue.payload.macro02_metadata.changes.length,1);assert.equal(closureQueue.payload.macro02_metadata.changes[0].kind,'withdrawal-plan');
+ // A completely independent new registration is also not held by the purchase.
+ const otherMed={...med,id:id(76),nome:'Synthetic independent registration',estoque_ciclo_id:null,macro02_stock_managed:false};
+ const residual=load('lib/sync/macro02-residual-write.ts');
+ await residual.runMacro02ResidualWrite({writer:'premium',epoch,assertCurrent:async()=>{}},uid,[db.medicamentos,db.syncQueue],async()=>{
+  await db.medicamentos.add({...otherMed,synced:false});await load('lib/sync/enfileirarOperacao.ts').enfileirarOperacao('medicamentos','add',{...otherMed,synced:false},{dispatchSync:false});
+ },'medication-create');
+ const otherQueue=(await db.syncQueue.toArray()).find(q=>q.payload.id===otherMed.id);assert(otherQueue);
+ db.close();await db.open();assert.equal(await db.syncQueue.count(),3);
+ assert.equal(await metaTransport.finalizeMacro02MetadataR5(closureQueue,ackMetadata(closureQueue)),true);
+ assert.equal(await transport.finalizeCompoundR6(closurePurchase,await transport.sendCompoundR6(closurePurchase,uid)),true);
+ assert.equal(await metaTransport.finalizeMacro02MetadataR5(otherQueue,ackMetadata(otherQueue)),true);
+ assert.equal(await db.syncQueue.count(),0);assert.equal((await db.retiradas.get(closurePlan.id)).status,'cancelada');assert.equal((await db.medicamentos.get(closureMed.id)).estoque_quantidade,13);
+ console.log('H INDEPENDENT ADMINISTRATIVE CLOSURE AND REGISTRATION — REOPEN, ROLLBACK, EXACT LOCAL FINALIZERS PASS');
 
  return;
  }

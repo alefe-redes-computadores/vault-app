@@ -4,6 +4,8 @@ import {MACRO02_R3_REMOTE_COLUMNS,exactMacro02ValueIdentity,projectLocalMacro02J
 import {parseMacro02MetadataIntent,type MetadataChange,type MetadataIntent,type MetadataTable,type MetadataKind} from './cutover-metadata-intent';
 import {independentClinicalScopeR5} from './cutover-isolated-dose-r5';
 import type {PendingItem} from './atomic-envelope';
+import {compoundFromQueueR6} from './cutover-compound-r6';
+import {hasIndependentAcquisitionDecision,HABITUAL_SUPPLY_FIELDS} from '../health-supply/independent-acquisition';
 
 export const RESIDUAL_TABLES=['doseLogs','medicamentos','renovacoes','retiradas'] as const;
 type Row=Record<string,unknown>;
@@ -69,6 +71,24 @@ function assertRouteScope(changes:readonly MetadataChange[],preferred:MetadataKi
   }
  }
 }
+/** Only an explicitly independent purchase can coexist with an administrative
+ * closure on the same medication. Neither operation may modify the other's
+ * postimage, receipt, public route or stock. No generic same-chain bypass. */
+function independentWithdrawalClosure(changes:readonly MetadataChange[],q:PendingItem,uid:string,epoch:string){
+ try{
+  if(changes.length!==1)return false;
+  const {table,kind,before:a,after:b}=changes[0];
+  if(table!=='retiradas'||kind!=='withdrawal-plan'||!a||!b||a.tipo!=='sus'||a.status!=='agendada'||!['cancelada','nao_realizada'].includes(String(b.status)))return false;
+  const c=compoundFromQueueR6(q),rx=c?.stock?.acquisition;
+  if(!c||c.account_id!==uid||c.epoch!==epoch||c.kind!=='acquisition'||!rx||rx.tipo_aquisicao!=='comprado'||!hasIndependentAcquisitionDecision(typeof rx.observacoes==='string'?rx.observacoes:null)||c.link||c.metadata.length||c.stock?.withdrawalId||c.stock?.withdrawalBefore||c.stock?.withdrawalAfter||rx.data_proxima_retirada||rx.data_retorno_sus)return false;
+  if(a.user_id!==uid||a.person_id!==c.medication_before.person_id||a.medicamento_id!==c.medication_before.id||a.renovacao_origem_id===rx.id)return false;
+  if(HABITUAL_SUPPLY_FIELDS.some(k=>!same(c.medication_before[k],c.medication_after[k])))return false;
+  // Existing writer refreshes descriptive snapshots, not identity or facts.
+  if(!same(a.medicamento_nome,b.medicamento_nome)&&!same(b.medicamento_nome,c.medication_after.nome))return false;
+  if(!same(a.medicamento_dosagem,b.medicamento_dosagem)&&!same(b.medicamento_dosagem,c.medication_after.dosagem))return false;
+  return Object.keys(b).every(k=>['status','updated_at','medicamento_nome','medicamento_dosagem'].includes(k)||same(a[k],b[k]));
+ }catch{return false;}
+}
 export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:ResidualSnapshot,input:{uid:string;epoch:string;operationId:string;preferred?:MetadataKind;isolated?:true}){
  const changes:MetadataChange[]=[],expected=new Map<string,{table:MetadataTable;before:Row|null;after:Row|null}>();
  const priorQueue=byId(before.queue),nextQueue=byId(after.queue),uid=input.uid;
@@ -123,7 +143,13 @@ export function buildMacro02ResidualBatch(before:ResidualSnapshot,after:Residual
    // In a scoped transaction, independently validated canonical envelopes
    // on other medication chains cannot hold a new residual transaction.
    const targets=[...meds];
-   if(!input.isolated||targets.some(mid=>typeof mid!=='string'||!independentClinicalScopeR5(q as unknown as PendingItem,uid,input.epoch,{medicationId:mid,personId:String((changes[0].after??changes[0].before)?.person_id)})))fail('CLINICAL_PENDING');
+   const pending=q as unknown as PendingItem;
+   if(independentWithdrawalClosure(changes,pending,uid,input.epoch))continue;
+   // A canonical independent medication chain is not a global prohibition.
+   // Substitution targets are dependencies too; malformed/multi-chain
+   // envelopes remain blocked, as do all ordinary same-chain writes.
+   const dependencies=new Set([...targets,...changes.flatMap(c=>[c.before?.substituido_por_id,c.after?.substituido_por_id].filter(v=>v!=null))]);
+   if([...dependencies].some(mid=>typeof mid!=='string'||!independentClinicalScopeR5(pending,uid,input.epoch,{medicationId:mid,personId:String((changes[0].after??changes[0].before)?.person_id)})))fail('CLINICAL_PENDING');
   }else if(meds.has(q.table==='medicamentos'?p.id:p.medicamento_id)||q.operation==='delete'&&q.table!=='medicamentos')fail('CLINICAL_PENDING');
  }
  assertRouteScope(changes,input.preferred);

@@ -3,10 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 const read = (file) => fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
-const box = { exports: {} };
-const js = ts.transpileModule(read("lib/medication-access-action.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-new Function("exports", "module", "require", js)(box.exports, box, require);
-const { withdrawalDueState, indexScheduledWithdrawals, medicationAccessAction } = box.exports;
+// Load the actual dependency graph, including the new withdrawal coherence projection.
+const root=path.resolve(__dirname,".."),cache=new Map();
+function load(file){file=path.resolve(root,file);if(cache.has(file))return cache.get(file).exports;const m={exports:{}};cache.set(file,m);const code=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function("exports","module","require",code)(m.exports,m,n=>n.startsWith("@/")?load(n.slice(2)+".ts"):n.startsWith(".")?load(path.resolve(path.dirname(file),n)+".ts"):require(n));return m.exports;}
+const { withdrawalDueState, indexScheduledWithdrawals, medicationAccessAction } = load("lib/medication-access-action.ts");
 const rows = [
   { id: "old", medicamento_id: "m1", status: "agendada", data: "2026-10-21" },
   { id: "done", medicamento_id: "m1", status: "realizada", data: "2026-10-19" },
@@ -33,10 +33,7 @@ assert.match(brain, /const decision = decideMedicationAlerts\(/);
 assert.match(brain, /const visibleStockSignal = hasStockSignal && decision\.showStock/);
 assert.match(brain, /const visibleRenewalSignal = insight\.deveRenovar && decision\.showPrescription && !decision\.withdrawal/);
 assert.match(brain, /!visibleRenewalSignal && !visibleStockSignal && !overdueWithdrawal && !dueWithdrawal/);
-const policySource = read('lib/health-intelligence/medication-alert-policy.ts');
-const policyBox = { exports: {} };
-const policyCompiled = ts.transpileModule(policySource, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-new Function('exports','module','require',policyCompiled)(policyBox.exports,policyBox,require);
+const policyBox={exports:load('lib/health-intelligence/medication-alert-policy.ts')};
 const medication = {id:'m1',user_id:'account',person_id:'person',tipo_uso:'sos',estoque_quantidade:70,status:'ativo'};
 const matchingWithdrawal = {id:'old',medicamento_id:'m1',user_id:'account',person_id:'person',status:'agendada',data:'2026-10-21'};
 const policyDecision = policyBox.exports.decideMedicationAlerts({medication,withdrawals:[matchingWithdrawal],today:'2026-10-22'});

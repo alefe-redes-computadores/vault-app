@@ -12,11 +12,25 @@ export function conflictingWithdrawalM2(row:Retirada,rows:readonly Retirada[]):W
   const completed=rows.filter(other=>other.id!==row.id&&same(row,other)&&isCompleted(other)&&Boolean(other.id));
   return completed.length?{status:'review',medicationId:row.medicamento_id,cycleId:row.fornecimento_ciclo_id,date:row.data,pendingId:row.id,completedIds:completed.map(r=>r.id!)}:null;
 }
+// Build the completed evidence index once, rather than scanning every historical
+// withdrawal for each pending commitment. Preserve exact owner/cycle/day scope.
+const cycleKey=(r:Retirada)=>r.user_id&&r.person_id&&r.medicamento_id&&r.fornecimento_ciclo_id
+  ?JSON.stringify([r.user_id,r.person_id,r.medicamento_id,r.fornecimento_ciclo_id,r.data]):null;
+function completedIndex(rows:readonly Retirada[]){
+ const index=new Map<string,string[]>();
+ for(const row of rows){const key=cycleKey(row);if(!key||!row.id||!isCompleted(row))continue;const list=index.get(key);if(list)list.push(row.id);else index.set(key,[row.id]);}
+ return index;
+}
+function indexedConflict(row:Retirada,index:Map<string,string[]>):WithdrawalConflictM2|null{
+ const key=cycleKey(row);if(!key||!row.id||!row.fornecimento_ciclo_id||!isOpenWithdrawal(row))return null;
+ const completedIds=(index.get(key)??[]).filter(id=>id!==row.id);
+ return completedIds.length?{status:'review',medicationId:row.medicamento_id,cycleId:row.fornecimento_ciclo_id,date:row.data,pendingId:row.id,completedIds}:null;
+}
 export function availableWithdrawalsM2(rows:readonly Retirada[]):Retirada[]{
-  return rows.filter(row=>isOpenWithdrawal(row)&&!conflictingWithdrawalM2(row,rows));
+ const index=completedIndex(rows);return rows.filter(row=>isOpenWithdrawal(row)&&!indexedConflict(row,index));
 }
 export function withdrawalConflictsM2(rows:readonly Retirada[]):WithdrawalConflictM2[]{
-  return rows.map(row=>conflictingWithdrawalM2(row,rows)).filter((x):x is WithdrawalConflictM2=>Boolean(x));
+ const index=completedIndex(rows);return rows.map(row=>indexedConflict(row,index)).filter((x):x is WithdrawalConflictM2=>Boolean(x));
 }
 export function withdrawalConflictForMedicationM2(med:Pick<Medicamento,'id'|'user_id'|'person_id'>,rows:readonly Retirada[]):WithdrawalConflictM2|null{
   if(!med.id||!med.user_id||!med.person_id)return null;
