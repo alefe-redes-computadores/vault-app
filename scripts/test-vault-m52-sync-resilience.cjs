@@ -145,7 +145,24 @@ function load(p,stubs={}){
   ok(provider.includes('setVaultSyncRuntime({ phase: "error", error: partialPullIssue })'),'boot cannot show complete sync with partial cloud failure');
   ok(provider.includes('setVaultSyncRuntime({ phase: "synced", error: null });'),'truly healthy boot still shows synced');
   ok(diagnostics.includes('pullIssue: () => getPullFailureMessage()'),'diagnosis checks actual cloud table failures');
-  ok(diagnostics.includes('syncRuntime.phase === "background"')&&diagnostics.includes('if (!user?.id || !isOnline || syncBusy) return;'),'diagnosis never races a slow background pull');
+  ok(diagnostics.includes('syncRuntime.phase === "background"')&&diagnostics.includes('if (!user?.id || !isOnline || syncBusy) return false;'),'diagnosis never races a slow background pull');
+  // Exercise the actual callback, not merely the spelling of its return.
+  // P0 permits independent sends while failed items remain protected.
+  const parsed=ts.createSourceFile('diagnostico.tsx',diagnostics,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  let callback;
+  function visit(n){if(ts.isVariableDeclaration(n)&&n.name.getText(parsed)==='syncNow'&&n.initializer&&ts.isCallExpression(n.initializer))callback=n.initializer.arguments[0];ts.forEachChild(n,visit);}
+  visit(parsed);assert(callback&&ts.isArrowFunction(callback));
+  const actual=new Module(path.resolve('diagnostic-sync-callback.cjs'),module);
+  let recoveryCalls=0,pushCalls=0,pullCalls=0;
+  actual.require=id=>{assert.equal(id,'@/lib/sync/macro02-legacy-update-recovery-r5');return {stageEquivalentLegacyMedicationR5:async uid=>{assert.equal(uid,'synthetic-manual');recoveryCalls++;return 'preserved';}};};
+  const callbackCode='module.exports=function(ctx){const {user,isOnline,syncBusy,setSyncing,trigger,runManualVaultSync,pullAllData,runVaultPullSingleFlight,processQueue,getPullFailureMessage,showToast,operationFeedback}=ctx;return '+callback.getText(parsed)+';}';
+  actual._compile(ts.transpileModule(callbackCode,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,actual.filename||'diagnostic-sync-callback.cjs');
+  const notices=[],busyStates=[];
+  const context={user:{id:'synthetic-manual'},isOnline:true,syncBusy:false,setSyncing:v=>busyStates.push(v),trigger:()=>{},runManualVaultSync:manual.runManualVaultSync,pullAllData:async()=>{pullCalls++;},runVaultPullSingleFlight:coord.runVaultPullSingleFlight,processQueue:async()=>{pushCalls++;return {succeeded:1,remaining:1,permanentlyFailed:1};},getPullFailureMessage:()=>null,showToast:(msg,kind)=>notices.push({msg,kind}),operationFeedback:()=> 'review'};
+  ok(await actual.exports({...context,syncBusy:true})()===false&&await actual.exports({...context,isOnline:false})()===false&&await actual.exports({...context,user:null})()===false&&pullCalls===0&&pushCalls===0&&recoveryCalls===0,'actual diagnostic rejects busy, offline or unauthenticated invocation without writes');
+  ok(await actual.exports(context)()===false&&pullCalls===1&&pushCalls===1&&recoveryCalls===1,'actual diagnostic continues independent push with preserved failed item, never reports full success');
+  ok(notices.length===1&&notices[0].kind==='error'&&notices[0].msg.includes('1 confirmado(s)')&&busyStates.join(',')==='true,false','partial ACK evidence is visible and busy state always released');
+  ok(transitions.at(-1).phase==='error','remaining permanent failure never becomes green');
   ok(recovery.includes('getPullFailureMessage()')&&recovery.includes('failedPullTables'),'recovery uses same clinical-neutral failure classification');
   ok(recovery.includes('disabled={!isOnline || syncBusy || !user}'),'recovery disables manual action during in-flight sync');
   ok(hook.includes('db.syncQueue.toArray()')&&hook.includes('rows.length - failed'),'queue projection never drops pending/failed semantics');
