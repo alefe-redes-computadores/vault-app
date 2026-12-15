@@ -382,7 +382,7 @@ function DetalhesConsultaContent() {
   );
   const isLoading = Boolean(id && activePersonId && user?.id && dossier === undefined);
   const loadedConsulta=dossier?.consulta;
-  const consulta=loadedConsulta?.id===id&&loadedConsulta.user_id===user?.id&&loadedConsulta.person_id===activePersonId?loadedConsulta:null;
+  const consulta=loadedConsulta&&loadedConsulta.id===id&&loadedConsulta.user_id===user?.id&&loadedConsulta.person_id===activePersonId?loadedConsulta:null;
 
   const [
     showDeleteModal,
