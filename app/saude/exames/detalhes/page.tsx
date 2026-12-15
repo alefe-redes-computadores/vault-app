@@ -623,6 +623,7 @@ function DetalhesExameContent() {
         "vibrate"
       );
 
+      let createdId:string|undefined;
       try {
         const newId =
           await addMedico(
@@ -635,6 +636,7 @@ function DetalhesExameContent() {
             }
           );
 
+        createdId=newId;
         await updateExame(
           exameId,
           {
@@ -675,7 +677,10 @@ function DetalhesExameContent() {
           "error"
         );
 
-        showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do médico"),"error");
+        if(createdId){
+          setIsCreatingMedico(false);
+          showToast(operationFeedback(error,"Cadastro salvo; confira o vínculo do médico antes de repetir"),"error");
+        }else showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do médico"),"error");
       }
     };
 
@@ -761,6 +766,7 @@ function DetalhesExameContent() {
         "vibrate"
       );
 
+      let createdId:string|undefined;
       try {
         const newId =
           await addLocal(
@@ -772,6 +778,7 @@ function DetalhesExameContent() {
             }
           );
 
+        createdId=newId;
         await updateExame(
           exameId,
           {
@@ -808,7 +815,10 @@ function DetalhesExameContent() {
           "error"
         );
 
-        showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do local"),"error");
+        if(createdId){
+          setIsCreatingLocal(false);
+          showToast(operationFeedback(error,"Cadastro salvo; confira o vínculo do local antes de repetir"),"error");
+        }else showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do local"),"error");
       }
     };
 

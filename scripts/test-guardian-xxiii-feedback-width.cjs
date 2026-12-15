@@ -7,6 +7,8 @@ const {operationFeedback}=feedback.exports;
 for(const err of [Error('PT409'),Error('Bearer fixture-private-secret'),Error('NetworkError fixture-private-secret'),{message:'fixture-private-secret',code:'42501'}])assert(!operationFeedback(err,'Não foi possível concluir').includes('fixture-private-secret'));
 assert.equal(operationFeedback(Error('Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.'),'Não foi possível excluir'),'Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.');
 for(const p of ['app/saude/exames/detalhes/page.tsx','app/saude/registros/detalhes/page.tsx','app/saude/documentos/detalhes/page.tsx','app/documentos/detalhes/page.tsx','app/contas/detalhes/page.tsx','app/cartoes/detalhes/page.tsx','app/saude/medicamentos/detalhes/page.tsx'])assert(read(p).includes('operationFeedback(error,'),p);
+const exam=read('app/saude/exames/detalhes/page.tsx');
+assert.equal((exam.match(/createdId=newId;/g)||[]).length,2);assert(exam.includes('Cadastro salvo; confira o vínculo do médico antes de repetir'));assert(exam.includes('Cadastro salvo; confira o vínculo do local antes de repetir'));
 const med=read('app/saude/medicamentos/detalhes/page.tsx');
 assert(!/setToastMessage|toastMessage/.test(med));assert(med.includes('const {showToast}=useToast()'));assert(med.includes('nameSaved=true'));assert(med.includes('header-safe-top'));
 for(const p of ['app/saude/documentos/detalhes/page.tsx','app/documentos/detalhes/page.tsx'])assert(read(p).includes('density="compact" priorityCount={4}'));
