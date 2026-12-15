@@ -83,6 +83,9 @@ export async function readMacro02DispatchEnrollmentR5(uid:string){
   const enrollment=await readMacro02EnrollmentR5(uid);
   await host.observeAuthenticatedEnrollment(uid,enrollment);
   return enrollment;
+ }catch(error){
+  host.observeEnrollmentFailure(uid,error);
+  throw error;
  }finally{
   if(!wasDenied&&offlineDenial.read(uid)){
    observedUIMode=null;

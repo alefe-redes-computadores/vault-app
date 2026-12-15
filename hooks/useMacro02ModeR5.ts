@@ -56,10 +56,11 @@ function observe(uid:string,setMode:Listener){
   const run=(own:number,retry:boolean)=>{
    if(!live||own!==seq)return;
    const atStart=syncVersion;
-   let remoteSettled=false;
+   let remoteSettled=false,localShown=false;
    const local=host.resolveLocalPresentation?.(uid).catch(()=>false)??Promise.resolve(false);
    const showLocal=()=>{
     if(!live||own!==seq)return;
+    localShown=true;
     rememberMacro02UIMode(uid,'premium');
     setMode({uid,mode:'premium',reason:'local'});
    };
@@ -69,7 +70,7 @@ function observe(uid:string,setMode:Listener){
     if(!live||own!==seq)return;
     queueBlocked=r.mode==='hold'&&'queueBlocked' in r&&r.queueBlocked===true;
     let reason:Macro02UIReasonR5=r.mode!=='hold'?'ready':queueBlocked?'pending':r.online===false?'offline':r.enrollment?.state==='hold'||r.enrollment?.state==='frozen'?'denied':'review';
-    if(r.mode==='hold')rememberMacro02UIMode(uid,'hold');
+    if(r.mode==='hold'){rememberMacro02UIMode(uid,'hold');if(localShown)setMode({uid,mode:'hold',reason});}
     if(r.mode==='hold'&&r.online&&r.enrollment?.state==='premium'&&!('isolated' in r&&r.isolated)){
      const outcome=await recoverKnownDeviceR5(uid,r);
      if(!live||own!==seq)return;

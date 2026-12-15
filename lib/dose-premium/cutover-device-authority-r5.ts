@@ -37,6 +37,10 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
  const invalidateRemote=()=>{generation++;last=null;running=null;};
  const invalidate=()=>{invalidateRemote();localGeneration++;localRunning=null;};
  const deny=(uid:string)=>{offlineDenied.add(uid);invalidate();host.offlineDenial?.write(uid,true);};
+ function observeEnrollmentFailure(uid:string,error:unknown){
+  const message=error instanceof Error?error.message:'';
+  if(message.startsWith('M02_ENROLLMENT_')||message==='M02_R5_AUTH'||message==='M02_R5_ACCOUNT_CHANGED')deny(uid);
+ }
  async function resolveFresh(uid:string){
   const started=generation;if(!uid||await host.localAccount()!==uid||started!==generation)throw Error('M02_R5_DEVICE_AUTH');
   const online=host.online();let remote:unknown=null;
@@ -44,7 +48,7 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
    const message=error instanceof Error?error.message:'';
    if(started===generation){
     if(message.startsWith('M02_ENROLLMENT_')){deny(uid);throw error;}
-    if(message==='M02_R5_AUTH'||message==='M02_R5_ACCOUNT_CHANGED'){invalidate();throw error;}
+    if(message==='M02_R5_AUTH'||message==='M02_R5_ACCOUNT_CHANGED'){observeEnrollmentFailure(uid,error);throw error;}
     // A transport failure is not an authenticated denial. It cannot revoke
     // the already verified local routing record or abort a local transaction.
     invalidateRemote();
@@ -58,7 +62,7 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
   let observed:Enrollment|null=null;
   if(online&&remote!=null){
    try{observed=parseMacro02Enrollment(remote,uid);}
-   catch(error){if(started===generation)invalidate();throw error;}
+   catch(error){if(started===generation)deny(uid);throw error;}
    if(observed.state==='hold'||observed.state==='frozen'){
     deny(uid);return {mode:'hold' as const,enrollment:observed,generation,online};
    }
@@ -185,7 +189,7 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
   return Object.freeze({writer:'premium' as const,epoch,localIntent:true as const,
    assertCurrent:async()=>{guard();if(first){await assertFinalQueue();first=false;}guard();},assertFinalQueue});
  }
- return {resolve,prepareWrite,prepareLocalWrite,resolveLocalPresentation,observeAuthenticatedEnrollment,invalidate};
+ return {resolve,prepareWrite,prepareLocalWrite,resolveLocalPresentation,observeAuthenticatedEnrollment,observeEnrollmentFailure,invalidate};
 }
 
 // A new generation can only replace a same-epoch marker after the caller

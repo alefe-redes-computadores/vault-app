@@ -6,22 +6,25 @@ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.
 assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);
 const filterModule={exports:{}};
 new Function('module','exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../lib/dose-premium/cutover-auth-lifecycle.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(filterModule,filterModule.exports);
-function harness(recoveryOutcome='stop'){
+function harness(recoveryOutcome='stop',initialLocal){
+ let local=initialLocal;
  let user={id:'a'},loading=false,enabled=true,value=null,effect,cleanup,previous=[],nextId=0,calls=[],observed=null;
  const timers=new Map(),listeners=new Map(),docListeners=new Map(),auth=new Set();
  const eventTarget=(map)=>({addEventListener:(e,f)=>{if(!map.has(e))map.set(e,new Set());map.get(e).add(f);},removeEventListener:(e,f)=>map.get(e)?.delete(f)});
  const win={...eventTarget(listeners),setTimeout:f=>{const n=++nextId;timers.set(n,f);return n;},clearTimeout:n=>timers.delete(n)};
  const doc={...eventTarget(docListeners),visibilityState:'visible'};
  const react={useState:()=>[value,v=>{value=v;}],useEffect:(fn,deps)=>{if(deps.some((d,i)=>d!==previous[i])||deps.length!==previous.length){effect=fn;previous=deps;}}};
- const deps={'@/lib/dose-premium/cutover-auth-lifecycle':filterModule.exports,'react':react,'@/hooks/useAuth':{useAuth:()=>({user,loading})},'@/lib/supabase/client':{supabase:{auth:{onAuthStateChange:f=>{auth.add(f);return {data:{subscription:{unsubscribe:()=>auth.delete(f)}}};}}}},'@/lib/sync/macro02-device-r5':{recoverKnownDeviceR5:async()=>recoveryOutcome,getObservedMacro02UIMode:uid=>observed?.uid===uid?observed.mode:null,rememberMacro02UIMode:(uid,mode)=>{observed=mode==='premium'||mode==='legacy'?{uid,mode}:null;},macro02DeviceAuthorityR5:()=>({resolve:uid=>new Promise((resolve,reject)=>calls.push({uid,resolve,reject}))})}};
+ const deps={'@/lib/dose-premium/cutover-auth-lifecycle':filterModule.exports,'react':react,'@/hooks/useAuth':{useAuth:()=>({user,loading})},'@/lib/supabase/client':{supabase:{auth:{onAuthStateChange:f=>{auth.add(f);return {data:{subscription:{unsubscribe:()=>auth.delete(f)}}};}}}},'@/lib/sync/macro02-device-r5':{recoverKnownDeviceR5:async()=>recoveryOutcome,getObservedMacro02UIMode:uid=>observed?.uid===uid?observed.mode:null,rememberMacro02UIMode:(uid,mode)=>{observed=mode==='premium'||mode==='legacy'?{uid,mode}:null;},macro02DeviceAuthorityR5:()=>({...(initialLocal===undefined?{}:{resolveLocalPresentation:async()=>local}),resolve:uid=>new Promise((resolve,reject)=>calls.push({uid,resolve,reject}))})}};
  const mod={exports:{}};new Function('require','module','exports','window','document',compiled.outputText)(n=>{assert.ok(deps[n],n);return deps[n];},mod,mod.exports,win,doc);
  const render=(details=false)=>{const mode=details?mod.exports.useMacro02AuthorityStatusR5(enabled):mod.exports.useMacro02ModeR5(enabled);if(effect){cleanup?.();const next=effect;effect=null;cleanup=next();}return mode;};
  const tick=()=>{const batch=[...timers.values()];timers.clear();batch.forEach(f=>f());};
  const emit=(map,e)=>[...(map.get(e)||[])].forEach(f=>f());
- return {render,tick,calls,timers,auth,doc,emit:e=>{if(e==='vault:macro02-device')observed=null;emit(listeners,e);},visibility:v=>{doc.visibilityState=v;emit(docListeners,'visibilitychange');},setUser:id=>{user=id?{id}:null;},setLoading:v=>{loading=v;},setEnabled:v=>{enabled=v;},dispose:()=>cleanup?.()};
+ return {render,tick,calls,timers,auth,doc,emit:e=>{if(e==='vault:macro02-device')observed=null;emit(listeners,e);},visibility:v=>{doc.visibilityState=v;emit(docListeners,'visibilitychange');},setUser:id=>{user=id?{id}:null;},setLocal:v=>{local=v;},setLoading:v=>{loading=v;},setEnabled:v=>{enabled=v;},dispose:()=>cleanup?.()};
 }
 const settle=async()=>{await Promise.resolve();await Promise.resolve();};
 (async()=>{
+ const known=harness('stop',true);known.render();known.tick();await settle();await settle();assert.deepEqual(known.render(true),{mode:'premium',reason:'local'});
+ known.calls[0].reject(Error('transport'));await settle();await settle();assert.deepEqual(known.render(true),{mode:'premium',reason:'local'});known.tick();await settle();known.setLocal(false);known.emit('vault:macro02-local-denial');known.tick();known.calls.at(-1).resolve({mode:'hold',online:true,enrollment:{state:'hold'}});await settle();await settle();assert.deepEqual(known.render(true),{mode:'hold',reason:'denied'});known.dispose();
  const queue=harness();
  queue.render();queue.tick();
  queue.calls[0].resolve({mode:'hold',queueBlocked:true});await settle();
