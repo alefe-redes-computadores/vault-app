@@ -63,7 +63,7 @@ async function enrollment(){
  const prescriptionPage=read('app/saude/renovacao/nova-receita/page.tsx'),planStart=prescriptionPage.indexOf('assertScope();\n        if (planOnly) {\n          await updateMedicamento'),planEnd=prescriptionPage.indexOf('const authority=await prepareMacro02ClinicalWrite(user.id);',planStart);
  assert(planStart>=0&&planEnd>planStart);
  const planning=prescriptionPage.slice(planStart,planEnd);assert(planning.includes('await updateMedicamento(')&&planning.includes('return;'));assert(!planning.includes('await prepareMacro02ClinicalWrite('));
- const medicationHook=read('hooks/useMedicamentos.ts'),medicationRepo=read('lib/repositories/medicamentos.ts');assert(medicationHook.includes('return medicamentosRepository.update(')&&medicationRepo.includes('await prepareMacro02ClinicalWrite(current.user_id)'));
+ const medicationHook=read('hooks/useMedicamentos.ts'),medicationRepo=read('lib/repositories/medicamentos.ts');assert(medicationHook.includes('return medicamentosRepository.update(')&&medicationRepo.includes("await prepareMacro02ClinicalWrite(current.user_id,{personId,medicationId:id,kind:'clinical'})"));
  console.log('P16/PERF11: exact token pinned in real SDK, RPC then fresh server auth, current session rechecked; no completed cache; account, token, revocation and RPC failures rejected; pure planning skips only redundant UI preflight');
 }
 function recoveryAndDiagnostics(){

@@ -13,6 +13,8 @@ const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{
 export const LEGACY_RELATION_FIELDS=['tratamento_ids','medico_id','farmacia_id','hospital_id','local_id'] as const;
 export type LegacyRelationField=typeof LEGACY_RELATION_FIELDS[number];
 export const LEGACY_RECOVERY_ARCHIVE='macro02_legacy_recovery_archive';
+/** Scoped observations, not proof of deletion or historical execution. */
+export type LegacyDocumentEvidenceR5=Readonly<{documentId:string;accountId:string;personId:string;medicationId:string;localDocumentAbsent:true;localPrescriptionReferenceAbsent:true;pendingReferenceAbsent:true;remoteDocumentNotVisible:true;remotePrescriptionReferenceAbsent:true}>;
 const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQUIRED:'+category);};
 
 const same=(a:unknown,b:unknown)=>exactMacro02ValueIdentity(a)===exactMacro02ValueIdentity(b);
@@ -64,7 +66,7 @@ function assertRelations(row:Row,fields:readonly LegacyRelationField[]){
  * replay of, or historical preimage of the ordinary queue item. Only
  * relational differences from the observed source class may be proposed.
  * Never change stock, care facts, treatment status or medication data. */
-export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;operationId:string;item:SyncQueueItem;local:Row;remote:Row}){
+export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;operationId:string;item:SyncQueueItem;local:Row;remote:Row;documentEvidence?:LegacyDocumentEvidenceR5}){
  const {uid,epoch,operationId,item,local,remote}=input,p=item.payload;
  if(!uuid(uid)||!uuid(epoch)||!uuid(operationId)||!uuid(item.id)||item.table!=='medicamentos'||item.operation!=='update'||!uuid(p.id)||!uuid(p.person_id)||p.user_id!==uid||item.chave!=='medicamentos:'+p.id||Object.keys(p).some(k=>k.startsWith('macro02_')&&k!=='macro02_stock_managed'))return fail();
  if([local,remote].some(row=>row.id!==p.id||row.user_id!==uid||row.person_id!==p.person_id))return fail('scope');
@@ -80,7 +82,10 @@ export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;op
  if(order===null||order<0)return fail('postimage-revision');
  const qCompare=compareHistoricalDisplay(queued),lCompare=compareHistoricalDisplay(after);
  const differences=Object.keys(after).filter(k=>k!=='created_at'&&k!=='updated_at'&&!same(qCompare[k],lCompare[k]));
- if(differences.some(k=>!relation(k)))throw new LegacyPostimageDifferenceR5('postimage-factual',differences.filter(k=>!relation(k)),p,local);
+ const evidence=input.documentEvidence;
+ // Not a general allowlist: only an already detached, independently observed pointer.
+ const detachedDocument=!!evidence&&differences.length===1&&differences[0]==='document_id'&&uuid(queued.document_id)&&after.document_id===null&&remote.document_id===null&&evidence.documentId===queued.document_id&&evidence.accountId===uid&&evidence.personId===p.person_id&&evidence.medicationId===p.id&&evidence.localDocumentAbsent===true&&evidence.localPrescriptionReferenceAbsent===true&&evidence.pendingReferenceAbsent===true&&evidence.remoteDocumentNotVisible===true&&evidence.remotePrescriptionReferenceAbsent===true;
+ if(!detachedDocument&&differences.some(k=>!relation(k)))throw new LegacyPostimageDifferenceR5('postimage-factual',differences.filter(k=>!relation(k)),p,local);
  const historicalFields=differences.filter(relation);
  if(historicalFields.length&&order!==1)return fail('postimage-revision');
  // A later relation edit is not automatically assumed to be owner intent.
@@ -94,10 +99,11 @@ export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;op
  const before:Row={...remote,created_at:after.created_at};
  const fields=Object.keys(after).filter(k=>k!=='updated_at'&&cutoverCanonical(before[k])!==cutoverCanonical(after[k]));
  if(fields.some(k=>!relation(k)))throw new LegacyPostimageDifferenceR5('clinical-difference',fields.filter(k=>!relation(k)),remote,local);
+ if(detachedDocument&&(fields.length!==0||!sameClinicalInstant(before.updated_at,after.updated_at)))return fail('document-current-conflict');
  const relationFields=fields.filter(relation);
  const reviewFields=LEGACY_RELATION_FIELDS.filter(k=>relationFields.includes(k)||historicalFields.includes(k));
  assertRelations(before,reviewFields);assertRelations(after,reviewFields);assertRelations(qCompare,reviewFields);
  const intent=parseMacro02MetadataIntent({format:'macro02-metadata-r3',account_id:uid,epoch,operation_id:operationId,changes:[{table:'medicamentos',kind:'medication-metadata',before,after}]});
- const postimage=historicalFields.length?'later-relations':order>0?'later-equivalent':!same(after,queued)||!same(local.cid_id,p.cid_id)||!same(local.laboratorio_etiqueta,p.laboratorio_etiqueta)?'representation':'exact';
- return {intent,fields:relationFields,reviewFields,historicalFields,queued:qCompare,postimage,requiresReview:reviewFields.length>0};
+ const postimage=detachedDocument?'detached-document':historicalFields.length?'later-relations':order>0?'later-equivalent':!same(after,queued)||!same(local.cid_id,p.cid_id)||!same(local.laboratorio_etiqueta,p.laboratorio_etiqueta)?'representation':'exact';
+ return {intent,fields:relationFields,reviewFields,historicalFields,queued:qCompare,postimage,documentEvidence:detachedDocument?evidence:undefined,requiresReview:detachedDocument||reviewFields.length>0};
 }

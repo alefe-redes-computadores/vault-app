@@ -15,3 +15,10 @@ export function validCurrentPointerDeltaRX04(med:MetadataChange,rx:MetadataChang
 export function isCurrentPointerChangeRX04(m:Row,r:Row,s:Row):boolean{
  return !same(r.document_id,s.document_id)&&pureRx04(r)&&m.id===r.medicamento_id&&m.user_id===r.user_id&&m.person_id===r.person_id&&!!m.data_receita&&m.data_receita===r.data&&same(m.document_id,r.document_id);
 }
+
+/** Immutable before/after references survive until their exact ACK. */
+export function queuedDocumentReferenceRX04(value:unknown,documentId:string):boolean{
+ if(!value||typeof value!=='object')return false;
+ if(Array.isArray(value))return value.some(v=>queuedDocumentReferenceRX04(v,documentId));
+ return Object.entries(value).some(([k,v])=>k==='document_id'&&v===documentId||queuedDocumentReferenceRX04(v,documentId));
+}

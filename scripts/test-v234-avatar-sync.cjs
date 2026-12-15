@@ -37,7 +37,7 @@ for(const mood of ['neutral','happy','reflective']) {
   assert(lid.scale.y<.02 && pupil.scale.y<.01,`olho se mantém compacto: ${mood}`);
 }
 const pull=read('lib/sync/pull.ts');
-assert.match(pull,/criticalPullErrors\.length > 0/);
+assert.match(pull,/criticalPullErrors\.length\s*>\s*0\)throw new VerifiedPullIncompleteError\('tables'\)/);
 assert.match(pull,/\.order\("id", \{ ascending: true \}\)/);
 assert.match(pull,/\.range\(offset, offset \+ size - 1\)/);
 const refresh=read('lib/sync/recent-dose-refresh.ts');

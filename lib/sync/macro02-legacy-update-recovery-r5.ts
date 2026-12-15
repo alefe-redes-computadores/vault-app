@@ -12,6 +12,8 @@ import {exactMacro02ValueIdentity,MACRO02_R3_REMOTE_COLUMNS} from '@/lib/dose-pr
 import {residualMetadataQueueKey} from '@/lib/dose-premium/cutover-metadata-batch';
 import {planLegacyMedicationRecoveryR5,LEGACY_RECOVERY_ARCHIVE,LegacyPostimageDifferenceR5,type LegacyRelationField} from '@/lib/dose-premium/legacy-medication-recovery-r5';
 import type {SyncQueueItem} from '@/lib/types';
+import {queuedDocumentReferenceRX04} from '@/lib/dose-premium/rx04-current-pointer';
+import type {LegacyDocumentEvidenceR5} from '@/lib/dose-premium/legacy-medication-recovery-r5';
 
 const markerTable='macro02_device_enrollment';
 const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQUIRED:'+category);};
@@ -19,6 +21,7 @@ const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQU
 export function legacyReviewFailureR5(error:unknown){
  const key=error instanceof Error?error.message:'';
  const labels:Record<string,string>={'M02_LEGACY_UPDATE_REVIEW_REQUIRED:scope':'O vínculo do registro não foi comprovado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:local-state':'O estado local de confirmação não corresponde ao envio.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage':'O cadastro local mudou depois do envio preservado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-revision':'Não foi possível comprovar a ordem das versões do cadastro.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-local-only':'Há uma diferença em informações mantidas neste aparelho.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-factual':'A versão anterior e a atual têm diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:representation':'As cópias usam formatos diferentes.','M02_RESIDUAL_UNMAPPED_COLUMN':'O cadastro contém campos ainda não conciliados.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:revision':'A revisão das cópias não permite concluir esta alteração.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:clinical-difference':'Há diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:reference':'Um vínculo não pôde ser conferido.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:remote':'A leitura da cópia na nuvem não foi confirmada.','M02_LEGACY_UPDATE_SESSION':'A sessão mudou durante a conferência.'};
+ if(key==='M02_LEGACY_UPDATE_REVIEW_REQUIRED:document-current-conflict'||key==='M02_LEGACY_UPDATE_REVIEW_REQUIRED:document-evidence')return 'O vínculo documental atual ainda exige conferência. Nenhum envio foi descartado.';
  const summary=labels[key]??'A recuperação não pôde ser comprovada nesta sessão.';
  return error instanceof LegacyPostimageDifferenceR5&&error.fields.length?summary+' Campos: '+error.fields.map(f=>f.field+' ('+f.kind+')').join(', ')+'.':summary;
 }
@@ -40,9 +43,15 @@ async function capture(uid:string){
  const siblings=rows.filter(q=>q!==item).map(q=>exactMacro02ValueIdentity(q)).sort();
  const row=await db.medicamentos.get(item.payload.id),person=await db.persons.get(item.payload.person_id);
  if(!row||!person||person.user_id!==uid)return fail();
- return {item,siblings,local:{...row},person:{id:person.id,user_id:person.user_id,name:person.name},marker};
+ const oldDocument=item.payload.document_id;
+ const documentCheck=typeof oldDocument==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(oldDocument)&&row.document_id==null?{
+  documentId:oldDocument,localDocumentAbsent:!await db.documents.get(oldDocument),
+  localPrescriptionReferenceAbsent:!(await db.renovacoes.where('document_id').equals(oldDocument).count())&&!(row.data_receita&&(await db.renovacoes.where('medicamento_id').equals(row.id!).filter(rx=>rx.user_id===uid&&rx.person_id===person.id&&rx.data===row.data_receita&&rx.document_id!=null).count())),
+  pendingReferenceAbsent:!(await db.syncQueue.toArray()).some(q=>q.id!==item.id&&(q.chave==='documents:'+oldDocument||queuedDocumentReferenceRX04(q.payload,oldDocument))),
+ }:undefined;
+ return {item,siblings,local:{...row},person:{id:person.id,user_id:person.user_id,name:person.name},marker,documentCheck};
 }
-const localTables=()=>[db.syncQueue,db.medicamentos,db.persons,db.table(markerTable)];
+const localTables=()=>[db.syncQueue,db.medicamentos,db.persons,db.documents,db.renovacoes,db.table(markerTable)];
 async function withContext<T>(uid:string,operationId:string,run:(context:Awaited<ReturnType<typeof capture>>,remote:Record<string,unknown>,plan:ReturnType<typeof planLegacyMedicationRecoveryR5>,token:string,guard:()=>void,check:()=>Promise<void>)=>Promise<T>):Promise<T>{
  let invalid=false;const changed=createMacro02AuthChangeFilter();
  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(changed(event,session))invalid=true;});
@@ -59,7 +68,19 @@ async function withContext<T>(uid:string,operationId:string,run:(context:Awaited
   };
   const {data,error}=await runPullReadWithDeadline(signal=>supabase.from('medicamentos').select(MACRO02_R3_REMOTE_COLUMNS.medicamentos).eq('id',local.item.payload.id).eq('user_id',uid).eq('person_id',local.item.payload.person_id).setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle());
   guard();if(error||!record(data))return fail('remote');
-  const plan=planLegacyMedicationRecoveryR5({uid,epoch:e.epoch,operationId,item:local.item,local:local.local,remote:data});
+  let documentEvidence:LegacyDocumentEvidenceR5|undefined;
+  const dc=local.documentCheck;
+  if(dc&&dc.localDocumentAbsent&&dc.localPrescriptionReferenceAbsent&&dc.pendingReferenceAbsent&&data.document_id===null){
+   const pid=String(local.item.payload.person_id),doc=dc.documentId;
+   const [document,prescription,currentPrescription]=await Promise.all([
+    runPullReadWithDeadline(signal=>supabase.from('documents').select('id,user_id,person_id').eq('id',doc).eq('user_id',uid).eq('person_id',pid).setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle()),
+    runPullReadWithDeadline(signal=>supabase.from('renovacoes').select('id,user_id,person_id,document_id').eq('document_id',doc).eq('user_id',uid).eq('person_id',pid).limit(1).setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle()),
+    data.data_receita?runPullReadWithDeadline(signal=>supabase.from('renovacoes').select('id,user_id,person_id,document_id').eq('medicamento_id',local.item.payload.id).eq('data',data.data_receita).eq('user_id',uid).eq('person_id',pid).not('document_id','is',null).limit(1).setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle()):Promise.resolve({data:null,error:null}),
+   ]);guard();
+   if(document.error||prescription.error||currentPrescription.error)return fail('document-evidence');
+   if(document.data===null&&prescription.data===null&&currentPrescription.data===null)documentEvidence={documentId:doc,accountId:uid,personId:pid,medicationId:String(local.item.payload.id),localDocumentAbsent:true,localPrescriptionReferenceAbsent:true,pendingReferenceAbsent:true,remoteDocumentNotVisible:true,remotePrescriptionReferenceAbsent:true};
+  }
+  const plan=planLegacyMedicationRecoveryR5({uid,epoch:e.epoch,operationId,item:local.item,local:local.local,remote:data,documentEvidence});
   await check();return await run(local,data,plan,token,guard,check);
  }finally{invalid=true;subscription.unsubscribe();}
 }
@@ -99,7 +120,8 @@ export async function readLegacyMedicationReviewR5(uid:string):Promise<LegacyMed
    const pid=String(local.item.payload.person_id);
    lines.push({label:relationMap[field].label,cloud:await relationLabel(field,c.before![field],uid,pid,token,guard),local:await relationLabel(field,c.after![field],uid,pid,token,guard),...(plan.historicalFields.includes(field)?{previous:await relationLabel(field,plan.queued[field],uid,pid,token,guard,true)}:{})});
   }
-  await check();const fingerprint=await hash({local,remote,operationId});guard();
+  if(plan.documentEvidence)lines.push({label:'Documento vinculado anteriormente',previous:'Referência preservada no envio anterior',cloud:'Sem vínculo atual; documento não localizado nesta conta e perfil',local:'Sem vínculo atual'});
+  await check();const fingerprint=await hash({local,remote,operationId,documentEvidence:plan.documentEvidence});guard();
   return {uid,operationId,fingerprint,title:String(local.local.nome??'Cadastro preservado'),person:String(local.person.name??'Perfil vinculado'),lines};
  });
 }
@@ -110,7 +132,7 @@ export async function readLegacyMedicationReviewR5(uid:string):Promise<LegacyMed
 export async function stageReviewedLegacyMedicationR5(uid:string,review:LegacyMedicationReviewR5):Promise<void>{
  if(review.uid!==uid)return fail();
  await withContext(uid,review.operationId,async(local,remote,plan,_token,guard,check)=>{
-  if(await hash({local,remote,operationId:review.operationId})!==review.fingerprint)return fail();
+  if(await hash({local,remote,operationId:review.operationId,documentEvidence:plan.documentEvidence})!==review.fingerprint)return fail();
   await stageCaptured(uid,local,remote,plan,guard,check);
  });
 }
@@ -122,7 +144,7 @@ async function stageCaptured(uid:string,local:Awaited<ReturnType<typeof capture>
    guard();if(exactMacro02ValueIdentity(await capture(uid))!==exactMacro02ValueIdentity(local))return fail();
    const originalId=local.item.id!,archive=db.table(LEGACY_RECOVERY_ARCHIVE);
    if(await archive.get(originalId))return fail();
-   const saved={id:originalId,account_id:uid,person_id:local.item.payload.person_id,operation_id:plan.intent.operation_id,state:'staged',original:local.item,local_postimage:local.local,observed_remote:remote,replacement:plan.intent,original_identity:exactMacro02ValueIdentity(local.item),created_at:new Date().toISOString()};
+   const saved={id:originalId,account_id:uid,person_id:local.item.payload.person_id,operation_id:plan.intent.operation_id,state:'staged',original:local.item,local_postimage:local.local,observed_remote:remote,...(plan.documentEvidence?{document_evidence:plan.documentEvidence}:{}),replacement:plan.intent,original_identity:exactMacro02ValueIdentity(local.item),created_at:new Date().toISOString()};
    await archive.add(saved);
    if(exactMacro02ValueIdentity(await archive.get(originalId))!==exactMacro02ValueIdentity(saved))return fail();
    const row=plan.intent.changes[0].after!,now=new Date().toISOString();

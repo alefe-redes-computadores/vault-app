@@ -170,4 +170,21 @@ DO $$ BEGIN
 END $$;
 SQL
 echo P0_POSTIMAGE_LATER_RELATION_PG17_PASS
+psql_lab -qAt < "$out/legacy-orphan.sql" > "$out/legacy-orphan.ack.json"
+psql_lab -qAt < "$out/legacy-orphan.sql" > "$out/legacy-orphan.retry.json"
+cmp "$out/legacy-orphan.ack.json" "$out/legacy-orphan.retry.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n,'utf8'));
+const request=read('legacy-orphan.json'),ack=read('legacy-orphan.ack.json');
+assert.equal(ack.committed,true);assert.deepEqual(ack.request,request);
+assert.equal(request.changes[0].before.document_id,null);assert.equal(request.changes[0].after.document_id,null);
+NODE
+psql_lab <<'SQL'
+DO $ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001140' AND document_id IS NULL AND estoque_quantidade=10) THEN RAISE EXCEPTION 'P0_RX04_ORPHAN_POSTIMAGE'; END IF;
+ IF EXISTS(SELECT 1 FROM public.renovacoes WHERE document_id='00000000-0000-4000-8000-000000001141') THEN RAISE EXCEPTION 'P0_RX04_ORPHAN_RESTORED'; END IF;
+END $;
+SQL
+echo P0_RX04_ORPHAN_NEW_CAS_PG17_PASS
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS

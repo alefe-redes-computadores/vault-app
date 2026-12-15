@@ -103,8 +103,17 @@ const laterPlan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1134),i
 if(!laterPlan.requiresReview||laterPlan.postimage!=='later-relations')throw Error('P0_LATER_RELATION_REVIEW_REQUIRED');
 const laterIntent=laterPlan.intent;
 seed.push(insert('medicamentos',legacyRemote));
+const orphanLocal={...legacyBase,id:id(1140),document_id:null,synced:false};
+const orphanRemote=projectResidualMetadataRow('medicamentos',orphanLocal),orphanDoc=id(1141);
+const orphanItem={...legacyItem,id:id(1142),chave:'medicamentos:'+orphanLocal.id,payload:{...orphanLocal,document_id:orphanDoc}};
+const orphanEvidence={documentId:orphanDoc,accountId:uid,personId:pid,medicationId:orphanLocal.id,localDocumentAbsent:true,localPrescriptionReferenceAbsent:true,pendingReferenceAbsent:true,remoteDocumentNotVisible:true,remotePrescriptionReferenceAbsent:true};
+const orphanPlan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1143),item:orphanItem,local:orphanLocal,remote:orphanRemote,documentEvidence:orphanEvidence});
+if(!orphanPlan.requiresReview||orphanPlan.postimage!=='detached-document')throw Error('P0_RX04_ORPHAN_REVIEW');
+seed.push(insert('medicamentos',orphanRemote));
 const metadataSql=i=>`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_commit_metadata_r5(${sqlj(i)});\n`;
 fs.writeFileSync(path.join(dir,'legacy-review.sql'),metadataSql(legacyIntent));
+fs.writeFileSync(path.join(dir,'legacy-orphan.sql'),metadataSql(orphanPlan.intent));
+fs.writeFileSync(path.join(dir,'legacy-orphan.json'),JSON.stringify(orphanPlan.intent));
 fs.writeFileSync(path.join(dir,'legacy-review-same.sql'),metadataSql(sameIntent));
 fs.writeFileSync(path.join(dir,'legacy-review-stale.sql'),metadataSql({...legacyIntent,operation_id:id(1133)}));
 fs.writeFileSync(path.join(dir,'legacy-review.json'),JSON.stringify(legacyIntent));

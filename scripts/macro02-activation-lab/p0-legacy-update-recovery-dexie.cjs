@@ -7,10 +7,10 @@ if(typeof global.CustomEvent==='undefined')global.CustomEvent=class CustomEvent 
 global.window=new EventTarget();global.document=new EventTarget();
 const root=path.resolve(__dirname,'../..'),cache=new Map(),id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const uid=id(1),pid=id(2),mid=id(3),epoch=id(4),foreign=id(5),stamp='2026-11-26T12:00:00Z';
-let checks=0,failAt=0,dispatched=0,remote=null,remoteReads=0,authListener=null,interrupt=false;
+let checks=0,failAt=0,dispatched=0,remote=null,remoteReads=0,authListener=null,interrupt=false,remoteDocument=null,remotePrescription=null,remoteDocumentError=null;
 const e={format:'macro02-enrollment-r3',account_id:uid,state:'premium',epoch,generation:2,minimum_protocol:3};
 const session={user:{id:uid},access_token:'synthetic-only'};
-const client={auth:{getSession:async()=>({data:{session},error:null}),getUser:async()=>({data:{user:session.user},error:null}),onAuthStateChange:fn=>{authListener=fn;fn('INITIAL_SESSION',session);return {data:{subscription:{unsubscribe(){}}}};}},from:table=>{assert.equal(table,'medicamentos');const query={select:()=>query,eq:()=>query,setHeader:()=>query,abortSignal:()=>query,maybeSingle:async()=>{remoteReads++;if(interrupt)authListener('SIGNED_OUT',null);return {data:structuredClone(remote),error:null};}};return query;},rpc:async()=>{throw Error('UNEXPECTED_REMOTE_WRITE');}};
+const client={auth:{getSession:async()=>({data:{session},error:null}),getUser:async()=>({data:{user:session.user},error:null}),onAuthStateChange:fn=>{authListener=fn;fn('INITIAL_SESSION',session);return {data:{subscription:{unsubscribe(){}}}};}},from:table=>{assert(['medicamentos','documents','renovacoes'].includes(table));const query={select:()=>query,eq:()=>query,limit:()=>query,not:()=>query,setHeader:()=>query,abortSignal:()=>query,maybeSingle:async()=>{remoteReads++;if(interrupt)authListener('SIGNED_OUT',null);return {data:structuredClone(table==='medicamentos'?remote:table==='documents'?remoteDocument:remotePrescription),error:table==='documents'?remoteDocumentError:null};}};return query;},rpc:async()=>{throw Error('UNEXPECTED_REMOTE_WRITE');}};
 const auth={writer:'premium',epoch,assertCurrent:async()=>{if(++checks===failAt)throw Error('SYNTHETIC_SESSION_CHANGED');}};
 function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.get(f).exports;const m=new Module(f,module);m.paths=Module._nodeModulePaths(path.dirname(f));cache.set(f,m);m.require=n=>{
  if(n==='@/lib/supabase/storage')return {deleteFile:async()=>{throw Error('UNEXPECTED_STORAGE');}};
@@ -145,6 +145,32 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
   assert.equal(await finalizeMacro02MetadataR5(latest,ackForLatest),true);
   assert.equal((await archive.get(prior.id)).state,'confirmed');assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,9);assert.deepEqual((await db.medicamentos.get(mid)).tratamento_ids,[]);
   console.log('P0_POSTIMAGE_THREE_VERSION_RESTART_CAS_PASS');
+  // Physical B2425 case, including contrary remote evidence.
+  const docId=id(80),detachedLocal={...exactStagedRow,document_id:undefined,synced:false};
+  const dangling={...prior,id:id(81),payload:{...detachedLocal,document_id:docId},updated_at:detachedLocal.updated_at};
+  await db.medicamentos.put(detachedLocal);await db.syncQueue.add(dangling);remote=projectResidualMetadataRow('medicamentos',detachedLocal);
+  const orphanSnapshot=await snapshot();
+  remote={...remote,document_id:docId};await assert.rejects(readLegacyMedicationReviewR5(uid),/postimage-factual/);assert.equal(await snapshot(),orphanSnapshot);
+  remote=projectResidualMetadataRow('medicamentos',detachedLocal);
+  remoteDocument={id:docId,user_id:uid,person_id:pid};await assert.rejects(readLegacyMedicationReviewR5(uid),/postimage-factual/);remoteDocument=null;
+  remotePrescription={id:id(82),user_id:uid,person_id:pid,document_id:docId};await assert.rejects(readLegacyMedicationReviewR5(uid),/postimage-factual/);remotePrescription=null;
+  remoteDocumentError={message:'synthetic read failure'};await assert.rejects(readLegacyMedicationReviewR5(uid),/document-evidence/);remoteDocumentError=null;
+  const {queuedDocumentReferenceRX04}=load('lib/dose-premium/rx04-current-pointer.ts');
+  assert(queuedDocumentReferenceRX04(dangling.payload,docId));assert(queuedDocumentReferenceRX04({macro02_metadata:{changes:[{before:{document_id:docId},after:{document_id:null}}]}},docId));assert(!queuedDocumentReferenceRX04({document_id:null},docId));
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid),'review');assert.equal(await snapshot(),orphanSnapshot);
+  const orphanReview=await readLegacyMedicationReviewR5(uid);assert.equal(orphanReview.lines.length,1);assert(!JSON.stringify(orphanReview.lines).includes(docId));
+  remotePrescription={id:id(82),user_id:uid,person_id:pid,document_id:docId};await assert.rejects(stageReviewedLegacyMedicationR5(uid,orphanReview));remotePrescription=null;
+  assert.equal(await snapshot(),orphanSnapshot);
+  await stageReviewedLegacyMedicationR5(uid,orphanReview);
+  const orphanReplacement=(await db.syncQueue.toArray()).find(q=>q.payload.legacy_recovery_id===dangling.id),orphanIntent=orphanReplacement.payload.macro02_metadata;
+  assert.equal(orphanIntent.changes[0].before.document_id,null);assert.equal(orphanIntent.changes[0].after.document_id,null);
+  assert.deepEqual((await archive.get(dangling.id)).original,dangling);assert.equal((await archive.get(dangling.id)).document_evidence.remoteDocumentNotVisible,true);
+  db.close();await db.open();const beforeWrongOrphanAck=await snapshot();
+  await assert.rejects(finalizeMacro02MetadataR5(orphanReplacement,{format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:id(99),request:orphanIntent,committed:true}));assert.equal(await snapshot(),beforeWrongOrphanAck);
+  assert.equal(await finalizeMacro02MetadataR5(orphanReplacement,{format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:orphanIntent.operation_id,request:orphanIntent,committed:true}),true);
+  assert.equal((await archive.get(dangling.id)).state,'confirmed');assert.deepEqual((await archive.get(dangling.id)).original,dangling);assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);
+  assert.equal((await db.medicamentos.get(mid)).document_id,undefined);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,9);
+  console.log('P0_RX04_ORPHAN_POINTER_NO_REPLAY_EXACT_RECEIPT_PASS');
   assert(remoteReads>=4);
   console.log('P0_CONCURRENT_REVIEW_SIBLING_CAS_PASS');
   console.log('XXII_P0_LEGACY_REVIEW_EXACT_CAS_ARCHIVE_REAL_DEXIE_PASS');
