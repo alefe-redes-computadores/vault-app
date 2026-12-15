@@ -6,12 +6,14 @@ import { explicitStockUnit } from '@/lib/dose-premium/stock-cycle';
 import type { Medicamento } from '@/lib/types';
 import { calculateLiquidPackageSS7, calculatePackageUnitsSS7, type PackageEvidenceSS7 } from '@/lib/health-supply/package-evidence-ss7';
 
-export function MedicationPackageConversionSS7({ medication, onApply, onInvalidate, draftKey, suggestedVolume, onDraftApply, draftBalance = false, defaultOpen }: {
+export function MedicationPackageConversionSS7({ medication, onApply, onInvalidate, draftKey, suggestedVolume, onDraftApply, draftBalance = false, defaultOpen, applied }: {
   medication: Pick<Medicamento,'id'|'estoque_unidade_medida'> | null | undefined;
   onApply?: (evidence: PackageEvidenceSS7) => void;
   onDraftApply?: (evidence: Omit<PackageEvidenceSS7,'medicationId'|'confirmedAt'>) => void;
   draftBalance?: boolean;
   defaultOpen?: boolean;
+  /** When supplied, the owning form is the authority for applied feedback. */
+  applied?: boolean;
   onInvalidate?: () => void;
   draftKey?: string;
   suggestedVolume?: number | null;
@@ -43,9 +45,10 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
     if (!liquidStock) return;
     const previous = previousSuggestion.current;
     const next = suggestedVolume == null ? null : String(suggestedVolume);
-    setUnitsPerBox(current => !current || current === previous ? (next ?? '') : current);
+    // Never silently replace a confirmed amount with a later catalogue suggestion.
+    setUnitsPerBox(current => applied ? current : !current || current === previous ? (next ?? '') : current);
     previousSuggestion.current = next;
-  }, [liquidStock,suggestedVolume]);
+  }, [liquidStock,suggestedVolume,applied]);
   if (stockUnit === 'drop' || stockUnit === 'ml') {
     const numeric = (raw: string) => Number(raw.trim().replace(',', '.'));
     const factor = stockUnit === 'drop' && dropsPerMl.trim() ? numeric(dropsPerMl) : null;
@@ -80,7 +83,7 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
         apply(liquid);
         setFeedback('Total aplicado à quantidade recebida.');
       }} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-ice/10 text-xs font-bold text-ice disabled:opacity-40"><ShieldCheck size={15}/> Aplicar total conferido</button>
-      {feedback && <p role="status" className="mt-2 text-xs text-ice">{feedback}</p>}
+      {applied === undefined && feedback && <p role="status" className="mt-2 text-xs text-ice">{feedback}</p>}
     </details>;
   }
   if (stockUnit !== 'tablet' && stockUnit !== 'capsule') return null;
@@ -104,13 +107,13 @@ export function MedicationPackageConversionSS7({ medication, onApply, onInvalida
         <span className="flex items-center gap-1.5 font-bold"><PackageCheck size={15}/> Conferência de embalagem</span>
         <p className="mt-1">{result.packages} caixa(s) × {result.unitsPerPackage} {result.stockUnit} por caixa = <strong>{result.totalUnits} {result.stockUnit}</strong>{draftBalance ? ' de saldo informado.' : ' a adicionar.'}</p>
       </div> : null}
-      <label className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 size-4 accent-emerald-400"/><span>Conferi a embalagem física e a unidade do cadastro. Quero usar esse total neste recebimento.</span></label>
+      <label className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-secondary"><input type="checkbox" checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);if(!e.target.checked){setFeedback('');onInvalidate?.();}}} className="mt-0.5 size-4 accent-emerald-400"/><span>Conferi a embalagem física e a unidade do cadastro. Quero usar esse total neste recebimento.</span></label>
       <button type="button" disabled={!eligible || !confirmed} onClick={() => {
         if (!canApply || !result) return;
         apply(result);
         setFeedback(draftBalance ? 'Saldo informado preenchido. Confira antes de salvar.' : 'Conversão aplicada à quantidade. Confira os demais dados antes de salvar a aquisição.');
       }} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 text-xs font-bold text-emerald-200 disabled:opacity-40"><ShieldCheck size={15}/> Aplicar total conferido</button>
-      {feedback ? <p role="status" className="mt-2 text-xs text-emerald-200">{feedback}</p> : null}
+      {applied === undefined && feedback ? <p role="status" className="mt-2 text-xs text-emerald-200">{feedback}</p> : null}
     </details>
   );
 }

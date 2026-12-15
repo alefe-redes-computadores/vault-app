@@ -756,12 +756,13 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const [selectedHistoryKey,setSelectedHistoryKey]=useState<string|null>(null);
   const [catalogManufacturerProduct, setCatalogManufacturerProduct] = useState<string | null>(null);
   const editManufacturer = (value: string) => {
-    if(manufacturerComparisonKeyM129(value)!==manufacturerComparisonKeyM129(fabricante))setAppearanceChoice(null);
+    const manufacturerChanged=manufacturerComparisonKeyM129(value)!==manufacturerComparisonKeyM129(fabricante);
+    if(manufacturerChanged)setAppearanceChoice(null);
     setFabricante(value);
     setSelectedManufacturerId(null);
     setSelectedHistoryKey(null);
     setCatalogManufacturerProduct(null);
-    if (packageEvidence?.liquid) {
+    if (manufacturerChanged && packageEvidence?.liquid) {
       setPackageEvidence(null);
       setQuantidadeAdicionar("");
     }
@@ -914,6 +915,15 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const offerCountReview = isBackdatedAcquisition || needsCountBasis;
   const useCurrentCount = offerCountReview && retroStockMode === "counted";
   const receivedCount = parsePositiveNumber(quantidadeAdicionar);
+  // A single live projection drives validation, quantity feedback and the preview.
+  // A physical count remains independent of the nominal quantity received.
+  const quantityValidationError =
+    !packageEvidenceMatchesSS7(observacoes, medicamentoId, receivedCount ?? NaN, selectedMedicamento?.estoque_unidade_medida || "")
+      ? "A conferência da embalagem não corresponde ao medicamento, unidade ou quantidade atual. Revise a embalagem."
+      : (quantityMode === "packages" && !evidenceForMedication) || receivedCount === undefined
+      ? quantityMode === "packages" ? "Confira e aplique o total das embalagens." : "Informe uma quantidade maior que zero"
+      : undefined;
+  const visibleQuantityError = errors.quantidadeAdicionar ? quantityValidationError : undefined;
   const suggestedCurrentCount = !isBackdatedAcquisition && needsCountBasis && stockSnapshot?.registeredQuantity != null && stockSnapshot.registeredQuantity >= 0 && receivedCount !== undefined && Number.isFinite(stockSnapshot.registeredQuantity + receivedCount) ? stockSnapshot.registeredQuantity + receivedCount : null;
   const countMedicationRef=useRef(medicamentoId);
   useEffect(()=>{if(countMedicationRef.current!==medicamentoId){countMedicationRef.current=medicamentoId;cycleCountRef.current=null;setCurrentCountText("");setSaldoAnteriorTexto("");setRetroStockMode("add");}},[medicamentoId]);
@@ -1445,13 +1455,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           "Data inválida";
       }
 
-      if (
-        (quantityMode==="packages"&&!evidenceForMedication)||parsePositiveNumber(
-          quantidadeAdicionar
-        ) === undefined
-      ) {
-        newErrors.quantidadeAdicionar = quantityMode==="packages"?"Confira e aplique o total das embalagens.":"Informe uma quantidade maior que zero";
-      }
+      if (quantityValidationError) newErrors.quantidadeAdicionar = quantityValidationError;
 
       if (
         tipoAquisicao ===
@@ -1464,11 +1468,6 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       ) {
         newErrors.preco =
           "Preço inválido";
-      }
-
-      // SS7: never retain evidence for a different medication/unit/quantity.
-      if (!packageEvidenceMatchesSS7(observacoes, medicamentoId, parsePositiveNumber(quantidadeAdicionar) ?? NaN, selectedMedicamento?.estoque_unidade_medida || "")) {
-        newErrors.quantidadeAdicionar = "A conferência da embalagem não corresponde ao medicamento, unidade ou quantidade atual. Revise a embalagem.";
       }
 
       setErrors(
@@ -2619,10 +2618,10 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           <section aria-label="Quantidade registrada" className="space-y-3 rounded-[22px] border border-surface-border/60 bg-surface p-3.5">
             <h3 className="flex items-center gap-2 text-sm font-semibold"><PackagePlus size={18} className="text-ice"/>Quantidade registrada</h3>
             {packagesAvailable&&<div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-raised p-1">{(["units","packages"] as const).map(mode=><button key={mode} type="button" aria-pressed={quantityMode===mode} onClick={()=>selectQuantityMode(mode)} className={`min-h-11 rounded-lg px-2 text-xs font-medium ${quantityMode===mode?"bg-surface text-ink-primary":"text-ink-muted"}`}>{mode==="units"?"Por unidades":"Por embalagens"}</button>)}</div>}
-            {quantityMode==="units"||!packagesAvailable?<><Input label="Quantidade da aquisição" type="number" inputMode="decimal" min="0" step="any" placeholder="Não informada" value={quantidadeAdicionar} onChange={event=>updateQuantitySS7(event.target.value)} error={errors.quantidadeAdicionar}/><MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/></>:<>
-              <MedicationPackageConversionSS7 key={liquidDraftKey} defaultOpen medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
-              <div role="status" className="rounded-xl bg-surface-raised p-3 text-sm"><span className="block text-xs text-ink-muted">Total aplicado à aquisição</span>{evidenceForMedication?displayStock(receivedCount??null):"Aguardando conferência"}</div>
-              {errors.quantidadeAdicionar&&<p role="alert" className="text-xs text-coral">{errors.quantidadeAdicionar}</p>}
+            {quantityMode==="units"||!packagesAvailable?<><Input label="Quantidade da aquisição" type="number" inputMode="decimal" min="0" step="any" placeholder="Não informada" value={quantidadeAdicionar} onChange={event=>updateQuantitySS7(event.target.value)} error={visibleQuantityError}/><MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/></>:<>
+              <MedicationPackageConversionSS7 key={liquidDraftKey} defaultOpen medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} applied={!!evidenceForMedication&&!quantityValidationError} onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+              <div role="status" className="rounded-xl bg-surface-raised p-3 text-sm"><span className="block text-xs text-ink-muted">Total aplicado à aquisição</span>{evidenceForMedication&&!quantityValidationError?displayStock(receivedCount??null):"Aguardando conferência"}</div>
+              {visibleQuantityError&&<p role="alert" className="text-xs text-coral">{visibleQuantityError}</p>}
             </>}
             <p className="text-xs text-ink-muted">Uma única quantidade será enviada ao registro. Alterar a representação exige nova conferência.</p>
           </section>
