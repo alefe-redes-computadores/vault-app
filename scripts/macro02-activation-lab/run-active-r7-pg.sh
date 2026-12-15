@@ -154,4 +154,20 @@ DO $$ BEGIN
 END $$;
 SQL
 echo XXII_P0_LEGACY_REVIEW_NEW_CAS_PG17_PASS
+# Real PostgreSQL CAS for a later reviewed relation; no old intent replay.
+psql_lab -qAt < "$out/legacy-review-later.sql" > "$out/legacy-review-later.ack.json"
+psql_lab -qAt < "$out/legacy-review-later-ledger.sql" > "$out/legacy-review-later-ledger.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n,'utf8'));
+const request=read('legacy-review-later.json'),ack=read('legacy-review-later.ack.json'),row=read('legacy-review-later-ledger.json').rows[0];
+assert.equal(ack.committed,true);assert.deepEqual(ack.request,request);assert.equal(row.status,'committed');assert.deepEqual(row.request,request);assert.deepEqual(row.ack,ack);
+NODE
+psql_lab <<'SQL'
+DO $ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001104' AND estoque_quantidade=10 AND tratamento_ids=ARRAY[]::text[]) THEN RAISE EXCEPTION 'XXII_P0_LATER_RELATION_POSTIMAGE'; END IF;
+ IF EXISTS(SELECT 1 FROM public.medicamento_tratamentos WHERE medicamento_id='00000000-0000-4000-8000-000000001104') THEN RAISE EXCEPTION 'XXII_P0_LATER_RELATION_JOIN'; END IF;
+END $;
+SQL
+echo P0_POSTIMAGE_LATER_RELATION_PG17_PASS
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS

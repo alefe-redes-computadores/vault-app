@@ -95,6 +95,56 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
   assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);
   assert.equal(await stageEquivalentLegacyMedicationR5(uid),'not-applicable');
   console.log('P0_EQUIVALENT_RECONCILIATION_AND_CONCURRENT_DIAGNOSTIC_PASS');
+  // Reproduce B2424 postimage refusal: queue and local no longer equal.
+  // A known representation/revision-only change does not alter facts.
+  const laterTid=id(60),laterRevision='2026-11-26T15:00:00Z',latestRevision='2026-11-26T16:00:00Z';
+  await db.tratamentos.add({id:laterTid,user_id:uid,person_id:pid,nome:'Later synthetic reference',status:'ativo',synced:true});
+  const older={...equalOriginal,id:id(61),payload:{...equalOriginal.payload,updated_at:stamp,lembrete_receita_modo:'',estoque_horarios:null}};
+  const laterLocal={...equalLocal,updated_at:laterRevision,lembrete_receita_modo:'automatico',estoque_horarios:[]};
+  await db.medicamentos.put(laterLocal);await db.syncQueue.add(older);remote=projectResidualMetadataRow('medicamentos',laterLocal);
+  const oldSnapshot=await snapshot();
+  await db.syncQueue.update(older.id,{payload:{...older.payload,estoque_quantidade:8}});
+  const factConflict=await snapshot();let safeNotice='';
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid,m=>safeNotice=m),'preserved');assert(safeNotice.includes('diferenças além'));assert.equal(await snapshot(),factConflict);
+  await db.syncQueue.update(older.id,{payload:{...older.payload,laboratorio_etiqueta:'Synthetic previous label'}});
+  const localConflict=await snapshot();await assert.rejects(readLegacyMedicationReviewR5(uid),/postimage-local-only/);assert.equal(await snapshot(),localConflict);
+  await db.syncQueue.update(older.id,{payload:{...older.payload,updated_at:latestRevision}});
+  const revisionConflict=await snapshot();await assert.rejects(readLegacyMedicationReviewR5(uid),/postimage-revision/);assert.equal(await snapshot(),revisionConflict);
+  await db.syncQueue.put(older);assert.equal(await snapshot(),oldSnapshot);
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid),'staged');
+  const auto=(await db.syncQueue.toArray()).find(q=>q.payload.legacy_recovery_id===older.id),autoIntent=auto.payload.macro02_metadata;
+  assert.deepEqual((await archive.get(older.id)).original,older);assert.deepEqual((await archive.get(older.id)).local_postimage,laterLocal);
+  assert.equal(await finalizeMacro02MetadataR5(auto,{format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:autoIntent.operation_id,request:autoIntent,committed:true}),true);
+  // A meaningful later relation edit requires three-way private review even
+  // if the current local and remote rows already match.
+  const prior={...older,id:id(62),payload:{...older.payload,updated_at:laterRevision,tratamento_ids:[tid]}};
+  const newest={...laterLocal,updated_at:latestRevision,tratamento_ids:[laterTid],synced:false};
+  await db.medicamentos.put(newest);await db.syncQueue.add(prior);remote=projectResidualMetadataRow('medicamentos',newest);
+  const newestSnapshot=await snapshot();
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid),'review');assert.equal(await snapshot(),newestSnapshot);
+  await db.syncQueue.update(prior.id,{payload:{...prior.payload,updated_at:latestRevision}});
+  const sameRevision=await snapshot();await assert.rejects(readLegacyMedicationReviewR5(uid),/postimage-revision/);assert.equal(await snapshot(),sameRevision);
+  await db.syncQueue.put(prior);
+  const three=await readLegacyMedicationReviewR5(uid);assert.equal(three.lines.length,1);assert.equal(three.lines[0].previous,'Synthetic reference');assert.equal(three.lines[0].local,'Later synthetic reference');assert.equal(three.lines[0].cloud,three.lines[0].local);
+  await db.medicamentos.update(mid,{tratamento_ids:[],updated_at:'2026-11-26T17:00:00Z'});
+  const competing=await snapshot();await assert.rejects(stageReviewedLegacyMedicationR5(uid,three));assert.equal(await snapshot(),competing);
+  db.close();await db.open();
+  assert.deepEqual(await db.syncQueue.get(prior.id),prior);
+  const newReview=await readLegacyMedicationReviewR5(uid);assert.equal(newReview.lines[0].local,'Sem vínculo');
+  await stageReviewedLegacyMedicationR5(uid,newReview);
+  const latest=(await db.syncQueue.toArray()).find(q=>q.payload.legacy_recovery_id===prior.id),latestIntent=latest.payload.macro02_metadata;
+  const latestArchive=await archive.get(prior.id);assert.deepEqual(latestArchive.original,prior);assert.deepEqual(latestArchive.local_postimage.tratamento_ids,[]);assert.deepEqual(latestArchive.observed_remote.tratamento_ids,[laterTid]);assert.equal(latestArchive.state,'staged');
+  const beforeBadAck=await snapshot();await assert.rejects(finalizeMacro02MetadataR5(latest,{format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:id(99),request:latestIntent,committed:true}));assert.equal(await snapshot(),beforeBadAck);
+  const ackForLatest={format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:latestIntent.operation_id,request:latestIntent,committed:true};
+  const exactStagedRow=await db.medicamentos.get(mid);
+  await db.medicamentos.update(mid,{tratamento_ids:[tid],updated_at:'2026-11-26T18:00:00Z'});
+  const afterStagingEdit=await snapshot();await assert.rejects(finalizeMacro02MetadataR5(latest,ackForLatest),/LOCAL_POSTIMAGE_CHANGED/);assert.equal(await snapshot(),afterStagingEdit);assert.equal((await archive.get(prior.id)).state,'staged');
+  // Isolated negative fixture only: restore the exact staged row to verify
+  // that the original valid receipt is still consumable, not reissued.
+  await db.medicamentos.put(exactStagedRow);
+  assert.equal(await finalizeMacro02MetadataR5(latest,ackForLatest),true);
+  assert.equal((await archive.get(prior.id)).state,'confirmed');assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,9);assert.deepEqual((await db.medicamentos.get(mid)).tratamento_ids,[]);
+  console.log('P0_POSTIMAGE_THREE_VERSION_RESTART_CAS_PASS');
   assert(remoteReads>=4);
   console.log('P0_CONCURRENT_REVIEW_SIBLING_CAS_PASS');
   console.log('XXII_P0_LEGACY_REVIEW_EXACT_CAS_ARCHIVE_REAL_DEXIE_PASS');

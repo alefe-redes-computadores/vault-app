@@ -98,6 +98,10 @@ const legacyItem={id:id(1130),chave:'medicamentos:'+legacyLocal.id,table:'medica
 const legacyRemote=projectResidualMetadataRow('medicamentos',legacyBase);
 const legacyIntent=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1131),item:legacyItem,local:legacyLocal,remote:legacyRemote}).intent;
 const sameIntent=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1132),item:legacyItem,local:legacyLocal,remote:projectResidualMetadataRow('medicamentos',legacyLocal)}).intent;
+const laterLocal={...legacyLocal,tratamento_ids:[],updated_at:new Date(Date.parse(later)+60000).toISOString()};
+const laterPlan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1134),item:legacyItem,local:laterLocal,remote:projectResidualMetadataRow('medicamentos',legacyLocal)});
+if(!laterPlan.requiresReview||laterPlan.postimage!=='later-relations')throw Error('P0_LATER_RELATION_REVIEW_REQUIRED');
+const laterIntent=laterPlan.intent;
 seed.push(insert('medicamentos',legacyRemote));
 const metadataSql=i=>`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_commit_metadata_r5(${sqlj(i)});\n`;
 fs.writeFileSync(path.join(dir,'legacy-review.sql'),metadataSql(legacyIntent));
@@ -105,6 +109,9 @@ fs.writeFileSync(path.join(dir,'legacy-review-same.sql'),metadataSql(sameIntent)
 fs.writeFileSync(path.join(dir,'legacy-review-stale.sql'),metadataSql({...legacyIntent,operation_id:id(1133)}));
 fs.writeFileSync(path.join(dir,'legacy-review.json'),JSON.stringify(legacyIntent));
 fs.writeFileSync(path.join(dir,'legacy-review-same.json'),JSON.stringify(sameIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-later.sql'),metadataSql(laterIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-later.json'),JSON.stringify(laterIntent));
+fs.writeFileSync(path.join(dir,'legacy-review-later-ledger.sql'),`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_read_active_receipts_r7('${epoch}',ARRAY['${id(1134)}'::uuid]);\n`);
 fs.writeFileSync(path.join(dir,'legacy-review-ledger.sql'),`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_read_active_receipts_r7('${epoch}',ARRAY['${id(1131)}'::uuid,'${id(1132)}'::uuid]);\n`);
 // Force a late collision on the withdrawal insert after the stock/acquisition
 // writer has already run. The entire transaction and its receipts must roll back.

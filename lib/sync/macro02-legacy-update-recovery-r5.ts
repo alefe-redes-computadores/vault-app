@@ -18,12 +18,12 @@ const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQU
 /** Finite category-only presentation, never raw server errors or clinical values. */
 export function legacyReviewFailureR5(error:unknown){
  const key=error instanceof Error?error.message:'';
- const labels:Record<string,string>={'M02_LEGACY_UPDATE_REVIEW_REQUIRED:scope':'O vínculo do registro não foi comprovado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:local-state':'O estado local de confirmação não corresponde ao envio.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage':'O cadastro local mudou depois do envio preservado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:representation':'As cópias usam formatos diferentes.','M02_RESIDUAL_UNMAPPED_COLUMN':'O cadastro contém campos ainda não conciliados.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:revision':'A revisão das cópias não permite concluir esta alteração.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:clinical-difference':'Há diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:reference':'Um vínculo não pôde ser conferido.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:remote':'A leitura da cópia na nuvem não foi confirmada.','M02_LEGACY_UPDATE_SESSION':'A sessão mudou durante a conferência.'};
+ const labels:Record<string,string>={'M02_LEGACY_UPDATE_REVIEW_REQUIRED:scope':'O vínculo do registro não foi comprovado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:local-state':'O estado local de confirmação não corresponde ao envio.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage':'O cadastro local mudou depois do envio preservado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-revision':'Não foi possível comprovar a ordem das versões do cadastro.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-local-only':'Há uma diferença em informações mantidas neste aparelho.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-factual':'A versão anterior e a atual têm diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:representation':'As cópias usam formatos diferentes.','M02_RESIDUAL_UNMAPPED_COLUMN':'O cadastro contém campos ainda não conciliados.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:revision':'A revisão das cópias não permite concluir esta alteração.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:clinical-difference':'Há diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:reference':'Um vínculo não pôde ser conferido.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:remote':'A leitura da cópia na nuvem não foi confirmada.','M02_LEGACY_UPDATE_SESSION':'A sessão mudou durante a conferência.'};
  return labels[key]??'A recuperação não pôde ser comprovada nesta sessão.';
 }
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const hash=async(value:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(exactMacro02ValueIdentity(value)))),b=>b.toString(16).padStart(2,'0')).join('');
-type ReviewLine={label:string;cloud:string;local:string};
+type ReviewLine={label:string;cloud:string;local:string;previous?:string};
 export type LegacyMedicationReviewR5=Readonly<{uid:string;operationId:string;fingerprint:string;title:string;person:string;lines:readonly ReviewLine[]}>;
 
 async function capture(uid:string){
@@ -64,7 +64,7 @@ async function withContext<T>(uid:string,operationId:string,run:(context:Awaited
 }
 
 const relationMap:Record<LegacyRelationField,{table:string;label:string}>={tratamento_ids:{table:'tratamentos',label:'Tratamentos vinculados'},medico_id:{table:'medicos',label:'Profissional vinculado'},farmacia_id:{table:'farmacias',label:'Farmácia vinculada'},hospital_id:{table:'hospitais',label:'Hospital vinculado'},local_id:{table:'locais',label:'Local vinculado'}};
-async function relationLabel(field:LegacyRelationField,value:unknown,uid:string,pid:string,token:string,guard:()=>void):Promise<string>{
+async function relationLabel(field:LegacyRelationField,value:unknown,uid:string,pid:string,token:string,guard:()=>void,historical=false):Promise<string>{
  const ids=Array.isArray(value)?value:value==null?[]:[value];
  const names:string[]=[];const {table}=relationMap[field];
  for(const id of ids){
@@ -78,7 +78,10 @@ async function relationLabel(field:LegacyRelationField,value:unknown,uid:string,
    if(table==='tratamentos')query=query.eq('person_id',pid);
    return query.setHeader('Authorization','Bearer '+token).abortSignal(signal).maybeSingle();
   });
-  guard();if(error)return fail();
+  guard();if(error)return fail('reference');
+  // An archived relation may have been removed meanwhile. This is display
+  // only, not proof of a currently valid reference or a writer grant.
+  if(data==null&&historical){names.push('Vínculo anterior não localizado');continue;}
   if(!record(data)||data.id!==id||data.user_id!==uid||table==='tratamentos'&&data.person_id!==pid||typeof data.nome!=='string'||!data.nome.trim())return fail('reference');
   names.push(data.nome);
  }
@@ -91,7 +94,10 @@ export async function readLegacyMedicationReviewR5(uid:string):Promise<LegacyMed
  const operationId=crypto.randomUUID();
  return withContext(uid,operationId,async(local,remote,plan,token,guard,check)=>{
   const c=plan.intent.changes[0],lines:ReviewLine[]=[];
-  for(const field of plan.fields)lines.push({label:relationMap[field].label,cloud:await relationLabel(field,c.before![field],uid,String(local.item.payload.person_id),token,guard),local:await relationLabel(field,c.after![field],uid,String(local.item.payload.person_id),token,guard)});
+  for(const field of plan.reviewFields){
+   const pid=String(local.item.payload.person_id);
+   lines.push({label:relationMap[field].label,cloud:await relationLabel(field,c.before![field],uid,pid,token,guard),local:await relationLabel(field,c.after![field],uid,pid,token,guard),...(plan.historicalFields.includes(field)?{previous:await relationLabel(field,plan.queued[field],uid,pid,token,guard,true)}:{})});
+  }
   await check();const fingerprint=await hash({local,remote,operationId});guard();
   return {uid,operationId,fingerprint,title:String(local.local.nome??'Cadastro preservado'),person:String(local.person.name??'Perfil vinculado'),lines};
  });
@@ -133,14 +139,14 @@ async function stageCaptured(uid:string,local:Awaited<ReturnType<typeof capture>
 /** Manual synchronization can reconcile equivalent copies without asking
  * the owner to approve a nonexistent factual difference. Never auto-stage
  * even a relational change. The replacement still needs its own real ACK. */
-export async function stageEquivalentLegacyMedicationR5(uid:string):Promise<'staged'|'review'|'not-applicable'|'preserved'>{
+export async function stageEquivalentLegacyMedicationR5(uid:string,onRefusal?:(message:string)=>void):Promise<'staged'|'review'|'not-applicable'|'preserved'>{
  try{
   const marker=parseMacro02DeviceR5(await db.table(markerTable).get(uid),uid);
   if(!marker||!partitionIsolatedRegistrationR5(await readMacro02AuthorityQueue(),uid,marker.epoch))return 'not-applicable';
   return await withContext(uid,crypto.randomUUID(),async(local,remote,plan,_token,guard,check)=>{
-   if(plan.fields.length!==0)return 'review' as const;
+   if(plan.requiresReview)return 'review' as const;
    await stageCaptured(uid,local,remote,plan,guard,check);
    return 'staged' as const;
   });
- }catch{return 'preserved';}
+ }catch(error){onRefusal?.(legacyReviewFailureR5(error));return 'preserved';}
 }

@@ -241,6 +241,7 @@ export default function DiagnosticoPage() {
     setSyncing(true);
     trigger("vibrate");
     try {
+      let recoveryNotice='';
       const operation = await runManualVaultSync({
         ownerId: user.id,
         pull: () => pullAllData(user.id),
@@ -250,18 +251,20 @@ export default function DiagnosticoPage() {
           // a refused recovery must never prevent independent queue dispatch.
           try{
             const api=await import("@/lib/sync/macro02-legacy-update-recovery-r5");
-            await api.stageEquivalentLegacyMedicationR5(user.id);
-          }catch{/* recovery availability must not block unrelated sends */}
+            const recovery=await api.stageEquivalentLegacyMedicationR5(user.id,message=>{recoveryNotice=message;});
+            if(recovery==='review')recoveryNotice='Confira a alteração preservada em Proteção e recuperação.';
+          }catch{recoveryNotice='A recuperação do envio não pôde ser conferida.';/* independent sends continue */}
           return processQueue();
         },
         pullIssue: () => getPullFailureMessage(),
       });
       const result = operation.queue;
       if (operation.phase === "error") {
-        showToast(result.succeeded>0?`${result.succeeded} confirmado(s) nesta passagem · outros itens ainda precisam de revisão`:operationFeedback(operation.error, "Há itens que precisam de revisão"), "error");
+        const summary=result.succeeded>0?`${result.succeeded} confirmado(s) nesta passagem · outros itens ainda precisam de revisão`:operationFeedback(operation.error, "Há itens que precisam de revisão");
+        showToast(summary+(recoveryNotice?' · '+recoveryNotice:''), "error");
       } else {
         showToast(
-          operation.phase === "synced" ? "Sincronização concluída" : result.offline ? "Sem conexão; alterações locais preservadas" : `${result.succeeded} confirmado(s) nesta passagem · ${result.remaining} pendente(s)`,
+          operation.phase === "synced" ? "Sincronização concluída" : result.offline ? "Sem conexão; alterações locais preservadas" : `${result.succeeded} confirmado(s) nesta passagem · ${result.remaining} pendente(s)${recoveryNotice?' · '+recoveryNotice:''}`,
           operation.phase === "synced" ? "success" : "info"
         );
       }
