@@ -104,6 +104,12 @@ export async function stageReviewedLegacyMedicationR5(uid:string,review:LegacyMe
  if(review.uid!==uid)return fail();
  await withContext(uid,review.operationId,async(local,remote,plan,_token,guard,check)=>{
   if(await hash({local,remote,operationId:review.operationId})!==review.fingerprint)return fail();
+  await stageCaptured(uid,local,remote,plan,guard,check);
+ });
+}
+
+/** Identical transaction for explicit review and equivalent-copy reconciliation. */
+async function stageCaptured(uid:string,local:Awaited<ReturnType<typeof capture>>,remote:Record<string,unknown>,plan:ReturnType<typeof planLegacyMedicationRecoveryR5>,guard:()=>void,check:()=>Promise<void>){
   await check();guard();
   await db.transaction('rw',[...localTables(),db.table(LEGACY_RECOVERY_ARCHIVE)],async()=>{
    guard();if(exactMacro02ValueIdentity(await capture(uid))!==exactMacro02ValueIdentity(local))return fail();
@@ -122,5 +128,19 @@ export async function stageReviewedLegacyMedicationR5(uid:string,review:LegacyMe
    if(p.legacy||p.unclassified||p.premium!==local.siblings.length+1||exactMacro02ValueIdentity(await db.syncQueue.get(next.id!))!==exactMacro02ValueIdentity(next))return fail();
    guard();
   });
- });
+}
+
+/** Manual synchronization can reconcile equivalent copies without asking
+ * the owner to approve a nonexistent factual difference. Never auto-stage
+ * even a relational change. The replacement still needs its own real ACK. */
+export async function stageEquivalentLegacyMedicationR5(uid:string):Promise<'staged'|'review'|'not-applicable'|'preserved'>{
+ try{
+  const marker=parseMacro02DeviceR5(await db.table(markerTable).get(uid),uid);
+  if(!marker||!partitionIsolatedRegistrationR5(await readMacro02AuthorityQueue(),uid,marker.epoch))return 'not-applicable';
+  return await withContext(uid,crypto.randomUUID(),async(local,remote,plan,_token,guard,check)=>{
+   if(plan.fields.length!==0)return 'review' as const;
+   await stageCaptured(uid,local,remote,plan,guard,check);
+   return 'staged' as const;
+  });
+ }catch{return 'preserved';}
 }

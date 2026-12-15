@@ -34,6 +34,7 @@ import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
 import { readOperationEvidence, type OperationEvidence, getPullFailureMessage } from "@/lib/sync/diagnostics";
 import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { SyncDoseRefreshSummary } from "@/components/SyncDoseRefreshSummary";
+import { Macro02ActiveDeviceVerificationR5 } from "@/components/saude/Macro02ActiveDeviceVerificationR5";
 import { compareDoseAuditContent } from "@/lib/sync/dose-audit-content";
 import { presentSyncError } from "@/lib/sync/error-presentation";
 
@@ -236,7 +237,7 @@ export default function DiagnosticoPage() {
   }, [user?.id, isOnline, showToast]);
 
   const syncNow = useCallback(async () => {
-    if (!user?.id || !isOnline || syncBusy) return;
+    if (!user?.id || !isOnline || syncBusy) return false;
     setSyncing(true);
     trigger("vibrate");
     try {
@@ -244,20 +245,30 @@ export default function DiagnosticoPage() {
         ownerId: user.id,
         pull: () => pullAllData(user.id),
         coordinatePull: task => runVaultPullSingleFlight(user.id, task, true),
-        push: processQueue,
+        push: async()=>{
+          // Equivalent-copy recovery uses the existing archive and new CAS;
+          // a refused recovery must never prevent independent queue dispatch.
+          try{
+            const api=await import("@/lib/sync/macro02-legacy-update-recovery-r5");
+            await api.stageEquivalentLegacyMedicationR5(user.id);
+          }catch{/* recovery availability must not block unrelated sends */}
+          return processQueue();
+        },
         pullIssue: () => getPullFailureMessage(),
       });
       const result = operation.queue;
       if (operation.phase === "error") {
-        showToast(operationFeedback(operation.error, "Há itens que precisam de revisão"), "error");
+        showToast(result.succeeded>0?`${result.succeeded} confirmado(s) nesta passagem · outros itens ainda precisam de revisão`:operationFeedback(operation.error, "Há itens que precisam de revisão"), "error");
       } else {
         showToast(
-          operation.phase === "synced" ? "Sincronização concluída" : result.offline ? "Sem conexão; alterações locais preservadas" : `${result.remaining} item(ns) continuam pendentes`,
+          operation.phase === "synced" ? "Sincronização concluída" : result.offline ? "Sem conexão; alterações locais preservadas" : `${result.succeeded} confirmado(s) nesta passagem · ${result.remaining} pendente(s)`,
           operation.phase === "synced" ? "success" : "info"
         );
       }
+      return operation.phase==="synced";
     } catch (error) {
       showToast(operationFeedback(error, "Não foi possível sincronizar"), "error");
+      return false;
     } finally {
       setSyncing(false);
     }
@@ -396,11 +407,12 @@ export default function DiagnosticoPage() {
               return count>0?<p key={reason} className="mb-2 text-xs text-ink-muted">{count} · {queueEligibilityText[reason]}</p>:null;
             })}
             {failed>0?<button disabled={!isOnline||syncBusy} onClick={()=>void resetFailedItems()} className="mb-2 min-h-12 w-full rounded-xl bg-amber-400 px-3 text-sm font-bold text-void disabled:opacity-40">Liberar {failed} {failed===1?'falha':'falhas'} para nova tentativa</button>:null}
-            <button disabled={!isOnline||syncBusy||failed>0} onClick={()=>void syncNow()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-4 text-sm font-semibold text-ice disabled:opacity-40">{syncBusy?<Loader2 className="motion-safe:animate-spin" size={17}/>:<RefreshCw size={17}/>} {syncBusy?'Sincronizando…':failed>0?'Sincronizar após liberar':'Conferir e sincronizar'}</button>
+            <button disabled={!isOnline||syncBusy} onClick={()=>void syncNow()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ice/30 bg-ice/10 px-4 text-sm font-semibold text-ice disabled:opacity-40">{syncBusy?<Loader2 className="motion-safe:animate-spin" size={17}/>:<RefreshCw size={17}/>} {syncBusy?'Sincronizando…':'Conferir e sincronizar'}</button>
           </div>
         </section>
         <p className="mt-2 px-1 text-[10px] leading-relaxed text-ink-muted">Esta tela nunca descarta itens. Toda nova tentativa passa pela fila oficial e mantém o funcionamento offline.</p>
         <SyncDoseRefreshSummary userId={user?.id} />
+        {user?.id&&queue.some(item=>item.eligibility_block==="authority")&&<Macro02ActiveDeviceVerificationR5 uid={user.id} synchronize={syncNow} syncBusy={syncBusy}/>}
 
         <section className="mt-4 rounded-[20px] border border-surface-border bg-surface p-4" aria-label="Operações recentes">
           <h2 className="font-semibold">Operações recentes e falhas</h2>

@@ -23,7 +23,7 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  return require(n);
 };m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f);return m.exports;}
 (async()=>{
- const {db}=load('lib/db/index.ts'),{projectResidualMetadataRow}=load('lib/dose-premium/cutover-metadata-batch.ts'),{readLegacyMedicationReviewR5,stageReviewedLegacyMedicationR5}=load('lib/sync/macro02-legacy-update-recovery-r5.ts'),{finalizeMacro02MetadataR5}=load('lib/sync/macro02-metadata-r5.ts');
+ const {db}=load('lib/db/index.ts'),{projectResidualMetadataRow}=load('lib/dose-premium/cutover-metadata-batch.ts'),{readLegacyMedicationReviewR5,stageReviewedLegacyMedicationR5,stageEquivalentLegacyMedicationR5}=load('lib/sync/macro02-legacy-update-recovery-r5.ts'),{finalizeMacro02MetadataR5}=load('lib/sync/macro02-metadata-r5.ts');
  const marker={format:'macro02-device-r5',account_id:uid,epoch,generation:2,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)},archive=db.table('macro02_legacy_recovery_archive');
  await db.open();try{
   await db.persons.add({id:pid,user_id:uid,name:'Synthetic',synced:true});
@@ -39,6 +39,7 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
   const before=await snapshot(),goodRemote=structuredClone(remote);
   remote.estoque_quantidade=8;await assert.rejects(readLegacyMedicationReviewR5(uid),/REVIEW_REQUIRED/);assert.equal(await snapshot(),before);remote=goodRemote;
   interrupt=true;await assert.rejects(readLegacyMedicationReviewR5(uid),/SESSION/);interrupt=false;assert.equal(await snapshot(),before);
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid),'review');assert.equal(await snapshot(),before);
   const review=await readLegacyMedicationReviewR5(uid);assert.equal(review.lines.length,1);assert.equal(review.lines[0].local,'Synthetic reference');assert.equal(await snapshot(),before);
   remote={...goodRemote,observacoes:'Divergent synthetic'};await assert.rejects(stageReviewedLegacyMedicationR5(uid,review));assert.equal(await snapshot(),before);remote=goodRemote;
   const repo=load('lib/repositories/doseLogs.ts').doseLogsRepository;
@@ -50,6 +51,10 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
   const changed=await snapshot();
   await assert.rejects(stageReviewedLegacyMedicationR5(uid,review));
   assert.equal(await snapshot(),changed);
+  const {readAuthorityConflictDiagnosticR5}=load('lib/sync/macro02-authority-recovery-r5.ts');
+  const categories=await readAuthorityConflictDiagnosticR5(uid);
+  assert(categories.includes('Tipo: cadastro · alteração · anterior'));
+  assert(!categories.join(' ').includes(mid));
   const fresh=await readLegacyMedicationReviewR5(uid);
   await stageReviewedLegacyMedicationR5(uid,fresh);
   assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);
@@ -64,6 +69,32 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
   assert.equal((await db.medicamentos.get(mid)).synced,true);assert.equal((await db.medicamentos.get(mid)).estoque_quantidade,9);
   assert.equal((await archive.get(original.id)).state,'confirmed');assert.deepEqual((await archive.get(original.id)).receipt,ack);assert.deepEqual((await archive.get(original.id)).original,original);assert.deepEqual(await db.table('macro02_device_enrollment').get(uid),marker);
   assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);
+  // Same semantic postimage: explicit manual sync may stage a new CAS
+  // without a pointless review, including with an independent pending sibling.
+  const current=await db.medicamentos.get(mid);
+  const equalLocal={...current,synced:false};
+  await db.medicamentos.put(equalLocal);
+  const equalOriginal={...original,id:id(51),payload:{...original.payload},failed:true,retry_count:5};
+  await db.syncQueue.add(equalOriginal);
+  remote=projectResidualMetadataRow('medicamentos',equalLocal);
+  const equivalentBefore=await snapshot();
+  remote.estoque_quantidade=8;assert.equal(await stageEquivalentLegacyMedicationR5(uid),'preserved');assert.equal(await snapshot(),equivalentBefore);
+  remote=projectResidualMetadataRow('medicamentos',equalLocal);
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid),'staged');
+  assert.equal(await db.syncQueue.get(equalOriginal.id),undefined);
+  assert.deepEqual((await archive.get(equalOriginal.id)).original,equalOriginal);
+  assert.deepEqual(await db.medicamentos.get(mid),equalLocal);
+  assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);
+  const replacement=(await db.syncQueue.toArray()).find(q=>q.payload.legacy_recovery_id===equalOriginal.id),intent=replacement.payload.macro02_metadata;
+  assert.equal((await archive.get(equalOriginal.id)).state,'staged');
+  const {runQueueDispatchR5}=load('lib/sync/queue-dispatch-eligibility-r5.ts');
+  const {readMacro02AuthorityQueue}=load('lib/sync/macro02-authority-queue.ts');
+  const result=await runQueueDispatchR5(replacement,uid,{readEnrollment:async()=>e,readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:async()=>false,dispatch:()=>finalizeMacro02MetadataR5(replacement,{format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:intent.operation_id,request:intent,committed:true})});
+  assert.deepEqual(result,{kind:'attempted',finalized:true});
+  assert.equal((await archive.get(equalOriginal.id)).state,'confirmed');
+  assert.deepEqual(await db.syncQueue.get(sibling.id),sibling);
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid),'not-applicable');
+  console.log('P0_EQUIVALENT_RECONCILIATION_AND_CONCURRENT_DIAGNOSTIC_PASS');
   assert(remoteReads>=4);
   console.log('P0_CONCURRENT_REVIEW_SIBLING_CAS_PASS');
   console.log('XXII_P0_LEGACY_REVIEW_EXACT_CAS_ARCHIVE_REAL_DEXIE_PASS');

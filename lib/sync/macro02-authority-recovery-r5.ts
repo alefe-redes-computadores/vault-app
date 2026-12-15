@@ -9,6 +9,8 @@ import {cutoverCanonical} from '@/lib/dose-premium/cutover-recovery';
 import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lifecycle';
 import {parseMacro02DeviceR5} from '@/lib/dose-premium/cutover-device-authority-r5';
 import {isMacro02AuthorityTable} from '@/lib/dose-premium/authority-session';
+import {partitionIsolatedRegistrationR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
+import {readMacro02AuthorityQueue} from './macro02-authority-queue';
 import type {Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
 import type {SyncQueueItem} from '@/lib/types';
 
@@ -75,15 +77,18 @@ export async function recoverCommittedAuthorityIntentR5(item:SyncQueueItem,uid:s
 /** Owner-only, category-only diagnostic. Never return identifiers, hashes,
  * clinical content, remote ledger bytes, raw error messages or tokens. */
 export async function readAuthorityConflictDiagnosticR5(uid:string):Promise<string[]>{
- const local=(await db.syncQueue.toArray()).filter(q=>ownedOrUnknown(q,uid));
+ const all=await readMacro02AuthorityQueue(),local=all.filter(q=>ownedOrUnknown(q,uid));
  let e:Enrollment|null=null;try{e=await readMacro02EnrollmentR5(uid);}catch{}
  let marker='indisponível';
  try{const m=parseMacro02DeviceR5(await db.table('macro02_device_enrollment').get(uid),uid);
   marker=!m?'ausente':!e?'não comparado':m.epoch!==e.epoch?'período divergente':m.generation!==e.generation?'revisão divergente':'compatível';
  }catch{marker='inválido';}
  const summary=[`Conta: ${e?e.state==='premium'?'ativa':e.state==='legacy'?'anterior':'restrita':'não confirmada'}`,`Aparelho: ${marker}`,`Envios protegidos: ${local.length}`];
- if(local.length!==1)return summary;
- const q=local[0],p=q.payload;
+ // Independent sibling intents must not hide the recoverable legacy row.
+ const isolated=e?.state==='premium'&&e.epoch?partitionIsolatedRegistrationR5(all,uid,e.epoch):null;
+ const q=local.length===1?local[0]:isolated?local.find(row=>row.table==='medicamentos'&&row.payload?.id===isolated.medicationId&&row.payload?.person_id===isolated.personId):undefined;
+ if(!q)return summary;
+ const p=q.payload;
  if(!p||p.user_id!==uid)return [...summary,'Origem do envio: não comprovada'];
  const category=q.table==='doseLogs'?'registro de cuidado':q.table==='medicamentos'?'cadastro':q.table==='renovacoes'?'documento ou aquisição':'planejamento';
  const operation=q.operation==='add'?'inclusão':q.operation==='update'?'alteração':q.operation==='delete'?'remoção':'indefinida';
