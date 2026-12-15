@@ -31,7 +31,7 @@ jobs:
         run: |
           set -uo pipefail
           failures=0
-          for test in scripts/test-vault-ce13-acquisition-dexie.cjs scripts/macro02-activation-lab/p0-treatment-relational-dexie.cjs scripts/macro02-activation-lab/p0-legacy-update-recovery-dexie.cjs scripts/macro02-activation-lab/device-authority-r5.cjs scripts/test-today-device-check.cjs scripts/test-vault-experience-authority-ui.cjs scripts/test-guardian-xxi-care.cjs scripts/test-bottom-nav-entry.cjs scripts/test-v310-sync-offline-continuity.cjs; do
+          for test in scripts/test-vault-ce13-acquisition-dexie.cjs scripts/macro02-activation-lab/p0-treatment-relational-dexie.cjs scripts/macro02-activation-lab/p0-site-relational-dexie.cjs scripts/macro02-activation-lab/p0-legacy-update-recovery-dexie.cjs scripts/macro02-activation-lab/device-authority-r5.cjs scripts/test-today-device-check.cjs scripts/test-vault-experience-authority-ui.cjs scripts/test-guardian-xxi-care.cjs scripts/test-bottom-nav-entry.cjs scripts/test-v310-sync-offline-continuity.cjs; do
             echo "::group::$test"
             node "$test" || failures=1
             echo "::endgroup::"

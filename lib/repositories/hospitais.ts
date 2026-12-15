@@ -2,7 +2,7 @@ import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 // lib/repositories/hospitais.ts
 
 import { db } from "@/lib/db";
-import { enfileirarOperacao } from "@/lib/sync/enfileirarOperacao";
+import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import { supabase } from "@/lib/supabase/client";
 import type { Hospital } from "@/lib/types";
 
@@ -272,12 +272,15 @@ export const hospitaisRepository = {
         id
       );
 
-    if (!hospital) {
+    const {data:{user},error}=await getLocalFirstAuthUser();
+    if (error||!user||!hospital||hospital.user_id!==user.id) {
       throw new Error(
         "Hospital não encontrado."
       );
     }
 
+    const {prepareRelationalClinicalDeleteR5,stageRelationalClinicalDeleteR5,RELATIONAL_CLINICAL_STORES}=await import("@/lib/sync/macro02-relational-delete-r5");
+    const authority=await prepareRelationalClinicalDeleteR5(user.id,"hospital_id",id);
     const now =
       new Date().toISOString();
 
@@ -303,16 +306,18 @@ export const hospitaisRepository = {
       "rw",
       [
         db.hospitais,
+        ...RELATIONAL_CLINICAL_STORES.map(t=>db.table(t)),
         db.cids,
         db.documents,
         db.consultas,
         db.cirurgias,
-        db.medicamentos,
-        db.renovacoes,
         db.tratamentos,
         db.syncQueue,
       ],
       async () => {
+        const live=await db.hospitais.get(id);
+        if(!live||live.user_id!==user.id)throw Error("Cadastro fora da conta autenticada.");
+        await stageRelationalClinicalDeleteR5(authority,user.id,"hospital_id",id,now);
         // ------------------------------------------------------
         // CIDS
         // ------------------------------------------------------
@@ -331,6 +336,7 @@ export const hospitaisRepository = {
           const cid of
           cidsAfetados
         ) {
+          if(cid.user_id!==user.id)continue;
           if (!cid.id) {
             continue;
           }
@@ -355,7 +361,8 @@ export const hospitaisRepository = {
           await enfileirarOperacao(
             "cids",
             "update",
-            updatedCid
+            updatedCid,
+            {dispatchSync:false}
           );
         }
 
@@ -375,6 +382,7 @@ export const hospitaisRepository = {
           const documento of
           documentos
         ) {
+          if(documento.user_id!==user.id)continue;
           if (!documento.id) {
             continue;
           }
@@ -399,7 +407,8 @@ export const hospitaisRepository = {
           await enfileirarOperacao(
             "documents",
             "update",
-            updatedDocumento
+            updatedDocumento,
+            {dispatchSync:false}
           );
         }
 
@@ -419,6 +428,7 @@ export const hospitaisRepository = {
           const consulta of
           consultas
         ) {
+          if(consulta.user_id!==user.id)continue;
           if (!consulta.id) {
             continue;
           }
@@ -443,7 +453,8 @@ export const hospitaisRepository = {
           await enfileirarOperacao(
             "consultas",
             "update",
-            updatedConsulta
+            updatedConsulta,
+            {dispatchSync:false}
           );
         }
 
@@ -463,6 +474,7 @@ export const hospitaisRepository = {
           const cirurgia of
           cirurgias
         ) {
+          if(cirurgia.user_id!==user.id)continue;
           if (!cirurgia.id) {
             continue;
           }
@@ -487,95 +499,8 @@ export const hospitaisRepository = {
           await enfileirarOperacao(
             "cirurgias",
             "update",
-            updatedCirurgia
-          );
-        }
-
-        // ------------------------------------------------------
-        // MEDICAMENTOS
-        // ------------------------------------------------------
-
-        const medicamentos =
-          await db.medicamentos
-            .where(
-              "hospital_id"
-            )
-            .equals(id)
-            .toArray();
-
-        for (
-          const medicamento of
-          medicamentos
-        ) {
-          if (!medicamento.id) {
-            continue;
-          }
-
-          const updatedMedicamento = {
-            ...medicamento,
-
-            hospital_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.medicamentos.put(
-            updatedMedicamento
-          );
-
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            updatedMedicamento
-          );
-        }
-
-        // ------------------------------------------------------
-        // RENOVAÇÕES
-        // ------------------------------------------------------
-
-        const renovacoes =
-          await db.renovacoes
-            .where(
-              "hospital_id"
-            )
-            .equals(id)
-            .toArray();
-
-        for (
-          const renovacao of
-          renovacoes
-        ) {
-          if (!renovacao.id) {
-            continue;
-          }
-
-          const updatedRenovacao = {
-            ...renovacao,
-
-            hospital_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.renovacoes.put(
-            updatedRenovacao
-          );
-
-          await enfileirarOperacao(
-            "renovacoes",
-            "update",
-            updatedRenovacao
+            updatedCirurgia,
+            {dispatchSync:false}
           );
         }
 
@@ -598,6 +523,7 @@ export const hospitaisRepository = {
           const tratamento of
           tratamentosAfetados
         ) {
+          if(tratamento.user_id!==user.id)continue;
           if (!tratamento.id) {
             continue;
           }
@@ -633,7 +559,8 @@ export const hospitaisRepository = {
           await enfileirarOperacao(
             "tratamentos",
             "update",
-            updatedTratamento
+            updatedTratamento,
+            {dispatchSync:false}
           );
         }
 
@@ -641,6 +568,7 @@ export const hospitaisRepository = {
         // HOSPITAL
         // ------------------------------------------------------
 
+        await authority?.assertCurrent();
         await db.hospitais.delete(
           id
         );
@@ -649,12 +577,13 @@ export const hospitaisRepository = {
           "hospitais",
           "delete",
           {
-            id,
-          }
+            id,user_id:user.id,
+          },{dispatchSync:false}
         );
       }
     );
 
+    solicitarProcessamentoSync();
     return id;
   },
 };

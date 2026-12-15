@@ -2,7 +2,7 @@ import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 // lib/repositories/medicos.ts
 
 import { db } from "@/lib/db";
-import { enfileirarOperacao } from "@/lib/sync/enfileirarOperacao";
+import { enfileirarOperacao, solicitarProcessamentoSync } from "@/lib/sync/enfileirarOperacao";
 import { supabase } from "@/lib/supabase/client";
 import type { Medico } from "@/lib/types";
 
@@ -277,7 +277,8 @@ export const medicosRepository = {
         id
       );
 
-    if (!medico) {
+    const {data:{user},error}=await getLocalFirstAuthUser();
+    if (error||!user||!medico||medico.user_id!==user.id) {
       throw new Error(
         "Médico não encontrado."
       );
@@ -289,6 +290,8 @@ export const medicosRepository = {
     );
     if(usedInPhase)throw new Error("Profissional com evolução clínica vinculada: preserve seu cadastro e histórico.");
 
+    const {prepareRelationalClinicalDeleteR5,stageRelationalClinicalDeleteR5,RELATIONAL_CLINICAL_STORES}=await import("@/lib/sync/macro02-relational-delete-r5");
+    const authority=await prepareRelationalClinicalDeleteR5(user.id,"medico_id",id);
     const now =
       new Date().toISOString();
 
@@ -312,12 +315,12 @@ export const medicosRepository = {
       "rw",
       [
         db.medicos,
+        db.a1_treatment_phases,
+        ...RELATIONAL_CLINICAL_STORES.map(t=>db.table(t)),
         db.cids,
         db.consultas,
         db.exames,
         db.cirurgias,
-        db.medicamentos,
-        db.renovacoes,
         db.documents,
         db.tratamentos,
         db.hospitais,
@@ -325,6 +328,10 @@ export const medicosRepository = {
         db.syncQueue,
       ],
       async () => {
+        const live=await db.medicos.get(id);
+        if(!live||live.user_id!==user.id)throw Error("Cadastro fora da conta autenticada.");
+        if((await db.a1_treatment_phases.toArray()).some(row=>row.user_id===user.id&&row.profissional_id===id&&!row.deleted_at))throw Error("Profissional com evolução clínica vinculada: preserve seu cadastro e histórico.");
+        await stageRelationalClinicalDeleteR5(authority,user.id,"medico_id",id,now);
         // ------------------------------------------------------
         // CIDS
         // ------------------------------------------------------
@@ -337,6 +344,7 @@ export const medicosRepository = {
           const cid of
           cids
         ) {
+          if(cid.user_id!==user.id)continue;
           if (
             !cid.id ||
             cid.medico_id !== id
@@ -364,7 +372,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "cids",
             "update",
-            updatedCid
+            updatedCid,
+            {dispatchSync:false}
           );
         }
 
@@ -380,6 +389,7 @@ export const medicosRepository = {
           const consulta of
           consultas
         ) {
+          if(consulta.user_id!==user.id)continue;
           if (
             !consulta.id ||
             consulta.medico_id !==
@@ -408,7 +418,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "consultas",
             "update",
-            updatedConsulta
+            updatedConsulta,
+            {dispatchSync:false}
           );
         }
 
@@ -424,6 +435,7 @@ export const medicosRepository = {
           const exame of
           exames
         ) {
+          if(exame.user_id!==user.id)continue;
           if (
             !exame.id ||
             exame.medico_id !== id
@@ -451,7 +463,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "exames",
             "update",
-            updatedExame
+            updatedExame,
+            {dispatchSync:false}
           );
         }
 
@@ -467,6 +480,7 @@ export const medicosRepository = {
           const cirurgia of
           cirurgias
         ) {
+          if(cirurgia.user_id!==user.id)continue;
           if (
             !cirurgia.id ||
             cirurgia.medico_id !==
@@ -495,95 +509,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "cirurgias",
             "update",
-            updatedCirurgia
-          );
-        }
-
-        // ------------------------------------------------------
-        // MEDICAMENTOS
-        // ------------------------------------------------------
-
-        const medicamentos =
-          await db.medicamentos
-            .toArray();
-
-        for (
-          const medicamento of
-          medicamentos
-        ) {
-          if (
-            !medicamento.id ||
-            medicamento.medico_id !==
-              id
-          ) {
-            continue;
-          }
-
-          const updatedMedicamento = {
-            ...medicamento,
-
-            medico_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.medicamentos.put(
-            updatedMedicamento
-          );
-
-          await enfileirarOperacao(
-            "medicamentos",
-            "update",
-            updatedMedicamento
-          );
-        }
-
-        // ------------------------------------------------------
-        // RENOVAÇÕES
-        // ------------------------------------------------------
-
-        const renovacoes =
-          await db.renovacoes
-            .toArray();
-
-        for (
-          const renovacao of
-          renovacoes
-        ) {
-          if (
-            !renovacao.id ||
-            renovacao.medico_id !==
-              id
-          ) {
-            continue;
-          }
-
-          const updatedRenovacao = {
-            ...renovacao,
-
-            medico_id:
-              undefined,
-
-            updated_at:
-              now,
-
-            synced:
-              false,
-          };
-
-          await db.renovacoes.put(
-            updatedRenovacao
-          );
-
-          await enfileirarOperacao(
-            "renovacoes",
-            "update",
-            updatedRenovacao
+            updatedCirurgia,
+            {dispatchSync:false}
           );
         }
 
@@ -599,6 +526,7 @@ export const medicosRepository = {
           const documento of
           documentos
         ) {
+          if(documento.user_id!==user.id)continue;
           if (
             !documento.id ||
             documento.medico_id !==
@@ -627,7 +555,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "documents",
             "update",
-            updatedDocumento
+            updatedDocumento,
+            {dispatchSync:false}
           );
         }
 
@@ -643,6 +572,7 @@ export const medicosRepository = {
           const tratamento of
           tratamentos
         ) {
+          if(tratamento.user_id!==user.id)continue;
           if (
             !tratamento.id ||
             !tratamento.medico_ids?.includes(
@@ -680,7 +610,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "tratamentos",
             "update",
-            updatedTratamento
+            updatedTratamento,
+            {dispatchSync:false}
           );
         }
 
@@ -696,6 +627,7 @@ export const medicosRepository = {
           const hospital of
           hospitais
         ) {
+          if(hospital.user_id!==user.id)continue;
           if (
             !hospital.id ||
             !hospital.medico_ids?.includes(
@@ -733,7 +665,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "hospitais",
             "update",
-            updatedHospital
+            updatedHospital,
+            {dispatchSync:false}
           );
         }
 
@@ -749,6 +682,7 @@ export const medicosRepository = {
           const local of
           locais
         ) {
+          if(local.user_id!==user.id)continue;
           if (
             !local.id ||
             !local.medico_ids?.includes(
@@ -786,7 +720,8 @@ export const medicosRepository = {
           await enfileirarOperacao(
             "locais",
             "update",
-            updatedLocal
+            updatedLocal,
+            {dispatchSync:false}
           );
         }
 
@@ -794,6 +729,7 @@ export const medicosRepository = {
         // MÉDICO
         // ------------------------------------------------------
 
+        await authority?.assertCurrent();
         await db.medicos.delete(
           id
         );
@@ -802,12 +738,13 @@ export const medicosRepository = {
           "medicos",
           "delete",
           {
-            id,
-          }
+            id,user_id:user.id,
+          },{dispatchSync:false}
         );
       }
     );
 
+    solicitarProcessamentoSync();
     return id;
   },
 };
