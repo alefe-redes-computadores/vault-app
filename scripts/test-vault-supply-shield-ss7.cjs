@@ -120,7 +120,7 @@ ok(/function updateQuantitySS7[\s\S]*?setPackageEvidence\(null\)/.test(acq) && a
 ok(acq.includes('writePackageEvidenceSS7')&&acq.includes('acquisitionQuantityValidationSS7({mode:quantityMode,evidence:evidenceForMedication')&&acq.includes('onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}}')&&acq.includes('if (quantityValidationError) newErrors.quantidadeAdicionar = quantityValidationError'),'prova só gravada após confirmação; edição da embalagem invalida total');
 const validationInput={mode:'packages',evidence:item,notes,medicationId:'med-a',quantity:40,stockUnit:'comprimidos'};
 ok(ev.acquisitionQuantityValidationSS7(validationInput)===undefined,'prova vigente aceita');
-for(const change of [{evidence:null},{notes:''},{medicationId:'med-b'},{quantity:39},{stockUnit:'cápsulas'},{evidence:{...item,totalUnits:39}},{quantity:undefined}])ok(Boolean(ev.acquisitionQuantityValidationSS7({...validationInput,...change})),'prova ausente ou divergente rejeitada');
+for(const change of [{evidence:null},{notes:''},{medicationId:'med-b'},{quantity:39},{stockUnit:'cápsulas'},{evidence:{...item,totalUnits:39}},{evidence:{...item,packages:1,unitsPerPackage:40}},{quantity:undefined}])ok(Boolean(ev.acquisitionQuantityValidationSS7({...validationInput,...change})),'prova ausente ou divergente rejeitada');
 ok(ev.acquisitionQuantityValidationSS7({...validationInput,mode:'units',evidence:null,notes:'',quantity:2})===undefined,'unidades diretas continuam disponíveis sem prova de embalagem');
 ok(acq.includes('<MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/>'),'guia de unidade legado preservado');
 const detail=read('app/saude/medicamentos/detalhes/page.tsx');
