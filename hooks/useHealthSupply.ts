@@ -4,12 +4,16 @@ import { db } from "@/lib/db";
 import { useActivePersonId } from "./useActivePersonId";
 import { useAuth } from "./useAuth";
 import type { SupplyData } from "@/lib/health-supply/types";
+import {useSharedSupplyReadPlan} from "./useSharedSupplyReadPlan";
+const emptySupply:SupplyData={processos:[],ciclos:[],itens:[],documentos:[]};
 export function useHealthSupply() {
   const { activePersonId } = useActivePersonId(),
     { user } = useAuth();
+  const plan=useSharedSupplyReadPlan(user?.id,activePersonId);
+  const fallback=plan.mode==="fallback";
   const data = useLiveQuery(async () => {
-    if (!activePersonId || !user?.id)
-      return { uid: user?.id, pid: activePersonId, data: { processos: [], ciclos: [], itens: [], documentos: [] } as SupplyData };
+    if (!fallback||!activePersonId || !user?.id)
+      return { uid: user?.id, pid: activePersonId, data:null };
     const [processos, ciclos, itens, documentos] = await Promise.all([
       db.fornecimentos.where("person_id").equals(activePersonId).toArray(),
       db.fornecimento_ciclos
@@ -30,10 +34,9 @@ export function useHealthSupply() {
       itens: scoped(itens),
       documentos: scoped(documentos),
     } };
-  }, [activePersonId, user?.id]);
-  return {
-    data: data?.uid === user?.id && data?.pid === activePersonId ? data.data : { processos: [], ciclos: [], itens: [], documentos: [] },
-    loading: data === undefined || data.uid !== user?.id || data.pid !== activePersonId,
-    personId: activePersonId,
-  };
+  }, [activePersonId, user?.id,fallback]);
+  if(plan.mode==="ready")return {data:plan.data.data,loading:false,personId:activePersonId};
+  if(plan.mode==="empty")return {data:emptySupply,loading:false,personId:activePersonId};
+  const scoped=fallback&&data?.uid===user?.id&&data?.pid===activePersonId?data?.data:undefined;
+  return {data:scoped??emptySupply,loading:!scoped,personId:activePersonId};
 }
