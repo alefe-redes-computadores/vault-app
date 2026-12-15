@@ -1270,7 +1270,7 @@ export const renovacoesRepository = {
     await db.transaction(
       "rw",
       [
-        ...(authority.isolated?[db.persons,db.table('macro02_device_enrollment')]:[]),
+        ...(authority.isolated?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[]),
         db.renovacoes,
         db.retiradas,
         ...(options.prescriptionDocumentId||options.canonicalPrescriptionDocument?[db.documents]:[]),
@@ -1914,7 +1914,7 @@ export const renovacoesRepository = {
     // Serialize deletion against an edit journal reservation. Keep the Blob
     // store out of the clinical JSON dependency codec; this outer transaction
     // only reads it and includes all stores required by the canonical writer.
-    await db.transaction("rw",[...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.table("vital_drafts"),...(authority.isolated?[db.persons,db.table('macro02_device_enrollment')]:[])],async()=>{
+    await db.transaction("rw",[...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.table("vital_drafts"),...(authority.isolated?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[])],async()=>{
       await assertNoInterruptedPrescriptionEditRX04({user_id:userId,person_id:safePersonId,record_id:safeId});
       await runMacro02ResidualWrite(authority,userId,tables,async () => {
         await authority.assertCurrent();

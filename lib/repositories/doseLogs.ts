@@ -1321,7 +1321,7 @@ export const doseLogsRepository = {
         db.medicamentos,
         db.syncQueue,
         ...(careJournal?[db.persons,db.table('vital_drafts')]:[]),
-        ...(authority.isolated?[...(careJournal?[]:[db.persons]),db.table('macro02_device_enrollment')]:[]),
+        ...(authority.isolated&&!careJournal?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
         await authority.assertCurrent();
@@ -1573,7 +1573,7 @@ export const doseLogsRepository = {
         db.medicamentos,
         db.syncQueue,
         ...(careJournal?[db.persons,db.table('vital_drafts')]:[]),
-        ...(authority.isolated?[...(careJournal?[]:[db.persons]),db.table('macro02_device_enrollment')]:[]),
+        ...(authority.isolated&&!careJournal?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
         await authority.assertCurrent();

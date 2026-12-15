@@ -60,5 +60,37 @@ let pass=0;async function test(n,fn){await fn();pass++;console.log('PASS '+n);}
   f.state.online=false;failDevice=false;await assert.rejects(createMacro02DeviceAuthorityR5(host).prepareWrite(uid),/REVIEW_REQUIRED/);
  });
  await test('AU03 exact full verification may advance same epoch generation, never downgrade or adopt epoch',async()=>{assert.doesNotThrow(()=>assertMacro02VerifiedMarkerSuccessor(marker,{...marker,generation:3},uid));assert.throws(()=>assertMacro02VerifiedMarkerSuccessor({...marker,generation:3},marker,uid),/NO_DOWNGRADE/);assert.throws(()=>assertMacro02VerifiedMarkerSuccessor(marker,{...marker,epoch:id(9),generation:3},uid),/NO_DOWNGRADE/);const f=fixture();f.state.remote.generation=3;await assert.rejects(f.runtime.prepareWrite(uid),/REVIEW_REQUIRED/);});
+ await test('H local intent on verified device never waits for remote transport, final marker and queue still checked',async()=>{
+  const f=fixture(),scope={personId:id(6),medicationId:id(7)},host={...f.host,readScopedRecord:async(u,s)=>u===uid&&s.personId===scope.personId&&s.medicationId===scope.medicationId?'scope':null};
+  const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareLocalWrite(uid,scope);
+  assert.equal(a.localIntent,true);assert.equal(a.epoch,epoch);assert.equal(f.state.reads,0);
+  await a.assertCurrent();await a.assertFinalQueue();assert.equal(f.state.reads,0);
+  f.state.device={...marker,generation:3};await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);
+ });
+ await test('H local route does not clear an authenticated denial, including another runtime',async()=>{
+  const f=fixture(),scope={personId:id(6),medicationId:id(7)},denied=new Set();
+  const host={...f.host,readScopedRecord:async()=> 'scope',offlineDenial:{read:u=>denied.has(u),write:(u,d)=>d?denied.add(u):denied.delete(u)}};
+  const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareLocalWrite(uid,scope);await a.assertCurrent();
+  await r.observeAuthenticatedEnrollment(uid,{...active,state:'hold'});
+  assert(denied.has(uid));await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);
+  f.state.remote={...active,state:'hold'};await assert.rejects(createMacro02DeviceAuthorityR5(host).prepareLocalWrite(uid,scope),/REVIEW_REQUIRED/);
+  f.state.remote=active;await r.resolve(uid);assert.equal(denied.has(uid),false);
+  assert.equal((await r.prepareLocalWrite(uid,scope)).localIntent,true);
+ });
+ await test('H exact scope, unknown marker, queue conflict and local account changes remain fenced',async()=>{
+  const f=fixture(),scope={personId:id(6),medicationId:id(7)},host={...f.host,readScopedRecord:async(u,s)=>s.personId===scope.personId?'scope':null};
+  const r=createMacro02DeviceAuthorityR5(host);await assert.rejects(r.prepareLocalWrite(uid,{...scope,personId:id(8)}),/SCOPE_CHANGED/);
+  const a=await r.prepareLocalWrite(uid,scope);await a.assertCurrent();f.state.queue=[legacy];await assert.rejects(a.assertFinalQueue(),/QUEUE_CONFLICT/);
+  await assert.rejects(r.prepareLocalWrite(uid,scope),/REVIEW_REQUIRED/);
+  f.state.queue=[];f.state.device=null;await assert.rejects(r.prepareLocalWrite(uid,scope),/REVIEW_REQUIRED/);
+  f.state.device=marker;f.state.account=id(9);await assert.rejects(r.prepareLocalWrite(uid,scope),/DEVICE_AUTH/);
+ });
+ await test('H positive matching observation never clears negative evidence or invalidates a valid local intent',async()=>{
+  const f=fixture(),scope={personId:id(6),medicationId:id(7)},denied=new Set();
+  const host={...f.host,readScopedRecord:async()=> 'scope',offlineDenial:{read:u=>denied.has(u),write:(u,d)=>d?denied.add(u):denied.delete(u)}};
+  const r=createMacro02DeviceAuthorityR5(host),a=await r.prepareLocalWrite(uid,scope);
+  await r.resolve(uid);await a.assertCurrent();await a.assertFinalQueue();
+  denied.add(uid);await r.observeAuthenticatedEnrollment(uid,active);assert(denied.has(uid));await assert.rejects(a.assertFinalQueue(),/DEVICE_CHANGED/);
+ });
  console.log(`M02_ACTIVE_DEVICE_R5_DOUBLES_PASS=${pass}`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

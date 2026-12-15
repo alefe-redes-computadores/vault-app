@@ -499,7 +499,7 @@ export const medicamentosRepository = {
     const auth=await getLocalFirstAuthUser();const userId=auth.data.user?.id;
     if(!userId||!personId||!Number.isFinite(count)||count<0)throw Error('Contagem ou pessoa inválida.');
     const authority=await prepareMacro02ClinicalWrite(userId,{personId,medicationId:id,kind:'clinical'});
-    await db.transaction('rw',[db.medicamentos,db.syncQueue,...(authority.isolated?[db.persons,db.table('macro02_device_enrollment')]:[])],async()=>{
+    await db.transaction('rw',[db.medicamentos,db.syncQueue,...(authority.isolated?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[])],async()=>{
       await authority.assertCurrent();
       const previous=await db.medicamentos.get(id);if(!previous||previous.user_id!==userId||previous.person_id!==personId)throw Error('Estoque fora da pessoa ativa.');
       if(authority.writer==='legacy'){
@@ -660,7 +660,7 @@ export const medicamentosRepository = {
 
     const auth=await getLocalFirstAuthUser();if(!auth.data.user||auth.data.user.id!==current.user_id)throw Error('Conta autenticada não corresponde ao medicamento.');
     const authority=await prepareMacro02ClinicalWrite(current.user_id,{personId,medicationId:id,kind:'clinical'});
-    const updateTables=[...compoundTablesR6.map(t=>db.table(t)),db.doseLogs,db.syncQueue,...(authority.isolated?[db.persons,db.table('macro02_device_enrollment')]:[])];
+    const updateTables=[...compoundTablesR6.map(t=>db.table(t)),db.doseLogs,db.syncQueue,...(authority.isolated?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[])];
     const registroCompleto=await db.transaction('rw',updateTables,async()=>{
       const run=async()=>{
       await authority.assertCurrent();

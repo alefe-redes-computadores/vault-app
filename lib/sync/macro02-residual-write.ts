@@ -14,7 +14,7 @@ export function runMacro02ResidualWrite<T>(authority:ClinicalWriteAuthority,uid:
  if(authority.writer==='legacy')return db.transaction('rw',tables,async()=>{await authority.assertCurrent();const result=await run();await authority.assertCurrent();await authority.assertFinalQueue?.();return result;});
  const protectedNames=new Set<string>([...RESIDUAL_TABLES,'syncQueue']);
  const dependencies=tables.filter(t=>!protectedNames.has(t.name));
- const all=[...new Map([...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.syncQueue,...(authority.isolated?[db.persons,db.table('macro02_device_enrollment')]:[])].map(t=>[t.name,t])).values()];
+ const all=[...new Map([...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.syncQueue,...(authority.isolated?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[])].map(t=>[t.name,t])).values()];
  let depBefore:string|undefined;
  return runMacro02ResidualTransaction({
   transaction:fn=>db.transaction('rw',all,fn),

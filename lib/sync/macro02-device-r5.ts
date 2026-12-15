@@ -74,6 +74,13 @@ export function macro02DeviceAuthorityR5(){
  window.addEventListener('storage',event=>{if(event.key===null||event.key.startsWith(offlineDenialPrefix)){observedUIMode=null;invalidate();}});
  document.addEventListener('visibilitychange',invalidate);return host;
 }
+/** Dispatch observes the same authenticated negative evidence as the UI.
+ * It does not acquire local authority or bypass any queue/ACK checks. */
+export async function readMacro02DispatchEnrollmentR5(uid:string){
+ const enrollment=await readMacro02EnrollmentR5(uid);
+ await macro02DeviceAuthorityR5().observeAuthenticatedEnrollment(uid,enrollment);
+ return enrollment;
+}
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
 /** Explicit device verification; no automatic restore, deletion or replay. A
  * previously unseen device cannot use a Premium epoch until every local row

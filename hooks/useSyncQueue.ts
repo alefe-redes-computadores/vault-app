@@ -13,7 +13,6 @@ import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5,recordQueue
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
 import {incompletePullCandidateR5} from "@/lib/dose-premium/cutover-isolated-dose-r5";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
-import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
 import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
 import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envelope";
 import {isMacro02Metadata,metadataIntentFromQueue} from "@/lib/dose-premium/cutover-metadata-transport-r5";
@@ -5765,8 +5764,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     // Refuse unverified envelopes before dependency parsing.
                     // The final dispatcher rechecks the scoped grant using a
                     // fresh enrollment; an incomplete pull never grants a full push.
-                    const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
-                    if(!await canDispatchIsolatedDoseR5(item,independentOwner,await readMacro02EnrollmentR5(independentOwner),true)){
+                    const {canDispatchIsolatedDoseR5,readMacro02DispatchEnrollmentR5}=await import('@/lib/sync/macro02-device-r5');
+                    if(!await canDispatchIsolatedDoseR5(item,independentOwner,await readMacro02DispatchEnrollmentR5(independentOwner),true)){
                       result.processed--;continue;
                     }
                   }
@@ -5836,7 +5835,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   // The actual dispatch shares the same eligibility gate as the
                   // diagnostic. Canonical transport and exact finalizers stay intact.
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
-                    readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
+                    readEnrollment:async()=>{const {readMacro02DispatchEnrollmentR5}=await import('@/lib/sync/macro02-device-r5');return readMacro02DispatchEnrollmentR5(authenticatedUser.id);},
                     readAuthorityRows:readMacro02AuthorityQueue,
                     requireIsolated:!!independentOwner,
                     allowIsolatedDose:async enrollment=>{
