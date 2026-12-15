@@ -1,5 +1,8 @@
 import {makeVisualIntentR03,type VisualIntentR03} from "@/lib/health-profile/treatment-preferences-r03";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
+import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
+import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
+import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 // lib/repositories/tratamentos.ts
 
 import {
@@ -542,8 +545,9 @@ async function medicamentoTemOutroTratamentoAtivo(
 }
 
 async function putMedicamentoAndQueue(
-  medicamento:
-    Medicamento
+  medicamento: Medicamento,
+  userId: string,
+  personId: string
 ): Promise<Medicamento> {
   if (
     !medicamento.id
@@ -553,6 +557,8 @@ async function putMedicamentoAndQueue(
     );
   }
 
+  const live=await db.medicamentos.get(medicamento.id);
+  if(!live||live.user_id!==userId||live.person_id!==personId||medicamento.user_id!==userId||medicamento.person_id!==personId)throw Error("Medicamento fora da pessoa autenticada.");
   await db.medicamentos.put(
     medicamento
   );
@@ -706,11 +712,7 @@ export const tratamentosRepository = {
         personId
       );
 
-    const medicamentosSelecionados =
-      await getMedicamentosForPerson(
-        medicamentoIds,
-        personId
-      );
+    await getMedicamentosForPerson(medicamentoIds,personId);
 
     const {
       medicamento_ids:
@@ -769,11 +771,12 @@ export const tratamentosRepository = {
     const medicamentosDescontinuados:
       Medicamento[] = [];
 
+    const authority=medicamentoIds.length?await prepareMacro02ClinicalWrite(userId):null;
     await db.transaction(
       "rw",
       [
         db.tratamentos,
-        db.medicamentos,
+        ...RESIDUAL_TABLES.map(t=>db.table(t)),
         db.syncQueue,
         db.persons,
       ],
@@ -795,9 +798,11 @@ export const tratamentosRepository = {
 
         if(tratamentoCompleto.visual_identity_pending)await enqueueVisualIdentityR03(tratamentoId,userId,personId,tratamentoCompleto.visual_identity_pending);
 
+        if(authority)await runMacro02ResidualWrite(authority,userId,[db.tratamentos,db.medicamentos,db.syncQueue],async()=>{
+        // Reread the selected rows inside the transaction; never overwrite a stale stock/postimage.
         for (
           const medicamento of
-          medicamentosSelecionados
+          await getMedicamentosForPerson(medicamentoIds,personId)
         ) {
           if (
             !medicamento.id
@@ -867,9 +872,10 @@ export const tratamentosRepository = {
           }
 
           await putMedicamentoAndQueue(
-            atualizado
+            atualizado,userId,personId
           );
         }
+        },"medication-metadata");
       }
     );
 
@@ -1030,14 +1036,18 @@ export const tratamentosRepository = {
     const medicamentosDescontinuados:
       Medicamento[] = [];
 
+    const authority=medicamentosDesejadosIds!==undefined||isTratamentoEncerrado(payload.status??current.status)
+      ?await prepareMacro02ClinicalWrite(userId):null;
     await db.transaction(
       "rw",
       [
         db.tratamentos,
-        db.medicamentos,
+        ...RESIDUAL_TABLES.map(t=>db.table(t)),
         db.syncQueue,
       ],
       async () => {
+        const liveTreatment=await db.tratamentos.get(safeId);
+        if(!liveTreatment||liveTreatment.user_id!==userId||liveTreatment.person_id!==safePersonId)throw Error("Tratamento fora da pessoa autenticada.");
         let visualIntent:VisualIntentR03|undefined;
         if(visualChoice!==undefined){
           const live=await db.tratamentos.get(safeId);
@@ -1086,6 +1096,8 @@ export const tratamentosRepository = {
 
         if(visualIntent)await enqueueVisualIdentityR03(safeId,userId,safePersonId,visualIntent);
 
+        if(!authority&&isTratamentoEncerrado(tratamentoAtualizado.status))throw Error("O tratamento mudou. Confira antes de salvar.");
+        if(authority)await runMacro02ResidualWrite(authority,userId,[db.tratamentos,db.medicamentos,db.syncQueue],async()=>{
         if (
           medicamentosDesejadosIds !==
           undefined
@@ -1161,7 +1173,7 @@ export const tratamentosRepository = {
             };
 
             await putMedicamentoAndQueue(
-              atualizado
+              atualizado,userId,safePersonId
             );
           }
 
@@ -1209,7 +1221,7 @@ export const tratamentosRepository = {
             };
 
             await putMedicamentoAndQueue(
-              atualizado
+              atualizado,userId,safePersonId
             );
           }
         }
@@ -1271,7 +1283,7 @@ export const tratamentosRepository = {
 
             const persistido =
               await putMedicamentoAndQueue(
-                atualizado
+                atualizado,userId,safePersonId
               );
 
             medicamentosDescontinuados.push(
@@ -1279,6 +1291,7 @@ export const tratamentosRepository = {
             );
           }
         }
+        },"medication-metadata");
       }
     );
 
@@ -1370,11 +1383,12 @@ export const tratamentosRepository = {
     const now =
       nowIso();
 
+    const authority=(await getMedicamentosLinkedToTratamento(safeId,safePersonId)).length?await prepareMacro02ClinicalWrite(userId):null;
     await db.transaction(
       "rw",
       [
         db.tratamentos,
-        db.medicamentos,
+        ...RESIDUAL_TABLES.map(t=>db.table(t)),
         db.exames,
         db.consultas,
         db.cirurgias,
@@ -1383,6 +1397,10 @@ export const tratamentosRepository = {
         db.syncQueue,
       ],
       async () => {
+        const liveTreatment=await db.tratamentos.get(safeId);
+        if(!liveTreatment||liveTreatment.user_id!==userId||liveTreatment.person_id!==safePersonId)throw Error("Tratamento fora da pessoa autenticada.");
+        if(!authority&&(await getMedicamentosLinkedToTratamento(safeId,safePersonId)).length)throw Error("Os vínculos mudaram. Confira antes de excluir.");
+        if(authority)await runMacro02ResidualWrite(authority,userId,[db.tratamentos,db.medicamentos,db.syncQueue],async()=>{
         const medicamentosRelacionados =
           await db.medicamentos
             .where(
@@ -1433,9 +1451,10 @@ export const tratamentosRepository = {
           };
 
           await putMedicamentoAndQueue(
-            atualizado
+            atualizado,userId,safePersonId
           );
         }
+        },"medication-metadata");
 
         const examesRelacionados =
           await db.exames

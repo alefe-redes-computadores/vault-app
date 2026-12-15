@@ -5761,6 +5761,13 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     const compound=compoundFromQueueR6(item);
                     const intents=compound?compound.metadata:[metadataIntentFromQueue(item)].filter(i=>i!==null);
                     const refs=new Set<string>();
+                    const treatmentRefs=new Set<string>();
+                    for(const intent of intents)for(const change of intent.changes){
+                      if(change.table==="medicamentos"&&Array.isArray(change.after?.tratamento_ids))for(const id of change.after.tratamento_ids)if(typeof id==="string")treatmentRefs.add(id);
+                    }
+                    let pendingTreatment=false;
+                    for(const id of treatmentRefs){if(await db.syncQueue.where("chave").equals("tratamentos:"+id).count()){pendingTreatment=true;break;}}
+                    if(pendingTreatment){await markEligibility(item,"dependency");result.processed--;continue;}
                     if(typeof compound?.medication_after.document_id==="string")refs.add(compound.medication_after.document_id);
                     for(const intent of intents)for(const change of intent.changes){
                       if(typeof change.after?.document_id==="string")refs.add(change.after.document_id);
@@ -5770,6 +5777,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       if(await db.syncQueue.where("chave").equals("documents:"+documentId).count()){pendingDocument=true;break;}
                     }
                     if(pendingDocument){await markEligibility(item,'dependency');result.processed--;continue;}
+                  }
+                  // A treatment delete must not overtake a protected unlink, including backoff/failed rows.
+                  if(item.table==="tratamentos"&&item.operation==="delete"){
+                    const id=item.payload.id;
+                    const pending=await db.syncQueue.where("table").equals("medicamentos").toArray();
+                    if(pending.some(q=>q.payload.user_id===authenticatedUser.id&&q.payload.macro02_metadata!==undefined&&metadataIntentFromQueue(q)?.changes.some(c=>c.table==="medicamentos"&&[c.before,c.after].some(row=>Array.isArray(row?.tratamento_ids)&&row.tratamento_ids.includes(id))))){await markEligibility(item,"dependency");result.processed--;continue;}
                   }
                   if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
                     result.processed--;
