@@ -26,6 +26,7 @@ type Props = {
   medications?: Medicamento[];
   medication?: Medicamento;
   compact?: boolean;
+  searchable?: boolean;
   kind?: "doctor" | "place" | "pharmacy" | "hospital" | "consultation" | "symptom" | "status" | "withdrawal_type";
 };
 
@@ -46,7 +47,7 @@ function choicesOf(children: ReactNode): Choice[] {
 }
 
 /** Selects existing relational IDs through the same searchable modal used by Vault. */
-export function HealthRelationPicker({ children, value, defaultValue = "", onValueChange, title, id, className = "", disabled, required, medications, medication: relatedMedication, kind, compact, renderIcon }: Props) {
+export function HealthRelationPicker({ children, value, defaultValue = "", onValueChange, title, id, className = "", disabled, required, medications, medication: relatedMedication, kind, compact, renderIcon, searchable }: Props) {
   const [open, setOpen] = useState(false);
   const {user}=useAuth();const {activePersonId}=useActivePersonId();
   const enriched=useLiveQuery(async()=>{
@@ -88,6 +89,6 @@ export function HealthRelationPicker({ children, value, defaultValue = "", onVal
       <span className="min-w-0 flex-1 break-words">{selected?.label || (selectedId ? "Vínculo indisponível · selecionar outro" : title)}</span>
       <ChevronDown size={compact ? 14 : 16} className="shrink-0 text-ink-muted" aria-hidden="true" />
     </button>
-    {open ? createPortal(<div data-care-network="bidirectional"><SelectionModal<Choice> isOpen={open} onClose={() => setOpen(false)} title={title} searchable={!((kind==="status"||kind==="withdrawal_type")&&choices.length<=6)} placeholder="Buscar no cadastro…" items={choices.filter(item => !item.disabled && (!required || item.id !== ""))} getItemId={item => item.id} getItemLabel={item => [item.label, metadata[item.id]?.detail || ""].join(" ")} onSelect={item => { setLocalValue(item.id); onValueChange(item.id); }} renderItem={item => <div className="flex items-center gap-3"><span style={metadata[item.id]?.color?{borderColor:metadata[item.id].color,color:metadata[item.id].color}:undefined} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border "+(kind==="doctor"?"border-sky-400/25 bg-sky-400/10":kind==="hospital"?"border-rose-400/25 bg-rose-400/10":kind==="pharmacy"?"border-emerald-400/25 bg-emerald-400/10":kind==="place"?"border-emerald-400/25 bg-emerald-400/10":"border-surface-border bg-surface")}>{icon(item)}</span><span className="min-w-0 flex-1"><span className="block whitespace-pre-wrap break-words text-sm text-ink-primary">{item.label}</span>{metadata[item.id]&&<span className="mt-1 block whitespace-pre-wrap break-words text-[11px] leading-relaxed text-ink-muted">{metadata[item.id].detail}</span>}</span>{item.id === selectedId ? <Check size={17} className="shrink-0 text-emerald-400" /> : null}</div>} /></div>, document.body) : null}
+    {open ? createPortal(<div data-care-network="bidirectional"><SelectionModal<Choice> isOpen={open} onClose={() => setOpen(false)} title={title} searchable={searchable??!((kind==="status"||kind==="withdrawal_type")&&choices.length<=6)} placeholder="Buscar no cadastro…" items={choices.filter(item => !item.disabled && (!required || item.id !== ""))} getItemId={item => item.id} getItemLabel={item => [item.label, metadata[item.id]?.detail || ""].join(" ")} onSelect={item => { setLocalValue(item.id); onValueChange(item.id); }} renderItem={item => <div className="flex items-center gap-3"><span style={metadata[item.id]?.color?{borderColor:metadata[item.id].color,color:metadata[item.id].color}:undefined} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border "+(kind==="doctor"?"border-sky-400/25 bg-sky-400/10":kind==="hospital"?"border-rose-400/25 bg-rose-400/10":kind==="pharmacy"?"border-emerald-400/25 bg-emerald-400/10":kind==="place"?"border-emerald-400/25 bg-emerald-400/10":"border-surface-border bg-surface")}>{icon(item)}</span><span className="min-w-0 flex-1"><span className="block whitespace-pre-wrap break-words text-sm text-ink-primary">{item.label}</span>{metadata[item.id]&&<span className="mt-1 block whitespace-pre-wrap break-words text-[11px] leading-relaxed text-ink-muted">{metadata[item.id].detail}</span>}</span>{item.id === selectedId ? <Check size={17} className="shrink-0 text-emerald-400" /> : null}</div>} /></div>, document.body) : null}
   </>;
 }

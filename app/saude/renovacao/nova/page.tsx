@@ -5,6 +5,7 @@ import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
 import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import {captureStockCount,cycleIdentity,explicitStockUnit,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
+import {receiptWithdrawalChoicesH} from "@/lib/health-supply/receipt-withdrawal-choices-h";
 import {useRetiradas} from "@/hooks/useRetiradas";
 import {useDocumentsState} from "@/hooks/useDocuments";
 import {isExplicitPrescriptionDocument} from "@/lib/health-supply/renewal-event";
@@ -842,6 +843,8 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         medicamentoId && item.user_id===user?.id && item.person_id===activePersonId
     );
 
+  const receiptWithdrawalChoices=useMemo(()=>receiptWithdrawalChoicesH(retiradas,selectedMedicamento,user?.id,activePersonId),[retiradas,selectedMedicamento,user?.id,activePersonId]);
+  const selectedWithdrawalChoice=receiptWithdrawalChoices.find(row=>row.id===selectedWithdrawalId);
   const {documents:receiptDocuments,isLoading:receiptDocumentsLoading}=useDocumentsState(activePersonId || undefined);
   const receiptDocument=receiptDocuments.find(d=>d.id===receiptDocumentId);
   const receiptDocumentValid=Boolean(selectedMedicamento?.user_id===user?.id&&selectedMedicamento?.person_id===activePersonId&&isExplicitPrescriptionDocument(receiptDocument,selectedMedicamento));
@@ -1410,6 +1413,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       }
 
       if(selectedWithdrawalId && tipoAquisicao!=="sus")newErrors.withdrawal="Revise a retirada vinculada antes de registrar uma aquisição particular.";
+      else if(selectedWithdrawalId&&!selectedWithdrawalChoice)newErrors.withdrawal="A retirada selecionada não está disponível neste contexto. Confira o vínculo ou registre separadamente.";
       if(receiptDocumentId && (!receiptDocumentValid||!confirmReceiptDocument||selectedWithdrawalId||!prescriptionDay(receiptDocument?.metadata?.prescription_date)||!dataAquisicaoISO||dataAquisicaoISO<prescriptionDay(receiptDocument?.metadata?.prescription_date)!)) newErrors.receiptDocument="Confira o documento, a data do recebimento e confirme o vínculo sem outro compromisso selecionado.";
       if (dataAquisicaoISO && dataAquisicaoISO > getLocalTodayISO()) {
         newErrors.dataAquisicao = "Data futura é planejamento. Agende uma retirada; não registre como recebida.";
@@ -2122,7 +2126,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
             {tipoAquisicao==="comprado"&&!selectedWithdrawalId&&<p className="mt-3 text-xs leading-relaxed text-ink-muted">Esta compra é um registro independente. O fornecimento habitual e os compromissos existentes serão mantidos.</p>}
             {selectedWithdrawalId&&<section aria-label="Retirada vinculada" className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface-raised p-3 text-xs">
               <p className="font-semibold">Retirada vinculada</p>
-              <p className="text-ink-muted">{retiradas.find(r=>r.id===selectedWithdrawalId&&r.medicamento_id===medicamentoId&&r.person_id===activePersonId&&r.user_id===user?.id)?.data??"Vínculo a revisar"}</p>
+              <p className="text-ink-muted">{selectedWithdrawalChoice?.label??"Vínculo a revisar"}</p>
               {tipoAquisicao!=="sus"&&<p role="alert" className="text-amber-300">Esta retirada não pode ser concluída por uma compra particular. Revise também a farmácia, a quantidade e os demais dados preenchidos.</p>}
               {errors.withdrawal&&<p role="alert" className="text-coral">{errors.withdrawal}</p>}
               <div className="flex flex-wrap gap-2">
@@ -2467,7 +2471,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 </h3>
               </div>
 
-              <div className="space-y-2"><label className="block text-xs font-semibold text-ink-primary" htmlFor="receipt-withdrawal">Concluir uma retirada junto com este recebimento</label><HealthRelationPicker title="Selecionar retirada" medication={medicamentos.find(m => m.id === medicamentoId)} id="receipt-withdrawal" value={selectedWithdrawalId} onValueChange={e=>setSelectedWithdrawalId(e)} className="min-h-[44px] w-full rounded-2xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-primary"><option value="">Recebimento sem agendamento vinculado</option>{retiradas.filter(r=>r.medicamento_id===medicamentoId&&r.tipo==="sus"&&["agendada","realizada"].includes(r.status)&&!r.renovacao_realizada_id).map(r=><option key={r.id} value={r.id}>{r.data} · {r.status==="realizada"?"Realizada, sem aquisição vinculada":"Agendada"}</option>)}</HealthRelationPicker><p className="text-xs leading-relaxed text-ink-muted">O estoque será atualizado e esta retirada será concluída no mesmo registro. Se você já registrou o estoque, vincule a aquisição existente no detalhe da retirada.</p></div>
+              <div className="space-y-2"><label className="block text-xs font-semibold text-ink-primary" htmlFor="receipt-withdrawal">Concluir uma retirada junto com este recebimento</label><HealthRelationPicker title="Selecionar retirada" compact searchable={receiptWithdrawalChoices.length>5} renderIcon={choiceId=>choiceId&&selectedMedicamento?<MedicationFormatIcon formato={selectedMedicamento.formato} cores={selectedMedicamento.cores} size={24}/>:<Calendar size={19} className="text-ink-muted"/>} id="receipt-withdrawal" value={selectedWithdrawalId} onValueChange={e=>setSelectedWithdrawalId(e)} className="min-h-[44px] w-full rounded-xl border border-surface-border bg-surface-raised px-3 py-2 text-xs text-ink-primary"><option value="">Recebimento sem agendamento vinculado</option>{receiptWithdrawalChoices.map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</HealthRelationPicker><p className="text-xs leading-relaxed text-ink-muted">O estoque será atualizado e esta retirada será concluída no mesmo registro. Se você já registrou o estoque, vincule a aquisição existente no detalhe da retirada.</p></div>
               <p className="rounded-2xl border border-emerald-400/15 bg-emerald-400/5 p-3 text-xs leading-relaxed text-ink-muted">LME, autorização e documentos ficam no fornecimento deste medicamento. Depois de salvar, abra “Fornecimento e documentos” no detalhe desta aquisição, inclusive para uma retirada já realizada.</p>
 
               <div>
