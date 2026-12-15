@@ -110,10 +110,25 @@ const orphanEvidence={documentId:orphanDoc,accountId:uid,personId:pid,medication
 const orphanPlan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(1143),item:orphanItem,local:orphanLocal,remote:orphanRemote,documentEvidence:orphanEvidence});
 if(!orphanPlan.requiresReview||orphanPlan.postimage!=='detached-document')throw Error('P0_RX04_ORPHAN_REVIEW');
 seed.push(insert('medicamentos',orphanRemote));
+const datePlans=[];
+for(const [choice,n] of [['cloud',1150],['local',1160]]){
+ const dateLocal={...orphanLocal,id:id(n),data_receita:'2026-11-25',proxima_renovacao:'2026-12-25',updated_at:'2026-11-27T13:00:00Z'};
+ const dateRemote=projectResidualMetadataRow('medicamentos',{...dateLocal,data_receita:'2026-11-20',proxima_renovacao:'2026-12-20',updated_at:'2026-11-26T13:00:00Z'});
+ const dateItem={...orphanItem,id:id(n+1),chave:'medicamentos:'+dateLocal.id,payload:{...dateLocal,document_id:orphanDoc}};
+ const dateDocEvidence={...orphanEvidence,medicationId:dateLocal.id};
+ const dateEvidence={accountId:uid,personId:pid,medicationId:dateLocal.id,localPrescriptions:[],remotePrescriptions:[],localWithdrawals:[],remoteWithdrawals:[]};
+ const plan=planLegacyMedicationRecoveryR5({uid,epoch,operationId:id(n+2),item:dateItem,local:dateLocal,remote:dateRemote,documentEvidence:dateDocEvidence,dateEvidence,dateChoice:choice});
+ if(!plan.dateConflict||!plan.requiresReview)throw Error('P0_B2426_COMBINED_REVIEW');
+ seed.push(insert('medicamentos',dateRemote));datePlans.push([choice,plan.intent]);
+}
 const metadataSql=i=>`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid}',false) \\g /dev/null\nSELECT public.vault_macro02_commit_metadata_r5(${sqlj(i)});\n`;
 fs.writeFileSync(path.join(dir,'legacy-review.sql'),metadataSql(legacyIntent));
 fs.writeFileSync(path.join(dir,'legacy-orphan.sql'),metadataSql(orphanPlan.intent));
 fs.writeFileSync(path.join(dir,'legacy-orphan.json'),JSON.stringify(orphanPlan.intent));
+for(const [choice,intent] of datePlans){
+ fs.writeFileSync(path.join(dir,'legacy-date-'+choice+'.sql'),metadataSql(intent));
+ fs.writeFileSync(path.join(dir,'legacy-date-'+choice+'.json'),JSON.stringify(intent));
+}
 fs.writeFileSync(path.join(dir,'legacy-review-same.sql'),metadataSql(sameIntent));
 fs.writeFileSync(path.join(dir,'legacy-review-stale.sql'),metadataSql({...legacyIntent,operation_id:id(1133)}));
 fs.writeFileSync(path.join(dir,'legacy-review.json'),JSON.stringify(legacyIntent));

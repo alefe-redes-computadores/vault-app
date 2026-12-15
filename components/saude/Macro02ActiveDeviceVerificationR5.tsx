@@ -80,13 +80,13 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
   }catch(error){if(alive.current){const {legacyReviewFailureR5}=await import('@/lib/sync/macro02-legacy-update-recovery-r5');if(alive.current)setMessage(legacyReviewFailureR5(error)+' O envio foi preservado.');}}
   finally{running.current=false;if(alive.current)setBusy(false);}
  }
- async function confirmLegacy(){
+ async function confirmLegacy(choice?:'local'|'cloud'){
   if(running.current||syncBusy||reason!=='pending'||legacyReview?.uid!==uid)return;
   running.current=true;setBusy(true);setMessage('');
   try{
    if(!await sessionMatches())return;
    const api=await import('@/lib/sync/macro02-legacy-update-recovery-r5');
-   await api.stageReviewedLegacyMedicationR5(uid,legacyReview);
+   await api.stageReviewedLegacyMedicationR5(uid,legacyReview,choice);
    if(alive.current){setLegacyReview(null);setMessage('Alteração preparada. A confirmação da nuvem ainda está pendente.');}
    window.dispatchEvent(new Event('vault:macro02-device'));window.dispatchEvent(new Event('sync:process'));
   }catch{if(alive.current){setLegacyReview(null);setMessage('A conferência mudou ou não pôde ser concluída. Nenhum envio foi descartado.');}}
@@ -116,8 +116,9 @@ export function Macro02ActiveDeviceVerificationR5({uid,synchronize,syncBusy}:{ui
     {!legacyReview?<><p className="text-sm font-medium">Alteração preservada</p><p className="text-xs text-ink-muted">Confira o registro deste aparelho com a cópia da nuvem. A alteração original continuará guardada.</p><button type="button" disabled={busy||syncBusy} onClick={()=>void reviewLegacy()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Conferindo…':'Revisar alteração preservada'}</button></>:<>
     <div><p className="text-sm font-medium break-words">{legacyReview.title}</p><p className="text-xs text-ink-muted break-words">{legacyReview.person}</p></div>
     {legacyReview.lines.length?legacyReview.lines.map(line=><div key={line.label} className="rounded-xl bg-void p-3 space-y-1 text-xs"><p className="font-medium">{line.label}</p>{line.previous!==undefined&&<p className="text-ink-muted break-words">Envio anterior: {line.previous}</p>}<p className="text-ink-muted break-words">Na nuvem: {line.cloud}</p><p className="break-words">Neste aparelho: {line.local}</p></div>):<p className="text-xs text-ink-muted">Os campos do cadastro correspondem. Ainda falta uma confirmação válida do envio.</p>}
-    <p className="text-xs text-ink-muted">Confirmar mantém a versão deste aparelho, prepara uma nova confirmação dos vínculos acima e guarda o envio anterior. Estoque e registros de cuidado não serão modificados.</p>
-    <button type="button" disabled={busy||syncBusy} onClick={()=>void confirmLegacy()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Preparando…':'Confirmar esta alteração'}</button>
+    {legacyReview.dateConflict?<><p className="text-xs text-ink-muted">{legacyReview.dependencyNotice}</p><p className="text-xs text-ink-muted">Escolha as duas datas de uma mesma versão apenas se conferiu a informação. As três versões ficarão guardadas. Nenhuma receita, retirada ou estoque será alterado. Se estiver em dúvida, cancele.</p>
+    <button type="button" disabled={busy||syncBusy} onClick={()=>void confirmLegacy('local')} className="min-h-12 w-full rounded-xl border border-surface-border px-3 text-sm font-semibold disabled:opacity-50">Confirmar datas deste aparelho</button>
+    <button type="button" disabled={busy||syncBusy} onClick={()=>void confirmLegacy('cloud')} className="min-h-12 w-full rounded-xl border border-surface-border px-3 text-sm font-semibold disabled:opacity-50">Confirmar datas da nuvem</button></>:<><p className="text-xs text-ink-muted">Confirmar mantém a versão deste aparelho, prepara uma nova confirmação dos vínculos acima e guarda o envio anterior. Estoque e registros de cuidado não serão modificados.</p><button type="button" disabled={busy||syncBusy} onClick={()=>void confirmLegacy()} className="min-h-12 w-full rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-50">{busy?'Preparando…':'Confirmar esta alteração'}</button></>}
     <button type="button" disabled={busy} onClick={()=>setLegacyReview(null)} className="min-h-10 w-full text-sm text-ink-muted">Cancelar</button></>}
   </div>}
   {mode==='hold'&&reason==='denied'&&<p role="alert" className="text-xs text-ink-muted">A conta não autoriza novas gravações neste momento. Os dados permanecem preservados.</p>}

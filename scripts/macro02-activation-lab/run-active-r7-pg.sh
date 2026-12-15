@@ -187,4 +187,23 @@ DO $orphan$ BEGIN
 END $orphan$;
 SQL
 echo P0_RX04_ORPHAN_NEW_CAS_PG17_PASS
+for choice in cloud local; do
+ psql_lab -qAt < "$out/legacy-date-$choice.sql" > "$out/legacy-date-$choice.ack.json"
+ psql_lab -qAt < "$out/legacy-date-$choice.sql" > "$out/legacy-date-$choice.retry.json"
+ cmp "$out/legacy-date-$choice.ack.json" "$out/legacy-date-$choice.retry.json"
+done
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+for(const n of ['legacy-date-cloud','legacy-date-local']){
+ const request=JSON.parse(fs.readFileSync(process.argv[2]+'/'+n+'.json','utf8')),ack=JSON.parse(fs.readFileSync(process.argv[2]+'/'+n+'.ack.json','utf8'));
+ assert.equal(ack.committed,true);assert.deepEqual(ack.request,request);
+}
+NODE
+psql_lab <<'SQL'
+DO $dates$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001150' AND document_id IS NULL AND data_receita='2026-11-20' AND proxima_renovacao='2026-12-20' AND estoque_quantidade=10) THEN RAISE EXCEPTION 'P0_B2426_CLOUD_POSTIMAGE'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001160' AND document_id IS NULL AND data_receita='2026-11-25' AND proxima_renovacao='2026-12-25' AND estoque_quantidade=10) THEN RAISE EXCEPTION 'P0_B2426_LOCAL_POSTIMAGE'; END IF;
+END $dates$;
+SQL
+echo P0_B2426_COMBINED_EXPLICIT_DATE_CAS_PG17_PASS
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS

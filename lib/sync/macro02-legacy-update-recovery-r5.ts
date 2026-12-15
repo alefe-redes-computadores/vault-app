@@ -13,7 +13,7 @@ import {residualMetadataQueueKey} from '@/lib/dose-premium/cutover-metadata-batc
 import {planLegacyMedicationRecoveryR5,LEGACY_RECOVERY_ARCHIVE,LegacyPostimageDifferenceR5,type LegacyRelationField} from '@/lib/dose-premium/legacy-medication-recovery-r5';
 import type {SyncQueueItem} from '@/lib/types';
 import {queuedDocumentReferenceRX04} from '@/lib/dose-premium/rx04-current-pointer';
-import type {LegacyDocumentEvidenceR5} from '@/lib/dose-premium/legacy-medication-recovery-r5';
+import {LEGACY_DATE_FIELDS,type LegacyDateChoiceR5,type LegacyDateEvidenceR5,type LegacyDocumentEvidenceR5} from '@/lib/dose-premium/legacy-medication-recovery-r5';
 
 const markerTable='macro02_device_enrollment';
 const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQUIRED:'+category);};
@@ -28,7 +28,7 @@ export function legacyReviewFailureR5(error:unknown){
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const hash=async(value:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(exactMacro02ValueIdentity(value)))),b=>b.toString(16).padStart(2,'0')).join('');
 type ReviewLine={label:string;cloud:string;local:string;previous?:string};
-export type LegacyMedicationReviewR5=Readonly<{uid:string;operationId:string;fingerprint:string;title:string;person:string;lines:readonly ReviewLine[]}>;
+export type LegacyMedicationReviewR5=Readonly<{uid:string;operationId:string;fingerprint:string;title:string;person:string;lines:readonly ReviewLine[];dateConflict?:boolean;dependencyNotice?:string}>;
 
 async function capture(uid:string){
  const marker=parseMacro02DeviceR5(await db.table(markerTable).get(uid),uid);
@@ -49,10 +49,16 @@ async function capture(uid:string){
   localPrescriptionReferenceAbsent:!(await db.renovacoes.where('document_id').equals(oldDocument).count())&&!(row.data_receita&&(await db.renovacoes.where('medicamento_id').equals(row.id!).filter(rx=>rx.user_id===uid&&rx.person_id===person.id&&rx.data===row.data_receita&&rx.document_id!=null).count())),
   pendingReferenceAbsent:!(await db.syncQueue.toArray()).some(q=>q.id!==item.id&&(q.chave==='documents:'+oldDocument||queuedDocumentReferenceRX04(q.payload,oldDocument))),
  }:undefined;
- return {item,siblings,local:{...row},person:{id:person.id,user_id:person.user_id,name:person.name},marker,documentCheck};
+ const scoped=(r:{user_id?:string;person_id?:string})=>r.user_id===uid&&r.person_id===person.id;
+ const sorted=(rows:unknown[])=> (rows as Record<string,unknown>[]).slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+ const localDependencies=documentCheck?{
+  localPrescriptions:sorted(await db.renovacoes.where('medicamento_id').equals(row.id!).filter(scoped).toArray()),
+  localWithdrawals:sorted(await db.retiradas.where('medicamento_id').equals(row.id!).filter(scoped).toArray()),
+ }:undefined;
+ return {item,siblings,local:{...row},person:{id:person.id,user_id:person.user_id,name:person.name},marker,documentCheck,localDependencies};
 }
-const localTables=()=>[db.syncQueue,db.medicamentos,db.persons,db.documents,db.renovacoes,db.table(markerTable)];
-async function withContext<T>(uid:string,operationId:string,run:(context:Awaited<ReturnType<typeof capture>>,remote:Record<string,unknown>,plan:ReturnType<typeof planLegacyMedicationRecoveryR5>,token:string,guard:()=>void,check:()=>Promise<void>)=>Promise<T>):Promise<T>{
+const localTables=()=>[db.syncQueue,db.medicamentos,db.persons,db.documents,db.renovacoes,db.retiradas,db.table(markerTable)];
+async function withContext<T>(uid:string,operationId:string,run:(context:Awaited<ReturnType<typeof capture>>,remote:Record<string,unknown>,plan:ReturnType<typeof planLegacyMedicationRecoveryR5>,token:string,guard:()=>void,check:()=>Promise<void>)=>Promise<T>,dateChoice?:LegacyDateChoiceR5):Promise<T>{
  let invalid=false;const changed=createMacro02AuthChangeFilter();
  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(changed(event,session))invalid=true;});
  const guard=()=>{if(invalid)throw Error('M02_LEGACY_UPDATE_SESSION');};
@@ -80,7 +86,16 @@ async function withContext<T>(uid:string,operationId:string,run:(context:Awaited
    if(document.error||prescription.error||currentPrescription.error)return fail('document-evidence');
    if(document.data===null&&prescription.data===null&&currentPrescription.data===null)documentEvidence={documentId:doc,accountId:uid,personId:pid,medicationId:String(local.item.payload.id),localDocumentAbsent:true,localPrescriptionReferenceAbsent:true,pendingReferenceAbsent:true,remoteDocumentNotVisible:true,remotePrescriptionReferenceAbsent:true};
   }
-  const plan=planLegacyMedicationRecoveryR5({uid,epoch:e.epoch,operationId,item:local.item,local:local.local,remote:data,documentEvidence});
+  let dateEvidence:LegacyDateEvidenceR5|undefined;
+  if(documentEvidence&&local.localDependencies&&LEGACY_DATE_FIELDS.every(k=>local.item.payload[k]===local.local[k]&&local.local[k]!==data[k])){
+   const pid=String(local.item.payload.person_id),mid=String(local.item.payload.id);
+   const readDependencies=(table:'renovacoes'|'retiradas')=>runPullReadWithDeadline(signal=>supabase.from(table).select(MACRO02_R3_REMOTE_COLUMNS[table]).eq('user_id',uid).eq('person_id',pid).eq('medicamento_id',mid).limit(501).setHeader('Authorization','Bearer '+token).abortSignal(signal));
+   const [rx,withdrawals]=await Promise.all([readDependencies('renovacoes'),readDependencies('retiradas')]);guard();
+   if(rx.error||withdrawals.error||!Array.isArray(rx.data)||!Array.isArray(withdrawals.data)||rx.data.length>500||withdrawals.data.length>500)return fail('document-evidence');
+   const sorted=(rows:unknown[])=> (rows as Record<string,unknown>[]).slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+   dateEvidence={accountId:uid,personId:pid,medicationId:mid,...local.localDependencies,remotePrescriptions:sorted(rx.data),remoteWithdrawals:sorted(withdrawals.data)};
+  }
+  const plan=planLegacyMedicationRecoveryR5({uid,epoch:e.epoch,operationId,item:local.item,local:local.local,remote:data,documentEvidence,dateEvidence,dateChoice});
   await check();return await run(local,data,plan,token,guard,check);
  }finally{invalid=true;subscription.unsubscribe();}
 }
@@ -121,30 +136,39 @@ export async function readLegacyMedicationReviewR5(uid:string):Promise<LegacyMed
    lines.push({label:relationMap[field].label,cloud:await relationLabel(field,c.before![field],uid,pid,token,guard),local:await relationLabel(field,c.after![field],uid,pid,token,guard),...(plan.historicalFields.includes(field)?{previous:await relationLabel(field,plan.queued[field],uid,pid,token,guard,true)}:{})});
   }
   if(plan.documentEvidence)lines.push({label:'Documento vinculado anteriormente',previous:'Referência preservada no envio anterior',cloud:'Sem vínculo atual; documento não localizado nesta conta e perfil',local:'Sem vínculo atual'});
-  await check();const fingerprint=await hash({local,remote,operationId,documentEvidence:plan.documentEvidence});guard();
-  return {uid,operationId,fingerprint,title:String(local.local.nome??'Cadastro preservado'),person:String(local.person.name??'Perfil vinculado'),lines};
+  let dependencyNotice:string|undefined;
+  if(plan.dateConflict&&plan.dateEvidence){
+   const date=(v:unknown)=>typeof v==='string'?v.split('-').reverse().join('/'):'Sem data';
+   for(const field of LEGACY_DATE_FIELDS)lines.push({label:field==='data_receita'?'Data da receita':'Próxima renovação',previous:date(local.item.payload[field]),cloud:date(remote[field]),local:date(local.local[field])});
+   const e=plan.dateEvidence,count=(rows:readonly Record<string,unknown>[],v:unknown)=>rows.filter(r=>v!=null&&r.data===v).length;
+   dependencyNotice='Registros com a data de emissão: '+count(e.localPrescriptions,local.local.data_receita)+' neste aparelho; '+count(e.remotePrescriptions,remote.data_receita)+' na nuvem. A coincidência de datas não comprova a receita correta. Confira os documentos antes de escolher.';
+  }
+  await check();const fingerprint=await hash({local,remote,operationId,documentEvidence:plan.documentEvidence,dateEvidence:plan.dateEvidence});guard();
+  return {uid,operationId,fingerprint,title:String(local.local.nome??'Cadastro preservado'),person:String(local.person.name??'Perfil vinculado'),lines,dateConflict:plan.dateConflict,dependencyNotice};
  });
 }
 
 /** Called only after the owner reviews the live comparison. Archive and
  * replace the single ordinary intent atomically. Never change the clinical
  * row, stock, marker, enrollment or retry another historical operation. */
-export async function stageReviewedLegacyMedicationR5(uid:string,review:LegacyMedicationReviewR5):Promise<void>{
+export async function stageReviewedLegacyMedicationR5(uid:string,review:LegacyMedicationReviewR5,dateChoice?:LegacyDateChoiceR5):Promise<void>{
  if(review.uid!==uid)return fail();
  await withContext(uid,review.operationId,async(local,remote,plan,_token,guard,check)=>{
-  if(await hash({local,remote,operationId:review.operationId,documentEvidence:plan.documentEvidence})!==review.fingerprint)return fail();
+  if(plan.dateConflict!==!!review.dateConflict||plan.dateConflict&&!dateChoice||!plan.dateConflict&&dateChoice!==undefined)return fail('date-choice');
+  if(await hash({local,remote,operationId:review.operationId,documentEvidence:plan.documentEvidence,dateEvidence:plan.dateEvidence})!==review.fingerprint)return fail();
   await stageCaptured(uid,local,remote,plan,guard,check);
- });
+ },dateChoice);
 }
 
 /** Identical transaction for explicit review and equivalent-copy reconciliation. */
 async function stageCaptured(uid:string,local:Awaited<ReturnType<typeof capture>>,remote:Record<string,unknown>,plan:ReturnType<typeof planLegacyMedicationRecoveryR5>,guard:()=>void,check:()=>Promise<void>){
+  if(plan.dateConflict&&!plan.dateChoice)return fail('date-choice');
   await check();guard();
   await db.transaction('rw',[...localTables(),db.table(LEGACY_RECOVERY_ARCHIVE)],async()=>{
    guard();if(exactMacro02ValueIdentity(await capture(uid))!==exactMacro02ValueIdentity(local))return fail();
    const originalId=local.item.id!,archive=db.table(LEGACY_RECOVERY_ARCHIVE);
    if(await archive.get(originalId))return fail();
-   const saved={id:originalId,account_id:uid,person_id:local.item.payload.person_id,operation_id:plan.intent.operation_id,state:'staged',original:local.item,local_postimage:local.local,observed_remote:remote,...(plan.documentEvidence?{document_evidence:plan.documentEvidence}:{}),replacement:plan.intent,original_identity:exactMacro02ValueIdentity(local.item),created_at:new Date().toISOString()};
+   const saved={id:originalId,account_id:uid,person_id:local.item.payload.person_id,operation_id:plan.intent.operation_id,state:'staged',original:local.item,local_postimage:local.local,observed_remote:remote,...(plan.documentEvidence?{document_evidence:plan.documentEvidence}:{}),...(plan.dateConflict?{date_choice:plan.dateChoice,date_evidence:plan.dateEvidence}:{}),replacement:plan.intent,original_identity:exactMacro02ValueIdentity(local.item),created_at:new Date().toISOString()};
    await archive.add(saved);
    if(exactMacro02ValueIdentity(await archive.get(originalId))!==exactMacro02ValueIdentity(saved))return fail();
    const row=plan.intent.changes[0].after!,now=new Date().toISOString();

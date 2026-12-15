@@ -3,7 +3,7 @@ import {parseMacro02MetadataIntent} from './cutover-metadata-intent';
 import {cutoverCanonical} from './cutover-recovery';
 import {exactMacro02ValueIdentity,MACRO02_R3_REMOTE_COLUMNS} from './cutover-storage-codec';
 import {sameClinicalInstant} from './compatibility';
-import {validInstant} from './center-view';
+import {validInstant,validDay} from './center-view';
 import {projectLegacyRepresentation} from './cutover-legacy-representation';
 // Structural input keeps the pure planner usable in the isolated Macro02 compiler.
 type SyncQueueItem={id?:string;table:string;operation:string;chave:string;payload:Record<string,unknown>};
@@ -15,6 +15,11 @@ export type LegacyRelationField=typeof LEGACY_RELATION_FIELDS[number];
 export const LEGACY_RECOVERY_ARCHIVE='macro02_legacy_recovery_archive';
 /** Scoped observations, not proof of deletion or historical execution. */
 export type LegacyDocumentEvidenceR5=Readonly<{documentId:string;accountId:string;personId:string;medicationId:string;localDocumentAbsent:true;localPrescriptionReferenceAbsent:true;pendingReferenceAbsent:true;remoteDocumentNotVisible:true;remotePrescriptionReferenceAbsent:true}>;
+export type LegacyDateChoiceR5='local'|'cloud';
+export const LEGACY_DATE_FIELDS=['data_receita','proxima_renovacao'] as const;
+export type LegacyDateEvidenceR5=Readonly<{accountId:string;personId:string;medicationId:string;localPrescriptions:readonly Row[];remotePrescriptions:readonly Row[];localWithdrawals:readonly Row[];remoteWithdrawals:readonly Row[]}>;
+const dateValue=(v:unknown)=>typeof v==='string'&&validDay(v);
+const dateEvidenceValid=(e:LegacyDateEvidenceR5|undefined,uid:string,pid:unknown,mid:unknown)=>!!e&&e.accountId===uid&&e.personId===pid&&e.medicationId===mid&&[e.localPrescriptions,e.remotePrescriptions,e.localWithdrawals,e.remoteWithdrawals].every(rows=>Array.isArray(rows)&&rows.length<=500&&new Set(rows.map(r=>r.id)).size===rows.length&&rows.every(r=>uuid(r.id)&&r.user_id===uid&&r.person_id===pid&&r.medicamento_id===mid));
 const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQUIRED:'+category);};
 
 const same=(a:unknown,b:unknown)=>exactMacro02ValueIdentity(a)===exactMacro02ValueIdentity(b);
@@ -66,7 +71,7 @@ function assertRelations(row:Row,fields:readonly LegacyRelationField[]){
  * replay of, or historical preimage of the ordinary queue item. Only
  * relational differences from the observed source class may be proposed.
  * Never change stock, care facts, treatment status or medication data. */
-export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;operationId:string;item:SyncQueueItem;local:Row;remote:Row;documentEvidence?:LegacyDocumentEvidenceR5}){
+export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;operationId:string;item:SyncQueueItem;local:Row;remote:Row;documentEvidence?:LegacyDocumentEvidenceR5;dateEvidence?:LegacyDateEvidenceR5;dateChoice?:LegacyDateChoiceR5}){
  const {uid,epoch,operationId,item,local,remote}=input,p=item.payload;
  if(!uuid(uid)||!uuid(epoch)||!uuid(operationId)||!uuid(item.id)||item.table!=='medicamentos'||item.operation!=='update'||!uuid(p.id)||!uuid(p.person_id)||p.user_id!==uid||item.chave!=='medicamentos:'+p.id||Object.keys(p).some(k=>k.startsWith('macro02_')&&k!=='macro02_stock_managed'))return fail();
  if([local,remote].some(row=>row.id!==p.id||row.user_id!==uid||row.person_id!==p.person_id))return fail('scope');
@@ -98,12 +103,17 @@ export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;op
  // so the existing R4 identity policy and R5 typed PostgreSQL CAS both pass.
  const before:Row={...remote,created_at:after.created_at};
  const fields=Object.keys(after).filter(k=>k!=='updated_at'&&cutoverCanonical(before[k])!==cutoverCanonical(after[k]));
- if(fields.some(k=>!relation(k)))throw new LegacyPostimageDifferenceR5('clinical-difference',fields.filter(k=>!relation(k)),remote,local);
- if(detachedDocument&&(fields.length!==0||!sameClinicalInstant(before.updated_at,after.updated_at)))return fail('document-current-conflict');
+ // B2426: historical/local date pair agrees; cloud revision is older.
+ // Revision order and matching-date counts do not establish clinical truth.
+ const dateConflict=detachedDocument&&remoteOrder===1&&fields.length===2&&LEGACY_DATE_FIELDS.every(k=>fields.includes(k)&&same(queued[k],after[k])&&dateValue(after[k])&&dateValue(before[k]))&&dateEvidenceValid(input.dateEvidence,uid,p.person_id,p.id);
+ if(input.dateChoice!==undefined&&(!dateConflict||!['local','cloud'].includes(input.dateChoice)))return fail('date-choice');
+ if(!dateConflict&&fields.some(k=>!relation(k)))throw new LegacyPostimageDifferenceR5('clinical-difference',fields.filter(k=>!relation(k)),remote,local);
+ if(detachedDocument&&!dateConflict&&(fields.length!==0||!sameClinicalInstant(before.updated_at,after.updated_at)))return fail('document-current-conflict');
+ const chosenAfter=dateConflict&&input.dateChoice==='cloud'?{...after,data_receita:before.data_receita,proxima_renovacao:before.proxima_renovacao}:after;
  const relationFields=fields.filter(relation);
  const reviewFields=LEGACY_RELATION_FIELDS.filter(k=>relationFields.includes(k)||historicalFields.includes(k));
  assertRelations(before,reviewFields);assertRelations(after,reviewFields);assertRelations(qCompare,reviewFields);
- const intent=parseMacro02MetadataIntent({format:'macro02-metadata-r3',account_id:uid,epoch,operation_id:operationId,changes:[{table:'medicamentos',kind:'medication-metadata',before,after}]});
- const postimage=detachedDocument?'detached-document':historicalFields.length?'later-relations':order>0?'later-equivalent':!same(after,queued)||!same(local.cid_id,p.cid_id)||!same(local.laboratorio_etiqueta,p.laboratorio_etiqueta)?'representation':'exact';
- return {intent,fields:relationFields,reviewFields,historicalFields,queued:qCompare,postimage,documentEvidence:detachedDocument?evidence:undefined,requiresReview:detachedDocument||reviewFields.length>0};
+ const intent=parseMacro02MetadataIntent({format:'macro02-metadata-r3',account_id:uid,epoch,operation_id:operationId,changes:[{table:'medicamentos',kind:'medication-metadata',before,after:chosenAfter}]});
+ const postimage=dateConflict?'detached-document-date-conflict':detachedDocument?'detached-document':historicalFields.length?'later-relations':order>0?'later-equivalent':!same(after,queued)||!same(local.cid_id,p.cid_id)||!same(local.laboratorio_etiqueta,p.laboratorio_etiqueta)?'representation':'exact';
+ return {intent,fields:relationFields,reviewFields,historicalFields,queued:qCompare,postimage,documentEvidence:detachedDocument?evidence:undefined,dateConflict,dateEvidence:dateConflict?input.dateEvidence:undefined,dateChoice:dateConflict?input.dateChoice:undefined,requiresReview:detachedDocument||reviewFields.length>0};
 }

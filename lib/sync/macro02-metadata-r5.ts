@@ -3,8 +3,8 @@ import {db} from '@/lib/db';
 import {supabase} from '@/lib/supabase/client';
 import type {SyncQueueItem} from '@/lib/types';
 import {metadataIntentFromQueue,assertMacro02MetadataAck,finalizeMacro02MetadataReceipt,type MetadataAckR5} from '@/lib/dose-premium/cutover-metadata-transport-r5';
-import {RESIDUAL_TABLES} from '@/lib/dose-premium/cutover-metadata-batch';
-import {LEGACY_RECOVERY_ARCHIVE} from '@/lib/dose-premium/legacy-medication-recovery-r5';
+import {RESIDUAL_TABLES,projectResidualMetadataRow} from '@/lib/dose-premium/cutover-metadata-batch';
+import {LEGACY_RECOVERY_ARCHIVE,LEGACY_DATE_FIELDS} from '@/lib/dose-premium/legacy-medication-recovery-r5';
 import {exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
 
 async function withSession<T>(uid:string,run:(guard:()=>void,account:()=>Promise<string|null>)=>Promise<T>):Promise<T>{
@@ -35,11 +35,25 @@ export async function finalizeMacro02MetadataR5(item:SyncQueueItem,ack:unknown):
  const recoveryId=item.payload.legacy_recovery_id;
  if(recoveryId!==undefined&&typeof recoveryId!=='string')throw Error('M02_LEGACY_ARCHIVE_SCOPE');
  const archive=typeof recoveryId==='string'?db.table(LEGACY_RECOVERY_ARCHIVE):null;
+ // Keep exact original local bytes until the new receipt is consumed.
+ let confirmedDates:Record<string,unknown>|undefined;
  return withSession(intent.account_id,(guard,account)=>finalizeMacro02MetadataReceipt({
   assertSession:guard,authenticatedAccount:account,
   transaction:run=>db.transaction('rw',[db.syncQueue,...RESIDUAL_TABLES.map(t=>db.table(t)),...(archive?[archive]:[])],run),
-  queue:id=>db.syncQueue.get(id),row:(t,id)=>db.table(t).get(id),
-  markSynced:async(t,id)=>{if(await db.table(t).update(id,{synced:true})!==1)throw Error('M02_METADATA_LOCAL_MARK');},
+  queue:id=>db.syncQueue.get(id),row:async(t,id)=>{
+   const row=await db.table(t).get(id);
+   if(!archive||typeof recoveryId!=='string')return row;
+   const saved=await archive.get(recoveryId);
+   if(saved?.date_choice!=='cloud')return row;
+   const c=intent.changes[0],expected=c.after;
+   if(!row||t!=='medicamentos'||intent.changes.length!==1||c.kind!=='medication-metadata'||!expected||!c.before||expected.id!==id||saved.state!=='staged'||saved.account_id!==intent.account_id||saved.person_id!==row.person_id||saved.operation_id!==intent.operation_id||!saved.document_evidence||!saved.date_evidence||exactMacro02ValueIdentity(saved.replacement)!==exactMacro02ValueIdentity(intent)||saved.original_identity!==exactMacro02ValueIdentity(saved.original)||exactMacro02ValueIdentity(saved.local_postimage)!==exactMacro02ValueIdentity(row))throw Error('M02_METADATA_TRANSPORT_LOCAL_POSTIMAGE_CHANGED');
+   const projected=projectResidualMetadataRow('medicamentos',row);
+   const same=(a:unknown,b:unknown)=>exactMacro02ValueIdentity(a)===exactMacro02ValueIdentity(b);
+   if(Object.keys(expected).some(k=>!(LEGACY_DATE_FIELDS as readonly string[]).includes(k)&&!same(projected[k],expected[k]))||LEGACY_DATE_FIELDS.some(k=>!same(expected[k],c.before![k])||!same(expected[k],saved.observed_remote[k])||!same(projected[k],saved.original.payload[k])))throw Error('M02_LEGACY_ARCHIVE_SCOPE');
+   confirmedDates=Object.fromEntries(LEGACY_DATE_FIELDS.map(k=>[k,expected[k]]));
+   return {...row,...confirmedDates};
+  },
+  markSynced:async(t,id)=>{if(await db.table(t).update(id,{...confirmedDates,synced:true})!==1)throw Error('M02_METADATA_LOCAL_MARK');},
   removeQueue:async id=>{
    if(archive&&typeof recoveryId==='string'){
     const saved=await archive.get(recoveryId);
