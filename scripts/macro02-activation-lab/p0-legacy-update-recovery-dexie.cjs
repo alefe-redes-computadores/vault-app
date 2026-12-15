@@ -99,13 +99,13 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
   // A known representation/revision-only change does not alter facts.
   const laterTid=id(60),laterRevision='2026-11-26T15:00:00Z',latestRevision='2026-11-26T16:00:00Z';
   await db.tratamentos.add({id:laterTid,user_id:uid,person_id:pid,nome:'Later synthetic reference',status:'ativo',synced:true});
-  const older={...equalOriginal,id:id(61),payload:{...equalOriginal.payload,updated_at:stamp,lembrete_receita_modo:'',estoque_horarios:null}};
-  const laterLocal={...equalLocal,updated_at:laterRevision,lembrete_receita_modo:'automatico',estoque_horarios:[]};
+  const older={...equalOriginal,id:id(61),payload:{...equalOriginal.payload,updated_at:stamp,lembrete_receita_modo:'',estoque_horarios:null,medico:null,farmacia:'',formato:'',cores:null}};
+  const laterLocal={...equalLocal,updated_at:laterRevision,lembrete_receita_modo:'automatico',estoque_horarios:[],medico:'',farmacia:null,formato:null,cores:[]};
   await db.medicamentos.put(laterLocal);await db.syncQueue.add(older);remote=projectResidualMetadataRow('medicamentos',laterLocal);
   const oldSnapshot=await snapshot();
   await db.syncQueue.update(older.id,{payload:{...older.payload,estoque_quantidade:8}});
   const factConflict=await snapshot();let safeNotice='';
-  assert.equal(await stageEquivalentLegacyMedicationR5(uid,m=>safeNotice=m),'preserved');assert(safeNotice.includes('diferenças além'));assert.equal(await snapshot(),factConflict);
+  assert.equal(await stageEquivalentLegacyMedicationR5(uid,m=>safeNotice=m),'preserved');assert(safeNotice.includes('diferenças além'));assert(safeNotice.includes('estoque_quantidade (conteúdo diferente)'));assert(!safeNotice.includes('Synthetic'));assert.equal(await snapshot(),factConflict);
   await db.syncQueue.update(older.id,{payload:{...older.payload,laboratorio_etiqueta:'Synthetic previous label'}});
   const localConflict=await snapshot();await assert.rejects(readLegacyMedicationReviewR5(uid),/postimage-local-only/);assert.equal(await snapshot(),localConflict);
   await db.syncQueue.update(older.id,{payload:{...older.payload,updated_at:latestRevision}});

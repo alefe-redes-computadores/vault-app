@@ -10,7 +10,7 @@ import {countMacro02ActivePending} from '@/lib/dose-premium/cutover-active-queue
 import {cutoverCanonical} from '@/lib/dose-premium/cutover-recovery';
 import {exactMacro02ValueIdentity,MACRO02_R3_REMOTE_COLUMNS} from '@/lib/dose-premium/cutover-storage-codec';
 import {residualMetadataQueueKey} from '@/lib/dose-premium/cutover-metadata-batch';
-import {planLegacyMedicationRecoveryR5,LEGACY_RECOVERY_ARCHIVE,type LegacyRelationField} from '@/lib/dose-premium/legacy-medication-recovery-r5';
+import {planLegacyMedicationRecoveryR5,LEGACY_RECOVERY_ARCHIVE,LegacyPostimageDifferenceR5,type LegacyRelationField} from '@/lib/dose-premium/legacy-medication-recovery-r5';
 import type {SyncQueueItem} from '@/lib/types';
 
 const markerTable='macro02_device_enrollment';
@@ -19,7 +19,8 @@ const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQU
 export function legacyReviewFailureR5(error:unknown){
  const key=error instanceof Error?error.message:'';
  const labels:Record<string,string>={'M02_LEGACY_UPDATE_REVIEW_REQUIRED:scope':'O vínculo do registro não foi comprovado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:local-state':'O estado local de confirmação não corresponde ao envio.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage':'O cadastro local mudou depois do envio preservado.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-revision':'Não foi possível comprovar a ordem das versões do cadastro.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-local-only':'Há uma diferença em informações mantidas neste aparelho.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:postimage-factual':'A versão anterior e a atual têm diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:representation':'As cópias usam formatos diferentes.','M02_RESIDUAL_UNMAPPED_COLUMN':'O cadastro contém campos ainda não conciliados.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:revision':'A revisão das cópias não permite concluir esta alteração.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:clinical-difference':'Há diferenças além dos vínculos cadastrais.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:reference':'Um vínculo não pôde ser conferido.','M02_LEGACY_UPDATE_REVIEW_REQUIRED:remote':'A leitura da cópia na nuvem não foi confirmada.','M02_LEGACY_UPDATE_SESSION':'A sessão mudou durante a conferência.'};
- return labels[key]??'A recuperação não pôde ser comprovada nesta sessão.';
+ const summary=labels[key]??'A recuperação não pôde ser comprovada nesta sessão.';
+ return error instanceof LegacyPostimageDifferenceR5&&error.fields.length?summary+' Campos: '+error.fields.map(f=>f.field+' ('+f.kind+')').join(', ')+'.':summary;
 }
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const hash=async(value:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(exactMacro02ValueIdentity(value)))),b=>b.toString(16).padStart(2,'0')).join('');

@@ -15,6 +15,8 @@ Object.defineProperty(global,'navigator',{configurable:true,value:{get onLine(){
 function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.get(f).exports;const m=new Module(f,module);m.paths=Module._nodeModulePaths(path.dirname(f));cache.set(f,m);m.require=n=>{
  if(n==='@/lib/supabase/storage')return {deleteFile:async()=>{throw Error('UNEXPECTED_STORAGE');}};
  if(n==='@/lib/supabase/client')return {supabase:{auth:{getUser:async()=>({data:{user:{id:uid}},error:null}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:async()=>{throw Error('UNEXPECTED_REMOTE_RPC');}}};
+ if(n==='@/lib/dose-notifications')return {cancelDoseNotifications:async()=>{},scheduleDoseNotifications:async()=>{}};
+ if(n==='@/lib/notifications')return {cancelMedicationRenewalNotification:async()=>{},scheduleMedicationRenewalNotification:async()=>{}};
  if(n==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:uid}},error:null})};
  if(n==='@/lib/sync/macro02-authority')return {prepareMacro02ClinicalWrite:async(u,scope)=>{assert.equal(u,uid);return runtime.prepareWrite(u,scope);}};
  if(n==='@/lib/sync/enfileirarOperacao'){const actual=load('lib/sync/enfileirarOperacao.ts');return {...actual,solicitarProcessamentoSync:()=>{assert.equal(require('dexie').default.currentTransaction,null);dispatched++;}};}
@@ -34,7 +36,7 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  const makeRuntime=()=>createMacro02DeviceAuthorityR5({
   localAccount:async()=>uid,online:()=>connected,readRemote:async()=>{remoteReads++;return enrollment();},
   readDevice:u=>db.table('macro02_device_enrollment').get(u),queue:readMacro02AuthorityQueue,
-  readScopedRecord:async(u,s)=>{const [row,person]=await Promise.all([db.medicamentos.get(s.medicationId),db.persons.get(s.personId)]);return row?.user_id===u&&row.person_id===s.personId&&person?.user_id===u?exactMacro02ValueIdentity({row,person:{id:person.id,user_id:person.user_id}}):null;}
+  readScopedRecord:async(u,s,allowMissing=false)=>{const [row,person]=await Promise.all([db.medicamentos.get(s.medicationId),db.persons.get(s.personId)]);if(person?.user_id!==u)return null;if(allowMissing)return row?null:exactMacro02ValueIdentity({row:null,person:{id:person.id,user_id:person.user_id}});return row?.user_id===u&&row.person_id===s.personId?exactMacro02ValueIdentity({row,person:{id:person.id,user_id:person.user_id}}):null;}
  });
  await db.open();try{
  await db.persons.add({id:pid,user_id:uid,name:'Synthetic',synced:true});
@@ -106,6 +108,33 @@ function load(rel){const f=path.resolve(root,rel);if(cache.has(f))return cache.g
  assert.equal((await runtime.resolve(uid)).isolated.medicationId,mid);
  for(const m of ids)assert.equal((await db.medicamentos.get(m)).estoque_quantidade,8);
  console.log('P0_SCOPED_WAVE_STOCK_RESTART_PASS');
+ // Real medication repository: two fresh registrations plus edit with
+ // existing unrelated atomic siblings, while the historical row remains held.
+ const {medicamentosRepository:meds}=load('lib/repositories/medicamentos.ts');
+ const {finalizeMacro02MetadataR5}=load('lib/sync/macro02-metadata-r5.ts');
+ const created=id(70),created2=id(71);
+ const draft={person_id:pid,nome:'Synthetic independent registration',dosagem:'Synthetic',medico:'',tipo_uso:'sos',tipo_receita:'comum',status:'ativo'};
+ assert.equal(await meds.create({...draft,id:created}),created);
+ assert.equal(await meds.create({...draft,id:created2,nome:'Synthetic independent second'}),created2);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);
+ const pending=await readMacro02AuthorityQueue(),first=pending.find(q=>q.payload.id===created),secondCreated=pending.find(q=>q.payload.id===created2);
+ assert(first?.payload.macro02_metadata&&secondCreated?.payload.macro02_metadata);
+ assert.equal(await canDispatchIsolatedDoseR5(first,uid,enrollment()),true);
+ const sendMetadata=q=>runQueueDispatchR5(q,uid,{readEnrollment:async()=>enrollment(),readAuthorityRows:readMacro02AuthorityQueue,pendingPredecessor:async()=>false,allowIsolatedDose:e=>canDispatchIsolatedDoseR5(q,uid,e),dispatch:async()=>{
+  const i=q.payload.macro02_metadata;return finalizeMacro02MetadataR5(q,{format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:i.operation_id,request:i,committed:true});
+ }});
+ assert.deepEqual(await sendMetadata(first),{kind:'attempted',finalized:true});
+ assert.equal((await db.medicamentos.get(created)).synced,true);
+ await meds.update(created,pid,{nome:'Synthetic later edit'});
+ const edit=(await readMacro02AuthorityQueue()).find(q=>q.payload.id===created);assert(edit?.payload.macro02_metadata);
+ await assert.rejects(meds.update(mid,pid,{nome:'Forbidden blocked edit'}),/REVIEW_REQUIRED/);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);assert.deepEqual(await db.medicamentos.get(mid),before);
+ db.close();await db.open();runtime=makeRuntime();
+ assert.deepEqual(await sendMetadata(secondCreated),{kind:'attempted',finalized:true});
+ assert.deepEqual(await sendMetadata(edit),{kind:'attempted',finalized:true});
+ assert.equal((await db.medicamentos.get(created)).nome,'Synthetic later edit');assert.equal((await db.medicamentos.get(created)).synced,true);
+ assert.deepEqual(await db.syncQueue.get(original.id),original);assert.deepEqual(await db.medicamentos.get(mid),before);
+ console.log('P0_SCOPED_REGISTRATION_EDIT_WITH_INDEPENDENT_RECEIPTS_PASS');
  // Concurrently observed unknown origin must still block every scoped grant.
  const unknown={...original,id:id(31),payload:{...original.payload,user_id:undefined}};
  await db.syncQueue.add(unknown);

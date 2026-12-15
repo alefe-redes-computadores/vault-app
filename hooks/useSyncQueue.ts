@@ -5439,7 +5439,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
   const processQueue =
     useCallback(
-      async (): Promise<SyncProcessResult> => {
+      async (options?:{independentOwner:string}): Promise<SyncProcessResult> => {
+        const independentOwner=options?.independentOwner;
         if (
           !isOnline ||
           (
@@ -5457,13 +5458,15 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         if (
           globalProcessingPromise
         ) {
+          // A restricted pass cannot join or claim another pass's receipts.
+          if(independentOwner)return emptySyncResult({fatalError:"Envio independente aguardando a fila em andamento."});
           return globalProcessingPromise;
         }
 
         const execution =
           async (): Promise<SyncProcessResult> => {
             const result =
-              emptySyncResult();
+              emptySyncResult(independentOwner?{fatalError:"Leitura da nuvem incompleta; somente envios independentes conferidos."}:{});
 
             if (
               typeof window !==
@@ -5513,10 +5516,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 return result;
               }
 
+              if(independentOwner&&authenticatedUser.id!==independentOwner)throw Error("Conta alterada durante a sincronização.");
+
               // A previous client may have exhausted retries after the server
               // contained its obsolete ledger writer. Rearm only that exact
               // receipt for the authenticated account, preserving the payload.
-              await db.transaction("rw",db.syncQueue,async()=>{
+              if(!independentOwner)await db.transaction("rw",db.syncQueue,async()=>{
                 const blocked=await db.syncQueue.filter(item=>canReplayObsoleteSettingsWriter(item,authenticatedUser.id)).toArray();
                 for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
               });
@@ -5528,7 +5533,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     (
                       item
                     ) =>
-                      getSyncQueueRetryState(item) === "ready"
+                      getSyncQueueRetryState(item) === "ready" &&
+                      (!independentOwner||item.table==="doseLogs"&&item.payload.user_id===independentOwner&&isMacro02Atomic(item))
                   )
                   .toArray();
 
@@ -5570,7 +5576,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     .sort((a, b) => a - b)[0];
 
                 if (
-                  nextWakeAt &&
+                  !independentOwner&&nextWakeAt &&
                   typeof window !== "undefined"
                 ) {
                   if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -5754,6 +5760,18 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   );
 
                 try {
+                  if(independentOwner){
+                    // Incomplete pull is not permission to send metadata,
+                    // stock adjustments or ordinary rows. Reuse the existing
+                    // exact independent dose authority and receipt finalizer.
+                    const intent=intentFromQueue(item);
+                    const pid=intent?.stockBefore.person_id;
+                    const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
+                    if(!pid||intent.version!==1||await db.syncQueue.where("chave").equals("persons:"+pid).count()||
+                      !await canDispatchIsolatedDoseR5(item,independentOwner,await readMacro02EnrollmentR5(independentOwner))){
+                      result.processed--;continue;
+                    }
+                  }
                   // The canonical envelope hides document references from the
                   // ordinary dependency sorter. Wait for exact pending document
                   // operations even when a document is in backoff or failed.
@@ -5976,7 +5994,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 (!row.eligibility_block||row.eligibility_block==="transport"||
                  row.eligibility_block==="dependency"&&result.succeeded>0)).count();
               if (
-                result.remaining >
+                !independentOwner&&result.remaining >
                   0 && retryable>0 &&
                 !result.offline &&
                 typeof navigator !==

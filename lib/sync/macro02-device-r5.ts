@@ -13,7 +13,7 @@ import {createMacro02AuthChangeFilter} from '@/lib/dose-premium/cutover-auth-lif
 import {Macro02PreflightError} from '@/lib/dose-premium/cutover-preflight-diagnostic';
 import {isMacro02AuthorityTable} from '@/lib/dose-premium/authority-session';
 import {getSyncQueueRetryState} from '@/lib/sync/queue-health';
-import {partitionIsolatedRegistrationR5,independentAtomicDoseR5,type IndependentDoseScopeR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
+import {partitionIsolatedRegistrationR5,independentClinicalScopeR5,type IndependentDoseScopeR5} from '@/lib/dose-premium/cutover-isolated-dose-r5';
 import {exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
 import type {Enrollment} from '@/lib/dose-premium/cutover-enrollment-authority';
 import type {SyncQueueItem} from '@/lib/types';
@@ -38,9 +38,11 @@ export function getObservedMacro02UIMode(uid: string) {
 export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 'hold' | 'unavailable') {
  observedUIMode = mode === 'premium' || mode === 'legacy' ? { uid, mode } : null;
 }
-async function readScopedRecord(uid:string,scope:IndependentDoseScopeR5):Promise<string|null>{
+async function readScopedRecord(uid:string,scope:IndependentDoseScopeR5,allowMissing=false):Promise<string|null>{
  const [row,person]=await Promise.all([db.medicamentos.get(scope.medicationId),db.persons.get(scope.personId)]);
- if(!row||row.id!==scope.medicationId||row.user_id!==uid||row.person_id!==scope.personId||!person||person.id!==scope.personId||person.user_id!==uid)return null;
+ if(!person||person.id!==scope.personId||person.user_id!==uid)return null;
+ if(allowMissing)return row?null:exactMacro02ValueIdentity({row:null,person:{id:person.id,user_id:person.user_id}});
+ if(!row||row.id!==scope.medicationId||row.user_id!==uid||row.person_id!==scope.personId)return null;
  return exactMacro02ValueIdentity({row,person:{id:person.id,user_id:person.user_id}});
 }
 /** Existing dispatcher may send only independent current-epoch atomic doses. */
@@ -51,7 +53,7 @@ export async function canDispatchIsolatedDoseR5(item:SyncQueueItem,uid:string,e:
   const m=parseMacro02DeviceR5(await db.table(tableName).get(uid),uid);if(!m||m.epoch!==ep||m.generation!==e.generation)return false;
   const rows=await readMacro02AuthorityQueue(),conflict=partitionIsolatedRegistrationR5(rows,uid,ep),live=item.id?await db.syncQueue.get(item.id):undefined;
   if(!conflict||!live||live.table!==item.table||live.operation!==item.operation||live.chave!==item.chave||live.updated_at!==item.updated_at||exactMacro02ValueIdentity(live.payload)!==exactMacro02ValueIdentity(item.payload))return false;
-  const target=independentAtomicDoseR5(live,uid,ep,conflict);
+  const target=independentClinicalScopeR5(live,uid,ep,conflict);
   return !!target&&!!await readScopedRecord(uid,conflict)&&!!await readScopedRecord(uid,target);
  });}catch{return false;}
 }

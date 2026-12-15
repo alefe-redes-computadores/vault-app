@@ -27,7 +27,7 @@ export function selectMacro02DeviceR5(input:{uid:string;online:boolean;remote:un
  const p=enrollment.state==='premium'&&enrollment.epoch?countMacro02ActivePending(queue,uid,enrollment.epoch):countMacro02Pending(queue,uid);
  const d=selectMacro02Enrollment(enrollment,uid,online,p);return {mode:d.kind==='allow'?d.writer:'hold' as DeviceModeR5,enrollment,...(d.kind==='hold'&&d.reason==='pending-conflict'?{queueBlocked:true}:{})};
 }
-export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>;readScopedRecord?:(uid:string,scope:IndependentDoseScopeR5)=>Promise<string|null>;offlineDenial?:{read:(uid:string)=>boolean;write:(uid:string,denied:boolean)=>void}}){
+export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<string|null>;online:()=>boolean;readRemote:(uid:string)=>Promise<unknown>;readDevice:(uid:string)=>Promise<unknown>;queue:()=>Promise<readonly PendingItem[]>;readScopedRecord?:(uid:string,scope:IndependentDoseScopeR5,allowMissing?:boolean)=>Promise<string|null>;offlineDenial?:{read:(uid:string)=>boolean;write:(uid:string,denied:boolean)=>void}}){
  let generation=0,last:{uid:string;identity:string}|null=null;
  // Denial evidence is never an offline grant. Keep a positively observed
  // remote contradiction through visibility/session/network invalidation.
@@ -104,7 +104,7 @@ export function createMacro02DeviceAuthorityR5(host:{localAccount:()=>Promise<st
    const check=async()=>{
     guard();const marker=parseMacro02DeviceR5(await host.readDevice(uid),uid);
     const q=await host.queue(),current=partitionIsolatedRegistrationR5(q,uid,ep);
-    if(!marker||exactMacro02ValueIdentity(marker)!==conflict.markerIdentity||!current||current.identity!==conflict.identity||await readRecord(uid,conflict)!==conflict.recordIdentity||!await readRecord(uid,target))throw Error('M02_R5_ISOLATED_SCOPE_CHANGED');
+    if(!marker||exactMacro02ValueIdentity(marker)!==conflict.markerIdentity||!current||current.identity!==conflict.identity||await readRecord(uid,conflict)!==conflict.recordIdentity||!await readRecord(uid,target,!before&&target.kind==='create'))throw Error('M02_R5_ISOLATED_SCOPE_CHANGED');
     guard();if(!before)before=q;else assertIsolatedDoseDeltaR5(before,q,uid,ep,conflict,target);
    };
    return Object.freeze({writer:'premium' as const,epoch:ep,isolated:true as const,assertCurrent:async()=>{guard();if(!before)await check();guard();},assertFinalQueue:check});

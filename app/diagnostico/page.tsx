@@ -257,6 +257,11 @@ export default function DiagnosticoPage() {
           return processQueue();
         },
         pullIssue: () => getPullFailureMessage(),
+        pushAfterIncompletePull: async cause=>{
+          const {VerifiedPullIncompleteError}=await import("@/lib/sync/pull-request-deadline");
+          if(!(cause instanceof VerifiedPullIncompleteError))throw cause;
+          return processQueue({independentOwner:user.id});
+        },
       });
       const result = operation.queue;
       if (operation.phase === "error") {

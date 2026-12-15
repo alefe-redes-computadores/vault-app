@@ -1,7 +1,7 @@
 import {projectResidualMetadataRow} from './cutover-metadata-batch';
 import {parseMacro02MetadataIntent} from './cutover-metadata-intent';
 import {cutoverCanonical} from './cutover-recovery';
-import {exactMacro02ValueIdentity} from './cutover-storage-codec';
+import {exactMacro02ValueIdentity,MACRO02_R3_REMOTE_COLUMNS} from './cutover-storage-codec';
 import {sameClinicalInstant} from './compatibility';
 import {validInstant} from './center-view';
 import {projectLegacyRepresentation} from './cutover-legacy-representation';
@@ -17,6 +17,30 @@ const fail=(category='scope'):never=>{throw Error('M02_LEGACY_UPDATE_REVIEW_REQU
 
 const same=(a:unknown,b:unknown)=>exactMacro02ValueIdentity(a)===exactMacro02ValueIdentity(b);
 const relation=(k:string):k is LegacyRelationField=>(LEGACY_RELATION_FIELDS as readonly string[]).includes(k);
+const diagnosticFields=new Set([...MACRO02_R3_REMOTE_COLUMNS.medicamentos.split(','),'cid_id','laboratorio_etiqueta'].filter(k=>!['id','user_id','person_id'].includes(k)));
+type DifferenceClass='ausente'|'nulo/vazio'|'tipo diferente'|'conteúdo diferente';
+type FieldDifference=Readonly<{field:string;kind:DifferenceClass}>;
+/** Schema-owned names and finite categories only. No values or record IDs. */
+export class LegacyPostimageDifferenceR5 extends Error{
+ readonly fields:readonly FieldDifference[];
+ constructor(category:'postimage-factual'|'clinical-difference'|'postimage-local-only',keys:readonly string[],a:Row,b:Row){
+  super('M02_LEGACY_UPDATE_REVIEW_REQUIRED:'+category);
+  this.fields=Object.freeze(keys.filter(k=>diagnosticFields.has(k)).map((field):FieldDifference=>{
+   const x=a[field],y=b[field];
+   return Object.freeze({field,kind:!Object.hasOwn(a,field)||!Object.hasOwn(b,field)||x===undefined||y===undefined?'ausente':x===null||y===null||x===''||y===''?'nulo/vazio':typeof x!==typeof y||Array.isArray(x)!==Array.isArray(y)?'tipo diferente':'conteúdo diferente'});
+  }));
+ }
+}
+/** Historical comparison only: these display fields have identical wire
+ * representations in the old syncMedicamento serializer. Never modify the
+ * original evidence, local row or typed remote CAS. */
+function compareHistoricalDisplay(row:Row):Row{
+ const out=projectLegacyRepresentation('medicamentos',row,'local');
+ for(const k of ['farmacia','cor_principal','cor_secundaria','formato'])if(out[k]==='')out[k]=null;
+ if(out.medico===null)out.medico='';
+ if(out.cores===null)out.cores=[];
+ return out;
+}
 /** Compare real typed instants, preserving sub-millisecond ordering. */
 function revisionOrder(a:unknown,b:unknown):number|null{
  if(!validInstant(a)||!validInstant(b))return null;
@@ -27,8 +51,10 @@ function revisionOrder(a:unknown,b:unknown):number|null{
 }
 const redundantCid=(r:Row)=>r.cid_id==null||uuid(r.cid_id)&&Array.isArray(r.cid_ids)&&r.cid_ids.includes(r.cid_id);
 function assertLocalOnly(current:Row,queued:Row){
- if(!same(current.cid_id,queued.cid_id)&&!(redundantCid(current)&&redundantCid(queued)&&same(current.cid_ids,queued.cid_ids)))return fail('postimage-local-only');
- if(!same(current.laboratorio_etiqueta,queued.laboratorio_etiqueta)&&!(current.laboratorio_etiqueta==null&&queued.laboratorio_etiqueta==null))return fail('postimage-local-only');
+ const differences:string[]=[];
+ if(!same(current.cid_id,queued.cid_id)&&!(redundantCid(current)&&redundantCid(queued)&&same(current.cid_ids,queued.cid_ids)))differences.push('cid_id');
+ if(!same(current.laboratorio_etiqueta,queued.laboratorio_etiqueta)&&!(current.laboratorio_etiqueta==null&&queued.laboratorio_etiqueta==null))differences.push('laboratorio_etiqueta');
+ if(differences.length)throw new LegacyPostimageDifferenceR5('postimage-local-only',differences,queued,current);
 }
 function assertRelations(row:Row,fields:readonly LegacyRelationField[]){
  for(const k of fields){const v=row[k];if(k==='tratamento_ids'?(!Array.isArray(v)||v.some(id=>!uuid(id))||new Set(v).size!==v.length):(v!==null&&!uuid(v)))return fail('reference');}
@@ -52,9 +78,9 @@ export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;op
  if(!sameClinicalInstant(queued.created_at,after.created_at))return fail('postimage-revision');
  const order=revisionOrder(after.updated_at,queued.updated_at);
  if(order===null||order<0)return fail('postimage-revision');
- const qCompare=projectLegacyRepresentation('medicamentos',queued,'local'),lCompare=projectLegacyRepresentation('medicamentos',after,'local');
+ const qCompare=compareHistoricalDisplay(queued),lCompare=compareHistoricalDisplay(after);
  const differences=Object.keys(after).filter(k=>k!=='created_at'&&k!=='updated_at'&&!same(qCompare[k],lCompare[k]));
- if(differences.some(k=>!relation(k)))return fail('postimage-factual');
+ if(differences.some(k=>!relation(k)))throw new LegacyPostimageDifferenceR5('postimage-factual',differences.filter(k=>!relation(k)),p,local);
  const historicalFields=differences.filter(relation);
  if(historicalFields.length&&order!==1)return fail('postimage-revision');
  // A later relation edit is not automatically assumed to be owner intent.
@@ -67,7 +93,7 @@ export function planLegacyMedicationRecoveryR5(input:{uid:string;epoch:string;op
  // so the existing R4 identity policy and R5 typed PostgreSQL CAS both pass.
  const before:Row={...remote,created_at:after.created_at};
  const fields=Object.keys(after).filter(k=>k!=='updated_at'&&cutoverCanonical(before[k])!==cutoverCanonical(after[k]));
- if(fields.some(k=>!relation(k)))return fail('clinical-difference');
+ if(fields.some(k=>!relation(k)))throw new LegacyPostimageDifferenceR5('clinical-difference',fields.filter(k=>!relation(k)),remote,local);
  const relationFields=fields.filter(relation);
  const reviewFields=LEGACY_RELATION_FIELDS.filter(k=>relationFields.includes(k)||historicalFields.includes(k));
  assertRelations(before,reviewFields);assertRelations(after,reviewFields);assertRelations(qCompare,reviewFields);
