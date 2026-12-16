@@ -1,5 +1,8 @@
 // app/saude/medicamentos/editar/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
 import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
 import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
@@ -330,6 +333,7 @@ function EditarMedicamentoContent() {
     activePersonId,
   } =
     useActivePersonId();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId);
 
   const acquisitionId=searchParams.get("acquisition_id");
   const appearanceOnly=searchParams.has("acquisition_id");
@@ -2835,6 +2839,7 @@ function EditarMedicamentoContent() {
       isSubmitLocked.current =
         true;
 
+      let reviewCancelled=false;
       runSave(
         async () => {
           if (
@@ -2973,6 +2978,13 @@ function EditarMedicamentoContent() {
               >
             >;
 
+          let reviewed:Awaited<ReturnType<typeof similarity.review>>|null=null;
+          if(!effectiveDocumentId&&(dataReceitaISO||proximaRenovacaoISO||attachment)){
+            try{reviewed=await similarity.review({category_id:"saude",type:"receita",title:`Receita — ${nome.trim()}`,metadata:{prescription_date:dataReceitaISO||null}});}
+            catch(error){if(error instanceof DocumentReviewCancelled)reviewCancelled=true;throw error;}
+            reviewed.assertCurrent();
+          }
+          if(catalogEditScopeRef.current!==catalogEditScope||loadedCatalogScope.current!==catalogEditScope)throw Error("Pessoa ou conta alterada. Reabra o cadastro.");
           try {
             if (
               effectiveDocumentId
@@ -3125,6 +3137,9 @@ function EditarMedicamentoContent() {
             } else if (
               shouldHaveDocument
             ) {
+              if(!reviewed)throw Error("Confira a revisão do documento.");
+              reviewed.assertCurrent();
+              if(catalogEditScopeRef.current!==catalogEditScope||loadedCatalogScope.current!==catalogEditScope)throw Error("Pessoa ou conta alterada. Reabra o cadastro.");
               createdDocumentId =
                 await documentsRepository.create({
                   person_id:
@@ -3181,7 +3196,7 @@ function EditarMedicamentoContent() {
 
                   is_favorite:
                     false,
-                });
+                },{similarityApproval:reviewed.approval});
 
               effectiveDocumentId =
                 createdDocumentId;
@@ -3698,6 +3713,7 @@ function EditarMedicamentoContent() {
           }
         },
         {
+          shouldPresentOutcome:()=>!reviewCancelled&&catalogEditScopeRef.current===catalogEditScope,
           successMessage:
             "Alterações salvas com sucesso",
 
@@ -7867,6 +7883,7 @@ function EditarMedicamentoContent() {
             undefined
           }
         />
+        <SimilarDocumentReviewSheet candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );

@@ -54,3 +54,16 @@ const guard='row.user_id!==scope.userId||';
 assert.equal(ds03src.split(guard).length,2);
 assert.throws(()=>similarityInvariants(load(ds03src.replace(guard,''))),/DS03 only same scope/);
 console.log('XXIV DS03: scoped suggestions, stale review, concurrent insertion, and owner isolation mutation PASS');
+
+// DS03: all six principal creation paths must pass their reviewed intent to
+// the existing repository; this source trace complements (not replaces)
+// mounted decision, concurrency and actual RX04 receipt tests.
+for(const path of ['app/documentos/novo/page.tsx','app/saude/documentos/novo/page.tsx','app/saude/renovacao/nova-receita/page.tsx','app/saude/renovacao/editar/page.tsx','app/saude/medicamentos/novo/page.tsx','app/saude/medicamentos/editar/page.tsx']){
+ const src=fs.readFileSync(path,'utf8');
+ assert.match(src,/useSimilarDocumentReview\(/,path+' review');
+ assert.match(src,/similarity\.review\(/,path+' explicit review');
+ assert.match(src,/similarityApproval:reviewed\??\.approval/,path+' reviewed writer delegation');
+ assert.match(src,/SimilarDocumentReviewSheet candidates=\{similarity\.candidates\}/,path+' common sheet');
+ assert.match(src,/DocumentReviewCancelled/,path+' cancellation');
+}
+console.log('XXIV DS03 six principal creation routes traced; actual transaction and full flow certification separate');

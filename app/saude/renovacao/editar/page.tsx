@@ -1,5 +1,8 @@
 // app/saude/renovacao/editar/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
 import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
 import { farmaciasRepository } from "@/lib/repositories/farmacias";
@@ -402,6 +405,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
     useActivePersonId();
   const { user } = useAuth();
   const { createDocument } = useDocumentActions();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [newAttachment, setNewAttachment] = useState<File | null>(null);
@@ -1031,6 +1035,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       isSubmitLocked.current =
         true;
 
+      let reviewCancelled=false;
       runSave(
         async () => {
           if (
@@ -1142,6 +1147,9 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
               const signature=JSON.stringify([medicamentoId,selectedMedicamento.dosagem,medicoId,dataISO,farmaciaId,hospitalId,localId,newAttachment.name,id,originalRevision,"edit",dataDisplay,tipoAquisicao,dataProximaRetirada,String(exigeNovaReceita),preco,observacoes,fabricante,anexoUrl,String(removeAttachment)]);
               const request=editRequest.current??{id:crypto.randomUUID(),signature,file:newAttachment,returnTo:"/saude/renovacao"};
               if(request.signature!==signature||request.file!==newAttachment)throw Error("Retome a edição interrompida com os mesmos dados.");
+              const alreadyRecorded=await db.documents.get(request.id);assertScope();
+              const reviewed=alreadyRecorded?null:await similarity.review({category_id:"saude",type:"receita",title:`Receita — ${selectedMedicamento?.nome || renovacao.medicamento_nome || "Medicamento"}`,metadata:{prescription_date:dataISO,medicamento_id:medicamentoId},entidade_tipo:"medicamento",entidade_id:medicamentoId});
+              reviewed?.assertCurrent();assertScope();
               editRequest.current=request;setPendingEdit(true);
               request.uploadedUrl=await reservePrescriptionRequestRX04(journalScope,scopeGuard,request);assertScope();
               const authority=await prepareMacro02ClinicalWrite(user.id);assertScope();await authority.assertCurrent();
@@ -1152,6 +1160,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
               }
               uploadedStorageUrl=request.uploadedUrl;
               const observed=await db.documents.get(request.id);assertScope();
+              if(!observed){if(!reviewed)throw Error("Confira o documento interrompido antes de registrar outro.");reviewed.assertCurrent();assertScope();}
               if(observed){
                 if(observed.user_id!==user.id||observed.person_id!==activePersonId||observed.category_id!=="saude"||observed.type!=="receita"||observed.entidade_tipo!=="medicamento"||observed.entidade_id!==medicamentoId||observed.metadata?.medicamento_id!==medicamentoId||observed.metadata?.dosage!==selectedMedicamento.dosagem||observed.metadata?.prescription_date!==dataISO||observed.attachments?.[0]?.url!==uploadedStorageUrl)throw Error("Confira o documento interrompido.");
                 createdDocumentId=observed.id;
@@ -1167,7 +1176,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 medico_id: medicoId || undefined,
                 entidade_tipo: "medicamento",
                 entidade_id: medicamentoId,
-              },{deferPrescriptionPromotion:true});
+              },{deferPrescriptionPromotion:true,similarityApproval:reviewed?.approval});
               assertScope();if(createdDocumentId!==request.id)throw Error("Documento interrompido não confirmado.");
             }else if(editRequest.current){throw Error("Retome o anexo preservado antes de continuar.");}
           assertScope();
@@ -1241,6 +1250,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
             await completePrescriptionRequestRX04(journalScope,scopeGuard,editRequest.current.id);assertScope();editRequest.current=null;setPendingEdit(false);setEditRecoveryError("");
           }
           } catch (error) {
+            if(error instanceof DocumentReviewCancelled){reviewCancelled=true;throw error;}
             // An uncertain update is not proof of rollback. Preserve the
             // document and attachment; never erase a possibly committed fact.
             if(editRequest.current&&scopeGuard()){setEditRecoveryError("Edição e anexo preservados. Confira e retome o mesmo registro.");}
@@ -1249,6 +1259,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           }
         },
         {
+          shouldPresentOutcome:()=>!reviewCancelled&&scopeGuard(),
           successMessage:
             somenteReceita ? "Receita atualizada com sucesso" : "Aquisição atualizada com sucesso",
 
@@ -2791,6 +2802,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           }
           type="danger"
         />
+        <SimilarDocumentReviewSheet candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );

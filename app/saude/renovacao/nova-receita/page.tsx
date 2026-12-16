@@ -1,5 +1,8 @@
 // app/saude/renovacao/nova-receita/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import {operationFeedback} from "@/lib/user-operation-feedback";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {withReturnTarget} from "@/lib/navigation/return-context";
@@ -135,6 +138,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   } =
     useRenovacoes();
   const { createDocument } = useDocumentActions();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId);
 
   const medicamentoIdParam =
     searchParams.get(
@@ -441,6 +445,10 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         const signature=JSON.stringify([selectedMedicamento.id,selectedMedicamento.dosagem,medicoId,dataReceita,expiryDateContinuity,proximaRenovacao,observacoes,attachmentName,withdrawalIdParam,previousPrescriptionA3,linkTypeA3]);
         const request:NonNullable<typeof pendingRequest.current>=pendingRequest.current??{scope,id:crypto.randomUUID(),signature,file:localFile,returnTo};
         if(request.scope!==scope||request.signature!==signature||request.file!==localFile)throw Error("Confira o registro anterior antes de iniciar outro.");
+        // A committed document is resumed by its exact request ID, never by similarity.
+        const alreadyRecorded=await db.documents.get(request.id);assertScope();
+        const reviewed=alreadyRecorded?null:await similarity.review({category_id:"saude",type:"receita",title:`Receita — ${selectedMedicamento.nome}`,metadata:{prescription_date:dataReceita,medicamento_id:selectedMedicamento.id},entidade_tipo:"medicamento",entidade_id:selectedMedicamento.id});
+        reviewed?.assertCurrent();assertScope();
         pendingRequest.current=request;setPendingRequestId(request.id);
         const journalScope={user_id:user.id,person_id:activePersonId};
         request.uploadedUrl=await reservePrescriptionRequestRX04(journalScope,currentScope,request);assertScope();
@@ -458,6 +466,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
 
         // A receita é um documento de saúde próprio, ligado ao medicamento.
         // A renovação aponta para ele, sem reaproveitar a receita anterior.
+        if(!createdDocumentId){if(!reviewed)throw Error("Confira o documento interrompido antes de registrar outro.");reviewed.assertCurrent();assertScope();}
         if(!createdDocumentId)createdDocumentId = await createDocument({
           id:request.id,
           category_id: "saude",
@@ -483,7 +492,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           medico_id: medicoId || undefined,
           entidade_tipo: "medicamento",
           entidade_id: selectedMedicamento.id,
-        },{deferPrescriptionPromotion:true});
+        },{deferPrescriptionPromotion:true,similarityApproval:reviewed?.approval});
         assertScope();
         if(createdDocumentId!==request.id)throw Error("Confira o registro anterior antes de iniciar outro.");
         const observedDoc=await db.documents.get(request.id);assertScope();
@@ -587,6 +596,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           returnTo
         );
       } catch (error) {
+        if(error instanceof DocumentReviewCancelled)return;
         if(currentScope()){
           // An uncertain result is not proof of rollback. Stable request IDs
           // retain the same document/attachment; retry uses their readback.
@@ -1001,6 +1011,7 @@ function NovaReceitaContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           {accessReview&&user?.id&&<Macro02InlineRecoveryR5 uid={user.id}/>}
           {preservedDocumentId&&<a href={withReturnTarget('/documentos/detalhes?id='+encodeURIComponent(preservedDocumentId),returnTo)} className="flex min-h-11 items-center text-sm font-semibold text-ice">Consultar documento registrado</a>}
         </section>
+        <SimilarDocumentReviewSheet candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );

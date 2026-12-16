@@ -1,5 +1,8 @@
 // app/saude/medicamentos/novo/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
 import { PharmacySelectionCard } from "@/components/saude/PharmacyIdentity";
 import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
@@ -248,6 +251,7 @@ export default function NovoMedicamentoPage() {
     activePersonId,
   } =
     useActivePersonId();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId);
 
   const {
     medicos,
@@ -1931,6 +1935,7 @@ export default function NovoMedicamentoPage() {
       let linkedConsultationOnSaveD2: string | null = null;
       let pendingConsultationOnSaveD2: string | null = null;
       let createdMedicationOnSaveD2: string | null = null;
+      let reviewCancelled=false;
       let didCompleteSave =
         false;
 
@@ -2175,6 +2180,13 @@ export default function NovoMedicamentoPage() {
             setPartialSaveP0({id:previousPointer.id,scope:catalogScopeKey,stage:"Cadastro anterior a conferir"});
             throw Error("Confira o cadastro anterior antes de iniciar outro.");
           }
+          let reviewed:Awaited<ReturnType<typeof similarity.review>>|null=null;
+          if(attachment){
+            try{reviewed=await similarity.review({category_id:"saude",type:"receita",title:`Receita — ${nome.trim()}`,metadata:{prescription_date:dataReceitaISO}});}
+            catch(error){if(error instanceof DocumentReviewCancelled)reviewCancelled=true;throw error;}
+            reviewed.assertCurrent();
+          }
+          if(catalogScopeRef.current!==catalogScopeKey)throw Error("Pessoa ou conta alterada. Confira o cadastro.");
           try {
             const nextId=crypto.randomUUID();
             reserveMedicationCreationPointer(catalogScopeKey,nextId);
@@ -2251,6 +2263,9 @@ export default function NovoMedicamentoPage() {
             if (
               finalAttachment
             ) {
+              if(!reviewed)throw Error("Confira a revisão do documento.");
+              reviewed.assertCurrent();
+              if(catalogScopeRef.current!==catalogScopeKey)throw Error("Pessoa ou conta alterada. Confira o cadastro.");
               docId =
                 await documentsRepository.create({
                   person_id:
@@ -2300,7 +2315,7 @@ export default function NovoMedicamentoPage() {
 
                   is_favorite:
                     false,
-                });
+                },{similarityApproval:reviewed.approval});
             }
 
             // ==================================================
@@ -2703,6 +2718,7 @@ export default function NovoMedicamentoPage() {
           }
         },
         {
+          shouldPresentOutcome:()=>!reviewCancelled&&catalogScopeRef.current===catalogScopeKey,
           successMessage:
             "Medicamento cadastrado neste aparelho",
 
@@ -6230,6 +6246,7 @@ isAtivo={
             ""
           }
         />
+        <SimilarDocumentReviewSheet candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );
