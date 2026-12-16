@@ -60,6 +60,7 @@ import {
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CustomDatePicker } from "@/components/DatePicker";
 import { TextArea } from "@/components/ui/TextArea";
 import { PageTransition } from "@/components/PageTransition";
 import { SelectionModal } from "@/components/SelectionModal";
@@ -1986,6 +1987,20 @@ export default function EditarDocumentoPage() {
       );
     }
 
+    if (field.type === "date") {
+      return (
+        <CustomDatePicker
+          key={field.key}
+          label={field.label}
+          required={field.required}
+          clearable
+          value={getMetadataString(formData.metadata,field.key)}
+          onChange={date=>handleMetadataChange(field.key,date)}
+          error={errors[field.key]}
+        />
+      );
+    }
+
     return (
       <Input
         key={
@@ -1994,12 +2009,7 @@ export default function EditarDocumentoPage() {
         label={
           label
         }
-        type={
-          field.type ===
-          "date"
-            ? "date"
-            : "text"
-        }
+        type="text"
         value={getMetadataString(
           formData.metadata,
           field.key
