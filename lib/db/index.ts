@@ -4,6 +4,7 @@ import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
 import type {HealthProfile,HealthDevice} from "@/lib/health-profile/types";
 import type {SupplyProcess,SupplyCycle,SupplyItem,SupplyDocumentLink} from "@/lib/health-supply/types";
 import type { A1TreatmentPhase, A1PrescriptionLink, A1SupplyLocation } from "@/lib/clinical-a1/types";
+import type { SimilarDocumentApproval } from "@/lib/health-documents/similar-document-review";
 // lib/db/index.ts
 
 import Dexie, {
@@ -1704,38 +1705,18 @@ export async function safeDeletePerson(
 // DOCUMENTS
 // ============================================================
 
+/** Legacy entry point, canonical document + outbox writer; no standalone Dexie insert. */
 export async function safeAddDocument(
   doc: Omit<
     Document,
     'id' | 'created_at' | 'updated_at' | 'synced'
-  >
+  >,
+  similarityApproval?: SimilarDocumentApproval
 ): Promise<string> {
-  const timestamp =
-    nowIso();
-
-  const id =
-    generateId();
-
-  const full: Document = {
-    ...doc,
-
-    id,
-
-    synced:
-      false,
-
-    created_at:
-      timestamp,
-
-    updated_at:
-      timestamp,
-  };
-
-  await db.documents.add(
-    full
-  );
-
-  return id;
+  const {user_id,...input}=doc;
+  // Load on invocation, avoiding a static cycle from the database module.
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  return documentsRepository.create(input,{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval});
 }
 
 export async function safeUpdateDocument(

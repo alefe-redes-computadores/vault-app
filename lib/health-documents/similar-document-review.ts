@@ -1,8 +1,8 @@
 import type {Document} from "@/lib/types";
 
-export type SimilarDocumentDraft=Pick<Document,"category_id"|"type"|"title"|"metadata"|"vault_id"|"entidade_tipo"|"entidade_id">;
+export type SimilarDocumentDraft=Pick<Document,"category_id"|"type"|"title"|"metadata"|"vault_id"|"entidade_tipo"|"entidade_id">&{attachments?:readonly {name:string}[]};
 export type SimilarDocumentScope={userId:string;personId:string};
-export type SimilarDocumentCandidate={id:string;title:string;date:string;reason:"identificador"|"vinculo"|"titulo";revision:string};
+export type SimilarDocumentCandidate={id:string;title:string;date:string;reason:"identificador"|"vinculo"|"titulo"|"arquivo";revision:string};
 export type SimilarDocumentApproval={scope:SimilarDocumentScope;draft:string;candidates:string};
 export class DocumentReviewCancelled extends Error {constructor(){super("Revisão de documento cancelada.");this.name="DocumentReviewCancelled";}}
 export const DOCUMENT_REVIEW_CHANGED="Os documentos existentes mudaram durante a revisão. Confira novamente antes de salvar.";
@@ -13,7 +13,9 @@ const dateKeys=["prescription_date","date","data_exame","issue_date","data_emiss
 const metadataDate=(d:SimilarDocumentDraft,key:string)=>{const value=normalize(d.metadata?.[key]);return /^\d{4}-\d{2}-\d{2}$/.test(value)?value:"";};
 const sameNonempty=(a:string,b:string)=>Boolean(a&&a===b);
 const relation=(d:SimilarDocumentDraft)=>[d.entidade_tipo?.trim()||"",d.entidade_id?.trim()||""];
-const draftKey=(d:SimilarDocumentDraft)=>JSON.stringify([d.category_id,d.type,normalize(d.title),d.vault_id?.trim()||"",relation(d),...(identifierKeys[d.type]??[]).map(k=>identifier(d.metadata?.[k])),...dateKeys.map(k=>metadataDate(d,k))]);
+// A gallery filename is weak evidence only when the recorded title also agrees.
+const galleryNames=(d:SimilarDocumentDraft)=>d.category_id==='pessoal'&&d.type==='outro'?[...new Set((d.attachments??[]).map(a=>normalize(a.name)).filter(Boolean))].sort():[];
+const draftKey=(d:SimilarDocumentDraft)=>JSON.stringify([d.category_id,d.type,normalize(d.title),d.vault_id?.trim()||"",relation(d),...(identifierKeys[d.type]??[]).map(k=>identifier(d.metadata?.[k])),...dateKeys.map(k=>metadataDate(d,k)),galleryNames(d)]);
 /** Local suggestions, not proof of identity; never changes an existing record. */
 export function findSimilarDocuments(scope:SimilarDocumentScope,draft:SimilarDocumentDraft,rows:readonly Document[]):SimilarDocumentCandidate[]{
  if(!scope.userId||!scope.personId)return [];
@@ -27,7 +29,8 @@ export function findSimilarDocuments(scope:SimilarDocumentScope,draft:SimilarDoc
   const sameRelation=sameNonempty(kind,otherKind)&&sameNonempty(id,otherId);
   const differentRelation=Boolean(kind&&id&&otherKind&&otherId&&!sameRelation);
   const date=dateKeys.map(k=>metadataDate(draft,k)).find((d,i)=>sameNonempty(d,metadataDate(row,dateKeys[i])))||"";
-  const reason=sameId?"identificador":!differentId&&date&&sameRelation?"vinculo":!differentId&&!differentRelation&&date&&sameNonempty(normalize(draft.title),normalize(row.title))?"titulo":null;
+  const sameFile=galleryNames(draft).some(name=>galleryNames(row).includes(name));
+  const reason=sameId?"identificador":!differentId&&date&&sameRelation?"vinculo":!differentId&&!differentRelation&&date&&sameNonempty(normalize(draft.title),normalize(row.title))?"titulo":!differentId&&!differentRelation&&sameFile&&sameNonempty(normalize(draft.title),normalize(row.title))?"arquivo":null;
   if(reason)result.push({id:row.id,title:row.title,date:date||dateKeys.map(k=>metadataDate(row,k)).find(Boolean)||"",reason,revision:JSON.stringify([row.updated_at,draftKey(row)])});
  }
  return result.sort((a,b)=>a.id.localeCompare(b.id));

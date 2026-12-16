@@ -102,3 +102,29 @@ console.log('XXIII-R5 DC04: seven migrated consumers, independent authority muta
 const visualGuard=fs.readFileSync('hooks/useModalGuard.ts','utf8');
 assert.match(visualGuard,/priorZ\+2/);assert.match(visualGuard,/visualLayer\.style\.zIndex=oldZ/);
 assert.match(fs.readFileSync('components/ui/BottomSheet.tsx','utf8'),/dialogRef: sheetRef, layerRef, onClose/);
+
+const galleryDraft={category_id:'pessoal',type:'outro',title:'Documento QA',metadata:{},attachments:[{name:'documento.pdf'}]};
+const galleryRow={...galleryDraft,id:'gallery-one',user_id:scope.userId,person_id:scope.personId,updated_at:'revision-1'};
+function gallerySimilarity(api){
+ const rows=[galleryRow,{...galleryRow,id:'foreign',person_id:'other'},{...galleryRow,id:'other-name',attachments:[{name:'other.pdf'}]},{...galleryRow,id:'other-title',title:'Outro documento'}];
+ const hits=api.findSimilarDocuments(scope,galleryDraft,rows);
+ assert.deepEqual(hits.map(x=>[x.id,x.reason]),[['gallery-one','arquivo']],'gallery title and filename evidence only');
+ assert.equal(api.findSimilarDocuments(scope,{...galleryDraft,attachments:[]},rows).length,0);
+ const proof=api.documentSimilarityApproval(scope,galleryDraft,hits);
+ api.assertDocumentSimilarityApproval(proof,scope,galleryDraft,rows);
+ assert.throws(()=>api.assertDocumentSimilarityApproval(proof,scope,galleryDraft,[...rows,{...galleryRow,id:'new'}]),/mudaram/);
+ assert.throws(()=>api.assertDocumentSimilarityApproval(proof,scope,{...galleryDraft,attachments:[{name:'another.pdf'}]},rows),/mudaram/);
+}
+gallerySimilarity(ds03);
+const fileEvidence='&&sameFile&&';
+assert.equal(ds03src.split(fileEvidence).length,2);
+assert.throws(()=>gallerySimilarity(load(ds03src.replace(fileEvidence,'&&'))),/gallery title and filename evidence only/);
+const galleryUpload=fs.readFileSync('components/UploadGaleriaModal.tsx','utf8');
+assert(galleryUpload.indexOf('await similarity.review(')<galleryUpload.indexOf('await uploadLegacyFile('));
+assert.match(galleryUpload,/reviewed\?\.assertCurrent\(\)/);
+assert.match(galleryUpload,/\},reviewed\?\.approval\)/);
+const dbSource=fs.readFileSync('lib/db/index.ts','utf8');
+const legacyAdd=dbSource.slice(dbSource.indexOf('export async function safeAddDocument('),dbSource.indexOf('export async function safeUpdateDocument('));
+assert.match(legacyAdd,/documentsRepository\.create\(input,\{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval\}\)/);
+assert.doesNotMatch(legacyAdd,/db\.documents\.add/);
+console.log('XXIII-R5 DS03 gallery filename evidence, scope, stale decision, and canonical writer trace PASS');

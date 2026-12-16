@@ -14,6 +14,9 @@ import { uploadLegacyFile } from "@/lib/supabase/storage";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import { compressImage, generateThumbnail } from "@/lib/imageCompression";
 import { useModalGuard } from "@/hooks/useModalGuard";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled,DOCUMENT_REVIEW_CHANGED} from "@/lib/health-documents/similar-document-review";
 
 interface UploadGaleriaModalProps {
   isOpen: boolean;
@@ -39,6 +42,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   const [titulo, setTitulo] = useState("");
   
   const [isUploading, setIsUploading] = useState(false);
+  const similarity=useSimilarDocumentReview(user?.id,isOpen?personId:null);
   const uploadLock = useRef(false);
   const fileSelection = useRef(0);
 
@@ -121,6 +125,9 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
           throw Error('Conta ou pessoa alterada durante o envio.');
       };
       await assertScope();
+      const reviewed=categoria==="pessoal"?await similarity.review({category_id:"pessoal",type:"outro",title:titulo.trim(),metadata:{},attachments:[{name:file.name}]}):null;
+      reviewed?.assertCurrent();
+      await assertScope();
       const baseUuid=crypto.randomUUID();
       const primary=await uploadLegacyFile(user.id,file,categoria,{id:baseUuid});
       if(primary.error||!primary.url)throw Error('Envio não confirmado.');
@@ -132,6 +139,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       }
       await assertScope();
 
+      reviewed?.assertCurrent();
       // 3. Roteamento Inteligente no Dexie (Salvando Original + Thumbnail)
       if (categoria === "pessoal") {
         await safeAddDocument({
@@ -150,7 +158,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
             uploaded_at: new Date().toISOString()
           }],
           is_favorite: false
-        });
+        },reviewed?.approval);
       } else {
         await safeAddAnexoClinico({
           user_id: user.id,
@@ -170,14 +178,14 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       onClose();
 
     } catch (error) {
-      showToast("Erro ao enviar arquivo", "error");
+      if(!(error instanceof DocumentReviewCancelled))showToast(error instanceof Error&&error.message===DOCUMENT_REVIEW_CHANGED?DOCUMENT_REVIEW_CHANGED:"Erro ao enviar arquivo", "error");
     } finally {
       uploadLock.current=false;
       setIsUploading(false);
     }
   };
 
-  return (
+  return (<>
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-void/80 p-4 backdrop-blur-sm">
@@ -260,7 +268,8 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                       {persons.map((p: any) => (
                         <button
                           key={p.id}
-                          onClick={() => setPersonId(p.id)}
+                          disabled={isUploading}
+                          onClick={() => {if(!uploadLock.current)setPersonId(p.id);}}
                           className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 transition-all ${
                             personId === p.id ? "border-ice bg-ice/15 text-ice" : "border-surface-border/50 bg-surface-raised text-ink-muted"
                           }`}
@@ -278,7 +287,8 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                     </label>
                     <div className="grid grid-cols-2 gap-3">
                       <button
-                        onClick={() => setCategoria("saude")}
+                        disabled={isUploading}
+                        onClick={() => {if(!uploadLock.current)setCategoria("saude");}}
                         className={`flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 transition-all ${
                           categoria === "saude" ? "border-emerald-400 bg-emerald-400/10 text-emerald-400" : "border-surface-border/50 bg-surface-raised text-ink-muted"
                         }`}
@@ -287,7 +297,8 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                         <span className="text-xs font-semibold text-center">Exame / Laudo<br/>Receita</span>
                       </button>
                       <button
-                        onClick={() => setCategoria("pessoal")}
+                        disabled={isUploading}
+                        onClick={() => {if(!uploadLock.current)setCategoria("pessoal");}}
                         className={`flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 transition-all ${
                           categoria === "pessoal" ? "border-ice bg-ice/10 text-ice" : "border-surface-border/50 bg-surface-raised text-ink-muted"
                         }`}
@@ -306,7 +317,8 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                       type="text"
                       placeholder={categoria === "saude" ? "Ex: Raio-X do Joelho" : "Ex: CNH Atualizada"}
                       value={titulo}
-                      onChange={(e) => setTitulo(e.target.value)}
+                      disabled={isUploading}
+                      onChange={(e) => {if(!uploadLock.current)setTitulo(e.target.value);}}
                       className="w-full rounded-2xl border border-surface-border/50 bg-surface-raised px-4 py-3.5 text-sm text-ink-primary outline-none focus:border-ice"
                     />
                   </div>
@@ -338,5 +350,6 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
         </div>
       )}
     </AnimatePresence>
-  );
+    <SimilarDocumentReviewSheet candidates={similarity.candidates} onDecision={similarity.decide}/>
+  </>);
 }

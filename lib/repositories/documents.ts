@@ -1,4 +1,4 @@
-import {findSimilarDocuments,assertDocumentSimilarityApproval,type SimilarDocumentScope,type SimilarDocumentDraft,type SimilarDocumentApproval} from "@/lib/health-documents/similar-document-review";
+import {findSimilarDocuments,assertDocumentSimilarityApproval,DOCUMENT_REVIEW_CHANGED,type SimilarDocumentScope,type SimilarDocumentDraft,type SimilarDocumentApproval} from "@/lib/health-documents/similar-document-review";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
@@ -751,7 +751,7 @@ export const documentsRepository = {
   async create(
     data:
       CreateDocumentInput,
-    options?:{deferPrescriptionPromotion?:boolean;similarityApproval?:SimilarDocumentApproval}
+    options?:{deferPrescriptionPromotion?:boolean;similarityApproval?:SimilarDocumentApproval;expectedUserId?:string;requireSimilarityReview?:boolean}
   ): Promise<string> {
     const personId =
       requirePersonId(
@@ -760,6 +760,8 @@ export const documentsRepository = {
 
     const userId =
       await getAuthenticatedUserId();
+
+    if(options?.expectedUserId!==undefined&&userId!==options.expectedUserId)throw Error("A conta ativa mudou. Confira novamente.");
 
     const medicoId =
       normalizeOptionalId(
@@ -880,13 +882,19 @@ export const documentsRepository = {
         db.documents,
         db.medicamentos,
         db.syncQueue,
+        ...(options?.expectedUserId!==undefined?[db.persons]:[]),
         ...(authority?.writer==="premium"?RESIDUAL_TABLES.filter(t=>t!=="medicamentos").map(t=>db.table(t)):[]),
         ...(authority?.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
-        if(options?.similarityApproval){
+        if(options?.expectedUserId!==undefined){
+          const person=await db.persons.get(personId);
+          if(person?.user_id!==userId)throw Error("Pessoa fora da conta ativa.");
+        }
+        if(options?.similarityApproval||options?.requireSimilarityReview){
           const rows=await db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray();
-          assertDocumentSimilarityApproval(options.similarityApproval,{userId,personId},document,rows);
+          if(options.similarityApproval)assertDocumentSimilarityApproval(options.similarityApproval,{userId,personId},document,rows);
+          else if(findSimilarDocuments({userId,personId},document,rows).length)throw Error(DOCUMENT_REVIEW_CHANGED);
         }
         if(options?.deferPrescriptionPromotion){
           const med=await db.medicamentos.get(document.entidade_id!);
