@@ -2,10 +2,10 @@
 "use client";
 
 import {
-  useEffect, useRef,
+  useRef,
 } from "react";
 import { createPortal } from "react-dom";
-import { useDialogGuard } from "@/hooks/useDialogGuard";
+import { useModalGuard } from "@/hooks/useModalGuard";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
 import type { Medicamento } from "@/lib/types";
 
@@ -163,8 +163,8 @@ export function HealthInsightExplanationSheet({
   onNavigate, analysisDate, relatedMedications=[], onDossier,
 }: HealthInsightExplanationSheetProps) {
   const closeButton=useRef<HTMLButtonElement>(null);
-  useDialogGuard(isOpen,onClose);
-  useEffect(()=>{if(!isOpen)return;const frame=requestAnimationFrame(()=>closeButton.current?.focus({preventScroll:true}));return()=>cancelAnimationFrame(frame);},[isOpen]);
+  const dialogRef=useRef<HTMLElement>(null);
+  useModalGuard({open:isOpen,dialogRef,onClose,initialFocus:()=>closeButton.current?.focus({preventScroll:true})});
 
   const totalRecords =
     sources.reduce(
@@ -206,6 +206,8 @@ export function HealthInsightExplanationSheet({
           />
 
           <motion.section
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={

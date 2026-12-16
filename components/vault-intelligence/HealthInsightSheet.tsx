@@ -3,7 +3,8 @@
 import { AlertTriangle, BrainCircuit, ChevronRight, Database, ExternalLink, Info, ShieldCheck, X } from "lucide-react";
 import { healthPriorityPresentation } from "@/lib/health-intelligence/priority";
 import type { HealthInsight } from "@/lib/health-insights";
-import { useDialogGuard } from "@/hooks/useDialogGuard";
+import { useRef } from "react";
+import { useModalGuard } from "@/hooks/useModalGuard";
 import { useOptionalHealthIntelligence } from "@/contexts/HealthIntelligenceContext";
 import { summarizeRegulatorySources } from "@/lib/health-intelligence/regulatory-evidence";
 import { EvidenceReceiptM119 } from "@/components/health-intelligence/EvidenceReceiptM119";
@@ -24,7 +25,8 @@ function tone(insight: HealthInsight) {
 // VAULT_HEALTH_EXPLAINABILITY_V55
 export function HealthInsightSheet({ insight, onClose, onNavigate, onOpenCentral }: Props) {
   const health=useOptionalHealthIntelligence();
-  useDialogGuard(Boolean(insight), onClose);
+  const dialogRef=useRef<HTMLElement>(null);
+  useModalGuard({open:Boolean(insight),dialogRef,onClose});
   if (!insight) return null;
   const evidence = insight.evidencias || [];
   const sources = insight.fontesInternas || [];
@@ -36,7 +38,7 @@ export function HealthInsightSheet({ insight, onClose, onNavigate, onOpenCentral
 
   return (
     <div className="fixed inset-0 z-[140] isolate flex items-end bg-black/85 backdrop-blur-md" onClick={onClose}>
-      <section role="dialog" aria-modal="true" aria-labelledby="health-insight-title" onClick={(event) => event.stopPropagation()} className="max-h-[calc(92dvh-env(safe-area-inset-top,0px))] w-full overscroll-contain overflow-y-auto rounded-t-[30px] border-t border-surface-border bg-void shadow-[0_-24px_70px_rgba(0,0,0,.65)] px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-4 sm:px-5">
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="health-insight-title" onClick={(event) => event.stopPropagation()} className="max-h-[calc(92dvh-env(safe-area-inset-top,0px))] w-full overscroll-contain overflow-y-auto rounded-t-[30px] border-t border-surface-border bg-void shadow-[0_-24px_70px_rgba(0,0,0,.65)] px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-4 sm:px-5">
         <div className="mx-auto max-w-2xl">
           <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-surface-border" />
           <div className="flex items-start gap-3">

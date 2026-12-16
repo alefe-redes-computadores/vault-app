@@ -1,5 +1,6 @@
 // components/PendingDosesModal.tsx
 "use client";
+import {useModalGuard,getTopVaultModalElement} from "@/hooks/useModalGuard";
 import { nextPendingDose, pendingDoseCustomTime, pendingDoseKey } from "@/lib/pending-dose-review";
 import { summarizePendingTimeGroups } from "@/lib/health-intelligence/pending-dose-brief";
 import { HealthDateTimePicker } from "@/components/saude/HealthDateTimePicker";
@@ -231,89 +232,9 @@ export function DormantPendingDosesModal({
     ]
   );
 
-  useEffect(
-    () => {
-      if (
-        !isOpen
-      ) {
-        return;
-      }
-
-      const handleKeyDown =
-        (
-          event:
-            KeyboardEvent
-        ) => {
-          if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="dialog"]') && event.target.closest('[role="dialog"]') !== dialogRef.current)) return;
-          if (
-            event.key !==
-            "Escape"
-          ) {
-            return;
-          }
-
-          if (
-            existeProcessamento
-          ) {
-            return;
-          }
-
-          if (
-            selectedDose
-          ) {
-            trigger(
-              "vibrate"
-            );
-
-            setSelectedDose(null);
-
-            setCustomTimeOpen(
-              false
-            );
-
-            return;
-          }
-
-          trigger(
-            "vibrate"
-          );
-
-          onClose();
-        };
-
-      window.addEventListener(
-        "keydown",
-        handleKeyDown
-      );
-
-      return () => {
-        window.removeEventListener(
-          "keydown",
-          handleKeyDown
-        );
-      };
-    },
-    [
-      isOpen,
-      existeProcessamento,
-      selectedDose,
-      onClose,
-      trigger,
-    ]
-  );
-
   useEffect(() => {
     if (!isOpen) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
-    return () => { document.body.style.overflow = oldOverflow; if (previous?.isConnected) previous.focus(); };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const frame=requestAnimationFrame(()=>{if(dialogRef.current){dialogRef.current.scrollTop=0;dialogRef.current.focus({preventScroll:true});}});
+    const frame=requestAnimationFrame(()=>{if(dialogRef.current){dialogRef.current.scrollTop=0;if(getTopVaultModalElement()===dialogRef.current)dialogRef.current.focus({preventScroll:true});}});
     return()=>cancelAnimationFrame(frame);
   }, [selectedDose,isOpen]);
 
@@ -369,6 +290,8 @@ export function DormantPendingDosesModal({
 
       onClose();
     };
+
+  useModalGuard({open:isOpen,dialogRef,onClose:handleClose,canDismiss:!existeProcessamento});
 
   const handleExpand =
     () => {

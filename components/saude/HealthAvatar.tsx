@@ -1,4 +1,5 @@
 "use client";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import dynamic from "next/dynamic";
 import { ChevronDown, SlidersHorizontal, Brain, Shirt, X } from "lucide-react";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -111,15 +112,6 @@ export function HealthAvatar({skin,devices,expanded=false,attention=0,preference
     try{if(preferenceKey)localStorage.setItem(preferenceKey,avatarPreferencePayload(requestedMode.current,size,appearance,avatarName,next));}catch{}
   },[preferenceKey,size,appearance,avatarName]);
   const expandedRef=useRef<HTMLDivElement>(null);
-  useEffect(()=>{
-    if(!expanded || size!=='expanded') return;
-    const previous=document.activeElement as HTMLElement|null;
-    const overflow=document.body.style.overflow;
-    document.body.style.overflow='hidden'; expandedRef.current?.focus();
-    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!event.defaultPrevented&&(!(event.target instanceof Element)||!event.target.closest('[role="dialog"]')||event.target.closest('[role="dialog"]')===expandedRef.current)){event.stopPropagation();expandedRef.current?.querySelector<HTMLButtonElement>('[data-avatar-close]')?.click();}};
-    document.addEventListener('keydown',escape);
-    return()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',escape);if(previous?.isConnected)previous.focus();};
-  },[size,expanded,preferenceKey]);
   const ready=loadedKey===preferenceKey;
   // V330: compact WebGL preview is opt-in via the person's 3D preference,
   // mounted only in viewport / foreground. Full-screen inspection works without
@@ -130,13 +122,8 @@ export function HealthAvatar({skin,devices,expanded=false,attention=0,preference
     (size==='expanded'||!resourceConstrained) &&
     canMountAvatar3D({ready,expanded,mode,documentVisible,unavailable,size,previewVisible});
   const toggleExpanded=useCallback(()=>chooseSize(size==='expanded'?'compact':'expanded'),[size,preferenceKey,appearance,avatarName,framing]);
-  return <div ref={expandedRef} tabIndex={expanded&&size==='expanded'?-1:undefined} role={expanded&&size==='expanded'?'dialog':undefined} aria-modal={expanded&&size==='expanded'?true:undefined} aria-label={expanded&&size==='expanded'?`Avatar ${avatarDisplayName(avatarName,personName)}`:undefined} onKeyDown={event=>{
-    if(size!=='expanded'||event.key!=='Tab')return;
-    const items=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), summary, input:not(:disabled), [tabindex="0"]')).filter(x=>x.getClientRects().length);
-    const first=items[0],last=items[items.length-1];if(!first)return;
-    if(event.shiftKey&&(document.activeElement===first||document.activeElement===event.currentTarget)){event.preventDefault();last.focus();}
-    else if(!event.shiftKey&&(document.activeElement===last||document.activeElement===event.currentTarget)){event.preventDefault();first.focus();}
-  }} className={expanded&&size==='expanded'?"fixed inset-0 z-[110] overflow-y-auto overscroll-contain border border-surface-border bg-void px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] shadow-2xl sm:inset-3 sm:rounded-2xl sm:p-4":"relative"}>{expanded&&size==='expanded'?<div className="sticky top-0 z-30 mx-auto mb-2 flex max-w-[520px] items-center gap-2 rounded-2xl border border-surface-border bg-void/90 p-1.5 shadow-xl backdrop-blur-xl"><button data-avatar-close type="button" onClick={toggleExpanded} className="flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-ink-primary"><X size={17}/> Voltar</button><div className="min-w-0 flex-1 border-l border-surface-border pl-3"><div className="flex min-w-0 items-center gap-2"><FenixMark size="xs" label/><span className="min-w-0 truncate text-[10px] text-ink-muted">{avatarDisplayName(avatarName,personName)}</span></div><p className="break-words text-[11px] leading-snug text-ink-muted">Seu avatar personalizável · registros não são diagnósticos</p></div></div>:null}
+  useModalGuard({open:expanded&&size==='expanded',dialogRef:expandedRef,onClose:toggleExpanded});
+  return <div ref={expandedRef} tabIndex={expanded&&size==='expanded'?-1:undefined} role={expanded&&size==='expanded'?'dialog':undefined} aria-modal={expanded&&size==='expanded'?true:undefined} aria-label={expanded&&size==='expanded'?`Avatar ${avatarDisplayName(avatarName,personName)}`:undefined} className={expanded&&size==='expanded'?"fixed inset-0 z-[110] overflow-y-auto overscroll-contain border border-surface-border bg-void px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] shadow-2xl sm:inset-3 sm:rounded-2xl sm:p-4":"relative"}>{expanded&&size==='expanded'?<div className="sticky top-0 z-30 mx-auto mb-2 flex max-w-[520px] items-center gap-2 rounded-2xl border border-surface-border bg-void/90 p-1.5 shadow-xl backdrop-blur-xl"><button data-avatar-close type="button" onClick={toggleExpanded} className="flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-ink-primary"><X size={17}/> Voltar</button><div className="min-w-0 flex-1 border-l border-surface-border pl-3"><div className="flex min-w-0 items-center gap-2"><FenixMark size="xs" label/><span className="min-w-0 truncate text-[10px] text-ink-muted">{avatarDisplayName(avatarName,personName)}</span></div><p className="break-words text-[11px] leading-snug text-ink-muted">Seu avatar personalizável · registros não são diagnósticos</p></div></div>:null}
 
     <div ref={previewRef} className={expanded&&size==='expanded'?'mx-auto max-w-[520px] overflow-hidden rounded-2xl border border-emerald-300/10 bg-[radial-gradient(circle_at_50%_15%,rgba(110,231,183,.08),transparent_48%),linear-gradient(180deg,rgba(110,231,183,.025),transparent)] p-2':''}>{!ready&&expanded?<p role="status" className="py-16 text-center text-sm text-ink-muted">Preparando avatar…</p>:
       shouldMount3D?<Avatar3DBoundary key={`${preferenceKey || "local"}:${renderAttempt}`} onUnavailable={fallback}><Avatar3D framing={framing} onFramingChange={chooseFraming} skin={skin} appearance={appearance} devices={devices} onDeviceSelect={onDeviceSelect} onBrainSelect={onBrainSelect} body={body} onBodySelect={onBodySelect} controlsContainer={controlsContainer} onEmptyTap={size==='expanded'?undefined:toggleExpanded} attention={attention} compact={size!=='expanded'} onUnavailable={fallback}/></Avatar3DBoundary>:

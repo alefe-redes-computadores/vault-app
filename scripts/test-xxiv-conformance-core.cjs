@@ -92,3 +92,8 @@ viewportInvariants(load(viewportSource));
 const vpGuard='Math.max(1,Math.floor(raw))';assert.equal(viewportSource.split(vpGuard).length,2);
 assert.throws(()=>viewportInvariants(load(viewportSource.replace(vpGuard,'Math.max(240,Math.floor(raw))'))),/short real viewport must remain short/);
 console.log('XXIV DC26 real viewport geometry and zoom/keyboard separation, clamp mutation rejected');
+
+// DC04: the five migrated surfaces must not reacquire independent Escape/scroll authority.
+function oneModalConsumer(src){assert.match(src,/useModalGuard\(\{/,'shared modal authority required');assert.doesNotMatch(src,/useDialogGuard\(|document\.body\.style\.overflow\s*=|(?:window|document)\.addEventListener\(['"]keydown['"]|onKeyDown=\{event=>\{\s*if\(size!==/,'independent modal authority forbidden');}
+for(const path of ["components/health-intelligence/HealthInsightExplanationSheet.tsx","components/vault-intelligence/HealthInsightSheet.tsx","components/vault-intelligence/VaultInsightSheet.tsx","components/DormantPendingDosesModal.tsx","components/saude/HealthAvatar.tsx"]){const src=fs.readFileSync(path,'utf8');oneModalConsumer(src);assert.throws(()=>oneModalConsumer(src.replace('useModalGuard({','useDialogGuard({')),/shared modal authority required/);}
+console.log('XXIII-R5 DC04: five migrated consumers, independent authority mutation rejected');
