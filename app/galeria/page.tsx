@@ -29,6 +29,8 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { PageTransition } from "@/components/PageTransition";
 import { UploadGaleriaModal } from "@/components/UploadGaleriaModal";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
+import {useAuth} from "@/hooks/useAuth";
+import {isCivilDate} from "@/lib/forms/civil-date-time";
 
 // ============================================================
 // HELPERS
@@ -42,19 +44,19 @@ function parseGalleryDate(value: string): Date | null {
   const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
 
   if (isoDateOnly) {
+    if(!isCivilDate(value))return null;
     const [, year, month, day] = isoDateOnly;
 
-    const parsed = new Date(
-      Number(year),
-      Number(month) - 1,
-      Number(day)
-    );
+    const parsed = new Date(0);
+    parsed.setFullYear(Number(year),Number(month)-1,Number(day));
+    parsed.setHours(0,0,0,0);
 
     return Number.isNaN(parsed.getTime())
       ? null
       : parsed;
   }
 
+  if(/^\d{4}-\d{2}-\d{2}T/.test(value)&&!isCivilDate(value.slice(0,10)))return null;
   const parsed = new Date(value);
 
   return Number.isNaN(parsed.getTime())
@@ -969,6 +971,11 @@ function GaleriaContent() {
     useState<
       GalleryItem | null
     >(null);
+  // Resolve a selected file from the current directory, never from a stale
+  // detached object. Stable attachment IDs survive reorder; changed locators
+  // require a fresh explicit selection.
+  const currentViewingItem=viewingItem?allItems.find(item=>item.id===viewingItem.id&&item.source_id===viewingItem.source_id&&item.source_table===viewingItem.source_table&&item.person_id===activePersonId&&item.url===viewingItem.url):undefined;
+  useEffect(()=>{if(viewingItem&&!currentViewingItem)setViewingItem(null);},[viewingItem,currentViewingItem]);
 
   const [
     isUploadOpen,
@@ -1125,9 +1132,9 @@ function GaleriaContent() {
               item.date
             );
 
-          if (
-            !parsed
-          ) {
+          if(!parsed){
+            const label="Data não informada",existing=groups.get(label);
+            if(existing)existing.items.push(item);else groups.set(label,{dateKey:Number.MIN_SAFE_INTEGER,items:[item]});
             return;
           }
 
@@ -1689,12 +1696,11 @@ function GaleriaContent() {
         }
       />
 
-      <AnimatePresence>
-        {viewingItem && (
+      {(!viewingItem||currentViewingItem)&&<AnimatePresence>
+        {currentViewingItem && (
           <DocumentViewer
-            item={
-              viewingItem
-            }
+            key={currentViewingItem.id}
+            item={currentViewingItem}
             onClose={() =>
               setViewingItem(
                 null
@@ -1705,9 +1711,15 @@ function GaleriaContent() {
             }
           />
         )}
-      </AnimatePresence>
+      </AnimatePresence>}
     </main>
   );
+}
+
+function ScopedGaleriaContent(){
+  const {user}=useAuth();
+  const {activePersonId}=useActivePersonId();
+  return <GaleriaContent key={JSON.stringify([user?.id??null,activePersonId])}/>;
 }
 
 export default function GaleriaPage() {
@@ -1718,7 +1730,7 @@ export default function GaleriaPage() {
           <GallerySkeleton />
         }
       >
-        <GaleriaContent />
+        <ScopedGaleriaContent />
       </Suspense>
     </PageTransition>
   );

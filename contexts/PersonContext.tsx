@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { settingsRepository } from "@/lib/repositories/settings";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useToast } from "@/components/ToastProvider";
+import type {Person} from "@/lib/types";
+import {PersonDirectoryContext,type PersonDirectorySnapshot} from "./PersonDirectoryContext";
+const EMPTY_PERSONS:Person[]=[];
 
 interface PersonContextPerson {
   id?: string;
@@ -50,8 +54,13 @@ export function PersonProvider({
   const { trigger } = useHapticFeedback();
   const { showToast } = useToast();
 
-  const [activePersonId, setActivePersonId] =
-    useState<string | null>(null);
+  const ownerId=user?.id??null;
+  const [selection,setSelection]=useState<{ownerId:string;id:string}|null>(null);
+  const activePersonId=selection&&selection.ownerId===ownerId?selection.id:null;
+  const setActivePersonId=useCallback((id:string|null)=>{
+    if(accountRef.current!==user?.id)return;
+    setSelection(id&&ownerId?{ownerId,id}:null);
+  },[ownerId,user?.id]);
 
   const [loading, setLoading] =
     useState(true);
@@ -71,8 +80,9 @@ export function PersonProvider({
     },
     [user?.id]
   );
-  const persons = useMemo(() => personResult?.userId === user?.id ? personResult?.persons || [] : [], [personResult, user?.id]);
-  const personsReady = Boolean(personResult && personResult.userId === (user?.id || null));
+  const personsReady=Boolean(personResult&&personResult.userId===ownerId);
+  const persons=useMemo(()=>ownerId&&personsReady?personResult!.persons.filter(person=>person.user_id===ownerId):EMPTY_PERSONS,[personResult,ownerId,personsReady]);
+  const directory=useMemo<PersonDirectorySnapshot>(()=>({ownerId,ready:personsReady,persons}),[ownerId,personsReady,persons]);
 
   // ==========================================================
   // IDS VÁLIDOS
@@ -93,61 +103,10 @@ export function PersonProvider({
   // APLICAR COR
   // ==========================================================
 
-  const applyPersonColor =
-    useCallback(
-      async (
-        personId: string | null
-      ) => {
-        if (
-          !personId ||
-          !user?.id
-        ) {
-          document.documentElement.style.setProperty(
-            "--person-accent",
-            "#38BDF8"
-          );
-
-          return;
-        }
-
-        try {
-          const person =
-            await db.persons.get(
-              personId
-            );
-
-          if (
-            !person ||
-            person.user_id !==
-              user.id
-          ) {
-            document.documentElement.style.setProperty(
-              "--person-accent",
-              "#38BDF8"
-            );
-
-            return;
-          }
-
-          document.documentElement.style.setProperty(
-            "--person-accent",
-            person.color ||
-              "#38BDF8"
-          );
-        } catch (error) {
-          console.error(
-            "Erro ao aplicar cor da pessoa:",
-            error
-          );
-
-          document.documentElement.style.setProperty(
-            "--person-accent",
-            "#38BDF8"
-          );
-        }
-      },
-      [user?.id]
-    );
+  // The same scoped directory already contains the accent. No second Dexie
+  // read or late asynchronous completion can repaint another person's shell.
+  const accent=persons.find(person=>person.id===activePersonId)?.color||"#38BDF8";
+  useLayoutEffect(()=>{document.documentElement.style.setProperty("--person-accent",accent);},[accent]);
 
   // ==========================================================
   // CARREGAR PESSOA PADRÃO
@@ -155,6 +114,7 @@ export function PersonProvider({
 
   useEffect(() => {
     let cancelled = false;
+    const current=()=>!cancelled&&accountRef.current===user?.id;
 
     const loadDefaultPerson =
       async () => {
@@ -166,10 +126,7 @@ export function PersonProvider({
 
             setLoading(false);
 
-            document.documentElement.style.setProperty(
-              "--person-accent",
-              "#38BDF8"
-            );
+
           }
 
           return;
@@ -182,32 +139,18 @@ export function PersonProvider({
         }
         if (activePersonId && validPersonIds.has(activePersonId)) {
           setLoading(false);
-          await applyPersonColor(activePersonId);
           return;
         }
         setLoading(true);
 
         try {
-          // Se já temos uma pessoa ativa válida
-          // para este usuário, preservamos.
-          if (
-            activePersonId &&
-            validPersonIds.has(
-              activePersonId
-            )
-          ) {
-            await applyPersonColor(
-              activePersonId
-            );
-
-            return;
-          }
-
+          if(!current())return;
           const defaultId =
             await settingsRepository.getDefaultPersonId(
               user.id
             );
 
+          if(!current())return;
           if (
             defaultId &&
             validPersonIds.has(
@@ -219,10 +162,6 @@ export function PersonProvider({
                 defaultId
               );
             }
-
-            await applyPersonColor(
-              defaultId
-            );
 
             return;
           }
@@ -244,11 +183,8 @@ export function PersonProvider({
               );
             }
 
-            await applyPersonColor(
-              firstPerson.id
-            );
-
             try {
+              if(!current())return;
               await settingsRepository.setDefaultPersonId(
                 user.id,
                 firstPerson.id,
@@ -272,9 +208,7 @@ export function PersonProvider({
             );
           }
 
-          await applyPersonColor(
-            null
-          );
+
         } catch (error) {
           console.error(
             "Erro ao carregar pessoa padrão:",
@@ -287,9 +221,7 @@ export function PersonProvider({
             );
           }
 
-          await applyPersonColor(
-            null
-          );
+
         } finally {
           if (!cancelled) {
             setLoading(false);
@@ -308,7 +240,7 @@ export function PersonProvider({
     validPersonIds,
     personsReady,
     activePersonId,
-    applyPersonColor,
+    setActivePersonId,
   ]);
 
   // ==========================================================
@@ -363,10 +295,6 @@ export function PersonProvider({
             personId
           );
 
-          await applyPersonColor(
-            personId
-          );
-
           trigger("vibrate");
 
           showToast(
@@ -374,10 +302,8 @@ export function PersonProvider({
             "success"
           );
         } catch (error) {
-          console.error(
-            "Erro ao trocar pessoa:",
-            error
-          );
+          if(accountRef.current!==user?.id)throw error;
+          console.error("Erro ao trocar pessoa.");
 
           trigger("error");
 
@@ -391,7 +317,7 @@ export function PersonProvider({
       },
       [
         user?.id,
-        applyPersonColor,
+        setActivePersonId,
         trigger,
         showToast,
       ]
@@ -413,11 +339,11 @@ export function PersonProvider({
     );
 
   return (
-    <PersonContext.Provider
-      value={value}
-    >
-      {children}
-    </PersonContext.Provider>
+    <PersonDirectoryContext.Provider value={directory}>
+      <PersonContext.Provider value={value}>
+        {children}
+      </PersonContext.Provider>
+    </PersonDirectoryContext.Provider>
   );
 }
 

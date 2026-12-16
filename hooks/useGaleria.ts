@@ -111,6 +111,8 @@ export function useGaleria() {
           return;
         }
 
+        const attachmentCounts=new Map<string,number>();
+        for(const att of doc.attachments)if(att?.id)attachmentCounts.set(att.id,(attachmentCounts.get(att.id)??0)+1);
         doc.attachments.forEach(
           (att, index) => {
             if (!att?.url) {
@@ -118,7 +120,7 @@ export function useGaleria() {
             }
 
             combined.push({
-              id: `doc-${doc.id}-${index}`,
+              id: att.id&&attachmentCounts.get(att.id)===1?`doc-${doc.id}:attachment:${att.id}`:`doc-${doc.id}-${index}`,
               source_id: doc.id!,
               source_table:
                 "documents",
@@ -299,13 +301,7 @@ export function useGaleria() {
               item.date
             );
 
-          if (
-            Number.isNaN(
-              d.getTime()
-            )
-          ) {
-            return;
-          }
+          if(Number.isNaN(d.getTime())){(groups["Data não informada"]??=[]).push(item);return;}
 
           const mesAno =
             d.toLocaleDateString(

@@ -368,3 +368,47 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  assert.match(documentWriter,/\.\.\.\(galleryUpload\?\[db\.table\("vital_drafts"\)\]:\[\]\)/);
  assert.match(documentWriter,/galleryJournal\.consumeGalleryUpload\(galleryUpload,\{userId,personId\},"pessoal",docId,document\.attachments\[0\]\.url\)/);
  assert.match(legacyClinical,/journal\.consumeGalleryUpload\(galleryUpload,\{userId,personId\},"saude",id,full\.url\)/);
+
+ // LF02/DC29: real shared hooks, no redundant IndexedDB queries under a ready
+ // authenticated provider; independent fallback remains owner/person fenced.
+ async function personDirectoryContracts(){
+  let owner='u1',directory=null,retained,query,reads=0;
+  const rows=[{id:'p1',user_id:'u1',name:'QA 1'},{id:'p2',user_id:'u2',name:'QA 2'}];
+  const db={persons:{where(){return {equals(id){return {toArray:async()=>{reads++;return rows.filter(row=>row.user_id===id);}};}};},get:async id=>{reads++;return rows.find(row=>row.id===id);}}};
+  const compiled=ts.transpileModule(fs.readFileSync('hooks/usePersons.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  const unit={exports:{}};
+  new Function('module','exports','require',compiled.outputText)(unit,unit.exports,name=>{
+   if(name==='dexie-react-hooks')return {useLiveQuery:fn=>{query=fn;return retained;}};
+   if(name==='@/lib/db')return {db};
+   if(name==='@/hooks/useAuth')return {useAuth:()=>({user:owner?{id:owner}:null})};
+   if(name==='@/contexts/PersonDirectoryContext')return {usePersonDirectory:()=>directory};
+   throw Error('unexpected person directory port '+name);
+  });
+  const {usePersons,usePerson}=unit.exports;
+  assert.deepEqual(usePersons(),[]);retained=await query();assert.deepEqual(usePersons().map(p=>p.id),['p1']);
+  owner='u2';assert.deepEqual(usePersons(),[],'retained account list hidden immediately');
+  retained=await query();assert.deepEqual(usePersons().map(p=>p.id),['p2']);
+  retained=undefined;assert.equal(usePerson('p2'),undefined);retained=await query();assert.equal(usePerson('p2').id,'p2');
+  assert.equal(usePerson('p1'),undefined,'retained old ID hidden immediately');owner='u1';assert.equal(usePerson('p2'),undefined);
+  directory={ownerId:'u1',ready:true,persons:[rows[0]]};retained=undefined;reads=0;
+  for(let i=0;i<20;i++){assert.equal(usePersons()[0].id,'p1');await query();assert.equal(usePerson('p1').id,'p1');await query();}
+  assert.equal(reads,0,'40 shared consumers perform no redundant collection or detail reads');
+  owner='u2';assert.deepEqual(usePersons(),[]);assert.equal(usePerson('p1'),undefined);
+  directory={ownerId:'u2',ready:false,persons:[rows[0]]};assert.deepEqual(usePersons(),[]);assert.equal(usePerson('p2'),undefined);
+  owner=null;assert.deepEqual(usePersons(),[]);
+  console.log('XXIII-R5 LF02/DC29 actual person hooks: scoped shared directory, 40 reads avoided, cold fallback and stale ID rejection PASS');
+ }
+ personDirectoryContracts().catch(error=>{console.error(error);process.exitCode=1;});
+ const personProvider=fs.readFileSync('contexts/PersonContext.tsx','utf8');
+ assert.match(personProvider,/selection&&selection.ownerId===ownerId\?selection.id:null/);
+ assert.match(personProvider,/<PersonDirectoryContext.Provider value=\{directory\}>/);
+ assert.match(personProvider,/const accent=persons.find\(person=>person.id===activePersonId\)\?\.color/);
+ assert.doesNotMatch(personProvider,/await applyPersonColor/);
+ const galleryPage=fs.readFileSync('app/galeria/page.tsx','utf8');
+ assert.match(galleryPage,/GaleriaContent key=\{JSON.stringify\(\[user\?\.id\?\?null,activePersonId\]\)\}/);
+ assert.match(galleryPage,/item\.url===viewingItem\.url/);
+ assert.match(galleryPage,/\(!viewingItem\|\|currentViewingItem\)&&<AnimatePresence>/);
+ assert.match(galleryPage,/if\(!isCivilDate\(value\)\)return null/);
+ assert.match(galleryPage,/dateKey:Number.MIN_SAFE_INTEGER,items:\[item\]/);
+ assert.match(galleryRead,/attachmentCounts.get\(att.id\)===1/);
