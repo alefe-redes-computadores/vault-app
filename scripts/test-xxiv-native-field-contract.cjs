@@ -112,4 +112,8 @@ function scan(dir){for(const entry of fs.readdirSync(path.join(root,dir),{withFi
 for(const dir of ['app','components','hooks','lib'])scan(dir);
 console.log('DC01 structural evidence',JSON.stringify({files,knownViolations:all,unresolvedDynamicFields:unresolved}));
 assert.deepEqual(all,[],'DC01 unauthorized statically resolved native field');
+// The only current unresolved dynamic native field is the canonical Input,
+// now protected by its mounted runtime check and deliberate mutation. Additional
+// dynamic fields need explicit audited authority rather than silent inventory.
+assert(unresolved.length<=1&&unresolved.every(entry=>entry.file==='components/ui/Input.tsx'&&entry.tag==='input'),'DC01 new unprotected dynamic native field');
 console.log('XXIV DC01: AST controls + nine negative fixtures PASS; unresolved dynamic fields require runtime evidence.');

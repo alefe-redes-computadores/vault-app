@@ -12,9 +12,18 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   containerClassName?: string;
 }
 
+/** A dynamic caller must never create a native calendar or clock by bypassing
+ * the static design guard. Reject the invalid component contract rather than
+ * silently changing its semantics or allowing an incomplete form to submit. */
+function assertVaultInputType(type: InputProps["type"]): void {
+  if (typeof type === "string" && ["date", "time", "datetime-local"].includes(type.toLowerCase()))
+    throw new Error("Este campo precisa do seletor de data ou horário do VAULT.");
+}
+
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, icon, trailingAction, containerClassName = "", className = "", ...props }, ref) => {
     const generatedId = useId();
+    assertVaultInputType(props.type);
     const inputId = props.id || generatedId;
     const errorId = `${inputId}-error`;
     return (
