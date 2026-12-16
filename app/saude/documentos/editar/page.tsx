@@ -64,9 +64,6 @@ import {
   uploadFile,
 } from "@/lib/supabase/storage";
 
-import {
-  cancelDocumentExpiryNotification,
-} from "@/lib/notifications";
 
 import {
   useAuth,
@@ -4032,58 +4029,7 @@ function EditarDocumentoSaudeContent() {
               }
             );
 
-            // ==================================================
-            // EXPIRY NOTIFICATION
-            //
-            // renewal_date NÃO é validade.
-            //
-            // Somente datas documentais realmente relacionadas
-            // à expiração podem criar o agendamento.
-            // ==================================================
-
-            const expiryDate =
-              formData.type ===
-                "receita"
-                ? cleanMetadata.expiry_date ||
-                  cleanMetadata.expiration_date ||
-                  cleanMetadata.validade ||
-                  ""
-                : "";
-
-            if (
-              formData.type ===
-                "receita" &&
-              expiryDate
-            ) {
-              try {
-                window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
-              } catch (
-                error
-              ) {
-                console.warn(
-                  "[EditarDocumentoSaude] Documento atualizado, mas a notificação não pôde ser reagendada:",
-                  error
-                );
-              }
-            } else if (
-              document.type ===
-                "receita" ||
-              formData.type ===
-                "receita"
-            ) {
-              try {
-                await cancelDocumentExpiryNotification(
-                  documentId
-                );
-              } catch (
-                error
-              ) {
-                console.warn(
-                  "[EditarDocumentoSaude] Documento atualizado, mas a notificação antiga não pôde ser cancelada:",
-                  error
-                );
-              }
-            }
+            // The persisted document repository owns reminder reconciliation.
 
             localFiles.forEach(
               (

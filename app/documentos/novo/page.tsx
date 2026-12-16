@@ -49,9 +49,6 @@ import {
   deleteFile,
   uploadFile,
 } from "@/lib/supabase/storage";
-import {
-  scheduleDocumentExpiryNotification,
-} from "@/lib/notifications";
 
 import { useAuth } from "@/hooks/useAuth";
 import { useGeneralDocumentFormDossier } from "@/hooks/useGeneralDocumentFormDossier";
@@ -1637,8 +1634,7 @@ export default function NovoDocumentoPage() {
           // A página não controla ownership diretamente.
           // ================================================
 
-          const documentId =
-            await createDocument(
+          await createDocument(
               {
                 category_id:
                   formData.category_id,
@@ -1669,25 +1665,7 @@ export default function NovoDocumentoPage() {
 
           documentCreated = true;
 
-          // ================================================
-          // VENCIMENTO
-          // ================================================
-
-          const expiryDate =
-            cleanMetadata.expiry_date ||
-            cleanMetadata.validade;
-
-          if (expiryDate) {
-            await scheduleDocumentExpiryNotification(
-              documentId,
-              formData.title.trim(),
-              expiryDate,
-              CATEGORIES[
-                formData.category_id
-              ].name,
-              30
-            );
-          }
+          // The repository owns post-commit reminder reconciliation.
 
           // ================================================
           // LIMPEZA

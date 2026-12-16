@@ -2,6 +2,7 @@
 
 import { isVaultNotificationCategoryEnabled } from "@/lib/notification-preferences";
 import { decideMedicationAlerts } from "@/lib/health-intelligence/medication-alert-policy";
+import {ownsDocumentExpiryH,type DocumentReminderScopeH} from "@/lib/health-reminders/document-expiry-cleanup-h";
 import {
   isVaultAndroid,
   isVaultNative,
@@ -410,151 +411,40 @@ export async function requestNotificationPermissions(): Promise<boolean> {
 // ============================================================
 
 export async function cancelDocumentExpiryNotification(
-  documentId: string
-): Promise<void> {
-  if (
-    !isNativePlatform()
-  ) {
-    return;
-  }
-
-  const notificationId =
-    getDocumentExpiryNotificationId(
-      documentId
-    );
-
-  if (
-    notificationId ===
-    null
-  ) {
-    return;
-  }
-
-  await cancelNotificationById(
-    notificationId
-  );
+  documentId:string,scope?:Pick<DocumentReminderScopeH,"userId"|"personId">
+):Promise<void>{
+  const id=documentId.trim();
+  if(!isNativePlatform()||!id)return;
+  const {reconcileVaultNotificationSet}=await import("@/lib/notification-reconciliation");
+  // Exact source identity, not a bare 32-bit hash which may belong to another alarm.
+  await reconcileVaultNotificationSet([],notification=>ownsDocumentExpiryH(notification.extra,id,scope));
 }
 
 export async function scheduleDocumentExpiryNotification(
-  documentId: string,
-  title: string,
-  expiryDate: string,
-  categoryName: string,
-  daysBefore: number = 30
-): Promise<void> {
-  if (
-    !isNativePlatform()
-  ) {
-    return;
+  documentId:string,
+  _title:string,
+  expiryDate:string,
+  _categoryName:string,
+  daysBefore:number=30,
+  scope?:Pick<DocumentReminderScopeH,"userId"|"personId">
+):Promise<void>{
+  const id=documentId.trim(),notificationId=getDocumentExpiryNotificationId(id);
+  if(!isNativePlatform()||notificationId===null)return;
+  const {reconcileVaultNotificationSet,vaultNotificationFingerprint,VAULT_NOTIFICATION_FINGERPRINT}=await import("@/lib/notification-reconciliation");
+  const owns=(notification:{extra?:Record<string,unknown>})=>ownsDocumentExpiryH(notification.extra,id,scope);
+  const expiry=parseLocalDate(expiryDate);
+  if(!isVaultNotificationCategoryEnabled("documentos")||!isNotificationPreferenceEnabled()||!expiry){
+    await reconcileVaultNotificationSet([],owns);return;
   }
-
-  const safeDocumentId =
-    documentId.trim();
-
-  if (
-    !safeDocumentId
-  ) {
-    return;
-  }
-
-  const notificationId =
-    getDocumentExpiryNotificationId(
-      safeDocumentId
-    );
-
-  if (
-    notificationId ===
-    null
-  ) {
-    return;
-  }
-
-  /*
-   * Sempre removemos o agendamento anterior.
-   * Se a preferência estiver desligada, paramos aqui.
-   */
-  await cancelNotificationById(
-    notificationId
-  );
-
-  if (!isVaultNotificationCategoryEnabled("documentos") || !isNotificationPreferenceEnabled()) return;
-
-  const expiry =
-    parseLocalDate(
-      expiryDate
-    );
-
-  if (
-    !expiry
-  ) {
-    console.warn(
-      "[notifications] Data de vencimento inválida:",
-      expiryDate
-    );
-
-    return;
-  }
-
-  const notificationDate =
-    new Date(
-      expiry
-    );
-
-  notificationDate.setDate(
-    notificationDate.getDate() -
-      normalizeDaysBefore(
-        daysBefore
-      )
-  );
-
-  if (
-    notificationDate <=
-    new Date()
-  ) {
-    return;
-  }
-
-  try {
-    const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
-    await scheduleWithInbox([
-        {
-          id:
-            notificationId,
-
-          title:
-            "Documento vencendo em breve",
-
-          body:
-            "Abra o Vault para conferir o documento.",
-
-          schedule: {
-            at:
-              notificationDate,
-          },
-
-          sound:
-            "default",
-
-          channelId:
-            VAULT_NOTIFICATION_CHANNEL_ID,
-
-          extra: {
-            type:
-              "document_expiry",
-
-            docId:
-              safeDocumentId,
-          },
-        },
-      ],notifications=>LocalNotifications.schedule({notifications}));
-  } catch (
-    error
-  ) {
-    console.error(
-      "[notifications] Erro ao agendar vencimento de documento:",
-      error
-    );
-  }
+  const notificationDate=new Date(expiry);
+  notificationDate.setDate(notificationDate.getDate()-normalizeDaysBefore(daysBefore));
+  if(notificationDate<=new Date()){await reconcileVaultNotificationSet([],owns);return;}
+  const fingerprint=vaultNotificationFingerprint(["document-expiry-h",id,scope?.userId,scope?.personId,notificationDate.getTime()]);
+  await reconcileVaultNotificationSet([{
+    id:notificationId,title:"Documento vencendo em breve",body:"Abra o Vault para conferir o documento.",
+    schedule:{at:notificationDate},sound:"default",channelId:VAULT_NOTIFICATION_CHANNEL_ID,
+    extra:{type:"document_expiry",docId:id,...(scope??{}),[VAULT_NOTIFICATION_FINGERPRINT]:fingerprint},
+  }],owns,undefined,{rejectForeignIdCollision:true});
 }
 
 // ============================================================
@@ -962,7 +852,9 @@ export async function reconcilePersistentNotifications(
             CATEGORIES[
               document.category_id
             ]?.name ||
-              "Documento"
+              "Documento",
+            30,
+            document.user_id&&document.person_id?{userId:document.user_id,personId:document.person_id}:undefined
           ),
         ];
       }

@@ -56,11 +56,16 @@ export function planVaultNotificationReconciliation(
 export function reconcileVaultNotificationSet(
   desired: LocalNotificationSchema[],
   owns: (notification: OwnedNotification) => boolean,
-  internalCopy?: ReadonlyMap<number,{title:string;body:string;userId?:string;personId?:string;fingerprint?:string}>
+  internalCopy?: ReadonlyMap<number,{title:string;body:string;userId?:string;personId?:string;fingerprint?:string}>,
+  options?:{rejectForeignIdCollision?:boolean}
 ): Promise<{ desired: number; scheduled: number; cancelled: number; kept: number }> {
   return withVaultNotificationReconciliation(async () => {
     const pending = await LocalNotifications.getPending();
     const existing = pending.notifications.filter((notification): notification is OwnedNotification => owns(notification as OwnedNotification));
+    if(options?.rejectForeignIdCollision){
+      const foreignIds=new Set(pending.notifications.filter(n=>!owns(n as OwnedNotification)).map(n=>n.id));
+      if(desired.some(n=>foreignIds.has(n.id)))throw Error("VAULT_NOTIFICATION_ID_CONFLICT");
+    }
     const plan = planVaultNotificationReconciliation(existing, desired);
 
     if (plan.cancelIds.length > 0) {

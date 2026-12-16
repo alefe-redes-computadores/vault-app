@@ -4,6 +4,7 @@ import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
 import {queuedDocumentReferenceRX04} from "@/lib/dose-premium/rx04-current-pointer";
 import {planClinicalAttachmentNames,preserveClinicalAttachmentNames} from "@/lib/health-documents/attachment-presentation-names";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
+import {rememberDocumentCleanupH,forgetDocumentCleanupH} from "@/lib/health-reminders/document-expiry-cleanup-h";
 // lib/repositories/documents.ts
 
 import {
@@ -575,9 +576,10 @@ async function reconcileDocumentExpiryNotification(
       document.type ===
         "receita";
 
+    const scope={userId:document.user_id,personId:document.person_id};
     if(isHealthPrescription){
-      await cancelDocumentExpiryNotification(documentId);
-      if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+      try{await cancelDocumentExpiryNotification(documentId,scope);}
+      finally{if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));}
       return;
     }
     const isPersonalDocument =
@@ -618,9 +620,7 @@ async function reconcileDocumentExpiryNotification(
       typeof expiryDate !==
         "string"
     ) {
-      await cancelDocumentExpiryNotification(
-        documentId
-      );
+      await cancelDocumentExpiryNotification(documentId,scope);
 
       return;
     }
@@ -635,7 +635,8 @@ async function reconcileDocumentExpiryNotification(
         "Documento",
       isHealthPrescription
         ? 7
-        : 30
+        : 30,
+      scope
     );
   } catch (
     error
@@ -643,10 +644,7 @@ async function reconcileDocumentExpiryNotification(
     /*
      * Uma falha do Android não desfaz o documento já salvo.
      */
-    console.error(
-      "[documentsRepository] Documento salvo, mas houve falha ao reconciliar sua notificação:",
-      error
-    );
+    if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("vault:health-reminders-attempted",{detail:{status:"incomplete"}}));
   }
 }
 
@@ -1402,14 +1400,18 @@ export const documentsRepository = {
       }
     );
 
+    // The write and outbox are already committed. Persist a device-only
+    // retry intent before waking remote sync; do not turn native failure into
+    // an apparent failure of the document deletion.
+    const reminderScope={userId,personId:safePersonId,documentId:safeId};
+    rememberDocumentCleanupH(reminderScope);
     solicitarProcessamentoSync();
-
-    /*
-     * O documento já não existe localmente. Seu lembrete
-     * também precisa desaparecer do Android.
-     */
-    try { await cancelDocumentExpiryNotification(safeId); }
-    finally {
+    try {
+      await cancelDocumentExpiryNotification(safeId,reminderScope);
+      forgetDocumentCleanupH(reminderScope);
+    }catch{
+      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("vault:health-reminders-attempted",{detail:{status:"incomplete"}}));
+    }finally {
       // The document is committed locally. Canonical prescription events must
       // reproject from persisted data rather than the old document snapshot.
       if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
