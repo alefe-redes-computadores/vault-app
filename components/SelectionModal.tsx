@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { useModalGuard } from "@/hooks/useModalGuard";
 import { filterSelectionItems } from "@/lib/forms/selection-search";
 import { motion, AnimatePresence } from "framer-motion";
@@ -41,6 +41,9 @@ interface SelectionModalProps<T> {
   onCreateNew?: () => void;
   createNewLabel?: string;
   loading?: boolean;
+  notice?: string;
+  /** Explicit owner/form context of quick-create callers. */
+  scopeKey?: string;
 }
 
 export function SelectionModal<T>({
@@ -63,11 +66,21 @@ export function SelectionModal<T>({
   onCreateNew,
   createNewLabel = "Criar novo",
   loading = false,
+  notice,
+  scopeKey = "unscoped",
 }: SelectionModalProps<T>) {
   const { trigger } = useHapticFeedback();
   const dialogRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const quickSubmitLock = useRef(false);
+  type Lifetime={open:boolean;scope:string;tab:string|undefined};
+  const lifeRef=useRef<Lifetime|null>({open:isOpen,scope:scopeKey,tab:activeTab});
+  const quickSubmitLock=useRef(new Map<string,symbol>());
+  const [,setQuickRevision]=useState(0);
+  useLayoutEffect(()=>{
+    const life={open:isOpen,scope:scopeKey,tab:activeTab};
+    lifeRef.current=life;
+    return()=>{if(lifeRef.current===life)lifeRef.current=null;};
+  },[isOpen,scopeKey,activeTab]);
   const [searchQuery, setSearchQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(24);
   const [quickCreateError, setQuickCreateError] = useState("");
@@ -75,20 +88,21 @@ export function SelectionModal<T>({
   // Estados do Cadastro-Relâmpago Inline
   const [isCreatingMode, setIsCreatingMode] = useState(false);
   const [quickName, setQuickName] = useState("");
-  const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
+  const isSubmittingQuick=quickSubmitLock.current.has(scopeKey);
+  const previousScope=useRef(scopeKey);
 
-  useModalGuard({ open: isOpen, dialogRef, onClose, canDismiss: !isSubmittingQuick });
+  useModalGuard({ open: isOpen, dialogRef, onClose, canDismiss: !(isSubmittingQuick&&isCreatingMode) });
 
   useEffect(() => {
-    if (!isOpen) {
+    const changed=previousScope.current!==scopeKey;
+    previousScope.current=scopeKey;
+    if (!isOpen||changed) {
       setSearchQuery("");
       setIsCreatingMode(false);
       setQuickName("");
-      setIsSubmittingQuick(false);
       setQuickCreateError("");
-      quickSubmitLock.current = false;
     }
-  }, [isOpen]);
+  }, [isOpen,scopeKey]);
 
   useEffect(() => {
     if (!isOpen || isCreatingMode || !searchable) return;
@@ -112,30 +126,36 @@ export function SelectionModal<T>({
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickName.trim() || !onQuickCreate || quickSubmitLock.current) return;
-
-    quickSubmitLock.current = true;
+    const life=lifeRef.current;
+    if (!quickName.trim() || !onQuickCreate || quickSubmitLock.current.has(scopeKey) || !life?.open || life.scope!==scopeKey || life.tab!==activeTab) return;
+    const token=Symbol();
+    const current=()=>lifeRef.current===life&&life.open;
+    quickSubmitLock.current.set(scopeKey,token);
     setQuickCreateError("");
-    setIsSubmittingQuick(true);
+    setQuickRevision(n=>n+1);
     trigger("vibrate");
 
     try {
       // Passa a aba ativa para o criador saber QUAL tipo de item está criando
       const createdItem = await onQuickCreate(quickName.trim(), activeTab);
+      // A persisted result belongs to its original repository scope, not a
+      // newly opened form. Its live list will reconcile it; never delete it.
+      if(!current())return;
       if (createdItem && typeof createdItem !== "string") {
         onSelect(createdItem as T);
       }
       onClose();
     } catch {
       // Remain in the form and preserve what the person typed for retry.
-      setQuickCreateError("Não foi possível salvar. Confira os dados e tente novamente.");
+      if(current())setQuickCreateError("Não foi possível salvar. Confira os dados e tente novamente.");
     } finally {
-      quickSubmitLock.current = false;
-      setIsSubmittingQuick(false);
+      if(quickSubmitLock.current.get(scopeKey)===token)quickSubmitLock.current.delete(scopeKey);
+      if(lifeRef.current)setQuickRevision(n=>n+1);
     }
   };
 
   const handleCreateNew = () => {
+    if(quickSubmitLock.current.has(scopeKey))return;
     trigger("vibrate");
     if (enableQuickCreate && onQuickCreate) {
       setQuickCreateError("");
@@ -151,7 +171,7 @@ export function SelectionModal<T>({
   };
 
   const handleBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!isSubmittingQuick && event.target === event.currentTarget) {
+    if (!(isSubmittingQuick&&isCreatingMode) && event.target === event.currentTarget) {
       onClose();
     }
   };
@@ -197,7 +217,7 @@ export function SelectionModal<T>({
               <button
                 type="button"
                 onClick={onClose}
-                disabled={isSubmittingQuick}
+                disabled={isSubmittingQuick&&isCreatingMode}
                 aria-label="Fechar modal"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-primary"
               >
@@ -205,6 +225,8 @@ export function SelectionModal<T>({
               </button>
             </div>
 
+            {notice&&<p role="status" className="mb-3 rounded-xl border border-surface-border/60 p-2.5 text-xs text-ink-muted">{notice}</p>}
+            {isSubmittingQuick&&!isCreatingMode&&<p role="status" className="mb-2 text-xs text-ink-muted">Um cadastro anterior está em andamento. Confira as opções quando concluir.</p>}
             {/* FLUXO DINÂMICO: Modo de Criação Rápida */}
             {isCreatingMode ? (
               <form onSubmit={handleQuickSubmit} className="space-y-4 py-2">
@@ -219,10 +241,8 @@ export function SelectionModal<T>({
                 )}
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-                    Nome / Descrição Principal
-                  </label>
                   <Input
+                    label="Nome / Descrição Principal"
                     placeholder={quickCreatePlaceholder}
                     value={quickName}
                     onChange={(e) => { setQuickName(e.target.value); setQuickCreateError(""); }}
@@ -276,6 +296,8 @@ export function SelectionModal<T>({
                       return (
                         <button
                           key={tab.id}
+                          type="button"
+                          aria-pressed={isActive}
                           onClick={() => handleTabClick(tab.id)}
                           className={`whitespace-nowrap rounded-full px-4 py-2.5 text-xs font-bold transition-all border ${
                             isActive
@@ -327,6 +349,7 @@ export function SelectionModal<T>({
                       {(onCreateNew || enableQuickCreate) && (
                         <button
                           type="button"
+                          disabled={isSubmittingQuick}
                           onClick={handleCreateNew}
                           className="mt-4 inline-flex items-center gap-2 rounded-full bg-ice/12 px-4 py-2 text-sm font-medium text-ice transition-all active:scale-95 hover:bg-ice/16"
                         >
@@ -353,6 +376,8 @@ export function SelectionModal<T>({
                 {(onCreateNew || enableQuickCreate) && filteredItems.length > 0 && (
                   <div className="mt-4 border-t border-surface-border/50 pt-4">
                     <Button
+                      type="button"
+                      disabled={isSubmittingQuick}
                       variant="secondary"
                       fullWidth
                       onClick={handleCreateNew}

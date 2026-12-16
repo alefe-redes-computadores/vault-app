@@ -2595,6 +2595,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
               item.id!
           }
           getItemLabel={pharmacySearchText}
+          scopeKey={JSON.stringify([user?.id,activePersonId,id])}
           enableQuickCreate
           onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
           createNewLabel="Cadastrar farmácia"

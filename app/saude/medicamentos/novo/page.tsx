@@ -5903,6 +5903,7 @@ isAtivo={
               item.id!
           }
           getItemLabel={pharmacySearchText}
+          scopeKey={catalogScopeKey??"unavailable"}
           enableQuickCreate
           onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
           createNewLabel="Cadastrar farmácia"
@@ -5952,6 +5953,7 @@ isAtivo={
             ) =>
               item.nome
           }
+          scopeKey={catalogScopeKey??"unavailable"}
           enableQuickCreate
           onQuickCreate={
             async (
@@ -6038,6 +6040,7 @@ isAtivo={
             ) =>
               item.nome
           }
+          scopeKey={catalogScopeKey??"unavailable"}
           enableQuickCreate
           onQuickCreate={
             async (
@@ -6134,6 +6137,7 @@ isAtivo={
             ) =>
               item.nome
           }
+          scopeKey={catalogScopeKey??"unavailable"}
           enableQuickCreate
           onQuickCreate={
             async (

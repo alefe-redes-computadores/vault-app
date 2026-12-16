@@ -5,17 +5,27 @@ const root=path.resolve(__dirname,'..'),external=process.env.VAULT_BROWSER_MODUL
 if(!external)throw Error('VAULT_BROWSER_MODULES required');
 const req=createRequire(path.join(external,'package.json')),esbuild=req('esbuild'),{chromium}=req('playwright-core');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'vault-xxiv-conformance-')),evidence=process.env.VAULT_XXIV_EVIDENCE||path.join(tmp,'evidence');fs.mkdirSync(evidence,{recursive:true});
-const entry=`import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import {HealthDateTimePicker} from '@/components/saude/HealthDateTimePicker';import {CustomDatePicker} from '@/components/DatePicker';import {Input} from '@/components/ui/Input';import {TextArea} from '@/components/ui/TextArea';import {Button} from '@/components/ui/Button';import {EvidenceReceiptM119} from '@/components/health-intelligence/EvidenceReceiptM119';
-function App(){const [value,setValue]=useState(''),[scope,setScope]=useState('a'),[actions,setActions]=useState(0),[submits,setSubmits]=useState(0),[issued,setIssued]=useState('2026-12-15');return <main style={{maxWidth:430,margin:'auto',padding:16}}><button type="button" onClick={()=>{setScope(s=>s==='a'?'b':'a');setValue('')}}>Trocar contexto de teste</button><HealthDateTimePicker draftKey={scope} value={value} onChange={setValue} min="2026-12-16T00:00" max="2026-12-16T16:00"/><output id="value">{value}</output><button type="button" disabled={!value}>Salvar exemplo</button><p id="help">Instrução de teste</p><Input label="Campo de teste" error="Erro de teste" aria-invalid={false} aria-describedby="help"/><TextArea label="Texto de teste" error="Erro de texto" aria-invalid={false} aria-describedby="help help"/><CustomDatePicker label="Emissão de teste" required clearable value={issued} onChange={setIssued} error="Confira a emissão"/><output id="issued">{issued}</output><form onSubmit={e=>{e.preventDefault();setSubmits(n=>n+1)}}><Button type="button" loading loadingLabel="Processando exemplo" aria-busy={false} onClick={()=>setActions(n=>n+1)}>Bloqueado</Button><Button type="button" onClick={()=>setActions(n=>n+1)}>Ação de teste</Button><Button type="submit">Enviar exemplo</Button><output id="actions">{actions}</output><output id="submits">{submits}</output></form><div id="secondary" className="bg-void text-ink-secondary">Texto secundário</div><EvidenceReceiptM119 insight={{id:'fixture',kind:'observation',categoria:'dados',titulo:'Exemplo sintético',mensagem:'Exemplo',urgencia:'baixa',confianca:'baixa',amostra:3}}/></main>}createRoot(document.getElementById('root')).render(<App/>);`;
+const entry=`import React,{useState,useRef} from 'react';import {createRoot} from 'react-dom/client';import {HealthDateTimePicker} from '@/components/saude/HealthDateTimePicker';import {CustomDatePicker} from '@/components/DatePicker';import {Input} from '@/components/ui/Input';import {TextArea} from '@/components/ui/TextArea';import {Button} from '@/components/ui/Button';import {EvidenceReceiptM119} from '@/components/health-intelligence/EvidenceReceiptM119';import {HealthRelationPicker} from '@/components/saude/HealthRelationPicker';import {SelectionModal} from '@/components/SelectionModal';
+function RelationFixture(){const [chosen,setChosen]=useState(''),[submitted,setSubmitted]=useState(0);return <form onSubmit={e=>{e.preventDefault();setSubmitted(n=>n+1)}}><HealthRelationPicker title="Vínculo de teste" required defaultValue="" onValueChange={setChosen}><option value="">Escolher</option><optgroup label="Grupo indisponível" disabled><option value="blocked">Bloqueado por grupo</option></optgroup><option value="conflict">Ambíguo A</option><option value="conflict">Ambíguo B</option><option value="valid">Vínculo válido</option><option value="valid">Vínculo válido</option><option value="second">Outro vínculo</option></HealthRelationPicker><output id="relation-value">{chosen}</output><output id="relation-submits">{submitted}</output><Button type="submit">Validar vínculo</Button></form>}
+function AsyncSelectionFixture(){const [opened,setOpened]=useState(false),[scope,setScope]=useState('a'),[chosen,setChosen]=useState('');const requests=useRef([]);window.qaSelect={close:()=>setOpened(false),open:()=>setOpened(true),switchScope:()=>setScope(s=>s==='a'?'b':'a'),count:()=>requests.current.length,release:(index,name)=>requests.current[index]({id:name,name})};return <><button type="button" onClick={()=>setOpened(true)}>Abrir seleção assíncrona</button><output id="async-selected">{chosen}</output><output id="async-scope">{scope}</output><SelectionModal isOpen={opened} scopeKey={scope} onClose={()=>setOpened(false)} onSelect={row=>setChosen(row.id)} title="Cadastro assíncrono QA" items={[]} getItemId={row=>row.id} getItemLabel={row=>row.name} renderItem={row=>row.name} enableQuickCreate onQuickCreate={()=>new Promise(resolve=>requests.current.push(resolve))}/></>}
+function App(){const [value,setValue]=useState(''),[scope,setScope]=useState('a'),[actions,setActions]=useState(0),[submits,setSubmits]=useState(0),[issued,setIssued]=useState('2026-12-15');return <main style={{maxWidth:430,margin:'auto',padding:16}}><button type="button" onClick={()=>{setScope(s=>s==='a'?'b':'a');setValue('')}}>Trocar contexto de teste</button><HealthDateTimePicker draftKey={scope} value={value} onChange={setValue} min="2026-12-16T00:00" max="2026-12-16T16:00"/><output id="value">{value}</output><button type="button" disabled={!value}>Salvar exemplo</button><p id="help">Instrução de teste</p><Input label="Campo de teste" error="Erro de teste" aria-invalid={false} aria-describedby="help"/><TextArea label="Texto de teste" error="Erro de texto" aria-invalid={false} aria-describedby="help help"/><CustomDatePicker label="Emissão de teste" required clearable value={issued} onChange={setIssued} error="Confira a emissão"/><output id="issued">{issued}</output><form onSubmit={e=>{e.preventDefault();setSubmits(n=>n+1)}}><Button type="button" loading loadingLabel="Processando exemplo" aria-busy={false} onClick={()=>setActions(n=>n+1)}>Bloqueado</Button><Button type="button" onClick={()=>setActions(n=>n+1)}>Ação de teste</Button><Button type="submit">Enviar exemplo</Button><output id="actions">{actions}</output><output id="submits">{submits}</output></form><div id="secondary" className="bg-void text-ink-secondary">Texto secundário</div><RelationFixture/><AsyncSelectionFixture/><EvidenceReceiptM119 insight={{id:'fixture',kind:'observation',categoria:'dados',titulo:'Exemplo sintético',mensagem:'Exemplo',urgencia:'baixa',confianca:'baixa',amostra:3}}/></main>}createRoot(document.getElementById('root')).render(<App/>);`;
 fs.writeFileSync(path.join(tmp,'entry.tsx'),entry);
 const html='<!doctype html><html class="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/ui.css"><style>body{margin:0;background:#080d15;color:#e7edf5;font-family:Arial,sans-serif}*{box-sizing:border-box}</style><div id="root"></div><script src="/ui.js"></script></html>';
 let server,browser;const results=[];
 async function build(mutate){
  await esbuild.build({entryPoints:[path.join(tmp,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(tmp,'ui.js'),nodePaths:[path.join(root,'node_modules'),path.join(external,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'xxiv-ports',setup(b){
- b.onResolve({filter:/^@\//},a=>a.path==='@/lib/haptics'?{path:a.path,namespace:'fixture'}:b.resolve(path.join(root,a.path.slice(2)),{kind:a.kind,resolveDir:root}));
- b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const useHapticFeedback=()=>({trigger(){}});',loader:'js'}));
+ const fixturePorts={
+  '@/lib/haptics':'export const useHapticFeedback=()=>({trigger(){}});',
+  '@/hooks/useAuth':'export const useAuth=()=>({user:{id:"qa-owner"}});',
+  '@/hooks/useActivePersonId':'export const useActivePersonId=()=>({activePersonId:"qa-person"});',
+  '@/lib/db':'export const db=new Proxy({},{get(){throw Error("Unexpected DB read in static relation fixture")}});',
+ };
+ b.onResolve({filter:/^@\//},a=>Object.hasOwn(fixturePorts,a.path)?{path:a.path,namespace:'fixture'}:b.resolve(path.join(root,a.path.slice(2)),{kind:a.kind,resolveDir:root}));
+ b.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:fixturePorts[a.path],loader:'js'}));
  if(mutate===true)b.onLoad({filter:/HealthDateTimePicker\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='const next=completeCivilDateTime(nextDate,nextTime,min,max);';assert.equal(s.split(needle).length,2,'mutation anchor');return {contents:s.replace(needle,'if(nextDate&&!nextTime) nextTime="00:00"; '+needle),loader:'tsx',resolveDir:path.dirname(a.path)};});
  if(mutate==='busy')b.onLoad({filter:/\/ui\/Button\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle="aria-busy={loading || props['aria-busy'] || undefined}";assert.equal(s.split(needle).length,2,'busy mutation anchor');return {contents:s.replace(needle,"aria-busy={props['aria-busy']}"),loader:'tsx',resolveDir:path.dirname(a.path)};});
+ if(mutate==='group')b.onLoad({filter:/HealthRelationPicker\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='const blocked=inheritedDisabled||Boolean(child.props.disabled);';assert.equal(s.split(needle).length,2);return {contents:s.replace(needle,'const blocked=Boolean(child.props.disabled);'),loader:'tsx',resolveDir:path.dirname(a.path)};});
+ if(mutate==='late')b.onLoad({filter:/SelectionModal\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='if(!current())return;';assert.equal(s.split(needle).length,2);return {contents:s.replace(needle,'if(false)return;'),loader:'tsx',resolveDir:path.dirname(a.path)};});
  }}]});
 }
 async function open(width,font=100){
@@ -47,6 +57,48 @@ async function semanticInk(page){
  }
  await page.evaluate(()=>{document.documentElement.classList.remove('light');document.documentElement.classList.add('dark')});
 }
+async function relationContract(page){
+ const trigger=page.getByRole('button',{name:'Vínculo de teste',exact:true});
+ await page.getByRole('button',{name:'Validar vínculo'}).click();
+ const dialog=page.getByRole('dialog',{name:'Vínculo de teste'});await dialog.waitFor();
+ assert.equal(await trigger.getAttribute('aria-invalid'),'true');const errorIds=(await trigger.getAttribute('aria-describedby')).split(/\s+/);assert.equal(errorIds.length,2);
+ assert.deepEqual(await page.evaluate(ids=>ids.map(id=>document.getElementById(id)?.textContent),errorIds),['Seleção obrigatória.','Escolha uma opção obrigatória.']);
+ assert.equal(await dialog.getByText('Bloqueado por grupo',{exact:true}).count(),0,'disabled optgroup cannot offer selectable identity');
+ assert.equal(await dialog.getByText('Ambíguo A',{exact:true}).count(),0,'ambiguous ID excluded');
+ assert.equal(await dialog.getByText('Ambíguo B',{exact:true}).count(),0,'ambiguous ID excluded');
+ const valid=dialog.getByRole('button',{name:'Vínculo válido',exact:true});assert.equal(await valid.count(),1);await valid.click();await dialog.waitFor({state:'hidden'});
+ assert.equal(await page.locator('#relation-value').textContent(),'valid');
+ assert(await page.getByRole('button',{name:'Vínculo de teste: Vínculo válido'}).isVisible());
+ await page.locator('select[aria-hidden="true"]').selectOption('second');
+ assert.equal(await page.locator('#relation-value').textContent(),'second');assert(await page.getByRole('button',{name:'Vínculo de teste: Outro vínculo'}).isVisible());
+ await page.getByRole('button',{name:'Validar vínculo'}).click();assert.equal(await page.locator('#relation-submits').textContent(),'1');
+}
+async function quickLifetime(page,extended=true){
+ const dialog=page.getByRole('dialog',{name:'Cadastro assíncrono QA'});
+ const create=()=>dialog.getByRole('button',{name:'Criar novo',exact:true});
+ const start=async name=>{await create().click();await dialog.getByRole('textbox',{name:'Nome / Descrição Principal'}).fill(name);await dialog.getByRole('button',{name:'Salvar e Selecionar'}).evaluate(el=>{el.click();el.click()});};
+ const open=async()=>{await page.evaluate(()=>window.qaSelect.open());await dialog.waitFor()};
+ await page.getByRole('button',{name:'Abrir seleção assíncrona'}).click();await start('Primeiro');
+ assert.equal(await page.evaluate(()=>window.qaSelect.count()),1,'double click launches only one creation');
+ await page.evaluate(()=>window.qaSelect.close());await dialog.waitFor({state:'hidden'});await open();
+ assert(await create().isDisabled(),'same scope keeps original in-flight lock');
+ await page.evaluate(()=>window.qaSelect.release(0,'old'));
+ // Wait for either the correct unlocked dialog or the erroneous closure.
+ await page.waitForFunction(()=>document.querySelector('#async-selected').textContent!==''||[...document.querySelectorAll('[role="dialog"] button')].some(b=>b.textContent.includes('Criar novo')&&!b.disabled));
+ assert.equal(await page.locator('#async-selected').textContent(),'','late committed result cannot select into reopened form');
+ assert(await dialog.isVisible());assert(await create().isEnabled());
+ if(!extended){await page.evaluate(()=>window.qaSelect.close());await dialog.waitFor({state:'hidden'});return;}
+ await start('Segundo');
+ await page.evaluate(()=>window.qaSelect.switchScope());await page.waitForFunction(()=>document.querySelector('#async-scope').textContent==='b');
+ await create().waitFor();await start('Terceiro');
+ assert.equal(await page.evaluate(()=>window.qaSelect.count()),3);
+ await page.evaluate(async()=>{window.qaSelect.release(1,'foreign');await Promise.resolve();await new Promise(requestAnimationFrame);});
+ await page.waitForFunction(()=>document.querySelector('#async-selected').textContent!==''||[...document.querySelectorAll('[role="dialog"] button')].some(b=>b.disabled&&b.textContent.includes('Salvando')));
+ assert.equal(await page.locator('#async-selected').textContent(),'','foreign completion cannot replace current selection');
+ assert(await dialog.getByRole('button',{name:'Salvando...'}).isDisabled());
+ await page.evaluate(()=>window.qaSelect.release(2,'current'));
+ await dialog.waitFor({state:'hidden'});assert.equal(await page.locator('#async-selected').textContent(),'current');
+}
 async function noImplicitTime(page){
  await chooseDate(page);
  assert.equal(await page.locator('#value').textContent(),'','date-only must not commit a time');
@@ -76,6 +128,8 @@ async function noImplicitTime(page){
    await truthfulBusy(page);await page.getByRole('button',{name:'Ação de teste'}).click();assert.equal(await page.locator('#actions').textContent(),'1');assert.equal(await page.locator('#submits').textContent(),'0');
    await page.getByRole('button',{name:'Enviar exemplo'}).click();assert.equal(await page.locator('#submits').textContent(),'1');assert.equal(await page.locator('#actions').textContent(),'1');
    await semanticInk(page);
+   await relationContract(page);
+   if(width===390&&font===100)await quickLifetime(page);
    const details=page.locator('section[aria-label="Recibo de evidências do insight"] > details');assert.equal(await details.getAttribute('open'),null);assert(await page.getByText('As evidências são parciais e não estabelecem um diagnóstico.',{exact:true}).isVisible());assert(!(await page.getByText('Amostra declarada',{exact:true}).isVisible()));
    await details.locator('summary').click();assert(await page.getByText('Amostra declarada',{exact:true}).isVisible());await details.locator('summary').click();
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -91,6 +145,12 @@ async function noImplicitTime(page){
  await build('busy');const busyNegative=await open(390);let busyRejected=false;
  try{await truthfulBusy(busyNegative);}catch(e){assert.match(e.message,/loading must expose busy/);busyRejected=true;}finally{await busyNegative.close();}
  assert(busyRejected,'mounted busy mutation must be rejected');
- fs.writeFileSync(path.join(evidence,'results.json'),JSON.stringify({scope:'mounted synthetic components; no domain writer or Android',cases:results,negativeMidnightRejected:rejected,negativeBusyRejected:busyRejected},null,2));
- console.log('XXIV mounted DC11/DC19/DC21/DC22/DS05 partial contracts PASS; midnight and busy mutants rejected; '+results.length+' geometries');
+ await build('group');const groupNegative=await open(390);let groupRejected=false;
+ try{await relationContract(groupNegative);}catch(e){assert.match(e.message,/disabled optgroup cannot offer selectable identity/);groupRejected=true;}finally{await groupNegative.close();}
+ assert(groupRejected,'disabled group mutation must be rejected');
+ await build('late');const lateNegative=await open(390);let lateRejected=false;
+ try{await quickLifetime(lateNegative,false);}catch(e){assert.match(e.message,/late committed result cannot select into reopened form/);lateRejected=true;}finally{await lateNegative.close();}
+ assert(lateRejected,'stale quick-create mutation must be rejected');
+ fs.writeFileSync(path.join(evidence,'results.json'),JSON.stringify({scope:'mounted synthetic components; no domain writer or Android',cases:results,negativeMidnightRejected:rejected,negativeBusyRejected:busyRejected,negativeDisabledGroupRejected:groupRejected,negativeLateCreateRejected:lateRejected},null,2));
+ console.log('XXIV mounted DC11/DC19/DC20/DC21/DC22/DC23/DS05 partial contracts PASS; midnight, busy, disabled group and stale creation mutants rejected; '+results.length+' geometries');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));});

@@ -7368,6 +7368,7 @@ function EditarMedicamentoContent() {
             ) =>
               item.nome
           }
+          scopeKey={acquisitionScope}
           enableQuickCreate
           onQuickCreate={
             async (
@@ -7472,6 +7473,7 @@ function EditarMedicamentoContent() {
             ) =>
               item.nome
           }
+          scopeKey={acquisitionScope}
           enableQuickCreate
           onQuickCreate={
             async (
@@ -7739,6 +7741,7 @@ function EditarMedicamentoContent() {
               item.id!
           }
           getItemLabel={pharmacySearchText}
+          scopeKey={acquisitionScope}
           enableQuickCreate
           onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
           createNewLabel="Cadastrar farmácia"
