@@ -1,9 +1,15 @@
 "use client";
 
 import { operationFeedback } from "@/lib/user-operation-feedback";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useLayoutEffect, useRef, useState } from "react";
+import {useAuth} from "@/hooks/useAuth";
+import {useActivePersonId} from "@/hooks/useActivePersonId";
+import {DecimalField} from "@/components/ui/DecimalField";
+import {Button} from "@/components/ui/Button";
+import {parseNonnegativeDecimal} from "@/lib/forms/decimal-draft";
+import {safeReturnTarget} from "@/lib/navigation/return-context";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ClipboardList, Loader2, Package } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Package } from "lucide-react";
 import { useMedicamentos } from "@/hooks/useMedicamentos";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useToast } from "@/components/ToastProvider";
@@ -12,49 +18,60 @@ import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-sto
 import { PageTransition } from "@/components/PageTransition";
 
 /** A stock count is a correction, not a simulated acquisition or dose. */
-function Conteudo() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const id = params.get("id") || "";
+function Conteudo(){
+  const {user}=useAuth();
+  const {activePersonId}=useActivePersonId();
+  const id=useSearchParams().get("id")||"";
+  return <ScopedCount key={JSON.stringify([user?.id,activePersonId,id])} owner={user?.id} personId={activePersonId} id={id}/>;
+}
+function ScopedCount({owner,personId,id}:{owner?:string;personId:string|null;id:string}){
+  const router=useRouter();
+  const params=useSearchParams();
+  const alive=useRef(false);
+  useLayoutEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const fallback = `/saude/medicamentos/detalhes?id=${encodeURIComponent(id)}`;
   const rawReturn = params.get("return_to");
-  const returnTo = rawReturn?.startsWith("/") && !rawReturn.startsWith("//") ? rawReturn : fallback;
-  const { medicamentos, confirmStockCount } = useMedicamentos();
+  const returnTo = safeReturnTarget(rawReturn,fallback);
+  const { medicamentos, confirmStockCount,isLoading } = useMedicamentos();
   const { trigger } = useHapticFeedback();
   const { showToast } = useToast();
-  const med = medicamentos?.find(item => item.id === id);
+  const med = owner&&personId?medicamentos.find(item=>item.id===id&&item.user_id===owner&&item.person_id===personId):undefined;
   const stock = med ? getClinicalStockSnapshot(med) : null;
   const [countText, setCountText] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const expectedRef=useRef<{id:string;snapshot:StockCountSnapshot}|null>(null);
   const [error, setError] = useState("");
+  const [needsReview,setNeedsReview]=useState(false);
+  const parsed=parseNonnegativeDecimal(countText);
 
   async function confirm() {
-    if (busyRef.current || !med?.id) return;
-    const clean = countText.trim().replace(",", ".");
-    const count = clean ? Number(clean) : NaN;
-    if (!Number.isFinite(count) || count < 0) {
+    if (busyRef.current || !alive.current || !med?.id || needsReview) return;
+    if (parsed.state!=="valid") {
       setError("Informe uma contagem válida (zero é permitido quando confirmado).");
       trigger("error");
       return;
     }
+    const count=parsed.value;
     busyRef.current = true;
     setBusy(true);
     setError("");
     try {
       if(!expectedRef.current||expectedRef.current.id!==med.id)throw Error("Confira a contagem novamente.");
       await confirmStockCount(med.id,count,expectedRef.current.snapshot);
+      if(!alive.current)return;
       trigger("success");
       showToast("Contagem física salva neste aparelho. Aguardando sincronização.", "info");
       router.replace(returnTo);
     } catch (cause) {
-      console.error("[M42 StockCount]", cause);
+      if(!alive.current)return;
       trigger("error");
       setError(operationFeedback(cause, "Não foi possível confirmar o saldo", true));
       expectedRef.current=null;
-      busyRef.current = false;
-      setBusy(false);
+      setNeedsReview(true);
+    }finally{
+      busyRef.current=false;
+      if(alive.current)setBusy(false);
     }
   }
 
@@ -65,18 +82,15 @@ function Conteudo() {
     </header>
     <section className="mx-auto max-w-xl space-y-4 px-4 pt-5">
       <div className="rounded-[22px] border border-surface-border bg-surface p-4">
-        <div className="flex items-center gap-3"><Package size={20} className="shrink-0 text-ice"/><div className="min-w-0"><h2 className="truncate text-base font-bold">{med?.nome || (medicamentos ? "Medicamento não encontrado" : "Carregando medicamento...")}</h2><p className="text-xs text-ink-muted">{med?.dosagem || "Contagem manual"}</p></div></div>
+        <div className="flex items-center gap-3"><Package size={20} className="shrink-0 text-ice"/><div className="min-w-0"><h2 className="truncate text-base font-bold">{med?.nome || (isLoading ? "Carregando medicamento..." : "Medicamento não encontrado")}</h2><p className="text-xs text-ink-muted">{med?.dosagem || "Contagem manual"}</p></div></div>
         {stock && <p className="mt-3 rounded-xl bg-surface-raised p-3 text-xs text-ink-muted">{stock.state === "unknown" ? "Saldo anterior: não informado" : `Saldo anterior registrado: ${stock.registeredQuantity} ${med?.estoque_unidade_medida || "unidades"}`}</p>}
       </div>
       <div className="rounded-[22px] border border-surface-border bg-surface p-4">
-        <label htmlFor="m42-saldo" className="flex items-center gap-2 text-sm font-semibold"><ClipboardList size={17} className="text-ice"/> Quantidade disponível agora</label>
-        <input id="m42-saldo" type="number" inputMode="decimal" min="0" step="any" value={countText} onChange={event => { if(med?.id&&expectedRef.current?.id!==med.id)expectedRef.current={id:med.id,snapshot:captureStockCount(med)}; setCountText(event.target.value); setError(""); }} placeholder="Ex.: 30 (ou 0, se confirmado)" aria-invalid={Boolean(error)} className="mt-3 min-h-12 w-full rounded-xl border border-surface-border bg-surface-raised px-4 text-base outline-none focus:border-ice"/>
+        <DecimalField label="Quantidade disponível agora" value={countText} unit={med?.estoque_unidade_medida||undefined} disabled={!med?.id||busy||needsReview} required placeholder="Ex.: 30 (ou 0, se confirmado)" error={error} onChange={raw=>{if(med?.id&&expectedRef.current?.id!==med.id)expectedRef.current={id:med.id,snapshot:captureStockCount(med)};setCountText(raw);setError("");}}/>
         <p className="mt-2 text-xs leading-relaxed text-ink-muted">Registre a contagem que você verificou. Isso corrige apenas o saldo, não cria compra, retirada ou receita. Se comprou ou retirou unidades, utilize Repor estoque para registrar o evento real.</p>
-        {error && <p role="alert" className="mt-2 text-xs text-coral">{error}</p>}
+        {needsReview&&<div className="mt-3 space-y-2"><p role="status" className="text-xs text-ink-muted">Confira o saldo registrado acima antes de repetir a operação.</p><Button type="button" variant="secondary" fullWidth disabled={!med?.id||busy} onClick={()=>{if(!med?.id)return;expectedRef.current={id:med.id,snapshot:captureStockCount(med)};setNeedsReview(false);setError("");}}>Rever saldo atual</Button></div>}
       </div>
-      <button type="button" onClick={confirm} disabled={!med?.id || busy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 text-sm font-bold text-void disabled:opacity-50">
-        {busy ? <Loader2 size={18} className="animate-spin"/> : <CheckCircle2 size={18}/>} Confirmar contagem
-      </button>
+      <Button type="button" fullWidth loading={busy} disabled={!med?.id||parsed.state!=="valid"||needsReview} onClick={confirm}><CheckCircle2 size={18}/> Confirmar contagem</Button>
     </section>
   </main></PageTransition>;
 }

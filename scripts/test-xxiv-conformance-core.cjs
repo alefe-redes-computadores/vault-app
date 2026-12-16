@@ -67,3 +67,16 @@ for(const path of ['app/documentos/novo/page.tsx','app/saude/documentos/novo/pag
  assert.match(src,/DocumentReviewCancelled/,path+' cancellation');
 }
 console.log('XXIV DS03 six principal creation routes traced; actual transaction and full flow certification separate');
+
+const decimalSource=fs.readFileSync('lib/forms/decimal-draft.ts','utf8');
+function decimalInvariants(api){
+ const parse=api.parseNonnegativeDecimal;
+ for(const [raw,value,display] of [['0',0,'0'],[' 0,00 ',0,'0'],['30',30,'30'],['01,50',1.5,'1,5'],['.5',.5,'0,5'],[',5',.5,'0,5'],['0.0000001',.0000001,'0,0000001'],['9007199254740991',9007199254740991,'9007199254740991']])assert.deepEqual(parse(raw),{state:'valid',value,display},raw);
+ for(const raw of ['','  '])assert.deepEqual(parse(raw),{state:'empty'});
+ for(const raw of ['1e2','0x20','1.234,56','1,234.56','1 000','1,','-1','+2','NaN','Infinity','9007199254740992','0.10000000000000001','0.'+'0'.repeat(350)+'1'])assert.equal(parse(raw).state,'invalid','ambiguous or inexact decimal must fail: '+raw);
+}
+decimalInvariants(load(decimalSource));
+const decimalGuard='if(!/^(?:\\d+(?:[.,]\\d+)?|[.,]\\d+)$/.test(text))return {state:"invalid",reason:"syntax"};';
+assert.equal(decimalSource.split(decimalGuard).length,2);
+assert.throws(()=>decimalInvariants(load(decimalSource.replace(decimalGuard,'if(text==="1e2")return {state:"valid",value:100,display:"100"}; '+decimalGuard))),/ambiguous or inexact decimal must fail: 1e2/);
+console.log('XXIV DC24 decimal state and precision, exponent mutation rejected');
