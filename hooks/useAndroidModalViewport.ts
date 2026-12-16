@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import {getTopVaultModalElement} from "@/hooks/useModalGuard";
+import {resolveModalViewport} from "@/lib/ui/modal-viewport";
 
 const INITIAL: {
   keyboardOpen: boolean;
@@ -16,10 +18,26 @@ function observeViewport() {
   let offsetTop: number | undefined;
   let focusTimer: number | undefined;
 
+  const editable='input:not([disabled]):not([readonly]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]), textarea:not([disabled]):not([readonly]), [contenteditable="true"]';
+  function revealActive(){
+    window.clearTimeout(focusTimer);
+    const target=document.activeElement;
+    if(!snapshot.keyboardOpen||!(target instanceof HTMLElement)||!target.matches(editable))return;
+    const dialog=getTopVaultModalElement()??target.closest<HTMLElement>('[role="dialog"][aria-modal="true"]');
+    if(!dialog?.contains(target))return;
+    focusTimer=window.setTimeout(()=>{
+      const top=getTopVaultModalElement()??target.closest<HTMLElement>('[role="dialog"][aria-modal="true"]');
+      if(!snapshot.keyboardOpen||top!==dialog||!target.isConnected||document.activeElement!==target||!dialog.contains(target))return;
+      for(let node:HTMLElement|null=target.parentElement;node&&dialog.contains(node);node=node.parentElement){
+        if(!/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)||node.scrollHeight<=node.clientHeight)continue;
+        const field=target.getBoundingClientRect(),frame=node.getBoundingClientRect();
+        if(field.top<frame.top||field.bottom>frame.bottom)node.scrollTo({top:node.scrollTop+(field.top+field.bottom-frame.top-frame.bottom)/2,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+        break;
+      }
+    },80);
+  }
   function update() {
-    const nextHeight = Math.max(240, Math.round(viewport?.height ?? window.innerHeight));
-    const nextTop = Math.max(0, Math.round(viewport?.offsetTop ?? 0));
-    const keyboardOpen = window.innerHeight - nextHeight > 120;
+    const {height:nextHeight,top:nextTop,keyboardOpen}=resolveModalViewport({layoutHeight:window.innerHeight,visualHeight:viewport?.height,offsetTop:viewport?.offsetTop,scale:viewport?.scale});
     if (height === nextHeight && offsetTop === nextTop && snapshot.keyboardOpen === keyboardOpen) return;
 
     height = nextHeight;
@@ -29,20 +47,10 @@ function observeViewport() {
       layerStyle: { height: `${height}px`, top: `${offsetTop}px`, bottom: "auto" },
     };
     listeners.forEach(notify => notify());
+    revealActive();
   }
 
-  function onFocusIn(event: FocusEvent) {
-    window.clearTimeout(focusTimer);
-    const target = event.target;
-    if (!(target instanceof HTMLElement) || !target.matches("input, textarea, [contenteditable='true']")) return;
-    focusTimer = window.setTimeout(() => {
-      if (!target.isConnected || document.activeElement !== target) return;
-      target.scrollIntoView({
-        block: "center",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-      });
-    }, 80);
-  }
+  function onFocusIn(){revealActive();}
 
   viewport?.addEventListener("resize", update);
   viewport?.addEventListener("scroll", update);

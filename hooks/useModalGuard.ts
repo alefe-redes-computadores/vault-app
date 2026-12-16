@@ -5,6 +5,12 @@ import { useEffect, useRef, type RefObject } from "react";
 /** Shared guard for presentation-only dialogs. Never commits application data. */
 const layers: symbol[] = [];
 const dismissals=new Map<symbol,()=>void>();
+const dialogs=new Map<symbol,HTMLElement|null>();
+const origins=new Map<symbol,HTMLElement|null>();
+export function getTopVaultModalElement():HTMLElement|null{
+ const token=layers.at(-1);
+ return token?dialogs.get(token)??null:null;
+}
 /** Native Back may ask the top modal only. A protected editor consumes Back without losing its draft. */
 export function requestTopModalDismiss():boolean{
  const token=layers.at(-1);if(!token)return false;
@@ -42,6 +48,7 @@ export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFo
       document.body.style.overflow = "hidden";
     }
     layers.push(token);
+    dialogs.set(token,dialogRef.current);origins.set(token,previousFocus);
     dismissals.set(token,()=>{if(dismissRef.current)closeRef.current();});
     const onTop = () => layers[layers.length - 1] === token;
     const frame = window.requestAnimationFrame(() => {
@@ -84,10 +91,27 @@ export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFo
       window.cancelAnimationFrame(frame);
       const wasTop = onTop();
       const index = layers.indexOf(token);
-      if (index !== -1) layers.splice(index, 1);
-      dismissals.delete(token);
+      const origin=origins.get(token)??null;
+      const removed=dialogs.get(token);
+      // Transfer an upper layer's return target when the lower layer disappears.
+      if(index!==-1){
+        for(const upper of layers.slice(index+1)){
+          const target=origins.get(upper);
+          if(target&&removed?.contains(target))origins.set(upper,origin);
+        }
+        layers.splice(index,1);
+      }
+      dismissals.delete(token);dialogs.delete(token);origins.delete(token);
       if (layers.length === 0) document.body.style.overflow = previousBodyOverflow;
-      if (wasTop && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      if(wasTop){
+        const top=getTopVaultModalElement();
+        const target=origin?.isConnected&&(!top||top.contains(origin))?origin:top?.isConnected?top:null;
+        if(target)target.focus({preventScroll:true});
+        else if(!top){
+          const main=document.querySelector<HTMLElement>("main");
+          if(main){const old=main.getAttribute("tabindex");main.setAttribute("tabindex","-1");main.focus({preventScroll:true});if(old===null)main.removeAttribute("tabindex");else main.setAttribute("tabindex",old);}
+        }
+      }
     };
   }, [open, dialogRef, returnFocus]);
 }

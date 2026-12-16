@@ -3,6 +3,8 @@ const assert=require('node:assert/strict'),fs=require('fs'),ts=require('typescri
 const doc=new EventTarget(),listeners=new Set(),frames=new Map(),api={};
 class Element{
  isConnected=true;
+ children=new Set();
+ contains(node){return node===this||this.children.has(node)}
  focus(){doc.activeElement=this}
  querySelectorAll(){return []}
 }
@@ -25,7 +27,7 @@ for(const lowerFirst of [true,false]){
   api.useModalGuard({open:true,returnFocus:{current:opener},dialogRef:{current:target},onClose:()=>calls.push(name),initialFocus:()=>target.focus()});
   return {target,opener,cleanup};
  }
- const a=mount('filters'),b=mount('sort');
+ const a=mount('filters'),b=mount('sort');a.target.children.add(b.opener);
  frames.forEach(fn=>fn());assert.equal(doc.activeElement,b.target);
  doc.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key:'Escape'}));
  assert.deepEqual(calls,['sort']);
@@ -33,7 +35,14 @@ for(const lowerFirst of [true,false]){
  first.cleanup();assert.equal(doc.body.style.overflow,'hidden');assert.equal(listeners.size,1);
  assert.equal(doc.activeElement,lowerFirst?b.target:b.opener);
  assert(api.requestTopModalDismiss());assert.deepEqual(calls,['sort',lowerFirst?'sort':'filters']);
- last.cleanup();assert.equal(doc.activeElement,last.opener);assert.equal(doc.body.style.overflow,'auto');
+ last.cleanup();assert.equal(doc.activeElement,a.opener);assert.equal(doc.body.style.overflow,'auto');
  assert(!api.requestTopModalDismiss());assert.equal(listeners.size+frames.size,0);
 }
+// Removed trigger in an otherwise live parent must focus that parent, not body.
+const root=new Element(),upper=new Element(),missing=new Element(),origin=new Element();
+root.children.add(missing);
+api.useModalGuard({open:true,returnFocus:{current:origin},dialogRef:{current:root},onClose:()=>{}});const closeRoot=cleanup;
+api.useModalGuard({open:true,returnFocus:{current:missing},dialogRef:{current:upper},onClose:()=>{}});const closeUpper=cleanup;
+frames.forEach(fn=>fn());missing.isConnected=false;closeUpper();assert.equal(doc.activeElement,root);
+closeRoot();assert.equal(doc.activeElement,origin);assert.equal(doc.body.style.overflow,'auto');
 console.log('H01 stack PASS top Escape, Back, both teardown orders, return focus, no leaked lock/listener/frame');

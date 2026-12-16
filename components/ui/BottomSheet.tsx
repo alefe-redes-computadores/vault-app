@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   createPortal,
@@ -70,14 +70,6 @@ export function BottomSheet({
   useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose, canDismiss: dismissible });
   const { layerStyle, keyboardOpen } = useAndroidModalViewport(isOpen && portalReady);
 
-  useLayoutEffect(() => {
-    if (!hideFooterWhileTyping || !keyboardOpen) return;
-    const field = document.activeElement;
-    if (field instanceof HTMLElement && sheetRef.current?.contains(field)) {
-      field.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }, [hideFooterWhileTyping, keyboardOpen, layerStyle]);
-
   if (
     !isOpen ||
     !portalReady
@@ -133,6 +125,7 @@ export function BottomSheet({
           sheetRef
         }
         role="dialog"
+        style={{maxHeight:"100%"}}
         tabIndex={-1}
         aria-modal="true"
         aria-label={

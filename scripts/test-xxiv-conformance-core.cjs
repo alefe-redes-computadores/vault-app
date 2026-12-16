@@ -80,3 +80,15 @@ const decimalGuard='if(!/^(?:\\d+(?:[.,]\\d+)?|[.,]\\d+)$/.test(text))return {st
 assert.equal(decimalSource.split(decimalGuard).length,2);
 assert.throws(()=>decimalInvariants(load(decimalSource.replace(decimalGuard,'if(text==="1e2")return {state:"valid",value:100,display:"100"}; '+decimalGuard))),/ambiguous or inexact decimal must fail: 1e2/);
 console.log('XXIV DC24 decimal state and precision, exponent mutation rejected');
+
+const viewportSource=fs.readFileSync('lib/ui/modal-viewport.ts','utf8');
+function viewportInvariants(api){
+ const resolve=api.resolveModalViewport;
+ assert.deepEqual(resolve({layoutHeight:800,visualHeight:176,offsetTop:40,scale:1}),{height:176,top:40,keyboardOpen:true},'short real viewport must remain short');
+ assert.deepEqual(resolve({layoutHeight:800,visualHeight:400,offsetTop:40,scale:2}),{height:400,top:40,keyboardOpen:false},'zoom is not keyboard');
+ assert.deepEqual(resolve({layoutHeight:360,visualHeight:360,scale:1}),{height:360,top:0,keyboardOpen:false});
+}
+viewportInvariants(load(viewportSource));
+const vpGuard='Math.max(1,Math.floor(raw))';assert.equal(viewportSource.split(vpGuard).length,2);
+assert.throws(()=>viewportInvariants(load(viewportSource.replace(vpGuard,'Math.max(240,Math.floor(raw))'))),/short real viewport must remain short/);
+console.log('XXIV DC26 real viewport geometry and zoom/keyboard separation, clamp mutation rejected');

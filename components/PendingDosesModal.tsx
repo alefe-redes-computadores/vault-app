@@ -4,6 +4,8 @@ import { useToast } from "@/components/ToastProvider";
 import {operationFeedback} from "@/lib/user-operation-feedback";
 import {DormantPendingDosesModal} from "@/components/DormantPendingDosesModal";
 import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
+import {useModalGuard,getTopVaultModalElement} from "@/hooks/useModalGuard";
+import {parseNonnegativeDecimal} from "@/lib/forms/decimal-draft";
 import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
 import {useMacro02AuthorityStatusR5} from "@/hooks/useMacro02ModeR5";
@@ -486,9 +488,9 @@ function PremiumPendingDosesModal({
   };
   const confirmStockCount=async()=>{
     if(!stockCount||existeProcessamento||resolutionLock.current)return;
-    const value=stockCount.value.trim();if(!/^\d+(?:[.,]\d+)?$/.test(value)){setStockNotice('Informe a quantidade física atual.');return;}
+    const parsed=parseNonnegativeDecimal(stockCount.value);if(parsed.state!=="valid"){setStockNotice('Informe a quantidade física atual em formato decimal válido.');return;}
     resolutionLock.current=true;setStockSaving(true);
-    try{await medicamentosRepository.confirmStockCount(stockCount.id,stockCount.personId,Number(value.replace(',','.')),stockCount.expected);setStockCount(null);setStockNotice('Contagem salva neste aparelho. Sincronização solicitada.');}
+    try{await medicamentosRepository.confirmStockCount(stockCount.id,stockCount.personId,parsed.value,stockCount.expected);setStockCount(null);setStockNotice('Contagem salva neste aparelho. Sincronização solicitada.');}
     catch(e){setStockNotice(operationFeedback(e,'Não foi possível confirmar a contagem',true));}
     finally{resolutionLock.current=false;setStockSaving(false);}
   };
@@ -542,89 +544,42 @@ function PremiumPendingDosesModal({
     ]
   );
 
-  useEffect(
+  const handleClose =
     () => {
       if (
-        !isOpen
+        saving||resolutionLock.current
       ) {
         return;
       }
 
-      const handleKeyDown =
-        (
-          event:
-            KeyboardEvent
-        ) => {
-          if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="dialog"]') && event.target.closest('[role="dialog"]') !== dialogRef.current)) return;
-          if (
-            event.key !==
-            "Escape"
-          ) {
-            return;
-          }
+      if (
+        selectedDose
+      ) {
+        trigger(
+          "vibrate"
+        );
 
-          if (
-            saving
-          ) {
-            return;
-          }
+        setSelectedDose(null);
 
-          if (
-            selectedDose
-          ) {
-            trigger(
-              "vibrate"
-            );
+        setCustomTimeOpen(
+          false
+        );
 
-            setSelectedDose(null);
+        return;
+      }
 
-            setCustomTimeOpen(
-              false
-            );
-
-            return;
-          }
-
-          trigger(
-            "vibrate"
-          );
-
-          onClose();
-        };
-
-      window.addEventListener(
-        "keydown",
-        handleKeyDown
+      trigger(
+        "vibrate"
       );
 
-      return () => {
-        window.removeEventListener(
-          "keydown",
-          handleKeyDown
-        );
-      };
-    },
-    [
-      isOpen,
-      saving,
-      selectedDose,
-      onClose,
-      trigger,
-    ]
-  );
+      onClose();
+    };
+
+  useModalGuard({open:isOpen,dialogRef,onClose:handleClose,canDismiss:!saving});
 
   useEffect(() => {
     if (!isOpen) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
-    return () => { document.body.style.overflow = oldOverflow; if (previous?.isConnected) previous.focus(); };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const frame=requestAnimationFrame(()=>{if(dialogRef.current){dialogRef.current.scrollTop=selectedDose?0:listScroll.current;dialogRef.current.focus({preventScroll:true});}});
+    const frame=requestAnimationFrame(()=>{if(dialogRef.current){dialogRef.current.scrollTop=selectedDose?0:listScroll.current;if(getTopVaultModalElement()===dialogRef.current)dialogRef.current.focus({preventScroll:true});}});
     return()=>cancelAnimationFrame(frame);
   }, [selectedDose,isOpen]);
 
@@ -687,37 +642,6 @@ function PremiumPendingDosesModal({
 
   const reviewCount = bulkResolutionOpen ? bulkTargets.length : stockConfirmationOpen ? stockTargets.length : remainingDoses.length;
   const singleEntry=!selectedDose&&!collectiveOpen&&!collectiveResult&&!bulkResolutionOpen&&!stockConfirmationOpen&&remainingDoses.length===1;
-
-  const handleClose =
-    () => {
-      if (
-        saving
-      ) {
-        return;
-      }
-
-      if (
-        selectedDose
-      ) {
-        trigger(
-          "vibrate"
-        );
-
-        setSelectedDose(null);
-
-        setCustomTimeOpen(
-          false
-        );
-
-        return;
-      }
-
-      trigger(
-        "vibrate"
-      );
-
-      onClose();
-    };
 
   const handleExpand =
     () => {
@@ -1025,14 +949,6 @@ function PremiumPendingDosesModal({
       <motion.div
         ref={dialogRef}
         tabIndex={-1}
-        onKeyDown={event => {
-          if (event.key !== "Tab" || !event.currentTarget.contains(event.target as Node)) return;
-          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex="0"]')).filter(x=>x.getClientRects().length);
-          const first=items[0], last=items[items.length-1];
-          if (!first) {event.preventDefault(); return;}
-          if (event.shiftKey && (document.activeElement===first || document.activeElement===event.currentTarget)) {event.preventDefault();last.focus();}
-          else if (!event.shiftKey && (document.activeElement===last || document.activeElement===event.currentTarget)) {event.preventDefault();first.focus();}
-        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pending-doses-title"
