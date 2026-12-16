@@ -350,7 +350,8 @@ body:has([role="dialog"][aria-modal="true"]) .vault-bottom-nav {
  */
 .vault-modal-layer {
   isolation: isolate;
-  z-index: 100 !important;
+  /* The shared modal guard may raise an actual nested layer above this default. */
+  z-index: 100;
 }
 
 /* M45 · VAULT Brain — brief entrance only; no looping glow or layout shift. */

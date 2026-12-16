@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePersons } from "@/hooks/usePersons";
 import { db, safeAddDocument, safeAddAnexoClinico } from "@/lib/db";
 import { useToast } from "@/components/ToastProvider";
-import { uploadLegacyFile } from "@/lib/supabase/storage";
+import { uploadGalleryAttachment } from "@/lib/supabase/storage";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
 import { compressImage, generateThumbnail } from "@/lib/imageCompression";
 import { useModalGuard } from "@/hooks/useModalGuard";
@@ -44,6 +44,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   const [isUploading, setIsUploading] = useState(false);
   const similarity=useSimilarDocumentReview(user?.id,isOpen?personId:null);
   const uploadLock = useRef(false);
+  const uploadAttempt=useRef<{owner:string;person:string;folder:"pessoal"|"saude";file:File;thumbnail:File|null;id:string;url?:string;thumbnailUrl?:string}|null>(null);
   const fileSelection = useRef(0);
 
   // Limpeza de memória (Evita vazamento do createObjectURL)
@@ -54,6 +55,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   }, [preview]);
 
   const resetState = () => {
+    uploadAttempt.current=null;
     fileSelection.current++;
     setFile(null);
     setThumbnailFile(null);
@@ -76,6 +78,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
     const selectedFile = e.target.files?.[0];
     if (!selectedFile || uploadLock.current) return;
     const selection=++fileSelection.current;
+    uploadAttempt.current=null;
     setFile(null);
     setThumbnailFile(null);
     setPreview(null);
@@ -128,15 +131,22 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       const reviewed=categoria==="pessoal"?await similarity.review({category_id:"pessoal",type:"outro",title:titulo.trim(),metadata:{},attachments:[{name:file.name}]}):null;
       reviewed?.assertCurrent();
       await assertScope();
-      const baseUuid=crypto.randomUUID();
-      const primary=await uploadLegacyFile(user.id,file,categoria,{id:baseUuid});
-      if(primary.error||!primary.url)throw Error('Envio não confirmado.');
-      const publicUrl=primary.url;
-      let thumbnailPublicUrl:string|undefined;
-      if(isImage&&thumbnailFile){
-        const thumbnail=await uploadLegacyFile(user.id,thumbnailFile,categoria,{id:baseUuid,thumbnail:true});
-        if(!thumbnail.error&&thumbnail.url)thumbnailPublicUrl=thumbnail.url;
+      let attempt=uploadAttempt.current;
+      if(!attempt||attempt.owner!==user.id||attempt.person!==personId||attempt.folder!==categoria||attempt.file!==file||attempt.thumbnail!==thumbnailFile){
+        attempt={owner:user.id,person:personId,folder:categoria,file,thumbnail:thumbnailFile,id:crypto.randomUUID()};
+        uploadAttempt.current=attempt;
       }
+      if(!attempt.url){
+        const primary=await uploadGalleryAttachment(user.id,file,categoria,attempt.id);
+        if(primary.error||!primary.url)throw Error('Envio não confirmado.');
+        attempt.url=primary.url;
+      }
+      const publicUrl=attempt.url;
+      if(isImage&&thumbnailFile&&!attempt.thumbnailUrl){
+        const thumbnail=await uploadGalleryAttachment(user.id,thumbnailFile,categoria,attempt.id,true);
+        if(!thumbnail.error&&thumbnail.url)attempt.thumbnailUrl=thumbnail.url;
+      }
+      const thumbnailPublicUrl=attempt.thumbnailUrl;
       await assertScope();
 
       reviewed?.assertCurrent();

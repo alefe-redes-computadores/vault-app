@@ -120,7 +120,7 @@ const fileEvidence='&&sameFile&&';
 assert.equal(ds03src.split(fileEvidence).length,2);
 assert.throws(()=>gallerySimilarity(load(ds03src.replace(fileEvidence,'&&'))),/gallery title and filename evidence only/);
 const galleryUpload=fs.readFileSync('components/UploadGaleriaModal.tsx','utf8');
-assert(galleryUpload.indexOf('await similarity.review(')<galleryUpload.indexOf('await uploadLegacyFile('));
+assert(galleryUpload.indexOf('await similarity.review(')<galleryUpload.indexOf('await uploadGalleryAttachment('));
 assert.match(galleryUpload,/reviewed\?\.assertCurrent\(\)/);
 assert.match(galleryUpload,/\},reviewed\?\.approval\)/);
 const dbSource=fs.readFileSync('lib/db/index.ts','utf8');
@@ -128,3 +128,17 @@ const legacyAdd=dbSource.slice(dbSource.indexOf('export async function safeAddDo
 assert.match(legacyAdd,/documentsRepository\.create\(input,\{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval\}\)/);
 assert.doesNotMatch(legacyAdd,/db\.documents\.add/);
 console.log('XXIII-R5 DS03 gallery filename evidence, scope, stale decision, and canonical writer trace PASS');
+
+// DC04: default layer CSS must not override guard-assigned inline stacking.
+const modalCss=fs.readFileSync('app/globals.css','utf8');
+function modalStackCss(css){const block=css.match(/\.vault-modal-layer\s*\{([^}]+)\}/)?.[1]??'';assert.match(block,/z-index:\s*100\s*;/,'canonical default stacking must remain overridable');}
+modalStackCss(modalCss);
+assert.throws(()=>modalStackCss(modalCss.replace('z-index: 100;','z-index: 100 !important;')),/canonical default stacking must remain overridable/);
+
+// The exact same file/scope attempt keeps its transport identity after stale review.
+assert.match(galleryUpload,/attempt\.owner!==user\.id\|\|attempt\.person!==personId\|\|attempt\.folder!==categoria\|\|attempt\.file!==file\|\|attempt\.thumbnail!==thumbnailFile/);
+assert.match(galleryUpload,/if\(!attempt\.url\)/);
+const galleryTransport=fs.readFileSync('lib/supabase/storage.ts','utf8').split('export async function uploadGalleryAttachment(')[1];
+assert.match(galleryTransport,/bucket\.download\(filePath\)/);
+assert.match(galleryTransport,/expected\.every\(\(v,i\)=>v===observed\[i\]\)/);
+assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);

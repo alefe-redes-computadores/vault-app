@@ -133,3 +133,27 @@ export async function uploadPrescriptionAttachment(userId:string,file:File,id:st
   return {url:locator,error:null};
  }catch{return {url:"",error:new Error("Envio do anexo não confirmado. Preserve o arquivo selecionado e confira novamente o mesmo envio.")};}
 }
+
+/** Recover only a known gallery object's exact bytes after an ambiguous upload.
+ * No overwrite, deletion, cross-folder read or claim based on public URL alone.
+ */
+export async function uploadGalleryAttachment(userId:string,file:File,folder:"pessoal"|"saude",id:string,thumbnail=false):Promise<{url:string;error:Error|null}>{
+ const result=await uploadLegacyFile(userId,file,folder,{id,thumbnail});
+ if(!result.error&&result.url)return result;
+ try{
+  if(!legacyUploadScopeA11(userId,folder)||!crypto.subtle)throw Error("scope");
+  await assertLegacySession(userId);
+  const filePath=userId+"/"+folder+"/"+legacyFileNameA11(file.name,file.type,id,thumbnail);
+  const bucket=supabase.storage.from(DEFAULT_BUCKET);
+  const {data,error}=await bucket.download(filePath);
+  if(error||!data||data.size!==file.size)throw Error("read");
+  const expected=new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()));
+  const observed=new Uint8Array(await crypto.subtle.digest("SHA-256",await data.arrayBuffer()));
+  if(!expected.every((v,i)=>v===observed[i]))throw Error("mismatch");
+  await assertLegacySession(userId);
+  const locator=bucket.getPublicUrl(filePath).data.publicUrl;
+  const target=resolveLegacyStorageObjectA11(locator,process.env.NEXT_PUBLIC_SUPABASE_URL??'',userId);
+  if(!target||target.bucket!==DEFAULT_BUCKET||target.path!==filePath)throw Error("locator");
+  return {url:locator,error:null};
+ }catch{return {url:"",error:new Error("Envio do arquivo não confirmado. Confira novamente o mesmo envio.")};}
+}
