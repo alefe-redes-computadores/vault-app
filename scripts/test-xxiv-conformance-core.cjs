@@ -163,7 +163,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
   require('fake-indexeddb/auto');
   const Dexie=require('dexie').default,{randomUUID}=require('node:crypto');
   const database=new Dexie('qa-xxiv-gallery-'+process.pid);
-  database.version(1).stores({persons:'id',anexos_clinicos:'id,person_id,user_id',documents:'id,person_id,user_id',syncQueue:'id,chave',vital_drafts:'id,user_id,person_id,[user_id+person_id],expires_at'});
+  database.version(1).stores({persons:'id',anexos_clinicos:'id,person_id,user_id',documents:'id,person_id,user_id',medicamentos:'id',syncQueue:'id,chave',vital_drafts:'id,user_id,person_id,[user_id+person_id],expires_at'});
   let owner='qa-owner',dispatches=0,failQueue=false;
   const windowPort={__isCloudUpdate:false,dispatchEvent(){dispatches++;}};
   const compile=text=>ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
@@ -179,6 +179,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
    const compiled=compile(journalSource),unit={exports:{}};
    assert.equal(compiled.diagnostics.length,0);
    new Function('module','exports','require',compiled.outputText)(unit,unit.exports,name=>{
+    if(name==='dexie')return {default:Dexie};
     if(name==='@/lib/db')return {db:database};
     if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:owner}},error:null})};
     if(name==='@/lib/a11/storage-compat')return load(fs.readFileSync('lib/a11/storage-compat.ts','utf8'));
@@ -235,6 +236,16 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
      owner='other';await assert.rejects(a.prepareGalleryUpload(gs,'saude',file,guard),/retomar/);owner=gs.userId;
      const url='https://example.invalid/storage/v1/object/public/vault-attachments/'+checkpoint.primary_path;
      const gd={user_id:owner,person_id:gs.personId,nome:'Recovered QA',tipo:'Recovered QA',url};
+     await assert.rejects(a.consumeGalleryUpload(first,gs,'saude',first.id,url),/retomar/);
+     await assert.rejects(database.transaction('rw',[database.anexos_clinicos,database.syncQueue,database.table('vital_drafts')],()=>a.consumeGalleryUpload(first,gs,'saude',first.id,url)),/retomar/);
+     await assert.rejects(database.transaction('rw',[database.anexos_clinicos,database.syncQueue,database.table('vital_drafts')],async()=>{await database.anexos_clinicos.add({...gd,id:first.id,synced:false});await a.consumeGalleryUpload(first,gs,'saude',first.id,url);}),/retomar/);
+     assert.equal(await database.anexos_clinicos.get(first.id),undefined,'record without intent cannot consume');
+     const wrongQueue={id:randomUUID(),chave:'anexos_clinicos:'+first.id,table:'anexos_clinicos',operation:'add',payload:{...gd,id:first.id,user_id:'foreign'}};
+     await database.syncQueue.add(wrongQueue);
+     await assert.rejects(save(gd,undefined,first),/envio existente/);
+     assert.deepEqual(await database.syncQueue.get(wrongQueue.id),wrongQueue,'orphan intent untouched');
+     await assert.rejects(queueMod.exports.enfileirarOperacao('anexos_clinicos','add',{...gd,id:first.id},{dispatchSync:false}),/contexto conflitante/);
+     await database.syncQueue.delete(wrongQueue.id);
      await assert.rejects(save({...gd,url:url.replace(first.id,other.id)},undefined,first),/retomar/);
      await assert.rejects(save({...gd,person_id:'gallery-p2'},undefined,first),/retomar/);
      failQueue=true;await assert.rejects(save(gd,undefined,first),/synthetic queue quota/);failQueue=false;
@@ -247,6 +258,45 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
      assert.equal(await database.anexos_clinicos.count(),2,'no second record from consumed journal');
      assert(await database.table('vital_drafts').get(other.key));assert(await database.table('vital_drafts').get(altered.key));
      console.log('XXIII-R5 actual durable gallery journal + clinical writer: resume, scope, exact bytes, rollback and consumption PASS');
+     // Extract and execute the real personal document create method; unrelated
+     // notification and prescription ports are explicitly isolated.
+     const source=fs.readFileSync('lib/repositories/documents.ts','utf8');
+     const start=source.indexOf('  async create('),end=source.indexOf('  // ==========================================================\n  // UPDATE',start);
+     assert(start>=0&&end>start);
+     const createSource='module.exports={'+source.slice(start,end)+'};';
+     const compiled=compile(createSource),unit={exports:{}};
+     assert.equal(compiled.diagnostics.length,0);
+     const no=()=>{throw Error('unexpected prescription path');};
+     const deps={
+      db:database,requirePersonId:id=>{assert(id);return id;},getAuthenticatedUserId:async()=>owner,
+      normalizeOptionalId:v=>v||undefined,normalizeOptionalText:v=>v||undefined,
+      validateGlobalRelations:async()=>{},validateHealthEntityReference:no,generateId:randomUUID,
+      planClinicalAttachmentNames:load(fs.readFileSync('lib/health-documents/attachment-presentation-names.ts','utf8')).planClinicalAttachmentNames,
+      isMedicationPrescription:()=>false,prepareMacro02ClinicalWrite:no,RESIDUAL_TABLES:[],
+      assertDocumentSimilarityApproval:ds03.assertDocumentSimilarityApproval,findSimilarDocuments:ds03.findSimilarDocuments,DOCUMENT_REVIEW_CHANGED:ds03.DOCUMENT_REVIEW_CHANGED,
+      enfileirarOperacao:async(...args)=>{if(failQueue)throw Error('synthetic queue quota');return queueMod.exports.enfileirarOperacao(...args);},
+      runMacro02ResidualWrite:no,buildMedicationFromPrescription:no,solicitarProcessamentoSync:queueMod.exports.solicitarProcessamentoSync,
+      reconcileDocumentExpiryNotification:async()=>{},
+     };
+     new Function('module','exports','require',...Object.keys(deps),compiled.outputText)(unit,unit.exports,name=>{
+      if(name==='@/lib/health-documents/gallery-upload-journal')return makeJournal();
+      throw Error('unexpected personal writer port '+name);
+     },...Object.values(deps));
+     const personal=await a.prepareGalleryUpload(gs,'pessoal',file,guard),personalCheckpoint=await database.table('vital_drafts').get(personal.key);
+     const personalUrl='https://example.invalid/storage/v1/object/public/vault-attachments/'+personalCheckpoint.primary_path;
+     const personalDraft={id:personal.id,person_id:gs.personId,category_id:'pessoal',type:'outro',title:'Personal QA',metadata:{},attachments:[{id:personal.id,url:personalUrl,name:file.name,type:'pdf',uploaded_at:new Date().toISOString()}],is_favorite:false};
+     const opts={expectedUserId:owner,requireSimilarityReview:true,galleryUpload:personal};
+     const create=unit.exports.create;
+     await assert.rejects(create({...personalDraft,attachments:[{...personalDraft.attachments[0],id:other.id}]},opts),/contexto/);
+     failQueue=true;await assert.rejects(create(personalDraft,opts),/synthetic queue quota/);failQueue=false;
+     assert(await database.table('vital_drafts').get(personal.key));assert.equal(await database.documents.get(personal.id),undefined);
+     const personalId=await create(personalDraft,opts);assert.equal(personalId,personal.id);
+     assert.equal(await database.table('vital_drafts').get(personal.key),undefined);
+     assert.equal((await database.documents.get(personalId)).attachments[0].url,personalUrl);
+     assert(await database.syncQueue.where('chave').equals('documents:'+personalId).first());
+     await assert.rejects(create(personalDraft,opts));
+     assert.equal(await database.documents.count(),1);
+     console.log('XXIII-R5 actual personal repository create + journal + ordinary queue: receipt identity and rollback PASS');
     }finally{if(originalOrigin===undefined)delete process.env.NEXT_PUBLIC_SUPABASE_URL;else process.env.NEXT_PUBLIC_SUPABASE_URL=originalOrigin;}
   }finally{database.close();await database.delete();}
   console.log('XXIII-R5 actual clinical gallery writer + real ordinary queue + IndexedDB rollback PASS');

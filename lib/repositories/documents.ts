@@ -916,6 +916,7 @@ export const documentsRepository = {
           const med=await db.medicamentos.get(document.entidade_id!);
           if(!med||med.user_id!==userId||med.person_id!==personId||document.metadata?.medicamento_id!==med.id||document.metadata?.dosage!==med.dosagem)throw Error("Confira o medicamento da receita.");
         }
+        if(galleryUpload&&await db.syncQueue.where("chave").equals("documents:"+docId).first())throw Error("Confira o envio existente antes de salvar.");
         await db.documents.add(
           document
         );

@@ -1,3 +1,4 @@
+import Dexie from "dexie";
 import {db} from "@/lib/db";
 import {getLocalFirstAuthUser} from "@/lib/supabase/local-auth";
 import {legacyFileNameA11,legacyUploadScopeA11,resolveLegacyStorageObjectA11} from "@/lib/a11/storage-compat";
@@ -59,9 +60,29 @@ export async function prepareGalleryUpload(scope:Scope,folder:Folder,file:File,g
  * consumes the intent; it never asserts an ACK or deletes remote storage.
  */
 export async function consumeGalleryUpload(ref:GalleryUploadRef,scope:Scope,folder:Folder,recordId:string,url:unknown):Promise<void>{
+ const tx=Dexie.currentTransaction;
+ if(!tx||tx.db!==db||tx.mode!=="readwrite")throw fail();
  const t=table(),row=inspect(await t.get(ref.key),scope,folder,ref);
  const locator=resolveLegacyStorageObjectA11(url,process.env.NEXT_PUBLIC_SUPABASE_URL??"",scope.userId);
  if(recordId!==ref.id||!locator||locator.bucket!=="vault-attachments"||locator.path!==row.primary_path||
    !row.primary_path.startsWith(scope.userId+"/"+folder+"/"+ref.id+"."))throw fail();
+ const tableName=folder==="pessoal"?"documents":"anexos_clinicos";
+ const owned=(value:unknown):value is Record<string,unknown>=>{
+  if(!value||typeof value!=="object")return false;
+  const v=value as Record<string,unknown>;
+  return v.id===recordId&&v.user_id===scope.userId&&v.person_id===scope.personId;
+ };
+ const matches=(value:unknown)=>{
+  if(!owned(value))return false;
+  if(folder==="saude")return value.url===url;
+  const attachments=value.attachments;
+  return value.category_id==="pessoal"&&value.type==="outro"&&Array.isArray(attachments)&&attachments.length===1&&
+   attachments[0]?.id===recordId&&attachments[0]?.url===url;
+ };
+ const saved=await db.table(tableName).get(recordId);
+ const intents=await db.syncQueue.where("chave").equals(tableName+":"+recordId).toArray();
+ const intent=intents[0];
+ if(!matches(saved)||saved?.synced!==false||intents.length!==1||intent.table!==tableName||intent.operation!=="add"||
+   !matches(intent.payload))throw fail();
  await t.delete(ref.key);
 }

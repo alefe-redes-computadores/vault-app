@@ -3336,6 +3336,7 @@ export async function safeAddAnexoClinico(
       db.anexos_clinicos.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
     ]);
     assertClinicalGalleryApproval(similarityApproval,{userId,personId},{category_id:"saude",type:"outro",title,metadata:{},clinicalGalleryFileKind:kind},documents,legacy);
+    if(galleryUpload&&await db.syncQueue.where("chave").equals("anexos_clinicos:"+id).first())throw Error("Confira o envio existente antes de salvar.");
     await db.anexos_clinicos.add(full);
     await enfileirarOperacao("anexos_clinicos","add",full,{dispatchSync:false});
     if(galleryUpload&&journal)await journal.consumeGalleryUpload(galleryUpload,{userId,personId},"saude",id,full.url);
