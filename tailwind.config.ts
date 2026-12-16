@@ -19,6 +19,7 @@ const config: Config = {
         },
         ink: {
           primary: "rgb(var(--text-ink-primary) / <alpha-value>)",
+          secondary: "rgb(var(--text-ink-secondary) / <alpha-value>)",
           muted: "rgb(var(--text-ink-muted) / <alpha-value>)",
           faint: "rgb(var(--text-ink-faint) / <alpha-value>)",
         },

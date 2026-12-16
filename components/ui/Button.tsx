@@ -59,10 +59,11 @@ function ButtonComponent(
 
   return (
     <button
+      {...props}
       ref={ref}
       onClick={handleClick}
       disabled={disabled || loading}
-      aria-busy={loading || undefined}
+      aria-busy={loading || props['aria-busy'] || undefined}
       className={`
         ${variants[variant]}
         ${loading ? loadingStates[variant] : ""}
@@ -73,7 +74,6 @@ function ButtonComponent(
         focus:outline-none focus:ring-2 focus:ring-ice/40 focus:ring-offset-2 focus:ring-offset-void
         ${className}
       `}
-      {...props}
     >
       {loading ? (
         <span className="flex items-center justify-center gap-2">
