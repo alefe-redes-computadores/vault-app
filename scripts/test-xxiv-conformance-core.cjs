@@ -6,6 +6,32 @@ function load(text){
  assert.equal(result.diagnostics.length,0);
  const m={exports:{}};new Function('module','exports',result.outputText)(m,m.exports);return m.exports;
 }
+// DC06: actual shared adapter, isolated synthetic browser ports (not Android).
+const hapticSource=fs.readFileSync('lib/haptics.ts','utf8');
+function loadHaptics(src,windowPort,navigatorPort){
+ const result=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+ assert.equal(result.diagnostics.length,0);
+ const m={exports:{}};new Function('module','exports','window','navigator',result.outputText)(m,m.exports,windowPort,navigatorPort);return m.exports;
+}
+function hapticInvariants(src){
+ const calls=[],nav={vibrate:(pattern)=>{calls.push(pattern);return true;}};
+ const api=loadHaptics(src,{},nav),first=api.useHapticFeedback(),second=api.useHapticFeedback();
+ assert.equal(first,second,'haptic hook identity must stay stable');
+ assert.equal(first.trigger,api.triggerHaptic,'hook and standalone must use the same actuator');
+ first.trigger('success');api.triggerHaptic('error');second.trigger();api.triggerHaptic('heavy');api.triggerHaptic('light');
+ assert.deepEqual(calls,[[10,50,10],[30,50,30,50,30],10,[20,40,20,40,20],5],'one actuator invocation per explicit event and original patterns');
+ loadHaptics(src,undefined,nav).triggerHaptic('success');assert.equal(calls.length,5,'SSR never invokes actuator');
+ assert.doesNotThrow(()=>loadHaptics(src,{},{}).triggerHaptic());
+ const denied=loadHaptics(src,{},{vibrate:()=>{throw Error('synthetic device restriction');}});
+ assert.doesNotThrow(()=>denied.triggerHaptic('success'),'optional haptic failure cannot interrupt a durable operation');
+}
+hapticInvariants(hapticSource);
+const hapticStableAnchor='return HAPTIC_FEEDBACK;';assert.equal(hapticSource.split(hapticStableAnchor).length,2);
+assert.throws(()=>hapticInvariants(hapticSource.replace(hapticStableAnchor,'return { trigger: triggerHaptic };')),/haptic hook identity must stay stable/);
+const hapticActuatorAnchor='navigator.vibrate(PATTERNS[pattern]);';assert.equal(hapticSource.split(hapticActuatorAnchor).length,2);
+assert.throws(()=>hapticInvariants(hapticSource.replace(hapticActuatorAnchor,hapticActuatorAnchor+hapticActuatorAnchor)),/one actuator invocation per explicit event/);
+console.log('XXIII-R6 DC06 actual common haptic actuator: stable hook identity, original patterns, unsupported/SSR/throwing ports and rejected duplicate/unstable mutations PASS; Android physical not inferred');
+
 function invariants({isCivilDate,isCivilMinute,completeCivilDateTime,splitCivilDraft}){
  assert.equal(isCivilDate('2024-02-29'),true);assert.equal(isCivilDate('2025-02-29'),false);
  assert.equal(isCivilDate('1900-02-29'),false);assert.equal(isCivilDate('2000-02-29'),true);
