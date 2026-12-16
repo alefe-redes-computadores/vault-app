@@ -13,7 +13,7 @@ assert(group.includes('line-clamp-2 break-words')&&group.includes('onToggle')&&g
 assert(filters.includes('clearRef.current?.focus')&&filters.includes('useModalGuard({')&&filters.includes('returnFocus:triggerRef'),'filter sheet focus and scroll recovery');
 assert(search.includes('role="search"')&&search.includes('enterKeyHint="search"')&&search.includes('onChange(event.target.value)'),'search accessible and reactive');
 const modalGuard=read('hooks/useModalGuard.ts');
-assert(sheet.includes('useModalGuard({ open: isOpen && portalReady')&&modalGuard.includes('previousFocus?.isConnected')&&modalGuard.includes('previousFocus.focus({ preventScroll: true })')&&sheet.includes('role="dialog"')&&sheet.includes('aria-modal="true"'),'bottom sheet returns keyboard focus via shared modal guard');
+assert(sheet.includes('useModalGuard({ open: isOpen && portalReady')&&modalGuard.includes('origin?.isConnected')&&modalGuard.includes('target.focus({preventScroll:true})')&&modalGuard.includes('getTopVaultModalElement()')&&sheet.includes('role="dialog"')&&sheet.includes('aria-modal="true"'),'bottom sheet returns keyboard focus via shared modal guard');
 assert(button.includes("aria-busy={loading || props['aria-busy'] || undefined}")&&button.includes('disabled={disabled || loading}'),'loading blocks duplicate submissions');
 assert(card.includes('initial={false}')&&card.includes('contentVisibility: medicationFlow ? "visible" : "auto"')&&card.includes('interactiveContent'),'large lists avoid per-item entrance animation');
 console.log('V302 GLOBAL MACRO: seven UI subsystems validated');

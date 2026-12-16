@@ -45,4 +45,23 @@ api.useModalGuard({open:true,returnFocus:{current:origin},dialogRef:{current:roo
 api.useModalGuard({open:true,returnFocus:{current:missing},dialogRef:{current:upper},onClose:()=>{}});const closeUpper=cleanup;
 frames.forEach(fn=>fn());missing.isConnected=false;closeUpper();assert.equal(doc.activeElement,root);
 closeRoot();assert.equal(doc.activeElement,origin);assert.equal(doc.body.style.overflow,'auto');
+// A blocked top modal consumes Back and Escape, without reaching the lower layer.
+const protectedOrigin=new Element(),protectedLayer=new Element();let closes=0;
+api.useModalGuard({open:true,returnFocus:{current:protectedOrigin},dialogRef:{current:protectedLayer},onClose:()=>closes++,canDismiss:false});const closeProtected=cleanup;
+frames.forEach(fn=>fn());
+assert(api.requestTopModalDismiss());
+const blockedEscape=Object.assign(new Event('keydown',{cancelable:true}),{key:'Escape'});doc.dispatchEvent(blockedEscape);
+assert(blockedEscape.defaultPrevented);assert.equal(closes,0);assert.equal(doc.activeElement,protectedLayer);
+closeProtected();assert.equal(doc.activeElement,protectedOrigin);assert.equal(doc.body.style.overflow,'auto');
+// A false-green control: a focus restoration bypass must fail this test's invariant.
+const mutantSource=fs.readFileSync('hooks/useModalGuard.ts','utf8'),anchor='if(target)target.focus({preventScroll:true});';
+assert.equal(mutantSource.split(anchor).length,2);
+const mutant={};
+const mutantJs=ts.transpileModule(mutantSource.replace(anchor,'if(target){}'),{compilerOptions:{target:9,module:1}}).outputText;
+Function('exports','require','document','window','HTMLElement',mutantJs)(mutant,()=>react,documentPort,win,Element);
+const mutantOrigin=new Element(),mutantLayer=new Element();
+mutant.useModalGuard({open:true,returnFocus:{current:mutantOrigin},dialogRef:{current:mutantLayer},onClose:()=>{}});const closeMutant=cleanup;
+frames.forEach(fn=>fn());closeMutant();
+assert.throws(()=>assert.equal(doc.activeElement,mutantOrigin,'focus restoration invariant'),/focus restoration invariant/);
+assert.equal(doc.body.style.overflow,'auto');assert.equal(listeners.size+frames.size,0);
 console.log('H01 stack PASS top Escape, Back, both teardown orders, return focus, no leaked lock/listener/frame');
