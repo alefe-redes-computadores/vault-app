@@ -577,28 +577,58 @@ assert.match(galleryUpload,/Para retomar, selecione o mesmo arquivo e salve nova
 const experienceProvider=fs.readFileSync('components/ExperiencePreferencesProvider.tsx','utf8');
 assert.match(experienceProvider,/if\(!current\(\)\)return;/);
 assert.match(experienceProvider,/catch\{if\(current\(\)\)showError/);
-async function experiencePreferenceFence(){
+async function experiencePreferenceFence(mutate=false){
  require('fake-indexeddb/auto');
  const Dexie=require('dexie').default;
- const db=new Dexie('qa-experience-fence-'+process.pid);
+ const db=new Dexie('qa-experience-fence-'+process.pid+(mutate?'-mutant':'-valid'));
  db.version(1).stores({settings:'id,user_id',syncQueue:'id'});
  const src=fs.readFileSync('lib/repositories/settings.ts','utf8');
  const start=src.indexOf('  async setExperiencePreference<'),end=src.indexOf('  async setHomeContextPreference(',start);
  assert(start>=0&&end>start);
- const out=ts.transpileModule('module.exports={'+src.slice(start,end)+'};',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+ const helperStart=src.indexOf('export function validDefaultPersonRevision'),helperEnd=src.indexOf('type Alert =',helperStart);
+ assert(helperStart>=0&&helperEnd>helperStart);
+ const {selectSettingsWriteTarget}=load(src.slice(helperStart,helperEnd));
+ const {validExperienceValue,validExperiencePreference,mergeExperiencePreferences,nextExperiencePreference}=load(fs.readFileSync('lib/preferences/experience.ts','utf8'));
+ let method=src.slice(start,end);
+ const finalGuard='await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false});\n      guard();';
+ assert.equal(method.split(finalGuard).length,2,'DC29 final transaction guard mutation anchor');
+ if(mutate)method=method.replace(finalGuard,finalGuard.replace('\n      guard();',''));
+ const out=ts.transpileModule('module.exports={'+method+'};',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
  assert.equal(out.diagnostics.length,0);
  const m={exports:{}};let current=true,late=false,wakes=0;
  const guard=()=>{if(!current)throw Error('stale context');};
- new Function('module','exports','db','validExperienceValue','selectSettingsWriteTarget','mergeExperiencePreferences','nextExperiencePreference','enfileirarOperacao','solicitarProcessamentoSync',out.outputText)(m,m.exports,db,()=>true,(rows,uid)=>rows.find(r=>r.user_id===uid),(rows,uid)=>rows.find(r=>r.user_id===uid)?.experience_preferences??[],(choices,key,value)=>({key,value}),async(table,operation,payload)=>{await db.syncQueue.put({id:payload.id,payload});if(late)current=false;},()=>wakes++);
+ new Function('module','exports','db','validExperienceValue','selectSettingsWriteTarget','mergeExperiencePreferences','nextExperiencePreference','enfileirarOperacao','solicitarProcessamentoSync',out.outputText)(m,m.exports,db,validExperienceValue,selectSettingsWriteTarget,mergeExperiencePreferences,nextExperiencePreference,async(table,operation,payload,options)=>{assert.equal(table,'settings');assert.equal(options.dispatchSync,false);await db.syncQueue.put({id:payload.id,table,operation,payload});if(late)current=false;},()=>wakes++);
  try{
-  await m.exports.setExperiencePreference('a','home_mode','compact',guard);
+  await assert.rejects(m.exports.setExperiencePreference('a','home_mode','compact',guard),/Preferência inválida/);
+  assert.equal(await db.settings.count(),0);assert.equal(await db.syncQueue.count(),0);assert.equal(wakes,0);
+  assert.equal(await m.exports.setExperiencePreference('a','home_mode','essential',guard),true);
+  const existing=await db.settings.where('user_id').equals('a').first();
+  assert(validExperiencePreference(existing.experience_preferences[0]),'canonical preference grammar and revision');
+  const unchanged=await db.settings.toArray(),unchangedQueue=await db.syncQueue.toArray();
+  assert.equal(await m.exports.setExperiencePreference('a','home_mode','essential',guard),false);
+  assert.deepEqual(await db.settings.toArray(),unchanged);assert.deepEqual(await db.syncQueue.toArray(),unchangedQueue);assert.equal(wakes,1);
+  await db.settings.update(existing.id,{default_person_id:'qa-person',brain_v5_alert_ledger:[{key:'synthetic-preserved'}]});
   const before=await db.settings.toArray(),queue=await db.syncQueue.toArray();
-  late=true;await assert.rejects(m.exports.setExperiencePreference('a','home_mode','complete',guard),/stale context/);
+  current=false;await assert.rejects(m.exports.setExperiencePreference('a','home_mode','complete',guard),/stale context/);
+  assert.deepEqual(await db.settings.toArray(),before);assert.deepEqual(await db.syncQueue.toArray(),queue);
+  current=true;late=true;
+  await assert.rejects(m.exports.setExperiencePreference('a','home_mode','complete',guard),/stale context/,'late scope guard must reject before durable commit');
   assert.deepEqual(await db.settings.toArray(),before);assert.deepEqual(await db.syncQueue.toArray(),queue);assert.equal(wakes,1);
-  current=true;late=false;await m.exports.setExperiencePreference('b','home_mode','complete',guard);
-  assert.equal((await db.settings.where('user_id').equals('a').first()).experience_preferences[0].value,'compact');
+  current=true;late=false;assert.equal(await m.exports.setExperiencePreference('b','home_mode','complete',guard),true);
+  assert.equal((await db.settings.where('user_id').equals('a').first()).experience_preferences[0].value,'essential');
   assert.equal((await db.settings.where('user_id').equals('b').first()).experience_preferences[0].value,'complete');
+  assert.equal(await m.exports.setExperiencePreference('a','medication_density','comfortable',guard),true);
+  const a=await db.settings.where('user_id').equals('a').first();
+  assert.equal(a.default_person_id,'qa-person');assert.deepEqual(a.brain_v5_alert_ledger,[{key:'synthetic-preserved'}]);
+  assert.deepEqual(mergeExperiencePreferences(await db.settings.toArray(),'a').map(({key,value})=>({key,value})),[{key:'home_mode',value:'essential'},{key:'medication_density',value:'comfortable'}]);
+  assert.deepEqual(mergeExperiencePreferences(await db.settings.toArray(),'b').map(({key,value})=>({key,value})),[{key:'home_mode',value:'complete'}]);
+  assert.equal(wakes,3);
  }finally{db.close();await db.delete();}
- console.log('XXIII-R5 DC29 experience preference transaction: stale context rollback and account isolation PASS');
 }
-experiencePreferenceFence().catch(error=>{console.error(error);process.exitCode=1;});
+(async()=>{
+ await experiencePreferenceFence();
+ let rejected=false;
+ try{await experiencePreferenceFence(true);}catch(error){assert.match(error.message,/late scope guard must reject before durable commit/);rejected=true;}
+ assert(rejected,'DC29 deleted transaction guard must be rejected');
+ console.log('XXIII-R6 DC29 actual preference grammar, revisions, settings writer, IndexedDB rollback, scoped choices, independent clinical fields and rejected late-guard mutation PASS');
+})().catch(error=>{console.error(error);process.exitCode=1;});
