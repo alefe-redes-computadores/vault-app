@@ -59,7 +59,7 @@ export function HealthRelationPicker(props:Props){
   const {user}=useAuth();const {activePersonId}=useActivePersonId();
   return <ScopedRelationPicker key={JSON.stringify([user?.id,activePersonId])} {...props} userId={user?.id} activePersonId={activePersonId}/>;
 }
-function ScopedRelationPicker({ children, value, defaultValue = "", onValueChange, title, id, className = "", disabled, required, medications, medication: relatedMedication, kind, compact, renderIcon, searchable,userId,activePersonId }: Props&{userId?:string;activePersonId?:string|null}) {
+function ScopedRelationPicker({ children, value, defaultValue = "", onValueChange, title, id, className = "", disabled, required, medications, medication: relatedMedication, kind, compact, renderIcon, searchable,userId,activePersonId }: Props&{userId?:string;activePersonId:string|null}) {
   const [open, setOpen] = useState(false);
   const [attempted,setAttempted]=useState(false);
   const errorId=useId();
