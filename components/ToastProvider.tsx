@@ -158,9 +158,7 @@ export function ToastProvider({
 }) {
   const [toasts, setToasts] =
     useState<ToastData[]>([]);
-  const [detailsId, setDetailsId] = useState<string | null>(null);
-  // Resolve the receipt from current feedback, never retain a stale copy after update/retry.
-  const details = toasts.find(toast => toast.id === detailsId) ?? null;
+  const [details, setDetails] = useState<ToastData | null>(null);
   const reduceMotion = useReducedMotion();
   const automaticFeedback=useRef(new Map<string,{id:string;at:number}>());
 
@@ -176,7 +174,7 @@ export function ToastProvider({
             toast.id !== id
         )
       );
-      setDetailsId(current => current === id ? null : current);
+      setDetails(current => current?.id === id ? null : current);
     },
     []
   );
@@ -184,7 +182,7 @@ export function ToastProvider({
   const clearToasts =
     useCallback(() => {
       setToasts([]);
-      setDetailsId(null);
+      setDetails(null);
       automaticFeedback.current.clear();
     }, []);
 
@@ -199,20 +197,19 @@ export function ToastProvider({
         Omit<ToastData, "id">
       >
     ) => {
-      setToasts((current) =>
-        current.map((toast) =>
-          toast.id === id
-            ? {
-                ...toast,
-                ...data,
-                message: (data.type ?? toast.type) === "error"
-                  ? presentErrorToast(data.message ?? toast.message)
-                  : data.message ?? toast.message,
-                duration: resolveToastDuration(toast.type, toast.duration, data.type ?? toast.type, data.duration),
-              }
-            : toast
-        )
-      );
+      const applyToastUpdate = (toast: ToastData): ToastData => ({
+        ...toast,
+        ...data,
+        message: (data.type ?? toast.type) === "error"
+          ? presentErrorToast(data.message ?? toast.message)
+          : data.message ?? toast.message,
+        duration: resolveToastDuration(toast.type, toast.duration, data.type ?? toast.type, data.duration),
+      });
+      setToasts(current => current.map(toast => toast.id === id ? applyToastUpdate(toast) : toast));
+      // The open receipt may outlive a transient toast evicted by unrelated
+      // feedback. Update that exact receipt via the same transition, preserving
+      // reading context until dismissal or replacement of its own operation.
+      setDetails(current => current?.id === id ? applyToastUpdate(current) : current);
     },
     []
   );
@@ -258,6 +255,7 @@ export function ToastProvider({
         return next.filter((toast) => toast.type === "error" || transient.includes(toast));
       });
 
+      if (operationKey) setDetails(current => current?.operationKey === operationKey ? null : current);
       return id;
     },
     []
@@ -400,16 +398,16 @@ export function ToastProvider({
                 transition={{ duration: reduceMotion ? 0 : 0.15 }}>
                 <Toast message={toast.message} type={toast.type} duration={details?.id === toast.id ? 0 : toast.duration}
                   onClose={() => hideToast(toast.id)} icon={toast.icon} action={toast.action}
-                  onDetails={toast.type === "error" || toast.detailLines?.length ? () => setDetailsId(toast.id) : undefined} />
+                  onDetails={toast.type === "error" || toast.detailLines?.length ? () => setDetails(toast) : undefined} />
               </motion.div>
             ))}
           </AnimatePresence>
         </div>
       </div>
       {details && (
-        <BottomSheet isOpen onClose={() => setDetailsId(null)} title={details.type==="error"?"Não foi possível concluir":"Detalhes do registro"}
+        <BottomSheet isOpen onClose={() => setDetails(null)} title={details.type==="error"?"Não foi possível concluir":"Detalhes do registro"}
           titleIcon={<AlertCircle className={details.type==="error"?"text-coral":details.type==="warning"?"text-amber-200":"text-ice"} size={22} aria-hidden="true" />}
-          footer={<Button fullWidth onClick={() => setDetailsId(null)}>Entendi</Button>}>
+          footer={<Button fullWidth onClick={() => setDetails(null)}>Entendi</Button>}>
           <section className="space-y-2 rounded-2xl bg-void p-4">
             <h3 className="font-medium text-ink-primary">{details.type==="error"?"O que aconteceu?":details.message}</h3>
             {details.type==="error"&&<p className="break-words text-sm text-ink-secondary">{details.message}</p>}
@@ -417,7 +415,7 @@ export function ToastProvider({
           </section>
           {details.action && <Button variant="secondary" className="mt-3" onClick={() => {
             const action = details.action;
-            setDetailsId(null);
+            setDetails(null);
             hideToast(details.id);
             action?.onClick();
           }}>{details.action.label}</Button>}
