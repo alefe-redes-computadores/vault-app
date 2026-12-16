@@ -2,6 +2,7 @@
 "use client";
 
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import {
   Suspense,
   useEffect,
@@ -350,6 +351,9 @@ function DocumentViewer({
   onClose,
   onShare,
 }: DocumentViewerProps) {
+  const viewerRef=useRef<HTMLDivElement>(null);
+  const closeRef=useRef<HTMLButtonElement>(null);
+  useModalGuard({open:true,dialogRef:viewerRef,layerRef:viewerRef,onClose,initialFocus:()=>closeRef.current?.focus({preventScroll:true})});
   const imgRef =
     useRef<HTMLImageElement>(
       null
@@ -578,6 +582,11 @@ function DocumentViewer({
       exit={{
         opacity: 0,
       }}
+      ref={viewerRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Visualizador de documento"
       className="fixed inset-0 z-[100] flex flex-col bg-black"
     >
       <header className="absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 to-transparent px-4 pb-8 pt-4">
@@ -588,6 +597,7 @@ function DocumentViewer({
               onClose
             }
             className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white backdrop-blur-md transition-transform active:scale-95"
+            ref={closeRef}
             aria-label="Fechar"
           >
             <X

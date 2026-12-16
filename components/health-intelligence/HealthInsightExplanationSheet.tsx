@@ -164,7 +164,8 @@ export function HealthInsightExplanationSheet({
 }: HealthInsightExplanationSheetProps) {
   const closeButton=useRef<HTMLButtonElement>(null);
   const dialogRef=useRef<HTMLElement>(null);
-  useModalGuard({open:isOpen,dialogRef,onClose,initialFocus:()=>closeButton.current?.focus({preventScroll:true})});
+  const layerRef=useRef<HTMLDivElement>(null);
+  useModalGuard({open:isOpen,dialogRef,layerRef,onClose,initialFocus:()=>closeButton.current?.focus({preventScroll:true})});
 
   const totalRecords =
     sources.reduce(
@@ -187,7 +188,7 @@ export function HealthInsightExplanationSheet({
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center">
+        <div ref={layerRef} className="fixed inset-0 z-[90] flex items-end justify-center">
           <motion.button
             type="button"
             aria-label="Fechar explicação"

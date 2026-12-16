@@ -8,7 +8,7 @@ const contextual = fs.readFileSync("components/vault-intelligence/ContextualHeal
 const healthSheet = fs.readFileSync("components/vault-intelligence/HealthInsightSheet.tsx", "utf8");
 const vaultSheet = fs.readFileSync("components/vault-intelligence/VaultInsightSheet.tsx", "utf8");
 const brainSheet = fs.readFileSync("components/vault-intelligence/BrainV5DetailSheet.tsx", "utf8");
-const dialogGuard = fs.readFileSync("hooks/useDialogGuard.ts", "utf8");
+const dialogGuard = fs.readFileSync("hooks/useModalGuard.ts", "utf8");
 const avatar = fs.readFileSync("components/saude/HealthAvatar3D.tsx", "utf8");
 
 assert(central.includes("createLocalSearchIndex") && central.includes("filterLocalSearchIndex"));
@@ -26,10 +26,13 @@ assert.ok((hub.match(/router\.push\(preserveReturn\(href\)\)/g)?.length || 0) >=
 assert(contextual.includes("withReturnTarget"));
 assert(contextual.includes("currentHref"));
 assert(contextual.includes("openWithReturn(href)"));
-for (const sheet of [healthSheet, vaultSheet, brainSheet]) assert(sheet.includes("useDialogGuard"));
-assert(dialogGuard.includes('event.key !== "Escape"'));
+for (const sheet of [healthSheet, vaultSheet, brainSheet]) {
+  assert(sheet.includes("useModalGuard({") && sheet.includes('role="dialog"'));
+  assert(!sheet.includes("useDialogGuard("));
+}
+assert(dialogGuard.includes('event.key === "Escape"') && dialogGuard.includes("if (!onTop() || event.defaultPrevented) return;"));
 assert(dialogGuard.includes('document.body.style.overflow = "hidden"'));
-assert(dialogGuard.includes("focusOrigin?.focus"));
+assert(dialogGuard.includes("target.focus({preventScroll:true})") && dialogGuard.includes("requestTopModalDismiss"));
 
 assert(avatar.includes("V194: o volume craniano"));
 assert(avatar.includes("mouth.scale.y=.62"));

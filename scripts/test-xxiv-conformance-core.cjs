@@ -93,7 +93,12 @@ const vpGuard='Math.max(1,Math.floor(raw))';assert.equal(viewportSource.split(vp
 assert.throws(()=>viewportInvariants(load(viewportSource.replace(vpGuard,'Math.max(240,Math.floor(raw))'))),/short real viewport must remain short/);
 console.log('XXIV DC26 real viewport geometry and zoom/keyboard separation, clamp mutation rejected');
 
-// DC04: the five migrated surfaces must not reacquire independent Escape/scroll authority.
-function oneModalConsumer(src){assert.match(src,/useModalGuard\(\{/,'shared modal authority required');assert.doesNotMatch(src,/useDialogGuard\(|document\.body\.style\.overflow\s*=|(?:window|document)\.addEventListener\(['"]keydown['"]|onKeyDown=\{event=>\{\s*if\(size!==/,'independent modal authority forbidden');}
-for(const path of ["components/health-intelligence/HealthInsightExplanationSheet.tsx","components/vault-intelligence/HealthInsightSheet.tsx","components/vault-intelligence/VaultInsightSheet.tsx","components/DormantPendingDosesModal.tsx","components/saude/HealthAvatar.tsx"]){const src=fs.readFileSync(path,'utf8');oneModalConsumer(src);assert.throws(()=>oneModalConsumer(src.replace('useModalGuard({','useDialogGuard({')),/shared modal authority required/);}
-console.log('XXIII-R5 DC04: five migrated consumers, independent authority mutation rejected');
+// DC04: the migrated surfaces must not reacquire independent Escape/scroll authority.
+function oneModalConsumer(src){assert.match(src,/useModalGuard\(\{/,'shared modal authority required');assert.doesNotMatch(src,/useDialogGuard\(|document\.body\.style\.overflow\s*=|(?:window|document)\.addEventListener\(['"]keydown['"]|onKeyDown=\{event\s*=>\s*\{\s*if\s*\((?:size!==|event\.key\s*!==\s*["']Tab)/,'independent modal authority forbidden');}
+for(const path of ["components/health-intelligence/HealthInsightExplanationSheet.tsx","components/vault-intelligence/HealthInsightSheet.tsx","components/vault-intelligence/VaultInsightSheet.tsx","components/DormantPendingDosesModal.tsx","components/saude/HealthAvatar.tsx","components/vault-intelligence/BrainV5DetailSheet.tsx","app/galeria/page.tsx"]){const src=fs.readFileSync(path,'utf8');oneModalConsumer(src);assert.throws(()=>oneModalConsumer(src.replace('useModalGuard({','useDialogGuard({')),/shared modal authority required/);}
+console.log('XXIII-R5 DC04: seven migrated consumers, independent authority mutation rejected');
+
+// Keep actual M54 behavior and mounted hit-testing mandatory.
+const visualGuard=fs.readFileSync('hooks/useModalGuard.ts','utf8');
+assert.match(visualGuard,/priorZ\+2/);assert.match(visualGuard,/visualLayer\.style\.zIndex=oldZ/);
+assert.match(fs.readFileSync('components/ui/BottomSheet.tsx','utf8'),/dialogRef: sheetRef, layerRef, onClose/);

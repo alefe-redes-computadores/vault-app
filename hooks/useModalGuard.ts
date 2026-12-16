@@ -26,12 +26,15 @@ interface ModalGuardArgs {
   open: boolean;
   dialogRef: RefObject<HTMLElement | null>;
   onClose: () => void;
+  /** Optional visual root; preserves baseline stacking when no parent is open. */
+  layerRef?: RefObject<HTMLElement | null>;
+  backdropRef?: RefObject<HTMLElement | null>;
   canDismiss?: boolean;
   initialFocus?: () => void;
   returnFocus?: RefObject<HTMLElement | null>;
 }
 
-export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFocus, canDismiss = true }: ModalGuardArgs) {
+export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFocus, layerRef, backdropRef, canDismiss = true }: ModalGuardArgs) {
   const focusRef = useRef(initialFocus);
   focusRef.current = initialFocus;
   const closeRef = useRef(onClose);
@@ -46,6 +49,25 @@ export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFo
     if (layers.length === 0) {
       previousBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
+    }
+    const visualLayer=layerRef?.current;
+    const backdrop=backdropRef?.current;
+    const oldZ=visualLayer?.style.zIndex;
+    const oldBackdropZ=backdrop?.style.zIndex;
+    // Raise opted-in nested roots above older dialogs, including portals.
+    if(visualLayer&&layers.length){
+      const effectiveZ=(node:HTMLElement|null|undefined)=>{
+        let z=0;
+        for(let n=node;n&&n!==document.body;n=n.parentElement){
+          const value=Number(window.getComputedStyle(n).zIndex);
+          if(Number.isFinite(value))z=Math.max(z,value);
+        }
+        return z;
+      };
+      const priorZ=Math.max(...layers.map(key=>effectiveZ(dialogs.get(key))));
+      const nextZ=Math.max(effectiveZ(visualLayer),priorZ+2);
+      visualLayer.style.zIndex=String(nextZ);
+      if(backdrop)backdrop.style.zIndex=String(nextZ-1);
     }
     layers.push(token);
     dialogs.set(token,dialogRef.current);origins.set(token,previousFocus);
@@ -102,6 +124,8 @@ export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFo
         layers.splice(index,1);
       }
       dismissals.delete(token);dialogs.delete(token);origins.delete(token);
+      if(visualLayer&&oldZ!==undefined)visualLayer.style.zIndex=oldZ;
+      if(backdrop&&oldBackdropZ!==undefined)backdrop.style.zIndex=oldBackdropZ;
       if (layers.length === 0) document.body.style.overflow = previousBodyOverflow;
       if(wasTop){
         const top=getTopVaultModalElement();
@@ -113,5 +137,5 @@ export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFo
         }
       }
     };
-  }, [open, dialogRef, returnFocus]);
+  }, [open, dialogRef, returnFocus, layerRef, backdropRef]);
 }

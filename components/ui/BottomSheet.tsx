@@ -67,7 +67,8 @@ export function BottomSheet({
     useRef<HTMLDivElement>(
       null
     );
-  useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, onClose, canDismiss: dismissible });
+  const layerRef=useRef<HTMLDivElement>(null);
+  useModalGuard({ open: isOpen && portalReady, dialogRef: sheetRef, layerRef, onClose, canDismiss: dismissible });
   const { layerStyle, keyboardOpen } = useAndroidModalViewport(isOpen && portalReady);
 
   if (
@@ -90,6 +91,7 @@ export function BottomSheet({
 
   return createPortal(
     <div
+      ref={layerRef}
       data-keyboard-open={keyboardOpen ? "true" : "false"}
       style={layerStyle}
       className="vault-modal-layer fixed inset-0 z-[100] flex items-end justify-center bg-black/75 px-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md animate-in fade-in duration-200 motion-reduce:animate-none sm:p-4"

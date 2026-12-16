@@ -8,7 +8,7 @@ import {groupBrainRelations,groupBrainRelationCards,type BrainRelationGroup} fro
 import {ExperienceEntityIcon} from "@/components/saude/ExperienceEntityIcon";
 import {createPortal} from "react-dom";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
-import {useDialogGuard} from "@/hooks/useDialogGuard";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import { brainContextDestination, type BrainEvidenceContext, type BrainProvenanceKind } from "@/lib/health-intelligence/brain-evidence-context";
 const provenanceLabel: Record<BrainProvenanceKind, string> = { fato_registrado: "Registro vinculado", evidencia_documental: "Evidência documental", observacao_calculada: "Observação calculada", inferencia_sustentada: "Inferência sustentada", hipotese: "Hipótese", conhecimento_externo: "Conhecimento externo", evidencia_insuficiente: "Proveniência insuficiente" };
 import {summarizeRegulatorySources} from "@/lib/health-intelligence/regulatory-evidence";
@@ -70,9 +70,10 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
   onSelectRelated?: (alert: BrainV5Alert) => void;
   returnScope?: string | null;
 }) {
-  useDialogGuard(true, onClose);
   const [showAllRelated,setShowAllRelated]=useState(false);
   const sheetRef=useRef<HTMLElement>(null);
+  const layerRef=useRef<HTMLDivElement>(null);
+  useModalGuard({open:true,dialogRef:sheetRef,layerRef,onClose});
   const [relationCategory,setRelationCategory]=useState<BrainRelationGroup>("medications");
   const [limits,setLimits]=useState<Partial<Record<BrainRelationGroup,number>>>({});
   const receiptKey=returnScope?JSON.stringify(["vault:brain-detail-return:v1",returnScope,alert.person_id,alert.key,alert.episode??1]):null;
@@ -127,8 +128,8 @@ export function BrainV5DetailSheet({alert, evidenceContext, related=[], contextT
 
   if(typeof document==="undefined")return null;
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 backdrop-blur-md" onClick={onClose}>
-      <section ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="brain-detail-title" className="max-h-[calc(94dvh-env(safe-area-inset-top,0px))] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[30px] border border-surface-border/80 bg-surface pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]" onClick={event => event.stopPropagation()}>
+    <div ref={layerRef} className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 backdrop-blur-md" onClick={onClose}>
+      <section ref={sheetRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="brain-detail-title" className="max-h-[calc(94dvh-env(safe-area-inset-top,0px))] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[30px] border border-surface-border/80 bg-surface pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]" onClick={event => event.stopPropagation()}>
         <header className="sticky top-0 z-10 border-b border-surface-border/50 bg-gradient-to-b from-surface-raised/75 to-surface/95 px-4 pb-4 pt-4 backdrop-blur-xl sm:px-5">
           <div aria-hidden="true" className="mx-auto mb-3 h-1 w-9 rounded-full bg-ink-muted/45"/>
           <div className="flex items-center gap-3">

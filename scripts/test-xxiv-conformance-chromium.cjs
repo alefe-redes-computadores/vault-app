@@ -158,6 +158,7 @@ async function migratedModalContracts(page){
  const brain=page.getByRole('dialog',{name:'Insight sintético QA'});await brain.waitFor();
  const brainAction=brain.getByRole('button',{name:'Abrir detalhe QA'});await brainAction.click();
  const detail=page.getByRole('dialog',{name:'Detalhe superior QA'});await detail.waitFor();
+ await detail.getByRole('button',{name:'Controle QA'}).click({timeout:5000});
  await page.keyboard.press('Escape');await detail.waitFor({state:'hidden'});assert(await brain.isVisible(),'Escape must dismiss only the upper layer');
  assert(await brainAction.evaluate(el=>document.activeElement===el),'return to Brain action');
  assert.equal(await page.evaluate(()=>window.qaBack()),true,'native Back must recognize Brain');await brain.waitFor({state:'hidden'});

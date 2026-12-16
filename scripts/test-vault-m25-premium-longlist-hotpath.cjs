@@ -17,7 +17,7 @@ ok(rail.includes('alerts.slice(0, 1)')&&rail.includes('className="space-y-1.5"')
 ok(qg1.clinicalTileMinHeightQG1(tile,76)&&tile.includes('onNavigate(path)')&&tile.includes('${tone}'),'Home area tile: usable touch area, canonical route and tone');
 const plan=by('components/health-intelligence/BrainCarePlan.tsx'),sheet=by('components/vault-intelligence/BrainV5DetailSheet.tsx');
 ok(plan.includes('min-[390px]:grid-cols-4')&&plan.includes('plan.counts[lane]')&&plan.includes('writeCarePlanMemory(plan)'),'Brain layout adapted to narrow screens without changing memory');
-ok(sheet.includes('p-3.5')&&sheet.includes('brainV5PriorityReason(alert)')&&sheet.includes('useDialogGuard(true, onClose)'),'Brain detail readability without priority mutation');
+ok(sheet.includes('p-3.5')&&sheet.includes('brainV5PriorityReason(alert)')&&sheet.includes('useModalGuard({open:true,dialogRef:sheetRef,layerRef,onClose})'),'Brain detail readability without priority mutation');
 const mood=by('components/saude/AvatarMoodEvidence.tsx'),workspace=by('components/saude/AvatarCareWorkspace.tsx');
 ok(mood.includes('evidence.reason')&&mood.includes('Dias sem registro continuam desconhecidos')&&mood.includes('aria-valuenow={coverageDays}'),'Fenix emotion remains user-declared only');
 ok(workspace.includes('ClinicalDisclosure')&&workspace.includes('vault-deferred')&&workspace.includes('memo(function AvatarCareWorkspace'),'Fenix expensive evidence stays deferred');
