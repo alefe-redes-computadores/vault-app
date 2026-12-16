@@ -64,7 +64,7 @@ transpile('hooks/useBrainV5Pulse.ts');
 ok(
  pulse.includes('return {records,scopeKey:ledger.scopeKey,counters:brainV5Counters(records)') &&
  pulse.includes('useSharedBrainLedger')&&shared.includes('stored.filter(item=>item.person_id===activePersonId)') &&
- pulse.includes('brainV5Journeys(records)'),
+ pulse.includes('const grouping=ledger.grouping') && shared.includes('groupBrainV5Snapshot(records),[records,scopeKey]'),
  'hook leve expõe registros ativos e resolvidos, isolados por pessoa'
 );
 const hist=read('app/saude/medicamentos/historico/page.tsx');transpile('app/saude/medicamentos/historico/page.tsx');

@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
 import { useSharedHealthIntelligence as useHealthIntelligence, useSharedBrainLedger } from "@/contexts/HealthIntelligenceContext";
-import { brainV5Key, brainV5MatchesCurrentEvaluation, brainV5Counters, brainV5DecisionBrief, brainV5Journeys, rankBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
+import { brainV5Key, brainV5MatchesCurrentEvaluation, brainV5Counters, brainV5DecisionBrief, rankBrainV5, type BrainV5Alert, type BrainV5Feedback, type BrainV5State } from "@/lib/health-intelligence/brain-v5";
 import { brainV5AlertLedgerRepository as repo } from "@/lib/repositories/brainV5AlertLedger";
 import { projectBrainEvidenceContext } from "@/lib/health-intelligence/brain-evidence-context";
 import {brainContextTitle} from "@/lib/health-intelligence/brain-context-title";
@@ -35,10 +35,11 @@ export function useBrainV5Alerts() {
       evaluatedKeys.has(alert.key) && brainV5MatchesCurrentEvaluation(alert,evaluatedKeys.get(alert.key)!) ? health.evaluatedAt ?? undefined : undefined),
     [health.context, health.isLoading, health.error, health.evaluatedAt, evaluatedKeys, user?.id, activePersonId]);
   const ranked = useMemo(() => rankBrainV5(scoped), [scoped]);
-  const brief = useMemo(() => brainV5DecisionBrief(scoped), [scoped]);
-  const journeys = useMemo(() => brainV5Journeys(scoped), [scoped]);
-  const portfolio = useMemo(() => buildBrainPortfolio(scoped), [scoped]);
-  const calibration = useMemo(() => calibrateBrain(scoped), [scoped]);
+  const grouping = ledger.grouping;
+  const journeys = grouping.journeys;
+  const brief = useMemo(() => brainV5DecisionBrief(scoped,grouping), [scoped,grouping]);
+  const portfolio = useMemo(() => buildBrainPortfolio(scoped,3,grouping), [scoped,grouping]);
+  const calibration = useMemo(() => calibrateBrain(scoped,new Date(),grouping), [scoped,grouping]);
   const safetyCoverage = useMemo(() => health.context && health.context.userId===user?.id && health.context.personId===activePersonId && !health.isLoading && !health.error ? buildMedicationSafetyCoverage(health.context) : null, [health.context,user?.id,activePersonId,health.isLoading,health.error]);
   // M96: read-only grouping of persisted V5 signals; no new DB reads or writes.
   const careEpisodes = useMemo(() => health.context?.personId === activePersonId &&

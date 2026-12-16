@@ -20,10 +20,12 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(
           </label>
         )}
         <textarea
+          rows={3}
+          {...props}
           ref={ref}
           id={inputId}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? [props["aria-describedby"], errorId].filter(Boolean).join(" ") : props["aria-describedby"]}
+          aria-invalid={error ? true : props["aria-invalid"] ?? false}
+          aria-describedby={error ? [...new Set([...(props["aria-describedby"] || "").split(/\s+/).filter(Boolean), errorId])].join(" ") : props["aria-describedby"]}
           className={`
             w-full rounded-xl bg-surface-raised border border-surface-border
             px-4 py-3 text-ink-primary placeholder:text-ink-muted/50
@@ -32,8 +34,6 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(
             ${error ? "border-coral focus:border-coral" : ""}
             ${className}
           `}
-          rows={3}
-          {...props}
         />
         {error && (
           <p id={errorId} role="alert" className="text-xs text-coral">{error}</p>
