@@ -74,6 +74,10 @@ for (const [scheduled, completed, progress, expected] of [[0,0,100,0],[5,2,40,40
   const action = nodes(hero).find(n => n.type === 'button'); action.props.onClick();
   check(opened === 1 && action.props['aria-label'].includes('Revisar doses'), 'Hero uses explicit review action and delegates without writing');
 }
+const quiet = HomeDailyHero({eyebrow:'Rotina',title:'Hoje',description:'Resumo',color:'#ff6b57',scheduled:0,completed:0,progress:0,onOpen:()=>{}});
+check(!text(quiet).includes('Revisar doses')&&!text(quiet).includes('Abrir rotina de doses'),'Quiet Home has no redundant text CTA');
+const unavailable = HomeDailyHero({eyebrow:'Rotina',title:'Hoje',description:'Resumo',color:'#ff6b57',scheduled:0,completed:0,progress:0,unavailable:true,onOpen:()=>{}});
+check(!nodes(unavailable).some(n=>n.props.role==='progressbar')&&text(unavailable).includes('Confirmando a rotina'),'Unavailable is not zero progress');
 const { HomeAttentionRail } = load('components/home/HomeAttentionRail.tsx');
 const alerts = [{id:'one'}, {id:'two'}, {id:'three'}];
 let toggled = 0;

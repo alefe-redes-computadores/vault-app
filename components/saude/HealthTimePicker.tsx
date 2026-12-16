@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState, useId, useRef } from "react";
 import { Clock, X } from "lucide-react";
 import { useHapticFeedback } from "@/lib/haptics";
 import { resolveMedicationTimeDraftM4P2 } from "@/lib/medications/time-draft-m4p2";
+import { isCivilMinute } from "@/lib/forms/civil-date-time";
 
 export function normalizeHealthTimeDraft(raw: string): string | null {
   return resolveMedicationTimeDraftM4P2(raw);
@@ -17,8 +18,8 @@ export function formatHealthTimeEdit(raw:string):string{
   if(digits.length===4)return digits.slice(0,2)+':'+digits.slice(2);
   return raw;
 }
-export function HealthTimePicker({ value, onChange, className = "", disabled = false, clearable = true, ariaLabel = "Horário. Exemplo: 15:00" }: {
-  value: string; onChange: (value: string) => void; className?: string; disabled?: boolean; clearable?: boolean; ariaLabel?: string;
+export function HealthTimePicker({ value, onChange, className = "", disabled = false, clearable = true, strictMinute = false, ariaLabel = "Horário. Exemplo: 15:00" }: {
+  value: string; onChange: (value: string) => void; className?: string; disabled?: boolean; clearable?: boolean; strictMinute?: boolean; ariaLabel?: string;
 }) {
   const { trigger } = useHapticFeedback();
   const errorId=useId();const inputRef=useRef<HTMLInputElement>(null);
@@ -32,7 +33,7 @@ export function HealthTimePicker({ value, onChange, className = "", disabled = f
 
   const commit = () => {
     const normalized = normalizeHealthTimeDraft(formatHealthTimeEdit(draft));
-    if (normalized === null || (!clearable&&!normalized)) { setInvalid(true); return; }
+    if (normalized === null || (!clearable&&!normalized) || (strictMinute && !isCivilMinute(draft))) { setInvalid(true); return; }
     setInvalid(false); setDraft(normalized);
     if (normalized !== value) { onChange(normalized); trigger("vibrate"); }
   };
@@ -49,5 +50,5 @@ export function HealthTimePicker({ value, onChange, className = "", disabled = f
       setDraft(next);onChange(next);
     }} onBlur={commit} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}else if(event.key==="Backspace"){const el=event.currentTarget;if(el.selectionStart===3&&el.selectionEnd===3&&draft[2]===":"){event.preventDefault();const next=draft.slice(0,1)+draft.slice(2);pendingCaret.current={value:next,position:1};setDraft(next);onChange(next);}}}}/>
     {clearable&&(draft||value)?<button type="button" aria-label="Limpar horário" onClick={()=>{setDraft("");setInvalid(false);onChange("");trigger("vibrate");}} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted focus-visible:ring-2 focus-visible:ring-ice"><X size={15}/></button>:null}
-  </fieldset>{invalid&&<p id={errorId} role="alert" className="mt-1 text-xs text-coral">Informe um horário válido entre 00:00 e 23:59.</p>}</div>;
+  </fieldset>{invalid&&<p id={errorId} role="alert" className="mt-1 text-xs text-coral">{strictMinute ? "Informe a hora completa, entre 00:00 e 23:59." : "Informe um horário válido entre 00:00 e 23:59."}</p>}</div>;
 }

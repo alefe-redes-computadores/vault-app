@@ -574,10 +574,11 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     const choices=region.getByRole('checkbox');await choices.nth(2).waitFor();
     assert.equal(await region.getByRole('checkbox',{checked:true}).count(),all?3:0);
     const save=region.getByRole('button',{name:/^Salvar \d+ registros? informados?$/});
-    if(all)assert(await save.isDisabled());else assert.equal(await save.count(),0);
+    assert.equal(await save.count(),0,'save is not offered before factual choices');
+    if(all)assert(await region.getByRole('button',{name:'Usar horários programados nas selecionadas',exact:true}).isEnabled(),'explicit next action available');
     assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
-    if(!all){const selectedRows=mode==='specific'?region.getByRole('checkbox',{name:/QA A/}):choices;const wanted=mode==='specific'?2:3;assert.equal(await selectedRows.count(),wanted);for(let i=0;i<wanted;i++)await selectedRows.nth(i).check();assert.equal(await region.getByRole('checkbox',{checked:true}).count(),wanted);assert(await region.getByRole('button',{name:'Conferir '+wanted+' registros'}).isDisabled());}
-    if(all)assert(await save.isDisabled());else assert.equal(await save.count(),0);assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
+    if(!all){const selectedRows=mode==='specific'?region.getByRole('checkbox',{name:/QA A/}):choices;const wanted=mode==='specific'?2:3;assert.equal(await selectedRows.count(),wanted);for(let i=0;i<wanted;i++)await selectedRows.nth(i).check();assert.equal(await region.getByRole('checkbox',{checked:true}).count(),wanted);assert(await region.getByRole('button',{name:'Usar horários programados nas selecionadas',exact:true}).isEnabled(),'selected rows have an enabled factual choice');}
+    assert.equal(await save.count(),0,'selection alone cannot save');assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
     await region.getByRole('button',{name:mode==='now'?'Usar horário atual nas selecionadas':'Usar horários programados nas selecionadas',exact:true}).click();
     assert.equal(await region.getByRole('button',{name:/Alterar horário/}).count(),await region.getByRole('checkbox',{checked:true}).count());
     if(mode==='mixed'){
@@ -670,7 +671,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
           const paths=page.getByRole('region',{name:'Caminhos de revisão'});await paths.getByRole('button',{name:/Revisar todas disponíveis/}).click();
           const region=page.getByRole('region',{name:'Confirmação coletiva de doses'});
           const save=region.getByRole('button',{name:/^Salvar 3 registros informados$/});
-          assert(await save.isDisabled());assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+          assert.equal(await save.count(),0);assert(await region.getByRole('button',{name:'Usar horários programados nas selecionadas',exact:true}).isEnabled());assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
           await region.getByRole('button',{name:'Usar horários programados nas selecionadas',exact:true}).click();assert(!(await save.isDisabled()));
           // Verify actual background prefetch, rather than asserting zero RPCs
           // over the entire session. In the historical case the two verified

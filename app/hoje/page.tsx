@@ -1045,7 +1045,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
     setHistoricalUnitDraft(draft.unitReviewed?{code:draft.code,customLabel:draft.customLabel}:null);
     setHistoricalReviewScope(doseIdentityContext);
 
-    setHistoricalCustomTakenAt(`${dataSelecionada}T${item.horario || "00:00"}`);
+    setHistoricalCustomTakenAt(item.horario ? `${dataSelecionada}T${item.horario}` : "");
 
     setHistoricalCustomMode(false);
   };
@@ -2075,7 +2075,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
           {frozenEntries.some(entry=>entry.knownEmpty)&&<section className="space-y-2 rounded-xl border border-amber-300/30 bg-amber-300/5 p-3"><p className="text-sm font-semibold text-amber-200">{stockNonTakeEntries.length} ocorrência(s) selecionada(s) com saldo registrado zerado.</p><p className="text-xs text-ink-muted">Saldo zerado não confirma que a dose não foi tomada. Selecione somente as que realmente não tomou por falta de estoque.</p><button type="button" disabled={processandoTodos||!stockNonTakeEntries.length} onClick={()=>void confirmarDosesNaoTomadasPorEstoque()} className="min-h-12 w-full rounded-xl border border-amber-300/30 text-sm font-bold text-amber-200 disabled:opacity-40">Confirmar que não tomei as selecionadas por falta de estoque</button></section>}
           <button type="button" disabled={administrationSetupBusy||processandoTodos||!batchReviewReady} onClick={()=>void executarTomadaEmLote('scheduled')} className="min-h-12 w-full rounded-xl border border-emerald-300/30 bg-emerald-300/10 text-sm font-bold text-emerald-200 disabled:opacity-40">Tomei nos horários previstos</button>
           <button type="button" disabled={administrationSetupBusy||processandoTodos||!batchReviewReady} onClick={()=>void executarTomadaEmLote('now')} className="min-h-12 w-full rounded-xl border border-ice/30 bg-ice/10 text-sm font-bold text-ice disabled:opacity-40">Tomei agora</button>
-          <label className="block text-sm text-ink-muted">Outra data e horário reais<HealthDateTimePicker value={batchCustomTime} onChange={setBatchCustomTime} max={`${hoje}T23:59`} disabled={processandoTodos}/></label>
+          <label className="block text-sm text-ink-muted">Outra data e horário reais<HealthDateTimePicker draftKey={doseIdentityContext} value={batchCustomTime} onChange={setBatchCustomTime} max={`${hoje}T23:59`} disabled={processandoTodos}/></label>
           <button type="button" disabled={administrationSetupBusy||processandoTodos||!batchReviewReady||!batchCustomTime} onClick={()=>void executarTomadaEmLote('custom')} className="min-h-12 w-full rounded-xl border border-surface-border text-sm font-bold disabled:opacity-40">Registrar neste horário</button>
           {processandoTodos&&<p role="status" className="text-sm text-ice">Conferindo e registrando uma dose de cada vez…</p>}
           </>}
@@ -2233,6 +2233,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                       </span>
 
                       <HealthDateTimePicker
+                        draftKey={JSON.stringify([doseIdentityContext,historicalDoseReviewItem.medicamentoId,historicalDoseReviewItem.horario])}
                         value={historicalCustomTakenAt}
                         onChange={setHistoricalCustomTakenAt}
                         max={`${hoje}T23:59`}

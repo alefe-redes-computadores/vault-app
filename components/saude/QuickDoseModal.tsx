@@ -599,7 +599,7 @@ export function PremiumQuickDoseModal({
   const unitContext=JSON.stringify([selectedMed?.user_id,activePersonId,selectedMed?.id,review.presentation]);
   const actualContext=JSON.stringify([unitContext,doseDate,doseHora,doseMode]);
   const existingActual=existingScheduledLog?.tomado_em?new Date(existingScheduledLog.tomado_em):null;
-  const actualDefault=existingActual&&Number.isFinite(existingActual.valueOf())?`${existingActual.getFullYear()}-${String(existingActual.getMonth()+1).padStart(2,'0')}-${String(existingActual.getDate()).padStart(2,'0')}T${String(existingActual.getHours()).padStart(2,'0')}:${String(existingActual.getMinutes()).padStart(2,'0')}`:`${doseDate}T${doseHora}`;
+  const actualDefault=existingActual&&Number.isFinite(existingActual.valueOf())?`${existingActual.getFullYear()}-${String(existingActual.getMonth()+1).padStart(2,'0')}-${String(existingActual.getDate()).padStart(2,'0')}T${String(existingActual.getHours()).padStart(2,'0')}:${String(existingActual.getMinutes()).padStart(2,'0')}`:"";
   const actualValue=actualDraft?.context===actualContext?actualDraft.value:actualDefault;
   const currentUnitChoice=unitChoice?.key===unitContext?unitChoice:null;
   const historicalUnit=doseMode==='scheduled'?readDoseUnit(existingScheduledLog??{}):readDoseUnit({});
@@ -1871,8 +1871,8 @@ export function PremiumQuickDoseModal({
 
                     <section className="space-y-2 rounded-2xl border border-surface-border bg-surface/70 p-3">
                       <p className="text-sm font-semibold text-ink-primary">Tomei em outra data e horário</p><p className="text-xs text-ink-muted">Informe o instante real. O dia e horário programados serão preservados.</p>
-                      <HealthDateTimePicker value={actualValue} onChange={value=>setActualDraft({context:actualContext,value})} max={`${today}T23:59`} disabled={isSaving}/>
-                      <button type="button" disabled={isSaving} onClick={()=>{try{const [day,hour]=actualValue.split('T');const at=civilDoseInstant(day,hour,new Date().toISOString());void handleSalvar({tomadoEm:at,status:'taken',skipLatePrompt:true});}catch(error){showToast(operationFeedback(error,'Confira a data e hora reais'),'error');}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 text-sm font-semibold text-ice disabled:opacity-50">Registrar neste instante</button>
+                      <HealthDateTimePicker draftKey={actualContext} value={actualValue} onChange={value=>setActualDraft({context:actualContext,value})} max={`${today}T23:59`} disabled={isSaving}/>
+                      <button type="button" disabled={isSaving||!actualValue} onClick={()=>{try{const [day,hour]=actualValue.split('T');const at=civilDoseInstant(day,hour,new Date().toISOString());void handleSalvar({tomadoEm:at,status:'taken',skipLatePrompt:true});}catch(error){showToast(operationFeedback(error,'Confira a data e hora reais'),'error');}}} className="min-h-11 w-full rounded-xl border border-ice/30 bg-ice/5 text-sm font-semibold text-ice disabled:opacity-50">Registrar neste instante</button>
                     </section>
                     {!scheduledInFuture&&<button
                       type="button"

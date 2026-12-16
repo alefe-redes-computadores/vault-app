@@ -963,7 +963,7 @@ export default function DormantHojePage() {
 
     setHistoricalDoseReviewItem(item);
 
-    setHistoricalCustomTakenAt(`${dataSelecionada}T${item.horario || "00:00"}`);
+    setHistoricalCustomTakenAt(item.horario ? `${dataSelecionada}T${item.horario}` : "");
 
     setHistoricalCustomMode(false);
   };
@@ -2619,6 +2619,7 @@ export default function DormantHojePage() {
                       </span>
 
                       <HealthDateTimePicker
+                        draftKey={JSON.stringify([user?.id,activePersonId,dataSelecionada,historicalDoseReviewItem.medicamentoId,historicalDoseReviewItem.horario])}
                         value={historicalCustomTakenAt}
                         onChange={setHistoricalCustomTakenAt}
                         min={`${dataSelecionada}T00:00`}

@@ -1,0 +1,71 @@
+'use strict';
+// Mounted real components, synthetic props only. No clinical data, no network or writer.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict'),{createRequire}=require('node:module'),{spawnSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..'),external=process.env.VAULT_BROWSER_MODULES;
+if(!external)throw Error('VAULT_BROWSER_MODULES required');
+const req=createRequire(path.join(external,'package.json')),esbuild=req('esbuild'),{chromium}=req('playwright-core');
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'vault-xxiv-conformance-')),evidence=process.env.VAULT_XXIV_EVIDENCE||path.join(tmp,'evidence');fs.mkdirSync(evidence,{recursive:true});
+const entry=`import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import {HealthDateTimePicker} from '@/components/saude/HealthDateTimePicker';import {Input} from '@/components/ui/Input';import {EvidenceReceiptM119} from '@/components/health-intelligence/EvidenceReceiptM119';
+function App(){const [value,setValue]=useState(''),[scope,setScope]=useState('a');return <main style={{maxWidth:430,margin:'auto',padding:16}}><button type="button" onClick={()=>{setScope(s=>s==='a'?'b':'a');setValue('')}}>Trocar contexto de teste</button><HealthDateTimePicker draftKey={scope} value={value} onChange={setValue} min="2026-12-16T00:00" max="2026-12-16T16:00"/><output id="value">{value}</output><button type="button" disabled={!value}>Salvar exemplo</button><p id="help">Instrução de teste</p><Input label="Campo de teste" error="Erro de teste" aria-invalid={false} aria-describedby="help"/><EvidenceReceiptM119 insight={{id:'fixture',kind:'observation',categoria:'dados',titulo:'Exemplo sintético',mensagem:'Exemplo',urgencia:'baixa',confianca:'baixa',amostra:3}}/></main>}createRoot(document.getElementById('root')).render(<App/>);`;
+fs.writeFileSync(path.join(tmp,'entry.tsx'),entry);
+const html='<!doctype html><html class="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/ui.css"><style>body{margin:0;background:#080d15;color:#e7edf5;font-family:Arial,sans-serif}*{box-sizing:border-box}</style><div id="root"></div><script src="/ui.js"></script></html>';
+let server,browser;const results=[];
+async function build(mutate){
+ await esbuild.build({entryPoints:[path.join(tmp,'entry.tsx')],bundle:true,jsx:'automatic',platform:'browser',outfile:path.join(tmp,'ui.js'),nodePaths:[path.join(root,'node_modules'),path.join(external,'node_modules')],define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'xxiv-ports',setup(b){
+ b.onResolve({filter:/^@\//},a=>a.path==='@/lib/haptics'?{path:a.path,namespace:'fixture'}:b.resolve(path.join(root,a.path.slice(2)),{kind:a.kind,resolveDir:root}));
+ b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const useHapticFeedback=()=>({trigger(){}});',loader:'js'}));
+ if(mutate)b.onLoad({filter:/HealthDateTimePicker\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='const next=completeCivilDateTime(nextDate,nextTime,min,max);';assert.equal(s.split(needle).length,2,'mutation anchor');return {contents:s.replace(needle,'if(nextDate&&!nextTime) nextTime="00:00"; '+needle),loader:'tsx',resolveDir:path.dirname(a.path)};});
+ }}]});
+}
+async function open(width,font=100){
+ const page=await browser.newPage({viewport:{width,height:880},isMobile:true,hasTouch:true,timezoneId:'America/Sao_Paulo'});
+ await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+server.address().port)?r.continue():r.abort());
+ await page.clock.setFixedTime(new Date('2026-12-16T15:00:00Z'));
+ await page.goto('http://127.0.0.1:'+server.address().port);
+ await page.getByRole('textbox',{name:'Data',exact:true}).waitFor();
+ await page.addStyleTag({content:'html{font-size:'+font+'%}'});
+ return page;
+}
+async function chooseDate(page){
+ const date=page.getByRole('textbox',{name:'Data',exact:true});
+ await date.click();
+ const day=page.locator('.react-datepicker__day--016:not(.react-datepicker__day--outside-month)');
+ await day.click();assert.equal(await date.inputValue(),'16/12/2026');
+}
+async function noImplicitTime(page){
+ await chooseDate(page);
+ assert.equal(await page.locator('#value').textContent(),'','date-only must not commit a time');
+ assert(await page.getByRole('button',{name:'Salvar exemplo'}).isDisabled());
+}
+(async()=>{
+ const css=spawnSync(process.execPath,[path.join(root,'node_modules/tailwindcss/lib/cli.js'),'-i',path.join(root,'app/globals.css'),'-o',path.join(tmp,'theme.css'),'--minify'],{cwd:root,encoding:'utf8'});
+ if(css.status!==0)throw Error(css.stderr);
+ await build(false);
+ server=http.createServer((request,response)=>{const name=request.url.split('?')[0];response.setHeader('Cache-Control','no-store');if(name==='/'){response.setHeader('Content-Type','text/html');return response.end(html)}const f=path.join(tmp,path.basename(name));if(!fs.existsSync(f)){response.statusCode=404;return response.end()}response.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':'text/css');response.end(fs.readFileSync(f));});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ browser=await chromium.launch({headless:true,...(process.env.VAULT_CHROMIUM_EXECUTABLE?{executablePath:process.env.VAULT_CHROMIUM_EXECUTABLE,args:['--no-sandbox']}:{})});
+ for(const width of [320,360,390,430])for(const font of [100,125]){
+  const page=await open(width,font);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  try{
+   const time=page.getByRole('textbox',{name:'Horário. Exemplo: 15:00',exact:true}),date=page.getByRole('textbox',{name:'Data',exact:true}),save=page.getByRole('button',{name:'Salvar exemplo'});
+   assert(await time.isDisabled());await noImplicitTime(page);assert(await time.isEnabled());
+   await time.fill('15:');await page.locator('#help').click();assert.equal(await page.locator('#value').textContent(),'');assert.equal(await date.inputValue(),'16/12/2026');assert(await save.isDisabled());
+   await time.fill('15:30');assert.equal(await page.locator('#value').textContent(),'2026-12-16T15:30');assert(await save.isEnabled());
+   await time.fill('16:01');assert.equal(await page.locator('#value').textContent(),'');assert(await save.isDisabled());assert.equal(await date.inputValue(),'16/12/2026');
+   await time.fill('00:00');assert.equal(await page.locator('#value').textContent(),'2026-12-16T00:00');assert(await save.isEnabled());
+   const field=page.getByRole('textbox',{name:'Campo de teste'});assert.equal(await field.getAttribute('aria-invalid'),'true');const ids=(await field.getAttribute('aria-describedby')).split(/\s+/);assert(ids.includes('help'));assert.equal(ids.length,2);assert.equal(await page.evaluate(ids=>ids.every(id=>!!document.getElementById(id)),ids),true);
+   const details=page.locator('section[aria-label="Recibo de evidências do insight"] > details');assert.equal(await details.getAttribute('open'),null);assert(await page.getByText('As evidências são parciais e não estabelecem um diagnóstico.',{exact:true}).isVisible());assert(!(await page.getByText('Amostra declarada',{exact:true}).isVisible()));
+   await details.locator('summary').click();assert(await page.getByText('Amostra declarada',{exact:true}).isVisible());await details.locator('summary').click();
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await page.screenshot({path:path.join(evidence,'dc19-dc21-ds05-'+width+'-'+font+'.png'),fullPage:true});
+   await time.fill('15:');await page.getByRole('button',{name:'Trocar contexto de teste'}).click();assert.equal(await date.inputValue(),'');assert.equal(await time.inputValue(),'');assert(await save.isDisabled());assert.deepEqual(errors,[]);
+   results.push({width,font,status:'PASS'});
+  }finally{await page.close();}
+ }
+ await build(true);const negative=await open(390);let rejected=false;
+ try{await noImplicitTime(negative);}catch(e){assert.match(e.message,/date-only must not commit a time/);rejected=true;}
+ finally{await negative.close();}
+ assert(rejected,'mounted midnight mutation must be rejected');
+ fs.writeFileSync(path.join(evidence,'results.json'),JSON.stringify({scope:'mounted synthetic components; no domain writer or Android',cases:results,negativeMidnightRejected:rejected},null,2));
+ console.log('XXIV mounted DC19/DC21/DS05 partial contracts PASS; midnight mutant rejected; '+results.length+' geometries');
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));});

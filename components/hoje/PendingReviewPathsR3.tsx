@@ -28,7 +28,7 @@ export function ReviewActualDateTimeR3({day,hour,today,locked=false,onChange,lab
 }){
  return <div className="min-w-0 space-y-2">
   <CustomDatePicker label="Data real" value={day} maxDate={today} disabled={locked} onChange={next=>onChange(next,hour)}/>
-  <HealthTimePicker ariaLabel={label} value={hour} disabled={locked||!day} onChange={next=>onChange(day,next)}/>
+  <HealthTimePicker strictMinute ariaLabel={label} value={hour} disabled={locked||!day} onChange={next=>onChange(day,next)}/>
  </div>;
 }
 export function ReviewTimeFieldsR3({row,today,choice,locked=false,onChoice}:{

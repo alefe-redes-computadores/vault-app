@@ -798,7 +798,7 @@ export function DormantPendingDosesModal({
                     Data e hora reais
                   </label>
 
-                  <HealthDateTimePicker value={customTakenAt} onChange={setCustomTakenAt} disabled={existeProcessamento} max={new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0")+"T23:59"} className="mt-2" />
+                  <HealthDateTimePicker draftKey={selectedDose?JSON.stringify([selectedDose.medicamentoId,selectedDose.data,selectedDose.horario]):""} value={customTakenAt} onChange={setCustomTakenAt} disabled={existeProcessamento} max={new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0")+"T23:59"} className="mt-2" />
 
                   <button
                     type="button"
