@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Input } from "@/components/ui/Input";
 import type {Person} from "@/lib/types";
+import {prepareGalleryUpload,type GalleryUploadRef} from "@/lib/health-documents/gallery-upload-journal";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   X, UploadCloud, FileText, Image as ImageIcon, 
@@ -46,7 +47,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   const [isUploading, setIsUploading] = useState(false);
   const similarity=useSimilarDocumentReview(user?.id,isOpen?personId:null);
   const uploadLock = useRef(false);
-  const uploadAttempt=useRef<{owner:string;person:string;folder:"pessoal"|"saude";file:File;thumbnail:File|null;id:string;url?:string;thumbnailUrl?:string}|null>(null);
+  const uploadAttempt=useRef<{owner:string;person:string;folder:"pessoal"|"saude";file:File;thumbnail:File|null;id:string;journal:GalleryUploadRef;url?:string;thumbnailUrl?:string}|null>(null);
   const fileSelection = useRef(0);
 
   // Limpeza de memória (Evita vazamento do createObjectURL)
@@ -154,7 +155,9 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       await assertScope();
       let attempt=uploadAttempt.current;
       if(!attempt||attempt.owner!==user.id||attempt.person!==personId||attempt.folder!==categoria||attempt.file!==file||attempt.thumbnail!==thumbnailFile){
-        attempt={owner:user.id,person:personId,folder:categoria,file,thumbnail:thumbnailFile,id:crypto.randomUUID()};
+        const journal=await prepareGalleryUpload({userId:user.id,personId},categoria,file,assertCurrent);
+        await assertScope();
+        attempt={owner:user.id,person:personId,folder:categoria,file,thumbnail:thumbnailFile,id:journal.id,journal};
         uploadAttempt.current=attempt;
       }
       if(!attempt.url){
@@ -181,7 +184,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
           title: titulo.trim(),
           metadata: {},
           attachments: [{
-            id: crypto.randomUUID(),
+            id: attempt.id,
             name: file.name,
             url: publicUrl,
             thumbnail_url: thumbnailPublicUrl, // Amarrado com o novo Type!
@@ -189,7 +192,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
             uploaded_at: new Date().toISOString()
           }],
           is_favorite: false
-        },reviewed?.approval);
+        },reviewed?.approval,attempt.journal);
       } else {
         await safeAddAnexoClinico({
           user_id: user.id,
@@ -199,7 +202,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
           url: publicUrl,
           thumbnail_url: thumbnailPublicUrl, // Amarrado no banco de saúde!
           tags: ["Upload Expresso"],
-        },reviewed?.approval);
+        },reviewed?.approval,attempt.journal);
       }
 
       // A durable write remains valid if the form is closed or the account changes.
@@ -213,7 +216,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       onClose();
 
     } catch (error) {
-      if(selection===fileSelection.current&&!(error instanceof DocumentReviewCancelled))showToast(error instanceof Error&&error.message===DOCUMENT_REVIEW_CHANGED?DOCUMENT_REVIEW_CHANGED:"Erro ao enviar arquivo", "error");
+      if(selection===fileSelection.current&&!(error instanceof DocumentReviewCancelled))showToast(error instanceof Error&&error.message===DOCUMENT_REVIEW_CHANGED?DOCUMENT_REVIEW_CHANGED:"Não foi possível confirmar o envio. Tente novamente com o mesmo arquivo e pessoa.", "error");
     } finally {
       uploadLock.current=false;
       setIsUploading(false);

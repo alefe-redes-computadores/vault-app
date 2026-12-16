@@ -5,6 +5,7 @@ import type {HealthProfile,HealthDevice} from "@/lib/health-profile/types";
 import type {SupplyProcess,SupplyCycle,SupplyItem,SupplyDocumentLink} from "@/lib/health-supply/types";
 import type { A1TreatmentPhase, A1PrescriptionLink, A1SupplyLocation } from "@/lib/clinical-a1/types";
 import type { SimilarDocumentApproval } from "@/lib/health-documents/similar-document-review";
+import type {GalleryUploadRef} from "@/lib/health-documents/gallery-upload-journal";
 // lib/db/index.ts
 
 import Dexie, {
@@ -1711,12 +1712,13 @@ export async function safeAddDocument(
     Document,
     'id' | 'created_at' | 'updated_at' | 'synced'
   >,
-  similarityApproval?: SimilarDocumentApproval
+  similarityApproval?: SimilarDocumentApproval,
+  galleryUpload?:GalleryUploadRef
 ): Promise<string> {
   const {user_id,...input}=doc;
   // Load on invocation, avoiding a static cycle from the database module.
   const {documentsRepository}=await import("@/lib/repositories/documents");
-  return documentsRepository.create(input,{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval});
+  return documentsRepository.create({...input,...(galleryUpload?{id:galleryUpload.id}:{})},{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval,galleryUpload});
 }
 
 export async function safeUpdateDocument(
@@ -3310,7 +3312,8 @@ export async function safeDeleteCid(
 
 export async function safeAddAnexoClinico(
   data: Omit<AnexoClinico, 'id' | 'created_at' | 'updated_at' | 'synced'>,
-  similarityApproval?:SimilarDocumentApproval
+  similarityApproval?:SimilarDocumentApproval,
+  galleryUpload?:GalleryUploadRef
 ): Promise<string> {
   const {requireLocalFirstUserId}=await import("@/lib/supabase/local-auth");
   const {clinicalGalleryFileKind,assertClinicalGalleryApproval}=await import("@/lib/health-documents/similar-document-review");
@@ -3322,9 +3325,10 @@ export async function safeAddAnexoClinico(
   if(!title||typeof data.tipo!=="string"||!data.tipo.trim()||typeof data.url!=="string"||!data.url.trim())throw Error("Confira o título e o arquivo do anexo.");
   const kind=clinicalGalleryFileKind(data.url);
   if(!kind)throw Error("Formato de arquivo não reconhecido.");
-  const timestamp=nowIso(),id=generateId();
+  const journal=galleryUpload?await import("@/lib/health-documents/gallery-upload-journal"):null;
+  const timestamp=nowIso(),id=galleryUpload?.id??generateId();
   const full:AnexoClinico={...data,id,user_id:userId,person_id:personId,nome:title,created_at:timestamp,updated_at:timestamp,synced:false};
-  await db.transaction("rw",[db.persons,db.anexos_clinicos,db.documents,db.syncQueue],async()=>{
+  await db.transaction("rw",[db.persons,db.anexos_clinicos,db.documents,db.syncQueue,...(galleryUpload?[db.table("vital_drafts")]:[])],async()=>{
     const person=await db.persons.get(personId);
     if(person?.user_id!==userId)throw Error("Anexo fora da conta ou pessoa ativa.");
     const [documents,legacy]=await Promise.all([
@@ -3334,6 +3338,7 @@ export async function safeAddAnexoClinico(
     assertClinicalGalleryApproval(similarityApproval,{userId,personId},{category_id:"saude",type:"outro",title,metadata:{},clinicalGalleryFileKind:kind},documents,legacy);
     await db.anexos_clinicos.add(full);
     await enfileirarOperacao("anexos_clinicos","add",full,{dispatchSync:false});
+    if(galleryUpload&&journal)await journal.consumeGalleryUpload(galleryUpload,{userId,personId},"saude",id,full.url);
   });
   solicitarProcessamentoSync();
   return id;

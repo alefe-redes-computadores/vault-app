@@ -1,3 +1,4 @@
+import type {GalleryUploadRef} from "@/lib/health-documents/gallery-upload-journal";
 import {findSimilarDocuments,findClinicalGalleryCandidates,assertDocumentSimilarityApproval,DOCUMENT_REVIEW_CHANGED,type SimilarDocumentScope,type SimilarDocumentDraft,type SimilarDocumentApproval} from "@/lib/health-documents/similar-document-review";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
@@ -762,7 +763,7 @@ export const documentsRepository = {
   async create(
     data:
       CreateDocumentInput,
-    options?:{deferPrescriptionPromotion?:boolean;similarityApproval?:SimilarDocumentApproval;expectedUserId?:string;requireSimilarityReview?:boolean}
+    options?:{deferPrescriptionPromotion?:boolean;similarityApproval?:SimilarDocumentApproval;expectedUserId?:string;requireSimilarityReview?:boolean;galleryUpload?:GalleryUploadRef}
   ): Promise<string> {
     const personId =
       requirePersonId(
@@ -884,6 +885,9 @@ export const documentsRepository = {
     // canonical renewal writer. A document-only step must not enqueue a
     // second legacy medication update before that writer checks its queue.
     if(options?.deferPrescriptionPromotion&&!isMedicationPrescription(document))throw Error("Confira o documento da receita.");
+    const galleryUpload=options?.galleryUpload;
+    if(galleryUpload&&(options?.expectedUserId!==userId||document.category_id!=="pessoal"||document.type!=="outro"||docId!==galleryUpload.id||document.attachments.length!==1||document.attachments[0].id!==galleryUpload.id))throw Error("Confira o contexto do arquivo.");
+    const galleryJournal=galleryUpload?await import("@/lib/health-documents/gallery-upload-journal"):null;
     const authority=!options?.deferPrescriptionPromotion&&isMedicationPrescription(document)
       ?await prepareMacro02ClinicalWrite(userId):null;
 
@@ -894,6 +898,7 @@ export const documentsRepository = {
         db.medicamentos,
         db.syncQueue,
         ...(options?.expectedUserId!==undefined?[db.persons]:[]),
+        ...(galleryUpload?[db.table("vital_drafts")]:[]),
         ...(authority?.writer==="premium"?RESIDUAL_TABLES.filter(t=>t!=="medicamentos").map(t=>db.table(t)):[]),
         ...(authority?.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
@@ -925,6 +930,7 @@ export const documentsRepository = {
           }
         );
 
+        if(galleryUpload&&galleryJournal)await galleryJournal.consumeGalleryUpload(galleryUpload,{userId,personId},"pessoal",docId,document.attachments[0].url);
         if(authority){
           // The document and its ordinary outbox already exist in this outer
           // transaction. The existing clinical writer snapshots them unchanged

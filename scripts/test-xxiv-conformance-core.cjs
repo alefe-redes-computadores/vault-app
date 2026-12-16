@@ -123,10 +123,10 @@ assert.throws(()=>gallerySimilarity(load(ds03src.replace(fileEvidence,'&&'))),/g
 const galleryUpload=fs.readFileSync('components/UploadGaleriaModal.tsx','utf8');
 assert(galleryUpload.indexOf('await similarity.review(')<galleryUpload.indexOf('await uploadGalleryAttachment('));
 assert.match(galleryUpload,/reviewed\?\.assertCurrent\(\)/);
-assert.match(galleryUpload,/\},reviewed\?\.approval\)/);
+assert.equal((galleryUpload.match(/\},reviewed\?\.approval,attempt\.journal\)/g)||[]).length,2);
 const dbSource=fs.readFileSync('lib/db/index.ts','utf8');
 const legacyAdd=dbSource.slice(dbSource.indexOf('export async function safeAddDocument('),dbSource.indexOf('export async function safeUpdateDocument('));
-assert.match(legacyAdd,/documentsRepository\.create\(input,\{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval\}\)/);
+assert.match(legacyAdd,/documentsRepository\.create\(\{\.\.\.input,\.\.\.\(galleryUpload\?\{id:galleryUpload\.id\}:\{\}\)\},\{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval,galleryUpload\}\)/);
 assert.doesNotMatch(legacyAdd,/db\.documents\.add/);
 console.log('XXIII-R5 DS03 gallery filename evidence, scope, stale decision, and canonical writer trace PASS');
 
@@ -147,7 +147,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  // DS03/LF: gallery records and their intent share a transaction, and read results are account/person scoped.
  const legacyClinical=dbSource.slice(dbSource.indexOf('export async function safeAddAnexoClinico('),dbSource.indexOf('export async function safeUpdateAnexoClinico('));
  assert.match(legacyClinical,/requireLocalFirstUserId\(\)/);
- assert.match(legacyClinical,/db\.transaction\("rw",\[db\.persons,db\.anexos_clinicos,db\.documents,db\.syncQueue\]/);
+ assert.match(legacyClinical,/db\.transaction\("rw",\[db\.persons,db\.anexos_clinicos,db\.documents,db\.syncQueue,\.\.\.\(galleryUpload\?\[db\.table\("vital_drafts"\)\]:\[\]\)\]/);
  assert.match(legacyClinical,/await enfileirarOperacao\("anexos_clinicos","add",full,\{dispatchSync:false\}\)/);
  assert(legacyClinical.indexOf('await enfileirarOperacao(')<legacyClinical.indexOf('solicitarProcessamentoSync();'));
  assert.match(galleryUpload,/nome: titulo\.trim\(\)/);
@@ -163,7 +163,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
   require('fake-indexeddb/auto');
   const Dexie=require('dexie').default,{randomUUID}=require('node:crypto');
   const database=new Dexie('qa-xxiv-gallery-'+process.pid);
-  database.version(1).stores({persons:'id',anexos_clinicos:'id,person_id,user_id',documents:'id,person_id,user_id',syncQueue:'id,chave'});
+  database.version(1).stores({persons:'id',anexos_clinicos:'id,person_id,user_id',documents:'id,person_id,user_id',syncQueue:'id,chave',vital_drafts:'id,user_id,person_id,[user_id+person_id],expires_at'});
   let owner='qa-owner',dispatches=0,failQueue=false;
   const windowPort={__isCloudUpdate:false,dispatchEvent(){dispatches++;}};
   const compile=text=>ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
@@ -174,11 +174,23 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
     if(name==='@/lib/dose-premium/atomic-envelope')return {};
     throw Error('unexpected queue port '+name);
   },windowPort);
+  const journalSource=fs.readFileSync('lib/health-documents/gallery-upload-journal.ts','utf8');
+  const makeJournal=()=>{
+   const compiled=compile(journalSource),unit={exports:{}};
+   assert.equal(compiled.diagnostics.length,0);
+   new Function('module','exports','require',compiled.outputText)(unit,unit.exports,name=>{
+    if(name==='@/lib/db')return {db:database};
+    if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:owner}},error:null})};
+    if(name==='@/lib/a11/storage-compat')return load(fs.readFileSync('lib/a11/storage-compat.ts','utf8'));
+    throw Error('unexpected journal port '+name);
+   });return unit.exports;
+  };
   const writer=compile(legacyClinical),mod={exports:{}};
   assert.equal(writer.diagnostics.length,0);
   new Function('module','exports','require','db','nowIso','generateId',writer.outputText)(mod,mod.exports,name=>{
     if(name==='@/lib/supabase/local-auth')return {requireLocalFirstUserId:async()=>owner};
     if(name==='@/lib/health-documents/similar-document-review')return ds03;
+    if(name==='@/lib/health-documents/gallery-upload-journal')return makeJournal();
     if(name==='@/lib/sync/enfileirarOperacao')return {...queueMod.exports,enfileirarOperacao:async(...args)=>{if(failQueue)throw Error('synthetic queue quota');return queueMod.exports.enfileirarOperacao(...args);}};
     throw Error('unexpected writer port '+name);
   },database,()=>new Date().toISOString(),randomUUID);
@@ -203,6 +215,39 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
     assert.equal(await database.anexos_clinicos.count(),1,'all invalid and unstaged writes roll back');
     assert.equal(await database.syncQueue.count(),1,'one corresponding durable intent only');
     assert.equal(dispatches,1,'no dispatch on rejected writes');
+    const originalOrigin=process.env.NEXT_PUBLIC_SUPABASE_URL;
+    try{
+     process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.invalid';
+     owner='10000000-0000-4000-8000-000000000001';
+     await database.persons.bulkAdd([{id:'gallery-p',user_id:owner},{id:'gallery-p2',user_id:owner}]);
+     const gs={userId:owner,personId:'gallery-p'},file=new File(['synthetic bytes'],'sample.pdf',{type:'application/pdf'});
+     let active=true;const guard=()=>{if(!active)throw Error('stale form');};
+     const a=makeJournal(),first=await a.prepareGalleryUpload(gs,'saude',file,guard);
+     const [resumed,concurrent]=await Promise.all([makeJournal().prepareGalleryUpload(gs,'saude',new File(['synthetic bytes'],'sample.pdf',{type:'application/pdf'}),guard),makeJournal().prepareGalleryUpload(gs,'saude',file,guard)]);
+     assert.deepEqual(resumed,first);assert.deepEqual(concurrent,first,'same scope and exact bytes converge');
+     const checkpoint=await database.table('vital_drafts').get(first.key);
+     assert(!JSON.stringify(checkpoint).includes('synthetic bytes')&&!JSON.stringify(checkpoint).includes('sample.pdf'),'no raw bytes or filename in journal');
+     const other=await a.prepareGalleryUpload({...gs,personId:'gallery-p2'},'saude',file,guard);
+     assert.notEqual(other.id,first.id);
+     const altered=await a.prepareGalleryUpload(gs,'saude',new File(['different bytes'],'sample.pdf',{type:'application/pdf'}),guard);
+     assert.notEqual(altered.id,first.id);
+     active=false;await assert.rejects(a.prepareGalleryUpload(gs,'saude',file,guard),/stale form/);active=true;
+     owner='other';await assert.rejects(a.prepareGalleryUpload(gs,'saude',file,guard),/retomar/);owner=gs.userId;
+     const url='https://example.invalid/storage/v1/object/public/vault-attachments/'+checkpoint.primary_path;
+     const gd={user_id:owner,person_id:gs.personId,nome:'Recovered QA',tipo:'Recovered QA',url};
+     await assert.rejects(save({...gd,url:url.replace(first.id,other.id)},undefined,first),/retomar/);
+     await assert.rejects(save({...gd,person_id:'gallery-p2'},undefined,first),/retomar/);
+     failQueue=true;await assert.rejects(save(gd,undefined,first),/synthetic queue quota/);failQueue=false;
+     assert(await database.table('vital_drafts').get(first.key),'failed local commit retains pending identity');
+     assert.equal(await database.anexos_clinicos.get(first.id),undefined);
+     const saved=await save(gd,undefined,first);
+     assert.equal(saved,first.id);assert(await database.anexos_clinicos.get(saved));assert.equal(await database.table('vital_drafts').get(first.key),undefined);
+     assert(await database.syncQueue.where('chave').equals('anexos_clinicos:'+saved).first());
+     await assert.rejects(save(gd,undefined,first));
+     assert.equal(await database.anexos_clinicos.count(),2,'no second record from consumed journal');
+     assert(await database.table('vital_drafts').get(other.key));assert(await database.table('vital_drafts').get(altered.key));
+     console.log('XXIII-R5 actual durable gallery journal + clinical writer: resume, scope, exact bytes, rollback and consumption PASS');
+    }finally{if(originalOrigin===undefined)delete process.env.NEXT_PUBLIC_SUPABASE_URL;else process.env.NEXT_PUBLIC_SUPABASE_URL=originalOrigin;}
   }finally{database.close();await database.delete();}
   console.log('XXIII-R5 actual clinical gallery writer + real ordinary queue + IndexedDB rollback PASS');
  }
@@ -265,3 +310,11 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
 
  assert.match(galleryUpload,/const selection=fileSelection\.current;[\s\S]*?assertCurrent=\(\)=>\{if\(selection!==fileSelection\.current\)throw new DocumentReviewCancelled\(\)/);
  assert.match(galleryUpload,/if\(selection!==fileSelection\.current\)return;\s*showToast\("Arquivo salvo com sucesso!"/);
+
+ // No new storage transport or source of clinical authority.
+ assert(galleryUpload.indexOf('await similarity.review(')<galleryUpload.indexOf('await prepareGalleryUpload('));
+ assert(galleryUpload.indexOf('await prepareGalleryUpload(')<galleryUpload.indexOf('await uploadGalleryAttachment('));
+ const documentWriter=fs.readFileSync('lib/repositories/documents.ts','utf8');
+ assert.match(documentWriter,/\.\.\.\(galleryUpload\?\[db\.table\("vital_drafts"\)\]:\[\]\)/);
+ assert.match(documentWriter,/galleryJournal\.consumeGalleryUpload\(galleryUpload,\{userId,personId\},"pessoal",docId,document\.attachments\[0\]\.url\)/);
+ assert.match(legacyClinical,/journal\.consumeGalleryUpload\(galleryUpload,\{userId,personId\},"saude",id,full\.url\)/);
