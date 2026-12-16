@@ -600,7 +600,14 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
       // of the pre-persistence state. Do not include this screenshot hold
       // in the separately measured DP01-P sample loop.
       const processing=page.getByRole('region',{name:'Processamento da revisão'});await processing.waitFor();
-      assert.equal(await processing.getByRole('progressbar').getAttribute('aria-valuenow'),'0');
+      // Receipt preflight has unknown duration: an indeterminate progress bar
+      // is truthful here. Do not fake a completed/estimated number of writes.
+      const checking=processing.getByRole('progressbar',{name:'Conferência em andamento'});
+      assert.equal(await checking.getAttribute('value'),null);
+      assert.equal(await checking.getAttribute('aria-valuenow'),null);
+      assert(await processing.getByText('Nenhum registro salvo nesta revisão.',{exact:true}).isVisible());
+      assert.equal(await processing.getByRole('progressbar',{name:'Registros processados'}).count(),0);
+      assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
       assert.equal(await region.isVisible(),false);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
       await page.screenshot({path:path.join(evidence,'dp01-r5-processing-held-proof.png')});
       await page.evaluate(()=>window.qa.openReceiptGate());
