@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
-import { useModalGuard } from "@/hooks/useModalGuard";
+import { useModalGuard,getTopVaultModalElement } from "@/hooks/useModalGuard";
 import { filterSelectionItems } from "@/lib/forms/selection-search";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Plus, Loader2, Search, Check, Layers } from "lucide-react";
@@ -106,7 +106,7 @@ export function SelectionModal<T>({
 
   useEffect(() => {
     if (!isOpen || isCreatingMode || !searchable) return;
-    const frame = window.requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
+    const frame = window.requestAnimationFrame(() => {if(getTopVaultModalElement()===dialogRef.current)searchInputRef.current?.focus({ preventScroll: true });});
     return () => window.cancelAnimationFrame(frame);
   }, [isOpen, isCreatingMode, searchable]);
 

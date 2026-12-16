@@ -1,6 +1,7 @@
 "use client";
 
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { filterDocumentTypeOptions } from "@/lib/documents/document-type-search";
 import { motion, AnimatePresence } from "framer-motion";
@@ -61,36 +62,11 @@ export function DocumentTypeSelector({
   const [search, setSearch] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   const visibleTypes = useMemo(() => filterDocumentTypeOptions(DOCUMENT_TYPES, search), [search]);
 
-  // A list of sensitive document types remains local; neither the query nor a document is persisted.
-  useEffect(() => {
-    if (!isOpen) { setSearch(""); return; }
-    const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onCloseRef.current(); return; }
-      if (event.key !== "Tab") return;
-      const focusables = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      ) ?? []);
-      if (!focusables.length) return;
-      const first = focusables[0], last = focusables[focusables.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      window.cancelAnimationFrame(frame);
-      document.body.style.overflow = previousOverflow;
-      if (prior?.isConnected) prior.focus({ preventScroll: true });
-    };
-  }, [isOpen]);
+  // Search stays local; the shared guard owns the entire modal lifetime.
+  useModalGuard({open:isOpen,dialogRef,onClose,initialFocus:()=>inputRef.current?.focus({preventScroll:true})});
+  useEffect(()=>{if(!isOpen)setSearch("");},[isOpen]);
 
   return (
     <AnimatePresence>
@@ -105,6 +81,7 @@ export function DocumentTypeSelector({
         >
           <motion.div
             ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="vault-document-type-title"

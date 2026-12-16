@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, MapPin, X } from 'lucide-react';
 import { SelectionModal } from '@/components/SelectionModal';
@@ -11,25 +11,9 @@ const SIDES = Object.entries(SURGERY_SIDES) as [SurgerySide, string][];
 export function SurgeryBodyFields({ value, onChange }: { value: SurgeryBody; onChange: (value: SurgeryBody) => void }) {
   const [selecting, setSelecting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const selectorHost = useRef<HTMLDivElement>(null);
   const labelId = useId();
   const close = () => setSelecting(false);
-  useEffect(() => {
-    if (!selecting) return;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const frame = requestAnimationFrame(() => selectorHost.current?.querySelector('input')?.focus());
-    const keyboard = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); setSelecting(false); }
-      if (event.key !== 'Tab') return;
-      const controls = Array.from(selectorHost.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]') || []);
-      const first = controls[0], last = controls[controls.length - 1];
-      if (event.shiftKey && (document.activeElement === first || !selectorHost.current?.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    };
-    document.addEventListener('keydown', keyboard);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener('keydown', keyboard); document.body.style.overflow = overflow; if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true }); };
-  }, [selecting]);
+  // SelectionModal already owns focus, Back and scroll. No outer lock.
   return <fieldset className="space-y-3 rounded-[24px] border border-rose-400/20 bg-surface p-4">
     <legend className="px-2 text-xs font-medium text-rose-300">Localização no corpo · opcional</legend>
     <div className="flex items-center gap-2">
@@ -47,6 +31,6 @@ export function SurgeryBodyFields({ value, onChange }: { value: SurgeryBody; onC
       {SIDES.map(([side, label]) => <button type="button" key={side} aria-pressed={value.lateralidade === side} onClick={() => onChange({ ...value, lateralidade: value.lateralidade === side ? null : side })} className={"min-h-11 rounded-xl border px-3 py-2 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-300 " + (value.lateralidade === side ? 'border-rose-400/40 bg-rose-400/10 text-rose-200' : 'border-surface-border text-ink-muted')}>{label}</button>)}
     </div> : null}
     <p className="text-[11px] leading-relaxed text-ink-muted">Informe conforme o agendamento ou documento. Isso identifica o procedimento no Avatar; equipamentos em uso continuam no cadastro próprio.</p>
-    {selecting ? createPortal(<div ref={selectorHost}><SelectionModal isOpen onClose={close} onSelect={region => onChange({ regiao_corporal: region.id, lateralidade: value.regiao_corporal === region.id ? value.lateralidade ?? null : null })} items={REGIONS} title="Região da cirurgia" placeholder="Buscar região..." getItemId={item => item.id} getItemLabel={item => item.label} renderItem={item => <span className={value.regiao_corporal === item.id ? 'text-rose-300' : 'text-ink-primary'}>{item.label}{value.regiao_corporal === item.id ? ' ✓' : ''}</span>} /></div>, document.body) : null}
+    {selecting ? createPortal(<div><SelectionModal isOpen onClose={close} onSelect={region => onChange({ regiao_corporal: region.id, lateralidade: value.regiao_corporal === region.id ? value.lateralidade ?? null : null })} items={REGIONS} title="Região da cirurgia" placeholder="Buscar região..." getItemId={item => item.id} getItemLabel={item => item.label} renderItem={item => <span className={value.regiao_corporal === item.id ? 'text-rose-300' : 'text-ink-primary'}>{item.label}{value.regiao_corporal === item.id ? ' ✓' : ''}</span>} /></div>, document.body) : null}
   </fieldset>;
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import { motion } from "framer-motion";
 import { X, Share2, FileText, ExternalLink } from "lucide-react";
 import type { GalleryItem } from "@/hooks/useGaleria";
@@ -13,31 +14,8 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
   const imgRef = useRef<HTMLImageElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => closeRef.current?.focus({ preventScroll: true }));
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onCloseRef.current(); return; }
-      if (event.key !== "Tab") return;
-      const buttons = Array.from(viewerRef.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? []);
-      if (!buttons.length) return;
-      const first = buttons[0], last = buttons[buttons.length-1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      window.cancelAnimationFrame(frame);
-      document.body.style.overflow = previousOverflow;
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, []);
-  
+  useModalGuard({open:true,dialogRef:viewerRef,onClose,initialFocus:()=>closeRef.current?.focus({preventScroll:true})});
+
   // Referências mutáveis (Bypass no React State para performance máxima de 60fps)
   const transform = useRef({ scale: 1, x: 0, y: 0 });
   const initialPinch = useRef({ dist: 0, scale: 1 });
@@ -98,6 +76,7 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
   return (
     <motion.div
       ref={viewerRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Visualizar documento: ${item.title}`}
