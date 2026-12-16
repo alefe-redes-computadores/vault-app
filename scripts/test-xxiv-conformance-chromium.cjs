@@ -262,16 +262,30 @@ async function openCards(width,font=100,compact=false){
 }
 async function assertCardTarget(locator,message){
   await locator.scrollIntoViewIfNeeded();
-  const target=await locator.evaluate(el=>{const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);const style=getComputedStyle(el);return {accepted:!!hit&&(hit===el||el.contains(hit)),tag:el.tagName,hit:hit?.tagName??null,pointerEvents:style.pointerEvents,zIndex:style.zIndex,geometry:{x:r.x,y:r.y,w:r.width,h:r.height},viewport:{w:innerWidth,h:innerHeight}};});
+  // Inline links and labels can span multiple fragment rectangles. Their
+  // bounding union may contain a line gap or whitespace owned by the card.
+  // Test each *actual* visible fragment, never a point outside the element.
+  const target=await locator.evaluate(el=>{
+    const style=getComputedStyle(el);
+    const fragments=Array.from(el.getClientRects()).filter(r=>r.width>0&&r.height>0).map(r=>{
+      const l=Math.max(0,r.left),t=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);
+      const visible=right>l&&bottom>t,x=(l+right)/2,y=(t+bottom)/2;
+      const hit=visible?document.elementFromPoint(x,y):null;
+      return {visible,x,y,w:r.width,h:r.height,tag:hit?.tagName??null,accepted:!!hit&&(hit===el||el.contains(hit))};
+    });
+    const visible=fragments.filter(f=>f.visible);
+    return {accepted:visible.length>0&&visible.every(f=>f.accepted),tag:el.tagName,pointerEvents:style.pointerEvents,zIndex:style.zIndex,fragments,viewport:{w:innerWidth,h:innerHeight},point:visible[0]};
+  });
   assert(target.accepted,message+' '+JSON.stringify(target));
+  return target.point;
 }
 async function cardContracts(page,extended=true){
   const nav=page.getByRole('button',{name:'Ver detalhes do primeiro registro QA',exact:true}),second=page.getByRole('button',{name:'Ver detalhes do segundo registro QA',exact:true});
   await nav.waitFor();assert.equal(await nav.count(),1);assert.equal(await second.count(),1);
   assert.equal(await page.locator('article button button, article button a[href], article button input, article button select, article button textarea, article button summary').count(),0,'card controls cannot be nested in navigation button');
   const link=page.getByRole('link',{name:'Abrir vínculo QA'});
-  await assertCardTarget(link,'nested card link must keep its pointer hit target');
-  await link.tap();assert.equal(await page.locator('#card-links').textContent(),'1');assert.equal(await page.locator('#card-navigation').textContent(),'0');
+  const linkPoint=await assertCardTarget(link,'nested card link must keep its pointer hit target');
+  await page.touchscreen.tap(linkPoint.x,linkPoint.y);assert.equal(await page.locator('#card-links').textContent(),'1');assert.equal(await page.locator('#card-navigation').textContent(),'0');
   if(!extended)return;
   const field=page.getByRole('textbox',{name:'Texto interno QA'});await assertCardTarget(field,'card text field must be reachable by pointer');await field.tap();assert(await field.evaluate(el=>el===document.activeElement));await field.fill('QA');
   const label=page.locator('label[for="card-toggle"]');await assertCardTarget(label,'card label must be reachable by pointer');await label.tap();assert(await page.getByRole('checkbox',{name:'Marcar opção QA'}).isChecked());
