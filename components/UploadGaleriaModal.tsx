@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Input } from "@/components/ui/Input";
+import type {Person} from "@/lib/types";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   X, UploadCloud, FileText, Image as ImageIcon, 
@@ -27,7 +28,7 @@ interface UploadGaleriaModalProps {
 
 export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleriaModalProps) {
   const { user } = useAuth();
-  const persons = usePersons().filter(person=>Boolean(user?.id)&&person.user_id===user?.id);
+  const persons = usePersons().filter((person):person is Person & {id:string}=>Boolean(user?.id)&&person.user_id===user?.id&&typeof person.id==="string"&&person.id.trim().length>0);
   const { showToast } = useToast();
   
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -79,7 +80,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   },[user?.id,isOpen]);
 
   const handleClose = () => {
-    if (isUploading) return;
+    if (uploadLock.current || isUploading) return;
     resetState();
     onClose();
   };
@@ -129,13 +130,17 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       return;
     }
 
+    const selection=fileSelection.current;
+    const assertCurrent=()=>{if(selection!==fileSelection.current)throw new DocumentReviewCancelled();};
     uploadLock.current=true;
     setIsUploading(true);
 
     try {
       const isImage = file.type.startsWith("image/");
       const assertScope=async()=>{
+        assertCurrent();
         const [{data,error},person]=await Promise.all([getLocalFirstAuthUser(),db.persons.get(personId)]);
+        assertCurrent();
         if(error||data.user?.id!==user.id||person?.user_id!==user.id)
           throw Error('Conta ou pessoa alterada durante o envio.');
       };
@@ -197,6 +202,9 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
         },reviewed?.approval);
       }
 
+      // A durable write remains valid if the form is closed or the account changes.
+      // Do not show its completion or reset the next account's form.
+      if(selection!==fileSelection.current)return;
       showToast("Arquivo salvo com sucesso!", "success");
       if (onSuccess) onSuccess();
       // O envio ainda está marcado como ativo nesta renderização; handleClose
@@ -205,7 +213,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
       onClose();
 
     } catch (error) {
-      if(!(error instanceof DocumentReviewCancelled))showToast(error instanceof Error&&error.message===DOCUMENT_REVIEW_CHANGED?DOCUMENT_REVIEW_CHANGED:"Erro ao enviar arquivo", "error");
+      if(selection===fileSelection.current&&!(error instanceof DocumentReviewCancelled))showToast(error instanceof Error&&error.message===DOCUMENT_REVIEW_CHANGED?DOCUMENT_REVIEW_CHANGED:"Erro ao enviar arquivo", "error");
     } finally {
       uploadLock.current=false;
       setIsUploading(false);

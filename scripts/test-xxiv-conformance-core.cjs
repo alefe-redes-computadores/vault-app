@@ -51,8 +51,9 @@ function similarityInvariants(api){
 similarityInvariants(ds03);
 const ds03src=fs.readFileSync('lib/health-documents/similar-document-review.ts','utf8');
 const guard='row.user_id!==scope.userId||';
-assert.equal(ds03src.split(guard).length,2);
-assert.throws(()=>similarityInvariants(load(ds03src.replace(guard,''))),/DS03 only same scope/);
+const ordinaryGuard=guard+'row.person_id!==scope.personId||row.type!==draft.type||';
+assert.equal(ds03src.split(ordinaryGuard).length,2);
+assert.throws(()=>similarityInvariants(load(ds03src.replace(ordinaryGuard,ordinaryGuard.replace(guard,'')))),/DS03 only same scope/);
 console.log('XXIV DS03: scoped suggestions, stale review, concurrent insertion, and owner isolation mutation PASS');
 
 // DS03: all six principal creation paths must pass their reviewed intent to
@@ -237,7 +238,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  const clinicalLegacy={id:'same',user_id:scope.userId,person_id:scope.personId,nome:'Exame QA',url:'https://example.invalid/legacy.pdf',updated_at:'v1'};
  function clinicalGallerySimilarity(api){
   const docs=[clinicalDoc,{...clinicalDoc,id:'foreign',user_id:'foreign'},{...clinicalDoc,id:'vault',vault_id:'other'},{...clinicalDoc,id:'image',attachments:[{url:'https://example.invalid/qa.png',type:'image'}]}];
-  const legacy=[clinicalLegacy,{...clinicalLegacy,id:'foreign',person_id:'other'},{...clinicalLegacy,id:'unknown',url:'https://example.invalid/file.bin'}];
+  const legacy=[clinicalLegacy,{...clinicalLegacy,id:'foreign',person_id:'other'},{...clinicalLegacy,id:'foreign-owner',user_id:'other'},{...clinicalLegacy,id:'unknown',url:'https://example.invalid/file.bin'}];
   const hits=api.findClinicalGalleryCandidates(scope,clinicalDraft,docs,legacy);
   assert.deepEqual(hits.map(x=>[x.id,x.reason,x.date]),[['anexo:same','titulo_formato',''],['document:same','titulo_formato','']]);
   const proof=api.documentSimilarityApproval(scope,clinicalDraft,hits);
@@ -248,11 +249,19 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
   assert.equal(api.findClinicalGalleryCandidates(scope,{...clinicalDraft,clinicalGalleryFileKind:undefined},docs,legacy).length,0);
  }
  clinicalGallerySimilarity(ds03);
- console.log('XXIII-R5 DS03 clinical gallery cross-source review and stale approval PASS');
+ for(const suffix of ['row.category_id!=="saude"||row.vault_id||','row.vault_id||normalize(label)!==title||']){
+  const anchor=guard+'row.person_id!==scope.personId||'+suffix;
+  assert.equal(ds03src.split(anchor).length,2,'unique clinical owner mutation anchor');
+  assert.throws(()=>clinicalGallerySimilarity(load(ds03src.replace(anchor,anchor.replace(guard,'')))),/Expected values to be strictly deep-equal/);
+ }
+ console.log('XXIII-R5 DS03 clinical gallery cross-source review, stale approval and both owner mutations PASS');
 
  // Gallery scope transition resets selected bytes, not just the read list.
  assert.match(galleryUpload,/useLayoutEffect\(\(\)=>\{[\s\S]*?uploadAttempt\.current=null;[\s\S]*?setFile\(null\);setThumbnailFile\(null\);setPreview\(null\);[\s\S]*?\},\[user\?\.id,isOpen\]\)/);
- assert.match(galleryUpload,/usePersons\(\)\.filter\(person=>Boolean\(user\?\.id\)&&person\.user_id===user\?\.id\)/);
+ assert.match(galleryUpload,/usePersons\(\)\.filter\(\(person\):person is Person & \{id:string\}=>Boolean\(user\?\.id\)&&person\.user_id===user\?\.id&&typeof person\.id==="string"&&person\.id\.trim\(\)\.length>0\)/);
  assert.match(galleryUpload,/<Input label="Dê um título curto" required/);
  assert.match(galleryUpload,/aria-label="Remover arquivo selecionado"/);
  assert.match(galleryUpload,/aria-busy=\{isUploading\}/);
+
+ assert.match(galleryUpload,/const selection=fileSelection\.current;[\s\S]*?assertCurrent=\(\)=>\{if\(selection!==fileSelection\.current\)throw new DocumentReviewCancelled\(\)/);
+ assert.match(galleryUpload,/if\(selection!==fileSelection\.current\)return;\s*showToast\("Arquivo salvo com sucesso!"/);
