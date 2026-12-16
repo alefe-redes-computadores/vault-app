@@ -16,7 +16,7 @@ import { compressImage, generateThumbnail } from "@/lib/imageCompression";
 import { useModalGuard } from "@/hooks/useModalGuard";
 import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
 import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
-import {DocumentReviewCancelled,DOCUMENT_REVIEW_CHANGED} from "@/lib/health-documents/similar-document-review";
+import {DocumentReviewCancelled,DOCUMENT_REVIEW_CHANGED,clinicalGalleryFileKind} from "@/lib/health-documents/similar-document-review";
 
 interface UploadGaleriaModalProps {
   isOpen: boolean;
@@ -128,7 +128,11 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
           throw Error('Conta ou pessoa alterada durante o envio.');
       };
       await assertScope();
-      const reviewed=categoria==="pessoal"?await similarity.review({category_id:"pessoal",type:"outro",title:titulo.trim(),metadata:{},attachments:[{name:file.name}]}):null;
+      const kind=clinicalGalleryFileKind(file.name,file.type);
+      if(categoria==="saude"&&!kind)throw Error("Formato de arquivo não reconhecido.");
+      const reviewed=await similarity.review(categoria==="pessoal"
+        ?{category_id:"pessoal",type:"outro",title:titulo.trim(),metadata:{},attachments:[{name:file.name}]}
+        :{category_id:"saude",type:"outro",title:titulo.trim(),metadata:{},clinicalGalleryFileKind:kind!});
       reviewed?.assertCurrent();
       await assertScope();
       let attempt=uploadAttempt.current;
@@ -178,7 +182,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
           url: publicUrl,
           thumbnail_url: thumbnailPublicUrl, // Amarrado no banco de saúde!
           tags: ["Upload Expresso"],
-        });
+        },reviewed?.approval);
       }
 
       showToast("Arquivo salvo com sucesso!", "success");

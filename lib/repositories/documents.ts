@@ -1,4 +1,4 @@
-import {findSimilarDocuments,assertDocumentSimilarityApproval,DOCUMENT_REVIEW_CHANGED,type SimilarDocumentScope,type SimilarDocumentDraft,type SimilarDocumentApproval} from "@/lib/health-documents/similar-document-review";
+import {findSimilarDocuments,findClinicalGalleryCandidates,assertDocumentSimilarityApproval,DOCUMENT_REVIEW_CHANGED,type SimilarDocumentScope,type SimilarDocumentDraft,type SimilarDocumentApproval} from "@/lib/health-documents/similar-document-review";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
@@ -668,6 +668,17 @@ export const documentsRepository = {
     const personId=requirePersonId(scope.personId);
     const userId=await getAuthenticatedUserId();
     if(userId!==scope.userId)throw Error("A conta ativa mudou. Confira novamente.");
+    if(draft.clinicalGalleryFileKind){
+      return db.transaction("r",[db.persons,db.documents,db.anexos_clinicos],async()=>{
+        const person=await db.persons.get(personId);
+        if(person?.user_id!==userId)throw Error("Pessoa fora da conta ativa.");
+        const [documents,legacy]=await Promise.all([
+          db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+          db.anexos_clinicos.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+        ]);
+        return findClinicalGalleryCandidates({userId,personId},draft,documents,legacy);
+      });
+    }
     const rows=await db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray();
     return findSimilarDocuments({userId,personId},draft,rows);
   },

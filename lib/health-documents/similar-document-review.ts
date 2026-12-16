@@ -1,8 +1,8 @@
 import type {Document} from "@/lib/types";
 
-export type SimilarDocumentDraft=Pick<Document,"category_id"|"type"|"title"|"metadata"|"vault_id"|"entidade_tipo"|"entidade_id">&{attachments?:readonly {name:string}[]};
+export type SimilarDocumentDraft=Pick<Document,"category_id"|"type"|"title"|"metadata"|"vault_id"|"entidade_tipo"|"entidade_id">&{attachments?:readonly {name:string}[];clinicalGalleryFileKind?:"pdf"|"image"};
 export type SimilarDocumentScope={userId:string;personId:string};
-export type SimilarDocumentCandidate={id:string;title:string;date:string;reason:"identificador"|"vinculo"|"titulo"|"arquivo";revision:string};
+export type SimilarDocumentCandidate={id:string;title:string;date:string;reason:"identificador"|"vinculo"|"titulo"|"arquivo"|"titulo_formato";revision:string};
 export type SimilarDocumentApproval={scope:SimilarDocumentScope;draft:string;candidates:string};
 export class DocumentReviewCancelled extends Error {constructor(){super("Revisão de documento cancelada.");this.name="DocumentReviewCancelled";}}
 export const DOCUMENT_REVIEW_CHANGED="Os documentos existentes mudaram durante a revisão. Confira novamente antes de salvar.";
@@ -15,7 +15,7 @@ const sameNonempty=(a:string,b:string)=>Boolean(a&&a===b);
 const relation=(d:SimilarDocumentDraft)=>[d.entidade_tipo?.trim()||"",d.entidade_id?.trim()||""];
 // A gallery filename is weak evidence only when the recorded title also agrees.
 const galleryNames=(d:SimilarDocumentDraft)=>d.category_id==='pessoal'&&d.type==='outro'?[...new Set((d.attachments??[]).map(a=>normalize(a.name)).filter(Boolean))].sort():[];
-const draftKey=(d:SimilarDocumentDraft)=>JSON.stringify([d.category_id,d.type,normalize(d.title),d.vault_id?.trim()||"",relation(d),...(identifierKeys[d.type]??[]).map(k=>identifier(d.metadata?.[k])),...dateKeys.map(k=>metadataDate(d,k)),galleryNames(d)]);
+const draftKey=(d:SimilarDocumentDraft)=>JSON.stringify([d.category_id,d.type,normalize(d.title),d.vault_id?.trim()||"",relation(d),...(identifierKeys[d.type]??[]).map(k=>identifier(d.metadata?.[k])),...dateKeys.map(k=>metadataDate(d,k)),galleryNames(d),d.clinicalGalleryFileKind??""]);
 /** Local suggestions, not proof of identity; never changes an existing record. */
 export function findSimilarDocuments(scope:SimilarDocumentScope,draft:SimilarDocumentDraft,rows:readonly Document[]):SimilarDocumentCandidate[]{
  if(!scope.userId||!scope.personId)return [];
@@ -40,5 +40,44 @@ export function documentSimilarityApproval(scope:SimilarDocumentScope,draft:Simi
 }
 export function assertDocumentSimilarityApproval(approval:SimilarDocumentApproval,scope:SimilarDocumentScope,draft:SimilarDocumentDraft,rows:readonly Document[]):void{
  const current=documentSimilarityApproval(scope,draft,findSimilarDocuments(scope,draft,rows));
+ if(approval.scope.userId!==scope.userId||approval.scope.personId!==scope.personId||approval.draft!==current.draft||approval.candidates!==current.candidates)throw Error(DOCUMENT_REVIEW_CHANGED);
+}
+
+/** Legacy clinical attachments lack original filenames and reliable document dates.
+ * Title + known file format is a weak review signal, never identity or clinical equivalence.
+ */
+export function clinicalGalleryFileKind(nameOrUrl:unknown,explicit?:unknown):"pdf"|"image"|null{
+ if(typeof explicit==="string"){
+  if(explicit==="pdf"||explicit==="application/pdf")return "pdf";
+  if(explicit==="image"||explicit.startsWith("image/"))return "image";
+ }
+ if(typeof nameOrUrl!=="string")return null;
+ const path=nameOrUrl.split(/[?#]/)[0].toLowerCase();
+ if(/\.pdf$/.test(path))return "pdf";
+ if(/\.(?:jpg|jpeg|png|webp|gif|bmp|heic|heif|avif|tiff?)$/.test(path))return "image";
+ return null;
+}
+type ClinicalGalleryRow={id?:string;user_id:string;person_id?:string;nome?:string;tipo?:string;url?:string;updated_at?:string;vault_id?:unknown};
+export function findClinicalGalleryCandidates(scope:SimilarDocumentScope,draft:SimilarDocumentDraft,documents:readonly Document[],legacy:readonly ClinicalGalleryRow[]):SimilarDocumentCandidate[]{
+ const kind=draft.clinicalGalleryFileKind,title=normalize(draft.title);
+ if(!scope.userId||!scope.personId||draft.category_id!=="saude"||draft.type!=="outro"||draft.vault_id||!kind||!title)return [];
+ const result:SimilarDocumentCandidate[]=[];
+ for(const row of documents){
+  if(!row.id||row.user_id!==scope.userId||row.person_id!==scope.personId||row.category_id!=="saude"||row.vault_id||normalize(row.title)!==title)continue;
+  const files=(row.attachments??[]).filter(a=>Boolean(a.url)&&clinicalGalleryFileKind(a.url,a.type)===kind);
+  if(!files.length)continue;
+  result.push({id:"document:"+row.id,title:row.title,date:dateKeys.map(k=>metadataDate(row,k)).find(Boolean)||"",reason:"titulo_formato",revision:JSON.stringify([row.updated_at,row.title,row.type,files.map(a=>[a.id,a.url,a.type])])});
+ }
+ for(const row of legacy){
+  const label=row.nome?.trim()||row.tipo?.trim()||"";
+  if(!row.id||row.user_id!==scope.userId||row.person_id!==scope.personId||row.vault_id||normalize(label)!==title||clinicalGalleryFileKind(row.url)!==kind)continue;
+  result.push({id:"anexo:"+row.id,title:label,date:"",reason:"titulo_formato",revision:JSON.stringify([row.updated_at,label,row.url])});
+ }
+ return result.sort((a,b)=>a.id.localeCompare(b.id));
+}
+export function assertClinicalGalleryApproval(approval:SimilarDocumentApproval|undefined,scope:SimilarDocumentScope,draft:SimilarDocumentDraft,documents:readonly Document[],legacy:readonly ClinicalGalleryRow[]):void{
+ const hits=findClinicalGalleryCandidates(scope,draft,documents,legacy);
+ if(!approval){if(hits.length)throw Error(DOCUMENT_REVIEW_CHANGED);return;}
+ const current=documentSimilarityApproval(scope,draft,hits);
  if(approval.scope.userId!==scope.userId||approval.scope.personId!==scope.personId||approval.draft!==current.draft||approval.candidates!==current.candidates)throw Error(DOCUMENT_REVIEW_CHANGED);
 }

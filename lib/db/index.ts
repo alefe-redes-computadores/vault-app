@@ -3309,20 +3309,29 @@ export async function safeDeleteCid(
 // ============================================================
 
 export async function safeAddAnexoClinico(
-  data: Omit<AnexoClinico, 'id' | 'created_at' | 'updated_at' | 'synced'>
+  data: Omit<AnexoClinico, 'id' | 'created_at' | 'updated_at' | 'synced'>,
+  similarityApproval?:SimilarDocumentApproval
 ): Promise<string> {
   const {requireLocalFirstUserId}=await import("@/lib/supabase/local-auth");
+  const {clinicalGalleryFileKind,assertClinicalGalleryApproval}=await import("@/lib/health-documents/similar-document-review");
   const {enfileirarOperacao,solicitarProcessamentoSync}=await import("@/lib/sync/enfileirarOperacao");
   const userId=await requireLocalFirstUserId();
   const personId=typeof data.person_id==="string"?data.person_id:"";
   const title=typeof data.nome==="string"?data.nome.trim():"";
   if(data.user_id!==userId||!personId)throw Error("Anexo fora da conta ou pessoa ativa.");
   if(!title||typeof data.tipo!=="string"||!data.tipo.trim()||typeof data.url!=="string"||!data.url.trim())throw Error("Confira o título e o arquivo do anexo.");
+  const kind=clinicalGalleryFileKind(data.url);
+  if(!kind)throw Error("Formato de arquivo não reconhecido.");
   const timestamp=nowIso(),id=generateId();
   const full:AnexoClinico={...data,id,user_id:userId,person_id:personId,nome:title,created_at:timestamp,updated_at:timestamp,synced:false};
-  await db.transaction("rw",[db.persons,db.anexos_clinicos,db.syncQueue],async()=>{
+  await db.transaction("rw",[db.persons,db.anexos_clinicos,db.documents,db.syncQueue],async()=>{
     const person=await db.persons.get(personId);
     if(person?.user_id!==userId)throw Error("Anexo fora da conta ou pessoa ativa.");
+    const [documents,legacy]=await Promise.all([
+      db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+      db.anexos_clinicos.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+    ]);
+    assertClinicalGalleryApproval(similarityApproval,{userId,personId},{category_id:"saude",type:"outro",title,metadata:{},clinicalGalleryFileKind:kind},documents,legacy);
     await db.anexos_clinicos.add(full);
     await enfileirarOperacao("anexos_clinicos","add",full,{dispatchSync:false});
   });

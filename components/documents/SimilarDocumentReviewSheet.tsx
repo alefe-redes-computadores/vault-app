@@ -4,7 +4,7 @@ import {BottomSheet} from "@/components/ui/BottomSheet";
 import {Button} from "@/components/ui/Button";
 import type {SimilarDocumentCandidate} from "@/lib/health-documents/similar-document-review";
 
-const reasons={identificador:"Identificador em comum",vinculo:"Mesmo vínculo e data",titulo:"Mesmo título e data",arquivo:"Mesmo título e nome de arquivo"} as const;
+const reasons={identificador:"Identificador em comum",vinculo:"Mesmo vínculo e data",titulo:"Mesmo título e data",arquivo:"Mesmo título e nome de arquivo",titulo_formato:"Mesmo título e formato de arquivo"} as const;
 export function SimilarDocumentReviewSheet({candidates,onDecision}:{candidates:readonly SimilarDocumentCandidate[];onDecision:(proceed:boolean)=>void}){
  return <BottomSheet isOpen={candidates.length>0} onClose={()=>onDecision(false)} title="Documento semelhante" titleIcon={<FileText size={21}/>} subtitle="Confira os registros antes de criar outro." footer={<div className="flex flex-col gap-2"><Button type="button" variant="primary" onClick={()=>onDecision(false)}>Voltar e conferir</Button><Button type="button" variant="secondary" onClick={()=>onDecision(true)}>Criar documento distinto</Button></div>}>
   <p className="mb-3 text-sm text-ink-muted">Encontramos documentos com dados em comum. Isso não significa que sejam iguais. Nenhum registro existente será alterado.</p>

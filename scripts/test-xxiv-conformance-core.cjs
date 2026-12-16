@@ -146,7 +146,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  // DS03/LF: gallery records and their intent share a transaction, and read results are account/person scoped.
  const legacyClinical=dbSource.slice(dbSource.indexOf('export async function safeAddAnexoClinico('),dbSource.indexOf('export async function safeUpdateAnexoClinico('));
  assert.match(legacyClinical,/requireLocalFirstUserId\(\)/);
- assert.match(legacyClinical,/db\.transaction\("rw",\[db\.persons,db\.anexos_clinicos,db\.syncQueue\]/);
+ assert.match(legacyClinical,/db\.transaction\("rw",\[db\.persons,db\.anexos_clinicos,db\.documents,db\.syncQueue\]/);
  assert.match(legacyClinical,/await enfileirarOperacao\("anexos_clinicos","add",full,\{dispatchSync:false\}\)/);
  assert(legacyClinical.indexOf('await enfileirarOperacao(')<legacyClinical.indexOf('solicitarProcessamentoSync();'));
  assert.match(galleryUpload,/nome: titulo\.trim\(\)/);
@@ -162,7 +162,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
   require('fake-indexeddb/auto');
   const Dexie=require('dexie').default,{randomUUID}=require('node:crypto');
   const database=new Dexie('qa-xxiv-gallery-'+process.pid);
-  database.version(1).stores({persons:'id',anexos_clinicos:'id,person_id,user_id',syncQueue:'id,chave'});
+  database.version(1).stores({persons:'id',anexos_clinicos:'id,person_id,user_id',documents:'id,person_id,user_id',syncQueue:'id,chave'});
   let owner='qa-owner',dispatches=0,failQueue=false;
   const windowPort={__isCloudUpdate:false,dispatchEvent(){dispatches++;}};
   const compile=text=>ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
@@ -177,6 +177,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
   assert.equal(writer.diagnostics.length,0);
   new Function('module','exports','require','db','nowIso','generateId',writer.outputText)(mod,mod.exports,name=>{
     if(name==='@/lib/supabase/local-auth')return {requireLocalFirstUserId:async()=>owner};
+    if(name==='@/lib/health-documents/similar-document-review')return ds03;
     if(name==='@/lib/sync/enfileirarOperacao')return {...queueMod.exports,enfileirarOperacao:async(...args)=>{if(failQueue)throw Error('synthetic queue quota');return queueMod.exports.enfileirarOperacao(...args);}};
     throw Error('unexpected writer port '+name);
   },database,()=>new Date().toISOString(),randomUUID);
@@ -190,8 +191,14 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
     await assert.rejects(save({...draft,person_id:'other-p'}),/fora da conta/);
     owner='other';await assert.rejects(save(draft),/fora da conta/);owner='qa-owner';
     await assert.rejects(save({...draft,nome:''}),/Confira o título/);
-    failQueue=true;await assert.rejects(save(draft),/synthetic queue quota/);failQueue=false;
-    windowPort.__isCloudUpdate=true;await assert.rejects(save(draft),/atualização dos documentos/);windowPort.__isCloudUpdate=false;
+    await assert.rejects(save(draft),/mudaram/);
+    const reviewDraft={category_id:'saude',type:'outro',title:draft.nome,metadata:{},clinicalGalleryFileKind:'pdf'};
+    const reviewScope={userId:'qa-owner',personId:'p'};
+    const proof=ds03.documentSimilarityApproval(reviewScope,reviewDraft,ds03.findClinicalGalleryCandidates(reviewScope,reviewDraft,[],[record]));
+    failQueue=true;await assert.rejects(save(draft,proof),/synthetic queue quota/);failQueue=false;
+    windowPort.__isCloudUpdate=true;await assert.rejects(save(draft,proof),/atualização dos documentos/);windowPort.__isCloudUpdate=false;
+    await database.anexos_clinicos.update(id,{updated_at:'new-revision'});
+    await assert.rejects(save(draft,proof),/mudaram/);
     assert.equal(await database.anexos_clinicos.count(),1,'all invalid and unstaged writes roll back');
     assert.equal(await database.syncQueue.count(),1,'one corresponding durable intent only');
     assert.equal(dispatches,1,'no dispatch on rejected writes');
@@ -223,3 +230,22 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
   console.log('XXIII-R5 actual gallery read hook: account/person switch, foreign record and thumbnail PASS');
  }
  (async()=>{await galleryClinicalTransaction();await galleryReadScope();})().catch(error=>{console.error(error);process.exitCode=1;});
+
+ // Clinical Gallery: weak evidence across canonical and legacy representations.
+ const clinicalDraft={category_id:'saude',type:'outro',title:'Exame QA',metadata:{},clinicalGalleryFileKind:'pdf'};
+ const clinicalDoc={id:'same',user_id:scope.userId,person_id:scope.personId,category_id:'saude',type:'laudo',title:'Exame QA',metadata:{},attachments:[{id:'a',url:'https://example.invalid/qa.pdf',type:'pdf'}],updated_at:'v1'};
+ const clinicalLegacy={id:'same',user_id:scope.userId,person_id:scope.personId,nome:'Exame QA',url:'https://example.invalid/legacy.pdf',updated_at:'v1'};
+ function clinicalGallerySimilarity(api){
+  const docs=[clinicalDoc,{...clinicalDoc,id:'foreign',user_id:'foreign'},{...clinicalDoc,id:'vault',vault_id:'other'},{...clinicalDoc,id:'image',attachments:[{url:'https://example.invalid/qa.png',type:'image'}]}];
+  const legacy=[clinicalLegacy,{...clinicalLegacy,id:'foreign',person_id:'other'},{...clinicalLegacy,id:'unknown',url:'https://example.invalid/file.bin'}];
+  const hits=api.findClinicalGalleryCandidates(scope,clinicalDraft,docs,legacy);
+  assert.deepEqual(hits.map(x=>[x.id,x.reason,x.date]),[['anexo:same','titulo_formato',''],['document:same','titulo_formato','']]);
+  const proof=api.documentSimilarityApproval(scope,clinicalDraft,hits);
+  api.assertClinicalGalleryApproval(proof,scope,clinicalDraft,docs,legacy);
+  assert.throws(()=>api.assertClinicalGalleryApproval(undefined,scope,clinicalDraft,docs,legacy),/mudaram/);
+  assert.throws(()=>api.assertClinicalGalleryApproval(proof,scope,clinicalDraft,docs,[...legacy,{...clinicalLegacy,id:'new'}]),/mudaram/);
+  assert.throws(()=>api.assertClinicalGalleryApproval(proof,scope,{...clinicalDraft,clinicalGalleryFileKind:'image'},docs,legacy),/mudaram/);
+  assert.equal(api.findClinicalGalleryCandidates(scope,{...clinicalDraft,clinicalGalleryFileKind:undefined},docs,legacy).length,0);
+ }
+ clinicalGallerySimilarity(ds03);
+ console.log('XXIII-R5 DS03 clinical gallery cross-source review and stale approval PASS');
