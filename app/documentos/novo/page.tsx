@@ -1502,13 +1502,46 @@ export default function NovoDocumentoPage() {
           );
 
           // ================================================
-          // UPLOAD
+          // VALIDAÇÃO DO VAULT
           // ================================================
 
-          const reviewed=await similarity.review({category_id:formData.category_id,type:formData.type,title:formData.title.trim(),metadata:cleanMetadata,vault_id:formData.vault_id||undefined});
+          let vaultId:
+            | string
+            | undefined;
+
+          if (
+            formData.vault_id
+          ) {
+            const validVault =
+              userVaults.find(
+                (vault) =>
+                  vault.id ===
+                    formData.vault_id &&
+                  vault.person_id ===
+                    activePersonId
+              );
+
+            if (!validVault) {
+              throw new Error(
+                "O cofre selecionado não pertence à pessoa ativa."
+              );
+            }
+
+            vaultId =
+              validVault.id;
+          }
+
           const finalAttachments = [
             ...formData.attachments,
           ];
+          // Match the exact local writer identity, including gallery filenames.
+          // Uploads replace URLs only and must not change the reviewed names.
+          const reviewDraft={category_id:formData.category_id,type:formData.type,title:formData.title.trim(),metadata:cleanMetadata,vault_id:vaultId,attachments:finalAttachments};
+          const reviewed=await similarity.review(reviewDraft);
+
+          // ================================================
+          // UPLOAD
+          // ================================================
 
           if (
             localFiles.length >
@@ -1605,36 +1638,6 @@ export default function NovoDocumentoPage() {
           }
 
           // ================================================
-          // VALIDAÇÃO DO VAULT
-          // ================================================
-
-          let vaultId:
-            | string
-            | undefined;
-
-          if (
-            formData.vault_id
-          ) {
-            const validVault =
-              userVaults.find(
-                (vault) =>
-                  vault.id ===
-                    formData.vault_id &&
-                  vault.person_id ===
-                    activePersonId
-              );
-
-            if (!validVault) {
-              throw new Error(
-                "O cofre selecionado não pertence à pessoa ativa."
-              );
-            }
-
-            vaultId =
-              validVault.id;
-          }
-
-          // ================================================
           // DOCUMENTO
           //
           // person_id é injetado pelo useDocumentActions().
@@ -1645,30 +1648,14 @@ export default function NovoDocumentoPage() {
           createAttemptStarted = true;
           await createDocument(
               {
-                category_id:
-                  formData.category_id,
-
-                type:
-                  formData.type,
-
-                title:
-                  formData.title.trim(),
-
+                ...reviewDraft,
                 description:
                   formData.description.trim() ||
                   undefined,
-
-                metadata:
-                  cleanMetadata,
-
                 attachments:
                   finalAttachments,
-
                 is_favorite:
                   false,
-
-                vault_id:
-                  vaultId,
               },{similarityApproval:reviewed.approval}
             );
 

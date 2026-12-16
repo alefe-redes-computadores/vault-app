@@ -143,6 +143,48 @@ function gallerySimilarity(api){
  assert.throws(()=>api.assertDocumentSimilarityApproval(proof,scope,{...galleryDraft,attachments:[{name:'another.pdf'}]},rows),/mudaram/);
 }
 gallerySimilarity(ds03);
+
+// DS03 actual personal create form: derive both review and writer proposals
+// from the candidate's real TSX, not a separately reconstructed shape.
+function personalDocumentCreateParity(src){
+ const file=ts.createSourceFile('document-create.tsx',src,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+ let reviewDraftExpression,writerExpression,reviewCall,uploadCall,writerCall;
+ function visit(node){
+  if(ts.isVariableDeclaration(node)&&node.name.getText(file)==='reviewDraft')reviewDraftExpression=node.initializer;
+  if(ts.isCallExpression(node)){
+   const name=node.expression.getText(file);
+   if(name==='similarity.review'){assert(!reviewCall);reviewCall=node;}
+   if(name==='uploadFile'&&reviewCall&&!uploadCall)uploadCall=node;
+   if(name==='createDocument'&&node.arguments[1]?.getText(file).includes('similarityApproval')){assert(!writerCall);writerCall=node;writerExpression=node.arguments[0];}
+  }
+  ts.forEachChild(node,visit);
+ }
+ visit(file);
+ assert(reviewDraftExpression&&writerExpression&&reviewCall&&uploadCall&&writerCall,'actual personal create review/writer expressions must exist');
+ assert.equal(reviewCall.arguments[0].getText(file),'reviewDraft');
+ assert(reviewCall.pos<uploadCall.pos&&uploadCall.pos<writerCall.pos,'review before upload before durable write');
+ const formData={...galleryDraft,title:galleryDraft.title,description:'Synthetic description',attachments:[{id:'qa-new',name:galleryDraft.attachments[0].name,url:'blob:qa'}]};
+ const cleanMetadata={},vaultId=undefined,finalAttachments=[...formData.attachments];
+ const reviewDraft=new Function('formData','cleanMetadata','vaultId','finalAttachments','return ('+reviewDraftExpression.getText(file)+')')(formData,cleanMetadata,vaultId,finalAttachments);
+ const rows=[galleryRow,{...galleryRow,id:'foreign',person_id:'other'}];
+ const hits=ds03.findSimilarDocuments(scope,reviewDraft,rows);
+ assert.deepEqual(hits.map(x=>x.id),['gallery-one'],'personal create review keeps filename evidence');
+ const approval=ds03.documentSimilarityApproval(scope,reviewDraft,hits);
+ finalAttachments[0]={...finalAttachments[0],url:'https://example.invalid/synthetic.pdf'};
+ const writer=new Function('formData','reviewDraft','finalAttachments','vaultId','cleanMetadata','return ('+writerExpression.getText(file)+')')(formData,reviewDraft,finalAttachments,vaultId,cleanMetadata);
+ assert.equal(writer.attachments[0].url,'https://example.invalid/synthetic.pdf');
+ ds03.assertDocumentSimilarityApproval(approval,scope,writer,rows);
+ const empty=ds03.documentSimilarityApproval(scope,reviewDraft,[]);
+ ds03.assertDocumentSimilarityApproval(empty,scope,writer,[]);
+ assert.throws(()=>ds03.assertDocumentSimilarityApproval(empty,scope,writer,rows),/mudaram/,'late similar insertion remains blocked');
+ assert.throws(()=>ds03.assertDocumentSimilarityApproval(approval,scope,{...writer,attachments:[{...writer.attachments[0],name:'different.pdf'}]},rows),/mudaram/,'changing reviewed filename remains blocked');
+}
+const personalCreateSource=fs.readFileSync('app/documentos/novo/page.tsx','utf8');
+personalDocumentCreateParity(personalCreateSource);
+const personalReviewAnchor='vault_id:vaultId,attachments:finalAttachments};';
+assert.equal(personalCreateSource.split(personalReviewAnchor).length,2);
+assert.throws(()=>personalDocumentCreateParity(personalCreateSource.replace(personalReviewAnchor,'vault_id:vaultId};')),/personal create review keeps filename evidence/);
+console.log('XXIII-R6 DS03 actual personal create proposal/writer parity, upload URL transition, late candidate and missing filename mutant PASS');
 const fileEvidence='&&sameFile&&';
 assert.equal(ds03src.split(fileEvidence).length,2);
 assert.throws(()=>gallerySimilarity(load(ds03src.replace(fileEvidence,'&&'))),/gallery title and filename evidence only/);
