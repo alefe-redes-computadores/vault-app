@@ -125,7 +125,7 @@ export function BottomSheet({
           sheetRef
         }
         role="dialog"
-        style={{maxHeight:"100%"}}
+        style={{maxHeight:hideFooterWhileTyping&&keyboardOpen?"100%":height==="auto"?"min(100%, 90dvh)":"100%"}}
         tabIndex={-1}
         aria-modal="true"
         aria-label={
