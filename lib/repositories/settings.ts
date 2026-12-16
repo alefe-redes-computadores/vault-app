@@ -199,10 +199,13 @@ export function canReplayObsoleteSettingsWriter(item:SyncQueueItem,userId:string
 
 export const settingsRepository = {
   /** Presentation only; local transaction and existing settings outbox/CAS. */
-  async setExperiencePreference<K extends ExperienceKey>(userId:string,key:K,value:ExperienceValue<K>):Promise<boolean>{
+  async setExperiencePreference<K extends ExperienceKey>(userId:string,key:K,value:ExperienceValue<K>,guard:()=>void=()=>{}):Promise<boolean>{
     if(!userId||!validExperienceValue(key,value))throw Error("Preferência inválida.");
+    guard();
     const changed=await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
+      guard();
       const rows=await db.settings.where("user_id").equals(userId).toArray();
+      guard();
       const existing=selectSettingsWriteTarget(rows,userId);
       const choices=mergeExperiencePreferences(rows,userId);
       if(choices.some(item=>item.key===key&&item.value===value))return false;
@@ -213,6 +216,7 @@ export const settingsRepository = {
       if(existing)await db.settings.update(existing.id,payload);
       else await db.settings.add({...payload,created_at:now});
       await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false});
+      guard();
       return true;
     });
     if(changed)solicitarProcessamentoSync();

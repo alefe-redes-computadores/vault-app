@@ -1,5 +1,5 @@
 "use client";
-import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {useLiveQuery} from "dexie-react-hooks";
 import {db} from "@/lib/db";
 import {settingsRepository} from "@/lib/repositories/settings";
@@ -22,6 +22,8 @@ function ScopedPreferences({userId,children}:{userId:string;children:ReactNode})
   const [legacy,setLegacy]=useState<ExperienceValues|null>(null);
   const [temporaryHomeComplete,setTemporaryHomeComplete]=useState(false);
   const pending=useRef(new Set<ExperienceKey>());
+  const lifetime=useRef<object|null>(null);
+  useLayoutEffect(()=>{const token={};lifetime.current=token;return()=>{if(lifetime.current===token)lifetime.current=null;};},[]);
   const [busy,setBusy]=useState<ExperienceKey[]>([]);
   useEffect(()=>{
     try{setLegacy(readLegacyExperience(window.localStorage));}
@@ -37,14 +39,17 @@ function ScopedPreferences({userId,children}:{userId:string;children:ReactNode})
   const revealHome=useCallback(()=>setTemporaryHomeComplete(true),[]);
   const clearHomeReveal=useCallback(()=>setTemporaryHomeComplete(false),[]);
   const change=useCallback(async<K extends ExperienceKey>(key:K,value:ExperienceValue<K>)=>{
-    if(!ready||pending.current.has(key))return;
+    const token=lifetime.current;
+    const current=()=>token!==null&&lifetime.current===token;
+    if(!ready||!current()||pending.current.has(key))return;
     pending.current.add(key);setBusy([...pending.current]);
     try{
-      const changed=await settingsRepository.setExperiencePreference(userId,key,value);
+      const changed=await settingsRepository.setExperiencePreference(userId,key,value,()=>{if(!current())throw Error('Contexto alterado.');});
+      if(!current())return;
       if(key==="home_mode")clearHomeReveal();
       if(changed)trigger("vibrate");
-    }catch{showError("Não foi possível salvar a preferência.");}
-    finally{pending.current.delete(key);setBusy([...pending.current]);}
+    }catch{if(current())showError("Não foi possível salvar a preferência.");}
+    finally{pending.current.delete(key);if(current())setBusy([...pending.current]);}
   },[ready,userId,clearHomeReveal,trigger,showError]);
   const context=useMemo(()=>({values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal}),[values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal]);
   return <Context.Provider value={context}>{children}</Context.Provider>;

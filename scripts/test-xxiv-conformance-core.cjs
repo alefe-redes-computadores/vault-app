@@ -573,3 +573,32 @@ assert.match(personProvider,/setDefaultPersonId\(user\.id,personId,\{assertCurre
 assert.match(galleryUpload,/pendingResult\?\.scope===pendingScope\?pendingResult\.count:undefined/);
 assert.match(galleryUpload,/!isUploading&&typeof pendingCount==="number"&&pendingCount>0/);
 assert.match(galleryUpload,/Para retomar, selecione o mesmo arquivo e salve novamente/);
+
+const experienceProvider=fs.readFileSync('components/ExperiencePreferencesProvider.tsx','utf8');
+assert.match(experienceProvider,/if\(!current\(\)\)return;/);
+assert.match(experienceProvider,/catch\{if\(current\(\)\)showError/);
+async function experiencePreferenceFence(){
+ require('fake-indexeddb/auto');
+ const Dexie=require('dexie').default;
+ const db=new Dexie('qa-experience-fence-'+process.pid);
+ db.version(1).stores({settings:'id,user_id',syncQueue:'id'});
+ const src=fs.readFileSync('lib/repositories/settings.ts','utf8');
+ const start=src.indexOf('  async setExperiencePreference<'),end=src.indexOf('  async setHomeContextPreference(',start);
+ assert(start>=0&&end>start);
+ const out=ts.transpileModule('module.exports={'+src.slice(start,end)+'};',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+ assert.equal(out.diagnostics.length,0);
+ const m={exports:{}};let current=true,late=false,wakes=0;
+ const guard=()=>{if(!current)throw Error('stale context');};
+ new Function('module','exports','db','validExperienceValue','selectSettingsWriteTarget','mergeExperiencePreferences','nextExperiencePreference','enfileirarOperacao','solicitarProcessamentoSync',out.outputText)(m,m.exports,db,()=>true,(rows,uid)=>rows.find(r=>r.user_id===uid),(rows,uid)=>rows.find(r=>r.user_id===uid)?.experience_preferences??[],(choices,key,value)=>({key,value}),async(table,operation,payload)=>{await db.syncQueue.put({id:payload.id,payload});if(late)current=false;},()=>wakes++);
+ try{
+  await m.exports.setExperiencePreference('a','home_mode','compact',guard);
+  const before=await db.settings.toArray(),queue=await db.syncQueue.toArray();
+  late=true;await assert.rejects(m.exports.setExperiencePreference('a','home_mode','complete',guard),/stale context/);
+  assert.deepEqual(await db.settings.toArray(),before);assert.deepEqual(await db.syncQueue.toArray(),queue);assert.equal(wakes,1);
+  current=true;late=false;await m.exports.setExperiencePreference('b','home_mode','complete',guard);
+  assert.equal((await db.settings.where('user_id').equals('a').first()).experience_preferences[0].value,'compact');
+  assert.equal((await db.settings.where('user_id').equals('b').first()).experience_preferences[0].value,'complete');
+ }finally{db.close();await db.delete();}
+ console.log('XXIII-R5 DC29 experience preference transaction: stale context rollback and account isolation PASS');
+}
+experiencePreferenceFence().catch(error=>{console.error(error);process.exitCode=1;});
