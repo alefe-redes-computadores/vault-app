@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { Input } from "@/components/ui/Input";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   X, UploadCloud, FileText, Image as ImageIcon, 
@@ -26,7 +27,7 @@ interface UploadGaleriaModalProps {
 
 export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleriaModalProps) {
   const { user } = useAuth();
-  const persons = usePersons();
+  const persons = usePersons().filter(person=>Boolean(user?.id)&&person.user_id===user?.id);
   const { showToast } = useToast();
   
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -57,6 +58,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   const resetState = () => {
     uploadAttempt.current=null;
     fileSelection.current++;
+    if(fileInputRef.current)fileInputRef.current.value="";
     setFile(null);
     setThumbnailFile(null);
     if (preview) URL.revokeObjectURL(preview);
@@ -65,6 +67,16 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
     setCategoria("saude");
     setTitulo("");
   };
+
+  // A previous account's selected bytes and title must never become the next
+  // account's draft. Also invalidate pending file compression on external close.
+  useLayoutEffect(()=>{
+    uploadAttempt.current=null;
+    fileSelection.current++;
+    if(fileInputRef.current)fileInputRef.current.value="";
+    setFile(null);setThumbnailFile(null);setPreview(null);
+    setPersonId("");setCategoria("saude");setTitulo("");
+  },[user?.id,isOpen]);
 
   const handleClose = () => {
     if (isUploading) return;
@@ -221,6 +233,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                 Adicionar à Galeria
               </h2>
               <button
+                type="button"
                 onClick={handleClose}
                 disabled={isUploading}
                 aria-label="Fechar envio à Galeria"
@@ -233,9 +246,10 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
               
               {!file ? (
-                <div 
+                <button type="button"
+                  disabled={isUploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-[24px] border-2 border-dashed border-ice/30 bg-ice/5 py-10 transition-all hover:bg-ice/10 active:scale-[0.98]"
+                  className="flex w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-[24px] border-2 border-dashed border-ice/30 bg-ice/5 py-10 transition-all hover:bg-ice/10 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
                 >
                   <div className="flex h-14 w-14 items-center justify-center rounded-full bg-ice/20 text-ice">
                     <UploadCloud size={28} />
@@ -244,20 +258,20 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                     <p className="text-sm font-semibold text-ink-primary">Toque para selecionar</p>
                     <p className="text-xs text-ink-muted mt-1">Fotos ou PDFs</p>
                   </div>
-                </div>
+                </button>
               ) : (
                 <div className="relative overflow-hidden rounded-[24px] border border-surface-border/50 bg-surface-raised p-2">
                   {preview ? (
-                    <img src={preview} alt="Preview" className="h-40 w-full rounded-[18px] object-cover" />
+                    <img src={preview} alt="Prévia do arquivo selecionado" className="h-40 w-full rounded-[18px] object-cover" />
                   ) : (
                     <div className="flex h-40 w-full flex-col items-center justify-center rounded-[18px] bg-void/50">
                       <FileText size={40} className="text-ice opacity-80" />
                       <p className="mt-3 text-sm font-medium text-ink-muted truncate max-w-[200px]">{file.name}</p>
                     </div>
                   )}
-                  <button 
-                    onClick={() => { if(uploadLock.current)return; fileSelection.current++; setFile(null); setThumbnailFile(null); setPreview(null); }}
-                    className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-void/80 text-white backdrop-blur-md"
+                  <button type="button" disabled={isUploading} aria-label="Remover arquivo selecionado"
+                    onClick={() => { if(uploadLock.current)return; uploadAttempt.current=null; fileSelection.current++; if(fileInputRef.current)fileInputRef.current.value=""; setFile(null); setThumbnailFile(null); setPreview(null); }}
+                    className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-void/80 text-white backdrop-blur-md"
                   >
                     <X size={14} />
                   </button>
@@ -279,10 +293,11 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                     <label className="mb-2 block text-sm font-medium text-ink-primary">
                       A quem pertence?
                     </label>
-                    <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
-                      {persons.map((p: any) => (
+                    <div role="group" aria-label="A quem pertence?" className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+                      {persons.map((p) => (
                         <button
                           key={p.id}
+                          type="button" aria-pressed={personId===p.id}
                           disabled={isUploading}
                           onClick={() => {if(!uploadLock.current)setPersonId(p.id);}}
                           className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 transition-all ${
@@ -300,8 +315,8 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                     <label className="mb-2 block text-sm font-medium text-ink-primary">
                       O que é este arquivo?
                     </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
+                    <div role="group" aria-label="O que é este arquivo?" className="grid grid-cols-2 gap-3">
+                      <button type="button" aria-pressed={categoria==="saude"}
                         disabled={isUploading}
                         onClick={() => {if(!uploadLock.current)setCategoria("saude");}}
                         className={`flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 transition-all ${
@@ -311,7 +326,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                         <FolderHeart size={24} />
                         <span className="text-xs font-semibold text-center">Exame / Laudo<br/>Receita</span>
                       </button>
-                      <button
+                      <button type="button" aria-pressed={categoria==="pessoal"}
                         disabled={isUploading}
                         onClick={() => {if(!uploadLock.current)setCategoria("pessoal");}}
                         className={`flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 transition-all ${
@@ -325,10 +340,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-sm font-medium text-ink-primary">
-                      Dê um título curto
-                    </label>
-                    <input
+                    <Input label="Dê um título curto" required
                       type="text"
                       placeholder={categoria === "saude" ? "Ex: Raio-X do Joelho" : "Ex: CNH Atualizada"}
                       value={titulo}
@@ -343,7 +355,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
             </div>
 
             <div className="border-t border-surface-border/50 bg-surface-raised/30 p-4">
-              <button
+              <button type="button" aria-busy={isUploading}
                 onClick={handleUpload}
                 disabled={isUploading || !file || !personId || !titulo.trim()}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ice py-3.5 text-sm font-bold text-void transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
@@ -351,7 +363,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                 {isUploading ? (
                   <>
                     <Loader2 size={18} className="animate-spin" />
-                    Enviando para a nuvem...
+                    {similarity.candidates.length?"Aguardando conferência…":"Salvando arquivo…"}
                   </>
                 ) : (
                   <>

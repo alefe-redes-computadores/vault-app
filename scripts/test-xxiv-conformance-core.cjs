@@ -249,3 +249,10 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  }
  clinicalGallerySimilarity(ds03);
  console.log('XXIII-R5 DS03 clinical gallery cross-source review and stale approval PASS');
+
+ // Gallery scope transition resets selected bytes, not just the read list.
+ assert.match(galleryUpload,/useLayoutEffect\(\(\)=>\{[\s\S]*?uploadAttempt\.current=null;[\s\S]*?setFile\(null\);setThumbnailFile\(null\);setPreview\(null\);[\s\S]*?\},\[user\?\.id,isOpen\]\)/);
+ assert.match(galleryUpload,/usePersons\(\)\.filter\(person=>Boolean\(user\?\.id\)&&person\.user_id===user\?\.id\)/);
+ assert.match(galleryUpload,/<Input label="Dê um título curto" required/);
+ assert.match(galleryUpload,/aria-label="Remover arquivo selecionado"/);
+ assert.match(galleryUpload,/aria-busy=\{isUploading\}/);

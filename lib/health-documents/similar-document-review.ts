@@ -69,7 +69,7 @@ export function findClinicalGalleryCandidates(scope:SimilarDocumentScope,draft:S
   result.push({id:"document:"+row.id,title:row.title,date:dateKeys.map(k=>metadataDate(row,k)).find(Boolean)||"",reason:"titulo_formato",revision:JSON.stringify([row.updated_at,row.title,row.type,files.map(a=>[a.id,a.url,a.type])])});
  }
  for(const row of legacy){
-  const label=row.nome?.trim()||row.tipo?.trim()||"";
+  const label=(typeof row.nome==="string"?row.nome.trim():"")||(typeof row.tipo==="string"?row.tipo.trim():"");
   if(!row.id||row.user_id!==scope.userId||row.person_id!==scope.personId||row.vault_id||normalize(label)!==title||clinicalGalleryFileKind(row.url)!==kind)continue;
   result.push({id:"anexo:"+row.id,title:label,date:"",reason:"titulo_formato",revision:JSON.stringify([row.updated_at,label,row.url])});
  }
