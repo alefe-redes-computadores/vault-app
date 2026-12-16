@@ -232,8 +232,12 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
      assert.notEqual(other.id,first.id);
      const altered=await a.prepareGalleryUpload(gs,'saude',new File(['different bytes'],'sample.pdf',{type:'application/pdf'}),guard);
      assert.notEqual(altered.id,first.id);
+     assert.equal(await a.countPendingGalleryUploads(gs,'saude'),2);
+     assert.equal(await a.countPendingGalleryUploads({...gs,personId:'gallery-p2'},'saude'),1);
+     assert.equal(await a.countPendingGalleryUploads(gs,'pessoal'),0);
      active=false;await assert.rejects(a.prepareGalleryUpload(gs,'saude',file,guard),/stale form/);active=true;
-     owner='other';await assert.rejects(a.prepareGalleryUpload(gs,'saude',file,guard),/retomar/);owner=gs.userId;
+     owner='other';await assert.rejects(a.prepareGalleryUpload(gs,'saude',file,guard),/retomar/);
+     await assert.rejects(a.countPendingGalleryUploads(gs,'saude'),/retomar/);owner=gs.userId;
      const url='https://example.invalid/storage/v1/object/public/vault-attachments/'+checkpoint.primary_path;
      const gd={user_id:owner,person_id:gs.personId,nome:'Recovered QA',tipo:'Recovered QA',url};
      await assert.rejects(a.consumeGalleryUpload(first,gs,'saude',first.id,url),/retomar/);
@@ -257,6 +261,7 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
      await assert.rejects(save(gd,undefined,first));
      assert.equal(await database.anexos_clinicos.count(),2,'no second record from consumed journal');
      assert(await database.table('vital_drafts').get(other.key));assert(await database.table('vital_drafts').get(altered.key));
+     assert.equal(await a.countPendingGalleryUploads(gs,'saude'),1,'consumed intent disappears from the current scoped summary');
      console.log('XXIII-R5 actual durable gallery journal + clinical writer: resume, scope, exact bytes, rollback and consumption PASS');
      // Extract and execute the real personal document create method; unrelated
      // notification and prescription ports are explicitly isolated.
@@ -401,7 +406,8 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  }
  personDirectoryContracts().catch(error=>{console.error(error);process.exitCode=1;});
  const personProvider=fs.readFileSync('contexts/PersonContext.tsx','utf8');
- assert.match(personProvider,/selection&&selection.ownerId===ownerId\?selection.id:null/);
+ assert.match(personProvider,/selection&&selection.ownerId===ownerId&&selection.lease===selectionLease\?selection.id:null/);
+ assert.match(personProvider,/personResult\.userId===ownerId&&personResult\.lease===selectionLease/);
  assert.match(personProvider,/<PersonDirectoryContext.Provider value=\{directory\}>/);
  assert.match(personProvider,/const accent=persons.find\(person=>person.id===activePersonId\)\?\.color/);
  assert.doesNotMatch(personProvider,/await applyPersonColor/);
@@ -563,3 +569,7 @@ async function personPreferenceTransactionContracts(){
 personPreferenceTransactionContracts().catch(error=>{console.error(error);process.exitCode=1;});
 assert.match(personProvider,/selectionLease\.enqueue\(isCurrentLease/);
 assert.match(personProvider,/setDefaultPersonId\(user\.id,personId,\{assertCurrent:guard\}\)/);
+
+assert.match(galleryUpload,/pendingResult\?\.scope===pendingScope\?pendingResult\.count:undefined/);
+assert.match(galleryUpload,/!isUploading&&typeof pendingCount==="number"&&pendingCount>0/);
+assert.match(galleryUpload,/Para retomar, selecione o mesmo arquivo e salve novamente/);

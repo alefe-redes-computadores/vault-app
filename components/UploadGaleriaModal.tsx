@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
+import {useLiveQuery} from "dexie-react-hooks";
 import { Input } from "@/components/ui/Input";
 import type {Person} from "@/lib/types";
-import {prepareGalleryUpload,type GalleryUploadRef} from "@/lib/health-documents/gallery-upload-journal";
+import {prepareGalleryUpload,countPendingGalleryUploads,type GalleryUploadRef} from "@/lib/health-documents/gallery-upload-journal";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   X, UploadCloud, FileText, Image as ImageIcon, 
@@ -45,6 +46,13 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
   const [titulo, setTitulo] = useState("");
   
   const [isUploading, setIsUploading] = useState(false);
+  const pendingScope=useMemo(()=>isOpen&&user?.id&&personId?{userId:user.id,personId,folder:categoria}:null,[isOpen,user?.id,personId,categoria]);
+  const pendingResult=useLiveQuery(async()=>{
+    if(!pendingScope)return null;
+    try{return {scope:pendingScope,count:await countPendingGalleryUploads(pendingScope,pendingScope.folder)};}
+    catch{return {scope:pendingScope,count:null};}
+  },[pendingScope]);
+  const pendingCount=pendingScope&&pendingResult?.scope===pendingScope?pendingResult.count:undefined;
   const similarity=useSimilarDocumentReview(user?.id,isOpen?personId:null);
   const uploadLock = useRef(false);
   const uploadAttempt=useRef<{owner:string;person:string;folder:"pessoal"|"saude";file:File;thumbnail:File|null;id:string;journal:GalleryUploadRef;url?:string;thumbnailUrl?:string}|null>(null);
@@ -350,6 +358,11 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
                     </div>
                   </div>
 
+                  {!isUploading&&typeof pendingCount==="number"&&pendingCount>0&&(
+                    <p className="rounded-xl border border-surface-border/50 bg-surface-raised px-3 py-2.5 text-xs leading-relaxed text-ink-muted">
+                      {pendingCount===1?"Há um envio não concluído":"Há "+pendingCount+" envios não concluídos"} para esta pessoa e categoria. Para retomar, selecione o mesmo arquivo e salve novamente.
+                    </p>
+                  )}
                   <div>
                     <Input label="Dê um título curto" required
                       type="text"

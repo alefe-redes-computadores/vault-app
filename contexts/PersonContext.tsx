@@ -62,12 +62,12 @@ export function PersonProvider({
   useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const isCurrentLease=useCallback(()=>mounted.current&&leaseRef.current===selectionLease&&accountRef.current===user?.id,[selectionLease,user?.id]);
   const [settledRevision,setSettledRevision]=useState(0);
-  const [selection,setSelection]=useState<{ownerId:string;id:string}|null>(null);
-  const activePersonId=selection&&selection.ownerId===ownerId?selection.id:null;
+  const [selection,setSelection]=useState<{ownerId:string;id:string;lease:typeof selectionLease}|null>(null);
+  const activePersonId=selection&&selection.ownerId===ownerId&&selection.lease===selectionLease?selection.id:null;
   const setActivePersonId=useCallback((id:string|null)=>{
-    if(accountRef.current!==user?.id)return;
-    setSelection(id&&ownerId?{ownerId,id}:null);
-  },[ownerId,user?.id]);
+    if(!isCurrentLease())return;
+    setSelection(id&&ownerId?{ownerId,id,lease:selectionLease}:null);
+  },[ownerId,selectionLease,isCurrentLease]);
 
   const [loading, setLoading] =
     useState(true);
@@ -79,15 +79,15 @@ export function PersonProvider({
   const personResult = useLiveQuery(
     async () => {
       if (!user?.id) {
-        return { userId: null, persons: [] };
+        return { userId: null, lease:selectionLease, persons: [] };
       }
 
       const persons = await db.persons.where("user_id").equals(user.id).toArray();
-      return { userId: user.id, persons };
+      return { userId: user.id, lease:selectionLease, persons };
     },
-    [user?.id]
+    [user?.id,selectionLease]
   );
-  const personsReady=Boolean(personResult&&personResult.userId===ownerId);
+  const personsReady=Boolean(personResult&&personResult.userId===ownerId&&personResult.lease===selectionLease);
   const persons=useMemo(()=>ownerId&&personsReady?personResult!.persons.filter(person=>person.user_id===ownerId):EMPTY_PERSONS,[personResult,ownerId,personsReady]);
   const directory=useMemo<PersonDirectorySnapshot>(()=>({ownerId,ready:personsReady,persons}),[ownerId,personsReady,persons]);
 

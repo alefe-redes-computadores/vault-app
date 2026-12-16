@@ -86,3 +86,20 @@ export async function consumeGalleryUpload(ref:GalleryUploadRef,scope:Scope,fold
    !matches(intent.payload))throw fail();
  await t.delete(ref.key);
 }
+
+
+/** Only a scoped summary of unfinished intents. No raw IDs, paths, names,
+ * bytes or speculative document/remote status leave this local read.
+ */
+export async function countPendingGalleryUploads(scope:Scope,folder:Folder):Promise<number>{
+ if(!scope.personId||!legacyUploadScopeA11(scope.userId,folder)||!["pessoal","saude"].includes(folder))throw fail();
+ const {data,error}=await getLocalFirstAuthUser();
+ if(error||data.user?.id!==scope.userId)throw fail();
+ const t=table();
+ return db.transaction("r",[db.persons,t],async()=>{
+  if((await db.persons.get(scope.personId))?.user_id!==scope.userId)throw fail();
+  const rows=await t.where("[user_id+person_id]").equals([scope.userId,scope.personId]).filter(row=>row.kind==="gallery_upload_h"&&row.folder===folder).toArray();
+  for(const row of rows)inspect(row,scope,folder,{key:row.id,id:row.attempt_id});
+  return rows.length;
+ });
+}
