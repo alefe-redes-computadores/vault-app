@@ -4,7 +4,6 @@ set -euo pipefail
 p=scripts/macro02-activation-lab
 name="macro02-active-pg17-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 out=$(mktemp -d)
-image=postgres@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
 if docker container inspect "$name" >/dev/null 2>&1; then echo 'STOP: lab name already exists'; rm -rf -- "$out"; exit 2; fi
 cid=''
 cleanup(){
@@ -25,8 +24,8 @@ trap cleanup EXIT
 node "$p/active-fixtures-r7.cjs" "$out"
 # Avoid the image entrypoint's implicit init lifecycle. Keep the container on
 # failure until diagnostics have been emitted. Same immutable PG17.6 image.
-docker pull "$image"
-cid=$(docker run -d --name "$name" --network none --user postgres --entrypoint /bin/bash "$image" -euc '
+image=$(bash "$p/pull-pg17-lab-image.sh")
+cid=$(docker run --pull=never -d --name "$name" --network none --user postgres --entrypoint /bin/bash "$image" -euc '
  export LC_ALL=C
  initdb -D /tmp/m02pg --username=vault_lab_admin --auth-local=trust --auth-host=reject --no-locale --encoding=UTF8
  exec postgres -D /tmp/m02pg -c listen_addresses= -c unix_socket_directories=/tmp

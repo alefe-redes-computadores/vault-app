@@ -15,18 +15,8 @@ jobs:
   clinical:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    services:
-      rx04-postgres:
-        image: postgres:17.6
-        env:
-          POSTGRES_PASSWORD: isolated-lab
-          POSTGRES_DB: vault_rx04_atomic_lab
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      PGHOST: localhost
+      PGHOST: 127.0.0.1
       PGPORT: 5432
       PGUSER: postgres
       PGPASSWORD: isolated-lab
@@ -49,6 +39,24 @@ jobs:
           git diff --check 814a0e32818fecad3e5bd45e50dd1fa83939a57b HEAD
           git rev-parse HEAD HEAD^{tree} > artifacts/xxi/identity.txt
           node -e 'if(require("./vercel.json").git.deploymentEnabled!==false)process.exit(1)'
+      - name: Provision exact isolated PostgreSQL 17.6 (content-verified)
+        run: |
+          set -euo pipefail
+          bash scripts/macro02-activation-lab/test-pg17-lab-image-source.sh
+          name="vault-rx04-pg17-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          image=$(bash scripts/macro02-activation-lab/pull-pg17-lab-image.sh)
+          # No runner-wide Docker configuration changes; no credentials or remote database.
+          docker run --pull=never -d --name "$name" -p 127.0.0.1:5432:5432 \
+            -e "POSTGRES_PASSWORD=$PGPASSWORD" -e "POSTGRES_DB=$PGDATABASE" "$image"
+          ready=0
+          for i in $(seq 1 90); do
+            if [[ $(docker inspect --format '{{.State.Status}}' "$name") != running ]]; then break; fi
+            if pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" >/dev/null 2>&1; then ready=1; break; fi
+            sleep 1
+          done
+          [[ "$ready" == 1 ]]
+          printf 'image=%s\n' "$image" > artifacts/xxi/postgres-identity.txt
+          psql -X -v ON_ERROR_STOP=1 -Atqc 'SHOW server_version_num' | tee -a artifacts/xxi/postgres-identity.txt | grep -x 170006
       - run: npm ci --no-audit --no-fund
       - name: RX04 current prescription pointer isolated PostgreSQL candidate
         run: |
@@ -88,6 +96,17 @@ jobs:
           set -euo pipefail
           node scripts/fastlane-aggregate-release-m150-p3.cjs 2>&1 | tee artifacts/xxi/cumulative.log
         shell: bash
+      - name: Dispose isolated RX04 PostgreSQL
+        if: always()
+        run: |
+          set -euo pipefail
+          name="vault-rx04-pg17-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if docker container inspect "$name" >/dev/null 2>&1; then
+            log_rc=0
+            docker logs --tail 100 "$name" > artifacts/xxi/postgres-service.log 2>&1 || log_rc=$?
+            docker rm -f "$name" >/dev/null
+            exit "$log_rc"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
