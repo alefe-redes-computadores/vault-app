@@ -23,7 +23,14 @@ import {enfileirarOperacao} from '@/lib/sync/enfileirarOperacao';
 export const USER='10000000-0000-4000-8000-000000000001',PERSON='20000000-0000-4000-8000-000000000001';
 export const scope={user_id:USER,person_id:PERSON};
 export const db=new Dexie('one-vault-j02-synthetic');
-db.version(1).stores({...VITAL_STORES,...VITAL_RECIPE_STORES,persons:'id,user_id',locais:'id,user_id',medicos:'id,user_id',medicamentos:'id,user_id,person_id',tratamentos:'id,[user_id+person_id]',hospitais:'id,user_id',farmacias:'id,user_id',credentials:'id,[user_id+person_id]',bankCards:'id,[user_id+person_id]',vaults:'id,person_id',rehab_programs_m5:'id',syncQueue:'id,chave,table',vital_drafts:DRAFT_STORE,vital_sync_ack:VITAL_ACK_STORE});
+db.version(1).stores({...VITAL_STORES,...VITAL_RECIPE_STORES,persons:'id,user_id',locais:'id,user_id',medicos:'id,user_id',medicamentos:'id,user_id,person_id,[user_id+person_id]',documents:'id,[user_id+person_id]',consultas:'id,[user_id+person_id]',exames:'id,[user_id+person_id]',renovacoes:'id,[user_id+person_id]',retiradas:'id,[user_id+person_id]',cirurgias:'id,[user_id+person_id]',fornecimentos:'id,[user_id+person_id]',registros_saude:'id,[user_id+person_id]',cids:'id,[user_id+person_id]',tratamentos:'id,[user_id+person_id]',hospitais:'id,user_id',farmacias:'id,user_id',credentials:'id,[user_id+person_id]',bankCards:'id,[user_id+person_id]',vaults:'id,person_id',rehab_programs_m5:'id',syncQueue:'id,chave,table',vital_drafts:DRAFT_STORE,vital_sync_ack:VITAL_ACK_STORE});
+export const warmReadCounts={};
+export const WARM_PERSON='20000000-0000-4000-8000-000000000002',WARM_OWNER='10000000-0000-4000-8000-000000000002';
+const warmTables=new Set(['medicamentos','documents','tratamentos','consultas','exames','renovacoes','retiradas','cirurgias','medicos','farmacias','hospitais','locais','fornecimentos','registros_saude','cids']);
+db.use({stack:'dbcore',name:'qa-warm-read-counter',level:100,create:down=>({...down,table(name){const table=down.table(name);if(!warmTables.has(name))return table;return {...table,query(req){warmReadCounts[name]=(warmReadCounts[name]||0)+1;return table.query(req)},openCursor(req){warmReadCounts[name]=(warmReadCounts[name]||0)+1;return table.openCursor(req)}}}})});
+const qaLedger={records:[],scopeKey:null},qaHealth={context:null,brainV4:null,isLoading:false,error:null};
+export const useSharedBrainLedger=()=>qaLedger;
+export const useSharedHealthIntelligence=()=>qaHealth;
 const deps={db,authenticatedUser:async()=>USER,activeScope:()=>scope};
 const repo=new VitalRepository(createVitalStorage({...deps,enqueue:enfileirarOperacao,dispatch:()=>{}}));
 const drafts=createVitalDraftStorage(deps);
@@ -55,6 +62,7 @@ import {VitalScreen} from '@/components/vital/VitalScreen';
 import {ExperienceContextPanel} from '@/components/saude/ExperienceContextPanel';
 import {HealthHubLauncherR5} from '@/components/saude/HealthHubLauncherR5';
 import {VaultBrainCommand} from '@/components/health-intelligence/VaultBrainCommand';
+import {ContextualSearchHost} from '@/components/health-intelligence/ContextualSearchHost';
 import {BrainV5DetailSheet} from '@/components/vault-intelligence/BrainV5DetailSheet';
 import type {BrainV5Alert} from '@/lib/health-intelligence/brain-v5';
 import type {BrainEvidenceContext} from '@/lib/health-intelligence/brain-evidence-context';
@@ -63,8 +71,14 @@ import {ListCard} from '@/components/list/ListCard';
 import {VaultSearchField} from '@/components/ui/VaultSearchField';
 import {MoreSectionIndex,MoreArea} from '@/components/MoreSectionIndex';
 import {requestTopModalDismiss} from '@/hooks/useModalGuard';
-import {db,USER,PERSON,usePathname,useRouter} from './fixture';
+import {db,USER,PERSON,WARM_PERSON,WARM_OWNER,warmReadCounts,usePathname,useRouter} from './fixture';
 window.qa={state:async()=>Object.fromEntries(await Promise.all(['locais','vital_workout_sessions','vital_meals','vital_training_plans','vital_nutrition_plans','syncQueue'].map(async k=>[k,await db.table(k).toArray()]))),back:requestTopModalDismiss,syncIdentity:async()=>db.table('medicamentos').put({id:'qa-med-1',user_id:USER,person_id:PERSON,formato:'capsula',cores:['#35bdb0','#ffffff'],nome:'QA sincronizado'})};
+window.qaWarm={counts:()=>({...warmReadCounts}),seed:async()=>{await db.table('medicamentos').put({id:'warm-a',user_id:USER,person_id:PERSON,nome:'WarmQA Alpha'});await db.table('medicamentos').put({id:'warm-b',user_id:USER,person_id:WARM_PERSON,nome:'WarmQA Beta'});await db.table('medicamentos').put({id:'warm-c',user_id:WARM_OWNER,person_id:PERSON,nome:'WarmQA Gamma'});},change:()=>db.table('medicamentos').put({id:'warm-a',user_id:USER,person_id:PERSON,nome:'WarmQA Updated'})};
+function WarmSearchFixture(){
+ const [scope,setScope]=useState(0);
+ const owner=scope===2?WARM_OWNER:USER,person=scope===1?WARM_PERSON:PERSON;
+ return <main><output id="qa-warm-scope">{scope}</output><button type="button" onClick={()=>setScope(1)}>Trocar pessoa QA</button><button type="button" onClick={()=>setScope(2)}>Trocar conta QA</button><button type="button" onClick={()=>setScope(0)}>Restaurar escopo QA</button><VaultBrainCommand key={scope} data={{userId:owner,personId:person,medications:[],documents:[],treatments:[],appointments:[],exams:[],renewals:[]}}/><ContextualSearchHost userId={owner} personId={person}/></main>;
+}
 function HitboxFixture(){
  const [events,setEvents]=useState([]),[query,setQuery]=useState('');
  const hit=(value)=>setEvents(old=>[...old,value]);
@@ -89,10 +103,11 @@ function BrainReturnFixture(){
  const context:BrainEvidenceContext={relations,provenance:[],temporal:{firstDetectionAt:now,materialChangeAt:now,lastEvaluationAt:now,eventAt:null,recordCreatedAt:null},lifecycle:{ledgerState:'active',unseen:false,recurringEpisode:false,deferred:false,clinicalResolution:'not_established',closureReason:null},unresolvedReferences:0,action:null,analysisAgeDays:0,windowDays:null,limitations:'has_material',occurrences:[]};
  return <BrainV5DetailSheet alert={alert} evidenceContext={context} familyLabel="QA" stateLabel="QA" returnScope={USER+':'+PERSON} onClose={()=>router.back()} onContext={href=>router.push(href)} onFeedback={()=>{}} onSnooze={()=>{}} onReview={()=>{}}/>;
 }
-function App(){const [ready,setReady]=useState(false),route=usePathname(),router=useRouter();useEffect(()=>{Promise.all([db.table('persons').put({id:PERSON,user_id:USER}),db.table('medicamentos').put({id:'qa-med-0',user_id:USER,person_id:PERSON,formato:'capsula',cores:['#35bdb0','#ffffff'],nome:'QA medicamento'}),db.table('medicamentos').put({id:'qa-med-2',user_id:USER,person_id:PERSON,nome:'QA incompleto'})]).then(()=>setReady(true));},[]);if(!ready)return null;
+function App(){const [ready,setReady]=useState(false),route=usePathname(),router=useRouter();useEffect(()=>{Promise.all([db.table('persons').put({id:PERSON,user_id:USER}),db.table('medicamentos').put({id:'qa-med-0',user_id:USER,person_id:PERSON,formato:'capsula',cores:['#35bdb0','#ffffff'],nome:'QA medicamento'}),db.table('medicamentos').put({id:'qa-med-2',user_id:USER,person_id:PERSON,nome:'QA incompleto'})]).then(()=>setReady(true)).catch(error=>{console.error('QA_FIXTURE_SEED_FAILED',error?.name,error?.message);window.qaSeedError=String(error?.message??error);});},[]);if(!ready)return null;
 if(route==='/')return <main><VaultBrainCommand data={{userId:USER,personId:PERSON,medications:[],documents:[],treatments:[],appointments:[],exams:[],renewals:[]}}/><div data-qa-canonical-med><MedicationFormatIcon formato="capsula" cores={['#35bdb0','#ffffff']} size={24}/></div><button onClick={()=>router.push('/saude/vital?return_to=%2F')}>Abrir Vital</button><ExperienceContextPanel compact origin="/" showSummary={false}/></main>;
 if(route==='/saude/minha-saude')return <main className="mx-auto max-w-lg space-y-3 p-4"><h1 className="text-xl font-semibold">Minha Saúde</h1><HealthHubLauncherR5 userId={USER} personId={PERSON} onOpenPersonalSection={()=>{}}/></main>;
 if(route==='/saude/careflow')return <main><ExperienceContextPanel compact origin='/saude/careflow'/></main>;
+if(route==='/saude/medicamentos'&&new URLSearchParams(location.search).has('qa_warm'))return <WarmSearchFixture/>;
 if(route==='/saude/medicamentos')return <HitboxFixture/>;
 if(route==='/saude/brain-qa')return <BrainReturnFixture/>;
 if(route.endsWith('/detalhes')&&new URLSearchParams(location.search).get('id')?.startsWith('qa-'))return <main><button onClick={()=>router.back()}>Voltar à análise QA</button><output id="qa-destination">{location.pathname+location.search}</output></main>;
@@ -118,7 +133,7 @@ createRoot(document.getElementById('root')).render(<App/>);
   const chromium=(await import(pathToFileURL(req.resolve('@sparticuz/chromium')).href)).default;
   browser=await pw.launch({...(process.env.PLAYWRIGHT_BROWSERS_PATH?{}:{executablePath:await chromium.executablePath(),args:chromium.args}),headless:true});
   const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
-  const errors=[];p.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log('BROWSER',m.text().slice(0,400))});p.on('pageerror',error=>errors.push(error.message));
+  const errors=[];p.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log('BROWSER',m.text().slice(0,400))});p.on('pageerror',error=>{errors.push(error.message);console.error('J02_PAGE_ERROR',error.stack||error.message);});
   p.on('requestfailed',r=>console.log('REQFAIL',r.url().slice(0,120),r.failure()));p.on('response',r=>{if(r.url().endsWith('.woff2'))console.log('FONTRESP',r.status(),r.url())});await p.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   const button=name=>p.getByRole('button',{name,exact:true});
   const state=()=>p.evaluate(()=>window.qa.state());
@@ -131,6 +146,7 @@ createRoot(document.getElementById('root')).render(<App/>);
   };
   const shot=async(name)=>{await p.evaluate(()=>document.fonts.ready);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:path.join(evidence,name+'.png'),animations:'disabled'});};
   await p.goto(origin);await p.evaluate(()=>document.fonts.ready);
+  try{await button('Buscar no VAULT').waitFor({state:'visible'});}catch(error){console.error('J02_ENTRY_FAILURE',JSON.stringify({errors,state:await p.evaluate(()=>({ready:!!window.qa,seedError:window.qaSeedError??null,body:document.body.innerText.slice(0,500),scripts:[...document.scripts].map(s=>s.getAttribute('src'))}))}));await p.screenshot({path:path.join(evidence,'entry-failure.png')});throw error;}
   const style=async()=>{const input=p.locator('[data-vault-search-field="brain"] input:visible').last();await input.click();await p.waitForFunction(e=>document.activeElement===e,await input.elementHandle());return input.evaluate(e=>{const s=getComputedStyle(e);return [s.height,s.borderRadius,s.fontSize,s.paddingLeft,s.backgroundColor,s.borderTopColor,s.fontFamily]});};
   await button('Buscar no VAULT').click();await p.getByRole('searchbox').waitFor();const referenceStyle=await style();await shot('r05-brain');await button('Fechar busca').click();
   await p.waitForFunction(()=>document.querySelector('main button'));await p.evaluate(async()=>{try{await document.fonts.load('400 16px Inter')}catch(e){console.error(e.message)}});console.log(await p.evaluate(()=>{const e=document.querySelector('main button'),c=getComputedStyle(e),r=e.getBoundingClientRect();return {body:document.body.innerText.slice(0,600),style:[c.display,c.visibility,c.fontFamily,c.fontSize,c.lineHeight,c.color],rect:[r.width,r.height],font:[...document.fonts].map(f=>[f.family,f.weight,f.status]),errors:window.errors}}));await p.screenshot({path:path.join(evidence,'entry.png')});await button('Abrir Vital').click({timeout:5000});await p.getByText('Sessões nesta semana',{exact:true}).waitFor();await shot('hub');
@@ -233,6 +249,32 @@ createRoot(document.getElementById('root')).render(<App/>);
    await shot('r01-brain-relations-'+width);
   }
   console.log('R01_BRAIN_SHEET_CHROMIUM_PASS: real sheet; 4 widths, 6 destinations, exact identity, reference preservation, category, pagination and disclosure return; isolated destination fixture, not Android.');
+  // LF01/LF02: real search host, real Dexie observers, synthetic scoped rows.
+  await p.setViewportSize({width:390,height:844});await p.goto(origin+'saude/medicamentos?qa_warm=1');
+  await button('Buscar no VAULT').waitFor();await p.evaluate(()=>window.qaWarm.seed());
+  const warmCounts=()=>p.evaluate(()=>window.qaWarm.counts());
+  const cold=await warmCounts();
+  const openWarm=async(label,forbidden=[])=>{
+    const start=await p.evaluate(()=>performance.now());
+    await button('Buscar no VAULT').click();const dialog=p.getByRole('dialog');const search=dialog.getByRole('searchbox');
+    await search.fill('WarmQA');await dialog.getByText(label,{exact:true}).waitFor();
+    await p.waitForFunction(()=>document.querySelector('[role="dialog"] [aria-busy="false"]')!==null);
+    for(const name of forbidden)assert.equal(await dialog.getByText(name,{exact:true}).count(),0,'foreign/stale search row');
+    const elapsed=await p.evaluate(start=>performance.now()-start,start);
+    await button('Fechar busca').click();await dialog.waitFor({state:'hidden'});return elapsed;
+  };
+  const coldMs=await openWarm('WarmQA Alpha',['WarmQA Beta','WarmQA Gamma']);
+  const initial=await warmCounts();
+  for(const table of ['medicamentos','documents','tratamentos','consultas','exames','renovacoes','retiradas','cirurgias','medicos','farmacias','hospitais','locais','fornecimentos','registros_saude','cids'])assert((initial[table]||0)>(cold[table]||0),'cold search reads '+table);
+  const warmMs=[];
+  for(let i=0;i<5;i++){warmMs.push(await openWarm('WarmQA Alpha',['WarmQA Beta','WarmQA Gamma']));assert.deepEqual(await warmCounts(),initial,'unchanged reopen must not issue another clinical read');}
+  await p.evaluate(()=>window.qaWarm.change());
+  await p.waitForFunction(before=>(window.qaWarm.counts().medicamentos||0)>(before||0),initial.medicamentos);
+  await openWarm('WarmQA Updated',['WarmQA Alpha','WarmQA Beta','WarmQA Gamma']);
+  await button('Trocar pessoa QA').click();await openWarm('WarmQA Beta',['WarmQA Updated','WarmQA Gamma']);
+  await button('Trocar conta QA').click();await openWarm('WarmQA Gamma',['WarmQA Beta','WarmQA Updated']);
+  await button('Restaurar escopo QA').click();await openWarm('WarmQA Updated',['WarmQA Gamma','WarmQA Beta']);
+  console.log('LF01_LF02_WARM_SEARCH_PASS',JSON.stringify({coldMs,warmMs,coldReads:cold,firstRead:initial,finalReads:await warmCounts(),scope:'real mounted search host with synthetic IndexedDB, not whole-app or Android'}));
   assert.deepEqual(errors,[]);console.log('R05_R06_CHROMIUM_PASS: canonical style equality Brain/More/Vital, scoped medication identity, missing/incomplete fallback and Dexie reactive recovery.');console.log('J02_J03_J04_FIXTURE_PASS: persisted training, local, meal; back, tabs, context. No real server/native authority.');
  }finally{await browser?.close();await new Promise(r=>server?server.close(r):r());fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});
