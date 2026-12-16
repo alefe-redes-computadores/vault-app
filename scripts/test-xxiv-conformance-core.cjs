@@ -29,3 +29,28 @@ const mutant=source.replace(before,'if (!time) time = "00:00"; '+before);
 let rejected=false;try{invariants(load(mutant));}catch(e){assert.match(e.message,/date-only never implies midnight/);rejected=true;}
 assert.equal(rejected,true,'negative control must fail');
 console.log('XXIV DC19: civil date/time bounds, explicit midnight and rejected default-midnight mutation PASS');
+
+const ds03=load(fs.readFileSync('lib/health-documents/similar-document-review.ts','utf8'));
+const scope={userId:'synthetic-owner',personId:'synthetic-person'};
+const draft={category_id:'saude',type:'receita',title:'Receita teste',metadata:{prescription_date:'2026-12-16'},entidade_tipo:'medicamento',entidade_id:'m1'};
+const row={...draft,id:'d1',user_id:scope.userId,person_id:scope.personId,updated_at:'2026-12-16T00:00:00Z'};
+function similarityInvariants(api){
+ const rows=[row,{...row,id:'foreign-owner',user_id:'other'},{...row,id:'foreign-person',person_id:'other'},{...row,id:'foreign-vault',vault_id:'private'},{...row,id:'different-med',entidade_id:'m2'},{...row,id:'different-day',metadata:{prescription_date:'2026-12-17'}}];
+ const hits=api.findSimilarDocuments(scope,draft,rows);
+ assert.deepEqual(hits.map(x=>x.id),['d1'],'DS03 only same scope and evidence');
+ const approval=api.documentSimilarityApproval(scope,draft,hits);
+ api.assertDocumentSimilarityApproval(approval,scope,draft,rows);
+ assert.throws(()=>api.assertDocumentSimilarityApproval(approval,scope,draft,[...rows,{...row,id:'concurrent'}]),/mudaram/);
+ assert.throws(()=>api.assertDocumentSimilarityApproval(approval,scope,draft,[{...row,updated_at:'changed'}]),/mudaram/);
+ assert.throws(()=>api.assertDocumentSimilarityApproval(approval,{...scope,userId:'other'},draft,rows),/mudaram/);
+ assert.throws(()=>api.assertDocumentSimilarityApproval(approval,scope,{...draft,entidade_id:'different'},rows),/mudaram/);
+ assert.equal(api.findSimilarDocuments(scope,{...draft,metadata:{}},rows).length,0,'no invented date or title-only match');
+ const empty=api.documentSimilarityApproval(scope,draft,[]);
+ assert.throws(()=>api.assertDocumentSimilarityApproval(empty,scope,draft,[row]),/mudaram/);
+}
+similarityInvariants(ds03);
+const ds03src=fs.readFileSync('lib/health-documents/similar-document-review.ts','utf8');
+const guard='row.user_id!==scope.userId||';
+assert.equal(ds03src.split(guard).length,2);
+assert.throws(()=>similarityInvariants(load(ds03src.replace(guard,''))),/DS03 only same scope/);
+console.log('XXIV DS03: scoped suggestions, stale review, concurrent insertion, and owner isolation mutation PASS');

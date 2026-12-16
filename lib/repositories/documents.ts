@@ -1,3 +1,4 @@
+import {findSimilarDocuments,assertDocumentSimilarityApproval,type SimilarDocumentScope,type SimilarDocumentDraft,type SimilarDocumentApproval} from "@/lib/health-documents/similar-document-review";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
@@ -662,6 +663,14 @@ async function reconcileDocumentExpiryNotification(
 // ============================================================
 
 export const documentsRepository = {
+  /** Local candidate read; never accepts a different authenticated account. */
+  async findSimilar(scope:SimilarDocumentScope,draft:SimilarDocumentDraft){
+    const personId=requirePersonId(scope.personId);
+    const userId=await getAuthenticatedUserId();
+    if(userId!==scope.userId)throw Error("A conta ativa mudou. Confira novamente.");
+    const rows=await db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray();
+    return findSimilarDocuments({userId,personId},draft,rows);
+  },
   // ==========================================================
   // LIST
   // ==========================================================
@@ -742,7 +751,7 @@ export const documentsRepository = {
   async create(
     data:
       CreateDocumentInput,
-    options?:{deferPrescriptionPromotion?:boolean}
+    options?:{deferPrescriptionPromotion?:boolean;similarityApproval?:SimilarDocumentApproval}
   ): Promise<string> {
     const personId =
       requirePersonId(
@@ -875,6 +884,10 @@ export const documentsRepository = {
         ...(authority?.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
+        if(options?.similarityApproval){
+          const rows=await db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray();
+          assertDocumentSimilarityApproval(options.similarityApproval,{userId,personId},document,rows);
+        }
         if(options?.deferPrescriptionPromotion){
           const med=await db.medicamentos.get(document.entidade_id!);
           if(!med||med.user_id!==userId||med.person_id!==personId||document.metadata?.medicamento_id!==med.id||document.metadata?.dosage!==med.dosagem)throw Error("Confira o medicamento da receita.");

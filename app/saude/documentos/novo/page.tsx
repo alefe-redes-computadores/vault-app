@@ -1,5 +1,8 @@
 // app/saude/documentos/novo/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import { HEALTH_TYPES, HEALTH_TYPE_LABELS, HEALTH_TYPE_DESCRIPTIONS, TYPE_TITLE_PLACEHOLDERS, TYPE_ICONS, slideVariants, getMetadataString, buildMetadataForType, buildMetadataForTypePreservingSharedValues, isEntitySelectField, getFieldIcon, isSupportedFile, hasDocumentField, isPrescriptionExpiryField, getPrescriptionExpiryDate, requiresCanonicalEntity, getEntitySectionTitle, getEntitySectionDescription, shouldHideMetadataField, getCustomFieldConflict } from "@/lib/health-documents/new-document-form-presentation";
 import type { HealthDocumentType, HealthEntityType, ClinicalEntityItem, FormData, LocalAttachment, CustomField, SelectItem } from "@/lib/health-documents/new-document-form-presentation";
 import { handleDateMask, parseDateToISO, formatDateDisplay } from "@/lib/health-documents/new-document-date-presentation";
@@ -252,6 +255,7 @@ export default function NovoDocumentoSaudePage() {
     createDocument,
   } =
     useDocumentActions();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId);
 
   const {
     medicamentosIncluindoDescontinuados: medicamentos = [],
@@ -2741,6 +2745,7 @@ export default function NovoDocumentoSaudePage() {
       isSubmitLocked.current =
         true;
 
+      let reviewCancelled=false;
       run(
         async () => {
           const uploadedUrls:
@@ -2836,6 +2841,7 @@ export default function NovoDocumentoSaudePage() {
             // ATTACHMENTS
             // ================================================
 
+            const reviewed=await similarity.review({category_id:"saude",type:formData.type,title:formData.title.trim(),metadata:cleanMetadata,entidade_tipo:formData.entidade_tipo,entidade_id:formData.entidade_id});
             const finalAttachments =
               [
                 ...formData.attachments,
@@ -2977,6 +2983,7 @@ export default function NovoDocumentoSaudePage() {
             // CREATE
             // ================================================
 
+            reviewed.assertCurrent();
             createAttemptStarted =
               true;
 
@@ -3015,7 +3022,7 @@ export default function NovoDocumentoSaudePage() {
 
                 entidade_id:
                   formData.entidade_id,
-              });
+              },{similarityApproval:reviewed.approval});
 
             // ================================================
             // EXPIRY NOTIFICATION
@@ -3087,6 +3094,7 @@ export default function NovoDocumentoSaudePage() {
           } catch (
             error
           ) {
+            if(error instanceof DocumentReviewCancelled)reviewCancelled=true;
             if (
               !createAttemptStarted &&
               uploadedUrls.length >
@@ -3116,6 +3124,7 @@ export default function NovoDocumentoSaudePage() {
           }
         },
         {
+          shouldPresentOutcome:()=>!reviewCancelled,
           successMessage:
             "Documento de saúde salvo com sucesso",
 
@@ -4777,6 +4786,7 @@ export default function NovoDocumentoSaudePage() {
             )}
           </div>
         </div>
+        <SimilarDocumentReviewSheet candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );

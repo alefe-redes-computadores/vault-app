@@ -1,5 +1,8 @@
 // app/documentos/novo/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 
 import {
   useEffect,
@@ -485,6 +488,7 @@ export default function NovoDocumentoPage() {
     createDocument,
   } =
     useDocumentActions();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId);
 
   const {
     run,
@@ -1423,6 +1427,7 @@ export default function NovoDocumentoPage() {
     isSubmitLocked.current =
       true;
 
+    let reviewCancelled=false;
     run(
       async () => {
         const uploadedUrls: string[] = [];
@@ -1499,6 +1504,7 @@ export default function NovoDocumentoPage() {
           // UPLOAD
           // ================================================
 
+          const reviewed=await similarity.review({category_id:formData.category_id,type:formData.type,title:formData.title.trim(),metadata:cleanMetadata,vault_id:formData.vault_id||undefined});
           const finalAttachments = [
             ...formData.attachments,
           ];
@@ -1634,6 +1640,7 @@ export default function NovoDocumentoPage() {
           // A página não controla ownership diretamente.
           // ================================================
 
+          reviewed.assertCurrent();
           await createDocument(
               {
                 category_id:
@@ -1660,7 +1667,7 @@ export default function NovoDocumentoPage() {
 
                 vault_id:
                   vaultId,
-              }
+              },{similarityApproval:reviewed.approval}
             );
 
           documentCreated = true;
@@ -1693,6 +1700,7 @@ export default function NovoDocumentoPage() {
             "/documentos"
           );
         } catch (error) {
+          if(error instanceof DocumentReviewCancelled)reviewCancelled=true;
           if (
             !documentCreated &&
             uploadedUrls.length > 0
@@ -1709,6 +1717,7 @@ export default function NovoDocumentoPage() {
         }
       },
       {
+        shouldPresentOutcome:()=>!reviewCancelled,
         successMessage:
           "Documento salvo com sucesso",
 
@@ -2897,6 +2906,7 @@ export default function NovoDocumentoPage() {
             )}
           </div>
         </div>
+        <SimilarDocumentReviewSheet candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );
