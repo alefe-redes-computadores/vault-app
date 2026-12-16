@@ -64,8 +64,7 @@ export function reconcileVaultNotificationSet(
     const plan = planVaultNotificationReconciliation(existing, desired);
 
     if (plan.cancelIds.length > 0) {
-      await LocalNotifications.cancel({ notifications: plan.cancelIds.map((id) => ({ id })) });
-      const {cancelInboxFacts}=await import("@/lib/notification-inbox/native");await cancelInboxFacts(existing.filter(n=>plan.cancelIds.includes(n.id)));
+      await cancelOwnedPendingVerified(existing.filter(n=>plan.cancelIds.includes(n.id)));
     }
     if (plan.schedule.length > 0) {
       const {scheduleWithInbox}=await import("@/lib/notification-inbox/native");
@@ -81,6 +80,24 @@ export function reconcileVaultNotificationSet(
   });
 }
 
+/** Called inside the existing native serialization queue. A successful
+ * plugin call alone is insufficient evidence of removal. Never mark a
+ * remaining native alarm cancelled or replace it before confirming absence.
+ * Readback proves pending-set removal, not delivery or clinical resolution. */
+async function cancelOwnedPendingVerified(rows:readonly OwnedNotification[]):Promise<void>{
+  if(!rows.length)return;
+  const ids=[...new Set(rows.map(row=>row.id))];
+  await LocalNotifications.cancel({notifications:ids.map(id=>({id}))});
+  const after=await LocalNotifications.getPending();
+  const remaining=new Set(after.notifications.map(row=>row.id));
+  const removed=rows.filter(row=>!remaining.has(row.id));
+  if(removed.length){
+    const {cancelInboxFacts}=await import("@/lib/notification-inbox/native");
+    await cancelInboxFacts(removed);
+  }
+  if(ids.some(id=>remaining.has(id)))throw new Error("VAULT_NOTIFICATION_CANCELLATION_INCOMPLETE");
+}
+
 /** The authenticated shell also owns cleanup when its clinical reconcilers are unmounted. */
 export function cancelForeignContextualNotifications(userId:string|undefined,personId:string|undefined,isCurrent:()=>boolean):Promise<void>{
   return withVaultNotificationReconciliation(async()=>{
@@ -92,6 +109,6 @@ export function cancelForeignContextualNotifications(userId:string|undefined,per
       return (extra?.vaultCarePlan===true||extra?.vaultHealthInsight===true)&&
         (!userId||extra.userId!==userId||(personId!==undefined&&extra.personId!==personId));
     });
-    if(obsolete.length){await LocalNotifications.cancel({notifications:obsolete.map(n=>({id:n.id}))});const {cancelInboxFacts}=await import("@/lib/notification-inbox/native");await cancelInboxFacts(obsolete);}
+    if(obsolete.length)await cancelOwnedPendingVerified(obsolete);
   });
 }
