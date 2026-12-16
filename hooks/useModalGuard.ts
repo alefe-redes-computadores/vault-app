@@ -21,9 +21,13 @@ interface ModalGuardArgs {
   dialogRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   canDismiss?: boolean;
+  initialFocus?: () => void;
+  returnFocus?: RefObject<HTMLElement | null>;
 }
 
-export function useModalGuard({ open, dialogRef, onClose, canDismiss = true }: ModalGuardArgs) {
+export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFocus, canDismiss = true }: ModalGuardArgs) {
+  const focusRef = useRef(initialFocus);
+  focusRef.current = initialFocus;
   const closeRef = useRef(onClose);
   const dismissRef = useRef(canDismiss);
   closeRef.current = onClose;
@@ -32,7 +36,7 @@ export function useModalGuard({ open, dialogRef, onClose, canDismiss = true }: M
   useEffect(() => {
     if (!open) return;
     const token = Symbol("vault-modal");
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousFocus = returnFocus?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (layers.length === 0) {
       previousBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
@@ -41,7 +45,9 @@ export function useModalGuard({ open, dialogRef, onClose, canDismiss = true }: M
     dismissals.set(token,()=>{if(dismissRef.current)closeRef.current();});
     const onTop = () => layers[layers.length - 1] === token;
     const frame = window.requestAnimationFrame(() => {
-      if (onTop()) dialogRef.current?.focus({ preventScroll: true });
+      if (!onTop()) return;
+      if (focusRef.current) focusRef.current();
+      else dialogRef.current?.focus({ preventScroll: true });
     });
     const onKeyDown = (event: KeyboardEvent) => {
       if (!onTop() || event.defaultPrevented) return;
@@ -83,5 +89,5 @@ export function useModalGuard({ open, dialogRef, onClose, canDismiss = true }: M
       if (layers.length === 0) document.body.style.overflow = previousBodyOverflow;
       if (wasTop && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
-  }, [open, dialogRef]);
+  }, [open, dialogRef, returnFocus]);
 }

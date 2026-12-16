@@ -1,5 +1,6 @@
 // components/list/ListSort.tsx
 "use client";
+import {useModalGuard} from "@/hooks/useModalGuard";
 
 import { useState, useEffect, useRef, useId, ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -45,12 +46,14 @@ export function ListSort({
   const dialogId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!isOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); setIsOpen(false); return; }
+  useModalGuard({open:isOpen,dialogRef,returnFocus:triggerRef,onClose:()=>setIsOpen(false),
+    initialFocus:()=>{
+      const chosen=dialogRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')||dialogRef.current?.querySelector<HTMLButtonElement>("button");
+      chosen?.focus({ preventScroll: true });
+    }
+  });
+  const navigateOptions=(event:React.KeyboardEvent<HTMLDivElement>)=>{
+    if(event.defaultPrevented)return;
       if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
         const choices = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []);
         if (!choices.length) return;
@@ -62,22 +65,7 @@ export function ListSort({
         choices[index]?.focus({ preventScroll: true });
         return;
       }
-      if (event.key !== "Tab") return;
-      const candidates = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? []);
-      if (!candidates.length) return;
-      const first = candidates[0], last = candidates[candidates.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onEscape);
-    const frame = window.requestAnimationFrame(() => { const chosen = dialogRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]') || dialogRef.current?.querySelector<HTMLButtonElement>("button"); chosen?.focus({ preventScroll: true }); });
-    return () => {
-      document.removeEventListener("keydown", onEscape);
-      window.cancelAnimationFrame(frame);
-      document.body.style.overflow = previous;
-      if (triggerRef.current?.isConnected) triggerRef.current.focus({ preventScroll: true });
-    };
-  }, [isOpen]);
+  };
 
   useEffect(() => { if (disabled) setIsOpen(false); }, [disabled]);
   const currentOption = options.find((opt) => opt.value === value);
@@ -147,7 +135,7 @@ export function ListSort({
 
             {/* Menu */}
             <motion.div
-              id={dialogId} role="dialog" aria-modal="true" aria-label="Ordenar lista" ref={dialogRef}
+              id={dialogId} role="dialog" aria-modal="true" aria-label="Ordenar lista" ref={dialogRef} tabIndex={-1} onKeyDown={navigateOptions}
               initial={{
                 opacity: 0,
                 y: 8,

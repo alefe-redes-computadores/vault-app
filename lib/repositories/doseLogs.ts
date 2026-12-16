@@ -775,6 +775,19 @@ async function verifyPendingPremiumQueue(medicationId:string,scope:{user_id:stri
   return scoped;
 }
 let committedCountChronology:ReturnType<typeof createCountChronologyCache>|undefined;
+// Display only. Reuse verified receipts, never pending intentions or a write grant.
+export function cachedReviewProofs(scope:{user_id:string;person_id:string},epoch:string,rows:readonly import('@/lib/dose-premium/stock-context').ScopedStockRow[]){
+  const proofs=new Map<string,CountChronology>();
+  if(!committedCountChronology||!scope.user_id||!scope.person_id||!epoch)return proofs;
+  for(const row of rows){
+    if(!row.id||row.user_id!==scope.user_id||row.person_id!==scope.person_id||!row.estoque_ciclo_id)continue;
+    const stock=observedStockContext(row,{...scope,medicationId:row.id});
+    const proof=committedCountChronology.get(stock,epoch);
+    if(proof)proofs.set(row.id,proof);
+  }
+  return proofs;
+}
+
 const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
 /** Read-only proof, outside Dexie. The writer checks the returned scope
  * and cycle again inside its transaction. Missing proof is never a debit. */
@@ -1192,13 +1205,17 @@ export const doseLogsRepository = {
     }
     const proofs=new Map<string,CountChronology|null>();
     const targets=[...proofTargets.values()];
-    for(let offset=0;offset<targets.length;offset+=4){
-      const results=await Promise.all(targets.slice(offset,offset+4).map(async item=>{
+    // Four independent reads at most. Evaluate in selection order after every read.
+    let cursor=0;
+    const readNext=async()=>{
+      while(cursor<targets.length){
+        const item=targets[cursor++];
         const context=snapshot.get(item.medicationId)!;
-        return [item.medicationId,await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,context.queue,context.med)] as const;
-      }));
-      for(const [id,proof] of results)proofs.set(id,proof);
-    }
+        const proof=await readStockChronology(scope.user_id,scope.person_id,item.medicationId,item.actualAt,epoch,context.queue,context.med);
+        proofs.set(item.medicationId,proof);
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(4,targets.length)},readNext));
     const required=new Map<string,number>();
     for(const item of selected){
       const context=snapshot.get(item.medicationId)!;

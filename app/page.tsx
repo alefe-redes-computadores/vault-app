@@ -1403,7 +1403,8 @@ export default function HomePage() {
               progress={progressoDosesHoje}
               canonicalSummary={macro02ModeForDisplay==='premium'?premiumHomeSummary:undefined}
               unavailable={!homeRoutineReady}
-              ctaLabel={doseProjectionReady && dosesPendentesAtrasadas.length > 0 ? "Revisar doses pendentes" : "Abrir rotina de doses"}
+              hideReviewLabel={resumoContextual.href==="/?open=pending-doses"}
+              ctaLabel={doseProjectionReady && dosesPendentesAtrasadas.length > 0 ? "Revisar doses pendentes" : undefined}
               onOpen={() => { trigger("vibrate"); if(homeRoutineDestination(doseProjectionReady,dosesPendentesAtrasadas.length)==="review") setModalPendenciasAberto(true); else router.push("/hoje?focus=doses"); }}
               onOpenToday={() => { trigger("vibrate"); router.push("/hoje?focus=doses"); }}
               indicators={<HomeQuickMetrics
@@ -1517,28 +1518,10 @@ export default function HomePage() {
                       true
                     );
                   }}
-                  className="flex shrink-0 items-center gap-1.5 rounded-full border border-violet-400/20 bg-violet-400/10 px-2.5 py-1 font-mono text-[9px] font-semibold text-violet-300 transition-all active:scale-95"
-                  aria-label="Ver cobertura e fontes usadas pela inteligência do Vault"
+                  className="flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-xs font-semibold text-violet-300 transition-all active:scale-95"
+                  aria-label={`Ver fontes da análise. ${healthIntelligence.maturity.sourcesWithData} de ${healthIntelligence.maturity.totalSources} com dados.`}
                 >
-                  <Info
-                    size={11}
-                  />
-
-                  {
-                    healthIntelligence
-                      .maturity
-                      .sourcesWithData
-                  }
-
-                  /
-
-                  {
-                    healthIntelligence
-                      .maturity
-                      .totalSources
-                  }
-
-                  {" cobertura"}
+                  <Info size={14}/> Fontes
                 </button>
               </div>
 

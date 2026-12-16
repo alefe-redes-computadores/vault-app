@@ -99,6 +99,13 @@ test('V51 legacy count operation differs from cycle: exact scoped ACK still prov
  const review=load('stock-reconciliation'),med={id:after.medicationId,user_id:after.user_id,person_id:after.person_id,estoque_ciclo_id:basis,estoque_quantidade:10,estoque_unidade_medida:'ml',updated_at:'2026-11-25T13:00:00Z'};
  const row={id:'d1',user_id:after.user_id,person_id:after.person_id,medicamento_id:after.medicationId,tomado_em:'2026-11-25T12:10:00Z',quantidade:1,...U.declareDoseUnit('ml','declared'),estoque_movimento:{state:'not_applied',reason:'unavailable_basis'}};
  const classify=(record,p=proof)=>review.classifyStockReview({scope:{user_id:after.user_id,person_id:after.person_id},record,medication:med,asOf,proof:p});
+ const firstReview=classify(row),secondReview=classify({...row,id:'d2',synced:true});
+ const grouped=review.groupPendingReviews([firstReview,secondReview,
+  {...firstReview,medicationId:'other'}, {...firstReview,status:'invalid',reason:'invalid_evidence'},
+  {...firstReview,reason:'unknown_balance',detail:'Other reason'},
+  classify({...row,tomado_em:'2026-11-25T11:00:00Z'}),classify({...row,estoque_movimento:null},null)]);
+ assert.equal(grouped.length,4);assert.deepEqual(grouped[0].records,[firstReview,secondReview]);
+ assert.equal(grouped.flatMap(g=>g.records).length,5);
  assert.equal(classify(row).status,'pending');assert.equal(classify(row).comparableQuantity,1);
  assert.equal(classify({...row,tomado_em:'2026-11-25T11:00:00Z'}).status,'covered');
  assert.equal(classify({...row,estoque_movimento:null},null).status,'unverified_history');

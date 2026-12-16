@@ -22,7 +22,7 @@ assert(filter.includes('V334_VISIBLE_FILTER_TRIGGER'),'gatilho global visível')
 assert(filter.includes('<span>Filtros</span>')&&filter.includes('aria-haspopup="dialog"'),'filtro textual, acessível e contextualizado');
 assert(filter.includes('activeCount > 0')&&filter.includes('aria-hidden="true"'),'contagem de filtros ativos');
 assert(filter.includes('if (onClear) clearRef.current?.focus')&&filter.includes('else applyRef.current?.focus'),'foco inicial válido com/sem limpar');
-assert(filter.includes('triggerRef.current.focus')&&filter.includes('document.body.style.overflow = previous'),'sheet restaura foco e rolagem');
+assert(filter.includes('returnFocus:triggerRef')&&filter.includes('useModalGuard({'),'sheet restaura foco e rolagem');
 assert(filter.includes('onClear ? <button')&&filter.includes('col-span-2'),'não exibir ação limpar desabilitada');
 assert(filter.includes('Concluir')&&filter.includes('setOpen(false)'),'sheet mantém ação aplicar');
 assert(search.includes('V334_VISIBLE_SEARCH_TRIGGER')&&search.includes('>Buscar</span>'),'buscar descobrível em modo compacto');

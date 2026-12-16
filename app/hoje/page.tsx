@@ -34,7 +34,8 @@ import { readDoseUnit, describeHistoricalDose } from "@/lib/dose-premium/histori
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { summarizeStockReviews,needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
 import { medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
-import { doseLogsRepository } from "@/lib/repositories/doseLogs";
+import {useStockReviewEpoch} from "@/hooks/useStockReviewEpoch";
+import { cachedReviewProofs, doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { executeTodayDoseBatch } from "@/lib/today/execute-dose-batch";
 import type { DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import type { Medicamento } from "@/lib/types";
@@ -944,7 +945,14 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
   const premiumHistory=useMemo(()=>projectDoseHistory({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,end:dataSelecionada,range:premiumSelection.range,asOf:new Date().toISOString(),load:historyReady&&!medicationsLoading?"ready":"loading",logs:historicoDosesCompleto,medications:premiumHistoryMedications,plannedOrigin:log=>{const origin=classifyPlannedDose(log);return origin==='temporary_course'||origin==='ad_hoc'?origin:'unknown';}}),[user?.id,activePersonId,hoje,dataSelecionada,premiumSelection.range,historyReady,medicationsLoading,historicoDosesCompleto,premiumHistoryMedications,horaAtual]);
   const premiumBrain=useMemo(()=>summarizeRecordedDoseTiming({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historyReady?historicoDosesCompleto:[],medicationIds:premiumHistoryMedications.map(m=>m.id)}),[user?.id,activePersonId,hoje,horaAtual,historyReady,historicoDosesCompleto,premiumHistoryMedications]);
   const premiumStockCoverage=useMemo(()=>historyReady&&!medicationsLoading?summarizeRecordedStockCoverage({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historicoDosesCompleto,medications:medicamentos}):[],[user?.id,activePersonId,hoje,horaAtual,historyReady,medicationsLoading,historicoDosesCompleto,medicamentos]);
-  const premiumStockReviewCount=useMemo(()=>historyReady&&!medicationsLoading?summarizeStockReviews({scope:{user_id:user?.id||"",person_id:activePersonId||""},records:historicoDosesCompleto,medications:medicamentos,asOf:new Date().toISOString()}).filter(needsStockReconciliation).length:null,[historyReady,medicationsLoading,user?.id,activePersonId,historicoDosesCompleto,medicamentos,horaAtual]);
+  const reviewEpoch=useStockReviewEpoch(user?.id,activePersonId);
+  const premiumStockReviewCount=useMemo(()=>{
+    if(!historyReady||medicationsLoading)return null;
+    const scope={user_id:user?.id||"",person_id:activePersonId||""};
+    const rows=allMedications??[];
+    const proofs=reviewEpoch?cachedReviewProofs(scope,reviewEpoch,rows):undefined;
+    return summarizeStockReviews({scope,records:historicoDosesCompleto,medications:rows,asOf:new Date().toISOString(),proofs}).filter(needsStockReconciliation).length;
+  },[historyReady,medicationsLoading,user?.id,activePersonId,historicoDosesCompleto,allMedications,horaAtual,reviewEpoch]);
   // R4: retorno com contexto igual; filtros/dia/perfil diferentes nunca reaproveitam scroll.
   useEffect(() => {
     if(!user?.id||!activePersonId||!filtersHydrated||!premiumView.ready||!historyReady)return;
@@ -2311,7 +2319,7 @@ export default function HojePage(){
  const returnTo=query?`/hoje?${query}`:'/hoje';
  const scope=user?.id&&activePersonId?JSON.stringify([user.id,activePersonId]):null;
  const displayMode=useScopedMacro02Display(mode,loading?null:user?.id,activePersonId);
- if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&displayMode==='premium')))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
+ if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&displayMode==='premium')))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Verificando se já é possível salvar…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
  if(mode==='hold'&&scope&&isolatedMedicationId)return <><p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Um cadastro está preservado para recuperação. Você pode revisar os demais registros individualmente ou em grupo.</p><PremiumHojePage key={JSON.stringify([scope,isolatedMedicationId])} isolatedMedicationId={isolatedMedicationId}/></>;
  if(mode==='legacy')return <DormantHojePage/>;
  // PersonContext returns an active ID only for the authenticated account's

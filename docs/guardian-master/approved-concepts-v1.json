@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "authority": "Guardian MASTER XVII-R2 / owner approved concepts, complementary to H01",
+  "baseline": "ce30081df2a7b9aaed6244fcdbf445c5f7551629",
+  "classification": "audit-only; not implemented or certified; no automatic release permission",
+  "sources": [
+    "PR #73 comments 7772439007, 7772472572, 7772581902, 7772695303, 7772783156, 7773010129, 7773042322, 7773200156"
+  ],
+  "referencePolicy": {
+    "originalCrops": "External owner-provided reference package; hashes pin exact cropped PNGs; binary images not included in this commit.",
+    "approvedConcepts": "Semantic layout and interactions are binding; use current approved H01 tokens, typography and legitimate responsive variants. Illustrative counts not fixture facts; never blindly replace reference with candidate capture.",
+    "noPrivateData": true
+  },
+  "contracts": [
+    {
+      "id": "DS01",
+      "title": "Home compact contextual",
+      "reference": {
+        "file": "DS01-home.png",
+        "width": 641,
+        "height": 435,
+        "sha256": "5b5b052a4a56147c1880657d7d49c86c158aa186e3128d8b93a0d25b42ae12f6"
+      },
+      "sources": [
+        "components/home/HomeDailyHero.tsx",
+        "app/page.tsx",
+        "scripts/test-vault-home-harmony.cjs"
+      ],
+      "required": [
+        "Header + truthful routine progress; three compact metrics; distinct medication entry; no redundant permanent routine text CTA in quiet state",
+        "Contextual review action only if relevant; actual navigation and metrics preserved",
+        "Unavailable/loading distinct from zero; percentage vs ratio follows approved canonical semantics"
+      ],
+      "negative": [
+        "No actionable pending but permanent review/open routine CTA rendered",
+        "Duplicate destination",
+        "Zero shown while unavailable"
+      ],
+      "positive": [
+        "Quiet Home compact reference",
+        "Actionable Home has one clear context-specific route",
+        "Warm return retains state"
+      ]
+    },
+    {
+      "id": "DS02",
+      "title": "Grouped stock review",
+      "reference": {
+        "file": "DS02-conferencias-comparativo.png",
+        "width": 642,
+        "height": 845,
+        "sha256": "1847ad19ddf0b688b2ec1e74685cc4746a25527177bd20116d689e1f6a5330d6"
+      },
+      "sources": [
+        "lib/dose-premium/stock-reconciliation.ts",
+        "app/hoje/page.tsx",
+        "app/saude/medicamentos/historico/page.tsx"
+      ],
+      "required": [
+        "Group actionable records by actual scoped medication ID; compact summary, counts and detail route",
+        "Same evidence/proof projection on Hoje, history and relevant consumers; distinguish group count from occurrence count",
+        "History remains principal content; keep day/filter/position",
+        "No automatic stock movement or inference; historical evidence accessible on demand"
+      ],
+      "negative": [
+        "Three occurrences for two entities rendered as three competing summary cards",
+        "Same scoped evidence yields divergent pending status",
+        "Cross-person group",
+        "Read-only review mutates stock"
+      ],
+      "positive": [
+        "2+1 synthetic occurrences -> 2 groups, 3 records preserved",
+        "Historical or covered rows remain visible in appropriate detail, not actionable count"
+      ]
+    },
+    {
+      "id": "DS03",
+      "title": "Likely similar document review",
+      "reference": {
+        "file": "DS03-documento-semelhante.png",
+        "width": 641,
+        "height": 498,
+        "sha256": "4ac6bf373337e9003ce9a02189b9ad6ac5ebf456abea6722f3590d89fa54f2af"
+      },
+      "sources": [
+        "lib/health-supply/prescription-evidence.ts",
+        "all actual document creation/import/link entry points (inventory required)"
+      ],
+      "required": [
+        "Contextual warning, existing record card and evidence, primary review existing, secondary create distinct",
+        "Likely duplicate not treated as exact identity; explicit user decision; preserve draft/context",
+        "Same committed intent retry cannot duplicate; no silent overwrite/merge/delete; scope by account/person"
+      ],
+      "negative": [
+        "Probable duplicate silently creates another record",
+        "Distinct legitimate version blocked",
+        "Cross-scope candidate",
+        "Cancel loses draft"
+      ],
+      "positive": [
+        "Review/reuse real existing record",
+        "Explicit distinct record retained",
+        "Retry same intent idempotent"
+      ]
+    },
+    {
+      "id": "DS04",
+      "title": "Collective review DP01",
+      "reference": {
+        "file": null,
+        "status": "Recover exact approved DP01 reference from historical design record; not attached in current turn."
+      },
+      "sources": [
+        "components/hoje/PendingReviewPathsR3.tsx",
+        "components/PendingDosesModal.tsx",
+        "scripts/test-xxiii-guided-selection.cjs"
+      ],
+      "required": [
+        "Real initial selection -> obvious enabled next review action -> explicit factual choices -> final save",
+        "No fact inferred; quantity/time/identity/authority validation remains",
+        "Compact nonduplicated counts, editing on demand, stable footer, no required hidden step or incidental blur",
+        "One completion owner, truthful partial result, no redundant toast over result sheet",
+        "Local commit vs remote ACK separately visible and timed"
+      ],
+      "negative": [
+        "Valid selection dead-ends in disabled primary next action",
+        "Automatically supplies factual time",
+        "Writes before factual confirmation",
+        "Success toast duplicates completion sheet",
+        "Partial result presented as complete"
+      ],
+      "positive": [
+        "All/specific/partial/edit/back/error/retry real journey",
+        "No write before explicit confirmation",
+        "Per-occurrence result and preserved pending rows"
+      ]
+    },
+    {
+      "id": "DS05",
+      "title": "Brain zero technical leakage",
+      "reference": {
+        "file": null,
+        "status": "Behavior contract from owner video; no new visual concept claimed approved."
+      },
+      "sources": [
+        "components/health-intelligence/EvidenceReceiptM119.tsx",
+        "components/vault-intelligence/HealthInsightSheet.tsx",
+        "components/health-intelligence/HealthInsightExplanationSheet.tsx"
+      ],
+      "required": [
+        "First layer: understandable finding, reason, source/evidence coverage, limitation and relevant action",
+        "Technical provenance/receipt in progressive detail; retain accessible links and uncertainty; never turn observation into clinical conclusion",
+        "Reuse common evidence presentation authority across sheets"
+      ],
+      "negative": [
+        "Full technical receipt dominates initial sheet",
+        "Raw producer jargon in primary surface",
+        "Uncertainty or source removed to look cleaner"
+      ],
+      "positive": [
+        "Human-readable compact summary and expandable full truthful evidence",
+        "Unavailable source stays explicitly unavailable"
+      ]
+    }
+  ],
+  "enforcement": {
+    "existingAuthorities": [
+      "H01 immutable reference",
+      "V63 mandatory extensions",
+      "V70",
+      "existing real exported-app Chromium harness"
+    ],
+    "requiredEvidence": [
+      "Actual source-matched app render",
+      "320/360/390/430 widths plus large text and supported density variants",
+      "Before/approved/candidate comparison, approved tolerances and semantic assertions",
+      "Mounted real gestures from natural initial state; no prefilled favorable state",
+      "Positive and negative mutation fixtures; fail closed if required evidence missing",
+      "Actual Android homologation distinct from browser evidence"
+    ],
+    "status": "HOLD: all new contracts unimplemented/uncertified until executor proves integration"
+  }
+}

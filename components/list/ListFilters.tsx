@@ -1,7 +1,8 @@
 // components/list/ListFilters.tsx
 "use client";
+import {useModalGuard} from "@/hooks/useModalGuard";
 
-import { ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ReactNode, useId, useRef, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import { triggerHaptic } from "@/lib/haptics";
 
@@ -23,32 +24,12 @@ export function ListFilters({ children, showIcon = true, onClear, clearLabel = "
   const applyRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => {
+  useModalGuard({open,dialogRef:panelRef,returnFocus:triggerRef,onClose:()=>setOpen(false),
+    initialFocus:()=>{
       if (onClear) clearRef.current?.focus({ preventScroll: true });
       else applyRef.current?.focus({ preventScroll: true });
-    });
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); setOpen(false); return; }
-      if (event.key !== "Tab") return;
-      const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? []);
-      if (!focusable.length) return;
-      const first = focusable[0], last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => {
-      document.removeEventListener("keydown", onEscape);
-      window.cancelAnimationFrame(frame);
-      document.body.style.overflow = previous;
-      // Devolver o foco após fechar o bottom sheet, inclusive por Escape.
-      if (triggerRef.current?.isConnected) triggerRef.current.focus({ preventScroll: true });
-    };
-  }, [open]);
+    }
+  });
 
   return (
     <div className={`shrink-0 ${className}`}>
@@ -62,7 +43,7 @@ export function ListFilters({ children, showIcon = true, onClear, clearLabel = "
       {open && (
         <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
           <button type="button" className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setOpen(false)} aria-label="Fechar filtros" />
-          <div id={panelId} ref={panelRef} className="relative z-10 w-full max-w-lg max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top,0px)))] overflow-y-auto overscroll-contain rounded-t-[28px] border border-b-0 border-surface-border/60 bg-surface px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-[28px] sm:border sm:pb-4">
+          <div id={panelId} ref={panelRef} tabIndex={-1} className="relative z-10 w-full max-w-lg max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top,0px)))] overflow-y-auto overscroll-contain rounded-t-[28px] border border-b-0 border-surface-border/60 bg-surface px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-[28px] sm:border sm:pb-4">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-border sm:hidden" />
             <div className="flex items-center justify-between gap-3">
               <div><p className="text-base font-semibold text-ink-primary">{title}</p><p className="text-xs text-ink-muted">{activeCount > 0 ? `${activeCount} critério${activeCount === 1 ? "" : "s"} ativo${activeCount === 1 ? "" : "s"}` : "Os resultados mudam ao selecionar cada critério"}</p></div>

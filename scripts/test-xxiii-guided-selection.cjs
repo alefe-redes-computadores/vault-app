@@ -44,7 +44,9 @@ function load(file){
  file=path.resolve(file);if(cache.has(file))return cache.get(file);
  const out={};cache.set(file,out);
  Function('exports','require',compile(read(file)))(out,n=>{
-  if(n==='react')return {...React,useState:v=>[v===false?true:v,()=>{}],useEffect:()=>{}};
+  if(n==='react')return {...React,useState:v=>[v,()=>{}],useEffect:()=>{}};
+  if(n==='@/components/ui/Button')return load('components/ui/Button.tsx');
+  if(n==='@/lib/haptics')return {useHapticFeedback:()=>({trigger:()=>{}})};
   if(n.startsWith('@/components'))return {};
   if(n.startsWith('@/'))return load(n.slice(2)+'.ts');
   if(n.startsWith('.'))return load(path.resolve(path.dirname(file),n)+'.ts');

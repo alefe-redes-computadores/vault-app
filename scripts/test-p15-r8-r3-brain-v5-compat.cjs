@@ -15,7 +15,7 @@ for(const [label,source] of [['V94.2',v94],['V5.4 Home',v54],['V5.4 R2',v54r2],[
   ok(!source.includes('h.includes("brainV5Pulse.counters.attention")')&&!source.includes('home.includes("brainV5Pulse.counters.attention")'),label+' não exige contador obsoleto');
 }
 ok(h.includes('brainV5Pulse.journeys.filter(item => item.requires_attention)')&&h.includes('brainV5Pulse.counters.new'),'Home mostra jornadas de atenção e novidades reais');
-ok(h.includes('healthIntelligence.maturity.totalRecords')&&h.includes('sourcesWithData')&&h.includes('{" cobertura"}'),'Maturidade e cobertura conservadas');
+ok(h.includes('healthIntelligence.maturity.totalRecords')&&h.includes('sourcesWithData')&&h.includes('healthIntelligence.maturity.totalSources')&&h.includes('Ver fontes da análise.')&&h.includes('setMostrarFontesInteligencia('),'Maturidade e cobertura conservadas');
 ok(h.includes('remainingBrainHighlights.map')&&h.includes('remainingBrainHighlights.length > 1'),'Múltiplos sinais ainda acessíveis');
 ok(h.includes('Sinais do Brain organizados por prioridade')&&h.includes('grid grid-cols-1 gap-2 min-[620px]:grid-cols-2'),'Grade progressiva real do Brain');
 ok(h.includes('setInsightExplicado(')&&h.includes('router.push("/inteligencia/alertas")'),'Evidência e Central continuam navegáveis');

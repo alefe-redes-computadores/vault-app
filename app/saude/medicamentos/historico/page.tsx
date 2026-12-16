@@ -1,6 +1,8 @@
 // app/saude/medicamentos/historico/page.tsx
 "use client";
-import { summarizeStockReviews, needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
+import {useStockReviewEpoch} from "@/hooks/useStockReviewEpoch";
+import {cachedReviewProofs} from "@/lib/repositories/doseLogs";
+import { groupPendingReviews, summarizeStockReviews, needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
 import type {CountChronology} from "@/lib/dose-premium/stock-chronology";
 import {doseLogsRepository} from "@/lib/repositories/doseLogs";
 import {medicationStockCountHref} from "@/lib/health-intelligence/medication-restock-navigation";
@@ -201,11 +203,17 @@ function HistoryContent() {
   const logsById = useMemo(() => new Map(scoped?.logs.filter(row => row.id).map(row => [row.id!, row])), [scoped]);
   const [reviewProof,setReviewProof]=useState<{key:string;proof:CountChronology|null}|null>(null);
   const [reviewBusy,setReviewBusy]=useState<string|null>(null);
-  const proofKey=JSON.stringify([scopeKey,medication?.id,medication?.estoque_ciclo_id,medication?.updated_at]);
-  const proofs=useMemo(()=>reviewProof?.key===proofKey&&reviewProof.proof&&medication?.id?new Map([[medication.id,reviewProof.proof]]):undefined,[reviewProof,proofKey,medication?.id]);
+  const reviewEpoch=useStockReviewEpoch(user?.id,activePersonId);
+  const proofKey=JSON.stringify([scopeKey,reviewEpoch,medication?.id,medication?.estoque_ciclo_id,medication?.updated_at]);
+  const proofs=useMemo(()=>{
+    const current=reviewEpoch?cachedReviewProofs({user_id:user?.id??'',person_id:activePersonId??''},reviewEpoch,scoped?.medications??[]):new Map<string,CountChronology>();
+    if(reviewProof?.key===proofKey&&reviewProof.proof&&medication?.id)current.set(medication.id,reviewProof.proof);
+    return current;
+  },[reviewEpoch,user?.id,activePersonId,scoped,now,reviewProof,proofKey,medication?.id]);
   const stockReviews=useMemo(()=>summarizeStockReviews({scope:{user_id:user?.id??'',person_id:activePersonId??''},records:logs??[],medications:scoped?.medications??[],asOf:now.toISOString(),proofs}),[user?.id,activePersonId,logs,scoped,now,proofs]);
   const reviewById=useMemo(()=>new Map(stockReviews.map(item=>[item.doseId,item])),[stockReviews]);
   const pendingReviews=stockReviews.filter(needsStockReconciliation);
+  const reviewGroups=useMemo(()=>groupPendingReviews(stockReviews),[stockReviews]);
   const historyWithoutProof=stockReviews.filter(item=>item.status==='unverified_history'||item.status==='historical');
   const coveredReviews=stockReviews.filter(item=>item.status==='covered');
   const [reviewLimit,setReviewLimit]=useState(10);
@@ -346,6 +354,25 @@ function HistoryContent() {
     setMonthKey((current) => shiftMonthKey(current, delta));
   };
 
+  const reviewPanel=((pendingReviews.length>0||reviewRequested||coveredReviews.length>0)&&<section aria-label="Conciliação de estoque" className="rounded-[24px] border border-amber-400/25 bg-surface p-4 space-y-3">
+            <div className="flex items-start gap-2"><AlertCircle size={20} className="shrink-0 text-amber-300"/><div className="min-w-0 flex-1"><h2 className="font-bold text-ink-primary">Conciliação de estoque</h2><p className="mt-1 text-xs text-ink-muted">{pendingReviews.length} registros para conferir em {reviewGroups.length} grupos · todo o histórico{coveredReviews.length? ` · ${coveredReviews.length} com contagem posterior comprovada`:""}. As tomadas originais permanecem registradas.</p></div></div>
+            {reviewRequested&&medication?.id&&<button type="button" className="min-h-11 text-sm text-ice" onClick={()=>{setMedicationId("");setVisibleEvents(40);setReviewLimit(10);}}>Ver todos os medicamentos</button>}
+            {medication?.id&&<button type="button" disabled={Boolean(reviewBusy)} onClick={()=>void resolveReviewProof()} className="min-h-11 w-full rounded-xl border border-ice/25 bg-ice/10 px-3 text-sm font-semibold text-ice">{reviewBusy===proofKey?"Consultando recibos…":"Recuperar evidência da contagem"}</button>}
+            {reviewProof?.key===proofKey&&!reviewProof.proof&&<p role="status" className="text-xs text-ink-muted">Recibo não confirmado nesta leitura. Nenhum saldo será alterado.</p>}
+            {reviewGroups.slice(0,reviewLimit).map(({key,first,records})=><div key={scopeKey+key} className="rounded-xl border border-surface-border bg-surface-raised p-3">
+              <p className="break-words text-sm font-semibold text-ink-primary">{medicationNames.get(first.medicationId)??"Medicamento indisponível"}</p>
+              <p className="mt-1 text-xs text-amber-300">{first.label}</p>
+              <p className="mt-1 text-xs text-ink-muted">{first.detail}</p>
+              <ReviewRecords records={records}/>
+              {!medication&&medicationNames.has(first.medicationId)&&<button type="button" className="min-h-11 text-sm font-semibold text-ice" onClick={()=>{setMedicationId(first.medicationId);setVisibleEvents(40);setReviewLimit(10);}}>Conferir medicamento</button>}
+            </div>)}
+            {reviewGroups.length>reviewLimit&&<button type="button" className="min-h-11 w-full text-sm font-semibold text-ice" onClick={()=>setReviewLimit(v=>v+20)}>Mostrar mais grupos</button>}
+            {coveredReviews.length>0&&<details className="rounded-xl border border-surface-border p-3"><summary className="cursor-pointer text-sm font-semibold text-emerald-300">Contagem posterior comprovada ({coveredReviews.length})</summary>{coveredReviews.slice(0,reviewLimit).map(item=><p key={item.doseId} className="mt-2 text-xs text-ink-muted">{new Date(item.actualAt).toLocaleString("pt-BR")} · {item.detail}</p>)}</details>}
+            {medication?.id&&pendingReviews.length>0&&<button type="button" onClick={()=>router.push(medicationStockCountHref(medication.id!,reviewHistoryHref(medication.id!,selectedDate)))} className="min-h-11 w-full rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 text-sm font-semibold text-amber-300">Conferir saldo físico atual</button>}
+            {historyWithoutProof.length>0&&<p className="text-[11px] text-ink-muted">{historyWithoutProof.length} registro(s) históricos sem recibo de baixa ou com decisão explícita de não movimentar. Não são somados automaticamente às pendências.</p>}
+            <p className="text-xs text-ink-muted">Não repita tomadas nem desconte registros antigos automaticamente. Uma nova contagem só deve refletir o saldo realmente conferido.</p>
+          </section>);
+
   return (
     <PageTransition>
       <main className="min-h-[100dvh] bg-void pb-[calc(8rem+env(safe-area-inset-bottom))]">
@@ -376,6 +403,7 @@ function HistoryContent() {
         </header>
 
         <div className="space-y-4 px-4 pt-4">
+          {reviewRequested&&reviewPanel}
           <fieldset className="flex flex-wrap gap-2">
             <legend className="mb-2 text-xs font-semibold text-ink-muted">Medicamento</legend>
             <button type="button" aria-pressed={!medicationId} onClick={() => {trigger("vibrate");setMedicationId("");setVisibleEvents(40);}} className="min-h-11 rounded-xl border border-surface-border px-3 text-sm aria-pressed:bg-ice/15">Todos os medicamentos</button>
@@ -520,17 +548,7 @@ function HistoryContent() {
             </div>)}
             <p className="mt-2 text-[10px] text-amber-200/80">A referência histórica não determina dose segura ou prescrita.</p>
           </section>}
-          {(pendingReviews.length>0||reviewRequested||coveredReviews.length>0)&&<section aria-label="Conciliação de estoque" className="rounded-[24px] border border-amber-400/25 bg-surface p-4 space-y-3">
-            <div className="flex items-start gap-2"><AlertCircle size={20} className="shrink-0 text-amber-300"/><div className="min-w-0 flex-1"><h2 className="font-bold text-ink-primary">Conciliação de estoque</h2><p className="mt-1 text-xs text-ink-muted">{pendingReviews.length} registro(s) para conferir{coveredReviews.length? ` · ${coveredReviews.length} com contagem posterior comprovada`:""}. As tomadas originais permanecem registradas.</p></div></div>
-            {medication?.id&&<button type="button" disabled={Boolean(reviewBusy)} onClick={()=>void resolveReviewProof()} className="min-h-11 w-full rounded-xl border border-ice/25 bg-ice/10 px-3 text-sm font-semibold text-ice">{reviewBusy===proofKey?"Consultando recibos…":"Recuperar evidência da contagem"}</button>}
-            {reviewProof?.key===proofKey&&!reviewProof.proof&&<p role="status" className="text-xs text-ink-muted">Recibo não confirmado nesta leitura. Nenhum saldo será alterado.</p>}
-            {pendingReviews.slice(0,reviewLimit).map(item=><div key={item.doseId} className="rounded-xl border border-surface-border bg-surface-raised p-3"><p className="text-sm font-semibold text-ink-primary">{medicationNames.get(item.medicationId)??"Medicamento indisponível"} · {new Date(item.actualAt).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</p><p className="mt-1 text-xs text-amber-300">{item.label}</p><p className="mt-1 text-xs text-ink-muted">{item.detail}</p><p className="mt-1 text-xs text-ink-muted">{item.sync==="synced"?"Registro sincronizado":item.sync==="pending"?"Sincronização pendente":"Sincronização não comprovada"}</p>{!medication&&<button type="button" className="mt-2 min-h-11 text-xs font-semibold text-ice" onClick={()=>router.push(reviewHistoryHref(item.medicationId))}>Conferir medicamento</button>}</div>)}
-            {pendingReviews.length>reviewLimit&&<button type="button" className="min-h-11 w-full text-sm font-semibold text-ice" onClick={()=>setReviewLimit(v=>v+20)}>Mostrar mais registros</button>}
-            {coveredReviews.length>0&&<details className="rounded-xl border border-surface-border p-3"><summary className="cursor-pointer text-sm font-semibold text-emerald-300">Contagem posterior comprovada ({coveredReviews.length})</summary>{coveredReviews.slice(0,reviewLimit).map(item=><p key={item.doseId} className="mt-2 text-xs text-ink-muted">{new Date(item.actualAt).toLocaleString("pt-BR")} · {item.detail}</p>)}</details>}
-            {medication?.id&&pendingReviews.length>0&&<button type="button" onClick={()=>router.push(medicationStockCountHref(medication.id!,reviewHistoryHref(medication.id!,selectedDate)))} className="min-h-11 w-full rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 text-sm font-semibold text-amber-300">Conferir saldo físico atual</button>}
-            {historyWithoutProof.length>0&&<p className="text-[11px] text-ink-muted">{historyWithoutProof.length} registro(s) históricos sem recibo de baixa ou com decisão explícita de não movimentar. Não são somados automaticamente às pendências.</p>}
-            <p className="text-xs text-ink-muted">Não repita tomadas nem desconte registros antigos automaticamente. Uma nova contagem só deve refletir o saldo realmente conferido.</p>
-          </section>}
+          {!reviewRequested&&reviewPanel}
           <section className="rounded-[26px] border border-surface-border/60 bg-surface p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -657,4 +675,18 @@ export default function MedicationDoseHistoryPage() {
       <HistoryContent />
     </Suspense>
   );
+}
+
+function ReviewRecords({records}:{records:readonly import('@/lib/dose-premium/stock-reconciliation').StockReviewItem[]}){
+  const [open,setOpen]=useState(false);
+  const [limit,setLimit]=useState(20);
+  return <details onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary className="min-h-11 cursor-pointer py-3 text-sm text-ice">Ver registros ({records.length})</summary>
+    {open&&<>
+      <ul className="space-y-2 text-xs">{records.slice(0,limit).map(item=>
+        <li key={item.doseId}>{new Date(item.actualAt).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · {item.sync==="synced"?"Registro sincronizado":item.sync==="pending"?"Sincronização pendente":"Sincronização não comprovada"}</li>
+      )}</ul>
+      {limit<records.length&&<button type="button" className="min-h-11 text-sm text-ice" onClick={()=>setLimit(n=>n+20)}>Mostrar mais registros</button>}
+    </>}
+  </details>;
 }

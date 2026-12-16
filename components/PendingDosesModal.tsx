@@ -451,10 +451,6 @@ function PremiumPendingDosesModal({
     };
   });
   const setReviewChoice=(key:string,value:ReviewTimeChoiceR3|undefined)=>setCollectiveChoices(old=>({...old,[key]:value}));
-  const openIndividualReview=()=>{
-    setCollectiveReview(null);setCollectiveChoices({});setAmounts({});setCollectiveError("");
-    requestAnimationFrame(()=>{individualListRef.current?.scrollIntoView({block:"nearest"});individualListRef.current?.querySelector<HTMLButtonElement>("button")?.focus({preventScroll:true});});
-  };
   const openGuidedStage=(order:string[],start:number)=>{
     setBatchError("");setBatchDetails([]);setBatchTimes({});setCollectiveReview(null);setCollectiveChoices({});setAmounts({});
     setGuidedOrder(order);setEditingHabit(false);setBatchTimeEditor(null);setStockCount(null);setStockNotice('');
@@ -896,7 +892,7 @@ function PremiumPendingDosesModal({
       setCollectiveError((attempted===0?"Nenhuma gravação iniciada. ":"")+summary);
     }
     finally{
-      if(attempted)reportBatch(successful.size,selection.keys.length);
+      if(attempted)trigger(successful.size===selection.keys.length?"success":"vibrate");
       if(successful.size)setCollectiveResult({saved:successful.size,unattempted:selection.keys.length-attempted,attention:attempted-successful.size,errors:failures});
       const panel=dialogRef.current;
       if(!successful.size&&panel)requestAnimationFrame(()=>{
@@ -1063,9 +1059,9 @@ function PremiumPendingDosesModal({
 
             <p
               id="pending-doses-description"
-              className={collectiveOpen?"sr-only":"mt-1 text-xs leading-relaxed text-ink-muted"}
+              className={collectiveOpen||collectiveResult?"sr-only":"mt-1 text-xs leading-relaxed text-ink-muted"}
             >
-              {authorityPending?"Aguarde a confirmação da autoridade para revisar doses.":selectedDose?"Confirme somente o que aconteceu.":reviewCount ===
+              {collectiveResult?"Confira o resultado dos registros selecionados.":authorityPending?"Aguarde a verificação para revisar doses.":selectedDose?"Confirme somente o que aconteceu.":reviewCount ===
               0
                 ? "Nenhuma dose precisa de revisão agora."
                 : `${reviewCount} ${
@@ -1102,13 +1098,18 @@ function PremiumPendingDosesModal({
 
         {resolvedInSession > 0 && (selectedDose||bulkResolutionOpen||stockConfirmationOpen) && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
 
-        {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Conferindo autoridade de gravação…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
-        {saving && (collectiveProgress?<section aria-label="Processamento da revisão" className="space-y-2 rounded-xl bg-surface-raised p-3 text-sm">
-          <p role="status" className="flex items-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true"/>
-            {collectiveProgress.phase==="checking"?"Conferindo":"Salvando"} · {collectiveProgress.total} selecionados
+        {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Verificando se já é possível salvar…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
+        {saving && (collectiveProgress?<section aria-label="Processamento da revisão" className="flex min-h-[min(42dvh,20rem)] flex-col justify-center gap-3 rounded-2xl bg-surface-raised p-4 text-sm">
+          <p role="status" className="flex items-center gap-2"><Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true"/>
+            {collectiveProgress.phase==="checking"?"Conferindo horários e estoque":"Salvando no aparelho"} · {collectiveProgress.total} selecionados
           </p>
-          <progress aria-valuenow={collectiveProgress.saved} className="w-full accent-ice" aria-label="Registros persistidos nesta confirmação" max={collectiveProgress.total} value={collectiveProgress.saved}/>
-          <p className="text-xs">{collectiveProgress.saved} {collectiveProgress.saved===1?"salvo":"salvos"} no aparelho · {collectiveProgress.total-collectiveProgress.saved-collectiveProgress.failed} em andamento · {collectiveProgress.failed} para revisar</p>
+          {collectiveProgress.phase==="checking" ? <>
+            <progress className="w-full accent-ice" aria-label="Conferência em andamento"/>
+            <p className="text-xs text-ink-secondary">Nenhum registro salvo nesta revisão.</p>
+          </> : <>
+            <progress className="w-full accent-ice" aria-label="Registros processados" max={collectiveProgress.total} value={collectiveProgress.saved+collectiveProgress.failed}/>
+            <p role="status" className="text-xs">{collectiveProgress.saved} {collectiveProgress.saved===1?"salvo":"salvos"} no aparelho · {collectiveProgress.total-collectiveProgress.saved-collectiveProgress.failed} em andamento · {collectiveProgress.failed} para revisar</p>
+          </>}
         </section>:<p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/>Salvando registro…</p>)}
 
         <div hidden={!!collectiveProgress} className={collectiveProgress?"hidden":"contents"}>
@@ -1391,7 +1392,7 @@ function PremiumPendingDosesModal({
                 setCollectiveError("");
                 setCollectiveChoices(old=>({...old,...Object.fromEntries(keys.map(key=>[key,value]))}));
               }}
-              onChoice={(key,value)=>{setCollectiveError("");setOccurrenceErrors({});if(!value)setAmounts(old=>{const next={...old};delete next[key];return next;});setReviewChoice(key,value);}} onIndividual={openIndividualReview} onReview={()=>void handleCollectiveResolution()}/>}
+              onChoice={(key,value)=>{setCollectiveError("");setOccurrenceErrors({});if(!value)setAmounts(old=>{const next={...old};delete next[key];return next;});setReviewChoice(key,value);}} onReview={()=>void handleCollectiveResolution()}/>}
             {!singleEntry&&!collectiveResult&&!collectiveOpen&&!bulkResolutionOpen&&!stockConfirmationOpen&&remainingDoses.length>0&&<div role="region" ref={individualListRef} className="space-y-3" aria-label="Revisão individual">
               {datedPending.map(({day,rows})=><section key={day} className="space-y-2" aria-label={day}>
                 <h4 className="flex items-center gap-2 text-sm font-semibold text-ink-secondary"><CalendarClock size={17} className="text-sky-300"/>{dateLabel(rows[0])}<span className="ml-auto text-xs font-medium text-amber-300">{rows.length} {rows.length===1?"pendente":"pendentes"}</span></h4>

@@ -37,6 +37,8 @@ function subscribe(uid:string,listener:Listener){
   channel=created;
   active.set(uid,created);
   created.stop=observe(uid,value=>{
+   const prior=created.current;
+   if(prior?.mode===value.mode&&prior.reason===value.reason&&prior.isolatedMedicationId===value.isolatedMedicationId)return;
    created.current=value;
    for(const receive of created.listeners)receive(value);
   });
