@@ -167,7 +167,7 @@ async function migratedModalContracts(page){
  assert(await brainOpener.evaluate(el=>document.activeElement===el));assert.equal(await page.evaluate(()=>document.body.style.overflow),'');
  const opener=page.getByRole('button',{name:'Abrir tipos QA'});
  await opener.click();const types=page.getByRole('dialog',{name:'Selecionar tipo'});await types.waitFor();
- const search=types.getByRole('textbox',{name:'Buscar tipo de documento'});await search.fill('receita');
+ const search=types.getByRole('searchbox',{name:'Buscar tipo de documento'});await search.fill('receita');
  await types.getByRole('button',{name:/Receita médica|Receita Receitas/}).click();await types.waitFor({state:'hidden'});
  assert.equal(await page.locator('#selected-doc').textContent(),'receita');assert(await opener.evaluate(el=>document.activeElement===el));
  const imageOpener=page.getByRole('button',{name:'Abrir imagem QA'});await imageOpener.click();

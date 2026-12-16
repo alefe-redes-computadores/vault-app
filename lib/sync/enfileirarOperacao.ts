@@ -239,7 +239,7 @@ export async function enfileirarOperacao(
     // cannot be staged. A pull must never look like a successful local save.
     if (["medicamentos","renovacoes","retiradas","doseLogs"].includes(tabela))
       throw Error("Aguarde a atualização dos registros e tente novamente.");
-    if(tabela==="documents")throw Error("Aguarde a atualização dos documentos e tente novamente.");
+    if(tabela==="documents"||tabela==="anexos_clinicos")throw Error("Aguarde a atualização dos documentos e tente novamente.");
     console.log(
       `[Anti-Eco] Ignorando operação na fila (${tabela}) porque o dado veio da nuvem.`
     );

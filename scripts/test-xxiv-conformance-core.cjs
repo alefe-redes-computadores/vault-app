@@ -142,3 +142,16 @@ const galleryTransport=fs.readFileSync('lib/supabase/storage.ts','utf8').split('
 assert.match(galleryTransport,/bucket\.download\(filePath\)/);
 assert.match(galleryTransport,/expected\.every\(\(v,i\)=>v===observed\[i\]\)/);
 assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
+
+ // DS03/LF: gallery records and their intent share a transaction, and read results are account/person scoped.
+ const legacyClinical=dbSource.slice(dbSource.indexOf('export async function safeAddAnexoClinico('),dbSource.indexOf('export async function safeUpdateAnexoClinico('));
+ assert.match(legacyClinical,/requireLocalFirstUserId\(\)/);
+ assert.match(legacyClinical,/db\.transaction\("rw",\[db\.persons,db\.anexos_clinicos,db\.syncQueue\]/);
+ assert.match(legacyClinical,/await enfileirarOperacao\("anexos_clinicos","add",full,\{dispatchSync:false\}\)/);
+ assert(legacyClinical.indexOf('await enfileirarOperacao(')<legacyClinical.indexOf('solicitarProcessamentoSync();'));
+ assert.match(galleryUpload,/nome: titulo\.trim\(\)/);
+ const galleryRead=fs.readFileSync('hooks/useGaleria.ts','utf8');
+ assert.equal((galleryRead.match(/filter\(row=>row\.user_id===ownerId\)/g)||[]).length,3);
+ assert.match(galleryRead,/result\.ownerId===ownerId&&result\.personId===activePersonId/);
+ assert.match(galleryRead,/thumbnail_url: att\.thumbnail_url/);
+ console.log('XXIII-R5 clinical gallery record/outbox + owner-scoped read trace PASS');

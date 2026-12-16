@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { useActivePersonId } from "./useActivePersonId";
+import { useAuth } from "./useAuth";
 
 export interface GalleryItem {
   id: string;
@@ -61,71 +62,34 @@ function normalizeDate(
 export function useGaleria() {
   const { activePersonId } =
     useActivePersonId();
+  const {user}=useAuth();
+  const ownerId=user?.id??null;
 
-  const documentosQuery =
-    useLiveQuery(
-      () => {
-        if (!activePersonId) {
-          return [];
-        }
+  const documentosQuery=useLiveQuery(async()=>{
+    const rows=ownerId&&activePersonId?await db.documents.where("person_id").equals(activePersonId).filter(row=>row.user_id===ownerId).toArray():[];
+    return {ownerId,personId:activePersonId,rows};
+  },[ownerId,activePersonId]);
 
-        return db.documents
-          .where("person_id")
-          .equals(activePersonId)
-          .toArray();
-      },
-      [activePersonId]
-    );
+  const anexosClinicosQuery=useLiveQuery(async()=>{
+    const rows=ownerId&&activePersonId?await db.anexos_clinicos.where("person_id").equals(activePersonId).filter(row=>row.user_id===ownerId).toArray():[];
+    return {ownerId,personId:activePersonId,rows};
+  },[ownerId,activePersonId]);
 
-  const anexosClinicosQuery =
-    useLiveQuery(
-      () => {
-        if (!activePersonId) {
-          return [];
-        }
+  const renovacoesQuery=useLiveQuery(async()=>{
+    const rows=ownerId&&activePersonId?await db.renovacoes.where("person_id").equals(activePersonId).filter(row=>row.user_id===ownerId).toArray():[];
+    return {ownerId,personId:activePersonId,rows};
+  },[ownerId,activePersonId]);
 
-        return db.anexos_clinicos
-          .where("person_id")
-          .equals(activePersonId)
-          .toArray();
-      },
-      [activePersonId]
-    );
-
-  const renovacoesQuery =
-    useLiveQuery(
-      () => {
-        if (!activePersonId) {
-          return [];
-        }
-
-        return db.renovacoes
-          .where("person_id")
-          .equals(activePersonId)
-          .toArray();
-      },
-      [activePersonId]
-    );
-
-  const isLoading =
-    Boolean(activePersonId) &&
-    (
-      documentosQuery === undefined ||
-      anexosClinicosQuery === undefined ||
-      renovacoesQuery === undefined
-    );
-
-  const documentosRaw =
-    documentosQuery ?? [];
-
-  const anexosClinicosRaw =
-    anexosClinicosQuery ?? [];
-
-  const renovacoesRaw =
-    renovacoesQuery ?? [];
+  // Dexie may retain the previous result until the new query resolves.
+  const current=(result:{ownerId:string|null;personId:string|null}|undefined)=>Boolean(result&&result.ownerId===ownerId&&result.personId===activePersonId);
+  const documentsReady=current(documentosQuery),attachmentsReady=current(anexosClinicosQuery),renewalsReady=current(renovacoesQuery);
+  const isLoading=Boolean(ownerId&&activePersonId)&&!(documentsReady&&attachmentsReady&&renewalsReady);
+  const documentosRaw=documentsReady?documentosQuery?.rows??[]:[];
+  const anexosClinicosRaw=attachmentsReady?anexosClinicosQuery?.rows??[]:[];
+  const renovacoesRaw=renewalsReady?renovacoesQuery?.rows??[]:[];
 
   const items = useMemo(() => {
-    if (!activePersonId) {
+    if (!ownerId||!activePersonId) {
       return [];
     }
 
@@ -135,7 +99,7 @@ export function useGaleria() {
     documentosRaw.forEach(
       (doc) => {
         if (
-          doc.person_id !==
+          doc.user_id !== ownerId || doc.person_id !==
           activePersonId
         ) {
           return;
@@ -159,6 +123,7 @@ export function useGaleria() {
               source_table:
                 "documents",
               url: att.url,
+              thumbnail_url: att.thumbnail_url,
               file_type:
                 inferFileType(
                   att.url,
@@ -198,7 +163,7 @@ export function useGaleria() {
     anexosClinicosRaw.forEach(
       (anexo) => {
         if (
-          anexo.person_id !==
+          anexo.user_id !== ownerId || anexo.person_id !==
           activePersonId
         ) {
           return;
@@ -225,7 +190,7 @@ export function useGaleria() {
           person_id:
             anexo.person_id,
           title:
-            anexo.tipo ||
+            anexo.nome || anexo.tipo ||
             "Anexo Clínico",
           subtitle:
             (
@@ -244,7 +209,7 @@ export function useGaleria() {
     renovacoesRaw.forEach(
       (ren) => {
         if (
-          ren.person_id !==
+          ren.user_id !== ownerId || ren.person_id !==
           activePersonId
         ) {
           return;
@@ -313,6 +278,7 @@ export function useGaleria() {
       }
     );
   }, [
+    ownerId,
     activePersonId,
     documentosRaw,
     anexosClinicosRaw,

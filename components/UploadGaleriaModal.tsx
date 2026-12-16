@@ -174,6 +174,7 @@ export function UploadGaleriaModal({ isOpen, onClose, onSuccess }: UploadGaleria
           user_id: user.id,
           person_id: personId,
           tipo: titulo.trim(),
+          nome: titulo.trim(), // Existing remote writer requires titulo/nome; preserve legacy tipo.
           url: publicUrl,
           thumbnail_url: thumbnailPublicUrl, // Amarrado no banco de saúde!
           tags: ["Upload Expresso"],
