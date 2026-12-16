@@ -155,3 +155,71 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  assert.match(galleryRead,/result\.ownerId===ownerId&&result\.personId===activePersonId/);
  assert.match(galleryRead,/thumbnail_url: att\.thumbnail_url/);
  console.log('XXIII-R5 clinical gallery record/outbox + owner-scoped read trace PASS');
+
+ // Execute the actual extracted local writer and actual ordinary queue against
+ // synthetic IndexedDB. No network, clinical data, or production database.
+ async function galleryClinicalTransaction(){
+  require('fake-indexeddb/auto');
+  const Dexie=require('dexie').default,{randomUUID}=require('node:crypto');
+  const database=new Dexie('qa-xxiv-gallery-'+process.pid);
+  database.version(1).stores({persons:'id',anexos_clinicos:'id,person_id,user_id',syncQueue:'id,chave'});
+  let owner='qa-owner',dispatches=0,failQueue=false;
+  const windowPort={__isCloudUpdate:false,dispatchEvent(){dispatches++;}};
+  const compile=text=>ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  const queueMod={exports:{}},q=compile(fs.readFileSync('lib/sync/enfileirarOperacao.ts','utf8'));
+  assert.equal(q.diagnostics.length,0);
+  new Function('module','exports','require','window',q.outputText)(queueMod,queueMod.exports,name=>{
+    if(name==='@/lib/db')return {db:database};
+    if(name==='@/lib/dose-premium/atomic-envelope')return {};
+    throw Error('unexpected queue port '+name);
+  },windowPort);
+  const writer=compile(legacyClinical),mod={exports:{}};
+  assert.equal(writer.diagnostics.length,0);
+  new Function('module','exports','require','db','nowIso','generateId',writer.outputText)(mod,mod.exports,name=>{
+    if(name==='@/lib/supabase/local-auth')return {requireLocalFirstUserId:async()=>owner};
+    if(name==='@/lib/sync/enfileirarOperacao')return {...queueMod.exports,enfileirarOperacao:async(...args)=>{if(failQueue)throw Error('synthetic queue quota');return queueMod.exports.enfileirarOperacao(...args);}};
+    throw Error('unexpected writer port '+name);
+  },database,()=>new Date().toISOString(),randomUUID);
+  const save=mod.exports.safeAddAnexoClinico;
+  try{
+    await database.persons.bulkAdd([{id:'p',user_id:'qa-owner'},{id:'other-p',user_id:'other'}]);
+    const draft={user_id:'qa-owner',person_id:'p',nome:'QA document',tipo:'QA category',url:'https://example.invalid/qa.pdf'};
+    const id=await save(draft),record=await database.anexos_clinicos.get(id),intent=await database.syncQueue.where('chave').equals('anexos_clinicos:'+id).first();
+    assert(record&&intent);assert.equal(record.synced,false);assert.equal(intent.payload.nome,draft.nome);
+    assert.equal(intent.payload.person_id,'p');assert.equal(intent.operation,'add');assert.equal(dispatches,1);
+    await assert.rejects(save({...draft,person_id:'other-p'}),/fora da conta/);
+    owner='other';await assert.rejects(save(draft),/fora da conta/);owner='qa-owner';
+    await assert.rejects(save({...draft,nome:''}),/Confira o título/);
+    failQueue=true;await assert.rejects(save(draft),/synthetic queue quota/);failQueue=false;
+    windowPort.__isCloudUpdate=true;await assert.rejects(save(draft),/atualização dos documentos/);windowPort.__isCloudUpdate=false;
+    assert.equal(await database.anexos_clinicos.count(),1,'all invalid and unstaged writes roll back');
+    assert.equal(await database.syncQueue.count(),1,'one corresponding durable intent only');
+    assert.equal(dispatches,1,'no dispatch on rejected writes');
+  }finally{database.close();await database.delete();}
+  console.log('XXIII-R5 actual clinical gallery writer + real ordinary queue + IndexedDB rollback PASS');
+ }
+ // Exercise the actual read hook's stale result guard with retained query values.
+ async function galleryReadScope(){
+  let owner='qa-owner',person='p',index=0,retained=[],queries=[];
+  const rows={documents:[{id:'d1',user_id:'qa-owner',person_id:'p',title:'QA',category_id:'pessoal',type:'outro',attachments:[{url:'https://example.invalid/qa.pdf',thumbnail_url:'https://example.invalid/thumb.jpg',type:'pdf'}],created_at:'2026-12-16'},{id:'foreign',user_id:'other',person_id:'p',attachments:[{url:'https://example.invalid/foreign.pdf'}]}],anexos_clinicos:[],renovacoes:[]};
+  const db=Object.fromEntries(Object.entries(rows).map(([key,records])=>[key,{where(){return {equals(value){return {filter(fn){return {toArray:async()=>records.filter(x=>x.person_id===value&&fn(x))};}};}};}}]));
+  const source=fs.readFileSync('hooks/useGaleria.ts','utf8');
+  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});assert.equal(compiled.diagnostics.length,0);
+  const mod={exports:{}};
+  new Function('module','exports','require',compiled.outputText)(mod,mod.exports,name=>{
+   if(name==='react')return {useMemo:fn=>fn()};
+   if(name==='dexie-react-hooks')return {useLiveQuery:fn=>{queries.push(fn);return retained[index++];}};
+   if(name==='@/lib/db')return {db};
+   if(name==='./useActivePersonId')return {useActivePersonId:()=>({activePersonId:person})};
+   if(name==='./useAuth')return {useAuth:()=>({user:owner?{id:owner}:null})};
+   throw Error('unexpected gallery read port '+name);
+  });
+  const render=()=>{index=0;queries=[];return mod.exports.useGaleria();};
+  assert.equal(render().isLoading,true);retained=await Promise.all(queries.map(fn=>fn()));
+  let result=render();assert.equal(result.items.length,1);assert.equal(result.items[0].thumbnail_url,'https://example.invalid/thumb.jpg');
+  owner='other';result=render();assert.equal(result.items.length,0,'retained previous account cannot render');assert.equal(result.isLoading,true);
+  owner='qa-owner';person='different';result=render();assert.equal(result.items.length,0,'retained previous person cannot render');
+  owner=null;result=render();assert.equal(result.items.length,0,'logout hides retained records');
+  console.log('XXIII-R5 actual gallery read hook: account/person switch, foreign record and thumbnail PASS');
+ }
+ (async()=>{await galleryClinicalTransaction();await galleryReadScope();})().catch(error=>{console.error(error);process.exitCode=1;});
