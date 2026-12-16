@@ -452,6 +452,42 @@ async function clinicalAttachmentAckContracts(){
   assert.equal((await db.anexos_clinicos.get('a')).synced,false);assert(await db.syncQueue.get('q'));
   assert.equal(await api.finalizeClinicalAttachmentAdd(host,item,'u',[ack]),true);
   assert.equal((await db.anexos_clinicos.get('a')).synced,true);assert.equal(await db.syncQueue.get('q'),undefined);
+  // Execute actual production dispatcher with synthetic authenticated SDK ports
+  // and real IndexedDB finalization. No network or real clinical data.
+  const dispatcher=fs.readFileSync('hooks/useSyncQueue.ts','utf8');
+  const begin=dispatcher.indexOf('const syncClinicalAttachmentAdd='),end=dispatcher.indexOf('  const syncAnexoClinico =',begin);
+  assert(begin>=0&&end>begin);
+  const compiled=ts.transpileModule(dispatcher.slice(begin,end)+'\nmodule.exports=syncClinicalAttachmentAdd;', {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.length,0);
+  let remoteMode='insert',authListener=null,unsubscribed=0,scopeFilters=[],writes=0,reads=0,token='qa-token',authOwner='u';
+  const headers=[];
+  const response=(isWrite)=>{
+   if(remoteMode==='switch'){authListener?.('SIGNED_OUT');return {data:[ack],error:null};}
+   if(isWrite){if(remoteMode==='lost')return {data:null,error:{message:'response lost'}};return {data:remoteMode==='insert'?[ack]:[],error:null};}
+   return {data:remoteMode==='conflict'?[{...ack,url:'https://example.invalid/other.pdf'}]:remoteMode==='missing'?[]:[ack],error:null};
+  };
+  const query=isWrite=>{
+   const chain={select(columns){assert.equal(columns,api.CLINICAL_ATTACHMENT_ACK_COLUMNS);return chain;},eq(k,v){scopeFilters.push([k,v]);return chain;},setHeader(k,v){headers.push([k,v]);return Promise.resolve(response(isWrite));}};
+   return chain;
+  };
+  const client={auth:{onAuthStateChange(cb){authListener=cb;cb('INITIAL_SESSION');return {data:{subscription:{unsubscribe(){unsubscribed++;authListener=null;}}}};},getSession:async()=>({data:{session:{user:{id:authOwner},access_token:token}},error:null}),getUser:async value=>{assert.equal(value,token);return {data:{user:{id:authOwner}},error:null};}},from(table){assert.equal(table,'anexos_clinicos');return {upsert(wire,options){writes++;assert.deepEqual(wire,ack);assert.deepEqual(options,{onConflict:'id',ignoreDuplicates:true});return query(true);},select(columns){reads++;assert.equal(columns,api.CLINICAL_ATTACHMENT_ACK_COLUMNS);return query(false);}};}};
+  const unit={exports:{}};
+  new Function('module','exports','requireSupabase','db','exactMacro02ValueIdentity',...Object.keys(api),compiled.outputText)(unit,unit.exports,()=>client,db,read('lib/dose-premium/cutover-storage-codec.ts').exactMacro02ValueIdentity,...Object.values(api));
+  const dispatch=unit.exports,reset=async()=>{await db.anexos_clinicos.put({...payload,synced:false});await db.syncQueue.put(item);};
+  await reset();remoteMode='lost';await assert.rejects(dispatch(item,'u'),/criação não confirmada/);assert(await db.syncQueue.get('q'));
+  remoteMode='conflict';await assert.rejects(dispatch(item,'u'),/confirmação/);assert(await db.syncQueue.get('q'));
+  assert.deepEqual(scopeFilters.slice(-3),[['id','a'],['user_id','u'],['person_id','p']]);
+  remoteMode='missing';await assert.rejects(dispatch(item,'u'),/confirmação/);assert(await db.syncQueue.get('q'));
+  remoteMode='switch';await assert.rejects(dispatch(item,'u'),/sessão alterada/);assert(await db.syncQueue.get('q'));
+  remoteMode='recovered';assert.equal(await dispatch(item,'u'),true);assert.equal(await db.syncQueue.get('q'),undefined);
+  assert.equal((await db.anexos_clinicos.get('a')).synced,true);
+  await reset();remoteMode='insert';const beforeReads=reads;
+  assert.equal(await dispatch(item,'u'),true);assert.equal(reads,beforeReads,'confirmed insert requires no additional read');
+  await reset();authOwner='other';const beforeWrites=writes;await assert.rejects(dispatch(item,'u'),/sessão não confirmada/);assert.equal(writes,beforeWrites);authOwner='u';
+  await db.syncQueue.update('q',{updated_at:'changed'});assert.equal(await dispatch(item,'u'),false);assert.equal(writes,beforeWrites);
+  assert(headers.every(([k,v])=>k==='Authorization'&&v==='Bearer qa-token'));
+  assert.equal(unsubscribed,8,'all authenticated leases cleaned');
+  console.log('XXIII-R5 actual clinical attachment dispatcher: lost response, immutable retry, conflict, scope, stale queue and token lease PASS');
  }finally{db.close();await db.delete();}
  console.log('XXIII-R5 LF07 clinical attachment exact remote ACK + actual IndexedDB finalizer: stale/foreign/rollback PASS');
 }
