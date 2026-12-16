@@ -248,13 +248,19 @@ export const settingsRepository = {
     return selectDefaultPersonSettings(rows, userId)?.default_person_id || null;
   },
 
-  async setDefaultPersonId(userId: string, personId: string, options:{explicit?:boolean}={}): Promise<void> {
+  async setDefaultPersonId(userId: string, personId: string, options:{explicit?:boolean;assertCurrent?:()=>void}={}): Promise<void> {
     if (!userId || !personId) throw new Error("User ID e pessoa são obrigatórios");
 
     // Select inside the same write transaction as the ledger writer; a
     // concurrent first-use initialization must not create a second local UUID.
-    await db.transaction("rw", [db.settings, db.syncQueue], async () => {
+    const guard=options.assertCurrent??(()=>{});
+    guard();
+    await db.transaction("rw", [db.settings, db.syncQueue,...(options.assertCurrent?[db.persons]:[])], async () => {
+      guard();
+      if(options.assertCurrent&&(await db.persons.get(personId))?.user_id!==userId)throw Error("Pessoa fora da conta ativa.");
+      guard();
       const rows = await db.settings.where("user_id").equals(userId).toArray();
+      guard();
       const existing = selectSettingsWriteTarget(rows, userId);
       const now = new Date().toISOString();
       // Bootstrap is not evidence of an explicit selection, and must not overwrite a known preference.
@@ -296,6 +302,7 @@ export const settingsRepository = {
           updated_at: now,
         }, { dispatchSync: false });
       }
+      guard();
     });
     solicitarProcessamentoSync();
   },

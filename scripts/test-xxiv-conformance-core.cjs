@@ -498,3 +498,68 @@ const addTransport=attachmentDispatch.slice(attachmentDispatch.indexOf('const sy
 assert.match(addTransport,/ignoreDuplicates:true/);
 assert.match(addTransport,/\.eq\("id",scope\.id\)\.eq\("user_id",uid\)\.eq\("person_id",scope\.person_id\)/);
 assert.match(addTransport,/finalizeClinicalAttachmentAdd\(/);
+
+
+// DC27/DC29/LF04: explicit selection order and account epoch guard.
+async function personSelectionLeaseContracts(){
+ const {createPersonSelectionLease}=load(fs.readFileSync('lib/preferences/person-selection-lease.ts','utf8'));
+ const lease=createPersonSelectionLease(),events=[];
+ let current=true,release;
+ const waiting=new Promise(resolve=>release=resolve);
+ const bootstrap=lease.bootstrap(()=>current);
+ assert.equal(bootstrap(),true);
+ const first=lease.enqueue(()=>current,async(guard,latest)=>{events.push('first:start');await waiting;guard();events.push('first:commit');assert.equal(latest(),false);});
+ const second=lease.enqueue(()=>current,async(guard,latest)=>{guard();events.push('second:commit');assert.equal(latest(),true);});
+ await Promise.resolve();
+ assert.deepEqual(events,['first:start']);assert.equal(bootstrap(),false);assert.equal(lease.idle(),false);
+ release();await Promise.all([first,second]);assert.deepEqual(events,['first:start','first:commit','second:commit']);
+ assert.equal(lease.idle(),true);assert.equal(lease.bootstrap(()=>current)(),true);
+ await assert.rejects(lease.enqueue(()=>current,async()=>{throw Error('write failed');}),/write failed/);
+ await lease.enqueue(()=>current,async guard=>{guard();events.push('after failure');});
+ let unblock;const oldWait=new Promise(resolve=>unblock=resolve);
+ const old=lease.enqueue(()=>current,async guard=>{await oldWait;guard();events.push('old account published');});
+ await Promise.resolve();current=false;
+ const next=createPersonSelectionLease();
+ await next.enqueue(()=>true,async guard=>{guard();events.push('new account published');});
+ unblock();await assert.rejects(old,/alterada/);
+ assert(!events.includes('old account published'));assert(events.includes('new account published'));
+ console.log('XXIII-R5 DC27/DC29 person selection serial order, failed-write recovery, bootstrap invalidation and account epoch PASS');
+}
+personSelectionLeaseContracts().catch(error=>{console.error(error);process.exitCode=1;});
+
+async function personPreferenceTransactionContracts(){
+ require('fake-indexeddb/auto');
+ const Dexie=require('dexie').default,{randomUUID}=require('node:crypto');
+ const db=new Dexie('qa-person-preference-'+process.pid);
+ db.version(1).stores({persons:'id,user_id',settings:'id,user_id',syncQueue:'id,chave'});
+ const source=fs.readFileSync('lib/repositories/settings.ts','utf8');
+ const begin=source.indexOf('  async setDefaultPersonId('),end=source.indexOf('\n};',begin);
+ assert(begin>=0&&end>begin);
+ const out=ts.transpileModule('module.exports={'+source.slice(begin,end)+'};',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+ assert.equal(out.diagnostics.length,0);
+ const m={exports:{}};let current=true,failQueue=false,dispatch=0;
+ const guard=()=>{if(!current)throw Error('stale account');};
+ const choose=(rows,uid)=>rows.find(row=>row.user_id===uid);
+ new Function('module','exports','db','selectSettingsWriteTarget','selectDefaultPersonSettings','nextDefaultPersonRevision','enfileirarOperacao','solicitarProcessamentoSync',out.outputText)(m,m.exports,db,choose,choose,()=>randomUUID(),async(table,operation,payload)=>{
+  await db.syncQueue.put({id:'queue-'+payload.id,chave:table+':'+payload.id,table,operation,payload});
+  if(failQueue)current=false;
+ },()=>dispatch++);
+ try{
+  await db.persons.bulkAdd([{id:'p1',user_id:'u'},{id:'p2',user_id:'u'},{id:'foreign',user_id:'other'}]);
+  await assert.rejects(m.exports.setDefaultPersonId('u','foreign',{assertCurrent:guard}),/fora da conta/);
+  assert.equal(await db.settings.count(),0);assert.equal(await db.syncQueue.count(),0);
+  await m.exports.setDefaultPersonId('u','p1',{assertCurrent:guard});
+  const before=await db.settings.toArray(),queueBefore=await db.syncQueue.toArray();
+  failQueue=true;await assert.rejects(m.exports.setDefaultPersonId('u','p2',{assertCurrent:guard}),/stale account/);
+  assert.deepEqual(await db.settings.toArray(),before);assert.deepEqual(await db.syncQueue.toArray(),queueBefore);assert.equal(dispatch,1);
+  current=true;failQueue=false;
+  await m.exports.setDefaultPersonId('u','p2',{assertCurrent:guard});
+  assert.equal((await db.settings.toArray())[0].default_person_id,'p2');assert.equal(dispatch,2);
+  await m.exports.setDefaultPersonId('u','p1',{explicit:false,assertCurrent:guard});
+  assert.equal((await db.settings.toArray())[0].default_person_id,'p2','automatic initialization cannot overwrite explicit choice');
+ }finally{db.close();await db.delete();}
+ console.log('XXIII-R5 actual settings preference writer: foreign person, late guard rollback and explicit preference preservation PASS');
+}
+personPreferenceTransactionContracts().catch(error=>{console.error(error);process.exitCode=1;});
+assert.match(personProvider,/selectionLease\.enqueue\(isCurrentLease/);
+assert.match(personProvider,/setDefaultPersonId\(user\.id,personId,\{assertCurrent:guard\}\)/);

@@ -20,6 +20,7 @@ import { settingsRepository } from "@/lib/repositories/settings";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useToast } from "@/components/ToastProvider";
 import type {Person} from "@/lib/types";
+import {createPersonSelectionLease} from "@/lib/preferences/person-selection-lease";
 import {PersonDirectoryContext,type PersonDirectorySnapshot} from "./PersonDirectoryContext";
 const EMPTY_PERSONS:Person[]=[];
 
@@ -55,6 +56,12 @@ export function PersonProvider({
   const { showToast } = useToast();
 
   const ownerId=user?.id??null;
+  const selectionLease=useMemo(()=>createPersonSelectionLease(),[ownerId]);
+  const leaseRef=useRef(selectionLease);leaseRef.current=selectionLease;
+  const mounted=useRef(false);
+  useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  const isCurrentLease=useCallback(()=>mounted.current&&leaseRef.current===selectionLease&&accountRef.current===user?.id,[selectionLease,user?.id]);
+  const [settledRevision,setSettledRevision]=useState(0);
   const [selection,setSelection]=useState<{ownerId:string;id:string}|null>(null);
   const activePersonId=selection&&selection.ownerId===ownerId?selection.id:null;
   const setActivePersonId=useCallback((id:string|null)=>{
@@ -114,7 +121,7 @@ export function PersonProvider({
 
   useEffect(() => {
     let cancelled = false;
-    const current=()=>!cancelled&&accountRef.current===user?.id;
+    const current=selectionLease.bootstrap(()=>!cancelled&&isCurrentLease());
 
     const loadDefaultPerson =
       async () => {
@@ -141,6 +148,7 @@ export function PersonProvider({
           setLoading(false);
           return;
         }
+        if(!current())return;
         setLoading(true);
 
         try {
@@ -177,28 +185,18 @@ export function PersonProvider({
           if (
             firstPerson?.id
           ) {
-            if (!cancelled) {
-              setActivePersonId(
-                firstPerson.id
-              );
-            }
-
             try {
               if(!current())return;
               await settingsRepository.setDefaultPersonId(
                 user.id,
                 firstPerson.id,
-                {explicit:false}
+                {explicit:false,assertCurrent:()=>{if(!current())throw Error("Seleção alterada.");}}
               );
-            } catch (
-              persistError
-            ) {
-              console.error(
-                "Erro ao salvar pessoa padrão automática:",
-                persistError
-              );
+            } catch {
+              // Automatic fallback is not an explicit preference receipt.
+              // A valid local person remains available if bootstrap persistence fails.
             }
-
+            if(current())setActivePersonId(firstPerson.id);
             return;
           }
 
@@ -209,23 +207,10 @@ export function PersonProvider({
           }
 
 
-        } catch (error) {
-          console.error(
-            "Erro ao carregar pessoa padrão:",
-            error
-          );
-
-          if (!cancelled) {
-            setActivePersonId(
-              null
-            );
-          }
-
-
+        } catch {
+          if(current())setActivePersonId(null);
         } finally {
-          if (!cancelled) {
-            setLoading(false);
-          }
+          if(current())setLoading(false);
         }
       };
 
@@ -241,6 +226,7 @@ export function PersonProvider({
     personsReady,
     activePersonId,
     setActivePersonId,
+    selectionLease,isCurrentLease,settledRevision,
   ]);
 
   // ==========================================================
@@ -262,62 +248,38 @@ export function PersonProvider({
         }
 
         try {
-          const person =
-            await db.persons.get(
-              personId
-            );
-
-          if (!person) {
-            throw new Error(
-              "Pessoa não encontrada."
-            );
-          }
-
-          if (
-            person.user_id !==
-            user.id
-          ) {
-            throw new Error(
-              "Acesso negado."
-            );
-          }
-
-          // A successful switch must be durable before consumers change scope.
-          // Persistence failure stays on the previous profile and reaches the
-          // existing error path rather than showing a false success.
-          if(accountRef.current!==user.id)throw Error("Conta alterada durante a seleção.");
-          await settingsRepository.setDefaultPersonId(
-            user.id,
-            personId
-          );
-          if(accountRef.current!==user.id)throw Error("Conta alterada durante a seleção.");
-          setActivePersonId(
-            personId
-          );
-
-          trigger("vibrate");
-
-          showToast(
-            `Pessoa alterada para ${person.name}`,
-            "success"
-          );
-        } catch (error) {
-          if(accountRef.current!==user?.id)throw error;
-          console.error("Erro ao trocar pessoa.");
-
-          trigger("error");
-
-          showToast(
-            "Não foi possível alterar a pessoa.",
-            "error"
-          );
-
-          throw error;
+          await selectionLease.enqueue(isCurrentLease,async(guard,isLatest)=>{
+            try{
+              guard();
+              const person=await db.persons.get(personId);
+              guard();
+              if(!person||person.user_id!==user.id)throw Error("Pessoa fora da conta ativa.");
+              // Serial invocation order; publish each durable selection, never
+              // an older asynchronous completion after a newer committed one.
+              await settingsRepository.setDefaultPersonId(user.id,personId,{assertCurrent:guard});
+              guard();
+              setActivePersonId(personId);
+              setLoading(false);
+              if(isLatest()){
+                trigger("vibrate");
+                showToast(`Pessoa alterada para ${person.name}`,"success");
+              }
+            }catch(error){
+              if(isLatest()){
+                trigger("error");
+                showToast("Não foi possível alterar a pessoa.","error");
+              }
+              throw error;
+            }
+          });
+        }finally{
+          if(isCurrentLease()&&selectionLease.idle())setSettledRevision(value=>value+1);
         }
       },
       [
         user?.id,
         setActivePersonId,
+        selectionLease,isCurrentLease,
         trigger,
         showToast,
       ]
