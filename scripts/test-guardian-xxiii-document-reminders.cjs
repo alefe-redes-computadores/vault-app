@@ -19,6 +19,12 @@ const ports={current:()=>active,read:async id=>id==='restored'?{user_id:'u',pers
  fail=false;active=false;await retry('u',ports,store);assert.deepEqual(list('u',store),[a]);
  active=true;await retry('u',ports,store);assert.deepEqual(list('u',store),[]);assert.deepEqual(list('v',store),[b]);
  remember(a,store);await assert.rejects(retry('u',{...ports,read:async()=>({user_id:'v',person_id:'q'})},store),/CLEANUP_INCOMPLETE/);assert.deepEqual(list('u',store),[a]);
+ const tombstone={id:'queue-d',table:'documents',operation:'delete',payload:{id:'queued',user_id:'u',person_id:'p'},document_before:{id:'queued',user_id:'u',person_id:'p'}};
+ const queuedScope={userId:'u',personId:'p',documentId:'queued'};
+ assert.deepEqual(journal.documentCleanupScopesFromQueueH('u',[tombstone,{...tombstone,operation:'update'},{...tombstone,payload:{...tombstone.payload,user_id:'v'}},{...tombstone,document_before:{...tombstone.document_before,person_id:'q'}}]),[queuedScope]);
+ journal.forgetDocumentCleanupH(a,store);fail=true;
+ await assert.rejects(retry('u',ports,store,[queuedScope]),/CLEANUP_INCOMPLETE/);assert.deepEqual(list('u',store),[queuedScope]);
+ fail=false;await retry('u',ports,store);assert.deepEqual(list('u',store),[]);
  let pending=[{id:1,extra:{type:'document_expiry',docId:'d',userId:'u',personId:'p'}},{id:2,extra:{type:'health_event',docId:'d'}},{id:3,extra:{type:'document_expiry',docId:'d',userId:'v'}}],facts=[];
  const native={getPending:async()=>({notifications:pending}),cancel:async({notifications})=>{const ids=new Set(notifications.map(x=>x.id));pending=pending.filter(x=>!ids.has(x.id))},schedule:async({notifications})=>{pending.push(...notifications)}};
  const reconcile=load('lib/notification-reconciliation.ts',{'@capacitor/local-notifications':{LocalNotifications:native},'@/lib/notification-inbox/native':{cancelInboxFacts:async rows=>facts.push(...rows.map(x=>x.id)),scheduleWithInbox:async(rows,send)=>send(rows)}});

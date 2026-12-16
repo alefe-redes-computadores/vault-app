@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { HEALTH_REMINDER_ATTEMPT_EVENT,HEALTH_REMINDER_SUCCESS_EVENT,settleHealthReminderAttempt } from "@/lib/health-reminders/reconciliation-status";
-import {retryDocumentCleanupsH} from "@/lib/health-reminders/document-expiry-cleanup-h";
+import {retryDocumentCleanupsH,documentCleanupScopesFromQueueH} from "@/lib/health-reminders/document-expiry-cleanup-h";
 import {cancelDocumentExpiryNotification} from "@/lib/notifications";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -208,12 +208,17 @@ export function HealthReminderReconciler() {
       ()=>reconcileHealthReminderNotifications(notificationContext.reminders),
       ()=>reconcileHealthEventNotifications(notificationContext.events,notificationContext.policies,notificationContext.prescriptionDocumentIds,notificationContext.suppressedRenewalIds),
       ()=>reconcileExamSessionNotificationsM2(notificationContext.examWorkspacesM2),
-      ()=>user?.id?retryDocumentCleanupsH(user.id,{
-        current:()=>!disposed,
-        read:id=>db.documents.get(id),
-        ownsPerson:async id=>(await db.persons.get(id))?.user_id===user.id,
-        cancel:scope=>cancelDocumentExpiryNotification(scope.documentId,scope),
-      }):Promise.resolve(),
+      async()=>{
+        const uid=user?.id;if(!uid||disposed)return;
+        const deletions=await db.syncQueue.where("table").equals("documents").filter(row=>row.operation==="delete").toArray();
+        if(disposed)return;
+        await retryDocumentCleanupsH(uid,{
+          current:()=>!disposed,
+          read:id=>db.documents.get(id),
+          ownsPerson:async id=>(await db.persons.get(id))?.user_id===uid,
+          cancel:scope=>cancelDocumentExpiryNotification(scope.documentId,scope),
+        },undefined,documentCleanupScopesFromQueueH(uid,deletions));
+      },
     ]).then(status=>{
       // A superseded snapshot must not announce reconciliation for the new account.
       if(disposed)return;
